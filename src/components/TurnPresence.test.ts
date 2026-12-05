@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { StreamingPreview } from "@/state/store";
 import { PHRASE_HOLD_MS } from "./BotActivityIndicator";
 import { TurnPresence } from "./TurnPresence";
 
@@ -79,6 +80,55 @@ describe("TurnPresence", () => {
   it("hides the elapsed readout once the reply is settling", () => {
     render({ since: Date.now() - 13_000, answering: true });
     expect(host.querySelector(".tabular-nums")).toBeNull();
+  });
+
+  // D-20261204-015: the chat bar's Stop moved to this line
+  it("holds the small Stop, shown on hover or keyboard focus and always on a touch screen", () => {
+    const onStop = vi.fn();
+    render({ since: Date.now() - 8_000, onStop });
+    const stop = host.querySelector<HTMLButtonElement>("[data-turn-stop]")!;
+    expect(stop).not.toBeNull();
+    expect(stop.getAttribute("aria-label")).toBe("Stop this turn");
+    expect(stop.getAttribute("title")).toBe("Stop");
+    // beside the phrase and the timer, never inside the live region
+    expect(stop.closest("[role=status]")).toBeNull();
+    const row = stop.parentElement!;
+    expect(row.contains(host.querySelector("[data-bot-activity]"))).toBe(true);
+    // the dock above the bar lets no pointer through: the line takes it
+    expect(row.className).toContain("group/turn");
+    expect(row.className).toContain("pointer-events-auto");
+    for (const reveal of ["opacity-0", "group-hover/turn:opacity-100", "group-focus-within/turn:opacity-100", "focus-visible:opacity-100", "touch:opacity-100"]) {
+      expect(stop.className.split(" ")).toContain(reveal);
+    }
+    act(() => stop.click());
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws no Stop where the person cannot stop the turn, nor on a line leaving", () => {
+    render({});
+    expect(host.querySelector("[data-turn-stop]")).toBeNull();
+    expect(host.querySelector(".turn-presence > div")?.className).not.toContain("pointer-events-auto");
+    render({ onStop: vi.fn() });
+    expect(host.querySelector("[data-turn-stop]")).not.toBeNull();
+    render({ onStop: vi.fn(), visible: false });
+    expect(host.querySelector(".turn-mascot-out")).not.toBeNull();
+    expect(host.querySelector("[data-turn-stop]")).toBeNull();
+  });
+
+  it("keeps only its Stop while the reply streams as a bubble, and nothing without a Stop", () => {
+    const streaming = { th: "Voici le plan.\n\n- un" };
+    const tree = (props: Record<string, unknown>) => createElement(StreamingPreview, { streaming },
+      createElement(TurnPresence, { bot, visible: true, seed, streamThreadId: "th", ...props }));
+    act(() => root.render(tree({ onStop: vi.fn() })));
+    expect(host.querySelector("[data-bot-activity]")).toBeNull();
+    const stop = host.querySelector("[data-turn-stop-only] [data-turn-stop]")!;
+    expect(stop).not.toBeNull();
+    // the whole band where the line was reveals it, not the hidden disc alone
+    expect(stop.parentElement!.className).toContain("group/turn");
+    expect(stop.parentElement!.className).toContain("w-full");
+    expect(stop.className.split(" ")).toContain("touch:opacity-100");
+    act(() => root.render(tree({})));
+    expect(host.querySelector(".turn-presence")).toBeNull();
   });
 
   it("still takes a plain label, as the sidebar-era callers pass", () => {

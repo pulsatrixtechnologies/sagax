@@ -5,7 +5,7 @@
 // category narrows the rows to it, the counts stay on every option, the
 // menu swaps the rows for the settings and back, and the page takes focus
 // so Escape works at once.
-import { createElement } from "react";
+import { createElement, useReducer } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +14,7 @@ import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
 import { ACHIEVEMENT_CATEGORIES, type AchievementSnapshot } from "../../../shared/achievements";
 import { resetAchievementsForTests } from "@/lib/achievements";
 import { setLocale } from "@/lib/i18n";
-import { StoreProvider } from "@/state/store";
+import { BotEditorStore, initialState, reducer, StoreProvider, type AppState } from "@/state/store";
 import { AchievementsScreen } from "./AchievementsScreen";
 
 let host: HTMLDivElement;
@@ -62,6 +62,36 @@ afterEach(() => {
   host.remove();
   resetAchievementsForTests();
   vi.unstubAllGlobals();
+});
+
+function ProfileAchievements() {
+  const [state, dispatch] = useReducer(reducer, {
+    ...initialState,
+    config: { features: { profilePage: true } } as AppState["config"],
+  }, (start) => reducer(start, { type: "showAchievements" }));
+  return createElement(BotEditorStore, {
+    value: { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} },
+    children: createElement("div", { "data-test-profile-view": state.profileView.view }, createElement(AchievementsScreen)),
+  });
+}
+
+describe("Achievements with the profile switch on", () => {
+  it.each(["[data-achievements-settings-open]", "[data-achievements-menu-settings]"])(
+    "%s opens Edit profile through the store",
+    (selector) => {
+      flushSync(() => root.render(createElement(ProfileAchievements)));
+      click(host.querySelector<HTMLButtonElement>(selector)!);
+      expect(host.querySelector("[data-test-profile-view]")?.getAttribute("data-test-profile-view")).toBe("profile-edit");
+      expect(document.querySelector("[data-achievements-settings-dialog]")).toBeNull();
+    },
+  );
+
+  it("shows a named Card settings action in the header", () => {
+    flushSync(() => root.render(createElement(ProfileAchievements)));
+    const action = host.querySelector("[data-achievements-settings-open]");
+    expect(action?.textContent).toBe("Card settings");
+    expect(action?.hasAttribute("aria-haspopup")).toBe(false);
+  });
 });
 
 describe("the Achievements page", () => {

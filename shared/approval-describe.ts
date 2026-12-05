@@ -233,6 +233,25 @@ export function parseToolId(tool: string): ParsedToolId {
   return { server: match[1], name: match[2]! };
 }
 
+/** The server and tool used by approval rules. Gateway aliases are decoded
+ * before splitting an ordinary MCP name, since their first server is the
+ * transport. If a decoded name cannot be an MCP id, keep its gateway name
+ * without the transient number. */
+export function parseApprovalRuleTool(tool: string): ParsedToolId {
+  const name = tool.trim();
+  const folded = name.toLowerCase();
+  const gateway = parseGrokGatewayToolId(folded);
+  if (gateway) {
+    const server = gateway.server.toLowerCase();
+    const action = gateway.tool.toLowerCase();
+    const parsed = parseToolId(`${server}__${action}`);
+    if (parsed.server === server && parsed.name === action) return parsed;
+    return parseToolId(gateway.number ? folded.slice(0, -3 - gateway.number.length) : folded);
+  }
+  const parsed = parseToolId(folded);
+  return parsed.server ? parsed : { name };
+}
+
 /** Grok's managed gateway names a connector's tool
  * `cursor__user-<server>-<tool>___<n>` (shared/grok-cloud-connectors.ts):
  * split at the first `__` that reads server `cursor` and a tool `…___23`.

@@ -1,26 +1,12 @@
-// Fast voice turns (server/voice/voice-turn.ts, docs/voice-mode-xai.md "A call
-// turn runs fast"), end to end through the real server and the fake Claude
-// CLI and its fake speech: a call turn runs on the fast model of the bot's own
-// engine at low effort (#4886: never another engine's), in a session
-// of its own started from a short view of the conversation and kept warm
-// from turn to turn, while the conversation keeps its own session; a
-// barge-in cuts the answer being written; lines said while the bot cannot
-// answer never pile up into turns; and a heavy request is handed to a
-// parallel task on the bot's main model.
+// Call turns share the conversation engine and keep the call's interruption
+// and the existing parallel task behavior.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../../scripts/control-omb.ts";
-import { VOICE_BRIEF_PREAMBLE } from "./voice-turn.ts";
-import { STATIC_CLAUDE_MODELS } from "../drivers/claude/config.ts";
-
-const CALL_ID = "call-fast-0123456";
-// The fast tier of Claude Code is its newest Haiku (pickVoiceModel, the tiers
-// Auto uses): the first Haiku of the engine's list, newest first. Claude Haiku
-// 5.5 took it from 4.5 when it was listed (#3257, #4386).
-const FAST = STATIC_CLAUDE_MODELS.options.find((option) => /haiku/.test(option.id))!.id;
+const CALL_ID = "call-turn-0123456";
 
 async function fixture(env: Record<string, string> = {}) {
   const server = await launchVerificationServer();
@@ -71,77 +57,34 @@ async function fixture(env: Record<string, string> = {}) {
 
 const said = (turn: number, text: string) => ({ text, sendId: `send-fast-00000${turn}`, voiceCall: { callId: CALL_ID, utteranceId: `utt-fast-00${turn}` } });
 
-it("runs a call on the fast model from a short context in one warm session, and the conversation keeps its own", async () => {
+it("uses the conversation model for every call turn and keeps the spoken lines in the thread", async () => {
   const t = await fixture();
   try {
-    // a long written conversation first, on the bot's main model
-    for (let turn = 1; turn <= 4; turn++) {
-      await t.send({ text: `[old-${turn}] ${"we discussed the firewall migration at length ".repeat(70)}` });
-      await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(turn);
-    }
+    await t.send({ text: "The blue lantern was repaired yesterday." });
+    await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(1);
     const written = t.launched().at(-1)!;
-    const mainModel = t.arg(written.argv, "--model");
-    const mainSession = t.arg(written.argv, "--resume") ?? t.arg(written.argv, "--session-id");
-    expect(mainModel).not.toBe(FAST);
-    const before = t.launched().length;
-    const promptsBefore = t.prompts().length;
-
+    const model = t.arg(written.argv, "--model");
+    const effort = t.arg(written.argv, "--effort");
     await t.call("start");
-    // the warm: the fast model of the bot's engine, a new session, never the conversation's
-    await expect.poll(() => t.launched().length, { timeout: 15_000 }).toBe(before + 1);
-    const warm = t.launched().at(-1)!;
-    expect(t.arg(warm.argv, "--model")).toBe(FAST);
-    expect(t.arg(warm.argv, "--resume")).toBeUndefined();
-    expect(t.arg(warm.argv, "--session-id")).not.toBe(mainSession);
-    expect(t.arg(warm.argv, "--effort")).toBe("low");
-
-    const started = performance.now();
-    for (let turn = 1; turn <= 3; turn++) {
+    for (let turn = 1; turn <= 2; turn++) {
       await t.send(said(turn, `question ${turn}`));
-      await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(4 + turn);
+      await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(1 + turn);
+      const launch = t.launched().at(-1)!;
+      expect(t.arg(launch.argv, "--model")).toBe(model);
+      expect(t.arg(launch.argv, "--effort")).toBe(effort);
+      expect(t.prompts().at(-1)).toContain(`question ${turn}`);
     }
-    const perTurnMs = (performance.now() - started) / 3;
-    // one process for the whole call: the warm one
-    expect(t.launched()).toHaveLength(before + 1);
-    const callPrompts = t.prompts().slice(promptsBefore);
-    expect(callPrompts).toHaveLength(3);
-    // the first spoken turn carries the short view: the latest turns, not the oldest
-    expect(callPrompts[0]).toContain(VOICE_BRIEF_PREAMBLE);
-    expect(callPrompts[0]).toContain("[old-4]");
-    // the older turns only as a short summary
-    expect(callPrompts[0]).toContain("[Earlier conversation summary");
-    // the conversation part of it stays inside the call budget (the system
-    // prompt's volatile half rides the same first message)
-    expect(Buffer.byteLength(callPrompts[0]!.slice(callPrompts[0]!.indexOf(VOICE_BRIEF_PREAMBLE)))).toBeLessThan(8_000);
-    // the later ones resume the call session with the words alone
-    for (const prompt of callPrompts.slice(1)) {
-      expect(prompt).not.toContain(VOICE_BRIEF_PREAMBLE);
-      expect(prompt).not.toContain("[old-4]");
-    }
-    expect(t.log()).toMatch(new RegExp(String.raw`\[voice-turn\] thread \S+: new call session on claude/${FAST}`));
-    expect(t.log()).toMatch(new RegExp(String.raw`\[voice-turn\] thread \S+: call session resumed on claude/${FAST}`));
-    await expect.poll(() => /\[voice-latency\] utt=utt-fast-003 /.test(t.log()), { timeout: 5_000 }).toBe(true);
-    console.log(`[voice-fast-turn] fake engine: ${Math.round(perTurnMs)} ms per call turn, send to settled reply\n${t.log().split("\n").filter((line) => line.includes("[voice-latency] utt=utt-fast")).join("\n")}`);
-
-    // hung up: the written turn resumes the conversation's own session on
-    // its own model, and hears what the call said
     await t.call("end");
     await t.send({ text: "in writing now" });
-    await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(8);
-    const after = t.launched().at(-1)!;
-    expect(t.arg(after.argv, "--model")).toBe(mainModel);
-    // never the call's session: the conversation's own (an engine that
-    // records what its session was handed), or a rebuild of the
-    // conversation (this CLI, which does not)
-    const callSession = t.arg(warm.argv, "--session-id");
-    expect(t.arg(after.argv, "--resume")).not.toBe(callSession);
-    if (t.arg(after.argv, "--resume") === undefined) expect(t.arg(after.argv, "--session-id")).not.toBe(callSession);
-    else expect(t.arg(after.argv, "--resume")).toBe(mainSession);
-    expect(t.prompts().at(-1)).toContain("question 3");
+    await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(4);
+    const users = (await t.messages()).filter((m) => m.role === "user");
+    expect(users.map((m) => m.text)).toEqual([
+      "The blue lantern was repaired yesterday.", "question 1", "question 2", "in writing now",
+    ]);
   } finally {
     await t.server.close();
   }
-}, 180_000);
+}, 90_000);
 
 it("a barge-in cuts the answer being written, and lines said meanwhile become one turn answering the newest", async () => {
   const t = await fixture({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_EXIT_DELAY_MS: "1500" });
@@ -191,15 +134,15 @@ it("a barge-in cuts the answer being written, and lines said meanwhile become on
     await expect.poll(answersAfter, { timeout: 20_000 }).toBe(1);
     await new Promise((resolve) => setTimeout(resolve, 3_000));
     expect(await answersAfter()).toBe(1);
-    // A line said once the stop is over, while the next line's turn runs, is
-    // a new request said on a call while the bot works: it starts beside that
-    // turn as a parallel task (#4216, server/busy-routing.ts callBusyMode),
-    // whose brief quotes the conversation for context and asks only that
-    // line. Every other prompt carrying both lines is the one merged turn.
+    // A line can arrive before the interrupt takes effect or just after the
+    // next turn starts. If it starts a parallel task, its brief must ask
+    // only that line. The rest of the conversation may appear as context.
     const parallel = t.prompts().filter((prompt) => prompt.includes("[Parallel task."));
-    for (const prompt of parallel) expect(prompt).toMatch(/\nRequest:\nis it fixed$/);
-    const merged = t.prompts().filter((prompt) => !prompt.includes("[Parallel task.") && prompt.includes("the one upstairs") && prompt.includes("is it fixed"));
-    for (const prompt of merged) expect(prompt).toContain("Before you could answer, they also said this on the call");
+    const parallelRequests = parallel.map((prompt) => prompt.split("\nRequest:\n").at(-1));
+    for (const request of parallelRequests) expect(["the one upstairs", "is it fixed"]).toContain(request);
+    expect(new Set(parallelRequests).size).toBe(parallelRequests.length);
+    const merged = t.prompts().filter((prompt) => prompt.includes("Before you could answer, they also said this on the call"));
+    for (const prompt of merged) expect(prompt).toMatch(/\bis it fixed$/);
     // and every line stays in the conversation
     const texts = (await t.messages()).filter((m) => m.role === "user").map((m) => m.text);
     expect(texts).toEqual(expect.arrayContaining(["the one upstairs", "is it fixed"]));

@@ -189,6 +189,14 @@ describe("destructive actions need their own explicit Always rule", () => {
     expect(destructiveKindOf({ tool: "mcp__gmail__send_email", input: "{}" })).toBe("external-message");
     expect(destructiveKindOf({ tool: CW_WRITE, input: ticketUpdate })).toBeUndefined();
   });
+  const camelCaseSendTools = ["mcp__nimbus__sendEmail", "nimbus__sendEmail", "cursor__user-Nimbus-sendEmail___23"];
+  it.each(camelCaseSendTools)("classifies camelCase send %s as an external message", (tool) => {
+    expect(destructiveKindOf({ tool, input: "{}" })).toBe("external-message");
+  });
+  it.each(camelCaseSendTools)("shows a confirmation card in Auto for camelCase send %s", (tool) => {
+    expect(ownerDecision({ mode: "auto", rules: [], call: call("{}", { tool }) }))
+      .toMatchObject({ kind: "card", reason: "destructive", destructive: "external-message" });
+  });
   it("an allow rule with any target does not cover a delete at Approval or Auto (Bypass asks nothing, 2026-11-06)", () => {
     const wide = rule({ scope: {} });
     expect(ownerDecision({ mode: "bypass", rules: [wide], call: call(ticketDelete) })).toMatchObject({ kind: "allow" });

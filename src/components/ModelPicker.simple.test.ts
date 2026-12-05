@@ -118,8 +118,24 @@ describe("model picker in Simple mode", () => {
   it("labels the composer chip with the effort, as in Advanced", () => {
     fixture.instances = [claude(true)];
     const markup = renderToStaticMarkup(createElement(ModelPicker, { bot: bot(), inComposer: true }));
-    // #4329: the chip names the provider, never the tool, then the model and its effort
-    expect(markup).toMatch(/<span class="truncate">Claude · Opus High<\/span>/);
+    // M-20261204-023: the chip names the model and its effort only; #4329:
+    // its tooltip names the provider, never the tool
+    expect(markup).toMatch(/<span class="truncate">Opus High<\/span>/);
+    expect(markup).toMatch(/data-tour="model"[^>]*title="Claude · Opus High/);
+  });
+
+  it("M-20261204-023: the chip names the model only; the account it runs on is in its tooltip", () => {
+    const account = (instanceId: string, email: string): InstanceInfo => ({
+      ...claude(true), instanceId, displayName: email,
+      snapshot: { state: "available", version: "2.1.300", authenticated: true, account: { email } },
+    } as InstanceInfo);
+    fixture.instances = [account("claude-personal", "ada@example.test"), account("claude-team", "ada.team@example.test")];
+    const onTeam: Bot = { ...bot(), modelSelection: { instanceId: "claude-team", model: "claude-opus", effort: "high" } };
+    const markup = renderToStaticMarkup(createElement(ModelPicker, { bot: onTeam, inComposer: true }));
+    const chip = /<button data-tour="model"[^>]*>/.exec(markup)?.[0] ?? "";
+    expect(markup).toMatch(/<span class="truncate">Opus High<\/span>/);
+    expect(chip).toContain('title="Claude · Opus High · ada.team@example.test');
+    expect(markup).not.toMatch(/<span class="truncate">[^<]*example\.test/);
   });
 
   it("lists local models under This computer in Simple too", () => {

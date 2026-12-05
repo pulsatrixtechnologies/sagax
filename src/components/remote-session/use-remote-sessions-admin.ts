@@ -87,8 +87,8 @@ export interface UnattendedHostsState {
  * visible. Each read is one short Perspicax MCP session (remote_support_hosts
  * through the person's seat), so a hidden window or tab reads nothing, a
  * reload asked meanwhile included, and the page reads once at once when it
- * shows again. */
-export function useUnattendedHosts(): UnattendedHostsState {
+ * shows again. A summary can read it without an interval. */
+export function useUnattendedHosts({ poll = true }: { poll?: boolean } = {}): UnattendedHostsState {
   const [state, setState] = useState<Omit<UnattendedHostsState, "reload">>({ hosts: [], available: false, loading: true });
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((value) => value + 1), []);
@@ -109,9 +109,9 @@ export function useUnattendedHosts(): UnattendedHostsState {
         .catch(() => { if (!stop) setState((prev) => ({ ...prev, loading: false })); });
     };
     load();
-    const timer = setInterval(load, 15_000);
+    const timer = poll ? setInterval(load, 15_000) : undefined;
     return () => { stop = true; clearInterval(timer); };
-  }, [tick, visible]);
+  }, [poll, tick, visible]);
   return { ...state, reload };
 }
 

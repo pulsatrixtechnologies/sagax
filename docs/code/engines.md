@@ -1610,9 +1610,10 @@ the rule: no card, the turn continues at once.
 - Candidates are `autoEnginesFor` (the same filter Auto uses): enabled,
   organization policy and `allowedEngines`, sign-ins and keys of this
   speaker (`resolveEngineAccess`), approval mode, tools the thread needs.
-  Same-provider accounts rotate first (`limitBackupAllowed`, #2192). Order:
-  same-provider pool (more headroom first), then the bot's own backups, then
-  the default model of new bots, then the catalog. Engines blocked for this
+  Same-provider accounts rotate first (`limitBackupAllowed`, #2192), keeping
+  the current model where offered. A same-provider account with a spent plan
+  is skipped. The bot's backups, the default model of new bots, and the
+  catalog follow in that order. Engines blocked for this
   payer are skipped: no ping-pong, at most 3 takeovers per message.
 - A refusal bound to one model and to extra-usage credits (Claude's
   `limitScope` "model") moves quietly: another model of the same account in
@@ -1633,8 +1634,8 @@ the rule: no card, the turn continues at once.
   is, once. A routine run, a webhook run or a proactive wake goes on at once
   on the backup, else waits for a reset under 12 h or fails with the
   engine's reset (2026-11-02, "A refused run goes on elsewhere" above).
-  Delegations only block the engine: their next turn starts on a backup
-  before it is refused (`beforeTurn` in `startTurn`).
+  A direct peer turn takes the same backup. Its requester waits for the
+  replacement turn to answer and receives the refusal if no backup starts.
 - Auto threads are left to Auto. Off with `SAGAX_LIMIT_FAILOVER=0`. Tests:
   `server/usage/limit-reset-time.test.ts`, `server/usage/limit-failover.test.ts`,
   `server/usage/limit-failover-host.test.ts`, `src/lib/limit-failover.test.ts`,

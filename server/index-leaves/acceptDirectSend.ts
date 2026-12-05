@@ -16,6 +16,7 @@ async function acceptDirectSend(
     sender?: ResolvedSender;
     trigger: UsageTrigger;
     via?: "call";
+    voiceCall?: Message["voiceCall"];
     /** Who speaks (org payer and join rules); absent: from `sender`'s auth. */
     speaker?: TurnSpeaker;
     /** The Live call the words were spoken on (Message.callId); only with via. */
@@ -34,7 +35,7 @@ async function acceptDirectSend(
   const host = getHost();
   const { spokenLineFields } = host;
 
-  const { botId, threadId, text, sendId, replyTo, sender, trigger, via, speaker, callId, dataContext, personPresent, principalId } = input;
+  const { botId, threadId, text, sendId, replyTo, sender, trigger, via, voiceCall, speaker, callId, dataContext, personPresent, principalId } = input;
   const refused = host.directSendRefusal(botId, threadId);
   if (refused) throw refused;
   return host.sendSequencer.run(
@@ -122,13 +123,14 @@ async function acceptDirectSend(
           trigger,
           speaker,
           via,
+          voiceCall,
           callId
         });
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId, ...(reason ? { reason } : {}) };
       };
       if (callMode === "parallel") {
         return parallelOrWait(() => host.startParallelTask({
-          botId, threadId, text, replyTo, sendId, sender, trigger, speaker, via, callId,
+          botId, threadId, text, replyTo, sendId, sender, trigger, speaker, via, voiceCall, callId,
           ...(principalId ? { principalId } : {})
         }), () => queueAfter("capacity"));
       }
@@ -199,6 +201,7 @@ async function acceptDirectSend(
             ...(dataContext ? { dataContext } : {}),
             steered: true,
             sender,
+            ...(voiceCall ? { voiceCall } : {}),
             ...spokenLineFields(via, callId)
           });
           // Written here, as the words that start a turn are (startTurn).
@@ -220,7 +223,7 @@ async function acceptDirectSend(
           return { ok: true as const, steered: true as const, threadId, message };
         }
         if (!current.busy) {
-          return host.startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, speaker, undefined, via, callId, dataContext);
+          return host.startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, speaker, voiceCall, via, callId, dataContext);
         }
         const queued = host.queueSteeredMessage(current.id, threadId, text, {
           replyToId: replyTo?.id,
@@ -231,11 +234,12 @@ async function acceptDirectSend(
           trigger,
           speaker,
           via,
+          voiceCall,
           callId
         });
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId };
       }
-      return host.startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, speaker, undefined, via, callId, dataContext);
+      return host.startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, speaker, voiceCall, via, callId, dataContext);
     },
   );
 }

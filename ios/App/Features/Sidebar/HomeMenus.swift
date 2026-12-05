@@ -335,25 +335,31 @@ struct BotMoveToMenu: View {
 /// Team map, Automations, Memory, Achievements, About, Help Center.
 struct HomeAccountMenuItems: View {
     let select: (AccountMenuItem) -> Void
+    var openProfile: (() -> Void)? = nil
+    @ObservedObject private var flags = DesktopSidebarFlags.shared
     @EnvironmentObject private var session: Session
     @ObservedObject private var achievements = AchievementStore.shared
     @ObservedObject private var routines = AccountRowModel.shared
 
     /// The account menu's groups, for this menu and the apps menu (`HomeAppsMenu`).
     @MainActor
-    static func groups(session: Session, achievements: AchievementStore) -> [[AccountMenuItem]] {
+    static func groups(session: Session, achievements: AchievementStore, features: ServerFeatures?) -> [[AccountMenuItem]] {
         NavigationMenus.account(
             gate: session.surfaceGate,
             hasArchivedBots: !session.surfaceGate.restorableArchivedBots(session.state.bots).isEmpty,
             achievementsReady: session.connection != nil && achievements.status != .unavailable,
-            connected: session.connection != nil
+            connected: session.connection != nil,
+            features: features
         )
     }
 
     var body: some View {
-        let groups = Self.groups(session: session, achievements: achievements)
-        // the desktop row's name, title and points (#194)
-        Section { } header: { AccountMenuHeader() }
+        let groups = Self.groups(session: session, achievements: achievements, features: flags.features)
+        if flags.features?.profilePage == true, let openProfile {
+            AccountMenuHeader(openProfile: openProfile)
+        } else {
+            Section { } header: { AccountMenuHeader() }
+        }
         ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
             if index > 0 { Divider() }
             ForEach(group, id: \.self) { item in

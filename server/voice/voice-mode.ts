@@ -75,7 +75,7 @@ import {
 import { issuedKey, type MediaProviderSource, type MediaSourceOptions } from "../media/provider-sources.ts";
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import { catalogVoiceIn, catalogVoiceSentence } from "../tts/catalog-voice-words.ts";
-import { voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
+import { callSpeechKeys, voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
 import { cleanVoiceModeSettings } from "../../shared/voice-mode.ts";
 import {
   candidateProvider,
@@ -1320,7 +1320,10 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     const booked: UsageFor = listening ? (candidate) => (model, input) => usageFor(candidate)(model, input, "listening") : usageFor;
     return listen(req, res, url, json, sttKeys, refusals, who, booked, keyterms(), target.threadId);
   }
-  if (action === "speech") return speech(req, res, url, json, ttsKeys, refusals, who, usageFor, voiceFor, target.threadId, { speed: target.speed, language: target.language });
+  // #6331 (D-20261130-012): a call's speech follows the selected voice
+  // provider: the socket starts on its keys, another provider the silent
+  // fallback when its keys give way.
+  if (action === "speech") return speech(req, res, url, json, callSpeechKeys(picked, routes.speech.serving, ttsKeys), refusals, who, usageFor, voiceFor, target.threadId, { speed: target.speed, language: target.language });
 
   if (action === "speak" || action === "stream") {
     const record = body as Record<string, unknown>;

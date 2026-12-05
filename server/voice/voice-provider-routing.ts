@@ -92,6 +92,20 @@ export async function voiceProviderRoutes(
 /** At the spending cap, voice from a local source keeps working through the
  * person's own computer or a computer shared with them. Paid voice stays
  * blocked (D-20261202-015, D-20261203-023). */
+/** #6331 (D-20261130-012): a call's speech follows the selected voice
+ * provider: its keys come first (the call's socket starts on them), every
+ * other key stays as the silent fallback, and "auto" keeps its own order. */
+export function callSpeechKeys(
+  picked: "auto" | VoiceProviderId,
+  serving: ReadonlyMap<VoiceProviderId, readonly VoiceCandidate[]>,
+  keys: readonly VoiceCandidate[],
+): VoiceCandidate[] {
+  if (!keys.length || picked === "auto" || isCatalogVoiceProvider(picked)) return [...keys];
+  const own = serving.get(picked);
+  if (!own?.length) return [...keys];
+  return [...own, ...keys.filter((candidate) => candidateProvider(candidate) !== picked)];
+}
+
 export function withinVoiceBudget(deps: VoiceModeDeps, keys: VoiceCandidate[]): VoiceCandidate[] {
   try { deps.assertWithinBudget?.(); } catch (error) {
     const free = keys.filter((candidate) => candidate.source === "computer");

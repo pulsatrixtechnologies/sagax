@@ -77,7 +77,7 @@ export function RealtimeCallEngine({ bot, localUnavailable = false, priorCall }:
   const data = useMemo<LiveCallData | null>(
     () => call && state
       ? {
-        botId: bot.id, call, state, startedAt, heard, caption, note, notice: shownNotice, transcript, metrics, realtime: true,
+        botId: bot.id, call, state, startedAt, heard, caption, note, notice: shownNotice, transcript, metrics, realtime: true, speech: "xai",
         // a refusal (no realtime voice, a refused key) is said and stays: no retry pretends otherwise
         noteRetry: !call.refused,
         retry: () => { setNote(null); call.retry(); },

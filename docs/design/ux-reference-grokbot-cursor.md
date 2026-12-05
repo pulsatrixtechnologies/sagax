@@ -4152,3 +4152,21 @@ every slot: a framed one draws one frame and no bar of the host),
 - Une section apparaît si elle contient des résultats. Le bandeau arrondi de
   la palette marque l'appui et reste visible pendant l'ouverture d'un résultat
   asynchrone. La feuille Nouvelle discussion garde sa disposition.
+
+### 8.17 Mon profil sur iPhone et iPad (#6133)
+
+Le menu du compte iPad ouvre Mon profil dans la colonne principale. Sur
+iPhone, le nom et la photo dans le menu du compte ouvrent la même page dans
+une pile plein écran. La barre du profil présente un retour au parent, la
+photo et le nom pour revenir à Mon profil, et un bouton pour fermer la page.
+Le profil racine affiche seulement le bouton de fermeture dans cette barre.
+Les boutons ronds font 36 pt, la capsule du nom fait 40 pt et leurs cibles
+tactiles font 44 pt.
+
+Les pages partagent la rangée de titre, l’action principale, la recherche
+et les menus avec les composants du thème Desktop. La galerie
+`my-profile-blocks` les expose aux captures de parité à 402x874, 1366x1024
+et 834x1194. Les vues inscrites pour les lots suivants entrent dans la
+capture quand leur page native est prête. Les deux entrées continuent
+d’afficher les menus actuels tant que le serveur n’active pas
+`features.profilePage`.

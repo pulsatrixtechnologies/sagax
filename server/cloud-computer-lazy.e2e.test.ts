@@ -11,7 +11,7 @@ import { createServer, type Server } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CONTROL_WAITED } from "./control-client.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
@@ -456,4 +456,34 @@ describe("a cloud computer starts only when the bot uses it", () => {
       refuse.creates = false;
     }
   }, 60_000);
+  it("a signed-out engine reports reconnect once, with no relay call", async () => {
+    const signedOutCli = join(home, "signed-out-cli.mjs");
+    writeFileSync(signedOutCli, [
+      "#!/usr/bin/env node",
+      'process.env.FAKE_CLAUDE_MODE = "not-logged-in";',
+      'process.env.FAKE_CLAUDE_AUTH = "out";',
+      `await import(${JSON.stringify(pathToFileURL(FAKE_CLAUDE).href)});`,
+    ].join("\n"), { mode: 0o700 });
+    // The other personal accounts also refuse this turn.
+    const siblings = ["claude", "uses"];
+    try {
+      for (const id of siblings) await apiOk("PATCH", `/api/instances/${id}`, { cli: signedOutCli });
+      const bot = await cloudBot("Signed out", { modelSelection: { instanceId: "claude-out", model: "claude-sonnet-5" } });
+      const before = requests.length;
+      await apiOk("POST", `/api/bots/${bot.id}/messages`, { text: "hi" });
+      const row = await failedRow(bot.id);
+      expect(row.tool).toMatchObject({
+        name: "error: Reconnect your account to continue.", terminal: true,
+        limitFailover: { kind: "exhausted", cause: "signed_out" },
+      });
+      await idle(bot.id);
+      expect((await task(bot.id))?.messages.filter((message: any) => message.tool?.ok === false)).toHaveLength(1);
+      expect(await apiOk("GET", `/api/bots/${bot.id}/send-state`)).toMatchObject({ block: null });
+      expect(requests.slice(before)).toEqual([]);
+      await apiOk("DELETE", `/api/bots/${bot.id}`);
+    } finally {
+      for (const id of siblings) await apiOk("PATCH", `/api/instances/${id}`, { cli: FAKE_CLAUDE });
+    }
+  }, 30_000);
+
 });

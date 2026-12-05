@@ -4266,6 +4266,33 @@ and both languages. Regenerate the profile gallery with
 
 Calendar inventory: `src/components/routines/routines.inventory.dom.test.ts`.
 
+### 8.15.10 My profile: Team map (#6182)
+
+With My profile enabled, the Team map opens in the shared profile frame from
+the palette, the profile and direct links. The title row counts visible bots,
+named teams and handoffs over seven days. Its Add menu brings together team
+creation, plugin import and the existing computer actions. The menu offers the
+actions the signed-in person can use.
+
+- The toolbar groups state counts, bot search and the More menu. More holds the
+  searchable team filter, the handoff panel toggle, minimap, image export,
+  keyboard help and the legend. The chart keeps its existing team placement,
+  links, drag ordering and move confirmation. Busiest pairs opens the handoff
+  panel from the chart, with zoom and Fit in its lower corner.
+- The bot popover keeps the current model and computer, the last handoff and
+  shortcuts to the bot's handoffs, chat and page. A team's menu keeps shared
+  instructions, memory and team management. The team's computer opens the
+  computers view.
+- Below 560 px of content width, the chart gives way to cards grouped by team.
+  The bot's row menu has chat, page, and available ordering and move actions.
+  The team menu and computer stay in the group heading and handoffs follow the
+  groups. The shared frame handles back and close, including an open detail.
+- The gallery uses the real profile host and reducer. Capture it with
+  `node scripts/capture/my-profile.mjs --gallery team-map`. The gallery's
+  regular Team map route also supplies the switch-off comparison. The
+  screenshots use the shared profile bar, the active skin, and the app's bot
+  avatars and org chart.
+
 ### 8.15.14 My profile: Browse Bots (#6361, D-20261204-013)
 
 The desktop and web profile view uses the shared profile frame. The catalog's

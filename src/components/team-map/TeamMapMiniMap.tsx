@@ -1,5 +1,7 @@
 import type { PointerEvent } from "react";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useProfileLook } from "../content-page";
 import type { OrgLayout, OrgBot } from "@/lib/team-map-layout";
 
 export const MINIMAP_W = 168;
@@ -13,6 +15,7 @@ export function TeamMapMiniMap<T extends OrgBot>({ layout, view, size, onPan }: 
   size: { w: number; h: number };
   onPan: (worldX: number, worldY: number) => void;
 }) {
+  const profile = useProfileLook();
   const k = Math.min(MINIMAP_W / layout.width, MINIMAP_MAX_H / layout.height);
   const width = layout.width * k;
   const height = layout.height * k;
@@ -23,7 +26,7 @@ export function TeamMapMiniMap<T extends OrgBot>({ layout, view, size, onPan }: 
   };
   return (
     <div role="img" aria-label={t("teamMap.org.minimap")} data-team-map-minimap=""
-      className="absolute bottom-4 right-4 z-30 touch-none overflow-hidden rounded-xl border border-hairline/60 bg-panel/95 shadow-sm"
+      className={cn("absolute right-4 z-30 touch-none overflow-hidden rounded-xl border border-hairline/60 bg-panel/95 shadow-sm", profile ? "bottom-14" : "bottom-4")}
       style={{ width, height }}
       onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); go(event); }}
       onPointerMove={(event) => { if (event.buttons === 1) go(event); }}>

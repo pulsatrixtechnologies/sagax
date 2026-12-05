@@ -30,6 +30,23 @@ in `GET /api/pages` with `sharedBy` and `canRemove`, and in a "Shared Pages"
 section of the Library tab. Tests: `server/pages/published-pages.test.ts`,
 `src/components/PageShare.test.ts`.
 
+## The page's readable address (2026-12-05, #6380)
+
+The person can choose a human-readable slug for a published page
+(`setSlug`, the Share popover's "Page address" field, `PATCH
+/api/pages/:id` `{ slug }`): `/pages/view/<slug>` then opens the same page
+as its token link, which stays as the fallback and is always returned as
+`tokenPath` in the summary. The slug is the person's choice, checked
+(2 to 80 characters, shared/published-pages.ts `parsePageSlug`), stable
+across versions and renames, unique among that person's pages; two pages
+never take the same one. A slug opens nothing on its own: published, not
+expired, and the reader's access (`pageReadable`, the organization's link
+switch) are checked exactly as on the token address, so a private or org
+page never becomes public because a slug exists. Revoking drops the link:
+both addresses 404; publishing again mints a new link and the slug (the
+person's choice) keeps pointing at the live page. The frame and the comment
+form always carry the token.
+
 ## Page view (2026-10-28; lot 5 layout 2026-10-31, stage default after native audit)
 
 A page a bot proposes shows in the conversation as a card with a live,

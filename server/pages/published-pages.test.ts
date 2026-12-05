@@ -25,6 +25,7 @@ import {
   type PublicPageOptions,
 } from "../routes/published-pages.ts";
 import type { Message } from "../store.ts";
+import type { PageRecord } from "./published-pages.ts";
 import { encodeSkinTokens, PAGE_THEME_LAYER, PAGE_THEME_STYLE_ID } from "../../src/lib/page-theme.ts";
 import { PAGE_LIMITS, PAGE_OPEN_MESSAGE, pageCsp, pageFrameSandbox, parsePageProposal, validExpiry } from "../../shared/published-pages.ts";
 import { parseReaderBoot, READER_BOOT_ID, READER_MASCOT_ID, readerNotice } from "../../shared/page-reader.ts";
@@ -183,6 +184,16 @@ function published(pages: PublishedPages, access: "private" | "org" | "link" = "
   const { page } = proposed(pages, ownerId);
   pages.publish(page.id, { version: 1, access, expiresAt: null });
   return { id: page.id, path: pages.path(pages.get(page.id)!.linkId!) };
+}
+
+/** The same, with a valid slug for the page's address (#6380). */
+function publishedWithSlug(pages: PublishedPages, slug: string, access: "private" | "org" | "link" = "link") {
+  const { page } = proposed(pages, "pr_alice");
+  pages.publish(page.id, { version: 1, access, expiresAt: null });
+  const result = pages.setSlug(page.id, slug, "pr_alice");
+  if ("ok" in result) throw new Error(result.error);
+  const record = result as PageRecord;
+  return { id: page.id, summary: pages.summary(record, "https://sagax.example.com", true), path: pages.path(pages.get(page.id)!.linkId!) };
 }
 
 describe("approval before anything is served", () => {
@@ -1738,6 +1749,161 @@ describe("who writes a page's state: the page's declaration within its sharing (
     expect(edited.body!.version).toBe(2);
     // share stays with the page's person
     expect((await call(handler, session("pr_editor"), "POST", `/api/pages/${id}/share`, { audience: "org" })).status).toBe(404);
+  });
+});
+
+describe("human-readable addresses: a slug the person chooses (#6380)", () => {
+  it("a chosen slug gives the published page a readable public address; the token link stays as the fallback", async () => {
+    const { pages } = store();
+    const { id, summary } = publishedWithSlug(pages, "rapport-trimestriel");
+    expect(summary.url).toBe("https://sagax.example.com/pages/view/rapport-trimestriel");
+    expect(summary.path).toBe("/pages/view/rapport-trimestriel");
+    // the summary still carries the token link, as page.url did before
+    const token = pages.path(pages.get(id)!.linkId!);
+    expect(summary.tokenPath).toBe(token);
+    expect(pages.summary(pages.get(id)!, "https://sagax.example.com", true).tokenPath).toBe(token);
+
+    // the readable address serves the wrapper and its frame, like the token link
+    const { wrapper, frame } = await read(pages, summary.path!, null);
+    expect(wrapper.status).toBe(200);
+    expect(frame?.status).toBe(200);
+    const csp = String(wrapper.headers["content-security-policy"]);
+    expect(csp).toContain(`frame-src sagax.example.com/pages/frame/${token.slice("/pages/view/".length)};`);
+
+    // renaming the page keeps the slug; a new version does too (stable across versions)
+    pages.rename(id, "Rapport v2");
+    expect(pages.propose({ pageId: id, botId: "bot1", threadId: "t1", title: "x", kind: "html", content: HTML + "<!-- 2 -->" }).ok).toBe(true);
+    expect(pages.get(id)!.slug).toBe("rapport-trimestriel");
+    expect((await hit(options(pages, null), summary.path!)).status).toBe(200);
+
+    // revoke: both the slug and the token link go, and stay gone
+    pages.revoke(id);
+    expect((await hit(options(pages, null), summary.path!)).status).toBe(404);
+    expect((await hit(options(pages, null), token)).status).toBe(404);
+    // publishing again mints a new link; the slug stays the person's address
+    // (their choice, stable), and it now opens the new link
+    pages.publish(id, { version: 2, access: "link", expiresAt: null });
+    expect((await hit(options(pages, null), summary.path!)).status).toBe(200);
+    expect(pages.get(id)!.slug).toBe("rapport-trimestriel");
+    expect((await hit(options(pages, null), "/pages/view/rien-que-ca")).status).toBe(404);
+  });
+
+  it("a slug is checked: 2 to 80 characters of letters, numbers, dashes or dots, letters or numbers at the edges", () => {
+    const { pages } = store();
+    const { page } = proposed(pages);
+    pages.publish(page.id, { version: 1, access: "link", expiresAt: null });
+    for (const good of ["rapport", "a-b.c_d", "rapport-2026", "été", "2026"]) {
+      const result = pages.setSlug(page.id, good);
+      expect("ok" in result, `${good}: ${JSON.stringify(result)}`).toBe(false);
+      expect(pages.get(page.id)!.slug, good).toBe(good);
+    }
+    for (const bad of ["x", "a".repeat(81), "-rapport", "rapport-", "rap port", "rap/port", "rapport!", "..a", "a..b", "-.", "._a"]) {
+      const result = pages.setSlug(page.id, bad);
+      if ("ok" in result) {
+        expect(result.ok, JSON.stringify(bad)).toBe(false);
+        expect(result.code).toBe("bad_slug");
+      } else {
+        expect.unreachable(`"${bad}" was accepted`);
+      }
+    }
+    // null or "" clears it: the readable address goes, the token link stays
+    const cleared = pages.setSlug(page.id, null);
+    expect("ok" in cleared).toBe(false);
+    expect(pages.get(page.id)!.slug).toBeUndefined();
+    pages.setSlug(page.id, "rapport");
+    const clearedEmpty = pages.setSlug(page.id, "");
+    expect("ok" in clearedEmpty).toBe(false);
+    expect(pages.get(page.id)!.slug).toBeUndefined();
+    // every change is recorded, including the slug's
+    expect(pages.get(page.id)!.history.map((entry) => entry.action)).toContain("slug");
+  });
+
+  it("two pages of one person cannot take the same slug, whatever the case", () => {
+    const { pages } = store();
+    const first = proposed(pages, "pr_alice");
+    pages.publish(first.page.id, { version: 1, access: "link", expiresAt: null });
+    expect("ok" in pages.setSlug(first.page.id, "rapport")).toBe(false);
+    const second = proposed(pages, "pr_alice", { botId: "bot2" });
+    pages.publish(second.page.id, { version: 1, access: "link", expiresAt: null });
+    const clash = pages.setSlug(second.page.id, "RAPPORT");
+    if ("ok" in clash) {
+      expect(clash.ok).toBe(false);
+      expect(clash.code).toBe("slug_taken");
+    } else {
+      expect.unreachable("the clash was accepted");
+    }
+    expect(pages.get(second.page.id)!.slug).toBeUndefined();
+    // another person may take it
+    const third = proposed(pages, "pr_bob", { botId: "bot3" });
+    pages.publish(third.page.id, { version: 1, access: "link", expiresAt: null });
+    expect("ok" in pages.setSlug(third.page.id, "rapport")).toBe(false);
+  });
+
+  it("the slug never opens a page: private, org and expired pages keep their checks", async () => {
+    const { pages } = store();
+    const kept = publishedWithSlug(pages, "prive", "private");
+    // a private page reads for its person only, even with a known slug
+    expect((await read(pages, kept.summary.path!, null)).wrapper.status).toBe(404);
+    expect((await read(pages, kept.summary.path!, { principalId: "pr_alice", computerOwner: false })).frame?.status).toBe(200);
+
+    const org = publishedWithSlug(pages, "orgue", "org");
+    expect((await read(pages, org.summary.path!, null)).wrapper.status).toBe(404);
+    expect((await read(pages, org.summary.path!, { principalId: "pr_bob", computerOwner: false })).frame?.status).toBe(200);
+
+    // an expiry holds on the readable address too
+    const expiring = publishedWithSlug(pages, "expire", "link");
+    const before = now;
+    now += 60 * 60 * 1000;
+    try {
+      pages.update(expiring.id, { expiresAt: now + 1000 });
+      expect((await hit(options(pages, null), expiring.summary.path!)).status).toBe(200);
+      now += 5000;
+      expect((await hit(options(pages, null), expiring.summary.path!)).status).toBe(404);
+    } finally {
+      now = before;
+    }
+
+    // a made-up slug answers the same 404, like a made-up token
+    expect((await hit(options(pages, null), "/pages/view/rien-que-personne")).status).toBe(404);
+    // and the organization's switch for public links holds: off, a slug page reads as "org"
+    const off = publishedWithSlug(pages, "coupe", "link");
+    pages.setPolicy({ linkSharing: false });
+    expect((await read(pages, off.summary.path!, null)).wrapper.status).toBe(404);
+    expect((await read(pages, off.summary.path!, { principalId: "pr_bob", computerOwner: false })).frame?.status).toBe(200);
+    pages.setPolicy({ linkSharing: true });
+  });
+
+  it("a page kept without a slug reads its token link exactly as before", async () => {
+    const { pages } = store();
+    const { id, path } = published(pages);
+    const summary = pages.summary(pages.get(id)!, "https://x", true);
+    expect(summary.url).toBe(`https://x${summary.tokenPath}`);
+    expect((await read(pages, path, null)).wrapper.status).toBe(200);
+  });
+
+  it("the PATCH route checks the slug, refuses a taken one and answers the readable url", async () => {
+    const { pages } = store();
+    const { page } = proposed(pages, "pr_alice");
+    pages.publish(page.id, { version: 1, access: "link", expiresAt: null });
+    const handler = routes(pages);
+    const alice = session("pr_alice");
+    const bad = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { slug: "rap port" });
+    expect(bad.status).toBe(400);
+    expect(bad.body!.code).toBe("bad_slug");
+    const ok = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { slug: "Rapport" });
+    expect(ok.status).toBe(200);
+    expect(ok.body!.page.slug).toBe("rapport");
+    expect(ok.body!.page.url).toBe("https://sagax.example.com/pages/view/rapport");
+    // another person's page reads exactly like a missing one, even from the bot's owner
+    const other = proposed(pages, "pr_bob", { botId: "bot2" });
+    pages.publish(other.page.id, { version: 1, access: "link", expiresAt: null });
+    expect("ok" in pages.setSlug(other.page.id, "rapport")).toBe(false);
+    const clash = await call(handler, alice, "PATCH", `/api/pages/${other.page.id}`, { slug: "autre" });
+    expect(clash.status).toBe(404);
+    const cleared = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { slug: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body!.page.slug).toBeUndefined();
+    expect(cleared.body!.page.url).toBe(`https://sagax.example.com${pages.path(pages.get(page.id)!.linkId!)}`);
   });
 });
 

@@ -120,6 +120,8 @@ describe("the open page's pure rules (2026-10-28)", () => {
 describe("the page's links and a deleted page (0.8.11)", () => {
   it("Open in browser and Copy link take the page's reading link only, never the app's address", () => {
     expect(pageReadingUrl("https://sagax.example.com/pages/view/abc.def")).toBe("https://sagax.example.com/pages/view/abc.def");
+    // the readable address of a page with a slug (#6380)
+    expect(pageReadingUrl("https://sagax.example.com/pages/view/rapport-trimestriel")).toBe("https://sagax.example.com/pages/view/rapport-trimestriel");
     for (const bad of ["https://sagax.example.com/", "https://sagax.example.com/pages/preview/abcdefgh/1", "https://sagax.example.com/settings", "javascript:alert(1)", "/pages/view/abc", "", undefined, null]) {
       expect(pageReadingUrl(bad), String(bad)).toBeNull();
     }

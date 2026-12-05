@@ -48,6 +48,18 @@ describe("what one gesture sends", () => {
   });
 });
 
+describe("#6380: the page's readable address", () => {
+  it("saving the slug is one PATCH on the shared page; a draft publishes first", () => {
+    expect(sharePlan(live, 2, { kind: "slug", slug: "rapport-2026" }, now)).toEqual([{ method: "PATCH", path: "", body: { slug: "rapport-2026" } }]);
+    expect(sharePlan(live, 2, { kind: "slug", slug: null }, now)).toEqual([{ method: "PATCH", path: "", body: { slug: null } }]);
+    // a draft has no address yet: saving its slug waits for its first share
+    expect(sharePlan(draft, 3, { kind: "slug", slug: "rapport" }, now)).toEqual([
+      { method: "POST", path: "/publish", body: { version: 3, access: "private", expiresAt: null } },
+      { method: "PATCH", path: "", body: { slug: "rapport" } },
+    ]);
+  });
+});
+
 describe("the invite lists", () => {
   it("adds once, removes case-insensitively", () => {
     const one = withInvite(undefined, { kind: "person", id: "pr_b" }, true);

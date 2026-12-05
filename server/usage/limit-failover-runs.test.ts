@@ -26,9 +26,10 @@ const GROK: ModelSelection = { instanceId: "grok", model: "grok-4.5" };
 const GROK_FAST: ModelSelection = { instanceId: "grok", model: "grok-4.7-build-fast" };
 const CODEX_FAST: ModelSelection = { instanceId: "codex", model: "gpt-6.1-luna" };
 const CLAUDE: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
-const DRIVERS: Record<string, string> = { claude: "claudeAgent", codex: "codex", grok: "grokAgent" };
-const NAMES: Record<string, string> = { claude: "Claude", codex: "Codex", grok: "Grok" };
-const MODELS: Record<string, string[]> = { claude: ["claude-sonnet-5"], codex: ["gpt-6.1-sol", "gpt-6.1-luna"], grok: ["grok-4.5", "grok-4.7-build-fast"] };
+const CLAUDE_SPARE: ModelSelection = { ...CLAUDE, instanceId: "claude-spare" };
+const DRIVERS: Record<string, string> = { claude: "claudeAgent", "claude-spare": "claudeAgent", codex: "codex", grok: "grokAgent" };
+const NAMES: Record<string, string> = { claude: "Claude", "claude-spare": "Nimbus spare", codex: "Codex", grok: "Grok" };
+const MODELS: Record<string, string[]> = { claude: [CLAUDE.model], "claude-spare": ["claude-haiku-5", CLAUDE.model], codex: ["gpt-6.1-sol", "gpt-6.1-luna"], grok: ["grok-4.5", "grok-4.7-build-fast"] };
 const LIMIT_2H = "You've hit your usage limit. Try again in 2 hours.";
 type EventBody = RuntimeEvent extends infer E ? E extends RuntimeEvent ? Omit<E, "eventId" | "provider" | "threadId" | "createdAt"> : never : never;
 
@@ -42,6 +43,8 @@ afterEach(() => {
  * conversation, its last message their own. */
 function world(options: {
   own?: ModelSelection; fast?: ModelSelection; allowed?: string[]; language?: string; plans?: Record<string, number>; chat?: boolean;
+  usedPercent?: Record<string, number>;
+  models?: Record<string, string[]>;
   /** Every run joins the person's conversation "chat" (a wait's follow-up does, wait-host.ts) instead of a hidden task. */
   joinChat?: boolean;
   /** false: SAGAX_LIMIT_FAILOVER=0, automatic switching off on this server. */
@@ -71,7 +74,9 @@ function world(options: {
   const resent: Array<{ threadId: string; messageId: string; on: ModelSelection }> = [];
   /** Every model switch of a conversation (each one replays its engine session). */
   const switches: Array<{ threadId: string; to: ModelSelection }> = [];
-  const candidatesNow = (): LimitCandidate[] => allowed.map((id) => ({ instanceId: id, driverKind: DRIVERS[id]!, models: MODELS[id]! }));
+  const candidatesNow = (): LimitCandidate[] => allowed.map((id) => ({
+    instanceId: id, driverKind: DRIVERS[id]!, models: options.models?.[id] ?? MODELS[id]!, via: "subscription",
+  }));
   /** What the person's usage report shows spent now (J4): a top-up deletes an engine's entry. */
   const plans: Record<string, number> = { ...options.plans };
   const store = new LimitFailoverStore({ file: null, now: () => clock.now });
@@ -85,6 +90,7 @@ function world(options: {
     candidatesNow,
     refuseModel: (payer, selection, until) => { refusedModels.push({ payer, selection, until }); },
     planLimitUntil: (_payer, instanceId) => plans[instanceId] ?? null,
+    planUsedPercent: (_payer, instanceId) => options.usedPercent?.[instanceId] ?? null,
     preferred: () => [],
     config: () => undefined,
     payer: () => "person",
@@ -434,6 +440,40 @@ describe("a webhook run or a scheduled routine its engine's limit refused", () =
     await w.tick();
     expect(w.started[1]!.selection.instanceId).toBe("codex");
     w.complete(w.started[1]!.threadId);
+    expect(w.run(run.id).status).toBe("completed");
+  });
+
+  it("continues a weekly limited routine run on the second Claude account with 99% used", async () => {
+    const w = world({ own: { ...CLAUDE, accountPinned: true }, allowed: ["claude", "claude-spare", "codex"],
+      usedPercent: { "claude-spare": 99, codex: 20 } });
+    const routine = w.manager.create({ name: "Daily report", prompt: "Draft the report.", botId: "nova",
+      schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] } });
+    const run = w.manager.runNow(routine.id)!;
+    await w.tick();
+    const { threadId } = w.started[0]!;
+    w.fail(threadId, "This Claude account has reached its weekly limit.", { stopReason: "quota", limitResetsAt: NOW + 72 * HOUR });
+    expect(w.run(run.id)).toMatchObject({ status: "queued", limitTakeover: CLAUDE_SPARE });
+    await w.tick();
+    expect(w.started[1]).toMatchObject({ runId: run.id, threadId, selection: CLAUDE_SPARE });
+    w.complete(threadId);
+    expect(w.run(run.id).status).toBe("completed");
+    expect(w.failed).toEqual([]);
+  });
+
+  it("a routine run skips the refused model on the second Claude account", async () => {
+    const w = world({ own: CLAUDE, allowed: ["claude", "claude-spare", "codex"],
+      models: { claude: [CLAUDE.model], "claude-spare": [CLAUDE.model, "claude-haiku-5"] } });
+    const routine = w.manager.create({ name: "Daily report", prompt: "Draft the report.", botId: "nova",
+      schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] } });
+    const run = w.manager.runNow(routine.id)!;
+    await w.tick();
+    const { threadId } = w.started[0]!;
+    w.fail(threadId, "Claude refused this turn because this model runs on extra usage for your account, and those credits are used up.",
+      { stopReason: "quota", limitScope: "model" });
+    await w.tick();
+    expect(w.started[1]).toMatchObject({ runId: run.id, threadId,
+      selection: { instanceId: "claude-spare", model: "claude-haiku-5" } });
+    w.complete(threadId);
     expect(w.run(run.id).status).toBe("completed");
   });
 

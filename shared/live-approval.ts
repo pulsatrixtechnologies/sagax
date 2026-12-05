@@ -127,11 +127,11 @@ export function spokenSignInPrompt(site: string): string {
   return `Tell the user, in your own words, that you need them to sign in to ${brief(site || "a website", 80)} themselves on screen, then press Done in the chat, before you can go on. Never ask them to say a password or code aloud.`;
 }
 
-export function spokenQuestionPrompt(card: OptionCardData): string {
+export function spokenQuestionText(card: OptionCardData): string {
   const detail = brief(card.subtitle || card.title);
   const choices = card.options.length ? ` The options are ${card.options.join(", ")}.` : "";
   // brief() drops the detail's own closing mark, so the "?" is never doubled
-  return `Ask the user, in your own words: ${detail}?${choices} Then delegate their answer.`;
+  return `${detail}?${choices}`;
 }
 
 export const LIVE_COPY = {
@@ -158,3 +158,7 @@ export const LIVE_COPY = {
   unpaired: "The call has ended because the phone that started it was unpaired from this computer.",
   permissionRequest: (prompt: string) => `You need the user's permission. Say it in your own words: ${prompt} Ask them to choose one of the two options, allow once or deny (never offer to always allow), then delegate their answer.`,
 };
+
+export function spokenQuestionPrompt(card: OptionCardData): string {
+  return `Ask the user, in your own words: ${spokenQuestionText(card)} Then delegate their answer.`;
+}

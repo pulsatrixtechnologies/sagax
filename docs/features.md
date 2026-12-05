@@ -226,6 +226,7 @@ unattended remote access keeps a computer reachable for its bots.
 
 <p align="center">
   <picture>
+    <source media="(prefers-color-scheme: light)" srcset="readme/computer-light.png">
     <img src="readme/computer.png" alt="Settings, Computer: the bots' computer, the disk saver, the built-in browser, and the isolation choice between one shared desktop and one per bot" width="900">
   </picture>
 </p>

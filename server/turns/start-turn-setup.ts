@@ -16,8 +16,6 @@ export function createSetupStartTurn(host: StartTurnHost) {
     botUserName,
     buildRecoveryText,
     buildTurnContext,
-    callLinesBlock,
-    callLinesSince,
     autoRecallEnabled,
     cfg,
     connectorPlanForTurn,
@@ -82,12 +80,8 @@ export function createSetupStartTurn(host: StartTurnHost) {
     unseenMessages,
     vaultPrincipalForThread,
     videoFramesWithin,
-    voiceBriefText,
-    voiceCalls,
-    voiceSessions,
-    voiceTranscript,
-    voiceUnseenBlock,
     watchdog,
+    voiceCalls,
     withUnseenMessages,
   } = host;
 
@@ -170,9 +164,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
     if (state.instance.adapter.capabilities.nativeImageInput === true && !state.opts?.compactOnly) {
       state.turnImages.push(...await videoFramesWithin(state.turnImages.length, state.resolvedImages.videos ?? []));
     }
-    // A call turn starts its own short session: the conversation's fold
-    // waits for its next written turn, off the person's silence.
-    if (!state.voiceCallTurn) foldRead = await compactConversation({ bot: state.bot, threadId: state.threadId, generation: state.dispatchClaimId, instance: state.instance, model: state.model,
+    foldRead = await compactConversation({ bot: state.bot, threadId: state.threadId, generation: state.dispatchClaimId, instance: state.instance, model: state.model,
       excludedIds: new Set([state.userMessage.id, ...(state.opts?.excludeMessageIds ?? [])]), manual: state.opts?.compactOnly === true });
     turnTrace(state.threadId, "compacted");
     if (!directTurnClaimIsCurrent(state.bot.id, state.dispatchClaimId, state.threadId)) {
@@ -236,7 +228,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
     const cursorsBeforeReset = state.task.resumeCursors;
     // The record is durable even if a crash occurs before this bookkeeping.
     // A retry then sees the unapplied record again and rebuilds safely.
-    if (state.contextReset && !state.warmOnly && !state.voiceCallTurn) store.patchTask(state.bot.id, state.threadId, { resumeCursors: {} });
+    if (state.contextReset && !state.warmOnly) store.patchTask(state.bot.id, state.threadId, { resumeCursors: {} });
     // A fold of a stale session reads as a pause, never "continue where you left off".
     const pausedFold = state.contextReset && Boolean(state.record && state.task.contextSummaries?.some((entry: any) => entry.id === state.record.id && entry.stale));
 
@@ -372,62 +364,6 @@ export function createSetupStartTurn(host: StartTurnHost) {
       };
     };
     state.dispatchContext = state.decideContext(state.plannedConfig);
-    // A call turn (server/voice/voice-turn.ts) runs in the call's own session,
-    // never the conversation's: no conversation cursor, no handed-message
-    // record. Its first dispatch (the warm, or the first spoken turn) closes
-    // an idle process the thread kept, so the call never reuses the long
-    // session; the first spoken turn carries the short view of the
-    // conversation; the later ones resume the call session, with what it
-    // has not seen (a task's result) in front of the words.
-    // The conversation's session resumes after a call: the call's lines go
-    // in front of the words (a rebuild or a replaying engine has them).
-    const callSince = !state.voiceCallTurn && !state.warmOnly ? callLinesSince.get(state.threadId) : undefined;
-    if (callSince !== undefined) {
-      const from = state.contextOrder.indexOf(callSince);
-      if (state.dispatchContext.resumeCursor !== undefined && !state.dispatchContext.sessionReset && from >= 0 && !replaysNatively(state.instance.driverKind)) {
-        const lines = replayable.filter((m: any) => state.contextOrder.indexOf(m.id) > from);
-        state.dispatchContext = { ...state.dispatchContext, turnText: withUnseenMessages(callLinesBlock(lines), state.dispatchContext.turnText) };
-      }
-      callLinesSince.delete(state.threadId);
-    }
-    const liveCall = state.voiceCallTurn ? voiceCalls.active(state.threadId) : undefined;
-    state.voiceView = liveCall ? voiceTranscript(context, { excludedIds: skipTranscript, ...(state.record ? { compaction: state.record } : {}) }) : null;
-    state.voiceHanded = [];
-    state.voiceAnchor = undefined;
-    state.voiceBriefed = false;
-    if (liveCall && state.voiceView) {
-      state.plan = voiceSessions.plan(state.threadId, { callId: liveCall.callId, instanceId: state.instanceId, model: String(state.model ?? "") });
-      if (state.plan.fresh) {
-        // the idle process may hold the conversation's session: never reuse it
-        try { state.instance.adapter.releaseWarmSession?.(state.threadId); } catch { /* already closed */ }
-      }
-      // the warm starts the call's process: the first spoken turn takes it as is
-      if (state.warmOnly) voiceSessions.dispatched(state.threadId, []);
-      const byId = new Map<string, any>(state.activeMessages.map((message: any) => [message.id, message]));
-      const ownReply = (id: string) => {
-        state.source = byId.get(byId.get(id)?.requestMessageId ?? "");
-        return Boolean(state.source?.voiceCall);
-      };
-      const unseen = state.plan.brief ? [] : voiceSessions.unseen(state.threadId, replayable)
-        .filter((m: any) => !(m.role === "user" && (m.spoken || byId.get(m.id)?.voiceCall)) && !(m.role === "assistant" && ownReply(m.id)));
-      const natively = replaysNatively(state.instance.driverKind);
-      const brief = voiceBriefText(state.voiceView.transcript, userTurnText);
-      state.text = state.warmOnly ? "" : natively ? userTurnText
-        : state.plan.brief ? brief : withUnseenMessages(voiceUnseenBlock(unseen), userTurnText);
-      state.voiceHanded = state.warmOnly ? [] : [...(state.plan.brief ? state.voiceView.representedIds : unseen.map((m: any) => m.id)), ...skipTranscript];
-      state.voiceAnchor = state.warmOnly ? undefined : (state.contextOrder.at(-1) ?? state.userMessage.id);
-      state.voiceBriefed = state.plan.brief;
-      state.dispatchContext = {
-        turnText: state.text,
-        resumeCursor: state.plan.cursor,
-        sessionReset: false,
-        // a call session the engine no longer has starts again from the short view
-        ...(state.plan.cursor !== undefined && !natively ? { recoveryText: brief } : {}),
-        handoff: undefined
-      } as typeof state.dispatchContext;
-      console.log(`[voice-turn] thread ${state.threadId}: ${state.warmOnly ? "warm" : state.plan.brief ? "new call session" : "call session resumed"} on ${state.instanceId}/${String(state.model ?? "")}, ${Buffer.byteLength(state.text)} bytes of context`);
-    }
-
     state.persona = [
       `You are ${state.bot.name}, a personal bot in Sagax.`,
       state.bot.title && `Role: ${state.bot.title}.`,

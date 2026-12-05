@@ -9,9 +9,6 @@ function releaseWarmEngine(threadId: string) {
   const bot = host.store.botByThread(threadId);
   if (!bot) return;
   const live = host.store.projectBotForTask(bot.id, threadId) ?? bot;
-  // the call's session may run on another engine than the conversation's
-  const voiceInstance = host.voiceSessions.end(threadId);
-  if (voiceInstance && voiceInstance !== live.modelSelection.instanceId) host.registry.get(voiceInstance)?.adapter.releaseWarmSession?.(threadId);
   host.registry.get(live.modelSelection.instanceId)?.adapter.releaseWarmSession?.(threadId);
 
 }

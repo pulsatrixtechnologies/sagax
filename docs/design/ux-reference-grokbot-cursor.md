@@ -4293,6 +4293,13 @@ actions the signed-in person can use.
   screenshots use the shared profile bar, the active skin, and the app's bot
   avatars and org chart.
 
+The reference captures in `docs/screenshots/my-profile/team-map` cover 1280,
+700 and 390 px in English and French, dark and light. The switch-off gallery
+matches the baseline pixel for pixel.
+[Baseline](../screenshots/my-profile/team-map/before),
+[switch off](../screenshots/my-profile/team-map/after-off),
+[switch on](../screenshots/my-profile/team-map/after-on).
+
 ### 8.15.14 My profile: Browse Bots (#6361, D-20261204-013)
 
 The desktop and web profile view uses the shared profile frame. The catalog's

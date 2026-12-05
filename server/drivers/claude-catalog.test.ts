@@ -222,6 +222,20 @@ describe("live Claude catalog (#4973)", () => {
 
   it("offers the account's own models, Mythos among them, and each person's own", async () => {
     delete process.env.SAGAX_DISABLE_LIVE_MODEL_LISTS;
+    // A developer shell points the engines elsewhere: a proxy
+    // (ANTHROPIC_BASE_URL), a model (ANTHROPIC_MODEL) this test would list as
+    // Custom, and CLAUDE_CONFIG_DIR to a real ~/.claude whose settings.json
+    // adds models. The test's account is Anthropic's own API in a throwaway
+    // home, so all three step aside. mergeLocalInject probes the machine's
+    // local hosts unless VITEST=true, which would add a live model.
+    const previousBase = process.env.ANTHROPIC_BASE_URL;
+    const previousModel = process.env.ANTHROPIC_MODEL;
+    const previousConfigDir = process.env.CLAUDE_CONFIG_DIR;
+    const previousVitest = process.env.VITEST;
+    delete process.env.ANTHROPIC_BASE_URL;
+    delete process.env.ANTHROPIC_MODEL;
+    delete process.env.CLAUDE_CONFIG_DIR;
+    process.env.VITEST = "true";
     const own = "o".repeat(40);
     const person = "p".repeat(40);
     const accounts: Record<string, string[]> = {
@@ -260,6 +274,14 @@ describe("live Claude catalog (#4973)", () => {
     } finally {
       await instance.dispose();
       rmSync(startupModelCachePath(instanceId)!, { force: true });
+      if (previousBase === undefined) delete process.env.ANTHROPIC_BASE_URL;
+      else process.env.ANTHROPIC_BASE_URL = previousBase;
+      if (previousModel === undefined) delete process.env.ANTHROPIC_MODEL;
+      else process.env.ANTHROPIC_MODEL = previousModel;
+      if (previousConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = previousConfigDir;
+      if (previousVitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = previousVitest;
     }
   });
 

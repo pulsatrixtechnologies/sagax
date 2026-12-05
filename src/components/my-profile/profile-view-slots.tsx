@@ -13,7 +13,7 @@ import type { MutableRefObject, ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import type { ProfileViewName } from "@/lib/profile-views";
 import { lazyScreen } from "../lazy-screen";
-import { AchievementsScreen, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-screens";
+import { AchievementsScreen, RoutinesPage, TeamMapPage } from "../lazy-screens";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { ProfileIndex } from "./ProfileIndex";
 import { ProfileViewFrame } from "./ProfileViewFrame";
@@ -58,13 +58,16 @@ const memoryView = (view: ProfileViewName): ProfileViewSlot => framedSlot(() => 
     <MemoryProfilePage />
   </ProfileViewFrame>
 ));
-// Remote sessions need an organization today; the reduced My computers of a
-// server without one (D-20261202-017) lands with L13.
-const computers: ProfileViewSlot = (context) => context.organization ? <RemoteSessionsAdminPage /> : <ProfileIndex organization={false} />;
+const RemoteComputersProfilePage = lazyScreen("RemoteComputersProfilePage", async () => (await import("../remote-session/RemoteComputersProfilePage")).RemoteComputersProfilePage);
+const computersView = (view: ProfileViewName): ProfileViewSlot => framedSlot((context) => (
+  <ProfileViewFrame view={view} label={t("myProfile.computers.title")}>
+    <RemoteComputersProfilePage organization={context.organization} />
+  </ProfileViewFrame>
+));
 
 export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   // L5: the profile page (MyProfilePage); until then, the list of its views.
-  profile: (context) => <ProfileIndex organization={context.organization} />,
+  profile: () => <ProfileIndex />,
 
   // L5: Edit profile (EditProfilePage); until then, the Achievements settings.
   "profile-edit": achievements,
@@ -106,10 +109,10 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   "memory-note": memoryView("memory-note"),
 
   // L13: My computers.
-  remote: computers,
+  remote: computersView("remote"),
 
   // L13: My computers, the sessions.
-  "remote-sessions": computers,
+  "remote-sessions": computersView("remote-sessions"),
 
   // L14: Browse Bots.
   "browse-bots": (context) => <BotCatalogPane onClose={context.close} backRef={context.innerBack} />,

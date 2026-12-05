@@ -1,6 +1,8 @@
-import { Fragment, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
-import type { Bot } from "@/state/store";
+import { Fragment, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowLeft, ArrowRightLeft, ArrowUp, ChevronDown, ChevronUp, MessageCircle, Monitor, UserRound, Users } from "lucide-react";
+import { openBot, useStore, type Bot } from "@/state/store";
+import { openBotProfile } from "@/lib/open-bot-profile";
+import { useShowThreads } from "@/lib/thread-preferences";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { botMatches, type OrgLayout, type OrgLink } from "@/lib/team-map-layout";
@@ -9,6 +11,10 @@ import type { TeamMapPair } from "@/lib/team-map";
 import { OrgBotAvatar, OrgCard } from "./OrgCard";
 import { TeamMapBotPopover } from "./TeamMapBotPopover";
 import { TeamMapDetail } from "./TeamMapDetail";
+import { PAGE_ACTION_BUTTON, PageEmpty, PageMenuItem, PageMenuSeparator, RowMenu, useProfileLook } from "../content-page";
+import { ProfileCard } from "../profile-card";
+import { TeamMenu } from "./TeamMenu";
+import type { TeamMapOrgChartProps } from "./TeamMapOrgChart";
 
 const tone = (state: OrgLink["state"]) => state === "running" ? "var(--color-success)" : state === "queued" ? "var(--color-warning)" : "color-mix(in srgb, var(--color-ink) 42%, transparent)";
 
@@ -24,10 +30,84 @@ function Connector({ link, label }: { link: OrgLink; label?: string }) {
   );
 }
 
+function ProfileBotMenu({ bot, up, down, destinations, onMove }: {
+  bot: Bot;
+  up?: () => void;
+  down?: () => void;
+  destinations: Array<{ key: string; name: string }>;
+  onMove: (destination: string) => void;
+}) {
+  const { dispatch } = useStore();
+  const showThreads = useShowThreads();
+  return <RowMenu kind="team-map-bot" menu={{
+    name: bot.name,
+    items: (close) => <ProfileBotMenuItems {...{ bot, up, down, destinations, onMove, close, dispatch, showThreads }} />,
+  }} />;
+}
+
+function ProfileBotMenuItems({ bot, up, down, destinations, onMove, close, dispatch, showThreads }: Parameters<typeof ProfileBotMenu>[0] & {
+  close: () => void;
+  dispatch: ReturnType<typeof useStore>["dispatch"];
+  showThreads: boolean;
+}) {
+  const [chooseTeam, setChooseTeam] = useState(false);
+  const run = (action: () => void) => { close(); action(); };
+  if (chooseTeam) return (
+    <>
+      <PageMenuItem icon={ArrowLeft} onClick={() => setChooseTeam(false)}>{t("breadcrumb.back")}</PageMenuItem>
+      <PageMenuSeparator />
+      <div className="max-h-[50dvh] overflow-y-auto">
+        {destinations.map((team) => <PageMenuItem key={team.key} icon={Users} onClick={() => run(() => onMove(team.key))}>{team.name}</PageMenuItem>)}
+      </div>
+    </>
+  );
+  return (
+    <>
+      <PageMenuItem icon={MessageCircle} onClick={() => run(() => openBot(dispatch, bot, showThreads))}>{t("canvas.openChat")}</PageMenuItem>
+      {up && <PageMenuItem icon={ArrowUp} onClick={() => run(up)}>{t("sidebar.section.moveUp")}</PageMenuItem>}
+      {down && <PageMenuItem icon={ArrowDown} onClick={() => run(down)}>{t("sidebar.section.moveDown")}</PageMenuItem>}
+      {destinations.length > 0 && <PageMenuItem icon={Users} onClick={() => setChooseTeam(true)}>{t("teamMap.org.moveToTeam")}</PageMenuItem>}
+      <PageMenuItem icon={UserRound} onClick={() => run(() => openBotProfile(dispatch, bot.id))}>{t("teamMap.org.openPage")}</PageMenuItem>
+    </>
+  );
+}
+
+function ProfileMobileTeam({ sectionKey, count, teamName, chart, onHandoffs, children }: {
+  sectionKey: string;
+  count: number;
+  teamName: string;
+  chart: TeamMapOrgChartProps;
+  onHandoffs?: () => void;
+  children: ReactNode;
+}) {
+  const section = chart.sections.find((item) => item.key === sectionKey);
+  const computer = chart.teamComputers && Object.hasOwn(chart.teamComputers, sectionKey) ? chart.teamComputers[sectionKey] : undefined;
+  return (
+    <div data-team-key={sectionKey} data-team-depth={section?.depth ?? 0} className="[&_h3]:shrink">
+      <ProfileCard groupId={sectionKey || "unassigned"} title={`${teamName} · ${count}`} accessory={
+        <div className="flex min-w-0 items-center gap-1">
+          {computer && chart.onTeamComputer && <button type="button" aria-label={t("canvas.teamComputer", { team: teamName, name: computer.name })}
+            title={`${computer.name}${computer.state ? ` · ${computer.state}` : ""}`} onClick={() => chart.onTeamComputer?.(sectionKey)}
+            className="flex min-w-0 items-center gap-1 rounded-md px-1 py-1 text-[11px] text-ink-secondary hover:bg-control hover:text-ink">
+            <Monitor size={12} className="shrink-0" /><span className="truncate">{computer.name}</span>
+          </button>}
+          {onHandoffs && <button type="button" aria-label={t("teamMap.org.teamHandoffs", { name: teamName })} title={t("canvas.handoffs")}
+            className={cn(PAGE_ACTION_BUTTON, "size-8 justify-center rounded-full p-0")} onClick={onHandoffs}><ArrowRightLeft size={14} /></button>}
+          {chart.canManage && <TeamMenu {...chart} sectionKey={sectionKey} label={teamName} />}
+        </div>
+      }>
+        {section?.parent && <div data-sub-team-of={section.parent} className="px-3 py-1 text-[12px] text-ink-secondary">{t("team.subTeamOf", { name: section.parent })}</div>}
+        {children}
+      </ProfileCard>
+    </div>
+  );
+}
+
 /** The org chart at phone width: the lead, then each team as a block in the
  * order of the work, links as connectors with their counts, "Sans équipe",
  * and the handoffs always listed below. A tapped bot opens in place. */
-export function TeamMapMobile({ layout, pairs, bots, query, selectedBotId, onSelect, stateOf, lastOf, teamName, dim, onComputer, onClose, onToggleExpanded, onToggleTray }: {
+export function TeamMapMobile({ layout, pairs, bots, query, selectedBotId, onSelect, stateOf, lastOf, teamName, dim, onComputer, onClose, onToggleExpanded, onToggleTray,
+  showBusiest, onBotHandoffs, onTeamHandoffs, teamOfBot, onArrange, requestMove, layoutLoaded, chart }: {
   layout: OrgLayout<Bot>;
   pairs: TeamMapPair[];
   bots: Bot[];
@@ -42,7 +122,16 @@ export function TeamMapMobile({ layout, pairs, bots, query, selectedBotId, onSel
   onClose: () => void;
   onToggleExpanded: (key: string) => void;
   onToggleTray: () => void;
+  showBusiest: boolean;
+  onBotHandoffs: (bot: Bot) => void;
+  onTeamHandoffs: (key: string) => void;
+  teamOfBot: (id: string) => string;
+  onArrange: (bot: Bot, delta: number) => void;
+  requestMove: (bot: Bot, key: string) => void;
+  layoutLoaded: boolean;
+  chart: TeamMapOrgChartProps;
 }) {
+  const profile = useProfileLook();
   const [handoffsOf, setHandoffsOf] = useState<string | null>(null);
   const leadWeight = (key: string) => layout.links.find((link) => link.kind === "lead" && link.toKey === key)?.count ?? 0;
   const ordered = [...layout.blocks].sort((a, b) => a.tier - b.tier || leadWeight(b.key) - leadWeight(a.key) || a.col - b.col);
@@ -60,6 +149,54 @@ export function TeamMapMobile({ layout, pairs, bots, query, selectedBotId, onSel
       )}
     </Fragment>
   );
+  if (profile) {
+    const row = (bot: Bot, group: Bot[], lead = false) => {
+      const home = teamOfBot(bot.id);
+      const index = group.findIndex((item) => item.id === bot.id);
+      const destinations = lead || !chart.canManage ? [] : [
+        ...chart.sections.filter((team) => team.key && team.key !== home).map((team) => ({ key: team.key, name: team.name })),
+        ...(home ? [{ key: "", name: teamName("") }] : []),
+      ];
+      return (
+        <div key={bot.id}>
+          <div className="flex items-center gap-2 p-2">
+            <OrgCard bot={bot} lead={lead} state={stateOf(bot)} last={lastOf(bot.id)} dim={dim(bot)} selected={selectedBotId === bot.id}
+              match={Boolean(query.trim()) && botMatches(bot, query)} onSelect={onSelect} className="h-12 min-w-0 flex-1 border-transparent bg-transparent" />
+            <ProfileBotMenu bot={bot} destinations={destinations} onMove={(key) => requestMove(bot, key)}
+              up={layoutLoaded && index > 0 ? () => onArrange(bot, -1) : undefined}
+              down={layoutLoaded && index >= 0 && index < group.length - 1 ? () => onArrange(bot, 1) : undefined} />
+          </div>
+          {selectedBotId === bot.id && <div className="px-2 pb-2">
+            <TeamMapBotPopover inline bot={bot} state={stateOf(bot)} last={lastOf(bot.id)} teamName={teamName(home)}
+              side="right" left={0} top={0} arrowTop={0} onClose={onClose} onComputer={onComputer}
+              onShowHandoffs={() => onBotHandoffs(bot)}
+              handoffCount={pairs.reduce((sum, pair) => sum + (pair.sourceBotId === bot.id || pair.targetBotId === bot.id ? pair.count : 0), 0)} />
+          </div>}
+        </div>
+      );
+    };
+    return (
+      <div className="flex flex-col gap-3" data-team-map-body="">
+        {layout.lead && <ProfileCard title={t("teamMap.org.lead")} groupId="lead">{row(layout.lead.bot, [], true)}</ProfileCard>}
+        {ordered.map((block) => (
+          <ProfileMobileTeam key={block.key} sectionKey={block.key} teamName={teamName(block.key)} count={block.total} chart={chart} onHandoffs={() => onTeamHandoffs(block.key)}>
+            {block.bots.map(({ bot }) => row(bot, block.ordered))}
+            {block.total === 0 && <PageEmpty>{t("canvas.dropHere")}</PageEmpty>}
+            {block.total > 4 && <button type="button" onClick={() => onToggleExpanded(block.key)} aria-expanded={block.expanded}
+              className="flex h-9 w-full items-center justify-center gap-1 text-[12px] text-ink-secondary hover:bg-control">
+              {block.expanded ? <><ChevronUp size={13} />{t("teamMap.org.showLess")}</> : <>{block.hidden === 1 ? t("teamMap.org.moreBotsOne") : t("teamMap.org.moreBots", { count: block.hidden })}<ChevronDown size={13} /></>}
+            </button>}
+          </ProfileMobileTeam>
+        ))}
+        {layout.tray && layout.tray.bots.length > 0 && (
+          <ProfileMobileTeam sectionKey="" teamName={teamName("")} count={layout.tray.bots.length} chart={chart}>
+            {layout.tray.bots.map((bot) => row(bot, layout.tray!.bots))}
+          </ProfileMobileTeam>
+        )}
+        {showBusiest && <TeamMapDetail fluid scope={{ kind: "busiest" }} pairs={pairs} bots={bots} onSelect={onBotHandoffs} />}
+      </div>
+    );
+  }
   return (
     <div className="flex shrink-0 flex-col gap-3 px-4 pb-8 pt-1" data-team-map-body="">
       {layout.lead && card(layout.lead.bot, true)}

@@ -88,7 +88,11 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   "routine-detail": routines,
 
   // L10: Team map.
-  "team-map": () => <TeamMapPage />,
+  "team-map": framedSlot(() => (
+    <ProfileViewFrame view="team-map" label={t("sidebar.nav.teamMap")}>
+      <TeamMapPage />
+    </ProfileViewFrame>
+  )),
 
   // L11: Memory, the notes.
   memory: memoryView("memory"),

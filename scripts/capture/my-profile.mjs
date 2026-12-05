@@ -62,6 +62,16 @@ const GALLERIES = {
       { name: "routines-logs-empty", query: "view=routines-logs&empty=1" },
     ],
   },
+  "team-map": {
+    page: "team-map.html",
+    ready: "[data-profile-frame][data-profile-view=team-map]",
+    shots: [
+      { name: "team-map", query: "profile=1", wait: "[data-bot-id=nimbus]" },
+      { name: "team-map-menu-add", query: "profile=1", click: "[data-team-map-add] summary", menu: "[data-team-map-add] > [role=menu]" },
+      { name: "team-map-menu-toolbar", query: "profile=1", click: "[data-team-map-menu] summary", menu: "[data-team-map-menu] > [role=menu]" },
+      { name: "team-map-bot", query: "profile=1", click: "[data-bot-id=ada]", wait: "[data-team-map-popover]" },
+    ],
+  },
   // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery with the switch on.
   memory: {
     page: "memory-manager.html",
@@ -186,6 +196,7 @@ try {
             if (shot.menu) await page.waitForSelector(shot.menu, { timeout: 10_000 }).catch(() => {});
             // a shot that never reached its state is a finding, never a picture saved as if it were right
             if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 10_000 }).catch(() => findings.push({ shot: name, problem: `never showed ${shot.wait}` }));
+            if (id === "team-map") await page.mouse.move(0, 0);
             await page.waitForTimeout(400);
             await page.screenshot({ path: join(outDir, `${name}.png`) });
             for (const problem of await page.evaluate(CHECK, { menuSelector: shot.menu ?? null, visibleFields: shot.visibleFields ?? [] })) findings.push({ shot: name, problem });

@@ -2,8 +2,6 @@
 //
 // Before the auth gate (handlePublishedPagePublic, server/index.ts):
 //   GET /pages/view/<token>    the reader's entry: a Sagax wrapper with its
-//     (a slug the person chose takes this address too, #6380:
-//     /pages/view/<slug>, same checks, the token link as the fallback)
 //     bar (2026-10-28: the title, the permanent notice "published by <bot>
 //     for <person>, not a Sagax screen, never enter a password", and the
 //     actions the reader has a right to) and the page in an iframe sandboxed
@@ -38,7 +36,6 @@
 //          the person's approval: the only way a version is published
 //   POST   /api/pages/:id/decline           { version }
 //   PATCH  /api/pages/:id                   { title?, editors?, slug? } any time; { access?, expiresAt? } while published
-//          slug: the page's readable address (#6380), null clears it
 //   POST   /api/pages/:id/revoke            stop serving now; the link is gone
 //   DELETE /api/pages/:id
 // Lot R8 (the reference design parity: edit, comments, annotation, Presentation):
@@ -95,6 +92,7 @@
 //   GET    /api/pages/:id/live             (2026-10-28) an event stream: who has
 //          the page open (presence) and "threads changed" (server/pages/page-live.ts)
 import { applyDesignSystem, findDesignSystem } from "../../src/lib/design-systems.ts";
+import { openReading, patchSlug } from "../pages/page-slug.ts";
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -132,7 +130,6 @@ import {
   parsePageAnchor,
   parsePageEditors,
   parsePageInvites,
-  parsePageSlug,
   parsePageTitle,
   validExpiry,
   type PageAccess,
@@ -433,19 +430,10 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
 
 function serveWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): true {
   const viewer = options.viewer(req);
-  // the reading address is its token or its slug (#6380): both open the same
-  // page through the same checks, and the frame and the comment form keep
-  // the token (the slug addresses no secret: the frame ticket binds it)
-  const address = tokenAfter(path, PAGE_VIEW_PREFIX);
-  const opened = address && options.pages
-    ? address.includes(".") ? options.pages.open(address) : options.pages.openSlug(address)
-    : null;
+  const { opened, token } = openReading(options, tokenAfter(path, PAGE_VIEW_PREFIX));
   // nobody signed in: the same 404 for every reason, with a way to sign in
   // and come back to this very link (#1486); never a hint the page exists
   if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer)) return notFound(req, res, method, viewer ? undefined : options.signInPath?.(path));
-  // the frame and the comment form always carry the token link (#6380: the
-  // slug addresses no secret, the frame's ticket binds the link id)
-  const token = options.pages!.token(opened.page.linkId!);
   const subject = `link:${opened.page.linkId!}`;
   const commentPath = readerCommentsOpen(options, opened.page) ? `${PAGE_COMMENT_PREFIX}${token}` : undefined;
   return sendWrapper(options, req, res, method, { ...opened, framePath: `${PAGE_FRAME_PREFIX}${token}`, ticket: options.pages!.frameTicket(subject, viewerKey(viewer)), preview: false, ...(commentPath ? { commentPath } : {}) });
@@ -524,12 +512,7 @@ function serveReaderComment(options: PublicPageOptions, req: IncomingMessage, re
     res.writeHead(status, { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'", "x-frame-options": "DENY" });
     res.end(commentAnswerDocument({ lang, back, ok, ...(message ? { message } : {}) }));
   };
-  const opened = token && options.pages
-    ? token.includes(".") ? options.pages.open(token) : options.pages.openSlug(token)
-    : null;
-  // the link back is the address the comment form was posted to: the slug
-  // when the page has one (#6380), the token link otherwise
-  const back = opened && opened.page.slug ? `${PAGE_VIEW_PREFIX}${opened.page.slug}` : `${PAGE_VIEW_PREFIX}${token}`;
+  const { opened, back } = openReading(options, token);
   const viewer = options.viewer(req);
   if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer) || !readerCommentsOpen(options, opened.page)) {
     req.resume();
@@ -606,9 +589,7 @@ const STATE_HEADERS = { "content-type": "application/json", "cache-control": "no
  * and the same 404 as the wrapper; with who may write what (2026-10-29). */
 function serveState(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): true {
   const token = tokenAfter(path, STATE_PREFIX);
-  const opened = token && options.pages
-    ? token.includes(".") ? options.pages.open(token) : options.pages.openSlug(token)
-    : null;
+  const opened = openReading(options, token).opened;
   const viewer = options.viewer(req);
   if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer)) {
     res.writeHead(404, STATE_HEADERS);
@@ -699,9 +680,7 @@ function serveStateWrite(options: PublicPageOptions, req: IncomingMessage, res: 
     res.end(JSON.stringify(body));
   };
   const token = tokenAfter(path, STATE_PREFIX);
-  const opened = token && options.pages
-    ? token.includes(".") ? options.pages.open(token) : options.pages.openSlug(token)
-    : null;
+  const opened = openReading(options, token).opened;
   if (!opened || !ownerActive(options, opened.page) || !publicLinkPage(opened.page, options.pages!.policy())) {
     req.resume();
     reply(404, { error: "This page does not exist.", code: "not_found" });
@@ -1111,18 +1090,12 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (!parsed) return json(res, 400, { error: `editors: up to ${PAGE_LIMITS.editors} principal ids, not the page's person.`, code: "bad_editors" });
         editors = parsed;
       }
-      // the page's readable address (#6380): the person's own choice, any time
-      let slug: unknown;
-      if ("slug" in body) {
-        const parsed = parsePageSlug(body.slug);
-        if (!parsed.ok) return json(res, 400, { error: parsed.error, code: "bad_slug" });
-        slug = parsed.value;
-      }
       if ((access !== undefined || expiresAt !== undefined) && page.status !== "published") return json(res, 409, { error: "Publish this page first.", code: "not_published" });
       if (access === "link" && page.access !== "link" && !deps.pages.policy().linkSharing) return json(res, 403, LINK_SHARING_OFF);
       if (readerComments === true && !deps.pages.policy().readerComments) return json(res, 403, READER_COMMENTS_OFF);
       let result: PageRecord | PageError = page;
       if (title !== undefined) result = deps.pages.rename(page.id, title, by);
+      if ("ok" in (result = patchSlug(body, deps.pages, page.id, by, result))) return answer(result);
       if (!failed(result) && (access !== undefined || expiresAt !== undefined)) {
         result = deps.pages.update(page.id, { ...(access !== undefined ? { access: access as PageAccess } : {}), ...(expiresAt !== undefined ? { expiresAt } : {}), ...(by ? { by } : {}) });
       }
@@ -1131,7 +1104,6 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       if (!failed(result) && keepUpdated !== undefined) result = deps.pages.setKeepUpdated(page.id, keepUpdated, by);
       if (!failed(result) && botShared !== undefined) result = deps.pages.setBotShared(page.id, botShared, by);
       if (!failed(result) && editors !== undefined) result = deps.pages.setEditors(page.id, editors, by);
-      if (!failed(result) && slug !== undefined) result = deps.pages.setSlug(page.id, slug, by);
       return answer(result);
     }
     if (method !== "POST") return PASS;

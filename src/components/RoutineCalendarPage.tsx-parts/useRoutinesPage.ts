@@ -48,7 +48,7 @@ function roomOpener(groups: readonly { id: string }[], onOpenRoom: (id: string) 
   };
 }
 
-export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = false }: RoutinesPageProps) {
+export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = false }: RoutinesPageProps, profile = false) {
   const confirm = useConfirm();
   const state = useStoreSelector(selectRoutinesPage, shallowEqual);
   const dispatch = useStoreDispatch();
@@ -76,7 +76,9 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const [quick, setQuick] = useState<EventSeed | null>(null);
   const [editor, setEditor] = useState<EventSeed | null>(null);
   const [selected, setSelected] = useState<CalendarEventItem | null>(null);
-  const [botsOpen, setBotsOpen] = useRightRailOpen();
+  const rail = useRightRailOpen();
+  const profileRail = useState(true);
+  const [botsOpen, setBotsOpen] = profile ? profileRail : rail;
   const [webhookCreateRequest, setWebhookCreateRequest] = useState(0);
   const [error, setError] = useState("");
   const visibleBots = state.bots.filter((bot) => !bot.hidden);

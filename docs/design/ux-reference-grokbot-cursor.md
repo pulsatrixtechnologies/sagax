@@ -4140,6 +4140,32 @@ today's page, found where the mock-up puts it),
 every slot: a framed one draws one frame and no bar of the host),
 `src/components/my-profile/ProfileViewFrame.dom.test.ts`.
 
+### 8.15.8 My profile: Routines Calendar (#6355)
+
+Calendar shares the Routines title, tabs, search and frame with List and Run
+logs. The date bar has Previous, Today, Next, the selected range and its GMT
+offset. The toolbar menu holds the day, three-day and week ranges, the bot
+and available scope filters, the Upcoming toggle, eligible limit moves and
+the desktop keep-awake switch.
+
+The compact time grid keeps all 24 hours, the current-time line and the
+engine reset targets. Clicking, dragging across or right-clicking an empty
+time opens quick create. Dragging a card, resizing a call and dropping a bot
+or a reset use the existing calendar handlers. Calls open the existing
+details panel with Join group, Edit and Delete. Below 560px of profile
+content the grid becomes a date-grouped list, with event times, bot names
+and resets. The Upcoming card sits below the calendar when it cannot fit
+alongside it. The mini month shows the entire month and keeps its previous
+and next month controls.
+
+The headless [capture set](../screenshots/my-profile/routines-calendar) in
+`docs/screenshots/my-profile/routines-calendar` includes the profile view and
+the flag-off comparison against main at 1280, 700 and 390 px, in both skins
+and both languages. Regenerate the profile gallery with
+`node scripts/capture/my-profile.mjs --gallery calendar --out DIR`.
+
+Calendar inventory: `src/components/routines/routines.inventory.dom.test.ts`.
+
 ### 8.16 Recherche sur iPhone (#6012)
 
 - La recherche reste une feuille SwiftUI plein écran, avec le clavier ouvert,

@@ -28,12 +28,12 @@ function dropped(event: DragEvent): ResetDrop | null {
 
 /** "Claude resets 3:40 PM" across the day at the reset. Dropping a bot or an automation here makes it run when that
  * limit resets, instead of at a fixed time. */
-export function LimitResetMarker({ marker, hourHeight, onDrop }: { marker: ResetMarker; hourHeight: number; onDrop?: (drop: ResetDrop) => void }) {
+export function LimitResetMarker({ marker, hourHeight, onDrop, profile = false }: { marker: ResetMarker; hourHeight: number; profile?: boolean; onDrop?: (drop: ResetDrop) => void }) {
   const [over, setOver] = useState(false);
   const date = new Date(marker.at);
   const label = t("limits.marker", { engine: marker.name, time: resetTime(marker.at, marker.at) });
   return (
-    <div data-limit-marker={marker.engine} role="note" aria-label={label} title={t("limits.markerDrop", { engine: marker.name })}
+    <div data-limit-marker={marker.engine} role="note" aria-label={label} title={profile ? `${label}\n${t("limits.markerDrop", { engine: marker.name })}` : t("limits.markerDrop", { engine: marker.name })}
       className="absolute inset-x-0 z-[25] -translate-y-1/2 py-1.5"
       style={{ top: ((date.getHours() * 60 + date.getMinutes()) / 60) * hourHeight }}
       onPointerDown={(event) => event.stopPropagation()}
@@ -56,7 +56,7 @@ export function LimitResetMarker({ marker, hourHeight, onDrop }: { marker: Reset
       <span className={cn("absolute left-1 top-0 flex max-w-[calc(100%-8px)] items-center gap-1 truncate rounded-full border px-1.5 py-0.5 text-[9.5px] font-medium shadow-sm",
         over ? "border-accent bg-accent text-accent-ink" : "border-warning/50 bg-panel text-ink")}>
         <Hourglass size={10} className="shrink-0" aria-hidden="true" />
-        <span className="truncate">{label}</span>
+        <span className="truncate">{profile ? resetTime(marker.at, marker.at) : label}</span>
       </span>
     </div>
   );

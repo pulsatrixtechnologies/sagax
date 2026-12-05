@@ -53,6 +53,9 @@ const { AccountProfile } = await import("@/components/record-window/account/Acco
 const { cardTicketRows, profileView } = await import("@/components/record-window/account/account-model");
 const { TicketGrid } = await import("@/components/record-window/TicketGrid");
 
+const { RemoteSessionRowView } = await import("@/components/remote-session/RemoteSessionsTable");
+const { computersFixture } = await import("../gallery/my-profile-computers-fixture");
+
 const BOT_ID = "5752d21c-e77c-4a83-84f0-66048216a5df";
 const THREAD_ID = "d4eb1f10-ceef-428a-afdd-d53d1194c2e7";
 const PERSON_ID = "pr_0b6f3c1e-2d4a-4c55-9a3b-7e1f00c2d9aa";
@@ -109,6 +112,16 @@ describe("shared/human-id", () => {
 
 describe("no UUID on screen", () => {
   setLocale("en");
+
+  it("My computers names a session even when its host, bot and account are opaque ids", () => {
+    const { session } = computersFixture();
+    const text = visibleText(createElement(RemoteSessionRowView, {
+      profile: true, row: { ...session, host: THREAD_ID, botLabel: BOT_ID, user: PERSON_ID },
+      admin: false, now: Date.now(), onControl: () => {}, onLogs: () => {}, onEnd: () => {}, onRevoke: () => {},
+    }));
+    expectNoUuid(text);
+    expect(text).toContain("Computer");
+  });
 
   it("paths read as folders, never as ids", () => {
     expect(shortPath(TASK_FOLDER, "/Users/ann")).toBe(t("folder.conversation"));

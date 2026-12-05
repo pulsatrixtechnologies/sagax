@@ -21,8 +21,9 @@
 import { useState } from "react";
 import { AppWindow, LogOut, Pencil, Smartphone, Monitor, Trash2 } from "lucide-react";
 
+import { PROFILE_CARD_ROWS } from "@/components/profile-card";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { PageMenuItem } from "@/components/content-page";
+import { PageMenuItem, useProfileLook } from "@/components/content-page";
 import { ComputerChangeError, removeComputer, renameComputer, setComputerAccess, type DeviceAccess, type MyDevice } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
@@ -200,6 +201,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
   paired?: PairedPhone;
   signedIn?: DeviceSession;
 }) {
+  const profile = useProfileLook();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(device.name);
   // the device (or one of its other names) the person is about to remove
@@ -237,7 +239,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
       <Pencil size={12} aria-hidden="true" />
     </button>
   );
-  const canRename = card ? computer && device.desktopId !== null : device.current && computer;
+  const canRename = card ? computer && device.desktopId !== null : device.current && computer && (!profile || device.desktopId !== null);
   const title = editing ? (
     <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <input autoFocus value={draft} maxLength={120} disabled={busy} aria-label={t("computer.rename.aria", { name })}
@@ -250,7 +252,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
     <div className="flex min-w-0 items-center gap-1.5">
       <span className="truncate text-[13px] font-medium leading-[18px] text-ink" data-my-device-name="" title={name}>{name}</span>
       {canRename && pencil}
-      {!card && device.current && thisDevice}
+      {!card && !profile && device.current && thisDevice}
     </div>
   );
   const others = aliases.map((alias) => `${alias.name} (${devicePresence(alias)})`).join(", ");
@@ -260,21 +262,22 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
     ? <span data-my-device-subtitle="">{device.subtitle}</span>
     : undefined;
   const aliasNote = others ? <span data-my-device-aliases="" title={others}>{t("remoteComputers.alsoSeenAs", { names: others })}</span> : undefined;
-  const subNote = deviceSubtitle && aliasNote ? <>{deviceSubtitle} · {aliasNote}</> : deviceSubtitle ?? aliasNote;
+  const details = deviceSubtitle && aliasNote ? <>{deviceSubtitle} · {aliasNote}</> : deviceSubtitle ?? aliasNote;
+  const subNote = profile && device.current ? <>{thisDevice}{details && <> · {details}</>}</> : details;
   const removeAliases = (close: () => void) => aliases.filter(removable).map((alias) => (
-    <PageMenuItem key={alias.key} icon={Trash2} danger={card} data-my-device-remove-alias="" aria-disabled={alias.online || undefined}
+    <PageMenuItem key={alias.key} icon={Trash2} danger={card || profile} data-my-device-remove-alias="" aria-disabled={alias.online || undefined}
       title={alias.online ? t("computer.remove.online") : undefined}
       onClick={() => { if (alias.online) return; close(); setConfirming(alias); }}>{t("remoteComputers.removeAlias", { name: alias.name })}</PageMenuItem>
   ));
   const removeSelf = (close: () => void) => (
-    <PageMenuItem icon={Trash2} danger={card} data-my-device-remove="" aria-disabled={device.online || undefined}
+    <PageMenuItem icon={Trash2} danger={card || profile} data-my-device-remove="" aria-disabled={device.online || undefined}
       title={device.online ? t("computer.remove.online") : undefined}
       onClick={() => { if (device.online) return; close(); setConfirming(device); }}>{t("computer.remove")}</PageMenuItem>
   );
   // the row stays when the server lists this phone too: the item says what
   // ends (its pairing with this computer), not that the device goes
   const unpair = (close: () => void) => (
-    <PageMenuItem icon={Trash2} danger={card} data-my-device-unpair="" disabled={paired?.busy} onClick={() => { close(); paired?.onRemove(); }}>
+    <PageMenuItem icon={Trash2} danger={card || profile} data-my-device-unpair="" disabled={paired?.busy} onClick={() => { close(); paired?.onRemove(); }}>
       {t("remote.devices.unpair")}
     </PageMenuItem>
   );
@@ -326,7 +329,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
     );
   }
   return (
-    <ComputerTableRow kind="my-device" icon={icon} title={title} sub={subNote}
+    <ComputerTableRow profile={profile} kind="my-device" icon={icon} title={title} sub={subNote}
       foldedTitle={[deviceLine(device), device.subtitle, others].filter(Boolean).join(" · ")} type={deviceKind(device)} presence={devicePresence(device)} folded={deviceLine(device)} online={device.online}
       dim={dim} rowData={rowData}
       access={computer && access ? { value: access, name, disabled: busy, onChange: choose } : undefined}
@@ -342,7 +345,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
           {signedIn && signOut(close)}
         </>,
       } : undefined}>
-      {below}
+      {(!profile || paired || error || confirming) && below}
     </ComputerTableRow>
   );
 }
@@ -359,11 +362,12 @@ export function MyDevicesList({ devices, paired, signedIn }: {
   paired?: Record<string, PairedPhone>;
   signedIn?: Record<string, DeviceSession>;
 }) {
+  const profile = useProfileLook();
   if (devices.length === 0) return null;
   return (
-    <div role="rowgroup" data-my-devices="" aria-label={t("myDevices.title")}>
+    <div role="rowgroup" data-my-devices="" aria-label={t("myDevices.title")} className={profile ? PROFILE_CARD_ROWS : undefined}>
       {groupDevices(numberSameNames(devices)).map((group) => (
-        <DeviceRow card key={deviceRowKey(group.device, group.aliases)} device={group.device} aliases={group.aliases}
+        <DeviceRow card={!profile} key={deviceRowKey(group.device, group.aliases)} device={group.device} aliases={group.aliases}
           paired={paired?.[group.device.key]} signedIn={signedIn?.[group.device.key]} />
       ))}
     </div>

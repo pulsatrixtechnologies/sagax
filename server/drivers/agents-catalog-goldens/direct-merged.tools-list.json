@@ -841,7 +841,7 @@
     },
     {
       "name": "artifacts",
-      "description": "The person's artifacts (saved widgets). Set tool to the one to run, with its own arguments beside it.\n- save_artifact: Save a widget the person wants to keep, pin or watch as an artifact: it shows in your Files tab under Artifacts. With source and interval_seconds it refreshes itself. They cannot edit its settings; they ask you. It stays inside Sagax, for this person; to share a page with others through a link, use propose_page instead. Returns its id. Needs: title, html.\n- update_artifact: Change one of your artifacts: any save_artifact field, or paused to stop or resume its refresh. Omitted fields stay. Needs: artifact_id.\n- list_artifacts: Your artifacts with their settings and refresh state.\n- delete_artifact: Delete one of your artifacts. Needs: artifact_id.",
+      "description": "The person's artifacts (saved widgets). Set tool to the one to run, with its own arguments beside it.\n- save_artifact: Save a widget the person wants to keep, pin or watch as an artifact: a page kept private for them, in your Files tab under Artifacts. With source and interval_seconds it refreshes itself, with no turn of yours: the same kind of refresh a page can propose through a <script type=\"application/sagax-capabilities+json\">. They cannot edit its settings; they ask you. It stays inside Sagax, for this person; to share a page with others through a link, use propose_page instead. Returns its id. Needs: title, html.\n- update_artifact: Change one of your artifacts: any save_artifact field, or paused to stop or resume its refresh. Omitted fields stay. Needs: artifact_id.\n- list_artifacts: Your artifacts with their settings and refresh state.\n- delete_artifact: Delete one of your artifacts. Needs: artifact_id.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -966,7 +966,7 @@
     },
     {
       "name": "choose_page_target",
-      "description": "When asked to create a page or an artifact with no surface named, call this first. It returns the target to publish with (sagax_page → propose_page, sagax_artifact → save_artifact, claude_artifact → claude_artifact, or another registered target), or shows a choice card when several are available and this bot has no remembered default (one target, or a working default, skips the card). After the person picks (the next message is the target id), call that target's tool. Do not invent a surface: no propose_page, save_artifact or claude_artifact for a new page until this tool or the person names the target.",
+      "description": "When asked to create a page or an artifact with no surface named, call this first. Pages is one surface: an artifact is a page kept private; it shows in your Files tab under Artifacts. It returns the target to publish with (sagax_page → propose_page, sagax_artifact → save_artifact, claude_artifact → claude_artifact, or another registered target), or shows a choice card when several are available and this bot has no remembered default (one target, or a working default, skips the card). After the person picks (the next message is the target id), call that target's tool. Do not invent a surface: no propose_page, save_artifact or claude_artifact for a new page until this tool or the person names the target.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2709,7 +2709,7 @@
               "object",
               "null"
             ],
-            "description": "Wake only on change/match. {kind:\"watch\", source: files|command|tool, condition?, wakeOn?, track?, firstRun?, whenAsleep?}. tool is an MCP connector tool only. Use files for files in your environment. Repeating schedule; null clears."
+            "description": "Wake only on change/match. {kind:\"watch\", source:{type: files|command|tool, ...}, condition? {test, op, value?}, wakeOn? change|match, track?, firstRun?, whenAsleep?}. A tool source needs {type:\"tool\", tool: string, args? object}. A files source needs {type:\"files\", path: string, recursive?, readBytes?, pattern?}. A command source needs {type:\"command\", command: string}. Repeating schedule; null clears."
           },
           "folder": {
             "type": [
@@ -3084,7 +3084,7 @@
                   "object",
                   "null"
                 ],
-                "description": "Wake only on change/match. {kind:\"watch\", source: files|command|tool, condition?, wakeOn?, track?, firstRun?, whenAsleep?}. tool is an MCP connector tool only. Use files for files in your environment. Repeating schedule; null clears."
+                "description": "Wake only on change/match. {kind:\"watch\", source:{type: files|command|tool, ...}, condition? {test, op, value?}, wakeOn? change|match, track?, firstRun?, whenAsleep?}. A tool source needs {type:\"tool\", tool: string, args? object}. A files source needs {type:\"files\", path: string, recursive?, readBytes?, pattern?}. A command source needs {type:\"command\", command: string}. Repeating schedule; null clears."
               },
               "folder": {
                 "type": [

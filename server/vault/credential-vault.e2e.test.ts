@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../../scripts/control-omb.ts";
+import { commsToken } from "../drivers/agents-client.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { variants } from "./credential-fill.ts";
 
@@ -99,11 +100,10 @@ it("asks for a login with a card, grants it once, resumes the bot with a handle 
     const resumedDump = readFileSync(fixture.fixtureDumpPath, "utf8");
     expect(resumedDump).toContain(`cred_${granted.item.id}`);
     expect(resumedDump).not.toContain(FAKE_PASSWORD);
-    // The warm process keeps its launch env; the resumed turn's token is the
-    // one in SAGAX_COMMS_TOKEN_FILE, read as the agents proxy reads it
-    // (spawn-contract.ts warmCommsEnv, agents-client.ts commsToken).
+    // Resolve the resumed capability exactly as the agents proxy does.
+    // A reused process reads the current file; a fresh launch can use its own env.
     const agentsEnv = JSON.parse(resumedDump).mcpConfig.mcpServers.agents.env;
-    token = agentsEnv.SAGAX_COMMS_TOKEN_FILE ? readFileSync(agentsEnv.SAGAX_COMMS_TOKEN_FILE, "utf8").trim() : agentsEnv.SAGAX_COMMS_TOKEN;
+    token = commsToken(agentsEnv)();
     const again = await api("POST", "/api/internal/credentials/request", { fromBotId: bot.id, fromThreadId: bot.threadId, domain: "billing.example.test" }, 200, token);
     expect(again.granted[0]).toMatchObject({ handle: `cred_${granted.item.id}`, fields: ["username", "password"] });
     // A sign-in page met while working, on another address of the site: a

@@ -450,24 +450,14 @@ struct DesktopChatHeader: View {
     /// 8 leading and 14 trailing. No sharing pill and no gear above the chat:
     /// sharing lives in the bot panel, the pill already toggles it.
     private func botChatHeader(bot: Bot) -> some View {
-        Button(action: openProfile) {
-            HStack(spacing: 8) {
-                ChatAvatarView(chat: chat, size: 22, state: MausState.forChat(chat, in: session), background: theme.chrome)
-                    .frame(width: 22, height: 22)
-                nameAndLabel(bot: bot)
-                if ConfidentialBanner.shows(for: chat) {
-                    ConfidentialMark()
-                }
+        DesktopHeaderPill(trailing: 14, action: openProfile) {
+            ChatAvatarView(chat: chat, size: 22, state: MausState.forChat(chat, in: session), background: theme.chrome)
+                .frame(width: 22, height: 22)
+            nameAndLabel(bot: bot)
+            if ConfidentialBanner.shows(for: chat) {
+                ConfidentialMark()
             }
-            .padding(.leading, 8)
-            .padding(.trailing, 14)
-            .frame(height: 40)
-            .background(theme.elevated, in: Capsule())
-            .overlay(Capsule().strokeBorder(theme.hairlineWeak, lineWidth: 0.5))
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
         .keyboardShortcut(".", modifiers: .command)
         .accessibilityLabel(Text(panelOpen ? "Close \(bot.name)'s panel" : "Open \(bot.name)'s panel"))
         .accessibilityAddTraits(panelOpen ? .isSelected : [])
@@ -673,6 +663,30 @@ struct DesktopNewTopicButton: View {
     }
 }
 
+/// The shared 40 pt capsule for the chat and profile headers.
+struct DesktopHeaderPill<Content: View>: View {
+    @Environment(\.desktopTheme) private var theme
+    let trailing: CGFloat
+    var hitHeight: CGFloat = 40
+    let action: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8, content: content)
+                .padding(.leading, 8)
+                .padding(.trailing, trailing)
+                .frame(height: 40)
+                .background(theme.elevated, in: Capsule())
+                .overlay(Capsule().strokeBorder(theme.hairlineWeak, lineWidth: 0.5))
+                .frame(minHeight: hitHeight)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+    }
+}
+
 /// A 36 pt round chrome button: card fill, hairline ring, 18 pt glyph.
 struct DesktopRoundButton: View {
     @Environment(\.desktopTheme) private var theme
@@ -683,6 +697,7 @@ struct DesktopRoundButton: View {
     var icon: DesktopIcon? = nil
     /// Or a lucide glyph's paths (DesktopLucide).
     var lucide: [String]? = nil
+    var hitSize: CGFloat = 36
     let action: () -> Void
 
     var body: some View {
@@ -692,6 +707,7 @@ struct DesktopRoundButton: View {
                 .frame(width: 36, height: 36)
                 .background(active ? theme.elevatedHover : theme.elevated, in: Circle())
                 .overlay(Circle().strokeBorder(theme.hairlineWeak, lineWidth: 1))
+                .frame(width: hitSize, height: hitSize)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

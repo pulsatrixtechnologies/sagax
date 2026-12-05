@@ -39,6 +39,8 @@ export interface LimitDispatch {
    * is that model's or that engine's, not the conversation's. */
   detour?: true;
   accountRetry?: AccountRetry;
+  /** A direct peer request stays open while a replacement turn is admitted. */
+  peer?: { key: string; current: () => boolean; resend: (turnId?: string) => Promise<boolean>; takeover?: Promise<boolean> };
 }
 
 /** The request a person's own message started (directRequestOwners). */
@@ -356,7 +358,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
    * another model of the same account first, never a weekly model limit and
    * never the organization's other means. */
   const pick = async (botId: string, threadId: string, speaker: unknown, from: LimitEngine, payer: string, ownHeld?: string,
-    options?: { skip?: readonly string[]; sameProviderOnly?: boolean; accountModel?: string; modelScope?: { refusedModel: string; alsoSkip?: string[] } }) => {
+    options?: { skip?: readonly string[]; sameProviderOnly?: boolean; accountModel?: string; currentModel?: string; modelScope?: { refusedModel: string; alsoSkip?: string[] } }) => {
     const preferred = deps.preferred(botId, threadId);
     const available = await deps.candidates(botId, threadId, speaker);
     const candidates = options?.accountModel === undefined ? available :
@@ -367,8 +369,9 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     if (ownHeld && !options?.modelScope) out.add(ownHeld);
     return pickLimitBackup({
       from, preferred, candidates, config: deps.config,
-      blocked: (instanceId) => out.has(instanceId) || Boolean(deps.refusal?.(botId, threadId, speaker, instanceId)) ||
-        (options?.accountModel !== undefined && planUntil(payer, instanceId) !== null),
+      blocked: (id) => out.has(id) || Boolean(deps.refusal?.(botId, threadId, speaker, id)) ||
+        (!options?.modelScope && (options?.accountModel !== undefined || candidates.some((candidate) => candidate.instanceId === id && sameProvider(from, candidate))) && planUntil(payer, id) !== null),
+      ...(options?.currentModel !== undefined ? { accountModel: options.currentModel } : {}),
       usedPercent: (instanceId) => usedOf(payer, instanceId),
       ...rankFor(payer, from, candidates),
       ...(options?.skip ? { skip: options.skip } : {}),
@@ -449,14 +452,12 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     const estimated = held && held.until === resetsAt ? held.estimated : row.estimated === true;
     return { selection: row.from, name: deps.engineName(row.from.instanceId), resetsAt, estimated, free: resetsAt + store.afterResetMs <= deps.now() };
   };
-  /** Who runs a routine run a limit refused: the conversation's own model
-   * when only a detour refused and it is free, else a backup picked as for
-   * a person's message, from what is known now (`candidates`). Never the
-   * conversation's own engine (`home`) while its own limit holds: another
-   * model of it is no backup for the one a limit refused. */
+  // A free conversation model can take over from a detour; other picks use the chat backup rules.
   const routineBackup = (dispatch: LimitDispatch, current: ModelSelection, threadId: string,
-    candidates: LimitCandidate[] | undefined, home: { selection: ModelSelection } | null): ModelSelection | null => {
+    candidates: LimitCandidate[] | undefined, home: { selection: ModelSelection } | null,
+    modelScope?: { refusedModel: string; alsoSkip: string[] }): ModelSelection | null => {
     if (detoured(dispatch, current) && heldUntil(dispatch.payer, current.instanceId) === null &&
+      current.model !== modelScope?.refusedModel && !modelScope?.alsoSkip.includes(current.model) &&
       (!candidates || candidates.some((candidate) => candidate.instanceId === current.instanceId))) {
       const { auto: _auto, ...own } = current;
       return own;
@@ -464,12 +465,14 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     if (!candidates) return null;
     const own = deps.engine(current.instanceId);
     const out = outOf(dispatch.payer, candidates, false, [dispatch.engine, ...(own ? [own] : [])]);
-    if (home) out.add(home.selection.instanceId);
+    if (home && !modelScope) out.add(home.selection.instanceId);
     return pickLimitBackup({
       from: dispatch.engine,
       preferred: deps.preferred(dispatch.botId, threadId),
       candidates,
-      blocked: (instanceId) => out.has(instanceId),
+      blocked: (id) => out.has(id) || Boolean(deps.refusal?.(dispatch.botId, threadId, dispatch.speaker, id)) ||
+        (!modelScope && planUntil(dispatch.payer, id) !== null && candidates.some((candidate) => candidate.instanceId === id && sameProvider(dispatch.engine, candidate))),
+      ...(modelScope ? { modelScope } : { accountModel: dispatch.selection.model }),
       config: deps.config,
       usedPercent: (instanceId) => usedOf(dispatch.payer, instanceId),
       ...rankFor(dispatch.payer, dispatch.engine, candidates),
@@ -511,7 +514,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
    * turn's model (Claude's limitScope "model"); a move records it
    * (LimitFailover.modelOnly). */
   const failed = async (threadId: string, turnId: string | undefined, dispatch: LimitDispatch, resetsAt: number,
-    own: { messageId: string } | null, run: { id: string; routineId: string } | null,
+    own: { messageId: string; resend?: () => Promise<boolean> } | null, run: { id: string; routineId: string } | null,
     auto: { modelOnly: boolean } | null = null, exhausted = false, estimated = false, modelOnly = false, credits = false) => {
     const failover = store.failover(dispatch.botId, threadId);
     // The engine the thread goes back to: the one it started on.
@@ -527,12 +530,6 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     const moved = home
       ? { resetsAt: homeReset, ...(estimatedFor(dispatch.payer, home.from.instanceId, homeReset, home.estimated === true) ? { estimated: true as const } : {}) }
       : { resetsAt, ...(estimated ? { estimated: true as const } : {}), ...(modelOnly ? { modelOnly: true as const } : {}) };
-    /** When the turn ran on a backup standing in for the conversation's own
-     * engine (`home`), the lines name that backup as the engine that refused
-     * and the conversation's own engine with its own reset, as a run's lines
-     * do (routineLimit), never that engine as the one that refused
-     * (2026-11-02, final review: the switch line named it, and the wait never
-     * named the backup). */
     const standIn = home ? { from: deps.engineName(dispatch.engine.instanceId), home: deps.engineName(home.from.instanceId) } : null;
     /** The switch line of a move to `backup`, whose return is recorded as `kept`. */
     const switchedTo = (backup: ModelSelection, kept: { from: ModelSelection; resetsAt: number; estimated?: true }): Extract<LimitFailoverLine, { kind: "switched" }> => standIn
@@ -554,15 +551,9 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
           refusedModel: dispatch.selection.model,
           ...(alsoSkip.length ? { alsoSkip } : {}),
         },
-      } : undefined).catch(() => null);
-    /** The backup picked is the conversation's own engine: its limit ended
-     * before its return was due (its hold ended at its reset, and the return
-     * waits a minute more; or a turn on it worked since), so the conversation
-     * goes back to its own model, as a run does (routineLimit's backHome),
-     * never "on" that engine as a stand-in for itself (2026-11-02, review of
-     * the final pass: the line said "continuing on Claude, back on Claude
-     * when it resets"). An extra-usage move to another model of the same
-     * instance is a new stand-in, never a return home. */
+      } : exhausted ? undefined : { currentModel: dispatch.selection.model }).catch(() => null);
+    // An account can reset before the scheduled return. An extra-usage move
+    // to another model on that account is still a takeover.
     const backHome = !exhausted && home && backup && backup.instanceId === home.from.instanceId
       && (!extraUsageMove || backup.model === home.from.model) ? home.from : null;
     /** Its line, in place of the engine's error row: the backup refused, and the engine it stood in for. */
@@ -633,7 +624,9 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     }
     if (!own) return;
     // A newer turn took the thread meanwhile: it runs, this one is left as it failed.
-    if (!await settled(dispatch.botId, threadId)) return;
+    if (!await settled(dispatch.botId, threadId) || (dispatch.peer && !dispatch.peer.current())) return;
+    if (!auto && !same(deps.threadSelection(dispatch.botId, threadId), dispatch.selection)) return;
+    const resend = own.resend ?? (() => deps.resend(dispatch.botId, threadId, own.messageId, dispatch.speaker, dispatch.trigger, turnId ? { turnId } : {}));
     // Auto (the maintainer, 2026-10-29): the same turn goes on at once on the next model
     // that works, picked as Auto picks, with the steps it already took; the
     // chat shows nothing, the Events lens says why. Another model of the same
@@ -644,7 +637,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       deps.replaceFailure(threadId, turnId, {
         kind: "switched", from, to: "Auto", resetsAt, ...(exhausted ? { reason: "model" as const } : estimated ? { estimated: true as const } : {}),
       }, dispatch.at);
-      const resent = await deps.resend(dispatch.botId, threadId, own.messageId, dispatch.speaker, dispatch.trigger, turnId ? { turnId } : {});
+      const resent = await resend();
       if (resent && backup) toldCredit(backup);
       return;
     }
@@ -672,7 +665,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
           fromName = line.from;
           deps.replaceFailure(threadId, turnId, { ...line, ...(dispatch.owner ? { owner: true as const } : {}) }, dispatch.at);
         }
-        const resent = await deps.resend(dispatch.botId, threadId, own.messageId, dispatch.speaker, dispatch.trigger, turnId ? { turnId } : {});
+        const resent = await resend();
         if (resent) toldCredit(target);
         // #1942: a silent switch with a failed resend must never end the turn
         // as done with an empty reply.
@@ -689,8 +682,8 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       }
       console.warn(`[limit-failover] ${threadId}: could not move to ${target.instanceId}: ${refused}`);
     }
-    // Exhausted with no backup: leave the engine's own error (choose another model).
-    if (exhausted) return;
+    // A peer request settles with the refusal when no backup can take it.
+    if (own.resend || exhausted) return;
     // #3552: out of credit and no other engine took it: the one line says
     // so, with what to do; nothing is held for a reset that will not come.
     if (credits) {
@@ -889,7 +882,8 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         const dispatch = dispatches.get(threadId);
         if (!dispatch) return null;
         const error = errors.get(threadId);
-        const kind: LimitKind | null = limitKindOf(cause ?? error?.message, stopReason, { local: dispatch.local === true });
+        const modelCredits = !dispatch.local && error?.scope === "model" && creditRefusal(error.message, stopReason, error);
+        const kind: LimitKind | null = modelCredits ? "quota" : limitKindOf(cause ?? error?.message, stopReason, { local: dispatch.local === true });
         // An exhausted catalog (#1696) and every other failure stay turnFailed's.
         if (!kind) return null;
         dispatches.delete(threadId);
@@ -909,6 +903,9 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         // model (an earlier takeover): the run goes back there, at that
         // model's own reset, never to this backup (2026-11-02, review).
         const home = !detour && !auto ? homeOf(dispatch, threadId) : null;
+        const modelScope = modelCredits ? {
+          refusedModel: dispatch.selection.model, alsoSkip: modelsRefusedOnMessage(store.failover(dispatch.botId, threadId), dispatch.selection),
+        } : undefined;
         const verdict: RoutineUsageLimit = {
           kind, from, resetsAt, estimated, ...(detour ? { detour: true as const } : {}),
           ...(home ? { home: { name: home.name, resetsAt: home.resetsAt, estimated: home.estimated } } : {}),
@@ -919,7 +916,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         let to: ModelSelection | null = null;
         let toName: string;
         let backHome = false;
-        if (home?.free && (!candidates || candidates.some((candidate) => candidate.instanceId === home.selection.instanceId))) {
+        if (!modelScope && home?.free && (!candidates || candidates.some((candidate) => candidate.instanceId === home.selection.instanceId))) {
           // Its own limit is over: back there now, however many times the run
           // moved (the conversation's own engine takes nothing over).
           to = home.selection;
@@ -931,16 +928,11 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
           if (!autoHasAnother(dispatch, candidates ?? [], error?.scope !== "model")) return { ...verdict, noTaker: "none" };
           toName = "Auto";
         } else {
-          to = routineBackup(dispatch, current, threadId, candidates, home);
+          to = routineBackup(dispatch, current, threadId, candidates, home, modelScope);
           if (!to) return { ...verdict, noTaker: "none" };
           toName = to.instanceId === dispatch.engine.instanceId ? modelName(to) : deps.engineName(to.instanceId);
         }
-        // When the run's conversation goes back to its own model once a
-        // takeover moved it off (takeOver records it, beforeTurn reads it):
-        // that model's own reset when the engine that refused stood in for
-        // it; after a detour, the hold on the conversation's own engine that
-        // kept the run off it; else the reset of the limit that refused that
-        // model, model-only or not.
+        // A run returns at its original model's reset, including after a detour.
         let returns: { at: number; estimated: boolean } | undefined;
         if (to && !backHome && !same(to, current)) {
           const own = detour ? store.holdOf(dispatch.payer, current.instanceId) : null;
@@ -1115,11 +1107,14 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         }
         if (!auto && !same(current, dispatch.selection)) return unanswered();
         if (auto && kind) deps.autoRefuse?.(threadId, dispatch.payer, resetsAt);
-        if (!run && !own) return unanswered();
-        track(failed(threadId, turnId, dispatch, resetsAt, own, run, auto ? { modelOnly: error?.scope === "model" || exhausted } : null, exhausted, estimated,
-          Boolean(kind) && error?.scope === "model", credits).catch((failure) => {
-          console.warn(`[limit-failover] ${threadId}: ${failure instanceof Error ? failure.message : String(failure)}`);
-        }));
+        const peer = kind && !run ? dispatch.peer : undefined;
+        if (!run && !own && !peer) return unanswered();
+        let resumed = false;
+        const retry = peer ? { messageId: peer.key, resend: async () => (resumed = await peer.resend(turnId)) } : own;
+        const work = failed(threadId, turnId, dispatch, resetsAt, retry, run, auto ? { modelOnly: error?.scope === "model" || exhausted } : null, exhausted, estimated,
+          Boolean(kind) && error?.scope === "model", credits).catch(reportBackgroundError);
+        if (peer) peer.takeover = work.then(() => resumed);
+        track(work);
         return true;
       } catch (failure) {
         console.warn(`[limit-failover] ${threadId}: ${failure instanceof Error ? failure.message : String(failure)}`);
@@ -1218,7 +1213,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
           }
           return deps.candidates(botId, threadId, speaker).then(decide).catch(failed);
         }
-        return pick(botId, threadId, speaker, from, payer, ownHeld).then((backup) => {
+        return pick(botId, threadId, speaker, from, payer, ownHeld, { currentModel: resolvedSelection?.model ?? selection.model }).then((backup) => {
           // Nothing awaited after the pick: the thread is read again here.
           if (!backup || !same(deps.threadSelection(botId, threadId), selection)) return;
           // The thread runs on a backup standing in for its own engine (an

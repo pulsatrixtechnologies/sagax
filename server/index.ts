@@ -27235,7 +27235,7 @@ ROUTES.push(createCustomRuleRoutes({
     const botId = message.from?.botId ?? store.botByThread(where.threadId)?.id;
     const bot = botId ? store.bot(botId) : undefined;
     if (!bot || cardAnswererId(bot, where.threadId, card).toLowerCase() !== personId.toLowerCase()) return null;
-    if (rule.botId !== null && rule.botId !== bot.id) return "not-covered";
+    if (rule.botId !== bot.id && (rule.behavior === "allow" || rule.botId !== null)) return "not-covered";
     const binding = card.customRuleCandidate?.binding;
     const call: CustomRuleCall = {
       tool: card.tool, ...(card.mcpTool ? { mcpTool: card.mcpTool } : {}), ...(card.toolInput ? { input: card.toolInput } : {}), summary: card.subtitle,

@@ -187,7 +187,7 @@ export function createPrepareAdmitStartTurn(
   // Spoken words never reach the log. A direct send says so itself; a
   // drained queue (or a continuation) carries it on the user lines it runs.
   const turnLineIds = new Set(state.opts?.excludeMessageIds ?? []);
-  state.spoken = state.opts?.via === "call" || state.opts?.userMessage?.via === "call" ||
+  state.spoken = state.opts?.via === "call" || state.opts?.userMessage?.via === "call" || Boolean(state.opts?.voiceCall ?? state.opts?.userMessage?.voiceCall) ||
     (turnLineIds.size > 0 && store.messagesFor(state.threadId).some((message: any) => turnLineIds.has(message.id) && message.via === "call"));
   if (state.warmOnly) console.error(`[voice-call] warming thread ${state.threadId}`);
   else console.error(turnStartLogLine({
@@ -305,7 +305,7 @@ export function createPrepareAdmitStartTurn(
   // written turn after a call is told the call ended. Only a person's own
   // turn: a continuation or a peer hop is not said on the phone.
   // The thread is on a live call (server/voice/voice-call-session.ts): the engine
-  // stays warm between turns and the turn's context stays short.
+  // may stay warm between turns.
   state.onCall = Boolean(voiceCalls.active(state.threadId)) && !state.opts?.commsDepth && !state.userMessage.peerAsk;
   state.voiceCallText = state.opts?.cardContinuation || state.opts?.commsDepth || state.userMessage.peerAsk
     ? ""

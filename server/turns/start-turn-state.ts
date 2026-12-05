@@ -79,8 +79,6 @@ export type TurnState = {
   userMessage: any;
   variant: any;
   voiceCallText: any;
-  voiceCallTurn: any;
-  voiceTurnPick: any;
   warmOnly: any;
   /** #3431: the Proactive alerts section of an owner's one-to-one turn. */
   proactiveAskPrompt: any;
@@ -101,7 +99,6 @@ export type TurnState = {
   connectorPlan: any;
   prompt: any;
   tagged: any;
-  voiceBriefed: any;
   builtPrompt: any;
   coldPrompt: any;
   computerKind: any;
@@ -174,9 +171,6 @@ export type TurnState = {
   record: any;
   resource: any;
   rewound: any;
-  voiceAnchor: any;
-  voiceHanded: any;
-  voiceView: any;
   integrations: any;
   compactPrompt: any;
   /** #2037: agents pins for native tool-search deferral when not compact. */
@@ -270,8 +264,6 @@ export function createTurnState(init: {
     userMessage: undefined,
     variant: undefined,
     voiceCallText: undefined,
-    voiceCallTurn: undefined,
-    voiceTurnPick: undefined,
     warmOnly: undefined,
     proactiveAskPrompt: undefined,
     autoContinuing: false,
@@ -285,7 +277,6 @@ export function createTurnState(init: {
     connectorPlan: undefined,
     prompt: undefined,
     tagged: undefined,
-    voiceBriefed: undefined,
     builtPrompt: undefined,
     coldPrompt: undefined,
     computerKind: undefined,
@@ -350,9 +341,6 @@ export function createTurnState(init: {
     record: undefined,
     resource: undefined,
     rewound: undefined,
-    voiceAnchor: undefined,
-    voiceHanded: undefined,
-    voiceView: undefined,
     integrations: undefined,
     compactPrompt: undefined,
     agentsKnownUse: undefined,

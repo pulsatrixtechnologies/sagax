@@ -20,6 +20,7 @@ import { SwitchRow } from "../SettingsPrimitives";
 import { BotAvatar } from "../Avatar";
 import type { Bot } from "@/state/store";
 import { VOICE_MODE_LANGUAGES, VOICE_MODE_MAX_SPEED, VOICE_MODE_MIN_SPEED, VOICE_MODE_SPEEDS, type VoiceModeSettings } from "../../../shared/voice-mode";
+import { isCatalogVoiceProvider } from "../../../shared/voice-providers";
 import { progressClip } from "@/lib/motion";
 
 export type VoiceModeList = "voice" | "speed" | "language";
@@ -284,7 +285,7 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
                 onClick={() => { onChange({ voice: "" }); onOpen(null); }}
                 className="flex min-w-0 flex-col items-start text-left"
               >
-                <span className="truncate text-[13px] font-medium text-ink">{t(voices.some((voice) => voice.id === "") ? "voiceProviders.localDefault" : "voiceMode.notSet")}</span>
+                <span className="truncate text-[13px] font-medium text-ink">{t(isCatalogVoiceProvider(settings.tts) || voices.some((voice) => voice.id === "") ? "voiceProviders.localDefault" : "voiceMode.notSet")}</span>
                 {unsetSelected && <span className="sr-only">{t("voiceMode.selected")}</span>}
               </button>
             </li>

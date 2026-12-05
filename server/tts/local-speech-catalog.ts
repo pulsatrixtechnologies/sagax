@@ -44,10 +44,10 @@ export async function readLocalSpeechModels(
   }
 }
 
-function voiceRows(body: unknown): Voice[] {
+function voiceRows(body: unknown): Voice[] | undefined {
   const envelope = record(body);
   const rows = Array.isArray(body) ? body : envelope?.voices ?? envelope?.data;
-  if (!Array.isArray(rows)) return [];
+  if (!Array.isArray(rows)) return undefined;
   const seen = new Set<string>();
   return rows.flatMap((row): Voice[] => {
     const entry = record(row);
@@ -59,9 +59,10 @@ function voiceRows(body: unknown): Voice[] {
   });
 }
 
-/** Voice names come from voice endpoints. The empty id delegates selection to the server. */
-export async function listLocalSpeechVoices(get: (path: string) => Promise<Response | undefined>): Promise<Voice[]> {
+/** No listing and a listing with zero voices carry different information. */
+export async function discoverLocalSpeechVoices(get: (path: string) => Promise<Response | undefined>): Promise<Voice[] | undefined> {
   let failure: unknown;
+  let emptyCatalog: Voice[] | undefined;
   for (const path of ["/voices", "/audio/voices"]) {
     try {
       const response = await get(path);
@@ -70,11 +71,19 @@ export async function listLocalSpeechVoices(get: (path: string) => Promise<Respo
         continue;
       }
       const voices = voiceRows(await response.json().catch(() => null));
-      if (voices.length) return voices;
+      if (voices?.length) return voices;
+      emptyCatalog ??= voices;
     } catch (error) {
       failure ??= error;
     }
   }
+  if (emptyCatalog) return emptyCatalog;
   if (failure) throw failure;
-  return [{ id: "", label: "Default" }];
+  return undefined;
+}
+
+/** The empty id delegates selection to the server. */
+export async function listLocalSpeechVoices(get: (path: string) => Promise<Response | undefined>): Promise<Voice[]> {
+  const voices = await discoverLocalSpeechVoices(get);
+  return voices?.length ? voices : [{ id: "", label: "Default" }];
 }

@@ -53,13 +53,13 @@ describe("markVoiceCall", () => {
 describe("the call views", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-  it("marks realtime work on its authenticated bot and thread and never restores the dictation call", () => {
-    // 4cf8c3eb6: the macOS dictation/TTS call was removed on purpose.
+  it("marks local and realtime work on the authenticated bot and thread", () => {
     const view = read("../../components/CallView.tsx");
     const host = view.slice(view.indexOf("export function CallEngineHost()"), view.indexOf("export function CallOverlay"));
-    expect(host).toContain("if (!realtimeCallReady(voiceMode)) return null;");
-    expect(host).toContain("return <RealtimeCallEngine key={bot.id} bot={bot} />;");
-    expect(host).not.toMatch(/\bLiveCallEngine\b|\bnew VoiceCall\b/);
+    expect(host).toContain('if (route.kind === "local" && !fallback)');
+    expect(host).toContain("<LiveCallEngine bot={bot} route={route}");
+    expect(host).toContain("<RealtimeCallEngine");
+    expect(host).toContain("priorCall={fallback?.previous}");
     const overlay = view.slice(view.indexOf("export function CallOverlay"), view.indexOf("const CALL_DOCK_EXIT_MS"));
     expect(overlay).toContain("return null;");
     expect(overlay).not.toMatch(/speechStart\(|spokenReply\(|\bnew VoiceCall\b/);
@@ -81,7 +81,9 @@ describe("the call views", () => {
     expect(session).toContain("botId: target.botId, threadId, text,");
     expect(session).toContain("sender: messageSender(auth)");
     expect(session).toContain("speaker: speakerFor(auth)");
-    expect(session).toMatch(/via: "call",\s*callId,\s*personPresent: true/);
+    expect(session).toContain('via: "call",');
+    expect(session).toContain("voiceCall: voiceCalls.markFor(threadId, { callId,");
+    expect(session).toMatch(/\bcallId,\s*personPresent: true/);
     expect(session).toContain("respondToCard({ auth, threadId, requestId, behavior, callId })");
 
     // The remaining pipeline keeps the shared mark, bot hang-up and the

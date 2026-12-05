@@ -180,6 +180,18 @@ final class NavigationMenusTests: XCTestCase {
 
     // MARK: Account, New, places
 
+    func testMyProfilePhotoReplacesOnlyTheProfileShortcuts() {
+        let gate = SurfaceGate(scope: .serverAdmin)
+        let original = NavigationMenus.account(gate: gate, hasArchivedBots: true, achievementsReady: true, connected: true)
+        let off = NavigationMenus.account(gate: gate, hasArchivedBots: true, achievementsReady: true,
+                                          connected: true, features: ServerFeatures(profilePage: false))
+        let on = NavigationMenus.account(gate: gate, hasArchivedBots: true, achievementsReady: true,
+                                         connected: true, features: ServerFeatures(profilePage: true))
+        XCTAssertEqual(off, original)
+        XCTAssertEqual(on, [[.archivedBots], [.settings], [.releaseNotes, .about, .help]])
+        XCTAssertEqual(NavigationMenus.accountShortcuts(gate: gate, connected: true, features: ServerFeatures(profilePage: true)), [])
+    }
+
     func testTheAccountMenu() {
         XCTAssertEqual(NavigationMenus.account(gate: admin, hasArchivedBots: true, achievementsReady: true, connected: true),
                        [[.archivedBots], [.settings, .teamMap, .automations, .memory, .achievements], [.releaseNotes, .about, .help]])

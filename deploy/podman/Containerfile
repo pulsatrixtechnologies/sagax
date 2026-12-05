@@ -36,9 +36,10 @@ COPY --from=build --chown=maus:maus /src/dist ./dist
 COPY --from=build --chown=maus:maus /src/skills ./skills
 COPY --from=build --chown=maus:maus /src/NOTICE /src/LICENSE ./licenses/
 COPY --from=build --chown=maus:maus /src/LICENSING.md ./licenses/
+COPY --from=build /src/TRADEMARKS.md ./licenses/
 COPY --from=build --chown=maus:maus /src/business/LICENSE ./licenses/business-LICENSE
 COPY --from=build --chown=maus:maus /src/business/ADDITIONAL-PERMISSION.md ./licenses/business-ADDITIONAL-PERMISSION.md
-LABEL org.opencontainers.image.licenses="Apache-2.0 AND PolyForm-Noncommercial-1.0.0"
+LABEL org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-Pulsatrix-Noncommercial"
 ARG ENGINES=""
 RUN if [ -n "$ENGINES" ]; then npm install -g $ENGINES; fi
 ENV HOME=/data \

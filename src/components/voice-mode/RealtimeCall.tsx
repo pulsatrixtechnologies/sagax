@@ -1,14 +1,11 @@
-// A voice call on the realtime voice (the maintainer, 2026-11-02: never text to speech).
-// The engine runs once, window-wide (CallEngineHost), and publishes the call
-// (live-call-store.ts); the app's pill (LiveCall) and the desktop mascot
-// show it and drive it, as they do the older pipeline's call.
+// The realtime call engine publishes the call state to the pill and mascot.
 import { useEffect, useMemo, useState } from "react";
 
 import type { Bot } from "@/state/store";
 import { endCall } from "@/lib/call";
 import type { CallState } from "@/lib/voice-mode/call-machine";
 import { readCallSettings } from "@/lib/voice-mode/call-settings";
-import { readVoiceModeSettings } from "@/lib/voice-mode/settings";
+import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import { onVoiceKeyEvent, voiceModeRealtimeUrl } from "@/lib/voice-mode/api";
 import { voiceKeyFallbackNote } from "@/lib/voice-mode/failure";
 import { t } from "@/lib/i18n";
@@ -20,14 +17,20 @@ import { preferredAudioInputId } from "@/lib/audio-input";
 /** The transcript lines the pill keeps. */
 const TRANSCRIPT_LINES = 60;
 
-export function RealtimeCallEngine({ bot }: { bot: Bot }) {
+export function RealtimeCallEngine({ bot, localUnavailable = false, priorCall }: {
+  bot: Bot;
+  localUnavailable?: boolean;
+  priorCall?: Pick<LiveCallData, "startedAt" | "transcript" | "state"> | null;
+}) {
   const [call, setCall] = useState<RealtimeVoiceCall | null>(null);
   const [state, setState] = useState<CallState | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const voice = voiceSettingsForBot(useVoiceModeSettings(), bot.id).voices.xai ?? "";
   const [notice, setNotice] = useState<string | null>(null);
-  const [transcript, setTranscript] = useState<LiveCallTranscriptLine[]>([]);
+  const [transcript, setTranscript] = useState<LiveCallTranscriptLine[]>(() => priorCall?.transcript ?? []);
   const [metrics, setMetrics] = useState<LiveCallMetrics>({});
-  const [startedAt] = useState(() => Date.now());
+  const [startedAt] = useState(() => priorCall?.startedAt ?? Date.now());
   const callId = useMemo(() => `rt-${startedAt}`, [startedAt]);
 
   useEffect(() => {
@@ -36,9 +39,12 @@ export function RealtimeCallEngine({ bot }: { bot: Bot }) {
       deviceId: () => preferredAudioInputId() ?? undefined,
       pushToTalk: () => readCallSettings().input === "push",
     });
+    if (priorCall?.state.muted) engine.setMuted(true);
+    if (priorCall?.state.phase === "held") engine.hold();
     const offs = [
       engine.on("state", (next) => setState(next)),
       engine.on("note", (text) => setNote(text)),
+      engine.on("voiceChange", (status) => setVoiceNotice(status === "applied" ? null : t(`voiceMode.call.voiceChange.${status}`))),
       // the voice went on over another key (one of the person's own is out
       // of credits or rejected): said once in the pill's own line, as the
       // older pipeline's call does; the server names it once, not per call
@@ -63,18 +69,21 @@ export function RealtimeCallEngine({ bot }: { bot: Bot }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot.id]);
 
+  useEffect(() => call?.setVoice(voice), [call, voice]);
+
   const heard = [...transcript].reverse().find((line) => line.who === "you")?.text ?? "";
   const caption = [...transcript].reverse().find((line) => line.who === "bot")?.text ?? "";
+  const shownNotice = localUnavailable ? t("voiceProviders.error.unreachable") : voiceNotice ?? notice;
   const data = useMemo<LiveCallData | null>(
     () => call && state
       ? {
-        botId: bot.id, call, state, startedAt, heard, caption, note, notice, transcript, metrics, realtime: true,
+        botId: bot.id, call, state, startedAt, heard, caption, note, notice: shownNotice, transcript, metrics, realtime: true,
         // a refusal (no realtime voice, a refused key) is said and stays: no retry pretends otherwise
         noteRetry: !call.refused,
         retry: () => { setNote(null); call.retry(); },
       }
       : null,
-    [bot.id, call, state, startedAt, heard, caption, note, notice, transcript, metrics],
+    [bot.id, call, state, startedAt, heard, caption, note, shownNotice, transcript, metrics],
   );
   useEffect(() => {
     noteVoiceCallRunning({ botId: bot.id, callId, startedAt });

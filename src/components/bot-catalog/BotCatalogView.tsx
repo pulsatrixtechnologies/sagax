@@ -59,7 +59,7 @@ export function CatalogMascot({ item, size, creatorAvatar }: { item: CatalogItem
   );
 }
 
-function Badges({ item }: { item: CatalogItem }) {
+export function CatalogBadges({ item }: { item: CatalogItem }) {
   const badges: string[] = [];
   if (item.kind === "template") badges.push(t("botCatalog.badge.template"));
   else {
@@ -101,7 +101,7 @@ export function CatalogRow({ item, creatorAvatar, onOpen, action }: CatalogCardP
           <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px]">
             <span className="truncate font-semibold" style={{ color: nameColor(itemLook(item)) }}>{name}</span>
             <span className="shrink-0 truncate text-ink-tertiary">{t("botCatalog.by", { name: itemCreator(item) })}</span>
-            <Badges item={item} />
+            <CatalogBadges item={item} />
           </span>
           <span className="block truncate text-[12px] leading-[18px] text-ink-secondary" title={itemDescription(item)}>{itemDescription(item)}</span>
           {item.kind === "template" && item.template.apps.length > 0 && <span className="mt-0.5 block"><TemplateAppChips apps={item.template.apps} /></span>}
@@ -159,7 +159,10 @@ export interface BotCatalogViewProps {
   renderAction: (item: CatalogItem) => ReactNode;
   /** A notice above the list (feedback, the read-only note, an error). */
   notice?: ReactNode;
+  /** Open the profile page from the Connect apps tab when the experiment is on. */
+  onOpenProfile?: () => void;
   loading?: boolean;
+  loadFailed?: boolean;
   /** Templates' tools (Import, From a folder, Share a team); absent: none
    * (a remote client, a viewer who may not create bots). */
   onTemplateTool?: (tool: TemplateTool) => void;
@@ -265,6 +268,11 @@ export function BotCatalogView(props: BotCatalogViewProps) {
           <h2 id="bot-catalog-title" className="sr-only">{current}</h2>
           {!expanded && (
             <p className={cn("text-[12.5px] leading-[18px] text-ink-secondary", crumbs.length > 0 && "mt-1")} data-catalog-subtitle="">{organization ? t("botCatalog.subtitle") : t("botCatalog.subtitleSolo")}</p>
+          )}
+          {!expanded && props.onOpenProfile && (
+            <button type="button" className="ui-button mt-2" onClick={props.onOpenProfile} data-catalog-open-profile="">
+              {t("botCatalog.openProfile")}
+            </button>
           )}
         </div>
       ) : (

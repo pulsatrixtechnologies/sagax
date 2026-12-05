@@ -18,16 +18,18 @@ import { clientTurnTiming, stageDurations } from "@/lib/voice-mode/latency";
 import { acceptVoiceOpener, VOICE_OPENER_EVENT, type VoiceOpenerOwner } from "@/lib/voice-mode/voice-opener";
 import { decideBotHangup, VOICE_CALL_ENDED_EVENT, type VoiceCallEndedDetail } from "@/lib/voice-mode/call-end";
 import type { CallState } from "@/lib/voice-mode/call-machine";
-import { readVoiceModeSettings } from "@/lib/voice-mode/settings";
+import { readVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import type { LiveCallMetrics } from "@/lib/voice-mode/live-call-store";
 import { CallProgress } from "@/lib/voice-mode/progress";
 import { voiceErrorNote, voiceKeyFallbackNote } from "@/lib/voice-mode/failure";
-import { onVoiceKeyEvent, voiceCallHeard, VoiceModeRefused, voiceFailureKind } from "@/lib/voice-mode/api";
+import { LocalVoiceUnavailable, onVoiceKeyEvent, streamVoiceModeSpeech, transcribeVoiceMode, voiceCallHeard, VoiceModeRefused, voiceFailureKind, type CallVoiceRoute } from "@/lib/voice-mode/api";
+import { LiveTranscriber } from "@/lib/voice-mode/stt-stream";
 import { callTimers } from "@/lib/voice-mode/call-alive";
 import { callHasBackgroundWork, callSendWaitsForSlot } from "@/lib/voice-mode/voice-topics";
 import type { SpeakItem } from "@/lib/voice-mode/voice-speak-queue";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
+import { isCatalogVoiceProvider } from "../../../shared/voice-providers";
 import type { VoiceAccessCard } from "./VoiceModeBar";
 
 export type CallMetrics = LiveCallMetrics;
@@ -37,6 +39,8 @@ type AskedQuestion = { requestId: string; messageId: string };
 
 export function useLiveCallEngineSession(args: {
   bot: Bot;
+  route: Extract<CallVoiceRoute, { kind: "local" }>;
+  onLocalUnavailable(): void;
   dispatch: Dispatch<{ type: string; [key: string]: unknown }>;
   call: VoiceCall | null;
   setCall: Dispatch<SetStateAction<VoiceCall | null>>;
@@ -65,7 +69,7 @@ export function useLiveCallEngineSession(args: {
   messages: Array<{ id: string; role: string; kind?: string; tool?: { name?: string; ok?: boolean }; parallelTask?: { role?: string; state?: string } }>;
 }) {
   const {
-    bot, dispatch, call, setCall, setState, setHeard, setCaption, setNote, setNoteRetry,
+    bot, route, onLocalUnavailable, dispatch, call, setCall, setState, setHeard, setCaption, setNote, setNoteRetry,
     setNotice, setRefusal, setMetrics, noteClearsOnVoice, threadRef, botRef, callId, callIdRef,
     fence, openerOwner, progress, streamingRef, askedApproval, askedQuestion, lastCut,
     pendingSpeak, timers, messages,
@@ -73,10 +77,24 @@ export function useLiveCallEngineSession(args: {
 
   // ── the call itself (one per mount; StrictMode's probe gets its own) ──
   useEffect(() => {
+    const voice = () => {
+      const view = voiceSettingsForBot(readVoiceModeSettings(), bot.id);
+      return { ...view, tts: route.tts, voice: view.voices[route.tts] ?? "" };
+    };
+    const threadId = () => threadRef.current;
     const live = new VoiceCall({
       botId: bot.id,
-      threadId: () => threadRef.current,
-      voice: readVoiceModeSettings,
+      threadId,
+      voice,
+      localSpeech: true,
+      speech: (id, text, settings, thread, signal) => streamVoiceModeSpeech(id, text, settings, thread, signal, undefined, undefined, true),
+      transcriber: new LiveTranscriber({
+        botId: bot.id,
+        threadId,
+        language: () => voice().language,
+        uploadOnly: true,
+        transcribe: (id, audio, language, thread) => transcribeVoiceMode(id, audio, language, thread, undefined, undefined, route.stt),
+      }),
       settings: readCallSettings,
       // the microphone chosen in Settings; gone, the call opens the default
       deviceId: preferredAudioInputId,
@@ -111,6 +129,16 @@ export function useLiveCallEngineSession(args: {
         setNotice(voiceKeyFallbackNote(event, t));
       }),
       live.on("error", (reason, cause) => {
+        const localFailure = reason === "speech-failed" || (reason === "transcribe-failed" && isCatalogVoiceProvider(route.stt));
+        if (cause instanceof LocalVoiceUnavailable || (localFailure && voiceFailureKind(cause) === "down")) {
+          if (route.canFallback) onLocalUnavailable();
+          else {
+            noteClearsOnVoice.current = true;
+            setNoteRetry(false);
+            setNote(t("voiceProviders.error.unreachable"));
+          }
+          return;
+        }
         // no key serves this person any more (a key removed mid-call): the
         // access card, as before the call
         if (cause instanceof VoiceModeRefused) {

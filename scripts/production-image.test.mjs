@@ -18,7 +18,7 @@ function sandboxChart(file) {
 
 describe("production image sources", () => {
   const licenseLabel = "org.opencontainers.image.licenses";
-  const dualLicense = "Apache-2.0 AND PolyForm-Noncommercial-1.0.0";
+  const dualLicense = "Apache-2.0 AND LicenseRef-Pulsatrix-Noncommercial";
 
   it.each(["Dockerfile", "deploy/podman/Containerfile"])("ships both licenses in the runtime stage of %s", (file) => {
     const dockerfile = read(file);
@@ -26,6 +26,7 @@ describe("production image sources", () => {
     expect(runtime.split("\n")).toEqual(expect.arrayContaining([
       "COPY --from=build --chown=maus:maus /src/NOTICE /src/LICENSE ./licenses/",
       "COPY --from=build --chown=maus:maus /src/LICENSING.md ./licenses/",
+      "COPY --from=build /src/TRADEMARKS.md ./licenses/",
       "COPY --from=build --chown=maus:maus /src/business/LICENSE ./licenses/business-LICENSE",
       "COPY --from=build --chown=maus:maus /src/business/ADDITIONAL-PERMISSION.md ./licenses/business-ADDITIONAL-PERMISSION.md",
     ]));

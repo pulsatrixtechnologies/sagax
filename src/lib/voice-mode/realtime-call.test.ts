@@ -9,6 +9,7 @@ import fr from "@/locales/fr.json";
 
 import { onVoiceKeyEvent, voiceModeRealtimeUrl, voiceTextLocale, type VoiceKeyEvent } from "./api";
 import { voiceKeyFallbackNote } from "./failure";
+import { readVoiceModeSettings, voiceSettingsForBot, writeVoiceForBot, writeVoiceModeSettings } from "./settings";
 import { REALTIME_DROP_KEYS, RealtimeVoiceCall, realtimeDrop, realtimeDropText, realtimeRefusalText, realtimeStatusUrl } from "./realtime-call";
 
 class FakeSocket {
@@ -16,7 +17,8 @@ class FakeSocket {
   binaryType = "";
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onclose: ((event: { code: number; reason: string }) => void) | null = null;
-  send(): void {}
+  sent: unknown[] = [];
+  send(data: string): void { this.sent.push(JSON.parse(data)); }
   close(): void {}
 }
 
@@ -36,10 +38,53 @@ function call(probe?: (url: string) => Promise<number | "offline">) {
     socket.onclose?.({ code, reason });
     await new Promise((resolve) => setTimeout(resolve, 0));
   };
-  return { engine, notes, frame, close };
+  return { engine, socket, notes, frame, close };
 }
 
 afterEach(() => setLocale("en"));
+
+describe("call voice changes", () => {
+  it("sends the chosen voice on the open call and waits for confirmation", () => {
+    const { engine, socket, frame } = call();
+    const statuses: string[] = [];
+    engine.on("voiceChange", (status) => statuses.push(status));
+    socket.readyState = 1;
+    frame({ type: "ready", voiceChanges: true });
+    engine.setVoice("lumen");
+    expect(socket.sent).toEqual([{ type: "voice-change", voice: "lumen" }]);
+    expect(statuses.at(-1)).toBe("pending");
+    frame({ type: "voice-changed", voice: "lumen", applied: true });
+    expect(statuses.at(-1)).toBe("applied");
+    expect(engine.current.phase).toBe("listening");
+    engine.hangUp();
+  });
+
+  it("says when a server from before the update keeps its voice", () => {
+    const { engine, socket, frame } = call();
+    const statuses: string[] = [];
+    engine.on("voiceChange", (status) => statuses.push(status));
+    frame({ type: "ready" });
+    engine.setVoice("lumen");
+    expect(socket.sent).toEqual([]);
+    expect(statuses.at(-1)).toBe("nextCall");
+    engine.hangUp();
+  });
+
+  it("uses the saved bot voice in a new call and in read-aloud on the same provider", () => {
+    const values = new Map<string, string>();
+    const store = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+    writeVoiceModeSettings({ tts: "openai", voice: "nimbus", voices: { openai: "ember" } }, store);
+    writeVoiceForBot("bot", "lumen", store, "xai");
+    const url = () => new URL(voiceModeRealtimeUrl("bot", readVoiceModeSettings(store), "chat", "https://voice.example.test"));
+    expect(url().searchParams.get("voice")).toBe("lumen");
+
+    writeVoiceModeSettings({ tts: "xai" }, store);
+    expect(voiceSettingsForBot(readVoiceModeSettings(store), "bot").voice).toBe("lumen");
+    writeVoiceForBot("bot", "", store, "xai");
+    expect(url().searchParams.has("voice")).toBe(false);
+    expect(voiceSettingsForBot(readVoiceModeSettings(store), "bot").voice).toBe("");
+  });
+});
 
 describe("realtime call drop reasons", () => {
   it("maps the server's reason, a close code, or the status route's answer", () => {

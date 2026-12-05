@@ -1,16 +1,6 @@
-// Voice mode's live call with a bot (src/lib/voice-mode/call.ts): a phone
-// call. The microphone stays open, the person can talk over the bot, and the
-// bot's answer is spoken sentence by sentence while it is written.
-//
-// The BOT answers, never xAI: every accepted turn is dispatched as an
-// ordinary message through the normal send route (the bot's engine,
-// instructions, memory, tools, approvals, payer rules, the speaker's
-// attribution and private-thread rules, the transcript in the thread). xAI
-// only hears (speech to text) and reads the bot's own words aloud.
-//
-// The engine (LiveCallEngine) runs once, window-wide (CallEngineHost), and
-// publishes the call (live-call-store.ts); the app's pill (LiveCall) and the
-// desktop mascot's only show it and drive it.
+// A local call sends recognized turns through the bot's normal conversation
+// and speaks its replies through the selected speech source. CallEngineHost
+// runs the engine once. The call pill and desktop mascot display its state.
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useStore, useStreaming, visibleMessages, type Bot } from "@/state/store";
@@ -20,6 +10,7 @@ import { spokenAnswer } from "@/lib/voice-mode/answer-budget";
 import { transcriptText } from "@/lib/voice-mode/spoken";
 import { callTimers } from "@/lib/voice-mode/call-alive";
 import { VoiceCall } from "@/lib/voice-mode/call";
+import type { CallVoiceRoute } from "@/lib/voice-mode/api";
 import { readCallSettings } from "@/lib/voice-mode/call-settings";
 import { createSpeechFence, type SpeechFence } from "@/lib/voice-mode/speech-fence";
 import type { VoiceOpenerOwner } from "@/lib/voice-mode/voice-opener";
@@ -43,7 +34,11 @@ import { useLiveCallEngineTurns } from "./useLiveCallEngineTurns";
 export type { CallMetrics };
 
 /** Runs the call with this bot and publishes it; draws nothing. */
-export function LiveCallEngine({ bot }: { bot: Bot }) {
+export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
+  bot: Bot;
+  route: Extract<CallVoiceRoute, { kind: "local" }>;
+  onLocalUnavailable(): void;
+}) {
   const { dispatch } = useStore();
   const { streaming } = useStreaming();
   const [call, setCall] = useState<VoiceCall | null>(null);
@@ -128,6 +123,8 @@ export function LiveCallEngine({ bot }: { bot: Bot }) {
 
   useLiveCallEngineSession({
     bot,
+    route,
+    onLocalUnavailable,
     dispatch: dispatch as (action: { type: string; [key: string]: unknown }) => void,
     call,
     setCall,
@@ -204,6 +201,7 @@ export function LiveCallEngine({ bot }: { bot: Bot }) {
       call && state
         ? {
             botId: bot.id,
+            localSpeech: route.tts,
             call,
             state,
             startedAt,
@@ -221,7 +219,7 @@ export function LiveCallEngine({ bot }: { bot: Bot }) {
             },
           }
         : null,
-    [bot.id, call, state, startedAt, heard, caption, note, noteRetry, notice, refusal, transcript, metrics],
+    [bot.id, route.tts, call, state, startedAt, heard, caption, note, noteRetry, notice, refusal, transcript, metrics],
   );
   useEffect(() => {
     noteVoiceCallRunning({ botId: bot.id, callId, startedAt });
@@ -280,6 +278,8 @@ export function LiveCall({ bot }: { bot: Bot }) {
   return (
     <VoiceModeBar
       bot={bot}
+      realtime={data.realtime}
+      localSpeech={data.localSpeech}
       call={data.call}
       state={data.state}
       heard={data.heard}

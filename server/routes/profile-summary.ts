@@ -23,15 +23,12 @@
 // listed by the admin routes). Without an organization it lists this
 // person's computers and paired phones with their name and last seen time,
 // never a token, a key, an address or a platform detail.
+import { PROFILE_SUMMARY_PATH, type ProfileSummary, type ProfileSummaryDevice } from "../../shared/profile-summary.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
-export const PROFILE_SUMMARY_PATH = "/api/me/profile-summary";
-
-export interface ProfileSummary {
-  memory: { notes: number; proposals: number; pinned: null };
-  computers: null | { devices: Array<{ name: string; kind: "computer" | "phone"; lastSeenAt: number }> };
-}
+// The answer's shape is shared with the apps that read it (shared/profile-summary.ts).
+export { PROFILE_SUMMARY_PATH, type ProfileSummary };
 
 export interface ProfileSummaryDeps {
   /** True on a server linked to an organization. */
@@ -39,7 +36,7 @@ export interface ProfileSummaryDeps {
   /** The memory entries this caller may list, as the Memory page lists them. */
   memory: (auth: RequestAuth) => Array<{ status: "accepted" | "proposed" }>;
   /** This caller's own computers and phones (the Settings > Computer list). */
-  devices: (auth: RequestAuth) => Array<{ name: string; kind: "computer" | "phone"; lastSeenAt: number }>;
+  devices: (auth: RequestAuth) => ProfileSummaryDevice[];
 }
 
 /** A person: a signed-in session, or the local operator; never a service. */

@@ -16,19 +16,20 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Lock, Trophy } from "lucide-react";
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
 import { ACHIEVEMENT_CATEGORIES, rarityForPoints, type AchievementCategory, type AchievementDefinition, type AchievementItemState, type AchievementReward, type Unlocks } from "../../../shared/achievements";
-import { characterUnlocked, displayReward, loadAchievements, localized, reportAchievement, saveAchievementSettings, unlocksFromSnapshot, useAchievements } from "@/lib/achievements";
-import { forgetPublicAchievements } from "@/lib/public-achievements";
-import { requestNotificationPermission } from "@/lib/notify";
+import { characterUnlocked, displayReward, loadAchievements, localized, reportAchievement, unlocksFromSnapshot, useAchievements } from "@/lib/achievements";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import type { LocaleKey } from "@/locales";
-import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { achievementIcon } from "./icons";
 import { achievementCategoryCounts, achievementMatches, type AchievementRewardFilter, type AchievementStatusFilter, type AchievementsNavCategory } from "./achievement-filters";
-import { PAGE_EMPTY, PageHeading, PageSection } from "../content-page";
+import { PAGE_EMPTY, PageSection } from "../content-page";
 import "./achievements.css";
 
 const RewardPreview = lazy(() => import("./RewardPreview"));
+
+// The card and unlock settings moved to Edit profile (my-profile/CardSettings.tsx, D-20261202-019); the settings
+// dialog of this page still draws them while My profile's switch is off.
+export { AchievementSettingsPage } from "../my-profile/CardSettings";
 
 export const CATEGORY_LABEL: Record<AchievementCategory, LocaleKey> = {
   onboarding: "achievements.category.onboarding",
@@ -220,12 +221,6 @@ function AchievementRow({ item, state, unlocks, open, onToggle }: {
   );
 }
 
-/** A setting that changes what colleagues see on this person's card: save it,
- * then ask the server for the cards again so every panel follows. */
-function saveCardSetting(patch: Parameters<typeof saveAchievementSettings>[0]): void {
-  void saveAchievementSettings(patch).then(forgetPublicAchievements);
-}
-
 /** A category's label, "All" included, and the settings' heading. */
 export function achievementCategoryLabel(id: AchievementCategory | "all" | "settings"): string {
   return id === "all" ? t("achievements.category.all") : id === "settings" ? t("achievements.settings.title") : t(CATEGORY_LABEL[id]);
@@ -345,65 +340,6 @@ export function AchievementsPage({ category = "all", status: statusFilter = "all
           {t("achievements.empty")}
         </div>
       )}
-    </div>
-  );
-}
-
-/** The feature-wide settings (card, title, toasts, public card), the page's
- * Settings section, opened from the header's ☰ menu as Automations opens its
- * sections. */
-export function AchievementSettingsPage({ heading = true }: { heading?: boolean } = {}) {
-  const { status, snapshot } = useAchievements();
-  useEffect(() => { void loadAchievements(); }, []);
-  if (status === "unavailable") {
-    return <p className={PAGE_EMPTY} data-achievements-unavailable="">{t("achievements.unavailable")}</p>;
-  }
-  if (!snapshot) return <p role="status" className="flex items-center gap-2 p-3 text-[12px] text-ink-secondary">{t("achievements.loading")}</p>;
-  const states = new Map(snapshot.items.map((item) => [item.id, item]));
-  const titles = ACHIEVEMENTS.flatMap((item) => (states.get(item.id)?.unlockedAt ? item.rewards : [])).filter((reward) => reward.kind === "title");
-  return (
-    <div className="space-y-5" data-achievements-settings-page="">
-      {heading && <PageHeading title={t("achievements.settings.title")} subtitle={t("achievements.settings.subtitle")} />}
-      <SettingsGroup title={t("achievements.settings.card")} groupId="achievements.settings">
-        {titles.length > 0 && (
-          <CompactRow label={t("achievements.titleLabel")} rowId="achievements.title">
-            <PillSelect
-              value={snapshot.settings.title ?? ""}
-              ariaLabel={t("achievements.titleLabel")}
-              options={[
-                { value: "", label: t("achievements.titleNone") },
-                ...titles.flatMap((reward) => (reward.kind === "title" ? [{ value: reward.id, label: localized(reward.name) }] : [])),
-              ]}
-              onChange={(next) => saveCardSetting({ title: next || null })}
-            />
-          </CompactRow>
-        )}
-        <DescribedRow label={t("achievements.settings.showPoints")} help={t("achievements.settings.showPointsHint")}>
-          <Switch checked={snapshot.settings.showPoints} aria-label={t("achievements.settings.showPoints")} onClick={() => saveCardSetting({ showPoints: !snapshot.settings.showPoints })} />
-        </DescribedRow>
-        <DescribedRow label={t("achievements.settings.showTitle")} help={t("achievements.settings.showTitleHint")}>
-          <Switch checked={snapshot.settings.showTitle !== false} aria-label={t("achievements.settings.showTitle")} onClick={() => saveCardSetting({ showTitle: snapshot.settings.showTitle === false })} />
-        </DescribedRow>
-        <DescribedRow label={t("achievements.settings.public")} help={t("achievements.settings.publicHint")}>
-          <Switch checked={snapshot.settings.public} aria-label={t("achievements.settings.public")} onClick={() => saveCardSetting({ public: !snapshot.settings.public })} />
-        </DescribedRow>
-      </SettingsGroup>
-      <SettingsGroup title={t("achievements.settings.notifications")} groupId="achievements.notifications">
-        <DescribedRow label={t("achievements.settings.toasts")} help={t("achievements.settings.toastsHint")}>
-          <Switch checked={snapshot.settings.toasts} aria-label={t("achievements.settings.toasts")} onClick={() => void saveAchievementSettings({ toasts: !snapshot.settings.toasts })} />
-        </DescribedRow>
-        <DescribedRow label={t("achievements.settings.native")} help={t("achievements.settings.nativeHint")}>
-          <Switch
-            checked={snapshot.settings.native}
-            aria-label={t("achievements.settings.native")}
-            onClick={() => {
-              const next = !snapshot.settings.native;
-              if (next) void requestNotificationPermission();
-              void saveAchievementSettings({ native: next });
-            }}
-          />
-        </DescribedRow>
-      </SettingsGroup>
     </div>
   );
 }

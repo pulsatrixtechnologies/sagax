@@ -55,16 +55,23 @@ export function CardRow({ icon, label, state, meta, action, children, rowId, onO
   );
 }
 
+/** My profile's card surface (the mock-up's): 16px corners, a hairline, the card's ground. A card that is not a list
+ * of rows (the level card, a recent unlock) wears it too. */
+export const PROFILE_CARD_BOX = "rounded-2xl border border-hairline/50 bg-card";
+
 /** My profile's card of rows (the mock-up's): a hairline around it and between its rows. ProfileCard draws it under
  * its label; a list that brings its own heading (a group of a table) wears it directly. */
-export const PROFILE_CARD_ROWS = "flex flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card [&>*+*]:border-t [&>*+*]:border-hairline/50";
+export const PROFILE_CARD_ROWS = `flex flex-col overflow-hidden ${PROFILE_CARD_BOX} [&>*+*]:border-t [&>*+*]:border-hairline/50`;
 
 /** A card of the page: a grey label (and its accessory) over a borderless
- * surface a step lighter than the page (Grok Bot). */
-export function ProfileCard({ title, groupId, accessory, children }: {
+ * surface a step lighter than the page (Grok Bot). With `plain`, the children
+ * are their own surface (a strip of cards, a dashed empty state): the label
+ * and its accessory only, no card around them (as SettingsGroup's `plain`). */
+export function ProfileCard({ title, groupId, accessory, plain = false, children }: {
   title: string;
   groupId: string;
   accessory?: ReactNode;
+  plain?: boolean;
   children: ReactNode;
 }) {
   const headingId = useId();
@@ -82,7 +89,9 @@ export function ProfileCard({ title, groupId, accessory, children }: {
       </div>
       )}
       {repeated && !accessory && <h3 id={headingId} className="sr-only">{title}</h3>}
-      <div className={framed ? PROFILE_CARD_ROWS : "flex flex-col rounded-2xl bg-card py-1"}>{children}</div>
+      {plain
+        ? children
+        : <div className={framed ? PROFILE_CARD_ROWS : "flex flex-col rounded-2xl bg-card py-1"}>{children}</div>}
     </section>
   );
 }

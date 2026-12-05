@@ -414,7 +414,7 @@ struct DesktopSidebarMenus {
             if let move = moveBot(bot) { out.append(move) }
             out.append(DesktopMenuEntry(id: "edit-profile", title: String(localized: "Edit profile"), icon: .pencil, kind: .action {
                 model.open(.bot(bot))
-                model.panelOpen = true
+                model.togglePanel()
             }))
             out.append(copyId)
             return out

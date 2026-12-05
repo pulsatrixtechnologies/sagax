@@ -261,7 +261,7 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
 - **Ouverture (#6319, D-20261204-019)** : le panneau glisse de la droite avec un léger
   ressort, comme une feuille iOS (96 px à côté du chat, toute la largeur quand il couvre
   le chat sur un téléphone ; il dépasse sa place de 4 px puis s'y pose, 340 ms). Puis la
-  mascotte et le nom, les onglets et chaque carte montent de 8 px l'un après l'autre,
+  mascotte et le nom, les onglets et chaque carte montent de 10 px l'un après l'autre,
   20 ms d'écart, tout en place vers 350 ms. Un changement de bot panneau ouvert (#5228)
   et un changement d'onglet ne rejouent rien ; « Réduire les animations » (système ou
   app) n'en joue aucune. Un seul mouvement pour le panneau et la page :

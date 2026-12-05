@@ -9,7 +9,7 @@ import { act, createElement, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { openMotionAnimations, useOpenMotion, type OpenMotionKind } from "./open-motion";
+import { OPEN_MOTION_ANIMATIONS, openMotionAnimations, useOpenMotion, type OpenMotionKind } from "./open-motion";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,7 +51,7 @@ function fakeAnimation(name: string) {
 
 describe("useOpenMotion (#6319)", () => {
   it("holds the attribute while the opening runs, then drops it, and a later tab does not bring it back", async () => {
-    const motion = fakeAnimation("open-motion-page");
+    const motion = fakeAnimation("pop-in");
     const other = fakeAnimation("mascot-idle");
     const getAnimations = vi.fn(() => [motion.animation, other.animation]);
     stubAnimations(getAnimations);
@@ -78,14 +78,17 @@ describe("useOpenMotion (#6319)", () => {
     expect(main.hasAttribute("data-open-motion")).toBe(false);
   });
 
-  it("keeps only the opening's own animations", () => {
+  it("keeps only the opening's own animations, by their exact names", () => {
     const element = document.createElement("div");
     (element as { getAnimations?: unknown }).getAnimations = () => [
-      { animationName: "open-motion-rise" },
+      { animationName: "rise" },
+      { animationName: "open-motion-sheet" },
+      { animationName: "owl-fx-rise" },
+      { animationName: "pop-out" },
       { animationName: "status-pulse" },
       {},
     ];
-    expect(openMotionAnimations(element)).toHaveLength(1);
+    expect(openMotionAnimations(element).map((animation) => (animation as { animationName?: string }).animationName)).toEqual(["rise", "open-motion-sheet"]);
   });
 });
 
@@ -93,18 +96,33 @@ describe("the opening's stylesheet (#6319)", () => {
   const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
   const motion = css.slice(css.indexOf("@keyframes open-motion-sheet"), css.indexOf("@keyframes workspace-in"));
 
-  it("defines the spring slide, the page's zoom and the rise", () => {
+  it("defines the spring slide, its curve on the element, and reuses the app's fade, zoom and rise", () => {
     expect(motion).toMatch(/@keyframes open-motion-sheet[^}]*translateX\(var\(--open-motion-sheet-from/);
     // a light overshoot past its place, then settled
-    expect(motion).toMatch(/68% \{ transform: translateX\(-4px\)/);
-    expect(motion).toMatch(/@keyframes open-motion-page \{\s*from \{ opacity: 0; transform: scale\(0\.98\); \}/);
-    expect(motion).toMatch(/@keyframes open-motion-rise \{\s*from \{ opacity: 0; transform: translateY\(8px\); \}/);
+    expect(motion).toMatch(/68% \{ transform: translateX\(-4px\); \}/);
+    // the spring's curve drives each leg from the element's animation
+    expect(motion).toContain("animation: open-motion-sheet 340ms var(--ease-spring-out) both, card-fade-in 140ms");
+    expect(motion).toContain("animation: pop-in 320ms");
+    // the shared keyframes, not a copy of them
+    expect(css).toMatch(/@keyframes pop-in \{\s*from \{ transform: scale\(0\.98\); opacity: 0; \}/);
+    expect(css).toMatch(/@keyframes card-fade-in \{\s*from \{ opacity: 0; \}/);
+    expect(css).toMatch(/@keyframes rise \{\s*from \{ transform: translateY\(10px\); opacity: 0; \}/);
+    expect(css.match(/@keyframes open-motion-[\w-]+/g)).toEqual(["@keyframes open-motion-sheet"]);
+  });
+
+  it("the hook waits on exactly the keyframes the opening plays", () => {
+    const played = [...motion.matchAll(/animation: ([^;]+);/g)]
+      .flatMap((match) => match[1]!.split(","))
+      .map((part) => part.trim().split(/\s+/)[0]!)
+      .filter((name) => name !== "none");
+    expect([...new Set(played)].sort()).toEqual([...OPEN_MOTION_ANIMATIONS].sort());
+    for (const name of OPEN_MOTION_ANIMATIONS) expect(css).toContain(`@keyframes ${name} {`);
   });
 
   it("animates only when the person allows motion, by the system setting and the in-app switch", () => {
     const allowed = motion.slice(motion.indexOf("@media (prefers-reduced-motion: no-preference)"));
     expect(allowed.length).toBeGreaterThan(0);
-    const animated = [...motion.matchAll(/animation: open-motion/g)].map((match) => match.index!);
+    const animated = [...motion.matchAll(/animation: (open-motion-sheet|pop-in|rise) /g)].map((match) => match.index!);
     expect(animated.length).toBeGreaterThanOrEqual(3);
     const gate = motion.indexOf("@media (prefers-reduced-motion: no-preference)");
     for (const at of animated) expect(at).toBeGreaterThan(gate);
@@ -112,7 +130,7 @@ describe("the opening's stylesheet (#6319)", () => {
   });
 
   it("is in place by about 350ms: the last rise starts at 150ms and lasts 200ms", () => {
-    expect(motion).toContain("animation: open-motion-rise 200ms");
+    expect(motion).toContain("animation: rise 200ms");
     expect(motion).toContain("calc(30ms + 20ms * min(var(--open-motion-at) + var(--open-motion-i), 6))");
     expect(motion).toMatch(/open-motion-sheet 340ms/);
   });

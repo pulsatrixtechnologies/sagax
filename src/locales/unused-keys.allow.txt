@@ -432,10 +432,8 @@ room.usage.total
 room.usage.uncached
 routines.delete
 routines.drawer.agenda
-routines.drawer.allRuns
 routines.drawer.bot
 routines.drawer.close
-routines.drawer.label
 routines.drawer.lead
 routines.editor.customRepeat
 routines.editor.edit
@@ -449,7 +447,6 @@ routines.failureStreak
 routines.logsFor
 routines.neverRun
 routines.newRoutine
-routines.newWebhook
 routines.post.openRun
 routines.post.review
 routines.repeat.once

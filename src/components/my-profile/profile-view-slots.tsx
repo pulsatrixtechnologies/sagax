@@ -47,7 +47,7 @@ const routines: ProfileViewSlot = (context) => <RoutinesPage fill onBack={contex
  * from one view to the next. The round close is Routines' own way out (the Team map it opened from, else the chat),
  * so the page inside draws no close of its own. */
 const routinesView = (view: ProfileViewName): ProfileViewSlot => framedSlot((context) => (
-  <ProfileViewFrame view={view} label={t("sidebar.nav.automations")} onClose={context.onRoutinesBack}>
+  <ProfileViewFrame view={view} label={t(view === "routines-webhooks" ? "routines.webhooks" : "sidebar.nav.automations")} onClose={context.onRoutinesBack}>
     <RoutinesPage fill onBack={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />
   </ProfileViewFrame>
 ));
@@ -82,10 +82,10 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   "routines-logs": routinesView("routines-logs"),
 
   // L9: Webhooks.
-  "routines-webhooks": routines,
+  "routines-webhooks": routinesView("routines-webhooks"),
 
   // L9: one routine's page.
-  "routine-detail": routines,
+  "routine-detail": routinesView("routine-detail"),
 
   // L10: Team map.
   "team-map": () => <TeamMapPage />,

@@ -54,15 +54,15 @@ const windowsFrames = makeFrames({
 });
 const linuxFrames = makeFrames({
   cores: 16, memTotal: 64 * GB, memUsed: 41 * GB, swap: [0.2 * GB, 8 * GB], disk: 120 * MB, net: 38 * MB, cpuLow: 6, cpuHigh: 42,
-  volumes: [{ name: "/", used: 61 * GB, total: 98 * GB }, { name: "/mnt/cache", used: 905 * GB, total: 931 * GB }, { name: "/srv/data", used: 7.1 * 1024 * GB, total: 16 * 1024 * GB }],
+  volumes: [{ name: "/", used: 60 * GB, total: 100 * GB }, { name: "/srv/cache", used: 900 * GB, total: 1000 * GB }, { name: "/srv/data", used: 5 * 1024 * GB, total: 10 * 1024 * GB }],
 });
 
 const tailcatView: ResourceUsageView = { samplerId: "ru_0123456789abcdef01", target: "remote-session", label: "Session à distance", hostLabel: "BQDHS7" };
-const serverView: ResourceUsageView = { samplerId: "ru_abcdef0123456789ab", target: "host", label: "Serveur unRAID", hostLabel: "fs01" };
+const serverView: ResourceUsageView = { samplerId: "ru_abcdef0123456789ab", target: "host", label: "Serveur de démo", hostLabel: "Studio-Server" };
 const mineView: ResourceUsageView = { samplerId: "ru_00112233445566778a", target: "this-computer", label: "Ce poste", hostLabel: "MacBook-Pro" };
 
 const windowsHost = { hostname: "POSTE-01", os: "Microsoft Windows 11 Professionnel", uptimeSec: 3 * 86400 + 4 * 3600 + 620, cores: 8 };
-const linuxHost = { hostname: "fs01", os: "Unraid OS 7.1", uptimeSec: 41 * 86400 + 7 * 3600, cores: 16 };
+const linuxHost = { hostname: "Studio-Server", os: "Linux", uptimeSec: 41 * 86400 + 7 * 3600, cores: 16 };
 
 const live = (frames: ResourceFrame[], host: ResourceUsageSnapshot["host"], id: string): ResourceUsageSnapshot => ({ id, state: "live", host, frames, endsAt: NOW + 4 * 60_000 + 12_000 });
 

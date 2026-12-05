@@ -42,7 +42,7 @@ export function localModelUnavailable(
 ): LocalModelUnavailable | null {
   if (OPENAI_BASE_URL_ENGINES.has(driverKind ?? "")) return null;
   // Claude Code sets ANTHROPIC_BASE_URL. A loopback server that answers
-  // /v1/messages (DwarfStar, Ollama, LM Studio, llama-server) works. A
+  // /v1/messages (Ollama, LM Studio, llama-server) works. A
   // desktop row works when the desktop probed that server for /v1/messages
   // (the bridge then forwards it); a server that does not answer keeps it greyed.
   if (driverKind === "claudeAgent") return kind === "loopback" || speaksAnthropic === true ? null : "anthropic";
@@ -146,19 +146,13 @@ export function localModelModalities(record: unknown): { chat: boolean; images: 
 
 export interface LocalModelFacts {
   id: string;
-  /** The server's display name (DwarfStar's `name`), when it has one. */
+  /** The server's display name (the catalog's `name`), when it has one. */
   name?: string;
 }
 
-/** Picker names for one local server's models: "Qwen3.8 Flash Next", the
- * model alone, never "Server: name" nor ":8000: name" (2026-10-26). Several
- * ids under one name stay apart by what tells them apart, not by the whole
- * id (2026-10-13: three rows read "DwarfStar: Qwen3.8 Flash Next (qwen3.8-f..."
- * once truncated). DwarfStar serves one model as `qwen3.8-flash-next`,
- * `-chat` and `-reasoner`: the shortest id keeps the name, the others add
- * their own end ("Chat", "Reasoner"). Ids that do not share a stem keep the
- * id in parentheses. The server is a separate hint, only when two servers of
- * one computer expose the same name (`withServerHints`). */
+/** Show the model's name on its own. When several IDs share a name, append
+ * the distinguishing suffix, such as "Chat" or "Reasoner". If the IDs have
+ * no common stem, show the full ID in parentheses. */
 export function localModelLabels(rows: readonly LocalModelFacts[]): Map<string, string> {
   const groups = new Map<string, string[]>();
   for (const row of rows) {

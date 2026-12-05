@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Headless screenshots of the Automations calendar without modals
- * (2026-11-01, lot 1 of docs: /Users/Workspace/plans/2026-11-01-sagax-ux-no-modals.md):
+ * (2026-11-01, UX lot 1):
  * the week grid, quick create on an empty slot, a routine's details, a
  * calendar call's details, the editor opened from the details and the paused
  * routines list. Gallery `src/gallery/routines-ux.html?view=calendar` (ten

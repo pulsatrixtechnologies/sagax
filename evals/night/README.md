@@ -23,16 +23,13 @@ Offline mode never calls a provider. `--live` is refused on a developer Mac.
 
 ## Live night pass (Azure build VM only)
 
-Use the Pulsatrix build VM driver. Do not run live on JC's Mac.
+In the build VM's checkout, run:
 
 ```sh
-# from the Mac hub, after the branch is on the VM's checkout:
-zsh /Users/Workspace/artifacts/build-vm-2026-11-17/px-build-vm.zsh start
-# schedule or invoke a job that runs, inside the VM workdir:
-#   SAGAX_EVAL_LIVE=1 pnpm eval:night -- --live
-# Credentials stay on the VM / Keychain path the gate already uses.
-# Collect the JSON under evals/reports/runs/night-*.json from the VM result blob.
+SAGAX_EVAL_LIVE=1 pnpm eval:night -- --live
 ```
+
+Collect `evals/reports/runs/night-*.json` from the VM result blob.
 
 Exact VM job wiring (`px-job` kind) is a follow-up once the seed suite is
 green offline and live instance JSON is in place (same shape as `evals/live/`).

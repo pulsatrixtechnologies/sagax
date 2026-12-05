@@ -37,7 +37,7 @@ describe("feedback anonymizer", () => {
     expect(anonymize("/Users/alex/Library/Logs/x.log", {})).toBe("[path]");
     expect(anonymize("see /home/alex/.sagax/data now", {})).toBe("see [path] now");
     expect(anonymize("C:\\Users\\Alex\\AppData\\Roaming", {})).toBe("[path]");
-    expect(anonymize("open \\\\FS01\\Clients\\Acme", {})).toBe("open [path]");
+    expect(anonymize("open \\\\STUDIO-SERVER\\Clients\\Acme", {})).toBe("open [path]");
     expect(anonymize("/Volumes/Clients/Acme/q3.xlsx and ~/Documents/acme.pdf", {})).toBe("[path] and [path]");
     expect(anonymize("GET /api/bots/x/messages failed in server/feedback/report.ts", {})).toBe("GET /api/bots/x/messages failed in server/feedback/report.ts");
   });

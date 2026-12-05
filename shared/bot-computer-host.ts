@@ -23,6 +23,8 @@ export interface BotComputerVmView {
   engine: BotComputerVmEngine;
   state: BotComputerVmState;
   name: string;
+  /** Libvirt disk directory parent on the host. Missing on older records. */
+  poolDir?: string;
   /** One short line for the chat's provisioning state ("Creating the disk"). */
   step?: string;
   /** Plain-text reason when it failed. */
@@ -38,7 +40,7 @@ export interface BotComputerHostView {
   online: boolean;
   botComputer: boolean;
   tags: string[];
-  /** No desktop there (unRAID, a server): shell only, no screenshot. */
+  /** No desktop there (for example, a headless server): shell only, no screenshot. */
   shellOnly: boolean;
   access: BotComputerHostAccess;
   /** The answer per bot to "isolated or as-is" (#2727). */
@@ -96,7 +98,7 @@ export function sortHostChoices<T extends Pick<BotComputerHostView, "name" | "on
 }
 
 /** In Auto mode, the hosts whose tags a request mentions come first. A tag
- * matches a whole word of the text ("gpu", "unraid", "build"). */
+ * matches a whole word of the text ("gpu", "storage", "build"). */
 export function hostsMatchingTags<T extends Pick<BotComputerHostView, "tags" | "online">>(hosts: readonly T[], text: string): T[] {
   const words = new Set(text.toLowerCase().split(/[^\p{L}\p{N}_-]+/u).filter(Boolean));
   const lower = text.toLowerCase();

@@ -20,7 +20,7 @@ const request: TerminalRequestCardData = {
   destinations: [
     { resourceId: "mine", provider: "sandbox", label: "Ordinateur infonuagique", hostLabel: "Environnement serveur" },
     { resourceId: "mine", provider: "desktop", label: "Cet ordinateur", hostLabel: "MacBook de Owner" },
-    { resourceId: "default", provider: "unraid", label: "Serveur unRAID", hostLabel: "fs01" },
+    { resourceId: "default", provider: "ssh", label: "Serveur de démo", hostLabel: "studio-server" },
   ],
 };
 
@@ -28,7 +28,7 @@ describe("terminal card destination", () => {
   it("opens the bot's destination unless the person picked another one the card offered", () => {
     expect(terminalAnswerPick(request, "", "Ouvrir un terminal")).toEqual({ provider: "sandbox", resourceId: "mine" });
     expect(terminalAnswerPick(request, "desktop:mine", "Ouvrir un terminal")).toEqual({ provider: "desktop", resourceId: "mine" });
-    expect(terminalAnswerPick(request, "unraid:default", "Ouvrir un terminal")).toEqual({ provider: "unraid", resourceId: "default" });
+    expect(terminalAnswerPick(request, "ssh:default", "Ouvrir un terminal")).toEqual({ provider: "ssh", resourceId: "default" });
     // Not offered on the card: nothing is sent, the server keeps the bot's.
     expect(terminalAnswerPick(request, "ssh:other", "Ouvrir un terminal")).toBeUndefined();
     // A refusal opens nothing.
@@ -38,7 +38,7 @@ describe("terminal card destination", () => {
   it("names the person's own environments in the app's language and a server host by its name", () => {
     expect(terminalDestinationLabel(request.destinations![0]!)).toBe(`${t("terminal.destination.sandbox")} · Environnement serveur`);
     expect(terminalDestinationLabel(request.destinations![1]!)).toBe(`${t("terminal.destination.desktop")} · MacBook de Owner`);
-    expect(terminalDestinationLabel(request.destinations![2]!)).toBe("Serveur unRAID · fs01");
+    expect(terminalDestinationLabel(request.destinations![2]!)).toBe("Serveur de démo · studio-server");
     expect(terminalDestinationKey(request)).toBe("sandbox:mine");
   });
 

@@ -21,7 +21,7 @@ const arg = (name, fallback) => {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : fallback;
 };
-const outDir = resolve(arg("--out", join("/Users/Workspace/artifacts/wave-2026-11-27/generate-shape", "captures")));
+const outDir = resolve(arg("--out", join(tmpdir(), "sagax-generate-shape-captures")));
 const port = Number(arg("--port", "5450"));
 const skins = [{ id: "pulsatrix-light", label: "light" }, { id: "pulsatrix", label: "dark" }];
 const langs = ["en", "fr"];

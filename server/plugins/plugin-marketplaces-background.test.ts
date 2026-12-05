@@ -174,7 +174,7 @@ describe("the existing badge without a click", () => {
   it("updateAvailable becomes true from the background pull alone", async () => {
     const source = join(dir, "repo");
     const manifest = (version: string) => ({
-      name: "devjc",
+      name: "demo-harbor",
       owner: { name: "Acme" },
       plugins: [{ name: "notes", source: "./plugins/notes", version }],
     });
@@ -195,8 +195,8 @@ describe("the existing badge without a click", () => {
     });
     vi.useRealTimers();
     await markets.add({ source: "acme/marketplace" }, undefined, { visibility: "org" });
-    const prepared = await markets.prepare("devjc", "notes", undefined);
-    await markets.recordInstall("devjc", "notes", { version: prepared.version, revision: prepared.revision, servers: [], skills: [] });
+    const prepared = await markets.prepare("demo-harbor", "notes", undefined);
+    await markets.recordInstall("demo-harbor", "notes", { version: prepared.version, revision: prepared.revision, servers: [], skills: [] });
     expect((await markets.list())[0]!.plugins[0]).not.toHaveProperty("updateAvailable");
     write("1.8.0");
     vi.useFakeTimers();

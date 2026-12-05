@@ -19,7 +19,7 @@ describe("askedForResources", () => {
       "combien de RAM sur le poste en session Tailcat",
       "show me resource usage on the server",
       "graphique du CPU du serveur",
-      "c'est quoi l'usage du réseau sur fs01",
+      "c'est quoi l'usage du réseau sur studio-server",
       "how much memory is the server using",
     ]) expect(askedForResources(text), text).toBe(true);
   });

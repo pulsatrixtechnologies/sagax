@@ -284,7 +284,7 @@ function readUnslothKey(env: Record<string, string | undefined>): string | null 
 }
 
 /** `name` and `context_length` a server adds to its /v1/models rows
- * (DwarfStar, OpenRouter-style catalogs), keyed by model id. */
+ * (OpenRouter-style catalogs), keyed by model id. */
 export function modelFactsFromPayload(payload: unknown): Map<string, { name?: string; contextWindow?: number }> {
   const out = new Map<string, { name?: string; contextWindow?: number }>();
   const records = payload && typeof payload === "object" && Array.isArray((payload as { data?: unknown }).data)

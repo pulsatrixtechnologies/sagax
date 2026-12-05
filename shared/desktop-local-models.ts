@@ -33,10 +33,10 @@ export const LOOPBACK_PROBE_STATUSES: readonly LoopbackProbeStatus[] = ["answere
 
 /** Suggested loopback servers. A host is published only after /v1/models answers. */
 export const SEED_ENDPOINTS: readonly LoopbackEndpoint[] = [
-  { id: "desk8002", label: "DwarfStar", baseUrl: "http://127.0.0.1:8002/v1" },
+  { id: "desk8002", label: "Splash", baseUrl: "http://127.0.0.1:8002/v1" },
   { id: "desk9337", label: "llama-server", baseUrl: "http://127.0.0.1:9337/v1" },
-  { id: "desk9338", label: "Bonsai", baseUrl: "http://127.0.0.1:9338/v1" },
-  { id: "desk8000", label: "oMLX", baseUrl: "http://127.0.0.1:8000/v1" },
+  { id: "desk9338", label: "Local server", baseUrl: "http://127.0.0.1:9338/v1" },
+  { id: "desk8000", label: "Local server", baseUrl: "http://127.0.0.1:8000/v1" },
   { id: "desk11434", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" },
   { id: "desk52415", label: "EXO", baseUrl: "http://127.0.0.1:52415/v1" },
   { id: "desk1234", label: "LM Studio", baseUrl: "http://127.0.0.1:1234/v1" },

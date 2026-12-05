@@ -75,24 +75,24 @@ describe("Linux (/proc)", () => {
 describe("macOS (top, vm_stat, ioreg, netstat)", () => {
   it("reads the last second's CPU, memory like Activity Monitor, the data volume and en* interfaces", () => {
     const { first, frame0, frame1 } = twoFrames("macos.txt");
-    expect(frame0.cpu!.total).toBeCloseTo(100 - 14.41, 2);
+    expect(frame0.cpu!.total).toBeCloseTo(50, 2);
     expect(frame0.cpu!.cores).toBeUndefined();
     const mem = frame0.mem!;
-    expect(mem.total).toBe(137438953472);
+    expect(mem.total).toBe(16 * 1024 ** 3);
     expect(mem.used).toBeGreaterThan(0);
     expect(mem.used).toBeLessThan(mem.total);
-    expect(mem.swapTotal).toBe(9216 * 1024 * 1024);
+    expect(mem.swapTotal).toBe(2048 * 1024 ** 2);
     expect(mem.swapUsed).toBeGreaterThan(0);
     const names = frame0.volumes!.map((volume) => volume.name);
     expect(names).toContain("Macintosh HD");
     expect(names.some((name) => name.includes("System/Volumes") || name.includes("CoreSimulator"))).toBe(false);
-    expect(frame1.disk!.readBps).toBeGreaterThanOrEqual(0);
-    expect(frame1.net!.rxBps).toBeGreaterThanOrEqual(0);
+    expect(frame1.disk).toEqual({ readBps: 1_000_000, writeBps: 500_000 });
+    expect(frame1.net).toEqual({ rxBps: 500_000, txBps: 250_000 });
     const host = hostOf(first);
-    expect(host.hostname).toBe("MAC-DEMO.local");
-    expect(host.os).toBe("macOS 27.0.1");
-    expect(host.cores).toBe(16);
-    expect(host.uptimeSec).toBe(1792639229 - 1791971422);
+    expect(host.hostname).toBe("Studio-Laptop.local");
+    expect(host.os).toBe("macOS 26.0");
+    expect(host.cores).toBe(8);
+    expect(host.uptimeSec).toBe(3600);
   });
 
   it("keeps external disks but not installer images or Recovery", () => {

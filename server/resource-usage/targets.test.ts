@@ -23,7 +23,7 @@ function deps(overrides: Partial<ResourceTargetDeps> & { accessOf?: Record<strin
     localSource: () => source("local"),
     hosts: () => [
       { id: "srv01", provider: "ssh", label: "Serveur web", hostLabel: "srv01", alias: "srv01" },
-      { id: "default", provider: "unraid", label: "Serveur unRAID", hostLabel: "fs01", alias: "fs01" },
+      { id: "default", provider: "ssh", label: "Serveur de démo", hostLabel: "studio-server", alias: "studio-server" },
     ],
     sshSource: (alias) => source(`ssh:${alias}`),
     remoteSessions: (principalId, botId) => sessions[`${principalId}|${botId}`] ?? [],
@@ -50,9 +50,9 @@ describe("resource targets: the existing rules decide", () => {
     expect(refused).toMatchObject({ code: "forbidden" });
 
     const { deps: admin } = deps({ accessOf: { pr_a: { admin: true } } });
-    const host = await resolveResourceTarget(admin, ask("host", { host: "Serveur unRAID" }));
-    expect("view" in host && host.view).toEqual({ target: "host", label: "Serveur unRAID", hostLabel: "fs01" });
-    expect(await opened(host)).toBe("ssh:fs01");
+    const host = await resolveResourceTarget(admin, ask("host", { host: "Serveur de démo" }));
+    expect("view" in host && host.view).toEqual({ target: "host", label: "Serveur de démo", hostLabel: "studio-server" });
+    expect(await opened(host)).toBe("ssh:studio-server");
 
     const { deps: granted } = deps({ accessOf: { pr_a: { serverHosts: true } } });
     expect(await opened(await resolveResourceTarget(granted, ask("host", { host: "srv01" })))).toBe("ssh:srv01");

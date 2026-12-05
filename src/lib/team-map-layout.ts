@@ -48,6 +48,8 @@ export interface OrgOptions {
   expanded?: ReadonlySet<string>;
   /** Unassigned tray opened. */
   trayOpen?: boolean;
+  /** The profile list also lets the person arrange Unassigned. */
+  orderTray?: boolean;
 }
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -157,7 +159,8 @@ export function layoutOrgChart<T extends OrgBot>(sections: OrgSection<T>[], opti
   for (const section of sections) for (const bot of [...section.chiefs, ...section.members]) teamOf.set(bot.id, section.key);
   const teams = sections.filter((section) => section.key !== "");
   const tray = sections.find((section) => section.key === "") ?? null;
-  const trayBots = tray ? [...tray.chiefs, ...tray.members].filter((bot) => bot.id !== lead?.id) : [];
+  const unassigned = tray ? [...tray.chiefs, ...tray.members].filter((bot) => bot.id !== lead?.id) : [];
+  const trayBots = options.orderTray ? orderTeamBots(unassigned, [], new Set(), options.personalOrder?.("")) : unassigned;
   const leadTeam = lead ? teamOf.get(lead.id) ?? "" : "";
 
   // Team-to-team handoff volume.

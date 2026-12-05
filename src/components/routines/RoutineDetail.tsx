@@ -23,6 +23,8 @@ import { scheduleLabel } from "@/lib/schedule-label";
 import { formatUsd } from "@/lib/usage";
 import type { Bot, Group } from "@/state/store";
 import { ActivityStatusIcon } from "../bot-settings/ActivityCard";
+import { PageEmpty } from "../content-page";
+import { ProfileCard, PROFILE_CARD_ROWS } from "../profile-card";
 import { PILL, PRIMARY_PILL } from "../SettingsPrimitives";
 import { runActivityStatus } from "./RoutineRunDetail";
 import { PANEL_LABEL, PANEL_TEXT_ACTION, PanelRow, PanelRows, PanelToggle, PanelValue } from "./PanelRows";
@@ -112,6 +114,11 @@ export async function clearRoutineRuns(
 
 export type RoutinePatch = { schedule?: RoutineScheduleInput; precheck?: Routine["precheck"] | null; runAs?: string; actAs?: string | null };
 
+export async function patchRoutineDetails(routineId: string, patch: RoutinePatch & { enabled?: boolean }, dispatch: (action: { type: "routinePatched"; routine: Routine }) => void) {
+  const response = await api<{ routine?: Routine }>(`/api/routines/${routineId}`, { method: "PATCH", body: JSON.stringify(patch) });
+  if (response.routine) dispatch({ type: "routinePatched", routine: response.routine });
+}
+
 /** Who the routine runs as, changed in place (its own row since 2026-11-03;
  * the side panel's page sets it in Advanced since 2026-11-06). */
 export function RoutineRunAsRow({ routine, editable, onPatch }: { routine: Routine; editable: boolean; onPatch?: (patch: RoutinePatch) => Promise<void> }) {
@@ -132,15 +139,15 @@ function ActAsRow({ routine, editable, onPatch, readiness }: { routine: Routine;
 }
 
 /** The Trigger row: its sentence, a button that opens the trigger popover. */
-function TriggerRow({ routine, bot, editable, onPatch }: { routine: Routine; bot?: Bot; editable: boolean; onPatch?: (patch: RoutinePatch) => Promise<void> }) {
+export function RoutineTriggerRow({ routine, bot, editable, onPatch, profile = false }: { routine: Routine; bot?: Bot; editable: boolean; onPatch?: (patch: RoutinePatch) => Promise<void>; profile?: boolean }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const watch = routine.precheck?.kind === "watch" && <span className="shrink-0 rounded-md bg-inset px-1.5 text-[11px] leading-[18px] text-ink-secondary">{t("routineWatch.badge")}</span>;
   return <PanelRow data-routine-trigger-row="" label={t("routineDetail.trigger")}>
     {editable && onPatch
       ? <button ref={anchor} type="button" data-routine-trigger aria-haspopup="dialog" aria-expanded={open} title={t("routineTrigger.change")} onClick={() => setOpen((value) => !value)}
-        className="-mr-1.5 inline-flex min-w-0 items-center gap-1 rounded-xl px-1.5 py-0.5 text-right text-[13px] leading-5 text-ink hover:bg-hover aria-expanded:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
-        <span data-routine-trigger-value title={scheduleLabel(routine.schedule)} className="min-w-0 whitespace-normal text-right [overflow-wrap:anywhere]">{scheduleLabel(routine.schedule)}</span>{watch}<ChevronDown size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
+        className={cn("-mr-1.5 inline-flex min-w-0 items-center gap-1 rounded-xl px-1.5 py-0.5 text-right text-[13px] leading-5 text-ink hover:bg-hover aria-expanded:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60", profile && "-ml-1.5 flex-wrap justify-start")}>
+        <span data-routine-trigger-value title={scheduleLabel(routine.schedule)} className={cn("min-w-0 whitespace-normal [overflow-wrap:anywhere]", profile ? "text-left" : "text-right")}>{scheduleLabel(routine.schedule)}</span>{watch}{profile ? <span className="shrink-0 text-accent-text">{t("routineTrigger.changeShort")}</span> : <ChevronDown size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary" />}
       </button>
       : <span data-routine-trigger className="flex min-w-0 items-center gap-1.5"><span data-routine-trigger-value title={scheduleLabel(routine.schedule)} className="min-w-0 text-right text-[13px] leading-5 text-ink [overflow-wrap:anywhere]">{scheduleLabel(routine.schedule)}</span>{watch}</span>}
     {open && onPatch && <TriggerPopover routine={routine} bot={bot} anchorRef={anchor} onApply={onPatch} onClose={() => setOpen(false)} />}
@@ -152,7 +159,7 @@ function TriggerRow({ routine, bot, editable, onPatch }: { routine: Routine; bot
  * notes under them (auto-paused, deleted when finished, the check's
  * answer). The Automations page puts its Trigger row first (`leading`); the
  * panel's single pane sets the trigger in its own When to run. */
-export function RoutineStatusRows({ routine, runs, now = Date.now(), editable = true, working = false, error, canRun = false, readiness, onToggle, onPatch, leading, runAs = true, actAs = true, active = true, week = true }: {
+export function RoutineStatusRows({ routine, runs, now = Date.now(), editable = true, working = false, error, canRun = false, readiness, onToggle, onPatch, leading, runAs = true, actAs = true, active = true, week = true, profile = false }: {
   routine: Routine;
   runs: RoutineRun[];
   now?: number;
@@ -173,18 +180,23 @@ export function RoutineStatusRows({ routine, runs, now = Date.now(), editable = 
   active?: boolean;
   /** The This week row. */
   week?: boolean;
+  profile?: boolean;
 }) {
   const state = routineState(routine, runs);
   const skips = routine.awaySkips && !routine.awaySkips.reportedAt ? routine.awaySkips.count : 0;
   return <>
-    <PanelRows data-routine-summary="">
+    <PanelRows data-routine-summary="" className={profile ? cn(PROFILE_CARD_ROWS,
+      "grid grid-cols-2 gap-x-4 gap-y-2 p-4 @min-[560px]/profile:grid-cols-3",
+      "divide-y-0 [&>*+*]:border-t-0 [&>[data-routine-active]]:order-last",
+      "[&>[data-panel-row]>div:first-child]:flex-col [&>[data-panel-row]>div:first-child]:items-start [&>[data-panel-row]>div:first-child]:gap-1",
+      "[&>[data-panel-row]>div:first-child>span]:max-w-full [&_[data-panel-value]]:whitespace-normal [&_[data-panel-value]]:text-left") : undefined}>
       {leading}
       {runAs && <RoutineRunAsRow routine={routine} editable={editable} onPatch={onPatch} />}
       {actAs && <ActAsRow routine={routine} editable={editable} onPatch={onPatch} {...(canRun ? { readiness } : {})} />}
       {active && <PanelToggle data-routine-active="" label={t("routineDetail.active")} hint={state.tone === "info" ? state.label : state.tone === "warning" ? state.label : undefined} viewing={!editable || !onToggle} checked={routine.enabled} disabled={working} onChange={() => onToggle?.()} />}
       <PanelRow label={t("routineDetail.nextRun")}><PanelValue><span data-routine-next>{routineNextText(routine, now)}</span></PanelValue></PanelRow>
-      {week && routine.weekRuns && <PanelRow label={t("routineDetail.week")}><PanelValue><span data-routine-week-runs>{routineWeekRunsText(routine.weekRuns)}</span></PanelValue></PanelRow>}
-      {(routine.skippedRuns ?? 0) > 0 && <PanelRow label={t("routineDetail.skipped")}><PanelValue>{routine.skippedRuns}{routine.lastSkippedAt ? ` · ${t("routines.lastSkipped", { date: routineDateTime(routine.lastSkippedAt) })}` : ""}</PanelValue></PanelRow>}
+      {week && (profile || routine.weekRuns) && <PanelRow label={t("routineDetail.week")}><PanelValue><span data-routine-week-runs>{routineWeekRunsText(routine.weekRuns ?? { ok: 0, total: 0 })}</span></PanelValue></PanelRow>}
+      {(profile || (routine.skippedRuns ?? 0) > 0) && <PanelRow label={t("routineDetail.skipped")}><PanelValue>{routine.skippedRuns ?? 0}{routine.lastSkippedAt ? ` · ${t("routines.lastSkipped", { date: routineDateTime(routine.lastSkippedAt) })}` : ""}</PanelValue></PanelRow>}
       {skips > 0 && <PanelRow label={t("routines.away.title")}><PanelValue>{t(skips === 1 ? "routines.away.skippedOne" : "routines.away.skippedMany", { count: skips, name: routine.name })}</PanelValue></PanelRow>}
     </PanelRows>
     {routine.autoPaused && !routine.enabled && <p data-routine-auto-paused={routine.autoPaused.failures} className="text-[11.5px] text-warning">{t("routineDetail.autoPausedAt", { date: routineDateTime(routine.autoPaused.at) })}</p>}
@@ -214,17 +226,28 @@ export function RoutineStateBadge({ routine, runs }: { routine: Routine; runs: R
 /** Runs listed before Show more (2026-11-09). */
 export const RUNS_SHOWN = 3;
 
-export function RoutineRunsSection({ routine, runs, now = Date.now(), onOpenRun, onClearRuns }: {
+export function RoutineRunsSection({ routine, runs, now = Date.now(), onOpenRun, onClearRuns, profileAccessory }: {
   routine: Routine;
   runs: RoutineRun[];
   now?: number;
   onOpenRun: (run: RoutineRun) => void;
   onClearRuns?: () => void;
+  profileAccessory?: ReactNode;
 }) {
   const history = routineHistory(routine, runs);
   // 2026-11-09 : the last 3 runs, then Show more for the others.
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? history : history.slice(0, RUNS_SHOWN);
+  const rows = shown.map((run) => <RunHistoryRow key={run.id} run={run} now={now} onOpen={onOpenRun} />);
+  if (profileAccessory) return <ProfileCard groupId="routine-runs" title={t("routineDetail.runs")} accessory={profileAccessory}>
+    {history.length === 0 ? <PageEmpty>{t("routines.drawer.noRuns")}</PageEmpty>
+      : <ol data-routine-history aria-label={t("routineDetail.runs")} className="divide-y divide-hairline/50 px-2">
+        {rows}
+      </ol>}
+    {history.length > RUNS_SHOWN && <button type="button" data-routine-runs-more aria-expanded={showAll} onClick={() => setShowAll(!showAll)} className={PANEL_TEXT_ACTION}>
+      {t(showAll ? "routineEditor.showLess" : "routineEditor.showMore")}
+    </button>}
+  </ProfileCard>;
   return <section data-routine-runs="" className="min-w-0 space-y-2">
     <div className="flex items-center justify-between gap-2 px-1">
       <h3 className="flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary">{t("routineDetail.runs")}{history.length > 0 && <span className="rounded-full bg-raised px-1.5 text-[10.5px]">{history.length}</span>}</h3>
@@ -232,7 +255,7 @@ export function RoutineRunsSection({ routine, runs, now = Date.now(), onOpenRun,
     </div>
     {history.length === 0
       ? <p className="rounded-xl border border-dashed border-hairline/50 p-5 text-center text-[12.5px] text-ink-secondary">{t("routines.drawer.noRuns")}</p>
-      : <ol data-routine-history aria-label={t("routineDetail.runs")} className="flex flex-col gap-0.5">{shown.map((run) => <RunHistoryRow key={run.id} run={run} now={now} onOpen={onOpenRun} />)}</ol>}
+      : <ol data-routine-history aria-label={t("routineDetail.runs")} className="flex flex-col gap-0.5">{rows}</ol>}
     {history.length > RUNS_SHOWN && <button type="button" data-routine-runs-more aria-expanded={showAll} onClick={() => setShowAll((value) => !value)} className={cn(PANEL_TEXT_ACTION, "ml-0.5")}>{showAll ? t("routineEditor.showLess") : t("routineEditor.showMore")}</button>}
   </section>;
 }
@@ -294,7 +317,7 @@ export function RoutineDetail({ routine, runs, bots, groups = [], now = Date.now
             {routine.canEdit === false && <span>{t("routines.scope.readOnly")}</span>}
           </div>}
           <RoutineStatusRows routine={routine} runs={runs} now={now} editable={editable} working={working} error={error} canRun={canRun} readiness={readiness} onToggle={onToggle} onPatch={onPatch}
-            leading={<TriggerRow routine={routine} bot={bot} editable={editable} onPatch={onPatch} />} />
+            leading={<RoutineTriggerRow routine={routine} bot={bot} editable={editable} onPatch={onPatch} />} />
         </header>
         <div className={cn("px-3 pb-4 pt-3 sm:px-4", compact && "px-2")}>
           <RoutineRunsSection routine={routine} runs={runs} now={now} onOpenRun={onOpenRun} onClearRuns={onClearRuns} />

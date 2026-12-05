@@ -105,15 +105,15 @@ describe("My profile's host and a framed view", () => {
   });
 
   it("a view that waits for its lot keeps the host's bar and today's page", () => {
-    mount("routines-webhooks");
+    mount("team-map");
     expect(container.querySelector("[data-profile-frame]")).toBeNull();
     expect(container.querySelector("[data-my-profile-bar]")).not.toBeNull();
-    expect(container.querySelector('[data-page="routines"]')).not.toBeNull();
+    expect(container.querySelector('[data-page="team-map"]')).not.toBeNull();
   });
 
   it("moves focus from the host to the profile frame so Escape works immediately", () => {
-    // routines-calendar is framed by this lot, so a view that still waits owns the host bar
-    mount("routines-webhooks");
+    // the Routines family is framed by its lot, so a view that still waits owns the host bar
+    mount("team-map");
     expect(document.activeElement).toBe(container.querySelector("[data-my-profile]"));
     act(() => { source.dispatch({ type: "showProfile" }); });
     expect(document.activeElement).toBe(container.querySelector("[data-profile-frame]"));

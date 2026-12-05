@@ -29,6 +29,7 @@ final class AccountRowModel: ObservableObject {
 /// The account menu's first line: the person's name, their title and their
 /// points (each while its switch is on), as on the desktop's own row.
 struct AccountMenuHeader: View {
+    var openProfile: (() -> Void)? = nil
     @EnvironmentObject private var session: Session
     @ObservedObject private var achievements = AchievementStore.shared
     @ObservedObject private var people = PeopleDirectory.shared
@@ -50,11 +51,22 @@ struct AccountMenuHeader: View {
             let words = PresenceDot.words(entry)
             subtitle = subtitle.isEmpty ? words : "\(subtitle) · \(words)"
         }
+        let label = Text(verbatim: subtitle.isEmpty ? name : "\(name)\n\(subtitle)")
         return Group {
-            if subtitle.isEmpty {
-                Text(verbatim: name)
+            if let openProfile {
+                Button(action: openProfile) {
+                    HStack(spacing: 10) {
+                        AccountPhoto(photo: session.accountPhoto, name: name, size: 28)
+                        label
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityHint(Text("Open my profile"))
             } else {
-                Text(verbatim: "\(name)\n\(subtitle)")
+                label
             }
         }
         .accessibilityIdentifier("account-menu.header")

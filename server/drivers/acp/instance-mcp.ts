@@ -11,6 +11,7 @@ import { takeSafetyNote } from "../../safety/safety-review.ts";
 import { canUseMcpServer } from "../../../shared/tool-scope.ts";
 import { gateServer, mcpStdioServer } from "../../mcp/mcp-gate-config.ts";
 import { connectorKeptGate } from "../../mcp/mcp-gate-search.ts";
+import { facadeNetworkEnv } from "../network-proxy.ts";
 import { agentsPreferredToolNames, withholdForConnector } from "../../mcp/agents-tool-priority.ts";
 import { TOOL_SCHEMA_PROFILE_ENV, toolSchemaProfileFor } from "../../tool-schema-profile.ts";
 import type { GateAnswer, GateAsk } from "../../approvals/mcp-gate-approval.ts";
@@ -208,7 +209,7 @@ export function createAcpMcp(deps: AcpMcpDeps) {
         // remote proxy, which reads the same profile from its env.
         // (a connector whose gate keeps a listing gets that one gate below)
         const stdio = "url" in server
-          ? mcpStdioServer(server, { nodeEnv: { ELECTRON_RUN_AS_NODE: "1" } })
+          ? mcpStdioServer(server, { nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, sourceEnv: facadeNetworkEnv(turn, server) })
           : schemaProfile && turn.toolScope === undefined && !approvalGated && !connectorKeptGate(turn.integrations?.connectorsKept, name).search
             ? gateServer({ name, server, threadId: turn.threadId, budget: 0, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, schemaProfile }) ?? server
             : server;

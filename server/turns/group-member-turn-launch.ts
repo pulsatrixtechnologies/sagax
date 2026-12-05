@@ -92,6 +92,11 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
       const personalMcp = await host.mountPersonalMcp(ctx.integrations, {
         botId: ctx.readyBot.id, threadId: ctx.threadId, generation: ctx.internalGeneration,
         customMcp: ctx.instance.adapter.capabilities.customMcp === true, principal: ctx.roomPlace.principal,
+        // a personal MCP server on the person's own computer is mounted only in
+        // a turn whose network leaves from that computer (the egress proxy of
+        // group-member-turn-launch-dispatch.ts)
+        onComputer: ctx.roomPlace.target === "user-desktop",
+        ownComputerMcp: ctx.instance.adapter.capabilities.ownComputerMcp === true,
         unattended, deadlineAt,
       });
       if (personalMcp?.githubWithheld?.length) ctx.roomGithubWithheld = [...(ctx.roomGithubWithheld ?? []), ...personalMcp.githubWithheld];

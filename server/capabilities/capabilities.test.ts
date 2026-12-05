@@ -542,6 +542,23 @@ describe("resolveBotCapabilities", () => {
     expect(listedMounts(list)).toEqual(turnMcp(input));
   });
 
+  // A port on the person's own computer answers only through the turn's egress
+  // proxy: an engine that never gets it reads that server as not served, with
+  // the reason, as its turns leave it out (mountPersonalMcp). Example address.
+  it("a server on their own computer is not served by an engine that cannot reach it", () => {
+    const desk = personal({ kind: "remote", url: "http://127.0.0.1:3000/mcp" });
+    const reaches = inputs({ ...ENGINES[0]!, ownComputerMcp: true });
+    reaches.personal!.servers.desk = desk;
+    expect(byKey(resolveBotCapabilities(reaches, { principalId: "p1", mayChange: true }), "mcp:me:desk")).toMatchObject({ state: "on" });
+    const chat = inputs({ instanceId: "chat", kind: "openaiChat", label: "Chat", customMcp: true });
+    chat.personal!.servers.desk = desk;
+    const list = resolveBotCapabilities(chat, { principalId: "p1", mayChange: true });
+    expect(byKey(list, "mcp:me:desk")).toMatchObject({ state: "not_served", reason: "computer_engine" });
+    expect(byKey(list, "mcp:me:desk")?.mounts).toBeUndefined();
+    // every other server of theirs is that engine's as before
+    expect(byKey(list, "mcp:me:jira")).toMatchObject({ state: byKey(resolveBotCapabilities(reaches, { principalId: "p1", mayChange: true }), "mcp:me:jira")?.state });
+  });
+
   it("Roles: held is on, not held says so (C-5)", () => {
     const list = claude();
     expect(byKey(list, "mcp:account:perspicax")).toMatchObject({ state: "on", mounts: ["perspicax"], canToggle: false });

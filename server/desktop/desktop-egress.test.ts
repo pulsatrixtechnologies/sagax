@@ -4,7 +4,7 @@
 // turn, and traffic really leaving through the desktop's own resolver.
 import { randomUUID } from "node:crypto";
 import { createServer, request, type Server } from "node:http";
-import { connect } from "node:net";
+import { connect, isIP, type Socket } from "node:net";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -56,7 +56,12 @@ beforeAll(async () => {
   base = `ws://127.0.0.1:${(server.address() as AddressInfo).port}`;
   bridges.register(registration(adaDesktop), "ada-session", SECRET);
   bridges.register(registration(bobDesktop), "bob-session", SECRET);
-  proxy = await startEgressProxy({ tunnels, audit: (entry) => audit.push(entry) });
+  // The server's own direct leg dials an address, never a name: no test asks
+  // a resolver (a name such as public.example fails here at once, offline or not).
+  const direct = (host: string, port: number) => isIP(host)
+    ? new Promise<Socket>((resolve, reject) => { const socket = connect({ host, port }, () => resolve(socket)); socket.once("error", reject); })
+    : Promise.reject(new Error(`${host} is not resolved in this test`));
+  proxy = await startEgressProxy({ tunnels, audit: (entry) => audit.push(entry), direct });
 });
 afterAll(async () => {
   tunnels.close();
@@ -181,6 +186,9 @@ describe("the egress proxy", () => {
     expect((await viaProxy(adaProxy, "http://intranet.test/lan")).body).toBe("intranet says hi to /lan");
     network = "all";
   });
+
+  // A personal MCP server on the person's own computer is tested against the
+  // real desktop side of the tunnel: desktop-egress-own-computer.test.ts.
 
   it("closes when the session is no longer that person's", async () => {
     people.set("ada-session", BOB);

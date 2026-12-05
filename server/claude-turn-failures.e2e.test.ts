@@ -18,16 +18,30 @@ const weekly = (resetsAt: number) => ({
   FAKE_CLAUDE_RATE_LIMIT: JSON.stringify({ status: "rejected", resetsAt, rateLimitType: "seven_day", overageStatus: "rejected", isUsingOverage: false }),
 });
 const LIMIT_WITH_RESET = /This Claude account has reached its weekly limit, which resets /;
+const SPARE_REPLY = "The draft is ready.";
 
 /** A verification server whose Claude runs each turn in the fake mode
  * `modes` (a JSON file of "<thread>:<bot>", thread or bot id → {mode, env})
  * names for it, most specific first; any other turn is a happy one. Every
  * turn dumps to <thread>-<bot>.json. */
-async function launch() {
+async function launch(twoAccounts = false) {
   // The automatic backup engine would send a limited turn on to another
   // engine and the person would never see the limit this suite is about
   // (server/usage/limit-failover-host.ts); it has its own e2e suite.
-  const fixture = await launchVerificationServer({ ...process.env, SAGAX_LIMIT_FAILOVER: "0" });
+  const fixture = await launchVerificationServer(
+    { ...process.env, SAGAX_LIMIT_FAILOVER: twoAccounts ? "1" : "0" },
+    undefined, undefined, undefined, undefined, undefined, [], undefined, undefined,
+    { prepareDataDir: (dataDir) => {
+      if (!twoAccounts) return;
+      const path = join(dataDir, "config.json");
+      const config = JSON.parse(readFileSync(path, "utf8"));
+      config.instances["claude-spare"] = {
+        ...config.instances.claude, displayName: "Nimbus spare",
+        environment: { FAKE_CLAUDE_TOOL_CALLS: "[]", FAKE_CLAUDE_REPLIES: JSON.stringify([SPARE_REPLY]) },
+      };
+      writeFileSync(path, JSON.stringify(config));
+    } },
+  );
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(url + path, {
@@ -216,6 +230,48 @@ it("goes on in a new session started from the chat when Claude cannot reopen the
       error: String(m.tool?.output ?? m.text ?? "").slice(0, 600),
     })))}`).toBe(0);
     expect(after.some((m) => m.role === "bot" && m.kind === "text" && m.text)).toBe(true);
+  } finally {
+    await close();
+  }
+}, 120_000);
+
+it.each(["chat turn", "peer turn", "routine run"])("continues a weekly limited %s on the second Claude account", async (surface) => {
+  const { api, control, messages, play, handOff, close } = await launch(true);
+  try {
+    const bot = (await control(["new-bot", "--name", "Pesto"])).bot;
+    const threadId = bot.activeTaskId;
+    const selection = { instanceId: "claude", model: "claude-sonnet-5", accountPinned: true };
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: selection, updateBotDefault: true });
+    play(bot.id, "usage-limit", weekly(Math.floor(Date.now() / 1000) + 3 * 86_400));
+    if (surface === "peer turn") {
+      const chief = (await control(["new-bot", "--name", "Ada"])).bot;
+      const resumed = await handOff(chief.activeTaskId, chief, bot, () =>
+        control(["send", "--bot", chief.id, "--text", "Have Pesto draft the launch note."]));
+      expect(resumed).toContain(SPARE_REPLY);
+      expect(resumed).not.toMatch(LIMIT_WITH_RESET);
+      expect((await messages(chief.activeTaskId)).filter((row) => row.tool?.ok === false)).toEqual([]);
+      return;
+    }
+    let replyThread = threadId;
+    if (surface === "routine run") {
+      const { routine } = await api("POST", "/api/routines", {
+        botId: bot.id, name: "Daily report", prompt: "Draft the report.",
+        schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] },
+      });
+      const { run } = await api("POST", `/api/routines/${routine.id}/run`);
+      const currentRun = async () => (await api("GET", "/api/routines")).runs.find((row: any) => row.id === run.id);
+      await expect.poll(async () => (await currentRun())?.status, { timeout: 15_000 }).toBe("completed");
+      const completed = await currentRun();
+      expect(completed.limitTakeover).toMatchObject({ instanceId: "claude-spare" });
+      replyThread = completed.threadId;
+    } else {
+      await control(["send", "--bot", bot.id, "--text", "Draft the report."]);
+    }
+    await expect.poll(async () => (await messages(replyThread)).find((row) => row.text === SPARE_REPLY)?.turnRun,
+      { timeout: 15_000 }).toMatchObject({ instanceId: "claude-spare" });
+    const rows = await messages(replyThread);
+    expect(rows.filter((row) => row.tool?.limitFailover)).toHaveLength(1);
+    expect(rows.filter((row) => row.tool?.ok === false)).toEqual([]);
   } finally {
     await close();
   }

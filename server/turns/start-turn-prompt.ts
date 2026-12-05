@@ -18,7 +18,6 @@ export function createPromptStartTurn(host: StartTurnHost) {
     AUTO_COMPUTER_RULES,
     BUILT_IN_BROWSER_SYSTEM_PROMPT,
     BUILT_IN_DATA_SYSTEM_PROMPT,
-    CALL_RECALL_BUDGET,
     CLAUDE_REUSE_VOLATILE_SECTIONS,
     COMPACT_VOLATILE_SECTIONS,
     DirectTurnSetupCancelled,
@@ -134,9 +133,9 @@ export function createPromptStartTurn(host: StartTurnHost) {
     }
     // Single stream (thread mode off): a person's turn in a stream segment
     // carries the digest of their earlier topics (server/streams/single-stream.ts),
-    // never on a call (a phone turn stays short), and those topics leave
+    // and those topics leave
     // the recent-work brief so nothing is said twice.
-    state.streamPart = !state.onCall && streamTurn(state.bot, state.threadId, { person: state.commsDepth === 0 && !state.coordinationNode && !state.opts?.automationSource && !state.opts?.unattended && !state.warmOnly && !state.userMessage.peerAsk })
+    state.streamPart = streamTurn(state.bot, state.threadId, { person: state.commsDepth === 0 && !state.coordinationNode && !state.opts?.automationSource && !state.opts?.unattended && !state.warmOnly && !state.userMessage.peerAsk })
       ? streamDigestPrompt(state.bot, state.threadId) : null;
     if (state.streamPart?.text) refreshStreamDigests(state.bot.id, state.threadId);
     // Stable prefix on every engine. Compact tool list on Claude Code only,
@@ -158,7 +157,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // server is never given a path of it (server/server-path-prompt.ts)
     const serverFiles = !withholdHostToolsFor(state.instance);
     const environmentFolder = serverFiles ? null : sandboxFolderFor?.(state.bot.id) ?? null;
-    const recentLines = state.onCall ? [] : recentWorkFor(state.bot, state.threadId, { userName: botUserName(state.bot) }).filter((line: any) => !state.streamPart?.threadIds.has(line.threadId)).slice(0, wantsCompact ? LOCAL_RECENT_WORK_LINES : undefined);
+    const recentLines = recentWorkFor(state.bot, state.threadId, { userName: botUserName(state.bot) }).filter((line: any) => !state.streamPart?.threadIds.has(line.threadId)).slice(0, wantsCompact ? LOCAL_RECENT_WORK_LINES : undefined);
     // #4407: the other threads whose words ride this session from now on, so
     // one of them made confidential later forgets this session too
     store.noteCarriedThreads(state.bot.id, state.threadId, [...(state.streamPart?.threadIds ?? []), ...recentLines.map((line: any) => line.threadId)]);
@@ -170,7 +169,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "goal", label: "Goal", text: soloGoalSystemPrompt(soloGoals.get(state.threadId)) },
       { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(botUserProfile(state.bot)) },
       { id: "ai-client", label: "AI client", text: aiClientThreadPerson(state.bot, state.threadId, state.commsDepth, state.userMessage) },
-      { id: "model", label: "Model", text: state.onCall ? "" : modelPrompt({ engine: engineDisplayName(state.instance), model: String(state.model ?? ""), actual: modelFallbackByThread.get(state.threadId)?.requested === state.model ? modelFallbackByThread.get(state.threadId)?.actual : modelFallbackByPayer.get(modelFallbackPayerKey(state.threadId, state.instance.instanceId, String(state.model ?? ""))) }) },
+      { id: "model", label: "Model", text: modelPrompt({ engine: engineDisplayName(state.instance), model: String(state.model ?? ""), actual: modelFallbackByThread.get(state.threadId)?.requested === state.model ? modelFallbackByThread.get(state.threadId)?.actual : modelFallbackByPayer.get(modelFallbackPayerKey(state.threadId, state.instance.instanceId, String(state.model ?? ""))) }) },
       // first after the soul: the block names agent tools, so it only goes
       // to a turn whose engine actually mounted them (setupMode is already
       // false when they are not — see agentsMounted above)
@@ -204,7 +203,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "proactive", label: "Proactive", text: proactivePrompt(proactiveModeFor(state.liveBot ?? state.bot)) },
       // #3431: the owner's one-to-one turn only, when this bot has a watch
       // domain to offer them (server/proactive/proactive-ask.ts); else empty
-      { id: "proactive-ask", label: "Proactive alerts", text: state.integrations.agents && !state.onCall ? state.proactiveAskPrompt ?? "" : "" },
+      { id: "proactive-ask", label: "Proactive alerts", text: state.integrations.agents ? state.proactiveAskPrompt ?? "" : "" },
       // what this turn reaches, in one line: "what connectors do you have" needs no tool call (server/turns/turn-reach.ts)
       { id: "reach", label: "Reach", text: turnReachPrompt(state.liveBot ?? state.bot, state.instance, state.speaker, state.threadId, state.integrations, Boolean(state.mountedComputer), state.connectorPlan) },
       { id: "browser", label: "Browser", text: state.integrations.browser ? BUILT_IN_BROWSER_SYSTEM_PROMPT + myChromePromptFor(state.bot, state.threadId) : "" },
@@ -217,8 +216,8 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // own; never on a call (the tools are not shown there either)
       { id: "reactions", label: "Reactions", text: state.integrations.agents && !state.onCall ? REACTION_PROMPT : "" },
       { id: "memes", label: "Memes", text: state.integrations.agents && !state.onCall && (state.liveBot ?? state.bot).memeReplies !== "off" ? MEME_PROMPT : "" },
-      { id: "images", label: "Images", text: state.integrations.agents && !state.onCall ? IMAGE_PROMPT : "" },
-      { id: "feedback", label: "Feedback", text: state.integrations.agents && !state.onCall && !state.opts?.automationSource ? FEEDBACK_PROMPT : "" },
+      { id: "images", label: "Images", text: state.integrations.agents ? IMAGE_PROMPT : "" },
+      { id: "feedback", label: "Feedback", text: state.integrations.agents && !state.opts?.automationSource ? FEEDBACK_PROMPT : "" },
       { id: "recall", label: "Recall", text: state.recallPrompt },
       { id: "routine", label: "Routines", text: state.routinePrompt },
       { id: "routine-execution", label: "Routine execution", text: routineExecutionPromptFor(state.opts?.automationSource, state.opts?.automationSource === "webhook" || state.opts?.automationSource === "startup" ? host.activeRoutineRunForThread?.(state.threadId) ?? null : null) },
@@ -233,8 +232,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       teamAvailabilityPart(state.coordinationPrompt ? state.sectionPeers : []),
       // what the bot said lately in its other conversations, so a task
       // never redoes — or forgets — what another one already did
-      // not on a call: a phone turn stays short (docs/voice-mode-xai.md, "Latency")
-      { id: "recent", label: "Recent work", text: state.onCall ? "" : recentWorkPrompt(recentLines) },
+      { id: "recent", label: "Recent work", text: recentWorkPrompt(recentLines) },
       { id: "stream", label: "Earlier topics", text: state.streamPart?.text ?? "" },
       // RULES.md: listed here, placed right after the soul by buildSystemPrompt
       { id: "rules", label: "Rules (RULES.md)", text: rulesSystemPrompt(state.bot.id, { writes: Boolean(state.integrations.agents) }) },
@@ -323,14 +321,12 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // it changes, and recall changes nearly every turn.
     state.recalled = autoRecallPrompt(state.bot, state.threadId, state.resolvedImages.text, {
       // a routine run starts fresh by design, and a webhook is untrusted:
-      // neither pulls earlier conversations in. A call turn takes a
-      // couple of notes, never other conversations: what the engine
-      // reads before it can answer is the pause the person hears.
-      conversations: state.commsDepth === 0 && !state.coordinationNode && !state.opts?.automationSource && !state.opts?.unattended && !state.onCall,
+      // neither pulls earlier conversations in.
+      conversations: state.commsDepth === 0 && !state.coordinationNode && !state.opts?.automationSource && !state.opts?.unattended,
       userName: botUserName(state.bot),
       // #4215: the same excerpt the memory section above showed this turn
       memoryExcerptBytes: memoryExcerptBytes({ managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace }),
-      ...(state.onCall ? { budget: CALL_RECALL_BUDGET } : wantsCompact ? { budget: LOCAL_RECALL_BUDGET } : {})
+      ...(wantsCompact ? { budget: LOCAL_RECALL_BUDGET } : {})
     });
     if (!state.warmOnly) turnTrace(state.threadId, "recall");
     if (!state.warmOnly && process.env.SAGAX_TURN_TRACE === "1") {
@@ -356,7 +352,8 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // queue and the failover must never put the person's message off (#5933).
       ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
       ...(state.fastDetour ? { detour: true as const } : {}),
-      ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {})
+      ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
+      peer: peerLimitResume(state, host)
     });
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,
@@ -373,5 +370,31 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // must never survive a soul change by laundering its record. A
     // person-facing delegated return still re-decides here: that turn is
     // the one the person watches.
+  };
+}
+
+/** Keep the same assignment and speaker when a peer's provider reaches a limit. */
+function peerLimitResume(state: TurnState, host: StartTurnHost) {
+  const { botId, threadId, dispatchClaimId, opts, speaker, userMessage } = state;
+  const nodeId = opts?.coordination?.id;
+  if (opts?.automationSource || opts?.accountRetry || !userMessage ||
+    (nodeId ? !host.coordinator.node(nodeId)?.parentId : !(state.commsDepth > 0 || userMessage.peerAsk))) return undefined;
+  const current = () => {
+    const request = host.directRequestOwners.get(threadId);
+    return host.directTurnGenerationByThread.get(threadId) === dispatchClaimId && !request?.stopped &&
+      (!nodeId || host.coordinator.node(nodeId)?.status === "running");
+  };
+  return {
+    key: nodeId ?? userMessage.id,
+    current,
+    resend: async (turnId?: string) => {
+      if (!current()) return false;
+      const text = turnId ? host.limitResumeText(threadId, turnId, state.text) : state.text;
+      await state.startTurn(botId, text, {
+        ...opts, threadId, userMessage, speaker,
+        ...(nodeId ? {} : { continuesGeneration: dispatchClaimId }),
+      });
+      return true;
+    },
   };
 }

@@ -82863,6 +82863,22 @@
         }
       }
     },
+    "Stop this turn": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter ce tour"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar este turno"
+          }
+        }
+      }
+    },
     "Stopped": {
       "localizations": {
         "en": {
@@ -118990,18 +119006,18 @@
         }
       }
     },
-    "© 2026 Pulsatrix Technologies inc. Core open source under the Apache License 2.0; business features and Apple apps under the PolyForm Noncommercial License 1.0.0.": {
+    "© 2026 Pulsatrix Technologies inc. The core uses the Apache License 2.0. Business features and Apple apps use the PolyForm Noncommercial License 1.0.0 with Pulsatrix terms. Store distribution of those parts or derivatives requires prior written permission.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "© 2026 Pulsatrix Technologies inc. Core open source under the Apache License 2.0; business features and Apple apps under the PolyForm Noncommercial License 1.0.0."
+            "value": "© 2026 Pulsatrix Technologies inc. The core uses the Apache License 2.0. Business features and Apple apps use the PolyForm Noncommercial License 1.0.0 with Pulsatrix terms. Store distribution of those parts or derivatives requires prior written permission."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "© 2026 Pulsatrix Technologies inc. Cœur en code source ouvert sous licence Apache 2.0 ; fonctions d'affaires et apps Apple sous licence PolyForm Noncommercial 1.0.0."
+            "value": "© 2026 Pulsatrix Technologies inc. Le cœur est sous licence Apache 2.0. Les fonctions d’affaires et les apps Apple sont sous licence PolyForm Noncommercial 1.0.0 avec les conditions de Pulsatrix. Il faut une permission écrite préalable pour distribuer ces parties ou leurs dérivés en boutique."
           }
         }
       }
@@ -123522,6 +123538,246 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laisse vide pour garder la valeur enregistrée"
+          }
+        }
+      }
+    },
+    "My profile": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mon profil"
+          }
+        }
+      }
+    },
+    "Open my profile": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir mon profil"
+          }
+        }
+      }
+    },
+    "My devices": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes appareils"
+          }
+        }
+      }
+    },
+    "Your bots' scheduled work": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le travail planifié de tes bots"
+          }
+        }
+      }
+    },
+    "Scheduled calls": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appels planifiés"
+          }
+        }
+      }
+    },
+    "My computers": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes ordinateurs"
+          }
+        }
+      }
+    },
+    "My team": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mon équipe"
+          }
+        }
+      }
+    },
+    "Morning brief": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Briefing du matin"
+          }
+        }
+      }
+    },
+    "Weekdays, 8:00 · Ada · Reports": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En semaine, 8 h 00 · Ada · Rapports"
+          }
+        }
+      }
+    },
+    "Midday check": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérification de midi"
+          }
+        }
+      }
+    },
+    "Weekdays, 12:00 · Ada": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En semaine, 12 h 00 · Ada"
+          }
+        }
+      }
+    },
+    "2 proposals to review": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 propositions à revoir"
+          }
+        }
+      }
+    },
+    "Nimbus suggests “Prefer short summaries”": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimbus suggère « Préférer les résumés courts »"
+          }
+        }
+      }
+    },
+    "Release checklist": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste de vérification de version"
+          }
+        }
+      }
+    },
+    "Pinned · Ada's memory · changed 2 h ago": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Épinglée · mémoire d’Ada · modifiée il y a 2 h"
+          }
+        }
+      }
+    },
+    "Computer · This device": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordinateur · Cet appareil"
+          }
+        }
+      }
+    },
+    "A routine asks a bot to do something later, or every day.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une routine demande à un bot de faire quelque chose plus tard, ou chaque jour."
+          }
+        }
+      }
+    },
+    "Keep this computer awake for routines": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder cet ordinateur éveillé pour les routines"
+          }
+        }
+      }
+    },
+    "● 1 running": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "● 1 en cours"
+          }
+        }
+      }
+    },
+    "● ran 8:00": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "● exécutée à 8 h 00"
+          }
+        }
+      }
+    },
+    "● running": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "● en cours"
+          }
+        }
+      }
+    },
+    "128 notes · Open": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "128 notes · Ouvrir"
+          }
+        }
+      }
+    },
+    "5 computers · Open": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 ordinateurs · Ouvrir"
+          }
+        }
+      }
+    },
+    "● Online now": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "● En ligne"
           }
         }
       }

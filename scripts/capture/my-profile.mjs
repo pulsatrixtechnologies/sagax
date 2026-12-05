@@ -6,8 +6,8 @@
  * Every shot is also checked: no horizontal scroll of the page, and an open menu stays inside the window (8px from
  * its edges) and inside the frame's column; the findings go to checks.json beside the images, and the script exits
  * non-zero when one fails. Headless Chrome only (Playwright, channel chrome): no window opens.
- * A shot's `click` presses that control first (a row's "⋯"), as a person would; `wait` is what it must show (a shot
- * that never shows it is a finding); `height` is the window's height for that one shot.
+ * A shot's `click` presses one or more controls as a person would; `wait` is what it must show (a shot
+ * that never shows it is a finding); `height` is the window's height for that one shot; `full` fits the window to the frame content.
  * A menu's `visibleFields` must be inside its visible area before any scrolling.
  * Usage: node scripts/capture/my-profile.mjs [--out DIR] [--port N] [--prefix after] [--gallery blocks] [--shot NAME[,NAME…]]
  *   (SAGAX_VERIFY_BROWSER_CHROME=<chromium> to use an installed browser instead of Chrome)
@@ -62,6 +62,18 @@ const GALLERIES = {
       { name: "routines-logs-empty", query: "view=routines-logs&empty=1" },
     ],
   },
+  "browse-bots": {
+    page: "my-profile-browse-bots.html",
+    ready: "[data-bot-catalog-home]",
+    shots: [
+      { name: "browse-bots-off", query: "", wait: '[data-catalog-section="organization"] [data-catalog-row]' },
+      { name: "browse-bots", query: "profile", wait: '[data-catalog-section="organization"] [data-catalog-card]' },
+      { name: "browse-bots-import", query: "profile", click: "[data-catalog-import] > summary", menu: "[data-catalog-import] > [role=menu]" },
+      { name: "browse-bots-filters", query: "profile", click: "[data-catalog-filters-menu] > summary", menu: "[data-catalog-filters-menu] > [role=menu]", visibleFields: ["[data-catalog-category]", "[data-catalog-app-filter]", "[data-catalog-show-archived]"] },
+      { name: "browse-bots-card-menu", query: "profile", click: "[data-catalog-card-more]", menu: "[data-anchored-menu]" },
+      { name: "browse-bots-detail", query: "profile", click: '[data-catalog-card="bot:nimbus"] button', wait: "[data-catalog-tabpanel]" },
+    ],
+  },
   // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery with the switch on.
   memory: {
     page: "memory-manager.html",
@@ -100,6 +112,25 @@ const GALLERIES = {
       { name: "memory-map", query: "profile=1&view=map" },
       { name: "memory-tags", query: "profile=1&view=tags" },
       { name: "memory-quality", query: "profile=1&view=quality" },
+    ],
+  },
+  // The profile's own page and Edit profile (#6179)
+  page: {
+    page: "my-profile-page.html",
+    ready: "[data-gallery-my-profile]",
+    shots: [
+      { name: "profile", query: "view=profile", wait: '[data-my-profile-section="computers"] [data-bot-profile-row="more"]', full: true },
+      { name: "profile-own-computers", query: "view=profile&org=0", wait: '[data-my-profile-section="computers"] [data-bot-profile-row]', full: true },
+      { name: "profile-remote-client", query: "view=profile&remote=1", wait: '[data-my-profile-section="computers"] [data-bot-profile-row]', full: true },
+      { name: "profile-empty", query: "view=profile&data=empty", wait: '[data-my-profile-section="computers"] [data-page-empty]', full: true },
+      { name: "profile-older-server", query: "view=profile&data=none", wait: '[data-my-profile-section="computers"]', full: true },
+      { name: "achievements-header", query: "view=achievements", wait: "[data-achievements-settings-open]" },
+      { name: "achievements-header-settings", query: "view=achievements", click: "[data-achievements-settings-open]", wait: "[data-my-profile-edit-body]" },
+      { name: "achievements-menu-settings", query: "view=achievements", click: ["[data-achievements-menu] summary", "[data-achievements-menu-settings]"], wait: "[data-my-profile-edit-body]" },
+      { name: "profile-pinned-note", query: "view=profile", click: '[data-bot-profile-row="pinned"] [data-card-row-open]', wait: '[data-memory-note-key="bot:ada|memory/release-checklist.md"]' },
+      { name: "profile-edit", query: "view=edit", wait: '[data-settings-group="achievements.notifications"]', full: true },
+      { name: "profile-edit-title", query: "view=edit", wait: '[data-settings-row="achievements.title"]', click: '[data-settings-row="achievements.title"] button' },
+      { name: "profile-edit-older-server", query: "view=edit&data=none", wait: "[data-achievements-unavailable]" },
     ],
   },
 };
@@ -158,7 +189,7 @@ const CHECK = ({ menuSelector, visibleFields }) => {
 let browser;
 const findings = [];
 try {
-  await waitForServer(`http://127.0.0.1:${port}/src/gallery/${GALLERIES.blocks.page}`);
+  await waitForServer(`http://127.0.0.1:${port}/src/gallery/${GALLERIES[only && GALLERIES[only] ? only : "blocks"].page}`);
   const { chromium } = await import(process.env.SAGAX_VERIFY_PLAYWRIGHT || "playwright");
   await mkdir(outDir, { recursive: true });
   browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_VERIFY_BROWSER_CHROME ? { executablePath: process.env.SAGAX_VERIFY_BROWSER_CHROME } : { channel: "chrome" }) });
@@ -182,12 +213,17 @@ try {
               try { await page.goto(url, { waitUntil: "load" }); break; } catch (error) { if (attempt >= 2) throw error; await page.waitForTimeout(1500); }
             }
             await page.waitForSelector(gallery.ready, { timeout: 60_000 });
-            if (shot.click) await page.locator(shot.click).first().click();
+            for (const control of [].concat(shot.click ?? [])) await page.locator(control).first().click();
             if (shot.menu) await page.waitForSelector(shot.menu, { timeout: 10_000 }).catch(() => {});
-            // a shot that never reached its state is a finding, never a picture saved as if it were right
             if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 10_000 }).catch(() => findings.push({ shot: name, problem: `never showed ${shot.wait}` }));
             await page.waitForTimeout(400);
+            if (shot.full) {
+              const height = await page.evaluate(() => document.querySelector("[data-profile-frame-scroll]")?.scrollHeight ?? 0);
+              if (height > viewport.height) await page.setViewportSize({ width: viewport.width, height });
+              await page.waitForTimeout(150);
+            }
             await page.screenshot({ path: join(outDir, `${name}.png`) });
+            if (shot.full) await page.setViewportSize(viewport);
             for (const problem of await page.evaluate(CHECK, { menuSelector: shot.menu ?? null, visibleFields: shot.visibleFields ?? [] })) findings.push({ shot: name, problem });
           }
         }

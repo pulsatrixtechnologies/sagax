@@ -5521,7 +5521,7 @@ export class RoutineManager {
     delete run.waitingOn;
     const refusal = classifyRoutineFailure(failure, facts);
     const engine = this.readinessEngines.get(run.id) ?? this.options.engineForRun?.(run);
-    if (engine && refusal.kind === "owner" && refusal.cause !== "setup") noteEngineRefusal({ ...engine, cause: refusal.cause, resetsAt: refusal.resetsAt, at: this.now() });
+    if (engine && facts.limitScope !== "model" && refusal.kind === "owner" && refusal.cause !== "setup") noteEngineRefusal({ ...engine, cause: refusal.cause, resetsAt: refusal.resetsAt, at: this.now() });
     const said = redactSecretsInText(failure);
     // The usage-limit failover reads which engine refused (and who takes the run over) before the run fails: a
     // routine, a webhook run and a proactive wake go on at once on another engine instead of a failure that names

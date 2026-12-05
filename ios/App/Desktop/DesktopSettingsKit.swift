@@ -365,59 +365,76 @@ struct DesktopSettingsCard<Content: View>: View {
     var summary: Text? = nil
     var subtitle: Text? = nil
     var identifier: String
+    let showsHeading: Bool
     @State private var open: Bool
     @ViewBuilder let content: () -> Content
 
     init(_ title: Text, summary: Text? = nil, subtitle: Text? = nil, open: Bool = true, identifier: String,
-         @ViewBuilder content: @escaping () -> Content) {
+         showsHeading: Bool = true, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.summary = summary
         self.subtitle = subtitle
         self.identifier = identifier
         _open = State(initialValue: open)
         self.content = content
+        self.showsHeading = showsHeading
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.easeOut(duration: 0.15)) { open.toggle() }
-            } label: {
-                HStack(spacing: 12) {
-                    DesktopText(title)
-                        .layoutPriority(1)
-                    Spacer(minLength: 0)
-                    if let summary, !open {
-                        DesktopText(summary, size: 12.5, color: \.inkSecondary)
-                            .lineLimit(1)
+        if showsHeading {
+            VStack(alignment: .leading, spacing: 0) {
+                disclosure
+                if open {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let subtitle {
+                            DesktopText(subtitle, color: \.inkSecondary)
+                                .padding(.top, -4)
+                                .padding(.bottom, 10)
+                        }
+                        content()
                     }
-                    DesktopSettingsIconView(icon: open ? .chevronUp : .chevronDown, size: 14)
-                        .foregroundStyle(theme.inkSecondary)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(DesktopHoverFill(radius: 14))
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(open ? Text("Expanded") : Text("Collapsed"))
-            .accessibilityIdentifier("settings-card.\(identifier)")
-            if open {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let subtitle {
-                        DesktopText(subtitle, color: \.inkSecondary)
-                            .padding(.top, -4)
-                            .padding(.bottom, 10)
-                    }
-                    content()
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 12)
+            .padding(1)
+            .desktopHairlineBox()
+        } else {
+            let shape = RoundedRectangle(cornerRadius: theme.radiusXl)
+            VStack(alignment: .leading, spacing: 0, content: content)
+                .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            }
+                .background(theme.card, in: shape)
+                .overlay(shape.strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(identifier)
         }
-        .padding(1)
-        .desktopHairlineBox()
+    }
+
+    private var disclosure: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.15)) { open.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                DesktopText(title)
+                    .layoutPriority(1)
+                Spacer(minLength: 0)
+                if let summary, !open {
+                    DesktopText(summary, size: 12.5, color: \.inkSecondary)
+                        .lineLimit(1)
+                }
+                DesktopSettingsIconView(icon: open ? .chevronUp : .chevronDown, size: 14)
+                    .foregroundStyle(theme.inkSecondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(DesktopHoverFill(radius: 14))
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(open ? Text("Expanded") : Text("Collapsed"))
+        .accessibilityIdentifier("settings-card.\(identifier)")
     }
 }
 
@@ -832,6 +849,7 @@ struct DesktopSwitch: View {
     let label: Text
     var identifier: String = ""
     var disabled = false
+    var minimumHitHeight: CGFloat? = nil
     let action: () -> Void
 
     var body: some View {
@@ -846,7 +864,8 @@ struct DesktopSwitch: View {
                     .padding(.horizontal, 2)
             }
             .frame(width: 44, height: 20)
-            .contentShape(Capsule())
+            .frame(minHeight: minimumHitHeight)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(disabled)
@@ -868,6 +887,7 @@ struct DesktopSelect<Value: Hashable>: View {
     let label: Text
     var identifier: String = ""
     var disabled = false
+    var minimumHitHeight: CGFloat? = nil
     let choose: (Value) -> Void
 
     var body: some View {
@@ -902,6 +922,7 @@ struct DesktopSelect<Value: Hashable>: View {
             .frame(width: min(240, (longest + 36).rounded(.up)), height: 33)
             .background(theme.ink.opacity(0.03), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
+            .frame(minHeight: minimumHitHeight)
             .contentShape(Rectangle())
         }
         .disabled(disabled)

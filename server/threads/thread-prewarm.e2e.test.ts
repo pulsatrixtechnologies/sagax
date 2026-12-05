@@ -10,8 +10,10 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../../scripts/control-omb.ts";
 
+const WARM_WINDOW_MS = 10_000;
+
 async function fixture() {
-  const server = await launchVerificationServer({ ...process.env, SAGAX_PREWARM_WINDOW_MS: "3000" });
+  const server = await launchVerificationServer({ ...process.env, SAGAX_PREWARM_WINDOW_MS: String(WARM_WINDOW_MS), FAKE_CLAUDE_TOOL_CALLS: "[]" });
   const { url, dataDir, logPath } = server.info;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fetch(`${url}${path}`, {
@@ -54,19 +56,20 @@ it("warms the conversation, the first message reuses that process, and an unused
     await expect.poll(async () => (await t.messages(thread)).filter((m) => m.role === "bot" && m.turnTerminal).length, { timeout: 15_000 }).toBe(1);
     expect(t.pids()).toHaveLength(1);
     expect(t.log()).not.toMatch(/relaunch: spawn contract changed/);
-    // the window passing never closes a process a turn took over
-    await new Promise((resolve) => setTimeout(resolve, 4_000));
-    expect(t.alive(t.pids()[0]!)).toBe(true);
-    // already warm: nothing new starts
-    expect((await t.api("POST", `/api/bots/${t.bot.id}/warm`, { threadId: thread })).warm).toBe("skipped");
 
     // a new conversation warmed and never used: closed after the window
     const other = (await t.api("POST", `/api/bots/${t.bot.id}/tasks`, {}, 201)).task.threadId as string;
     expect((await t.api("POST", `/api/bots/${t.bot.id}/warm`, { threadId: other })).warm).toBe("started");
     await expect.poll(() => t.pids().length, { timeout: 15_000 }).toBe(2);
     const idle = t.pids()[1]!;
-    await expect.poll(() => t.alive(idle), { timeout: 15_000 }).toBe(false);
+    await expect.poll(() => t.alive(idle), { timeout: WARM_WINDOW_MS + 15_000 }).toBe(false);
     expect(await t.messages(other)).toEqual([]);
+
+    // The unused warm expired. The window on the earlier warm has also
+    // elapsed, and the first turn's process is still available for reuse.
+    expect(t.alive(t.pids()[0]!)).toBe(true);
+    expect((await t.api("POST", `/api/bots/${t.bot.id}/warm`, { threadId: thread })).warm).toBe("skipped");
+    expect(t.pids()).toHaveLength(2);
   } finally {
     await t.server.close();
   }

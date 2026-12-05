@@ -10,10 +10,11 @@ License 1.0.0 in the LICENSE file next to this file (the "license"). This
 material (the "software") is in the directory that contains this file,
 including its subdirectories except any that carries its own LICENSE file.
 This permission only adds permitted purposes to the license. It does not
-take away any right the license gives. Words defined in the license have the
-same meaning here. In particular, "your company" includes every organization
-that has control over, is under the control of, or is under common control
-with the organization you work for.
+take away any right the license gives. The app store distribution condition
+in the LICENSE file also applies to this permission. Words defined in the
+license have the same meaning here. In particular, "your company" includes
+every organization that has control over, is under the control of, or is
+under common control with the organization you work for.
 
 ## 1. Test lab and proof of concept
 

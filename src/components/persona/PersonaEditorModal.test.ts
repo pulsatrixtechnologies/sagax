@@ -337,7 +337,7 @@ describe("bot profile page shell", () => {
     // nothing lost under it: who sees it, left-aligned (no description line, the bot is asked for it)
     expect(html.slice(audience - 200, audience)).toContain("justify-start");
     // the column the reference's reading width (#4420) with a 16px gutter on a phone
-    expect(html).toMatch(/data-bot-profile-column="" class="mx-auto flex w-full max-w-\[920px\] flex-col px-4 pb-12 sm:px-8"/);
+    expect(html).toMatch(/data-bot-profile-column="" data-open-motion-cascade="" class="mx-auto flex w-full max-w-\[920px\] flex-col px-4 pb-12 sm:px-8"/);
   });
 
   it("regression (2026-11-08, « why is it cutting like that »): X and Share float on a clear sticky bar in the scroll, no opaque coloured band", () => {

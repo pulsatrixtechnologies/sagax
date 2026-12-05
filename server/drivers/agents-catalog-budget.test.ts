@@ -224,7 +224,7 @@ describe("agents catalog budget strategy (#1703)", () => {
       ["model null resets", /"model":\{[^}]*"description":"(?:[^"\\]|\\.)*null resets/],
       ["goal null removes", /"goal":\{[^}]*"description":"(?:[^"\\]|\\.)*null removes/],
       ["watch null clears", /"watch":\{"type":\["object","null"\],"description":"(?:[^"\\]|\\.)*null clears/],
-      ["watch shape", /kind:\\"watch\\", source: files\|command\|tool/],
+      ["watch shape", /kind:\\"watch\\", source:\{type: files\|command\|tool/],
       ["act_as empty string is own access", /\\"\\" = own access/],
     ];
     const ARTIFACT_RULES: Array<[string, RegExp]> = [

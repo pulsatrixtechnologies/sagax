@@ -2470,7 +2470,7 @@
               "object",
               "null"
             ],
-            "description": "Wake only on change/match. {kind:\"watch\", source: files|command|tool, condition?, wakeOn?, track?, firstRun?, whenAsleep?}. tool is an MCP connector tool only. Use files for files in your environment. Repeating schedule; null clears."
+            "description": "Wake only on change/match. {kind:\"watch\", source:{type: files|command|tool, ...}, condition? {test, op, value?}, wakeOn? change|match, track?, firstRun?, whenAsleep?}. A tool source needs {type:\"tool\", tool: string, args? object}. A files source needs {type:\"files\", path: string, recursive?, readBytes?, pattern?}. A command source needs {type:\"command\", command: string}. Repeating schedule; null clears."
           },
           "folder": {
             "type": [
@@ -2845,7 +2845,7 @@
                   "object",
                   "null"
                 ],
-                "description": "Wake only on change/match. {kind:\"watch\", source: files|command|tool, condition?, wakeOn?, track?, firstRun?, whenAsleep?}. tool is an MCP connector tool only. Use files for files in your environment. Repeating schedule; null clears."
+                "description": "Wake only on change/match. {kind:\"watch\", source:{type: files|command|tool, ...}, condition? {test, op, value?}, wakeOn? change|match, track?, firstRun?, whenAsleep?}. A tool source needs {type:\"tool\", tool: string, args? object}. A files source needs {type:\"files\", path: string, recursive?, readBytes?, pattern?}. A command source needs {type:\"command\", command: string}. Repeating schedule; null clears."
               },
               "folder": {
                 "type": [

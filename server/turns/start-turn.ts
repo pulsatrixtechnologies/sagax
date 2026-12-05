@@ -63,7 +63,7 @@ export function createStartTurn(host: StartTurnHost) {
       await promptStartTurn(state);
 
       const dispatchedConfig = state.sessionConfig(state.liveBot?.soul ?? state.bot.soul);
-      if (state.strictResume && !state.voiceView && !(state.opts?.cardContinuation && state.continuingRoutine) && dispatchedConfig !== state.plannedConfig) state.dispatchContext = state.decideContext(dispatchedConfig);
+      if (state.strictResume && !(state.opts?.cardContinuation && state.continuingRoutine) && dispatchedConfig !== state.plannedConfig) state.dispatchContext = state.decideContext(dispatchedConfig);
       await dispatchStartTurn(state);
       state.heavyTracker?.leaderStarted();
 

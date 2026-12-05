@@ -1,7 +1,6 @@
 // @ts-nocheck
 /** startDuplexCallTurn (#1388). Pure move from server/index.ts. */
 import { DUPLEX_INTERRUPT_WAIT_MS, admitDuplexSend, continuesSameUtterance, isThreadBusyError, lastOwnUserVoiceText, matchingVoiceSibling, waitForThreadIdle } from "../voice/voice-call-duplex.ts";
-import { beginVoiceFirstSentence } from "../voice/voice-first-sentence.ts";
 import { discardSteeredQueue } from "../turns/steer-queue.ts";
 export type Host = Record<string, any>;
 
@@ -52,7 +51,6 @@ async function startDuplexCallTurn(   botId: string,   threadId: string,   text:
   const epoch = host.duplexEpochFor(threadId);
   const mine = epoch.claim();
   if (admit.action === "stop") {
-    host.voiceFirstSentences.cancel(threadId);
     discardSteeredQueue(current.id, threadId);
     if (admit.interrupt) await host.stopDirectThreadByPerson(current.id, threadId);
     return { ok: true as const, threadId, stopped: true as const };
@@ -70,33 +68,6 @@ async function startDuplexCallTurn(   botId: string,   threadId: string,   text:
     await waitForThreadIdle(() => host.threadBusy(botId, threadId), {
       capMs: Math.max(0, deadline - Date.now())
     });
-  }
-  const openerId = voiceCall?.utteranceId;
-  const openerCall = voiceCall?.callId;
-  if (openerId && openerCall && (admit.action === "start" || admit.action === "replace")) {
-    const engine = host.registry.get(current.modelSelection.instanceId);
-    const audience = host.speakerPrincipal(speaker, host.effectiveBotOwner(current));
-    if (engine?.generateText && audience) {
-      const generate = engine.generateText.bind(engine);
-      beginVoiceFirstSentence({
-        jobs: host.voiceFirstSentences,
-        threadId,
-        callId: openerCall,
-        utteranceId: openerId,
-        text,
-        driverKind: engine.driverKind,
-        modelIds: engine.models.options.map((option) => option.id),
-        generate,
-        emit: (opener) => host.broadcast({
-          kind: "voice.opener",
-          audience,
-          threadId,
-          callId: openerCall,
-          utteranceId: openerId,
-          text: opener
-        })
-      });
-    }
   }
   while (true) {
     if (!epoch.isLatest(mine)) return { ok: true as const, threadId, superseded: true as const };

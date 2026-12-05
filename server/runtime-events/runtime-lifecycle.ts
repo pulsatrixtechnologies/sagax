@@ -32,8 +32,7 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
       break;
     }
     case "session.started":
-      // a call's own session never becomes the conversation's cursor
-      if (bot && event.sessionId && event.providerInstanceId && !(host.voiceCalls.active(event.threadId) && host.voiceSessions.noteSession(event.threadId, event.providerInstanceId, event.sessionId))) {
+      if (bot && event.sessionId && event.providerInstanceId) {
         host.store.setResumeCursor(bot.id, event.providerInstanceId, event.sessionId, event.threadId);
         // A crash (SIGKILL) skips the deferred bots.json write: put the
         // cursor on disk now so a restart can --resume the same session

@@ -18,8 +18,9 @@ settings save the voice for the selected provider, effective on the next
 reply.
 
 The realtime voice uses `GET /voice/realtime` to bridge the call to xAI's
-Voice Agent API. The bot's work still runs as an ordinary turn through
-`server/voice/realtime-call-host.ts`. When the selected local source is
+Voice Agent API. Every completed utterance enters the bot's conversation
+through `server/voice/realtime-call-host.ts`. The voice provider speaks the
+engine's reply in the selected voice. When the selected local source is
 unreachable, the desktop call shows the existing unreachable notice and
 switches to realtime if available. Audio of a cut realtime response is
 dropped by response ID.
@@ -57,21 +58,14 @@ Tests: `src/lib/voice-mode/stt-stream.e2e.test.ts`, `server/tts/openai-stt.test.
 `server/voice/voice-listen-session.test.ts`, `src/lib/voice-mode/stt-stream.test.ts`,
 `src/lib/voice-mode/call.test.ts`, iOS `VoiceCallTests.swift`.
 
-## A call turn runs fast (2026-10-29)
+## Voice turns share the chat engine (M-20261204-046)
 
-On a live call every turn (and the warm at call start) runs on a fast model
-(`pickVoiceModel`: the bot's fast model, else its engine's fast tier, else
-another engine's), in a session of its own started from a short view of the
-conversation (summary plus the latest 12 messages, 6,000 bytes,
-`server/voice/voice-turn.ts`) and kept warm turn to turn. The call never resumes
-or writes the conversation's cursor (`VoiceTurnSessions.noteSession` takes
-the call's `session.started`); the next written turn gets the call's lines
-(unseen messages, or `callLinesBlock`). Real work goes to `start_thread`
-`report_back` on the main model with the conversation in its brief. Call
-lines waiting in the queue drain as one turn answering the newest. Events
-lines name the model and context; the page posts `state: "heard"` audio
-stages. Details: docs/voice-mode-xai.md, "A call turn runs fast". Tests:
-`server/voice/voice-turn.test.ts`, `server/voice/voice-fast-turn.e2e.test.ts`.
+A spoken turn runs on the conversation's model and uses its session,
+SOUL, rules, memory recall, and file and tool permissions. The engine
+receives the usual voice formatting instructions for the spoken reply.
+Speech recognition supplies the person's message. The conversation
+stores that message and the engine's answer, so the next turn can use
+both whether the person speaks or types.
 
 ## Voice providers: OpenAI and ElevenLabs beside xAI (2026-10-29)
 
@@ -363,9 +357,7 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   change.") or the count of finished steps, never its name, arguments or an
   identifier, in the call's language (`tIn`, `voiceMode.progress.*`; a
   language without those words gets none); the first once a tool has run
-  1.5 s with nothing said (the quick first line on every engine; the
-  model's own parallel opener stays HTTP Grok only, why in
-  `server/voice/voice-first-sentence.ts`), later ones after 7 s of silence and
+  1.5 s with nothing said, later ones after 7 s of silence and
   9 s apart, five a turn; never over the bot's voice, the person's words,
   an open approval or question; a barge-in stops them until the next turn.
   The Mac's older dictation call (`CallView`) and room call

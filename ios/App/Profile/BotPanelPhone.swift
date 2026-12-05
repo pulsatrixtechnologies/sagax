@@ -44,6 +44,7 @@ private struct PhoneBotPanelContent: View {
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
 
     let bot: Bot
 
@@ -53,6 +54,7 @@ private struct PhoneBotPanelContent: View {
     @State private var mailRow: BotInboundMailRow?
     @State private var viewerId = "local-owner"
     @State private var menuOpen = false
+    @State private var customizing = UILayoutEditor.parityOpen
     @State private var toast: String?
     @State private var editingAvatar = false
     @State private var confirmingArchive = false
@@ -248,8 +250,13 @@ private struct PhoneBotPanelContent: View {
                 }
                 #endif
             }
+            .accessibilityHidden(customizing)
             ProfileTopFade().ignoresSafeArea()
             AnyView(topBar)
+                .accessibilityHidden(customizing)
+            if customizing {
+                panelLayoutEditor
+            }
             if menuOpen {
                 Color.black.opacity(0.001)
                     .ignoresSafeArea()
@@ -287,14 +294,20 @@ private struct PhoneBotPanelContent: View {
     /// way out sits in the leading corner on every phone page, #4101);
     /// share and more at the top right. More holds the bot's actions menu;
     /// the profile page the former gear opened is the Edit pill.
+    private var headButtons: [String] { prefs.uiLayout.visible(.botPanelButtons, among: ["share", "close"]) }
+
+    private var standardHeadOrder: Bool {
+        let defaults = UILayout.Zone.botPanelButtons.items
+        return headButtons == defaults.filter(headButtons.contains)
+    }
+
     private var topBar: some View {
         HStack(spacing: Theme.PhonePanel.barGap) {
-            ProfileBackButton { dismiss() }
-                .accessibilityIdentifier("panel-close")
+            if standardHeadOrder && headButtons.contains("close") { panelHeadButton("close") }
             Spacer()
-            ShareGlassButton { shareBot() }
-                .accessibilityLabel(Text("Share"))
-                .accessibilityIdentifier("panel-share")
+            ForEach(standardHeadOrder ? headButtons.filter { $0 == "share" } : headButtons, id: \.self) { id in
+                panelHeadButton(id)
+            }
             GlassCircleButton(systemImage: "ellipsis", accessibilityLabel: "More", glyphSize: 17) {
                 withAnimation(.snappy(duration: 0.22)) { menuOpen.toggle() }
             }
@@ -303,6 +316,41 @@ private struct PhoneBotPanelContent: View {
         }
         .padding(.horizontal, Theme.PhonePanel.margin)
         .padding(.top, Theme.PhonePanel.barCentre - Theme.Metric.glassLarge / 2)
+        .contentShape(Rectangle())
+        .contextMenu { panelLayoutActions }
+        .background {
+            if !customizing {
+                DesktopEscapeKey { dismiss() }
+            }
+        }
+        .accessibilityAction(.escape) { dismiss() }
+    }
+
+    @ViewBuilder
+    private func panelHeadButton(_ id: String) -> some View {
+        switch id {
+        case "share":
+            ShareGlassButton { shareBot() }
+                .accessibilityLabel(Text("Share"))
+                .accessibilityIdentifier("panel-share")
+        case "close":
+            ProfileBackButton { dismiss() }
+                .accessibilityIdentifier("panel-close")
+        default: EmptyView()
+        }
+    }
+
+    private var panelLayoutEditor: some View {
+        UILayoutEditor(zones: [.botPage, .botPanelSections, .botPanelButtons]) { customizing = false }
+    }
+
+    @ViewBuilder
+    private var panelLayoutActions: some View {
+        Button("Customize", systemImage: "slider.horizontal.3") { customizing = true }
+            .accessibilityIdentifier("bot-panel.customize")
+        if !headButtons.contains("close") {
+            Button("Close", systemImage: "xmark") { dismiss() }
+        }
     }
 
     /// The bot's one "..." menu (`BotActionsMenuPlan`, lot 6): Make primary,
@@ -436,6 +484,7 @@ private struct PhoneBotPanelContent: View {
                 Button("Edit avatar", systemImage: "pencil") {
                     editingAvatar = true
                 }
+                panelLayoutActions
             }
             .accessibilityLabel(Text("Edit avatar"))
             .accessibilityIdentifier("profile-mascot")
@@ -451,7 +500,9 @@ private struct PhoneBotPanelContent: View {
 
     // MARK: Groups
 
-    private var plan: PhoneBotPanelPlan { PhoneBotPanelPlan.make(slack: slackURL != nil, email: mailRow != nil) }
+    private var plan: PhoneBotPanelPlan {
+        PhoneBotPanelPlan.make(slack: slackURL != nil, email: mailRow != nil).applying(prefs.uiLayout)
+    }
 
     /// The reference's grouped cards (`PhoneBotPanelPlan`), one side margin
     /// for every card, title and footnote (#4101).
@@ -459,11 +510,15 @@ private struct PhoneBotPanelContent: View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 BotPanelNoticesView(bot: current)
-                AnyView(rowCard(plan.top))
-                    .padding(.top, Theme.PhonePanel.headerToCard)
-                PanelGroupTitle(text: "Configure bot")
-                    .padding(.top, Theme.PhonePanel.groupGap)
-                AnyView(rowCard(plan.configure))
+                if !plan.top.isEmpty {
+                    AnyView(rowCard(plan.top))
+                        .padding(.top, Theme.PhonePanel.headerToCard)
+                }
+                if !plan.configure.isEmpty {
+                    PanelGroupTitle(text: "Configure bot")
+                        .padding(.top, Theme.PhonePanel.groupGap)
+                    AnyView(rowCard(plan.configure))
+                }
                 AnyView(notificationsCard)
                     .padding(.top, Theme.PhonePanel.groupGap)
             }
@@ -633,27 +688,58 @@ private struct PhoneBotPanelContent: View {
     /// What the former Activity tab showed: the suggestions, the bot's
     /// tasks and its coding work (#4101: a row of the panel, nothing dropped).
     private var activityPage: some View {
-        VStack(spacing: 16) {
+        let items = prefs.uiLayout.visible(.botPanelSections, among: [
+            "suggestions", "taskList", "coding", "remoteSessions", "permissions", "provenance",
+        ])
+        return PanelSectionStack(spacing: 16) {
+            ForEach(items, id: \.self) { id in
+                AnyView(activitySection(id))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func activitySection(_ id: String) -> some View {
+        switch id {
+        case "suggestions":
             BotSuggestionsCard(bot: current) { runSuggestion($0) }
+        case "taskList":
             BotTaskListCard(bot: current, openThread: { openThread($0) }, insets: true)
+        case "coding":
             if gate.allows(.botActivity) {
-                BotActivityCard(
-                    bot: current,
-                    model: activity,
-                    onOpen: { activityRoute = .detail($0) },
-                    onHistory: { activityRoute = .history($0) }
-                )
-                // Empty when nothing runs (Lot 4).
-                if activity.list != nil, !activity.showsAnySection {
-                    ProfileCard {
-                        Text("No coding work in progress")
-                            .font(Theme.PhonePanel.rowFont)
-                            .foregroundStyle(Theme.textTertiary)
-                            .frame(maxWidth: .infinity, minHeight: Theme.PhonePanel.row, alignment: .leading)
-                            .padding(.horizontal, Theme.PhonePanel.textInset)
-                    }
-                    .accessibilityIdentifier("panel-coding-empty")
+                codingActivity
+            }
+        case "remoteSessions":
+            PhonePanelRemoteSessions(botId: bot.id)
+                .environment(\.desktopTheme, DesktopTheme.of(themePalette))
+        case "permissions":
+            if prefs.showPanelPermissions, session.surfaceGate.organization { BotPanelPermissionRefusals(botId: bot.id).id(bot.id) }
+        case "provenance":
+            if let stamp = current.installedPackage, stamp.source == "org" {
+                BotPanelPackageOrigin(stamp: stamp)
+            }
+        default: EmptyView()
+        }
+    }
+
+    private var codingActivity: some View {
+        Group {
+            BotActivityCard(
+                bot: current,
+                model: activity,
+                onOpen: { activityRoute = .detail($0) },
+                onHistory: { activityRoute = .history($0) }
+            )
+            // Empty when nothing runs (Lot 4).
+            if activity.list != nil, !activity.showsAnySection {
+                ProfileCard {
+                    Text("No coding work in progress")
+                        .font(Theme.PhonePanel.rowFont)
+                        .foregroundStyle(Theme.textTertiary)
+                        .frame(maxWidth: .infinity, minHeight: Theme.PhonePanel.row, alignment: .leading)
+                        .padding(.horizontal, Theme.PhonePanel.textInset)
                 }
+                .accessibilityIdentifier("panel-coding-empty")
             }
         }
     }

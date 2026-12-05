@@ -173,6 +173,7 @@ struct ChatView: View {
     /// Try again: runs the opening task once more for the same thread.
     @State var openAttempt = 0
     @FocusState var composerFocused: Bool
+    @State var customizingComposer = false
     @StateObject var dictation = SpeechDictation()
     /// A reply read aloud (its notice when another voice than xAI's reads it).
     @ObservedObject var speaker = MessageSpeaker.shared

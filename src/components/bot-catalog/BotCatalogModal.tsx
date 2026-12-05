@@ -5,10 +5,11 @@
 // built-in roles, xAI Bot Marketplace). Actions: show or hide in the sidebar,
 // Import Bot, Use this template, Open, publish / withdraw / feature.
 // Templates' tools are TemplateTools.
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { LayoutGrid, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
+import { browseBotsEnabled, profilePageEnabled } from "@/lib/feature-flags";
 import { orgPackagePreview } from "@/lib/org-library";
 import { teamImportPreview, type PendingTeamImport } from "@/lib/team-import";
 import type { PackageDocument } from "../../../shared/package-format";
@@ -37,10 +38,13 @@ import { Breadcrumb, type Crumb } from "../Breadcrumb";
 import { useRetroSkin } from "../RetroChromeHost";
 import { shortcutLabel } from "../ShortcutHint";
 import { CATEGORY_MODAL, useCategoryModalKeyboard } from "../category-modal";
-import { BotCatalogView } from "./BotCatalogView";
+import { BotCatalogView, type BotCatalogViewProps } from "./BotCatalogView";
+import { BotCatalogProfileView } from "./BotCatalogProfileView";
+import { PageHeader, useProfileLook } from "../content-page";
+import { useProfileInnerBack } from "../my-profile/ProfileViewFrame";
 import { BotCatalogDetailView, templateDetail, type CatalogDetailContent, type CatalogTab } from "./BotCatalogDetailView";
 import { useBotCatalogSources, type BotCatalogSources } from "./use-bot-catalog-sources";
-import { openExternal, TemplateTools, type TemplateTool } from "./TemplateTools";
+import { openExternal, TEMPLATE_TOOL_LABEL, TemplateTools, type ProfileTemplateTool } from "./TemplateTools";
 import { readableError } from "@/lib/plain-error";
 import { FeedbackLine, teamImportedText, useBotCatalogPaneActions } from "./useBotCatalogPaneActions";
 
@@ -157,7 +161,7 @@ export interface BotCatalogPaneProps {
   onClose: () => void;
   /** Set to the pane's own back step (a detail, a tool, View all); false when
    * it is on its home view. The window calls it on Escape and Cmd+[. */
-  backRef: MutableRefObject<(() => boolean) | null>;
+  backRef?: MutableRefObject<(() => boolean) | null>;
   /** Shown inside another window (Connect apps): the pages above it, for the
    * breadcrumb. Absent: its own window, the title alone. */
   trail?: readonly Crumb[];
@@ -176,6 +180,8 @@ export interface BotCatalogPaneProps {
  * apps' (src/components/PluginsPanel.tsx, its Bots tab). */
 export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, focus }: BotCatalogPaneProps) {
   const { state, dispatch } = useStore();
+  const profile = useProfileLook();
+  const profilePane = useRef<HTMLDivElement>(null);
   const showThreads = useShowThreads();
   const people = useOrgPeople();
   const hiddenPrefs = useSidebarHidden();
@@ -193,7 +199,7 @@ export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, foc
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [templateApp, setTemplateApp] = useState<string | null>(null);
-  const [tool, setTool] = useState<TemplateTool | null>(state.botCatalogTarget?.installUrl ? "import" : null);
+  const [tool, setTool] = useState<ProfileTemplateTool | null>(state.botCatalogTarget?.installUrl ? "import" : null);
   const [installUrl, setInstallUrl] = useState<string | undefined>(state.botCatalogTarget?.installUrl);
   const [teamPreview, setTeamPreview] = useState<TeamPreview | null>(null);
   const [xaiPreview, setXaiPreview] = useState<XaiPreview | null>(null);
@@ -214,6 +220,7 @@ export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, foc
   useEffect(() => {
     if (!target) return;
     setSelected(null);
+    setPublishing(false);
     setFeedback(null);
     setExpanded("templates");
     if (target.installUrl && !remoteClient) {
@@ -226,7 +233,6 @@ export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, foc
   useEffect(() => {
     if (!selected) return;
     setTab("soul");
-    setPublishing(false);
     setTeamPreview(null);
     setXaiPreview(null);
     if (selected.kind === "template" && selected.template.xai) {
@@ -284,7 +290,10 @@ export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, foc
     () => catalogSections(data ?? { organization: false, entries: [] }, templates, { category, query, showArchived, app: templateApp }),
     [data, templates, category, query, showArchived, templateApp],
   );
-  const categories = useMemo(() => catalogCategories(sections.flatMap((section) => section.items)), [sections]);
+  const categories = useMemo(() => {
+    const items = profile ? catalogSections(data ?? { organization: false, entries: [] }, templates, { category: "all", query: "", showArchived: true }) : sections;
+    return catalogCategories(items.flatMap((section) => section.items));
+  }, [profile, data, templates, sections]);
   // A result of Connect Apps' search (2026-10-29): that item's page, once
   // per request, whatever the chips and View all showed.
   const focused = useRef<number | null>(null);
@@ -298,6 +307,7 @@ export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, foc
     setInstallUrl(undefined);
     setFeedback(null);
     setExpanded(null);
+    setPublishing(false);
     setSelected(item);
   }, [focus, data, templates]);
   const hidden = useMemo(() => hiddenKeySet(hiddenPrefs), [hiddenPrefs]);
@@ -305,22 +315,42 @@ export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, foc
   const creatorAvatar = (item: CatalogItem) => item.kind === "bot" ? personAvatarSrc(people.get(item.entry.owner.principalId)?.avatarUrl) : undefined;
 
   const back = useCallback(() => {
-    if (selected) { setSelected(null); setFeedback(null); return true; }
+    if (profile && publishing) { setPublishing(false); return true; }
+    if (selected) { setSelected(null); setPublishing(false); setFeedback(null); return true; }
     if (tool) {
-      if (toolsBack.current?.()) return true;
+      if (toolsBack.current?.()) {
+        profilePane.current?.closest<HTMLElement>("[data-profile-frame]")?.focus({ preventScroll: true });
+        return true;
+      }
       setTool(null); setInstallUrl(undefined); return true;
     }
     if (expanded) { setExpanded(null); setTemplateApp(null); return true; }
     return false;
-  }, [selected, tool, expanded]);
+  }, [profile, publishing, selected, tool, expanded]);
 
-  backRef.current = back;
+  if (backRef) backRef.current = back;
+  useProfileInnerBack(back);
+
+  const selectedKey = selected?.key;
+  useLayoutEffect(() => {
+    if (!profile) return;
+    const pane = profilePane.current;
+    pane?.closest<HTMLElement>("[data-profile-frame-scroll]")?.scrollTo({ top: 0 });
+  }, [profile, selectedKey, tool, expanded]);
+
+  useEffect(() => {
+    const pane = profilePane.current;
+    if (profile && pane && !pane.contains(document.activeElement)) {
+      pane.closest<HTMLElement>("[data-profile-frame]")?.focus({ preventScroll: true });
+    }
+  }, [profile, selectedKey, tool, publishing, expanded]);
 
   const {
     setListing,
     teamImported,
     renderCardAction,
     renderDetailActions,
+    cardMenu,
     notice,
     templatePreview,
     templateToolsOn,
@@ -347,88 +377,113 @@ export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, foc
     loadFailed,
     reloadSources,
     remoteClient,
+    profile,
   });
 
-  return (
-    <>
-      {selected ? (
-        <BotCatalogDetailView
-          item={selected}
-          content={detail}
-          loading={detailLoading}
-          tab={tab}
-          onTab={setTab}
-          onBack={() => { setSelected(null); setFeedback(null); }}
-          creatorAvatar={creatorAvatar(selected)}
-          actions={renderDetailActions(selected)}
-          preview={templatePreview(selected)}
-          trail={trail}
-          rootLabel={tabLabel}
-          below={
-            <>
-              {publishing && selected.kind === "bot" && (
-                <PublishForm
-                  initial={selected.entry.catalog?.category ? catalogCategoryLabel(selected.entry.catalog.category) : ""}
-                  pending={pending}
-                  onCancel={() => setPublishing(false)}
-                  onPublish={(value) => void setListing(selected, { published: true, ...(value.trim() ? { category: categoryFromInput(value) } : {}) }, t("botCatalog.feedback.published"))}
-                />
-              )}
-              <FeedbackLine feedback={feedback} />
-            </>
-          }
-        />
-      ) : tool && templateToolsOn ? (
-        <div className="flex min-h-0 flex-1 flex-col" data-catalog-tools="">
-          {/* inside Connect Apps: its back row only, under its title and tabs (2026-10-28) */}
-          <header className={(trail && trail.length > 0) || tabLabel ? "shrink-0 px-4 pt-3 sm:px-8" : CATEGORY_MODAL.titleBar}>
-            <Breadcrumb
-              trail={[...(trail ?? []), { label: tabLabel ?? t("botCatalog.title"), onSelect: () => { setTool(null); setInstallUrl(undefined); } }]}
-              current={t("botCatalog.section.templates")}
-              onBack={() => { if (!toolsBack.current?.()) { setTool(null); setInstallUrl(undefined); } }}
-              backData={{ "data-catalog-back": "" }}
-            />
-            <h2 id="bot-catalog-title" className={(trail && trail.length > 0) || tabLabel ? "sr-only" : CATEGORY_MODAL.title}>{t("botCatalog.section.templates")}</h2>
-          </header>
-          <TemplateTools tool={tool} onTool={setTool} installUrl={installUrl} onImported={teamImported} backRef={toolsBack} />
-        </div>
-      ) : (
-        <BotCatalogView
-          trail={trail}
-          rootLabel={tabLabel}
-          inTab={tabLabel !== undefined}
-          organization={organization}
-          categories={categories}
-          category={category}
-          onCategory={(value) => { setCategory(value); setExpanded((current) => current === "templates" ? current : null); }}
-          query={query}
-          onQuery={setQuery}
-          sections={sections}
-          expanded={expanded}
-          onExpand={(value) => { setExpanded(value); if (value !== "templates") setTemplateApp(null); }}
-          showArchived={showArchived}
-          onShowArchived={setShowArchived}
-          hasArchived={Boolean(data?.entries.some((entry) => entry.source === "mine" && entry.archived))}
-          creatorAvatar={creatorAvatar}
-          onOpen={(item) => { setFeedback(null); setSelected(item); }}
-          renderAction={renderCardAction}
-          notice={notice}
-          loading={!data && !loadFailed}
-          onTemplateTool={templateToolsOn ? (next) => { setFeedback(null); setInstallUrl(undefined); setTool(next); } : undefined}
-          templateApps={apps}
-          templateApp={templateApp}
-          onTemplateApp={setTemplateApp}
-          repositoryUrl={community?.repositoryUrl}
-          onOpenRepository={(url) => void openExternal(url)}
-          xai={{
-            loading: xaiLoading,
-            error: xaiError,
-            url: xai?.url,
-            onRefresh: (sources ?? own).refreshXai,
-            onOpenSource: (url) => void openExternal(url),
-          }}
-        />
-      )}
-    </>
+  const openTool = (next: ProfileTemplateTool) => {
+    setFeedback(null);
+    setInstallUrl(undefined);
+    setTool(next);
+  };
+  const openItem = (item: CatalogItem) => {
+    setFeedback(null);
+    setPublishing(false);
+    setSelected(item);
+  };
+  const profileEntry = tabLabel !== undefined && browseBotsEnabled(state.config) && profilePageEnabled(state.config);
+  const listProps: BotCatalogViewProps = {
+    trail,
+    rootLabel: tabLabel,
+    inTab: tabLabel !== undefined,
+    organization,
+    categories,
+    category,
+    onCategory: (value) => {
+      setCategory(value);
+      if (!profile) setExpanded((current) => current === "templates" ? current : null);
+    },
+    query,
+    onQuery: setQuery,
+    sections,
+    expanded,
+    onExpand: (value) => { setExpanded(value); if (value !== "templates") setTemplateApp(null); },
+    showArchived,
+    onShowArchived: setShowArchived,
+    hasArchived: Boolean(data?.entries.some((entry) => entry.source === "mine" && entry.archived)),
+    creatorAvatar,
+    onOpen: openItem,
+    renderAction: renderCardAction,
+    notice,
+    onOpenProfile: profileEntry ? () => dispatch({ type: "showProfile", view: "browse-bots" }) : undefined,
+    loading: !data && !loadFailed,
+    loadFailed,
+    onTemplateTool: templateToolsOn ? openTool : undefined,
+    templateApps: apps,
+    templateApp,
+    onTemplateApp: (value) => {
+      setTemplateApp(value);
+      if (profile && value) setExpanded("templates");
+    },
+    repositoryUrl: community?.repositoryUrl,
+    onOpenRepository: (url) => void openExternal(url),
+    xai: {
+      loading: xaiLoading,
+      error: xaiError,
+      url: xai?.url,
+      onRefresh: (sources ?? own).refreshXai,
+      onOpenSource: (url) => void openExternal(url),
+    },
+  };
+  const closeTool = () => { setTool(null); setInstallUrl(undefined); };
+  const toolLabel = tool ? t(TEMPLATE_TOOL_LABEL[tool]) : t("botCatalog.section.templates");
+  const panel = (
+    selected ? (
+      <BotCatalogDetailView
+        item={selected}
+        content={detail}
+        loading={detailLoading}
+        tab={tab}
+        onTab={setTab}
+        onBack={back}
+        creatorAvatar={creatorAvatar(selected)}
+        actions={renderDetailActions(selected)}
+        preview={templatePreview(selected)}
+        trail={trail}
+        rootLabel={tabLabel}
+        below={
+          <>
+            {publishing && selected.kind === "bot" && (
+              <PublishForm
+                initial={selected.entry.catalog?.category ? catalogCategoryLabel(selected.entry.catalog.category) : ""}
+                pending={pending}
+                onCancel={() => setPublishing(false)}
+                onPublish={(value) => void setListing(selected, { published: true, ...(value.trim() ? { category: categoryFromInput(value) } : {}) }, t("botCatalog.feedback.published"))}
+              />
+            )}
+            <FeedbackLine feedback={feedback} />
+          </>
+        }
+      />
+    ) : tool && templateToolsOn ? (
+      <div className="flex min-h-0 flex-1 flex-col" data-catalog-tools="">
+        {/* inside Connect Apps: its back row only, under its title and tabs (2026-10-28) */}
+        {profile ? (
+          <PageHeader name="catalog-tool" title={toolLabel} icon={LayoutGrid}
+            actions={<button type="button" onClick={() => { if (!toolsBack.current?.()) closeTool(); }} className="ui-button">{t("botCatalog.back")}</button>} />
+        ) : <header className={(trail && trail.length > 0) || tabLabel ? "shrink-0 px-4 pt-3 sm:px-8" : CATEGORY_MODAL.titleBar}>
+          <Breadcrumb
+            trail={[...(trail ?? []), { label: tabLabel ?? t("botCatalog.title"), onSelect: closeTool }]}
+            current={t("botCatalog.section.templates")}
+            onBack={() => { if (!toolsBack.current?.()) closeTool(); }}
+            backData={{ "data-catalog-back": "" }}
+          />
+          <h2 id="bot-catalog-title" className={(trail && trail.length > 0) || tabLabel ? "sr-only" : CATEGORY_MODAL.title}>{t("botCatalog.section.templates")}</h2>
+        </header>}
+        <TemplateTools key={profile ? tool : undefined} tool={tool} onTool={setTool} installUrl={installUrl} onImported={teamImported} backRef={toolsBack} />
+      </div>
+    ) : profile ? (
+      <BotCatalogProfileView {...listProps} onProfileTool={templateToolsOn ? openTool : undefined} cardMenu={cardMenu} />
+    ) : <BotCatalogView {...listProps} />
   );
+  return profile ? <div ref={profilePane} className="min-w-0">{panel}</div> : panel;
 }

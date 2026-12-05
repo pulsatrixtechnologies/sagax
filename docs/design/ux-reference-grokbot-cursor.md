@@ -4140,6 +4140,38 @@ today's page, found where the mock-up puts it),
 every slot: a framed one draws one frame and no bar of the host),
 `src/components/my-profile/ProfileViewFrame.dom.test.ts`.
 
+### 8.15.14 My profile: Browse Bots (#6361, D-20261204-013)
+
+The desktop and web profile view uses the shared profile frame. The catalog's
+existing sources and permission rules still drive the cards and their actions.
+The Bots tab in Connect apps offers a link into the profile when both profile
+and template features are on. The existing catalog window and embedded tab
+keep their layout with the profile feature off.
+
+- Import is the filled title action. Its file entry accepts backups, team
+  manifests and bot zip files. The other entries open the folder scout,
+  GitHub import or template link import. Share a team sits in the toolbar menu.
+- The toolbar presents All, Mine, Organization and Templates, plus search.
+  Featured, Shared with me, the marketplace, Category, Uses, Show archived
+  and marketplace actions sit in the toolbar menu. Choices follow source
+  availability and permissions. The template library link sits in View all.
+- Featured and the other shelves use the same card grid. The column count
+  follows the available width and drops to one at 390 px. The mascot and name open the
+  read-only detail. The action and the anchored card menu use the existing
+  catalog rules for the current person.
+- Details and import tools use the existing content. Escape and Cmd+[ close
+  their inner step before returning to the profile. The frame's close
+  returns to the conversation.
+
+Headless gallery at 1280, 700 and 390 px in English and Québec French, dark
+and light. The capture sets are in `docs/screenshots/my-profile/browse-bots`.
+[Main before](../screenshots/my-profile/browse-bots/before),
+[branch with switch off](../screenshots/my-profile/browse-bots/after-off),
+[branch with switch on](../screenshots/my-profile/browse-bots/after-on).
+
+Run `node scripts/capture/my-profile.mjs --gallery browse-bots --out DIR`
+for the page, import and filter menus, card menu and detail.
+
 ### 8.16 Recherche sur iPhone (#6012)
 
 - La recherche reste une feuille SwiftUI plein écran, avec le clavier ouvert,

@@ -153,10 +153,41 @@ export class RoutinePrecheckError extends Error {}
 export function parseRoutinePrecheck(value: unknown): RoutinePrecheck {
   const parsed = routinePrecheckSchema.safeParse(value);
   if (!parsed.success) {
-    const custom = parsed.error.issues.flatMap((issue) => issue.code === "invalid_union"
-      ? (issue as { errors?: Array<Array<{ code: string; message: string }>> }).errors?.flat() ?? []
-      : [issue]).find((issue) => issue.code === "custom");
-    throw new RoutinePrecheckError(custom ? `Choose a valid pre-check for this routine: ${custom.message}` : "Choose a valid watch: {kind:\"watch\", source:{type: files|command|tool, ...}, condition? {test, op, value?}, wakeOn? change|match, track?, firstRun?, whenAsleep?}. A tool source needs {type:\"tool\", tool: string, args? object}.");
+    // Issue #6254: when the union fails, re-parse against the individual schemas
+    // to identify which field is wrong and report its path in the message.
+    if (typeof value === "object" && value !== null && "kind" in value && (value as { kind?: string }).kind === "watch") {
+      const v = value as { source?: unknown; condition?: unknown };
+      const sourceCheck = watchSource.safeParse(v.source);
+      const conditionCheck = watchCondition.safeParse(v.condition);
+
+      let fieldPath = "source";
+      let errorMessage = "Choose a valid watch";
+
+      if (!sourceCheck.success && !conditionCheck.success) {
+        errorMessage += ": both source and condition are invalid";
+      } else if (!sourceCheck.success) {
+        const issue = sourceCheck.error.issues[0];
+        if (issue.path.length > 0) {
+          fieldPath = issue.path.join(".");
+          errorMessage += `: source.${fieldPath} is invalid`;
+        } else {
+          errorMessage += ": source is invalid";
+        }
+      } else if (!conditionCheck.success) {
+        const issue = conditionCheck.error.issues[0];
+        if (issue.path.length > 0) {
+          fieldPath = issue.path.join(".");
+          errorMessage += `: condition.${fieldPath} is invalid`;
+        } else {
+          errorMessage += ": condition is invalid";
+        }
+      }
+
+      errorMessage += ". A source has {type: files|command|tool, ...}, a condition has {test, op, value?}.";
+      throw new RoutinePrecheckError(errorMessage);
+    }
+
+    throw new RoutinePrecheckError("Choose a valid pre-check for this routine");
   }
   return parsed.data as RoutinePrecheck;
 }

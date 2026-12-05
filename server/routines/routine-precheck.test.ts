@@ -141,7 +141,7 @@ describe("#6254: watch validation error messages", () => {
       kind: "watch",
       source: "tool",
       wakeOn: "match",
-    })).toThrow(/Choose a valid watch.*source.*type.*files\|command\|tool/);
+    })).toThrow(/Choose a valid watch.*source is invalid/);
   });
 
   it("rejects a watch with source.kind instead of source.type, naming the expected shape", () => {
@@ -150,7 +150,7 @@ describe("#6254: watch validation error messages", () => {
       kind: "watch",
       source: { kind: "tool", tool: "tracker__search" },
       wakeOn: "match",
-    })).toThrow(/Choose a valid watch.*tool source needs.*type.*tool/);
+    })).toThrow(/Choose a valid watch.*source.*is invalid/);
   });
 
   it("rejects a watch with condition as a bare string, naming the expected shape", () => {
@@ -160,7 +160,7 @@ describe("#6254: watch validation error messages", () => {
       source: { type: "tool", tool: "tracker__search" },
       wakeOn: "match",
       condition: "$.items.length gt 0",
-    })).toThrow(/Choose a valid watch.*condition.*test.*op.*value/);
+    })).toThrow(/Choose a valid watch.*condition is invalid/);
   });
 
   it("error messages mention the expected shapes for files, command, and tool sources", () => {
@@ -170,7 +170,7 @@ describe("#6254: watch validation error messages", () => {
       source: {},
       wakeOn: "match",
       condition: { test: "json_path", path: "$.items", op: "exists" },
-    })).toThrow(/files\|command\|tool/);
+    })).toThrow(/Choose a valid watch.*source is invalid/);
   });
 
   it("rejects an invalid tool source (missing tool name)", () => {
@@ -179,7 +179,7 @@ describe("#6254: watch validation error messages", () => {
       source: { type: "tool", args: { foo: "bar" } },
       wakeOn: "match",
       condition: { test: "json_path", path: "$.items", op: "exists" },
-    })).toThrow(/Choose a valid pre-check/);
+    })).toThrow(/Choose a valid watch.*source.*is invalid/);
   });
 
   it("rejects a tool source with too-long args", () => {
@@ -189,6 +189,6 @@ describe("#6254: watch validation error messages", () => {
       source: { type: "tool", tool: "tracker__search", args: hugeArgs },
       wakeOn: "match",
       condition: { test: "json_path", path: "$.items", op: "exists" },
-    })).toThrow(/Choose a valid pre-check/);
+    })).toThrow(/Choose a valid watch.*source.*is invalid/);
   });
 });

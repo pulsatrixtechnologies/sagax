@@ -1,7 +1,8 @@
 // Small pieces every view of Tools > Memory draws the same way, after the
 // Perspicax console's: a tier's swatch, a tag chip, an author's initials, a
 // card with its title, a row of stat tiles, a relative time in words.
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { Check, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -11,8 +12,9 @@ export function Swatch({ color, className }: { color: string; className?: string
   return <span className={cn("inline-block size-2 shrink-0 rounded-full", className)} style={{ background: color }} aria-hidden="true" data-memory-swatch="" />;
 }
 
-export function TagChip({ children }: { children: ReactNode }) {
-  return <span className="rounded-full bg-raised px-2 py-px text-[11px] leading-4 text-ink">{children}</span>;
+/** `onCard` (My profile's rows): the chip sits on a card, so it takes the card's soft tile fill and the grey ink. */
+export function TagChip({ children, onCard = false }: { children: ReactNode; onCard?: boolean }) {
+  return <span className={cn("rounded-full px-2 py-px text-[11px] leading-4", onCard ? "bg-ink/[0.06] text-ink-secondary" : "bg-raised text-ink")}>{children}</span>;
 }
 
 export function AuthorBadge({ name }: { name: string }) {
@@ -69,6 +71,35 @@ export function MemoryCard({ title, aside, children, className, ...rest }: {
       )}
       <div className={cn("px-4 pb-4", !(title || aside) && "pt-4")}>{children}</div>
     </section>
+  );
+}
+
+/** Under the page's header: what went wrong, and what was just done with its Undo (a delete, a move). */
+export function MemoryNotices({ error, notice, onDismiss, style }: {
+  error: string | null;
+  notice: { text: string; undo?: () => Promise<void> } | null;
+  onDismiss: () => void;
+  style?: CSSProperties;
+}) {
+  if (!error && !notice) return null;
+  return (
+    <div className="mt-3 space-y-2" style={style}>
+      {error && <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-[12.5px] text-danger">{error}</p>}
+      {notice && (
+        <div className="flex items-center gap-2 rounded-xl bg-raised px-3 py-2 text-[12.5px] text-ink" data-memory-notice="">
+          <Check size={14} className="shrink-0 text-success" aria-hidden="true" />
+          <span className="min-w-0 flex-1">{notice.text}</span>
+          {notice.undo && (
+            <button type="button" className="text-accent-text hover:underline" onClick={() => void notice.undo?.().then(onDismiss)}>
+              {t("common.undo")}
+            </button>
+          )}
+          <button type="button" aria-label={t("common.close")} onClick={onDismiss} className="text-ink-tertiary hover:text-ink">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

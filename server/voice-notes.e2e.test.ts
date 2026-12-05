@@ -148,8 +148,8 @@ it("makes the note text the visible transcript when the turn writes no reply", a
 }), 60_000);
 
 it("hides the tool and refuses the call when no voice is configured", async () => withVoiceFixture(async (f) => {
-  const baseUrl = await f.serveTts();
-  await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "" } }, "PUT");
+  // A configured server can supply its own default voice without a voice ID.
+  await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl: "", voice: "" } }, "PUT");
   const bot = (await f.cli("new-bot", "--name", "Silent bot")).bot;
   f.savePlan({
     [bot.id]: {

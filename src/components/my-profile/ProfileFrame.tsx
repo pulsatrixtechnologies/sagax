@@ -15,14 +15,13 @@ import { isBackShortcut, pageKeyAction } from "@/lib/back-shortcut";
 import { CIRCLE_CLOSE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { shallowEqual, useStoreSelector } from "@/state/store-selector";
 import { CHAT_PILL_AVATAR_PX, CHAT_PILL_CLASS, CHAT_PILL_HOVER, PillName } from "../BotHeaderPill";
 import { CHAT_UNDER_BAR_PAD, ChatHeaderBar } from "../ChatHeaderBar";
 import { PageLookProvider, PageTopStrip } from "../content-page";
 import { useCaptionChrome } from "../DesktopCapabilities";
 import { PersonAvatar } from "../MessageAuthor";
-import { profileInitials, profileLabel } from "../SidebarProfileMenu";
 import { WindowCloseButton } from "../WindowCloseButton";
+import { useProfilePerson } from "./useProfilePerson";
 
 /** A popover of the frame is open (a "⋯" menu, a picker): its own Escape closes it first. */
 function framePopoverOpen(root: HTMLElement | null): HTMLDetailsElement | true | null {
@@ -53,12 +52,7 @@ export function ProfileFrame({ view, label, backToProfile = false, onBack, onPro
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLElement>(null);
-  const who = useStoreSelector((state) => ({ profile: state.config?.profile, viewer: state.config?.viewer }), shallowEqual);
-  const person = {
-    name: who.profile?.name?.trim() || who.viewer?.name?.trim(),
-    email: who.profile?.email?.trim() || who.viewer?.email?.trim(),
-  };
-  const name = profileLabel(person);
+  const person = useProfilePerson();
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const backLabel = backToProfile ? t("myProfile.frame.backToProfile") : t("myProfile.frame.back");
 
@@ -109,9 +103,9 @@ export function ProfileFrame({ view, label, backToProfile = false, onBack, onPro
               center={(
                 <button type="button" data-profile-frame-pill="" onClick={onProfile} title={t("myProfile.frame.openProfile")} className={cn(CHAT_PILL_CLASS, CHAT_PILL_HOVER)}>
                   <span className="flex shrink-0 items-center">
-                    <PersonAvatar avatarUrl={who.profile?.avatarUrl} initials={profileInitials(person)} size={CHAT_PILL_AVATAR_PX} />
+                    <PersonAvatar avatarUrl={person.avatarUrl} initials={person.initials} size={CHAT_PILL_AVATAR_PX} />
                   </span>
-                  <PillName name={name} />
+                  <PillName name={person.name} />
                 </button>
               )}
             >

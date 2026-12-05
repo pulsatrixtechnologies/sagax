@@ -283,13 +283,13 @@ public enum NavigationMenus {
     /// Memory sit in this popup, under Settings, on iOS only (desktop Tools
     /// > Memory). "Your phone" and Keyboard shortcuts are the iPad menu's
     /// own extra rows.
-    public static func account(gate: SurfaceGate, hasArchivedBots: Bool, achievementsReady: Bool, connected: Bool) -> [[AccountMenuItem]] {
+    public static func account(gate: SurfaceGate, hasArchivedBots: Bool, achievementsReady: Bool, connected: Bool, features: ServerFeatures? = nil) -> [[AccountMenuItem]] {
         var groups: [[AccountMenuItem]] = []
         // An organization member restores the bots they own (2026-10-26):
         // `hasArchivedBots` counts what this person may restore.
         if gate.allows(.archiveBot) || gate.archivesOwnBots, hasArchivedBots { groups.append([.archivedBots]) }
-        var main: [AccountMenuItem] = [.settings] + accountShortcuts(gate: gate, connected: connected)
-        if gate.allows(.achievements), achievementsReady { main.append(.achievements) }
+        var main: [AccountMenuItem] = [.settings] + accountShortcuts(gate: gate, connected: connected, features: features)
+        if features?.profilePage != true, gate.allows(.achievements), achievementsReady { main.append(.achievements) }
         groups.append(main)
         // Release notes (#184) opens the account menu's last group
         groups.append([.releaseNotes, .about, .help])
@@ -299,8 +299,8 @@ public enum NavigationMenus {
     /// Team map, Automations and Memory, in that order, once a server is
     /// paired. The iPhone account menu and the iPad avatar popup both read
     /// this. Memory is the desktop Tools > Memory manager (2026-11-02).
-    public static func accountShortcuts(gate: SurfaceGate, connected: Bool) -> [AccountMenuItem] {
-        guard connected else { return [] }
+    public static func accountShortcuts(gate: SurfaceGate, connected: Bool, features: ServerFeatures? = nil) -> [AccountMenuItem] {
+        guard connected, features?.profilePage != true else { return [] }
         var items: [AccountMenuItem] = []
         if gate.allows(.teamMap) { items.append(.teamMap) }
         items.append(.automations)

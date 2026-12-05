@@ -65,20 +65,20 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     expect(names("sections")).toEqual(["routines", "suggestions", "computer", "voiceChat", "taskList", "coding", "remoteSessions", "permissions", "provenance"]);
     expect(names("buttons")).toEqual(["gear", "share", "close"]);
     // the message bar as one line: + left of the field, the rest right of it
-    expect(names("messageBar")).toEqual(["plus", "stop", "model", "usage", "voice"]);
+    // no Stop: the activity line above the bar holds it (D-20261204-015)
+    expect(names("messageBar")).toEqual(["plus", "model", "usage", "voice"]);
     const field = host.querySelector("[data-layout-field]")!;
     expect(field.textContent).toBe("Message field");
     expect(row("messageBar", "plus").compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(row("messageBar", "stop").compareDocumentPosition(field) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(row("messageBar", "model").compareDocumentPosition(field) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     // the section names are the titles the panel draws
     expect(row("sections", "routines").textContent).toContain("Upcoming");
     expect(row("sections", "voiceChat").textContent).toContain("Voice chat");
     expect(row("sections", "coding").textContent).toContain("Task");
   });
 
-  it("says that Escape still stops a reply with Stop hidden, and still closes the panel with Close hidden", () => {
+  it("says that Escape still closes the panel with Close hidden", () => {
     mount();
-    expect(row("messageBar", "stop").textContent).toContain("Even hidden, Escape in an empty message box stops a running reply.");
     expect(row("buttons", "close").textContent).toContain("Even hidden, Escape or the panel button at the top of the conversation closes the panel.");
     // the two sections named Task and Tasks each say what they hold
     expect(row("sections", "taskList").textContent).toContain("What the bot is doing and has done");
@@ -96,10 +96,10 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     expect(row("sections", "voiceChat").querySelector("[data-layout-eye]")?.getAttribute("aria-label")).toBe("Show Voice chat");
     click(row("sections", "voiceChat").querySelector("[data-layout-eye]"));
     expect(getUiLayout().zones.botPanelSections.hidden).toEqual([]);
-    // the message bar's Stop and a head button hide the same way
-    click(row("messageBar", "stop").querySelector("[data-layout-eye]"));
+    // a message bar button and a head button hide the same way
+    click(row("messageBar", "usage").querySelector("[data-layout-eye]"));
     click(row("buttons", "share").querySelector("[data-layout-eye]"));
-    expect(getUiLayout().zones.composerBar.hidden).toEqual(["stop"]);
+    expect(getUiLayout().zones.composerBar.hidden).toEqual(["usage"]);
     expect(getUiLayout().zones.botPanelButtons.hidden).toEqual(["share"]);
   });
 
@@ -129,9 +129,9 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     await frame();
     expect(names("sections").slice(2, 5)).toEqual(["computer", "taskList", "voiceChat"]);
     expect(document.activeElement?.closest("[data-layout-item]")?.getAttribute("data-layout-item")).toBe("taskList");
-    // Stop steps over the field to its left, then the split holds + and Stop
-    click(row("messageBar", "stop").querySelector('[data-layout-move="up"]'));
-    expect(names("messageBar")).toEqual(["plus", "stop", "model", "usage", "voice"]);
+    // the model chip steps over the field to its left, then the split holds + and the chip
+    click(row("messageBar", "model").querySelector('[data-layout-move="up"]'));
+    expect(names("messageBar")).toEqual(["plus", "model", "usage", "voice"]);
     expect(getUiLayout().zones.composerBar.left).toBe(2);
     // the first row cannot go up, the last cannot go down
     expect((row("tabs", "panel:activity").querySelector('[data-layout-move="up"]') as HTMLButtonElement).disabled).toBe(true);
@@ -143,7 +143,7 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
   it("Reset puts back the defaults of its own lists", () => {
     let layout = hideInZone(defaultUiLayout(), "botPanelButtons", "close");
     layout = hideInZone(layout, "botPage", "panel:library");
-    layout = hideInZone(layout, "composerBar", "stop");
+    layout = hideInZone(layout, "composerBar", "usage");
     setUiLayout(layout);
     setShowSuggestions(false);
     mount();
@@ -152,7 +152,7 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     expect(getUiLayout().zones.botPage).toEqual(defaultUiLayout().zones.botPage);
     expect(suggestionsShown).toBe(true);
     // the message bar keeps its own until its own Reset
-    expect(getUiLayout().zones.composerBar.hidden).toEqual(["stop"]);
+    expect(getUiLayout().zones.composerBar.hidden).toEqual(["usage"]);
     click(host.querySelector('[data-settings-layout="messageBar"] [data-layout-reset]'));
     expect(getUiLayout()).toEqual(defaultUiLayout());
   });

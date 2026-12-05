@@ -144,8 +144,6 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       }
       const reply = host.lastReply.get(event.threadId) ?? "";
       host.lastReply.delete(event.threadId);
-      // A parallel task's first turn answers in the conversation it came from.
-      host.settleParallelTask(event.threadId, { ok: event.ok, reply, why: event.stopReason ?? undefined });
       const stoppedTurnId = host.stoppedTurns.get(event.threadId);
       const clientStopped = host.stoppedTurns.has(event.threadId)
         && (stoppedTurnId === undefined || completedTurnId === undefined || stoppedTurnId === completedTurnId);
@@ -178,7 +176,8 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       const failureCause = host.turnFailureCause(event);
       const verdict = host.readinessFailureClass(failureCause ?? "", { stopReason: event.stopReason });
       const signedOut = verdict?.kind === "owner" && verdict.cause === "signed_out";
-      const accountRetry = host.limitFailover.dispatchOf?.(event.threadId)?.accountRetry;
+      const dispatch = host.limitFailover.dispatchOf?.(event.threadId);
+      const accountRetry = dispatch?.accountRetry;
       const usageLimitShaped = Boolean(host.limitKindOf(failureCause, event.stopReason));
       const routineForFailover = (() => {
         // A provider refusal now settles as blocked (routine reliability).
@@ -352,10 +351,21 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // reply on success; mirror a failed/stopped terminal chip otherwise.
       // Either one carries the note on approvals nobody answered: a failed
       // turn's requester reads only its failure.
-      const delegationFailureName = host.unansweredApprovals.annotate(event.threadId, event.turnId, !event.ok && host.delegationWatch.has(event.threadId)
-        ? `Delegated turn did not finish — ${host.stoppedTurnText(event.threadId, completedTurnId, undefined, event.stopReason)}`
-        : "Delegated turn did not finish", false);
-      host.finalizeDelegationWatch(event.threadId, event.ok, host.unansweredApprovals.annotate(event.threadId, event.turnId, reply, event.ok), delegationFailureName);
+      const settleDelegation = () => {
+        host.settleParallelTask(event.threadId, { ok: event.ok, reply, why: event.stopReason ?? undefined });
+        const failure = !event.ok && host.delegationWatch.has(event.threadId)
+          ? `Delegated turn did not finish \u2014 ${host.stoppedTurnText(event.threadId, completedTurnId, undefined, event.stopReason)}`
+          : "Delegated turn did not finish";
+        host.finalizeDelegationWatch(event.threadId, event.ok,
+          host.unansweredApprovals.annotate(event.threadId, event.turnId, reply, event.ok),
+          host.unansweredApprovals.annotate(event.threadId, event.turnId, failure, false));
+      };
+      const peerTakeover = dispatch?.peer?.takeover;
+      if (peerTakeover) {
+        void peerTakeover.then((taken: boolean) => { if (!taken) settleDelegation(); }).catch(host.reportBackgroundError);
+      } else {
+        settleDelegation();
+      }
       // group busy/unread settle in the group turn engine, which knows
       // whether more member turns are queued behind this one
       break;

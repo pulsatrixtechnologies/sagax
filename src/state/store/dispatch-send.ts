@@ -1,4 +1,4 @@
-import type { Action, Bot } from "./model";
+import type { Action, Bot, OptionCardData } from "./model";
 import { currentTaskBot } from "./model";
 import { api } from "./api";
 import { readableError } from "@/lib/plain-error";
@@ -212,17 +212,11 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 const owner = bot?.tasks?.some((task) => task.threadId === action.threadId)
                   || bot?.waitingApprovals?.some((row) => row.threadId === action.threadId);
                 const next = [...new Set([...(bot ? currentTaskBot(bot, action.threadId).alwaysAllow ?? [] : []), action.alwaysAllow.key])];
-                // Save the grant BEFORE releasing the bot: it may ask again
-                // within milliseconds. A failed preference save must still
-                // let this one response through, but the person should see it.
-                try {
-                  await api(owner ? `/api/bots/${action.alwaysAllow.botId}/always-allow` : `/api/bots/${action.alwaysAllow.botId}`, {
-                    method: owner ? "POST" : "PATCH",
-                    body: JSON.stringify(owner ? { threadId: action.threadId, allowKey: action.alwaysAllow.key } : { alwaysAllow: next }),
-                  });
-                } catch (error) {
-                  showError(error);
-                }
+                // Finish saving the grant before releasing the bot.
+                await api(owner ? `/api/bots/${action.alwaysAllow.botId}/always-allow` : `/api/bots/${action.alwaysAllow.botId}`, {
+                  method: owner ? "POST" : "PATCH",
+                  body: JSON.stringify(owner ? { threadId: action.threadId, allowKey: action.alwaysAllow.key } : { alwaysAllow: next }),
+                });
               }
               const response = await respond();
               if (response?.settlementPending && typeof response.message === "string") {
@@ -243,7 +237,8 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
               // otherwise it could resume work under a stale approval level.
               showError(error);
               if (action.settle || action.resumes) {
-                const reopen = action.settle ? Object.fromEntries(Object.keys(action.settle).map((key) => [key, undefined])) : undefined;
+                const reopen: Partial<OptionCardData> | undefined = action.settle ? Object.fromEntries(Object.keys(action.settle).map((key) => [key, undefined])) : undefined;
+                if (reopen && (action.rule === "allow" || action.alwaysAllow)) reopen.ruleSaveError = readableError(error);
                 rawDispatch({ type: "decideFailed", threadId: action.threadId, requestId: action.requestId, ...(reopen ? { settle: reopen } : {}), ...(action.resumes ? { resumes: true } : {}) });
               }
               action.onError?.(readableError(error));

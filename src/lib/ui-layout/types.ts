@@ -13,10 +13,9 @@ export const ZONE_IDS = [
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 
-/** Movable composer bar items (text field and Send stay fixed outside). Stop
- * shows while a turn runs; it moves and hides like the others, and Escape in
- * an empty message box still stops the turn when it is hidden (M-20261203-037). */
-export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "stop", "model", "usage", "voice"] as const;
+/** Movable composer bar items (text field and Send stay fixed outside). The
+ * bar has no Stop: the activity line above it holds it (D-20261204-015). */
+export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "model", "usage", "voice"] as const;
 export type ComposerBarComponentId = (typeof COMPOSER_BAR_COMPONENT_IDS)[number];
 
 export const USAGE_PLACEMENTS = ["inBar", "above", "below"] as const;

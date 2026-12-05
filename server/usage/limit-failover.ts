@@ -145,6 +145,8 @@ export function pickLimitBackup(input: {
   skip?: readonly string[];
   /** Only same-provider accounts (proactive near-limit rotation). */
   sameProviderOnly?: boolean;
+  /** Keep the refused account's model on a sibling when its catalog offers it. */
+  accountModel?: string;
   /** #5014: the same provider's accounts, best first, by the person's
    * account strategy (account-switch-host.ts rank): it orders them instead of
    * the headroom alone; one it leaves out (no room) comes after. */
@@ -214,7 +216,7 @@ export function pickLimitBackup(input: {
     for (const entry of input.preferred) {
       const candidate = input.candidates.find((engine) => engine.instanceId === entry.instanceId);
       if (candidate && usable(candidate) && (!preferSame || sameProvider(input.from, candidate))) {
-        return selectionOf(candidate, entry.model);
+        return selectionOf(candidate, entry.model ?? (preferSame ? input.accountModel : undefined));
       }
     }
     const catalog = input.candidates
@@ -222,7 +224,7 @@ export function pickLimitBackup(input: {
         && (!preferSame || sameProvider(input.from, candidate)))
       .sort(preferSame && input.rank ? byRank : byHeadroom);
     const next = catalog[0];
-    return next ? selectionOf(next) : null;
+    return next ? selectionOf(next, preferSame ? input.accountModel : undefined) : null;
   };
   if (input.modelScope) {
     // Same-account models in order; then the person's own same-provider

@@ -13,7 +13,7 @@ import { useChatColumnClass } from "@/lib/chat-bubble-width";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { Composer } from "../Composer";
+import { Composer, interruptTurnAction } from "../Composer";
 import { BackgroundEffectLayer } from "../BackgroundEffectLayer";
 import { ConfidentialBanner } from "../ConfidentialBanner";
 import { ConversationGalleryProvider } from "../ConversationGallery";
@@ -70,6 +70,11 @@ export function ChatViewShell(m: Record<string, any>) {
   // #3681: this view's composer tells its transcript what its pinned card
   // holds; the transcript draws no card for those while they wait
   const [pinnedHold] = useState(createPinnedHold);
+  // D-20261204-015: the activity line's Stop sends the composer's own interrupt
+  const stopTurn = () => {
+    const action = interruptTurnAction({ bot: profile }, profile.threadId);
+    if (action) dispatch(action);
+  };
 
   const runCard = runCardOpen && firstRunStep ? (
     <RailAligned className="pointer-events-none pb-2">
@@ -332,6 +337,8 @@ export function ChatViewShell(m: Record<string, any>) {
             seed={`${bot.id}:${bot.threadId ?? ""}:${busySince ?? ""}`}
             since={busySince}
             answering={popping !== null}
+            // D-20261204-015: the conversation's Stop, where the bar is
+            onStop={canWrite === false ? undefined : stopTurn}
           />
         </div>
       </div>

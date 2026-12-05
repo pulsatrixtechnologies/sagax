@@ -294,6 +294,22 @@ Thinking.
 - End to end: `server/working-step.e2e.test.ts` (fake engine holds a call,
   the event stream carries the step, the turn ends and the line names
   nothing). Captures: `node scripts/capture/working-step.mjs`.
+- Stop (D-20261204-015, #6316): the chat bar has no Stop. `TurnPresence`
+  draws `TurnStopButton` after the timer while the line thinks, and the row
+  takes the pointer (`group/turn pointer-events-auto`, the dock lets none
+  through). It shows on hover or keyboard focus, always under `touch:`.
+  While the reply streams as its bubble (`LiveReply`), the line steps aside
+  and a row with only the Stop (`data-turn-stop-only`) stays where the line
+  was, the whole band revealing it, so the turn can be stopped until it
+  ends, as the bar's circle allowed; the phone draws the Stop under the
+  streaming bubble. It
+  sends `interruptTurnAction` (`Composer.tsx-parts/useComposerQueue.ts`), the
+  composer's own interrupt that Escape and a typed "stop" use: the bot chat
+  (`ChatViewShell`), a room (`GroupRoomTranscriptPane`) and a page's docked
+  bar (`PageBotStatus`). The coding chat keeps its one Stop in its header. The
+  phone draws `SmallStopGlyph` beside `ChatLiveTail`'s working line at all
+  times (`ChatView.workingLineStop`, the + sheet's Interrupt request).
+  Captures: `node scripts/capture/chat-bar-stop.mjs --out <dir>`.
 
 ## Split view: several conversations in one window (#1504, 2026-10-28)
 

@@ -3442,8 +3442,6 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-ui-customize="1"] .ui-movable[data-ui-movable="usage"] { --jiggle-phase: 1; }
 [data-composer-customize="1"] .composer-movable[data-composer-movable="voice"],
 [data-ui-customize="1"] .ui-movable[data-ui-movable="voice"] { --jiggle-phase: 4; }
-[data-composer-customize="1"] .composer-movable[data-composer-movable="stop"],
-[data-ui-customize="1"] .ui-movable[data-ui-movable="stop"] { --jiggle-phase: 2; }
 /* A whole-width section of the bot panel (M-20261203-037) trembles by a third
    of a degree: a full card turned by a whole degree would swing its far edge
    by several pixels. */

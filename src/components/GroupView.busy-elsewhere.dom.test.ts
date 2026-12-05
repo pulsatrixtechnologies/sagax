@@ -76,6 +76,17 @@ describe("a member busy in another conversation", () => {
     expect(slot.textContent).not.toContain("will reply here when free");
   });
 
+  // D-20261204-015: the room's Stop sits on this line, none in the bar
+  it("holds the room's Stop on the line, the composer's own interrupt", () => {
+    render(room([ask, wait()], true));
+    expect(host.querySelector("[data-composer-stop]")).toBeNull();
+    const stop = host.querySelector<HTMLButtonElement>("[data-turn-presence-slot] [data-turn-stop]")!;
+    expect(stop).not.toBeNull();
+    fixture.dispatch.mockClear();
+    flushSync(() => stop.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "interruptGroup", groupId: "room", threadId: "room-thread" });
+  });
+
   it("goes away once the turn starts, with no row left behind", () => {
     render(room([ask, wait(true), { id: "r", role: "bot", kind: "text", at: 3_000, text: "Board looks clear.", from: { botId: "mel", name: "Orla", color: "blue" } }], false));
     expect(host.textContent).toContain("Board looks clear.");

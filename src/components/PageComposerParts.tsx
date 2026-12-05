@@ -18,6 +18,7 @@ import { openPage } from "@/lib/open-page";
 import type { Message } from "@/state/store";
 import { PageGlyph } from "./PageViewer";
 import { QUOTE_STRIP, QUOTE_STRIP_COMPACT } from "./ReplyQuote";
+import { TurnStopButton } from "./TurnPresence";
 import type { PageQuote } from "../../shared/page-threads";
 
 export function PageRefChip({ page, botId, threadId }: { page: { pageId: string; title: string; version?: number }; botId: string; threadId: string }) {
@@ -97,14 +98,20 @@ export function pageBotStatusLine(messages: readonly Pick<Message, "role" | "kin
   return null;
 }
 
-export function PageBotStatus({ status, avatar, name }: { status: ReturnType<typeof pageBotStatusLine>; avatar: React.ReactNode; name: string }) {
+/** `onStop`: the page's chat bar has no Stop (D-20261204-015); while the bot
+ * works, this line holds the small one, as the chat's activity line does. */
+export function PageBotStatus({ status, avatar, name, onStop }: { status: ReturnType<typeof pageBotStatusLine>; avatar: React.ReactNode; name: string; onStop?: () => void }) {
   if (!status) return null;
+  const stop = status.kind === "working" ? onStop : undefined;
   return (
-    <div data-page-bot-status={status.kind} role="status" aria-live="polite"
-      className="pointer-events-auto mx-auto mb-2 flex w-fit max-w-[min(640px,calc(100%-40px))] items-center gap-2 rounded-full border border-hairline/40 bg-elevated/95 py-1.5 pl-1.5 pr-3.5 text-[13px] text-ink shadow-lg backdrop-blur">
-      <span className="shrink-0">{avatar}</span>
-      <span className="sr-only">{name}</span>
-      <span className="min-w-0 truncate">{status.kind === "working" ? t("pages.botWorking") : status.text}</span>
+    <div data-page-bot-status={status.kind}
+      className={cn("group/turn pointer-events-auto mx-auto mb-2 flex w-fit max-w-[min(640px,calc(100%-40px))] items-center gap-2 rounded-full border border-hairline/40 bg-elevated/95 py-1.5 pl-1.5 text-[13px] text-ink shadow-lg backdrop-blur", stop ? "pr-1.5" : "pr-3.5")}>
+      <span role="status" aria-live="polite" className="flex min-w-0 items-center gap-2">
+        <span className="shrink-0">{avatar}</span>
+        <span className="sr-only">{name}</span>
+        <span className="min-w-0 truncate">{status.kind === "working" ? t("pages.botWorking") : status.text}</span>
+      </span>
+      {stop && <TurnStopButton onStop={stop} />}
     </div>
   );
 }

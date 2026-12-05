@@ -15,7 +15,7 @@ import { LiveReply } from "../LiveReply";
 import { TurnPresence } from "../TurnPresence";
 import { TranscriptAnnouncer } from "../TranscriptAnnouncer";
 import { JumpToLatestPill } from "../JumpToLatestPill";
-import { Composer } from "../Composer";
+import { Composer, interruptTurnAction } from "../Composer";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { appendDraftAttachments } from "@/lib/drafts";
 import { groupResponseHint, jevRoomRoutingOn } from "@/lib/group-routing";
@@ -239,6 +239,11 @@ export function GroupRoomTranscriptPane({
               seed={`${group.id}:${group.turnStartedAt ?? ""}:${speaker?.id ?? ""}`}
               since={speaker ? group.turnStartedAt ?? null : null}
               answering={popping !== null}
+              // D-20261204-015: the room's Stop, the composer's own interrupt
+              onStop={() => {
+                const action = interruptTurnAction({ group }, group.threadId);
+                if (action) dispatch(action);
+              }}
             />
           )}
         </div>

@@ -55,6 +55,7 @@ export function ModelPickerTrigger({
   menu,
   toggleMenu,
   composerLabel,
+  composerLine,
   chipGlyph: ChipGlyph,
   followLine,
   summary,
@@ -84,6 +85,9 @@ export function ModelPickerTrigger({
   menu: boolean;
   toggleMenu: () => void;
   composerLabel: string;
+  /** M-20261204-023: the chip's tooltip line, the provider, the model and the
+   * account it runs on; the chip itself names the model only. */
+  composerLine?: string;
   /** The chat bar's chip: the icon of the mode in use, or Custom's (M-20261126-104). */
   chipGlyph?: LucideIcon;
   followLine: string;
@@ -119,7 +123,7 @@ export function ModelPickerTrigger({
     onClick={() => toggleMenu()}
     aria-expanded={menu && !locked}
     aria-haspopup="listbox"
-    title={bot.busy ? `${composerLabel}${followLine}\n${t(threadId ? "model.threadBusy" : "model.busy")}` : `${composerLabel}${followLine}`}
+    title={bot.busy ? `${composerLine ?? composerLabel}${followLine}\n${t(threadId ? "model.threadBusy" : "model.busy")}` : `${composerLine ?? composerLabel}${followLine}`}
     className={cn(
       // M-20261126-104: back inside the message box, just before the voice button
       "flex max-w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-50",

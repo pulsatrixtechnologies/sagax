@@ -32,8 +32,7 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
       break;
     }
     case "session.started":
-      // a call's own session never becomes the conversation's cursor
-      if (bot && event.sessionId && event.providerInstanceId && !(host.voiceCalls.active(event.threadId) && host.voiceSessions.noteSession(event.threadId, event.providerInstanceId, event.sessionId))) {
+      if (bot && event.sessionId && event.providerInstanceId) {
         host.store.setResumeCursor(bot.id, event.providerInstanceId, event.sessionId, event.threadId);
         // A crash (SIGKILL) skips the deferred bots.json write: put the
         // cursor on disk now so a restart can --resume the same session
@@ -90,7 +89,7 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
         const access = host.turnAccessByThread.get(event.threadId);
         const verdict = host.readinessFailureClass(event.message, { setup: event.setup, stalled: event.stalled, limitResetsAt: event.limitResetsAt, limitScope: event.limitScope === "model" ? "model" : undefined });
-        if (instance && verdict.kind === "owner" && verdict.cause !== "setup") host.noteEngineRefusal({ engine: instance.instanceId,
+        if (instance && event.limitScope !== "model" && verdict.kind === "owner" && verdict.cause !== "setup") host.noteEngineRefusal({ engine: instance.instanceId,
           account: host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance)), cause: verdict.cause,
           resetsAt: verdict.resetsAt, at: Date.now() });
         signInRefused = Boolean(instance) && !group && !host.routines?.runForThread(event.threadId) &&

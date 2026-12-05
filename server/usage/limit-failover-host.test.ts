@@ -121,6 +121,35 @@ describe("a turn its engine's limit refused", () => {
     expect(w.store.blockedUntil("server", "claude")).toBe(w.clock.now + 2 * 3_600_000);
   });
 
+  it.each([99, 100])("a weekly limited chat turn uses the second Claude account at %i percent only while it has room", async (weeklyUsed) => {
+    const w = world({
+      allowed: ["claude", "claude-2", "codex"],
+      defaultModel: { "claude-2": "sonnet" },
+      models: { "claude-2": ["sonnet", A.model] },
+      preferred: [B],
+      via: { claude: "subscription", "claude-2": "subscription" },
+    });
+    const resetsAt = w.clock.now + 72 * 3_600_000;
+    const report = parseClaudeUsage({ seven_day: { utilization: weeklyUsed, resets_at: new Date(resetsAt).toISOString() } });
+    w.deps.planUsedPercent = (_payer, id) => id === "claude-2" ? weeklyUsed : 20;
+    w.deps.planLimitUntil = (_payer, id) => id === "claude-2" ? spentPlanUntil({
+      ...report, id, instanceId: id, name: "Nimbus spare", driver: "claude", ok: true,
+      access: "subscription", state: "windows", error: null, failure: null,
+    }) : null;
+    w.state.selection = { ...A, accountPinned: true };
+    w.dispatch();
+    const cause = "This Claude account has reached its weekly limit.";
+    w.host.noteError("thread", cause, resetsAt);
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause, stopReason: "quota" })).toBe(true);
+    await w.host.idle();
+
+    const target = weeklyUsed === 99 ? { ...A, instanceId: "claude-2" } : B;
+    expect(w.state.resent).toEqual([{ messageId: "m1", on: target }]);
+    expect(w.state.lines).toHaveLength(1);
+    expect(w.state.lines[0]?.line).toMatchObject({ kind: "switched", resetsAt });
+    expect(w.store.blockedUntil("server", A.instanceId)).toBe(resetsAt);
+  });
+
   it("resends a sign-in refusal only to a personal account offering the same provider", async () => {
     const w = world();
     const candidates: LimitCandidate[] = [

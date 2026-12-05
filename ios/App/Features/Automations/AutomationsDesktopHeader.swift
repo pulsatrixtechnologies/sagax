@@ -100,6 +100,9 @@ struct DesktopPageSegment<Value: Hashable>: View {
     let value: Value
     let options: [(value: Value, label: LocalizedStringKey, icon: DesktopIcon, id: String)]
     var folded = false
+    var minimumHitHeight: CGFloat? = nil
+    var profileStyle = false
+    var badge: (Value) -> Int? = { _ in nil }
     let choose: (Value) -> Void
 
     var body: some View {
@@ -107,15 +110,20 @@ struct DesktopPageSegment<Value: Hashable>: View {
             ForEach(options, id: \.id) { option in
                 let on = option.value == value
                 Button { choose(option.value) } label: {
-                    HStack(spacing: 6) {
-                        DesktopIconView(icon: option.icon, size: 14)
-                        if !folded { Text(option.label).font(theme.font(12)).lineLimit(1) }
+                    if profileStyle {
+                        profileLabel(option.label, badge: badge(option.value), selected: on)
+                    } else {
+                        HStack(spacing: 6) {
+                            DesktopIconView(icon: option.icon, size: 14)
+                            if !folded { Text(option.label).font(theme.font(12)).lineLimit(1) }
+                        }
+                        .foregroundStyle(on ? theme.ink : theme.inkSecondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(on ? theme.raised : Color.clear))
+                        .frame(minHeight: minimumHitHeight)
+                        .contentShape(Rectangle())
                     }
-                    .foregroundStyle(on ? theme.ink : theme.inkSecondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(on ? theme.raised : Color.clear))
-                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(option.label))
@@ -123,12 +131,40 @@ struct DesktopPageSegment<Value: Hashable>: View {
                 .accessibilityIdentifier(option.id)
             }
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8).fill(theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
+        .padding(.horizontal, profileStyle ? 3 : 2)
+        .padding(.vertical, profileStyle ? 0 : 2)
+        .background {
+            if profileStyle {
+                Capsule().fill(theme.ink.opacity(0.06)).frame(height: 38)
+            } else {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(theme.panel)
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
+            }
+        }
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label))
+    }
+
+    private func profileLabel(_ label: LocalizedStringKey, badge: Int?, selected: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(label).font(theme.font(14)).lineLimit(1)
+            if let badge {
+                Text(verbatim: String(badge))
+                    .font(theme.font(11))
+                    .foregroundStyle(theme.danger)
+                    .padding(.horizontal, 7)
+                    .background(theme.danger.opacity(0.25), in: Capsule())
+            }
+        }
+        .foregroundStyle(selected ? theme.ink : theme.inkSecondary)
+        .padding(.horizontal, 14)
+        .frame(height: 32)
+        .background(selected ? theme.app : .clear, in: Capsule())
+        .overlay(Capsule().strokeBorder(selected ? theme.ink.opacity(0.08) : .clear, lineWidth: 1))
+        .frame(minHeight: minimumHitHeight)
+        .contentShape(Rectangle())
     }
 }
 

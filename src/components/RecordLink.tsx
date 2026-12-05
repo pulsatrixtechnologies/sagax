@@ -15,6 +15,7 @@ import { RecordCard, RecordProductMark } from "@/components/RecordCard";
 import { prefetchRecordDetail, useRecordDetail, WINDOW_OPEN_SECTIONS } from "@/components/useRecordDetail";
 import { cn } from "@/lib/cn";
 import { HoverCard } from "@/components/LinkHoverCard";
+import { useProjectScheduleDisplay } from "@/lib/project-schedule-display";
 import { REF_PILL_CLASS } from "@/components/ref-pill";
 import { openExternalLink } from "@/lib/app-links";
 import { focusComposer } from "@/lib/composer-focus";
@@ -23,7 +24,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { isGuid } from "@/lib/record-card-format";
 import { signInAgainPath } from "@/lib/sign-in-again";
 import { useSharedPersonProducts } from "@/lib/person-products";
-import { findRecordKind, peekRecordCard, prefetchRecordCard, readRecordCard, recordKindName, useRecordCard } from "@/lib/record-cards";
+import { findRecordKind, peekRecordCard, prefetchRecordCard, readRecordCard, recordKindName, SCHEDULE_ENTRY_KIND, useRecordCard } from "@/lib/record-cards";
 import { placeRecordWindow, recordWindowType } from "@/lib/record-window-layout";
 import { RecordSheetHoldContext, useRecordSheetHold } from "@/components/record-window/RecordSheet";
 import { TicketWindow } from "@/components/record-window/ticket/TicketWindow";
@@ -56,13 +57,14 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
   const products = useSharedPersonProducts();
   const { product, kind } = findRecordKind(products, record);
   const store = useStoreOptional();
-  // only to learn that this console cannot serve cards (the chip is then a
-  // plain label); nothing is read until the pointer rests on the chip
-  const known = useRecordCard(record, { enabled: false });
+  // The schedule card distinguishes a project booking from a service ticket or activity.
+  // Other chips only read their cards on intent.
+  const known = useRecordCard(record, { enabled: record.kind === SCHEDULE_ENTRY_KIND });
+  const schedule = useProjectScheduleDisplay(record, known.card);
   const lang = activeLocale();
   const kindName = recordKindName(kind) ?? t("recordCard.kindFallback");
   const label = nodeText(children).trim();
-  const text = label && !isGuid(label) ? label : kindName;
+  const text = schedule?.task ?? (label && !isGuid(label) ? label : kindName);
   const productInfo = product ? { name: product.name, ...(product.icon?.url ? { iconUrl: product.icon.url } : {}) } : undefined;
   const chipName = t(product ? "recordCard.chipName" : "recordCard.chipNameBare", { kind: kindName, number: text, product: product?.name ?? "" });
   // Schedule me and Dispatch the ticket go to the conversation the record was named in; in a room, to the
@@ -120,7 +122,7 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
           dir="ltr"
           lang={lang}
           aria-label={plain ? undefined : chipName}
-          title={plain ? undefined : text}
+          title={plain ? undefined : schedule?.fullName ?? text}
           aria-disabled={plain ? true : undefined}
           {...(plain ? { "data-record-plain": record.kind } : { "data-record-link": record.kind })}
           className={plain ? "inline cursor-text break-words text-start" : cn(REF_PILL_CLASS, "max-w-full cursor-pointer")}
@@ -135,7 +137,15 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
           }}
         >
           {plain ? null : product || kind ? <RecordProductMark product={productInfo} className="size-[13px] shrink-0 self-center rounded-[3px]" /> : <FileText size={13} aria-hidden="true" className="shrink-0 self-center text-ink-tertiary" />}
-          <span className={plain ? undefined : "min-w-0 truncate"}>{text}</span>
+          {schedule?.company ? (
+            <span className="inline-flex min-w-0 gap-1">
+              <span aria-hidden="true" className="inline-flex max-w-40 min-w-[4ch] gap-1 text-ink-secondary">
+                <span className="truncate">{schedule.company}</span>
+                <span>·</span>
+              </span>
+              <span className="max-w-[calc(100%-5ch)] shrink-0 truncate">{text}</span>
+            </span>
+          ) : <span className={plain ? undefined : "min-w-0 truncate"}>{text}</span>}
         </button>
       )}
     </HoverCard>

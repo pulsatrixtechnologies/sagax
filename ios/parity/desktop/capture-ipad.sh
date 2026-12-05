@@ -6,6 +6,7 @@
 #   ios/parity/desktop/capture-ipad.sh --skip-build main chat-approval
 #   ios/parity/desktop/capture-ipad.sh --viewport 1366x1024  one viewport
 #   ios/parity/desktop/capture-ipad.sh --skins               also main-skin-* (-paritySkin)
+#   ios/parity/desktop/capture-ipad.sh --device iphone my-profile-blocks # iPhone 16 Pro, 402x874 pt
 #   ios/parity/desktop/capture-ipad.sh --device m5           iPad Pro 13/11-inch (M5) instead
 #   ios/parity/desktop/capture-ipad.sh --keep-sims           leave the simulators for the next run
 #   PARITY_WAIT=8 ios/parity/desktop/capture-ipad.sh         seconds per screen
@@ -42,7 +43,7 @@ PARITY="$(cd "$HERE/.." && pwd)"
 IOS="$(cd "$PARITY/.." && pwd)"
 ROOT="$(cd "$IOS/.." && pwd)"
 OUT="${PARITY_OUT:-$HERE/out}"
-BUILD="$PARITY/build"
+BUILD="${PARITY_BUILD:-$PARITY/build}"
 APPEARANCE="${PARITY_APPEARANCE:-dark}"
 # more launch arguments, e.g. PARITY_EXTRA_ARGS="-AppleLanguages (fr)"
 read -r -a EXTRA_ARGS <<< "${PARITY_EXTRA_ARGS:-}"
@@ -51,7 +52,7 @@ WAIT="${PARITY_WAIT:-6}"
 # Simulator names: parity-ipad13 / parity-ipad11, or another prefix so two
 # worktrees can capture at once (PARITY_SIM_PREFIX=i3 -> i3-ipad13).
 SIM_PREFIX="${PARITY_SIM_PREFIX:-parity}"
-SIM13="$SIM_PREFIX-ipad13"; SIM11="$SIM_PREFIX-ipad11"
+SIM13="$SIM_PREFIX-ipad13"; SIM11="$SIM_PREFIX-ipad11"; SIMPHONE="$SIM_PREFIX-iphone"
 
 SKIP_BUILD=0
 SKINS=0
@@ -76,8 +77,8 @@ log() { printf '[capture-ipad] %s\n' "$*" >&2; }
 mkdir -p "$OUT"
 
 # ── the screen list: surfaces.mjs and ParityLaunch.swift must agree ──────
-LIST="$(node "$HERE/capture-desktop.mjs" --list | awk '/^[0-9]+-/ {print $1}')"
-DESKTOP_IDS="$(printf '%s\n' "$LIST" | sed -E 's/^[0-9]+-//')"
+REGISTERED="$(node "$HERE/capture-desktop.mjs" --list | awk '/^[0-9]+-/ {print $1}')"
+DESKTOP_IDS="$(printf '%s\n' "$REGISTERED" | sed -E 's/^[0-9]+-//')"
 SWIFT_IDS="$(awk '/^enum IPadParityScreen/,/^}/' "$IOS/App/ParityLaunch.swift" | sed -nE 's/^ *case [A-Za-z0-9]+ = "([^"]+)".*/\1/p')"
 if [ "$DESKTOP_IDS" != "$SWIFT_IDS" ]; then
   log "IPadParityScreen (ios/App/ParityLaunch.swift) and surfaces.mjs differ:"
@@ -94,15 +95,24 @@ case "$DEVICE" in
     DEV13_TYPE="com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB"
     DEV11_TYPE="com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB"
     V13L=1376x1032; V13P=1032x1376; V11L=1210x834; V11P=834x1210 ;;
-  *) log "--device legacy|m5"; exit 2 ;;
+  iphone) ;;
+  *) log "--device legacy|m5|iphone"; exit 2 ;;
 esac
 # viewport -> device name, simulator type, orientation
-PLAN=(
-  "$V13L $SIM13 $DEV13_TYPE landscape"
-  "$V13P $SIM13 $DEV13_TYPE portrait"
-  "$V11L $SIM11 $DEV11_TYPE landscape"
-  "$V11P $SIM11 $DEV11_TYPE portrait"
-)
+PHONE_PLAN="402x874 $SIMPHONE com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro portrait"
+if [ "$DEVICE" = iphone ]; then
+  PLAN=("$PHONE_PLAN")
+else
+  PLAN=(
+    "$V13L $SIM13 $DEV13_TYPE landscape"
+    "$V13P $SIM13 $DEV13_TYPE portrait"
+    "$V11L $SIM11 $DEV11_TYPE landscape"
+    "$V11P $SIM11 $DEV11_TYPE portrait"
+  )
+  if [ ${#VIEWPORTS[@]} -gt 0 ] && printf '%s\n' "${VIEWPORTS[@]}" | grep -qx 402x874; then
+    PLAN+=("$PHONE_PLAN")
+  fi
+fi
 
 # ── build ────────────────────────────────────────────────────────────────
 APP="$BUILD/Build/Products/Debug-iphonesimulator/Sagax.app"
@@ -117,14 +127,14 @@ if [ "$SKIP_BUILD" -eq 0 ] || [ ! -d "$APP" ]; then
     > "$OUT/build.log" 2>&1 || { tail -40 "$OUT/build.log"; log "build failed (see $OUT/build.log)"; exit 1; }
 fi
 XCTESTRUN="$(ls "$BUILD"/Build/Products/*.xctestrun 2>/dev/null | head -1 || true)"
-[ -n "$XCTESTRUN" ] || { log "no .xctestrun in $BUILD (run without --skip-build)"; exit 1; }
+[ "$DEVICE" = iphone ] || [ -n "$XCTESTRUN" ] || { log "no .xctestrun in $BUILD (run without --skip-build)"; exit 1; }
 
 # iPadOS refuses programmatic rotation in its windowing mode and simctl has
 # no rotate command: one UI test (UITests/ParityOrientationUITests.swift)
 # turns the device, which keeps the orientation afterwards.
 rotate() { # udid orientation
   TEST_RUNNER_PARITY_ORIENTATION="$2" xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
-    -destination "id=$1" -only-testing:SagaxUITests/ParityOrientationUITests/testParityOrientation \
+    -destination "id=$1" -parallel-testing-enabled NO -only-testing:SagaxUITests/ParityOrientationUITests/testParityOrientation \
     > "$OUT/rotate.log" 2>&1 || { tail -30 "$OUT/rotate.log"; log "rotation to $2 failed (see $OUT/rotate.log)"; exit 1; }
   # Xcode's test runner can leave the sim Shutting Down after the orientation
   # UITest; boot it back so simctl launch/screenshot still work.
@@ -163,7 +173,7 @@ rs = [r for r in json.load(sys.stdin)['runtimes'] if r['platform'] == 'iOS' and 
 rs.sort(key=lambda r: [int(x) for x in r['version'].split('.')])
 print(rs[-1]['identifier'])")"
 
-CREATED=()
+USED_SIMS=()
 sim_udid() {
   xcrun simctl list devices -j | python3 -c "
 import json, sys
@@ -180,13 +190,14 @@ prepare_sim() { # name type -> udid
     log "creating $1 ($2) on $RUNTIME"
     udid="$(xcrun simctl create "$1" "$2" "$RUNTIME")"
   fi
+  USED_SIMS+=("$udid")
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl ui "$udid" appearance "$APPEARANCE"
   xcrun simctl status_bar "$udid" override --time "9:41" \
     --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100 >/dev/null 2>&1 || true
   xcrun simctl install "$udid" "$APP"
-  printf '%s' "$udid"
+  UDID="$udid"
 }
 
 # ── fixture server ──────────────────────────────────────────────────────
@@ -200,10 +211,8 @@ if [ -z "${PARITY_SESSION:-}" ]; then
   SERVER_PID=$!
 fi
 cleanup() {
-  for name in "$SIM13" "$SIM11"; do
-    local udid
-    udid="$(sim_udid "$name")"
-    [ -n "$udid" ] || continue
+  local udid
+  for udid in ${USED_SIMS[@]+"${USED_SIMS[@]}"}; do
     xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
     if [ "$KEEP_SIMS" -eq 0 ]; then
       xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
@@ -237,14 +246,16 @@ wanted() { # file stem -> 0 when selected
   done
   return 1
 }
+LIST="$(node "$HERE/capture-desktop.mjs" --list-ready | awk '/^[0-9]+-/ {print $1}')"
 SKIN_IDS="$(node "$HERE/capture-desktop.mjs" --list | sed -nE 's/^skins \(main screen\): //p' | tr -d ',')"
 
+PROFILE_FLAG=false
 for row in "${PLAN[@]}"; do
   read -r VIEWPORT NAME TYPE ORIENTATION <<< "$row"
   if [ ${#VIEWPORTS[@]} -gt 0 ] && ! printf '%s\n' "${VIEWPORTS[@]}" | grep -qx "$VIEWPORT"; then continue; fi
-  UDID="$(prepare_sim "$NAME" "$TYPE")"
+  prepare_sim "$NAME" "$TYPE"
   log "$VIEWPORT on $NAME ($UDID), $ORIENTATION"
-  rotate "$UDID" "$ORIENTATION"
+  if [ "$NAME" != "$SIMPHONE" ]; then rotate "$UDID" "$ORIENTATION"; fi
   while read -r STEM; do
     [ -n "$STEM" ] || continue
     ID="${STEM#*-}"
@@ -255,6 +266,24 @@ for row in "${PLAN[@]}"; do
     for variant in "${VARIANTS[@]}"; do
       FILE_STEM="${variant%%:*}"; SKIN="${variant#*:}"
       wanted "$FILE_STEM" || continue
+      if [ -n "$SERVER_PID" ]; then
+        if [[ "$ID" == my-profile* ]]; then flag=true; else flag=false; fi
+        if [ "$PROFILE_FLAG" != "$flag" ]; then
+          # The isolated solo fixture accepts this through the server loopback.
+          # A caller-supplied PARITY_SESSION is configured by its owner.
+          python3 - "$SESSION" "$flag" <<'CONFIG'
+import json, sys, urllib.request
+with open(sys.argv[1]) as file:
+    server = json.load(file)["server"]
+body = json.dumps({"features": {"profilePage": sys.argv[2] == "true"}}).encode()
+request = urllib.request.Request(server + "/api/config", data=body, method="PUT",
+                                 headers={"Content-Type": "application/json"})
+with urllib.request.urlopen(request, timeout=10):
+    pass
+CONFIG
+          PROFILE_FLAG="$flag"
+        fi
+      fi
       xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
       ARGS=(-parityEndpoint "$ENDPOINT" -parityToken "$TOKEN" -parityIPadScreen "$ID" -parityOrientation "$ORIENTATION")
       [ -n "$ENVIRONMENT" ] && ARGS+=(-parityEnvironment "$ENVIRONMENT")

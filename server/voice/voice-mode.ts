@@ -51,7 +51,8 @@ import {
   realtimeUnreachableCallReason, voiceNameCallReason, voiceSentenceLanguage, type NoCallLanguage,
 } from "./grok-account-voice.ts";
 import { createSpeechSession } from "./voice-speech-session.ts";
-import { RealtimeCallBridge, REALTIME_SAMPLE_RATE, type RealtimeBot, type RealtimeHistoryLine, type RealtimeSocket, type RealtimeWorkResult } from "./realtime-call.ts";
+import { RealtimeCallBridge, REALTIME_SAMPLE_RATE } from "./realtime-call.ts";
+import type { RealtimeVoiceMode } from "./realtime-call-host.ts";
 import { firstAudioNotice, parseVoiceAudioTiming, providerFallbackNotice, streamedTranscriptNotice, uploadedTranscriptNotice, type VoiceAudioTiming } from "./voice-timing.ts";
 import { openHttpSpeechStream } from "../tts/http-speech-stream.ts";
 import {
@@ -293,18 +294,7 @@ export interface VoiceModeDeps {
    * speech to text took, numbers only, never the words
    * (server/voice/voice-timing.ts). */
   notice?(threadId: string, message: string): void;
-  /** A realtime call's link to the bot (server/voice/realtime-call-host.ts): its
-   * name and recent lines for the voice, and its `work` and permission
-   * answers as the person who speaks. Absent: no realtime calls. */
-  realtime?: {
-    openUpstream(key: string): RealtimeSocket;
-    session(target: VoiceTarget, auth: RequestAuth, callId: string): {
-      bot: RealtimeBot;
-      history: RealtimeHistoryLine[];
-      work(request: string, signal: AbortSignal): Promise<RealtimeWorkResult>;
-      respond(requestId: string, behavior: "allow" | "deny"): Promise<boolean>;
-    };
-  };
+  realtime?: RealtimeVoiceMode<VoiceTarget, RequestAuth>;
   /** The thread is on a live call (server/voice/voice-call-session.ts): every
    * send to it while the call lasts is a call turn. */
   callSession?: {
@@ -782,14 +772,13 @@ return async function speech(req: IncomingMessage, res: import("node:http").Serv
 
 function createRealtimeAction(env: any) {
   const { deps, now } = env;
-return async function realtime(req: IncomingMessage, res: import("node:http").ServerResponse, url: URL, json: Json, keys: VoiceKeyCandidate[], refusals: VoiceKeyRefusals, who: string, usageFor: UsageFor, target: VoiceTarget, auth: RequestAuth, blocked?: string): Promise<void> {
+return async function realtime(req: IncomingMessage, res: import("node:http").ServerResponse, url: URL, json: Json, keys: VoiceKeyCandidate[], refusals: VoiceKeyRefusals, who: string, usageFor: UsageFor, target: VoiceTarget, auth: RequestAuth, voice: string | undefined, blocked?: string): Promise<void> {
   const upgrade = deps.upgrade?.(req);
   if (!upgrade) { json(res, 426, { error: "WebSocket upgrade required" }); return; }
   const shake = handshake(req);
   if ("status" in shake) { json(res, shake.status, { error: shake.error }); return; }
   const language = url.searchParams.get("language") ?? "auto";
   if (!isVoiceModeLanguage(language)) { json(res, 400, { error: "unknown language" }); return; }
-  const voice = url.searchParams.get("voice") ?? undefined;
   // which language every refusal sentence of this call is written in: the
   // app's own language (`locale=`) decides alone when the client sends it;
   // otherwise the browser's language, then the voice language (#5222: the
@@ -833,6 +822,7 @@ return async function realtime(req: IncomingMessage, res: import("node:http").Se
       const name = names[ask];
       const early: Array<Record<string, unknown>> = [];
       let live = false;
+      let unbindBotEnd: (() => void) | undefined;
       const usage = usageFor(candidate);
       const attempt = new RealtimeCallBridge({
         callId,
@@ -842,8 +832,10 @@ return async function realtime(req: IncomingMessage, res: import("node:http").Se
         closePage: (code) => { if (live) page.close(code); },
         work: link.work,
         respond: link.respond,
-        bot: link.bot,
-        history: link.history,
+        onEnd: () => {
+          unbindBotEnd?.();
+          if (live) deps.callSession?.end(target, callId, auth);
+        },
         ...(name ? { voice: name } : {}),
         language,
         usage: (seconds) => usage("grok-realtime", Math.round(seconds.input + seconds.output)),
@@ -874,6 +866,8 @@ return async function realtime(req: IncomingMessage, res: import("node:http").Se
       refusals.forget(who, voiceKeyRef(candidate));
       bridge = attempt;
       live = true;
+      unbindBotEnd = link.onBotEnd?.(() => attempt.finishByBot());
+      deps.callSession?.start(target, callId, language, auth);
       // a key of theirs out of credits or rejected: the page says it once in
       // the call's own line (`voiceMode.keyFallback`), never at every call
       const skipped = refusals.untold(who, tried);
@@ -1219,7 +1213,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       ...(candidate.payerPrincipalId ? { payerPrincipalId: candidate.payerPrincipalId } : {}),
     });
     const xaiKeys = speaker.disabled ? [] : byProvider.get("xai") ?? [];
-    return realtime(req, res, url, json, xaiKeys, refusals, who, usageFor, target, auth, blocked);
+    return realtime(req, res, url, json, xaiKeys, refusals, who, usageFor, target, auth, url.searchParams.get("voice") ?? voiceFor("xai"), blocked);
   }
   const roleOf = action === "transcribe" || action === "listen" ? "stt" : "tts";
   const picked = choice[roleOf];

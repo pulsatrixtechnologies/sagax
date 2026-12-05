@@ -298,7 +298,7 @@ describe("a refused realtime handshake keeps the reason xAI gave", () => {
     const bridge = new RealtimeCallBridge({
       openUpstream: () => openRealtimeSocket("a-key", realtimeUrl),
       sendText: () => {}, sendBinary: () => {}, closePage: () => {},
-      work: async () => ({ kind: "timeout" }), respond: async () => true, bot: { name: "x" }, history: [], log: () => {},
+      work: async () => ({ kind: "timeout" }), respond: async () => true, log: () => {},
     });
     bridge.start();
     expect(await bridge.ready).toBe(false);
@@ -318,7 +318,7 @@ describe("a refused realtime handshake keeps the reason xAI gave", () => {
     const bridge = new RealtimeCallBridge({
       openUpstream: () => openRealtimeSocket("a-key", "ws://127.0.0.1:1/v1/realtime"),
       sendText: () => {}, sendBinary: () => {}, closePage: () => {},
-      work: async () => ({ kind: "timeout" }), respond: async () => true, bot: { name: "x" }, history: [], log: () => {},
+      work: async () => ({ kind: "timeout" }), respond: async () => true, log: () => {},
     });
     bridge.start();
     expect(await bridge.ready).toBe(false);

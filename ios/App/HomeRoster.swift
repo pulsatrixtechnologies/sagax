@@ -644,6 +644,8 @@ struct HomeAppsButton: View {
 /// above, then Templates, Connect apps (the desktop's Connect Apps, #4103) and
 /// Updates nearest the button. A long list scrolls inside the card.
 struct HomeAppsMenu: View {
+    @ObservedObject private var flags = DesktopSidebarFlags.shared
+    let openProfile: () -> Void
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
     @ObservedObject private var achievements = AchievementStore.shared
@@ -675,9 +677,19 @@ struct HomeAppsMenu: View {
 
     private var entries: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if flags.features?.profilePage == true {
+                AccountMenuHeader {
+                    dismiss()
+                    openProfile()
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(HomeMenuStyle.ink)
+                .padding(.horizontal, 14)
+                HomeMenuDivider()
+            }
             // the order the system menu showed from this button: the first
             // entry nearest the button, so the groups read bottom up
-            let groups = HomeAccountMenuItems.groups(session: session, achievements: achievements).reversed().map { Array($0.reversed()) }
+            let groups = HomeAccountMenuItems.groups(session: session, achievements: achievements, features: flags.features).reversed().map { Array($0.reversed()) }
             ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
                 if index > 0 { HomeMenuDivider() }
                 ForEach(group, id: \.self) { item in

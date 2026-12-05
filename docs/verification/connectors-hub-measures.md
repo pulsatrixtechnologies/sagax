@@ -12,9 +12,9 @@ one through the fakes (`fake-claude-cli.ts`, `fake-acp-cli.ts`,
 CLIs measured: Claude Code 2.1.322, grok 1.0.77, codex-cli 0.174.0.
 
 The captures below were read by hand on 2026-11-10, on Claude Code 2.1.322,
-grok 1.0.77 and codex-cli 0.166.0. The hosts of L7, L9 and L10 run on the
-measured versions or newer, and the launch contract of L11 checks that. A
-newer version on the line above is one the nightly engines bump checked when
+grok 1.0.77 and codex-cli 0.166.0. The launch contract checks each host
+against its pinned CLI and requires a measured version at least as recent
+as the pin. A newer version on the line above is one the nightly job checked when
 it moved the pin past the measured one (docs/releasing.md, engines lock): the
 launch profile on the new CLI, for Codex every method and field of these
 captures in the new CLI's own app-server schema, and the frames of a real

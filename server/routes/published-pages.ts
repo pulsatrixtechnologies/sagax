@@ -54,6 +54,10 @@
 //   GET    /api/pages/policy                { linkSharing } any person
 //   GET    /api/pages/design-systems        { systems } built-in and the person's own (#2717)
 //   DELETE /api/pages/design-systems/:id    forget one of the person's own
+//   GET    /api/pages/samples                 { samples } the starter apps
+//          (#6381): a gallery beside the person's own pages
+//   POST   /api/pages/samples/:id/copy        a copy of one sample becomes the
+//          person's own page: a draft, never published ({ page })
 //   GET    /api/pages/look                  { look } the person's own look
 //   PUT    /api/pages/look                  { light?, dark?, skin?, botAccent? }
 //          (2026-10-29) the person's app: the tokens of their skin, light and
@@ -92,6 +96,7 @@
 //   GET    /api/pages/:id/live             (2026-10-28) an event stream: who has
 //          the page open (presence) and "threads changed" (server/pages/page-live.ts)
 import { applyDesignSystem, findDesignSystem } from "../../src/lib/design-systems.ts";
+import { pageAppSample, pageAppSampleFacts, PAGE_APP_SAMPLES, sampleCopyTitle } from "../../src/lib/page-app-samples.ts";
 import { openReading, patchSlug } from "../pages/page-slug.ts";
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
@@ -963,7 +968,33 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         ],
       });
     }
+    // the starter apps (#6381): the samples, and a copy of one. A sample is a
+    // page like any other; the copy is the person's own draft, published only
+    // by their own gesture, and no sample is ever stored as a page of theirs.
+    const SAMPLE_COPY = /^\/api\/pages\/samples\/([a-z0-9-]+)\/copy$/;
+    if (path === "/api/pages/samples" && method === "GET") {
+      return json(res, 200, { samples: PAGE_APP_SAMPLES.map(pageAppSampleFacts) });
+    }
     if (path === "/api/pages/policy") return method === "GET" ? json(res, 200, deps.pages.policy()) : PASS;
+    const sampleCopy = method === "POST" ? SAMPLE_COPY.exec(path) : null;
+    if (sampleCopy) {
+      const sample = pageAppSample(sampleCopy[1]!);
+      if (!sample) return json(res, 404, { error: "No sample has that id.", code: "not_found" });
+      const owner = deps.owner(auth);
+      // the sample's own declarations travel with it, as in the sample's HTML
+      const title = sampleCopyTitle(sample.title, deps.pages.list(owner).map((page) => page.title ?? page.versions.at(-1)?.title ?? ""));
+      const result = deps.pages.propose({
+        ...(owner ? { ownerId: owner } : {}),
+        botId: sample.id,
+        threadId: `sample:${sample.id}`,
+        title,
+        kind: sample.kind,
+        content: sample.content,
+        author: "person",
+      });
+      if (failed(result)) return json(res, result.status, { error: result.error, code: result.code });
+      return json(res, 200, { page: wire(result.page, req) });
+    }
     // the person's look (2026-10-29): their app sends it, a reading link of
     // their pages is drawn in it (src/lib/page-look.ts); their own, no admin
     if (path === "/api/pages/look") {

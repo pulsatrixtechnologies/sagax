@@ -333,6 +333,7 @@ struct DesktopAppearanceSettings: View {
                     prefs.setStreamReplies(session, !prefs.streamReplies)
                 }
             }
+            UILayoutSettingsRow(panel: false, desktop: true)
             if advanced {
                 DesktopDescribedRow(Text("Tool calls"), description: Text("Show tool calls in chat. Off: the chat shows the messages, a turn's steps fold away. The same switch as on your computer."), identifier: "toolCalls") {
                     DesktopSwitch(isOn: toolCalls.showToolCalls, label: Text("Show tool calls in chat"), identifier: "desktop-settings.tool-calls", disabled: toolCalls.saving) {
@@ -374,11 +375,7 @@ struct DesktopAppearanceSettings: View {
                     identifier: "desktop-settings.bot-panel-head-align"
                 ) { prefs.setBotPanelHeadAlign(session, $0) }
             }
-            DesktopCompactRow(Text("Show suggestions"), identifier: "showSuggestions") {
-                DesktopSwitch(isOn: prefs.showSuggestions, label: Text("Show the Suggestions card in the bot panel"), identifier: "desktop-settings.show-suggestions") {
-                    prefs.setShowSuggestions(session, !prefs.showSuggestions)
-                }
-            }
+            UILayoutSettingsRow(panel: true, desktop: true)
             DesktopCompactRow(Text("Show Bot threads"), identifier: "sidebarBotThreads") {
                 DesktopSwitch(isOn: prefs.prefs.showBotThreads, label: Text("Show Bot threads"), identifier: "desktop-settings.show-bot-threads") {
                     prefs.update(session) { $0.setShowBotThreads(!$0.showBotThreads) }

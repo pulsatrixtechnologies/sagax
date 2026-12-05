@@ -284,6 +284,11 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   tour ; Fermer caché, Échap et le bouton du panneau en haut de la conversation le
   ferment ; les deux rangées le disent. Par défaut : l'ordre d'avant, tout affiché.
   Captures : galerie `src/gallery/bot-panel-customize.html`.
+  Sur iPad et iPhone, un appui prolongé ouvre les mêmes réglages dans le panneau
+  ou dans la barre de message. Apparence donne aussi accès aux deux listes.
+  L'iPhone applique la disposition aux rangées de son panneau et aux sections
+  de sa page Activité. Partager et Retour suivent les boutons Partager et Fermer
+  du layout. Le bouton Modifier continue d'ouvrir le profil du bot.
 - **Bibliothèque** : groupes datés (Épinglés, Cette semaine, Plus ancien), chaque groupe
   une carte de rangées fines (icône de type, nom du fichier ou de la page). Vide : une
   icône de dossier et une phrase qui dit ce qui apparaîtra ici.

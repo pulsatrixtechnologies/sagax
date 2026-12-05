@@ -138,20 +138,21 @@ it("gives way to a signed-out engine when the bot's model is on another engine t
   });
 }, 120_000);
 
-// A bot on Auto has no composer line to read: shared/send-state.ts says Auto is
-// never blocked, and sendStateFor answers nothing for it (#2013). With the only
-// engine signed out and no backup to answer on, the conversation is the only
-// place this turn's end can be said (M-20261129-059).
+// When every personal account is exhausted, the conversation carries one
+// terminal reconnect line, including for Auto (D-20261203-085).
 it("says a signed-out turn in the conversation when the bot is on Auto and nothing else can answer", async () => {
   await withEngines(async (fixture) => {
     const { bot, threadId } = await botWithOwnModel(fixture, { instanceId: "claude", model: "claude-opus-5", auto: true });
-    await fixture.restart({ claude: "signed-out" });
+    await fixture.restart({ claude: "signed-out", spare: "missing" });
     const messages = await sendAndSettle(fixture, bot.id, threadId, "AUTO_SIGN_IN_NO_BACKUP_8T", "failed");
     const { block } = await fixture.api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`);
     expect(block, "Auto is never blocked in the message box").toBeNull();
     const errors = messages.filter((message) => message.kind === "activity" && message.tool?.name?.startsWith("error:"));
     expect(errors.map((message) => message.tool?.name), JSON.stringify(errors.slice(-3))).toHaveLength(1);
-    expect(errors[0].tool.name, JSON.stringify(errors)).toMatch(/sign/i);
+    expect(errors[0].tool).toMatchObject({
+      name: "error: Reconnect your account to continue.", terminal: true,
+      limitFailover: { kind: "exhausted", cause: "signed_out" },
+    });
     expect(messages.filter(notice)).toHaveLength(0);
   });
 }, 120_000);
@@ -159,15 +160,17 @@ it("says a signed-out turn in the conversation when the bot is on Auto and nothi
 it("keeps the sign-in failure when the bot's model is on the same signed-out engine", async () => {
   await withEngines(async (fixture) => {
     const { bot, threadId, thread } = await botWithOwnModel(fixture, { instanceId: "claude", model: "claude-opus-5" });
-    await fixture.restart({ claude: "signed-out" });
+    await fixture.restart({ claude: "signed-out", spare: "missing" });
     const messages = await sendAndSettle(fixture, bot.id, threadId, "SAME_ENGINE_SIGN_IN_7N", "failed");
     expect(messages.filter(notice)).toHaveLength(0);
-    // The engine's own failure, read as the sign-in it is. #2013: a refusal
-    // before any prompt went out is no red card in the chat; the composer
-    // says it with its action (shared/send-state.ts engine_signed_out).
-    expect(messages.filter((message) => message.kind === "activity" && message.tool?.name?.startsWith("error:"))).toHaveLength(0);
+    const failures = messages.filter((message) => message.tool?.ok === false);
+    expect(failures).toHaveLength(1);
+    expect(failures[0].tool).toMatchObject({
+      name: "error: Reconnect your account to continue.", terminal: true,
+      limitFailover: { kind: "exhausted", cause: "signed_out" },
+    });
     const { block } = await fixture.api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`);
-    expect(block).toMatchObject({ reason: "engine_signed_out", advisory: true, refusal: { kind: "signed_out" } });
+    expect(block).toBeNull();
     expect(fixture.prompts("claude")).toHaveLength(1);
     expect(await thread()).toMatchObject({ modelSelection: { instanceId: "claude", model: "claude-opus-5" }, followsBotModel: false });
   });

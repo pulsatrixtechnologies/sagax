@@ -105,11 +105,11 @@ const admin = (method: string, sub: string, user: FakeOidcUser, body?: unknown, 
   api(method, `/api/org/admin/${sub}`, console$(user, extra), body);
 const french = { claims: (c: Record<string, unknown>) => ({ ...c, locale: "fr" }) };
 
-async function createBot(auth: Auth, name: string, instanceId: string): Promise<{ id: string; threadId: string }> {
+async function createBot(auth: Auth, name: string, instanceId: string, model = "fake-model"): Promise<{ id: string; threadId: string }> {
   const created = await api("POST", "/api/bots", auth, { name });
   expect(created.status, created.text).toBe(201);
   const bot = created.body.bot;
-  const patched = await api("PATCH", `/api/bots/${bot.id}`, auth, { modelSelection: { instanceId, model: "fake-model" } });
+  const patched = await api("PATCH", `/api/bots/${bot.id}`, auth, { modelSelection: { instanceId, model } });
   expect(patched.status, patched.text).toBe(200);
   return { id: bot.id, threadId: bot.threadId };
 }
@@ -168,6 +168,7 @@ posixOnly("Perspicax console: the Sagax admin routes", () => {
     writeFileSync(join(data, "backup-status.json"), JSON.stringify({ enabled: true, schedule: "daily 03:00 UTC", lastAt: "2026-10-08T03:00:00Z", ok: true }));
     writeFileSync(join(data, "config.json"), JSON.stringify({
       mcpServers: LEDGER_SERVER,
+      opencodeGo: { apiKey: "fixture-only" },
       instances: {
         // The organization's key (SAGAX_ANTHROPIC_API_KEY) serves only an
         // API-key instance (config.ts injectedEnvironment, #1812): every
@@ -181,8 +182,15 @@ posixOnly("Perspicax console: the Sagax admin routes", () => {
         own: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE, fullAuto: true } },
         // An account added beside the first one, on no bot: C5 removes it (#5351).
         spare: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE, fullAuto: true } },
-        // Signed out before the prompt: C5's startup recovery (D-20261126-018).
-        signedout: { driver: "claudeAgent", access: "api", environment: { FAKE_CLAUDE_MODE: "not-logged-in" }, config: { cli: FAKE_CLAUDE, fullAuto: true, requireApiKey: true } },
+        // Startup recovery needs a failure before the engine accepts a prompt.
+        opencodeGo: {
+          driver: "opencodeGo", access: "api", config: { cli: join(SERVER_DIR, "testing", "fake-acp-cli.ts") },
+          environment: {
+            FAKE_ACP_MODELS: "fixture/recovery",
+            FAKE_ACP_RPC_FAILURE_FILE: join(home, "startup-failure.json"),
+            FAKE_ACP_RPC_FAILURE_METHOD: "initialize",
+          },
+        },
       },
     }));
     await start();
@@ -836,10 +844,12 @@ posixOnly("Perspicax console: the Sagax admin routes", () => {
     const alice = await signIn(ALICE);
     type Bot = { id: string; modelSelection: Record<string, unknown>; tasks?: Array<{ threadId: string; modelSelection: Record<string, unknown> }> };
     const botOf = async (id: string) => ((await api("GET", "/api/bots", alice)).body.bots as Bot[]).find((bot) => bot.id === id)!;
-    // Relay starts on an engine that is signed out, its backups the hidden provider then another
-    const relay = await createBot(alice, "Relay", "signedout");
+    // Relay hits a startup failure with the hidden provider first in its backup list.
     const listed = (await api("GET", "/api/instances", alice)).body.instances as Array<{ instanceId: string; models: { default: string } }>;
     const modelOf = (instanceId: string) => listed.find((row) => row.instanceId === instanceId)!.models.default;
+    const startup = { instanceId: "opencodeGo", model: "fixture/recovery" };
+    const relay = await createBot(alice, "Relay", startup.instanceId, startup.model);
+    expect((await botOf(relay.id)).modelSelection).toMatchObject(startup);
     const backups = [{ instanceId: "claude", model: modelOf("claude") }, { instanceId: "broken", model: modelOf("broken") }];
     expect((await api("PATCH", `/api/bots/${relay.id}`, alice, { fallback: backups })).status).toBe(200);
     const recovery = await api("PATCH", `/api/bots/${relay.id}/runtime-settings`, alice, { automaticRecovery: { enabled: true, backup: backups[0] } });
@@ -848,7 +858,11 @@ posixOnly("Perspicax console: the Sagax admin routes", () => {
 
     const hid = await admin("POST", "engines/claude/hide", ALICE, {});
     expect(hid.status, hid.text).toBe(200);
+    const failure = join(home, "startup-failure.json");
     try {
+      writeFileSync(failure, JSON.stringify({
+        code: -32603, message: "Internal error", data: { details: "Connection timed out" },
+      }));
       // the startup recovery skips the hidden backup and tries the next one
       const sent = await api("POST", `/api/bots/${relay.id}/messages`, alice, { text: "recover past the hidden one", threadId: relay.threadId });
       expect(sent.status, sent.text).toBe(202);
@@ -863,7 +877,7 @@ posixOnly("Perspicax console: the Sagax admin routes", () => {
       expect((await botOf(relay.id)).tasks?.find((task) => task.threadId === relay.threadId)?.modelSelection).toMatchObject({ instanceId: "broken" });
 
       // a change of allowedEngines moves a bot off the list, never onto the hidden provider
-      const narrowed = await admin("POST", "settings", ALICE, { allowedEngines: ["claude", "hold", "signedout"] });
+      const narrowed = await admin("POST", "settings", ALICE, { allowedEngines: ["claude", "hold", "opencodeGo"] });
       expect(narrowed.status, narrowed.text).toBe(200);
       expect((await botOf(probe.id)).modelSelection).toMatchObject({ instanceId: "hold", auto: true });
       // Atlas, on the hidden provider and still allowed, does not move
@@ -874,6 +888,7 @@ posixOnly("Perspicax console: the Sagax admin routes", () => {
       expect(copied.status, copied.text).toBe(201);
       expect(copied.body.bot.engine.instanceId).not.toBe("claude");
     } finally {
+      rmSync(failure, { force: true });
       await admin("POST", "settings", ALICE, { allowedEngines: null });
       const back = await admin("POST", "engines/claude/restore", ALICE, {});
       expect(back.status, back.text).toBe(200);

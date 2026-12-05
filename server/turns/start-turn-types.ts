@@ -236,6 +236,7 @@ export type StartTurnHost = {
   lightenColdPrompt: any,
   limitBackupRefusedInThread: any,
   limitFailover: any,
+  limitResumeText: any,
   limitTakeovers: any,
   liveVoiceUtteranceByThread: any,
   llmThreadTitlesEnabled: any,

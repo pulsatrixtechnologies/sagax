@@ -48,6 +48,9 @@ struct DesktopComposerPill: View {
     let voice: () -> Void
     let hardwareReturn: () -> Void
     let draftChanged: (String, String) -> Void
+    var stopTurn: (() -> Void)? = nil
+    var customize: () -> Void = {}
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
 
     @State private var modelLabel: String?
     /// The bot's realtime voice: false, the call button says "Calls need a
@@ -79,16 +82,18 @@ struct DesktopComposerPill: View {
                 VStack(alignment: .leading, spacing: 4) {
                     field
                     HStack(alignment: .bottom, spacing: 4) {
-                        chips
+                        movableButtons(beforeField: true)
                         Spacer(minLength: 4)
-                        actions
+                        movableButtons(beforeField: false)
+                        fixedActions
                     }
                 }
             } else {
                 HStack(alignment: .bottom, spacing: 4) {
-                    chips
+                    movableButtons(beforeField: true)
                     field
-                    actions
+                    movableButtons(beforeField: false)
+                    fixedActions
                 }
             }
         }
@@ -132,21 +137,31 @@ struct DesktopComposerPill: View {
         .onValueChange(of: hasText) { _ in menu = nil }
     }
 
-    @ViewBuilder
-    private var chips: some View {
-        plusButton
+    private var trailingVoice: Bool { prefs.uiLayout.composerItems(beforeField: false).last == "voice" }
+
+    private func movableButtons(beforeField: Bool) -> some View {
+        ForEach(prefs.uiLayout.composerItems(beforeField: beforeField), id: \.self) { id in
+            switch id {
+            case "plus":
+                plusButton.contextMenu { Button("Customize", systemImage: "slider.horizontal.3", action: customize) }
+            case "stop":
+                if let stopTurn {
+                    ComposerStopControl(stop: stopTurn)
+                        .contextMenu { Button("Customize", systemImage: "slider.horizontal.3", action: customize) }
+                }
+            case "model":
+                if modelLabel != nil { modelChip }
+            case "voice":
+                if !canSend, !busy, !trailingVoice { voiceButton }
+            default: EmptyView()
+            }
+        }
     }
 
     @ViewBuilder
-    private var actions: some View {
-        // #2106: compact model + effort chip; picking writes the bot's model
-        // for every thread (ModelMenuSheet). Keep it out of the + menu. The
-        // desktop (reference app) shows it on the right, just before the mic.
-        if modelLabel != nil { modelChip }
-        // the mic stays beside the draft (ComposerActionBar: hidden only
-        // while dictating or recording a voice note)
+    private var fixedActions: some View {
         dictationButton
-        if canSend || busy { sendButton } else { voiceButton }
+        if canSend || busy { sendButton } else if trailingVoice { voiceButton }
     }
 
     private func menuBinding(_ which: DesktopComposerMenu) -> Binding<Bool> {

@@ -1358,8 +1358,7 @@ add({
 // ── #1545 (2026-10-28): what lives only in the person's open app ──────
 // Read and changed in the app itself through the device channel
 // (shared/device-settings.ts, server/device-settings.ts): the server asks the
-// person's open Sagax apps and the one that keeps the setting answers. No app
-// open: the bot is told so, nothing waits for later.
+// person's open Sagax apps and the one that keeps the setting answers.
 const asText = (v: unknown): string => typeof v === "string" ? v : JSON.stringify(v);
 function deviceSetting(key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"]): void {
   add({
@@ -1379,6 +1378,7 @@ deviceSetting("device.remoteAccess", "boolean", "Phone access to this computer (
 deviceSetting("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Phone > Pair a phone");
 deviceSetting("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Phone > paired device > Remove", always("own", "delete"));
 deviceSetting("device.computerSharing", "object", "Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen", "Settings > Servers > server > Computer access");
+deviceSetting("device.codingSessions", "boolean", "Let your bots find and message coding sessions on this computer (desktop app)", "Settings > Computer > Coding sessions");
 deviceSetting("device.serverMode", "enum:leave", "Server mode of the desktop app (get: the server it is locked to; leave signs out of it and returns to the launch screen)", "Settings > General > Server > Change");
 // #1545: secrets, done in the person's own open app so no value reaches a
 // bot: the export file is saved on their device; a security key's

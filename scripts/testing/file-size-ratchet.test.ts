@@ -117,7 +117,7 @@ const LINES: Record<string, number> = {
   "server/proactive/flow-watches.ts": 1111,
   "server/org/org-library.ts": 1102,
   "src/components/ogre-moves.ts": 1086,
-  "src/components/RoutineCalendarPage.tsx": 1048,
+  "src/components/RoutineCalendarPage.tsx": 1037,
   "server/drivers/pi-mcp-extension.ts": 1074,
   "server/workspace/workspace.ts": 1070,
   "server/runtime-coordinator.ts": 1067,

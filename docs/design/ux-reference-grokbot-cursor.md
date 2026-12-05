@@ -4112,7 +4112,9 @@ scrolling page of the frame, built from the shared blocks of 8.15.
   settings" (D-20261202-020) and `#achievements/settings` open it.
 
 Captures: `node scripts/capture/my-profile.mjs --gallery page --out DIR` (the
-gallery `src/gallery/my-profile-page.html`). Tests:
+gallery `src/gallery/my-profile-page.html`). The
+[review captures](../../docs/screenshots/profile-review-6330) show both
+Achievements entry points and the pinned note after navigation. Tests:
 `src/lib/my-profile.test.ts`, `src/components/my-profile/MyProfilePage.dom.test.ts`,
 `EditProfilePage.dom.test.ts` and `my-profile.inventory.dom.test.ts`.
 

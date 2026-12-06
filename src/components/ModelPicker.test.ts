@@ -437,9 +437,16 @@ describe("Claude provider and account selection", () => {
   const work: InstanceInfo = { ...engine(), instanceId: "claude-work", driverKind: "claudeAgent", displayName: "Work", access: "custom" };
 
   it("renders one Claude provider across Cloud and Local, pressed for either account", () => {
-    for (const selectedInstance of [personal, work]) {
+    // The accounts of one folded provider are sign-ins: a pasted-key or
+    // custom-access engine is its own provider and keeps its own button, so
+    // the folded accounts here carry sign-in access, like the engines a
+    // real installation lists.
+    const signable = (instance: InstanceInfo): InstanceInfo => ({ ...instance, access: "subscription" });
+    const personalSignable = signable(personal);
+    const workSignable = signable(work);
+    for (const selectedInstance of [personalSignable, workSignable]) {
       const markup = renderToStaticMarkup(createElement(ModelEngineRail, {
-        instances: [engine(), personal, work], selectedInstance, claudeInstance: work, onSelect: () => {},
+        instances: [engine(), personalSignable, workSignable], selectedInstance, claudeInstance: workSignable, onSelect: () => {},
       }));
       expect(markup.match(/aria-label="Claude"/g)).toHaveLength(1);
       expect(markup).toContain('aria-label="Claude" aria-pressed="true"');
@@ -447,6 +454,20 @@ describe("Claude provider and account selection", () => {
       expect(markup).not.toContain('aria-label="Personal"');
       expect(markup).not.toContain('aria-label="Work"');
       expect(markup).toContain("w-14");
+    }
+  });
+
+  it("keeps a custom-access Claude engine as its own button beside the folded sign-ins", () => {
+    // The state #6425's fold rule change left untested: with a sign-in
+    // account next to a custom-access Claude endpoint, the endpoint is its
+    // own provider ("Work"), pressed when the bot runs on it.
+    for (const selectedInstance of [work, personal]) {
+      const markup = renderToStaticMarkup(createElement(ModelEngineRail, {
+        instances: [engine(), personal, work], selectedInstance, claudeInstance: personal, onSelect: () => {},
+      }));
+      expect(markup).toContain('aria-label="Claude"');
+      expect(markup).toContain(`aria-label="Work" aria-pressed="${selectedInstance.instanceId === "claude-work"}"`);
+      expect(markup).not.toContain('aria-label="Personal"');
     }
   });
 

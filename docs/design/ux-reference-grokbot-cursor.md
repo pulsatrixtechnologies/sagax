@@ -4328,3 +4328,27 @@ et 834x1194. Les vues inscrites pour les lots suivants entrent dans la
 capture quand leur page native est prête. Les deux entrées continuent
 d’afficher les menus actuels tant que le serveur n’active pas
 `features.profilePage`.
+
+### 8.18 Page et panneau d'un bot sur iPhone (#6323)
+
+- La page du bot dessine sa propre barre, jamais la barre du système : le
+  bouton rond de retour du panneau en haut à gauche, puis une seule capsule de
+  verre pour Privé ou Partagé, Partager et le « … » en haut à droite. Un seul
+  contour par contrôle : rien dans la capsule ne dessine son fond ou son anneau
+  (M-20261204-031).
+- La bannière passe sous cette barre jusqu'au haut de l'écran, au repos comme
+  pendant le défilement ; tirer la page vers le bas étire la bannière, jamais
+  une bande noire. La barre reste transparente jusqu'à ce que le nom passe
+  dessous, puis prend un fond flou avec le titre réduit (M-20261204-031).
+- « Nom ✎ · Titre ✎ » : les crayons à 13 pt et le point dessiné au milieu de
+  la ligne, à la hauteur des majuscules, le même espace de chaque côté du point
+  (M-20261204-031).
+- Les rangées groupées du panneau (Bibliothèque, Ordinateur, Activité, Chat
+  vocal, Routines, Notifications) et des pages qu'il ouvre ont la taille de
+  l'app Réglages d'iOS (M-20261204-032) : texte de 17 pt, rangée de 44 pt,
+  icône à 17 pt centrée à 28 pt du bord de la carte, texte et filet à 56 pt,
+  chevron de 7 x 12 pt, filet arrêté à 16 pt du bord droit, interrupteur de
+  63 x 28, marges de 16 pt, coin de carte de 26 pt (une carte d'une seule
+  rangée devient une capsule). Mesures prises sur Réglages et sur une liste
+  SwiftUI native en simulateur iOS 27, le 2026-12-04 ; la hauteur de 44 pt
+  suit la consigne, Réglages d'iOS 26 et 27 dessinant 52 pt.

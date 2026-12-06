@@ -34,7 +34,7 @@ struct BotProfileHeroIdentity: View {
         PersonaInlineText(
             value: bot.name, placeholder: nil, required: true, maxLength: 100,
             size: 26, weight: .medium, line: 32, muted: false,
-            label: "Edit name", identifier: "bot-profile.hero.name",
+            label: "Edit name", identifier: "bot-profile.hero.name", pencilSize: Self.pencil,
             onSave: canName ? { name in
                 var patch = BotProfilePatch()
                 patch.name = name
@@ -45,8 +45,23 @@ struct BotProfileHeroIdentity: View {
         .accessibilityIdentifier("bot-profile-name")
     }
 
+    /// The pencil after the name and the label, at the type's scale (#6323):
+    /// the desktop's 10 pt mark read as a stray slash beside 26 pt type. Like
+    /// the dot, it sits on the line's middle, the text's cap height.
+    static let pencil: CGFloat = 13
+
+    /// The dot between the name and the label, drawn on the line's middle
+    /// with the same space on both sides (#6323): the font's middle dot sat
+    /// under that middle and nearer the label.
     private var separator: some View {
-        DesktopText(verbatim: "\u{00B7}", size: 26, weight: .regular, line: 32, color: \.inkSecondary)
+        Circle()
+            .fill(theme.inkSecondary)
+            .frame(width: 3.5, height: 3.5)
+            // the pencil's symbol keeps about 1 pt of air on its right that a
+            // letter does not: 1 pt less on that side evens the two gaps
+            .padding(.leading, 2)
+            .padding(.trailing, 3)
+            .frame(height: 32)
             .accessibilityHidden(true)
     }
 
@@ -54,7 +69,7 @@ struct BotProfileHeroIdentity: View {
         PersonaInlineText(
             value: bot.title, placeholder: "Add a label", required: false, maxLength: 200,
             size: 26, weight: .regular, line: 32, muted: true,
-            label: "Edit label", identifier: "bot-profile.hero.title",
+            label: "Edit label", identifier: "bot-profile.hero.title", pencilSize: Self.pencil,
             onSave: canLabel ? { title in
                 var patch = BotProfilePatch()
                 patch.title = title
@@ -235,6 +250,9 @@ struct BotProfileHeroDetails: View {
         .font(.system(size: 13.5))
         .foregroundStyle(theme.inkSecondary)
         .multilineTextAlignment(.leading)
+        // the lock's symbol keeps 1.5 pt of air on its left: its ink starts
+        // on the name's first letter, as a text line under it would (#6323)
+        .padding(.leading, -1.5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bot-profile.hero.details")

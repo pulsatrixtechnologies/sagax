@@ -23,6 +23,10 @@ private struct ProfileCardOutlinedKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct ProfileCardRadiusKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
 extension EnvironmentValues {
     var profileCardMargin: CGFloat {
         get { self[ProfileCardMarginKey.self] }
@@ -33,6 +37,13 @@ extension EnvironmentValues {
     var profileCardOutlined: Bool {
         get { self[ProfileCardOutlinedKey.self] }
         set { self[ProfileCardOutlinedKey.self] = newValue }
+    }
+
+    /// The phone bot panel's cards take the system's inset grouped corner
+    /// (#6323); nil keeps the skin's card radius.
+    var profileCardRadius: CGFloat? {
+        get { self[ProfileCardRadiusKey.self] }
+        set { self[ProfileCardRadiusKey.self] = newValue }
     }
 }
 
@@ -45,16 +56,18 @@ extension View {
     }
 }
 
-/// A #202020 card, radius 16, `margin` from the screen edges.
+/// A #202020 card, radius 16 (the phone panel's: the system's 26), `margin`
+/// from the screen edges.
 struct ProfileCard<Content: View>: View {
     @Environment(\.themePalette) var themePalette
     @Environment(\.profileCardMargin) private var columnMargin
     @Environment(\.profileCardOutlined) private var outlined
+    @Environment(\.profileCardRadius) private var radius
     var margin: CGFloat? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Metric.cardRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: radius ?? Theme.Metric.cardRadius, style: .continuous)
         VStack(spacing: 0, content: content)
             .frame(maxWidth: .infinity)
             .background(Theme.card, in: shape)
@@ -115,9 +128,13 @@ struct ProfileFooter: View {
 /// The 7 x 12.3 pt grey chevron.
 struct ProfileChevron: View {
     @Environment(\.themePalette) var themePalette
+    /// The phone panel's rows draw it at the system's disclosure size (#6323).
+    var size: CGFloat = 13.5
+    var weight: Font.Weight = .regular
+
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 13.5, weight: .regular))
+            .font(.system(size: size, weight: weight))
             .foregroundStyle(Theme.chevron)
             .accessibilityHidden(true)
     }

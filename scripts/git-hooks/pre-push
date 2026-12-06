@@ -376,6 +376,9 @@ if [ -f "$STAMP" ]; then
   $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$TEST_SIDE"
   exit 0
 fi
+# SAGAX_VERIFY_CONTENT_CACHE=0 (or verify:merge --no-content-cache) turns the
+# content cache off for this push. The gate still runs; a green test is not
+# reused. The variable reaches verify:merge through the environment.
 echo "pre-push: ${NICE:+$NICE }pnpm verify:merge --base $BASE (git push --no-verify to skip)"
 $NICE pnpm verify:merge --base "$BASE"
 # Stamp is written by verify-merge.mjs on OK (shared across worktrees).

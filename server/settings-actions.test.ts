@@ -723,6 +723,10 @@ describe("sagax_settings: the settings kept only in the person's open app (#1545
     { key: "device.microphone", value: "default", sent: "default" },
     { key: "device.keepAwake", value: false, sent: "false" },
     { key: "device.remoteAccess", value: true, sent: "true" },
+    // #6385: the Remote access switches of Settings > Computer > Devices
+    { key: "device.remoteKeepAwake", value: true, sent: "true" },
+    { key: "device.remoteRoute", value: { route: "wifi", on: true }, sent: "{\"route\":\"wifi\",\"on\":true}" },
+    { key: "device.remoteRoutes", value: { wifi: false }, sent: "{\"wifi\":false}" },
     { key: "device.pairing", value: true, sent: "true" },
     { key: "device.pairedDeviceRemove", value: "dev1", sent: "dev1" },
     { key: "device.computerSharing", value: { server: "s1", terminal: false }, sent: "{\"server\":\"s1\",\"terminal\":false}" },

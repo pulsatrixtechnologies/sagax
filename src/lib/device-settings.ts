@@ -9,6 +9,7 @@
 // does. Nothing secret ever leaves: a pairing code, a saved server's address
 // book or a folder picker stay on screen.
 import { DEVICE_SETTINGS_FRAME, type DeviceAnswer, type DeviceKind, type DeviceSettingRequestWire } from "../../shared/device-settings";
+import { answerRemoteSwitch } from "../../shared/remote-access-settings";
 
 export const DEVICE_SETTINGS_PATH = "/api/me/device-settings/requests";
 export { DEVICE_SETTINGS_FRAME };
@@ -177,6 +178,13 @@ export async function answerDeviceRequest(request: Pick<DeviceSettingRequestWire
         if (key === "device.pairing") return { device, value: JSON.stringify({ open: state.pairing !== null, ...(state.pairing ? { expiresAt: state.pairing.expiresAt } : {}) }) };
         return { device, value: JSON.stringify({ enabled: state.enabled, devices: (state.devices ?? []).map((row) => ({ id: row.id, name: row.name, ...(row.lastSeenAt ? { lastSeenAt: row.lastSeenAt } : {}) })) }) };
       }
+      // #6385: the Remote access switches of Settings > Computer > Devices go
+      // through the same companion IPC as the screen (RemoteAccessGroup), so a
+      // bot's change is the click's change (shared/remote-access-settings.ts)
+      case "device.remoteKeepAwake":
+      case "device.remoteRoute":
+      case "device.remoteRoutes":
+        return answerRemoteSwitch(key, op, value, ogb);
       case "device.computerSharing": {
         const sharing = ogb?.computerSharing;
         const environments = ogb?.environments;

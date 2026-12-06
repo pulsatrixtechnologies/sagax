@@ -180,6 +180,8 @@ describe("realtime call bridge", () => {
     heard(upstream, "request", "Reply to Ada");
     await flush();
     expect(JSON.stringify(upstream.of("conversation.item.create").at(-1))).toMatch(/Allow once, or deny/);
+    upstream.emit({ type: "response.created", response: { id: "ask" } });
+    upstream.emit({ type: "response.output_audio.delta", response_id: "ask", delta: pcm() });
     // a hedge is not consent
     upstream.emit({ type: "input_audio_buffer.speech_started" });
     heard(upstream, "u1", "okay");
@@ -192,6 +194,46 @@ describe("realtime call bridge", () => {
     next({ kind: "answer", text: "Sent." });
     await flush();
     expect(JSON.stringify(upstream.of("conversation.item.create").at(-1))).toMatch(/Sent\./);
+  });
+
+  it("drops a card the person never heard, so a later yes cannot allow it", async () => {
+    const respond = vi.fn(async () => true);
+    let release!: (result: RealtimeWorkResult) => void;
+    let calls = 0;
+    const work = vi.fn(() => {
+      calls += 1;
+      if (calls === 1) return new Promise<RealtimeWorkResult>((resolve) => { release = resolve; });
+      return Promise.resolve({ kind: "answer", text: "Still here." } as RealtimeWorkResult);
+    });
+    const { upstream } = setup({ respond, work });
+    heard(upstream, "ask", "Send the note");
+    await flush();
+    upstream.emit({ type: "input_audio_buffer.speech_started" });
+    release({ kind: "card", card: { requestId: "q-late", prompt: "I want to send an email. Allow once, or deny?" }, next: async () => ({ kind: "answer", text: "Sent." }) });
+    await flush();
+    heard(upstream, "yes-late", "Yes");
+    await flush();
+    expect(respond).not.toHaveBeenCalled();
+  });
+
+  it("does not arm spoken consent until that prompt's audio has started", async () => {
+    const respond = vi.fn(async () => true);
+    let calls = 0;
+    const work = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { kind: "card" as const, card: { requestId: "q-quiet", prompt: "Delete the draft. Allow once, or deny?" }, next: async () => ({ kind: "answer" as const, text: "Done." }) };
+      }
+      return { kind: "answer" as const, text: "Still here." };
+    });
+    const { upstream } = setup({ respond, work });
+    heard(upstream, "ask-quiet", "Delete the draft");
+    await flush();
+    expect(JSON.stringify(upstream.of("conversation.item.create").at(-1))).toMatch(/Allow once, or deny/);
+    upstream.emit({ type: "input_audio_buffer.speech_started" });
+    heard(upstream, "yes-quiet", "Yes");
+    await flush();
+    expect(respond).not.toHaveBeenCalled();
   });
 
   it("a refused key says which: the call can tell the person to fix it", async () => {

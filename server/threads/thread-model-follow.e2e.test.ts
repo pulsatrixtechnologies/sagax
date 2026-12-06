@@ -154,6 +154,9 @@ it("says a signed-out turn in the conversation when the bot is on Auto and nothi
       limitFailover: { kind: "exhausted", cause: "signed_out" },
     });
     expect(messages.filter(notice)).toHaveLength(0);
+    const errors = messages.filter((message) => message.kind === "activity" && message.tool?.name?.startsWith("error:"));
+    expect(errors).toHaveLength(1);
+    expect(errors[0].tool.name).toBe("error: Reconnect your account to continue.");
   });
 }, 120_000);
 

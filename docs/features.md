@@ -330,8 +330,3 @@ reach without a key or an account, and the iPhone and iPad simulators paired
 with the same fixture (`scripts/capture/readme-shots.mjs`). No window opens.
 `pnpm check:readme` fails when the README shows a file that is not in
 `docs/readme/`.
-
-The Computer capture (`docs/readme/computer.png`) keeps its last good Studio
-dark image. Settings > Computer crashes on the README fixture in both themes,
-so the capture has no light variant. [Issue #6284](https://github.com/pulsatrixtechnologies/sagax/issues/6284)
-tracks the crash and the missing light capture.

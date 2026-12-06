@@ -59,7 +59,12 @@ export async function withLatencyFixture(options: { claudeSignedOut?: boolean; b
       environment: { FAKE_ACP_MODE: "echo-gated", FAKE_ACP_GATE_FILE: gateFile },
     };
     if (options.claudeSignedOut) {
+      // The person's second account of the same provider, signed in: the one
+      // that carries a turn the first account refuses (D-20261203-015).
+      config.instances.claudeSpare = { ...config.instances.claude, displayName: "Spare account fixture",
+        environment: { ...config.instances.claude.environment, FAKE_CLAUDE_TOOL_CALLS: "[]" } };
       config.instances.claude.environment = { ...config.instances.claude.environment, FAKE_CLAUDE_MODE: "not-logged-in" };
+      // A backup of another provider, which never takes a refused sign-in (D-20261203-085).
       config.automaticRecovery = { enabled: true, backup: { instanceId: "grokfixture", model: "grok-4.7" } };
     }
     writeFileSync(configPath, JSON.stringify(config));

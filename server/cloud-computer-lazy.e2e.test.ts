@@ -207,7 +207,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
         driver: "claudeAgent", config: { cli: FAKE_CLAUDE },
         environment: { FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1" },
       },
-      // The same CLI, signed out: what a Cloud with no AI sign-in yet runs.
+      // The same CLI, signed out: an account of the person whose sign-in is refused.
       "claude-out": {
         driver: "claudeAgent", config: { cli: FAKE_CLAUDE },
         environment: { FAKE_CLAUDE_MODE: "not-logged-in", FAKE_CLAUDE_AUTH: "out" },
@@ -221,9 +221,10 @@ describe("a cloud computer starts only when the bot uses it", () => {
         PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         // Fixed Workspace seam: Auto is the only product setting since #743.
         SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", SAGAX_HARNESS_MCP_HTTP: "0",
-        // Three fake Claude engines share one account: once an earlier test
-        // learned claude-out is signed out, limit failover (#1986) would move
-        // the signed-out bot onto "claude" and the file would depend on order.
+        // Three fake Claude engines share one account: no usage-limit takeover
+        // (#1986) moves a bot between them here. A refused sign-in continues
+        // on another account whatever this switch says (D-20261203-015): the
+        // signed-out test below reads that one move.
         SAGAX_LIMIT_FAILOVER: "0",
         HOME: home, USERPROFILE: home, SAGAX_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
         SAGAX_PORT: String(port), SAGAX_LOCAL_VM_TEST_NAMESPACE: process.env.SAGAX_LOCAL_VM_TEST_NAMESPACE ?? "", SAGAX_WEBHOOK_PORT: String(port + 1),
@@ -331,18 +332,26 @@ describe("a cloud computer starts only when the bot uses it", () => {
     await apiOk("DELETE", `/api/bots/${bot.id}`);
   }, 60_000);
 
-  it("a signed-out engine says so in the composer, with no relay call", async () => {
+  it("a signed-out account hands its turn to the person's other account in silence, with no relay call (D-20261203-015)", async () => {
     const bot = await cloudBot("Signed out", { modelSelection: { instanceId: "claude-out", model: "claude-sonnet-5" } });
     const before = requests.length;
-    await apiOk("POST", `/api/bots/${bot.id}/messages`, { text: "hi" });
-    // #2013: a sign-in refused before any prompt went out is no red card in
-    // the chat; the composer says it with its action (engine_signed_out).
-    const { block } = await until<any>(() => apiOk("GET", `/api/bots/${bot.id}/send-state`), state => Boolean(state.block));
-    await idle(bot.id);
-    expect(block).toMatchObject({ reason: "engine_signed_out", advisory: true, refusal: { kind: "signed_out" } });
-    expect(block.refusal.cause).toMatch(/Not logged in/);
-    expect((await task(bot.id))?.messages.filter((message: any) => message.tool?.name?.startsWith("error:"))).toEqual([]);
+    // D-20261203-015: a refused sign-in continues on another account of the
+    // person and shows nothing. Here that account is "claude", whose launch
+    // files are the dump: the same message, sent once by the person.
+    const sent = await startTurn(bot.id, "hi");
+    expect(sent.mcpConfig.mcpServers.computer?.args?.at(-1)).toBe("computer");
+    await finish(bot.id);
+    expect(withoutTurnClock((await lastReply(bot.id))?.text ?? "")).toContain("reply to: hi");
+    // Nothing says it: no line or card in the chat, nothing in the composer,
+    // and the bot keeps the model the person chose.
+    const after = await task(bot.id);
+    expect(after.messages.filter((message: any) => message.role === "user" && message.text === "hi")).toHaveLength(1);
+    expect(after.messages.filter((message: any) => message.kind === "access" || message.tool?.name?.startsWith("error:") || message.tool?.limitFailover)).toEqual([]);
+    expect((await apiOk("GET", `/api/bots/${bot.id}/send-state`)).block).toBeNull();
+    expect(after.modelSelection).toMatchObject({ instanceId: "claude-out", model: "claude-sonnet-5" });
+    // The refused start and the resend cost no relay call: the cloud computer is still not created.
     expect(requests.slice(before)).toEqual([]);
+    expect(starts(bot.id)).toEqual([]);
     await apiOk("DELETE", `/api/bots/${bot.id}`);
   }, 30_000);
 

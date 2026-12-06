@@ -18034,7 +18034,7 @@ bus.subscribe((event: RuntimeEvent) => {
         ...(handoffPath ? { cap: { note: STEP_CAP_NOTE, handoffPath } } : {}),
         ...(peer ? { limitTakeover: Promise.resolve().then(() => peer.takeover ?? false) } : {}) };
       const owner = directFollowupTurns.complete(event.threadId, event.turnId, outcome);
-      if (owner) settleDirectFollowup(owner.generation, outcome);
+      if (owner) settleDirectFollowup(owner.generation, outcome, true);
     }
   } else if (event.type !== "session.exited") {
     watchdog.observe(event);

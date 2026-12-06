@@ -168,6 +168,9 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "meetings/": "fake",
   "my-chrome/": "fake",
   "design-systems/own-": "fake",
+  // #6381: a starter app's id (POST /api/pages/samples/:id/copy); the samples
+  // belong to the product, not to anyone, so the id only rides along
+  "samples/": "fake",
   // a page store's document, after its collection
   "{fake}/": "fake",
   // a key inside a message (an X draft's key, #4638): rides along the message

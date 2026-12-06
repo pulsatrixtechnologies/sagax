@@ -29,8 +29,25 @@ export function projectConsole(lang: Lang, now: number, generic = false) {
     project: {
       product, kind: projectKind, id: project.id, number: title, title, state: status, company,
       dates: { opened: "2026-11-19", due: "2026-12-22" },
-      people: [{ role: "owner", label: L("Responsable", "Manager"), name: "Ada River" }],
-      fields: [{ label: L("Tableau", "Board"), value: board }, { label: L("Heures", "Hours"), value: "31 / 60" }],
+      people: [
+        { role: "owner", label: L("Responsable", "Manager"), name: "Ada River", detail: "418 555-0100", ref: { product: productId, kind: "member", id: "41" } },
+        { role: "contact", label: L("Contact", "Contact"), name: "Robin Vale", detail: "418 555-0101" },
+        { role: "engineer", label: L("Ingénieure", "Engineer"), name: "Noor Hale", detail: "418 555-0199" },
+      ],
+      fields: [
+        { label: L("Tableau", "Board"), value: board },
+        { label: "Type", value: L("Migration", "Migration") },
+        { label: L("Heures", "Hours"), value: "31 / 60" },
+        { label: L("Site", "Site"), value: L("Annexe nord de l'atelier", "North workshop annex") },
+      ],
+      chips: [
+        { label: L("Sur place", "On site"), tone: "open" },
+        { label: L("Accès régional", "Regional access"), tone: "waiting" },
+      ],
+      lines: {
+        state: "ok", title: L("Ajouts", "Additions"), total: 1,
+        items: [{ label: L("Chemin de câbles", "Cable tray"), detail: "2", value: "$40.00" }],
+      },
       open_url: "https://desk.example/records/projects/7788", tz: "America/Toronto",
     },
     project_ticket: {
@@ -74,6 +91,7 @@ export function projectConsole(lang: Lang, now: number, generic = false) {
     { ...product, state: "connected", records: [
       { kind: "project", name: { en: "Project", fr: "Projet" }, plural: { en: "Projects", fr: "Projets" } },
       { kind: "project_ticket", name: { en: "Project ticket", fr: "Billet de projet" }, plural: { en: "Project tickets", fr: "Billets de projet" } },
+      { kind: "member", name: { en: "Member", fr: "Membre" }, plural: { en: "Members", fr: "Membres" } },
     ] },
     { ...scheduleProduct, state: "connected", records: [
       { kind: "schedule_entry", name: { en: "Schedule entry", fr: "Entrée d’horaire" }, plural: { en: "Schedule entries", fr: "Entrées d’horaire" } },

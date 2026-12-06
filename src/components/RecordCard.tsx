@@ -173,6 +173,12 @@ const TabContext = createContext<number | undefined>(undefined);
 /** The product's page of the record: the target of every "See all" (absent: no such action). */
 const SeeAllContext = createContext<{ url?: string; product?: string }>({});
 
+/** Chips the opened head cannot hold. A kind's own body reads them and draws them with the facts. */
+const OverflowChipContext = createContext<NonNullable<Card["chips"]>>([]);
+export function useRecordOverflowChips(): NonNullable<Card["chips"]> {
+  return useContext(OverflowChipContext);
+}
+
 /** The quiet "N more" line of a list, with "See all" opening the record in its product. */
 function MoreLine({ fitKey, text, className }: { fitKey: string; text: string; className?: string }) {
   const { url, product } = useContext(SeeAllContext);
@@ -489,7 +495,7 @@ type FactRow = { label: string; value: ReactNode; gap?: boolean; key: string };
 /** The dates and key fields as one description list. In the opened card the
  * company and the people lead it (`lead`), each under its label like any fact,
  * and facts that have the card's whole width lay two a row from 40rem (`pairs`). */
-function Facts({ card, now, lang, part = "all", chipRows = [], lead = [], tail = [], pairs = false }: { card: Card; now: number; lang: string; part?: "all" | "dates" | "fields"; chipRows?: NonNullable<Card["chips"]>; lead?: FactRow[]; tail?: FactRow[]; pairs?: boolean }) {
+export function Facts({ card, now, lang, part = "all", chipRows = [], lead = [], tail = [], pairs = false }: { card: Card; now: number; lang: string; part?: "all" | "dates" | "fields"; chipRows?: NonNullable<Card["chips"]>; lead?: FactRow[]; tail?: FactRow[]; pairs?: boolean }) {
   const edits = useContext(EditContext);
   const roomy = useContext(RoomyContext);
   const tz = card.tz;
@@ -578,7 +584,7 @@ function LineRow({ line }: { line: NonNullable<Card["lines"]>["items"][number] }
 /** The right pane's list (an invoice's products, an agreement's additions):
  * a label, a quiet detail, a value at the right in tabular figures. One row
  * is a unit of the fit pass, like a field. */
-function Lines({ card, above, pinned, folded }: { card: Card; above: boolean; pinned: boolean; /** the card also has an activity: a hovered list keeps one line for it */ folded: boolean }) {
+export function Lines({ card, above, pinned, folded }: { card: Card; above: boolean; pinned: boolean; /** the card also has an activity: a hovered list keeps one line for it */ folded: boolean }) {
   const { lines } = card;
   const roomy = useContext(RoomyContext);
   if (!lines) return null;
@@ -1002,7 +1008,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
           </div>
         );
       }
-      if (layout) return layout.body;
+      if (layout) return <OverflowChipContext.Provider value={narrowHead ? chips.slice(1) : []}>{layout.body}</OverflowChipContext.Provider>;
       const people = card.people ?? [];
       const owner = people.find((person) => person.role === "owner");
       const others = people.filter((person) => person !== owner);

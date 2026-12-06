@@ -69,6 +69,11 @@ describe("Project record window", () => {
     await open(fixture.projectChat);
     expect(text()).toContain("$1,250.24");
     expect(text()).toContain("Boreal Workshop Cooperative");
+    expect(text()).toContain("Noor Hale");
+    expect(text()).toContain("418 555-0199");
+    expect(text()).toContain("North workshop annex");
+    expect(text()).toContain("Cable tray");
+    expect(projectWindow().querySelector("[data-record-person=owner] [data-record-ref-link]")?.textContent).toBe("Ada River");
     expect(text()).toContain("Migration review");
     expect(text()).toContain("Verify the inventory");
     expect(text()).toContain("To do");
@@ -83,6 +88,23 @@ describe("Project record window", () => {
     expect(document.querySelectorAll("[data-record-window]")).toHaveLength(1);
     expect(document.querySelector("[data-record-window]")?.getAttribute("data-record-window")).toContain("/project_ticket");
     expect(calls.filter(({ method }) => method !== "GET")).toEqual([]);
+  });
+
+  it("keeps a chip the head cannot hold with the project facts", async () => {
+    const before = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() { return (this as HTMLElement).className.includes("@container") ? 374 : 0; },
+    });
+    try {
+      await open(fixture.projectChat);
+      const facts = projectWindow().querySelector("[data-record-facts]")?.textContent ?? "";
+      expect(facts).toContain("Regional access");
+      expect(facts).not.toContain("On site");
+    } finally {
+      if (before) Object.defineProperty(HTMLElement.prototype, "clientWidth", before);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+    }
   });
 
   it("opens the project from a schedule entry breadcrumb", async () => {

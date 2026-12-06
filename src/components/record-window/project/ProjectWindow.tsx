@@ -1,11 +1,11 @@
-import { ChevronRight } from "lucide-react";
+import { Building2, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { Notes, RecordRefChip, useOpenRef } from "@/components/RecordCard";
+import { Facts, Lines, Notes, PersonLine, RecordRefChip, useOpenRef, useRecordOverflowChips } from "@/components/RecordCard";
 import { RecordMarkdown } from "@/components/RecordMarkdown";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { formatAbsolute, formatFull } from "@/lib/record-card-format";
-import type { RecordCard, RecordRef } from "../../../../shared/record-cards";
+import type { RecordCard } from "../../../../shared/record-cards";
 import { RecordPod, RecordSectionStatus } from "../RecordBlocks";
 import { FactList, ShareValue, StatePill } from "../plugins/PluginParts";
 import type { SectionState } from "../useDetailSections";
@@ -29,27 +29,45 @@ function SectionStatus({ state, hasRows }: { state?: SectionState<unknown>; hasR
   return !hasRows || state?.error ? <RecordSectionStatus state={state ?? IDLE} /> : null;
 }
 
-function Details({ card, budget, companyOpen, now }: { card: RecordCard; budget?: ProjectBudget; companyOpen?: (ref: RecordRef, label: string) => void; now: number }) {
-  const manager = card.people?.find((person) => person.role === "owner");
-  const contact = card.people?.find((person) => person.role === "contact");
-  const format = (date?: string) => date ? formatAbsolute(date, now, activeLocale(), card.tz, { year: true, time: false }) : "";
-  const facts = [
-    { label: t("recordWindow.account.manager"), value: manager?.name ?? "" },
-    { label: t("recordCard.edit.contact"), value: contact?.name ?? "", ref: contact?.ref },
-    { label: t("recordCard.edit.board"), value: budget?.board || card.fields?.find((field) => field.label === t("recordCard.edit.board"))?.value || "" },
-    { label: t("recordCard.edit.type"), value: card.fields?.find((field) => field.label === t("recordCard.edit.type"))?.value ?? "" },
-    { label: t("recordWindow.schedule.start"), value: format(card.dates?.opened) },
-    { label: t("recordWindow.schedule.end"), value: format(card.dates?.closed ?? card.dates?.due) },
-  ].filter(({ value }) => value);
+function personLabel(person: NonNullable<RecordCard["people"]>[number]): string {
+  return person.label || (person.role === "owner" ? t("recordCard.edit.owner") : person.role === "contact" ? t("recordCard.edit.contact") : person.role);
+}
+
+function Details({ card, budget, now }: { card: RecordCard; budget?: ProjectBudget; now: number }) {
+  const lang = activeLocale();
+  const chipRows = useRecordOverflowChips();
+  const people = card.people ?? [];
+  const owner = people.find((person) => person.role === "owner");
+  const others = people.filter((person) => person !== owner);
   const company = card.company;
+  const companyOpen = useOpenRef(company?.ref);
+  const boardLabel = t("recordCard.edit.board");
+  const boardField = card.fields?.find((field) => field.label === boardLabel);
+  const lead = [
+    ...(company ? [{
+      key: "company",
+      label: t("recordCard.company"),
+      value: <span className="flex min-w-0 items-start gap-2" data-record-company>
+        <span aria-hidden="true" className="flex h-[22px] shrink-0 items-center text-popover-ink-secondary"><Building2 size={16} /></span>
+        {company.ref && companyOpen
+          ? <RecordRefChip name={company.name} refTo={company.ref} onOpen={companyOpen} />
+          : <span dir="auto" className="min-w-0 break-words" title={company.name}>{company.name}</span>}
+      </span>,
+    }] : []),
+    ...[...others, ...(owner ? [owner] : [])].map((person, index) => ({
+      key: `person-${index}`,
+      label: personLabel(person),
+      value: <span className="flex min-w-0 items-start gap-2" data-record-person={person.role}>
+        <PersonLine role={person.role} label={personLabel(person)} name={person.name} detail={person.detail} personRef={person.ref} labelled />
+      </span>,
+    })),
+  ];
+  const tail = budget?.board && budget.board !== boardField?.value
+    ? [{ key: "board", label: boardLabel, value: <span dir="auto" className="break-words">{budget.board}</span> }]
+    : [];
   return <RecordPod title={t("recordWindow.project.details")} bodyClassName="gap-3">
-    {company && <div className="min-w-0">
-      <span className={MODEST}>{t("recordCard.company")}</span>
-      <div className="min-w-0">{company.ref && companyOpen
-        ? <RecordRefChip name={company.name} refTo={company.ref} onOpen={companyOpen} singleLine />
-        : <Name>{company.name}</Name>}</div>
-    </div>}
-    <FactList facts={facts} labelWidth="6rem" truncate />
+    <Facts card={card} now={now} lang={lang} lead={lead} tail={tail} chipRows={chipRows} />
+    <Lines card={card} above pinned folded={false} />
   </RecordPod>;
 }
 
@@ -185,11 +203,10 @@ function ProjectNotes({ card, now }: { card: RecordCard; now: number }) {
 export function ProjectWindow({ card, detail, now }: { card: RecordCard; detail: ProjectDetail; now: number }): ReactNode {
   const state = detail.section("view");
   const budget = state?.page?.section === "view" ? state.page.budget : undefined;
-  const companyOpen = useOpenRef(card.company?.ref);
   return <div className="record-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 @min-[40rem]:p-5" data-record-project="">
     <div className="grid min-w-0 items-start gap-3 @min-[49rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
       <div className="grid min-w-0 gap-3">
-        <Details card={card} budget={budget} companyOpen={companyOpen} now={now} />
+        <Details card={card} budget={budget} now={now} />
         <Budget state={state} budget={budget} />
         <Upcoming detail={detail} now={now} tz={card.tz} />
         <ProjectNotes card={card} now={now} />

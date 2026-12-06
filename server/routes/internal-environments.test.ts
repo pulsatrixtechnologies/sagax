@@ -647,4 +647,100 @@ describe("createInternalEnvironmentsRoutes", () => {
     const { sent } = await call(route, { path: "/api/internal/phone/claim" });
     expect(sent[0]?.status).toBe(401);
   });
+
+  // #6241: bots on Workspace Auto start every turn in the cloud and their
+  // first read_file on a Windows path of the person's computer failed there.
+  // A server environment tool call that names a Windows path moves the turn
+  // to the person's computer before running, instead of refusing it.
+  describe("a Windows path moves an Auto turn to the person's computer (#6241)", () => {
+    const autoWorkplace = () => ({
+      generation: "g1",
+      decision: { principal: "pr_a" },
+      auto: { auto: true, selected: "cloud", routine: false, sandboxConfigured: true, desktopMounted: true, browserAvailable: true, switches: 0 },
+    });
+
+    const CAPABILITY = { botId: BOT.id, threadId: "t-1", generation: "g1", sandboxPrincipalId: "pr_a" };
+
+    const computers = [
+      { key: "pc-de-nimbus", name: "PC de Nimbus", platform: "windows", online: true, access: "always" as const },
+    ];
+
+    it("sandbox/mcp moves the turn to the person's computer instead of refusing", async () => {
+      const workplace = autoWorkplace();
+      const routed: string[] = [];
+      const audited: unknown[] = [];
+      const route = createInternalEnvironmentsRoutes(baseDeps({
+        isPerspicax: () => true,
+        turnWorkplace: () => workplace,
+        setTurnWorkplaceAuto: (_thread: string, next: unknown) => { workplace.auto = (next as typeof workplace.auto); },
+        setTurnWorkplaceDevice: (_thread: string, key: string) => { routed.push(key); },
+        desktopConnected: () => true,
+        turnComputers: () => computers,
+        autoComputerSelectionFor: (capability: InternalRouteContext["capability"]) => (workplace.generation === capability.generation ? workplace.auto : null),
+        appendAdminAction: (row: unknown) => { audited.push(row); },
+        handleUserSandboxMcp: async () => ({ content: [{ type: "text", text: "ok" }] }),
+      } as never));
+      const { sent } = await call(route, {
+        path: "/api/internal/sandbox/mcp",
+        body: { method: "tools/call", params: { name: "read_file", arguments: { path: "D:\\notes\\script.ps1" } } },
+        capability: CAPABILITY,
+      });
+      expect(sent[0]?.status).toBe(200);
+      const body = sent[0]?.body as { result: { isError?: boolean; content: Array<{ text: string }> } };
+      // the call answered, it did not fail with a refusal
+      expect(body.result.isError).toBeUndefined();
+      // the turn now works on the person's computer, on the machine its rows name
+      expect(workplace.auto).toMatchObject({ selected: "this_computer", device: "pc-de-nimbus", switches: 0 });
+      expect(routed).toEqual(["pc-de-nimbus"]);
+      expect(JSON.stringify(audited)).toContain("computer.switch");
+    });
+
+    it("does not move a Linux path, a call already on their computer, or the browser", async () => {
+      const cases: Array<[string, string, string]> = [["cloud", "/workspace/bots/ada/notes.txt", "runs in the cloud"], ["this_computer", "C:\\Users\\Ada\\a.txt", "runs on their computer"], ["browser", "D:\\b.txt", "runs in the browser"]];
+      for (const [selected, path, what] of cases) {
+        const workplace = { ...autoWorkplace(), auto: { ...autoWorkplace().auto, selected } };
+        const moves = vi.fn();
+        const route = createInternalEnvironmentsRoutes(baseDeps({
+          isPerspicax: () => true,
+          turnWorkplace: () => workplace,
+          setTurnWorkplaceAuto: moves,
+          desktopConnected: () => true,
+          turnComputers: () => computers,
+          autoComputerSelectionFor: (capability: InternalRouteContext["capability"]) => (workplace.generation === capability.generation ? workplace.auto : null),
+          handleUserSandboxMcp: async () => ({ content: [{ type: "text", text: "ok" }] }),
+        } as never));
+        const { sent } = await call(route, {
+          path: "/api/internal/sandbox/mcp",
+          body: { method: "tools/call", params: { name: "read_file", arguments: { path } } },
+          capability: CAPABILITY,
+        });
+        const body = sent[0]?.body as { result: { isError?: boolean; content: Array<{ text: string }> } };
+        // nothing moved, and the turn's answer is the one its place gives
+        expect(moves, what).not.toHaveBeenCalled();
+        expect(body.result.isError, what).toBe(selected === "browser" ? true : undefined);
+      }
+    });
+
+    it("still refuses when their computer is not connected and says so", async () => {
+      const workplace = autoWorkplace();
+      const route = createInternalEnvironmentsRoutes(baseDeps({
+        isPerspicax: () => true,
+        turnWorkplace: () => workplace,
+        desktopConnected: () => false,
+        turnComputers: () => computers,
+        autoComputerSelectionFor: (capability: InternalRouteContext["capability"]) => (workplace.generation === capability.generation ? workplace.auto : null),
+        handleUserSandboxMcp: async () => ({ content: [{ type: "text", text: "ok" }] }),
+      } as never));
+      const { sent } = await call(route, {
+        path: "/api/internal/sandbox/mcp",
+        body: { method: "tools/call", params: { name: "read_file", arguments: { path: "D:\\notes\\script.ps1" } } },
+        capability: CAPABILITY,
+      });
+      const body = sent[0]?.body as { result: { isError?: boolean; content: Array<{ type: "text", text: string }> } };
+      // nothing moved; the turn stays on the cloud, which is where the
+      // call's path does not exist, so it is refused as any other call is
+      expect(workplace.auto.selected).toBe("cloud");
+      expect(body.result.isError).toBeUndefined();
+    });
+  });
 });

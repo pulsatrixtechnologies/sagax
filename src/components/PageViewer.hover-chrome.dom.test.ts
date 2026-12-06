@@ -62,11 +62,15 @@ describe("own page window: chrome until hover (#2336)", () => {
     await flush();
     expect(surface().dataset.pageChrome).toBe("hidden");
     expect(header().className).toContain("opacity-0");
-    expect(host.querySelector("[data-page-drag]")).toBeNull();
+    // the drag strip is there while the header is hidden too (#6379): a
+    // page window moves by grabbing anywhere along its top, first try
+    const strip = host.querySelector("[data-page-drag]");
+    expect(strip?.className).toContain("window-drag");
     act(() => { surface().dispatchEvent(new MouseEvent("pointerover", { bubbles: true })); });
     expect(surface().dataset.pageChrome).toBe("shown");
     expect(header().className).not.toContain("opacity-0");
-    // the header is the window's drag region while shown (no native title bar)
+    // the same strip, still the window's drag region (no native title bar)
+    expect(host.querySelectorAll("[data-page-drag]").length).toBe(1);
     expect(host.querySelector("[data-page-drag]")?.className).toContain("window-drag");
     act(() => { surface().dispatchEvent(new MouseEvent("pointerout", { bubbles: true })); });
     expect(surface().dataset.pageChrome).toBe("hidden");

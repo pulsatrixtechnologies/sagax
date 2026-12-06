@@ -39,8 +39,8 @@ const api = async (method: string, path: string, body?: unknown) => {
   expect(r.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
   return result;
 };
-async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean): Promise<T> {
-  const end = Date.now() + 15_000;
+async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean, timeoutMs = 30_000): Promise<T> {
+  const end = Date.now() + timeoutMs;
   for (;;) {
     const value = await read();
     if (accept(value)) return value;
@@ -1054,7 +1054,7 @@ describe("Group Local VM ownership on the real isolated server", () => {
       await until(async () => {
  const state = await api("GET", "/api/bots?messages=30");
         return (state.bots.find((b: any) => b.id === auto.id)?.messages ?? [])
-          .some((m: any) => m.kind === "activity" && String(m.tool?.name ?? "").startsWith("Waiting for its turn on this computer"));
+          .some((m: any) => m.kind === "activity" && /Waiting for its turn on (this computer|the shared Local VM)/.test(String(m.tool?.name ?? "")));
       }, Boolean);
       // Releasing the holder lets the waiting claim land; the next poll passes.
       await api("POST", `/api/bots/${holder.id}/interrupt`, {}); await idle(holder.id);

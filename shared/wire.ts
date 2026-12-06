@@ -88,6 +88,8 @@ export type { LiveClient, LiveCallStatus, LiveEndReason, LiveCallState, LiveCall
 import type { WireAttachment } from "./wire-attachments.ts";
 import type { OutboundCard } from "./wire-outbound.ts";
 export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscriptLine, OutboundCard } from "./wire-outbound.ts";
+import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
+export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 
 /** A role fact as a banner row (visible roles, 2026-11-05). */
 /** #4451: "organization": an organization approval in an admin's chat. */
@@ -476,19 +478,11 @@ export interface WireBotConversation {
 export const helperModelAllowed = (bot: { helperModel?: unknown }): boolean =>
   bot.helperModel === undefined || bot.helperModel === true;
 
-/** An open card a bot waits on (WireBot.waitingOn). */
-export interface WaitingOnCard {
-  threadId: string;
-  messageId: string;
-  /** One line: the question, or the approval in plain words. */
-  text: string;
-}
-
 export interface WireBot {
   waitingForTeammates?: boolean;
-  /** 2026-11-09: the teammates this bot's conversation waits on, by name.
-   * Absent: none, or a server before this field. */
-  waitingOnTeammates?: string[];
+  /** 2026-11-09: the teammates this bot's conversation waits on, named, with
+   * what each of them still owes. Absent: none, or a server before this field. */
+  waitingOnTeammates?: WireTeammateWait[];
   /** 2026-11-09: the open card a bot that waits on the person waits on:
    * where the chat draws it and one line of what it asks. Absent: no open
    * card (the bot does not wait on anyone), or an older server. */

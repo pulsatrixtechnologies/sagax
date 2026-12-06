@@ -89,12 +89,18 @@ private struct BotPanelContent: View {
     @State private var slackURL: URL?
     /// A name, label or description field is open: Escape cancels it, not the panel.
     @State private var inlineEditing = false
+    @State private var customizing = UILayoutEditor.parityOpen
 
     private var current: Bot { session.state.bot(bot.id) ?? bot }
-    private var tabs: [DesktopPanelTab] { DesktopPanelTab.visible(gate: session.surfaceGate, slack: slackURL != nil, coding: model.codingChat != nil) }
+    private var tabs: [DesktopPanelTab] {
+        let available = DesktopPanelTab.visible(gate: session.surfaceGate, slack: slackURL != nil, coding: model.codingChat != nil)
+        return prefs.uiLayout.visible(.botPage).compactMap { id in
+            available.first { id == "panel:\($0.rawValue)" }
+        }
+    }
     private var tab: DesktopPanelTab {
         let resolved = DesktopPanelTab.resolve(model.panelTab)
-        return tabs.contains(resolved) ? resolved : .activity
+        return tabs.contains(resolved) ? resolved : (tabs.first ?? .activity)
     }
 
     var body: some View {
@@ -128,6 +134,15 @@ private struct BotPanelContent: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.app)
+        .accessibilityHidden(customizing)
+        .background {
+            if !inlineEditing, !customizing { DesktopEscapeKey { model.togglePanel() } }
+        }
+        .overlay {
+            if customizing {
+                UILayoutEditor(zones: [.botPage, .botPanelSections, .botPanelButtons]) { customizing = false }
+            }
+        }
         .overlay {
             // Desktop PanelPage (ff87bf7daf): the routine page covers the
             // whole panel, top bar included.
@@ -192,18 +207,45 @@ private struct BotPanelContent: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            ForEach(prefs.uiLayout.visible(.botPanelButtons), id: \.self) { id in
+                panelButton(id)
+            }
+        }
+        .contentShape(Rectangle())
+        .contextMenu { customizeButton }
+        .padding(.horizontal, 12)
+        .frame(height: 48)
+        .zIndex(2)
+    }
+
+    @ViewBuilder
+    private func panelButton(_ id: String) -> some View {
+        switch id {
+        case "gear":
             DesktopRoundButton(systemImage: "gearshape", label: "Bot settings", icon: .settings) {
                 model.showPersona(nil)
             }
             .accessibilityIdentifier("desktop-panel-gear")
-            Spacer(minLength: 0)
+        case "share":
+            DesktopRoundButton(systemImage: "square.and.arrow.up", label: "Share", icon: .share) {
+                if session.surfaceGate.allows(.botSharing) {
+                    model.showPersona(.sharing)
+                } else if let url = URL(string: "sagax://bot/\(current.id)") {
+                    sharedFile = ShareFile(url: url)
+                }
+            }
+            .accessibilityIdentifier("desktop-panel-share")
+        case "close":
             DesktopRoundButton(systemImage: "xmark", label: "Close", icon: .x) { model.togglePanel() }
-                .keyboardShortcut(inlineEditing ? KeyboardShortcut("w", modifiers: [.command, .control, .option, .shift]) : KeyboardShortcut(.escape, modifiers: []))
                 .accessibilityIdentifier("desktop-panel-close")
+        default: EmptyView()
         }
-        .padding(.horizontal, 12)
-        .frame(height: 48)
-        .zIndex(2)
+    }
+
+    private var customizeButton: some View {
+        Button("Customize", systemImage: "slider.horizontal.3") { customizing = true }
+            .accessibilityIdentifier("bot-panel.customize")
     }
 
     private var menuPlan: BotActionsMenuPlan {
@@ -224,6 +266,7 @@ private struct BotPanelContent: View {
     @ViewBuilder
     private var actionsMenu: some View {
         let plan = menuPlan
+        customizeButton
         ForEach(Array(plan.groups.enumerated()), id: \.offset) { _, group in
             Section {
                 ForEach(group, id: \.self) { item in
@@ -337,6 +380,13 @@ private struct BotPanelContent: View {
 
     @ViewBuilder
     private var tabBody: some View {
+        if !tabs.isEmpty {
+            selectedTabBody
+        }
+    }
+
+    @ViewBuilder
+    private var selectedTabBody: some View {
         switch tab {
         case .activity, .computer:
             AnyView(BotPanelDetails(bot: current))

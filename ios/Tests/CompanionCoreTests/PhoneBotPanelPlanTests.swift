@@ -44,16 +44,31 @@ final class PhoneBotPanelPlanTests: XCTestCase {
 
     func testEveryGroupSharesOneEdge() {
         let m = PhonePanelMetrics.self
-        // the reference's 26 px card edge on its 644 px wide photo of a 430 pt phone
-        XCTAssertEqual(m.margin, 17)
+        // the inset grouped list's edge on an iPhone (#6323)
+        XCTAssertEqual(m.margin, 16)
         // the group title, the footnote, a switch row's text and a routine's
         // text start at one inset; the hairline starts at the label
-        XCTAssertEqual(m.textInset, 20)
+        XCTAssertEqual(m.textInset, 16)
         XCTAssertGreaterThan(m.textColumn, m.iconCentre)
-        XCTAssertLessThan(m.textColumn, m.iconCentre * 2, "the label sits beside the icon, not after its frame")
+        XCTAssertLessThanOrEqual(m.textColumn, m.iconCentre * 2, "the label sits beside the icon, not after its frame")
         XCTAssertEqual(m.groupGap, m.headerToCard)
-        XCTAssertEqual(m.row, 52)
         XCTAssertEqual(m.routineSubtitleLines, 2)
+    }
+
+    /// M-20261204-032: the reference's 52 pt rows read as zoomed; the rows
+    /// take the iOS Settings app's size: 17 pt text in a 44 pt row, the
+    /// switch row as tall, the system's switch, chevron and card corner.
+    func testTheRowsTakeTheSettingsAppSize() {
+        let m = PhonePanelMetrics.self
+        XCTAssertEqual(m.rowSize, 17)
+        XCTAssertEqual(m.row, 44)
+        XCTAssertEqual(m.switchRow, m.row)
+        XCTAssertEqual(m.switchWidth, 63)
+        XCTAssertEqual(m.switchHeight, 28)
+        XCTAssertEqual(m.iconSize, m.rowSize, "the icon at the label's size")
+        XCTAssertLessThan(m.chevronSize, m.rowSize)
+        XCTAssertEqual(m.dividerTrailing, m.textInset)
+        XCTAssertGreaterThanOrEqual(m.cardRadius, m.row / 2, "a card of one row is a capsule, as Settings draws it")
     }
 
     func testTheLibraryChipsShowOnlyWhatCanBeListed() {

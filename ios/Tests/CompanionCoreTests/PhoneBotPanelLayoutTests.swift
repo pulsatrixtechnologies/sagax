@@ -28,16 +28,39 @@ final class PhoneBotPanelLayoutTests: XCTestCase {
     func testTheLeadingControlIsTopLeftAndTheActionsTopRight() throws {
         let panel = try source("App/Profile/BotPanelPhone.swift")
         let bar = try member(panel, from: "private var topBar: some View {")
+        let buttons = try member(panel, from: "private func panelHeadButton(_ id: String) -> some View {")
         XCTAssertFalse(panel.contains("\"gearshape\""), "no gear on the panel")
-        let back = try XCTUnwrap(bar.range(of: "ProfileBackButton"), "the round back control")
+        XCTAssertTrue(buttons.contains("case \"close\":\n            ProfileBackButton"))
+        XCTAssertTrue(buttons.contains("case \"share\":\n            ShareGlassButton"))
+        let back = try XCTUnwrap(bar.range(of: "panelHeadButton(\"close\")"), "the round back control")
         let spacer = try XCTUnwrap(bar.range(of: "Spacer()"))
-        let share = try XCTUnwrap(bar.range(of: "ShareGlassButton"), "share at the top right")
+        let share = try XCTUnwrap(bar.range(of: "headButtons.filter { $0 == \"share\" }"), "share at the top right")
         let more = try XCTUnwrap(bar.range(of: "\"ellipsis\""), "more at the top right")
         XCTAssertLessThan(back.lowerBound, spacer.lowerBound)
         XCTAssertLessThan(spacer.lowerBound, share.lowerBound)
         XCTAssertLessThan(share.lowerBound, more.lowerBound)
         // the more menu opens under its control, in the trailing corner
         XCTAssertTrue(panel.contains("anchor: .topTrailing"))
+    }
+
+    /// #6323: the bot page drew our round controls inside the system bar's
+    /// own glass (a doubled outline) and the page's black between that bar
+    /// and the banner. It draws its own bar, one glass outline per control,
+    /// over a banner that runs up to the top of the screen and stretches on
+    /// a pull.
+    func testTheBotPageDrawsItsOwnBarOverTheBanner() throws {
+        let page = try source("App/Profile/BotProfilePage.swift")
+        XCTAssertFalse(page.contains("ToolbarItem(placement: .topBarLeading)"), "no control in the system bar")
+        XCTAssertTrue(page.contains(".toolbar(.hidden, for: .navigationBar)"))
+        XCTAssertTrue(page.contains("SwipeBackBridge()"), "the swipe back still works")
+        let bar = try member(page, from: "private var phoneBar: some View {")
+        XCTAssertTrue(bar.contains("ProfileBackButton"), "the panel's round back control")
+        let actions = try member(page, from: "private var phoneActions: some View {")
+        XCTAssertEqual(actions.components(separatedBy: ".themeGlass(").count, 2, "one glass capsule")
+        XCTAssertFalse(actions.contains("strokeBorder"), "nothing inside draws a ring of its own")
+        XCTAssertFalse(actions.contains(".background("), "nothing inside draws a fill of its own")
+        let banner = try member(page, from: "private var banner: some View {")
+        XCTAssertTrue(banner.contains(".offset(y: -above)"), "the wash runs up under the bar and stretches on a pull")
     }
 
     func testThePanelHasNoTabSwitchAndAnEditPill() throws {

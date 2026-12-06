@@ -28,9 +28,11 @@ export type PersonalAuthState = "connected" | "ready" | "needs_sign_in" | "needs
 
 // Why a saved address is out of the turns right now, as the server's own
 // address check says it: their Tailscale network is not connected, this launch
-// has no path into it yet, or the address is private to this server. The same
-// codes the capabilities list words (shared/capabilities.ts).
-export type PersonalMcpPathState = "private_address" | "tailnet_off" | "route_not_ready";
+// has no path into it yet, their own computer is not connected to this server,
+// routes no traffic for their bots or runs an app too old to open the port, or
+// the address is private to this server. The same codes the capabilities
+// list words (shared/capabilities.ts).
+export type PersonalMcpPathState = "private_address" | "tailnet_off" | "route_not_ready" | "computer_off" | "computer_network_off" | "computer_outdated";
 
 /** The refusals of a personal server's address, worded here from the code the
  * server sends (server/people/person-connections.ts): the same sentences as
@@ -43,6 +45,11 @@ const ADDRESS_REFUSAL_KEY: Readonly<Record<string, LocaleKey>> = {
   no_environment: "capabilities.reason.noEnvironment",
   https_required: "capabilities.reason.httpsRequired",
   unresolved: "capabilities.reason.unresolved",
+  computer_off: "capabilities.reason.computerOff",
+  computer_network_off: "capabilities.reason.computerNetworkOff",
+  computer_outdated: "capabilities.reason.computerOutdated",
+  https_on_computer: "capabilities.reason.httpsOnComputer",
+  oauth_on_computer: "capabilities.reason.oauthOnComputer",
 };
 
 /** What the add and edit forms of a personal server show for a failure. */
@@ -53,12 +60,14 @@ export function personalServerError(failure: unknown): string {
 }
 
 // `tailnet`: the server's address is on a Tailscale network, so the person's
-// bots reach it through their own node and nobody else's (the server answers
-// this, per person; the row says which path the server takes). `pathState`:
-// that address is out of the turns, with the reason; absent: nothing to say,
-// the row shows its sign-in state.
+// bots reach it through their own node and nobody else's. `ownComputer`: the
+// address is a port on the person's own computer, so their bots reach it
+// through their own desktop tunnel and nobody else's. The server answers both,
+// per person; the row says which path the server takes. `pathState`: that
+// address is out of the turns, with the reason; absent: nothing to say, the
+// row shows its sign-in state.
 export type PersonalServer =
-  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; pathState?: PersonalMcpPathState; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
+  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; ownComputer: boolean; pathState?: PersonalMcpPathState; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
   | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number; authState: PersonalAuthState; /** Technical status and scrubbed stderr from the last failed start. */ startError?: { status: string; tail?: string } };
 
 export interface MyConnections {

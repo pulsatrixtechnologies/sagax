@@ -338,6 +338,8 @@ export async function createAcpInstance(
         sessionModelSwitch: "unsupported",
         agentsMcp: true,
     customMcp: true,
+    // the facade of a server on their own computer gets the turn's egress proxy (facadeNetworkEnv)
+    ownComputerMcp: true,
         computerMcp: true,
         browserMcp: true,
         dataMcp: true,

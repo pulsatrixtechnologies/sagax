@@ -13,14 +13,14 @@ const TAILNET_URL = "http://workstation.example.ts.net:9001/mcp";
 const PUBLIC_URL = "https://mcp.example.com/mcp";
 const PRINCIPAL = "pr_ada";
 
-type Answer = { route?: "tailnet" | "host"; refused: boolean; reason: string | null };
+type Answer = { route?: "tailnet" | "computer" | "host"; refused: boolean; reason: string | null };
 
 /** `refused`: the mount's cached answer for the tailnet address, with its reason
  * and the route it takes (their node unless said otherwise). */
-function host(servers: Record<string, PersonalMcpServer>, answer?: Answer) {
+function host(servers: Record<string, PersonalMcpServer>, answer?: Answer, url = TAILNET_URL) {
   const checks = new Map<string, { at: number; route: string; refused: boolean; reason: string | null }>();
-  const full = answer ? { route: "tailnet", ...answer } : undefined;
-  if (full) checks.set(personalHostCheckKey(PRINCIPAL, TAILNET_URL), { at: Date.now(), ...full });
+  const full = answer ? { route: url === TAILNET_URL ? "tailnet" : "computer", ...answer } : undefined;
+  if (full) checks.set(personalHostCheckKey(PRINCIPAL, url), { at: Date.now(), ...full });
   const h: Record<string, any> = {
     IDENTITY: { kind: "perspicax" },
     userSandbox: true,
@@ -39,8 +39,8 @@ function host(servers: Record<string, PersonalMcpServer>, answer?: Answer) {
 const remote = (url: string): PersonalMcpServer => ({ kind: "remote", type: "http", url, auth: "none", enabled: true, addedAt: 1 });
 
 /** one person's list, as their screen gets it */
-const listed = async (servers: Record<string, PersonalMcpServer>, answer?: Answer): Promise<Array<Record<string, any>>> =>
-  createPersonalServerListing(() => host(servers, answer))(PRINCIPAL);
+const listed = async (servers: Record<string, PersonalMcpServer>, answer?: Answer, url?: string): Promise<Array<Record<string, any>>> =>
+  createPersonalServerListing(() => host(servers, answer, url))(PRINCIPAL);
 
 describe("personalServerListing", () => {
   it("answers a tailnet row left out of the turns with the reason, not with connected", async () => {
@@ -57,6 +57,17 @@ describe("personalServerListing", () => {
     const open = await listed({ lab: remote(TAILNET_URL) }, { refused: false, reason: null });
     expect(open[0]).toMatchObject({ tailnet: true, authState: "ready" });
     expect(open[0]?.pathState).toBeUndefined();
+  });
+
+  // Their computer away is the same channel as their network off: one path
+  // state with its reason, never a sign-in state of its own.
+  it("answers a row on their own computer that is away with the reason, its sign-in state untouched", async () => {
+    const LOCAL_URL = "http://127.0.0.1:3000/mcp";
+    const away = await listed({ desk: remote(LOCAL_URL) }, { refused: true, reason: "computer_off" }, LOCAL_URL);
+    expect(away[0]).toMatchObject({ name: "desk", ownComputer: true, tailnet: false, pathState: "computer_off", authState: "ready" });
+    const back = await listed({ desk: remote(LOCAL_URL) }, { refused: false, reason: null }, LOCAL_URL);
+    expect(back[0]).toMatchObject({ ownComputer: true, authState: "ready" });
+    expect(back[0]?.pathState).toBeUndefined();
   });
 
   it("says nothing about the path for a server the check never refuses", async () => {

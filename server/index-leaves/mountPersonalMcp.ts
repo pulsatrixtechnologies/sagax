@@ -2,12 +2,13 @@
 /** mountPersonalMcp (#1388). Pure move from server/index.ts. */
 import { personalMcpPrecheck } from "../turns/turn-mounts.ts";
 import { mountTailnetUrl } from "../people/personal-mcp-route.ts";
+import { personalMcpDialUrl } from "../people/personal-mcp-path.ts";
 import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
-import type { PersonalMcpRefusalReason } from "../people/person-connections.ts";
+import type { PersonalMcpLeftOutReason } from "../people/person-connections.ts";
 export type Host = Record<string, any>;
 
 export function createMountPersonalMcp(getHost: () => Host): any {
-async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; unattended?: boolean; deadlineAt?: number }, ) {
+async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; onComputer?: boolean; ownComputerMcp?: boolean; unattended?: boolean; deadlineAt?: number }, ) {
   const host = getHost();
   // GitHub servers left out: the person has no GitHub connection (the
   // turn's prompt says so, githubWithheldPrompt), as mountPluginMcp does.
@@ -16,15 +17,27 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   // note tells the bot they are starting.
   const starting: string[] = [];
   // Servers the address check left out of this turn, each with its reason (their
-  // network is off, this launch has no path into it yet, a private address):
+  // network is off, this launch has no path into it yet, their computer is away
+  // or this turn does not work on it, a private address):
   // the one list the turn's MCP section says (customMcpPrompt), so a turn never
   // ends silent about a server it left out.
-  const leftOut: Array<{ name: string; reason: PersonalMcpRefusalReason }> = [];
+  const leftOut: Array<{ name: string; reason: PersonalMcpLeftOutReason }> = [];
+  // Whether this turn's network leaves from the person's own computer: its
+  // Workspace fixed there (the turn says so) and an egress proxy on this server
+  // to carry it (turnNetworkProxy gives none without one).
+  const onComputer = input.onComputer === true && Boolean(host.egressProxy);
 
-  if (host.IDENTITY.kind !== "perspicax" || !input.customMcp || !input.principal) return { githubWithheld, starting, leftOut };
+  if (host.IDENTITY.kind !== "perspicax" || !input.principal) return { githubWithheld, starting, leftOut };
   const principalId = input.principal.trim().toLowerCase();
+  // A turn that mounts none of their servers says so too: no port of their
+  // computer stays open from a turn before it.
+  const none = () => {
+    host.egressProxy?.ownComputerPorts?.(input.threadId, principalId, input.botId, []);
+    return { githubWithheld, starting, leftOut };
+  };
+  if (!input.customMcp) return none();
   let servers: Record<string, PersonalMcpServer>;
-  try { servers = host.personConnections.servers(principalId); } catch { return { githubWithheld, starting, leftOut }; }
+  try { servers = host.personConnections.servers(principalId); } catch { return none(); }
   const github = host.personGithub(principalId);
   // lot 4: a name the organization declares for this person is theirs
   // (organization > Me); mountPluginMcp mounts it next.
@@ -34,6 +47,11 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   // deadline (personal and plugin mounts share one clock).
   const budgetMs = input.deadlineAt !== undefined ? Math.max(0, input.deadlineAt - Date.now()) : waitMs;
   const pending: Array<{ name: string; spec: { argv: string[]; env: Record<string, string> | undefined } }> = [];
+  // The ports of their own computer this turn mounts a server on: the only
+  // ports of that computer's loopback the egress proxy will ask their desktop
+  // for, and only for this person in this thread (kept per bot, checked per
+  // thread and person: server/desktop/desktop-egress.ts `ownComputerPorts`).
+  const computerPorts: number[] = [];
   for (const [name, server] of Object.entries(servers)) {
     // server/turns/turn-mounts.ts, shared with the capabilities resolver: off, a
     // name the turn already has, a reserved name, no environment for a
@@ -68,6 +86,22 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       leftOut.push({ name, reason: answer.reason ?? "private_address" });
       continue;
     }
+    // A server on the person's own computer is dialled through their desktop
+    // tunnel, under a name only this turn's egress proxy answers: an engine that
+    // never gets that proxy (`ownComputerMcp`) could only fail at every call, so
+    // the server stays out of its turns, and the turn says why.
+    if (answer.route === "computer" && input.ownComputerMcp !== true) {
+      leftOut.push({ name, reason: "computer_engine" });
+      continue;
+    }
+    // Only a turn whose network leaves from that computer has the proxy (its
+    // Workspace fixed there, the egress proxy attached; an Auto turn has none).
+    // On any other turn the Sagax host would dial the address itself and answer
+    // it for itself, so the server stays out of that turn, and the turn says so.
+    if (answer.route === "computer" && !onComputer) {
+      leftOut.push({ name, reason: "computer_only" });
+      continue;
+    }
     if (server.auth === "oauth") {
       const manager = host.personOAuth(principalId);
       const spec = { [name]: host.personalRemoteSpec(server) };
@@ -81,7 +115,12 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     // and its person's route key for this conversation, and their saved address stays
     // the address they see everywhere else. The route is the check's own
     // answer: the host never dials an address their node must dial.
-    let url = server.url;
+    // A server on their own computer goes under the name their desktop tunnel
+    // answers (server/desktop/desktop-egress.ts): an engine would otherwise
+    // bypass the proxy for `127.0.0.1` and dial its own machine. In a lab the
+    // route is always the host's, and the address is dialled as written.
+    let url = answer.route === "computer" ? personalMcpDialUrl(server.url) : server.url;
+    if (answer.route === "computer") computerPorts.push(Number(new URL(server.url).port || 80));
     if (answer.route === "tailnet") {
       // the key is the conversation's, the same at every turn of it: an engine
       // kept warm keeps a key that works, however many turns it lives
@@ -95,6 +134,9 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     }
     integrations.custom = { ...integrations.custom, [name]: { type: server.type, url, headers } };
   }
+  // said at every mount, an empty list included: a turn that mounts none of
+  // them leaves no port of their computer open from the turn before
+  host.egressProxy?.ownComputerPorts?.(input.threadId, principalId, input.botId, computerPorts);
   if (pending.length && host.stdioRelay) {
     // #5976: one shared deadline only (personal + plugin). No extra grace
     // after it: turn-2 relaunch no longer pays 30 s, so buying late warms

@@ -19,7 +19,7 @@ const remote = (url: string, extra: Partial<PersonalMcpServer> = {}): PersonalMc
 /** The address check's answer for one person and address: the route the mount
  * takes and the refusal with its reason. A bare boolean is a refusal (or not) of
  * an address the host dials. */
-type Answer = { route: "tailnet" | "host"; refused: boolean; reason: string | null };
+type Answer = { route: "tailnet" | "computer" | "host"; refused: boolean; reason: string | null };
 type Check = (url: string, principal?: string) => Promise<boolean | Answer>;
 const asAnswer = (value: boolean | Answer): Answer => typeof value === "boolean" ? { route: "host", refused: value, reason: value ? "private_address" : null } : value;
 
@@ -35,9 +35,11 @@ function host(people: Record<string, { servers: Record<string, PersonalMcpServer
   };
 }
 
-async function mount(people: Parameters<typeof host>[0], principal: string, refusal?: Check) {
+/** `ownComputerMcp`: the turn's engine gets the egress proxy (every engine but
+ * the chat engines today, server/contracts.ts). */
+async function mount(people: Parameters<typeof host>[0], principal: string, refusal?: Check, onComputer?: boolean, extra: Record<string, unknown> = { egressProxy: {} }, ownComputerMcp = true) {
   const integrations: { custom?: Record<string, any> } = {};
-  const result = await createMountPersonalMcp(() => host(people, refusal))(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal });
+  const result = await createMountPersonalMcp(() => ({ ...host(people, refusal), ...extra }))(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal, ownComputerMcp, ...(onComputer !== undefined ? { onComputer } : {}) });
   return { custom: integrations.custom ?? {}, withheld: (result?.githubWithheld ?? []) as string[], leftOut: (result?.leftOut ?? []) as Array<{ name: string; reason: string }> };
 }
 
@@ -300,5 +302,126 @@ describe("a personal server on the turn's person's tailnet mounts for that perso
     expect((await mount(both, "a", refusal)).custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
     expect((await mount(both, "b", refusal)).custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
     expect(asked.map(([url]) => url)).toEqual(["https://docs.example.com/mcp", "https://docs.example.com/mcp"]);
+  });
+});
+
+// The other private path of the same mount: a port on the person's own computer.
+// Their desktop tunnel answers it, and only a turn whose network leaves from
+// that computer has a tunnel (its Workspace fixed there; an Auto turn has no
+// proxy). Example addresses only.
+const LOCAL_URL = "http://127.0.0.1:3000/mcp";
+const PERSON_LOCAL_URL = "http://person-local.sagax.invalid.:3000/mcp";
+/** the address check's answer for a port on their computer, while it is connected */
+const onTheirComputer: Check = async () => ({ route: "computer", refused: false, reason: null });
+
+describe("a personal server on the person's own computer mounts only on their computer", () => {
+  const people = { a: { servers: { lab: remote(LOCAL_URL) } } };
+
+  it("a turn working on that computer gets it, under the name their tunnel answers", async () => {
+    const { custom, leftOut } = await mount(people, "a", onTheirComputer, true);
+    expect(custom.lab).toMatchObject({ type: "http", url: PERSON_LOCAL_URL });
+    expect(leftOut).toEqual([]);
+  });
+
+  // The list reads ready while their computer is connected, so a turn that
+  // leaves the server out says why, in the one list of the turn's MCP section.
+  it("a turn not working on that computer gets nothing, and names the server it left out", async () => {
+    const { custom, leftOut } = await mount(people, "a", onTheirComputer, false);
+    expect(custom.lab).toBeUndefined();
+    expect(leftOut).toEqual([{ name: "lab", reason: "computer_only" }]);
+  });
+
+  // The name it is mounted under answers only through this turn's egress
+  // proxy: an engine that never gets that proxy would fail at every call, so
+  // its turns leave the server out and say why, wherever the turn works, and
+  // no port of their computer is opened for it.
+  it("an engine that cannot reach their computer gets nothing, and names the server it left out", async () => {
+    const said: number[][] = [];
+    const egressProxy = { ownComputerPorts: (_thread: string, _person: string, _bot: string, ports: number[]) => { said.push([...ports]); } };
+    for (const onComputer of [true, false]) {
+      const { custom, leftOut } = await mount(people, "a", onTheirComputer, onComputer, { egressProxy }, false);
+      expect(custom.lab).toBeUndefined();
+      expect(leftOut).toEqual([{ name: "lab", reason: "computer_engine" }]);
+    }
+    expect(said).toEqual([[], []]);
+    // an address the host dials itself is not the engine's business
+    const docs = await mount({ a: { servers: { docs: remote("https://docs.example.com/mcp") } } }, "a", async () => false, true, { egressProxy }, false);
+    expect(docs.custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
+    expect(docs.leftOut).toEqual([]);
+  });
+
+  // A turn on their computer has a way out only through this server's egress
+  // proxy (turnNetworkProxy gives none without one): no proxy, no mount.
+  it("a turn on that computer gets nothing either when this server has no egress proxy", async () => {
+    const { custom, leftOut } = await mount(people, "a", onTheirComputer, true, {});
+    expect(custom.lab).toBeUndefined();
+    expect(leftOut).toEqual([{ name: "lab", reason: "computer_only" }]);
+  });
+
+  // Their computer away is the address check's own reason (`computer_off`,
+  // read by their rows too), said once in the same list.
+  it("a computer that is away is the address check's answer, said with its reason", async () => {
+    const asked: string[] = [];
+    const refusal: Check = async (url) => { asked.push(url); return { route: "computer", refused: true, reason: "computer_off" }; };
+    const { custom, leftOut } = await mount(people, "a", refusal, false);
+    expect(custom.lab).toBeUndefined();
+    expect(asked).toEqual([LOCAL_URL]);
+    expect(leftOut).toEqual([{ name: "lab", reason: "computer_off" }]);
+  });
+
+  // The egress proxy asks their desktop for a port of its own only when this
+  // turn mounted a server of theirs on it: the mount says which ports, for this
+  // person, this thread and this bot, and says an empty list when it mounted
+  // none, so nothing stays open from the turn before.
+  it("tells the egress proxy which ports of their computer this turn mounted, and only those", async () => {
+    const said: Array<[string, string, string, number[]]> = [];
+    const egressProxy = { ownComputerPorts: (threadId: string, person: string, botId: string, ports: number[]) => { said.push([threadId, person, botId, [...ports]]); } };
+    const several = { a: { servers: { lab: remote(LOCAL_URL), notes: remote("http://localhost:4100/mcp"), plain: remote("http://[::1]/mcp"), docs: remote("https://docs.example.com/mcp") } } };
+    const byRoute: Check = async (url) => url.startsWith("https://") ? false : { route: "computer", refused: false, reason: null };
+    await mount(several, "a", byRoute, true, { egressProxy });
+    // a turn that does not work on that computer mounts none of them
+    await mount(several, "a", byRoute, false, { egressProxy });
+    // nor does one whose address check refuses them (their option is off)
+    await mount(several, "a", async (url) => url.startsWith("https://") ? false : { route: "computer", refused: true, reason: "computer_network_off" }, true, { egressProxy });
+    expect(said).toEqual([["t1", "a", "b1", [3000, 4100, 80]], ["t1", "a", "b1", []], ["t1", "a", "b1", []]]);
+  });
+
+  // A turn that returns before reading their servers (an engine that takes no
+  // custom servers, a list it cannot read) says the empty list all the same.
+  it("says an empty list of ports when the mount returns early", async () => {
+    const said: number[][] = [];
+    const egressProxy = { ownComputerPorts: (_thread: string, _person: string, _bot: string, ports: number[]) => { said.push([...ports]); } };
+    const base = host(people, onTheirComputer);
+    const unreadable = { ...base, egressProxy, personConnections: { servers: () => { throw new Error("unreadable"); } } };
+    const turn = { botId: "b1", threadId: "t1", generation: "g1", principal: "a", onComputer: true, ownComputerMcp: true };
+    await createMountPersonalMcp(() => ({ ...base, egressProxy }))({}, { ...turn, customMcp: false });
+    await createMountPersonalMcp(() => unreadable)({}, { ...turn, customMcp: true });
+    expect(said).toEqual([[], []]);
+  });
+
+  it("names each state of their computer the address check answers", async () => {
+    for (const reason of ["computer_off", "computer_network_off", "computer_outdated"]) {
+      const { custom, leftOut } = await mount(people, "a", async () => ({ route: "computer", refused: true, reason }), true);
+      expect(custom.lab, reason).toBeUndefined();
+      expect(leftOut, reason).toEqual([{ name: "lab", reason }]);
+    }
+  });
+
+  it("asks no place at all for an address the host can dial itself", async () => {
+    const both = { a: { servers: { docs: remote("https://docs.example.com/mcp") } } };
+    const { custom, leftOut } = await mount(both, "a", async () => false, false);
+    expect(custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
+    expect(leftOut).toEqual([]);
+  });
+
+  // The engine would bypass a proxy for 127.0.0.1 and dial its own machine, so
+  // the name is swapped only for that route: every other address is handed over
+  // exactly as the person wrote it, and a lab (whose answer is always the
+  // host's route) dials even a loopback one as written.
+  it("keeps every other address as saved", async () => {
+    const people = { a: { servers: { docs: remote("https://docs.example.com/mcp"), lab: remote(LOCAL_URL) } } };
+    const { custom } = await mount(people, "a", async () => false, true);
+    expect(custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
+    expect(custom.lab).toMatchObject({ url: LOCAL_URL });
   });
 });

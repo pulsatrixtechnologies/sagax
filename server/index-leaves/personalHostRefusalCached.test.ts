@@ -51,11 +51,20 @@ async function joinTailnet(dataDir: string, principalId: string): Promise<void> 
 
 /** `checks`: what this launch remembers of its answers, so a test can read the
  * reason back the way a screen does. Whether the launch can dial at all is the
- * route's own state (`routeAttached` below), not a field of the host. */
-function host(dataDir: string, checks: HostChecks = new Map()) {
+ * route's own state (`routeAttached` below), not a field of the host.
+ * `desktopConnected`: whose own computer answers through its own desktop
+ * tunnel right now. */
+function host(dataDir: string, checks: HostChecks = new Map(), options: { desktopConnected?: string[]; desktopOutdated?: string[]; networkOff?: string[] } = {}) {
   return {
     IDENTITY: { kind: "perspicax" },
     DATA_DIR: dataDir,
+    ...(options.desktopConnected ? { desktopTunnels: {
+      connected: (principalId: string) => options.desktopConnected!.includes(principalId),
+      // the app on their computer opens a port of its own for its person
+      opensOwnMcp: (principalId: string) => options.desktopConnected!.includes(principalId) && !options.desktopOutdated?.includes(principalId),
+    } } : {}),
+    // each person's own option "Route traffic through this computer"
+    workplacePreference: (principalId: string) => ({ network: options.networkOff?.includes(principalId) ? "off" : "all" }),
     personalHostChecks: checks,
   };
 }
@@ -152,8 +161,12 @@ describe("personalHostRefusalCached", () => {
     expect(await onPathCheck(TAILNET_URL, "pr_nimbus")).toBe(true);
     expect(reasonOn(onPath, "pr_nimbus", TAILNET_URL)).toBe("tailnet_off");
     // an address private to this server keeps its own word
-    expect(await onPathCheck("https://127.0.0.1:9001/mcp", "pr_ada")).toBe(true);
-    expect(reasonOn(onPath, "pr_ada", "https://127.0.0.1:9001/mcp")).toBe("private_address");
+    expect(await onPathCheck("https://10.0.0.5:9001/mcp", "pr_ada")).toBe(true);
+    expect(reasonOn(onPath, "pr_ada", "https://10.0.0.5:9001/mcp")).toBe("private_address");
+    // and a port on their own computer while it is away says that, through the
+    // same cache
+    expect(await onPathCheck("http://127.0.0.1:9001/mcp", "pr_ada")).toBe(true);
+    expect(reasonOn(onPath, "pr_ada", "http://127.0.0.1:9001/mcp")).toBe("computer_off");
     // an address that mounts, and one nobody has asked about, have nothing to say
     expect(await onPathCheck(TAILNET_URL, "pr_ada")).toBe(false);
     expect(reasonOn(onPath, "pr_ada", TAILNET_URL)).toBeUndefined();
@@ -239,6 +252,72 @@ describe("personalHostRefusalCached", () => {
     // no node of theirs: the host would dial it, and http never goes in the clear
     expect(await answer(TAILNET_URL, "pr_nimbus")).toEqual({ route: "host", refused: true, reason: "tailnet_off" });
     expect(await answer("https://140.82.112.21/mcp", "pr_ada")).toEqual({ route: "host", refused: false, reason: null });
-    expect(await answer("https://127.0.0.1:9001/mcp", "pr_ada")).toEqual({ route: "host", refused: true, reason: "private_address" });
+    // loopback written as such is their computer, which is not connected here
+    expect(await answer("http://127.0.0.1:9001/mcp", "pr_ada")).toEqual({ route: "computer", refused: true, reason: "computer_off" });
+    expect(await answer("https://10.0.0.5:9001/mcp", "pr_ada")).toEqual({ route: "host", refused: true, reason: "private_address" });
+  });
+});
+
+// The other private path of the same mount check: a port on the person's own
+// computer, answered by their own desktop tunnel. Example addresses only.
+describe("personalHostRefusalCached on the person's own computer", () => {
+  const LOCAL_URL = "http://127.0.0.1:3000/mcp";
+
+  it("takes that port for the person whose computer is connected, and not for another", async () => {
+    const check = createPersonalHostRefusalCached(() => host(tempDir(), new Map(), { desktopConnected: ["pr_ada"] }));
+    expect(await check(LOCAL_URL, "pr_ada")).toBe(false);
+    expect(await check(LOCAL_URL, "pr_nimbus")).toBe(true);
+    // and never for a server with no person (a plugin's own)
+    expect(await check(LOCAL_URL)).toBe(true);
+  });
+
+  // Their computer is a live fact, not a cached look at one: a machine that
+  // came back is used in the next turn, and one that left stops being mounted.
+  it("answers again every time, so a computer that came back is mounted at once", async () => {
+    const connected: string[] = [];
+    const check = createPersonalHostRefusalCached(() => host(tempDir(), new Map(), { desktopConnected: connected }));
+    expect(await check(LOCAL_URL, "pr_ada")).toBe(true);
+    connected.push("pr_ada");
+    expect(await check(LOCAL_URL, "pr_ada")).toBe(false);
+    connected.length = 0;
+    expect(await check(LOCAL_URL, "pr_ada")).toBe(true);
+  });
+
+  // One channel for why an address is out of the turns: the answer for their
+  // computer goes through the same detail function and the same cache as a
+  // tailnet one, so their rows read `computer_off` and never a bare no.
+  it("stores the reason of each answer, and the next answer replaces it", async () => {
+    const connected: string[] = [];
+    const checks: HostChecks = new Map();
+    const check = createPersonalHostRefusalCached(() => host(tempDir(), checks, { desktopConnected: connected }));
+    const reason = (principal: string) => personalHostRefusalReasonCached({ personalHostChecks: checks }, principal, LOCAL_URL);
+    expect(reason("pr_ada")).toBeUndefined();
+    expect(await check(LOCAL_URL, "pr_ada")).toBe(true);
+    expect(reason("pr_ada")).toBe("computer_off");
+    connected.push("pr_ada");
+    expect(await check(LOCAL_URL, "pr_ada")).toBe(false);
+    expect(reason("pr_ada")).toBeUndefined();
+    // another person's computer is never their answer
+    expect(await check(LOCAL_URL, "pr_nimbus")).toBe(true);
+    expect(reason("pr_nimbus")).toBe("computer_off");
+    expect(reason("pr_ada")).toBeUndefined();
+  });
+
+  // Three facts about their computer, three things to do: start Sagax there,
+  // turn "Route traffic through this computer" on, update the app. Each is the
+  // person's own: another person's option or app changes nothing for them.
+  it("tells a computer that routes no traffic, and an app too old, from a computer that is away", async () => {
+    const checks: HostChecks = new Map();
+    const options = { desktopConnected: ["pr_ada", "pr_nimbus"], networkOff: ["pr_ada"], desktopOutdated: [] as string[] };
+    const answer = createPersonalHostAnswerCached(() => host(tempDir(), checks, options));
+    expect(await answer(LOCAL_URL, "pr_ada")).toEqual({ route: "computer", refused: true, reason: "computer_network_off" });
+    expect(await answer(LOCAL_URL, "pr_nimbus")).toEqual({ route: "computer", refused: false, reason: null });
+    // they turn the option on: the next look answers, nothing is kept
+    options.networkOff = [];
+    expect(await answer(LOCAL_URL, "pr_ada")).toEqual({ route: "computer", refused: false, reason: null });
+    options.desktopOutdated = ["pr_nimbus"];
+    expect(await answer(LOCAL_URL, "pr_nimbus")).toEqual({ route: "computer", refused: true, reason: "computer_outdated" });
+    expect(await answer(LOCAL_URL, "pr_ada")).toEqual({ route: "computer", refused: false, reason: null });
+    expect(personalHostRefusalReasonCached({ personalHostChecks: checks }, "pr_nimbus", LOCAL_URL)).toBe("computer_outdated");
   });
 });

@@ -13,9 +13,17 @@
 //
 // Never reachable from elsewhere: no port is opened here. The person's own
 // option "local network only" is applied on this side too.
+//
+// This computer's own services are never opened, with one exception the
+// server has to name on each request: the port of a personal MCP server this
+// person saved on their own computer, for a turn of theirs that works on this
+// computer (`own: "personal-mcp"`, see `ownMcpVerdict`). It is not a way into
+// loopback: any other request for loopback is refused as before.
 import dns from "node:dns/promises";
 import net from "node:net";
 import tls from "node:tls";
+
+import { MANAGED_COMPANION_ORIGIN_PORT } from "./companion-origin-gateway.mjs";
 
 export const TUNNEL = { OPEN: 1, OPENED: 2, FAILED: 3, DATA: 4, END: 5 };
 const MAX_STREAMS = 256;
@@ -59,6 +67,49 @@ export function isBlockedAddress(address) {
     return mapped ? isBlockedAddress(mapped[1]) : false;
   }
   return true;
+}
+
+/** The mark the server puts on the one loopback request this computer opens:
+ * the port of a personal MCP server the person saved on this computer. Sent
+ * back on the tunnel's handshake too (`OWN_MCP_HEADER`), so the server knows
+ * this app understands it and says so on the person's row when it does not. */
+export const OWN_PERSONAL_MCP = "personal-mcp";
+export const OWN_MCP_HEADER = "x-sagax-tunnel-opens";
+
+/** Whether this computer opens one of its own ports for the person's own
+ * personal MCP server. Only a request the server marked as such gets here, and
+ * the tunnel belongs to one person (their session and this desktop's secret),
+ * so no other person's request can carry the mark to this computer.
+ *
+ * - "Route traffic through this computer" off: refused like everything else.
+ *   The person switched off what bots reach through this computer, and a
+ *   setting is not walked around; their row says so. "Local network only"
+ *   opens it: this computer is as local as it gets.
+ * - The address is this computer's loopback, written as `127.0.0.1`, and a
+ *   port: nothing the server could write there names another machine.
+ * - Never a port of this app itself (`appPorts`: its own local server; and
+ *   `APP_FIXED_PORTS`, the ones it always listens on beside it), which trusts
+ *   loopback as the person at the keyboard. */
+/** The loopback ports this app listens on at a fixed number, beside its own
+ * server: the origin gateway of a managed companion
+ * (companion-origin-gateway.mjs). */
+const APP_FIXED_PORTS = [MANAGED_COMPANION_ORIGIN_PORT];
+
+export function ownMcpVerdict(host, port, network, appPorts = []) {
+  if (network === "off") return { ok: false, code: "disabled", message: "Network routing through this computer is off" };
+  if (host !== "127.0.0.1" || !Number.isInteger(port) || port < 1 || port > 65535) return { ok: false, code: "bad", message: "Invalid destination" };
+  if (appPorts.includes(port) || APP_FIXED_PORTS.includes(port)) return { ok: false, code: "blocked", message: "This port belongs to Sagax itself on this computer and is not reachable through it" };
+  return { ok: true, address: "127.0.0.1" };
+}
+
+/** This computer's loopback, for a server that listens on one family only: a
+ * server started on `localhost` may hold `::1` and not `127.0.0.1`. */
+async function connectOwnLoopback(port, connect) {
+  try { return await connect({ host: "127.0.0.1", port }); }
+  catch (first) {
+    try { return await connect({ host: "::1", port }); }
+    catch { throw first; }
+  }
 }
 
 /** Whether this computer opens host:port for a bot, given the person's
@@ -340,9 +391,9 @@ function defaultConnectTls({ host, port }) {
 /** One tunnel. `WebSocketImpl` is the platform WebSocket (Node's global in
  * Electron's main process), given headers: the session cookie, the origin
  * and the bridge secret. Resolves once open; `closed` settles when it ends. */
-export function openDesktopTunnel({ url, headers, network = () => "all", resolveProxy, proxyCredentials = proxyCredentialsFromEnv(), lookup, connect = defaultConnect, connectTls = defaultConnectTls, record = () => {}, WebSocketImpl = globalThis.WebSocket }) {
+export function openDesktopTunnel({ url, headers, network = () => "all", resolveProxy, proxyCredentials = proxyCredentialsFromEnv(), lookup, connect = defaultConnect, connectTls = defaultConnectTls, record = () => {}, appPorts = () => [], WebSocketImpl = globalThis.WebSocket }) {
   const streams = new Map();
-  const socket = new WebSocketImpl(url, { headers });
+  const socket = new WebSocketImpl(url, { headers: { ...headers, [OWN_MCP_HEADER]: OWN_PERSONAL_MCP } });
   socket.binaryType = "arraybuffer";
   let closedResolve;
   const closed = new Promise(resolve => { closedResolve = resolve; });
@@ -363,6 +414,45 @@ export function openDesktopTunnel({ url, headers, network = () => "all", resolve
       let target;
       try { target = JSON.parse(payload.toString("utf8")); } catch { fail(stream, "bad", "Invalid request"); return; }
       if (streams.size >= MAX_STREAMS) { fail(stream, "busy", "Too many connections"); return; }
+      /** The stream is open: bytes flow both ways until either side ends. */
+      const carry = upstream => {
+        streams.set(stream, upstream);
+        upstream.on("data", chunk => {
+          send(TUNNEL.DATA, stream, chunk);
+          if (socket.bufferedAmount > PAUSE_ABOVE) {
+            upstream.pause();
+            const wait = setInterval(() => { if (socket.bufferedAmount < PAUSE_ABOVE / 2 || socket.readyState !== 1) { clearInterval(wait); upstream.resume(); } }, 50);
+          }
+        });
+        upstream.on("end", () => send(TUNNEL.END, stream));
+        upstream.on("close", () => streams.delete(stream));
+        upstream.on("error", () => { streams.delete(stream); send(TUNNEL.END, stream); });
+        send(TUNNEL.OPENED, stream);
+        upstream.resume();
+      };
+      // The person's own personal MCP server on this computer: the one request
+      // for loopback this computer opens, and only with the server's mark. It
+      // goes straight to loopback, never through the system proxy (a proxy
+      // would dial its own loopback).
+      if (target?.own !== undefined) {
+        void (async () => {
+          const verdict = target.own === OWN_PERSONAL_MCP
+            ? ownMcpVerdict(target?.host, target?.port, network(), appPorts())
+            : { ok: false, code: "bad", message: "Invalid request" };
+          const entry = { host: String(target?.host ?? ""), port: Number(target?.port) || 0, via: "your own MCP server" };
+          if (!verdict.ok) { record({ ...entry, ok: false, error: verdict.message }); fail(stream, verdict.code, verdict.message); return; }
+          let upstream;
+          try { upstream = await connectOwnLoopback(target.port, connect); }
+          catch (error) {
+            record({ ...entry, ok: false, error: error.message });
+            fail(stream, "refused", `Could not connect to port ${target.port} on this computer: is your MCP server running?`);
+            return;
+          }
+          record({ ...entry, ok: true });
+          carry(upstream);
+        })();
+        return;
+      }
       void (async () => {
         const valid = typeof target?.host === "string" && Number.isInteger(target?.port);
         // The system's settings for this destination (proxy, PAC file, or
@@ -394,19 +484,7 @@ export function openDesktopTunnel({ url, headers, network = () => "all", resolve
           return;
         }
         record({ host: target.host, port: target.port, ok: true, via: routeNote(via) });
-        streams.set(stream, upstream);
-        upstream.on("data", chunk => {
-          send(TUNNEL.DATA, stream, chunk);
-          if (socket.bufferedAmount > PAUSE_ABOVE) {
-            upstream.pause();
-            const wait = setInterval(() => { if (socket.bufferedAmount < PAUSE_ABOVE / 2 || socket.readyState !== 1) { clearInterval(wait); upstream.resume(); } }, 50);
-          }
-        });
-        upstream.on("end", () => send(TUNNEL.END, stream));
-        upstream.on("close", () => streams.delete(stream));
-        upstream.on("error", () => { streams.delete(stream); send(TUNNEL.END, stream); });
-        send(TUNNEL.OPENED, stream);
-        upstream.resume();
+        carry(upstream);
       })();
     } else if (type === TUNNEL.DATA) {
       streams.get(stream)?.write(payload);

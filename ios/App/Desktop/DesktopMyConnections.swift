@@ -295,7 +295,7 @@ private struct MyConnectionsServersCard: View {
     var body: some View {
         DesktopSettingsCard(
             Text("My MCP servers"),
-            subtitle: Text("A remote server (an https address, or http on your own Tailscale network) or a command that runs in your server environment, never on the Sagax server."),
+            subtitle: Text("A remote server (an https address, or http on your own Tailscale network or your own computer) or a command that runs in your server environment, never on the Sagax server."),
             identifier: "myConnections.servers"
         ) {
             VStack(alignment: .leading, spacing: 12) {

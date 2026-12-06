@@ -1,8 +1,9 @@
 // @ts-nocheck
 /** addPersonalMcpServer (#1388). Pure move from server/index.ts. */
 import { sharedPersonalNameRefusal } from "../mcp/mcp-personal-shared-guard.ts";
-import { parsePersonalMcpInput, personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpPrivateAllowed } from "../people/person-connections.ts";
+import { parsePersonalMcpInput, personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpOwnComputer, personalMcpPrivateAllowed } from "../people/person-connections.ts";
 import { personalTailnetConnected } from "../people/personal-tailnet.ts";
+import { personalOwnComputerState } from "./personalOwnComputer.ts";
 export type Host = Record<string, any>;
 
 export function createAddPersonalMcpServer(getHost: () => Host): any {
@@ -18,12 +19,21 @@ async function addPersonalMcpServer(principalId: string, body: unknown, keepSign
     // tailnet included. The route is the one the mount will take, from the
     // one function both read (personalMcpRoute).
     const lab = personalMcpPrivateAllowed();
+    const onOwnComputer = !lab && personalMcpOwnComputer(server.url);
+    // An OAuth sign-in is probed from this host, and a loopback address is not
+    // dialled from here (their computer answers it, through their own tunnel):
+    // the probe would ask whatever holds that port on the Sagax host. A token is
+    // what a server on their computer uses, and it rides along untouched.
+    if (onOwnComputer && server.auth === "oauth") {
+      throw new PersonConnectionsError("A server on your own computer signs in with a token or not at all: this server cannot probe an OAuth address that only your computer can reach.", "oauth_on_computer");
+    }
+    const ownComputer = onOwnComputer && personalOwnComputerState(host, principalId);
     const tailnet = !lab && personalMcpOnTailnet(server.url) && personalTailnetConnected({
       dataDir: host.DATA_DIR,
       organization: host.IDENTITY?.kind === "perspicax",
       principalId,
     });
-    const answer = await personalMcpAddressAnswer(server.url, { allowPrivate: lab, tailnet, personal: true });
+    const answer = await personalMcpAddressAnswer(server.url, { allowPrivate: lab, tailnet, ownComputer, personal: true });
     // their network, reached or not: a server with no environment can never
     // reach it, so the person hears that instead of "connect Tailscale"
     const theirNetwork = answer.route === "tailnet" || answer.refusal?.reason === "tailnet_off";

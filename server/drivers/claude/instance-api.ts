@@ -250,6 +250,8 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
         guestTurns: "confined",
         agentsMcp: true,
       customMcp: true,
+      // the turn's egress proxy is in the engine's own environment (turn-prepare-mcp.ts)
+      ownComputerMcp: true,
         computerMcp: true,
         phoneMcp: true,
         browserMcp: true,

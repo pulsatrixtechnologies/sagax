@@ -1,17 +1,25 @@
 // The pure half of the rule of where one person's own MCP server may live:
 // which addresses a tailnet handed out, which names are its MagicDNS names,
-// and the fact that one person's answer is never another person's.
+// which addresses are a port on the person's own computer, and the fact that
+// one person's answer is never another person's.
 // Every name here is an example, never a real host.
 import { describe, expect, it } from "vitest";
 
 import {
+  isLoopbackAddress,
+  isPersonLocalMcpHost,
   isTailnetAddress,
   isTailnetHostname,
+  PERSON_LOCAL_MCP_DIAL_HOST,
+  PERSON_LOCAL_MCP_HOST,
   personalHostCheckKey,
+  personalMcpDialUrl,
+  personalMcpRoute,
   TAILNET_V4,
   TAILNET_V6,
   TS_NET_SUFFIX,
   urlHost,
+  urlOnOwnComputer,
   urlOnTailnet,
 } from "./personal-mcp-path.ts";
 
@@ -94,5 +102,63 @@ describe("one person's own answer", () => {
     expect(personalHostCheckKey(null, url)).not.toBe(personalHostCheckKey("pr_ada", url));
     // a person id and the separator never merge into one key
     expect(personalHostCheckKey("pr_ada", url)).not.toBe(personalHostCheckKey("pr_ad", `a${url}`));
+  });
+});
+
+describe("a port on the person's own computer", () => {
+  it("reads loopback in every form a person may type", () => {
+    for (const address of ["127.0.0.1", "127.0.0.53", "127.255.255.254", "localhost", "LocalHost", "::1", "0:0:0:0:0:0:0:1", "[::1]", "::ffff:127.0.0.1"]) {
+      expect(isLoopbackAddress(address), address).toBe(true);
+    }
+  });
+
+  it("refuses every other address, including the ranges next door", () => {
+    for (const address of ["126.0.0.1", "128.0.0.1", "10.0.0.5", "192.168.1.10", "100.64.9.9", "169.254.169.254", "::2", "fe80::1", "localhost.example.com", "notlocalhost", "workstation.example.ts.net", ""]) {
+      expect(isLoopbackAddress(address), address).toBe(false);
+    }
+  });
+
+  it("says the saved address is on their computer, from its text alone", () => {
+    expect(urlOnOwnComputer("http://127.0.0.1:3000/mcp")).toBe(true);
+    expect(urlOnOwnComputer("http://localhost:3000/mcp")).toBe(true);
+    expect(urlOnOwnComputer("http://[::1]:3000/mcp")).toBe(true);
+    expect(urlOnOwnComputer("https://127.0.0.1:3000/mcp")).toBe(true);
+    expect(urlOnOwnComputer("http://10.0.0.5:3000/mcp")).toBe(false);
+    expect(urlOnOwnComputer("http://workstation.example.ts.net:9001/mcp")).toBe(false);
+    expect(urlOnOwnComputer("https://mcp.example.com/mcp")).toBe(false);
+    expect(urlOnOwnComputer("not a url")).toBe(false);
+  });
+
+  it("hands the engine a name only their own tunnel answers, and keeps the rest", () => {
+    expect(personalMcpDialUrl("http://127.0.0.1:3000/mcp?x=1")).toBe("http://person-local.sagax.invalid.:3000/mcp?x=1");
+    expect(personalMcpDialUrl("http://localhost:3000/mcp")).toBe("http://person-local.sagax.invalid.:3000/mcp");
+    expect(personalMcpDialUrl("http://[::1]:8443/a/b")).toBe("http://person-local.sagax.invalid.:8443/a/b");
+    // every other path keeps the address the person wrote
+    expect(personalMcpDialUrl("https://mcp.example.com/mcp")).toBe("https://mcp.example.com/mcp");
+    expect(personalMcpDialUrl("http://workstation.example.ts.net:9001/mcp")).toBe("http://workstation.example.ts.net:9001/mcp");
+  });
+
+  // A name under `.invalid` never resolves, and its final dot keeps a search
+  // domain from being added: an engine that skipped the proxy fails to resolve
+  // it instead of reaching some machine.
+  it("names that host the same for every person, one no DNS ever answers", () => {
+    expect(PERSON_LOCAL_MCP_HOST).toBe("person-local.sagax.invalid");
+    expect(PERSON_LOCAL_MCP_DIAL_HOST).toBe("person-local.sagax.invalid.");
+    expect(PERSON_LOCAL_MCP_HOST.endsWith(".invalid")).toBe(true);
+    expect(isPersonLocalMcpHost("person-local.sagax.invalid")).toBe(true);
+    expect(isPersonLocalMcpHost("Person-Local.SAGAX.invalid.")).toBe(true);
+    expect(isPersonLocalMcpHost("person-local.sagax")).toBe(false);
+    expect(isPersonLocalMcpHost("127.0.0.1")).toBe(false);
+    expect(isPersonLocalMcpHost("mcp.example.com")).toBe(false);
+  });
+
+  // The route the check and the mount both read: only an address written as
+  // loopback is their computer, and a mount sends it nowhere else.
+  it("names their computer as the route of a loopback address, from its text alone", () => {
+    expect(personalMcpRoute("http://127.0.0.1:3000/mcp", { tailnet: false })).toBe("computer");
+    expect(personalMcpRoute("http://localhost:3000/mcp", { tailnet: true })).toBe("computer");
+    expect(personalMcpRoute("http://[::1]:3000/mcp", { tailnet: false })).toBe("computer");
+    expect(personalMcpRoute("https://mcp.example.com/mcp", { tailnet: true })).toBe("host");
+    expect(personalMcpRoute("http://workstation.example.ts.net:9001/mcp", { tailnet: true })).toBe("tailnet");
   });
 });

@@ -333,6 +333,18 @@ describe("shared sentences", () => {
     expect(text).toContain('"lan" the user added is not available on this turn: its address is private');
     expect(text).toContain('"box" the user added is not available on this turn: it is on their Tailscale network, and this Sagax server has no path');
     expect(text.match(/is not available on this turn/g)).toHaveLength(3);
+    // their own computer: away, or not the computer this turn works on
+    const computer = customMcpPrompt([], [], [{ name: "desk", reason: "computer_off" }, { name: "local", reason: "computer_only" }]);
+    expect(computer).toContain('"desk" the user added is not available on this turn: it runs on their own computer, which is not connected');
+    expect(computer).toContain('"local" the user added is not available on this turn: it runs on their own computer, and this turn does not work on that computer; a conversation whose Workspace is their computer reaches it');
+    // their computer routes no traffic for their bots, or runs an app too old
+    const states = customMcpPrompt([], [], [{ name: "desk", reason: "computer_network_off" }, { name: "old", reason: "computer_outdated" }]);
+    expect(states).toContain('"desk" the user added is not available on this turn: it runs on their own computer, where their option "Route traffic through this computer" is off');
+    expect(states).toContain('"old" the user added is not available on this turn: it runs on their own computer, where the Sagax app is too old to reach it');
+    // an engine that cannot reach their computer: no advice to move the Workspace
+    const engine = customMcpPrompt([], [], [{ name: "desk", reason: "computer_engine" }]);
+    expect(engine).toContain('"desk" the user added is not available on this turn: it runs on their own computer, and the engine you run on cannot reach that computer from Sagax');
+    expect(engine).not.toContain("Workspace");
     expect(customMcpPrompt([], [], [])).toBe("");
   });
 

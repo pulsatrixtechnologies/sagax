@@ -21,6 +21,9 @@ import { Duplex } from "node:stream";
 
 import type { BotWorkplaceNetwork } from "../../shared/bot-workplace.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { isLoopbackAddress, isPersonLocalMcpHost, PERSON_LOCAL_MCP_DIAL_HOST } from "../people/personal-mcp-path.ts";
+import { PERSONAL_MCP_RESPONSE_MS, personalMcpResponseTooLarge, pipePersonalMcpResponse } from "../people/personal-mcp-response.ts";
+import { sseEndpointRewriter } from "../people/sse-endpoint-rewriter.ts";
 
 // ── a minimal server side of RFC 6455 (binary messages only) ─────────────
 
@@ -86,6 +89,14 @@ export class FrameReader {
 
 export const TUNNEL = { OPEN: 1, OPENED: 2, FAILED: 3, DATA: 4, END: 5 } as const;
 
+/** The mark on the one loopback request a desktop opens: the port of a personal
+ * MCP server its person saved on that computer (electron/desktop-tunnel.mjs,
+ * `ownMcpVerdict`). A desktop says on its tunnel's handshake that it reads the
+ * mark (`OWN_MCP_HEADER`); an app from before it refuses every loopback, so the
+ * person's row says to update instead of a server that fails at every call. */
+export const OWN_PERSONAL_MCP = "personal-mcp";
+export const OWN_MCP_HEADER = "x-sagax-tunnel-opens";
+
 export function tunnelMessage(type: number, stream: number, payload: Buffer = Buffer.alloc(0)): Buffer {
   const header = Buffer.alloc(5);
   header[0] = type;
@@ -142,6 +153,8 @@ class Tunnel {
   readonly session: string;
   readonly bridgeId: string;
   readonly connectedAt = Date.now();
+  /** this desktop opens its person's own personal MCP ports (`OWN_MCP_HEADER`) */
+  readonly ownMcp: boolean;
   routed = 0;
   private socket: Duplex;
   private next = 1;
@@ -149,8 +162,9 @@ class Tunnel {
   private pending = new Map<number, Pending>();
   private closed = false;
   private onClose: () => void;
-  constructor(socket: Duplex, owner: { person: string; session: string; bridgeId: string }, head: Buffer, onClose: () => void) {
+  constructor(socket: Duplex, owner: { person: string; session: string; bridgeId: string; ownMcp?: boolean }, head: Buffer, onClose: () => void) {
     this.socket = socket;
+    this.ownMcp = owner.ownMcp === true;
     this.person = owner.person;
     this.session = owner.session;
     this.bridgeId = owner.bridgeId;
@@ -225,7 +239,7 @@ class Tunnel {
     }
   }
 
-  openStream(host: string, port: number): Promise<TunnelStream> {
+  openStream(host: string, port: number, own?: typeof OWN_PERSONAL_MCP): Promise<TunnelStream> {
     if (this.closed) return Promise.reject(new Error("Your computer disconnected."));
     if (this.streams.size + this.pending.size >= MAX_STREAMS) return Promise.reject(new Error("Too many connections through your computer at once."));
     const id = this.next;
@@ -233,7 +247,7 @@ class Tunnel {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error("Your computer did not open the connection in time.")); }, OPEN_TIMEOUT_MS);
       this.pending.set(id, { resolve, reject, timer });
-      this.send(TUNNEL.OPEN, id, Buffer.from(JSON.stringify({ host, port })));
+      this.send(TUNNEL.OPEN, id, Buffer.from(JSON.stringify(own ? { host, port, own } : { host, port })));
     });
   }
 
@@ -261,7 +275,7 @@ export class DesktopTunnels {
   }
 
   /** Take over an upgraded socket (the 101 answer is written here). */
-  accept(socket: Duplex, head: Buffer, key: string, owner: { person: string; session: string; bridgeId: string }): void {
+  accept(socket: Duplex, head: Buffer, key: string, owner: { person: string; session: string; bridgeId: string; ownMcp?: boolean }): void {
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${websocketAccept(key)}\r\n\r\n`);
     // A desktop reconnecting replaces its own earlier tunnel only.
     for (const tunnel of this.tunnels) if (tunnel.session === owner.session && tunnel.bridgeId === owner.bridgeId) tunnel.close();
@@ -288,6 +302,10 @@ export class DesktopTunnels {
 
   connected(person: string | null): boolean { return Boolean(person && this.current(person)); }
 
+  /** Whether the person's connected desktop opens their own personal MCP ports:
+   * false for an app from before the mark, which refuses every loopback. */
+  opensOwnMcp(person: string | null): boolean { return Boolean(person && this.current(person)?.ownMcp); }
+
   routedThisSession(person: string, session: string): number {
     let routed = 0;
     for (const tunnel of this.tunnels) {
@@ -296,10 +314,14 @@ export class DesktopTunnels {
     return routed;
   }
 
-  open(person: string, host: string, port: number): Promise<Duplex> {
+  /** `own`: the port of that person's own personal MCP server on their
+   * computer, the one loopback request their desktop opens. Only their own
+   * tunnel is ever asked, as for every other destination. */
+  open(person: string, host: string, port: number, own?: typeof OWN_PERSONAL_MCP): Promise<Duplex> {
     const tunnel = this.current(person);
     if (!tunnel) return Promise.reject(Object.assign(new Error("Your computer is not connected, so this connection cannot go through it."), { code: "not_connected" }));
-    return tunnel.openStream(host, port);
+    if (own && !tunnel.ownMcp) return Promise.reject(new Error("The Sagax app on your computer is too old to reach an MCP server on that computer: update it."));
+    return tunnel.openStream(host, port, own);
   }
 
   closeSession(session: string): void { for (const tunnel of this.tunnels) if (tunnel.session === session) tunnel.close(); }
@@ -357,6 +379,14 @@ export interface EgressProxy {
    * for a thread and person, so an engine process kept warm between turns
    * keeps the same environment. */
   urlFor(grant: EgressGrant): string;
+  /** The ports of that person's own personal MCP servers on their computer
+   * that this bot's turn in this thread mounted (mountPersonalMcp): the only
+   * ports of their computer's loopback this proxy asks their desktop for, and
+   * only for that person's own credential. Each turn's mount replaces its
+   * bot's list. The credential is the thread's and the person's, so the check
+   * is too: any bot of that thread working for that person reaches a port one
+   * of them mounted (their servers are theirs whatever the bot). */
+  ownComputerPorts(threadId: string, person: string, botId: string, ports: readonly number[]): void;
   revoke(threadId: string): void;
   port(): number;
   close(): Promise<void>;
@@ -388,9 +418,17 @@ export async function startEgressProxy(deps: {
   audit: (entry: EgressAuditEntry) => void;
   /** A direct connection from the server (the "lan" option's outside part). */
   direct?: (host: string, port: number) => Promise<Duplex>;
+  /** How long a personal MCP server on the person's computer may take to start
+   * its answer, and a plain answer may stay silent. Only a test replaces it. */
+  responseTimeoutMs?: number;
 }): Promise<EgressProxy> {
   const grants = new Map<string, EgressGrant & { token: string }>();
+  const responseMs = deps.responseTimeoutMs ?? PERSONAL_MCP_RESPONSE_MS;
   const byToken = new Map<string, string>();
+  /** thread and person -> bot -> the ports of that person's own personal MCP
+   * servers this turn mounted on their computer */
+  const ownPorts = new Map<string, Map<string, ReadonlySet<number>>>();
+  const grantKey = (threadId: string, person: string) => `${threadId}\n${person.trim().toLowerCase()}`;
   const direct = deps.direct ?? ((host: string, port: number) => new Promise<Duplex>((resolve, reject) => {
     const socket: Socket = netConnect({ host, port });
     socket.once("connect", () => resolve(socket));
@@ -407,6 +445,23 @@ export async function startEgressProxy(deps: {
   };
 
   const route = async (grant: EgressGrant, host: string, port: number): Promise<{ stream: Duplex; via: "desktop" | "direct" }> => {
+    // A personal MCP server on the person's own computer arrives here as
+    // `person-local.sagax.invalid.` (server/people/personal-mcp-path.ts), because an
+    // engine dialling `127.0.0.1` would dial its own machine. Their computer
+    // opens that port, and no other of its own: the port must be one this
+    // thread's turn mounted for this same person (`ownComputerPorts`), so the
+    // name is never a way into the rest of their loopback, and another person's
+    // credential finds no port at all. The tunnel is theirs, so no other
+    // person's computer is ever asked. Their network option governs it like
+    // every connection through their computer: off means nothing is asked of
+    // their desktop, and the turn's mount has already said so. The audit line
+    // carries the name, never an address.
+    if (isPersonLocalMcpHost(host)) {
+      const mounted = ownPorts.get(grantKey(grant.threadId, grant.person));
+      if (!mounted || ![...mounted.values()].some((ports) => ports.has(port))) throw new Error("That port on your computer is not one of your own MCP servers in this turn.");
+      if (grant.network() === "off") throw new Error("Network routing through your computer is off, so your MCP server on that computer cannot be reached.");
+      return { stream: await deps.tunnels.open(grant.person, "127.0.0.1", port, OWN_PERSONAL_MCP), via: "desktop" };
+    }
     const way = egressRoute(host, grant.network());
     if (way === "direct") return { stream: await direct(host, port), via: "direct" };
     try {
@@ -434,16 +489,37 @@ export async function startEgressProxy(deps: {
     delete headers["proxy-authorization"];
     delete headers["proxy-connection"];
     headers.connection = "close";
+    // A port on the person's own computer arrives under the tunnel's name, and
+    // their desktop opens it on loopback: their server is asked under the
+    // address it listens on, because a local server that checks its Host (a
+    // guard against DNS rebinding) knows loopback, never that name. What its
+    // answer then names under that address is said again under the tunnel's
+    // name (`ownComputerAnswer`), and it is asked for an answer this can read.
+    const ownComputer = isPersonLocalMcpHost(dest.host);
+    if (ownComputer) {
+      headers.host = `127.0.0.1:${dest.port}`;
+      headers["accept-encoding"] = "identity";
+    }
     void route(grant, dest.host, dest.port).then(({ stream, via }) => {
       deps.audit({ person: grant.person, botId: grant.botId, threadId: grant.threadId, host: dest.host, port: dest.port, via, ok: true });
+      // Their own server's answer is bounded in time like the tailnet route's:
+      // one that never starts ends its call, and a caller that leaves closes
+      // the tunnel (ownComputerCall). Every error of either side stays here.
+      let silent = false;
       const upstream = httpRequest({
         method: req.method, path: `${url.pathname}${url.search}`, headers,
         createConnection: () => stream as unknown as Socket,
       }, (answer) => {
+        if (ownComputer) { clearTimeout(waiting); ownComputerAnswer(req, answer, res, responseMs); return; }
         res.writeHead(answer.statusCode ?? 502, answer.headers);
         answer.pipe(res);
       });
-      upstream.on("error", () => { if (!res.headersSent) res.writeHead(502).end("the connection through your computer failed"); else res.destroy(); });
+      const waiting = ownComputer ? ownComputerCall(upstream, stream, res, () => { silent = true; }, responseMs) : undefined;
+      upstream.on("error", () => {
+        if (res.headersSent || res.destroyed) { res.destroy(); return; }
+        if (silent) res.writeHead(504, { connection: "close" }).end("your MCP server on your computer did not answer");
+        else res.writeHead(502, { connection: "close" }).end("the connection through your computer failed");
+      });
       req.pipe(upstream);
     }, (error: Error) => {
       deps.audit({ person: grant.person, botId: grant.botId, threadId: grant.threadId, host: dest.host, port: dest.port, via: "desktop", ok: false, error: error.message });
@@ -487,16 +563,81 @@ export async function startEgressProxy(deps: {
       byToken.set(token, key);
       return `http://sagax:${token}@127.0.0.1:${port}`;
     },
+    ownComputerPorts(threadId, person, botId, ports) {
+      const key = grantKey(threadId, person);
+      const mounted = ownPorts.get(key) ?? new Map<string, ReadonlySet<number>>();
+      if (ports.length) mounted.set(botId, new Set(ports));
+      else mounted.delete(botId);
+      if (mounted.size) ownPorts.set(key, mounted);
+      else ownPorts.delete(key);
+    },
     revoke(threadId) {
       for (const [key, grant] of grants) {
         if (grant.threadId !== threadId) continue;
         grants.delete(key);
         byToken.delete(grant.token);
       }
+      for (const key of ownPorts.keys()) if (key.startsWith(`${threadId}\n`)) ownPorts.delete(key);
     },
     port: () => port,
     close: () => new Promise<void>((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),
   };
+}
+
+/** An address their own server named under the loopback address it was asked
+ * on (a `Location`, the `endpoint` of an event stream), said again under the
+ * tunnel's name: the engine dials loopback on its own machine, never through
+ * this proxy, so `http://127.0.0.1:<port>/...` would reach the Sagax host. Any
+ * loopback address is said again that way, on the port it names: this proxy
+ * then opens it only if it is one of this turn's own (`ownComputerPorts`). A
+ * path alone, and any other address, stay as they arrived. */
+export function ownComputerAddress(value: string): string | null {
+  let named: URL;
+  try { named = new URL(value); } catch { return null; }
+  if (named.protocol !== "http:" || !isLoopbackAddress(named.hostname)) return null;
+  named.hostname = PERSON_LOCAL_MCP_DIAL_HOST;
+  return named.toString();
+}
+
+/** The bounds of one call to a personal MCP server on the person's own
+ * computer: an answer that has not started within `PERSONAL_MCP_RESPONSE_MS`
+ * ends the call (`silent`, then a 504), and a caller that leaves closes the
+ * request and the tunnel. No error of their server or of the caller can reach
+ * the process: the response hears its own. */
+function ownComputerCall(upstream: ReturnType<typeof httpRequest>, stream: Duplex, res: ServerResponse, silent: () => void, ms: number): NodeJS.Timeout {
+  const waiting = setTimeout(() => { silent(); upstream.destroy(new Error("your MCP server on your computer did not answer")); }, ms);
+  waiting.unref();
+  res.on("error", () => res.destroy());
+  res.once("close", () => { clearTimeout(waiting); upstream.destroy(); stream.destroy(); });
+  return waiting;
+}
+
+/** The answer of a personal MCP server on the person's own computer, on its
+ * way back to their engine, through the same bounded pipe as the tailnet
+ * route's (`pipePersonalMcpResponse`): a cut answer cuts the caller, a plain
+ * one is bounded in size and in silence. */
+function ownComputerAnswer(req: IncomingMessage, answer: IncomingMessage, res: ServerResponse, silenceMs: number): void {
+  const headers = { ...answer.headers };
+  const location = headers.location;
+  if (typeof location === "string") headers.location = ownComputerAddress(location) ?? location;
+  // A client that asked for a stream reads its answer as one whatever type the
+  // answer claims; a compressed one cannot be read here, and none was asked for.
+  const streamed = String(headers["content-type"] ?? "").toLowerCase().includes("text/event-stream")
+    || (req.method === "GET" && String(req.headers.accept ?? "").toLowerCase().includes("text/event-stream"));
+  const encoding = String(headers["content-encoding"] ?? "").trim().toLowerCase();
+  if (streamed && encoding && encoding !== "identity") {
+    answer.destroy();
+    res.writeHead(502, { connection: "close" }).end("your MCP server compressed its event stream, which this server cannot read");
+    return;
+  }
+  if (!streamed && personalMcpResponseTooLarge(answer)) {
+    answer.destroy();
+    res.writeHead(502, { connection: "close" }).end("your MCP server sent a response larger than the limit");
+    return;
+  }
+  if (streamed) delete headers["content-length"];
+  res.writeHead(answer.statusCode ?? 502, headers);
+  pipePersonalMcpResponse(answer, res, streamed ? sseEndpointRewriter(async (data) => ownComputerAddress(data)) : undefined, silenceMs);
 }
 
 /** Hosts that never go through the person's computer: this server's own

@@ -1,7 +1,9 @@
 /** Isolated gallery for headless screenshots of the published pages page
  * (src/components/PublishedPagesPage.tsx) with its samples (#6419). Not
  * shipped in the app. ?lang=<code>&skin=<id>&open=<sample id> (the sample
- * opened full size)&published=0 (nothing online: the empty state).
+ * opened full size)&published=0 (nothing online: the empty state)
+ * &manage=<page id> (that page's Manage window; &ask=delete opens it on the
+ * delete question).
  * The samples are the real ones; the gallery's dev server answers each
  * sample's preview address with its own document (vite.gallery.config.ts).
  * Every write lands in window.__writes. */
@@ -71,6 +73,13 @@ window.fetch = async (input, init) => {
     mine.push(page);
     return reply({ page });
   }
+  const one = /^\/api\/pages\/(gallery[A-Za-z0-9]+)$/.exec(url.pathname);
+  const target = one ? mine.find((page) => page.id === one[1]) : undefined;
+  if (target && method === "PATCH") {
+    window.__writes.push({ method, path: url.pathname, body: init?.body });
+    Object.assign(target, JSON.parse(String(init?.body ?? "{}")));
+    return reply({ page: { ...target } });
+  }
   if (url.pathname.startsWith("/api/")) return reply({ ok: true });
   return realFetch(input, init);
 };
@@ -96,6 +105,17 @@ createRoot(document.getElementById("root")!).render(
     </BotEditorStore>
   </StrictMode>,
 );
+
+const managed = params.get("manage");
+if (managed) {
+  const action = params.get("ask") === "delete" ? "delete" : "manage";
+  const timer = window.setInterval(() => {
+    const card = document.querySelector(`[data-page-app="${CSS.escape(managed)}"]`);
+    const item = card?.querySelector<HTMLButtonElement>(`[data-page-tile-action="${action}"]`);
+    if (item) { window.clearInterval(timer); item.click(); return; }
+    if (!card?.querySelector("[role=menu]")) card?.querySelector<HTMLButtonElement>("[data-page-tile-more]")?.click();
+  }, 100);
+}
 
 const wanted = params.get("open");
 if (wanted) {

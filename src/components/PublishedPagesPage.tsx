@@ -6,11 +6,12 @@
 //     marked "Sample" (Open, Use as a start);
 //   Published: what is online, or an empty state.
 // A card of the person's own page opens it; its "⋯" holds Open, Share,
-// Manage and Delete, which show the page's row (PageRow, PublishedPages.tsx)
-// under the grid: every control a page had in Connect apps > Pages, once.
+// Manage and Delete. Manage and Delete open the page's Manage window, Share
+// the Share popover (src/components/PageManageDialog.tsx): every control a
+// page had in Connect apps > Pages, once.
 // The samples and their copy are src/components/PageSamplesGallery.tsx.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppWindow, CopyPlus, Loader2, Maximize2, Settings2, Share, Trash2, X } from "lucide-react";
+import { AppWindow, CopyPlus, Loader2, Maximize2, Settings2, Share, Trash2 } from "lucide-react";
 
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { activeLocale, t } from "@/lib/i18n";
@@ -18,17 +19,16 @@ import { openPage } from "@/lib/open-page";
 import { encodeSkinTokens } from "@/lib/page-theme";
 import { api, useStore } from "@/state/store";
 import type { PublishedPageSummary } from "../../shared/published-pages";
-import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, ROW_MENU_BUTTON, RowMenu } from "./content-page";
+import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, RowMenu } from "./content-page";
 import { useCaptionChrome } from "./DesktopCapabilities";
 import { pageErrorText, previewSrc, usePagesPolicy } from "./page-controls";
 import { SampleWindow, sampleWords, useSamples } from "./PageSamplesGallery";
+import { PageManageDialog, PageShareLayer, shownVersion, usePagePreviewPath, type PageLook as Look } from "./PageManageDialog";
 import { PageFrame } from "./PageViewer";
-import { PageRow } from "./PublishedPages";
 import { useWidgetTheme } from "./WidgetFrame";
 
-type Look = { theme: "light" | "dark"; skin: string };
-
-/** What a card's "⋯" asked of the page's row under the grid. */
+/** What a card's "⋯" opened over the page: the Manage window (on its delete
+ * question for Delete), or the Share popover. */
 type Managed = { id: string; intent: "manage" | "share" | "delete" };
 
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-4";
@@ -87,16 +87,7 @@ function PageTile({ id, sample, title, hint, line, src, look, openLabel, onOpen,
 
 /** A page of the person as a card: its latest version drawn live. */
 function OwnTile({ page, bot, look, onManage }: { page: PublishedPageSummary; bot: string | null; look: Look; onManage(intent: Managed["intent"]): void }) {
-  const version = page.currentVersion ?? page.versions.at(-1)?.n ?? null;
-  const [path, setPath] = useState<string | null | undefined>(version === null ? null : undefined);
-  useEffect(() => {
-    if (version === null) { setPath(null); return; }
-    let live = true;
-    api<{ version: { previewPath: string } }>(`/api/pages/${encodeURIComponent(page.id)}/versions/${version}`)
-      .then((answer) => { if (live) setPath(answer.version.previewPath); })
-      .catch(() => { if (live) setPath(null); });
-    return () => { live = false; };
-  }, [page.id, version]);
+  const path = usePagePreviewPath(page.id, shownVersion(page));
   const open = () => void openPage({ pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title }, "window");
   return (
     <PageTile
@@ -130,7 +121,6 @@ export function PublishedPagesPage() {
   const [managed, setManaged] = useState<Managed | null>(null);
   const gallery = useSamples((page) => setPages((current) => [...(current ?? []), page]));
   const mainRef = useRef<HTMLElement>(null);
-  const manageRef = useRef<HTMLDivElement>(null);
   const widget = useWidgetTheme(mainRef);
   const look = useMemo<Look>(() => ({ theme: widget.scheme, skin: encodeSkinTokens(widget.tokens) }), [widget]);
 
@@ -143,8 +133,16 @@ export function PublishedPagesPage() {
   }, []);
   // The page takes focus so Escape and Cmd/Ctrl+[ work at once.
   useEffect(() => { mainRef.current?.focus({ preventScroll: true }); }, []);
-  // the row a "⋯" asked for comes into view under its grid
-  useEffect(() => { if (managed) manageRef.current?.scrollIntoView?.({ block: "nearest" }); }, [managed]);
+  // a window closed: the focus goes back to the "⋯" of its card (the page
+  // itself when the card left with its page)
+  const lastManaged = useRef<string | null>(null);
+  useEffect(() => {
+    if (managed) { lastManaged.current = managed.id; return; }
+    if (lastManaged.current === null) return;
+    const more = mainRef.current?.querySelector<HTMLElement>(`[data-page-app="${CSS.escape(lastManaged.current)}"] [data-page-tile-more]`);
+    lastManaged.current = null;
+    (more ?? mainRef.current)?.focus({ preventScroll: true });
+  }, [managed]);
 
   const back = () => dispatch({ type: "showChat" });
   const botName = (id: string) => state.bots?.find((bot) => bot.id === id)?.name ?? null;
@@ -159,22 +157,9 @@ export function PublishedPagesPage() {
     <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look}
       onManage={(intent) => setManaged({ id: page.id, intent })} />
   );
-  const row = (items: PublishedPageSummary[]) => {
-    const page = managed ? items.find((entry) => entry.id === managed.id) : undefined;
-    if (!page || !managed) return null;
-    return (
-      <div ref={manageRef} data-page-manage={page.id} className="relative rounded-2xl border border-hairline/50 bg-card">
-        <button type="button" data-page-manage-close aria-label={t("common.close")} title={t("common.close")} onClick={() => setManaged(null)} className={`${ROW_MENU_BUTTON} absolute -top-3 right-2 border border-hairline/50 bg-card`}>
-          <X size={14} aria-hidden="true" />
-        </button>
-        <ul className="flex flex-col">
-          <PageRow key={`${page.id}:${managed.intent}`} page={page} linkOff={!policy.linkSharing} initial={managed.intent === "manage" ? undefined : managed.intent}
-            onChange={(next) => setPages((current) => (current ?? []).map((entry) => (entry.id === next.id ? next : entry)))}
-            onRemoved={(id) => { setManaged(null); setPages((current) => (current ?? []).filter((entry) => entry.id !== id)); }} />
-        </ul>
-      </div>
-    );
-  };
+  const managedPage = managed ? (pages ?? []).find((entry) => entry.id === managed.id) : undefined;
+  const closeManaged = () => setManaged(null);
+  const changed = (next: PublishedPageSummary) => setPages((current) => (current ?? []).map((entry) => (entry.id === next.id ? next : entry)));
   const loading = <div className="py-2"><Loader2 size={14} className="animate-spin text-ink-secondary" /></div>;
 
   return (
@@ -184,11 +169,11 @@ export function PublishedPagesPage() {
       data-published-pages-page=""
       className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink outline-none"
       onKeyDown={(event) => {
-        // Escape closes what is open on the page first (a sample, a menu and
-        // a popover take their own), then the row under a grid, then goes back
+        // Escape closes what is open on the page first (a sample, a menu, a
+        // popover and the Manage window take their own), then goes back
         if (event.defaultPrevented || gallery.opened) return;
         if (event.key === "Escape" && document.querySelector("[data-published-pages-page] [role=menu], [data-published-pages-page] [role=dialog]")) return;
-        if (event.key === "Escape" && managed) { event.preventDefault(); setManaged(null); return; }
+        if (managed) return;
         if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); back(); }
       }}
     >
@@ -241,7 +226,6 @@ export function PublishedPagesPage() {
           )}
           {gallery.done && <p role="status" data-page-sample-done className="text-[12px] text-success">{gallery.done}</p>}
           {gallery.error && <p role="alert" className="text-[12px] text-danger">{gallery.error}</p>}
-          {row(unpublished)}
         </PageSection>
         <PageSection title={t("pages.apps.published")} data-pages-section="published">
           <p className="text-[12px] text-ink-secondary">{t("pages.apps.publishedHint")}</p>
@@ -250,12 +234,20 @@ export function PublishedPagesPage() {
             <PageEmpty icon={AppWindow}>{t("pages.apps.none")}</PageEmpty>
           )}
           {published.length > 0 && <ul data-page-tiles className={GRID}>{published.map(tile)}</ul>}
-          {row(published)}
         </PageSection>
       </PageBody>
       {gallery.opened && openedSrc && (
         <SampleWindow sample={gallery.opened} src={openedSrc} theme={look.theme} busy={gallery.busy === gallery.opened.id} onStart={() => void gallery.start(gallery.opened!)} onClose={gallery.close} />
       )}
+      {managed && managedPage && (managed.intent === "share" ? (
+        <PageShareLayer page={managedPage} linkOff={!policy.linkSharing} onChange={changed} onClose={closeManaged} />
+      ) : (
+        <PageManageDialog key={`${managedPage.id}:${managed.intent}`} page={managedPage} look={look} linkOff={!policy.linkSharing}
+          initial={managed.intent === "delete" ? "delete" : undefined}
+          onChange={changed}
+          onRemoved={(id) => { setManaged(null); setPages((current) => (current ?? []).filter((entry) => entry.id !== id)); }}
+          onClose={closeManaged} />
+      ))}
     </main>
   );
 }

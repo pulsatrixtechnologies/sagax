@@ -3,26 +3,23 @@
 // PagePublishCard is the page's card under a bot's propose_page row: a live
 // drawing of the page (a sandboxed frame, opaque origin, no network); a
 // click opens the page over the conversation, where only the person's Share
-// (who can see it and until when) puts it online. PageRow is one page of
-// the person as they manage it: its link, who can see it, its expiry, its
-// versions, Revoke and Delete (the published pages page shows it under a
-// card, src/components/PublishedPagesPage.tsx).
+// (who can see it and until when) puts it online. What a person does with
+// one of their pages (who can see it, its versions, Delete) is the Manage
+// window of the published pages page (src/components/PageManageDialog.tsx).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText, Loader2, Maximize2, Pin, Share, Trash2, XCircle } from "lucide-react";
+import { Loader2, XCircle } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
-import { PILL, PillSelect, SettingsGroup, SettingsIntro, SettingsTextRow, SwitchRow } from "./SettingsPrimitives";
+import { PILL, SettingsGroup, SettingsIntro, SettingsTextRow, SwitchRow } from "./SettingsPrimitives";
 import { api, useStore, type Message } from "@/state/store";
-import { shareAudienceBody } from "../../shared/page-audience";
 import {
   type PageAccess,
   type PagesPolicy,
   type PublishedPageSummary,
 } from "../../shared/published-pages";
-import { ACCESS_LABEL, expiryFromHours, pageErrorText, pageGone, previewSrc, when } from "./page-controls";
+import { ACCESS_LABEL, expiryFromHours, pageErrorText, pageGone, previewSrc } from "./page-controls";
 import { PageFrame, PageGlyph } from "./PageViewer";
-import { PageSharePopover } from "./PageShare";
 import { useWidgetTheme } from "./WidgetFrame";
 import { encodeSkinTokens } from "@/lib/page-theme";
 import { openPage } from "@/lib/open-page";
@@ -196,157 +193,6 @@ export function PagePublishCard({ message, threadLatestVersion }: { message: Mes
       <button type="button" data-page-open aria-label={t("pages.cardOpen", { title })} disabled={!page} onClick={open}
         className="absolute inset-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" />
     </article>
-  );
-}
-
-/** The person's audience. Rooms and groups are the ones already in the
- * app. An empty list is said as empty. Nothing is invented. */
-function PageAudienceRow({ page, busy, onShare }: { page: PublishedPageSummary; busy: boolean; onShare(body: { audience: string; id?: string }): void }) {
-  const { state } = useStore();
-  const mark = page.audience?.kind === "room" || page.audience?.kind === "group" ? `${page.audience.kind}:${page.audience.id}` : "person";
-  const [kind, setKind] = useState(page.audience?.kind ?? "person");
-  const [id, setId] = useState(page.audience?.kind === "room" || page.audience?.kind === "group" ? page.audience.id : "");
-  useEffect(() => {
-    if (page.audience?.kind === "room" || page.audience?.kind === "group") {
-      setKind(page.audience.kind);
-      setId(page.audience.id);
-    } else {
-      setKind("person");
-      setId("");
-    }
-  }, [mark]);
-  const places = state.groups;
-  const body = shareAudienceBody(kind, id);
-  const known = places.some((group) => group.id === id);
-  return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink">
-        <span>{t("pages.audience")}</span>
-        <PillSelect
-          ariaLabel={t("pages.audience")}
-          value={kind}
-          disabled={busy}
-          onChange={(next) => { setKind(next); if (next === "person") setId(""); }}
-          options={[
-            { value: "person", label: t("pages.audience.person") },
-            { value: "room", label: t("pages.audience.room") },
-            { value: "group", label: t("pages.audience.group") },
-          ]}
-        />
-        {kind !== "person" && (
-          <select aria-label={t("pages.audience.pick")} disabled={busy || places.length === 0} value={id} onChange={(event) => setId(event.target.value)}
-            className="max-w-48 rounded border border-hairline/60 bg-raised px-2 py-1 text-[12px] text-ink">
-            <option value="">{places.length === 0 ? t("pages.audience.none") : t("pages.audience.pick")}</option>
-            {places.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-            {!known && id ? <option value={id}>{id}</option> : null}
-          </select>
-        )}
-        <button type="button" disabled={busy || !body} onClick={() => { if (body) onShare(body); }}
-          className="rounded px-1.5 py-1 text-accent hover:bg-hover disabled:opacity-40">{t("pages.audience.share")}</button>
-      </div>
-      {kind === "person" && <p className="text-[11.5px] text-ink-tertiary">{t("pages.audience.personHint")}</p>}
-    </div>
-  );
-}
-
-/** Everything a person does with one of their pages: pin, open in a window,
- * who sees it, Share, its versions, Delete. The published pages page shows it
- * under a card's "⋯" (src/components/PublishedPagesPage.tsx); `initial` opens
- * it on Share or on the delete question. */
-export function PageRow({ page, linkOff, initial, onChange, onRemoved }: { page: PublishedPageSummary; linkOff: boolean; initial?: "share" | "delete"; onChange(page: PublishedPageSummary): void; onRemoved(id: string): void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [previewing, setPreviewing] = useState<number | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(initial === "delete");
-  const [sharing, setSharing] = useState(initial === "share");
-  const call = async (path: string, init: RequestInit) => {
-    setBusy(true);
-    setError("");
-    try {
-      const answer = await api<{ page?: PublishedPageSummary }>(`/api/pages/${encodeURIComponent(page.id)}${path}`, init);
-      if (answer.page) onChange(answer.page);
-      else onRemoved(page.id);
-    } catch (cause) {
-      setError(pageErrorText(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const published = page.status === "published";
-  const status = published ? (page.expired ? t("pages.status.expired") : t("pages.status.published")) : page.status === "revoked" ? t("pages.status.revoked") : t("pages.status.draft");
-  return (
-    <li data-published-page={page.id} className="space-y-2 px-3.5 py-2.5">
-      <div className="flex items-center gap-2">
-        <FileText size={14} aria-hidden="true" className="text-ink-secondary" />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{page.title}</span>
-        <button type="button" aria-pressed={page.pinned === true} disabled={busy} onClick={() => void call("", { method: "PATCH", body: JSON.stringify({ pinned: page.pinned !== true }) })}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[12px] text-ink-secondary hover:bg-hover hover:text-ink disabled:opacity-40">
-          <Pin size={12} />{page.pinned ? t("pages.unpin") : t("pages.pin")}
-        </button>
-        <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-ink-secondary">{status}</span>
-        <button type="button" data-page-open aria-label={t("pages.openWindow")} title={t("pages.openWindow")} onClick={() => void openPage({ pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title }, "window")}
-          className="rounded p-1 text-ink-secondary hover:bg-hover hover:text-ink">
-          <Maximize2 size={13} />
-        </button>
-      </div>
-      <PageAudienceRow page={page} busy={busy} onShare={(body) => void call("/share", { method: "POST", body: JSON.stringify(body) })} />
-      <p className="text-[12px] text-ink-secondary">{t("pages.coedit")}</p>
-      <SwitchRow label={t("pages.keepUpdated")} description={t("pages.keepUpdatedHint")} checked={page.keepUpdated === true} disabled={busy}
-        onChange={(next) => void call("", { method: "PATCH", body: JSON.stringify({ keepUpdated: next }) })} />
-      <p className="text-[11.5px] text-ink-tertiary">
-        {t("pages.updated", { when: when(page.updatedAt) })}
-        {page.expiresAt !== null && ` · ${t("pages.expiresOn", { when: when(page.expiresAt) })}`}
-      </p>
-      {/* sharing: the one Share popover (src/components/PageShare.tsx) */}
-      <div className="relative flex flex-wrap items-center gap-2 text-[12px]">
-        {published && <span className="text-ink-secondary">{t("pages.card.published", { access: page.access === "private" && ((page.invites?.people.length ?? 0) + (page.invites?.teams.length ?? 0)) > 0 ? t("pages.share.invited") : t(ACCESS_LABEL[page.access]) })}</span>}
-        <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" onClick={() => setSharing((open) => !open)}
-          className="inline-flex items-center gap-1 rounded-full border border-hairline/60 px-2.5 py-1 text-ink hover:bg-raised">
-          <Share size={12} />{t("pages.shareMenu")}
-        </button>
-        {sharing && (
-          <PageSharePopover page={page} version={page.currentVersion ?? page.versions.at(-1)?.n ?? 1} linkOff={linkOff} onChange={onChange} onClose={() => setSharing(false)}
-            className="absolute left-0 top-full z-[5] mt-1" />
-        )}
-      </div>
-      <details className="text-[12px]">
-        <summary className="cursor-pointer text-ink-secondary">{t("pages.versions", { count: String(page.versions.length) })}</summary>
-        <ul className="mt-1.5 space-y-1.5">
-          {page.versions.slice().reverse().map((version) => (
-            <li key={version.n} className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-ink">{t("pages.versionN", { n: String(version.n) })}</span>
-                <span className="text-ink-tertiary">{when(version.createdAt)}</span>
-                {page.currentVersion === version.n && <span className="text-success">{t("pages.status.published")}</span>}
-                {version.state === "declined" && <span className="text-ink-tertiary">{t("pages.status.declined")}</span>}
-                <button type="button" onClick={() => setPreviewing(previewing === version.n ? null : version.n)} className="text-accent hover:underline">
-                  {previewing === version.n ? t("pages.hidePreview") : t("pages.preview")}
-                </button>
-                {published && page.currentVersion !== version.n && version.state !== "declined" && (
-                  <button type="button" disabled={busy} onClick={() => void call("/publish", { method: "POST", body: JSON.stringify({ version: version.n, access: page.access, expiresAt: page.expiresAt !== null && page.expiresAt > Date.now() ? page.expiresAt : null }) })}
-                    className="text-accent hover:underline disabled:opacity-40">{t("pages.publishThis")}</button>
-                )}
-              </div>
-              {previewing === version.n && <PagePreviewFrame pageId={page.id} version={version.n} title={version.title} />}
-            </li>
-          ))}
-        </ul>
-      </details>
-      <div className="flex justify-end">
-        {confirmDelete ? (
-          <span className="flex items-center gap-2 text-[12px]">
-            {t("pages.deleteConfirm")}
-            <button type="button" disabled={busy} onClick={() => void call("", { method: "DELETE" })} className="rounded px-1.5 py-1 text-danger hover:bg-danger/10">{t("pages.delete")}</button>
-            <button type="button" onClick={() => setConfirmDelete(false)} className="rounded px-1.5 py-1 text-ink-secondary hover:bg-hover">{t("pages.cancel")}</button>
-          </span>
-        ) : (
-          <button type="button" onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[12px] text-ink-secondary hover:bg-hover">
-            <Trash2 size={12} />{t("pages.delete")}
-          </button>
-        )}
-      </div>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-    </li>
   );
 }
 

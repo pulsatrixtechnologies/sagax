@@ -4,7 +4,8 @@
 // person's drafts and the samples (each marked "Sample"); Published holds what
 // is online, or an empty state. A sample opens full size without a copy, Use
 // as a start sends its copy and the new page lands beside the drafts; a page
-// of the person keeps every control it had, under its card's "⋯". Connect
+// of the person keeps every control it had, under its card's "⋯" (Manage is
+// a centred window, never a row under the grid). Connect
 // apps > Pages only leads here (#6381, #6419).
 import { createElement } from "react";
 import { act } from "react";
@@ -37,6 +38,8 @@ vi.mock("@/state/store", () => ({
     const version = /^\/api\/pages\/([\w-]+)\/versions\/(\d+)$/.exec(path);
     if (version) return { version: { previewPath: `/pages/preview/${version[1]}/${version[2]}` } };
     if (init?.method === "DELETE") return {};
+    const patched = /^\/api\/pages\/([\w-]+)$/.exec(path);
+    if (patched && init?.method === "PATCH") return { page: { ...(myPages as Array<{ id: string }>).find((entry) => entry.id === patched[1]), ...JSON.parse(String(init.body)) } };
     const copy = /^\/api\/pages\/samples\/([a-z0-9-]+)\/copy$/.exec(path);
     if (copy) return { page: { ...page(copy[1]!), status: "draft", currentVersion: null, versions: [{ n: 1, kind: "html", title: "Service desk (copy)", createdAt: 1, state: "proposed", bytes: 10, botId: "sample-service-desk", author: "person" }] } };
     throw new ApiError("unexpected", 500);
@@ -165,6 +168,8 @@ describe("the published pages page", () => {
     const card = host.querySelector('[data-page-sample="sample-service-desk"]')!;
     expect(card.querySelector("[data-page-tile-title]")!.textContent).toBe("Service desk");
     expect(card.querySelector("[data-page-tile-line] [data-page-sample-mark]")!.textContent).toBe("Sample");
+    // a sample has no day: its line is the mark alone, no separator left over
+    expect(card.querySelector("[data-page-tile-line]")!.textContent).toBe("Sample");
     const thumb = card.querySelector("iframe[data-page-thumb-frame]") as HTMLIFrameElement;
     expect(thumb.getAttribute("src")).toBe("/pages/preview/sample-service-desk/1?bare=1&theme=light");
     const menu = await more(card);
@@ -226,28 +231,73 @@ describe("the published pages page", () => {
     await click(card.querySelector("[data-page-tile-open]"));
     expect(openPage).toHaveBeenCalledTimes(2);
 
-    // Manage shows the page's own row under its grid: pin, who sees it, its versions, Delete
+    // Manage opens the page's window, centred over the app: its name and its
+    // state, who sees it, the bot's switch, its versions, Delete. No row
+    // under a grid any more.
+    const moreButton = card.querySelector("[data-page-tile-more]") as HTMLButtonElement;
     await click((await more(card)).querySelector('[data-page-tile-action="manage"]'));
-    const row = section("unpublished").querySelector('[data-page-manage="draftPage1"] [data-published-page="draftPage1"]')!;
-    expect(row.textContent).toMatch(/Pin/);
-    expect(row.textContent).toMatch(/Versions \(1\)/);
-    expect(row.querySelector("[data-page-share]")).not.toBeNull();
-    expect(section("published").querySelector("[data-page-manage]")).toBeNull();
-    // Escape closes the row before it leaves the page
-    act(() => { host.querySelector("main")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    const dialog = document.querySelector('[role=dialog][data-page-manage="draftPage1"]') as HTMLElement;
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)!.textContent).toBe("Page draftPage1");
+    expect(dialog.querySelector("[data-page-manage-status]")!.textContent).toBe("Not published");
+    expect(dialog.querySelector("[role=switch]")!.getAttribute("aria-checked")).toBe("false");
+    expect(dialog.textContent).toMatch(/The bot keeps this page up to date/);
+    expect(dialog.textContent).toMatch(/Versions \(1\)/);
+    expect(dialog.querySelector("[data-page-manage-pin]")!.textContent).toBe("Pin");
+    expect(dialog.querySelector("[data-page-manage-delete]")!.textContent).toBe("Delete");
+    expect(dialog.querySelector("[data-page-share]")).not.toBeNull();
+    expect(dialog.querySelector("[data-dialog-close]")).not.toBeNull();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(host.querySelector("[data-page-manage], [data-published-page]")).toBeNull();
+    expect(document.querySelectorAll("[data-page-manage]")).toHaveLength(1);
+    // the switch writes the page
+    await click(dialog.querySelector("[role=switch]"));
+    expect(calls.find((call) => call.init?.method === "PATCH")).toEqual({ path: "/api/pages/draftPage1", init: { method: "PATCH", body: JSON.stringify({ keepUpdated: true }) } });
+    expect(document.querySelector("[data-page-manage] [role=switch]")!.getAttribute("aria-checked")).toBe("true");
+    // Share, from the window, is the one Share popover over it; Escape closes it alone
+    await click(document.querySelector("[data-page-manage] [data-page-share]"));
+    expect(document.querySelector('[data-page-share-layer="draftPage1"] [data-page-share-popover="draftPage1"]')).not.toBeNull();
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     await flush();
-    expect(host.querySelector("[data-page-manage]")).toBeNull();
+    expect(document.querySelector("[data-page-share-layer]")).toBeNull();
+    expect(document.querySelector("[data-page-manage]")).not.toBeNull();
+    // Escape closes the window without leaving the page, and the focus is back on the card's "⋯"
+    act(() => { document.querySelector("[data-page-manage]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await flush();
+    expect(document.querySelector("[data-page-manage]")).toBeNull();
     expect(dispatch).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(moreButton);
+    // a press on the dimmed layer closes it too; a press in the window does not
+    await click((await more(card)).querySelector('[data-page-tile-action="manage"]'));
+    act(() => { document.querySelector("[data-page-manage]")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+    await flush();
+    expect(document.querySelector("[data-page-manage]")).not.toBeNull();
+    act(() => { document.querySelector("[data-dialog-layer]")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+    await flush();
+    expect(document.querySelector("[data-page-manage]")).toBeNull();
+    // Open, the window's main action, opens the page and closes the window
+    await click((await more(card)).querySelector('[data-page-tile-action="manage"]'));
+    await click(document.querySelector("[data-page-manage] [data-page-open]"));
+    expect(openPage).toHaveBeenCalledTimes(3);
+    expect(document.querySelector("[data-page-manage]")).toBeNull();
 
-    // Delete asks first, in the row, and the card leaves with the page
+    // Share, from the card, is the Share popover alone
+    await click((await more(card)).querySelector('[data-page-tile-action="share"]'));
+    expect(document.querySelector('[data-page-share-layer="draftPage1"]')).not.toBeNull();
+    expect(document.querySelector("[data-page-manage]")).toBeNull();
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await flush();
+    expect(document.querySelector("[data-page-share-layer]")).toBeNull();
+
+    // Delete asks first, in the window, and the card leaves with the page
     await click((await more(card)).querySelector('[data-page-tile-action="delete"]'));
-    const asked = host.querySelector('[data-page-manage="draftPage1"]')!;
+    const asked = document.querySelector('[data-page-manage="draftPage1"] [data-page-manage-confirm]')!;
     expect(asked.textContent).toMatch(/Delete this page and all its versions\?/);
     expect(calls.every((call) => call.init?.method !== "DELETE")).toBe(true);
-    await click([...asked.querySelectorAll("button")].find((button) => button.textContent === "Delete") ?? null);
+    await click(asked.querySelector("[data-page-manage-delete-confirm]"));
     expect(calls.find((call) => call.init?.method === "DELETE")!.path).toBe("/api/pages/draftPage1");
     expect(host.querySelector('[data-page-app="draftPage1"]')).toBeNull();
-    expect(host.querySelector("[data-page-manage]")).toBeNull();
+    expect(document.querySelector("[data-page-manage]")).toBeNull();
   });
 });
 

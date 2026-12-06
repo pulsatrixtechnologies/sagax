@@ -145,11 +145,14 @@ it("gives way to a signed-out engine when the bot's model is on another engine t
 it("says a signed-out turn in the conversation when the bot is on Auto and nothing else can answer", async () => {
   await withEngines(async (fixture) => {
     const { bot, threadId } = await botWithOwnModel(fixture, { instanceId: "claude", model: "claude-opus-5", auto: true });
-    await fixture.restart({ claude: "signed-out" });
-    const messages = await sendAndSettle(fixture, bot.id, threadId, "AUTO_SIGN_IN_NO_BACKUP_8T");
+    await fixture.restart({ claude: "signed-out", spare: "missing" });
+    const messages = await sendAndSettle(fixture, bot.id, threadId, "AUTO_SIGN_IN_NO_BACKUP_8T", "failed");
     const { block } = await fixture.api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`);
     expect(block, "Auto is never blocked in the message box").toBeNull();
     expect(messages.filter(notice)).toHaveLength(0);
+    const errors = messages.filter((message) => message.kind === "activity" && message.tool?.name?.startsWith("error:"));
+    expect(errors).toHaveLength(1);
+    expect(errors[0].tool.name).toBe("error: Reconnect your account to continue.");
   });
 }, 120_000);
 

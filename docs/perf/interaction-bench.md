@@ -17,7 +17,7 @@ Grok Bot's.
 | `avatar` | Open the avatar menu | yes | yes |
 | `settings` | Settings from the avatar menu until the dialog shows its first page | yes | yes |
 | `settingsPage` | Change Settings page (Sagax: Appearance; Grok Bot: Computer) | yes | yes |
-| `apps` | Open Connect apps | yes | yes |
+| `apps` | Open Connections | yes | yes |
 | `typing` | Key to painted character in the composer (median of 13 keys) | yes | yes |
 | `model` | Open the model picker of the composer | yes | n/a (no picker) |
 | `send` | Enter to the local bubble of the sent message | yes | n/a (never sends) |

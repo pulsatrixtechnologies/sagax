@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-// Connect Apps (Capabilities before #2104), the whole panel (PluginsPanel)
+// Connections (Capabilities before #2104), the whole panel (PluginsPanel)
 // driven the way the owner uses it (#4453, 2026-11-16: three kinds, Skills,
 // Connectors and Plugins, each with Yours and Discover, the install scope,
-// one refresh, one search and one + Add; Bot templates, Published pages and
-// Sources under the title bar's "...", each under a "< Connect Apps" back
+// one refresh, one search and one + Add; Bot templates, My apps and
+// Sources under the title bar's "...", each under a "< Connections" back
 // row); a click on the GitHub row (not its "...") opens its page over the
 // whole pane, with a back button to its kind; marketplace plugins wear their real
 // mark; the engine accounts show a Claude section beside Grok even when
@@ -223,7 +223,7 @@ describe("Plugins, driven like the owner does", () => {
       await openFromBot();
       await go("installed");
       expect($("[data-plugins-scope]")?.getAttribute("data-plugins-scope")).toBe("bot");
-      expect(title()).toBe("Connect apps \u00b7 Rocket");
+      expect(title()).toBe("Connections \u00b7 Rocket");
       await kind("plugins");
       expect(host.textContent).not.toContain("Personal Review");
     } finally {
@@ -299,13 +299,13 @@ describe("Plugins, driven like the owner does", () => {
     paneProps = null;
     await open();
     expect(["installed", "discover"]).toContain(selected());
-    expect(title()).toBe("Connect apps");
+    expect(title()).toBe("Connections");
     expect([...document.querySelectorAll("[data-plugins-kind-tab]")].map((tab) => tab.textContent?.replace(/\d+$/, ""))).toEqual(["Connectors", "Plugins", "Skills"]);
     expect($("[data-plugins-search]")).not.toBeNull();
     expect($("[data-plugins-bot-templates]")).not.toBeNull();
     await go("installed");
     expect(selected()).toBe("installed");
-    expect(title()).toBe("Connect apps");
+    expect(title()).toBe("Connections");
     await go("discover");
     expect(selected()).toBe("discover");
     await click($("[data-plugins-more-button]"));
@@ -317,7 +317,7 @@ describe("Plugins, driven like the owner does", () => {
       await go(view);
       expect(selected(), view).toBe(view);
       expect($(`[data-plugins-manage="${view}"]`), view).not.toBeNull();
-      expect($("[data-plugins-home]")?.textContent, view).toBe("Connect apps");
+      expect($("[data-plugins-home]")?.textContent, view).toBe("Connections");
     }
     // back where the person was
     await click($("[data-plugins-home]"));
@@ -434,18 +434,18 @@ describe("Plugins, driven like the owner does", () => {
     expect(selected()).toBe("sources");
   });
 
-  it("Pages opens from \"...\": the way to Your pages there, nothing about pages left in Yours, no scope (#2104, #4453)", async () => {
+  it("Pages opens from \"...\": the way to Your apps there, nothing about pages left in Yours, no scope (#2104, #4453)", async () => {
     await open();
     await go("installed");
     expect($("[data-plugins-pages]")).toBeNull();
-    expect($('[data-plugins-manage="installed"]')?.textContent).not.toContain("Your pages");
+    expect($('[data-plugins-manage="installed"]')?.textContent).not.toContain("Your apps");
     expect($('[data-plugins-manage="installed"] [data-settings-card="pages"]')).toBeNull();
     await go("pages");
     expect($('[data-plugins-manage="pages"] [data-settings-card="pages"]')).not.toBeNull();
     // the person's pages are on their own page (the account menu): this tab
     // leads there and lists none of them a second time
-    expect($('[data-plugins-manage="pages"]')?.textContent).toContain("Your pages");
-    expect($('[data-plugins-manage="pages"] [data-pages-open-page]')?.textContent).toBe("Open Published pages");
+    expect($('[data-plugins-manage="pages"]')?.textContent).toContain("Your apps");
+    expect($('[data-plugins-manage="pages"] [data-pages-open-page]')?.textContent).toBe("Open My apps");
     expect($('[data-plugins-manage="pages"]')?.textContent).not.toContain("Weekly KPIs");
     expect($("[data-plugins-scope-slot]")).toBeNull();
   });
@@ -519,7 +519,7 @@ describe("Plugins, driven like the owner does", () => {
       (state as { pluginsPage: string | null }).pluginsPage = "pages";
       await open(true);
       expect(selected()).toBe("pages");
-      expect($('[data-plugins-manage="pages"]')?.textContent).toContain("Your pages");
+      expect($('[data-plugins-manage="pages"]')?.textContent).toContain("Your apps");
       await act(async () => root.render(createElement("div")));
       (state as { pluginsPage: string | null }).pluginsPage = "bots";
       await open(true);
@@ -658,7 +658,7 @@ describe("Plugins, driven like the owner does", () => {
       // the plugin's server page: Open the GitHub plugin leads there too
       await go("installed");
       await click(githubRow());
-      // the server rows sit behind the collapsed Tools card (Connect Apps parity, #2104)
+      // the server rows sit behind the collapsed Tools card (Connections parity, #2104)
       await click($("[data-plugin-tools-toggle]"));
       await click($('[data-plugin-tool-open="github-github"]'));
       expect($("[data-plugins-detail]")?.getAttribute("data-plugins-detail")).toBe("mcp:github-github");

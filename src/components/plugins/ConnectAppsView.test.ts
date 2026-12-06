@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Plugins (#2104, 2026-11-06: the reference app's Connect Apps, look for look). The
+// Plugins (#2104, 2026-11-06: the reference app's Connections, look for look). The
 // home is the catalogue (title, "N connected" opening Manage, the round
 // search, From Sagax, categories); Manage ("Manage plugins and skills")
 // lists what is installed, one line per installed thing with a "..." menu,
@@ -68,7 +68,7 @@ describe("Plugins tabs", () => {
         connected: { count: 0, icons: [] },
         installed: "I", discover: "D",
       }));
-      expect(html).toMatch(/id="plugins-title"[^>]*>Connect apps</);
+      expect(html).toMatch(/id="plugins-title"[^>]*>Connections</);
       const title = html.match(/<h2 [^>]*id="plugins-title"[^>]*>/)?.[0] ?? "";
       expect(title).not.toMatch(/\btruncate\b|\bline-clamp|\bwhitespace-nowrap\b/);
       expect(html).toContain("data-plugins-connected");
@@ -265,12 +265,12 @@ describe("the \"...\" menu of an entry", () => {
     click(host.querySelector("[data-entry-menu]"));
     expect([...document.querySelectorAll("[data-entry-action]")].map((node) => node.textContent)).toEqual(["Mettre à jour", "Pour quels bots", "Désinstaller"]);
     flushSync(() => root.render(createElement(ConnectAppsView, { tab: "installed", onTab: noop, refreshing: false, onRefresh: noop })));
-    expect(host.querySelector("#plugins-title")?.textContent).toBe("Connecter des apps");
+    expect(host.querySelector("#plugins-title")?.textContent).toBe("Connexions");
     expect([...host.querySelectorAll("[data-plugins-kind-tab]")].map((node) => node.textContent)).toEqual(["Connecteurs", "Plugins", "Skills"]);
     expect([...host.querySelectorAll("[data-plugins-view]")].map((node) => node.textContent)).toEqual(["Les tiens", "Découvrir"]);
     click(host.querySelector("[data-plugins-more-button]"));
     // #5988: "..." is Pages/Sources only; kinds + Yours/Discover on the quiet row; Bot templates by the search
-    expect([...document.querySelectorAll("[data-plugins-view-link]")].map((node) => node.textContent)).toEqual(["Pages publiées", "Sources"]);
+    expect([...document.querySelectorAll("[data-plugins-view-link]")].map((node) => node.textContent)).toEqual(["Mes apps", "Sources"]);
     expect(host.querySelector("[data-plugins-bot-templates]")?.textContent).toBe("Modèles de bots");
   });
 });
@@ -540,16 +540,16 @@ describe("Engine accounts and Sources: one list, GitHub nowhere in the accounts"
 
 });
 
-describe("Connect Apps (once Capabilities, then Plugins), the engine accounts (once Providers) and Pages: names and old links", () => {
-  it("the window is Connect Apps, in both languages; Pages keeps its name (#4153)", () => {
+describe("Connections (once Capabilities, then Plugins), the engine accounts (once Providers) and Pages: names and old links", () => {
+  it("the window is Connections, in both languages; Pages keeps its name (#4153)", () => {
     expect(CONNECT_APPS_TABS).toEqual(["installed", "discover", "bots", "pages", "sources"]);
     expect(SCOPELESS_TABS).toEqual(["bots", "pages"]);
-    expect(t("connectApps.title")).toBe("Connect apps");
+    expect(t("connectApps.title")).toBe("Connections");
     expect(t("connectApps.search.short")).toBe("Search");
     expect(connectAppsTabLabel("pages")).toBe("Pages");
     setLocale("fr");
     try {
-      expect(t("connectApps.title")).toBe("Connecter des apps");
+      expect(t("connectApps.title")).toBe("Connexions");
       expect(t("connectApps.search.short")).toBe("Rechercher");
       expect(connectAppsTabLabel("pages")).toBe("Pages");
     } finally {
@@ -557,7 +557,7 @@ describe("Connect Apps (once Capabilities, then Plugins), the engine accounts (o
     }
   });
 
-  it("every entry and sentence that names the window says Connect Apps, from one key (#4153)", async () => {
+  it("every entry and sentence that names the window says Connections, from one key (#4153)", async () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const src = join(__dirname, "..", "..");
@@ -735,7 +735,7 @@ describe("#4453 (2026-11-16): the organization console's own section, apart, at 
   });
 });
 
-describe("#5988 Connect apps header: full-width search, no shrink row", () => {
+describe("#5988 Connections header: full-width search, no shrink row", () => {
   const mount = async () => {
     const host = document.createElement("div");
     document.body.append(host);
@@ -829,7 +829,7 @@ describe("#5988 Connect apps header: full-width search, no shrink row", () => {
   });
 });
 
-describe("Connect Apps' menu", () => {
+describe("Connections' menu", () => {
   it("Refresh is the first line of the \"...\" menu and runs the refresh", async () => {
     const onRefresh = vi.fn();
     const host = document.createElement("div");

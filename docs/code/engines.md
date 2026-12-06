@@ -838,7 +838,7 @@ successful connector call proves the card of the conversation it came from.
 Grok's grok.com connectors (Outlook, Microsoft Teams, Gmail, SharePoint)
 are managed gateway connectors (`managed_gateway:`). Sagax forced
 `GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED=false` on every turn, so a person's
-own Grok turn had none of them although Connect apps lists them. It is now
+own Grok turn had none of them although Connections lists them. It is now
 `true` on the person's own Grok sign-in on an organization turn without a
 tool selection, and `false` everywhere else (`grokCloudConnectorEnv`). A
 gateway call is a `use_tool` call to a server Sagax did not mount, so it

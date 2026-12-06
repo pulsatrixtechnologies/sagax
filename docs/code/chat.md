@@ -981,7 +981,7 @@ the person asked for are not views.
   interactive view (`CW_FENCE_PROMPT`, `server/system-prompt.ts`).
 - Test: `server/widgets/cw-widget-actions.test.ts`, `server/cw-widgets.e2e.test.ts`.
 
-## Conversation events: routines turned on or off, Connect apps (2026-10-15)
+## Conversation events: routines turned on or off, Connections (2026-10-15)
 
 - A turn that turns routines on or off leaves ONE line per action and per
   turn in that conversation, "Disabled · 5 routines" (kind `routines`,

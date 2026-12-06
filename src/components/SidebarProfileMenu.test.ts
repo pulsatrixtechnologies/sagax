@@ -199,7 +199,7 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
 
   const toolsOf = (menu: ReturnType<typeof items>) => menu.find((entry) => entry.key === "tools")!;
 
-  it("is Usage, Published pages, Help, Settings, then Tools, in that order", () => {
+  it("is Usage, My apps, Help, Settings, then Tools, in that order", () => {
     // M-20261129-029: Customize left the account menu for the right-click entry.
     expect(items().map((entry) => entry.key)).toEqual(["usage", "pages", "help", "settings", "tools"]);
   });
@@ -208,12 +208,12 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     expect(items({ hideAccountUsage: true }).map((entry) => entry.key)).toEqual(["pages", "help", "settings", "tools"]);
   });
 
-  it("has an entry of its own for Published pages, with an icon, just above Help, that opens the page", () => {
+  it("has an entry of its own for My apps, with an icon, just above Help, that opens the page", () => {
     let opened = 0;
     const menu = items({ mobile: true, handlers: { ...handlers, onPages: () => { opened += 1; } } });
     const entry = menu.find((item) => item.key === "pages")!;
-    // the name the product already gives this surface (Connect apps > Published pages)
-    expect(entry.label).toBe("Published pages");
+    // the name the product already gives this surface (Connections > My apps)
+    expect(entry.label).toBe("My apps");
     expect(entry.icon).toBeTruthy();
     expect(entry.submenu).toBeUndefined();
     expect(menu.map((item) => item.key).slice(0, 4)).toEqual(["usage", "mobile", "pages", "help"]);

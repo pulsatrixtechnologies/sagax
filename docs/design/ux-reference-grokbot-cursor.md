@@ -1351,7 +1351,7 @@ voile), on l'étend aux pages.
 ### 2.18 Connecter Tailscale (ordinateur du bot sur le tailnet)
 
 Ajouté le 2026-11-02. Structure et états alignés sur la surface Grok Bot
-(Connect apps > Tailscale) ; mots, mascottes et marque Sagax seulement. Jamais
+(Connections > Tailscale) ; mots, mascottes et marque Sagax seulement. Jamais
 de texte, formulation légale ou asset Grok copiés.
 
 **Où ça vit.** Une rangée synthétique dans Connecter des apps (filtre Apps /
@@ -1384,7 +1384,7 @@ Tailscale (console Tailscale), pas un gate Sagax inventé.
 la personne seulement, jamais sur le nœud. DENY_HOSTS hors tailnet reste en
 vigueur. Tag public : `tag:sagax`.
 
-**Téléphone.** Même flux en page poussée sur la pile Connect apps ; mêmes
+**Téléphone.** Même flux en page poussée sur la pile Connections ; mêmes
 états et mêmes libellés (catalogues en + fr).
 
 **Captures.** `node scripts/capture/connect-apps-tailscale.mjs --out DIR`
@@ -1964,7 +1964,7 @@ porte UX (section 6).
 - Le pied est la même rangée que la rangée de profil du haut : avatar rond de
   36px (les initiales en 14px medium quand il n'y a pas de photo), nom
   complet en 14/20 medium, sans pastille de fond ; à droite, un bouton rond
-  séparé avec l'icône grille d'apps, qui ouvre Connect apps ; une mise à jour
+  séparé avec l'icône grille d'apps, qui ouvre Connections ; une mise à jour
   qui se télécharge, se prépare ou s'installe est un bouton rond du même
   genre. Une mise à jour téléchargée n'est plus dans le pied : elle est la
   première rangée du menu du compte, et un point sur l'avatar (#4093, la
@@ -2529,10 +2529,10 @@ written on first load. Each icon animates once on hover or keyboard focus
 (`.sidebar-place-icon` in `styles.css`), never under reduced motion. While the
 rows show, the account row drops the title and points line (`memberLine`);
 they stay on Settings > Achievements and in the person panel. There is no
-"Connect apps" pill (Connect apps is the round apps-grid button at the right
+"Connections" pill (Connections is the round apps-grid button at the right
 of the row, "Sidebar foot" in the UX reference) and no Browse Bots experimental switch. Browse Bots opens
 the catalogue on its home view. The old Templates library is gone; New bot's "Browse templates",
-Connect apps' "Browse Bots" row and install links open the catalogue on its
+Connections' "Browse Bots" row and install links open the catalogue on its
 Templates section through `src/lib/templates-entry.ts`. Browse Bots is not in
 the composer To: menu, the mascot menu or the sidebar section menu. Your phone and Help Center are not in the menu.
 The phone stays in Settings. On its own computer the desktop app also shows the
@@ -3349,13 +3349,13 @@ Copier. On desktop, web, iOS and Android:
   with UUID fixtures and fails when a UUID reaches visible text. Add a
   case there for any new screen that names records.
 
-### 8.9 Connect Apps rows, About and Keyboard shortcuts (measured, #4097)
+### 8.9 Connections rows, About and Keyboard shortcuts (measured, #4097)
 
 Values read on the installed reference app's layout (2026-11-12), values
 only. Sagax follows them in `src/components/plugins/plugins-style.ts`,
 `src/components/AboutDialog.tsx` and `src/components/KeyboardShortcutsModal.tsx`.
 
-#### Connect Apps: two columns of rows
+#### Connections: two columns of rows
 
 - The list is a grid of **two** equal columns (`repeat(2, minmax(0, 1fr))`),
   8px between the columns, 2px between the rows. Under **560px of list
@@ -3380,7 +3380,7 @@ only. Sagax follows them in `src/components/plugins/plugins-style.ts`,
   by 8px of padding, 4px from the right edge.
 - A shelf shows at most 6 rows (three lines of two) before "View all".
 
-#### Connect Apps: "Recommended for you" (measured, #4207)
+#### Connections: "Recommended for you" (measured, #4207)
 
 Read on the installed reference app's bundle (2026-11-13), values only.
 
@@ -3456,7 +3456,7 @@ Read on the installed reference app's bundle (2026-11-13), values only.
   line", Go to Bot, Compact sidebar, Settings, Keyboard shortcuts), Chat
   (Focus chat, Find in chat, Dictate "Hold to talk", Add selection),
   Navigation (Previous / next Bot, Back / forward, Switch Bots "Hold ⌃"),
-  Panels (Details, Bot settings, Skills, Connect Apps), Pages, Window
+  Panels (Details, Bot settings, Skills, Connections), Pages, Window
   (Zoom, Full screen). Sagax keeps every shortcut of its one registry
   (`src/lib/keyboard-shortcuts.ts`): Essentials (with Settings, the macOS
   app menu's ⌘,, shown on macOS only), Chat, Navigation, Panels and Window
@@ -3483,7 +3483,7 @@ Read on the installed reference app's bundle (2026-11-13), values only.
 ### 8.10 Settings > Providers: the list, Add and a provider's page (#4329 lot 1, #4376)
 
 The reference app has no provider list of its own; its pattern for "pick
-one, connect, done" is the Connect Apps row of 8.9, and Providers follows it.
+one, connect, done" is the Connections row of 8.9, and Providers follows it.
 
 Measured on the installed reference app's bundle (2026-11-15, values only,
 #4376), its list row that opens a detail page (the "pane row"): the WHOLE
@@ -3505,7 +3505,7 @@ Sagax's values (`ProvidersSettings.tsx`, `ProviderPage.tsx`):
 - The list: one row per provider, in the order and under the names of
   `shared/model-provider.ts` (signed-in accounts first, Claude, OpenAI, then
   the xAI group under its one label, then keys, servers added by address,
-  This computer last). A row keeps the Connect Apps size of 8.9 (64px, 12px
+  This computer last). A row keeps the Connections size of 8.9 (64px, 12px
   padding, 16px corners, 12px between logo and words, the logo in a 40px
   tile, the name 13px medium on 18px, the line 13px on 18px) and takes the
   pane row's pattern: one button under the words, the whole row wide
@@ -3517,10 +3517,10 @@ Sagax's values (`ProvidersSettings.tsx`, `ProviderPage.tsx`):
   in again", "Key missing", "Offline"). No second line. A connected
   provider has no button; a provider not connected yet carries its first
   step only (Sign in, Sign in again, Add key, Turn on: the 26px grey pill of
-  Connect Apps, `pluginActionClass`), sitting over the row, before the
+  Connections, `pluginActionClass`), sitting over the row, before the
   chevron. "Add a provider" is the list's last row, drawn as a row: a 40px
   tile with a +, its words 13px medium, the chevron.
-- Add a provider: in place of the list, the round search of Connect Apps and
+- Add a provider: in place of the list, the round search of Connections and
   its two-column grid (8px between columns, 2px between rows, one column
   under 560px of list), in three groups with the 14px medium group title:
   Sign in with your account, Paste a key, Something else. A provider already
@@ -4118,7 +4118,7 @@ scrolling page of the frame, built from the shared blocks of 8.15.
   Achievements where the server keeps none. Without an organization My
   computers lists the person's own computers and paired phones only
   (D-20261202-017), with a read-only count and rows until the reduced
-  My computers view lands. Browse Bots stays in Connect apps
+  My computers view lands. Browse Bots stays in Connections
   (D-20261202-021).
 - Empty: a section with nothing draws the dashed empty state under its label
   and pill (what is missing, then what to do, and the action where there is
@@ -4214,7 +4214,7 @@ every slot: a framed one draws one frame and no bar of the host),
 
 The desktop and web profile view uses the shared profile frame. The catalog's
 existing sources and permission rules still drive the cards and their actions.
-The Bots tab in Connect apps offers a link into the profile when both profile
+The Bots tab in Connections offers a link into the profile when both profile
 and template features are on. The existing catalog window and embedded tab
 keep their layout with the profile feature off.
 

@@ -25,6 +25,14 @@ unreachable, the desktop call shows the existing unreachable notice and
 switches to realtime if available. Audio of a cut realtime response is
 dropped by response ID.
 
+`scripts/voice-parity-bench.ts` plays the same phrases through the local call
+and through the realtime bridge, with no microphone, and times each stage:
+the end of the turn, the words, the first token, the first sound, silences
+inside the answer, the cut of an interrupted answer, and how many turns and
+answers one phrase made. Alone it runs on loopback stand-ins with fixed
+timings (the same run gives the same numbers); with `BENCH_SPEECH_API` it
+uses a real compatible speech server.
+
 ## iOS composer dictation streams over /voice/listen (2026-10-31, #1695)
 
 The iOS grey mic used to record the whole clip and upload it after the stop

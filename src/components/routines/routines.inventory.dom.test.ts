@@ -746,6 +746,26 @@ describe("Webhooks in My profile", () => {
     expect(view()).toBe("routines");
   });
 
+  it("Escape closes a webhook row opened from its name before it leaves Webhooks", async () => {
+    await mount("routines-webhooks", {
+      webhooks: [{
+        id: "w1", endpointId: "demo-hook", name: "Support ticket", botId: "ada", prompt: "Summarize.", runOn: "maus",
+        enabled: true, deliveryCount: 1, lastReceivedAt: NOW, tokenLast4: "4f2a", createdAt: NOW, updatedAt: NOW,
+      }],
+      webhookIngress: { available: true, baseUrl: "https://hooks.example.com" },
+      webhookAttempts: [{ id: "attempt", webhookId: "w1", receivedAt: NOW, statusCode: 200, outcome: "accepted", preview: "Demo delivery" }],
+    });
+    await click("[data-card-row-open]");
+    expect(find("[data-card-row-open]")?.getAttribute("aria-expanded")).toBe("true");
+    expect(find("[data-trigger-row]")?.textContent).toContain("Demo delivery");
+    await press({ key: "Escape" });
+    expect(find("[data-trigger-row]")?.textContent).not.toContain("Demo delivery");
+    expect(find("[data-card-row-open]")?.getAttribute("aria-expanded")).toBe("false");
+    expect(view()).toBe("routines-webhooks");
+    await press({ key: "Escape" });
+    expect(view()).toBe("routines");
+  });
+
   it("shows the no-bot and no-trigger states without inapplicable create controls", async () => {
     await mount("routines-webhooks", { bots: [] });
     expect(find("[data-trigger-builder], [data-new-webhook]")).toBeNull();

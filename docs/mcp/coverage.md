@@ -6,7 +6,7 @@ exposes to a bot or an AI client. The machine-readable form is the registry in
 `server/mcp/mcp-permissions.ts`; `server/mcp/mcp-permissions.test.ts` fails when a
 catalog tool has no permission.
 
-Totals: capabilities 187, covered 187, gaps 0.
+Totals: capabilities 190, covered 190, gaps 0.
 
 Sources read: the agents tool catalog, the internal routes it calls
 (`/api/internal/*`), the member API (`docs/org-member-api.md`), and the
@@ -76,6 +76,8 @@ Reading the table:
 | cloudagents:find | sagax | `find_cloud_agent_by_pr` | `cloudagents:find` | covered |
 | cloudagents:transcript | sagax | `cloud_agent_transcript` | `cloudagents:transcript` | covered |
 | cloudagents:artifacts | sagax | `list_cloud_agent_artifacts` | `cloudagents:artifacts` | covered |
+| codingsessions:list | sagax | `list_coding_sessions` | `codingsessions:list` | covered |
+| codingsessions:reply | sagax | `read_coding_session_reply` | `codingsessions:reply` | covered |
 | memory:save | sagax | `memory_update` | `memory:save` | covered |
 | memory:log | sagax | `memory_log` | `memory:log` | covered |
 | groupmemory:save | sagax | `group_memory_update` | `groupmemory:save` | covered |
@@ -140,6 +142,7 @@ Reading the table:
 | cloudagents:followup | sagax | `cloud_agent_follow_up` | `cloudagents:followup` | covered |
 | cloudagents:cancel | sagax | `cancel_cloud_agent` | `cloudagents:cancel` | covered |
 | cloudagents:archive | sagax | `archive_cloud_agent` | `cloudagents:archive` | covered |
+| codingsessions:send | sagax | `send_to_coding_session` | `codingsessions:send` | covered |
 | bots:create | sagax | `create_bot` | `bots:create` | covered |
 | bots:delete.propose | sagax | `propose_bot_deletion` | `bots:delete.propose` | covered |
 | bots:archive | sagax | `archive_bot` | `bots:archive` | covered |

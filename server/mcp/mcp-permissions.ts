@@ -94,6 +94,8 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("cloudagents:find", "read", "find_cloud_agent_by_pr"),
   p("cloudagents:transcript", "read", "cloud_agent_transcript"),
   p("cloudagents:artifacts", "read", "list_cloud_agent_artifacts"),
+  p("codingsessions:list", "read", "list_coding_sessions"),
+  p("codingsessions:reply", "read", "read_coding_session_reply"),
   // Own work
   p("memory:save", "own", "memory_update"),
   p("memory:log", "own", "memory_log"),
@@ -205,6 +207,7 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("cloudagents:followup", "dispatch", "cloud_agent_follow_up"),
   p("cloudagents:cancel", "dispatch", "cancel_cloud_agent"),
   p("cloudagents:archive", "dispatch", "archive_cloud_agent"),
+  p("codingsessions:send", "dispatch", "send_to_coding_session"),
   // Admin
   p("bots:create", "admin", "create_bot"),
   p("bots:delete.propose", "admin", "propose_bot_deletion"),

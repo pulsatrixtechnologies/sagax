@@ -362,7 +362,7 @@ export function TeamMapPage() {
   const handoffs = pairs.reduce((total, pair) => total + pair.count, 0);
   const summary = [
     teamMapBotCount(bots.length),
-    t(teamCount === 1 ? "teamMap.org.oneTeam" : "teamMap.org.teamCount", { count: teamCount }),
+    t(teamCount === 1 ? "teamMap.org.oneTeam" : "settings.card.teams", { count: teamCount }),
     t(handoffs === 1 ? "teamMap.org.oneHandoff" : "teamMap.org.handoffCount", { count: handoffs }),
   ].join(" · ");
   const moveDestination = sections.find((team) => team.key === pendingMove?.destination)?.name;

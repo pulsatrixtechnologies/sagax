@@ -16448,7 +16448,6 @@
   "teamMap.org.moreBotsOne": "+1 more",
   "teamMap.org.seeHandoffs": "Show its handoffs",
   "teamMap.org.oneTeam": "1 team",
-  "teamMap.org.teamCount": "{count} teams",
   "teamMap.org.oneHandoff": "1 handoff in the last 7 days",
   "teamMap.org.handoffCount": "{count} handoffs in the last 7 days",
   "teamMap.org.moveTitle": "Move {name} to {team}?",

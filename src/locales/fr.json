@@ -16433,7 +16433,6 @@
   "teamMap.org.moreBotsOne": "+1 autre",
   "teamMap.org.seeHandoffs": "Voir ses transferts",
   "teamMap.org.oneTeam": "1 équipe",
-  "teamMap.org.teamCount": "{count} équipes",
   "teamMap.org.oneHandoff": "1 transfert dans les 7 derniers jours",
   "teamMap.org.handoffCount": "{count} transferts dans les 7 derniers jours",
   "teamMap.org.moveTitle": "Déplacer {name} vers {team}?",

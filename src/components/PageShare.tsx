@@ -199,6 +199,38 @@ export function PageSharePopover({ page, version, linkOff, onChange, onClose, cl
         </div>
       </fieldset>}
 
+      {organization && (
+        <div className="mb-3" data-page-share-slug="">
+          <label className="mb-1 block text-[12px] font-medium text-ink-secondary" htmlFor={`page-slug-${page.id}`}>{t("pages.share.slug.label")}</label>
+          <div className="flex items-center gap-1.5">
+            <input
+              id={`page-slug-${page.id}`}
+              data-page-share-slug-input=""
+              defaultValue={page.slug ?? ""}
+              placeholder={t("pages.share.slug.placeholder")}
+              disabled={busy}
+              spellCheck={false}
+              onBlur={(event) => {
+                const typed = event.target.value.trim();
+                if (typed === (page.slug ?? "")) return;
+                void run({ kind: "slug", slug: typed || null });
+              }}
+              onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+              className="min-w-0 flex-1 rounded-xl border border-hairline/50 bg-inset px-3 py-2 text-[13px] placeholder:text-ink-tertiary focus:border-accent/60 focus:outline-none"
+            />
+            <button type="button" data-page-share-slug-save disabled={busy}
+              className="shrink-0 rounded-xl border border-hairline/60 bg-raised px-2.5 py-2 text-[12px] font-medium hover:bg-raised-hover disabled:opacity-40"
+              onClick={(event) => {
+                const typed = (event.currentTarget.previousElementSibling as HTMLInputElement | null)?.value.trim() ?? "";
+                void run({ kind: "slug", slug: typed || null });
+              }}>
+              {t("pages.share.slug.save")}
+            </button>
+          </div>
+          <p className="mt-1 text-[11.5px] text-ink-tertiary">{t("pages.share.slug.hint")}</p>
+        </div>
+      )}
+
       {!shared && <p className="mb-3 text-[12px] text-ink-secondary">{t("pages.share.notShared", { n: String(version) })}</p>}
       {shared && (
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px]">

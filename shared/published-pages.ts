@@ -42,6 +42,8 @@ export const PAGE_LIMITS = {
   contentBytes: 512 * 1024,
   /** Versions kept per page (a published one is never dropped). */
   versions: 20,
+  /** The longest slug a person can choose for a page's address (#6380). */
+  slug: 80,
   /** Pages per person, per bot, and on the whole server. */
   pagesPerOwner: 50,
   pagesPerBot: 50,
@@ -398,9 +400,14 @@ export interface PublishedPageSummary {
   threadId: string;
   createdAt: number;
   updatedAt: number;
-  /** The reading link while published; absent otherwise. */
+  /** The reading link while published (the readable address when the page
+   * has a slug, #6380). Absent otherwise. */
   url?: string;
   path?: string;
+  /** The token link, always (#6380): the fallback, absent while unpublished. */
+  tokenPath?: string;
+  /** The person's slug for the page's address (#6380). */
+  slug?: string;
   /** False when that address is this computer only. */
   reachable?: boolean;
   expired: boolean;

@@ -21,6 +21,7 @@
 // link, so a revoked link never comes back. The wrapper mints a frame ticket
 // (`<exp>.<mac>`, five minutes) for the page's own frame, so the frame needs
 // no cookie and works from a separate pages origin.
+// The readable address (#6380): server/pages/page-slug.ts.
 //
 // Storage: the index (published-pages.json, 0600, no content) is read once
 // and again only when its modification time or size changes; each version's
@@ -38,6 +39,7 @@ import { applyDesignSystem, BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM, DESIG
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { utf8Slice } from "../../shared/utf8-slice.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
+import { openAddress, pageSummaryLinks, pageVersions, setPageSlug, type PageAddressStore } from "./page-slug.ts";
 import { pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
@@ -134,7 +136,7 @@ export interface PageVersionRecord {
 
 export interface PageHistoryEntry {
   at: number;
-  action: "propose" | "publish" | "decline" | "access" | "expiry" | "revoke" | "rename" | "edit" | "reader-comments" | "reader-comment" | "reader-comment-approve" | "reader-comment-remove" | "audience" | "pin" | "live" | "keep" | "invite" | "editors" | "bot-share";
+  action: "propose" | "publish" | "decline" | "access" | "expiry" | "revoke" | "rename" | "edit" | "reader-comments" | "reader-comment" | "reader-comment-approve" | "reader-comment-remove" | "audience" | "pin" | "live" | "keep" | "invite" | "editors" | "bot-share" | "slug";
   version?: number;
   by?: string;
 }
@@ -154,6 +156,8 @@ export interface PageRecord {
   currentVersion: number | null;
   /** The live reading link's id; absent while not published. */
   linkId?: string;
+  /** The page's readable slug (#6380). */
+  slug?: string;
   versions: PageVersionRecord[];
   history: PageHistoryEntry[];
   /** The person's own name for the page (Rename); else the version's title. */
@@ -597,6 +601,23 @@ export class PublishedPages {
     this.save(pages);
     return page;
   }
+
+  addressStore(): PageAddressStore {
+    return { records: () => this.snapshot(), verifyToken: (token) => this.verify(token), clock: () => this.clock(), saveAll: (pages) => this.save(pages), refuse: (status, code, error) => refuse(status, code, error) };
+  }
+
+  open(token: string): { page: PageRecord; version: PageVersionRecord } | null {
+    return openAddress(this.addressStore(), token);
+  }
+
+  openSlug(slug: string): { page: PageRecord; version: PageVersionRecord } | null {
+    return openAddress(this.addressStore(), slug);
+  }
+
+  setSlug(id: string, value: unknown, by?: string, fromTitle?: string): PageRecord | PageError {
+    return setPageSlug(this.addressStore(), id, value, by, fromTitle);
+  }
+
 
   get(id: string): PageRecord | null {
     const page = this.load().find((entry) => entry.id === id);
@@ -1276,33 +1297,11 @@ export class PublishedPages {
     return true;
   }
 
-  /** The page and version a reading token opens, or null: bad signature,
-   * revoked, never published, or past its expiry. */
-  open(token: string): { page: PageRecord; version: PageVersionRecord } | null {
-    const linkId = this.verify(token);
-    if (!linkId) return null;
-    const page = this.load().find((entry) => entry.linkId === linkId);
-    if (!page || page.status !== "published" || page.currentVersion === null) return null;
-    if (page.expiresAt !== null && page.expiresAt <= this.clock()) return null;
-    const version = page.versions.find((entry) => entry.n === page.currentVersion);
-    return version ? { page: structuredClone(page), version: { ...version } } : null;
-  }
-
   summary(page: PageRecord, origin: string, reachable: boolean): PublishedPageSummary {
-    const versions: PageVersionSummary[] = page.versions.map((entry) => ({
-      n: entry.n,
-      kind: entry.kind,
-      title: entry.title,
-      createdAt: entry.createdAt,
-      state: entry.state,
-      bytes: entry.bytes,
-      botId: entry.botId,
-      ...(entry.author ? { author: entry.author } : {}),
-      ...(entry.sha256 ? { sha256: entry.sha256 } : {}),
-    }));
+    const versions: PageVersionSummary[] = pageVersions(page);
     const current = page.versions.find((entry) => entry.n === page.currentVersion) ?? page.versions.at(-1);
-    const live = page.status === "published" && page.linkId;
-    const path = live ? this.path(page.linkId!) : undefined;
+    const live = page.status === "published" && Boolean(page.linkId);
+    const links = pageSummaryLinks(page, (linkId) => this.path(linkId), live, origin);
     return {
       id: page.id,
       title: page.title ?? current?.title ?? "",
@@ -1325,7 +1324,8 @@ export class PublishedPages {
       ...(page.comments?.length ? { comments: page.comments.length } : {}),
       ...(page.readerComments ? { readerComments: true } : {}),
       ...((page.readerNotes ?? []).some((entry) => entry.status === "pending") ? { pendingReaderComments: page.readerNotes!.filter((entry) => entry.status === "pending").length } : {}),
-      ...(path ? { path, url: `${origin.replace(/\/+$/, "")}${path}`, reachable } : {}),
+      ...links,
+      ...(links.path ? { reachable } : {}),
     };
   }
 }

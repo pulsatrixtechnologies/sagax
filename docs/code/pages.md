@@ -30,6 +30,98 @@ in `GET /api/pages` with `sharedBy` and `canRemove`, and in a "Shared Pages"
 section of the Library tab. Tests: `server/pages/published-pages.test.ts`,
 `src/components/PageShare.test.ts`.
 
+## Published apps: the samples gallery (#6381, #6419)
+
+The pages screen (Connect apps > Pages, `PublishedPagesSettings` in
+src/components/PublishedPages.tsx) keeps three kinds of work apart, each in
+its own group: the pages that are online ("Published"), the samples
+("Samples"), and what is not online yet ("Not published yet": drafts, and
+the samples the person started from). A revoked or expired page is in the
+last one.
+
+A sample is a page like any other: one HTML document as `propose_page` takes
+it, run in the same sandbox. `src/lib/page-app-samples.ts` lists them and
+`src/lib/page-samples/` holds one module per sample, each a concept of its
+own with its own look (tokens, faces, density):
+
+- `service-desk.ts`: about 53,000 tickets of one year for 64 client
+  companies and 14 technicians, read against the response and resolution
+  targets; a timeline to scrub (pointer, or the range input for the
+  keyboard) and to replay.
+- `accounting.ts`: about 120,000 ledger entries of five years for 46
+  clients, read in plain words (a paragraph written from the totals);
+  margins by service and by client; the charges that come back, found in
+  the entries by their rhythm (`found()`: the gaps between a supplier's
+  charges and how steady the amounts are), with the price rises and the ones
+  that stopped; a budget whose marks are range inputs to drag.
+- `law25.ts`: Quebec's Law 25. A register of 220,000 records of personal
+  information, 148 incidents, 44 assessments and 1,180 requests from people,
+  read at a month over three years into a readiness score of six weighted
+  parts, each computed from the entries; the actions that would move it
+  most, to tick and try. The weights and the retention periods are the
+  sample's own choices, and the page says it is not legal advice.
+- `people.ts`: ten years of an organization, one canvas dot per person
+  (about 7,800 people, 117,000 candidates, 149,000 absences and 51,000
+  certifications): headcount, the hiring pipeline, the absences calendar,
+  the certifications that expire and turnover, read at the month the slider
+  is on.
+- `devices.ts`: 240,000 endpoints, each derived from a hash of its number
+  and the seed, through a 30-day patch cycle; one cell of the canvas is one
+  endpoint (a band per ring, in the order endpoints take the patch), and the
+  grid under it lists the same rows, virtualized.
+
+What every sample holds to (`src/lib/page-app-samples.test.ts`): the rows are
+made up and generated in the page from one seed (`K.rng`, `K.hash` of
+`page-samples/kit.ts`; no `Math.random`, no clock), every figure shown is
+computed from those rows and every filter recomputes them all; a visible
+"Sample data" mark; no network, no storage, no `window.sagax`, so it declares
+no capability and no shared state; colours are tokens written with
+`light-dark()`, which follows the colour scheme the frame is given (the
+app's theme in a preview, the reader's system on a link); a phone layout;
+keyboard access to every control; one animation that carries meaning (the
+replay) and `prefers-reduced-motion` honoured (the replay then moves by
+whole steps). The scripts are `String.raw` strings: no backtick and no
+dollar-brace inside them. The kit (seeded generator, formatters, virtual
+list, canvas helper, base CSS) is inlined in each document, so a copy is
+self-contained and the person edits all of it.
+
+Nothing is stored as a sample. `GET /api/pages/samples`
+(`server/routes/page-app-samples.ts`) answers one card per sample
+(`PageAppSampleCard`): its title and summary, the declarations the server
+reads in its own content (`pageAppSampleFacts`: `pageCapabilitiesOf`,
+`stateRulesOf`), its size and `previewPath`; the document itself stays on
+the server. `POST /api/pages/samples/:id/copy` writes one copy into the
+person's own pages through the store's `propose` with `author: "person"`: a
+draft, private, no reading link, published only by their own Publish. Its
+title is the sample's title with " (copy)", then " (copy 2)" while a page of
+theirs already carries that name (`sampleCopyTitle`). Its `botId` and
+`threadId` name the sample (`sample-<id>`, `sample:<id>`), so the sample is
+never one of the person's bot's pages and a second copy is another page. An
+unknown sample is a 404.
+
+A sample is previewed through the same wrapper and the same sandboxed frame
+as a version of a person's page (`server/pages/page-sample-preview.ts`):
+`/pages/preview/sample-<id>/1` frames `/pages/preview-frame/sample-<id>/1`
+under the same CSP, frame ticket and desktop guard; there is no second way
+to draw a page. It is nobody's page and the same for everyone, so anybody
+signed in to the server previews it; nobody signed in gets the same 404 as
+for any page.
+
+The gallery (`SamplesGroup`, src/components/PageSamplesGallery.tsx) draws one
+card per sample: a live thumbnail (that preview, scaled down and inert), the
+"Sample" mark, the card's words in the reader's language
+(`pages.sample.<name>.title` and `.summary`; a sample the catalog does not
+know reads in the words it ships with), what it declares it uses
+(`capabilityLine`), then Open and Use as a start. Open shows the sample full
+size in a window over the app, without a copy. Use as a start (on the card
+or in that window) is the person's gesture: the copy lands in "Not published
+yet" at once (`onCopied`), and nothing is published by it. Tests:
+`server/pages/published-pages.test.ts` ("Published apps: the samples
+gallery"), `src/components/PublishedPages.apps.dom.test.ts`,
+`src/lib/page-app-samples.test.ts`. Headless captures:
+`src/gallery/page-samples.html` (the gallery's dev server answers each
+sample's preview address with its own document).
+
 ## Page view (2026-10-28; lot 5 layout 2026-10-31, stage default after native audit)
 
 A page a bot proposes shows in the conversation as a card with a live,

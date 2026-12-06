@@ -13,6 +13,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgentCard, type AgentCardStore } from "../widgets/chat-widgets.ts";
 import { json, readBody } from "../harness/http.ts";
 import { pageOwnerFor, PublishedPages } from "./published-pages.ts";
+import { stateRulesOf } from "../../shared/page-state.ts";
+import { pageAppSample, PAGE_APP_SAMPLES } from "../../src/lib/page-app-samples.ts";
 import { PageLive } from "./page-live.ts";
 import { bannerName, escapeHtml, FRAME_PRELUDE, jsonBlock, markdownToHtml, OPEN_BRIDGE_SOURCE, pageDocument, parseReaderAssets, REPORT_SIZE_SOURCE, SLIDE_PRINT_MM, STATE_BRIDGE_SOURCE, WRAPPER_OPEN_SOURCE, wrapperBanner, ANNOTATE_BRIDGE_SOURCE, SELECTION_BRIDGE_SOURCE } from "./published-pages-render.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -1740,6 +1742,113 @@ describe("who writes a page's state: the page's declaration within its sharing (
     expect((await call(handler, session("pr_editor"), "POST", `/api/pages/${id}/share`, { audience: "org" })).status).toBe(404);
   });
 });
+
+describe("Published apps: the samples gallery (#6381)", () => {
+  // a one-person server: the computer's owner, a session with no principal
+  const owner = session();
+
+  it("lists the samples as cards: what each declares, its weight and its preview address, never the document", async () => {
+    const { pages } = store();
+    proposed(pages);
+    const answer = await call(routes(pages, false), owner, "GET", "/api/pages/samples");
+    expect(answer.status).toBe(200);
+    const samples = answer.body!.samples as Array<{ id: string; title: string; summary: string; kind: string; content?: string; bytes: number; previewPath: string; capabilities: unknown; state: unknown }>;
+    expect(samples.map((sample) => sample.id)).toEqual(PAGE_APP_SAMPLES.map((sample) => sample.id));
+    expect(samples.map((sample) => sample.id)).toContain("sample-service-desk");
+    for (const sample of samples) {
+      expect(sample.kind).toBe("html");
+      // the card is light: the document stays on the server until a copy
+      expect(sample.content).toBeUndefined();
+      expect(sample.bytes).toBeGreaterThan(0);
+      expect(sample.bytes).toBeLessThanOrEqual(PAGE_LIMITS.contentBytes);
+      // the address the app's own previewSrc accepts
+      expect(sample.previewPath).toMatch(/^\/pages\/preview\/[A-Za-z0-9_-]{8,40}\/1$/);
+      // a sample reads no account and keeps nothing: it declares nothing
+      expect(sample.capabilities).toBeNull();
+      expect(sample.state).toEqual({});
+    }
+  });
+
+  it("a copy becomes the person's own page: a draft, never published, the sample's whole document", async () => {
+    const { pages } = store();
+    const answer = await call(routes(pages, false), owner, "POST", "/api/pages/samples/sample-service-desk/copy", {});
+    expect(answer.status).toBe(200);
+    const page = answer.body!.page as { id: string; title: string; status: string; access: string; currentVersion: number; versions: Array<{ n: number; author?: string }> };
+    expect(page.status).toBe("draft");
+    expect(page.access).toBe("private");
+    expect(page.title).toBe("Service desk (copy)");
+    expect(page.versions).toHaveLength(1);
+    // the person's own copy, never a proposal of a bot, and nothing online yet
+    expect(page.versions[0]!.author).toBe("person");
+    expect(page.currentVersion).toBeNull();
+    // byte for byte the sample: what the person edits is what they opened
+    expect(pages.content(page.id, 1)).toBe(pageAppSample("sample-service-desk")!.content);
+    expect(stateRulesOf(pages.content(page.id, 1)!)).toEqual({});
+    // the sample itself is never one of the person's pages: only their copy is
+    expect(pages.list(undefined).map((entry) => entry.id)).toEqual([page.id]);
+  });
+
+  it("a sample is previewed through the same wrapper and sandboxed frame as a person's page, by anybody signed in", async () => {
+    const { pages } = store();
+    const alice: PageViewer = { principalId: "pr_alice", computerOwner: false };
+    const wrapper = await hit(options(pages, alice), "/pages/preview/sample-service-desk/1?bare=1&theme=dark");
+    expect(wrapper.status).toBe(200);
+    const csp = String(wrapper.headers["content-security-policy"]);
+    expect(csp).toContain("frame-ancestors 'self'");
+    expect(csp).toContain("frame-src sagax.example.com/pages/preview-frame/sample-service-desk/1;");
+    const src = frameSrc(wrapper.body);
+    expect(src.startsWith("/pages/preview-frame/sample-service-desk/1?t=")).toBe(true);
+    const frame = await hit(options(pages, alice), src, { "sec-fetch-dest": "iframe" });
+    expect(frame.status).toBe(200);
+    // the same sandbox and CSP as every page: scripts only, no network
+    expect(String(frame.headers["content-security-policy"])).toMatch(/; sandbox allow-scripts$/);
+    expect(String(frame.headers["content-security-policy"])).toContain("connect-src 'none'");
+    expect(frame.body).toContain(FRAME_PRELUDE);
+    expect(frame.body).toContain("One year on the board");
+    expect(frame.body).toContain('<meta name="color-scheme" content="dark">');
+    // another person signed in reads the same sample; nothing was stored for either
+    const bob: PageViewer = { principalId: "pr_bob", computerOwner: false };
+    expect((await hit(options(pages, bob), "/pages/preview/sample-service-desk/1")).status).toBe(200);
+    expect(pages.list("pr_alice")).toEqual([]);
+    expect(pages.list("pr_bob")).toEqual([]);
+  });
+
+  it("nobody signed in previews no sample, a ticket opens only its own reader's frame, and only version 1 of a known sample exists", async () => {
+    const { pages } = store();
+    const alice: PageViewer = { principalId: "pr_alice", computerOwner: false };
+    expect((await hit(options(pages, null), "/pages/preview/sample-service-desk/1")).status).toBe(404);
+    expect((await hit(options(pages, alice), "/pages/preview/sample-service-desk/2")).status).toBe(404);
+    expect((await hit(options(pages, alice), "/pages/preview/sample-nothing-here/1")).status).toBe(404);
+    const src = frameSrc((await hit(options(pages, alice), "/pages/preview/sample-service-desk/1")).body);
+    expect((await hit(options(pages, null), src, { "sec-fetch-dest": "iframe" })).status).toBe(404);
+    expect((await hit(options(pages, alice), src, { "sec-fetch-dest": "document" })).status).toBe(404);
+    expect((await hit(options(pages, alice), src.replace("sample-service-desk", "sample-devices"), { "sec-fetch-dest": "iframe" })).status).toBe(404);
+    expect((await hit(options(pages, alice), "/pages/preview-frame/sample-service-desk/1", { "sec-fetch-dest": "iframe" })).status).toBe(404);
+  });
+
+  it("a second copy of the same sample takes another name and is another page", async () => {
+    const { pages } = store();
+    const first = await call(routes(pages, false), owner, "POST", "/api/pages/samples/sample-devices/copy", {});
+    const second = await call(routes(pages, false), owner, "POST", "/api/pages/samples/sample-devices/copy", {});
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const titles = [first.body!.page, second.body!.page].map((page) => (page as { title: string }).title);
+    expect(titles[1]).not.toBe(titles[0]);
+    expect(new Set(pages.list(undefined).map((entry) => entry.id)).size).toBe(2);
+  });
+
+  it("an unknown sample is a 404, and one person's copy is not in another's list", async () => {
+    const { pages } = store();
+    expect((await call(routes(pages, false), owner, "POST", "/api/pages/samples/sample-nothing/copy", {})).status).toBe(404);
+    const alice = await call(routes(pages), session("pr_alice"), "POST", "/api/pages/samples/sample-devices/copy", {});
+    expect(alice.status).toBe(200);
+    expect((await call(routes(pages), session("pr_bob"), "GET", "/api/pages")).body!.pages).toEqual([]);
+    const mine = (await call(routes(pages), session("pr_alice"), "GET", "/api/pages")).body!.pages as Array<{ title: string }>;
+    expect(mine.map((page) => page.title)).toContain((alice.body!.page as { title: string }).title);
+  });
+});
+
+
 
 describe("a Page shared in the bot's Library (#3128)", () => {
   it("is personal by default and switches in both directions", () => {

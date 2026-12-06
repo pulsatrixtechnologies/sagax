@@ -113,7 +113,12 @@ terms, contrast, unused files via `pnpm check:unused`, the guard tests that
 break `main` silently, the tests beside the files of the diff, iOS when `ios/`
 or `shared/` changed; when the `swift` binary is missing (and only then) that stage is
 skipped; a `swift --version` that fails any other way fails the gate. The summary and the pull request comment say the Swift tests were not run there,
-and they run after the merge), a few minutes;
+and they run after the merge). Tests that directly import a changed file have
+the same 150 s ceiling as the tests that reach it through other files; the
+summary names how many that ceiling leaves to the run after the merge. A push
+that is only a rebase with no patch change runs lint, typecheck, catalogs and
+terms, writes no OK stamp, and the merge queue runs the full gate before it
+merges. A few minutes;
 no CI runs on a private PR. It writes its result on the branch's pull request
 (a "verify:merge" comment with the commit it ran on): merge only a PR whose
 head commit has that OK; one without it was pushed around the gate

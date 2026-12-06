@@ -342,6 +342,28 @@ describe("fast-gate.sh", () => {
     expect(readFileSync(join(repo, ".gate-logs", "related-cut.txt"), "utf8")).toBe("src/ui/heavy.test.ts\n");
   }, 60_000);
 
+  // #6407: a changed file imported by many suites had no time ceiling, so
+  // the pre-push lane held those tests with no bound. They now have the
+  // same 150s estimate as the related tests. The test beside the touched
+  // file stays. The summary names how many the ceiling cut.
+  it("budgets the tests that directly import a touched source at 150s and names the ones it cuts", () => {
+    write("src/leaf.ts", "export const leaf = 1;\n");
+    write("src/leaf.test.ts", 'import { leaf } from "./leaf";\n');
+    write("src/near.test.ts", 'import { leaf } from "./leaf";\n');
+    write("src/far.test.ts", 'import { leaf } from "./leaf";\n');
+    write("scripts/testing/vitest-shard-weights.json", JSON.stringify({ "src/far.test.ts": 200, "src/near.test.ts": 40 }));
+    git("add", "-A");
+    git("commit", "-q", "-m", "tests");
+    write("src/leaf.ts", "export const leaf = 2;\n");
+    const { out } = gate("--base", "HEAD", "--only", "tests", "--dry-run");
+    const tests = out.split("\n").find((l) => l.startsWith("[tests]")) ?? "";
+    expect(tests).toContain("'src/leaf.test.ts'");
+    expect(tests).toContain("'src/near.test.ts'");
+    expect(tests).not.toContain("far.test.ts");
+    expect(out).toContain("fast-gate: direct imports: 1 of 2 test file(s) that import a touched source run here (about 40s of the 150s ceiling); the ceiling cut 1, listed in direct-cut.txt of the logs: they run after the merge");
+    expect(readFileSync(join(repo, ".gate-logs", "direct-cut.txt"), "utf8")).toBe("src/far.test.ts\n");
+  });
+
   it("runs the checks in parallel, never more than the cap, and is green", () => {
     write("src/a.ts", "export const a = 2;\n");
     const { code, out } = gate("--base", "main", "--jobs", "2");

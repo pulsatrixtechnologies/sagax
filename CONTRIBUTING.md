@@ -329,8 +329,11 @@ ran in the PR body. Never put a result in the PR that you did not run.
 - `pnpm test:electron` for desktop-shell changes (also `pnpm check:electron`).
 - `pnpm build` for anything that touches the UI or the server bundle.
 
-A `pre-push` hook installed by `pnpm install` runs lint, typecheck and the locale check before a
-push. `git push --no-verify` skips it once; `SAGAX_SKIP_HOOKS=1` skips it for a session.
+A `pre-push` hook installed by `pnpm install` runs `pnpm verify:merge` before a push: lint,
+typecheck, locale catalogs, source terms, the guard tests, and the tests of the diff. Tests that
+directly import a changed file stay under the same 150 s ceiling as the related tests. A rebase
+that changes no patch runs lint, typecheck, catalogs and terms only, and leaves no OK stamp.
+`git push --no-verify` skips it once; `SAGAX_SKIP_HOOKS=1` skips it for a session.
 
 Verify behavior against the isolated fixture described in
 [`docs/verification/README.md`](docs/verification/README.md) (`node --experimental-strip-types

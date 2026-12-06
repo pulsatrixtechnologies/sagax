@@ -524,6 +524,17 @@ describe("Routines in My profile: the Calendar", () => {
     expect(find("[data-calendar-upcoming] [data-calendar-drag-hint]")).not.toBeNull();
   });
 
+  it("names another person's routine in ink on a profile day card (#6358)", async () => {
+    const owned = routine("r-other", "Lee's digest", { owner: { id: "pr_other", name: "Lee Park" }, durationMinutes: 60, nextRunAt: NOW + H });
+    await mount("routines-calendar", { routines: [...routines, owned] });
+    await choose("[data-calendar-range]", "1");
+    const badge = find("[data-routine-owner='pr_other']");
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toContain("Lee Park");
+    expect(badge?.className).toContain("text-ink-secondary");
+    expect(badge?.className).not.toContain("text-white");
+  });
+
   it("opens calls from the grid and the day list and closes the details before leaving the frame", async () => {
     await mount("routines-calendar");
     for (const selector of ["[role=grid] [data-event-card]", "[data-calendar-agenda] [data-card-row-open]"]) {

@@ -488,7 +488,7 @@ const CalendarEventCard = memo(function CalendarEventCard({
         <div className="min-w-0 flex-1">
           <div className={cn("truncate text-[11px] font-semibold", previewDuration < 30 ? "leading-none" : "leading-tight")}>{name}</div>
           {!titleOnly && <div className={cn("mt-0.5 truncate text-[11px]", profile ? "text-ink-secondary" : "text-white/75")}>{metaLine}</div>}
-          {!titleOnly && previewDuration >= 45 && otherOwner && <RoutineOwnerBadge owner={otherOwner} size={12} className="mt-0.5 max-w-full text-[11px] text-white/80" />}
+          {!titleOnly && previewDuration >= 45 && otherOwner && <RoutineOwnerBadge owner={otherOwner} size={12} className={cn("mt-0.5 max-w-full text-[11px]", profile ? "text-ink-secondary" : "text-white/80")} />}
         </div>
         {!titleOnly && ownerBots.length > 1 && <span className="rounded bg-black/20 px-1 py-0.5 text-[11px]">+{ownerBots.length - 1}</span>}
       </div>

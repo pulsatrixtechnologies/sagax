@@ -95,7 +95,7 @@ function OwnTile({ page, bot, look, onManage }: { page: PublishedPageSummary; bo
       sample={false}
       title={page.title}
       line={pageTileLine(page, bot)}
-      src={path ? previewSrc(path, { bare: true, ...look }) : path}
+      src={path ? previewSrc(path, { bare: true, ...look, appearance: page.appearance === "own" ? "own" : "application" }) : path}
       look={look}
       openLabel={t("pages.cardOpen", { title: page.title })}
       onOpen={open}

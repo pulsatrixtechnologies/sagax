@@ -135,6 +135,7 @@ import {
   parsePageTitle,
   validExpiry,
   type PageAccess,
+  type PageAppearance,
   type PagesPolicy,
   type PageTheme,
 } from "../../shared/published-pages.ts";
@@ -409,7 +410,8 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
     frameUrl: `${separate ? separate.pagesOrigin.origin : ""}${input.framePath}?t=${encodeURIComponent(input.ticket)}${input.annotate ? "&a=1" : ""}`
       + (input.preview && input.look?.keep !== undefined ? `&k=${input.look.keep}` : "")
       + (input.preview && input.look?.theme ? `&c=${input.look.theme}` : "")
-      + (input.preview && input.look?.theme && input.look.skin ? `&s=${encodeSkinTokens(input.look.skin)}` : ""),
+      + (input.preview && input.look?.theme && input.look.skin ? `&s=${encodeSkinTokens(input.look.skin)}` : "")
+      + (input.preview && (input.look?.appearance === "application" || input.look?.appearance === "own") ? `&p=${input.look.appearance}` : ""),
     lang,
     openNonce,
     preview: input.preview,
@@ -461,17 +463,19 @@ function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, r
  * safe values only), `y=<n>` keep the place (the frame runs the small script
  * that scrolls there and reports the place back). The page's person only: a
  * reading link never takes them. */
-export interface PreviewLook { bare?: boolean; theme?: PageTheme; skin?: WidgetThemeTokens; keep?: number }
+export interface PreviewLook { bare?: boolean; theme?: PageTheme; skin?: WidgetThemeTokens; keep?: number; appearance?: PageAppearance }
 export function previewLook(req: IncomingMessage): PreviewLook {
   const theme = query(req, "theme");
   const skin = theme === "light" || theme === "dark" ? decodeSkinTokens(query(req, "skin")) : undefined;
   const y = query(req, "y");
   const keep = /^\d{1,8}$/.test(y) ? Number(y) : undefined;
+  const appearance = query(req, "appearance");
   return {
     ...(query(req, "bare") === "1" ? { bare: true } : {}),
     ...(theme === "light" || theme === "dark" ? { theme } : {}),
     ...(skin ? { skin } : {}),
     ...(keep !== undefined && keep <= PAGE_SCROLL_MAX ? { keep } : {}),
+    ...(appearance === "application" || appearance === "own" ? { appearance } : {}),
   };
 }
 
@@ -754,6 +758,8 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
   const themeRaw = preview ? query(req, "c") : "";
   const theme: PageTheme | undefined = themeRaw === "light" || themeRaw === "dark" ? themeRaw : undefined;
   const skin = theme ? decodeSkinTokens(query(req, "s")) : undefined;
+  const asked = preview ? query(req, "p") : "";
+  const appearance: PageAppearance = asked === "own" || asked === "application" ? asked : target.page.appearance === "own" ? "own" : "application";
   // a reading link's frame reports its size to the wrapper (Download PDF)
   const reportSize = !preview;
   // and is drawn in its person's look, light and dark by the reader's system
@@ -777,6 +783,7 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
     ...(theme ? { theme } : {}),
     ...(skin ? { skin } : {}),
     ...(schemes ? { schemes } : {}),
+    appearance,
     font: geistFace(),
   }));
   return true;
@@ -1054,7 +1061,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     const by = deps.owner(auth);
     if (!action && method === "PATCH") {
       const body = await readBody(req) as Record<string, unknown> | null;
-      if (!body || typeof body !== "object") return json(res, 400, { error: "Send { title?, access?, expiresAt?, readerComments?, pinned?, keepUpdated?, botShared?, editors? }.", code: "bad_body" });
+      if (!body || typeof body !== "object") return json(res, 400, { error: "Send { title?, access?, expiresAt?, readerComments?, pinned?, keepUpdated?, botShared?, editors?, appearance? }.", code: "bad_body" });
       // every field is checked before anything changes: a refused request
       // changes nothing, and nothing a person asked is ever dropped quietly
       let title: string | undefined;
@@ -1083,6 +1090,11 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (typeof body.keepUpdated !== "boolean") return json(res, 400, { error: "keepUpdated: true or false.", code: "bad_keep" });
         keepUpdated = body.keepUpdated;
       }
+      let appearance: PageAppearance | undefined;
+      if ("appearance" in body) {
+        if (body.appearance !== "application" && body.appearance !== "own") return json(res, 400, { error: "appearance: application or own.", code: "bad_appearance" });
+        appearance = body.appearance;
+      }
       let botShared: boolean | undefined;
       if ("botShared" in body) {
         if (typeof body.botShared !== "boolean") return json(res, 400, { error: "botShared: true or false.", code: "bad_bot_shared" });
@@ -1105,6 +1117,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       if (!failed(result) && readerComments !== undefined) result = deps.pages.setReaderComments(page.id, readerComments, by);
       if (!failed(result) && pinned !== undefined) result = deps.pages.setPinned(page.id, pinned, by);
       if (!failed(result) && keepUpdated !== undefined) result = deps.pages.setKeepUpdated(page.id, keepUpdated, by);
+      if (!failed(result) && appearance !== undefined) result = deps.pages.setAppearance(page.id, appearance, by);
       if (!failed(result) && botShared !== undefined) result = deps.pages.setBotShared(page.id, botShared, by);
       if (!failed(result) && editors !== undefined) result = deps.pages.setEditors(page.id, editors, by);
       return answer(result);

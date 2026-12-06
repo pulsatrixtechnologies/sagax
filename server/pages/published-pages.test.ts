@@ -46,6 +46,22 @@ function store(): { pages: PublishedPages; dir: string } {
 }
 
 const HTML = "<!doctype html><html><body><h1>Rapport</h1><script>document.title='x'</script></body></html>";
+
+describe("the style kept with the page", () => {
+  it("is the application style until the person chooses the app's own", () => {
+    const { pages } = store();
+    const { page } = proposed(pages);
+    expect(pages.summary(page, "https://x", true).appearance).toBe("application");
+    const own = pages.setAppearance(page.id, "own", "pr_1");
+    if (!("id" in own)) throw new Error(own.error);
+    expect(pages.summary(own, "https://x", true).appearance).toBe("own");
+    expect(own.history.some((entry) => entry.action === "appearance")).toBe(true);
+    const back = pages.setAppearance(page.id, "application");
+    if (!("id" in back)) throw new Error(back.error);
+    expect(back.appearance).toBeUndefined();
+    expect(pages.summary(back, "https://x", true).appearance).toBe("application");
+  });
+});
 const OWNER: PageViewer = { computerOwner: true };
 
 function proposed(pages: PublishedPages, ownerId?: string, extra: { botId?: string; content?: string } = {}) {

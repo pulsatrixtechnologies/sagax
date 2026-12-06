@@ -17,7 +17,7 @@ import { openPage } from "@/lib/open-page";
 import { api, useStore } from "@/state/store";
 import { shareAudienceBody } from "../../shared/page-audience";
 import type { PublishedPageSummary } from "../../shared/published-pages";
-import { ACCESS_LABEL, pageErrorText, previewSrc, when } from "./page-controls";
+import { ACCESS_LABEL, pageErrorText, pageFrameAppearance, previewSrc, when } from "./page-controls";
 import { PageSharePopover } from "./PageShare";
 import { PageFrame, PageGlyph } from "./PageViewer";
 import { PagePreviewFrame } from "./PublishedPages";
@@ -163,8 +163,9 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
   };
   const published = page.status === "published";
   const status = pageStatus(page);
+  const appearance = pageFrameAppearance(page);
   const path = usePagePreviewPath(page.id, shownVersion(page));
-  const src = path ? previewSrc(path, { bare: true, ...look }) : null;
+  const src = path ? previewSrc(path, { bare: true, ...look, appearance }) : null;
   const invited = (page.invites?.people.length ?? 0) + (page.invites?.teams.length ?? 0) > 0;
   const open = () => {
     void openPage({ pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title }, "window");
@@ -218,6 +219,24 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
           footer={footer}
           footerDivider
         >
+          <SettingsGroup title={t("pages.style")} groupId="pages.manage.style">
+            <div data-page-manage-appearance className={ROW}>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] leading-[18px] text-ink">
+                <span className="mr-auto">{t("pages.style")}</span>
+                <PillSelect
+                  ariaLabel={t("pages.style")}
+                  value={appearance}
+                  disabled={busy}
+                  onChange={(next) => { if (next !== appearance) void call("", { method: "PATCH", body: JSON.stringify({ appearance: next }) }); }}
+                  options={[
+                    { value: "application", label: t("pages.style.application") },
+                    { value: "own", label: t("pages.style.own") },
+                  ]}
+                />
+              </div>
+              <p className="mt-1 text-[12px] leading-[17px] text-ink-secondary">{t(appearance === "own" ? "pages.style.ownHint" : "pages.style.applicationHint")}</p>
+            </div>
+          </SettingsGroup>
           <SettingsGroup title={t("pages.whoCanSee")} groupId="pages.manage.audience">
             <AudienceRow page={page} busy={busy} onPending={(body) => { pendingAudience.current = body; }} />
             <div className={cn(ROW, "flex min-w-0 flex-wrap items-center gap-2 text-[13px] leading-[18px]")}>

@@ -54,7 +54,15 @@ opens this page.
 A sample is a page like any other: one HTML document as `propose_page` takes
 it, run in the same sandbox. `src/lib/page-app-samples.ts` lists them and
 `src/lib/page-samples/` holds one module per sample, each a concept of its
-own with its own look (tokens, faces, density):
+own (density, charts, copy). By default the frame draws it in the application
+style: the skin's tokens (light and dark, accent, type, spacing, corners)
+and a small base sheet (buttons, fields, tables, cards, titles) come from
+the same source as the app, and a theme or accent change shows on the next
+draw. The sample's own palette stays in the document under
+`html[data-appearance="own"]`. Manage keeps the choice with the app
+(`appearance`: `application`, the default, or `own`). A bot is told to use
+the variables and the base classes unless the person asks for a design of
+their own:
 
 - `service-desk.ts`: about 53,000 tickets of one year for 64 client
   companies and 14 technicians, read against the response and resolution
@@ -87,9 +95,11 @@ made up and generated in the page from one seed (`K.rng`, `K.hash` of
 `page-samples/kit.ts`; no `Math.random`, no clock), every figure shown is
 computed from those rows and every filter recomputes them all; a visible
 "Sample data" mark; no network, no storage, no `window.sagax`, so it declares
-no capability and no shared state; colours are tokens written with
-`light-dark()`, which follows the colour scheme the frame is given (the
-app's theme in a preview, the reader's system on a link); a phone layout;
+no capability and no shared state; its own palette, kept for the `own`
+style, is written with `light-dark()` and follows the colour scheme the
+frame is given (the app's theme in a preview, the reader's system on a
+link); the application style aliases those names onto the app's tokens; a
+phone layout;
 keyboard access to every control; one animation that carries meaning (the
 replay) and `prefers-reduced-motion` honoured (the replay then moves by
 whole steps). The scripts are `String.raw` strings: no backtick and no

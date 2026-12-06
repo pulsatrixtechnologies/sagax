@@ -48,6 +48,7 @@ import {
   pageIsHtml,
   PAGE_VIEW_PREFIX,
   type PageAccess,
+  type PageAppearance,
   type PageAnchor,
   type PageComment,
   type PageInvites,
@@ -134,7 +135,7 @@ export interface PageVersionRecord {
 
 export interface PageHistoryEntry {
   at: number;
-  action: "propose" | "publish" | "decline" | "access" | "expiry" | "revoke" | "rename" | "edit" | "reader-comments" | "reader-comment" | "reader-comment-approve" | "reader-comment-remove" | "audience" | "pin" | "live" | "keep" | "invite" | "editors" | "bot-share";
+  action: "propose" | "publish" | "decline" | "access" | "expiry" | "revoke" | "rename" | "edit" | "reader-comments" | "reader-comment" | "reader-comment-approve" | "reader-comment-remove" | "audience" | "pin" | "live" | "keep" | "invite" | "editors" | "bot-share" | "appearance";
   version?: number;
   by?: string;
 }
@@ -171,6 +172,8 @@ export interface PageRecord {
   /** The person allows the bot (and their own later edit) to replace the
    * published version. Never set by the bot. Off unless they turn it on. */
   keepUpdated?: boolean;
+  /** "own": the look the page was written with. Absent: the application style. */
+  appearance?: "own";
   /** #3413: a version that declares a personal data capability was current
    * at some point. Never removed, revoke included (versions are trimmed, so
    * their contents cannot tell it later, and a reader's frame may outlive a
@@ -1167,6 +1170,19 @@ export class PublishedPages {
     });
   }
 
+  /** The person's choice: the application style, or the look the page was written with. */
+  setAppearance(id: string, appearance: PageAppearance, by?: string): PageRecord | PageError {
+    return this.mutate(id, (page, now) => {
+      const own = appearance === "own";
+      if ((page.appearance === "own") !== own) {
+        if (own) page.appearance = "own";
+        else delete page.appearance;
+        page.history.push({ at: now, action: "appearance", ...(by ? { by } : {}) });
+      }
+      return page;
+    });
+  }
+
   /** The person's switch: the bot may replace the published version. */
   setKeepUpdated(id: string, on: boolean, by?: string): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
@@ -1318,6 +1334,7 @@ export class PublishedPages {
       audience: pageAudienceOf(page.audience),
       pinned: page.pinned === true,
       keepUpdated: page.keepUpdated === true,
+      appearance: page.appearance === "own" ? "own" : "application",
       botShared: page.botShared === true,
       invites: { people: [...(page.invites?.people ?? [])], teams: [...(page.invites?.teams ?? [])] },
       editors: [...(page.editors ?? [])],

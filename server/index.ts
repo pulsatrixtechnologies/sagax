@@ -1534,6 +1534,7 @@ import { createOrgLibraryRoutes } from "./routes/org-library.ts";
 // #1388 wave 0b: empty import anchors for the index split. Each slice worker
 // replaces only its own line with `import { createXRoutes } from "./routes/x.ts"`.
 import { createInternalMemoryRoutes } from "./routes/internal-memory.ts";
+import { createAgentSessionRoutes, receiveAgentSessionEndpoint } from "./routes/internal-agent-sessions.ts";
 import { createInternalEnvironmentsRoutes } from "./routes/internal-environments.ts";
 import { createInternalSessionsRoutes } from "./routes/internal-sessions.ts";
 import { createInternalRequestsRoutes } from "./routes/internal-requests.ts";
@@ -9543,24 +9544,6 @@ function linePersonKey(message: Message | undefined): string | undefined {
   return message?.role === "user" && !message.peerAsk ? message.sender?.id : undefined;
 }
 
-/** The opaque key of whoever sent the request a card belongs to: the
- * message the harness proved started the turn, else the last user line
- * before the card. */
-
-/** The signed-in person a thread's current work is for: whoever sent its
- * current (else latest) request from a session, else whoever the thread was
- * opened for. A bot opening a thread while working records this for the new
- * thread, so delegated work leads back to the person who asked. */
-
-
-/** Where the work an agents call hands on started (peer-provenance.ts),
- * from the harness's own records, never from model text. A coordinated
- * turn's tree keeps its root's origin, however deep. Any other turn has the
- * origin #1606's record of its request settled on when that request was
- * admitted (startTurn: a Cloud guest's is outside there), and only while
- * that record still owns this exact generation. An external runtime, a
- * room turn or a stopped request has none. */
-
 /** The person whose lent computers this bot turn may use, or null.
  * Fail closed: only the person whose own message the harness proved started
  * this exact turn generation (continuations of that same request keep it).
@@ -10187,6 +10170,7 @@ const phoneSecrets = new PhoneSecretBridge(postDesktopPrivateMessage, undefined,
 const ownerIdentity = IDENTITY.kind === "perspicax" ? null : new OwnerIdentityStore(join(DATA_DIR, "owner-identity.json"));
 // This computer's driver connection: only from the app that launched us.
 listenForDesktopComputer(utilityParentPort);
+const agentSessionEndpoint = receiveAgentSessionEndpoint(utilityParentPort);
 utilityParentPort?.on("message", (event) => {
   const message = event?.data;
   try {
@@ -24326,6 +24310,17 @@ function connectorSetupContext(...args: any[]) {
 // (internal-rooms-threads.ts), which the rooms routes answer through it.
 let internalBotChatRoute: InternalRouteHandler | undefined;
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
+  createAgentSessionRoutes({
+    bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
+    person: (capability) => {
+      const bot = store.bot(capability.botId);
+      const speaker = remoteSessionSpeaker(capability.threadId);
+      return bot && speaker && bot.computer !== "off" && managedPolicy.summary()?.computers.thisComputer !== false && samePerson(speaker, effectiveBotOwner(bot)) ? speaker : undefined;
+    },
+    local: (person) => IDENTITY.kind !== "perspicax" && samePerson(person, localPrincipalId()) ? agentSessionEndpoint() : null,
+    hold: holdConnectorCall,
+    active: (capability) => internalCapabilityIsActive(capability as InternalCapability),
+  }),
   // recall_topic (server/routes/recall-topic-internal.ts, server/streams/single-stream.ts)
   createRecallTopicInternalRoutes({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),

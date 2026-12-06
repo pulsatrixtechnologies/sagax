@@ -8,7 +8,6 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { mintInternalCapability } from "./testing/internal-capability.ts";
-import { CLAUDE_SIGN_IN_EXPIRED } from "./drivers/claude-errors.ts";
 
 const fixtureCapabilityKey = "isolated-recovery-fixture-capability-key";
 const primary = { instanceId: "opencodeGo", model: "fixture/recovery" };
@@ -469,8 +468,9 @@ it("keeps the send_to_bot handle on the delegated refusal after a later successf
     const sent = await call("threads", { toBotId: target.id, title: "Delegation", message: "First request", oneWay: true, priority: "now" });
     expect(sent).toMatchObject({ handle: expect.any(String), threadId: expect.any(String) });
     const wait = () => call("agent-api/await_turn", { agent_id: target.id, handle: sent.handle, timeout_ms: 0 });
-    const failure = { status: "failed", finished: true, error: expect.stringContaining(CLAUDE_SIGN_IN_EXPIRED), reply: "" };
-    await expect.poll(wait, { timeout: 20_000 }).toMatchObject(failure);
+    // One refusing account and recovery off: the waiter reads the reconnect line, and this handle keeps it.
+    const failure = { status: "failed", finished: true, reply: "", error: "Reconnect your account to continue.", reason: "signed_out" };
+    await expect.poll(wait, { timeout: hostTimeout(20_000), interval: 250 }).toMatchObject(failure);
     await api("PATCH", `/api/bots/${target.id}/tasks/${sent.threadId}`, { modelSelection: { instanceId: "codex", model: "gpt-fake-default" } });
     await control("send", "--bot", target.id, "--task", sent.threadId, "--text", "Second request");
     expect((await control("wait", "--bot", target.id, "--task", sent.threadId, "--timeout", "30")).status).toBe("settled");

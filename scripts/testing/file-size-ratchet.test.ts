@@ -51,15 +51,15 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39137,
-  "server/routines/routines.ts": 6705,
-  "electron/main.mjs": 6218,
+  "server/index.ts": 39132,
+  "server/routines/routines.ts": 6104,
+  "electron/main.mjs": 6217,
   "server/store.ts": 4534,
   "server/perspicax/perspicax-mcp.ts": 2830,
   "src/components/Sidebar.tsx": 2738,
   "server/config.ts": 2664,
   "src/state/store/model.ts": 2684,
-  "server/agent-api.ts": 2705,
+  "server/agent-api.ts": 2637,
   "server/routines/routine-requests.ts": 2591,
   "server/org/org-member-routes.ts": 2496,
   "server/messages/message-db.ts": 2353,
@@ -130,7 +130,7 @@ const LINES: Record<string, number> = {
   "server/mcp-gate.ts": 1023,
   "src/components/AttachmentPreview.tsx": 1013,
   "server/drivers/acp/opencode-go.ts": 1008,
-  "electron/desktop-bridge.mjs":     1005,
+  "electron/desktop-bridge.mjs":     992,
   "shared/package-format.ts": 1002,
 };
 

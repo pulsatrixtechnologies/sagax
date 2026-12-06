@@ -489,46 +489,46 @@ const READY_PROBE_MS = 5_000;
 async function waitReady(cfg: AppConfig, boxId: string, budgetMs = 90_000) {
   assertBoatNotDeleting(boxId);
   const deadline = Date.now() + budgetMs;
-  // Every request ends with the budget: a relay that accepts the connection
-  // and then stalls must not hold a turn's start past it.
+  // Stalled relays end with the budget. The first server-error retry skips
+  // the poll pause, which used to report an error the next resume would clear.
   const untilDeadline = () => AbortSignal.timeout(Math.max(1, deadline - Date.now()));
   const outOfTime = (error: unknown) => error instanceof Error && error.name === "TimeoutError";
-  // Boat's words for the last failed resume, if the wait runs out on them.
   let resumeFailure: Error | null = null;
+  let serverErrorRetries = 0;
   try {
     while (Date.now() < deadline) {
       assertBoatNotDeleting(boxId);
       const { body } = await boatJson(cfg, `/boxes/${boxId}`, { signal: untilDeadline() });
       const state = body?.box?.state;
       if (READY.has(state)) {
-        // Ready means it answered a command, not only that the provider said
-        // the state is idle: a just-woken box can report ready before shell works.
         const remaining = deadline - Date.now();
         if (remaining <= 0) return null;
+        // A command must answer: a just-woken box can say ready before the shell works.
         const probe = await runCommand(cfg, boxId, "true", {
           timeoutMs: Math.min(READY_PROBE_MS, remaining),
           signal: untilDeadline(),
         }).catch(() => null);
-        if (probe?.ok) return body.box;
-        if (probe && !probe.unanswered && !probe.busy) return body.box;
+        if (probe?.ok || (probe && !probe.unanswered && !probe.busy)) return body.box;
         await new Promise((r) => setTimeout(r, Math.min(3_000, Math.max(0, deadline - Date.now()))));
         continue;
       }
       if (state === "error") return null;
-      // an archiving boat can't resume until the snapshot lands — nudge after.
-      // A refusal (a plan limit, say) is final: report it now. A server error
-      // is retried on the next poll, as Boat asks; 409 is a state race with a
-      // wake already under way.
+      // Archived: nudge the snapshot. A refusal is final. A server error is
+      // retried, the first without the pause. 409 is a wake already under way.
+      let pauseMs = 2500;
       if (state === "archived") {
         const resumed = await boatJson(cfg, `/boxes/${boxId}/resume`, { method: "POST", signal: untilDeadline() });
-        if (resumed.ok) resumeFailure = null;
-        else if (resumed.status !== 409) {
+        if (resumed.ok) {
+          resumeFailure = null;
+          serverErrorRetries = 0;
+        } else if (resumed.status !== 409) {
           const refusal = boatRefusal(resumed.status, "waking the cloud computer", resumed.body, usesIncludedBoat(cfg));
           if (resumed.status < 500) throw refusal;
           resumeFailure = refusal;
+          if (serverErrorRetries++ === 0) pauseMs = 0;
         }
       }
-      await new Promise((r) => setTimeout(r, Math.min(2500, Math.max(0, deadline - Date.now()))));
+      await new Promise((r) => setTimeout(r, Math.min(pauseMs, Math.max(0, deadline - Date.now()))));
     }
   } catch (error) {
     if (!outOfTime(error)) throw error;

@@ -1,0 +1,147 @@
+// A person's profile for the DOM tests of My profile's own page and Edit profile (#6179): the profile's host on a
+// real store, with the achievements, the bots, the routines and the answers of the routes the page reads. The pages
+// of the other views are stand-ins: only where a click lands matters here. Fictional names only.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { vi } from "vitest";
+
+import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
+import { levelFor, type AchievementSnapshot } from "../../../shared/achievements";
+import { resetAchievementsForTests, setAchievementsFetcher } from "@/lib/achievements";
+import { resetServerFeatures } from "@/lib/server-features";
+import type { Routine, RoutineRun } from "@/lib/routines";
+import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot } from "@/state/store";
+
+export const NOW = Date.now();
+const HOUR = 3_600_000;
+export const PIN = "bot:ada|memory/release-checklist.md";
+
+export interface ProfileFixture {
+  /** An organization server (default) or not. */
+  organization?: boolean;
+  /** "full": a person at work; "empty": a first day; "none": a server without achievements or the summary route. */
+  data?: "full" | "empty" | "none";
+  remoteClient?: boolean;
+  settings?: Partial<AchievementSnapshot["settings"]>;
+  snapshot?: AchievementSnapshot;
+}
+
+export function profileSnapshot(data: "full" | "empty", settings: Partial<AchievementSnapshot["settings"]> = {}): AchievementSnapshot {
+  const unlocked = new Set(data === "full" ? ACHIEVEMENTS.filter((item) => !item.hidden).slice(0, 12).map((item) => item.id) : []);
+  const points = ACHIEVEMENTS.filter((item) => unlocked.has(item.id)).reduce((sum, item) => sum + item.points, 0);
+  return {
+    points, maxPoints: 10_000, level: levelFor(points), unlockedCount: unlocked.size, count: ACHIEVEMENTS.length, streak: data === "full" ? 6 : 0, rewards: [],
+    recent: [...unlocked].slice(-4).reverse(),
+    items: ACHIEVEMENTS.map((item) => ({ id: item.id, current: unlocked.has(item.id) ? 1 : 0, target: 1, ...(unlocked.has(item.id) ? { unlockedAt: NOW - HOUR } : {}) })),
+    settings: { showPoints: true, showTitle: true, toasts: true, native: false, public: true, ...(data === "full" ? { title: "rookie" } : {}), ...settings },
+  };
+}
+
+const bot = (id: string, name: string, extra: Partial<Bot> = {}): Bot => ({ id, threadId: `t-${id}`, name, title: "", description: "", color: "green", modelSelection: { instanceId: "i", model: "m", auto: true }, messages: [], tasks: [], ...extra } as Bot);
+const BOTS = [bot("ada", "Ada", { chiefOfStaff: true, activity: "working" }), bot("nimbus", "Nimbus", { title: "Research", activity: "waiting-on-you", section: "Research" }), bot("orion", "Orion", { section: "Research" }), bot("pixel", "Pixel", { section: "Design" })] as Bot[];
+const ROUTINES = [{ id: "r-brief", name: "Morning brief", botId: "ada", enabled: true, nextRunAt: NOW + 20 * HOUR, schedule: { type: "daily", time: "08:00", weekdays: [1, 2, 3, 4, 5] } }] as unknown as Routine[];
+const RUNS = [0, 1, 2, 3].map((index) => ({ id: `run-${index}`, routineId: "r-brief", botId: "ada", target: "bot", status: index === 3 ? "failed" : "completed", scheduledFor: NOW - (index * 24 + 2) * HOUR, createdAt: NOW - (index * 24 + 2) * HOUR })) as unknown as RoutineRun[];
+
+function answer(path: string, options: Required<Pick<ProfileFixture, "organization" | "data">>): unknown {
+  const full = options.data === "full";
+  if (path === "/api/me/profile-summary") {
+    return options.data === "none" ? null : {
+      memory: full ? { notes: 128, proposals: 2, pinned: null } : { notes: 0, proposals: 0, pinned: null },
+      computers: options.organization ? null : { devices: full ? [{ name: "Studio Mac", kind: "computer", lastSeenAt: NOW - 60_000 }, { name: "Pocket phone", kind: "phone", lastSeenAt: NOW - 5 * HOUR }, { name: "Tablet", kind: "phone", lastSeenAt: 0 }] : [] },
+    };
+  }
+  if (path === "/api/memory-manager/sources") return { sources: [{ id: "bot:ada", kind: "bot", name: "Ada's memory", mayWrite: true, botId: "ada" }], perspicax: { available: false } };
+  if (path === "/api/bots/ada/memory") return { botId: "ada", workspacePath: "", index: { bytes: 0 }, logs: [], topics: [{ path: "memory/release-checklist.md", name: "Release checklist.md", modifiedAt: NOW - 2 * HOUR }] };
+  if (path === "/api/admin/remote-sessions/hosts") return { available: true, hosts: full ? [{ hostId: "host-1", hostname: "demo-server", org: null, scope: "user", installedBy: null, enrolledAt: new Date(NOW - 9 * HOUR).toISOString(), expiresAt: new Date(NOW + 900 * HOUR).toISOString(), lastSeenAt: new Date(NOW - 5_000).toISOString(), revokedAt: null, state: "enrolled", os: "linux" }] : [] };
+  if (path === "/api/me/desktop-bridge") {
+    return { connected: true, tunnel: false, desktops: [], workplace: { place: "computer", network: "all" }, activity: [], devices: full ? [
+      { key: "studio", name: "Studio Mac", kind: "computer", platform: "darwin", online: true, lastSeenAt: NOW, access: "always", current: true, desktopId: "d1" },
+      { key: "phone", name: "Pocket phone", kind: "phone", platform: "ios", online: false, lastSeenAt: NOW - 5 * HOUR, access: null, current: false, desktopId: null },
+    ] : [] };
+  }
+  return null;
+}
+
+export interface MountedProfile {
+  container: HTMLDivElement;
+  state: () => AppState;
+  /** The paths the page asked the server for. */
+  asked: string[];
+  /** The settings saves sent to the server. */
+  saved: unknown[];
+  send: (action: Action) => Promise<void>;
+  click: (selector: string) => Promise<void>;
+  press: (init: KeyboardEventInit) => Promise<void>;
+  unmount: () => void;
+}
+
+/** Mounts the profile's host on `view`, with the switch on, and waits for what the page reads. */
+export async function mountProfile(MyProfileHost: (props: { organization: boolean; onRoutinesBack: () => void; onOpenRoom: (id: string) => void }) => unknown, view: "profile" | "profile-edit", fixture: ProfileFixture = {}): Promise<MountedProfile> {
+  const options = { organization: fixture.organization ?? true, data: fixture.data ?? "full" };
+  const asked: string[] = [];
+  const saved: unknown[] = [];
+  const reply = (body: unknown) => new Response(JSON.stringify(body ?? { error: "no route: GET" }), { status: body === null ? 404 : 200, headers: { "content-type": "application/json" } });
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(typeof input === "string" || input instanceof URL ? input : input.url), "http://localhost").pathname;
+    asked.push(path);
+    return reply(answer(path, options));
+  }));
+  const snapshot = fixture.snapshot ?? profileSnapshot(options.data === "none" ? "empty" : options.data, fixture.settings);
+  resetServerFeatures();
+  resetAchievementsForTests(options.data === "none" ? { status: "unavailable" } : { status: "ready", snapshot });
+  // the server's side of the settings: each save adds to what it keeps
+  let kept = snapshot.settings;
+  setAchievementsFetcher(async (path, init) => {
+    if (init?.method === "PUT") {
+      const patch = (JSON.parse(String(init.body)) as { settings: object }).settings;
+      saved.push(patch);
+      kept = { ...kept, ...patch };
+      return reply({ settings: kept });
+    }
+    return path.endsWith("/api/me/achievements") && options.data !== "none" ? reply(snapshot) : reply(options.data === "none" ? null : { ok: true });
+  });
+  if (options.data === "full") window.localStorage.setItem("sagax.memory.pins", JSON.stringify([PIN]));
+  else window.localStorage.removeItem("sagax.memory.pins");
+  (window as unknown as { ogb?: unknown }).ogb = fixture.remoteClient ? { remoteClient: { active: true } } : undefined;
+
+  const full = options.data === "full";
+  let state: AppState = reducer({
+    ...initialState, connected: true, hydrated: true,
+    bots: full ? BOTS : [], routines: full ? ROUTINES : [], routineRuns: full ? RUNS : [],
+    config: { features: { skillAuthoring: true, profilePage: true }, profile: { name: "Sam Rivera", email: "sam@example.test" } } as unknown as AppState["config"],
+  }, { type: "showProfile", view });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root: Root = createRoot(container);
+  // the app's store around the host: every dispatch goes through the real reducer and draws again
+  const dispatch = (action: Action) => { state = reducer(state, action); draw(); };
+  const draw = () => root.render(createElement(BotEditorStore, {
+    value: { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} } as never,
+    children: createElement(MyProfileHost as never, { organization: options.organization, onRoutinesBack: () => {}, onOpenRoom: () => {} }),
+  }));
+  const settle = async () => { for (let turn = 0; turn < 6; turn += 1) await act(async () => { await new Promise((done) => setTimeout(done, 0)); }); };
+  await act(async () => { draw(); });
+  await settle();
+  return {
+    container, asked, saved,
+    state: () => state,
+    send: async (action) => { await act(async () => { dispatch(action); }); await settle(); },
+    click: async (selector) => {
+      const target = container.querySelector<HTMLElement>(selector);
+      if (!target) throw new Error(`nothing to click at ${selector}`);
+      await act(async () => { target.click(); });
+      await settle();
+    },
+    press: async (init) => {
+      await act(async () => { (container.querySelector("[data-profile-frame]") ?? container.querySelector("[data-my-profile]"))!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })); });
+      await settle();
+    },
+    unmount: () => {
+      act(() => root.unmount());
+      container.remove();
+      vi.unstubAllGlobals();
+      window.localStorage.removeItem("sagax.memory.pins");
+      (window as unknown as { ogb?: unknown }).ogb = undefined;
+    },
+  };
+}

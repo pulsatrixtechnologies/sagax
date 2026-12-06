@@ -4090,6 +4090,55 @@ fr and en, with a check that no menu leaves the page). Tests:
 `src/components/content-page.test.ts`, `src/lib/topbar-parity.test.ts`,
 `src/components/my-profile/ProfileFrame.dom.test.ts`.
 
+### 8.15.5 My profile: the profile page and Edit profile (owner's mock-up version 12, D-20261202-016, #6179)
+
+The profile's own page (`src/components/my-profile/MyProfilePage.tsx`) is one
+scrolling page of the frame, built from the shared blocks of 8.15.
+
+- Head: a 150px banner (`ProfileBanner`, the bot page's) with three round
+  buttons at its top right (`CIRCLE_BUTTON`): Edit profile (the pencil, only
+  where the server keeps achievements), Settings, Close. The photo, 88px, sits
+  over the banner's lower edge; under it the name at 26px, one grey line
+  ("Level 12 · Title: Automator · 4 bots") and, on the right, the person's own
+  figures (points, streak, unlocked of total), then the level card (the level,
+  its bar, what is left to the next one). Under 560px the figures go under the
+  line and the bar under the level.
+- Colour: a person has no colour of their own as a bot has, so the head takes
+  one token of the skin they wear, `--color-primary-badge` (the mark of a
+  person's Primary Bot: orange in the default skin, each skin's own elsewhere).
+  The banner is that token at the strong wash's shares (82% at the top, 55% at
+  the bottom, over the banner's pale base: `tokenBannerWash`), mixed by the
+  browser so it follows the skin; the trophy and the level bar wear the same
+  token. Never a colour written in the component.
+- Sections, in this order, 24px apart: Achievements, Routines, My team, Memory,
+  My computers (`src/lib/my-profile.ts`). Each is a grey label with its
+  "N · Open" pill, then two or three lines; each line opens what it shows (the
+  run logs, a routine, the Team map, a note, My computers). Achievements is a
+  strip of the last three unlocks. My team is hidden on a remote client;
+  Achievements where the server keeps none. Without an organization My
+  computers lists the person's own computers and paired phones only
+  (D-20261202-017), with a read-only count and rows until the reduced
+  My computers view lands. Browse Bots stays in Connect apps
+  (D-20261202-021).
+- Empty: a section with nothing draws the dashed empty state under its label
+  and pill (what is missing, then what to do, and the action where there is
+  one); a figure the server cannot give leaves the pill alone ("Open").
+- Edit profile (`EditProfilePage.tsx`, D-20261202-019): the title row with
+  Done as its one primary action, a card that previews what a colleague sees
+  (it follows the switches at once), then "Your card" (Title, Show my points,
+  Show my title, Show my points to colleagues) and "When you unlock one"
+  (Unlock banners, System notification in the background). The rows are the
+  settings rows on the profile pages' plain surface, each with its grey line
+  under its name. The profile's pencil, the Achievements view's "Card
+  settings" (D-20261202-020) and `#achievements/settings` open it.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery page --out DIR` (the
+gallery `src/gallery/my-profile-page.html`). The
+[review captures](../../docs/screenshots/profile-review-6330) show both
+Achievements entry points and the pinned note after navigation. Tests:
+`src/lib/my-profile.test.ts`, `src/components/my-profile/MyProfilePage.dom.test.ts`,
+`EditProfilePage.dom.test.ts` and `my-profile.inventory.dom.test.ts`.
+
 ### 8.15.7 My profile: Routines, the List and the Run logs (owner's mock-up version 12, D-20261202-016, #6181)
 
 Routines inside the profile's frame is the Routines page's own model

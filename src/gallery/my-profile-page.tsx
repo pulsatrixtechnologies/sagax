@@ -1,0 +1,154 @@
+/** Isolated gallery of My profile's own page and Edit profile (#6179), for headless captures beside the approved
+ * mock-up (version 12): the banner with its three round buttons, the photo, the name, the figures and the level card,
+ * then the five sections (Achievements, Routines, My team, Memory, My computers), their empty states, and Edit
+ * profile (the card preview, Your card, When you unlock one). Drawn through the profile's host with a real store, so
+ * the pencil, Done, the pills and Escape go where they go in the app. The page answers its own /api calls.
+ * Fictional data only. Not shipped in the app. Captured by scripts/capture/my-profile.mjs.
+ * ?view=profile|edit|achievements &data=full|empty|none (none: a server that keeps no achievements and has no summary route)
+ * &org=1|0 (an organization server or not) &remote=1 (a remote client) &skin=<id> &lang=<code> */
+import { StrictMode, useCallback, useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+import { ACHIEVEMENTS } from "../../shared/achievements-catalog";
+import { levelFor, type AchievementSnapshot } from "../../shared/achievements";
+import type { ProfileSummary } from "../../shared/profile-summary";
+import { MyProfileHost } from "../components/my-profile/MyProfileHost";
+import { activeLocale, loadLocale } from "../lib/i18n";
+import type { Routine, RoutineRun } from "../lib/routines";
+import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
+import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot } from "../state/store";
+import "../styles.css";
+
+const params = new URLSearchParams(location.search);
+const skinParam = params.get("skin") as SkinId | null;
+applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
+await loadLocale(params.get("lang") ?? "en");
+const fr = activeLocale().startsWith("fr");
+const requestedView = params.get("view");
+const view = requestedView === "edit" ? "profile-edit" : requestedView === "achievements" ? "achievements" : "profile";
+const data = params.get("data") ?? "full";
+const organization = params.get("org") !== "0";
+if (params.get("remote") === "1") (window as unknown as { ogb: unknown }).ogb = { remoteClient: { active: true } };
+
+const now = Date.now();
+const HOUR = 3_600_000;
+
+/* ---- achievements: most unlocked, a streak, a chosen title; or a first day ---- */
+const visible = ACHIEVEMENTS.filter((item) => !item.hidden);
+const unlocked = new Set(data === "full" ? visible.slice(0, 69).map((item) => item.id) : []);
+const points = ACHIEVEMENTS.filter((item) => unlocked.has(item.id)).reduce((sum, item) => sum + item.points, 0);
+const snapshot: AchievementSnapshot = {
+  points,
+  maxPoints: ACHIEVEMENTS.reduce((sum, item) => sum + item.points, 0),
+  level: levelFor(points),
+  unlockedCount: unlocked.size,
+  count: ACHIEVEMENTS.length,
+  streak: data === "full" ? 60 : 0,
+  rewards: [],
+  recent: [...unlocked].slice(-3).reverse(),
+  items: ACHIEVEMENTS.map((item) => ({ id: item.id, current: unlocked.has(item.id) ? 1 : 0, target: 1, ...(unlocked.has(item.id) ? { unlockedAt: now - 3 * HOUR } : {}) })),
+  settings: { showPoints: true, showTitle: true, toasts: true, native: false, public: true, ...(data === "full" ? { title: "rookie" } : {}) },
+};
+
+/* ---- bots, routines and their runs ---- */
+const bot = (id: string, name: string, extra: Partial<Bot>): Bot => ({
+  id, threadId: `t-${id}`, name, title: "", description: "", notifications: true, color: "green", unread: false,
+  modelSelection: { instanceId: "gallery", model: "m", auto: true }, messages: [], tasks: [], ...extra,
+} as Bot);
+const bots: Bot[] = data !== "full" ? [] : [
+  bot("ada", "Ada", { chiefOfStaff: true, activity: "working", color: "orange" }),
+  bot("nimbus", "Nimbus", { title: fr ? "Recherche" : "Research", color: "blue", activity: "waiting-on-you", section: fr ? "Recherche" : "Research" }),
+  bot("orion", "Orion", { color: "violet", section: fr ? "Recherche" : "Research" }),
+  bot("pixel", "Pixel", { color: "pink", section: "Design" }),
+] as Bot[];
+const tomorrowAt8 = (() => { const date = new Date(now); date.setDate(date.getDate() + 1); date.setHours(8, 0, 0, 0); return date.getTime(); })();
+const routine = (id: string, name: string, nextRunAt: number): Routine => ({
+  id, name, prompt: "", target: "bot", botId: "ada", runOn: "local", enabled: true, durationMinutes: 15,
+  schedule: { type: "daily", time: "08:00", weekdays: [1, 2, 3, 4, 5] }, nextRunAt, createdAt: now - 30 * 24 * HOUR, updatedAt: now,
+} as unknown as Routine);
+const routines: Routine[] = data !== "full" ? [] : [
+  routine("r-brief", fr ? "Briefing du matin" : "Morning brief", tomorrowAt8),
+  routine("r-check", fr ? "Vérification de midi" : "Midday check", tomorrowAt8 + 4 * HOUR),
+];
+// 70 runs over the week, the 51 newest succeeded; the newest is this morning's brief
+const routineRuns: RoutineRun[] = data !== "full" ? [] : Array.from({ length: 70 }, (_, index) => ({
+  id: `run-${index}`, routineId: index % 2 === 0 ? "r-brief" : "r-check", routineName: "", target: "bot", botId: "ada", runOn: "local", manual: false,
+  scheduledFor: now - (index * 2 + 3) * HOUR, createdAt: now - (index * 2 + 3) * HOUR, status: index < 51 ? "completed" : "failed",
+} as unknown as RoutineRun));
+
+/* ---- what the page asks the server ---- */
+const summary: ProfileSummary = {
+  memory: data === "full" ? { notes: 128, proposals: 2, pinned: null } : { notes: 0, proposals: 0, pinned: null },
+  computers: organization ? null : { devices: data === "full" ? [
+    { name: "Demo notebook", kind: "computer", lastSeenAt: now - 60_000 },
+    { name: "Demo phone", kind: "phone", lastSeenAt: now - 5 * HOUR },
+    { name: "Demo tablet", kind: "phone", lastSeenAt: now - 26 * HOUR },
+  ] : [] },
+};
+const PIN = "bot:ada|memory/release-checklist.md";
+try {
+  if (data === "full") localStorage.setItem("sagax.memory.pins", JSON.stringify([PIN]));
+  else localStorage.removeItem("sagax.memory.pins");
+} catch { /* a private window: no pin */ }
+const device = (key: string, name: string, kind: "computer" | "phone", extra: object) => ({ key, name, kind, platform: kind === "phone" ? "ios" : "darwin", online: false, lastSeenAt: now - 5 * HOUR, access: kind === "phone" ? null : "always", current: false, desktopId: null, ...extra });
+const answers: Array<[RegExp, () => unknown]> = [
+  [/\/api\/me\/achievements$/, () => (data === "none" ? null : snapshot)],
+  [/\/api\/me\/achievements\//, () => ({ ok: true })],
+  [/\/api\/me\/profile-summary$/, () => (data === "none" ? null : summary)],
+  [/\/api\/memory-manager\/sources$/, () => ({ sources: [{ id: "bot:ada", kind: "bot", name: fr ? "Mémoire d'Ada" : "Ada's memory", mayWrite: true, botId: "ada" }], perspicax: { available: false } })],
+  [/\/api\/bots\/ada\/memory\/file$/, () => ({
+    path: "memory/release-checklist.md", exists: true, hash: "release-checklist",
+    text: fr ? "# Liste de vérification de version\n\n- Confirmer les tests." : "# Release checklist\n\n- Confirm the test results.",
+  })],
+  [/\/api\/bots\/ada\/memory$/, () => ({ botId: "ada", workspacePath: "", index: { bytes: 0 }, logs: [], topics: [{ path: "memory/release-checklist.md", name: fr ? "Liste de vérification de version.md" : "Release checklist.md", modifiedAt: now - 2 * HOUR }] })],
+  [/\/api\/admin\/remote-sessions\/hosts$/, () => ({ available: true, hosts: data === "full" ? [{ hostId: "host-1", hostname: "demo-server", org: null, scope: "user", installedBy: null, enrolledAt: new Date(now - 90 * 24 * HOUR).toISOString(), expiresAt: new Date(now + 90 * 24 * HOUR).toISOString(), lastSeenAt: new Date(now - 20_000).toISOString(), revokedAt: null, state: "enrolled", os: "linux" }] : [] })],
+  [/\/api\/me\/desktop-bridge$/, () => ({ connected: true, tunnel: false, desktops: [], workplace: { place: "computer", network: "all" }, activity: [], devices: data === "full" ? [
+    device("studio", "Demo notebook", "computer", { online: true, current: true, lastSeenAt: now, desktopId: "d1" }),
+    device("phone-1", "Demo phone", "phone", {}), device("phone-2", "Demo tablet", "phone", { platform: "ipados", lastSeenAt: now - 26 * HOUR }), device("phone-3", "Spare phone", "phone", { lastSeenAt: now - 50 * HOUR }),
+  ] : [] })],
+];
+const original = window.fetch.bind(window);
+window.fetch = async (input, init) => {
+  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
+  if (!url.pathname.startsWith("/api/")) return original(input, init);
+  // a saved setting comes back as the server keeps it, so the switches and the preview follow
+  if (url.pathname === "/api/me/achievements/settings" && init?.method === "PUT") {
+    snapshot.settings = { ...snapshot.settings, ...(JSON.parse(String(init.body)) as { settings: Partial<AchievementSnapshot["settings"]> }).settings };
+    return new Response(JSON.stringify({ settings: snapshot.settings }), { headers: { "content-type": "application/json" } });
+  }
+  const body = answers.find(([path]) => path.test(url.pathname))?.[1]() ?? null;
+  return new Response(JSON.stringify(body ?? { error: `no route: GET ${url.pathname}` }), { status: body === null ? 404 : 200, headers: { "content-type": "application/json" } });
+};
+
+const start: AppState = reducer({
+  ...initialState,
+  connected: true,
+  hydrated: true,
+  bots,
+  routines,
+  routineRuns,
+  config: {
+    ...initialState.config,
+    profile: { name: "Sam Rivera", email: "sam@example.com" },
+    viewer: { principalId: "pr_viewer", name: "Sam Rivera" },
+    features: { skillAuthoring: true, profilePage: true },
+  } as unknown as AppState["config"],
+}, { type: "showProfile", view });
+
+function Gallery() {
+  const [state, setState] = useState(start);
+  const dispatch = useCallback((action: Action) => setState((current) => reducer(current, action)), []);
+  const value = useMemo(() => ({ state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} }), [state, dispatch]);
+  return (
+    <BotEditorStore value={value}>
+      <div data-gallery-my-profile={state.activeView} className="flex h-screen bg-app text-ink">
+        {/* the app's content frame, so a skin's card treatment shows as in the app */}
+        <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
+          <MyProfileHost organization={organization} onRoutinesBack={() => {}} onOpenRoom={() => {}} />
+        </div>
+      </div>
+    </BotEditorStore>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<StrictMode><Gallery /></StrictMode>);

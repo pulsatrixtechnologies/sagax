@@ -16,6 +16,7 @@ import { PERSONAL_PROVIDER_NAMES } from "./provider-accounts.ts";
 import { parseBotWorkplace } from "./bot-workplace.ts";
 import { pageRoutines } from "./routine-listing.ts";
 import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
+import { addRemoteAccessSettings } from "./remote-access-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
@@ -1361,25 +1362,25 @@ add({
 // person's open Sagax apps and the one that keeps the setting answers. No app
 // open: the bot is told so, nothing waits for later.
 const asText = (v: unknown): string => typeof v === "string" ? v : JSON.stringify(v);
-function deviceSetting(key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"]): void {
-  add({
-    key, family: "device", target: "none", label, where, value,
-    ...(classes ? { classes } : {}),
-    read: () => ({ path: "/api/me/device-settings/apply", device: key }),
-    write: (_ids, v) => ({ device: key, value: asText(v) }),
-  });
-}
-deviceSetting("device.openAtLogin", "enum:on|off", "Open Sagax when the person signs in to this computer (desktop app)", "Settings > General > Open at login");
-deviceSetting("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > Updates > Channel");
-deviceSetting("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");
-deviceSetting("device.appIcon", "string", "App icon of the desktop app (an icon's id: sagax for the default, sagax-owl, owl:<skin>, primary...; get gives the one shown)", "Settings > General > Appearance > More appearance > App icon");
-deviceSetting("device.microphone", "string", "Microphone used for voice on this device (get lists them; set an id, a name, or default)", "Settings > Providers > Voice > Microphone");
-deviceSetting("device.keepAwake", "boolean", "Keep this computer awake for scheduled routines (desktop app)", "Settings > Routines > Keep awake");
-deviceSetting("device.remoteAccess", "boolean", "Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices)", "Settings > Phone > This computer");
-deviceSetting("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Phone > Pair a phone");
-deviceSetting("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Phone > paired device > Remove", always("own", "delete"));
-deviceSetting("device.computerSharing", "object", "Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen", "Settings > Servers > server > Computer access");
-deviceSetting("device.serverMode", "enum:leave", "Server mode of the desktop app (get: the server it is locked to; leave signs out of it and returns to the launch screen)", "Settings > General > Server > Change");
+const device = (key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"]) => add({
+  key, family: "device", target: "none", label, where, value, ...(classes ? { classes } : {}),
+  read: () => ({ path: "/api/me/device-settings/apply", device: key }), write: (_ids, v) => ({ device: key, value: asText(v) }),
+});
+// #6385: the Remote access switches keep their rows in shared/remote-access-settings.ts
+addRemoteAccessSettings(add);
+  device("device.openAtLogin", "enum:on|off", "Open Sagax when the person signs in to this computer (desktop app)", "Settings > General > Open at login");
+  device("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > Updates > Channel");
+  device("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");
+  device("device.appIcon", "string", "App icon of the desktop app (an icon's id: sagax for the default, sagax-owl, owl:<skin>, primary...; get gives the one shown)", "Settings > General > Appearance > More appearance > App icon");
+  device("device.microphone", "string", "Microphone used for voice on this device (get lists them; set an id, a name, or default)", "Settings > Providers > Voice > Microphone");
+  device("device.keepAwake", "boolean", "Keep this computer awake for scheduled routines (desktop app)", "Settings > Routines > Keep awake");
+  device("device.remoteAccess", "boolean", "Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices)", "Settings > Computer > Devices > Remote access");
+  device("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Phone > Pair a phone");
+  device("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Phone > paired device > Remove", always("own", "delete"));
+  device("device.computerSharing", "object", "Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen", "Settings > Servers > server > Computer access");
+  device("device.serverMode", "enum:leave", "Server mode of the desktop app (get: the server it is locked to; leave signs out of it and returns to the launch screen)", "Settings > General > Server > Change");
+  device("device.haptics", "boolean", "Haptic feedback (iPhone app)", "iPhone: Settings > General > Appearance > More appearance > Haptics");
+  device("device.nudgeHaptic", "boolean", "Vibrate on a nudge (iPhone app)", "iPhone: Settings > General > Notifications > Nudges");
 // #1545: secrets, done in the person's own open app so no value reaches a
 // bot: the export file is saved on their device; a security key's
 // ceremony runs on their screen (the touch is theirs)
@@ -1390,8 +1391,6 @@ deviceAction("device.vaultExport", "enum:chrome-csv|bitwarden-csv|bitwarden-json
 deviceAction("device.securityKeyAdd", "string", "Add a security key (its name): the ceremony opens on the person's screen, they touch the key", "Settings > Permissions > Add a key", always("secret"));
 deviceAction("device.securityKeyRemove", "string", "Remove a security key (its id, from security.keys): confirmed with a key on the person's screen", "Settings > Permissions > key > Remove", always("secret", "delete"));
 deviceAction("device.securityKeyClasses", "array", "Which approvals ask for a security key (the full list; removing one is confirmed with the key on the person's screen)", "Settings > Permissions > Ask for my key", always("secret"));
-deviceSetting("device.haptics", "boolean", "Haptic feedback (iPhone app)", "iPhone: Settings > General > Appearance > More appearance > Haptics");
-deviceSetting("device.nudgeHaptic", "boolean", "Vibrate on a nudge (iPhone app)", "iPhone: Settings > General > Notifications > Nudges");
 
 // ── #1545 (2026-10-28): security keys, wallets, purchases, 1Password,
 // webhook secrets: managed for the person, never a value to the bot ─────

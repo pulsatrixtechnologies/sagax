@@ -51,7 +51,7 @@ describe("a permission ask that carries only the call's id (#1931)", () => {
       base: () => ({}), sessionAllows: new Map(), handleClientFileRequest: async () => {},
       getSession: () => ({}) as never, active: new Map(),
     });
-    const target = "cursor__user-Nimbus-create_5fentries___6";
+    const target = "cursor__user-Example-create_5fentries___6";
     const current = { state: {}, turn: {}, turnConfig: {}, flushAssistantText: () => {}, asks: new Map() };
     handler({
       id: 1, method: "session/request_permission", params: {

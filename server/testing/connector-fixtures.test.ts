@@ -90,7 +90,7 @@ describe("connector fixtures are scrubbed", () => {
     expect(files.sort()).toEqual([
       "claude-connector-reach.json", "claude-mcp-serve.json", "claude-permission-allow.jsonl", "claude-permission-deny.jsonl",
       "claude-permission-log.json", "claude-pinned-call.jsonl", "codex-mcp-server-status.json", "codex-thread-start.json",
-      "codex-tool-call.json", "grok-gateway-list.json", "grok-initialize.json", "grok-mcp-call.json", "grok-pinned-use-tool.json",
+      "codex-tool-call.json", "demo-gateway-list.json", "grok-gateway-list.json", "grok-initialize.json", "grok-mcp-call.json", "grok-pinned-use-tool.json",
     ]);
   });
 

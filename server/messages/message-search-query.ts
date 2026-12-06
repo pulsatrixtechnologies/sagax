@@ -97,11 +97,9 @@ export function newestAtsInDatabase(
   for (let i = 0; i < ids.length; i += chunk) {
     const slice = ids.slice(i, i + chunk);
     const placeholders = slice.map(() => "?").join(", ");
-    const query = mode === "all"
-      ? `WITH wanted(thread_id) AS (VALUES ${slice.map(() => "(?)").join(", ")})
-        SELECT thread_id, (SELECT MAX(at) FROM messages WHERE thread_id = wanted.thread_id) AS at FROM wanted`
-      : `SELECT thread_id, MAX(at) AS at FROM messages WHERE thread_id IN (${placeholders}) ${where} GROUP BY thread_id`;
-    const rows = database.prepare(query).all(...slice) as Array<{ thread_id: string; at: number }>;
+    const rows = database
+      .prepare(`SELECT thread_id, MAX(at) AS at FROM messages WHERE thread_id IN (${placeholders}) ${where} GROUP BY thread_id`)
+      .all(...slice) as Array<{ thread_id: string; at: number }>;
     for (const row of rows) {
       if (typeof row.at === "number" && Number.isFinite(row.at)) out.set(row.thread_id, row.at);
     }

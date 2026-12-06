@@ -8,31 +8,20 @@
 // (ProfileViewFrame, the mock-up's look): its slot says so (`framedSlot`), and
 // the host then draws no bar of its own and leaves the keys to the frame. The
 // recipe of a page lot is at the top of ProfileViewFrame.tsx.
-import { useEffect, type MutableRefObject, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { t } from "@/lib/i18n";
 import type { ProfileViewName } from "@/lib/profile-views";
 import { useStoreDispatch } from "@/state/store-selector";
 import { lazyScreen } from "../lazy-screen";
-import { AchievementsScreen, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-screens";
+import { AchievementsScreen, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-profile-screens";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { EditProfilePage } from "./EditProfilePage";
 import { MyProfileBanner, MyProfilePage } from "./MyProfilePage";
 import { ProfileViewFrame } from "./ProfileViewFrame";
+import type { ProfileViewContext } from "./profile-view-context";
 
-export interface ProfileViewContext {
-  /** The server is linked to a Perspicax organization. */
-  organization: boolean;
-  /** Back to the chat (the round close). */
-  close: () => void;
-  /** Routines' own back, as today's page has it. */
-  onRoutinesBack: () => void;
-  onOpenRoom: (id: string) => void;
-  /** Set to a view's own back step (a detail inside it); Escape and Cmd+[
-   * try it before going back one view. A page inside ProfileViewFrame sets it
-   * with useProfileInnerBack. */
-  innerBack: MutableRefObject<(() => boolean) | null>;
-}
+export type { ProfileViewContext } from "./profile-view-context";
 
 type ProfileViewSlot = ((context: ProfileViewContext) => ReactNode) & {
   /** The view draws its own ProfileFrame (its lot has landed). */

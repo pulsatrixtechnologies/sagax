@@ -59,11 +59,11 @@ async function choose(selector: string, value: string) {
 async function mount(view: ProfileViewName = "remote") {
   const config = { features: { profilePage: true }, profile: { name: "Ada" } } as AppState["config"];
   const start = reducer({ ...initialState, hydrated: true, connected: true, config,
-    bots: [{ id: "nimbus", name: "Nimbus", chiefOfStaff: true }] as Bot[] }, { type: "showProfile", view });
+    bots: [{ id: "nimbus", name: "Nimbus", chiefOfStaff: true, modelSelection: { instanceId: "test", model: "test" } }] as Bot[] }, { type: "showProfile", view });
   await act(async () => { root.render(createElement(Harness, { start })); });
   await vi.waitFor(async () => {
     await act(async () => {});
-    expect(read(view === "profile" ? "[data-my-profile-entry]" : "[data-page-header]")).not.toBeNull();
+    expect(read(view === "profile" ? "[data-my-profile-sections]" : "[data-page-header]")).not.toBeNull();
   });
 }
 
@@ -205,10 +205,7 @@ describe("My computers inventory", () => {
 
   it("only lists this computer and paired phones without an organization and opens the pairing flow", async () => {
     mode.organization = false;
-    await mount("profile");
-    const computers = '[data-my-profile-entry="remote-sessions"]';
-    expect(read(computers)?.textContent).toBe("My computers");
-    await click(computers);
+    await mount("remote");
     await vi.waitFor(async () => {
       await act(async () => {});
       expect(read("[data-profile-personal-computers]")?.textContent).toContain(fixture.current.name);

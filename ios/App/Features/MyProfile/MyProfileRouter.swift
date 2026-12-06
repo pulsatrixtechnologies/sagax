@@ -75,22 +75,27 @@ struct MyProfileRouter: View {
     private func routines(_ schedule: TasksRoutinesView.ScheduleView, logs: Bool = false) -> some View {
         GeometryReader { proxy in
             NavigationStack {
+                // The phone keeps the phone editor sheet: the desktop flag
+                // only when the device is not a phone, or the desktop's fixed
+                // 476 pt panel is drawn inside a 402 pt phone and the width
+                // goes negative (#6399). The navigation bar stays visible.
                 TasksRoutinesView(page: .automations, initialSchedule: schedule, initialSection: logs ? .logs : .routines)
                     .environment(\.automationsGridDays, phone ? 1 : 7)
-                    .environment(\.automationsDesktop, true)
+                    .environment(\.automationsDesktop, !phone)
                     .environment(\.automationsPageWidth, proxy.size.width)
-                    .toolbar(.hidden, for: .navigationBar)
+                    .toolbar(!phone ? .visible : .hidden, for: .navigationBar)
             }
         }
     }
 
     @ViewBuilder private var memoryPage: some View {
         if phone {
-            NavigationStack {
-                MemorySourcesPage(model: memory)
-                    .toolbar(.hidden, for: .navigationBar)
-            }
-            .environmentObject(memory)
+            // One navigation stack for the whole profile (#6399): the host's
+            // stack pushes the folders and the notes of this page, so Back
+            // pops a folder or a note first instead of replacing the whole
+            // view, and New and search stay reachable on the pushed page.
+            MemorySourcesPage(model: memory)
+                .environmentObject(memory)
         } else {
             DesktopMemoryPage()
         }

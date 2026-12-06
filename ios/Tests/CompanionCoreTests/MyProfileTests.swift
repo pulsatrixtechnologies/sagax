@@ -91,6 +91,42 @@ final class MyProfileTests: XCTestCase {
         """.utf8))
         XCTAssertNil(org.computers)
     }
+
+    /// The iPhone pages of #6399, read from their sources (the views live in
+    /// the app target, as the other source checks of this package do):
+    /// - Routines: the phone keeps the phone editor sheet (the desktop flag
+    ///   only when the device is not a phone), the phone grid steps by 1 day
+    ///   and the page's navigation bar is not hidden on any device.
+    /// - Memory: the phone page joins the profile's one navigation stack
+    ///   (no second stack, no hidden bar), so Back pops a folder or a note
+    ///   first and New and search stay reachable on the pushed page.
+    func testPhoneRoutinesKeepsThePhoneEditorAndMemorySharesTheProfileStack() throws {
+        let ios = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let read = { (path: String) throws -> String in
+            try String(contentsOf: ios.appendingPathComponent(path), encoding: .utf8)
+        }
+        let router = try read("App/Features/MyProfile/MyProfileRouter.swift")
+        let routines = try XCTUnwrap(router.range(of: "private func routines("))
+        let routinePage = String(router[routines.lowerBound...])
+        XCTAssertTrue(routinePage.contains(".environment(\\.automationsDesktop, !phone)"),
+                      "the desktop flag follows the device, not the page")
+        XCTAssertTrue(routinePage.contains(".environment(\\.automationsGridDays, phone ? 1 : 7)"),
+                      "the phone calendar steps by 1 day while the desktop's week steps by 7")
+        XCTAssertTrue(routinePage.contains(".toolbar(!phone ? .visible : .hidden, for: .navigationBar)"),
+                      "the desktop page keeps its hidden bar; the phone page does not hide it")
+        let memory = try XCTUnwrap(router.range(of: "@ViewBuilder private var memoryPage:"))
+        let memoryEnd = router.index(memory.lowerBound, offsetBy: 700, limitedBy: router.endIndex) ?? router.endIndex
+        let memoryPage = String(router[memory.lowerBound..<memoryEnd])
+        XCTAssertFalse(memoryPage.contains("NavigationStack"),
+                       "the phone Memory is not a second navigation stack")
+        XCTAssertFalse(memoryPage.contains(".toolbar(.hidden, for: .navigationBar)"),
+                       "the pushed page keeps the profile's navigation bar")
+        XCTAssertTrue(memoryPage.contains("MemorySourcesPage(model: memory)"))
+        let host = try read("App/Features/MyProfile/MyProfileHost.swift")
+        XCTAssertTrue(host.contains("NavigationStack {\n                page.toolbar(.hidden, for: .navigationBar)"),
+                      "the profile keeps its one stack on the phone")
+    }
 }
 
 /// Uses only the URLSession injected by the test. Requests never reach a server.

@@ -78,15 +78,25 @@ nothing and opens no pull request; it keeps one issue, **Engines lock:
 versions to bump**, with the version table and the run's link, and closes it
 once every engine is current.
 
-A developer or an agent makes the pull request from the artifact:
+A nightly job opens or updates the pull request (M-20261203-034). It takes
+the newest successful run of the workflow on `main`, downloads both
+artifacts, leaves out what `main` or
+another open pull request already has, applies the rest with `--apply
+--verify` on a branch from `main`, captures again the native tool inventory of
+each npm engine whose inventory is on another version than the lock
+(`scripts/capture/engine-native-tools.ts`, no account and no model call; a new
+tool still needs its classification, which `server/drivers/engine-tools.test.ts`
+asks for), moves the pins that the engine lock tests name literally, runs those
+tests and the tests of each driver whose engine moved, pushes through the
+pre-push gate and keeps one pull request on `chore/engines-lock-bump`
+with a summary linked to #5967. The job leaves out any engine that fails a
+check and records the reason in the body. It opens no pull request if no
+bump is ready. To apply the non-host plan by hand, start with:
 
 ```sh
-git switch -c chore/engines-lock-bump-others origin/main
+git switch -c chore/engines-lock-bump origin/main
 gh run download <run id> -n engines-lock-others -D <folder>
-node scripts/bump-engines-lock.mjs --apply <folder> --summary <file>
-# optional: add --verify to install and start each release again here
-git commit -am "chore(engines): move the engines lock to the newest releases (others)"
-gh pr create --body-file <file>
+node scripts/bump-engines-lock.mjs --apply <folder> --verify --summary <file>
 ```
 
 `--apply` checks each bump of the plan against the lock in the checkout (the
@@ -94,9 +104,32 @@ same engine and package, the version it moves from, a newer stable release)
 and its sha512 integrity against the registry's for that release, and writes
 only those lines, never the artifact's files. The summary it writes, the pull
 request body, is rebuilt from the checkout and the registry; the artifact's
-own `bump.md` is for reading, never a body.
-Merge the others' PR before the next cut; the hosts' PR waits for the launch
-profile check and the shapes capture its summary names.
+own `bump.md` is for reading, never a body. Follow the inventory and driver
+checks above before committing and pushing the plan through the pre-push
+gate. Use the summary file when opening or updating the pull request.
+
+The connector hosts (Claude Code and Codex) move in the same pull request once
+their automatic check on the new CLI passes: Codex's new app-server schema
+still has every method the host, the catalog and the driver use and every
+field of the Codex captures, and its app-server answers the host's reads and
+`model/list` on the host's own argv; Claude Code still lists every flag the
+host and the driver use and accepts the host's exact argv (its init frame has
+the version, permission mode, tools and MCP server the argv asks). The check
+then reads the frames of a real connector call on a signed-in account and
+compares them with the captures of
+`docs/verification/connectors-hub-measures.md`: for Codex, the `codex_apps`
+server keeps its captured fields and one read-only app tool is called with no
+model turn and no arguments (the provider refuses the missing field, so
+nothing of the account is read, and Codex must ask the client nothing); for
+Claude Code, the host's own pinned call of a claude.ai connector tool runs
+twice on the small model, allowed then refused by the permission prompt tool,
+and its frames (ToolSearch first, the tool id, `tool_use_meta`, the permission
+decision, the result the host's reader takes, the refusal under
+`permission_denials`) must keep the captured shapes. The job then moves
+`checkedPin` and `measuredOn` in
+`server/connectors/launch-profile.contract.test.ts` and the "CLIs measured"
+line of the measures note. The live connector check of step 4 still runs the
+product path on every cut.
 
 ### Tag on main's squash commit
 
@@ -114,6 +147,12 @@ still run on the release branch; only the tag placement is constrained.
 sha you pass) is not an ancestor of `origin/main`. Run it after
 `git fetch origin main`, immediately before `gh release create`.
 
+0. Before cutting the release branch, check for an open engines lock pull
+   request from `chore/engines-lock-bump` (linked to #5967). If it is ready,
+   merge it into `main`, fetch `main`, and cut from the updated base. If the
+   release goes ahead without the open pull request, record the reason in
+   the release pull request's body (for example, a failing check or pending
+   review). If no engines lock pull request is open, cut from current `main`.
 1. Set `forkVersion` in `package.json` (`version` stays the Sagax base)
    and write `docs/releases/X.Y.Z.md`. French comes first. A line that is
    exactly `## English` starts the English section. Its first line is the
@@ -173,7 +212,7 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    rules across engines, Full access, the turn's own person only, room, peer
    and restart turns; and the connector hosts' launch contract against the
    CLI pins of `engines.lock.json`, which turns red at a pin bump until the
-   connector shapes are captured again; see
+   checked pin and measured version match the verification above; see
    `docs/design/connectors-across-engines.md`, section 6),
    `node --test electron/packaged-imports.node-test.mjs` (every relative
    import from the desktop entry points exists, sits under

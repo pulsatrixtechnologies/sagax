@@ -8,7 +8,9 @@
  * server/store.ts; the wire projection is typed so a new server field
  * fails compilation until it is either declared here or explicitly listed
  * as server-private. */
+import type { Surface } from "./surface.ts";
 import type { SignInRequestCardData } from "./sign-in-request.ts";
+export type { Surface } from "./surface.ts";
 export type { SignInRequestCardData } from "./sign-in-request.ts";
 import type { PersonAttentionCard, RunStatusNote } from "./person-attention.ts";
 import type { PeerOutcome } from "./peer-outcome.ts";
@@ -137,10 +139,6 @@ export { EFFORT_LEVELS, isEffortLevel, type EffortLevel, type ModelSelection };
 
 /** Which cloud computer backs computer: "cloud"; absent means Boat. */
 export type CloudBackend = "box" | "vps";
-
-/** A place a bot can act. cloud covers both cloud backends — from the
- * person's seat they are the same "cloud computer" panel. */
-export type Surface = "cloud" | "vm" | "local" | "browser";
 
 /** A bot color name: the palettes in shared/mascot-colors.ts. */
 export type MausColor = MascotColorName;

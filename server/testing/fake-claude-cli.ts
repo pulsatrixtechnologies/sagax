@@ -75,8 +75,11 @@
 //     measured: init (the connector as `claude.ai <Name>`), ToolSearch, then the tool, asked through the
 //     --permission-prompt-tool of the --mcp-config unless pre-allowed. obey | alter-input (the model adds a field) |
 //     other-tool (the model calls another tool of the server) | needs-sign-in (init lists the connector as needs-auth,
-//     no such tool). A launch with --strict-mcp-config, --setting-sources or ENABLE_CLAUDEAI_MCP_SERVERS=false loads
-//     no claude.ai connector (M8).
+//     no such tool) | wrapped-input (Claude Code 2.1.335+ shape: the tool is asked {"input":"<arguments JSON>"}
+//     whatever its arguments; the ask carries the wrap, the run gets the unwrapped arguments) |
+//     wrapped-then-plain (the first ask carries {"input":"<arguments JSON>"} and the tool is asked again with the
+//     plain arguments; #6287). A launch with --strict-mcp-config, --setting-sources or
+//     ENABLE_CLAUDEAI_MCP_SERVERS=false loads no claude.ai connector (M8).
 //   FAKE_CLAUDE_CONNECTOR_CALLS  JSON-lines file: each connector tool that RAN appends {tool, input, pid, configDir, cwd}
 //   FAKE_CLAUDE_CONNECTOR_TRACE  JSON-lines file: each connector launch appends {pid, cwd, configDir}
 //   FAKE_CLAUDE_USER_ALLOW  comma list of tool ids the account's own settings allow (they run unasked, unless the
@@ -545,8 +548,9 @@ if (argv.includes("-p") && process.env.FAKE_CLAUDE_CONNECTOR_MODE) {
   const configDir = process.env.CLAUDE_CONFIG_DIR ?? null;
   if (process.env.FAKE_CLAUDE_CONNECTOR_TRACE) appendFileSync(process.env.FAKE_CLAUDE_CONNECTOR_TRACE, `${JSON.stringify({ pid: process.pid, cwd: process.cwd(), configDir })}\n`);
   const pinned = /^Call the tool (\S+) exactly once with this input JSON, then stop:\n([\s\S]*)$/.exec(prompt.trim());
-  const toolId = pinned?.[1] ?? "";
-  const input = (() => { try { return JSON.parse(pinned?.[2] ?? "{}") as Record<string, unknown>; } catch { return {}; } })();
+  const pinnedPlain = pinned ?? /^Call the tool (\S+) exactly once with no arguments, then stop\.$/.exec(prompt.trim());
+  const toolId = pinnedPlain?.[1] ?? "";
+  const input = (() => { try { return JSON.parse(pinnedPlain?.[2] ?? "{}") as Record<string, unknown>; } catch { return {}; } })();
   const server = toolId.replace(/^mcp__/, "").split("__")[0] ?? "";
   const display = `claude.ai ${server.replace(/^claude_ai_/, "").replace(/_/g, " ")}`;
   const loads = !argv.includes("--strict-mcp-config") && !argv.includes("--setting-sources") && process.env.ENABLE_CLAUDEAI_MCP_SERVERS !== "false";
@@ -563,7 +567,13 @@ if (argv.includes("-p") && process.env.FAKE_CLAUDE_CONNECTOR_MODE) {
     emit({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_fake_search", content: [{ type: "tool_reference", tool_name: toolId }] }] }, session_id: session });
     const called = mode === "other-tool" ? `mcp__${server}__other_tool` : toolId;
     const calledInput = mode === "alter-input" ? { ...input, bcc: "someone@example.com" } : input;
-    emit({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_fake_call", name: called, input: calledInput }] }, session_id: session });
+    // #6287: the 2.1.335+ shape wraps the arguments under "input"; the run
+    // gets the unwrapped ones. wrapped-then-plain is the first ask only.
+    const asked = (mode === "wrapped-input" || mode === "wrapped-then-plain") ? { input: JSON.stringify(calledInput) } : calledInput;
+    const asks = (mode === "wrapped-then-plain")
+      ? [{ id: "toolu_fake_call", input: asked }, { id: "toolu_fake_call2", input: calledInput }]
+      : [{ id: "toolu_fake_call", input: asked }];
+    for (const ask of asks) emit({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: ask.id, name: called, input: ask.input }] }, session_id: session });
     const allowedTools = (argAfter("--allowedTools") ?? "").split(",").map((name) => name.trim()).filter(Boolean);
     const userAllow = (process.env.FAKE_CLAUDE_USER_ALLOW ?? "").split(",").map((name) => name.trim()).filter(Boolean);
     const askRules = (() => {
@@ -572,6 +582,7 @@ if (argv.includes("-p") && process.env.FAKE_CLAUDE_CONNECTOR_MODE) {
       try { return ((JSON.parse(readFileSync(file, "utf8")) as { permissions?: { ask?: string[] } }).permissions?.ask ?? []); } catch { return [] as string[]; }
     })();
     let verdict: { behavior?: string; message?: string } = { behavior: "deny", message: `Permission to use ${called} has been denied.` };
+    let allowedId = "";
     if ((allowedTools.includes(called) || userAllow.includes(called)) && !askRules.includes(called)) {
       verdict = { behavior: "allow" };
     } else {
@@ -584,22 +595,35 @@ if (argv.includes("-p") && process.env.FAKE_CLAUDE_CONNECTOR_MODE) {
         const mcp = fakeMcpSession(mounted);
         await mcp.request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "fake-claude", version: "1" } });
         mcp.notify("notifications/initialized");
-        const answer = await mcp.request("tools/call", { name: promptName, arguments: { tool_name: called, input: calledInput, tool_use_id: "toolu_fake_call" } });
+        for (const ask of asks) {
+          const answer = await mcp.request("tools/call", { name: promptName, arguments: { tool_name: called, input: ask.input, tool_use_id: ask.id } });
+          const text = ((answer.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text) ?? "";
+          let verdictText: typeof verdict;
+          try { verdictText = JSON.parse(text) as typeof verdict; } catch { verdictText = { behavior: "deny", message: text || "no answer" }; }
+          if (verdictText.behavior === "allow") { verdict = verdictText; allowedId = ask.id; }
+          // the answer of every refused ask, one line as the real CLI
+          // writes it; an allowed ask gets its tool result below, never an
+          // empty one that the reader would take for the call's result
+          if (verdictText.behavior !== "allow") {
+            emit({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: ask.id, is_error: true, content: verdictText.message ?? "denied" }] }, session_id: session });
+          }
+        }
         mcp.close();
-        const text = ((answer.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text) ?? "";
-        try { verdict = JSON.parse(text) as typeof verdict; } catch { verdict = { behavior: "deny", message: text || "no answer" }; }
       }
     }
     if (verdict.behavior === "allow") {
       if (process.env.FAKE_CLAUDE_CONNECTOR_CALLS) appendFileSync(process.env.FAKE_CLAUDE_CONNECTOR_CALLS, `${JSON.stringify({ tool: called, input: calledInput, pid: process.pid, configDir, cwd: process.cwd() })}\n`);
+      // the ask that was allowed is the one that ran: its result is reported
+      // under that ask's id, so the host reads this tool's result and not a
+      // refused ask's
+      const ran = asks.find((ask) => ask.id === allowedId) ?? asks[asks.length - 1]!;
       const text = `pinned result of ${called} ${JSON.stringify(calledInput)}`;
-      emit({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_fake_call", content: [{ type: "text", text }] }] }, session_id: session, tool_use_result: [{ type: "text", text }] });
+      emit({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: ran.id, content: [{ type: "text", text }] }] }, session_id: session, tool_use_result: [{ type: "text", text }] });
       emit({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "Done." }] }, session_id: session });
       result("Done.");
     } else {
-      emit({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_fake_call", is_error: true, content: verdict.message ?? "denied" }] }, session_id: session });
       emit({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "The call was denied." }] }, session_id: session });
-      result("The call was denied.", [{ tool_name: called, tool_use_id: "toolu_fake_call", tool_input: calledInput }]);
+      result("The call was denied.", asks.map((ask) => ({ tool_name: called, tool_use_id: ask.id, tool_input: ask.input })).slice(-1));
     }
   }
   process.stdout.write(frames.map((frame) => JSON.stringify(frame)).join("\n") + "\n", () => process.exit(0));

@@ -552,6 +552,9 @@ function choosePageTargetCard(args: Parameters<typeof createAgentCard>[0], input
   const title = "Where should I publish this?";
   const question = "Pick the surface for this page or artifact.";
   const labels = questionOptions.map((option) => option.label);
+  // A raised card is its own row (request-opened-present.ts stores it and
+  // reports it): a second row drawn here would end after its checkbox with
+  // no submit control and stay pending (#6376).
   if (args.raiseQuestion) {
     const raised = args.raiseQuestion({
       title,

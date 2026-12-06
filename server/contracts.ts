@@ -555,6 +555,12 @@ export interface ProviderAdapter {
      * MCP servers from config). Same rule as computerMcp: an entry in the
      * config says the servers exist, not that this engine can reach them. */
     customMcp?: boolean;
+    /** True when the engine reaches a personal MCP server on the person's own
+     * computer: the turn's egress proxy (SendTurnInput.networkProxy) is in its
+     * own environment, or in the MCP facade it starts for that server
+     * (server/drivers/network-proxy.ts `facadeNetworkEnv`). Without it such a
+     * server is left out of the turn and says why (mountPersonalMcp). */
+    ownComputerMcp?: boolean;
     /** True when a turn given a resumeCursor runs in that exact native
      * session, or, if the provider refuses the session before accepting the
      * prompt, fails or starts a new session from recoveryText — never a blank

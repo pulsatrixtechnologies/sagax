@@ -11,6 +11,11 @@
 // process is left after the call. And the launch keeps the account's
 // connectors on (no strict flag, no setting sources, M8).
 //
+// #6287 (Claude Code 2.1.335+): a no-argument tool is asked "with no
+// arguments" and the wrapped first ask {"input":"{}"} counts as the
+// approved one; a wrapped ask of a tool that takes arguments stays a
+// deviation.
+//
 // POSIX-gated like the other CLI tests (the fake is a shebang script).
 import type { ServerResponse } from "node:http";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -32,6 +37,9 @@ const MAIL: ConnectorEntry = { name: "Example Mail", state: "connected", tools: 
 const TOOL = "send_message";
 const TOOL_ID = "mcp__claude_ai_Example_Mail__send_message";
 const ARGS = { to: "ana@example.com", subject: "Weekly report", body: "Done.", cc: [] as string[] };
+/** A tool of the same connector that takes no arguments (#6287). */
+const LIST_TOOL = "list_inboxes";
+const LIST_TOOL_ID = "mcp__claude_ai_Example_Mail__list_inboxes";
 
 function claudeAccount(instanceId: "claude" | "claude-2"): ConnectorAccount {
   return { provider: "claude-ai", driver: "claudeAgent", instanceId, slot: "primary", key: `claude-ai:${instanceId}:primary`, label: "Claude", auth: "subscription", connectors: [MAIL], at: 1 };
@@ -117,6 +125,35 @@ posixOnly("Claude connector host (#3352)", () => {
     expect(calls[0]!.tool).toBe(TOOL_ID);
     expect(calls[0]!.input).toEqual(ARGS);
     expect(lines<Trace>(traceFile)).toHaveLength(1);
+  }, 40_000);
+
+  it("runs a no-argument tool when the first ask wraps its empty arguments (#6287)", async () => {
+    reset("wrapped-input");
+    const result = await run("claude", {}, LIST_TOOL);
+    expect(result.isError).toBeFalsy();
+    expect(result.text).toContain(`pinned result of ${LIST_TOOL_ID} {}`);
+    const calls = lines<PinnedCall>(callsFile);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.tool).toBe(LIST_TOOL_ID);
+    expect(calls[0]!.input).toEqual({});
+  }, 40_000);
+
+  it("runs a no-argument tool on the second ask when the first wrapped one is refused (#6287)", async () => {
+    reset("wrapped-then-plain");
+    const result = await run("claude", {}, LIST_TOOL);
+    expect(result.isError).toBeFalsy();
+    expect(result.text).toContain(`pinned result of ${LIST_TOOL_ID} {}`);
+    const calls = lines<PinnedCall>(callsFile);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.input).toEqual({});
+  }, 40_000);
+
+  it("still refuses a wrapped ask of a tool that takes arguments (#6287)", async () => {
+    reset("wrapped-input");
+    const result = await run();
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/other input than the approved call, so it was not run/);
+    expect(lines<PinnedCall>(callsFile)).toHaveLength(0);
   }, 40_000);
 
   it("takes the tool by its rule key or its full id as well", async () => {

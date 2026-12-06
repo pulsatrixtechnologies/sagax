@@ -140,12 +140,12 @@ describe("model picker in Simple mode", () => {
 
   it("lists local models under This computer in Simple too", () => {
     const instance = claude(true);
-    instance.models.options.push({ id: "dwarfstar::qwen3.8-flash-next-chat", label: "DwarfStar: Qwen3.8 Flash Next", custom: true, local: true, anthropic: true });
+    instance.models.options.push({ id: "splash::harbor-swift-chat", label: "Splash: Harbor Swift", custom: true, local: true, anthropic: true });
     fixture.instances = [instance];
     expect(html()).toContain('data-model-provider="computer"');
-    const markup = html(onModel("dwarfstar::qwen3.8-flash-next-chat"));
+    const markup = html(onModel("splash::harbor-swift-chat"));
     expect(markup).toContain('data-model-panel-segment="computer"');
-    expect(markup).toContain("DwarfStar: Qwen3.8 Flash Next");
+    expect(markup).toContain("Splash: Harbor Swift");
     expect(markup).not.toContain("data-model-local-entry");
   });
 
@@ -155,15 +155,15 @@ describe("model picker in Simple mode", () => {
     // duplicate-name and shared-by cases without needing Show more.
     instance.models.options = instance.models.options.filter((option) => option.id !== "ollama::qwen");
     instance.models.options.push(
-      { id: "desk8000abc::Ornith-1.5-122B-oQ4e-mtp", label: "Ornith-1.5-122B-oQ4e-mtp", custom: true, local: true, anthropic: true },
+      { id: "desk8000abc::Harbor-Swift-v2-Long-Context", label: "Harbor-Swift-v2-Long-Context", custom: true, local: true, anthropic: true },
       { id: "desk8000abc::Twin-Model", label: "Twin-Model", server: "oMLX", custom: true, local: true, anthropic: true },
       { id: "desk8000cd::Shared-Model-With-A-Long-Name", label: "Shared-Model-With-A-Long-Name", sharedBy: "Camille Tremblay", custom: true, local: true, anthropic: true },
       { id: "desk8002abc::Twin-Model", label: "Twin-Model", server: ":8002", custom: true, local: true, anthropic: true },
     );
     fixture.instances = [instance];
     // the list shows its first three rows and the model in use; each case puts the row it reads in use
-    const markup = html(onModel("desk8000abc::Ornith-1.5-122B-oQ4e-mtp"));
-    expect(markup).toContain("Ornith-1.5-122B-oQ4e-mtp");
+    const markup = html(onModel("desk8000abc::Harbor-Swift-v2-Long-Context"));
+    expect(markup).toContain("Harbor-Swift-v2-Long-Context");
     expect(markup).not.toContain(":8000:");
     expect(markup).toContain("oMLX");
     // who shares it: its own label beside the whole name, not appended to it
@@ -172,7 +172,7 @@ describe("model picker in Simple mode", () => {
     expect(shared).not.toContain("Shared-Model-With-A-Long-Name (Shared by");
     expect(html(onModel("desk8002abc::Twin-Model"))).toContain(":8002");
     // the full technical id stays in the tooltip
-    expect(markup).toContain("desk8000abc::Ornith-1.5-122B-oQ4e-mtp");
+    expect(markup).toContain("desk8000abc::Harbor-Swift-v2-Long-Context");
   });
 
   it("links to the models window, which connects a provider (#2963)", () => {

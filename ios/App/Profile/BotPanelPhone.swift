@@ -45,6 +45,14 @@ private struct PhoneBotPanelContent: View {
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
 
+    /// The opening (#6357): the panel always opens full screen over the
+    /// chat, so its slot is claimed here at the first render and freed when
+    /// the panel closes; a second panel (another bot from the roster menu)
+    /// replays nothing.
+    @State private var opening = BotPanelOpening.entrance(.phonePanel)
+    /// The cascade's one counter, shared by the column's blocks.
+    @StateObject private var cascade = CascadeStep()
+
     let bot: Bot
 
     @State private var path = NavigationPath()
@@ -206,7 +214,12 @@ private struct PhoneBotPanelContent: View {
         }
         .routineFolderPrompts(folderController, session: session, folders: { _ in folderOrder }) { await loadRoutines() }
         .onValueChange(of: BotActivityRules.signature(current.tasks)) { _ in Task { await activity.refresh() } }
-        .onDisappear { activity.stop() }
+        // the panel closed: its loads stop and the opening slot frees for the
+        // next opening (#6357)
+        .onDisappear {
+            activity.stop()
+            BotPanelOpening.release(.phonePanel)
+        }
         .task {
             if gate.allows(.botActivity) { activity.start(client: session.profileClient) }
             async let config = session.configStatus()
@@ -228,8 +241,13 @@ private struct PhoneBotPanelContent: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
+                        // the opening's cascade (#6357, the web's
+                        // data-open-motion-cascade): the mascot and the name
+                        // rise first, then each card.
                         AnyView(identity)
+                            .openMotionCascade(opening: opening, counter: cascade)
                         AnyView(overviewBody)
+                            .openMotionCascade(opening: opening, counter: cascade)
                         Color.clear.frame(height: 1).id("panel-end")
                     }
                     // under the top controls (their centre plus half a control)

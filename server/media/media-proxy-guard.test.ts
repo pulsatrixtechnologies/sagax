@@ -138,11 +138,11 @@ describe("checkMediaDestination", () => {
 
   it("accepts public URLs without any configuration (YouTube, public Glitcho, CDN)", async () => {
     const resolver = fakeResolver({
-      "qc1.glitcho-server.devjc.net": ["104.21.32.1"],
+      "stream.example.com": ["104.21.32.1"],
       "rr3---sn-t0aedn7l.googlevideo.com": ["173.194.183.200", "2607:f8b0:4002:c00::1"],
       "i.ytimg.com": ["142.250.72.14"],
     });
-    expect(await reasonFor("https://qc1.glitcho-server.devjc.net/v1/share/live/x/index.m3u8?t=s", NONE, resolver)).toBeNull();
+    expect(await reasonFor("https://stream.example.com/v1/share/live/x/index.m3u8?t=s", NONE, resolver)).toBeNull();
     expect(await reasonFor("https://rr3---sn-t0aedn7l.googlevideo.com/videoplayback?id=1", NONE, resolver)).toBeNull();
     expect(await reasonFor("http://i.ytimg.com/vi/x/hq.jpg", NONE, resolver)).toBeNull();
     expect(await reasonFor("https://8.8.8.8/x")).toBeNull();
@@ -238,11 +238,11 @@ describe("playlist rewrite and the allow list", () => {
   // a private host stays untouched unless the allow list names it.
   it("proxies public segments of other origins and leaves private ones untouched", () => {
     const text = "#EXTM3U\n#EXTINF:4,\nhttp://192.168.1.9/seg.ts\n#EXTINF:4,\nhttps://cdn.example/seg.ts\n#EXTINF:4,\nseg2.ts\n";
-    const out = rewriteHlsPlaylist(text, "https://qc1.glitcho-server.devjc.net/v1/share/live/x/index.m3u8", mint, NONE);
+    const out = rewriteHlsPlaylist(text, "https://stream.example.com/v1/share/live/x/index.m3u8", mint, NONE);
     expect(out).toContain("\nhttp://192.168.1.9/seg.ts\n");
     expect(out).not.toContain("\nhttps://cdn.example/seg.ts\n");
     expect(out).toContain(mint("https://cdn.example/seg.ts"));
-    expect(out).toContain(mint("https://qc1.glitcho-server.devjc.net/v1/share/live/x/seg2.ts"));
+    expect(out).toContain(mint("https://stream.example.com/v1/share/live/x/seg2.ts"));
   });
 
   it("mediaUrlMayBeProxied follows the same rule", () => {

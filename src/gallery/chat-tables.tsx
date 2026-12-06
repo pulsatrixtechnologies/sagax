@@ -23,7 +23,7 @@ const DISK_SAVER = `### Disk Saver routines (1 of 1)
 
 | Name | Schedule | Script | Status |
 | --- | --- | --- | --- |
-| Nightly cleanup | \`20 8 * * *\` | \`/Users/workspace/bots/disk-saver/scripts/cleanup-orphaned-caches.sh\` | Armed |
+| Nightly cleanup | \`20 8 * * *\` | \`/srv/demo/bots/cache-helper/scripts/cleanup-orphaned-caches.sh\` | Armed |
 `;
 
 const PEER_FIELDS = `Here is what I found:
@@ -106,7 +106,7 @@ function Column({ title, who }: { title: string; who: "bot" | "peer" }) {
                 <h3 className="mb-1 text-[13px] font-semibold">Disk Saver routines (1 of 1)</h3>
                 <LegacyTable
                   headers={["Name", "Schedule", "Script", "Status"]}
-                  rows={[["Nightly cleanup", "`20 8 * * *`", "`/Users/workspace/bots/disk-saver/scripts/cleanup-orphaned-caches.sh`", "Armed"]]}
+                  rows={[["Nightly cleanup", "`20 8 * * *`", "`/srv/demo/bots/cache-helper/scripts/cleanup-orphaned-caches.sh`", "Armed"]]}
                 />
               </>
             ) : (

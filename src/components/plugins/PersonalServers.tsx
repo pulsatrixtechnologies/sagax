@@ -83,8 +83,9 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
       remove: () => void run(`rm:${server.name}`, () => removePersonalServer(server.name)),
     };
     const status = !server.enabled ? "off" : server.authState === "connected" || server.authState === "ready" ? "connected" : "needs_auth";
-    // A server the mount leaves out of the turns (their network is off, or this
-    // launch has no path into it yet) is not "connected": its row says that one
+    // A server the mount leaves out of the turns (their network is off, this
+    // launch has no path into it yet, or their computer is away) is not
+    // "connected": its row says that one
     // state, in its sub-line, and the icon only carries the same sentence as
     // its tooltip. The reason comes from the server's own address check, so the
     // row and the turn can never disagree.
@@ -108,6 +109,8 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
                 {server.kind === "remote" ? server.domain : t("myConnections.servers.runsInEnvironment", { command: server.command })}
                 {/* which path a tailnet server takes, named once, next to its address */}
                 {server.kind === "remote" && server.tailnet && <>{" · "}{t("myConnections.servers.onTailnet")}</>}
+                {/* and which path one on their own computer takes */}
+                {server.kind === "remote" && server.ownComputer && <>{" · "}{t("myConnections.servers.onOwnComputer")}</>}
                 {/* what the person can do about it: the blocked state, once,
                     or the sign-in state ("connected" is the status right here) */}
                 {blocked

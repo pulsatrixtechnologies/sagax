@@ -27,11 +27,11 @@ function run(steps: Message[] = []) {
   const messages = [
     { id: "p", role: "user", kind: "text", text: NOTE, at: now, peerAsk: { botId: "cry", name: "Quasar" } },
     ...steps,
-    { id: "r", role: "bot", kind: "text", text: "unRAID → Quasar, pour info", at: now + 1000, requestMessageId: "p" },
+    { id: "r", role: "bot", kind: "text", text: "Studio Server → Quasar, pour info", at: now + 1000, requestMessageId: "p" },
   ] as Message[];
   const items = collapseBotExchanges(messages, {
     selfBotId: "un",
-    self: { id: "un", name: "unRAID", color: "orange" },
+    self: { id: "un", name: "Studio Server", color: "orange" },
   });
   const exchange = items.find((item) => item.kind === "exchange");
   if (!exchange || exchange.kind !== "exchange") throw new Error("expected a run");
@@ -102,14 +102,14 @@ describe("BotExchangeChip", () => {
     expect(markup).toContain('data-testid="bot-exchange-close"');
     expect(markup).toContain("Which database?");
     expect(markup).not.toContain("another bot in this Sagax");
-    expect(markup).toContain("unRAID → Quasar, pour info");
+    expect(markup).toContain("Studio Server → Quasar, pour info");
     // #3245: a bot-to-bot sheet closes from its Close Chat pill, no X
     expect(markup).not.toContain("data-window-close");
     expect(markup).toContain("Close Chat");
     expect(markup).toContain("Today");
     expect(markup).toContain('data-testid="transcript-date"');
     expect(markup).toContain("self-end pb-1 text-[11px] tabular-nums");
-    expect(markup).toContain(">unRAID<");
+    expect(markup).toContain(">Studio Server<");
     expect(markup).toContain(">Quasar<");
     expect(markup).toMatch(/absolute z-20 flex min-h-0 flex-col bg-app inset-0/);
     expect(markup).not.toContain("fixed");
@@ -121,13 +121,13 @@ describe("BotExchangeChip", () => {
     expect(markup).toContain("max-w-[960px]");
     expect(markup).not.toContain("max-w-xl");
     expect(markup).toContain('data-testid="transcript-date"');
-    // unRAID opens the header: its line is a bot reply, start side, grey
+    // Studio Server opens the header: its line is a bot reply, start side, grey
     expect(markup).toMatch(/data-side="start"[^>]*>(?:(?!data-side).)*bg-bubble-bot(?:(?!data-side).)*pour info/s);
     // Quasar answers from the person's side, its bubble in its own colour
     expect(markup).toMatch(/data-side="end"[^>]*style="[^"]*--color-bubble-user[^"]*"/);
     expect(markup).toMatch(/data-side="end"[^>]*>(?:(?!data-side).)*bg-bubble-user(?:(?!data-side).)*Which database\?/s);
     // name and mascot once per run, like a room
-    expect(markup).toContain(">unRAID<");
+    expect(markup).toContain(">Studio Server<");
     expect(markup).toContain(">Quasar<");
   });
 

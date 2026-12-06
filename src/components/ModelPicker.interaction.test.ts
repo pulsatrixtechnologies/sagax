@@ -265,7 +265,7 @@ describe("the Grok list", () => {
     snapshot: { state: "available", version: "1.0.50", authenticated: true },
     models: { default: "grok-4.7", options: [
       { id: "grok-4.7", label: "Grok 4.7" }, { id: "grok-4.7-build-fast", label: "Grok 4.7 Fast" },
-      { id: "dwarfstar::qwen3.8-flash-next", label: "DwarfStar: Qwen3.8 Flash Next", custom: true, local: true },
+      { id: "splash::harbor-swift", label: "Splash: Harbor Swift", custom: true, local: true },
     ] },
     capabilities: { withholdsHostTools: true },
   };
@@ -284,7 +284,7 @@ describe("the Grok list", () => {
     expect(html).toContain('data-model-provider="xai"');
     expect(html).toContain('data-model-provider="computer"');
     expect(html).not.toContain("data-model-harness");
-    expect(row(opened, "dwarfstar::qwen3.8-flash-next")).toBeDefined();
+    expect(row(opened, "splash::harbor-swift")).toBeDefined();
     expect(html).not.toContain("data-model-unavailable");
   });
 });
@@ -425,7 +425,7 @@ describe("the composer's model menu (2026-10-12)", () => {
     const gemini = (authenticated: boolean): InstanceInfo => ({
       instanceId: "gemini", driverKind: "geminiAgent", displayName: "Gemini", access: "api",
       snapshot: { state: "available", authenticated },
-      models: { default: "gemini-pro", options: [{ id: "gemini-pro", label: "Gemini Pro" }, { id: "dwarfstar::qwen", label: "DwarfStar: Qwen", custom: true, local: true }] },
+      models: { default: "gemini-pro", options: [{ id: "gemini-pro", label: "Gemini Pro" }, { id: "splash::harbor-swift", label: "Splash: Harbor Swift", custom: true, local: true }] },
     });
     const sectionKeys = (opened: ReturnType<typeof render>) => lists(opened)[0]!.props.sections.map((section) => section.key);
     const rowIds = (opened: ReturnType<typeof render>, key: string) =>
@@ -510,7 +510,7 @@ describe("the composer's model menu (2026-10-12)", () => {
       { id: "grok-4.7", label: "Grok 4.7", contextWindow: 256_000, effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
       { id: "grok-4.7-build-fast", label: "Grok 4.7 Fast", contextWindow: 256_000, effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
       { id: "grok-4.5", label: "Grok 4.5", effortLevels: ["low", "medium", "high"], defaultEffort: "high" },
-      { id: "dwarfstar::qwen", label: "DwarfStar: Qwen", custom: true, local: true, effortLevels: [] },
+      { id: "splash::harbor-swift", label: "Splash: Harbor Swift", custom: true, local: true, effortLevels: [] },
     ] },
     capabilities: { withholdsHostTools: true, effortLevels: ["low", "medium", "high", "xhigh"] },
   });
@@ -523,7 +523,7 @@ describe("the composer's model menu (2026-10-12)", () => {
     expect(settings(open(bot("grok", "grok-4.5"), composer))!.props.effort!.levels).toEqual(["low", "medium", "high"]);
     fixture.values = [];
     // a model with no effort control gets no Effort row at all
-    const local = open(bot("grok", "dwarfstar::qwen"), composer);
+    const local = open(bot("grok", "splash::harbor-swift"), composer);
     expect(settings(local)!.props.effort).toBeUndefined();
     expect(local.html).not.toContain("data-model-settings-effort");
   });

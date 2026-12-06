@@ -120,7 +120,7 @@ describe("providerRows", () => {
     const input = base({
       instances, allInstances: instances, savedKeys: ["openai", "elevenlabs"],
       compatServers: [{ instanceId: "compat-azure", name: "Azure Foundry", configured: true }],
-      local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:8000/v1", label: "Ornith" }], published: [{ id: "e1", label: "Ornith", models: ["a", "b"] }], probes: [] },
+      local: { expose: true, share: false, connected: true, endpoints: [{ id: "e1", baseUrl: "http://127.0.0.1:8000/v1", label: "Harbor" }], published: [{ id: "e1", label: "Harbor", models: ["a", "b"] }], probes: [] },
     });
     const rows = providerRows({ ...input, catalog: served(input) });
     expect(rows.map((row) => [row.id, row.payer, row.keyWhere, row.state])).toEqual([

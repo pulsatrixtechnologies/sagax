@@ -29,7 +29,7 @@ import type { Duplex } from "node:stream";
 
 import { localVmDesktopSpec } from "../computer/container-computer.ts";
 import { DESKTOP_RESULT_BYTES, desktopBridgeRegistration, desktopSystemInfo, isDeviceAccess, type DesktopBridgeOperation, type DesktopBridges, type MyDevice } from "./desktop-bridge.ts";
-import type { DesktopTunnels } from "./desktop-egress.ts";
+import { OWN_MCP_HEADER, OWN_PERSONAL_MCP, type DesktopTunnels } from "./desktop-egress.ts";
 import type { DesktopTerminals } from "./desktop-terminal.ts";
 import { personKey } from "../request-speaker.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -334,7 +334,9 @@ export function attachDesktopTunnel(server: Server, deps: {
     if (!session) return refuse(401, "Unauthorized");
     const secret = String(req.headers["x-sagax-bridge-secret"] ?? "");
     if (!deps.bridgeOwner(match[1]!, session.id, secret)) return refuse(403, "Forbidden");
-    deps.tunnels.accept(socket, head, key, { person: session.person, session: session.id, bridgeId: match[1]! });
+    // an app that reads the mark of a personal MCP port says so here (OWN_MCP_HEADER)
+    const ownMcp = String(req.headers[OWN_MCP_HEADER] ?? "").split(",").some((opens) => opens.trim() === OWN_PERSONAL_MCP);
+    deps.tunnels.accept(socket, head, key, { person: session.person, session: session.id, bridgeId: match[1]!, ownMcp });
   });
 }
 

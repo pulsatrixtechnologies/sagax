@@ -13,34 +13,34 @@ function contextAnswering(body: Record<string, unknown>, status = 200): ToolCall
 
 describe("host_computer exec answer", () => {
   it("a real run names the host and its OS", () => {
-    const out = hostExecResult(JSON.stringify({ where: "DEVJC-FS-01", os: "Linux", exitCode: 0, timedOut: false, stdout: "ok\n", stderr: "" }), "DEVJC-FS-01", false);
+    const out = hostExecResult(JSON.stringify({ where: "Studio-Server", os: "Linux", exitCode: 0, timedOut: false, stdout: "ok\n", stderr: "" }), "Studio-Server", false);
     expect(out.isError).toBeUndefined();
-    expect(out.text.split("\n")[0]).toBe("DEVJC-FS-01 (Linux): exit code 0");
+    expect(out.text.split("\n")[0]).toBe("Studio-Server (Linux): exit code 0");
   });
 
   it("an answer without an exit code is an error, never exit code 0", async () => {
     for (const text of ["{}", "0", "[]"]) {
-      const out = await callComputersTool("host_computer", { action: "exec", command: "uname -a", host: "DEVJC-FS-01" }, contextAnswering({ text }));
+      const out = await callComputersTool("host_computer", { action: "exec", command: "uname -a", host: "Studio-Server" }, contextAnswering({ text }));
       expect(out?.isError).toBe(true);
-      expect(out?.text).toMatch(/^The command did not run on DEVJC-FS-01: /);
+      expect(out?.text).toMatch(/^The command did not run on Studio-Server: /);
       expect(out?.text).not.toMatch(/exit code 0|\(no output\)|\(\)/);
     }
   });
 
   it("an empty answer is an error naming the host asked for", async () => {
-    const out = await callComputersTool("host_computer", { action: "exec", command: "ls", host: "DEVJC-FS-01" }, contextAnswering({}));
+    const out = await callComputersTool("host_computer", { action: "exec", command: "ls", host: "Studio-Server" }, contextAnswering({}));
     expect(out?.isError).toBe(true);
-    expect(out?.text).toMatch(/^The command did not run on DEVJC-FS-01: /);
+    expect(out?.text).toMatch(/^The command did not run on Studio-Server: /);
   });
 
   it("a refusal sentence stays the bot's reason", async () => {
-    const out = await callComputersTool("host_computer", { action: "exec", command: "ls", host: "DEVJC-FS-01" }, contextAnswering({ text: "DEVJC-FS-01 is offline. It works again once it is back online.", isError: true }));
-    expect(out).toEqual({ text: "DEVJC-FS-01 is offline. It works again once it is back online.", isError: true });
+    const out = await callComputersTool("host_computer", { action: "exec", command: "ls", host: "Studio-Server" }, contextAnswering({ text: "Studio-Server is offline. It works again once it is back online.", isError: true }));
+    expect(out).toEqual({ text: "Studio-Server is offline. It works again once it is back online.", isError: true });
   });
 
   it("a run without a host name in the answer is labelled with the host asked for", () => {
-    const out = hostExecResult(JSON.stringify({ exitCode: 2, timedOut: false, stdout: "", stderr: "no such file" }), "DEVJC-FS-01", false);
+    const out = hostExecResult(JSON.stringify({ exitCode: 2, timedOut: false, stdout: "", stderr: "no such file" }), "Studio-Server", false);
     expect(out.isError).toBe(true);
-    expect(out.text.split("\n")[0]).toBe("DEVJC-FS-01: exit code 2");
+    expect(out.text.split("\n")[0]).toBe("Studio-Server: exit code 2");
   });
 });

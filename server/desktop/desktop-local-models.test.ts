@@ -63,7 +63,7 @@ async function post(port: number, hostId: string, token: string, path = "/chat/c
   return fetch(`http://127.0.0.1:${port}/d/${hostId}/v1${path}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ model: "qwen3" }),
+    body: JSON.stringify({ model: "harbor-swift" }),
   });
 }
 
@@ -73,10 +73,11 @@ describe("desktop local models", () => {
     const view = service.read("pr_owner");
     expect(view.expose).toBe(true);
     expect(view.share).toBe(false);
+    expect(view.endpoints[0]?.label).toBe("Splash");
     // Never toggled: the desktop's first publish is enough for the owner only.
     bridge.online.add("pr_owner");
-    expect(service.publish("pr_owner", { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }] }).ok).toBe(true);
-    expect(service.modelsFor("pr_owner").map((row) => row.label)).toEqual(["qwen3"]);
+    expect(service.publish("pr_owner", { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }] }).ok).toBe(true);
+    expect(service.modelsFor("pr_owner").map((row) => row.label)).toEqual(["harbor-swift"]);
     expect(service.modelsFor("pr_other")).toEqual([]);
     expect(service.modelsFor(null)).toEqual([]);
     expect(view.endpoints.map((row) => row.id)).toEqual(expect.arrayContaining(["desk8002", "desk9337", "desk9338", "desk11434"]));
@@ -90,14 +91,14 @@ describe("desktop local models", () => {
     bridge.online.add("pr_owner");
     // The API key lives on the owner's desktop (electron/local-model-keys.mjs).
     // The organization store refuses any `key` field, on the settings body...
-    expect(service.update("pr_owner", { expose: true, key: "sk-ornith" } as never).ok).toBe(false);
+    expect(service.update("pr_owner", { expose: true, key: "sk-harbor" } as never).ok).toBe(false);
     // ...on an endpoint...
-    expect(service.update("pr_owner", { endpoints: [{ id: "desk8000", label: "oMLX", baseUrl: "http://127.0.0.1:8000/v1", key: "sk-ornith" }] } as never).ok).toBe(false);
+    expect(service.update("pr_owner", { endpoints: [{ id: "desk8000", label: "Harbor Lab", baseUrl: "http://127.0.0.1:8000/v1", key: "sk-harbor" }] } as never).ok).toBe(false);
     // ...and on a published catalog row.
-    expect(service.publish("pr_owner", { endpoints: [{ id: "desk8000", label: "oMLX", models: ["ornith"], key: "sk-ornith" }] } as never).ok).toBe(false);
+    expect(service.publish("pr_owner", { endpoints: [{ id: "desk8000", label: "Harbor Lab", models: ["harbor"], key: "sk-harbor" }] } as never).ok).toBe(false);
     // A clean publish still works, and no key is anywhere in the stored view.
-    expect(service.publish("pr_owner", { endpoints: [{ id: "desk8000", label: "oMLX", models: ["ornith"] }] }).ok).toBe(true);
-    expect(JSON.stringify(service.read("pr_owner"))).not.toContain("sk-ornith");
+    expect(service.publish("pr_owner", { endpoints: [{ id: "desk8000", label: "Harbor Lab", models: ["harbor"] }] }).ok).toBe(true);
+    expect(JSON.stringify(service.read("pr_owner"))).not.toContain("sk-harbor");
   });
 
   it("rejects another person when sharing is off and allows them when sharing is on", async () => {
@@ -106,8 +107,8 @@ describe("desktop local models", () => {
     const other = "pr_other";
     bridge.online.add(owner);
     expect(service.update(owner, { expose: true, share: false }).ok).toBe(true);
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"], baseUrl: "http://127.0.0.1:8002/v1" }] }).ok).toBe(false);
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }] }).ok).toBe(true);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"], baseUrl: "http://127.0.0.1:8002/v1" }] }).ok).toBe(false);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }] }).ok).toBe(true);
     const hostId = injectHostId(owner, "desk8002");
     const denied = await post(service.portNumber(), hostId, grant(other));
     expect(denied.status).toBe(403);
@@ -125,7 +126,7 @@ describe("desktop local models", () => {
     expect(bridge.calls[0]?.operation).toMatchObject({ action: "local_model", endpoint: "desk8002", http_method: "POST", http_path: "/chat/completions" });
     expect(bridge.calls[0]?.operation.url).toBeUndefined();
     expect(JSON.stringify(bridge.calls[0]?.operation)).not.toContain("8002/v1");
-    expect(service.modelsFor(other)[0]).toMatchObject({ label: "qwen3", sharedBy: "Camille Tremblay" });
+    expect(service.modelsFor(other)[0]).toMatchObject({ label: "harbor-swift", sharedBy: "Camille Tremblay" });
     expect(service.modelsFor(owner)[0]?.sharedBy).toBeUndefined();
     expect(injectHostId(owner, "desk8002")).not.toBe(injectHostId(other, "desk8002"));
   });
@@ -137,12 +138,12 @@ describe("desktop local models", () => {
     bridge.online.add(owner);
     expect(service.update(owner, { expose: true, shareWith: { people: ["PR_Friend"], teams: ["team_support"] } }).ok).toBe(true);
     expect(service.read(owner)).toMatchObject({ share: false, shareWith: { people: ["pr_friend"], teams: ["team_support"] } });
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }] }).ok).toBe(true);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }] }).ok).toBe(true);
     const hostId = injectHostId(owner, "desk8002");
-    const modelId = encodeInjectId(hostId, "qwen3");
+    const modelId = encodeInjectId(hostId, "harbor-swift");
     // a chosen person, and a member of a chosen team
     for (const reached of ["pr_friend", "pr_teammate"]) {
-      expect(service.modelsFor(reached)[0]).toMatchObject({ label: "qwen3", sharedBy: "Camille Tremblay" });
+      expect(service.modelsFor(reached)[0]).toMatchObject({ label: "harbor-swift", sharedBy: "Camille Tremblay" });
       expect(service.available(reached, modelId)).toBe(true);
       expect((await post(service.portNumber(), hostId, grant(reached))).status).toBe(200);
     }
@@ -169,13 +170,13 @@ describe("desktop local models", () => {
   it("a whole-organization share saved before the recipients existed stays a whole-organization share", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sagax-desktop-models-"));
     dirs.push(dir);
-    writeFileSync(join(dir, "desktop-local-models.json"), JSON.stringify({ people: { pr_owner: { expose: true, share: true, endpoints: [{ id: "desk8002", label: "DwarfStar", baseUrl: "http://127.0.0.1:8002/v1" }] } } }));
+    writeFileSync(join(dir, "desktop-local-models.json"), JSON.stringify({ people: { pr_owner: { expose: true, share: true, endpoints: [{ id: "desk8002", label: "Splash", baseUrl: "http://127.0.0.1:8002/v1" }] } } }));
     const service = new DesktopLocalModels(dir, { connected: () => true, current: () => ({ name: "Mac" }), request: async () => ({}) });
     services.push(service);
     await service.listen();
     expect(service.read("pr_owner")).toMatchObject({ share: true, shareWith: { people: [], teams: [] } });
-    expect(service.publish("pr_owner", { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }] }).ok).toBe(true);
-    expect(service.available("pr_anyone", encodeInjectId(injectHostId("pr_owner", "desk8002"), "qwen3"))).toBe(true);
+    expect(service.publish("pr_owner", { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }] }).ok).toBe(true);
+    expect(service.available("pr_anyone", encodeInjectId(injectHostId("pr_owner", "desk8002"), "harbor-swift"))).toBe(true);
   });
 
   // M-20261123-040: Splash on http://127.0.0.1:8100/v1 serving "local/flash": no port is known in advance
@@ -207,7 +208,7 @@ describe("desktop local models", () => {
     const owner = "pr_owner";
     bridge.online.add(owner);
     expect(service.update(owner, { expose: true }).ok).toBe(true);
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }] }).ok).toBe(true);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }] }).ok).toBe(true);
     const hostId = injectHostId(owner, "desk8002");
     expect((await post(service.portNumber(), hostId, grant(owner))).status).toBe(200);
     expect(bridge.calls[0]?.operation.timeout_seconds).toBe(600);
@@ -242,16 +243,16 @@ describe("desktop local models", () => {
     const owner = "pr_owner";
     bridge.online.add(owner);
     service.update(owner, { expose: true });
-    service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }] });
+    service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }] });
     const hostId = injectHostId(owner, "desk8002");
-    const modelId = encodeInjectId(hostId, "qwen3");
-    expect(decodeInjectId(modelId)).toEqual({ host: hostId, model: "qwen3" });
+    const modelId = encodeInjectId(hostId, "harbor-swift");
+    expect(decodeInjectId(modelId)).toEqual({ host: hostId, model: "harbor-swift" });
     const host = localHost(hostId);
     expect(host).toBeTruthy();
     expect(host!.baseUrl).toBe(`http://127.0.0.1:${service.portNumber()}/d/${hostId}/v1`);
     expect(host!.baseUrl).not.toBe("http://127.0.0.1:8002/v1");
     const env: Record<string, string | undefined> = {};
-    expect(applyOpenAIInject(env, modelId)).toEqual({ model: "qwen3", injected: true });
+    expect(applyOpenAIInject(env, modelId)).toEqual({ model: "harbor-swift", injected: true });
     expect(env.OPENAI_BASE_URL).toBe(host!.baseUrl);
     expect(() => upsertDesktopInjectHost({ id: "deskabc123", label: "x", baseUrl: "http://10.0.0.2:9/d/deskabc123/v1" })).toThrow(/refused/);
     expect(() => upsertDesktopInjectHost({ id: "deskabc123", label: "x", baseUrl: "http://127.0.0.1:8002/v1" })).toThrow(/refused/);
@@ -320,7 +321,7 @@ describe("desktop local models", () => {
     const owner = "pr_owner";
     bridge.online.add(owner);
     service.publish(owner, { endpoints: [
-      { id: "desk8002", label: "DwarfStar", models: ["qwen3"], anthropic: true },
+      { id: "desk8002", label: "Splash", models: ["harbor-swift"], anthropic: true },
       { id: "desk9337", label: "llama-server", models: ["gguf"] },
     ] });
     const options = () => [{ id: "cloud", label: "Cloud" }] as { id: string; label: string; local?: boolean; anthropic?: boolean }[];
@@ -333,7 +334,7 @@ describe("desktop local models", () => {
     expect(compat!.models.options.map((option) => option.id)).toEqual(["cloud"]);
     expect(pi!.models.options.filter((option) => option.local)).toHaveLength(2);
     // Claude Code: only the server that speaks the Anthropic protocol
-    expect(claude!.models.options.filter((option) => option.local).map((option) => option.id)).toEqual([encodeInjectId(injectHostId(owner, "desk8002"), "qwen3")]);
+    expect(claude!.models.options.filter((option) => option.local).map((option) => option.id)).toEqual([encodeInjectId(injectHostId(owner, "desk8002"), "harbor-swift")]);
   });
 
   it("runs Claude Code on an organization server against the person's local model", async () => {
@@ -341,11 +342,11 @@ describe("desktop local models", () => {
     const owner = "pr_owner";
     bridge.online.add(owner);
     service.publish(owner, { endpoints: [
-      { id: "desk8002", label: "DwarfStar", models: ["qwen3"], anthropic: true },
+      { id: "desk8002", label: "Splash", models: ["harbor-swift"], anthropic: true },
       { id: "desk9337", label: "llama-server", models: ["gguf"] },
     ] });
     const hostId = injectHostId(owner, "desk8002");
-    const modelId = encodeInjectId(hostId, "qwen3");
+    const modelId = encodeInjectId(hostId, "harbor-swift");
     // The picker row says the server speaks the protocol; the other does not.
     const [instance] = service.overlay([{ models: { default: "cloud", options: [{ id: "cloud", label: "Cloud" }] as { id: string; label: string; custom?: boolean; local?: boolean; anthropic?: boolean }[] } }], owner);
     const rows = instance!.models.options.filter((option) => option.local);
@@ -359,17 +360,17 @@ describe("desktop local models", () => {
     // The driver points Claude at this server's loopback proxy with the desktop grant, never the Mac address or a real key.
     const env: Record<string, string | undefined> = { ANTHROPIC_API_KEY: "sk-ant-real" };
     withDesktopModelPerson(owner, () => {
-      expect(applyClaudeInject(env, modelId)).toEqual({ model: "qwen3", injected: true });
+      expect(applyClaudeInject(env, modelId)).toEqual({ model: "harbor-swift", injected: true });
     });
     expect(env.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${service.portNumber()}/d/${hostId}`);
-    expect(env.ANTHROPIC_MODEL).toBe("qwen3");
+    expect(env.ANTHROPIC_MODEL).toBe("harbor-swift");
     expect(env.ANTHROPIC_AUTH_TOKEN).toBe(env.ANTHROPIC_API_KEY);
     expect(env.ANTHROPIC_API_KEY).not.toBe("sk-ant-real");
     expect(env.ANTHROPIC_AUTH_TOKEN).toMatch(/^[a-f0-9]{64}$/);
     expect(JSON.stringify(env)).not.toContain("127.0.0.1:8002");
     // What Claude Code really sends: the Anthropic SDK beta client posts to
     // base + /v1/messages?beta=true (Claude Code 2.1.x, seen on the wire).
-    const body = JSON.stringify({ model: "qwen3", max_tokens: 1, stream: true, system: "s".repeat(80_000), tools: [{ name: "Bash", input_schema: { type: "object" } }], messages: [{ role: "user", content: "hi" }] });
+    const body = JSON.stringify({ model: "harbor-swift", max_tokens: 1, stream: true, system: "s".repeat(80_000), tools: [{ name: "Bash", input_schema: { type: "object" } }], messages: [{ role: "user", content: "hi" }] });
     const sent = await fetch(`${env.ANTHROPIC_BASE_URL}/v1/messages?beta=true`, {
       method: "POST",
       headers: { "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "anthropic-beta": "claude-code-20250219", "content-type": "application/json" },
@@ -512,21 +513,21 @@ describe("desktop local models", () => {
     expect([...desktop].sort()).toEqual(Object.values(shared).flat().sort());
   });
 
-  it("labels the DwarfStar catalog by name and keeps its context window", async () => {
+  it("labels the Splash catalog by name and keeps its context window", async () => {
     const { service, bridge } = await start();
     const owner = "pr_owner";
     bridge.online.add(owner);
-    const models = ["qwen3.8-flash-next", "qwen3.8-flash-next-chat", "qwen3.8-flash-next-reasoner", "solo-name"];
+    const models = ["harbor-swift", "harbor-swift-chat", "harbor-swift-reasoner", "solo-name"];
     const details = [
-      ...models.slice(0, 3).map((id) => ({ id, name: "Qwen3.8 Flash Next", contextLength: 262144 })),
+      ...models.slice(0, 3).map((id) => ({ id, name: "Harbor Swift", contextLength: 262144 })),
       { id: "solo-name", name: "Solo Model" },
     ];
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models, details }] }).ok).toBe(true);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models, details }] }).ok).toBe(true);
     const rows = service.modelsFor(owner);
     expect(rows.map((row) => row.label)).toEqual([
-      "Qwen3.8 Flash Next",
-      "Qwen3.8 Flash Next Chat",
-      "Qwen3.8 Flash Next Reasoner",
+      "Harbor Swift",
+      "Harbor Swift Chat",
+      "Harbor Swift Reasoner",
       "Solo Model",
     ]);
     expect(rows[0]?.contextWindow).toBe(262144);
@@ -536,9 +537,9 @@ describe("desktop local models", () => {
     expect(local).toHaveLength(4);
     expect(local.every((option) => option.custom === true)).toBe(true);
     // An unknown detail field refuses the catalog; a plain id list (an older desktop) still works.
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models, details: [{ id: models[0], url: "http://127.0.0.1:8002/v1" }] }] }).ok).toBe(false);
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }] }).ok).toBe(true);
-    expect(service.modelsFor(owner).map((row) => row.label)).toEqual(["qwen3"]);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models, details: [{ id: models[0], url: "http://127.0.0.1:8002/v1" }] }] }).ok).toBe(false);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }] }).ok).toBe(true);
+    expect(service.modelsFor(owner).map((row) => row.label)).toEqual(["harbor-swift"]);
   });
 
   it("shows the model name alone, with no host, port or server prefix (2026-10-26)", async () => {
@@ -547,15 +548,15 @@ describe("desktop local models", () => {
     bridge.online.add(owner);
     // A server the person never named reads ":8000" as its label.
     service.publish(owner, { endpoints: [
-      { id: "desk8000", label: ":8000", models: ["Ornith-1.5-122B-oQ4e-mtp", "Ornith-1.5-35B-A3B-oQ4e-mtp"] },
+      { id: "desk8000", label: ":8000", models: ["Harbor-Swift-v2-Long-Context", "Harbor-Fast-v2-Short-Context"] },
     ] });
     const rows = service.modelsFor(owner);
-    expect(rows.map((row) => row.label)).toEqual(["Ornith-1.5-122B-oQ4e-mtp", "Ornith-1.5-35B-A3B-oQ4e-mtp"]);
+    expect(rows.map((row) => row.label)).toEqual(["Harbor-Swift-v2-Long-Context", "Harbor-Fast-v2-Short-Context"]);
     expect(rows.every((row) => row.server === undefined && row.sharedBy === undefined)).toBe(true);
     // The technical id stays the row's id.
-    expect(rows[0]!.id).toContain("::Ornith-1.5-122B-oQ4e-mtp");
+    expect(rows[0]!.id).toContain("::Harbor-Swift-v2-Long-Context");
     const [instance] = service.overlay([{ models: { default: "cloud", options: [{ id: "cloud", label: "Cloud" }] as { id: string; label: string; local?: boolean; server?: string; sharedBy?: string }[] } }], owner);
-    expect(instance!.models.options.filter((option) => option.local).map((option) => option.label)).toEqual(["Ornith-1.5-122B-oQ4e-mtp", "Ornith-1.5-35B-A3B-oQ4e-mtp"]);
+    expect(instance!.models.options.filter((option) => option.local).map((option) => option.label)).toEqual(["Harbor-Swift-v2-Long-Context", "Harbor-Fast-v2-Short-Context"]);
   });
 
   it("names who shares a model from another person's computer, never an email or an id", async () => {
@@ -563,10 +564,10 @@ describe("desktop local models", () => {
     const owner = "pr_owner";
     const other = "pr_other";
     bridge.online.add(owner);
-    service.publish(owner, { endpoints: [{ id: "desk8000", label: "oMLX", models: ["Ornith-1.5-122B-oQ4e-mtp"] }] });
+    service.publish(owner, { endpoints: [{ id: "desk8000", label: "Harbor Lab", models: ["Harbor-Swift-v2-Long-Context"] }] });
     expect(service.update(owner, { share: true }).ok).toBe(true);
     const [row] = service.modelsFor(other);
-    expect(row).toMatchObject({ label: "Ornith-1.5-122B-oQ4e-mtp", sharedBy: "Camille Tremblay" });
+    expect(row).toMatchObject({ label: "Harbor-Swift-v2-Long-Context", sharedBy: "Camille Tremblay" });
     expect(JSON.stringify(row)).not.toContain("pr_owner@");
     const [instance] = service.overlay([{ models: { default: "cloud", options: [{ id: "cloud", label: "Cloud" }] as { id: string; label: string; local?: boolean; sharedBy?: string }[] } }], other);
     expect(instance!.models.options.find((option) => option.local)?.sharedBy).toBe("Camille Tremblay");
@@ -577,25 +578,25 @@ describe("desktop local models", () => {
     const owner = "pr_owner";
     bridge.online.add(owner);
     service.publish(owner, { endpoints: [
-      { id: "desk8000", label: "oMLX", models: ["Ornith-1.5-122B-oQ4e-mtp", "Only-Here"] },
-      { id: "desk8002", label: ":8002", models: ["Ornith-1.5-122B-oQ4e-mtp"] },
+      { id: "desk8000", label: "Harbor Lab", models: ["Harbor-Swift-v2-Long-Context", "Only-Here"] },
+      { id: "desk8002", label: ":8002", models: ["Harbor-Swift-v2-Long-Context"] },
     ] });
     const rows = service.modelsFor(owner);
     expect(rows.map((row) => [row.label, row.server])).toEqual([
-      ["Ornith-1.5-122B-oQ4e-mtp", "oMLX"],
+      ["Harbor-Swift-v2-Long-Context", "Harbor Lab"],
       ["Only-Here", undefined],
-      ["Ornith-1.5-122B-oQ4e-mtp", ":8002"],
+      ["Harbor-Swift-v2-Long-Context", ":8002"],
     ]);
     const [instance] = service.overlay([{ models: { default: "cloud", options: [] as { id: string; label: string; local?: boolean; server?: string }[] } }], owner);
-    expect(instance!.models.options.filter((option) => option.server).map((option) => option.server)).toEqual(["oMLX", ":8002"]);
+    expect(instance!.models.options.filter((option) => option.server).map((option) => option.server)).toEqual(["Harbor Lab", ":8002"]);
   });
 
   it("refuses a desktop model on an engine that cannot reach it, before the turn starts", async () => {
     const { service, bridge } = await start();
     const owner = "pr_owner";
     bridge.online.add(owner);
-    service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }] });
-    const modelId = encodeInjectId(injectHostId(owner, "desk8002"), "qwen3");
+    service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }] });
+    const modelId = encodeInjectId(injectHostId(owner, "desk8002"), "harbor-swift");
     // This server was not probed as speaking the Anthropic protocol.
     expect(() => service.assertAvailable(owner, modelId, "claudeAgent")).toThrow(DESKTOP_MODEL_NO_ANTHROPIC);
     expect(() => service.assertAvailable(owner, modelId, "geminiAgent")).toThrow(DESKTOP_MODEL_WRONG_ENGINE);
@@ -610,12 +611,12 @@ describe("desktop local models", () => {
     const owner = "pr_owner";
     bridge.online.add(owner);
     expect(service.update(owner, { expose: true, endpoints: [
-      { id: "desk8002", label: "DwarfStar", baseUrl: "http://127.0.0.1:8002/v1" },
-      { id: "desk8000", label: "oMLX", baseUrl: "http://127.0.0.1:8000/v1" },
+      { id: "desk8002", label: "Splash", baseUrl: "http://127.0.0.1:8002/v1" },
+      { id: "desk8000", label: "Harbor Lab", baseUrl: "http://127.0.0.1:8000/v1" },
       { id: "desk9337", label: "llama-server", baseUrl: "http://127.0.0.1:9337/v1" },
     ] }).ok).toBe(true);
     expect(service.publish(owner, {
-      endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }],
+      endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }],
       probes: [
         { id: "desk8002", status: "answered" },
         { id: "desk8000", status: "needs_key" },
@@ -629,14 +630,14 @@ describe("desktop local models", () => {
       { id: "desk9337", status: "offline" },
     ]);
     // Only the server that answered with models reaches the picker.
-    expect(service.modelsFor(owner).map((row) => row.label)).toEqual(["qwen3"]);
+    expect(service.modelsFor(owner).map((row) => row.label)).toEqual(["harbor-swift"]);
     // An unknown status, or an id for an endpoint the person removed, is refused or dropped.
     expect(service.publish(owner, { endpoints: [], probes: [{ id: "desk8002", status: "maybe" }] }).ok).toBe(false);
     expect(service.publish(owner, { endpoints: [], probes: [{ id: "deskgone", status: "offline" }] }).ok).toBe(true);
     expect(service.read(owner).probes).toEqual([]);
     // An older desktop that publishes no probes leaves the picker row standing.
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }] }).ok).toBe(true);
-    expect(service.modelsFor(owner).map((row) => row.label)).toEqual(["qwen3"]);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }] }).ok).toBe(true);
+    expect(service.modelsFor(owner).map((row) => row.label)).toEqual(["harbor-swift"]);
     // Turning expose off clears the probes with the catalog.
     service.update(owner, { expose: false });
     expect(service.read(owner).probes).toEqual([]);
@@ -647,9 +648,9 @@ describe("desktop local models", () => {
     const owner = "pr_owner";
     bridge.online.add(owner);
     service.update(owner, { expose: true, share: true });
-    service.publish(owner, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3"] }] });
+    service.publish(owner, { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift"] }] });
     const hostId = injectHostId(owner, "desk8002");
-    const modelId = encodeInjectId(hostId, "qwen3");
+    const modelId = encodeInjectId(hostId, "harbor-swift");
     bridge.online.delete(owner);
     expect(service.modelsFor(owner)).toEqual([]);
     expect(service.modelsFor("pr_other")).toEqual([]);
@@ -675,9 +676,9 @@ describe("desktop local models", () => {
     const other = "pr_other";
     bridge.online.add(owner);
     expect(service.update(owner, { expose: true, share: false }).ok).toBe(true);
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "oMLX", models: ["qwen3"] }] }).ok).toBe(true);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Harbor Lab", models: ["harbor-swift"] }] }).ok).toBe(true);
     const hostId = injectHostId(owner, "desk8002");
-    const modelId = encodeInjectId(hostId, "qwen3");
+    const modelId = encodeInjectId(hostId, "harbor-swift");
     expect(service.personOfModel(modelId)).toBe(owner);
     expect(service.personOfModel("claude-sonnet-5")).toBeNull();
     // the other person's own grant: refused, as before
@@ -704,8 +705,8 @@ describe("desktop local models", () => {
     const { service, bridge } = await start();
     const owner = "pr_owner";
     bridge.online.add(owner);
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "oMLX", models: ["qwen3"] }] }).ok).toBe(true);
-    const modelId = encodeInjectId(injectHostId(owner, "desk8002"), "qwen3");
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Harbor Lab", models: ["harbor-swift"] }] }).ok).toBe(true);
+    const modelId = encodeInjectId(injectHostId(owner, "desk8002"), "harbor-swift");
     expect(service.reach(modelId)).toBe("ok");
     // the local server stops: the desktop publishes without it, probed offline
     expect(service.publish(owner, { endpoints: [], probes: [{ id: "desk8002", status: "offline" }] }).ok).toBe(true);
@@ -715,7 +716,7 @@ describe("desktop local models", () => {
     expect(service.reach(modelId)).toBe("computer_offline");
     // both come back
     bridge.online.add(owner);
-    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "oMLX", models: ["qwen3"] }], probes: [{ id: "desk8002", status: "answered" }] }).ok).toBe(true);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Harbor Lab", models: ["harbor-swift"] }], probes: [{ id: "desk8002", status: "answered" }] }).ok).toBe(true);
     expect(service.reach(modelId)).toBe("ok");
     // any other model is unknown, never a block
     expect(service.reach("claude-sonnet-5")).toBe("unknown");

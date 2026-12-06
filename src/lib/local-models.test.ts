@@ -5,18 +5,18 @@ import { localModelLabels, localModelModalities, localModelUnavailable, withServ
 
 const rows = [
   { id: "claude-opus-5-5", label: "Opus 5.5" },
-  { id: "dwarfstar::qwen3.8-flash-next", label: "DwarfStar: Qwen3.8 Flash Next", custom: true, local: true },
-  { id: "deskab12cd8002::qwen3.8-flash-next-chat", label: "DwarfStar: Qwen3.8 Flash Next", custom: true, local: true },
+  { id: "splash::harbor-swift", label: "Splash: Harbor Swift", custom: true, local: true },
+  { id: "deskab12cd8002::harbor-swift-chat", label: "Splash: Harbor Swift", custom: true, local: true },
   { id: "openrouter/some-model", label: "Some model", custom: true },
 ];
 
 describe("local model rows", () => {
   it("groups this machine's and the person's computer's models in solo", () => {
-    expect(localModelRows(rows, false).map((row) => row.id)).toEqual(["dwarfstar::qwen3.8-flash-next", "deskab12cd8002::qwen3.8-flash-next-chat"]);
+    expect(localModelRows(rows, false).map((row) => row.id)).toEqual(["splash::harbor-swift", "deskab12cd8002::harbor-swift-chat"]);
   });
 
   it("keeps only the person's own computer on an organization server, even from an older server without the local flag", () => {
-    expect(localModelRows(rows, true).map((row) => row.id)).toEqual(["deskab12cd8002::qwen3.8-flash-next-chat"]);
+    expect(localModelRows(rows, true).map((row) => row.id)).toEqual(["deskab12cd8002::harbor-swift-chat"]);
     expect(localModelRows([{ id: "deskab12cd8002::qwen3", label: "qwen3", custom: true }], true)).toHaveLength(1);
   });
 });
@@ -37,7 +37,7 @@ describe("which engines run a local model", () => {
     expect(localRowUnavailable("claudeAgent", "deskab12cd8002::qwen3")).toBe("anthropic");
     expect(localRowUnavailable("claudeAgent", "deskab12cd8002::qwen3", false)).toBe("anthropic");
     expect(localRowUnavailable("claudeAgent", "deskab12cd8002::qwen3", true)).toBeNull();
-    expect(localRowUnavailable("claudeAgent", "dwarfstar::qwen3")).toBeNull();
+    expect(localRowUnavailable("claudeAgent", "splash::harbor-swift")).toBeNull();
     // The probe never opens another engine that keeps its own endpoint.
     expect(localModelUnavailable("geminiAgent", "desktop", true)).toBe("engine");
   });
@@ -54,36 +54,36 @@ describe("which engines run a local model", () => {
     // ModelPicker refreshes the rail engine's catalog on open when this holds;
     // for Grok that refresh is the live model list (probeGrokModels).
     expect(runsLoopbackModels("grokAgent")).toBe(true);
-    expect(localRowUnavailable("grokAgent", "desk8a1ada8002::qwen3.8-flash-next")).toBeNull();
+    expect(localRowUnavailable("grokAgent", "deskabc1238002::harbor-swift")).toBeNull();
   });
 });
 
 describe("local model labels", () => {
   it("reads the model name alone, no server or port prefix, and keeps ids apart when several share a name", () => {
     const labels = localModelLabels([
-      { id: "qwen3.8-flash-next", name: "Qwen3.8 Flash Next" },
-      { id: "qwen3.8-flash-next-chat", name: "Qwen3.8 Flash Next" },
+      { id: "harbor-swift", name: "Harbor Swift" },
+      { id: "harbor-swift-chat", name: "Harbor Swift" },
       { id: "solo", name: "Solo Model" },
       { id: "bare" },
-      { id: "Ornith-1.5-122B-oQ4e-mtp" },
+      { id: "Harbor-Swift-v2-Long-Context" },
     ]);
     expect([...labels.values()]).toEqual([
-      "Qwen3.8 Flash Next",
-      "Qwen3.8 Flash Next Chat",
+      "Harbor Swift",
+      "Harbor Swift Chat",
       "Solo Model",
       "bare",
-      "Ornith-1.5-122B-oQ4e-mtp",
+      "Harbor-Swift-v2-Long-Context",
     ]);
     expect([...labels.values()].some((label) => label.includes(":8000"))).toBe(false);
   });
 
-  it("tells DwarfStar's three ids of one model apart by their ends, not by a truncated id (2026-10-13)", () => {
+  it("tells Splash's three ids of one model apart by their ends, not by a truncated id (2026-10-13)", () => {
     const labels = localModelLabels([
-      { id: "qwen3.8-flash-next", name: "Qwen3.8 Flash Next" },
-      { id: "qwen3.8-flash-next-chat", name: "Qwen3.8 Flash Next" },
-      { id: "qwen3.8-flash-next-reasoner", name: "Qwen3.8 Flash Next" },
+      { id: "harbor-swift", name: "Harbor Swift" },
+      { id: "harbor-swift-chat", name: "Harbor Swift" },
+      { id: "harbor-swift-reasoner", name: "Harbor Swift" },
     ]);
-    expect([...labels.values()]).toEqual(["Qwen3.8 Flash Next", "Qwen3.8 Flash Next Chat", "Qwen3.8 Flash Next Reasoner"]);
+    expect([...labels.values()]).toEqual(["Harbor Swift", "Harbor Swift Chat", "Harbor Swift Reasoner"]);
     expect(new Set(labels.values()).size).toBe(3);
   });
 
@@ -99,13 +99,13 @@ describe("local model labels", () => {
 describe("server hint on duplicate names", () => {
   it("adds the server only when two servers of one computer expose the same name", () => {
     const rows = withServerHints([
-      { id: "a", label: "Ornith-1.5-122B", serverLabel: "oMLX" },
-      { id: "b", label: "Ornith-1.5-122B", serverLabel: ":9000" },
-      { id: "c", label: "Solo", serverLabel: "oMLX" },
+      { id: "a", label: "Harbor-Swift-v2", serverLabel: "Harbor Lab" },
+      { id: "b", label: "Harbor-Swift-v2", serverLabel: ":9000" },
+      { id: "c", label: "Solo", serverLabel: "Harbor Lab" },
     ]);
     expect(rows).toEqual([
-      { id: "a", label: "Ornith-1.5-122B", server: "oMLX" },
-      { id: "b", label: "Ornith-1.5-122B", server: ":9000" },
+      { id: "a", label: "Harbor-Swift-v2", server: "Harbor Lab" },
+      { id: "b", label: "Harbor-Swift-v2", server: ":9000" },
       { id: "c", label: "Solo" },
     ]);
   });

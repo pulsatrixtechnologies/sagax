@@ -2,19 +2,23 @@
 // only, no DNS and no person state, so the add form, the turn's mount, the
 // capabilities list and the tests all answer the same question the same way.
 //
-// A tailnet destination is the one private destination a person's own bots may
-// reach. It belongs to that person, Sagax reaches it only through that
+// Two private destinations belong to the person and to nobody else: their own
+// tailnet and their own computer. The tailnet is reached only through that
 // person's own node (server/bots/bot-tailscale.ts), and WireGuard already
-// carries it, so `http://` is allowed there and nowhere else. Every other
-// private address stays refused: the engine connects from the Sagax host, and
-// there a private address means the host's own neighbours.
+// carries it, so `http://` is allowed there. Their computer's loopback is
+// reached only through their own desktop tunnel (server/desktop/desktop-egress.ts),
+// which opens the port there. Every other private address stays refused: the
+// engine connects from the Sagax host, and there a private address means the
+// host's own neighbours.
 //
 // Which text is a tailnet address is one rule for the whole server, read from
 // `shared/phone-transport.ts` (the same answer the phone transport gives for an
-// inbound connection), never a second copy that can drift. This file adds the
-// names, the ranges as text and the per person key, and takes a bare host:
-// `urlHost` has already left the brackets and the port out.
+// inbound connection), and which text is this machine is one rule too, read from
+// `server/media/media-proxy-guard.ts`: never a second copy that can drift. This
+// file adds the names, the ranges as text and the per person key, and takes a
+// bare host: `urlHost` has already left the brackets and the port out.
 import { isTailnetAddress } from "../../shared/phone-transport.ts";
+import { isLoopbackMediaHost } from "../media/media-proxy-guard.ts";
 
 export { isTailnetAddress };
 
@@ -54,30 +58,80 @@ export function urlOnTailnet(value: string): boolean {
   return isTailnetHostname(host) || isTailnetAddress(host);
 }
 
+/** The name a server on the person's own computer is handed to the engine
+ * under. Loopback is dialled by the machine that makes the call, so
+ * `127.0.0.1` would dial the Sagax host. This name is answered by that
+ * person's desktop tunnel only, which opens the port on their computer: it sits
+ * under `.invalid`, which no DNS ever answers, and the url writes it with a
+ * final dot (`PERSON_LOCAL_MCP_DIAL_HOST`), so no search domain is ever added
+ * to it either. An engine that skipped the proxy would fail to resolve it,
+ * never reach a machine. Nothing outside that tunnel ever sees it. */
+export const PERSON_LOCAL_MCP_HOST = "person-local.sagax.invalid";
+/** The same name as a url writes it: fully qualified. */
+export const PERSON_LOCAL_MCP_DIAL_HOST = `${PERSON_LOCAL_MCP_HOST}.`;
+
+/** Loopback: this computer, and never another one (`localhost` and its
+ * subnames, `127.0.0.0/8`, `::1`, and those written IPv4-mapped). */
+export function isLoopbackAddress(address: string): boolean {
+  return isLoopbackMediaHost(address.trim().replace(/^\[|\]$/g, ""));
+}
+
+/** Whether this saved address is a port on the person's own computer, from its
+ * text: loopback, answered by their desktop tunnel and by nobody else's. A name
+ * whose DNS answers loopback is not one: the host would dial it. */
+export function urlOnOwnComputer(value: string): boolean {
+  return isLoopbackAddress(urlHost(value));
+}
+
 /** How a turn reaches one saved address for one person:
  * - `tailnet`: through that person's own node, never from the Sagax host;
+ * - `computer`: through that person's own desktop tunnel, on their computer;
  * - `host`: the Sagax host dials it itself, so the private address guard judges
  *   whatever the host's DNS answers for it.
  *
  * The one answer the address check (`personalMcpAddressAnswer`) and the turn's
  * mount both read, so a check can never pass an address for one path while the
- * mount sends it down the other. It reads the TEXT of the address and the
+ * mount sends it down another. It reads the TEXT of the address and the
  * person's node only, never DNS: an ordinary name whose DNS answers with a
- * tailnet address is dialled by the host, and the guard refuses it as private.
- * An address in a tailnet range is never public, so it is theirs or nobody's.
- * A MagicDNS name goes through their node while it is connected and this launch
- * has a path into their network (`dialable`; an add form leaves it out). With
- * no node, or with no path, it is what it was before this rule: a public name
- * (a Tailscale Funnel) the host dials when its DNS says it is public, so a
- * launch that cannot reach their network never takes away a public address a
- * person already used. */
-export type PersonalMcpRoute = "tailnet" | "host";
+ * tailnet or a loopback address is dialled by the host, and the guard refuses
+ * it as private. An address in a tailnet range is never public, so it is theirs
+ * or nobody's; a loopback one names the machine that dials, so only their own
+ * computer may. A MagicDNS name goes through their node while it is connected
+ * and this launch has a path into their network (`dialable`; an add form leaves
+ * it out). With no node, or with no path, it is what it was before this rule: a
+ * public name (a Tailscale Funnel) the host dials when its DNS says it is
+ * public, so a launch that cannot reach their network never takes away a public
+ * address a person already used. */
+export type PersonalMcpRoute = "tailnet" | "computer" | "host";
 
 export function personalMcpRoute(url: string, person: { tailnet: boolean; dialable?: boolean }): PersonalMcpRoute {
   const host = urlHost(url);
+  if (isLoopbackAddress(host)) return "computer";
   if (isTailnetAddress(host)) return "tailnet";
   if (isTailnetHostname(host) && person.tailnet && person.dialable !== false) return "tailnet";
   return "host";
+}
+
+/** The url the engine is handed for a saved address on the person's own
+ * computer: the same port, path and query, under the name their desktop tunnel
+ * answers. Any other address is handed over as it was saved. */
+export function personalMcpDialUrl(url: string): string {
+  if (!urlOnOwnComputer(url)) return url;
+  try {
+    const parsed = new URL(url);
+    parsed.hostname = PERSON_LOCAL_MCP_DIAL_HOST;
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+/** Whether a proxy destination is that name: the egress proxy opens it on the
+ * person's own computer, for a port their turn mounted, and their network
+ * option governs it like every connection through that computer (off: nothing
+ * is asked of their desktop). */
+export function isPersonLocalMcpHost(host: string): boolean {
+  return host.trim().toLowerCase().replace(/\.$/, "") === PERSON_LOCAL_MCP_HOST;
 }
 
 /** The header a call of the tailnet route presents: the route key of the path's

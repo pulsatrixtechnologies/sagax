@@ -7,6 +7,7 @@
  */
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,10 +16,7 @@ const arg = (name) => {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : undefined;
 };
-const outDir = resolve(
-  arg("--out") ??
-    "/private/tmp/claude-501/-Users-jencryzthers/34ab7233-17d7-4f08-bd9d-b814b29fdefd/scratchpad/restore-windows-shots",
-);
+const outDir = resolve(arg("--out") ?? join(tmpdir(), "sagax-restore-windows-captures"));
 const port = Number(arg("--port") ?? 5361);
 const skins = [
   { id: "pulsatrix-light", label: "light" },

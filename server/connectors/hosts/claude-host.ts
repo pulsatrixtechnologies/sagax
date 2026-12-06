@@ -12,8 +12,15 @@
 // it, and the host answers that ask itself, before the tool runs. It allows
 // the first ask only when it names the approved tool with an input equal to
 // the approved arguments; any other ask is refused, so nothing but the
-// approved call runs. The result is read from the tool's own frame. No
-// token is read or kept: the CLI uses the sign-in it already has.
+// approved call runs. A tool that takes no arguments is asked "with no
+// arguments", and the wrapped empty-arguments shape the small model writes
+// on Claude Code 2.1.335+ (#6287, measured in the issue) counts as the
+// approved call: {"input":"{}"}. The wrapped shape of an ask with arguments
+// is refused: the host never decides what those arguments are. The approved
+// ask runs once: when the model asks the approved call again after a first
+// ask the check refused, that second ask runs and no deviation is reported.
+// The result is read from the tool's own frame. No token is read or kept:
+// the CLI uses the sign-in it already has.
 //
 // #3357 (L14): the round's usage (the result line's tokens and cost) is
 // handed back for the calling thread. This host keeps no warm process: each
@@ -192,7 +199,6 @@ export function createClaudeConnectorHost(deps: ClaudeConnectorHostDeps): Connec
     } catch (error) {
       return { text: `Claude could not start for ${name}: ${error instanceof Error ? error.message : String(error)}`, isError: true };
     }
-    let asked = false;
     let allowed = false;
     let refused: { tool?: string; altered: boolean } | undefined;
     const decide = (ask: Ask): { behavior: "allow" | "deny"; message?: string } => {
@@ -200,14 +206,19 @@ export function createClaudeConnectorHost(deps: ClaudeConnectorHostDeps): Connec
       if (ask.kind === "question") return { behavior: "deny", message: "Sagax: no question can be asked during a connector call." };
       // finding the tool runs nothing
       if (ask.tool === "ToolSearch") return { behavior: "allow" };
-      // only the first ask can be the approved call; every other is refused
-      const first = !asked;
-      asked = true;
-      if (first && claudeAiCallIsApproved(ask.tool, ask.input, toolId, input)) {
+      // the approved ask runs once (#6287: on 2.1.335+ the model can ask
+      // the same approved call again after a first ask the check refused);
+      // every other ask is refused
+      const ok = claudeAiCallIsApproved(ask.tool, ask.input, toolId, input);
+      if (ok && !allowed) {
         allowed = true;
         return { behavior: "allow" };
       }
-      refused ??= { ...(typeof ask.tool === "string" ? { tool: ask.tool } : {}), altered: ask.tool === toolId };
+      // an ask for the approved tool that is not the approved call is a
+      // deviation; one for the tool itself repeats the approved call
+      if (!ok || ask.tool !== toolId) {
+        refused ??= { ...(typeof ask.tool === "string" ? { tool: ask.tool } : {}), altered: ask.tool === toolId };
+      }
       return { behavior: "deny", message: "Sagax: only the approved call runs here, exactly as approved. Stop now." };
     };
     let broker: Server | undefined;

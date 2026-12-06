@@ -14,6 +14,7 @@ import type { BuiltinPlugin } from "../../shared/builtin-plugins.ts";
 import { basename } from "node:path";
 import type { McpServerSpec } from "../contracts.ts";
 import type { GithubConnection, PersonalMcpRefusalReason, PersonalMcpServer } from "../people/person-connections.ts";
+import { urlOnOwnComputer } from "../people/personal-mcp-path.ts";
 import type { PluginContents } from "../bots/bot-plugins.ts";
 import { engineServerMcp, withoutHostCommands, personalMcpPrecheck, pluginMcpAsPerson, serverMcpAsPerson, turnPluginPromptDirs } from "../turns/turn-mounts.ts";
 import { pluginMcpPrecheck, selectPluginScopes } from "./capability-plugin-mounts.ts";
@@ -135,7 +136,9 @@ export interface CapabilityInputs<S extends Record<string, McpServerSpec> = Reco
   /** readable name of the organization (Perspicax), for "From <org>" */
   organizationName?: string;
   bot: { id: string; name: string; mcpServers?: string[]; assignedSkills?: string[] };
-  engine: { instanceId: string; kind: string; label: string; customMcp: boolean; agentsMcp?: boolean };
+  /** `ownComputerMcp`: the engine reaches a personal server on the person's own
+   * computer (server/contracts.ts, the adapter's capability of that name). */
+  engine: { instanceId: string; kind: string; label: string; customMcp: boolean; agentsMcp?: boolean; ownComputerMcp?: boolean };
 
   // plugins
   botPlugins: BotPluginInput[];
@@ -509,6 +512,9 @@ export function resolveBotCapabilities(inputs: CapabilityInputs, viewer: Capabil
         else if (server.auth === "oauth" && !personal.signedIn(name, server)) { state = "to_connect"; reason = "needs_sign_in"; connect = { reason: "sign_in" }; }
       }
       if (state === "on" && !engine.customMcp) state = "not_served";
+      // a port on their own computer, for an engine that never gets the proxy
+      // that reaches it: the turn leaves it out (mountPersonalMcp), so does the row
+      if (state === "on" && server.kind === "remote" && engine.ownComputerMcp !== true && urlOnOwnComputer(server.url)) { state = "not_served"; reason = "computer_engine"; }
       if (state === "on") taken.add(name);
       push({
         key: `mcp:me:${name}`,

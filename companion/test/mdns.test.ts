@@ -601,25 +601,25 @@ describe("lanAddresses", () => {
   it("ranks en0 first however the interfaces enumerate", () => {
     // deliberately listed worst-first: insertion order must not win
     const addresses = lanAddresses({
-      utun4: [ipv4("100.102.178.88")],
+      utun4: [ipv4("100.64.10.42")],
       bridge100: [ipv4("192.168.64.1")],
-      vmnet1: [ipv4("192.168.105.1")],
+      vmnet1: [ipv4("192.168.30.1")],
       en0: [ipv4("192.168.1.42")],
     });
     expect(addresses[0]).toBe("192.168.1.42");
     // the virtual interfaces are kept — the tailnet address is dialable
     // from off-network — but only after everything real
-    expect(addresses).toEqual(["192.168.1.42", "100.102.178.88", "192.168.64.1", "192.168.105.1"]);
+    expect(addresses).toEqual(["192.168.1.42", "100.64.10.42", "192.168.64.1", "192.168.30.1"]);
   });
 
   it("slots an unrecognized real interface between en0 and the tunnels", () => {
     expect(
       lanAddresses({
-        utun0: [ipv4("100.102.178.88")],
+        utun0: [ipv4("100.64.10.42")],
         ap1: [ipv4("172.20.10.1")],
         en1: [ipv4("192.168.1.42")],
       }),
-    ).toEqual(["192.168.1.42", "172.20.10.1", "100.102.178.88"]);
+    ).toEqual(["192.168.1.42", "172.20.10.1", "100.64.10.42"]);
   });
 
   it("still drops loopback and link-local, wherever they rank", () => {
@@ -631,20 +631,18 @@ describe("lanAddresses", () => {
     ).toEqual([]);
   });
 
-  // Oct 3: an Android phone was handed http://172.19.96.1:8810 for a Windows
-  // PC. That is the Windows side of WSL2's virtual switch; the phone on the
-  // Wi-Fi can never reach it. Windows names its adapters, it does not number
+  // A phone on Wi-Fi cannot reach the Windows side of WSL2's virtual switch. Windows names its adapters, it does not number
   // them, so the macOS-only `en0` rule left Wi-Fi and every vEthernet adapter
   // tied, and enumeration order put WSL first.
   it("puts a Windows PC's Wi-Fi ahead of its WSL and Hyper-V adapters", () => {
     expect(
       lanAddresses({
-        "vEthernet (WSL (Hyper-V firewall))": [ipv4("172.19.96.1")],
-        "vEthernet (Default Switch)": [ipv4("172.27.208.1")],
+        "vEthernet (WSL (Hyper-V firewall))": [ipv4("172.20.10.1")],
+        "vEthernet (Default Switch)": [ipv4("172.21.10.1")],
         "Wi-Fi": [ipv4("192.168.1.34")],
         "Loopback Pseudo-Interface 1": [ipv4("127.0.0.1", true)],
       }),
-    ).toEqual(["192.168.1.34", "172.19.96.1", "172.27.208.1"]);
+    ).toEqual(["192.168.1.34", "172.20.10.1", "172.21.10.1"]);
   });
 
   it("puts wired Ethernet ahead of Docker Desktop, VirtualBox, VMware and a VPN", () => {
@@ -663,16 +661,16 @@ describe("lanAddresses", () => {
   it("reads localized Windows names: German WLAN, and an unrecognized one still beats a virtual adapter", () => {
     expect(
       lanAddresses({
-        "vEthernet (Default Switch)": [ipv4("172.27.208.1")],
-        WLAN: [ipv4("192.168.178.20")],
+        "vEthernet (Default Switch)": [ipv4("172.21.10.1")],
+        WLAN: [ipv4("192.168.10.20")],
       }),
-    ).toEqual(["192.168.178.20", "172.27.208.1"]);
+    ).toEqual(["192.168.10.20", "172.21.10.1"]);
     expect(
       lanAddresses({
-        "vEthernet (WSL)": [ipv4("172.19.96.1")],
+        "vEthernet (WSL)": [ipv4("172.20.10.1")],
         "以太网": [ipv4("192.168.0.9")],
       }),
-    ).toEqual(["192.168.0.9", "172.19.96.1"]);
+    ).toEqual(["192.168.0.9", "172.20.10.1"]);
   });
 
   it("puts a Linux machine's real interface ahead of docker0, bridges, libvirt and the tailnet", () => {
@@ -696,7 +694,7 @@ describe("lanAddresses", () => {
 // phone is on a different network entirely.
 describe("tailscaleAddress", () => {
   it("picks the CGNAT address out of a mixed list", () => {
-    expect(tailscaleAddress(["192.168.1.42", "100.102.178.88"])).toBe("100.102.178.88");
+    expect(tailscaleAddress(["192.168.1.42", "100.64.10.42"])).toBe("100.64.10.42");
     expect(tailscaleAddress(["100.64.0.1"])).toBe("100.64.0.1");
     expect(tailscaleAddress(["100.127.255.254"])).toBe("100.127.255.254");
   });
@@ -723,13 +721,13 @@ describe("isOnLink", () => {
   const interfaces = {
     lo: [{ family: "IPv4", address: "127.0.0.1", netmask: "255.0.0.0", internal: true }],
     en0: [{ family: "IPv4", address: "192.168.1.42", netmask: "255.255.255.0", internal: false }],
-    ts0: [{ family: "IPv4", address: "100.102.178.88", netmask: "255.192.0.0", internal: false }],
+    ts0: [{ family: "IPv4", address: "100.64.10.42", netmask: "255.192.0.0", internal: false }],
   } as unknown as ReturnType<typeof import("node:os").networkInterfaces>;
 
   it("accepts a source on a directly attached subnet", () => {
     expect(isOnLink("192.168.1.7", interfaces)).toBe(true);
     expect(isOnLink("192.168.1.42", interfaces)).toBe(true);
-    expect(isOnLink("100.102.178.1", interfaces)).toBe(true);
+    expect(isOnLink("100.64.10.1", interfaces)).toBe(true);
     // the test rig, and the desktop app, both speak to this over loopback
     expect(isOnLink("127.0.0.1", interfaces)).toBe(true);
   });
@@ -787,7 +785,7 @@ describe("advertisableAddresses on a Mac", () => {
   const mac = {
     en0: [nic("192.168.1.42")],
     utun3: [nic("10.20.30.40")],
-    utun4: [nic("100.102.178.88")],
+    utun4: [nic("100.64.10.42")],
     ipsec0: [nic("10.9.0.2")],
     ppp0: [nic("10.8.0.6")],
     bridge100: [nic("192.168.64.1")],

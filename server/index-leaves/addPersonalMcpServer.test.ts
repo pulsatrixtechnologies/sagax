@@ -46,7 +46,7 @@ async function joinTailnet(dataDir: string, principalId: string): Promise<void> 
   await service.join(scope, { computerId: `sandbox:${principalId}`, keyKind: "ephemeral" });
 }
 
-function host(dataDir: string, options: { environments?: boolean } = {}) {
+function host(dataDir: string, options: { environments?: boolean; desktopConnected?: string[]; desktopOutdated?: string[]; networkOff?: string[] } = {}) {
   const added: Array<{ principalId: string; name: string; url: string }> = [];
   return {
     added,
@@ -56,6 +56,12 @@ function host(dataDir: string, options: { environments?: boolean } = {}) {
       IDENTITY: { kind: "perspicax" },
       DATA_DIR: dataDir,
       ...(options.environments === false ? {} : { userSandbox: {} }),
+      // whose own computer is dialled through its own desktop tunnel right now
+      desktopTunnels: {
+        connected: (principalId: string) => (options.desktopConnected ?? []).includes(principalId),
+        opensOwnMcp: (principalId: string) => (options.desktopConnected ?? []).includes(principalId) && !(options.desktopOutdated ?? []).includes(principalId),
+      },
+      workplacePreference: (principalId: string) => ({ network: (options.networkOff ?? []).includes(principalId) ? "off" : "all" }),
       reservedMcpName: () => false,
       personConnections: { add: (principalId: string, name: string, server: { url: string }) => added.push({ principalId, name, url: server.url }) },
     },
@@ -109,5 +115,64 @@ describe("addPersonalMcpServer on the person's own tailnet", () => {
     await joinTailnet(dir, "pr_ada");
     const { h } = host(dir);
     await expect(add(h)("pr_ada", { name: "plain", url: "http://docs.example.com/mcp" })).rejects.toMatchObject({ code: "https_required" });
+  });
+});
+
+// The other private path of the same rule: a port on the person's own computer,
+// which their own desktop tunnel answers (no server environment, no node).
+// Example addresses only.
+describe("addPersonalMcpServer on the person's own computer", () => {
+  const LOCAL_URL = "http://127.0.0.1:3000/mcp";
+
+  it("saves the port of a person whose computer is connected here", async () => {
+    const dir = tempDir();
+    const { h, added } = host(dir, { desktopConnected: ["pr_ada"] });
+    await add(h)("pr_ada", { name: "lab", url: LOCAL_URL });
+    expect(added).toEqual([{ principalId: "pr_ada", name: "lab", url: LOCAL_URL }]);
+  });
+
+  it("refuses the same port for a person whose computer is not connected", async () => {
+    const dir = tempDir();
+    const { h, added } = host(dir, { desktopConnected: ["pr_ada"] });
+    await expect(add(h)("pr_nimbus", { name: "lab", url: LOCAL_URL })).rejects.toMatchObject({ code: "computer_off", status: 400 });
+    expect(added).toEqual([]);
+  });
+
+  // Their option "Route traffic through this computer" governs every
+  // connection a bot makes through their computer, this one included: off, the
+  // address is refused with the switch to turn, never opened around it. An app
+  // from before it could open such a port is told apart too.
+  it("says which thing to do when their computer routes no traffic, or runs an app too old", async () => {
+    const dir = tempDir();
+    const off = host(dir, { desktopConnected: ["pr_ada", "pr_nimbus"], networkOff: ["pr_ada"] });
+    await expect(add(off.h)("pr_ada", { name: "lab", url: LOCAL_URL })).rejects.toMatchObject({ code: "computer_network_off", status: 400, message: expect.stringContaining("Route traffic through this computer") });
+    // another person's option is not theirs
+    await add(off.h)("pr_nimbus", { name: "lab", url: LOCAL_URL });
+    expect(off.added.map((entry) => entry.principalId)).toEqual(["pr_nimbus"]);
+    const old = host(dir, { desktopConnected: ["pr_ada"], desktopOutdated: ["pr_ada"] });
+    await expect(add(old.h)("pr_ada", { name: "lab", url: LOCAL_URL })).rejects.toMatchObject({ code: "computer_outdated", status: 400, message: expect.stringContaining("update Sagax") });
+    expect(old.added).toEqual([]);
+  });
+
+  it("needs no server environment there: their tunnel carries it, not an environment", async () => {
+    const dir = tempDir();
+    const { h, added } = host(dir, { environments: false, desktopConnected: ["pr_ada"] });
+    await add(h)("pr_ada", { name: "lab", url: "http://localhost:3000/mcp", token: "abc" });
+    expect(added.map((entry) => entry.url)).toEqual(["http://localhost:3000/mcp"]);
+  });
+
+  it("signs in there with a token, because an OAuth probe would run on this host", async () => {
+    const dir = tempDir();
+    const { h, added } = host(dir, { desktopConnected: ["pr_ada"] });
+    await expect(add(h)("pr_ada", { name: "lab", url: LOCAL_URL, auth: "oauth" })).rejects.toMatchObject({ code: "oauth_on_computer", status: 400 });
+    expect(added).toEqual([]);
+  });
+
+  it("is no rule at all under the lab flag", async () => {
+    const dir = tempDir();
+    process.env.SAGAX_PERSONAL_MCP_ALLOW_PRIVATE = "1";
+    const { h, added } = host(dir, { environments: false });
+    await add(h)("pr_nimbus", { name: "lab", url: LOCAL_URL });
+    expect(added).toEqual([{ principalId: "pr_nimbus", name: "lab", url: LOCAL_URL }]);
   });
 });

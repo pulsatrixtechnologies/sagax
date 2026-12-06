@@ -1253,6 +1253,7 @@ import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { PageStore } from "./pages/page-store.ts";
+import { pageRecordHost } from "./pages/page-records.ts";
 import { PageFiles } from "./pages/page-files.ts";
 import { PageDataWatch, PageSources } from "./pages/page-sources.ts";
 import { PageDataApprovals } from "./pages/page-data-approvals.ts";
@@ -24778,6 +24779,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       kind: input.kind as Parameters<typeof publishedPages.propose>[0]["kind"]
     }),
     getPage: (id) => publishedPages.get(id),
+    pageRecords: (body, caller) => pageRecordHost(publishedPages, pageStore, pageLive)(body, caller),
     pageSource: (pageId, n, range) => publishedPages.source(pageId, n, range),
     replyPage: (pageId, threadId, input) => publishedPages.reply(pageId, threadId, input),
     resolvePageThread: (pageId, threadId, input) => publishedPages.resolveThread(pageId, threadId, input),

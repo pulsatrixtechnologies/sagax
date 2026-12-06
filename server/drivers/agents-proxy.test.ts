@@ -790,6 +790,7 @@ describe("agents-proxy MCP surface", () => {
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",

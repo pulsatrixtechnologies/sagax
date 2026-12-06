@@ -1,5 +1,5 @@
 // Internal harness routes for memory and context (#1388 slice I2):
-// hook, tool-result, widget-check, options-card, page-comments, group-memory,
+// hook, tool-result, widget-check, options-card, page-comments, page-records, group-memory,
 // reaction, memory, workspace, team-memory.
 //
 // Answers only behind the per-turn capability the internal block of
@@ -12,6 +12,7 @@ import type { MausColor } from "../../shared/wire.ts";
 import { sameAudience } from "../bots/bot-visibility.ts";
 import { PAGE_LIMITS, type PageReplace } from "../../shared/published-pages.ts";
 import { PAGE_SOURCE_READ_BYTES, botMayRevisePage, pageOwnerFor, pageSourceDigest, pageSourceRange, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "../pages/published-pages.ts";
+import type { PageRecordsCaller } from "../pages/page-records.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../memory/team-memory.ts";
 import { TOOL_RESULT_MAX_CHARS } from "../tools/tool-results.ts";
@@ -107,6 +108,8 @@ export interface InternalMemoryDeps {
     designTokens?: unknown;
   }): { ok: true; page: { id: string }; version: { n: number; bytes?: number; sha256?: string } } | { ok: false; status: 400 | 404 | 409; error: string };
   getPage(id: string): InternalMemoryPage | null | undefined;
+  /** Records a page of this conversation's person keeps (#6437). */
+  pageRecords(body: unknown, caller: PageRecordsCaller): { status: number; body: Record<string, unknown> };
   /** #3488: one version's stored source, whole or one slice
    * (PublishedPages.source). Null: no such version. */
   pageSource(pageId: string, n: number, range?: { offset?: number; limit?: number }): PageSourceRead | null;
@@ -380,6 +383,23 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         return json(res, 200, list());
       }
       return json(res, 400, { error: "action: list, reply, resolve or source." });
+    }
+    if (method === "POST" && path === "/api/internal/page-records") {
+      const body = await readBody();
+      deps.requireActive(capability);
+      const threadId = capability.threadId;
+      const owning = deps.botByThread(threadId) ?? sender;
+      const personId = deps.isPerspicax()
+        ? pageOwnerFor(deps.taskByThread(owning.id, threadId), deps.botOwner(owning))
+        : undefined;
+      const answer = deps.pageRecords(body, {
+        botId: sender.id,
+        threadId,
+        personId,
+        room: Boolean(deps.groupByThread(threadId)),
+        confidential: deps.isConfidentialThread(threadId),
+      });
+      return json(res, answer.status, answer.body);
     }
     if (method === "POST" && path === "/api/internal/group-memory") {
       const room = deps.groupByThread(capability.threadId);

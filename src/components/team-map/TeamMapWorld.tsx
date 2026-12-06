@@ -8,7 +8,7 @@ import type { View } from "@/lib/team-canvas";
 import { useProfileLook } from "../content-page";
 import { OrgBotAvatar, OrgCard } from "./OrgCard";
 import { TeamMenu } from "./TeamMenu";
-import type { TeamMapOrgChartProps } from "./TeamMapOrgChart";
+import type { TeamMapOrgChartProps } from "./team-map-props";
 
 export function TeamMapWorld({ sections, canManage, onInstructions, onMemory, onEditTeam, onDeleteTeam, onTeamComputer,
   teamComputers = {}, layout, view, query, selectedBotId, selectedTeam, botById, teamName, teamOfBot, linkDim, stateOf, dimmed,

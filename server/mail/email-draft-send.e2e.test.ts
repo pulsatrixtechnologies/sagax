@@ -76,11 +76,14 @@ it("sends an email draft only after its approval card is allowed, once", async (
     expect((await api(`/api/threads/${threadId}/respond`, { method: "POST", body: { requestId: again.body.requestId, behavior: "allow" } })).status).toBe(409);
     expect(captured()).toHaveLength(1);
 
-    // the decision log has the card and both answers
-    const decisions = readFileSync(join(fixture.info.dataDir, "decisions", `${new Date().toISOString().slice(0, 7)}.ndjson`), "utf8");
-    expect(decisions).toContain('"tool":"send_email_draft"');
-    expect(decisions).toContain('"decision":"user-denied"');
-    expect(decisions).toContain('"decision":"user-approved"');
+    // The decision log has the card and both answers. A row reaches its
+    // month file through a queue written in the background
+    // (server/decision-log.ts, #3671), so the answer's response does not
+    // wait for it: poll the file the log reads.
+    await expect.poll(() => {
+      const file = join(fixture.info.dataDir, "decisions", `${new Date().toISOString().slice(0, 7)}.ndjson`);
+      return existsSync(file) ? readFileSync(file, "utf8") : "";
+    }, { timeout: 20_000, interval: 50 }).toMatch(/"tool":"send_email_draft"[\s\S]*"decision":"user-denied"[\s\S]*"decision":"user-approved"/);
   } finally {
     await fixture.close();
     rmSync(mailDir, { recursive: true, force: true });

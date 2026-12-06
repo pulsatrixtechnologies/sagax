@@ -16,10 +16,29 @@ describe("motion tokens", () => {
       exit: "exit",
       outSoft: "out-soft",
       inOutStrong: "in-out-strong",
+      springOut: "spring-out",
     };
     for (const [key, value] of Object.entries(EASE)) {
       expect(css).toContain(`--ease-${names[key as keyof typeof EASE]}: ${value};`);
     }
+    // and every easing token has its JS twin
+    const theme = css.slice(css.indexOf("@theme static {"), css.indexOf("}", css.indexOf("@theme static {")));
+    const tokens = [...theme.matchAll(/--ease-([\w-]+):/g)].map((match) => match[1]);
+    expect(tokens.sort()).toEqual(Object.values(names).sort());
+  });
+
+  it("no @keyframes sets a var() timing function (Chromium ignores it there; put the curve on the element's animation)", () => {
+    const offenders: string[] = [];
+    for (const start of css.matchAll(/@keyframes ([\w-]+)\s*\{/g)) {
+      let depth = 0;
+      let end = start.index! + start[0].length - 1;
+      for (; end < css.length; end += 1) {
+        if (css[end] === "{") depth += 1;
+        else if (css[end] === "}" && --depth === 0) break;
+      }
+      if (/animation-timing-function:\s*[^;}]*var\(/.test(css.slice(start.index!, end))) offenders.push(start[1]!);
+    }
+    expect(offenders).toEqual([]);
   });
 
   it("every token duration collapses under reduced motion, the system setting and the in-app switch alike", () => {

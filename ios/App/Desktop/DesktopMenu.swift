@@ -108,6 +108,7 @@ struct DesktopMenuPanel: View {
     let style: DesktopMenuStyle
     /// A submenu to open at once (guided tour: Tools).
     var expandSubmenu: String? = nil
+    var minimumRowHeight: CGFloat? = nil
     let dismiss: () -> Void
     @State private var openSubmenuId: String?
 
@@ -151,6 +152,8 @@ struct DesktopMenuPanel: View {
                 perform()
             } label: {
                 label(entry, chevron: false)
+                    .frame(minHeight: minimumRowHeight)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(DesktopMenuRowStyle(radius: 6))
             .disabled(entry.disabled)
@@ -722,7 +725,13 @@ struct DesktopSidebarMenus {
                 model.modal = .templates
             }))
         }
-        if !tools.isEmpty {
+        if DesktopSidebarFlags.shared.features?.profilePage == true {
+            out.append(DesktopMenuEntry(id: "my-profile", title: String(localized: "My profile"), icon: .user, kind: .action {
+                model.show(.profile)
+            }))
+            // Until L15 moves Browse Bots to Connect apps, preserve its access here.
+            out.append(contentsOf: tools.filter { $0.id == "templates" })
+        } else if !tools.isEmpty {
             out.append(DesktopMenuEntry(id: "tools", title: String(localized: "Tools"), icon: .wrench, kind: .submenu(tools)))
         }
         // an admin restores every archived bot, a member their own (2026-10-26)

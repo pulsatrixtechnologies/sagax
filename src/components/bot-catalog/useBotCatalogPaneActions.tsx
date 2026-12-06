@@ -1,6 +1,6 @@
 // Browse Bots pane actions (#1383 extract from BotCatalogPane).
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import { Check } from "lucide-react";
+import { ArrowDownToLine, ArrowUpRight, Check, Eye, EyeOff, Globe, Search, Star, StarOff, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -25,12 +25,25 @@ import { hideFromSidebar, hiddenKey, showInSidebar } from "@/lib/sidebar-hidden"
 import { viewerBotsReadOnly } from "@/lib/viewer";
 import { api, type Action, type Bot, type ConfigStatus, type Group } from "@/state/store";
 import { cardActionClass } from "../category-modal";
+import { PAGE_PRIMARY_SMALL_BUTTON, PageEmpty, PageMenuItem, type RowMenuSpec } from "../content-page";
 import { openBotConversationActions } from "../thread-home";
 import { AgentImportSummary } from "../AgentImport";
 import { BotZipImportPanel } from "../BotZipImport";
 import { GrokLeftOutList } from "../GrokImportBox";
 import { TeamImportDetails, type TeamImportResult } from "./TeamImportDetails";
-import { TeamImportPreview, type TemplateTool } from "./TemplateTools";
+import { TeamImportPreview, type ProfileTemplateTool } from "./TemplateTools";
+
+const ACTION_ICON = {
+  open: ArrowUpRight,
+  addToSidebar: Eye,
+  removeFromSidebar: EyeOff,
+  import: ArrowDownToLine,
+  useTemplate: ArrowDownToLine,
+  publish: Globe,
+  unpublish: X,
+  feature: Star,
+  unfeature: StarOff,
+};
 
 type Feedback = { error: boolean; text: string } | null;
 type TeamPreview = { pending: PendingTeamImport | null; loading: boolean; error: string };
@@ -91,20 +104,21 @@ export interface BotCatalogPaneActionsInput {
   selected: CatalogItem | null;
   setSelected: Dispatch<SetStateAction<CatalogItem | null>>;
   setPublishing: Dispatch<SetStateAction<boolean>>;
-  setTool: Dispatch<SetStateAction<TemplateTool | null>>;
+  setTool: Dispatch<SetStateAction<ProfileTemplateTool | null>>;
   setInstallUrl: Dispatch<SetStateAction<string | undefined>>;
   teamPreview: TeamPreview | null;
   xaiPreview: XaiPreview | null;
   loadFailed: boolean;
   reloadSources: () => void;
   remoteClient: boolean;
+  profile: boolean;
 }
 
 export function useBotCatalogPaneActions(input: BotCatalogPaneActionsInput) {
   const {
     state, dispatch, showThreads, close, data, organization, canCreate, ctx,
     pending, setPending, feedback, setFeedback, selected, setSelected, setPublishing,
-    setTool, setInstallUrl, teamPreview, xaiPreview, loadFailed, reloadSources, remoteClient,
+    setTool, setInstallUrl, teamPreview, xaiPreview, loadFailed, reloadSources, remoteClient, profile,
   } = input;
 
   const fail = (error: unknown) => {
@@ -236,33 +250,56 @@ export function useBotCatalogPaneActions(input: BotCatalogPaneActionsInput) {
     }
   };
 
+  const canOpen = (item: CatalogItem) => item.kind === "bot" && state.bots.some((bot) => bot.id === item.entry.id);
+  const profileActions = (item: CatalogItem) => catalogActions(item, ctx).filter((action) => action !== "open" || canOpen(item));
+
   const renderCardAction = (item: CatalogItem): ReactNode => {
     const pkg = item.kind === "template" ? item.template.orgPackage : undefined;
     if (pkg && orgCardAction(pkg) !== "add") return <OrgPackageState entry={pkg} />;
-    const primary = catalogActions(item, ctx)[0];
+    const primary = (profile ? profileActions(item) : catalogActions(item, ctx))[0];
     if (!primary || primary === "publish" || primary === "unpublish" || primary === "feature" || primary === "unfeature") return null;
-    if (primary === "open" && item.kind === "bot" && !state.bots.some((bot) => bot.id === item.entry.id)) return null;
+    if (primary === "open" && !canOpen(item)) return null;
     return (
       <button
         type="button"
         disabled={pending}
         data-catalog-card-action={primary}
         onClick={() => run(item, primary)}
-        className={cardActionClass(primary === "removeFromSidebar" || primary === "open" ? "secondary" : "primary")}
+        className={profile && primary !== "removeFromSidebar" && primary !== "open" ? PAGE_PRIMARY_SMALL_BUTTON : cardActionClass(primary === "removeFromSidebar" || primary === "open" ? "secondary" : "primary")}
       >
-        {cardActionLabel(primary)}
+        {profile && primary === "import" ? t(ACTION_LABEL.import) : cardActionLabel(primary)}
       </button>
     );
   };
 
+  const cardMenu = (item: CatalogItem): RowMenuSpec => ({
+    name: itemName(item),
+    items: (dismiss) => (
+      <>
+        <PageMenuItem icon={Search} data-catalog-card-detail="" onClick={() => {
+          dismiss();
+          setFeedback(null);
+          setPublishing(false);
+          setSelected(item);
+        }}>{t("botCatalog.openDetail", { name: itemName(item) })}</PageMenuItem>
+        {!pending && profileActions(item).map((action) => (
+          <PageMenuItem key={action} icon={ACTION_ICON[action]} data-catalog-menu-action={action}
+            danger={action === "unpublish"} onClick={() => { dismiss(); run(item, action); }}>
+            {t(ACTION_LABEL[action])}
+          </PageMenuItem>
+        ))}
+      </>
+    ),
+  });
+
   // A community team's Add is in its preview, under what it adds.
   const renderDetailActions = (item: CatalogItem): ReactNode => item.kind === "template" && (item.template.community || item.template.xai) ? null
     : item.kind === "template" && item.template.orgPackage && orgCardAction(item.template.orgPackage) !== "add" ? <OrgPackageState entry={item.template.orgPackage} />
-    : catalogActions(item, ctx).map((action, index) => (
+    : (profile ? profileActions(item) : catalogActions(item, ctx)).map((action, index) => (
     <button
       key={action}
       type="button"
-      disabled={pending || (action === "open" && item.kind === "bot" && !state.bots.some((bot) => bot.id === item.entry.id))}
+      disabled={pending || (action === "open" && !canOpen(item))}
       data-catalog-action={action}
       onClick={() => run(item, action)}
       className={cn(
@@ -277,12 +314,18 @@ export function useBotCatalogPaneActions(input: BotCatalogPaneActionsInput) {
 
   const notice = (
     <>
-      {loadFailed && (
+      {loadFailed && (profile ? (
+        <div role="alert">
+          <PageEmpty action={<button type="button" onClick={reloadSources} className={PAGE_PRIMARY_SMALL_BUTTON}>{t("botCatalog.retry")}</button>}>
+            {t("botCatalog.loadError")}
+          </PageEmpty>
+        </div>
+      ) : (
         <p role="alert" className="mx-6 mt-3 flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger sm:mx-8">
           {t("botCatalog.loadError")}
           <button type="button" onClick={() => reloadSources()} className="underline">{t("botCatalog.retry")}</button>
         </p>
-      )}
+      ))}
       {!canCreate && data && organization && viewerBotsReadOnly(state.config) && (
         <p role="note" className="mx-6 mt-3 text-[12.5px] text-ink-secondary sm:mx-8">{botsReadOnlyText(state.config)}</p>
       )}
@@ -327,6 +370,7 @@ export function useBotCatalogPaneActions(input: BotCatalogPaneActionsInput) {
     teamImported,
     renderCardAction,
     renderDetailActions,
+    cardMenu,
     notice,
     templatePreview,
     templateToolsOn,

@@ -10,6 +10,15 @@ import {
 import { COMPOSER_ATTACH_EVENT, NO_QUEUED } from "./constants";
 import { useStoreSelector } from "@/state/store-selector";
 
+/** The one Stop of a conversation's running turn (#2042): Escape in the
+ * empty field, a typed "stop" in a room, and the small Stop of the activity
+ * line above the chat bar (D-20261204-015) all send this action. */
+export function interruptTurnAction(target: { bot?: Pick<Bot, "id">; group?: Pick<Group, "id"> }, threadId: string): Action | null {
+  if (target.group) return { type: "interruptGroup", groupId: target.group.id, threadId };
+  if (target.bot) return { type: "interrupt", botId: target.bot.id, threadId };
+  return null;
+}
+
 export function useComposerQueue({
   threadId,
   draftId,
@@ -53,8 +62,8 @@ export function useComposerQueue({
   const roomSteers = Boolean(group) && roomSteersQueued(canSteer, groupBusyBotId);
   const [steering, setSteering] = useState(false);
   const interruptTurn = () => {
-    if (group) dispatch({ type: "interruptGroup", groupId: group.id, threadId });
-    else if (bot) dispatch({ type: "interrupt", botId: bot.id, threadId });
+    const action = interruptTurnAction({ bot, group }, threadId);
+    if (action) dispatch(action);
   };
   const queueHeadId = queuedMessages[0]?.queueId;
   const steerQueued = () => {

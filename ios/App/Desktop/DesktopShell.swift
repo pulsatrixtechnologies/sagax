@@ -442,11 +442,28 @@ struct DesktopShell: View {
     @StateObject private var onboarding = DesktopOnboardingModel()
     /// Connect apps on its Bots tab, from the old link to Browse Bots.
     @State private var connectAppsBots = false
+    #if DEBUG
+    @ObservedObject private var parityFlags = DesktopSidebarFlags.shared
+    @State private var profileGalleryClosed = false
+    #endif
+
+    @ViewBuilder private func content(width: CGFloat, theme: DesktopTheme) -> some View {
+        #if DEBUG
+        if ParityLaunch.current?.iPadScreen == .myProfileBlocks,
+           parityFlags.features?.profilePage == true, !profileGalleryClosed {
+            MyProfileParityGallery(phone: false, close: { profileGalleryClosed = true })
+        } else {
+            columns(width: width, theme: theme)
+        }
+        #else
+        columns(width: width, theme: theme)
+        #endif
+    }
 
     var body: some View {
         let theme = DesktopTheme.of(themePalette)
         return GeometryReader { geometry in
-            AnyView(columns(width: geometry.size.width, theme: theme))
+            AnyView(content(width: geometry.size.width, theme: theme))
                 .onAppear { model.panelDocked = DesktopShellRules.docksPanel(width: geometry.size.width) }
                 .onValueChange(of: geometry.size.width) { model.panelDocked = DesktopShellRules.docksPanel(width: $0) }
         }
@@ -693,6 +710,10 @@ struct DesktopContent: View {
         return session.state.bot(bot.id) ?? bot
     }
 
+    private var myProfile: some View {
+        MyProfileHost(close: { model.page = nil }) { model.open($0) }
+    }
+
     var body: some View {
         if model.modal == .plugins {
             // App.tsx `mainIsApps`: Capabilities takes the main column's
@@ -708,6 +729,7 @@ struct DesktopContent: View {
             case .teamMap: AnyView(DesktopTeamMapPage())
             case .automations: AnyView(DesktopAutomationsPage())
             case .memory: AnyView(DesktopMemoryPage())
+            case .profile: AnyView(myProfile)
             }
         } else if let coding = model.codingChat {
             // ChatViewSheets.tsx: CodingChat takes the chat's place

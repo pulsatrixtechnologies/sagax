@@ -38,6 +38,20 @@ function shadeAccent(accent: string, factor: number): string {
   return `#${[ch(16), ch(8), ch(0)].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** The `mascot` preset's share of the accent over the pale base, at the top and at the bottom of the band. */
+export const BANNER_STRONG_TOP_SHARE = 0.82;
+export const BANNER_STRONG_BOTTOM_SHARE = 0.55;
+
+/**
+ * The `mascot` preset's wash for a colour only the stylesheet knows (a skin's token, `--color-...`): the same shares
+ * over the same pale base, mixed by the browser, so the band follows the skin as it changes. My profile's banner
+ * uses it: a person has no colour of their own as a bot has, so the band takes a token of their skin (#6179).
+ */
+export function tokenBannerWash(token: string): { from: string; to: string } {
+  const mix = (share: number) => `color-mix(in srgb, var(${token}) ${Math.round(share * 100)}%, ${BANNER_BASE})`;
+  return { from: mix(BANNER_STRONG_TOP_SHARE), to: mix(BANNER_STRONG_BOTTOM_SHARE) };
+}
+
 /**
  * Ready-made washes. `default` keeps the soft page wash. `mascot` is a
  * stronger mix of the raw accent; `mascot-deep` darkens that accent. Pattern
@@ -50,7 +64,7 @@ export function presetWash(
 ): { from: string; to: string } {
   const raw = normalizeHex(accent) ?? null;
   if (preset === "mascot" && raw) {
-    return { from: mixAccent(raw, 0.82), to: mixAccent(raw, 0.55) };
+    return { from: mixAccent(raw, BANNER_STRONG_TOP_SHARE), to: mixAccent(raw, BANNER_STRONG_BOTTOM_SHARE) };
   }
   if (preset === "mascot-deep" && raw) {
     return { from: shadeAccent(raw, 0.42), to: shadeAccent(raw, 0.62) };

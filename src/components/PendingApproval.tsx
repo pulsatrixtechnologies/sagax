@@ -500,6 +500,7 @@ export function PendingApprovalActions({
       // chosen; settle used to carry only `answered`, so the pill read Allowed once.
       settle: {
         answered: behavior,
+        ...(pending.message.card?.ruleSaveError ? { ruleSaveError: undefined } : {}),
         ...(always && pending.allowKey ? { alwaysAllowed: pending.allowKey } : {}),
         ...(rule && ownerRule ? { ruleSaved: { id: "saved", behavior: rule, description: ownerRule.description } } : {}),
       },
@@ -635,6 +636,10 @@ export function PendingApprovalActions({
       {t("approval.whyRisk", { kinds: riskList(candidate.risks) })}
     </span>
   ) : null;
+  const ruleSaveError = pending.message.card?.ruleSaveError;
+  const ruleError = ruleSaveError && (
+    <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
+  );
   if (variant === "inbox") {
     // Yes and No side by side, as large as the panel allows: green allows
     // exactly what the card shows, red declines it. The grants that last
@@ -674,6 +679,7 @@ export function PendingApprovalActions({
           </button>
         </div>
         {widening && <div className="flex flex-wrap items-center gap-2">{widening}</div>}
+        {ruleError}
       </div>
     );
   }
@@ -700,6 +706,7 @@ export function PendingApprovalActions({
           {allowLabel}
         </button>
       </div>
+      {ruleError}
     </div>
   );
 }

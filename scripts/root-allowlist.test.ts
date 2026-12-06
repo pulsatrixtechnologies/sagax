@@ -25,6 +25,7 @@ export const ROOT_ALLOWLIST = [
   "README.md",
   "SECURITY.md",
   "SETUP_PROMPT.md",
+  "TRADEMARKS.md",
   "android",
   "apps",
   "build",

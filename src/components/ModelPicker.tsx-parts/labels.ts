@@ -25,6 +25,9 @@ export function modelPickerSummary(opts: {
   }${selectedVariantLabel ? ` · ${selectedVariantLabel}` : advanced && selection.effort ? ` · ${t("model.effort.summary", { level: effortLabel(selection.effort) })}` : ""}`;
 }
 
+/** The chat bar's model words. Without `providerLabel` and `accountLabel`,
+ * the chip's own text: the model alone (M-20261204-023). With them, the line
+ * that leads its tooltip and Custom's row tooltip: provider, model, account. */
 export function modelPickerComposerLabel(opts: {
   autoOn: boolean;
   autoRecord: AutoModelRecord | null | undefined;
@@ -33,7 +36,8 @@ export function modelPickerComposerLabel(opts: {
   selectedVariantLabel: string | undefined;
   /** #4329: the provider of the model in use (Claude, OpenAI, a server, this computer). */
   providerLabel?: string;
-  /** M-20261119-015: the account it runs on, while the provider has several. */
+  /** M-20261119-015: the account it runs on, while the provider has several
+   * (the tooltip and the menu only, M-20261204-023). */
   accountLabel?: string;
   /** #4900: the chat bar shows the mode's name ("Expert"), never a model. */
   modes?: boolean;

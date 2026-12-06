@@ -448,7 +448,6 @@ routines.editor.who
 routines.failureStreak
 routines.logsFor
 routines.neverRun
-routines.newRoutine
 routines.newWebhook
 routines.post.openRun
 routines.post.review

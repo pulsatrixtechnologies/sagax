@@ -1,21 +1,6 @@
 # Voice mode with xAI
 
-## A call is a realtime voice session (2026-11-02)
-
-The maintainer's decision: a voice call is never text to speech. It runs on
-the configured realtime voice API, for a full voice call, like the voice
-mode of the reference apps.
-
-Before, every call was a pipeline: the page streamed the microphone to
-xAI's speech to text, its own detector ended each turn, the words became
-an ordinary chat turn on the bot, and the bot's text was read by xAI's
-text to speech. On a call of 2026-11-02 (a bot on Grok 4.7 Fast, the
-organization server) that gave 9 to 15 s from the last word to the bot's
-text (production journal: one turn spent 17 s on tool discovery before
-its mail tool), half sentences ("That's okay, I'm, I'm") sent as turns,
-and "Are you there" said while the bot worked queued as a steer: the
-engine (Grok over ACP) cannot take words mid turn, so the queue drained
-it as a second full turn that read the same mail again.
+## A call is a realtime voice session
 
 Now (`server/voice/realtime-call.ts`, `server/voice/realtime-call-host.ts`, the page's
 `src/lib/voice-mode/realtime-call.ts`, `src/components/voice-mode/RealtimeCall.tsx`):
@@ -26,21 +11,16 @@ Now (`server/voice/realtime-call.ts`, `server/voice/realtime-call-host.ts`, the 
   both ways. The realtime model listens and speaks natively; its server
   turn detection (`server_vad`, 500 ms of silence) ends a turn and cuts its
   own speech on a barge-in.
-- The bot stays the brain for real work, bridged as function calls: `work`
-  hands the person's request to the bot as an ordinary turn on the thread
-  (`via: "call"`, the call's id, the person's attribution); the voice says
-  one short sentence while it runs and speaks the result when the turn's
-  final answer comes back as the function's output. `answer_permission`
-  records a spoken allow once or deny, decided from the person's own words
-  (`spokenConsent(..., "voice")`), never from the model's arguments; a
-  question card is answered by the person's next request. `end_call` hangs up
-  after the goodbye.
-- Chit-chat, "are you there", a repeat or a thank you are answered by the
-  voice at once, with no chat turn.
-- One answer per response id: the audio of a response cut by the person
-  (barge-in, interrupt button) is dropped, never played later. A function's
-  output goes once per call id, and the same request again while it runs
-  joins it instead of running twice.
+- Every completed transcript, including a greeting or a follow-up, goes to
+  the bot as an ordinary turn on the thread. The bot uses the same engine,
+  persona, rules, memory and tool access as the typed conversation.
+  The realtime session transcribes the caller and speaks the engine's
+  reply in the configured voice. It receives no separate bot prompt.
+- The server recognizes spoken approval decisions with
+  `spokenConsent(..., "voice")`. A question card can be answered by the
+  next utterance. The engine's `end_call` hangs up after its goodbye.
+- Audio from a response cut by the person is dropped using its response id.
+  Repeated transcription events for the same utterance are ignored.
 - No realtime voice: no call. The status says `realtime: true` only when an
   xAI key serves the speaker; without it the call button says so and opens
   the voice settings. A refusal reaches the page in words, in the person's
@@ -65,23 +45,19 @@ Now (`server/voice/realtime-call.ts`, `server/voice/realtime-call-host.ts`, the 
   firstAudioP50=...`). Usage is booked as `grok-realtime` (seconds of audio,
   estimated at 0.05 USD a minute).
 
-Fixture (`server/voice/realtime-call.e2e.test.ts`, a fake xAI realtime server and
-a fake engine on loopback): end of speech to first audio 202 ms for
-chit-chat with a voice whose own pause is 180 ms (the bridge adds about
-20 ms); a request for the bot's work is acknowledged aloud at the same
-202 ms and its result is heard 848 ms after the request with a 400 ms
-engine turn. The real provider's own pause decides the rest; acceptance
-against xAI itself is still to run with a real key.
+The loopback regression exercises a realtime call through the server,
+checks the engine's persona, rule and memory inputs, and verifies the reply
+sent to the voice service.
 
-Still on the older pipeline: the room call (several bots on one line) and
-the iPhone call.
+Desktop and iPhone realtime calls use the same server route. Room calls
+and desktop calls with a configured local speech source use separate
+speech and transcription transports.
 
 Tests: `server/voice/realtime-call.test.ts`, `server/voice/realtime-call-host.test.ts`,
 `server/voice/realtime-call.e2e.test.ts`, `server/voice/voice-mode.test.ts` (status).
 
-The sections below describe the older pipeline (speech to text, a chat
-turn, text to speech). A desktop call no longer runs on it; they stay for
-the room call, the iPhone and reading a message aloud.
+The sections below also cover separate speech and transcription transports
+used by room calls, local speech sources and reading a message aloud.
 
 
 ## Recognition reliability (2026-10-30)
@@ -289,11 +265,6 @@ these desktop calls reads the server's English chip narration (the chip's
 - Barge-in, an interrupt or a new turn: a line being said is cut like any
   speech (it is a filler clip, never the answer's utterance and never the
   turn's first audio), and no line follows until the next turn is sent.
-
-The model's own parallel opener (`voice.opener`, one sentence from a fast
-model beside the turn) stays with HTTP Grok on a full-duplex call;
-`server/voice/voice-first-sentence.ts` says why Claude, Codex and ACP engines do
-not get one.
 
 ## Full-duplex conversation (issue #292)
 
@@ -691,10 +662,6 @@ What keeps it short:
 - **A warm connection to xAI's speech.** Each turn's end (`finalize`) opens
   a pooled connection to api.x.ai (at most every 2 s), so the first
   sentence does not pay a new TLS handshake after the person spoke.
-- **Short context on a call.** A call turn recalls at most two notes in
-  1,200 characters and no other conversation, and skips the recent-work
-  brief. It never reads the conversation's own engine session either: see
-  "A call turn runs fast".
 - **The voice's playback.** The page plays the voice on an audio context at
   24 kHz (xAI's rate, so the browser resamples once, at the output; the
   device's rate when the browser refuses). An answer's first chunk starts
@@ -736,67 +703,13 @@ enforces those gates on the synthetic profile only.
 `pnpm voice:acceptance:real -- --enforce` is the real-provider run, and a
 release waits on it. Recipe: [docs/verification/voice-acceptance.md](verification/voice-acceptance.md).
 
-## A call turn runs fast (2026-10-29)
+## A call keeps the conversation context (M-20261204-046)
 
-Measured in production before this: about 5.8 s from the end of speech to
-the first words (1.9 s of turn setup over a conversation of about 183,000
-tokens, a cold engine, 3.8 s to the first token), more on a large model,
-and lines said meanwhile piled up. Now (`server/voice/voice-turn.ts`):
-
-- **A fast model.** Every call turn, and the warm that starts its process
-  when the call is accepted, runs on a fast model: the bot's own fast model
-  when it set one, else the fast tier of its engine (Haiku on Claude Code,
-  a fast Grok on Grok), else, on Auto only, the fast tier of another engine
-  the payer can use (`pickVoiceModel`, server/models/model-auto.ts, the same
-  tiers Auto uses). A bot pinned to a model gets a fast model of its own
-  engine only, never another engine's (#4886: a Grok bot's call went to
-  Claude, whose plan refused it); a request that needed another engine's
-  connector keeps that engine. No fast model there: the bot's model.
-- **A short context, in a session of its own.** The call never resumes the
-  conversation's engine session. Its first dispatch (the warm) closes an
-  idle process the thread kept and starts a new session; the first spoken
-  turn carries a short view of the conversation (`voiceTranscript`: the
-  conversation's own summary, or a quoted summary of what is older, then
-  the latest 12 messages, 6,000 bytes in all); every later turn resumes
-  that session with its words alone, plus anything that reached the
-  conversation meanwhile that the call did not write or hear (a task's
-  result). The call session's cursor lives in memory (`VoiceTurnSessions`);
-  the conversation's cursor and handed-message record are left alone, and a
-  call turn neither folds the conversation nor waits for it. A new call on
-  the thread before a hang-up keeps the warm process and session.
-- **The conversation learns what the call said.** Its next written turn
-  resumes its own session on the bot's model: an engine that records what
-  its session was handed gets the call's lines as unseen messages; another
-  gets them in front of the words (`callLinesBlock`, the newest 24; memory
-  only, a restart loses it). A conversation that had no session before the
-  call starts one from the usual rebuild.
-- **Real work is handed off.** The call instruction (`VOICE_CALL_DELEGATE_LINE`)
-  tells the bot that it answers on a fast model from a short view: for
-  code, a long search or read, many tool steps, it says in one sentence it
-  is on it and calls `start_thread` with `report_back`. That parallel task
-  runs on the bot's main model, its brief carrying the conversation (its
-  summary and latest turns at the rebuild budget, `callHandoffHistory`),
-  and its result is posted back into the conversation, where the call
-  announces and reads it (`howToSpeakTopicResult`).
-- **No pile-up.** A barge-in still cuts the answer (the page stops the turn
-  its words cut, `expectedUtteranceId`), and a stale answer is still never
-  spoken (the speech fence). Lines said while the bot cannot take them
-  (a turn being stopped) wait in the queue, and every waiting line of the
-  same call drains as one turn (`callLineGroup`, server/turns/steer-queue.ts)
-  that answers the newest, the earlier ones given as its context
-  (`voiceQueuePrompt`). Every line stays in the conversation.
-- **Timings.** The Events lens line of each call turn names the model, the
-  bytes of context and whether the call session was started or resumed
-  (`callTurnNotice`), and the page reports when the answer's first words
-  were heard (`POST /voice/call` `state: "heard"`, numbers only): first
-  sentence, text to speech, playback and the total from the end of speech
-  (`audioTurnNotice`). The server log has `[voice-turn]` per dispatch.
-
-Tests: `server/voice/voice-turn.test.ts`, `server/models/model-auto.test.ts`
-(`pickVoiceModel`), `server/turns/steer-queue.test.ts` (one call's lines),
-`server/voice/voice-fast-turn.e2e.test.ts` (fake Claude CLI: the fast model and
-short context in one warm session, the conversation's own session after,
-barge-in, no pile-up, a heavy request handed off).
+The conversation's model, session and prompt are used for spoken and typed
+turns. A call adds instructions for speaking the reply and keeps its audio
+interruption handling. The conversation keeps each spoken line in order.
+Waiting lines from the same call can be drained together with the earlier
+lines as context for the latest one (`voiceQueuePrompt`).
 
 ## A call recovers by itself
 

@@ -45,6 +45,7 @@ export interface AchievementListQuery {
   status: AchievementStatusFilter;
   reward: AchievementRewardFilter;
   search: string;
+  maskSecretRewards?: boolean;
 }
 
 export function achievementRewardFilterLabel(filter: AchievementRewardFilter): string {
@@ -59,6 +60,7 @@ export function achievementMatches(item: AchievementDefinition, unlockedAt: numb
   const unlocked = Boolean(unlockedAt);
   if (query.status === "unlocked" && !unlocked) return false;
   if (query.status === "locked" && unlocked) return false;
+  if (query.maskSecretRewards && item.hidden && !unlocked && query.reward !== "all") return false;
   if (!matchesReward(item, query.reward)) return false;
   return matchesSearch(item, unlocked, query.search, unlocks);
 }

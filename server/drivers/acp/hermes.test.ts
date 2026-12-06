@@ -23,10 +23,9 @@ describe("Hermes Sagax screenshot compatibility binding", () => {
       [HERMES_OPENMAUS_SCREENSHOT_COMPAT_MODEL]: undefined,
     };
 
-    bindHermesScreenshotCompat(env, "omlx::gemma-4-31b-it-bf16");
+    bindHermesScreenshotCompat(env, "omlx::demo-loaded-chat");
 
-    expect(env[HERMES_OPENMAUS_SCREENSHOT_COMPAT]).toBe("1");
-    expect(env[HERMES_OPENMAUS_SCREENSHOT_COMPAT_MODEL]).toBe("gemma-4-31b-it-bf16");
+    expect(Object.values(env)).toEqual(["1", "demo-loaded-chat"]);
   });
 
   it.each([undefined, "", "anthropic/claude-opus-4.6", "unknown::model"])(
@@ -52,7 +51,7 @@ describe("hermesConfiguredModel", () => {
   });
 
   const home = (env: string, cfg?: string) => {
-    const root = mkdtempSync(join(tmpdir(), "omb-hermes-"));
+    const root = mkdtempSync(join(tmpdir(), "demo-hermes-"));
     dirs.push(root);
     const h = join(root, ".hermes");
     mkdirSync(h, { recursive: true });
@@ -111,7 +110,7 @@ describe("hermesConfiguredModel", () => {
   });
 
   it("returns null when there is no .env and no config.yaml, leaving local-only setups unchanged", () => {
-    const root = mkdtempSync(join(tmpdir(), "omb-hermes-bare-"));
+    const root = mkdtempSync(join(tmpdir(), "demo-hermes-bare-"));
     dirs.push(root);
     mkdirSync(join(root, ".hermes"), { recursive: true });
     expect(hermesConfiguredModel({ HERMES_HOME: join(root, ".hermes") })).toBeNull();
@@ -121,7 +120,7 @@ describe("hermesConfiguredModel", () => {
     // A Nous Portal user logs in via OAuth — no API key in .env, but
     // config.yaml exists with a default model. This is the most common
     // setup for `hermes setup` / `hermes login` users.
-    const root = mkdtempSync(join(tmpdir(), "omb-hermes-nous-"));
+    const root = mkdtempSync(join(tmpdir(), "demo-hermes-nous-"));
     dirs.push(root);
     const h = join(root, ".hermes");
     mkdirSync(h, { recursive: true });
@@ -202,7 +201,7 @@ describe("hermesAcpModelId", () => {
   it("forwards Hermes' own provider-scoped ids untouched", () => {
     // These are what `session/new` advertises. Returning null for them is what
     // confined the picker to locally injected hosts.
-    expect(hermesAcpModelId("openrouter:qwen/qwen3.8-max")).toBe("openrouter:qwen/qwen3.8-max");
+    expect(hermesAcpModelId("openrouter:example/demo-max")).toBe("openrouter:example/demo-max");
     expect(hermesAcpModelId("openrouter:deepseek/deepseek-v4-flash")).toBe(
       "openrouter:deepseek/deepseek-v4-flash",
     );
@@ -247,7 +246,7 @@ process.stdin.on("data", (chunk) => {
     } else if (msg.method === "session/new") {
       setTimeout(() => reply(msg.id, {
         models: { availableModels: [
-          { modelId: "openrouter:qwen/qwen3.8-max", name: "OpenRouter · Qwen 3.8 Max" },
+          { modelId: "openrouter:example/demo-max", name: "OpenRouter · Demo Max" },
           { modelId: "openrouter:beta", name: "  " },
           { modelId: "", name: "dropped" },
         ] },
@@ -258,12 +257,12 @@ process.stdin.on("data", (chunk) => {
 `;
 
   const CATALOG = [
-    { id: "openrouter:qwen/qwen3.8-max", label: "OpenRouter · Qwen 3.8 Max", custom: true },
+    { id: "openrouter:example/demo-max", label: "OpenRouter · Demo Max", custom: true },
     { id: "openrouter:beta", label: "openrouter:beta", custom: true },
   ];
 
   function fakeCli(env: Record<string, string>, source = FAKE_CLI_SOURCE, name = "fake-hermes.ts"): { cli: string; env: Record<string, string> } {
-    const home = mkdtempSync(join(tmpdir(), "omb-hermes-probe-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-hermes-probe-"));
     dirs.push(home);
     const cli = join(home, name);
     writeFileSync(cli, source, { mode: 0o755 });
@@ -280,7 +279,7 @@ process.stdin.on("data", (chunk) => {
   it("finds the catalog CLI on the supplied PATH, including a Windows npm shim", async () => {
     const { cli, env } = fakeCli({ [HERMES_ACP_MODELS_TIMEOUT_ENV]: "2000" });
     const root = dirname(cli);
-    const command = "omb-hermes-probe";
+    const command = "demo-hermes-probe";
     if (process.platform === "win32") {
       writeFileSync(join(root, "probe.js"), FAKE_CLI_SOURCE);
       writeFileSync(join(root, `${command}.cmd`), '@echo off\nnode "%~dp0\\probe.js" %*\n');

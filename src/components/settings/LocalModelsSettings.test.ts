@@ -15,9 +15,9 @@ const row = (label: string, port: number) => ({ id: label, label, baseUrl: `http
 
 describe("loopback servers summary", () => {
   it("counts the servers and names the first three", () => {
-    const rows = [row("Splash", 8002), row("llama-server", 9337), row("Local server", 9338), row("Ollama", 11434)];
-    expect(endpointsSummary(rows)).toBe("4 local servers · Splash, llama-server, Local server, …");
-    expect(endpointsSummary([row("Splash", 8002)])).toBe("1 local server · Splash");
+    const rows = [row("Demo server", 8002), row("llama-server", 9337), row("Local server", 9338), row("Ollama", 11434)];
+    expect(endpointsSummary(rows)).toBe("4 local servers · Demo server, llama-server, Local server, …");
+    expect(endpointsSummary([row("Demo server", 8002)])).toBe("1 local server · Demo server");
     expect(endpointsSummary([])).toBe("0 local servers");
   });
 
@@ -28,29 +28,29 @@ describe("loopback servers summary", () => {
 
 describe("loopback server probe status", () => {
   const ep = (id: string, port: number) => ({ id, label: id, baseUrl: `http://127.0.0.1:${port}/v1` });
-  const published = [{ id: "desk8002", label: "Splash", models: ["a", "b"] }];
+  const published = [{ id: "deskdemo", label: "Demo server", models: ["a", "b"] }];
   const probes = [
-    { id: "desk8002", status: "answered" as const },
-    { id: "desk8000", status: "needs_key" as const },
-    { id: "desk9337", status: "offline" as const },
-    { id: "desk9338", status: "empty" as const },
+    { id: "deskdemo", status: "answered" as const },
+    { id: "deskstudio", status: "needs_key" as const },
+    { id: "deskoffline", status: "offline" as const },
+    { id: "deskbackup", status: "empty" as const },
   ];
 
   it("shows the model count for an answering server and why the others are not listed", () => {
-    expect(endpointStatus(ep("desk8002", 8002), published, probes)).toEqual({ tone: "ok", text: "2 models" });
-    expect(endpointStatus(ep("desk8000", 8000), published, probes)).toEqual({ tone: "warn", text: "Reachable, needs an API key" });
-    expect(endpointStatus(ep("desk9337", 9337), published, probes)).toEqual({ tone: "muted", text: "Not responding" });
-    expect(endpointStatus(ep("desk9338", 9338), published, probes)).toEqual({ tone: "muted", text: "Running, no models" });
+    expect(endpointStatus(ep("deskdemo", 8002), published, probes)).toEqual({ tone: "ok", text: "2 models" });
+    expect(endpointStatus(ep("deskstudio", 8000), published, probes)).toEqual({ tone: "warn", text: "Reachable, needs an API key" });
+    expect(endpointStatus(ep("deskoffline", 9337), published, probes)).toEqual({ tone: "muted", text: "Not responding" });
+    expect(endpointStatus(ep("deskbackup", 9338), published, probes)).toEqual({ tone: "muted", text: "Running, no models" });
   });
 
   it("shows nothing for a server not probed yet (older desktop, or none connected)", () => {
     expect(endpointStatus(ep("desk1234", 1234), published, probes)).toBeNull();
-    expect(endpointStatus(ep("desk8002", 8002), [], [])).toBeNull();
+    expect(endpointStatus(ep("deskdemo", 8002), [], [])).toBeNull();
   });
 });
 
 describe("per-endpoint API key editor", () => {
-  const endpoint = { id: "desk8000", label: "Splash", baseUrl: "http://127.0.0.1:8000/v1" };
+  const endpoint = { id: "deskstudio", label: "Demo server", baseUrl: "http://127.0.0.1:8000/v1" };
   const render = (hasKey: boolean) =>
     renderToStaticMarkup(createElement(EndpointKeyEditor, { endpoint, hasKey, onChange: () => {} }));
 

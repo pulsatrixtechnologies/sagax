@@ -61,7 +61,7 @@ try {
     for (const shot of shots) {
       await page.goto(`${base}?lang=fr&skin=${id}&${shot.query}`, { waitUntil: "networkidle" });
       await page.waitForSelector(`[data-local-models-recipients="${shot.recipients}"]`);
-      await page.waitForSelector('[data-loopback-server="http://127.0.0.1:8100/v1"]');
+      await page.waitForSelector('[data-loopback-server="http://127.0.0.1:4100/v1"]');
       if (shot.search) {
         await page.fill("[data-local-models-recipients] input[type=search]", shot.search);
         await page.waitForSelector("[data-local-models-recipients] [role=option]");

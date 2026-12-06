@@ -3,18 +3,18 @@ import { describe, expect, it } from "vitest";
 import { filterCustomModels, partitionCustomModels, suggestedModels } from "./custom-models";
 
 const rows = [
-  { id: "omlx::gemma-4-31b-it-bf16", label: "gemma-4-31b-it-bf16 (oMLX)", loaded: true },
-  { id: "omlx::GLM-5.2-fp8", label: "GLM-5.2-fp8 (oMLX)" },
-  { id: "ollama::llama3.2:latest", label: "llama3.2:latest (Ollama)" },
+  { id: "demoloop::demo-loaded-chat", label: "demo-loaded-chat (Demo server)", loaded: true },
+  { id: "demoloop::Demo-5.2-standard", label: "Demo-5.2-standard (Demo server)" },
+  { id: "ollama::demo-chat:latest", label: "demo-chat:latest (Ollama)" },
 ];
 
 describe("filterCustomModels", () => {
   it("matches the visible label or the encoded host id", () => {
-    expect(filterCustomModels(rows, "gemma").map((row) => row.id)).toEqual(["omlx::gemma-4-31b-it-bf16"]);
-    expect(filterCustomModels(rows, "OLLAMA").map((row) => row.id)).toEqual(["ollama::llama3.2:latest"]);
-    expect(filterCustomModels(rows, "omlx").map((row) => row.id)).toEqual([
-      "omlx::gemma-4-31b-it-bf16",
-      "omlx::GLM-5.2-fp8",
+    expect(filterCustomModels(rows, "loaded").map((row) => row.id)).toEqual(["demoloop::demo-loaded-chat"]);
+    expect(filterCustomModels(rows, "OLLAMA").map((row) => row.id)).toEqual(["ollama::demo-chat:latest"]);
+    expect(filterCustomModels(rows, "demoloop").map((row) => row.id)).toEqual([
+      "demoloop::demo-loaded-chat",
+      "demoloop::Demo-5.2-standard",
     ]);
   });
 

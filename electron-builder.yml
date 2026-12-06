@@ -42,7 +42,6 @@ afterPack: ./scripts/after-pack.mjs
 # ELECTRON_RUN_AS_NODE (the agentcal-hq pattern).
 files:
   - electron/**
-  - shared/agent-sessions.mjs
   - "!electron/**/*.test.*"
   # Test fixtures: what GitHub served for a release, never read at runtime.
   - "!electron/fixtures/update-feed/**"
@@ -62,13 +61,16 @@ files:
   - package.json
 
 asar: true
+# The coding session hooks run outside the app, as plain Node on the app's own
+# executable (an engine's hook starts hook-cli.mjs, the Windows uninstaller
+# starts uninstall-cli.mjs), so these files must also exist on disk: they are
+# unpacked beside app.asar, where main still imports them. Never list them
+# under extraResources: electron-builder leaves every extraResources source out
+# of app.asar, and the packaged app then fails to start (#6455).
+asarUnpack:
+  - electron/agent-sessions/**
 
 extraResources:
-  - from: electron/agent-sessions
-    to: agent-session-runtime/electron/agent-sessions
-    filter: ["*.mjs", "!*.test.mjs"]
-  - from: shared/agent-sessions.mjs
-    to: agent-session-runtime/shared/agent-sessions.mjs
   # Ship the app's own license terms (the core's Apache-2.0, business/'s
   # PolyForm Noncommercial with its permission) and notices in every
   # desktop distribution.

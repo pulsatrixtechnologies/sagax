@@ -1,4 +1,4 @@
-import { validAgentSessionOperation } from "../shared/agent-sessions.mjs";
+import { validAgentSessionOperation } from "./agent-sessions/operation-rules.mjs";
 import { createAuthBackoff } from "./auth-backoff.mjs";
 import fs from "node:fs";
 import fsp from "node:fs/promises";

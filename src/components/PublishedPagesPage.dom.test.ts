@@ -138,7 +138,7 @@ describe("the published pages page", () => {
     // a card: the page's latest version drawn live and inert, its name, one line (its bot and its day), a "⋯"
     const card = first.querySelector('[data-page-app="draftPage1"]')!;
     const thumb = card.querySelector("iframe[data-page-thumb-frame]") as HTMLIFrameElement;
-    expect(thumb.getAttribute("src")).toBe("/pages/preview/draftPage1/3?bare=1&theme=light");
+    expect(thumb.getAttribute("src")).toBe("/pages/preview/draftPage1/3?bare=1&theme=light&appearance=application");
     expect(thumb.tabIndex).toBe(-1);
     expect(card.querySelector("[data-page-tile-title]")!.textContent).toBe("Page draftPage1");
     expect(card.querySelector("[data-page-tile-line]")!.textContent).toBe(`Atlas · ${new Date(Date.UTC(2026, 10, 20, 15)).toLocaleDateString("en", { dateStyle: "medium" })}`);

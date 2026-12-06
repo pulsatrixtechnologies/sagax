@@ -26,7 +26,7 @@ export function ProfileWebhookRow({ id, name, label, status, toggle, details, it
       action={<div className="flex shrink-0 items-center gap-2">
         {toggle}
         <RowMenu kind="trigger" menu={{ name, items: (close) => <>
-          <PageMenuItem icon={Settings2} onClick={() => { close(); onOpenChange(true); }}>{t("triggers.advanced")}</PageMenuItem>
+          <PageMenuItem icon={Settings2} onClick={() => { close(); onOpenChange(!open); }}>{t("triggers.advanced")}</PageMenuItem>
           {items(close, () => onOpenChange(true))}
         </> }} />
       </div>}>{open && details}</CardRow>

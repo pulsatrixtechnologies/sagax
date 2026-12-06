@@ -12,6 +12,7 @@
 // person's credential stores are never read or written through the bridge,
 // sizes are bounded, and every action is recorded in this computer's
 // activity log (action and target only, never contents).
+import { validAgentSessionOperation } from "../shared/agent-sessions.mjs";
 import { createAuthBackoff } from "./auth-backoff.mjs";
 import fs from "node:fs/promises";
 import { constants } from "node:fs";
@@ -22,14 +23,14 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { assertOutsideProtected, createSharedCua, personalSecretPaths, protectedIdentities, sharedComputerError } from "./shared-computer-access.mjs";
-import { createLendingActivity } from "./lending-activity.mjs";
+import { createLendingActivity, describeBridgeOperation } from "./lending-activity.mjs";
 import { openDesktopTunnel } from "./desktop-tunnel.mjs";
 import { loginShellArgv, openBridgeTerminal } from "./desktop-terminal.mjs";
 import { createLocalVm } from "./local-vm.mjs";
 import { archiveKind, extractArchive, extractedFolderName } from "./archive-extract.mjs";
 import { executeLocalModel, LOCAL_MEDIA_BODY_BASE64_MAX, LOCAL_MODEL_PATHS, localModelJsonLimit, normalizeLoopbackBase, probeLoopbackCatalog } from "./local-models.mjs";
 import { createLocalTasks, runBridgeJob } from "./desktop-bridge-local-tasks.mjs";
-import { MAC_APP_TOOLS, isMacAppTool, macAppTarget } from "./mac-apps.mjs";
+import { MAC_APP_TOOLS, isMacAppTool } from "./mac-apps.mjs";
 
 export { createLocalVm };
 
@@ -76,7 +77,7 @@ const WRITE_MAX = 1024 * 1024;
 const FETCH_MAX = 256 * 1024;
 /** The server's largest upload (a video, server/attachments/attachments.ts). */
 const STAGE_MAX = 1024 * 1024 * 1024;
-const ACTIONS = new Set(["run_command", "read_file", "write_file", "list_files", "search_files", "fetch_url", "browse", "computer_tools", "computer_call", "vm_status", "vm_start", "vm_run_command", "vm_create", "vm_stop", "vm_pause", "vm_resume", "vm_setup", "vm_install", "vm_screenshot", "vm_computer_call", "stage_file", "extract_archive", "local_model", "terminal_open", "vm_terminal_open", "mac_app"]);
+const ACTIONS = new Set(["run_command", "read_file", "write_file", "list_files", "search_files", "fetch_url", "browse", "computer_tools", "computer_call", "vm_status", "vm_start", "vm_run_command", "vm_create", "vm_stop", "vm_pause", "vm_resume", "vm_setup", "vm_install", "vm_screenshot", "vm_computer_call", "stage_file", "extract_archive", "local_model", "terminal_open", "vm_terminal_open", "mac_app", "agent_sessions"]);
 const KEYS = new Set(["action", "path", "content", "encoding", "offset", "max_bytes", "command", "cwd", "timeout_seconds", "pattern", "glob", "url", "screenshot", "tool_name", "arguments", "container", "name", "final", "endpoint", "http_method", "http_path", "json", "body_base64", "content_type", "env", "tmp_scope"]);
 /** Command variables (run_command, vm_run_command): API keys the person
  * exposed to this bot, by the names they chose. Names a shell or Sagax
@@ -311,6 +312,7 @@ export function validBridgeOperation(operation) {
     if (!args || typeof args.ticket !== "string" || !/^[a-f0-9]{48}$/.test(args.ticket)) return false;
     if (!Number.isInteger(args.cols) || !Number.isInteger(args.rows)) return false;
   }
+  if (operation.action === "agent_sessions") return Object.keys(operation).length === 2 && validAgentSessionOperation(operation.arguments);
   if (operation.action === "mac_app") {
     // One of the Apple app tools (electron/mac-apps.mjs), its arguments as an object.
     if (!isMacAppTool(operation.tool_name) || !operation.arguments) return false;
@@ -642,6 +644,7 @@ export async function executeBridgeOperation(operation, deps, signal) {
       if (!result.extracted) return failure(`Not unpacked: ${result.manifest.reason ?? result.manifest.status}`);
       return text(`unpacked ${result.manifest.files} files into ${path.join(dir, extractedFolderName(name))}`);
     }
+    case "agent_sessions": return deps.agentSessions(operation.arguments);
     case "mac_app":
       if (typeof deps.macApp !== "function") return failure("The Apple apps run only in the Sagax desktop app on a Mac.");
       return deps.macApp(operation.tool_name, operation.arguments, signal);
@@ -651,25 +654,6 @@ export async function executeBridgeOperation(operation, deps, signal) {
       throw new Error("Unsupported operation");
   }
 }
-
-const describe = operation => {
-  switch (operation.action) {
-    case "run_command": case "vm_run_command": return String(operation.command ?? "").slice(0, 300);
-    case "read_file": case "write_file": case "list_files": case "search_files": return String(operation.path ?? "~").slice(0, 300);
-    case "fetch_url": case "browse": try { return new URL(operation.url).host; } catch { return ""; }
-    case "computer_call": case "vm_computer_call": return String(operation.tool_name ?? "");
-    // Action and target app only, never the message, email or note.
-    case "mac_app": {
-      const name = String(operation.tool_name ?? "");
-      try { const target = macAppTarget(name, operation.arguments); return (target === name ? name : `${name}: ${target}`).slice(0, 300); } catch { return name; }
-    }
-    case "stage_file": case "extract_archive": return String(operation.name ?? "");
-    case "terminal_open": return "terminal";
-    case "vm_terminal_open": return "Local VM terminal";
-    case "local_model": return `${operation.endpoint ?? ""} ${operation.http_path ?? ""}`.trim().slice(0, 300);
-    default: return "";
-  }
-};
 
 /** The connector: keeps this desktop registered with its organization
  * server (server mode) or a paired non-organization workspace (#4856)
@@ -691,6 +675,7 @@ export function createDesktopBridge({
   // so the person's bots list those tools on any engine or computer (the calls
   // are relayed here). Only given on darwin.
   macAppsOn = null,
+  agentSessions = null,
 }) {
   const roots = [...protectedPaths, ...personalSecretPaths(home)];
   const activity = createLendingActivity(activityFile);
@@ -747,6 +732,7 @@ export function createDesktopBridge({
           const mac = macApp && platform === "darwin";
           const known = { ...registration.capabilities, localModels: true, ...(mac ? { macApps: true } : {}) };
           const offers = [
+            ...(agentSessions ? [{ ...known, localMedia: true, localChatStream: true, agentSessions: true }] : []),
             // The large local chat streamed back (#5922), then the media of the person's local servers
             { ...known, localMedia: true, localChatStream: true },
             { ...known, localMedia: true },
@@ -916,7 +902,7 @@ export function createDesktopBridge({
           };
           const call = (action, body = {}, headers) => request(env, `/api/desktop-bridge/${id}/${action}`, body, signal, secret, headers);
           const runJob = (job, slots) => runBridgeJob({
-            job, slots, signal, call, env, activity, describe,
+            job, slots, signal, call, env, activity, describe: describeBridgeOperation,
             fail: (operation, error) => (["computer_tools", "computer_call"].includes(operation.action) && (cua?.close(), cua = null), bridgeOperationError(error)),
             execute: (operation, jobSignal, progress, hold, localModelChunk) => executeBridgeOperation(operation, {
               home, attachmentsDir, protectedPaths: roots, appDataPaths: protectedPaths, fetchUrl, browse, localVm, progress, localModelChunk, terminal: openTerminal,
@@ -926,6 +912,7 @@ export function createDesktopBridge({
               // this computer's store. Used only for the 127.0.0.1 request.
               localModelKey: (endpoint) => { const base = localCatalog.get(endpoint); return base ? localModelKeyFor(base) : null; },
               macApp: macApp && platform === "darwin" ? macApp : null,
+              agentSessions: (args) => agentSessions?.(args, env.origin),
               computer: cuaConnection ? async (op, sig) => {
                 if (hostControl) hold(await hostControl(job.id, sig));
                 if (!cua) {

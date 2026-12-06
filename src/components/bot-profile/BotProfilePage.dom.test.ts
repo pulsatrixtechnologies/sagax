@@ -142,7 +142,13 @@ beforeAll(async () => {
       routinesListings += 1;
       if (routinesAnswer) return Promise.resolve(json(routinesAnswer));
     }
-    return Promise.resolve(fixture.answer(url.pathname) ?? json({ error: "not in this gallery" }, 404));
+    const answer = fixture.answer(url.pathname);
+    // The store refreshes the config after mounting. Keep the same viewer as the initial config.
+    if (url.pathname === "/api/config" && answer && viewerAnswer) {
+      const viewer = viewerAnswer;
+      return answer.json().then((config) => json({ ...config, viewer }));
+    }
+    return Promise.resolve(answer ?? json({ error: "not in this gallery" }, 404));
   });
   if (!("checkVisibility" in Element.prototype)) Object.defineProperty(Element.prototype, "checkVisibility", { configurable: true, value: () => true });
   if (!("scrollIntoView" in Element.prototype)) Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: () => {} });

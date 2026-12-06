@@ -218,6 +218,14 @@ export async function answerDeviceRequest(request: Pick<DeviceSettingRequestWire
         }));
         return { device, value: JSON.stringify(rows) };
       }
+      case "device.codingSessions": {
+        const bridge = ogb?.agentSessions;
+        if (!bridge) return unsupported;
+        if (op === "get") return { device, value: String((await bridge.status()).enabled) };
+        const on = bool(value);
+        if (on === null) return fail(device, "value is true or false.");
+        return { device, value: String((await bridge.set(on)).enabled) };
+      }
       case "device.serverMode": {
         const bridge = ogb?.serverMode;
         if (!bridge) return unsupported;

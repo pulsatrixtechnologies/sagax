@@ -8,7 +8,6 @@ import { connect } from "node:net";
 import type { Socket } from "node:net";
 
 type Operation = Record<string, unknown> & { action: string };
-type ToolResult = { content: { type: string; text?: string }[]; isError?: boolean };
 
 const TUNNEL = { OPEN: 1, OPENED: 2, FAILED: 3, DATA: 4, END: 5 } as const;
 const message = (type: number, stream: number, payload: Buffer = Buffer.alloc(0)) => {
@@ -39,11 +38,12 @@ export async function connectFakeDesktop(options: {
   attachmentsDir?: string;
   /** The platform the app reports (default linux). */
   platform?: "darwin" | "win32" | "linux";
-  handle?: (operation: Operation, progress: (message: string) => Promise<void>) => Promise<ToolResult> | ToolResult;
+  handle?: (operation: Operation, progress: (message: string) => Promise<void>) => unknown;
   /** Where the tunnel connects for a host:port; null refuses (outside-lan). */
   resolve?: (host: string, port: number) => { host: string; port: number } | null;
   tunnel?: boolean;
   localMedia?: boolean;
+  agentSessions?: boolean;
 }): Promise<FakeDesktop> {
   const id = randomUUID();
   const secret = randomBytes(32).toString("hex");
@@ -56,7 +56,7 @@ export async function connectFakeDesktop(options: {
   };
   await post("/api/desktop-bridge/connect", {
     id, name: options.name ?? "Fake desktop", platform: options.platform ?? "linux", attachmentsDir: options.attachmentsDir ?? "/tmp/sagax-fake/attachments",
-    capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: true, ...(options.localMedia ? { localModels: true, localMedia: true } : {}) },
+    capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: true, ...(options.localMedia ? { localModels: true, localMedia: true } : {}), ...(options.agentSessions ? { agentSessions: true } : {}) },
   });
   const operations: Operation[] = [];
   const staged = new Map<string, Buffer>();
@@ -64,7 +64,7 @@ export async function connectFakeDesktop(options: {
   const progressSent: { message: string; ok: boolean }[] = [];
   const abort = new AbortController();
   let stopped = false;
-  const handle = async (operation: Operation, jobId: string): Promise<ToolResult> => {
+  const handle = async (operation: Operation, jobId: string): Promise<unknown> => {
     if (operation.action === "stage_file") {
       const name = String(operation.name);
       const data = Buffer.from(String(operation.content ?? ""), "base64");

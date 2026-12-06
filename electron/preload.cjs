@@ -101,7 +101,7 @@ const REMOTE_SAFE = new Set(["platform", "softwareRendering", "windowControls", 
 // the one file-manager call (#5018): the person asks to show one absolute
 // path, and the page learns only shown, missing, invalid or failed. Opening
 // a file, listing which paths exist, and saving a copy stay on the local page.
-const BUNDLED_EXTRA = new Set(["desktopAppVersion", "floatingBots", "dataWindow", "artifactWindow", "retroAssistant", "windowControls", "windowFullscreen", "onOpenAppSettings", "onOpenAbout", "onOpenUsageDetail", "openExternal", "openConnectorSetup", "confirm", "updater", "serverMode", "computerSharing", "appIcon", "orgMemory", "securityKey", "onChatLink", "desktopLanguage", "openPdf", "shellPreferences", "localModels", "accounts", "macApps", "screenThumbnail", "permOpenSettings", "permAll", "permAct", "revealInFolder", "usageTray"]);
+const BUNDLED_EXTRA = new Set(["desktopAppVersion", "floatingBots", "dataWindow", "artifactWindow", "retroAssistant", "windowControls", "windowFullscreen", "onOpenAppSettings", "onOpenAbout", "onOpenUsageDetail", "openExternal", "openConnectorSetup", "confirm", "updater", "serverMode", "computerSharing", "appIcon", "orgMemory", "securityKey", "onChatLink", "desktopLanguage", "openPdf", "shellPreferences", "localModels", "agentSessions", "accounts", "macApps", "screenThumbnail", "permOpenSettings", "permAll", "permAct", "revealInFolder", "usageTray"]);
 let bundledPage = false;
 // main.mjs always answers this channel: a sendSync nobody answers would
 // block this page for good (a test harness must answer it too).
@@ -242,6 +242,10 @@ const bridge = {
    * have one; the key value itself never crosses back over this bridge, and
    * never reaches the organization server. Also on the bundled organization
    * page (BUNDLED_EXTRA), where the Local models section is shown too. */
+  agentSessions: {
+    status: () => ipcRenderer.invoke("agent-sessions:status"),
+    set: (enabled) => ipcRenderer.invoke("agent-sessions:set", enabled),
+  },
   localModels: {
     keyBases: () => ipcRenderer.invoke("local-models:key-bases"),
     setKey: (base, key) => ipcRenderer.invoke("local-models:set-key", base, key),

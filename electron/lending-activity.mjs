@@ -12,6 +12,7 @@
 // new file, so the log always holds between one and two files of history.
 import fs from "node:fs";
 import path from "node:path";
+import { macAppTarget } from "./mac-apps.mjs";
 
 const KEEP = 500;
 // oxlint-disable-next-line no-control-regex
@@ -75,4 +76,23 @@ export function createLendingActivity(file, { now = Date.now, keep = KEEP } = {}
       return entries;
     },
   };
+}
+
+export function describeBridgeOperation(operation) {
+  switch (operation.action) {
+    case "run_command": case "vm_run_command": return String(operation.command ?? "").slice(0, 300);
+    case "read_file": case "write_file": case "list_files": case "search_files": return String(operation.path ?? "~").slice(0, 300);
+    case "fetch_url": case "browse": try { return new URL(operation.url).host; } catch { return ""; }
+    case "computer_call": case "vm_computer_call": return String(operation.tool_name ?? "");
+    // Action and target app only, never the message, email or note.
+    case "mac_app": {
+      const name = String(operation.tool_name ?? "");
+      try { const target = macAppTarget(name, operation.arguments); return (target === name ? name : `${name}: ${target}`).slice(0, 300); } catch { return name; }
+    }
+    case "stage_file": case "extract_archive": return String(operation.name ?? "");
+    case "terminal_open": return "terminal";
+    case "vm_terminal_open": return "Local VM terminal";
+    case "local_model": return `${operation.endpoint ?? ""} ${operation.http_path ?? ""}`.trim().slice(0, 300);
+    default: return "";
+  }
 }

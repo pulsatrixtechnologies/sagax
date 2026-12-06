@@ -85,15 +85,38 @@ export function claudeAiToolId(connector: Pick<ConnectorEntry, "id" | "name">, t
   return `mcp__${id}`;
 }
 
-/** The one user message of a pinned call, as the artifact runner words it. */
+/** The one user message of a pinned call, as the artifact runner words it.
+ * A tool that takes no arguments is asked "with no arguments" (#6287): on
+ * Claude Code 2.1.335+ the small model's first ask then carries `{}`. */
 export function claudeAiPinnedPrompt(toolId: string, input: Record<string, unknown>): string {
-  return `Call the tool ${toolId} exactly once with this input JSON, then stop:\n${JSON.stringify(input)}`;
+  const hasArguments = Object.values(input ?? {}).some((value) => value !== undefined);
+  return hasArguments
+    ? `Call the tool ${toolId} exactly once with this input JSON, then stop:\n${JSON.stringify(input)}`
+    : `Call the tool ${toolId} exactly once with no arguments, then stop.`;
+}
+
+/** #6287: the arguments as the small model writes them for a tool that
+ * takes none on Claude Code 2.1.335+: the empty arguments JSON wrapped in
+ * one field, `{"input":"{}"}`. The empty arguments read as `{}` whatever
+ * whitespace surrounds them. */
+function claudeAiWrappedEmptyArguments(askedInput: unknown): boolean {
+  if (askedInput === null || typeof askedInput !== "object" || Array.isArray(askedInput)) return false;
+  const wrapped = (askedInput as Record<string, unknown>).input;
+  if (typeof wrapped !== "string") return false;
+  let parsed: unknown;
+  try { parsed = JSON.parse(wrapped) as unknown; } catch { return false; }
+  return canonicalJson(parsed) === "{}";
 }
 
 /** The ask runs only when it is the approved call: the same tool and an
- * input equal to the approved arguments (key order aside). */
+ * input equal to the approved arguments (key order aside). A tool that
+ * takes no arguments also accepts the wrapped empty-arguments shape of
+ * #6287. */
 export function claudeAiCallIsApproved(askedTool: unknown, askedInput: unknown, toolId: string, input: Record<string, unknown>): boolean {
-  return askedTool === toolId && canonicalJson(askedInput ?? {}) === canonicalJson(input);
+  if (askedTool !== toolId) return false;
+  if (canonicalJson(askedInput ?? {}) === canonicalJson(input)) return true;
+  const takesNoArguments = Object.values(input ?? {}).every((value) => value === undefined);
+  return takesNoArguments && claudeAiWrappedEmptyArguments(askedInput);
 }
 
 /** The connector's own state in the launch's init frame

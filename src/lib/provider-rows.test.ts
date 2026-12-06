@@ -103,6 +103,13 @@ describe("providerRows", () => {
     expect(rowOf(down)).toMatchObject({ state: "offline", brings: [{ models: 3 }] });
     expect(rowOf(up)).toMatchObject({ state: "connected", brings: [{ models: 3 }] });
   });
+  it("shows a personally owned legacy model server and its images with the person's payer when the organization grant is closed", () => {
+    const entry = { ...instance("compat-studio", "openai-compat", "custom"), ownAddress: true,
+      models: { default: "", options: [], uses: { images: ["illustrator"] } } };
+    const catalog = providerCatalog({ place: "organization", orgMeansForMembers: false, instances: [entry] });
+    const input = base({ organization: true, instances: [entry], compatServers: [{ instanceId: entry.instanceId, name: "Studio", configured: true }], catalog });
+    expect(providerRows(input).find((row) => row.compatServerId === entry.instanceId)).toMatchObject({ payer: "me", brings: [{ models: 0 }, "images"] });
+  });
   it("solo: a subscription, a key with its engine, a named server, a model of this computer", () => {
     const instances = [
       instance("claude", "claudeAgent", "subscription"),
@@ -247,6 +254,18 @@ describe("providerRows", () => {
     expect([...lines(true)]).toEqual([["key:org:server:elevenlabs", ["speech"]], ["key:org:server:fishAudio", ["speech"]], ["personal-key:elevenlabs", ["speech"]]]);
   });
 
+  it("shows organization image services only with the media grant, for members and managers", () => {
+    for (const manageKeys of [true, false]) {
+      const input = base({ organization: true, manageKeys, savedKeys: ["openaiImage", "customImage"] });
+      for (const allowed of [false, true]) {
+        const rows = providerRows({ ...input, catalog: served(input, { orgMeansForMembers: allowed }) });
+        for (const id of input.savedKeys) {
+          expect(rows.find((row) => row.keyRow === id)?.brings).toEqual(allowed ? ["images"] : []);
+        }
+      }
+    }
+  });
+
   // #5948 review 2, point 4: a newer app against an older server
   it("an older server's list (no `uses`) keeps each line's own words: no key line loses Voice", () => {
     const instances = [instance("grok-api", "grokAgent", "api"), instance("codex", "codex", "api")];
@@ -262,7 +281,7 @@ describe("providerRows", () => {
       const payer = organization ? "org" : "me";
       expect(loading.get(`key:${payer}:server:elevenlabs`)).toEqual(["speech"]);
       expect(loading.get(`key:${payer}:server:fishAudio`)).toEqual(["speech"]);
-      expect(loading.get(`key:${payer}:server:openaiImage`)).toEqual(["images"]);
+      expect(loading.get(`key:${payer}:server:openaiImage`)).toEqual(organization ? [] : ["images"]);
     }
   });
 

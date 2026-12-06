@@ -15,14 +15,14 @@ const row = (label: string, port: number) => ({ id: label, label, baseUrl: `http
 
 describe("loopback servers summary", () => {
   it("counts the servers and names the first three", () => {
-    const rows = [row("Demo server", 4100), row("Demo backup", 4102), row("Demo empty", 4103), row("Demo spare", 4105)];
-    expect(endpointsSummary(rows)).toBe("4 local servers · Demo server, Demo backup, Demo empty, …");
-    expect(endpointsSummary([row("Demo server", 4100)])).toBe("1 local server · Demo server");
+    const rows = [row("Demo server", 8002), row("llama-server", 9337), row("Local server", 9338), row("Ollama", 11434)];
+    expect(endpointsSummary(rows)).toBe("4 local servers · Demo server, llama-server, Local server, …");
+    expect(endpointsSummary([row("Demo server", 8002)])).toBe("1 local server · Demo server");
     expect(endpointsSummary([])).toBe("0 local servers");
   });
 
   it("names an unlabeled server by host and port", () => {
-    expect(endpointName({ id: "", label: "", baseUrl: "http://localhost:4106/v1" })).toBe("localhost:4106");
+    expect(endpointName({ id: "", label: "", baseUrl: "http://localhost:1234/v1" })).toBe("localhost:1234");
   });
 });
 
@@ -33,24 +33,24 @@ describe("loopback server probe status", () => {
     { id: "deskdemo", status: "answered" as const },
     { id: "deskstudio", status: "needs_key" as const },
     { id: "deskoffline", status: "offline" as const },
-    { id: "deskempty", status: "empty" as const },
+    { id: "deskbackup", status: "empty" as const },
   ];
 
   it("shows the model count for an answering server and why the others are not listed", () => {
-    expect(endpointStatus(ep("deskdemo", 4100), published, probes)).toEqual({ tone: "ok", text: "2 models" });
-    expect(endpointStatus(ep("deskstudio", 4101), published, probes)).toEqual({ tone: "warn", text: "Reachable, needs an API key" });
-    expect(endpointStatus(ep("deskoffline", 4102), published, probes)).toEqual({ tone: "muted", text: "Not responding" });
-    expect(endpointStatus(ep("deskempty", 4103), published, probes)).toEqual({ tone: "muted", text: "Running, no models" });
+    expect(endpointStatus(ep("deskdemo", 8002), published, probes)).toEqual({ tone: "ok", text: "2 models" });
+    expect(endpointStatus(ep("deskstudio", 8000), published, probes)).toEqual({ tone: "warn", text: "Reachable, needs an API key" });
+    expect(endpointStatus(ep("deskoffline", 9337), published, probes)).toEqual({ tone: "muted", text: "Not responding" });
+    expect(endpointStatus(ep("deskbackup", 9338), published, probes)).toEqual({ tone: "muted", text: "Running, no models" });
   });
 
   it("shows nothing for a server not probed yet (older desktop, or none connected)", () => {
     expect(endpointStatus(ep("desk1234", 1234), published, probes)).toBeNull();
-    expect(endpointStatus(ep("deskdemo", 4100), [], [])).toBeNull();
+    expect(endpointStatus(ep("deskdemo", 8002), [], [])).toBeNull();
   });
 });
 
 describe("per-endpoint API key editor", () => {
-  const endpoint = { id: "deskstudio", label: "Demo studio", baseUrl: "http://127.0.0.1:4101/v1" };
+  const endpoint = { id: "deskstudio", label: "Demo server", baseUrl: "http://127.0.0.1:8000/v1" };
   const render = (hasKey: boolean) =>
     renderToStaticMarkup(createElement(EndpointKeyEditor, { endpoint, hasKey, onChange: () => {} }));
 
@@ -78,22 +78,37 @@ describe("per-endpoint API key editor", () => {
 });
 
 describe("computer activity", () => {
-  const status: DesktopBridgeStatus = {
-    connected: true, tunnel: false, desktops: [], workplace: { ...DEFAULT_BOT_WORKPLACE },
-    activity: [{ at: Date.UTC(2026, 9, 15, 19, 46), target: "user-desktop", kind: "connect" as const, detail: "darwin Some-Macbook.local", ok: true }],
-  };
+  const status = (activity: DesktopBridgeStatus["activity"]): DesktopBridgeStatus => ({
+    connected: true,
+    tunnel: false,
+    desktops: [],
+    workplace: { ...DEFAULT_BOT_WORKPLACE },
+    activity,
+  });
+  const render = (value: DesktopBridgeStatus) => renderToStaticMarkup(
+    createElement(BotWorkplaceSettings as (props: { status?: DesktopBridgeStatus }) => ReturnType<typeof BotWorkplaceSettings>, { status: value }),
+  );
 
   it("hides the list by default behind a quiet link", () => {
-    const markup = renderToStaticMarkup(createElement(BotWorkplaceSettings as (props: { status?: DesktopBridgeStatus }) => ReturnType<typeof BotWorkplaceSettings>, { status }));
+    const markup = render(status([
+      { at: Date.UTC(2026, 9, 15, 19, 46), target: "user-desktop", kind: "connect" as const, detail: "darwin Some-Macbook.local", ok: true },
+    ]));
     expect(markup).toContain('data-bot-activity="closed"');
     expect(markup).toContain("See activity");
     expect(markup).not.toContain("darwin");
     expect(markup).not.toContain("Some-Macbook");
   });
 
+  it("renders an older server response that omits activity", () => {
+    const markup = render(status(undefined as unknown as DesktopBridgeStatus["activity"]));
+    expect(markup).toContain("Route traffic through this computer");
+    expect(markup).not.toContain("data-bot-activity");
+  });
+
   it("never shows the platform or host name of a connection", () => {
-    expect(activityLine(status.activity[0])).toBe("Computer connected · your computer");
-    expect(activityLine({ ...status.activity[0], kind: "network", detail: "example.com:443" })).toBe("example.com:443 · your computer");
+    const entry = { at: Date.UTC(2026, 9, 15, 19, 46), target: "user-desktop" as const, kind: "connect" as const, detail: "darwin Some-Macbook.local", ok: true };
+    expect(activityLine(entry)).toBe("Computer connected · your computer");
+    expect(activityLine({ ...entry, kind: "network", detail: "example.com:443" })).toBe("example.com:443 · your computer");
   });
 });
 
@@ -121,6 +136,7 @@ describe("who the computer's models are shared with", () => {
     expect(html).toContain('aria-label="Remove Support"');
     // one word for a team in this block, the one its title uses
     expect(html).toContain("Search people and teams");
+    expect(html).toMatch(/<input type="search"[^>]+class="[^"]*\btext-\[13px\] leading-\[18px\]/);
     expect(html).not.toMatch(/groups?\b/i);
   });
 

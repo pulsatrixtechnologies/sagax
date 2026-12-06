@@ -11,7 +11,12 @@ import { api } from "@/state/store";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { DescribedRow, SettingsGroup } from "../SettingsPrimitives";
 import { StatusText } from "./SettingsPatterns";
-import type { PhoneCallSettings } from "./OrgPhoneCalls";
+/** The pilot the route serves (business/src/settings/OrgPhoneCalls.tsx shows the same shape). */
+interface PhoneCallSettings {
+  enabled: boolean;
+  callbackNumber?: string;
+  doNotCall: string[];
+}
 
 export function PhoneCallsCard() {
   const org = usePerspicaxOrg();

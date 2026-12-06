@@ -1371,7 +1371,7 @@ export interface WireMessage extends WaitLineField {
   artifactCard?: { artifactId: string; title: string; rev: number };
   /** An outward action that costs money or reaches a real person, on its
    * approval card (parité the reference design V4, 59, 83): a phone call
-   * (server/outbound/outbound-calls.ts) or a purchase (server/vault/credential-vault.ts).
+   * (business/server/outbound/outbound-calls.ts) or a purchase (server/vault/credential-vault.ts).
    * `text` is the fallback line. */
   outbound?: OutboundCard;
   /** A published Data result, linked to its bot's main viewer. */

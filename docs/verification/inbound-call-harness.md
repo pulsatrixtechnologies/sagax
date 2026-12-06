@@ -18,7 +18,7 @@ spoken-register rules in `server/voice/voice-call-prompt.ts`, and the same
 
 ```sh
 pnpm qa:inbound-call -- --out /tmp/sagax-inbound-call
-pnpm exec vitest run scripts/qa/inbound-call-harness.test.ts
+pnpm exec vitest run business/server/qa-inbound-call-harness.test.ts
 ```
 
 `--out` writes `report.json` and `report.md`. The process exits nonzero when

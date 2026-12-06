@@ -120,7 +120,7 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("phone:call", "own", "place_phone_call", "sagax", ["place_call", "phone_call_owner"]),
   // #2194: allowlisted SMS contact persona (numbers live on Perspicax)
   p("phone:contacts", "own", "phone_line_contact"),
-  // mid-call controls on the person's own live call (server/outbound/outbound-calls.ts)
+  // mid-call controls on the person's own live call (business/server/outbound/outbound-calls.ts)
   p("phone:dtmf", "own", "send_dtmf"),
   p("phone:transfer", "own", "transfer"),
   p("phone:hangup", "own", "hang_up"),

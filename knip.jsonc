@@ -33,6 +33,10 @@
     "server/user-sandbox-proxy.ts",
     "server/sandboxd.ts",
     "server/sagax-runner.ts",
+    // business/'s outbound calls load at start through
+    // server/outbound-features.ts (a dynamic import the static scan
+    // cannot see, like server/enterprise.ts); their entry is an entry point
+    "business/server/outbound/index.ts",
     "server/drivers/agents-proxy.ts",
     "server/drivers/dweb-proxy.ts",
     "server/drivers/phone-proxy.ts",

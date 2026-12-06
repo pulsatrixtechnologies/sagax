@@ -12,8 +12,8 @@
 // proxy process that was waiting on it; the card left on the thread then
 // settles as unavailable, the same way an engine's own request does.
 import { randomUUID } from "node:crypto";
-import type { ConnectorCall } from "../../shared/outbound.ts";
-import { describeTool } from "../activity/activity.ts";
+import type { ConnectorCall } from "../shared/outbound.ts";
+import { describeTool } from "./activity/activity.ts";
 
 export type OutboundAnswer = "allow" | "deny" | "timeout";
 

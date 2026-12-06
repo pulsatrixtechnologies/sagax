@@ -4,7 +4,7 @@
 // conversation, never a spoken message (#4193): it goes out through
 // Perspicax Voice on the person's own line (voice_call), the line says the AI
 // disclosure, then the realtime voice talks with the callee and the result
-// comes back to the conversation (server/outbound/outbound-calls.ts).
+// comes back to the conversation (business/server/outbound/outbound-calls.ts).
 //
 // Pure: no disk, no clock, no node built-ins.
 

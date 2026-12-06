@@ -162,7 +162,7 @@ import { VAULT_LOGIN_TARGET, ONE_PASSWORD_WAITING } from "../shared/credential-v
 import { HOST_COMPUTER_RESOURCE, HOST_CONTROL_NOTICE } from "../shared/host-control.ts";
 import { CredentialVault, fillResolverFor, LOCAL_VAULT_PRINCIPAL } from "./vault/credential-vault.ts";
 import { cliWalletIssuer } from "./wallet-issuer.ts";
-import { outboundWiring, primaryOutboundDecision, primaryPurchaseCard } from "./outbound/outbound-wiring.ts";
+import { forwardOutbound, loadOutboundFeatures, outboundFeatures, type OutboundFeatures, type OutboundLayerHooks } from "./outbound-features.ts";
 import { followUpNote, OrderFollowUps } from "./order-follow-ups.ts";
 import { OnePassword } from "./onepassword.ts";
 import { createCredentialVaultRoutes, vaultPrincipalFor } from "./routes/credential-vault.ts";
@@ -864,8 +864,8 @@ import { readToolRuns } from "./activity/activity.ts";
 import { COMPACT_VOLATILE_SECTIONS, compactVolatileOrder, parseLocalPromptMode, usesCompactPrompt, usesStablePrompt } from "./context/compact-prompt.ts";
 import { journalWire, type JournalRow } from "./action-journal.ts";
 import { type JournalPayload } from "../shared/action-journal.ts";
-import { OutboundCounts } from "./outbound/outbound-counts.ts";
-import { OutboundRequestService } from "./outbound/outbound-requests.ts";
+import { OutboundCounts } from "./outbound-counts.ts";
+import { OutboundRequestService } from "./outbound-requests.ts";
 import { isOutboundTool, normalizeOutboundPolicy } from "../shared/outbound.ts";
 import { normalizeAllowedRecipients, normalizePhone, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
 import { ORG_ALWAYS_ALLOW_OFF, standingGrantsAllowed } from "./rules/custom-rules-org.ts";
@@ -879,7 +879,7 @@ import { TriggerPollers } from "./triggers/trigger-pollers.ts";
 import { TriggerPollerCredentials } from "./triggers/trigger-poller-credentials.ts";
 import { openTriggerSeenStore } from "./triggers/trigger-seen-store.ts";
 import type { WebhookTrigger } from "../shared/webhooks.ts";
-import { SPAWNED_PROXIES } from "./proxy-paths.ts";
+import { SPAWNED_PROXIES, SERVER_ROOT } from "./proxy-paths.ts";
 import { installLibrarySkill, installLibrarySkills, removeLibrarySkillFrom, replaceLibrarySkill, listLibrarySkills, loadBundledSkills, loadUserSkills, mergeSkills, readLibrarySkillFile, readSkillLibraryIndex, renderSkillInstructions, selectBundledSkills } from "./skills/skill-library.ts";
 import { InstallationPlugins } from "./plugins/installation-plugins.ts";
 import { PersonalSkills, createPersonalSkillRoutes, libraryInputFromFetched } from "./skills/personal-skills.ts";
@@ -5296,7 +5296,6 @@ bindLeafHost({
   get orgXaiMediaStatusFor() { return orgXaiMediaStatusFor; },
   get orgXaiRefusal() { return orgXaiRefusal; },
   get otherPerson() { return otherPerson; },
-  get outboundWiring() { return outboundWiring; },
   get overlayModelServers() { return overlayModelServers; },
   get overviewRoutes() { return overviewRoutes; },
   get ownEnvironmentSensitiveRead() { return ownEnvironmentSensitiveRead; },
@@ -5401,8 +5400,6 @@ bindLeafHost({
   get prewarmWindowMs() { return prewarmWindowMs; },
   get primaryAnswerable() { return primaryAnswerable; },
   get primaryCovers() { return primaryCovers; },
-  get primaryOutboundDecision() { return primaryOutboundDecision; },
-  get primaryPurchaseCard() { return primaryPurchaseCard; },
   get principalDir() { return principalDir; },
   get principalFromEnv() { return principalFromEnv; },
   get principalIdFor() { return principalIdFor; },
@@ -12214,73 +12211,15 @@ bus.subscribe((event: RuntimeEvent) => bookingOutcome.observe(event));
 // a restart keeps a pressed time pending and watched (booking-outcome.ts); one no resumed turn takes over settles after a short wait
 bookingOutcome.restore();
 // its sweep runs on the minute timer below (#4250 timer budget)
-// R13 (parité the reference design V4, 59, 83): phone call and purchase cards
-// (server/outbound/outbound-wiring.ts); every outward action keeps its card.
-const outbound = outboundWiring({
-  dataDir: DATA_DIR,
-  store,
-  botName: (botId) => store.bot(botId)?.name || "Bot",
-  // on whose behalf the call says it is made: the person, else the organization
-  personName: (botId, threadId) => {
-    const task = store.taskByThread(botId, threadId);
-    // an outside agent's conversation runs for its person, not the agent
-    if (isAgentConversation(task)) return (task?.ownerPrincipalId ? adminPerson(task.ownerPrincipalId).name : "") || orgState.org?.name || "";
-    return task?.openedBy?.name || orgState.org?.name || "";
-  },
-  language: () => (cfg.language === "en" ? "en" : "fr"),
-  twilio: (turn, args) => perspicaxMcp
-    // the `__` spelling only for a Perspicax before 1.9.19
-    ? perspicaxMcp.callTool({ ...turn, name: "twilio_api_write", legacyName: "twilio_api__write", args })
-    : Promise.resolve({ ok: false as const, code: "profile_not_mounted" as const, error: "Perspicax is not linked on this server" }),
-  // #4304: a live call outlives the turn that placed it: End call and a
-  // later hang up reach it on the person's own access (their sign-in, else
-  // their routine delegation) on a short-lived connection
-  personTwilio: async (principalId, botId, args) => {
-    const mcp = perspicaxMcp;
-    if (!mcp) return { ok: false as const, code: "profile_not_mounted" as const, error: "Perspicax is not linked on this server" };
-    for (const via of ["session", "delegation"] as const) {
-      const answer = await mcp.withRoutineSession(principalId, botId, AbortSignal.timeout(20_000), (session) => session.call("twilio_api_write", args), via).catch(() => null);
-      if (answer) return answer;
-    }
-    return { ok: false as const, code: "unreachable" as const, error: "the person's Perspicax access could not be reached" };
-  },
-  // live call card lot 4: the person's Take over (and a bot's transfer once
-  // its turn ended) reaches voice_call on their own access, like End call
-  personVoice: async (principalId, botId, args) => {
-    const mcp = perspicaxMcp;
-    if (!mcp) return { ok: false as const, code: "profile_not_mounted" as const, error: "Perspicax is not linked on this server" };
-    for (const via of ["session", "delegation"] as const) {
-      const answer = await mcp.withRoutineSession(principalId, botId, AbortSignal.timeout(20_000), (session) => session.call("voice_call", args), via).catch(() => null);
-      if (answer) return answer;
-    }
-    return { ok: false as const, code: "unreachable" as const, error: "the person's Perspicax access could not be reached" };
-  },
-  log: (line) => console.log(line),
-  // 2026-10-28: a conversation call, from the person's own Perspicax Voice
-  // line and Twilio key (the turn's speaker, never another member's key)
-  voice: (turn, args) => perspicaxMcp
-    ? perspicaxMcp.callTool({ ...turn, name: "voice_call", args })
-    : Promise.resolve({ ok: false as const, code: "profile_not_mounted" as const, error: "Perspicax is not linked on this server" }),
-  principalName: (principalId) => personDisplayName(principals.byId(principalId)) || undefined,
-  principalSub: (principalId) => {
-    if (IDENTITY.kind !== "perspicax") return null;
-    const person = principals.byId(principalId);
-    return person?.subject && person.subject.iss === IDENTITY.issuer ? person.subject.sub : null;
-  },
-  wake: (botId, threadId, messageId, prompt) => dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt }),
-  // Auto (and Full) may skip the per-call request card after the one-time consent
-  approvalMode: (botId, threadId) => {
-    const bot = store.bot(botId);
-    const task = store.taskByThread(botId, threadId);
-    const mode = task?.approvalMode || bot?.approvalMode;
-    return typeof mode === "string" ? mode : undefined;
-  },
-  // phone_call_owner (#2194): late-bound after reachMeSettings exists below
-  ownerSmsNumber: (principalId, botId) => ownerCallLookup.smsNumber?.(principalId, botId),
-  voiceLine: (turn) => ownerCallLookup.voiceLine
-    ? ownerCallLookup.voiceLine(turn)
-    : Promise.resolve({ ok: false as const, error: "Perspicax Voice is not ready yet" }),
-});
+// R13 (parité the reference design V4, 59, 83): phone call and purchase
+// cards (business/server/outbound/, #6270); every outward action keeps its
+// card. The core reads them through the one registration point in
+// server/outbound-features.ts: the business folder's wiring once it is
+// loaded at start (loadOutboundFeatures below), and the "not available" set
+// until then and when the folder is absent. The calls forward, so a route
+// built at start answers through whichever set is registered when a request
+// arrives.
+const outbound: OutboundFeatures = forwardOutbound(outboundFeatures);
 /** Filled once reach-me settings exist (created later in this file). */
 const ownerCallLookup: {
   smsNumber?: (principalId: string, botId: string) => string | undefined;
@@ -24356,7 +24295,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     route: (input) => routeSteeredMessage(input)
   }),
-  // place_phone_call (server/outbound/outbound-wiring.ts)
+  // place_phone_call (business/server/outbound/outbound-wiring.ts)
   outbound.internalRoutes({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     principalForThread: vaultPrincipalForThread,
@@ -38543,6 +38482,61 @@ calendarCalls.start();
 
 // Resolve the edition before accepting requests so /api/edition is never a guess.
 console.log(describeEdition(await loadEnterpriseLayer()));
+// The organization's outbound calls (#6270) load the same way, before the
+// first request: business/'s wiring when the folder is there, the "not
+// available" set otherwise. The seams registered at start above forward to
+// whatever is registered now.
+const PERSPICAX_LINKED = "Perspicax is not linked on this server";
+await loadOutboundFeatures(SERVER_ROOT, {
+  dataDir: DATA_DIR,
+  store: store as OutboundLayerHooks["store"],
+  botName: (botId) => store.bot(botId)?.name || "Bot",
+  // on whose behalf the call says it is made: the person, else the organization
+  personName: (botId, threadId) => {
+    const task = store.taskByThread(botId, threadId);
+    // an outside agent's conversation runs for its person, not the agent
+    if (isAgentConversation(task)) return (task?.ownerPrincipalId ? adminPerson(task.ownerPrincipalId).name : "") || orgState.org?.name || "";
+    return task?.openedBy?.name || orgState.org?.name || "";
+  },
+  language: () => (cfg.language === "en" ? "en" : "fr"),
+  // 2026-10-28: a conversation call, from the person's own Perspicax Voice
+  // line and Twilio key (the turn's speaker, never another member's key)
+  perspicaxCallTool: async (name, turn, args) => perspicaxMcp
+    ? perspicaxMcp.callTool({ ...turn, name, args })
+    : { ok: false, code: "profile_not_mounted", error: PERSPICAX_LINKED },
+  // #4304: a live call outlives the turn that placed it: End call and a
+  // later hang up reach it on the person's own access (their sign-in, else
+  // their routine delegation) on a short-lived connection
+  personCallTool: async (name, principalId, botId, args) => {
+    const mcp = perspicaxMcp;
+    if (!mcp) return { ok: false, code: "profile_not_mounted", error: PERSPICAX_LINKED };
+    for (const via of ["session", "delegation"] as const) {
+      const answer = await mcp.withRoutineSession(principalId, botId, AbortSignal.timeout(20_000), (session) => session.call(name, args), via).catch(() => null);
+      if (answer) return answer;
+    }
+    return { ok: false, code: "unreachable", error: "the person's Perspicax access could not be reached" };
+  },
+  principalName: (principalId) => personDisplayName(principals.byId(principalId)) || undefined,
+  principalSub: (principalId) => {
+    if (IDENTITY.kind !== "perspicax") return null;
+    const person = principals.byId(principalId);
+    return person?.subject && person.subject.iss === IDENTITY.issuer ? person.subject.sub : null;
+  },
+  wake: (botId, threadId, messageId, prompt) => dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt }),
+  // Auto (and Full) may skip the per-call request card after the one-time consent
+  approvalMode: (botId, threadId) => {
+    const bot = store.bot(botId);
+    const task = store.taskByThread(botId, threadId);
+    const mode = task?.approvalMode || bot?.approvalMode;
+    return typeof mode === "string" ? mode : undefined;
+  },
+  // phone_call_owner (#2194): late-bound after reachMeSettings exists
+  ownerSmsNumber: (principalId, botId) => ownerCallLookup.smsNumber?.(principalId, botId),
+  voiceLine: (turn) => ownerCallLookup.voiceLine
+    ? ownerCallLookup.voiceLine(turn)
+    : Promise.resolve({ ok: false, error: "Perspicax Voice is not ready yet" }),
+  log: (line) => console.log(line),
+});
 // A key inside its last 30 days, or already in its grace period, says so
 // where an operator reads first.
 const startupLicenseWarning = licenseWarning(editionStatus());

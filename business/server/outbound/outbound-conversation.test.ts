@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 // Conversation calls, the whole cycle (2026-10-28): place_phone_call in
 // mode conversation, the approval card, the placement through Perspicax
 // Voice (voice_call as the person who speaks, their own line), a fake
@@ -13,15 +15,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { conversationDisclosure, parseOutboundCall } from "../shared/outbound-call.ts";
-import type { CustomRule } from "../shared/custom-rules.ts";
-import type { OutboundCallResult, OutboundCard, OutboundTranscriptLine } from "../shared/wire.ts";
-import { TELEPHONY_PATH, createBotInboundTelephonyRoute, type TelephonyRouteDeps } from "./bots/bot-inbound-telephony.ts";
-import { reviewCustomRules } from "./rules/custom-rules-review.ts";
-import type { ConsoleAssertion } from "./auth/oidc-rp.ts";
-import { TRANSCRIPT_RETENTION_MS } from "./outbound/outbound-calls.ts";
-import { outboundWiring } from "./outbound/outbound-wiring.ts";
-import type { Message } from "./store.ts";
+import { conversationDisclosure, parseOutboundCall } from "../../../shared/outbound-call.ts";
+import type { CustomRule } from "../../../shared/custom-rules.ts";
+import type { OutboundCallResult, OutboundCard, OutboundTranscriptLine } from "../../../shared/wire.ts";
+import { TELEPHONY_PATH, createBotInboundTelephonyRoute, type TelephonyRouteDeps } from "../../../server/bots/bot-inbound-telephony.ts";
+import { reviewCustomRules } from "../../../server/rules/custom-rules-review.ts";
+import type { ConsoleAssertion } from "../../../server/auth/oidc-rp.ts";
+import { TRANSCRIPT_RETENTION_MS } from "./outbound-calls.ts";
+import { outboundWiring } from "./outbound-wiring.ts";
+import type { Message } from "../../../server/store.ts";
 
 const ORIGIN = "https://sagax.example";
 const NUMBER = "+15145550142";

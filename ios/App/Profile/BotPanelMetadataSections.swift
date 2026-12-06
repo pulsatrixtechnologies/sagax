@@ -113,8 +113,11 @@ struct BotPanelPermissionRefusals: View {
             : details("roles.refusal.label", role, verb, object)
         return VStack(alignment: .leading, spacing: 3) {
             Text(verbatim: label).foregroundStyle(Theme.textPrimary)
-            Text(verbatim: details(refusal.count == 1 ? "roles.refusal.state.one" : "roles.refusal.state.other",
-                                   String(refusal.count), timestamp(refusal.lastAt)))
+            // The one state has one placeholder ({when} only); passing the
+            // count as well made the date render as 1 (#6399).
+            Text(verbatim: refusal.count == 1
+                ? details("roles.refusal.state.one", timestamp(refusal.lastAt))
+                : details("roles.refusal.state.other", String(refusal.count), timestamp(refusal.lastAt)))
             if let sent = refusal.sentAt { Text(verbatim: details("roles.missing.sent", timestamp(sent))) }
             if fix {
                 Text(verbatim: refusal.member.map { details("roles.missing.fixMember", $0) }

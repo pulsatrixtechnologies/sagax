@@ -289,7 +289,6 @@ extension ChatView {
                 voice: startVoiceMode,
                 hardwareReturn: { submit() },
                 draftChanged: { old, new in draftChanged(from: old, to: new) },
-                stopTurn: canStopComposerTurn && !dictation.isListening ? { stopComposerTurn() } : nil,
                 customize: { customizingComposer = true }
             ))
             .background { composerEscape }

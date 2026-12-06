@@ -48,7 +48,6 @@ struct DesktopComposerPill: View {
     let voice: () -> Void
     let hardwareReturn: () -> Void
     let draftChanged: (String, String) -> Void
-    var stopTurn: (() -> Void)? = nil
     var customize: () -> Void = {}
     @ObservedObject private var prefs = SidebarPrefsModel.shared
 
@@ -144,11 +143,6 @@ struct DesktopComposerPill: View {
             switch id {
             case "plus":
                 plusButton.contextMenu { Button("Customize", systemImage: "slider.horizontal.3", action: customize) }
-            case "stop":
-                if let stopTurn {
-                    ComposerStopControl(stop: stopTurn)
-                        .contextMenu { Button("Customize", systemImage: "slider.horizontal.3", action: customize) }
-                }
             case "model":
                 if modelLabel != nil { modelChip }
             case "voice":

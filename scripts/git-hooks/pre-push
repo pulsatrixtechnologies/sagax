@@ -4,7 +4,8 @@
 # lint, typecheck, locale catalogs, source terms, skin contrast, the guard
 # tests that break main silently (ratchets, goldens, source scans), the
 # tests beside the files of the diff, and the affected Swift package or Xcode targets
-# and their selected suites when iOS build inputs change. A missing Swift binary is reported. Any
+# and their selected suites when iOS build inputs change, plus the Swift parity suites
+# that read a changed desktop file. A missing Swift binary is reported. Any
 # other probe failure fails the gate. The full Swift suite runs after merge.
 # A few minutes. The full suite is deliberately NOT here: it runs once, at
 # the version cut.

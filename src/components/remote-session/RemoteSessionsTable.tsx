@@ -122,14 +122,12 @@ export function RemoteSessionRowView({ row, admin, now, onControl, onLogs, onEnd
           </span>}
           meta={<div className="flex flex-wrap items-center gap-2">
             {canControl && <button type="button" className={PAGE_PRIMARY_SMALL_BUTTON} data-remote-admin-control="" onClick={onControl}>{t("remoteSessionsAdmin.action.control")}</button>}
+            {live && <button type="button" className={cn(ROW_BUTTON, "text-danger")} data-remote-admin-end="" onClick={onEnd}>{t("remoteSessions.end")}</button>}
+            {canRevoke && <button type="button" className={cn(ROW_BUTTON, "text-danger")} data-remote-admin-revoke="" onClick={() => onRevoke(row)}>{t("remoteSessionsAdmin.unattended.revoke")}</button>}
             <button type="button" className={ROW_BUTTON} data-remote-admin-logs-open="" aria-expanded={logsOpen} onClick={onLogs}>{t("remoteSessionsAdmin.action.logs")}</button>
           </div>}>
           {logsOpen && (
             <div className="space-y-2 pl-11">
-              {(live || canRevoke) && <div className="flex flex-wrap gap-2">
-                {live && <button type="button" className={cn(ROW_BUTTON, "text-danger")} data-remote-admin-end="" onClick={onEnd}>{t("remoteSessions.end")}</button>}
-                {canRevoke && <button type="button" className={cn(ROW_BUTTON, "text-danger")} data-remote-admin-revoke="" onClick={() => onRevoke(row)}>{t("remoteSessionsAdmin.unattended.revoke")}</button>}
-              </div>}
               <InlineRemoteSessionLogs id={row.id} />
             </div>
           )}

@@ -7,8 +7,10 @@
 //          own page: a draft, private, no reading link, published only by
 //          their own Publish
 // A sample is a page like any other; no sample is ever stored as one of the
-// person's pages, and its botId and threadId name the sample, so a sample is
-// never one of their bot's pages and a second copy is another page.
+// person's pages. The thread names the sample. The bot id names the sample
+// and the person, so a copy is never one of their bot's pages, a second copy
+// is another page, and one person's copies do not fill the per-bot cap for
+// everyone else (that cap counts every page with the same botId).
 import { pageAppSample, pageAppSampleFacts, PAGE_APP_SAMPLES, sampleCopyTitle, type PageAppSampleCard } from "../../src/lib/page-app-samples.ts";
 import { samplePreviewPath } from "../pages/page-sample-preview.ts";
 import { failed } from "../pages/published-pages-answers.ts";
@@ -43,7 +45,9 @@ export async function pageAppSamples(ctx: RouteContext, deps: {
   const title = sampleCopyTitle(sample.title, deps.pages.list(owner).map((page) => page.title ?? page.versions.at(-1)?.title ?? ""));
   const result = deps.pages.propose({
     ...(owner ? { ownerId: owner } : {}),
-    botId: sample.id,
+    // pagesPerBot counts this id across the server. A shared sample id would
+    // stop every person after 50 copies. The person stays in the id.
+    botId: owner ? `${sample.id}:${owner}` : sample.id,
     threadId: `sample:${sample.id}`,
     title,
     kind: sample.kind,

@@ -274,6 +274,25 @@ enum IPadParityScreen: String, CaseIterable {
     case panelMoreSkillsMenu = "panel-more-skills-menu"
     case panelMoreSkillsOpen = "panel-more-skills-open"
 
+    case myProfileBlocks = "my-profile-blocks"
+    case myProfile = "my-profile" // Lands with L15
+    case myProfileEdit = "my-profile-edit" // Lands with L15
+    case myProfileAchievements = "my-profile-achievements" // Lands with L16
+    case myProfileRoutines = "my-profile-routines" // Lands with L17
+    case myProfileRoutinesCalendar = "my-profile-routines-calendar" // Lands with L18
+    case myProfileRoutinesLogs = "my-profile-routines-logs" // Lands with L17
+    case myProfileRoutinesWebhooks = "my-profile-routines-webhooks" // Lands with L19
+    case myProfileRoutineDetail = "my-profile-routine-detail" // Lands with L19
+    case myProfileTeamMap = "my-profile-team-map" // Lands with L20
+    case myProfileMemory = "my-profile-memory" // Lands with L21
+    case myProfileMemoryMap = "my-profile-memory-map" // Lands with L22
+    case myProfileMemoryTags = "my-profile-memory-tags" // Lands with L22
+    case myProfileMemoryQuality = "my-profile-memory-quality" // Lands with L22
+    case myProfileMemoryNote = "my-profile-memory-note" // Lands with L21
+    case myProfileRemote = "my-profile-remote" // Lands with L23
+    case myProfileRemoteSessions = "my-profile-remote-sessions" // Lands with L23
+    case myProfileBrowseBots = "my-profile-browse-bots" // Reserved, removed in L26
+
     /// Accepts the id, or a capture file stem ("03-main", "desktop-1366x1024-03-main").
     init?(argument: String) {
         // ids keep their case (settings-decisionModel): match without it
@@ -290,7 +309,7 @@ enum IPadParityScreen: String, CaseIterable {
     /// Everything else routes to the placeholder.
     var implemented: Bool {
         switch self {
-        case .main, .panelDetails: true
+        case .main, .panelDetails, .myProfileBlocks: true
         // I2: the sidebar's densities, threads, hover and menus
         case .mainCompact, .mainCollapsed, .mainThreads, .sidebarRowHover, .sidebarBotMenu,
              .sidebarBotContextMenu, .sidebarSectionMenu, .sidebarProfileMenu, .sidebarNewMenu, .newGroup: true

@@ -82,9 +82,10 @@ struct TasksRoutinesView: View {
     /// The desktop's Schedule view: List or Calendar (the default).
     enum ScheduleView: Hashable { case list, calendar }
 
-    init(page: Page = .settings) {
+    init(page: Page = .settings, initialSchedule: ScheduleView? = nil, initialSection: RoutinesSection = .routines) {
         self.page = page
-        _scheduleView = State(initialValue: page == .automations ? .calendar : .list)
+        _section = State(initialValue: initialSection)
+        _scheduleView = State(initialValue: initialSchedule ?? (page == .automations ? .calendar : .list))
         #if DEBUG
         // the desktop references: routines-list, routines-logs
         switch ParityLaunch.current?.iPadScreen {

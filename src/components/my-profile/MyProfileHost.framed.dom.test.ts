@@ -34,6 +34,10 @@ vi.mock("../lazy-bot-catalog", async () => {
   return { BotCatalogPane: () => element("div", { "data-page": "browse-bots" }) };
 });
 
+// The profile pages have their own DOM tests. Here the real slots own their frames.
+vi.mock("./MyProfilePage", () => ({ MyProfileBanner: () => null, MyProfilePage: () => null }));
+vi.mock("./EditProfilePage", () => ({ EditProfilePage: () => null }));
+
 const { MyProfileHost } = await import("./MyProfileHost");
 const { PROFILE_VIEW_SLOTS } = await import("./profile-view-slots");
 
@@ -107,6 +111,15 @@ describe("My profile's host and a framed view", () => {
     expect(container.querySelector('[data-page="routines"]')).not.toBeNull();
   });
 
+  it("moves focus from the host to the profile frame so Escape works immediately", () => {
+    mount("routines-calendar");
+    expect(document.activeElement).toBe(container.querySelector("[data-my-profile]"));
+    act(() => { source.dispatch({ type: "showProfile" }); });
+    expect(document.activeElement).toBe(container.querySelector("[data-profile-frame]"));
+    press(document.activeElement!, { key: "Escape" });
+    expect(state.activeView).toBe("chat");
+  });
+
   it("the frame's back goes to the profile and names it, its pill opens it, and the List and the Run logs keep one page", () => {
     mount("routines-logs");
     const page = container.querySelector('[data-page="routines"]');
@@ -155,7 +168,7 @@ describe("My profile's host and a framed view", () => {
     // on the profile, the step of the page that left answers nothing: Escape closes
     act(() => { source.dispatch({ type: "showProfile" }); });
     routinesStep.open = 1;
-    press(container.querySelector("[data-my-profile]")!, { key: "Escape" });
+    press(container.querySelector("[data-profile-frame]")!, { key: "Escape" });
     expect(routinesStep.open).toBe(1);
     expect(state.activeView).toBe("chat");
   });

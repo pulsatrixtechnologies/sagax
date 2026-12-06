@@ -1,11 +1,11 @@
-// A realtime call end to end on loopback: a fake xAI Voice Agent API (its
-// server-side turn detection, audio and function calls), the real socket
-// opener (tts/grok.ts openRealtimeSocket), the bridge, and the bot's `work`
-// as a fake engine turn on a fake store. Measures the end of speech to the
-// first audio the page gets, and that a barge-in drops the cut answer.
 import { afterEach, describe, expect, it } from "vitest";
-import { WebSocketServer, type WebSocket as WsSocket } from "ws";
+import { spawn } from "node:child_process";
+import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { WebSocket, WebSocketServer, type WebSocket as WsSocket } from "ws";
 
+import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-omb.ts";
+import { waitForExit } from "../testing/cleanup.ts";
 import { openRealtimeSocket } from "../tts/grok.ts";
 import { RealtimeCallBridge } from "./realtime-call.ts";
 import { realtimeWork } from "./realtime-call-host.ts";
@@ -20,15 +20,16 @@ const CHUNK = Buffer.alloc(4_800, 7).toString("base64"); // 100 ms of 24 kHz PCM
 interface FakeXai {
   url: string;
   sessions: Array<Record<string, any>>;
+  spoken: string[];
   stop(): Promise<void>;
 }
 
 /** Server VAD on loopback: a voiced frame (any non-zero byte) starts speech,
- * three silent frames after it end it. A turn whose words ask about mail
- * calls `work`; anything else is answered at once. */
+ * three silent frames after it end it. */
 async function fakeXai(transcripts: string[], options: { key?: string } = {}): Promise<FakeXai> {
   const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
   const sessions: Array<Record<string, any>> = [];
+  const spoken: string[] = [];
   server.on("connection", (socket: WsSocket, request) => {
     if (options.key && request.headers.authorization !== `Bearer ${options.key}`) {
       socket.close(4001);
@@ -62,8 +63,11 @@ async function fakeXai(transcripts: string[], options: { key?: string } = {}): P
         send({ type: "session.updated", session: {} });
         return;
       }
-      if (event.type === "conversation.item.create" && event.item?.type === "function_call_output") return;
-      if (event.type === "response.create") { speak(VOICE_FIRST_AUDIO_MS); return; }
+      if (event.item?.type === "force_message") {
+        spoken.push(event.item.content[0].text);
+        speak(VOICE_FIRST_AUDIO_MS, 30);
+        return;
+      }
       if (event.type !== "input_audio_buffer.append") return;
       const voiced = Buffer.from(String(event.audio), "base64").some((byte) => byte !== 0);
       if (voiced && !speaking) {
@@ -78,14 +82,8 @@ async function fakeXai(transcripts: string[], options: { key?: string } = {}): P
         speaking = false;
         send({ type: "input_audio_buffer.speech_stopped" });
         const words = transcripts.shift() ?? "";
-        send({ type: "conversation.item.input_audio_transcription.completed", item_id: `item_${response}`, transcript: words });
-        if (/mail/i.test(words)) {
-          // one short sentence, then the function call
-          speak(VOICE_FIRST_AUDIO_MS, 2);
-          setTimeout(() => send({ type: "response.function_call_arguments.done", call_id: `call_${response}`, name: "work", arguments: JSON.stringify({ request: words }) }), VOICE_FIRST_AUDIO_MS + 60);
-        } else {
-          speak(VOICE_FIRST_AUDIO_MS, 30);
-        }
+        send({ type: "conversation.item.input_audio_transcription.completed", item_id: `item_${transcripts.length}`, transcript: words });
+
       }
     });
   });
@@ -94,6 +92,7 @@ async function fakeXai(transcripts: string[], options: { key?: string } = {}): P
   return {
     url: `ws://127.0.0.1:${port}/v1/realtime`,
     sessions,
+    spoken,
     stop: () => new Promise((resolve) => { for (const client of server.clients) client.terminate(); server.close(() => resolve()); }),
   };
 }
@@ -108,7 +107,7 @@ function fakeBot() {
     send: async (text) => {
       sent.push(text);
       setTimeout(() => {
-        const message = { id: `a${sent.length}`, at: Date.now(), role: "bot", kind: "text", text: "The latest mail is from Mathieu, unread, about the two server windows tonight.", turnTerminal: true, requestMessageId: `u${sent.length}` } as Message;
+        const message = { id: `a${sent.length}`, at: Date.now(), role: "bot", kind: "text", text: "The latest mail is from Ada, unread, about the two server windows tonight.", turnTerminal: true, requestMessageId: `u${sent.length}` } as Message;
         for (const listener of listeners) listener({ type: "message", threadId: "t1", message });
       }, ENGINE_TURN_MS);
       return { messageId: `u${sent.length}` };
@@ -143,8 +142,6 @@ async function call(transcripts: string[]) {
     closePage: () => {},
     work: bot.work,
     respond: async () => true,
-    bot: { name: "Wren" },
-    history: [{ role: "user", text: "Hi" }],
     log: () => {},
   });
   cleanup.push(() => bridge.end("person"));
@@ -160,37 +157,21 @@ async function call(transcripts: string[]) {
 }
 
 describe("a realtime voice call (fake xAI, fake engine)", () => {
-  it("chit-chat is answered by the voice itself, first audio well under 1.5 s, no chat turn", async () => {
+  it("sends small talk as one engine turn before speaking its answer", async () => {
     const { bridge, bot, frames, say, xai } = await call(["Are you there?"]);
-    expect(xai.sessions[0]?.turn_detection?.type).toBe("server_vad");
+    expect(xai.sessions[0]?.turn_detection).toMatchObject({ type: "server_vad", create_response: false });
     await say();
-    await wait(VOICE_FIRST_AUDIO_MS + 150);
-    const first = frames.find((frame) => frame.type === "first-audio");
-    if (process.env.REALTIME_BENCH) console.log(`[realtime-bench] chit-chat end of speech -> first audio ${first?.ms} ms`);
-    expect(first?.ms).toBeLessThan(1_500);
-    expect(bot.sent).toEqual([]);
-    expect(bridge.stats.works).toBe(0);
-  });
-
-  it("a request for the bot's work: a spoken acknowledgement at once, the result once, one turn", async () => {
-    const { bridge, bot, frames, audio, say } = await call(["What is my latest mail?"]);
-    const before = Date.now();
-    await say();
-    await wait(VOICE_FIRST_AUDIO_MS + ENGINE_TURN_MS + 600);
-    expect(bot.sent).toEqual(["What is my latest mail?"]);
-    // the acknowledgement's audio, then the result's
-    const responses = frames.filter((frame) => frame.type === "speaking").map((frame) => frame.responseId);
-    expect(new Set(responses).size).toBe(2);
+    expect(bot.sent).toEqual(["Are you there?"]);
+    expect(frames.some((frame) => frame.type === "speaking")).toBe(false);
+    await expect.poll(() => frames.some((frame) => frame.type === "first-audio"), { timeout: 2_000 }).toBe(true);
+    expect(bridge.stats.works).toBe(1);
     expect(bridge.stats.answers).toBe(1);
-    const resultAudio = audio.find((chunk) => chunk.at >= (frames.filter((frame) => frame.type === "speaking").at(-1)?.at ?? 0));
-    if (process.env.REALTIME_BENCH) console.log(`[realtime-bench] work request: acknowledgement ${frames.find((frame) => frame.type === "first-audio")?.ms} ms after the end of speech, result audio ${resultAudio ? resultAudio.at - before : "?"} ms after the request (engine turn ${ENGINE_TURN_MS} ms)`);
-    expect(audio[0]!.at - before).toBeLessThan(1_500);
   });
 
   it("a barge-in cuts the answer: nothing of it plays after the person speaks", async () => {
     const { frames, audio, say, bridge } = await call(["Tell me a long story", "Stop, what time is it?"]);
     await say();
-    await wait(VOICE_FIRST_AUDIO_MS + 120);
+    await wait(ENGINE_TURN_MS + VOICE_FIRST_AUDIO_MS + 120);
     expect(audio.length).toBeGreaterThan(0);
     // the person talks over it
     bridge.audio(voiced());
@@ -206,7 +187,7 @@ describe("a realtime voice call (fake xAI, fake engine)", () => {
     expect(countAtCut).toBeGreaterThan(0);
     expect(firstResponse).toBe("resp_1");
     for (let i = 0; i < 4; i++) bridge.audio(silent());
-    await wait(VOICE_FIRST_AUDIO_MS + 120);
+    await wait(ENGINE_TURN_MS + VOICE_FIRST_AUDIO_MS + 120);
     expect(frames.filter((frame) => frame.type === "speaking").map((frame) => frame.responseId)).toEqual(["resp_1", "resp_2"]);
   });
 
@@ -216,9 +197,98 @@ describe("a realtime voice call (fake xAI, fake engine)", () => {
     const bridge = new RealtimeCallBridge({
       openUpstream: () => openRealtimeSocket("a-wrong-key", xai.url),
       sendText: () => {}, sendBinary: () => {}, closePage: () => {},
-      work: async () => ({ kind: "timeout" }), respond: async () => true, bot: { name: "x" }, history: [], log: () => {},
+      work: async () => ({ kind: "timeout" }), respond: async () => true, log: () => {},
     });
     bridge.start();
     expect(await bridge.ready).toBe(false);
   });
 });
+
+it("speaks the conversation engine's reply with the bot's persona, rules and memory", async () => {
+  const transcript = "Are you there?";
+  const answer = "Nimbus here. Lantern lit. The silver moth is in the east tower.";
+  const soul = "I am Nimbus, a moonlit archivist.";
+  const rule = "When asked if you are there, reply with Lantern lit.";
+  const earlierMemory = "The silver moth is in the west tower.";
+  const memory = "The silver moth is in the east tower.";
+  const voice = "Ara";
+  const followup = "Where is the silver moth now?";
+  const xai = await fakeXai([transcript, followup], { key: "fixture-voice" });
+  cleanup.push(() => xai.stop());
+  const fixture = await launchVerificationServer({});
+  cleanup.push(() => fixture.close());
+  const { dataDir, logPath, url } = fixture.info;
+  await waitForExit(fixture.child, { signal: "SIGTERM" });
+  const config = join(dataDir, "config.json");
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, "utf8")), xai: { key: "fixture-voice" } }));
+  // Restart the isolated fixture with a loopback voice endpoint. Other
+  // verification servers inherit their existing environment.
+  const env = {
+    ...verificationServerEnvironment({ FAKE_CLAUDE_REPLIES: JSON.stringify([answer, answer, answer]) }, dataDir, Number(new URL(url).port)),
+    SAGAX_XAI_REALTIME_URL: xai.url,
+  };
+  const log = openSync(logPath, "a", 0o600);
+  const server = spawn(process.execPath, verificationServerArgs(env), { env, stdio: ["ignore", log, log] });
+  closeSync(log);
+  cleanup.push(() => waitForExit(server, { signal: "SIGTERM" }));
+  await expect.poll(async () => {
+    try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
+  }, { timeout: 20_000 }).toBe(true);
+  const api = async <T = unknown>(method: string, path: string, status: number, body?: unknown): Promise<T> => {
+    const response = await fetch(url + path, {
+      method, headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const value = await response.json();
+    expect(response.status, JSON.stringify(value)).toBe(status);
+    return value as T;
+  };
+  const { bot } = await api<{ bot: { id: string; threadId: string } }>("POST", "/api/bots", 201, { name: "Nimbus", settings: { soul } });
+  const botPath = `/api/bots/${bot.id}`;
+  await api("POST", `${botPath}/rules/sets`, 201, { name: "Lantern rule", text: rule });
+  await api("PUT", `${botPath}/memory`, 200, { text: earlierMemory });
+  await api("POST", `${botPath}/messages`, 202, { threadId: bot.threadId, text: "The blue lantern was repaired yesterday." });
+  const messages = async () => (await api<{ messages: Message[] }>("GET", `/api/threads/${bot.threadId}/messages`, 200)).messages;
+  await expect.poll(async () => (await messages()).some((m) => m.turnTerminal), { timeout: 20_000 }).toBe(true);
+  const dump = () => JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
+  const written = dump();
+  const socket = new WebSocket(
+    `${url.replace("http", "ws")}${botPath}/voice/realtime?threadId=${bot.threadId}&voice=${voice}`,
+    { origin: url },
+  );
+  cleanup.push(() => socket.terminate());
+  const frames: string[] = [];
+  let audioBytes = 0;
+  socket.on("message", (data, binary) => {
+    if (binary) audioBytes += (data as Buffer).byteLength;
+    else frames.push(JSON.parse(String(data)).type);
+  });
+  await expect.poll(() => frames, { timeout: 8_000 }).toContain("ready");
+  const say = () => {
+    socket.send(voiced());
+    for (let i = 0; i < 3; i++) socket.send(silent());
+  };
+  say();
+  await expect.poll(() => xai.spoken, { timeout: 20_000 }).toEqual([answer]);
+  await expect.poll(() => audioBytes).toBeGreaterThan(0);
+  const call = dump();
+  for (const text of [soul, rule]) {
+    expect(written.systemPrompt.includes(text), `Written turn is missing: ${text}`).toBe(true);
+    expect(call.systemPrompt.includes(text), `Spoken turn is missing: ${text}`).toBe(true);
+  }
+  expect(written.systemPrompt.includes(earlierMemory)).toBe(true);
+  expect(call.cwd).toBe(written.cwd);
+  const model = (turn: { argv: string[] }) => turn.argv[turn.argv.indexOf("--model") + 1];
+  expect(model(call)).toBe(model(written));
+  expect(`${call.systemPrompt} ${JSON.stringify(call.prompt)}`.includes("You are on a live phone call")).toBe(true);
+  expect(call.mcpConfig?.mcpServers?.agents).toBeDefined();
+  expect(xai.sessions[0]?.voice).toBe(voice);
+  expect(JSON.stringify(xai.sessions)).not.toContain(rule);
+  const line = (await messages()).find((m) => m.role === "user" && m.text === transcript);
+  expect(line).toMatchObject({ via: "call", callId: expect.any(String), voiceCall: { callId: expect.any(String) } });
+  await api("PUT", `${botPath}/memory`, 200, { text: memory });
+  say();
+  await expect.poll(() => xai.spoken, { timeout: 20_000 }).toEqual([answer, answer]);
+  const updated = dump();
+  expect(`${updated.systemPrompt} ${JSON.stringify(updated.prompt)}`.includes(memory)).toBe(true);
+}, 90_000);

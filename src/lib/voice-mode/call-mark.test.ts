@@ -81,7 +81,9 @@ describe("the call views", () => {
     expect(session).toContain("botId: target.botId, threadId, text,");
     expect(session).toContain("sender: messageSender(auth)");
     expect(session).toContain("speaker: speakerFor(auth)");
-    expect(session).toMatch(/via: "call",\s*callId,\s*personPresent: true/);
+    expect(session).toContain('via: "call",');
+    expect(session).toContain("voiceCall: voiceCalls.markFor(threadId, { callId,");
+    expect(session).toMatch(/\bcallId,\s*personPresent: true/);
     expect(session).toContain("respondToCard({ auth, threadId, requestId, behavior, callId })");
 
     // The remaining pipeline keeps the shared mark, bot hang-up and the

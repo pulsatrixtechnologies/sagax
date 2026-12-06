@@ -42,3 +42,11 @@ export const SIDEBAR_CIRCLE_BUTTON =
 // rail at this width; New and Connect apps keep this bare hit target.
 export const SIDEBAR_RAIL_BARE_BUTTON =
   "flex size-9 shrink-0 items-center justify-center rounded-md text-sidebar-ink-secondary outline-none transition-colors duration-[120ms] ease-out hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-accent/60";
+
+// The small round Stop beside a working line: a parallel task's row, and the
+// activity line above the chat bar (D-20261204-015). A 20px disc, its 9px
+// filled square in the tertiary ink, a danger wash on hover; the accent ring
+// on keyboard focus.
+export const SMALL_STOP_BUTTON =
+  "flex size-5 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+export const SMALL_STOP_ICON = 9;

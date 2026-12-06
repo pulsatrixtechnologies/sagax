@@ -8,14 +8,16 @@
 // (ProfileViewFrame, the mock-up's look): its slot says so (`framedSlot`), and
 // the host then draws no bar of its own and leaves the keys to the frame. The
 // recipe of a page lot is at the top of ProfileViewFrame.tsx.
-import type { MutableRefObject, ReactNode } from "react";
+import { useEffect, type MutableRefObject, type ReactNode } from "react";
 
 import { t } from "@/lib/i18n";
 import type { ProfileViewName } from "@/lib/profile-views";
+import { useStoreDispatch } from "@/state/store-selector";
 import { lazyScreen } from "../lazy-screen";
 import { AchievementsScreen, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-screens";
 import { BotCatalogPane } from "../lazy-bot-catalog";
-import { ProfileIndex } from "./ProfileIndex";
+import { EditProfilePage } from "./EditProfilePage";
+import { MyProfileBanner, MyProfilePage } from "./MyProfilePage";
 import { ProfileViewFrame } from "./ProfileViewFrame";
 
 export interface ProfileViewContext {
@@ -41,6 +43,13 @@ function framedSlot(slot: (context: ProfileViewContext) => ReactNode): ProfileVi
   return Object.assign(slot, { framed: true });
 }
 
+/** A view with no page of its own yet sends to the profile itself. */
+function ToProfile() {
+  const dispatch = useStoreDispatch();
+  useEffect(() => { dispatch({ type: "showProfile" }); }, [dispatch]);
+  return null;
+}
+
 const achievements: ProfileViewSlot = () => <AchievementsScreen />;
 const routines: ProfileViewSlot = (context) => <RoutinesPage fill onBack={context.onRoutinesBack} onOpenRoom={context.onOpenRoom} />;
 /** A view of Routines whose lot has landed: one wrapper and one page for the whole family, so the page stays mounted
@@ -59,15 +68,25 @@ const memoryView = (view: ProfileViewName): ProfileViewSlot => framedSlot(() => 
   </ProfileViewFrame>
 ));
 // Remote sessions need an organization today; the reduced My computers of a
-// server without one (D-20261202-017) lands with L13.
-const computers: ProfileViewSlot = (context) => context.organization ? <RemoteSessionsAdminPage /> : <ProfileIndex organization={false} />;
+// server without one (D-20261202-017) lands with L13. Until then such a
+// server goes to the profile, whose My computers section lists the person's
+// own computers and paired phones.
+const computers: ProfileViewSlot = (context) => context.organization ? <RemoteSessionsAdminPage /> : <ToProfile />;
 
 export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
-  // L5: the profile page (MyProfilePage); until then, the list of its views.
-  profile: (context) => <ProfileIndex organization={context.organization} />,
+  // L5: the profile page (MyProfilePage).
+  profile: framedSlot((context) => (
+    <ProfileViewFrame view="profile" label={t("myProfile.title")} banner={<MyProfileBanner onClose={context.close} />}>
+      <MyProfilePage organization={context.organization} />
+    </ProfileViewFrame>
+  )),
 
-  // L5: Edit profile (EditProfilePage); until then, the Achievements settings.
-  "profile-edit": achievements,
+  // L5: Edit profile (EditProfilePage): the card and unlock settings.
+  "profile-edit": framedSlot(() => (
+    <ProfileViewFrame view="profile-edit" label={t("myProfile.edit.title")}>
+      <EditProfilePage />
+    </ProfileViewFrame>
+  )),
 
   // L6: Achievements.
   achievements,
@@ -112,5 +131,9 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   "remote-sessions": computers,
 
   // L14: Browse Bots.
-  "browse-bots": (context) => <BotCatalogPane onClose={context.close} backRef={context.innerBack} />,
+  "browse-bots": framedSlot((context) => (
+    <ProfileViewFrame view="browse-bots" label={t("botCatalog.title")}>
+      <BotCatalogPane onClose={context.close} />
+    </ProfileViewFrame>
+  )),
 };

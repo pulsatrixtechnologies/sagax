@@ -18,10 +18,11 @@ enum AboutLinks {
 /// (`APP_LICENSE_FOOTER_EN`, LICENSING.md, #6262): the core is under the
 /// Apache License 2.0, the business features and this app (ios/LICENSE)
 /// under the PolyForm Noncommercial License 1.0.0 with the Pulsatrix
-/// Additional Permission. Shared by the iPhone and iPad About views.
+/// Additional Permission and the app store distribution condition.
+/// Shared by the iPhone and iPad About views.
 enum AboutLicense {
     static var footer: String {
-        String(localized: "© 2026 Pulsatrix Technologies inc. Core open source under the Apache License 2.0; business features and Apple apps under the PolyForm Noncommercial License 1.0.0.", bundle: AppStrings.bundle)
+        String(localized: "© 2026 Pulsatrix Technologies inc. The core uses the Apache License 2.0. Business features and Apple apps use the PolyForm Noncommercial License 1.0.0 with Pulsatrix terms. Store distribution of those parts or derivatives requires prior written permission.", bundle: AppStrings.bundle)
     }
     /// Upstream OpenMausBot release this fork is based on (package.json baseVersion).
     static let basedOnVersion = "0.1.107"

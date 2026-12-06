@@ -8,7 +8,6 @@ import { parse } from "yaml";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const temporaryDirectories = [];
-const dualLicense = "Apache-2.0 AND PolyForm-Noncommercial-1.0.0";
 /** The assembler, the term scan it imports and its allowlist: a scratch checkout needs both next to each other. */
 const SCRIPTS = ["build-npm-package.mjs", "npm-package-terms.mjs", "npm-package-allowlist.json"];
 afterEach(() => {
@@ -45,6 +44,7 @@ describe("packaged native modules", () => {
       ["LICENSE", "LICENSE"],
       ["NOTICE", "NOTICE"],
       ["LICENSING.md", "LICENSING.md"],
+      ["TRADEMARKS.md", "TRADEMARKS.md"],
       ["business/LICENSE", "licenses/business-LICENSE"],
       ["business/ADDITIONAL-PERMISSION.md", "licenses/business-ADDITIONAL-PERMISSION.md"],
     ];
@@ -76,13 +76,14 @@ describe("packaged native modules", () => {
 
   it("includes both licenses in the shared desktop package resources", () => {
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    expect(manifest.license).toBe(dualLicense);
+    expect(manifest.license).toBe("SEE LICENSE IN LICENSING.md");
 
     const config = parse(readFileSync(join(root, "electron-builder.yml"), "utf8"));
     expect(config.extraResources).toEqual(expect.arrayContaining([
       { from: "LICENSE", to: "licenses/Sagax-LICENSE.txt" },
       { from: "NOTICE", to: "licenses/Sagax-NOTICE.txt" },
       { from: "LICENSING.md", to: "licenses/Sagax-LICENSING.md" },
+      { from: "TRADEMARKS.md", to: "licenses/TRADEMARKS.md" },
       { from: "business/LICENSE", to: "licenses/Sagax-business-LICENSE.txt" },
       { from: "business/ADDITIONAL-PERMISSION.md", to: "licenses/Sagax-business-ADDITIONAL-PERMISSION.md" },
     ]));

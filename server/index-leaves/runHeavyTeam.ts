@@ -91,7 +91,7 @@ async function runHeavyTeam(state: any): Promise<void> {
   // phone answer waits for no team), work a bot hands out is Auto's, a continuation of the same
   // request keeps the team's first run, and nothing of a confidential conversation leaves it.
   const opts = state.opts ?? {};
-  if (state.warmOnly || state.onCall || state.voiceCallTurn || state.autoContinuing || (state.commsDepth ?? 0) > 0) return;
+  if (state.warmOnly || state.autoContinuing || (state.commsDepth ?? 0) > 0) return;
   if (opts.automationSource !== undefined || opts.peerAsk || state.userMessage?.peerAsk || opts.cardContinuation || opts.compactOnly || opts.coordination) return;
   if (host.isRelayPart(state.threadId) || host.store.isConfidentialThread(state.threadId)) return;
   // an expert's own conversation never starts a team of its own

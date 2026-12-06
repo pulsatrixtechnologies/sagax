@@ -11,7 +11,8 @@ licenses:
   [Pulsatrix Additional Permission 1.0](business/ADDITIONAL-PERMISSION.md).
   They are free for personal use, small organizations, nonprofits and public
   bodies, one person on their own, a test lab and a proof of concept. Other
-  commercial use comes with a Perspicax plan.
+  commercial use comes with a Perspicax plan. The license also has an app
+  store distribution condition.
 
 This page explains, in plain words, which part is under which license. The
 license files are the legal text; when this page and a license file
@@ -75,6 +76,10 @@ a copy of the software, an account in it or access to its features.
 
 ## Business features and the Apple apps: what needs an agreement
 
+- **App store or public software marketplace distribution** of these parts
+  or a derivative of them requires prior written permission from
+  Pulsatrix Technologies inc. This condition does not limit the
+  Apache-licensed parts listed above.
 - **Other commercial use** needs a commercial license. A Perspicax plan
   includes it for the subscribed organization.
 - **Resale is never free**: selling or renting the software, offering it to
@@ -94,6 +99,8 @@ source".
   perpetual and irrevocable.
 - The split in the table applies from the first release after 0.8.187.
   Earlier copies keep the Apache License 2.0 they were published under.
+- The app store distribution condition applies starting with the release
+  after 0.8.188.
 - Sagax releases 0.4.0 to 0.8.27 were first published with the PolyForm
   Noncommercial License 1.0.0 on the changes made by Pulsatrix Technologies
   inc. Pulsatrix Technologies inc. also makes those releases available under
@@ -105,7 +112,7 @@ There is one official build of each app. The desktop app, the server image
 and the npm package are built from the core and `business/`; the iPhone and
 iPad app is built from `ios/`. Each part keeps its own license. Each
 official build under the split must ship both license texts, the additional
-permission, this map and [NOTICE](NOTICE).
+permission, this map, [NOTICE](NOTICE) and [TRADEMARKS.md](TRADEMARKS.md).
 
 ## Perspicax is a separate product
 
@@ -146,5 +153,6 @@ texts, source locations, and the SBOM are listed in [NOTICE](NOTICE) and
 
 ## Trademarks
 
-Neither license grants the use of the Pulsatrix, Sagax or Perspicax names
-and logos.
+See [TRADEMARKS.md](TRADEMARKS.md) for the Sagax and Pulsatrix marks and
+fair descriptive use. Neither license grants the use of the Perspicax name
+or logo.

@@ -16,6 +16,21 @@ function raiseHarnessQuestion(threadId: string, choice: HarnessChoice, origin: "
   const questionOptions = choice.questionOptions?.length
     ? choice.questionOptions
     : choice.options.map((label) => ({ label }));
+  // #6376: a publish target card is a real question card, asked the way
+  // every other one is: raised here and answered through request.opened,
+  // where its rows carry the submit control. The passive row createAgentCard
+  // draws beside a raised card ends after its checkbox and stays pending.
+  if (choice.pageTargetChoice && !choice.questions?.length) {
+    choice = {
+      ...choice,
+      questions: [{
+        ...(header ? { header } : {}),
+        question: choice.question,
+        options: questionOptions,
+        custom: false as const,
+      }],
+    };
+  }
   host.bus.publish({
     eventId: newId(), provider: "harness" as RuntimeEvent["provider"], threadId, createdAt: new Date().toISOString(),
     type: "request.opened", requestType: "question", requestId,

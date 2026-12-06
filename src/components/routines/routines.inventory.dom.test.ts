@@ -152,6 +152,8 @@ beforeEach(() => {
   localStorage.setItem("sagax.interfaceMode.v1", "advanced");
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(typeof input === "string" || input instanceof URL ? input : input.url);
+    // Returning to the profile can ask for features this fixture's server does not have.
+    if (/\/api\/me\/(achievements|profile-summary)$/.test(url)) return new Response(null, { status: 404 });
     const oneRun = /\/api\/routines\?run=([^&]+)/.exec(url)?.[1];
     if (oneRun) readOneByOne.push(oneRun);
     const body = oneRun ? { runs: served.runs.filter((entry) => entry.id === oneRun).map((entry) => ({ ...entry, ...(wholeReports[oneRun] ? { report: wholeReports[oneRun] } : {}) })) }

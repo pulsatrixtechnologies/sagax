@@ -36,6 +36,28 @@ describe("drawnLeftInset", () => {
     frame.remove();
   });
 
+  it("#6319: measures the art at rest while the page around it opens (a fade, a 98 % zoom)", () => {
+    // the page is 98 % of its size: the frame and the art's boxes shrink with it
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const box: Box = this.matches("[data-test-frame]") ? { left: 100, width: 168 * 0.98 } : { left: 100 + 26 * 0.98, width: 120 };
+      return { x: box.left, y: 0, left: box.left, top: 0, width: box.width, height: 120, right: box.left + box.width, bottom: 120, toJSON() {} } as DOMRect;
+    });
+    const page = document.createElement("main");
+    page.style.opacity = "0";
+    const frame = document.createElement("span");
+    frame.setAttribute("data-test-frame", "");
+    Object.defineProperty(frame, "offsetWidth", { value: 168 });
+    frame.innerHTML = '<svg><path d="M0 0"/></svg>';
+    page.append(frame);
+    document.body.append(page);
+    // the page's fade is no hidden art, and the zoom does not shrink the room
+    expect(drawnLeftInset(frame)).toBe(26);
+    // a part the art itself hides is still skipped
+    frame.querySelector("svg")!.setAttribute("style", "opacity: 0");
+    expect(drawnLeftInset(frame)).toBe(0);
+    page.remove();
+  });
+
   it("skips what is never painted (a clip path's geometry) and is 0 with nothing drawn", () => {
     stubBoxes(126);
     const frame = document.createElement("span");

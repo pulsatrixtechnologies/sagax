@@ -78,6 +78,8 @@ extraResources:
     to: licenses/Sagax-business-ADDITIONAL-PERMISSION.md
   - from: LICENSING.md
     to: licenses/Sagax-LICENSING.md
+  - from: TRADEMARKS.md
+    to: licenses/TRADEMARKS.md
   # cloudflared is distributed under Apache-2.0 as a separate executable;
   # ship the Apache text (the repository's LICENSE) under its name so its
   # terms remain unambiguous.

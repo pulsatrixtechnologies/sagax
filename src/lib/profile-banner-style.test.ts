@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { botBannerProfile } from "../../shared/bot-banner";
-import { bannerLayerStyle, bannerNeedsVeil, presetWash } from "./profile-banner-style";
+import { bannerLayerStyle, bannerNeedsVeil, presetWash, tokenBannerWash } from "./profile-banner-style";
 
 describe("profile banner style", () => {
   const wash = { from: "#c6c9ce", to: "#dcdee1" };
@@ -64,5 +64,18 @@ describe("profile banner style", () => {
     });
     const layers = bannerLayerStyle({ profile, wash, accent, scrollY: 80, reduceMotion: true });
     expect(layers.parallaxY).toBe(0);
+  });
+
+  it("washes a skin token at the strong preset's shares, left to the browser to mix (My profile's banner)", () => {
+    const token = tokenBannerWash("--color-primary-badge");
+    expect(token).toEqual({
+      from: "color-mix(in srgb, var(--color-primary-badge) 82%, #f7f7f7)",
+      to: "color-mix(in srgb, var(--color-primary-badge) 55%, #f7f7f7)",
+    });
+    // drawn as the default wash: the band's two colours are the token's, with no veil and no pattern
+    const layers = bannerLayerStyle({ profile: botBannerProfile({}), wash: token, reduceMotion: true });
+    expect(layers.root).toMatchObject({ "--bot-profile-banner-from": token.from, "--bot-profile-banner-to": token.to });
+    expect(layers.veil).toBe(false);
+    expect(layers.showPattern).toBe(false);
   });
 });

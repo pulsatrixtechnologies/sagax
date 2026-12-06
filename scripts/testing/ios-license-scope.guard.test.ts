@@ -17,15 +17,23 @@ describe("the ios/ licensing boundary", () => {
   it("uses the canonical PolyForm Noncommercial body in both directories", () => {
     // SHA-256 of the published 1.0.0 Markdown with whitespace collapsed.
     // https://raw.githubusercontent.com/polyformproject/polyform-licenses/1.0.0/PolyForm-Noncommercial-1.0.0.md
-    for (const folder of ["business", "ios"]) {
-      const license = read(`${folder}/LICENSE`).replace(/\r\n/g, "\n");
-      const [notice, ...paragraphs] = license.split("\n\n");
-      expect(notice, folder).toMatch(/^Required Notice: Copyright 2026 Pulsatrix Technologies inc\./);
-      const body = paragraphs.join(" ").trim().replace(/\s+/g, " ");
-      expect(createHash("sha256").update(body).digest("hex"), folder).toBe(
-        "5a8c01b594ed382352228ff35852cfd03575600027949beceff63c6c10dd3677",
-      );
-    }
+    const license = read("business/LICENSE").replace(/\r\n/g, "\n");
+    expect(read("ios/LICENSE").replace(/\r\n/g, "\n")).toBe(license);
+    const [terms = "", standardBody = ""] = license.split("\n---\n");
+    expect(terms).toMatch(/^Required Notice: Copyright 2026 Pulsatrix Technologies inc\./);
+    const body = standardBody.trim().replace(/\s+/g, " ");
+    expect(createHash("sha256").update(body).digest("hex")).toBe(
+      "5a8c01b594ed382352228ff35852cfd03575600027949beceff63c6c10dd3677",
+    );
+  });
+
+  it("requires written permission for store distribution and preserves Apache rights", () => {
+    const [terms = ""] = read("business/LICENSE").split(/\r?\n---\r?\n/);
+    const text = terms.replace(/\s+/g, " ");
+    expect(text).toContain(
+      "Distributing this software or a derivative through an app store or public software marketplace requires the licensor's prior written permission.",
+    );
+    expect(text).toContain("It does not limit the Apache-licensed parts listed in LICENSING.md.");
   });
 
   it("uses the same additional permission in business/ and ios/", () => {

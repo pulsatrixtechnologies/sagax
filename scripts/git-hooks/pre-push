@@ -1,14 +1,26 @@
 #!/bin/sh
-# Runs before every push: the local merge gate, scripts/verify/release/verify-merge.mjs
-# (`pnpm verify:merge`). No CI runs on a private PR, so this is the barrier:
+# Runs before every push.
+#
+# A working push runs the light gate only, one selection of
+# scripts/fast-gate.sh (--only typecheck,lint,catalogs,terms,beside):
+# lint, typecheck, locale catalogs, source terms, the changed test files
+# and the tests beside a changed source (same folder, same stem). No guard
+# test, no test reached through an import, no related test. It writes no
+# ok-<sha> stamp of the merge gate.
+#
+# The whole gate, `pnpm verify:merge`, runs when the merge queue sets
+# SAGAX_GATE=merge, and on every push to main or to a release/* branch.
+# That push accepts a stamp verify-merge.mjs wrote, or runs the gate, which
+# writes the stamp. A hand-run `pnpm verify:merge` is the same whole gate.
+# No CI runs on a private PR, so the queue's run is the barrier before main:
 # lint, typecheck, locale catalogs, source terms, skin contrast, the guard
 # tests that break main silently (ratchets, goldens, source scans), the
-# tests beside the files of the diff, and the affected Swift package or Xcode targets
-# and their selected suites when iOS build inputs change, plus the Swift parity suites
-# that read a changed desktop file. A missing Swift binary is reported. Any
-# other probe failure fails the gate. The full Swift suite runs after merge.
-# A few minutes. The full suite is deliberately NOT here: it runs once, at
-# the version cut.
+# tests of the diff and the tests that reach them, and the affected Swift
+# package or Xcode targets and their selected suites when iOS build inputs
+# change, plus the Swift parity suites that read a changed desktop file. A
+# missing Swift binary is reported. Any other probe failure fails the gate.
+# The full Swift suite runs after merge. A few minutes. The full suite is
+# deliberately NOT here: it runs once, at the version cut.
 #
 # At normal priority (SAGAX_VERIFY_NICE lowers it), through a first come first served queue (mkdir locks and
 # waiter tickets in the common git dir) with SAGAX_GATE_LANES gates at once on the machine that
@@ -27,14 +39,16 @@
 # told the sha (SAGAX_VERIFY_SHA), stamps nothing when HEAD moves during it.
 #
 # Only a stamp verify-merge.mjs wrote counts (its first line is "ok <time>"),
-# #4316: a landing step that ran typecheck, lint and terms alone also left an
-# ok-<sha> file, empty, and the hook skipped every test, so a lot whose own
-# tests were red (#4354, #4356) still landed. On such a stamp the lint side is
-# done, so the hook runs the test side of the fast gate against the base
-# (scripts/fast-gate.sh --only tests,related,extra-source-text,extra-parity-pairs):
-# the tests of the touched files, the tests that reach them through imports,
-# the source-text tests and the parity pairs. Without a stamp it runs
-# verify:merge as before.
+# and only for the whole gate (#4316, #6438): a landing step that ran
+# typecheck, lint and terms alone also left an ok-<sha> file, empty, and the
+# hook skipped every test, so a lot whose own tests were red (#4354, #4356)
+# still landed. On such a stamp the whole gate runs the test side of the fast
+# gate against the base (scripts/fast-gate.sh --only
+# tests,related,extra-source-text,extra-parity-pairs): the tests of the
+# touched files, the tests that reach them through imports, the source-text
+# tests and the parity pairs. Without a real stamp it runs verify:merge.
+# A working push never takes that path: it runs the light gate and leaves
+# whatever stamp is there unread.
 #
 # Installed by `pnpm install` through scripts/install-git-hooks.mjs (sets
 # core.hooksPath). Skip once with `git push --no-verify`, or for a session
@@ -64,6 +78,7 @@ LOCK_DIR="$STAMP_DIR/queue.lock"
 # commit; a deleted ref (all-zero sha) sends nothing.
 PUSHED=""
 RELEASE_PUSH=""
+MAIN_PUSH=""
 if [ ! -t 0 ]; then
   while read -r _lref lsha _rref _rsha; do
     case "$lsha" in
@@ -74,6 +89,7 @@ if [ ! -t 0 ]; then
     c="$(git rev-parse --verify -q "$lsha^{commit}" 2>/dev/null)" || c="$lsha"
     PUSHED="$PUSHED $c"
     case "$_rref" in refs/heads/release/*) RELEASE_PUSH=1 ;; esac
+    case "$_rref" in refs/heads/main) MAIN_PUSH=1 ;; esac
   done
 fi
 
@@ -369,6 +385,20 @@ case "${SAGAX_VERIFY_NICE:-}" in
   *[!0-9]*) ;;
   *) command -v nice >/dev/null 2>&1 && NICE="nice -n $SAGAX_VERIFY_NICE" ;;
 esac
+# A working push is the light gate (#6438): one fast-gate selection, no
+# guard test, no import-reached test, no related test, and no ok-<sha>
+# stamp. The merge queue sets SAGAX_GATE=merge. A push to main or to a
+# release/* branch is always the whole gate, stamp or verify:merge.
+whole_gate() {
+  case "${SAGAX_GATE:-}" in merge) return 0 ;; esac
+  [ -n "$RELEASE_PUSH" ] || [ -n "$MAIN_PUSH" ]
+}
+if ! whole_gate; then
+  LIGHT_ONLY="typecheck,lint,catalogs,terms,beside"
+  echo "pre-push: light gate: ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $LIGHT_ONLY"
+  $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$LIGHT_ONLY"
+  exit 0
+fi
 if [ -f "$STAMP" ]; then
   TEST_SIDE="tests,related,extra-source-text,extra-parity-pairs"
   echo "pre-push: the stamp for $SHA_SHORT is not verify:merge's (no tests ran): ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $TEST_SIDE"

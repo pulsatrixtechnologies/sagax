@@ -8,6 +8,13 @@
 //   pnpm verify:merge --list          print the plan, run nothing
 //   pnpm verify:merge --ios           run the full Swift suite and simulator build
 //
+// A working push does not run this script (#6438). The pre-push hook runs the
+// light gate for it (lint, typecheck, locale catalogs, source terms, the
+// changed test files and the tests beside a changed source) and writes no
+// stamp. This script stays the whole gate: a hand run of `pnpm verify:merge`,
+// a push whose environment is SAGAX_GATE=merge (the merge queue), and a push
+// to main or to a release/* branch.
+//
 // Stages, in order:
 //   1. light checks, always: lint, typecheck, locale catalogs, source terms,
 //      skin contrast, unused files (about 30 s together)

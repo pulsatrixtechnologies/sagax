@@ -107,14 +107,18 @@ organization facts and schedules. Claims prevent overlap and follow the
 owner and bot independently of the selected role. Legacy stored fields are
 inert compatibility data and never restore configuration controls.
 
-Before every merge (and before every push, through the pre-push hook), run
-`pnpm verify:merge`: the local gate (lint, typecheck, locale catalogs, source
+Before every merge, run `pnpm verify:merge`: the whole local gate (lint, typecheck, locale catalogs, source
 terms, contrast, unused files via `pnpm check:unused`, the guard tests that
-break `main` silently, the tests beside the files of the diff, iOS when `ios/`
+break `main` silently, the tests beside the files of the diff and the tests that reach them, iOS when `ios/`
 or `shared/` changed; when the `swift` binary is missing (and only then) that stage is
 skipped; a `swift --version` that fails any other way fails the gate. The summary and the pull request comment say the Swift tests were not run there,
-and they run after the merge), a few minutes;
-no CI runs on a private PR. It writes its result on the branch's pull request
+and they run after the merge), a few minutes.
+The pre-push hook runs that whole gate when the merge queue sets `SAGAX_GATE=merge`,
+and on a push to `main` or a `release/*` branch. A working push runs the light
+gate only (lint, typecheck, locale catalogs, source terms, the changed test
+files and the tests beside a changed source) and writes no OK stamp.
+`pnpm verify:merge` by hand stays the whole gate.
+No CI runs on a private PR. It writes its result on the branch's pull request
 (a "verify:merge" comment with the commit it ran on): merge only a PR whose
 head commit has that OK; one without it was pushed around the gate
 (`--no-verify`). The full suite runs once, at the version cut.

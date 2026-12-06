@@ -12,7 +12,7 @@ Product surfaces: `POST /api/org/telephony/inbound`
 (`server/bots/bot-inbound-telephony.ts`, contract `perspicax-voice/1`), the
 spoken-register rules in `server/voice/voice-call-prompt.ts`, and the same
 `place_phone_call` card / refusal path as a written turn
-(`server/outbound/outbound-wiring.ts`).
+(`business/server/outbound/outbound-wiring.ts`).
 
 ## Command
 

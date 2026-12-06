@@ -75,7 +75,7 @@ import {
 import { issuedKey, type MediaProviderSource, type MediaSourceOptions } from "../media/provider-sources.ts";
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import { catalogVoiceIn, catalogVoiceSentence } from "../tts/catalog-voice-words.ts";
-import { voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
+import { callSpeechKeys, voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
 import { cleanVoiceModeSettings } from "../../shared/voice-mode.ts";
 import {
   candidateProvider,
@@ -648,7 +648,6 @@ function handshake(req: IncomingMessage): { key: string } | { status: number; er
 /** At most this many keyterms go back with a call's start (the same cap as
  * server/voice/voice-keyterms.ts, and what SFSpeechRecognizer takes well). */
 export const VOICE_CALL_KEYTERM_MAX = 100;
-
 
 function createSpeechAction(env: any) {
   const { adapterOf, deps, sayFallback, socketRefusal } = env;
@@ -1320,7 +1319,8 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     const booked: UsageFor = listening ? (candidate) => (model, input) => usageFor(candidate)(model, input, "listening") : usageFor;
     return listen(req, res, url, json, sttKeys, refusals, who, booked, keyterms(), target.threadId);
   }
-  if (action === "speech") return speech(req, res, url, json, ttsKeys, refusals, who, usageFor, voiceFor, target.threadId, { speed: target.speed, language: target.language });
+  // #6331 (D-20261130-012): the socket starts on the selected provider's keys.
+  if (action === "speech") return speech(req, res, url, json, callSpeechKeys(picked, routes.speech.serving, ttsKeys), refusals, who, usageFor, voiceFor, target.threadId, { speed: target.speed, language: target.language });
 
   if (action === "speak" || action === "stream") {
     const record = body as Record<string, unknown>;

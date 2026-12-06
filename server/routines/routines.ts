@@ -5173,9 +5173,9 @@ export class RoutineManager {
       this.emitRoutine(paused.routine);
       if (isTriggerSchedule(paused.routine.schedule)) this.notifyTriggerUpdated(paused.routine);
     }
-    // Port of OpenMausBot #3052: the same failure as the last outcome is
-    // reported once per streak (null = the owner was already told). A run
-    // told by its streak was not told before its telling run (problemAlert).
+    // The same failure as the last outcome is reported once per streak
+    // (null = the owner was already told). A run told by its streak was not
+    // told before its telling run (problemAlert).
     this.options.onRunFailed?.(cloneRun(run), alert === undefined && !this.streakTells(run) && this.failsLikeLastOutcome(run) ? null : alert);
   }
 

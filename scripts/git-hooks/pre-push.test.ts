@@ -193,6 +193,52 @@ describe("pre-push", () => {
   });
 });
 
+describe("content-free rebase (#6407)", () => {
+  function rebaseOntoNewMain() {
+    const prev = git("rev-parse", "HEAD");
+    git("checkout", "-q", "main");
+    write("src/c.ts", "export const c = 1;\n");
+    git("add", "-A");
+    git("commit", "-qm", "move main");
+    git("checkout", "-q", "work");
+    git("rebase", "--quiet", "main");
+    return prev;
+  }
+  function pushLine(prev: string) {
+    const head = git("rev-parse", "HEAD");
+    return { head, line: `refs/heads/work ${head} refs/heads/work ${prev}\n` };
+  }
+
+  it("runs light checks only and writes no OK stamp when the rebase changes no patch", () => {
+    const prev = rebaseOntoNewMain();
+    const { head, line } = pushLine(prev);
+    const { code, out, calls } = push(0, line);
+    expect(code, out).toBe(0);
+    expect(out).toContain("light checks only");
+    expect(calls).toBe("pnpm lint\npnpm typecheck\npnpm i18n:check\npnpm check:terms\n");
+    expect(existsSync(join(repo, `.git/sagax-verify-merge/ok-${head}`))).toBe(false);
+  });
+
+  it("runs the full gate when the rebase changes a patch", () => {
+    const prev = rebaseOntoNewMain();
+    write("src/a.ts", "export const a = 3;\n");
+    git("commit", "-qam", "real change");
+    const { line } = pushLine(prev);
+    const { code, out, calls } = push(1, line);
+    expect(code, out).not.toBe(0);
+    expect(out).not.toContain("light checks only");
+    expect(calls).toBe("pnpm verify:merge --base main\n");
+  });
+
+  it("runs the full gate for a new branch", () => {
+    const head = git("rev-parse", "HEAD");
+    const line = `refs/heads/work ${head} refs/heads/work ${ZERO}\n`;
+    const { code, calls } = push(1, line);
+    expect(code).not.toBe(0);
+    expect(calls).toBe("pnpm verify:merge --base main\n");
+  });
+});
+
 describe("pre-push stamp before the queue (#4392)", () => {
   it("lets a commit verify:merge stamped through at once while the lock is held", () => {
     holdLock(live());

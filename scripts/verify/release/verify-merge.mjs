@@ -16,16 +16,23 @@
 //   3. the tests of the diff: every changed test file, the tests beside a
 //      changed source (same folder, same stem: foo.test.ts, foo.*.test.ts,
 //      foo.e2e.test.ts), the tests beside a changed route's module, the
-//      tests that import a changed source, and the tests of an area the diff
-//      touches (AREA_TESTS: the connector matrix and the hosts' launch
-//      contract for the connector paths; catalogPlan of guard-tests.mjs: the
-//      catalog budget and wire tests for a file that feeds the tool list)
+//      tests that directly import a changed source and fit the time ceiling
+//      below, and the tests of an area the diff touches (AREA_TESTS: the
+//      connector matrix and the hosts' launch contract for the connector
+//      paths; catalogPlan of guard-tests.mjs: the catalog budget and wire
+//      tests for a file that feeds the tool list)
 //   3b. the related tests: the tests that reach a changed source through
-//      other files, under a time ceiling (#4316). Both lists come from
-//      scripts/fast-gate.sh, the one selection of both gates: a shared list,
-//      a locale key, a menu or a server module merged green here and broke
-//      the tests that depend on it, found only by the run after the merge.
-//      The summary says how many the ceiling cut; they run after the merge.
+//      other files, under a time ceiling (#4316). The tests that directly
+//      import a changed source have the same ceiling, 150 s estimated, as
+//      their own pool (#6407). Both lists come from scripts/fast-gate.sh,
+//      the one selection of both gates: a shared list, a locale key, a menu
+//      or a server module merged green here and broke the tests that depend
+//      on it, found only by the run after the merge. The summary says how
+//      many each ceiling cut; they run after the merge.
+//      A push that is only a rebase with no content change never reaches
+//      this script (#6407). The pre-push hook runs lint, typecheck, catalogs
+//      and terms, and writes no stamp, so the merge queue still runs this
+//      gate on that head before it merges.
 //   4. Compile the changed Swift package, app or watch target. Select the
 //      changed test suites and the package suites beside changed sources.
 //      Xcode runs only the selected app or UI suites. Full tests run after merge.
@@ -257,14 +264,16 @@ function siblingTests(file) {
 }
 
 /** The tests that depend on the commit's changed sources, as
- * scripts/fast-gate.sh selects them (#4316): `tests` (the tests of a changed
- * source's stem and the tests that import it) and `related` (the tests that
- * reach it through other files, within the gate's time ceiling), plus `cut`
- * (the related tests the ceiling left to the run after the merge) and the
- * gate's own lines about its choice. One selection for both gates: this
- * asks the fast gate for its plan (--dry-run) and runs nothing itself. */
+ * scripts/fast-gate.sh selects them (#4316, #6407): `tests` (the tests of a
+ * changed source's stem, and the tests that import it and fit the 150 s
+ * ceiling), `related` (the tests that reach it through other files, within
+ * the same ceiling, its own pool), `cut` (the related tests the ceiling left
+ * to the run after the merge), `directCut` (the direct importers that the
+ * ceiling left out) and the gate's own lines about its choice. One
+ * selection for both gates: this asks the fast gate for its plan (--dry-run)
+ * and runs nothing itself. */
 export function dependentTests(base, root = ROOT, spawn = spawnSync) {
-  const empty = { tests: [], related: [], cut: [], notes: [] };
+  const empty = { tests: [], related: [], cut: [], directCut: [], notes: [] };
   const script = join(root, "scripts", "fast-gate.sh");
   if (!existsSync(script)) return empty;
   const logDir = mkdtempSync(join(tmpdir(), "verify-merge-related-"));
@@ -272,7 +281,7 @@ export function dependentTests(base, root = ROOT, spawn = spawnSync) {
     const result = spawn("bash", [script, "--base", base, "--only", "tests,related", "--dry-run"], { cwd: root, encoding: "utf8", env: { ...process.env, FAST_GATE_LOG_DIR: logDir }, stdio: ["ignore", "pipe", "pipe"] });
     const read = (name) => { try { return lines(readFileSync(join(logDir, name), "utf8")); } catch { return []; } };
     const notes = lines(`${result.stdout ?? ""}\n${result.stderr ?? ""}`).filter((line) => line.startsWith("fast-gate: ") && !/ touched file\(s\) since /.test(line));
-    return { tests: read("tests.txt").filter(isVitestFile), related: read("related.txt").filter(isVitestFile), cut: read("related-cut.txt"), notes };
+    return { tests: read("tests.txt").filter(isVitestFile), related: read("related.txt").filter(isVitestFile), cut: read("related-cut.txt"), directCut: read("direct-cut.txt"), notes };
   } finally {
     rmSync(logDir, { recursive: true, force: true });
   }
@@ -387,7 +396,7 @@ function plan(options) {
   for (const test of dependent.tests) tests.add(test);
   const related = dependent.related.filter((test) => !tests.has(test));
   const ios = iosPlan(changed, options.ios);
-  return { changed, tests: [...tests].sort(), related, cut: dependent.cut, dependentNotes: dependent.notes, electronTests: [...electronTests].sort(), ios };
+  return { changed, tests: [...tests].sort(), related, cut: dependent.cut, directCut: dependent.directCut ?? [], dependentNotes: dependent.notes, electronTests: [...electronTests].sort(), ios };
 }
 
 function run(label, command, { cwd = ROOT } = {}) {
@@ -516,7 +525,7 @@ function main() {
   const options = parseArgs(process.argv.slice(2));
   const startSha = headSha();
   const moved = headMoved((process.env.SAGAX_VERIFY_SHA ?? "").trim(), startSha);
-  const { changed, tests, related: relatedAll, cut, dependentNotes, electronTests, ios } = plan(options);
+  const { changed, tests, related: relatedAll, cut, directCut, dependentNotes, electronTests, ios } = plan(options);
   const guards = existingGuardTests(ROOT);
   const diffTests = tests.filter((file) => !guards.includes(file));
   const related = relatedAll.filter((file) => !guards.includes(file));
@@ -526,6 +535,7 @@ function main() {
   console.log(`  tests of the diff: ${diffTests.length ? diffTests.join(", ") : "none"}`);
   console.log(`  related tests (reach a changed source through imports): ${related.length ? related.join(", ") : "none"}`);
   if (cut.length) console.log(`  related tests cut by the time ceiling, left to the run after the merge (${cut.length}): ${cut.slice(0, 10).join(", ")}${cut.length > 10 ? ` and ${cut.length - 10} more` : ""}`);
+  if (directCut.length) console.log(`  tests that import a changed file, cut by the time ceiling, left to the run after the merge (${directCut.length}): ${directCut.slice(0, 10).join(", ")}${directCut.length > 10 ? ` and ${directCut.length - 10} more` : ""}`);
   for (const note of dependentNotes) console.log(`  ${note}`);
   if (electronTests.length) console.log(`  electron tests: ${electronTests.join(", ")}`);
   if (!ios) console.log("  iOS: skipped (no iOS build inputs changed)");

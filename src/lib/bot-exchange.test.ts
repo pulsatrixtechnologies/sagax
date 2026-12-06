@@ -22,9 +22,9 @@ function line(id: string, role: "bot" | "user", text: string, at: number, extra?
 }
 
 const quasar = { botId: "cry", name: "Quasar", color: "blue" as const };
-const unraid = { botId: "un", name: "unRAID", color: "orange" as const };
+const studio = { botId: "un", name: "Studio Server", color: "orange" as const };
 const members = [
-  { id: "un", name: "unRAID", color: "orange" },
+  { id: "un", name: "Studio Server", color: "orange" },
   { id: "cry", name: "Quasar", color: "blue" },
 ];
 
@@ -80,11 +80,11 @@ describe("collapseBotExchanges", () => {
   it("collapses another bot's line in this 1:1, and a roomRequest copy", () => {
     const foreign = line("f", "bot", "done", 1, { from: quasar });
     const request = line("q", "bot", "please check", 2, { from: quasar, roomRequest: { id: "rr", phase: "request" } });
-    const items = collapseBotExchanges([foreign, request], { selfBotId: "un", self: { id: "un", name: "unRAID", color: "orange" } });
+    const items = collapseBotExchanges([foreign, request], { selfBotId: "un", self: { id: "un", name: "Studio Server", color: "orange" } });
     expect(items).toHaveLength(1);
     if (items[0]?.kind !== "exchange") throw new Error("expected a run");
     expect(items[0].run.party.name).toBe("Quasar");
-    expect(items[0].run.ends.map((party) => party.name)).toEqual(["unRAID", "Quasar"]);
+    expect(items[0].run.ends.map((party) => party.name)).toEqual(["Studio Server", "Quasar"]);
   });
 
   it("leaves a room bot reply inline when it is not a pair, a peer, or a room request", () => {
@@ -93,10 +93,10 @@ describe("collapseBotExchanges", () => {
   });
 
   it("collapses a pair channel and lets a person line split the run", () => {
-    const ping = line("a", "bot", "ping", 1, { from: unraid });
+    const ping = line("a", "bot", "ping", 1, { from: studio });
     const pong = line("b", "bot", "pong", 2, { from: quasar });
     const wait = line("u", "user", "wait", 3);
-    const again = line("c", "bot", "ok", 4, { from: unraid });
+    const again = line("c", "bot", "ok", 4, { from: studio });
     const items = collapseBotExchanges([ping, pong, wait, again], { pairChannel: true, members });
     expect(items.map((item) => item.kind)).toEqual(["exchange", "message", "exchange"]);
     if (items[0]?.kind !== "exchange" || items[2]?.kind !== "exchange") throw new Error("expected runs");
@@ -160,7 +160,7 @@ describe("collapseBotExchanges", () => {
   });
 
   it("keeps another bot's tool call out of a pair channel's lines", () => {
-    const ping = line("a", "bot", "ping", 1, { from: unraid });
+    const ping = line("a", "bot", "ping", 1, { from: studio });
     const step = { id: "t", role: "bot", kind: "activity", at: 2, from: quasar, tool: { name: "use_tool", ok: false } } as Message;
     expect(collapseBotExchanges([step], { pairChannel: true, members }).map((item) => item.kind)).toEqual(["message"]);
     expect(collapseBotExchanges([ping, step], { pairChannel: true, members }).map((item) => item.kind)).toEqual(["exchange", "message"]);
@@ -192,10 +192,10 @@ describe("the open sheet", () => {
 describe("chipParty", () => {
   it("uses the single other bot, else the first bot that is not self", () => {
     const nimbusParty: ExchangeParty = { id: "cry", name: "Quasar" };
-    const unraidParty: ExchangeParty = { id: "un", name: "unRAID" };
+    const studioParty: ExchangeParty = { id: "un", name: "Studio Server" };
     expect(chipParty([nimbusParty, nimbusParty], "un").name).toBe("Quasar");
-    expect(chipParty([unraidParty, nimbusParty], "un").name).toBe("Quasar");
-    expect(chipParty([nimbusParty, unraidParty]).name).toBe("Quasar");
+    expect(chipParty([studioParty, nimbusParty], "un").name).toBe("Quasar");
+    expect(chipParty([nimbusParty, studioParty]).name).toBe("Quasar");
   });
 });
 

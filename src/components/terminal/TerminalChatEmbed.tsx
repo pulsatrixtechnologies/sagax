@@ -52,7 +52,7 @@ export function terminalEmbedLabel(embed: TerminalEmbed): string {
   return embed.provider === "tailcat" ? t("remoteSession.terminal") : embed.label;
 }
 
-/** The folded row: "Remote session · DEVJC-FS-01 · Ended · 4 min". */
+/** The folded row: "Remote session · Studio-Server · Ended · 4 min". */
 export function terminalFoldedLabel(embed: TerminalEmbed, status: "connecting" | "live" | "ended"): string {
   const duration = status === "ended" ? terminalDurationLabel(embed.openedAt, embed.endedAt) : "";
   return [

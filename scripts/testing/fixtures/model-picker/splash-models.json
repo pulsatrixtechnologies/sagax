@@ -2,11 +2,11 @@
   "object": "list",
   "data": [
     {
-      "id": "qwen3.8-flash-next",
+      "id": "harbor-swift",
       "object": "model",
       "created": 1767225600,
-      "owned_by": "ds4.c",
-      "name": "Qwen3.8 Flash Next",
+      "owned_by": "example",
+      "name": "Harbor Swift",
       "context_length": 262144,
       "top_provider": {
         "context_length": 262144,
@@ -29,11 +29,11 @@
       ]
     },
     {
-      "id": "qwen3.8-flash-next-chat",
+      "id": "harbor-swift-chat",
       "object": "model",
       "created": 1767225600,
-      "owned_by": "ds4.c",
-      "name": "Qwen3.8 Flash Next",
+      "owned_by": "example",
+      "name": "Harbor Swift",
       "context_length": 262144,
       "top_provider": {
         "context_length": 262144,
@@ -56,11 +56,11 @@
       ]
     },
     {
-      "id": "qwen3.8-flash-next-reasoner",
+      "id": "harbor-swift-reasoner",
       "object": "model",
       "created": 1767225600,
-      "owned_by": "ds4.c",
-      "name": "Qwen3.8 Flash Next",
+      "owned_by": "example",
+      "name": "Harbor Swift",
       "context_length": 262144,
       "top_provider": {
         "context_length": 262144,
@@ -82,6 +82,5 @@
         "reasoning_effort"
       ]
     }
-  ],
-  "_recorded": "ds4 (DwarfStar) GET /v1/models, 2026-10-13"
+  ]
 }

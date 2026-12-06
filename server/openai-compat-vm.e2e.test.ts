@@ -224,7 +224,10 @@ describe("openai-compat Local VM tools", () => {
     await idle(bot.id);
     const continuation = requests[2];
     expect(toolNames(continuation), JSON.stringify({ tools: toolNames(continuation), requests: requests.length })).toContain("computer_screenshot");
-    expect(toolNames(continuation)).toContain("agents_select_computer");
+    // #6204: the select_computer move is over. The continuation re-mounts
+    // the tools the new surface owns, and select_computer is left out of
+    // the catalog (the turn no longer carries an eligible message).
+    expect(toolNames(continuation)).not.toContain("agents_select_computer");
     const shown = (await api("GET", "/api/bots")).bots.find((item: any) => item.id === bot.id).messages;
     // no approval card; the intro card of a new bot (#1354) is not one
     expect(shown.filter((message: any) => message.card?.requestId)).toEqual([]);

@@ -370,7 +370,7 @@ describe("RoutineRequestService", () => {
     const full = await service.submit({ botId: "bot-a", threadId: "full-thread", proposal: createProposal(), quoteRefused: true });
     expect(full).toMatchObject({ state: "applied", result: { action: "create" } });
     expect(routines.listRoutines()).toHaveLength(1);
-    const ask = await service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: createProposal({ name: "Second", instructions: "Remind Alubar about the evaluation." }), quoteRefused: true });
+    const ask = await service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: createProposal({ name: "Second", instructions: "Remind Northwind about the evaluation." }), quoteRefused: true });
     expect(ask.state).toBe("pending");
     expect(routines.listRoutines()).toHaveLength(1);
   });

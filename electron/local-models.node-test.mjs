@@ -70,13 +70,13 @@ test("a non-allowlisted path and a non-loopback base are refused before any fetc
   assert.equal(validBridgeOperation({ action: "local_model", endpoint: "desk8002", http_method: "GET", http_path: "/models" }), true);
 });
 
-// The shape `curl http://127.0.0.1:8002/v1/models` returns from DwarfStar (ds4.c).
+// A sample OpenAI-format model catalog with optional model metadata.
 const ds4Row = id => ({
-  id, object: "model", created: 1767225600, owned_by: "ds4.c", name: "Qwen3.8 Flash Next", context_length: 262144,
+  id, object: "model", created: 1767225600, owned_by: "example", name: "Harbor Swift", context_length: 262144,
   top_provider: { context_length: 262144, max_completion_tokens: 262144, is_moderated: false },
   supported_parameters: ["tools", "tool_choice", "max_tokens", "temperature", "top_p", "stream", "reasoning_effort"],
 });
-const DS4_MODELS = { object: "list", data: [ds4Row("qwen3.8-flash-next"), ds4Row("qwen3.8-flash-next-chat"), { id: "nomic-embed-text", name: "Embed" }] };
+const DS4_MODELS = { object: "list", data: [ds4Row("harbor-swift"), ds4Row("harbor-swift-chat"), { id: "nomic-embed-text", name: "Embed" }] };
 
 const GATEWAY_MODELS = { object: "list", data: [
   { id: "demo-flash", name: "Demo Flash", capabilities: ["chat.completions", "messages", "future.thing"], ready: true },
@@ -96,11 +96,11 @@ test("a gateway's capabilities and ready flag are kept, unknown strings dropped"
   assert.deepEqual(modelDetailsFromPayload(many)[0].capabilities, ["messages"]);
 });
 
-test("the DwarfStar /v1/models shape yields ids, names and context windows", async () => {
-  assert.deepEqual(modelIdsFromPayload(DS4_MODELS), ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"]);
+test("the Splash /v1/models shape yields ids, names and context windows", async () => {
+  assert.deepEqual(modelIdsFromPayload(DS4_MODELS), ["harbor-swift", "harbor-swift-chat"]);
   assert.deepEqual(modelDetailsFromPayload(DS4_MODELS), [
-    { id: "qwen3.8-flash-next", name: "Qwen3.8 Flash Next", contextLength: 262144 },
-    { id: "qwen3.8-flash-next-chat", name: "Qwen3.8 Flash Next", contextLength: 262144 },
+    { id: "harbor-swift", name: "Harbor Swift", contextLength: 262144 },
+    { id: "harbor-swift-chat", name: "Harbor Swift", contextLength: 262144 },
   ]);
   // No name, a name equal to the id, a nonsense window: only what is useful stays.
   assert.deepEqual(modelDetailsFromPayload({ data: [{ id: "a" }, { id: "b", name: "b", context_length: -5 }, { id: "c", top_provider: { context_length: 4096 } }] }),
@@ -113,15 +113,15 @@ test("the DwarfStar /v1/models shape yields ids, names and context windows", asy
     return new Response(JSON.stringify(DS4_MODELS), { status: 200, headers: { "content-type": "application/json" } });
   };
   const probed = await probeLoopbackCatalog("http://127.0.0.1:8002/v1", fetchImpl);
-  assert.deepEqual(probed.models, ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"]);
-  assert.equal(probed.details[0].name, "Qwen3.8 Flash Next");
+  assert.deepEqual(probed.models, ["harbor-swift", "harbor-swift-chat"]);
+  assert.equal(probed.details[0].name, "Harbor Swift");
   // The catalog probe also asks /v1/messages once (no body that runs a model).
   assert.deepEqual(urls, [
     { url: "http://127.0.0.1:8002/v1/models", method: "GET", redirect: "error" },
     { url: "http://127.0.0.1:8002/v1/messages", method: "POST", redirect: "error" },
   ]);
   assert.equal(probed.anthropic, true);
-  assert.deepEqual(await probeLoopbackModels("http://127.0.0.1:8002/v1", fetchImpl), ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"]);
+  assert.deepEqual(await probeLoopbackModels("http://127.0.0.1:8002/v1", fetchImpl), ["harbor-swift", "harbor-swift-chat"]);
   assert.equal(probed.status, "answered");
   // An invalid loopback base is the only null: a reachable base always carries
   // a status for the Settings panel.
@@ -161,7 +161,7 @@ test("the bridge publishes names, falls back for an older server, and probes aga
     if (req.url === "/api/auth/session") return send({ kind: "session", identity: "perspicax" });
     if (req.url === "/api/me/preferences") return send({ preferences: {} });
     if (req.url === "/api/desktop-bridge/connect") return send({ ok: true });
-    if (req.url === "/api/me/local-models") return send({ expose: true, share: false, endpoints: [{ id: "desk8002", label: "DwarfStar", baseUrl: base }] });
+    if (req.url === "/api/me/local-models") return send({ expose: true, share: false, endpoints: [{ id: "desk8002", label: "Splash", baseUrl: base }] });
     if (req.url.endsWith("/local-models")) {
       const parsed = JSON.parse(body);
       publishes.push(parsed);
@@ -176,7 +176,7 @@ test("the bridge publishes names, falls back for an older server, and probes aga
   const origin = `http://127.0.0.1:${org.address().port}`;
   const bridge = createDesktopBridge({
     environment: () => ({ id: "org", name: "Example", origin }), fetch: globalThis.fetch, cookieHeader: async () => "",
-    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "omb-bridge-models"), activityFile: path.join(os.tmpdir(), `omb-bridge-models-${process.pid}.jsonl`),
+    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "sagax-bridge-models"), activityFile: path.join(os.tmpdir(), `sagax-bridge-models-${process.pid}.jsonl`),
     WebSocketImpl: null, retryMs: 50, localModelFreshMs: 300,
   });
   try {
@@ -189,10 +189,10 @@ test("the bridge publishes names, falls back for an older server, and probes aga
     modelServerUp = true;
     await bridge.refreshLocalModels();
     const withDetails = publishes.find(row => row.endpoints[0]?.details);
-    assert.deepEqual(withDetails.endpoints[0].models, ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"]);
-    assert.deepEqual(withDetails.endpoints[0].details[0], { id: "qwen3.8-flash-next", name: "Qwen3.8 Flash Next", contextLength: 262144 });
+    assert.deepEqual(withDetails.endpoints[0].models, ["harbor-swift", "harbor-swift-chat"]);
+    assert.deepEqual(withDetails.endpoints[0].details[0], { id: "harbor-swift", name: "Harbor Swift", contextLength: 262144 });
     const plain = publishes.at(-1);
-    assert.deepEqual(plain, { endpoints: [{ id: "desk8002", label: "DwarfStar", models: ["qwen3.8-flash-next", "qwen3.8-flash-next-chat"] }] });
+    assert.deepEqual(plain, { endpoints: [{ id: "desk8002", label: "Splash", models: ["harbor-swift", "harbor-swift-chat"] }] });
     assert.equal(JSON.stringify(publishes).includes(base), false, "the server never receives the loopback URL");
     // Reopening at once reuses the fresh answer.
     const probes = modelProbes;
@@ -235,7 +235,7 @@ test("the bridge probes its endpoints at once, so a slow one never holds back th
   const started = Date.now();
   const bridge = createDesktopBridge({
     environment: () => ({ id: "org", name: "Example", origin }), fetch: globalThis.fetch, cookieHeader: async () => "",
-    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "omb-bridge-models-par"), activityFile: path.join(os.tmpdir(), `omb-bridge-models-par-${process.pid}.jsonl`),
+    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "sagax-bridge-models-par"), activityFile: path.join(os.tmpdir(), `sagax-bridge-models-par-${process.pid}.jsonl`),
     WebSocketImpl: null, retryMs: 50, localModelFreshMs: 300,
   });
   try {
@@ -560,17 +560,17 @@ test("a server that stops answering /models forgets its Anthropic answer", async
   resetAnthropicProbeCache();
 });
 
-test("the oMLX seed points at 127.0.0.1:8000", () => {
-  const omlx = SEED_ENDPOINTS.find((row) => row.label === "oMLX");
-  assert.equal(omlx.baseUrl, "http://127.0.0.1:8000/v1");
-  assert.equal(omlx.id, "desk8000");
+test("the port 8000 seed retains its endpoint address", () => {
+  const endpoint = SEED_ENDPOINTS.find((row) => row.id === "desk8000");
+  assert.equal(endpoint.baseUrl, "http://127.0.0.1:8000/v1");
+  assert.equal(endpoint.id, "desk8000");
   assert.equal(SEED_ENDPOINTS.some((row) => row.baseUrl.includes(":8080")), false, "the stale :8080 seed is gone");
 });
 
 test("the probe uses the per-endpoint key, so a key-required server flips from needs_key to answered", async () => {
   const base = "http://127.0.0.1:8000/v1";
-  const models = { data: [{ id: "ornith-122b" }] };
-  // oMLX/Ornith: 401 to the anonymous bearer, a catalog to the right key.
+  const models = { data: [{ id: "harbor-swift" }] };
+  // The fixture returns 401 until the client sends the configured key.
   const serverFor = (right) => async (url, init) => {
     const auth = init.headers?.Authorization ?? init.headers?.authorization;
     if (auth !== `Bearer ${right}`) return new Response("API key required", { status: 401 });
@@ -580,20 +580,20 @@ test("the probe uses the per-endpoint key, so a key-required server flips from n
   };
   // No key: reachable but reads as needs_key, and nothing is selectable.
   resetAnthropicProbeCache();
-  const anon = await probeLoopbackCatalog(base, serverFor("sk-ornith"));
+  const anon = await probeLoopbackCatalog(base, serverFor("sk-harbor"));
   assert.equal(anon.status, "needs_key");
   assert.deepEqual(anon.models, []);
   // A wrong key stays needs_key.
   resetAnthropicProbeCache();
-  const wrong = await probeLoopbackCatalog(base, serverFor("sk-ornith"), "sk-wrong");
+  const wrong = await probeLoopbackCatalog(base, serverFor("sk-harbor"), "sk-wrong");
   assert.equal(wrong.status, "needs_key");
   assert.deepEqual(wrong.models, []);
   // The right key: answered, the model becomes selectable, and the Anthropic
   // probe went out with the key too.
   resetAnthropicProbeCache();
-  const ok = await probeLoopbackCatalog(base, serverFor("sk-ornith"), "sk-ornith");
+  const ok = await probeLoopbackCatalog(base, serverFor("sk-harbor"), "sk-harbor");
   assert.equal(ok.status, "answered");
-  assert.deepEqual(ok.models, ["ornith-122b"]);
+  assert.deepEqual(ok.models, ["harbor-swift"]);
   assert.equal(ok.anthropic, true);
   resetAnthropicProbeCache();
 });
@@ -603,9 +603,9 @@ test("executeLocalModel sends the per-endpoint key as the bearer; no key keeps t
   const fetchImpl = async (_url, init) => { seen.push(init.headers); return new Response("{}", { status: 200, headers: { "content-type": "application/json" } }); };
   const op = { action: "local_model", endpoint: "desk8000", http_method: "POST", http_path: "/messages", json: "{}", timeout_seconds: 60 };
   // With a key: Authorization and x-api-key both carry it.
-  await executeLocalModel(op, () => "http://127.0.0.1:8000/v1", fetchImpl, undefined, () => true, () => "sk-ornith");
-  assert.equal(seen[0].Authorization, "Bearer sk-ornith");
-  assert.equal(seen[0]["x-api-key"], "sk-ornith");
+  await executeLocalModel(op, () => "http://127.0.0.1:8000/v1", fetchImpl, undefined, () => true, () => "sk-harbor");
+  assert.equal(seen[0].Authorization, "Bearer sk-harbor");
+  assert.equal(seen[0]["x-api-key"], "sk-harbor");
   // No key resolver, or a null key: the anonymous path, unchanged ("local").
   await executeLocalModel(op, () => "http://127.0.0.1:8000/v1", fetchImpl, undefined, () => true);
   assert.equal(seen[1].Authorization, "Bearer local");
@@ -618,13 +618,13 @@ test("executeLocalModel sends the per-endpoint key as the bearer; no key keeps t
 });
 
 test("the bridge authenticates a key-required server with the desktop key, and never sends the key to the org", async () => {
-  const KEY = "sk-ornith-secret";
+  const KEY = "sk-harbor-secret";
   const modelServer = http.createServer((req, res) => {
     if (req.headers.authorization !== `Bearer ${KEY}`) { res.statusCode = 401; return res.end("API key required"); }
     if (req.url === "/v1/messages") { res.statusCode = 400; return res.end("{}"); }
     if (req.url !== "/v1/models") { res.statusCode = 404; return res.end("no"); }
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ data: [{ id: "ornith-122b" }] }));
+    res.end(JSON.stringify({ data: [{ id: "harbor-swift" }] }));
   });
   await new Promise((resolve) => modelServer.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${modelServer.address().port}/v1`;
@@ -636,7 +636,7 @@ test("the bridge authenticates a key-required server with the desktop key, and n
     if (req.url === "/api/auth/session") return send({ kind: "session", identity: "perspicax" });
     if (req.url === "/api/me/preferences") return send({ preferences: {} });
     if (req.url === "/api/desktop-bridge/connect") return send({ ok: true });
-    if (req.url === "/api/me/local-models") return send({ expose: true, share: false, endpoints: [{ id: "desk8000", label: "oMLX", baseUrl: base }] });
+    if (req.url === "/api/me/local-models") return send({ expose: true, share: false, endpoints: [{ id: "desk8000", label: "Splash", baseUrl: base }] });
     if (req.url.endsWith("/local-models")) { publishes.push(JSON.parse(body)); return send({ ok: true }); }
     if (req.url.endsWith("/poll")) { await new Promise((resolve) => setTimeout(resolve, 200)); return send({ job: null }); }
     res.statusCode = 404; send({});
@@ -646,7 +646,7 @@ test("the bridge authenticates a key-required server with the desktop key, and n
   resetAnthropicProbeCache();
   const bridge = createDesktopBridge({
     environment: () => ({ id: "org", name: "Example", origin }), fetch: globalThis.fetch, cookieHeader: async () => "",
-    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "omb-bridge-key"), activityFile: path.join(os.tmpdir(), `omb-bridge-key-${process.pid}.jsonl`),
+    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "sagax-bridge-key"), activityFile: path.join(os.tmpdir(), `sagax-bridge-key-${process.pid}.jsonl`),
     WebSocketImpl: null, retryMs: 50, localModelFreshMs: 300,
     localModelKeyFor: (candidate) => (candidate === base ? KEY : null),
   });
@@ -654,7 +654,7 @@ test("the bridge authenticates a key-required server with the desktop key, and n
     bridge.sync();
     for (let tries = 0; tries < 200 && !publishes.some((row) => row.endpoints.length); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
     const answered = publishes.find((row) => row.endpoints.length);
-    assert.deepEqual(answered.endpoints[0].models, ["ornith-122b"]);
+    assert.deepEqual(answered.endpoints[0].models, ["harbor-swift"]);
     assert.deepEqual(answered.probes.find((row) => row.id === "desk8000"), { id: "desk8000", status: "answered" });
     // The key never rides the org-bound payload.
     assert.equal(JSON.stringify(publishes).includes(KEY), false, "the key must never reach the organization server");
@@ -727,4 +727,8 @@ test("a slow desktop link groups available bytes and keeps each POST bounded", a
   assert.ok(sent.every((bytes) => bytes.length <= 32_768));
   assert.deepEqual(Buffer.concat(sent), Buffer.concat([first, ...Array(total).fill(part)]));
   assert.equal(result.localModel.streamBytes, first.length + total * part.length);
+});
+
+test("the first loopback suggestion uses the generic local server label", () => {
+  assert.equal(SEED_ENDPOINTS[0].label, "Splash");
 });

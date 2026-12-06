@@ -1587,8 +1587,18 @@ describe("ClaudeDriver turns (fake CLI)", () => {
         await recorder.until(() => recorder.events.filter((e) => e.type === "turn.completed").length > before);
         const seen = JSON.parse(readFileSync(dump, "utf8")) as { pid: number; mcpConfig: { mcpServers: Record<string, { env?: Record<string, string> }> } };
         // bot-owned mounts ride the tool gate: the capability file is inside the gate's upstream
-        const dumped = JSON.stringify(seen.mcpConfig.mcpServers["demo-server"] ?? {});
-        return { pid: seen.pid, dumped };
+        const mount = seen.mcpConfig.mcpServers["demo-server"] ?? {};
+        // Read the capability file's path from the parsed mount, not through
+        // a regex over the dumped text: on Windows the path is full of
+        // backslashes, which the text patterns got wrong (#6302). The gate
+        // re-serializes the upstream, so its env arrives double-escaped.
+        const gateUpstream = (() => {
+          const raw = mount.env?.SAGAX_GATE_UPSTREAM;
+          if (!raw) return null;
+          try { return JSON.parse(raw) as { env?: Record<string, string> }; } catch { return null; }
+        })();
+        const filePath = mount.env?.SAGAX_SANDBOX_TOKEN_FILE ?? gateUpstream?.env?.SAGAX_SANDBOX_TOKEN_FILE;
+        return { pid: seen.pid, filePath, dumped: JSON.stringify(mount) };
       };
       const first = await send(1);
       const second = await send(2);
@@ -1600,14 +1610,8 @@ describe("ClaudeDriver turns (fake CLI)", () => {
       // the live process keeps the launch value; the file holds the current turn's capability
       expect(warns.filter((line) => line.includes("relaunch")).join("\n")).toBe("");
       // after turn 3 the capability file holds cap-3 (#5976)
-      const filePath = (() => {
-        const fromJson = /"SAGAX_SANDBOX_TOKEN_FILE"\s*:\s*"([^"]+)"/.exec(third.dumped);
-        if (fromJson) return fromJson[1];
-        const fromEscaped = /SAGAX_SANDBOX_TOKEN_FILE\\":\\"([^\\]+)\\"/.exec(third.dumped);
-        return fromEscaped?.[1];
-      })();
-      expect(filePath).toBeTruthy();
-      expect(readFileSync(filePath!, "utf8")).toBe("cap-3");
+      expect(third.filePath).toBeTruthy();
+      expect(readFileSync(third.filePath!, "utf8")).toBe("cap-3");
       // the timing line shortens the thread id; match on the shared prefix
       const latency = logs.filter((line) => line.includes("[turn-latency] claude") && line.includes("thread=t-relaye"));
       expect(latency).toHaveLength(3);

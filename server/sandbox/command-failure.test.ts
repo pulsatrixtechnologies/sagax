@@ -97,7 +97,7 @@ describe("a failed command says why (#4146)", () => {
 
 const DATA = "/data/.sagax";
 const paths = {
-  dataRoots: [DATA, "/mnt/disk/.sagax"],
+  dataRoots: [DATA, "/srv/demo/.sagax"],
   plugins: [{ name: "helper", dir: `${DATA}/plugins/org/helper` }, { name: "helper-tools", dir: "/opt/plugins/helper-tools" }],
   folder: "/workspace/bots/nova",
 };
@@ -109,7 +109,7 @@ describe("a command that names a path of the server's data folder (#4146)", () =
     expect(commandForEnvironment(`bash ${DATA}/engine-policies/plugin-agents/abc123/def456/helper/x.sh`, paths))
       .toEqual({ command: "bash /workspace/sagax-plugins/helper/x.sh" });
     // the longest plugin name wins; the linked spelling of the data folder too
-    expect(commandForEnvironment(`cat "/mnt/disk/.sagax/principals/p1/claude/plugins/data/helper-tools-market/state.json"`, paths))
+    expect(commandForEnvironment(`cat "/srv/demo/.sagax/principals/p1/claude/plugins/data/helper-tools-market/state.json"`, paths))
       .toEqual({ command: `cat "/workspace/sagax-plugin-data/helper-tools/state.json"` });
     expect(commandForEnvironment("ls /opt/plugins/helper-tools/bin", paths)).toEqual({ command: "ls /workspace/sagax-plugins/helper-tools/bin" });
   });

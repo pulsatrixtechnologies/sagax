@@ -122,27 +122,27 @@
       }
     },
     {
-      "instanceId": "dwarfstar",
+      "instanceId": "splash",
       "driverKind": "pi",
-      "displayName": "DwarfStar",
+      "displayName": "Splash",
       "snapshot": {
         "state": "available",
         "authenticated": true,
         "version": "2.1.0"
       },
       "models": {
-        "default": "ds::llama-3.3-70b",
+        "default": "splash::harbor-swift",
         "options": [
           {
-            "id": "ds::llama-3.3-70b",
-            "label": "DwarfStar: Llama 3.3 70B",
+            "id": "splash::harbor-swift",
+            "label": "Splash: Harbor Swift",
             "custom": true,
             "local": true,
             "loaded": true
           },
           {
-            "id": "ds::qwen2.5-32b",
-            "label": "DwarfStar: Qwen 2.5 32B",
+            "id": "splash::harbor-fast",
+            "label": "Splash: Harbor Fast",
             "custom": true,
             "local": true
           }

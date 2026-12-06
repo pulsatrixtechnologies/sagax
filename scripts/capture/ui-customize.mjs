@@ -8,6 +8,7 @@
  */
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,7 +17,7 @@ const arg = (name, fallback) => {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : fallback;
 };
-const outDir = resolve(arg("--out", "/Users/Workspace/artifacts/issues-zero-2026-11-27/sagax/r4/captures"));
+const outDir = resolve(arg("--out", join(tmpdir(), "sagax-ui-customize-captures")));
 const port = Number(arg("--port", "5372"));
 
 async function waitForServer(url, ms = 120_000) {

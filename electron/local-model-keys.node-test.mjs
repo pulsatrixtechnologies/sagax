@@ -25,7 +25,7 @@ function fakeStore() {
 }
 
 test("normalizeApiKey keeps a bounded single-line key and rejects empties and control characters", () => {
-  assert.equal(normalizeApiKey("  sk-ornith-123  "), "sk-ornith-123");
+  assert.equal(normalizeApiKey("  sk-harbor-123  "), "sk-harbor-123");
   assert.equal(normalizeApiKey(""), null);
   assert.equal(normalizeApiKey("   "), null);
   assert.equal(normalizeApiKey("has\nnewline"), null, "a newline would be header injection");
@@ -42,14 +42,14 @@ test("a per-endpoint key is stored and retrieved desktop-side, keyed by the norm
   assert.equal(await store.has("http://127.0.0.1:8000/v1"), false);
 
   // A trailing slash normalizes to the same base; set then read it back.
-  assert.equal(await store.set("http://127.0.0.1:8000/v1/", "sk-ornith"), true);
-  assert.equal(await store.get("http://127.0.0.1:8000/v1"), "sk-ornith");
+  assert.equal(await store.set("http://127.0.0.1:8000/v1/", "sk-harbor"), true);
+  assert.equal(await store.get("http://127.0.0.1:8000/v1"), "sk-harbor");
   assert.equal(await store.has("http://127.0.0.1:8000/v1"), true);
   assert.deepEqual(await store.bases(), ["http://127.0.0.1:8000/v1"]);
 
   // The key is written only encrypted: the cleartext is never on disk.
   const onDisk = String(files.get("/data/local-model-keys.bin"));
-  assert.equal(onDisk.includes("sk-ornith"), false, "cleartext key must not be on disk");
+  assert.equal(onDisk.includes("sk-harbor"), false, "cleartext key must not be on disk");
   assert.ok(onDisk.startsWith("enc:"));
 
   // A non-loopback base, or an invalid key, is refused.
@@ -65,11 +65,11 @@ test("the keys survive a reload from the encrypted file", async () => {
   const { fs, encryption } = fakeStore();
   const file = "/data/local-model-keys.bin";
   const first = createLocalModelKeyStore({ file, fs, encryption });
-  await first.set("http://127.0.0.1:8000/v1", "sk-ornith");
+  await first.set("http://127.0.0.1:8000/v1", "sk-harbor");
   await first.set("http://localhost:1234/v1", "sk-lm");
 
   const second = createLocalModelKeyStore({ file, fs, encryption });
-  assert.equal(await second.get("http://127.0.0.1:8000/v1"), "sk-ornith");
+  assert.equal(await second.get("http://127.0.0.1:8000/v1"), "sk-harbor");
   assert.equal(await second.get("http://localhost:1234/v1"), "sk-lm");
   assert.deepEqual((await second.bases()).sort(), ["http://127.0.0.1:8000/v1", "http://localhost:1234/v1"]);
 });
@@ -78,8 +78,8 @@ test("without OS encryption the key is held in memory and never written in the c
   const { fs, files } = fakeStore();
   const encryption = { available: async () => false, encrypt: async () => { throw new Error("unavailable"); }, decrypt: async () => { throw new Error("unavailable"); } };
   const store = createLocalModelKeyStore({ file: "/data/local-model-keys.bin", fs, encryption });
-  assert.equal(await store.set("http://127.0.0.1:8000/v1", "sk-ornith"), true);
+  assert.equal(await store.set("http://127.0.0.1:8000/v1", "sk-harbor"), true);
   // In memory for this launch; nothing (least of all the cleartext) hits disk.
   assert.equal(files.has("/data/local-model-keys.bin"), false);
-  assert.equal(await store.get("http://127.0.0.1:8000/v1"), "sk-ornith");
+  assert.equal(await store.get("http://127.0.0.1:8000/v1"), "sk-harbor");
 });

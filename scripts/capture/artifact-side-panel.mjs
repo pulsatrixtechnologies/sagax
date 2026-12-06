@@ -7,6 +7,7 @@
  */
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,7 +17,7 @@ const arg = (name) => {
   return index >= 0 ? process.argv[index + 1] : undefined;
 };
 const outDir = resolve(
-  arg("--out") ?? "/Users/Workspace/artifacts/sagax-artifacts-2026-11-27/captures",
+  arg("--out") ?? join(tmpdir(), "sagax-artifact-side-panel-captures"),
 );
 const port = Number(arg("--port") ?? 5327);
 const skins = [

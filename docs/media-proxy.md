@@ -43,7 +43,7 @@ How the check runs:
   origin stay untouched as before. A host name in a playlist is checked after
   DNS when the proxy fetches it.
 
-Public URLs (YouTube, a public Glitcho such as `qc1.glitcho-server.devjc.net`,
+Public URLs (YouTube, a public Glitcho such as `stream.example.com`,
 a CDN) need no configuration.
 
 ## Allowing a private host

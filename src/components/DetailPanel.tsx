@@ -1,7 +1,6 @@
 // The right-hand detail panel a page opens instead of a modal (2026-11-01,
 // "no modals", Grok Bot style): one object's details, its editor or a short
-// list, beside the page that stays usable. Plan and the other lots:
-// /Users/Workspace/plans/2026-11-01-sagax-ux-no-modals.md.
+// list, beside the page that stays usable.
 //
 // - Where: App's right-edge slot (panel-slot.tsx), the same edge, look and
 //   resize handle as the bot, person and group panels (`app-docked-panel`).

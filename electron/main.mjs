@@ -2757,7 +2757,7 @@ function desktopBridge() {
     resolveProxy: (url) => session.defaultSession.resolveProxy(url),
     proxyCredentials: desktopBridgeProxyCredentials(), appPorts: () => [SERVER_PORT],
     // The per-loopback-server API key for a key-protected local server
-    // (oMLX/Ornith), by base URL. Desktop-side only; used to authenticate the
+    // by base URL. Desktop-side only; used to authenticate the
     // probe and the model-serving calls to 127.0.0.1.
     localModelKeyFor: (base) => desktopBridgeLocalModelKeys().get(base),
     // The Apple apps of this Mac (Plugins > This Mac): only the apps the

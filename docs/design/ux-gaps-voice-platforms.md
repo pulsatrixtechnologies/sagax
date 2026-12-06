@@ -116,8 +116,7 @@ aujourd'hui, verdict.
 6. **Watch** : décider le 1:1 (realtime court vs PTT enrichi) avec une carte si deux
    lectures ; aujourd'hui PTT ≠ appel Grok Bot.
 7. **Carte post-appel** : résumé + durée + feedback au niveau de la référence.
-8. **Preuve** : `scripts/voice-probe` + captures headless sous
-   `/Users/Workspace/artifacts/backlog-run-2026-11-28/voice/`.
+8. **Preuve** : `scripts/voice-probe` + captures headless dans le dossier de sortie choisi.
 
 ---
 

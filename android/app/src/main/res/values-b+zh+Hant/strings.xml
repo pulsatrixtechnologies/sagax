@@ -789,4 +789,5 @@
     <string name="mobile_group_tab_computer">電腦</string>
     <string name="mobile_group_owner_only">只有群組擁有者可以變更這些設定。</string>
     <string name="mobile_group_leave">退出群組</string>
+    <string name="live_call_billing_credit">餘額不足。請在 OpenAI 帳單設定中儲值或提高限額。</string>
 </resources>

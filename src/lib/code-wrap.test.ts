@@ -5,9 +5,9 @@ import { breakableCodeText, wrapCodeChildren } from "./code-wrap";
 
 describe("code-wrap", () => {
   it("inserts break opportunities after path separators", () => {
-    const text = breakableCodeText("/Users/workspace/bots/disk-saver/scripts/cleanup.sh");
+    const text = breakableCodeText("/srv/demo/bots/cache-helper/scripts/cleanup.sh");
     expect(text).toContain("/\u200B");
-    expect(text.replace(/\u200B/g, "")).toBe("/Users/workspace/bots/disk-saver/scripts/cleanup.sh");
+    expect(text.replace(/\u200B/g, "")).toBe("/srv/demo/bots/cache-helper/scripts/cleanup.sh");
   });
 
   it("leaves LaTeX-style escapes unbroken", () => {

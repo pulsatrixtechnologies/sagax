@@ -251,10 +251,10 @@ describe("mergeLocalInject", () => {
     expect(catalog.options.some((option) => option.id.includes("nomic"))).toBe(false);
   });
 
-  it("lists DwarfStar on :8002 by name, with its context window, as local rows", async () => {
-    // The shape `curl http://127.0.0.1:8002/v1/models` returns (ds4.c).
+  it("lists a local catalog by name, with its context window, as local rows", async () => {
+    // A catalog with optional model metadata.
     const row = (id: string) => ({
-      id, object: "model", created: 1767225600, owned_by: "ds4.c", name: "Qwen3.8 Flash Next", context_length: 262144,
+      id, object: "model", created: 1767225600, owned_by: "example", name: "Harbor Swift", context_length: 262144,
       top_provider: { context_length: 262144, max_completion_tokens: 262144, is_moderated: false },
       supported_parameters: ["tools", "tool_choice", "max_tokens", "temperature", "stream", "reasoning_effort"],
     });
@@ -264,29 +264,29 @@ describe("mergeLocalInject", () => {
       { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
       async (url) => {
         seen.push(String(url));
-        if (String(url) === "http://127.0.0.1:8002/v1/models") {
-          return new Response(JSON.stringify({ object: "list", data: [row("qwen3.8-flash-next"), row("qwen3.8-flash-next-chat")] }), { status: 200 });
+        if (String(url) === "http://127.0.0.1:9337/v1/models") {
+          return new Response(JSON.stringify({ object: "list", data: [row("harbor-swift"), row("harbor-swift-chat")] }), { status: 200 });
         }
         return new Response("nope", { status: 500 });
       },
     );
-    expect(seen).toContain("http://127.0.0.1:8002/v1/models");
+    expect(seen).toContain("http://127.0.0.1:9337/v1/models");
     const local = catalog.options.filter((option) => option.local);
     expect(local).toEqual([
-      { id: "dwarfstar::qwen3.8-flash-next", label: "Qwen3.8 Flash Next", custom: true, local: true, contextWindow: 262144 },
-      { id: "dwarfstar::qwen3.8-flash-next-chat", label: "Qwen3.8 Flash Next Chat", custom: true, local: true, contextWindow: 262144 },
+      { id: "llamaserver::harbor-swift", label: "Harbor Swift", custom: true, local: true, contextWindow: 262144 },
+      { id: "llamaserver::harbor-swift-chat", label: "Harbor Swift Chat", custom: true, local: true, contextWindow: 262144 },
     ]);
     expect(catalog.options[0]).toEqual({ id: "claude-sonnet-5", label: "Claude Sonnet 5" });
     const env: Record<string, string | undefined> = {};
-    expect(applyOpenAIInject(env, "dwarfstar::qwen3.8-flash-next-chat")).toEqual({ model: "qwen3.8-flash-next-chat", injected: true });
-    expect(env.OPENAI_BASE_URL).toBe("http://127.0.0.1:8002/v1");
+    expect(applyOpenAIInject(env, "llamaserver::harbor-swift-chat")).toEqual({ model: "harbor-swift-chat", injected: true });
+    expect(env.OPENAI_BASE_URL).toBe("http://127.0.0.1:9337/v1");
   });
 
   it("lists chat models of a gateway only, and keeps a model that announces nothing", async () => {
     const catalog = await mergeLocalInject(
       { default: "claude-sonnet-5", options: [{ id: "claude-sonnet-5", label: "Claude Sonnet 5" }] },
       { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
-      async (url) => String(url) === "http://127.0.0.1:8002/v1/models"
+      async (url) => String(url) === "http://127.0.0.1:9337/v1/models"
         ? new Response(JSON.stringify({ data: [
           { id: "demo-flash", capabilities: ["chat.completions"] },
           { id: "demo-image", capabilities: ["images.generations"] },
@@ -295,7 +295,7 @@ describe("mergeLocalInject", () => {
         ] }), { status: 200 })
         : new Response("nope", { status: 500 }),
     );
-    expect(catalog.options.filter((option) => option.local).map((option) => option.id)).toEqual(["dwarfstar::demo-flash", "dwarfstar::plain"]);
+    expect(catalog.options.filter((option) => option.local).map((option) => option.id)).toEqual(["llamaserver::demo-flash", "llamaserver::plain"]);
   });
 
   it("reads a server's model names and context windows from /v1/models", () => {
@@ -373,7 +373,7 @@ describe("codexLocalProviderArgs", () => {
 
 describe("ensureGrokInjectSlug", () => {
   it("writes a config block the first time and reuses it after", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-grok-inject-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-grok-inject-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".grok"), { recursive: true });
     writeFileSync(join(home, ".grok", "config.toml"), "[cli]\nchannel = \"alpha\"\n");
@@ -386,7 +386,7 @@ describe("ensureGrokInjectSlug", () => {
   });
 
   it("writes the resolved Unsloth credential instead of a placeholder", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-grok-unsloth-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-grok-unsloth-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".grok"), { recursive: true });
     ensureGrokInjectSlug("unsloth::local-model", {
@@ -398,7 +398,7 @@ describe("ensureGrokInjectSlug", () => {
   });
 
   it("puts the resolved oMLX slug after agent on the Grok child argv", async () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-grok-argv-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-grok-argv-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".grok"), { recursive: true });
     const dump = join(home, "dump.json");
@@ -441,7 +441,7 @@ describe("ensureGrokInjectSlug", () => {
 
 describe("ensureKimiInjectAlias", () => {
   it("writes an openai_legacy provider and model alias without touching hooks", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-inject-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-inject-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -460,7 +460,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("amends an existing alias with protocol and context size and leaves user keys", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-patch-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-patch-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -494,7 +494,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("does not overwrite a user's protocol or context size", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-keep-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-keep-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -518,7 +518,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("treats a quoted protocol key as already set and does not duplicate it", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-quoted-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-quoted-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -539,7 +539,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("finds a heading with a trailing comment and does not append a second table", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-heading-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-heading-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -555,7 +555,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("does not hide a model table behind an apostrophe in a preceding comment", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-apos-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-apos-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -578,7 +578,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("stops a model table before a following array-of-tables heading", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-aot-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-aot-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -602,7 +602,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("treats a unicode-escaped model key as the same table as the literal alias", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-unicode-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-unicode-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -619,7 +619,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("does not treat a malformed escape as a canonical alias", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-badesc-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-badesc-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -637,7 +637,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("treats whitespace around dotted heading keys as the same table", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-dots-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-dots-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -653,7 +653,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("does not treat a triple-quote inside a single-line string as multiline", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-squote-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-squote-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -675,7 +675,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("does not treat a triple-quote inside a comment as multiline", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-hash-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-hash-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -697,7 +697,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("does not treat a bracket line inside a multiline string as a table", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-ml-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-ml-"));
     scratchDirs.push(home);
     const root = join(home, ".kimi-code");
     mkdirSync(root, { recursive: true });
@@ -727,7 +727,7 @@ describe("ensureKimiInjectAlias", () => {
   });
 
   it("treats USERPROFILE as the same home for credentials and config", async () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-userprofile-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-userprofile-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".kimi-code", "credentials"), { recursive: true });
     writeFileSync(join(home, ".kimi-code", "credentials", "kimi-code.json"), "{}");
@@ -753,9 +753,9 @@ describe("ensureKimiInjectAlias", () => {
 describe("applyKimiLocalModelEnv", () => {
   it("overlays an OpenAI-compatible default for a local inject pick", () => {
     const env: Record<string, string | undefined> = {};
-    applyKimiLocalModelEnv(env, "ollama::ornith:35b-bf16");
+    applyKimiLocalModelEnv(env, "ollama::harbor:35b-bf16");
     expect(env).toMatchObject({
-      KIMI_MODEL_NAME: "ornith:35b-bf16",
+      KIMI_MODEL_NAME: "harbor:35b-bf16",
       KIMI_MODEL_API_KEY: "ollama",
       KIMI_MODEL_BASE_URL: "http://127.0.0.1:11434/v1",
       KIMI_MODEL_PROVIDER_TYPE: "openai",
@@ -765,7 +765,7 @@ describe("applyKimiLocalModelEnv", () => {
   it("leaves subscription slugs and already-resolved aliases alone", () => {
     const env: Record<string, string | undefined> = { KIMI_MODEL_NAME: "keep-me" };
     applyKimiLocalModelEnv(env, "kimi-code/k3");
-    applyKimiLocalModelEnv(env, "ollama/ornith:35b-bf16");
+    applyKimiLocalModelEnv(env, "ollama/harbor:35b-bf16");
     applyKimiLocalModelEnv(env, undefined);
     expect(env.KIMI_MODEL_NAME).toBe("keep-me");
     expect(env.KIMI_MODEL_API_KEY).toBeUndefined();
@@ -779,7 +779,7 @@ describe("applyKimiLocalModelEnv", () => {
   });
 
   it("puts the overlay on the Kimi child only for a local inject pick", async () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-kimi-overlay-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-kimi-overlay-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".kimi-code"), { recursive: true });
     const dump = join(home, "dump.json");
@@ -795,12 +795,12 @@ describe("applyKimiLocalModelEnv", () => {
       await instance.adapter.sendTurn({
         threadId: "t-inject",
         text: "hi",
-        model: "ollama::ornith:35b-bf16",
+        model: "ollama::harbor:35b-bf16",
       });
       await recorder.until((e) => e.type === "turn.completed");
       const injectDump = JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string> };
       expect(injectDump.env).toMatchObject({
-        KIMI_MODEL_NAME: "ornith:35b-bf16",
+        KIMI_MODEL_NAME: "harbor:35b-bf16",
         KIMI_MODEL_API_KEY: "ollama",
         KIMI_MODEL_BASE_URL: "http://127.0.0.1:11434/v1",
         KIMI_MODEL_PROVIDER_TYPE: "openai",
@@ -893,13 +893,13 @@ describe("engine config files that hold a provider key", () => {
 
 describe("ensureDroidInjectModel", () => {
   it("upserts a generic-chat-completion BYOK row and reuses it", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-droid-inject-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-droid-inject-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".factory"), { recursive: true });
     writeFileSync(join(home, ".factory", "settings.json"), JSON.stringify({ hooks: { Stop: [] } }));
-    const first = ensureDroidInjectModel("omlx::MiniMax-M3-4bit", { HOME: home });
-    const again = ensureDroidInjectModel("omlx::MiniMax-M3-4bit", { HOME: home });
-    expect(first).toBe("custom:openmausbot-omlx-MiniMax-M3-4bit");
+    const first = ensureDroidInjectModel("ollama::Nimbus-7B", { HOME: home });
+    const again = ensureDroidInjectModel("ollama::Nimbus-7B", { HOME: home });
+    expect(first).toMatch(/^custom:.+-ollama-Nimbus-7B$/);
     expect(again).toBe(first);
     const settings = JSON.parse(readFileSync(join(home, ".factory", "settings.json"), "utf8")) as {
       hooks: unknown;
@@ -909,27 +909,27 @@ describe("ensureDroidInjectModel", () => {
     expect(settings.customModels).toHaveLength(1);
     expect(settings.customModels[0]).toMatchObject({
       id: first,
-      model: "MiniMax-M3-4bit",
-      baseUrl: "http://127.0.0.1:8080/v1",
+      model: "Nimbus-7B",
+      baseUrl: "http://127.0.0.1:11434/v1",
       provider: "generic-chat-completion-api",
     });
   });
 
   it("persists a generated id onto a matching customModels row that has none", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-droid-inject-noid-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-droid-inject-noid-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".factory"), { recursive: true });
     writeFileSync(
       join(home, ".factory", "settings.json"),
       JSON.stringify({
-        customModels: [{ model: "MiniMax-M3-4bit", baseUrl: "http://127.0.0.1:8080/v1", displayName: "local" }],
+        customModels: [{ model: "Nimbus-7B", baseUrl: "http://127.0.0.1:11434/v1", displayName: "local" }],
       }),
     );
-    const id = ensureDroidInjectModel("omlx::MiniMax-M3-4bit", { HOME: home });
+    const id = ensureDroidInjectModel("ollama::Nimbus-7B", { HOME: home });
     const settings = JSON.parse(readFileSync(join(home, ".factory", "settings.json"), "utf8")) as {
       customModels: Array<{ id?: string; model: string }>;
     };
-    expect(id).toBe("custom:openmausbot-omlx-MiniMax-M3-4bit");
+    expect(id).toMatch(/^custom:.+-ollama-Nimbus-7B$/);
     expect(settings.customModels).toHaveLength(1);
     expect(settings.customModels[0]?.id).toBe(id);
   });
@@ -937,16 +937,18 @@ describe("ensureDroidInjectModel", () => {
 
 describe("applyDroidLocalAuthEnv", () => {
   it("fills a placeholder Factory key only for a local inject pick", () => {
-    const env: Record<string, string | undefined> = {};
-    applyDroidLocalAuthEnv(env, "ollama::ornith:35b-bf16");
+    const home = mkdtempSync(join(tmpdir(), "sagax-droid-placeholder-"));
+    scratchDirs.push(home);
+    const env: Record<string, string | undefined> = { FACTORY_HOME_OVERRIDE: home };
+    applyDroidLocalAuthEnv(env, "ollama::harbor:35b-bf16");
     expect(env.FACTORY_API_KEY).toBe("openmausbot-local");
-    applyDroidLocalAuthEnv(env, "ollama::ornith:35b-bf16");
+    applyDroidLocalAuthEnv(env, "ollama::harbor:35b-bf16");
     expect(env.FACTORY_API_KEY).toBe("openmausbot-local");
   });
 
   it("leaves a real Factory key and cloud slugs alone", () => {
     const kept: Record<string, string | undefined> = { FACTORY_API_KEY: "fk-real" };
-    applyDroidLocalAuthEnv(kept, "ollama::ornith:35b-bf16");
+    applyDroidLocalAuthEnv(kept, "ollama::harbor:35b-bf16");
     expect(kept.FACTORY_API_KEY).toBe("fk-real");
     const cloud: Record<string, string | undefined> = {};
     applyDroidLocalAuthEnv(cloud, "claude-opus-5");
@@ -955,17 +957,17 @@ describe("applyDroidLocalAuthEnv", () => {
   });
 
   it("does not invent a Factory key when a Droid auth file already exists", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-droid-authfile-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-droid-authfile-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".factory"), { recursive: true });
     writeFileSync(join(home, ".factory", "auth.v2.file"), "signed-in");
     const env: Record<string, string | undefined> = { FACTORY_HOME_OVERRIDE: home };
-    applyDroidLocalAuthEnv(env, "ollama::ornith:35b-bf16");
+    applyDroidLocalAuthEnv(env, "ollama::harbor:35b-bf16");
     expect(env).toEqual({ FACTORY_HOME_OVERRIDE: home });
   });
 
   it("puts the placeholder on the Droid child only for a local inject pick", async () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-droid-overlay-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-droid-overlay-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".factory"), { recursive: true });
     const dump = join(home, "dump.json");
@@ -981,7 +983,7 @@ describe("applyDroidLocalAuthEnv", () => {
       await instance.adapter.sendTurn({
         threadId: "t-inject",
         text: "hi",
-        model: "ollama::ornith:35b-bf16",
+        model: "ollama::harbor:35b-bf16",
       });
       await recorder.until((e) => e.type === "turn.completed");
       expect(JSON.parse(readFileSync(dump, "utf8")).env.FACTORY_API_KEY).toBe("openmausbot-local");
@@ -1003,7 +1005,7 @@ describe("applyDroidLocalAuthEnv", () => {
 
 describe("ensureOpenCodeInjectModel", () => {
   it("merges a host provider into opencode.json without dropping existing models", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-opencode-inject-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-opencode-inject-"));
     scratchDirs.push(home);
     const dir = join(home, ".config", "opencode");
     mkdirSync(dir, { recursive: true });
@@ -1031,7 +1033,7 @@ describe("ensureOpenCodeInjectModel", () => {
   });
 
   it("injects into a default object when opencode.json is malformed", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-opencode-bad-json-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-opencode-bad-json-"));
     scratchDirs.push(home);
     const dir = join(home, ".config", "opencode");
     mkdirSync(dir, { recursive: true });
@@ -1046,7 +1048,7 @@ describe("ensureOpenCodeInjectModel", () => {
 
 describe("ensureHermesInjectProvider", () => {
   it("writes a named custom provider and returns the ACP model id", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-hermes-inject-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-hermes-inject-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".hermes"), { recursive: true });
     writeFileSync(join(home, ".hermes", "config.yaml"), "model:\n  provider: auto\n  base_url: https://openrouter.ai/api/v1\n");
@@ -1063,7 +1065,7 @@ describe("ensureHermesInjectProvider", () => {
   });
 
   it("replaces a nested provider block without leaving orphan YAML lines", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-hermes-nested-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-hermes-nested-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".hermes"), { recursive: true });
     writeFileSync(
@@ -1092,7 +1094,7 @@ describe("ensureHermesInjectProvider", () => {
 
 describe("ensureQwenInjectModel", () => {
   it("upserts an OpenAI-compatible provider without dropping existing rows", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-qwen-inject-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-qwen-inject-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".qwen"), { recursive: true });
     writeFileSync(
@@ -1117,7 +1119,7 @@ describe("ensureQwenInjectModel", () => {
   });
 
   it("injects into a default object when settings.json is malformed", () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-qwen-bad-json-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-qwen-bad-json-"));
     scratchDirs.push(home);
     mkdirSync(join(home, ".qwen"), { recursive: true });
     writeFileSync(join(home, ".qwen", "settings.json"), "{not-json");
@@ -1138,7 +1140,7 @@ describe("live Custom lists on every local CLI harness", () => {
       }
       return new Response("nope", { status: 500 });
     }) as typeof fetch;
-    const home = mkdtempSync(join(tmpdir(), "omb-all-inject-"));
+    const home = mkdtempSync(join(tmpdir(), "sagax-all-inject-"));
     scratchDirs.push(home);
     const environment = { HOME: home, SAGAX_PROBE_LOCAL_INJECT: "1" };
     const instances: Array<Awaited<ReturnType<typeof KimiAgentDriver.create>>> = [];

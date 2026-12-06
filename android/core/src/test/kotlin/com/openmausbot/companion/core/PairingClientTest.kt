@@ -10,14 +10,18 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okio.Buffer
@@ -289,6 +293,69 @@ class PairingClientTest {
         assertEquals("omb_device", outcome.response.token)
         assertTrue(stub.requests.all { it.url.host == "192.168.1.42" })
         assertEquals("004209", stub.pairRequests.single().stringBody("code"))
+    }
+
+    @Test
+    fun desktopPairingSendsTheMatchingConnectionsStoredToken() = runTest {
+        assertEquals(
+            JsonPrimitive("previous-device-token"),
+            desktopReplacementField(TokenStore.ReadResult.Found("previous-device-token")),
+        )
+    }
+
+    @Test
+    fun desktopPairingOmitsReplacementWhenTheMatchingTokenIsMissing() = runTest {
+        assertNull(desktopReplacementField(TokenStore.ReadResult.Missing))
+    }
+
+    @Test
+    fun desktopPairingOmitsReplacementWhenTheMatchingTokenIsUnavailable() = runTest {
+        assertNull(desktopReplacementField(TokenStore.ReadResult.Unavailable(locked = true, message = "locked")))
+    }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.desktopReplacementField(
+        storedToken: TokenStore.ReadResult,
+    ): JsonElement? {
+        val matching = typedConnection(endpoint("https://studio.example", CompanionEndpointKind.HOSTED, 0))
+        val active = typedConnection(endpoint("https://office.example", CompanionEndpointKind.HOSTED, 0))
+        val connections = FakeConnectionStore().apply {
+            saveRegistry(ConnectionRegistry.restoring(listOf(active, matching), active.id))
+        }
+        val tokens = FakeTokenStore().apply {
+            save(active.id, "other-device-token")
+            when (storedToken) {
+                is TokenStore.ReadResult.Found -> save(matching.id, storedToken.token)
+                is TokenStore.ReadResult.Unavailable -> unavailable[matching.id] = storedToken
+                TokenStore.ReadResult.Missing -> Unit
+            }
+        }
+        val stub = PairingStub { request ->
+            when (request.url.encodedPath) {
+                "/api/health" -> StubAction.reply(200, HEALTH)
+                "/api/pair" -> StubAction.reply(201, PAIRED)
+                else -> StubAction.Failure()
+            }
+        }
+        val session = Session(
+            scope = backgroundScope,
+            connectionStore = connections,
+            tokenStore = tokens,
+            onboardingStore = InMemoryOnboardingStore(),
+            deviceNameProvider = { "Test phone" },
+            httpClient = stub.client,
+            eventsFn = { _, _, _ -> emptyFlow() },
+        )
+        session.awaitRestored()
+        assertEquals(active.id, session.connection.value?.id)
+        assertTrue(session.connections.value.any { it.id == matching.id })
+
+        val invite = matching.copy(id = "new-invite")
+        session.pair(invite, CREDENTIAL)
+
+        val request = stub.pairRequests.single()
+        assertEquals("POST", request.method)
+        assertEquals(invite.host, request.url.host)
+        return CompanionJson.parseToJsonElement(request.bodyText()).jsonObject["replacesToken"]
     }
 
     @Test

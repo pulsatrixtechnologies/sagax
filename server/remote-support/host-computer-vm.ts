@@ -1,7 +1,7 @@
 // The isolated environment of a bot computer (#2727): a light Linux VM the
 // bot provisions on the chosen host, through the same remote channel as its
-// shell calls. The engine follows the host's OS: KVM/libvirt (virsh) on Linux
-// and unRAID, tart or lima on macOS, Hyper-V on Windows. Provisioning runs in
+// shell calls. The engine follows the host's OS: KVM/libvirt (virsh) on Linux,
+// Tart or Lima on macOS, and Hyper-V on Windows. Provisioning runs in
 // the background on the host and writes "STEP:" lines to a log the status
 // call reads, so no call waits past the remote channel's time limit. The VM
 // installs the remote agent with a fresh install code, so it enrolls as a
@@ -23,9 +23,9 @@ export interface VmSpec {
   cpus: number;
   memoryMb: number;
   diskGb: number;
-  /** libvirt: the bridge the VM joins (unRAID: br0). */
+  /** libvirt: the bridge the VM joins. */
   bridge: string;
-  /** libvirt: the folder that holds the VM's disks (unRAID: /mnt/user/domains). */
+  /** libvirt: the folder that holds the VM's disks. */
   poolDir: string;
   /** The one line that installs and enrolls the remote agent in the VM. */
   agentInstall: string;
@@ -36,7 +36,7 @@ export const DEFAULT_VM: Omit<VmSpec, "name" | "agentInstall"> = {
   memoryMb: 4096,
   diskGb: 20,
   bridge: "br0",
-  poolDir: "/mnt/user/domains",
+  poolDir: "/var/lib/libvirt/images",
 };
 
 /** A VM name from the bot's name: lower case, letters, digits and dashes. */
@@ -193,9 +193,28 @@ export function statusCommand(engine: BotComputerVmEngine, name: string): string
   return `Get-Content -Tail 3 "${WIN_LOG(name)}" -ErrorAction SilentlyContinue; "STATE: $((Get-VM -Name ${ps(name)} -ErrorAction SilentlyContinue).State)"`;
 }
 
+/** A stored libvirt domain still names its disks even when the VM is stopped. */
+export function vmDiskPathCommand(name: string): string {
+  return `virsh -c qemu:///system domblklist --details ${sh(name)}`;
+}
+
+export function parseVmPoolDir(stdout: string, name: string): string | null {
+  const disk = stdout.split("\n").map((line) => /^\s*file\s+disk\s+vda\s+(\/[^\r\n]+)$/.exec(line)?.[1]).find(Boolean);
+  const suffix = `/${name}/disk.qcow2`;
+  return disk?.endsWith(suffix) ? disk.slice(0, -suffix.length) || "/" : null;
+}
+
 export function deleteCommand(engine: BotComputerVmEngine, name: string, poolDir = DEFAULT_VM.poolDir): string {
   if (engine === "libvirt") {
-    return `virsh -c qemu:///system destroy ${sh(name)} >/dev/null 2>&1; virsh -c qemu:///system undefine ${sh(name)} --nvram >/dev/null 2>&1 || virsh -c qemu:///system undefine ${sh(name)} >/dev/null 2>&1; rm -f ${sh(`${poolDir}/${name}`)}/disk.qcow2 ${sh(`${poolDir}/${name}`)}/seed.iso ${LOG(name)}; echo deleted`;
+    const vm = sh(name);
+    const dir = sh(`${poolDir.replace(/\/$/, "")}/${name}`);
+    return [
+      `virsh -c qemu:///system destroy ${vm} >/dev/null 2>&1 || :`,
+      `virsh -c qemu:///system undefine ${vm} --nvram >/dev/null 2>&1 || virsh -c qemu:///system undefine ${vm} >/dev/null 2>&1 || :`,
+      'domains=$(virsh -c qemu:///system list --all --name) || exit 1',
+      `if printf '%s\\n' "$domains" | grep -Fxq -- ${vm}; then echo 'The VM is still registered in libvirt.' >&2; exit 1; fi`,
+      `rm -f ${dir}/disk.qcow2 ${dir}/seed.iso ${LOG(name)} && echo deleted`,
+    ].join("\n");
   }
   if (engine === "tart") return `tart stop ${sh(name)} >/dev/null 2>&1; tart delete ${sh(name)} >/dev/null 2>&1; rm -f ${LOG(name)}; echo deleted`;
   if (engine === "lima") return `limactl stop -f ${sh(name)} >/dev/null 2>&1; limactl delete -f ${sh(name)} >/dev/null 2>&1; rm -f ${LOG(name)}; echo deleted`;

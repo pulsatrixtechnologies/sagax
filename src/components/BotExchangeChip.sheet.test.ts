@@ -28,7 +28,7 @@ function run() {
   ] as Message[];
   const items = collapseBotExchanges(messages, {
     selfBotId: "un",
-    self: { id: "un", name: "unRAID", color: "orange" },
+    self: { id: "un", name: "Studio Server", color: "orange" },
   });
   const exchange = items.find((item) => item.kind === "exchange");
   if (!exchange || exchange.kind !== "exchange") throw new Error("expected a run");

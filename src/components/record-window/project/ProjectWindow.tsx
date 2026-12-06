@@ -76,13 +76,13 @@ function Budget({ state, budget }: { state?: SectionState<unknown>; budget?: Pro
   return <RecordPod title={t("recordWindow.project.budget")} bodyClassName="gap-3" data-project-budget="">
     <SectionStatus state={state} hasRows={hasFigures} />
     {hasFigures && <>
-      <FactList facts={budget.hours} truncate />
+      <FactList facts={budget.hours} />
       {budget.progress && <div className="space-y-1 [&_[role=progressbar]]:bg-popover-hover">
         <span className={MODEST}>{t("recordWindow.project.progress")}</span>
         <ShareValue label={t("recordWindow.project.progress")} value={budget.progress} share={budget.share} />
       </div>}
-      {budget.billing && <FactList facts={[{ label: t("recordWindow.project.billing"), value: budget.billing }]} truncate />}
-      <FactList facts={budget.money} truncate />
+      {budget.billing && <FactList facts={[{ label: t("recordWindow.project.billing"), value: budget.billing }]} />}
+      <FactList facts={budget.money} />
     </>}
   </RecordPod>;
 }
@@ -104,7 +104,7 @@ function Ticket({ ticket, product }: { ticket: ProjectTicket; product: string })
       {ticket.status && <StatePill label={ticket.status} tone="open" />}
     </div>
     {assigned && <Name className={MODEST}>{assigned}</Name>}
-    <FactList facts={ticket.hours} truncate />
+    <FactList facts={ticket.hours} />
     {(ticket.tasks.length > 0 || ticket.tasksOmitted > 0) && <div className="space-y-1 ps-2">
       <h4 className={MODEST}>{t("recordWindow.project.tasks")}</h4>
       <ul className="space-y-1">
@@ -140,7 +140,7 @@ function Phase({ node, ...tree }: TreeProps & { node: PhaseNode }) {
           {phase.start && <span>{t("recordWindow.schedule.start")} <DateLabel value={phase.start} now={tree.now} tz={tree.tz} /></span>}
           {phase.end && <span>{t("recordWindow.schedule.end")} <DateLabel value={phase.end} now={tree.now} tz={tree.tz} /></span>}
         </div>}
-        <FactList facts={phase.hours} truncate />
+        <FactList facts={phase.hours} />
         {tickets.length > 0 && <ul>{tickets.map((ticket) => <Ticket key={ticket.id} product={tree.product} ticket={ticket} />)}</ul>}
         {children.length > 0 && <ul>{children.map((child) => <Phase key={child.phase.id} node={child} {...tree} />)}</ul>}
       </div>

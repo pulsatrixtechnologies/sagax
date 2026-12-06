@@ -42,6 +42,18 @@ const GALLERIES = {
       { name: "blocks-banner", query: "view=banner" },
     ],
   },
+  achievements: {
+    page: "achievements-screen.html",
+    ready: "[data-achievements-header][data-page-look=profile]",
+    shots: [
+      { name: "achievements", query: "profile=1", wait: "[data-achievement-grid]" },
+      { name: "achievements-detail", query: "profile=1&achievement=right-hand", wait: "[data-achievement-detail=right-hand]" },
+      { name: "achievements-menu", query: "profile=1", click: "[data-achievements-menu] > summary", menu: "[data-achievements-menu] > [role=menu]" },
+      { name: "achievements-locked", query: "profile=1&category=mastery", wait: "[data-mastery-preview]" },
+      { name: "achievements-unavailable", query: "profile=1&state=unavailable", wait: "[data-achievements-unavailable]" },
+      { name: "achievements-edit-profile", query: "profile=1", click: "[data-achievements-settings-open]", wait: "[data-achievements-settings-page]" },
+    ],
+  },
   // Routines, the List and the Run logs (#6181): the real page on the real reducer, in the profile's frame
   routines: {
     page: "my-profile-routines.html",

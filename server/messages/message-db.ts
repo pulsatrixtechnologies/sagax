@@ -1,15 +1,4 @@
-// SQLite persistence for thread transcripts.
-//
-// messages-<threadId>.json rewrote the WHOLE thread file on every append —
-// a long computer-use thread reaches megabytes, so each new message cost
-// more disk than the last. This store writes deltas instead: one INSERT
-// per message, one UPDATE per patch, and reads a thread once into the
-// Store's in-memory cache. node:sqlite (built into Node ≥23.4) keeps it
-// dependency-free — nothing new to bundle for the packaged app.
-//
-// Legacy JSON thread files import lazily: the first read of a thread with
-// no rows pulls the old file in, after which the DB is the source of
-// truth (the JSON file is left behind as a one-time backup).
+// SQLite persistence for thread transcripts. The legacy JSON files import on first read.
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -32,7 +21,7 @@ import { messageThreadIdsInDatabase, newestAtsInDatabase, searchMessagesInDataba
 import { cjkSearchText, cjkTokenParts, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { ensureMemoryIndex } from "./message-db-memory-index.ts";
-import { deleteThreadRows } from "./thread-rows-delete.ts";
+import { countThreadRowsUpTo, deleteThreadRows, deleteThreadRowsInRange } from "./thread-rows-delete.ts";
 import { createAttachmentNameIndex } from "./message-db-attachment-names.ts";
 export type { SearchHit } from "./message-search-query.ts";
 import { CHECK_RUN_CARD, ensureRecallIndex, ensureSealedSchema, OPEN_WAITING_ROW, SEALED_UNPROJECTED } from "./message-db-sealed-schema.ts";
@@ -1581,6 +1570,12 @@ export function latestPersonLineAts(threadIds: readonly string[]): Map<string, n
 }
 
 export const deleteThread = (threadId: string, beforeCommit?: () => void): void => deleteThreads([threadId], beforeCommit);
+
+export const countThreadMessagesUpTo = countThreadRowsUpTo.bind(null, cached);
+export const deleteThreadMessageRange = deleteThreadRowsInRange.bind(null, cached, (threadId, rowid, id) => {
+  attachmentNameIndex.messageDeleted(threadId, id);
+  pendingIndex.delete(rowid);
+});
 
 /** One transaction for a batch of threads (#5949: a bot's thousands in a few,
  * never one each); `beforeCommit` throwing keeps all their rows. */

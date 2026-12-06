@@ -2268,7 +2268,8 @@ describe("Store change stream", () => {
     expect(events).toHaveLength(7);
     store.deleteBot(bot.id);
     expect(events).toContainEqual({ type: "thread.deleted", threadId: bot.threadId });
-    expect(events.at(-1)).toEqual({ type: "bot.deleted", botId: bot.id });
+    expect(events[7]).toEqual({ type: "bot.deleted", botId: bot.id });
+    expect(events.at(-1)).toEqual({ type: "bot.erased", botId: bot.id });
   });
 
   it("group writes emit group events; a listener that throws never breaks the write", () => {

@@ -4266,6 +4266,38 @@ and both languages. Regenerate the profile gallery with
 
 Calendar inventory: `src/components/routines/routines.inventory.dom.test.ts`.
 
+### 8.15.13 My profile: My computers (#6184)
+
+Computers and Sessions share one frame and toolbar. The title row opens Add
+computer at the OS choice. The existing enrollment dialog handles access and
+installation. The toolbar's menu holds the filters for the selected view and
+Refresh. The Unattended and My devices headings fold their cards independently.
+Rows keep the OS, presence, access, sharing, tags and enrollment details.
+Each computer's menu keeps the actions its owner or viewer can use. Remove for
+a computer is unavailable while it is online. A phone listed for presence alone
+has no management actions. A locally paired phone can be unpaired.
+
+A live session has a Take control button where the existing control flow is
+available. Logs unfold below the session with the redacted audit and the
+existing End session and Revoke confirmations where offered. Cards replace
+column headings. On a narrow column, actions and chips wrap under the name.
+The title row, gutters, card and control sizes, and colours follow the shared
+profile blocks. Fold controls sit above the cards. Logs start collapsed, and
+session facts such as the account and expiry are written on the row.
+
+Without an organization, the page shows this computer and the phones paired
+through its desktop companion. A browser has no companion bridge and shows
+this computer alone. Pair a phone opens the existing pairing flow when that
+window can use it.
+
+For the section 6 checks, the gallery exercises the shared frame, both tabs,
+the menus, inline logs, empty views and personal views in both languages and
+skins at 1280, 700 and 390 px. Switch-off captures compare the same Tools
+fixture on the base and the branch. The
+[switch-off capture index](../screenshots/my-profile/computers-6184/README.md)
+links every pair. The inventory test covers the former actions, states and
+permission-dependent controls.
+
 ### 8.15.14 My profile: Browse Bots (#6361, D-20261204-013)
 
 The desktop and web profile view uses the shared profile frame. The catalog's

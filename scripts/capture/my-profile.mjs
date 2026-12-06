@@ -95,6 +95,26 @@ const GALLERIES = {
       { name: "routines-calendar-menu", query: "view=routines-calendar&menu=more&org=1&wake=1&limit=1", menu: "[data-automations-menu] > [role=menu]" },
     ],
   },
+  computers: {
+    page: "my-profile-computers.html",
+    ready: "[data-page-header]",
+    fixedTime: "2026-11-27T10:54:00Z",
+    shots: [
+      { name: "computers-legacy", query: "profile=0", wait: "[data-unattended-host]" },
+      { name: "sessions-legacy", query: "profile=0", click: '[data-remote-tab="sessions"]', wait: "[data-remote-admin-row]" },
+      { name: "computers", query: "", wait: "[data-unattended-host]" },
+      { name: "computers-more", query: "", click: "[data-page-menu] > summary", menu: "[data-page-menu] > [role=menu]" },
+      { name: "computers-add", query: "", click: "[data-profile-add-computer] > summary", menu: "[data-profile-add-computer] > [role=menu]" },
+      { name: "computers-host-menu", query: "", click: "[data-unattended-host-more]", menu: "[data-anchored-menu]" },
+      { name: "sessions", query: "tab=sessions", wait: "[data-remote-admin-row]" },
+      { name: "sessions-logs", query: "tab=sessions", click: "[data-remote-admin-logs-open]", wait: "[data-remote-admin-log-list]" },
+      { name: "sessions-more", query: "tab=sessions", click: "[data-page-menu] > summary", menu: "[data-page-menu] > [role=menu]" },
+      { name: "computers-personal", query: "personal=1", wait: "[data-profile-pair-phone]" },
+      { name: "computers-personal-desktop", query: "personal=1&desktop=1", wait: "[data-my-device-paired]" },
+      { name: "computers-empty", query: "empty=1", wait: "[data-unattended-hosts-empty]:not([data-loading])" },
+      { name: "sessions-empty", query: "tab=sessions&empty=1", wait: "[data-remote-admin-empty]:not([data-loading])" },
+    ],
+  },
   // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery with the switch on.
   memory: {
     page: "memory-manager.html",
@@ -222,6 +242,7 @@ try {
         const context = await browser.newContext({ viewport: gallery.height ? { ...viewport, height: gallery.height } : viewport, deviceScaleFactor: 2, colorScheme: skin.label === "dark" ? "dark" : "light", ...(gallery.now ? { timezoneId: "America/Toronto" } : {}) });
         const page = await context.newPage();
         if (gallery.now) await page.clock.setFixedTime(new Date(gallery.now));
+        if (gallery.fixedTime) await page.clock.setFixedTime(new Date(gallery.fixedTime));
         page.on("pageerror", (error) => findings.push({ shot: id, problem: `page error: ${error.message}` }));
         for (const lang of langs) {
           for (const shot of gallery.shots) {
@@ -243,6 +264,10 @@ try {
               const height = await page.evaluate(() => document.querySelector("[data-profile-frame-scroll]")?.scrollHeight ?? 0);
               if (height > viewport.height) await page.setViewportSize({ width: viewport.width, height });
               await page.waitForTimeout(150);
+            }
+            if (shot.name === "sessions-legacy") {
+              await page.locator('[data-remote-tab="sessions"]').evaluate((element) => element.blur());
+              await page.mouse.move(0, 0);
             }
             await page.screenshot({ path: join(outDir, `${name}.png`) });
             if (shot.full) await page.setViewportSize(viewport);

@@ -29,12 +29,34 @@ export function RemoteSessionLogList({ entries }: { entries: RemoteSessionLogEnt
   );
 }
 
+function useRemoteSessionLog(id: string) {
+  const [entries, setEntries] = useState<RemoteSessionLogEntry[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    void fetchRemoteSessionLog(id).then(
+      (list) => { if (active) setEntries(list); },
+      () => { if (active) setEntries([]); },
+    );
+    return () => { active = false; };
+  }, [id]);
+  return entries;
+}
+
+export function InlineRemoteSessionLogs({ id }: { id: string }) {
+  const entries = useRemoteSessionLog(id);
+  return (
+    <div className="space-y-2" data-remote-admin-logs="">
+      <p className="text-[12px] text-ink-secondary">{t("remoteSessionsAdmin.logs.retention")}</p>
+      <RemoteSessionLogList entries={entries} />
+    </div>
+  );
+}
+
 /** The log in a centred modal (Escape and the backdrop close it). */
 export function LogsModal({ row, onClose }: { row: RemoteSessionAdminRow; onClose: () => void }) {
-  const [entries, setEntries] = useState<RemoteSessionLogEntry[] | null>(null);
+  const entries = useRemoteSessionLog(row.id);
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalDialog(dialogRef, onClose);
-  useEffect(() => { void fetchRemoteSessionLog(row.id).then(setEntries, () => setEntries([])); }, [row.id]);
   const title = t("remoteSessionsAdmin.logs.title", { host: row.host });
   return (
     <DialogLayer onBackdropMouseDown={onClose}>

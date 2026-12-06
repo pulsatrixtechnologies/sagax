@@ -8,13 +8,12 @@
 // (ProfileViewFrame, the mock-up's look): its slot says so (`framedSlot`), and
 // the host then draws no bar of its own and leaves the keys to the frame. The
 // recipe of a page lot is at the top of ProfileViewFrame.tsx.
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
 import { t } from "@/lib/i18n";
 import type { ProfileViewName } from "@/lib/profile-views";
-import { useStoreDispatch } from "@/state/store-selector";
 import { lazyScreen } from "../lazy-screen";
-import { AchievementsScreen, RemoteSessionsAdminPage, RoutinesPage, TeamMapPage } from "../lazy-profile-screens";
+import { AchievementsScreen, RoutinesPage, TeamMapPage } from "../lazy-profile-screens";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { EditProfilePage } from "./EditProfilePage";
 import { MyProfileBanner, MyProfilePage } from "./MyProfilePage";
@@ -30,13 +29,6 @@ type ProfileViewSlot = ((context: ProfileViewContext) => ReactNode) & {
 
 function framedSlot(slot: (context: ProfileViewContext) => ReactNode): ProfileViewSlot {
   return Object.assign(slot, { framed: true });
-}
-
-/** A view with no page of its own yet sends to the profile itself. */
-function ToProfile() {
-  const dispatch = useStoreDispatch();
-  useEffect(() => { dispatch({ type: "showProfile" }); }, [dispatch]);
-  return null;
 }
 
 const achievementsView = (view: "achievements" | "profile-edit"): ProfileViewSlot => framedSlot(() => (
@@ -60,11 +52,12 @@ const memoryView = (view: ProfileViewName): ProfileViewSlot => framedSlot(() => 
     <MemoryProfilePage />
   </ProfileViewFrame>
 ));
-// Remote sessions need an organization today; the reduced My computers of a
-// server without one (D-20261202-017) lands with L13. Until then such a
-// server goes to the profile, whose My computers section lists the person's
-// own computers and paired phones.
-const computers: ProfileViewSlot = (context) => context.organization ? <RemoteSessionsAdminPage /> : <ToProfile />;
+const RemoteComputersProfilePage = lazyScreen("RemoteComputersProfilePage", async () => (await import("../remote-session/RemoteComputersProfilePage")).RemoteComputersProfilePage);
+const computersView = (view: ProfileViewName): ProfileViewSlot => framedSlot((context) => (
+  <ProfileViewFrame view={view} label={t("myProfile.computers.title")}>
+    <RemoteComputersProfilePage organization={context.organization} />
+  </ProfileViewFrame>
+));
 
 export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   // L5: the profile page (MyProfilePage).
@@ -118,10 +111,10 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   "memory-note": memoryView("memory-note"),
 
   // L13: My computers.
-  remote: computers,
+  remote: computersView("remote"),
 
   // L13: My computers, the sessions.
-  "remote-sessions": computers,
+  "remote-sessions": computersView("remote-sessions"),
 
   // L14: Browse Bots.
   "browse-bots": framedSlot((context) => (

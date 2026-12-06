@@ -26,7 +26,7 @@ afterEach(() => {
 const CAPTURE = "The earlier turn on this message already handled it. Robin passed all 4 of Scout's Northwind writes. I decided to split block 654321 on ticket #123456 into 9:00 to 10:00 a.m. and 10:30 to 11:15 a.m. ET. A card is already waiting for Sam, because Scout needs his GO quoted word for word before she writes. A second card would duplicate it. I'll relay his answer to Scout when it arrives.";
 
 function harness(extra: Partial<RoutineManagerOptions> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "omb-routine-claim-dup-"));
+  const dir = mkdtempSync(join(tmpdir(), "sagax-routine-claim-dup-"));
   dirs.push(dir);
   let now = Date.parse("2026-11-19T16:18:00Z");
   let task = 0;

@@ -47,7 +47,7 @@ describe("routine time zone", () => {
   });
 
   it("schedules each routine in its person's zone and reschedules when it changes", () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-routine-tz-"));
+    const dir = mkdtempSync(join(tmpdir(), "sagax-routine-tz-"));
     dirs.push(dir);
     const zones: Record<string, string | undefined> = { "maus-1": "Asia/Tokyo" };
     const manager = new RoutineManager({
@@ -84,7 +84,7 @@ describe("organization default zone (2026-10-20 routines ran 4 h early)", () => 
   });
 
   it("start() repairs a next run stored with the old UTC reading", () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-routine-tz-"));
+    const dir = mkdtempSync(join(tmpdir(), "sagax-routine-tz-"));
     dirs.push(dir);
     const now = Date.UTC(2026, 9, 20, 5, 0);
     const make = () => new RoutineManager({

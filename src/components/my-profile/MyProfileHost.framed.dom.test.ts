@@ -19,7 +19,7 @@ const routinesStep = vi.hoisted(() => ({ open: 0 }));
 
 // the pages themselves are tested where they live (routines.inventory.dom.test.ts for Routines); the Routines
 // stand-in names a back step of its own, as a page with a detail opened in place does
-vi.mock("../lazy-screens", async () => {
+vi.mock("../lazy-profile-screens", async () => {
   const { createElement: element } = await import("react");
   const { useProfileInnerBack } = await import("./ProfileViewFrame");
   const page = (name: string) => (props: { onBack?: () => void }) => element("button", { "data-page": name, onClick: props.onBack });
@@ -27,7 +27,7 @@ vi.mock("../lazy-screens", async () => {
     useProfileInnerBack(() => { if (routinesStep.open === 0) return false; routinesStep.open -= 1; return true; });
     return element("button", { "data-page": "routines", onClick: props.onBack });
   };
-  return { AchievementsScreen: page("achievements"), MemoryManagerPanel: page("memory"), RemoteSessionsAdminPage: page("remote"), RoutinesPage, TeamMapPage: page("team-map") };
+  return { AchievementsScreen: page("achievements"), RemoteSessionsAdminPage: page("remote"), RoutinesPage, TeamMapPage: page("team-map") };
 });
 vi.mock("../lazy-bot-catalog", async () => {
   const { createElement: element } = await import("react");

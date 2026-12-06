@@ -9,7 +9,7 @@ import { profileViewParent, type ProfileViewName } from "@/lib/profile-views";
 import { currentProfileView } from "@/state/store/reduce-profile";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { ProfileFrame } from "./ProfileFrame";
-import type { ProfileViewContext } from "./profile-view-slots";
+import type { ProfileViewContext } from "./profile-view-context";
 
 /** What the host gives the view on screen (MyProfileHost provides it); null outside My profile. */
 export const ProfileHostContext = createContext<ProfileViewContext | null>(null);

@@ -173,6 +173,22 @@ describe("#6254: watch validation error messages", () => {
     })).toThrow(/Choose a valid watch.*source is invalid/);
   });
 
+  it("names the field at fault, never an omitted condition", () => {
+    let message = "";
+    try {
+      parseRoutinePrecheck({ kind: "watch", source: { type: "tool", tool: "tracker__search" }, track: { key: 5 } });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/Choose a valid watch: track is invalid \(track\.key\)/);
+    expect(message).not.toMatch(/condition is invalid/);
+  });
+
+  it("keeps a watch's own reason when the whole watch is refused", () => {
+    expect(() => parseRoutinePrecheck({ kind: "watch", source: { type: "tool", tool: "mail__send_message" } }))
+      .toThrow(/^Choose a valid pre-check for this routine: .*read tools only/);
+  });
+
   it("rejects an invalid tool source (missing tool name)", () => {
     expect(() => parseRoutinePrecheck({
       kind: "watch",

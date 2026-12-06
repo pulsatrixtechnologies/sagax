@@ -152,44 +152,47 @@ export class RoutinePrecheckError extends Error {}
  * own reason when it has one, say a tool that writes). */
 export function parseRoutinePrecheck(value: unknown): RoutinePrecheck {
   const parsed = routinePrecheckSchema.safeParse(value);
-  if (!parsed.success) {
-    // Issue #6254: when the union fails, re-parse against the individual schemas
-    // to identify which field is wrong and report its path in the message.
-    if (typeof value === "object" && value !== null && "kind" in value && (value as { kind?: string }).kind === "watch") {
-      const v = value as { source?: unknown; condition?: unknown };
-      const sourceCheck = watchSource.safeParse(v.source);
-      const conditionCheck = watchCondition.safeParse(v.condition);
-
-      let fieldPath = "source";
-      let errorMessage = "Choose a valid watch";
-
-      if (!sourceCheck.success && !conditionCheck.success) {
-        errorMessage += ": both source and condition are invalid";
-      } else if (!sourceCheck.success) {
-        const issue = sourceCheck.error.issues[0];
-        if (issue.path.length > 0) {
-          fieldPath = issue.path.join(".");
-          errorMessage += `: source.${fieldPath} is invalid`;
-        } else {
-          errorMessage += ": source is invalid";
-        }
-      } else if (!conditionCheck.success) {
-        const issue = conditionCheck.error.issues[0];
-        if (issue.path.length > 0) {
-          fieldPath = issue.path.join(".");
-          errorMessage += `: condition.${fieldPath} is invalid`;
-        } else {
-          errorMessage += ": condition is invalid";
-        }
-      }
-
-      errorMessage += ". A source has {type: files|command|tool, ...}, a condition has {test, op, value?}.";
-      throw new RoutinePrecheckError(errorMessage);
-    }
-
-    throw new RoutinePrecheckError("Choose a valid pre-check for this routine");
+  if (parsed.success) return parsed.data as RoutinePrecheck;
+  const custom = parsed.error.issues.flatMap((issue) => issue.code === "invalid_union"
+    ? (issue as { errors?: Array<Array<PrecheckIssue>> }).errors?.flat() ?? []
+    : [issue as PrecheckIssue]).find((issue) => issue.code === "custom");
+  const customPath = custom?.path?.map(String) ?? [];
+  const watch = isWatchRequest(value);
+  if (custom && !(watch && customPath.length)) {
+    throw new RoutinePrecheckError(`Choose a valid pre-check for this routine: ${custom.message}`);
   }
-  return parsed.data as RoutinePrecheck;
+  if (watch) {
+    const problem = custom ? `${fieldText(customPath)}: ${custom.message}` : watchFieldProblem(value);
+    throw new RoutinePrecheckError(`Choose a valid watch: ${problem}. This is not a valid pre-check for this routine. ${WATCH_SHAPE}`);
+  }
+  throw new RoutinePrecheckError("Choose a valid pre-check for this routine");
+}
+
+type PrecheckIssue = { code: string; message: string; path?: PropertyKey[] };
+
+const WATCH_SHAPE = "A source has {type: files|command|tool, ...}, a condition has {test, op, value?}.";
+
+function isWatchRequest(value: unknown): boolean {
+  return typeof value === "object" && value !== null && (value as { kind?: unknown }).kind === "watch";
+}
+
+/** #6254: the first field the watch schema refuses, so the caller can fix the call. */
+function watchFieldProblem(value: unknown): string {
+  const checked = watchSchema.safeParse(value);
+  const issue = checked.success ? undefined : checked.error.issues[0];
+  if (!issue) return "the watch is invalid";
+  const path = issue.path.map(String);
+  if (issue.code === "unrecognized_keys") {
+    const keys = (issue as { keys?: string[] }).keys ?? [];
+    const where = path.length ? ` in ${path.join(".")}` : "";
+    return `${keys.join(", ")} is not a field of a watch${where}`;
+  }
+  if (path.length === 0) return "the watch is invalid";
+  return fieldText(path);
+}
+
+function fieldText(path: string[]): string {
+  return path.length === 1 ? `${path[0]} is invalid` : `${path[0]} is invalid (${path.join(".")})`;
 }
 
 /** #4250 (S5): the code checks the release before #4250 does not know.

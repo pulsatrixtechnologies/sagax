@@ -31,7 +31,7 @@ const FAKE_ACP = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
 const TEAM_LIST = join(SERVER_DIR, "testing", "grok-gateway-team-mcp-list.json");
 const PERSONAL_LIST = join(SERVER_DIR, "testing", "grok-gateway-mcp-list.json");
 const DEMO_LIST = join(SERVER_DIR, "testing", "fixtures", "connectors", "demo-gateway-list.json");
-const DEMO_CALLS = [6, 19, 42].map((suffix) => `cursor__user-Nimbus-create_5fentries___${suffix}`);
+const DEMO_CALLS = [6, 19, 42].map((suffix) => `cursor__user-Example-create_5fentries___${suffix}`);
 // #2747 (QA of #2816): a bot loads the account's managed gateway only when it
 // opted in (bot setting grokAccountConnectors, harness-connectors.ts
 // grokCloudConnectorsForTurn), so every bot here opts in.
@@ -51,7 +51,7 @@ function grokInstances(): Record<string, unknown> {
   });
   return {
     grokread: instance(READ), groksend: instance(SEND), groksendpersonal: instance(PERSONAL_SEND, PERSONAL_LIST),
-    nimbus: instance(DEMO_CALLS.join(","), DEMO_LIST),
+    example: instance(DEMO_CALLS.join(","), DEMO_LIST),
   };
 }
 
@@ -149,13 +149,13 @@ function scenarios(input: { call: () => Call; log: () => string; fullBot: () => 
   }, 120_000);
 
   it.each(["custom", "owner"] as const)("Always allow matches the next Cursor MCP call in this conversation and a new one (%s rule)", async (kind) => {
-    const bot = await newBot("Nimbus writer", "nimbus", "ask");
+    const bot = await newBot("Example writer", "example", "ask");
     await send(bot, "Create the demo entries.");
     await waitForCard(bot);
     const first = (await cards(bot))[0].card;
     expect(first.mcpTool).toBe(DEMO_CALLS[0]);
-    expect(first.ownerRule?.tool).toBe("nimbus__create_entries");
-    expect(first.customRuleCandidate?.when).toMatch(/`nimbus__create_entries`$/);
+    expect(first.ownerRule?.tool).toBe("example__create_entries");
+    expect(first.customRuleCandidate?.when).toMatch(/`example__create_entries`$/);
     const where = { threadId: bot.threadId, requestId: first.requestId };
     const respond = `/api/threads/${bot.threadId}/respond`;
     const allow = { requestId: first.requestId, behavior: "allow" };
@@ -198,7 +198,7 @@ function scenarios(input: { call: () => Call; log: () => string; fullBot: () => 
     await idle(later);
     expect(await cards(later)).toHaveLength(0);
 
-    const other = await newBot("Other writer", "nimbus", "ask");
+    const other = await newBot("Other writer", "example", "ask");
     await send(other, "Create my demo entries.");
     for (const [index, behavior] of ["allow", "deny", "deny"].entries()) {
       await expect.poll(async () => (await cards(other)).length, { timeout: 30_000 }).toBe(index + 1);
@@ -211,7 +211,7 @@ function scenarios(input: { call: () => Call; log: () => string; fullBot: () => 
 
     if (input.organization) {
       const route = "/api/org/admin/org-approvals/rules";
-      const { rule: policy } = await api("POST", route, { when: "tool nimbus__create_entries", behavior: "deny" }, 201);
+      const { rule: policy } = await api("POST", route, { when: "tool example__create_entries", behavior: "deny" }, 201);
       try {
         const refused = { id: bot.id, threadId: (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Refused demo entries" }, 201)).task.threadId };
         await send(refused, "Try to create more entries.");

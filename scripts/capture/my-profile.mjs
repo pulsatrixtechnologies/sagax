@@ -74,6 +74,16 @@ const GALLERIES = {
       { name: "routines-logs-empty", query: "view=routines-logs&empty=1" },
     ],
   },
+  "team-map": {
+    page: "team-map.html",
+    ready: "[data-profile-frame][data-profile-view=team-map]",
+    shots: [
+      { name: "team-map", query: "profile=1", wait: "[data-bot-id=nimbus]" },
+      { name: "team-map-menu-add", query: "profile=1", click: "[data-team-map-add] summary", menu: "[data-team-map-add] > [role=menu]" },
+      { name: "team-map-menu-toolbar", query: "profile=1", click: "[data-team-map-menu] summary", menu: "[data-team-map-menu] > [role=menu]" },
+      { name: "team-map-bot", query: "profile=1", click: "[data-bot-id=ada]", wait: "[data-team-map-popover]" },
+    ],
+  },
   "browse-bots": {
     page: "my-profile-browse-bots.html",
     ready: "[data-bot-catalog-home]",
@@ -238,6 +248,7 @@ try {
             for (const control of [].concat(shot.click ?? [])) await page.locator(control).first().click();
             if (shot.menu) await page.waitForSelector(shot.menu, { timeout: 10_000 }).catch(() => {});
             if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 10_000 }).catch(() => findings.push({ shot: name, problem: `never showed ${shot.wait}` }));
+            if (id === "team-map") await page.mouse.move(0, 0);
             await page.waitForTimeout(400);
             if (shot.full) {
               const height = await page.evaluate(() => document.querySelector("[data-profile-frame-scroll]")?.scrollHeight ?? 0);

@@ -690,7 +690,7 @@ export function TypedTriggerRow({
             <p>{source.graph ? t("triggers.setup.graphAuto", { connector: source.graph.connector }) : source.poller ? t("triggers.setup.pollerAuto") : t(`triggers.setup.${source.type}` as LocaleKey)}</p>
             <div className="mt-2 text-[11px]">{t("triggers.typed.endpoint", { provider: definition.label })}</div>
             <div className="mt-1 flex items-center gap-2">
-              {!profile && <code className="min-w-0 flex-1 truncate rounded-lg bg-inset px-2 py-1 font-mono text-[10.5px] text-ink">{url}</code>}
+              <code className="min-w-0 flex-1 truncate rounded-lg bg-inset px-2 py-1 font-mono text-[10.5px] text-ink">{url}</code>
               {(!profile || baseUrl || setup?.endpointUrl) && <button type="button" onClick={() => copy("url", url)} className="flex shrink-0 items-center gap-1 rounded-lg border border-hairline/50 px-2 py-1 text-[11px] font-medium text-ink hover:bg-raised">
                 {copied === "url" ? <Check size={12} className="text-success" /> : <Copy size={12} />}{t(copied === "url" ? "triggers.copied" : "triggers.typed.copyUrl")}
               </button>}

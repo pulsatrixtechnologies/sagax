@@ -779,5 +779,5 @@ it("a signed webhook keeps setup, filter and test actions while its record ident
     .toEqual(expect.arrayContaining(["Advanced options", "Edit settings", "Copy URL", "Send a test event", "Open chat", "Delete"]));
   await click("[data-card-row-open]");
   expect(find("[data-typed-setup]")).not.toBeNull();
-  expect(find("[data-trigger-row]")?.textContent).not.toContain(endpointId);
+  expect(find("[data-trigger-row]")?.textContent).toContain(`https://hooks.example.com/sources/${endpointId}`);
 });

@@ -16751,5 +16751,11 @@
   "pages.sample.serviceDesk.title": "Service desk",
   "pages.sample.serviceDesk.summary": "A year of tickets for 64 client companies, against the response and resolution targets, with a timeline to scrub and replay.",
   "pages.sample.devices.title": "Devices and patching",
-  "pages.sample.devices.summary": "240,000 endpoints through a 30-day patch cycle: one cell per endpoint, the rollout ring by ring, and a grid that stays fast."
+  "pages.sample.devices.summary": "240,000 endpoints through a 30-day patch cycle: one cell per endpoint, the rollout ring by ring, and a grid that stays fast.",
+  "pages.sample.accounting.title": "Accounting",
+  "pages.sample.accounting.summary": "Five years of a ledger read in plain words: income, expenses, margins by service and by client, the charges that come back, and a budget to drag.",
+  "pages.sample.law25.title": "Privacy compliance (Law 25)",
+  "pages.sample.law25.summary": "Quebec's Law 25: a register of 220,000 records of personal information, the incidents log, the assessments due and a readiness score computed from the entries.",
+  "pages.sample.people.title": "People",
+  "pages.sample.people.summary": "Ten years of an organization, one dot per person: headcount, the hiring pipeline, the absences calendar, certifications that expire and turnover."
 }

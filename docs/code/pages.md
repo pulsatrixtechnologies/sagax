@@ -48,6 +48,23 @@ own with its own look (tokens, faces, density):
   companies and 14 technicians, read against the response and resolution
   targets; a timeline to scrub (pointer, or the range input for the
   keyboard) and to replay.
+- `accounting.ts`: about 120,000 ledger entries of five years for 46
+  clients, read in plain words (a paragraph written from the totals);
+  margins by service and by client; the charges that come back, found in
+  the entries by their rhythm (`found()`: the gaps between a supplier's
+  charges and how steady the amounts are), with the price rises and the ones
+  that stopped; a budget whose marks are range inputs to drag.
+- `law25.ts`: Quebec's Law 25. A register of 220,000 records of personal
+  information, 148 incidents, 44 assessments and 1,180 requests from people,
+  read at a month over three years into a readiness score of six weighted
+  parts, each computed from the entries; the actions that would move it
+  most, to tick and try. The weights and the retention periods are the
+  sample's own choices, and the page says it is not legal advice.
+- `people.ts`: ten years of an organization, one canvas dot per person
+  (about 7,800 people, 117,000 candidates, 149,000 absences and 51,000
+  certifications): headcount, the hiring pipeline, the absences calendar,
+  the certifications that expire and turnover, read at the month the slider
+  is on.
 - `devices.ts`: 240,000 endpoints, each derived from a hash of its number
   and the seed, through a 30-day patch cycle; one cell of the canvas is one
   endpoint (a band per ring, in the order endpoints take the patch), and the

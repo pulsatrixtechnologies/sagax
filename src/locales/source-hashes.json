@@ -20289,7 +20289,13 @@
       "pages.sample.serviceDesk.title": "f18daddf144548475892cbe8a386301c0e16cc1f25c0f42015a6b6c56ec9d9e1",
       "pages.sample.serviceDesk.summary": "cebbbdfa3d2f94fb41b53e3ead7c1e95f83a429feeaf89de28c3cc5c81e116ba",
       "pages.sample.devices.title": "86261ea674aad1c8188cbd32acc3dd79b434f7843ad36d62950afd0af996e045",
-      "pages.sample.devices.summary": "3c269104f5570be36e9b33c121ce46d43eb654f11ae2760febde9e911cc617fb"
+      "pages.sample.devices.summary": "3c269104f5570be36e9b33c121ce46d43eb654f11ae2760febde9e911cc617fb",
+      "pages.sample.accounting.title": "ab48fcf706cb01d334ef56f3523de7b631f5046c0ba9e40862e1f6708e2853b3",
+      "pages.sample.accounting.summary": "baa15529d93f2b5a6dd855977b7ef714cf66797f7c603846de5d3a9a82594607",
+      "pages.sample.law25.title": "ea6eff054bf203f9d9a3804ea910cf3b2b69a8bd2ea843376b58bf198078d419",
+      "pages.sample.law25.summary": "e3f14ea3200137d3a9df257c2503032961af868306dbee6f930324a68335a64f",
+      "pages.sample.people.title": "7db20897053bb2780b9b706e5505227b005de80c236e4a4836aab37a3a7bb298",
+      "pages.sample.people.summary": "b7ccfa9dcc314316e516c761732925f9ec010032bff4de5f897a8b75d3bac9ef"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

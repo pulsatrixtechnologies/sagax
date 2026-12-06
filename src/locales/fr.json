@@ -16736,5 +16736,11 @@
   "pages.sample.serviceDesk.title": "Centre de services",
   "pages.sample.serviceDesk.summary": "Un an de billets pour 64 entreprises clientes, face aux cibles de réponse et de résolution, avec une ligne du temps à parcourir et à rejouer.",
   "pages.sample.devices.title": "Appareils et correctifs",
-  "pages.sample.devices.summary": "240 000 appareils pendant un cycle de correctifs de 30 jours : une case par appareil, le déploiement anneau par anneau, et une grille qui reste rapide."
+  "pages.sample.devices.summary": "240 000 appareils pendant un cycle de correctifs de 30 jours : une case par appareil, le déploiement anneau par anneau, et une grille qui reste rapide.",
+  "pages.sample.accounting.title": "Comptabilité",
+  "pages.sample.accounting.summary": "Cinq ans d'un grand livre lu en mots simples : revenus, dépenses, marges par service et par client, les frais qui reviennent, et un budget à glisser.",
+  "pages.sample.law25.title": "Conformité à la Loi 25",
+  "pages.sample.law25.summary": "La Loi 25 du Québec : un registre de 220 000 dossiers de renseignements personnels, le registre des incidents, les évaluations à faire et un score de préparation calculé à partir des entrées.",
+  "pages.sample.people.title": "Ressources humaines",
+  "pages.sample.people.summary": "Dix ans d'une organisation, un point par personne : effectif, embauches en cours, calendrier des absences, certifications qui expirent et roulement."
 }

@@ -24,6 +24,9 @@ import { useWidgetTheme } from "./WidgetFrame";
  * know reads in the words it ships with. */
 const WORDS: Record<string, { title: LocaleKey; summary: LocaleKey }> = {
   "sample-service-desk": { title: "pages.sample.serviceDesk.title", summary: "pages.sample.serviceDesk.summary" },
+  "sample-accounting": { title: "pages.sample.accounting.title", summary: "pages.sample.accounting.summary" },
+  "sample-law-25": { title: "pages.sample.law25.title", summary: "pages.sample.law25.summary" },
+  "sample-people": { title: "pages.sample.people.title", summary: "pages.sample.people.summary" },
   "sample-devices": { title: "pages.sample.devices.title", summary: "pages.sample.devices.summary" },
 };
 

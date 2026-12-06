@@ -302,7 +302,8 @@ lui-même." On every server (solo and organization):
 - An Auto turn on a computer that has a Local VM mounts the desktop's tools
   without claiming it (#1361). What that costs before the turn starts:
   `containerComputerStatus` walks a desktop once per boot for this mount
-  (`sameBootDesktop`; the boot is the container's start time, `started_at`),
+  (`sameBootDesktop`; the boot is the container's start time, `started_at`,
+  `server/computer/local-vm-boot.ts`),
   and the first screen call still walks it before it acts
   (`readyLocalVmForTurn`). The desktop's boot rides its bridge's launch
   (`SAGAX_COMPUTER_BOOT`, `containerComputerMcp`), so its turns keep one

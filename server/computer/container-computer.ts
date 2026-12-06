@@ -49,6 +49,8 @@ export {
   PIDS_LIMIT,
   type DesktopResources,
 } from "./container-limits.ts";
+import { bootLaunchEnv, desktopWalk } from "./local-vm-boot.ts";
+import { INTERNAL_VIEWER_PORT, applePortsAreLocal, appleViewerPort, dockerPortsAreLocal, dockerViewerPort } from "./local-vm-viewer-ports.ts";
 
 const run = execChildAsync;
 const SCREENSHOT_STATUS_TTL_MS = 10_000;
@@ -102,7 +104,6 @@ const RUNTIMES = ["docker", "podman", "container"] as const;
 export type Runtime = (typeof RUNTIMES)[number];
 export type LifecycleAction = "pull" | "run" | "start" | "stop" | "remove";
 
-const INTERNAL_VIEWER_PORT = 6901;
 const HOST_VIEWER_PORT = 6080;
 
 export interface LocalVmTarget {
@@ -410,8 +411,7 @@ export interface ContainerComputerStatus {
   desktop_error: string | null;
   /** Runtime timestamp used to match an idle-stop record, never an inferred cause. */
   stopped_at?: string | null;
-  /** When the running container was started, as its runtime reports it: the
-   * desktop's boot. Absent when stopped, or on a runtime that reports none. */
+  /** The running desktop's boot (local-vm-boot.ts). */
   started_at?: string | null;
   /** A stopped desktop whose only problem is that it is stopped. */
   resumable: boolean;
@@ -628,19 +628,11 @@ export function cuaExecArgs(
   ];
 }
 
-/** Desktops whose readiness walk passed, by runtime and container: the boot
- * (started_at) it passed on. The walk is five commands inside the desktop
- * and a whole screenshot; a turn that only mounts the desktop's tools (the
- * first screen call walks it again before it acts, readyLocalVmForTurn) reads
- * this instead of walking the same boot before every message. */
-const desktopBootSeenReady = new Map<string, string>();
-
 export async function containerComputerStatus(
   runner: CommandRunner = sh,
   platform: NodeJS.Platform = process.platform,
   target: LocalVmTarget = SHARED_LOCAL_VM_TARGET,
-  /** `sameBootDesktop`: a desktop whose readiness walk passed on this same
-   * boot is taken as ready without walking it again. */
+  /** `sameBootDesktop`: local-vm-boot.ts */
   options: { probeDesktop?: boolean; sameBootDesktop?: boolean } = {},
 ): Promise<ContainerComputerStatus> {
   const status = emptyStatus(platform, target);
@@ -755,10 +747,9 @@ export async function containerComputerStatus(
     status.network === "loopback" &&
     status.security === "hardened" &&
     status.persistence === "durable";
-  const bootKey = `${status.runtime}\0${target.containerName}`;
-  if (canProbe && options.sameBootDesktop && status.started_at && desktopBootSeenReady.get(bootKey) === status.started_at) {
-    status.desktopReady = true;
-  } else if (canProbe) {
+  const walk = desktopWalk(status.runtime, target.containerName, status.started_at);
+  if (canProbe && options.sameBootDesktop && walk.passedOnThisBoot()) status.desktopReady = true;
+  else if (canProbe) {
     try {
       const expected = `cua-driver ${CUA_DRIVER_VERSION}`;
       const version = await runner(status.runtime, cuaExecArgs(["--version"], { container: target.containerName }), 8000);
@@ -800,10 +791,9 @@ export async function containerComputerStatus(
         throw new Error("Cua Driver returned an incomplete readiness screenshot");
       }
       status.desktopReady = true;
-      if (status.started_at) desktopBootSeenReady.set(bootKey, status.started_at);
+      walk.note(true);
     } catch (error) {
-      // A boot whose desktop stopped answering is walked again next time.
-      desktopBootSeenReady.delete(bootKey);
+      walk.note(false);
       // An empty log means XFCE and the supervisor-owned Cua daemon are
       // probably still starting. A real startup failure should be actionable
       // in the panel instead of looking like an endless readiness wait.
@@ -827,47 +817,6 @@ export async function containerComputerStatus(
   status.ready = status.problem === null;
   status.resumable = localVmResumable(status);
   return status;
-}
-
-function loopback(address: string | undefined): boolean {
-  return address === "127.0.0.1" || address === "::1" || address === "[::1]";
-}
-
-function dockerPortsAreLocal(
-  bindings: Record<string, Array<{ HostIp?: string; HostPort?: string }> | null> | undefined,
-): boolean {
-  const viewer = bindings?.[`${INTERNAL_VIEWER_PORT}/tcp`] ?? [];
-  const published = Object.values(bindings ?? {}).flatMap((entries) => entries ?? []);
-  return viewer.length > 0 && published.length === viewer.length && published.every((entry) => loopback(entry.HostIp));
-}
-
-function dockerViewerPort(
-  bindings: Record<string, Array<{ HostIp?: string; HostPort?: string }> | null> | undefined,
-  fallback: number | null,
-): number | null {
-  const raw = bindings?.[`${INTERNAL_VIEWER_PORT}/tcp`]?.find((entry) => loopback(entry.HostIp))?.HostPort;
-  const parsed = raw ? Number(raw) : NaN;
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65_535 ? parsed : fallback;
-}
-
-function applePortsAreLocal(
-  bindings: Array<{ hostAddress?: string; hostPort?: number; containerPort?: number }> | undefined,
-): boolean {
-  return Boolean(
-    bindings?.length === 1 &&
-      bindings[0]?.containerPort === INTERNAL_VIEWER_PORT &&
-      loopback(bindings[0]?.hostAddress),
-  );
-}
-
-function appleViewerPort(
-  bindings: Array<{ hostAddress?: string; hostPort?: number; containerPort?: number }> | undefined,
-  fallback: number | null,
-): number | null {
-  const raw = bindings?.find(
-    (binding) => binding.containerPort === INTERNAL_VIEWER_PORT && loopback(binding.hostAddress),
-  )?.hostPort;
-  return Number.isInteger(raw) && Number(raw) > 0 && Number(raw) <= 65_535 ? Number(raw) : fallback;
 }
 
 function sameWorkspaceSource(
@@ -1312,9 +1261,7 @@ export function containerComputerMcp(
   runtime: Runtime,
   control?: { url: string; token: string },
   target: LocalVmTarget = SHARED_LOCAL_VM_TARGET,
-  /** The desktop's boot (status.started_at). It is part of the launch, so an
-   * engine process kept from the turn before is started fresh once the
-   * desktop was stopped and started again: its bridge died with that boot. */
+  /** status.started_at: part of the launch (local-vm-boot.ts) */
   boot?: string,
 ): ContainerMcpLaunch {
   return {
@@ -1325,7 +1272,7 @@ export function containerComputerMcp(
     env: {
       ELECTRON_RUN_AS_NODE: "1",
       ...(control ? { SAGAX_CONTROL_URL: control.url, SAGAX_CONTROL_TOKEN: control.token } : {}),
-      ...(boot ? { SAGAX_COMPUTER_BOOT: boot } : {}),
+      ...bootLaunchEnv(boot),
     },
   };
 }

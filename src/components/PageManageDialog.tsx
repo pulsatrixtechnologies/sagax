@@ -74,7 +74,7 @@ export function PageShareLayer({ page, linkOff, onChange, onClose }: { page: Pub
 
 /** The person's audience. Rooms and groups are the ones already in the
  * app. An empty list is said as empty. Nothing is invented. */
-function AudienceRow({ page, busy, onShare }: { page: PublishedPageSummary; busy: boolean; onShare(body: { audience: string; id?: string }): void }) {
+function AudienceRow({ page, busy, onPending }: { page: PublishedPageSummary; busy: boolean; onPending(body: { audience: string; id?: string } | null): void }) {
   const { state } = useStore();
   const mark = page.audience?.kind === "room" || page.audience?.kind === "group" ? `${page.audience.kind}:${page.audience.id}` : "person";
   const [kind, setKind] = useState(page.audience?.kind ?? "person");
@@ -91,6 +91,10 @@ function AudienceRow({ page, busy, onShare }: { page: PublishedPageSummary; busy
   const places = state.groups;
   const body = shareAudienceBody(kind, id);
   const known = places.some((group) => group.id === id);
+  // the one Share button applies a changed audience before it opens the sharing window
+  const selected = kind === "person" ? "person" : `${kind}:${id}`;
+  const pending = body && selected !== mark ? body : null;
+  useEffect(() => { onPending(pending); }, [pending?.audience, pending?.id]);
   return (
     <div data-page-manage-audience className={ROW}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] leading-[18px] text-ink">
@@ -114,7 +118,6 @@ function AudienceRow({ page, busy, onShare }: { page: PublishedPageSummary; busy
             {!known && id ? <option value={id}>{id}</option> : null}
           </select>
         )}
-        <button type="button" data-page-audience-share disabled={busy || !body} onClick={() => { if (body) onShare(body); }} className={cn(PILL, "ui-button-md")}>{t("pages.audience.share")}</button>
       </div>
       {kind === "person" && <p className="mt-1 text-[12px] leading-[17px] text-ink-secondary">{t("pages.audience.personHint")}</p>}
     </div>
@@ -140,6 +143,7 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
   const [previewing, setPreviewing] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(initial === "delete");
   const [sharing, setSharing] = useState(false);
+  const pendingAudience = useRef<{ audience: string; id?: string } | null>(null);
   useModalDialog(dialogRef, onClose, { popoversOwnEscape: true });
   // the delete question takes the focus on its harmless answer
   useEffect(() => { if (confirmDelete) cancelRef.current?.focus({ preventScroll: true }); }, [confirmDelete]);
@@ -215,12 +219,17 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
           footerDivider
         >
           <SettingsGroup title={t("pages.whoCanSee")} groupId="pages.manage.audience">
-            <AudienceRow page={page} busy={busy} onShare={(body) => void call("/share", { method: "POST", body: JSON.stringify(body) })} />
+            <AudienceRow page={page} busy={busy} onPending={(body) => { pendingAudience.current = body; }} />
             <div className={cn(ROW, "flex min-w-0 flex-wrap items-center gap-2 text-[13px] leading-[18px]")}>
               <span data-page-manage-access className="mr-auto min-w-0 text-ink">
-                {published ? t("pages.card.published", { access: page.access === "private" && invited ? t("pages.share.invited") : t(ACCESS_LABEL[page.access]) }) : status.label}
+                {published ? t("pages.card.published", { access: page.access === "private" && invited ? t("pages.share.invited") : t(ACCESS_LABEL[page.access]) }) : null}
               </span>
-              <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" onClick={() => setSharing((shown) => !shown)} className={PILL}>
+              <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" disabled={busy}
+                onClick={() => {
+                  const body = pendingAudience.current;
+                  if (body && !sharing) void call("/share", { method: "POST", body: JSON.stringify(body) });
+                  setSharing((shown) => !shown);
+                }} className={PILL}>
                 <Share size={13} aria-hidden="true" />{t("pages.shareMenu")}
               </button>
             </div>

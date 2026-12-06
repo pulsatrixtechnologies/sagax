@@ -246,6 +246,9 @@ describe("the published pages page", () => {
     expect(dialog.querySelector("[data-page-manage-pin]")!.textContent).toBe("Pin");
     expect(dialog.querySelector("[data-page-manage-delete]")!.textContent).toBe("Delete");
     expect(dialog.querySelector("[data-page-share]")).not.toBeNull();
+    // no repeats: one Share button, and the state said once, in the header badge
+    expect([...dialog.querySelectorAll("button")].filter((button) => (button.textContent ?? "").startsWith("Share"))).toHaveLength(1);
+    expect(dialog.textContent!.split("Not published").length - 1).toBe(1);
     expect(dialog.querySelector("[data-dialog-close]")).not.toBeNull();
     expect(dialog.contains(document.activeElement)).toBe(true);
     expect(host.querySelector("[data-page-manage], [data-published-page]")).toBeNull();

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { isSessionId, isSessionText, validAgentSessionOperation } from "../../shared/agent-sessions.mjs";
+import { isSessionId, isSessionText, validAgentSessionOperation } from "./operation-rules.mjs";
 
 const SESSION_IDLE_MS = 24 * 60 * 60 * 1000;
 const MESSAGE_MAX_AGE_MS = 7 * SESSION_IDLE_MS;

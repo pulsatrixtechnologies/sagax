@@ -235,7 +235,7 @@ describe("Grok / Kimi / Droid / OpenCode writers with demo ids", () => {
       UNSLOTH_STUDIO_AUTH_TOKEN: "unsloth-secret",
     });
     expect(id).toBe(droidInjectId(host.id, "demo-loaded-chat"));
-    expect(id).toMatch(new RegExp(`^custom:[a-z]+-${host.id}-demo-loaded-chat$`));
+    expect(id).toMatch(new RegExp(`^custom:sagax-${host.id}-demo-loaded-chat$`));
     const settings = JSON.parse(readFileSync(join(home, ".factory", "settings.json"), "utf8")) as {
       customModels: Array<{ provider: string; baseUrl: string; apiKey: string; model: string }>;
     };

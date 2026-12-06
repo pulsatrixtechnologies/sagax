@@ -899,7 +899,7 @@ describe("ensureDroidInjectModel", () => {
     writeFileSync(join(home, ".factory", "settings.json"), JSON.stringify({ hooks: { Stop: [] } }));
     const first = ensureDroidInjectModel("ollama::Nimbus-7B", { HOME: home });
     const again = ensureDroidInjectModel("ollama::Nimbus-7B", { HOME: home });
-    expect(first).toMatch(/^custom:.+-ollama-Nimbus-7B$/);
+    expect(first).toBe("custom:sagax-ollama-Nimbus-7B");
     expect(again).toBe(first);
     const settings = JSON.parse(readFileSync(join(home, ".factory", "settings.json"), "utf8")) as {
       hooks: unknown;
@@ -929,7 +929,7 @@ describe("ensureDroidInjectModel", () => {
     const settings = JSON.parse(readFileSync(join(home, ".factory", "settings.json"), "utf8")) as {
       customModels: Array<{ id?: string; model: string }>;
     };
-    expect(id).toMatch(/^custom:.+-ollama-Nimbus-7B$/);
+    expect(id).toBe("custom:sagax-ollama-Nimbus-7B");
     expect(settings.customModels).toHaveLength(1);
     expect(settings.customModels[0]?.id).toBe(id);
   });

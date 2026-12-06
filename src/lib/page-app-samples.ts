@@ -8,7 +8,7 @@
 // large volume of made-up rows in the page from one seed, computes every
 // figure it shows from those rows, and reads no account. Nothing is stored.
 //
-// Pure. The gallery in Settings > Published pages reads it, and the server
+// Pure. The published pages page (src/components/PublishedPagesPage.tsx) reads it, and the server
 // reads it to answer GET /api/pages/samples (server/routes/published-pages.ts),
 // so a copy is the same page whatever drew the gallery.
 import { pageCapabilitiesOf, type PageCapabilities } from "../../shared/page-capabilities.ts";

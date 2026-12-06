@@ -3,15 +3,16 @@
 // PagePublishCard is the page's card under a bot's propose_page row: a live
 // drawing of the page (a sandboxed frame, opaque origin, no network); a
 // click opens the page over the conversation, where only the person's Share
-// (who can see it and until when) puts it online. PublishedPagesSettings is Settings > Pages publiées: every page of
-// the person, its link, who can see it, its expiry, its versions, Revoke
-// and Delete.
+// (who can see it and until when) puts it online. PageRow is one page of
+// the person as they manage it: its link, who can see it, its expiry, its
+// versions, Revoke and Delete (the published pages page shows it under a
+// card, src/components/PublishedPagesPage.tsx).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileText, Loader2, Maximize2, Pin, Share, Trash2, XCircle } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
-import { PillSelect, SettingsGroup, SettingsIntro, SettingsNotice, SettingsTextRow, SwitchRow } from "./SettingsPrimitives";
+import { PILL, PillSelect, SettingsGroup, SettingsIntro, SettingsTextRow, SwitchRow } from "./SettingsPrimitives";
 import { api, useStore, type Message } from "@/state/store";
 import { shareAudienceBody } from "../../shared/page-audience";
 import {
@@ -19,14 +20,13 @@ import {
   type PagesPolicy,
   type PublishedPageSummary,
 } from "../../shared/published-pages";
-import { ACCESS_LABEL, expiryFromHours, pageErrorText, pageGone, previewSrc, usePagesPolicy, when } from "./page-controls";
+import { ACCESS_LABEL, expiryFromHours, pageErrorText, pageGone, previewSrc, when } from "./page-controls";
 import { PageFrame, PageGlyph } from "./PageViewer";
 import { PageSharePopover } from "./PageShare";
 import { useWidgetTheme } from "./WidgetFrame";
 import { encodeSkinTokens } from "@/lib/page-theme";
 import { openPage } from "@/lib/open-page";
 import { capabilityLine, versionCapabilities } from "@/lib/page-capabilities-line";
-import { SamplesGroup } from "./PageSamplesGallery";
 import type { PageCapabilities } from "../../shared/page-capabilities";
 import { pageCardOpenVersion, pageCardStatusWithThreadLatest } from "@/lib/page-chat-layout";
 import { readableError } from "@/lib/plain-error";
@@ -249,12 +249,16 @@ function PageAudienceRow({ page, busy, onShare }: { page: PublishedPageSummary; 
   );
 }
 
-function PageRow({ page, linkOff, onChange, onRemoved }: { page: PublishedPageSummary; linkOff: boolean; onChange(page: PublishedPageSummary): void; onRemoved(id: string): void }) {
+/** Everything a person does with one of their pages: pin, open in a window,
+ * who sees it, Share, its versions, Delete. The published pages page shows it
+ * under a card's "⋯" (src/components/PublishedPagesPage.tsx); `initial` opens
+ * it on Share or on the delete question. */
+export function PageRow({ page, linkOff, initial, onChange, onRemoved }: { page: PublishedPageSummary; linkOff: boolean; initial?: "share" | "delete"; onChange(page: PublishedPageSummary): void; onRemoved(id: string): void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [previewing, setPreviewing] = useState<number | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [sharing, setSharing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(initial === "delete");
+  const [sharing, setSharing] = useState(initial === "share");
   const call = async (path: string, init: RequestInit) => {
     setBusy(true);
     setError("");
@@ -418,52 +422,23 @@ export function OrganizationPages() {
   );
 }
 
-/** Settings > Pages publiées. */
-export function PublishedPagesSettings({ personal = false }: {
-  /** Connect apps > Pages (2026-10-26, under Providers until 2026-10-28): the person's own pages only, with the
-   * empty line while they have none (it is a tab of its own; the
-   * organization's pages are in Settings > Organization) */
-  personal?: boolean;
-} = {}) {
-  const { state } = useStore();
-  const policy = usePagesPolicy();
+/** Connect apps > Pages. The person's pages and the samples live on one
+ * page of their own, opened from the account menu
+ * (src/components/PublishedPagesPage.tsx): this tab only leads there, so the
+ * same pages are never listed twice. An organization admin's list stays in
+ * Settings > Organization (`personal` false draws it here too). */
+export function PublishedPagesSettings({ personal = false }: { personal?: boolean }) {
+  const { state, dispatch } = useStore();
   const organization = usePerspicaxOrg() !== null;
   const admin = !personal && organization && (state.config?.viewer?.role === "admin" || state.config?.viewer?.role === "owner");
-  const [pages, setPages] = useState<PublishedPageSummary[] | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    api<{ pages: PublishedPageSummary[] }>("/api/pages")
-      .then((answer) => setPages(answer.pages))
-      .catch((cause) => { setPages([]); setError(pageErrorText(cause)); });
-  }, []);
-  // the three kinds of work stay apart (#6381): what is online, the samples
-  // to copy, and what is not published yet
-  const live = (pages ?? []).filter((page) => page.status === "published" && !page.expired);
-  const unpublished = (pages ?? []).filter((page) => page.status !== "published" || page.expired);
-  const row = (page: PublishedPageSummary) => (
-    <PageRow key={page.id} page={page} linkOff={!policy.linkSharing}
-      onChange={(next) => setPages((current) => (current ?? []).map((entry) => (entry.id === next.id ? next : entry)))}
-      onRemoved={(id) => setPages((current) => (current ?? []).filter((entry) => entry.id !== id))} />
-  );
-  const list = (items: PublishedPageSummary[]) => (
-    <ul className="flex flex-col">{items.map(row)}</ul>
-  );
   return (
     <section data-settings-card="pages" className="flex min-w-0 flex-col gap-3">
-      <SettingsIntro>{t("pages.apps.intro")}</SettingsIntro>
-      {error && <SettingsNotice tone="danger">{error}</SettingsNotice>}
-      <SettingsGroup title={t("pages.apps.published")} groupId="pages.apps.published">
-        <SettingsTextRow>{t("pages.apps.publishedHint")}</SettingsTextRow>
-        {pages === null && <div className="px-3.5 py-2.5"><Loader2 size={14} className="animate-spin text-ink-secondary" /></div>}
-        {pages !== null && live.length === 0 && !error && <SettingsTextRow>{t("pages.apps.none")}</SettingsTextRow>}
-        {live.length > 0 && list(live)}
-      </SettingsGroup>
-      <SamplesGroup onCopied={(page) => setPages((current) => [...(current ?? []), page])} />
-      <SettingsGroup title={t("pages.apps.unpublished")} groupId="pages.apps.unpublished">
-        <SettingsTextRow>{t("pages.apps.unpublishedHint")}</SettingsTextRow>
-        {pages !== null && unpublished.length === 0 && <SettingsTextRow>{t("pages.apps.emptyUnpublished")}</SettingsTextRow>}
-        {unpublished.length > 0 && list(unpublished)}
-      </SettingsGroup>
+      <SettingsIntro>{t("pages.apps.moved")}</SettingsIntro>
+      <div>
+        <button type="button" data-pages-open-page onClick={() => dispatch({ type: "showPublishedPages" })} className={PILL}>
+          {t("pages.apps.openPage")}
+        </button>
+      </div>
       {admin && <OrganizationPages />}
     </section>
   );

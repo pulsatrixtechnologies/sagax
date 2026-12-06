@@ -1,13 +1,14 @@
-/** Isolated gallery for headless screenshots of the pages screen with its
- * samples (#6419: src/components/PageSamplesGallery.tsx). Not shipped in the
- * app. ?lang=<code>&skin=<id>&open=<sample id> (the sample opened full size).
+/** Isolated gallery for headless screenshots of the published pages page
+ * (src/components/PublishedPagesPage.tsx) with its samples (#6419). Not
+ * shipped in the app. ?lang=<code>&skin=<id>&open=<sample id> (the sample
+ * opened full size)&published=0 (nothing online: the empty state).
  * The samples are the real ones; the gallery's dev server answers each
  * sample's preview address with its own document (vite.gallery.config.ts).
  * Every write lands in window.__writes. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { PublishedPagesSettings } from "../components/PublishedPages";
+import { PublishedPagesPage } from "../components/PublishedPagesPage";
 import { loadLocale } from "../lib/i18n";
 import { pageAppSampleFacts, PAGE_APP_SAMPLES, sampleCopyTitle } from "../lib/page-app-samples";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -26,11 +27,19 @@ declare global {
 window.__writes = [];
 
 const now = Date.UTC(2026, 11, 6, 15, 0);
-const mine: PublishedPageSummary[] = [{
-  id: "galleryPage0001", title: "Rapport mensuel", status: "published", access: "private", expiresAt: null, currentVersion: 1,
-  botId: "bot-gallery", threadId: "thread-gallery", createdAt: now - 86_400_000, updatedAt: now, expired: false,
-  versions: [{ n: 1, kind: "html", title: "Rapport mensuel", createdAt: now - 86_400_000, state: "published", bytes: 1200, botId: "bot-gallery" }],
-}];
+const french = (params.get("lang") ?? "fr") === "fr";
+const own = (id: string, title: string, published: boolean, age: number): PublishedPageSummary => ({
+  id, title, status: published ? "published" : "draft", access: "private", expiresAt: null, currentVersion: published ? 1 : null,
+  botId: "bot-gallery", threadId: "thread-gallery", createdAt: now - age, updatedAt: now - age, expired: false,
+  versions: [{ n: 1, kind: "html", title, createdAt: now - age, state: published ? "published" : "proposed", bytes: 1200, botId: "bot-gallery" }],
+});
+const mine: PublishedPageSummary[] = [
+  own("galleryDraft001", french ? "Suivi des projets" : "Project tracker", false, 2 * 86_400_000),
+  ...(params.get("published") === "0" ? [] : [
+    own("galleryPage0001", french ? "Rapport mensuel" : "Monthly report", true, 86_400_000),
+    own("galleryPage0002", french ? "Accueil des nouveaux" : "Onboarding guide", true, 9 * 86_400_000),
+  ]),
+];
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const realFetch = window.fetch.bind(window);
@@ -40,6 +49,8 @@ window.fetch = async (input, init) => {
   if (url.pathname === "/api/auth/session") return reply({});
   if (url.pathname === "/api/pages/policy") return reply({ linkSharing: true });
   if (url.pathname === "/api/pages" && method === "GET") return reply({ pages: mine });
+  const version = /^\/api\/pages\/(gallery[A-Za-z0-9]+)\/versions\/(\d+)$/.exec(url.pathname);
+  if (version) return reply({ version: { previewPath: `/pages/preview/${version[1]}/${version[2]}` } });
   if (url.pathname === "/api/pages/samples") {
     return reply({ samples: PAGE_APP_SAMPLES.map((sample) => {
       const { content, ...facts } = pageAppSampleFacts(sample);
@@ -65,17 +76,15 @@ window.fetch = async (input, init) => {
 };
 
 const store = {
-  state: { groups: [], config: null },
+  state: { groups: [], config: null, bots: [{ id: "bot-gallery", name: "Atlas" }] },
   dispatch: () => undefined,
   flushBotPatches: async () => null,
 } as unknown as ReturnType<typeof useStore>;
 
 function Gallery() {
   return (
-    <div className="min-h-screen bg-canvas p-3 text-ink sm:p-6" data-gallery-page-samples="">
-      <div className="mx-auto max-w-[760px]">
-        <PublishedPagesSettings personal />
-      </div>
+    <div className="flex h-screen bg-canvas text-ink" data-gallery-page-samples="">
+      <PublishedPagesPage />
     </div>
   );
 }
@@ -91,7 +100,7 @@ createRoot(document.getElementById("root")!).render(
 const wanted = params.get("open");
 if (wanted) {
   const timer = window.setInterval(() => {
-    const button = document.querySelector<HTMLButtonElement>(`[data-page-sample="${CSS.escape(wanted)}"] [data-page-sample-open]`);
+    const button = document.querySelector<HTMLButtonElement>(`[data-page-sample="${CSS.escape(wanted)}"] [data-page-tile-open]`);
     if (!button || button.disabled) return;
     window.clearInterval(timer);
     button.click();

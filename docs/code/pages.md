@@ -32,12 +32,24 @@ section of the Library tab. Tests: `server/pages/published-pages.test.ts`,
 
 ## Published apps: the samples gallery (#6381, #6419)
 
-The pages screen (Connect apps > Pages, `PublishedPagesSettings` in
-src/components/PublishedPages.tsx) keeps three kinds of work apart, each in
-its own group: the pages that are online ("Published"), the samples
-("Samples"), and what is not online yet ("Not published yet": drafts, and
-the samples the person started from). A revoked or expired page is in the
-last one.
+Published pages is a full page of the content frame
+(`PublishedPagesPage`, src/components/PublishedPagesPage.tsx; activeView
+"pages", store action `showPublishedPages`). The account menu has an entry of
+its own for it, just above Help (`profileMenuItems`, key `pages`). The page
+has a back arrow and its title, then two sections of large cards (a live
+drawing of the page, its name, one line, a "⋯"):
+
+- "Not published yet": the person's drafts, revoked and expired pages, then
+  the samples in the same grid, each marked "Sample";
+- "Published": the pages that are online, or an empty state.
+
+A card of the person's own page says who made it (the person who shared it,
+else its bot) and its day; a press opens the page. Its "⋯" holds Open,
+Share, Manage and Delete: the last three show the page's row (`PageRow`,
+src/components/PublishedPages.tsx: pin, who sees it, Share, versions, Delete)
+under its grid, so every control exists once. Connect apps > Pages
+(`PublishedPagesSettings`) lists nothing any more: one line and a button that
+opens this page.
 
 A sample is a page like any other: one HTML document as `propose_page` takes
 it, run in the same sandbox. `src/lib/page-app-samples.ts` lists them and
@@ -107,20 +119,22 @@ to draw a page. It is nobody's page and the same for everyone, so anybody
 signed in to the server previews it; nobody signed in gets the same 404 as
 for any page.
 
-The gallery (`SamplesGroup`, src/components/PageSamplesGallery.tsx) draws one
-card per sample: a live thumbnail (that preview, scaled down and inert), the
-"Sample" mark, the card's words in the reader's language
-(`pages.sample.<name>.title` and `.summary`; a sample the catalog does not
-know reads in the words it ships with), what it declares it uses
-(`capabilityLine`), then Open and Use as a start. Open shows the sample full
-size in a window over the app, without a copy. Use as a start (on the card
-or in that window) is the person's gesture: the copy lands in "Not published
-yet" at once (`onCopied`), and nothing is published by it. Tests:
-`server/pages/published-pages.test.ts` ("Published apps: the samples
-gallery"), `src/components/PublishedPages.apps.dom.test.ts`,
-`src/lib/page-app-samples.test.ts`. Headless captures:
-`src/gallery/page-samples.html` (the gallery's dev server answers each
-sample's preview address with its own document).
+A sample's card (`useSamples` and `SampleWindow`,
+src/components/PageSamplesGallery.tsx) is a card of that grid: a live
+thumbnail (that preview, scaled down and inert), its name in the reader's
+language (`pages.sample.<name>.title` and `.summary`; a sample the catalog
+does not know reads in the words it ships with) and the "Sample" mark on its
+line. A press, or Open under its "⋯", shows the sample full size in a window
+over the app, without a copy: there, what it is, the "Sample data" note and
+what it declares it uses (`capabilityLine`). Use as a start (under the "⋯"
+or in that window) is the person's gesture: the copy lands beside the drafts
+at once, and nothing is published by it. `POST /api/pages/samples/:id/copy`
+is in CLIENT_ALLOW (server/auth/client-allow.ts): a person copies a sample
+for themselves. Tests: `server/pages/published-pages.test.ts` ("Published
+apps: the samples gallery"), `src/components/PublishedPagesPage.dom.test.ts`,
+`src/components/SidebarProfileMenu.test.ts`, `src/lib/page-app-samples.test.ts`.
+Headless captures: `src/gallery/page-samples.html` (the gallery's dev server
+answers each sample's preview address with its own document).
 
 ## Page view (2026-10-28; lot 5 layout 2026-10-31, stage default after native audit)
 

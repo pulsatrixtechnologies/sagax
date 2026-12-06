@@ -1300,7 +1300,7 @@ export interface AppState {
   /** The person's sidebar hidden keys (src/lib/sidebar-hidden.ts): a
    * restored or fallback selection never lands on one of them. */
   sidebarHiddenKeys: ReadonlySet<string>;
-  activeView: "chat" | "team-map" | "routines" | "code" | "approvals" | "remote-sessions" | "achievements" | "apps" | "memory" | "profile" | "browse-bots";
+  activeView: "chat" | "team-map" | "routines" | "code" | "approvals" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots";
   /** My profile's view (#6129, src/lib/profile-views.ts): kept by every Tools page action, drawn only while the switch is on. */
   profileView: ProfileViewState;
   /** Staged solo-Sagax copy for the org-import window. */
@@ -1640,7 +1640,7 @@ export type Action =
   | { type: "showCode"; runId?: string }
   /** The Approvals screen (src/components/approvals/ApprovalsPage.tsx). */
   | { type: "showApprovals" }
-  | { type: "showRemoteSessions" }
+  | { type: "showRemoteSessions" | "showPublishedPages" }
   /** The Achievements page, on `category` when a link names one. */
   | { type: "showAchievements"; category?: AchievementsCategory; achievementId?: string }
   /** Archived bots centred window (restored after UX lot 5). */

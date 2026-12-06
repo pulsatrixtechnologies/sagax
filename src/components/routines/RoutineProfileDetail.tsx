@@ -76,7 +76,7 @@ export function RoutineProfileDetail({ routine, runs, bot, groupName, onOpenRun,
           <PageMenuItem icon={Pencil} onClick={() => select(onEdit)}>{t("routines.edit")}</PageMenuItem>
           {!working && <PageMenuItem icon={routine.enabled ? Pause : Play} onClick={() => select(toggle)}>{t(routine.enabled ? "routines.disable" : "routines.enable")}</PageMenuItem>}
           <PageMenuItem icon={Copy} onClick={() => select(onDuplicate)}>{t("routineDetail.duplicate")}</PageMenuItem>
-          {moveTo.length > 0 && <PageMenuItem icon={FolderInput} aria-expanded={moving} trailing={<ChevronRight size={14} className="ml-auto" />} onClick={() => setMoving(!moving)}>{t("routinesProfile.moveToFolder")}</PageMenuItem>}
+          {moveTo.length > 0 && <PageMenuItem icon={FolderInput} aria-expanded={moving} trailing={<ChevronRight size={14} className="ml-auto" />} onClick={() => setMoving(!moving)}>{t("folder.move")}</PageMenuItem>}
           {moving && moveTo.map((target) => <PageMenuItem key={target.key} icon={FolderInput} onClick={() => select(target.onSelect)}>{target.label}</PageMenuItem>)}
           {onOpenGroup && <PageMenuItem icon={UsersRound} onClick={() => select(onOpenGroup)}>{t("routineCalendar.openGroup")}</PageMenuItem>}
           {canRun && !readiness.checking && <PageMenuItem icon={ClipboardCheck} onClick={() => select(() => { setTab("details"); void readiness.check(); })}>{t("routineReadiness.action")}</PageMenuItem>}

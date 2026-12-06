@@ -2979,6 +2979,13 @@ row marked and the others dimmed (never folded into a line).
 - Tests: `QuestionSheet.test.ts`, `QuestionCard*.test.ts`,
   `OptionCard.test.ts`, `WidgetChoiceList.test.ts`, `AskQuestionTests.swift`.
 
+#### Carte d’Artifact Claude (#6104)
+
+Dans une réponse du bot en conversation directe, « Demander une copie Sagax » se
+place à côté d’« Ouvrir » et reprend le style du bouton de la carte. Le bot dépose
+son brouillon dans la carte de page habituelle. Le brouillon s’ouvre dans la vue
+de page, avec les actions de partage masquées.
+
 #### Side cards on the chat's right edge (2026-10-19)
 
 The dev context pods (Environment, Context, Connectors, Changes) and the

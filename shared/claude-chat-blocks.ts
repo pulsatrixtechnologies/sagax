@@ -60,6 +60,14 @@ export function claudeArtifactCopyPrompt(url: string): string {
   return `Publie une copie de ${url} depuis ton compte avec claude_artifact. Tu ne peux pas lire cette page (autre compte claude.ai) : publie depuis un fichier HTML de ton workspace (ou un collage), puis donne la nouvelle URL pour mettre à jour les références.`;
 }
 
+/** Ask for the source the bot used to publish, as a new private page draft. */
+export function claudeArtifactSagaxCopyPrompt(url: string, language: string): string {
+  if (language.toLowerCase().startsWith("fr")) {
+    return `Propose une nouvelle copie Sagax de ${url} dans cette conversation avec propose_page et conversation_only: true, sans page_id. Reprends exactement le HTML que tu as publié, de préférence avec path si tu as encore le fichier source. Garde la page à l’état de brouillon privé. Ne lis pas l’Artifact en ligne et ne reconstitue pas la page. Si tu n’as plus sa source originale, dis-le-moi.`;
+  }
+  return `Use propose_page to offer a new Sagax copy of ${url} in this conversation with conversation_only: true and no page_id. Use the exact HTML you published, preferably with path if you still have the source file. Keep the page as a private draft. Do not read the online Artifact or reconstruct the page. If you no longer have the original source, tell me.`;
+}
+
 /**
  * Tool-result guidance when `claude_artifact` hits `other_account` (catalog
  * language: English). Same Lot 1 contract as {@link claudeArtifactCopyPrompt}.

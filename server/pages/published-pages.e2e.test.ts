@@ -3,10 +3,43 @@
 // cookie, publish and revoke go through the person's API, and a revoked
 // link is gone. The proposal is written to the fixture's own data folder,
 // as the bot's card route would.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../../scripts/control-omb.ts";
 import { PublishedPages } from "./published-pages.ts";
+
+it("deleting a task removes its conversation-only drafts and keeps other pages", async () => {
+  const fixture = await launchVerificationServer();
+  try {
+    const { url, dataDir } = fixture.info;
+    const create = await fetch(`${url}/api/bots`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Nimbus" }),
+    });
+    expect(create.status).toBe(201);
+    const { bot } = await create.json() as { bot: { id: string; threadId: string } };
+    expect(bot.threadId).toBeTruthy();
+    const pages = new PublishedPages(dataDir);
+    const input = { botId: bot.id, threadId: bot.threadId, title: "Rapport", kind: "html" as const, content: "<p>Bonjour</p>" };
+    const draft = pages.propose({ ...input, conversationOnly: true });
+    const ordinary = pages.propose(input);
+    const other = pages.propose({ ...input, threadId: "other", conversationOnly: true });
+    if (!draft.ok || !ordinary.ok || !other.ok) throw new Error("Could not create fixture pages");
+    expect((await fetch(`${url}/api/pages/${draft.page.id}`)).status).toBe(200);
+
+    const deleted = await fetch(`${url}/api/bots/${bot.id}/tasks/${bot.threadId}`, { method: "DELETE" });
+    expect(deleted.status).toBe(200);
+    expect(pages.get(draft.page.id)).toBeNull();
+    expect(existsSync(join(dataDir, "published-pages", draft.page.id))).toBe(false);
+    expect(pages.get(ordinary.page.id)).toMatchObject({ id: ordinary.page.id });
+    expect(pages.get(other.page.id)).toMatchObject({ id: other.page.id });
+  } finally {
+    await fixture.close();
+  }
+}, 120_000);
 
 it("serves a published page in its wrapper and sandboxed frame, and stops at once when it is revoked", async () => {
   const fixture = await launchVerificationServer();

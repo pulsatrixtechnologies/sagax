@@ -341,7 +341,7 @@ describe("ClaudeDriver.decodeConfig", () => {
 
   it.skipIf(process.platform !== "win32")("names permission pipes per harness process", () => {
     expect(permissionSocketPath("thread-abc")).toMatch(
-      new RegExp(`^\\\\\\\\\\.\\\\pipe\\\\openmausbot-perm-${process.pid}-thre[0-9a-f]{4}$`),
+      new RegExp(`^\\\\\\\\\\.\\\\pipe\\\\[a-z]+-perm-${process.pid}-thre[0-9a-f]{4}$`),
     );
   });
 
@@ -398,7 +398,7 @@ describe("ClaudeDriver.decodeConfig", () => {
   });
 
   it("disposes its account controller while a logout is running", async () => {
-    const home = mkdtempSync(join(tmpdir(), "omb-claude-logout-dispose-"));
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-logout-dispose-"));
     const cli = join(home, "fake-logout.mjs");
     const pidPath = join(home, "logout-pid");
     writeFileSync(cli, [
@@ -445,13 +445,13 @@ describe("ClaudeDriver.decodeConfig", () => {
       // macOS has a small Unix-socket path limit, so a deep HOME needs a
       // short fallback under the OS temp root.
       expect(candidates).toHaveLength(2);
-      expect(candidates[1]).toMatch(/omb-perm-[0-9a-f]{16}\.sock$/);
+      expect(candidates[1]).toMatch(/[a-z]{3}-perm-[0-9a-f]{16}\.sock$/);
       expect(candidates[1]).not.toBe(candidates[0]);
     }
   });
 
   it.skipIf(process.platform === "win32")("isolates and removes short sockets when both roots exceed the byte limit", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-long-broker-"));
+    const dir = mkdtempSync(join(tmpdir(), "demo-long-broker-"));
     const deep = join(dir, "é".repeat(56));
     mkdirSync(deep);
     const opts = {
@@ -488,7 +488,7 @@ describe("ClaudeDriver.decodeConfig", () => {
   it.skipIf(process.platform === "win32")(
     "binds the next candidate when the first is unbindable, and asks round-trip on it",
     async () => {
-      const dir = mkdtempSync(join(tmpdir(), "omb-broker-fallback-"));
+      const dir = mkdtempSync(join(tmpdir(), "demo-broker-fallback-"));
       const held = join(dir, "held.sock");
       // a directory squats the path the way a hung child holds a pipe:
       // unlink fails, listen fails — the broker must move on, not go dark
@@ -530,7 +530,7 @@ describe("ClaudeDriver.decodeConfig", () => {
   it.skipIf(process.platform === "win32")(
     "keeps a large non-ASCII ask whole across socket reads",
     async () => {
-      const dir = mkdtempSync(join(tmpdir(), "omb-broker-utf8-"));
+      const dir = mkdtempSync(join(tmpdir(), "demo-broker-utf8-"));
       const socketPath = join(dir, "broker.sock");
       const asks: Array<{ input: unknown }> = [];
       const broker = await createPermissionBroker({
@@ -564,7 +564,7 @@ describe("ClaudeDriver.decodeConfig", () => {
   it.skipIf(process.platform === "win32")(
     "rejects instead of returning an occupied path when every candidate is unavailable",
     async () => {
-      const dir = mkdtempSync(join(tmpdir(), "omb-broker-unavailable-"));
+      const dir = mkdtempSync(join(tmpdir(), "demo-broker-unavailable-"));
       const heldOne = join(dir, "held-one.sock");
       const heldTwo = join(dir, "held-two.sock");
       mkdirSync(heldOne);
@@ -612,7 +612,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
   beforeEach(() => {
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
-    scratch = mkdtempSync(join(tmpdir(), "omb-claude-test-"));
+    scratch = mkdtempSync(join(tmpdir(), "demo-claude-test-"));
   });
 
   it("refuses an unsupported native selection before launching, even with instance tools and Full access", async () => {
@@ -1053,7 +1053,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     // turn with — not the CLI's "stop_sequence", which says nothing
     expect(recorder.events.at(-1)).toMatchObject({ type: "turn.completed", ok: false, stopReason: "auth_required" });
     // the pooled process is retired: a CLI left retrying its shared OAuth
-    // refresh would block other Claude bots (port de OpenMausBot #2867)
+    // refresh would block other Claude bots
     const pid = dumpedPid(dump);
     await expect.poll(() => {
       try { process.kill(pid, 0); return false; } catch { return true; }
@@ -1735,15 +1735,15 @@ describe("ClaudeDriver turns (fake CLI)", () => {
 
   it("hands a hosted tenant's CLI the hosted model token but none of the operator's control-plane secrets", async () => {
     // server/models/hosted-models.ts delivers the model token as the provider key.
-    await create(undefined, { ANTHROPIC_API_KEY: "omb_workspace_fixture", ANTHROPIC_AUTH_TOKEN: "omb_workspace_fixture" });
+    await create(undefined, { ANTHROPIC_API_KEY: "demo_workspace_fixture", ANTHROPIC_AUTH_TOKEN: "demo_workspace_fixture" });
     const dump = join(scratch, "dump-hosted.json");
     process.env.FAKE_CLAUDE_DUMP = dump;
     Object.assign(process.env, CONTROL_PLANE_FIXTURE);
     await instance.adapter.sendTurn({ threadId: "t-hosted-env", text: "hello" });
     await recorder.until((e) => e.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.env.ANTHROPIC_API_KEY).toBe("omb_workspace_fixture");
-    expect(seen.env.ANTHROPIC_AUTH_TOKEN).toBe("omb_workspace_fixture");
+    expect(seen.env.ANTHROPIC_API_KEY).toBe("demo_workspace_fixture");
+    expect(seen.env.ANTHROPIC_AUTH_TOKEN).toBe("demo_workspace_fixture");
     for (const name of Object.keys(CONTROL_PLANE_FIXTURE)) expect(seen.env[name]).toBeUndefined();
   });
 
@@ -2266,7 +2266,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const previousFetch = globalThis.fetch;
     globalThis.fetch = (async (url: string | URL) => {
       if (String(url).includes(":8888")) {
-        return new Response(JSON.stringify({ data: [{ id: "orcarouter/Qwen3.8-27B-Uncensored-GGUF" }] }), { status: 200 });
+        return new Response(JSON.stringify({ data: [{ id: "example/demo-remote-chat" }] }), { status: 200 });
       }
       return new Response("nope", { status: 500 });
     }) as typeof fetch;
@@ -2278,12 +2278,12 @@ describe("ClaudeDriver turns (fake CLI)", () => {
       await instance.adapter.sendTurn({
         threadId: "t-leftover-local",
         text: "hi",
-        model: "orcarouter/Qwen3.8-27B-Uncensored-GGUF",
+        model: "example/demo-remote-chat",
       });
       await recorder.until((e) => e.type === "turn.completed");
 
       const seen = JSON.parse(readFileSync(dump, "utf8"));
-      expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("orcarouter/Qwen3.8-27B-Uncensored-GGUF");
+      expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("example/demo-remote-chat");
       expect(seen.env.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:8888");
       expect(seen.env.ANTHROPIC_AUTH_TOKEN).toBe("unsloth-secret");
       expect(seen.env.ANTHROPIC_API_KEY).toBe("unsloth-secret");
@@ -3188,7 +3188,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect((await turn("project", project)).settings.env.ENABLE_TOOL_SEARCH).toBe("auto:100");
   });
 
-  it("does not mix a personal helper/endpoint with an explicitly configured OMB connection", async () => {
+  it("does not mix a personal helper/endpoint with an explicitly configured workspace connection", async () => {
     const account = join(scratch, "account");
     mkdirSync(account);
     writeFileSync(join(account, "settings.json"), JSON.stringify({ apiKeyHelper: "do-not-run", env: { ANTHROPIC_API_KEY: "personal", ANTHROPIC_BASE_URL: "https://personal.invalid" } }));
@@ -3832,7 +3832,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
       const seen = JSON.parse(readFileSync(dump, "utf8"));
       return seen.argv[seen.argv.indexOf("--mcp-config") + 1] as string;
     })();
-    expect(configPath).toMatch(/omb-mcp-/);
+    expect(configPath).toMatch(/[a-z]{3}-mcp-[a-zA-Z0-9]{6}[\\/]mcp\.json$/);
     expect(existsSync(configPath)).toBe(false);
     expect(existsSync(dirname(configPath))).toBe(false);
   });
@@ -5707,7 +5707,7 @@ describe("ClaudeDriver resume recovery (fake CLI)", () => {
   beforeEach(async () => {
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
-    scratch = mkdtempSync(join(tmpdir(), "omb-claude-recover-"));
+    scratch = mkdtempSync(join(tmpdir(), "demo-claude-recover-"));
     process.env.FAKE_CLAUDE_MODE = "dead-session";
     instance = await ClaudeDriver.create({
       instanceId: "claude-test",

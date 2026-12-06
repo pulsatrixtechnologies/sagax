@@ -608,6 +608,31 @@ describe("the tests that depend on the commit (#4316)", () => {
   it("selects nothing in a repository without the fast gate", () => {
     const root = mkdtempSync(join(tmpdir(), "verify-merge-4316-none-"));
     repos.push(root);
-    expect(dependentTests("main", root)).toEqual({ tests: [], related: [], cut: [], notes: [] });
+    expect(dependentTests("main", root)).toEqual({ tests: [], related: [], cut: [], directCut: [], notes: [] });
+  });
+
+  it("budgets tests that directly import a changed source and names the cut (#6407)", () => {
+    const root = mkdtempSync(join(tmpdir(), "verify-merge-6407-"));
+    repos.push(root);
+    sh(root, "init", "-q", "-b", "main");
+    sh(root, "config", "commit.gpgsign", "false");
+    sh(root, "config", "core.hooksPath", "/dev/null");
+    put(root, "package.json", "{}\n");
+    put(root, "scripts/fast-gate.sh", readFileSync(resolve(import.meta.dirname, "../../fast-gate.sh"), "utf8"));
+    put(root, "src/leaf.ts", "export const leaf = 1;\n");
+    put(root, "src/leaf.test.ts", 'import { leaf } from "./leaf";\n');
+    put(root, "src/near.test.ts", 'import { leaf } from "./leaf";\n');
+    put(root, "src/far.test.ts", 'import { leaf } from "./leaf";\n');
+    put(root, "scripts/testing/vitest-shard-weights.json", JSON.stringify({ "src/far.test.ts": 200, "src/near.test.ts": 40 }));
+    sh(root, "add", "-A");
+    sh(root, "commit", "-q", "-m", "base");
+    sh(root, "checkout", "-q", "-b", "topic");
+    put(root, "src/leaf.ts", "export const leaf = 2;\n");
+    sh(root, "commit", "-qam", "change the leaf");
+    const dependent = dependentTests("main", root);
+    expect(dependent.tests).toEqual(["src/leaf.test.ts", "src/near.test.ts"]);
+    expect(dependent.directCut).toEqual(["src/far.test.ts"]);
+    expect(dependent.related).toEqual([]);
+    expect(dependent.notes.join("\n")).toContain("fast-gate: direct imports: 1 of 2 test file(s) that import a touched source run here (about 40s of the 150s ceiling); the ceiling cut 1");
   });
 });

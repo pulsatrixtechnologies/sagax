@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { newId } from "../../contracts.ts";
 import { assertToolScopeSupported } from "../../../shared/tool-scope-support.ts";
 import { DATA_DIR } from "../../config.ts";
+import { findCliCandidates } from "../../env-path.ts";
 import { claudeDisallowedTools, claudeOrgTools } from "../host-tools.ts";
 import { pluginDirsForTurn, pluginTurnCopiesDir } from "./plugin-agent-tools.ts";
 import { sandboxPluginPaths } from "../../sandbox/sandbox-plugins.ts";
@@ -19,7 +20,7 @@ export async function prepareClaudeTurnArgs(ctx: ClaudeTurnCtx): Promise<ClaudeT
   const logicalTurnId = ctx.logicalTurnId;
   const {
     config, input, environment, getStartupModelRefresh, getCliVersion, setCliVersion,
-    getCliVersionChecked, setCliVersionChecked, getCliHasAutocompact, getCliHelpVersion, readCliVersion,
+    getCliVersionChecked, setCliVersionChecked, getCliProbedAt, getCliHasAutocompact, getCliHelpVersion, readCliVersion,
     liveApprovalModes, active, sessions, freshNextTurn, refreshSubscriptionHome, retryState,
     support,
   } = ctx;
@@ -173,19 +174,28 @@ if (disallowedTools.length) {
   args.push("--disallowedTools", disallowedTools.join(","));
 }
 const turnEnvironment = environment();
-if (!cliVersionChecked) {
+const launchCli = findCliCandidates(config.cli, turnEnvironment.PATH ?? "")[0];
+// Re-check when PATH resolves another claude copy (for example nvm ahead of
+// Homebrew). A late check for another copy may land while we wait.
+for (let tries = 0; tries < 2; tries++) {
+  if (cliVersionChecked && getCliProbedAt() === launchCli) break;
   const probe = await readCliVersion(turnEnvironment);
   if ("version" in probe) {
     cliVersion = parseClaudeCliVersion(probe.version);
     cliVersionChecked = true;
+  } else {
+    cliVersion = null;
+    cliVersionChecked = false;
   }
 }
-if (turn.guestConfined && !claudeCliSupports(cliVersion, "--restricted")) {
+const ownCli = getCliProbedAt() === launchCli;
+const turnCliVersion = ownCli ? cliVersion : null;
+if (turn.guestConfined && !claudeCliSupports(turnCliVersion, "--restricted")) {
   throw new Error(withWhy("This Claude Code is too old to run this turn without a shell. Update Claude Code.", turn.confinedWhy));
 }
 // Each stdin message echoed as a model call takes it in: how a turn
 // tells a folded steer from one that runs next (CLAUDE_REPLAY_FLOOR).
-const replaysUserMessages = cliVersion === null || versionAtLeast(cliVersion, CLAUDE_REPLAY_FLOOR);
+const replaysUserMessages = turnCliVersion === null || versionAtLeast(turnCliVersion, CLAUDE_REPLAY_FLOOR);
 if (replaysUserMessages) args.push("--replay-user-messages");
 // Never the Claude in Chrome extension (2026-10-28): with it on, a bot
 // asked for "the latest video of" someone drove the person's own Chrome
@@ -193,7 +203,7 @@ if (replaysUserMessages) args.push("--replay-user-messages");
 // search, fetch and the built-in browser, out of sight; the person's
 // own Chrome is reached through My Chrome or this computer, both
 // announced and stoppable (HOST_SCREEN_RULE, server/surface.ts).
-if (claudeCliSupports(cliVersion, "--no-chrome")) args.push("--no-chrome");
+if (claudeCliSupports(turnCliVersion, "--no-chrome")) args.push("--no-chrome");
 // Always isolate from this machine's Claude Code skills, hooks and
 // CLAUDE.md. Host MCP loads only when the turn asked (`mcpFromUserConfig`),
 // which dispatch sets for the local operator alone (#5599). The old
@@ -210,7 +220,7 @@ const keepsClaudeAiConnectors = turn.claudeAiConnectors === true && !turn.guestC
 // selection: that turn gets only the selected servers (strict config),
 // since the harness gates nothing it did not mount.
 const mcpFromUserConfig = turn.mcpFromUserConfig === true && turn.toolScope === undefined;
-if (turn.toolScope !== undefined && (cliVersion === null || !claudeCliSupports(cliVersion, "--strict-mcp-config"))) {
+if (turn.toolScope !== undefined && (turnCliVersion === null || !claudeCliSupports(turnCliVersion, "--strict-mcp-config"))) {
   throw new Error("Claude cannot confirm a restricted MCP configuration for this account. Use a current, identifiable Claude CLI before using tool selection.");
 }
 // A bot gets the tools and instructions its owner gave it, not
@@ -231,8 +241,8 @@ if (turn.toolScope !== undefined && (cliVersion === null || !claudeCliSupports(c
 // need the same: --strict-mcp-config also drops them (measured on CLI
 // 2.1.287), while --setting-sources project still keeps the machine's
 // user-scope servers, skills and hooks out.
-if (!mcpFromUserConfig && !keepsClaudeAiConnectors && claudeCliSupports(cliVersion, "--strict-mcp-config")) args.push("--strict-mcp-config");
-if (claudeCliSupports(cliVersion, "--setting-sources")) args.push("--setting-sources", "project");
+if (!mcpFromUserConfig && !keepsClaudeAiConnectors && claudeCliSupports(turnCliVersion, "--strict-mcp-config")) args.push("--strict-mcp-config");
+if (claudeCliSupports(turnCliVersion, "--setting-sources")) args.push("--setting-sources", "project");
 // Personal skills only: --add-dir loads ~/.claude/skills in place without
 // the person's hooks, MCP servers or CLAUDE.md (features.claudeUserSkills).
 if (turn.userSkillsDir) args.push("--add-dir", turn.userSkillsDir);
@@ -240,7 +250,7 @@ if (turn.userSkillsDir) args.push("--add-dir", turn.userSkillsDir);
 // agents only, loaded for this session. A guest's confined turn gets none.
 // #3384: a role that names a built-in this turn does not offer loads from a
 // copy that starts it with the turn's own tools (plugin-agent-tools.ts).
-if (!turn.guestConfined && claudeCliSupports(cliVersion, "--plugin-dir")) {
+if (!turn.guestConfined && claudeCliSupports(turnCliVersion, "--plugin-dir")) {
   const offered = orgTools ?? (config.tools !== undefined ? config.tools.join(",") : null);
   const builtins = { offered: offered === null ? null : offered.split(",").filter(Boolean), denied: disallowedTools };
   // #4082: the turn's commands run in the person's server environment, where
@@ -252,7 +262,7 @@ if (!turn.guestConfined && claudeCliSupports(cliVersion, "--plugin-dir")) {
 const compactWindow = autoCompactWindow(turnEnvironment);
 // Recorded where the flag is added: only a launch that passed it can
 // count as its refusal, so the relaunch without it never loops (#3302).
-const passedAutocompact = Boolean(compactWindow) && cliHasAutocompact === true;
+const passedAutocompact = Boolean(compactWindow) && ownCli && cliHasAutocompact === true;
 if (compactWindow && passedAutocompact) {
   args.push("--autocompact", compactWindow);
 }
@@ -261,7 +271,7 @@ if (compactWindow && passedAutocompact) {
 // refreshes the recorded prompt, on --resume too. Gated by the version
 // floor like every other flag the CLI may predate: an unknown flag is a
 // hard argument error, not a graceful degrade.
-if (cliVersionChecked && claudeCliSupports(cliVersion, "--system-prompt-snapshot")) {
+if (ownCli && cliVersionChecked && claudeCliSupports(cliVersion, "--system-prompt-snapshot")) {
   args.push("--system-prompt-snapshot", "off");
 }
 const turnModel = config.managed ? turn.model : await resolveClaudeTurnModel(turn.model, turnEnvironment);
@@ -281,7 +291,7 @@ if (turn.effort) args.push("--effort", turn.effort);
     renewedFromChat, promptMsg, sessionId, newSessionId, requestedMode, autoAllowlist,
     fullAllowlist, permissionMode, controlsHost, args, replaysUserMessages, isolated, turnModel,
     injected, turnEnvironment, keepsClaudeAiConnectors, mcpFromUserConfig, orgTools,
-    disallowedTools, compactWindow, passedAutocompact, autocompactVersion,
+    disallowedTools, compactWindow, passedAutocompact, autocompactVersion, launchCli,
   });
   setCliVersion(cliVersion);
   setCliVersionChecked(cliVersionChecked);

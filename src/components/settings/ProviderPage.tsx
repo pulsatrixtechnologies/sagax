@@ -124,7 +124,9 @@ export function canSignOut(row: ProviderRow, list: Pick<ProviderList, "organizat
   if (mine && row.slot) return mine.accounts?.find((account) => account.slot === row.slot)?.signedIn === true;
   if (mine) return mine.subscription.signedIn;
   return list.instances.some((instance) => row.instanceIds.includes(instance.instanceId)
-    && instance.authentication?.signOut === true && instance.snapshot.authenticated === true);
+    && instance.authentication?.signOut === true && instance.snapshot.authenticated === true
+    // An API-key login has no ChatGPT sign-out that can work.
+    && instance.snapshot.account?.method !== "api-key");
 }
 
 /** On an organization server, the person's own access behind an account

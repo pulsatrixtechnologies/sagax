@@ -17,15 +17,17 @@ import { ensureSections, readSections, changeEmptySection } from "./rooms/sectio
 import { isSectionId, migrateSectionLinks, sameTeamLink } from "./rooms/section-link.ts";
 import type { TeamComputers } from "./computer/team-computers.ts";
 import { soulFile, soulHash, writeSoulMirror } from "./bots/bot-folder.ts";
-import { eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, clearPendingBotDeletion, resumeBotDeletions, type EraseConversations, type FinishBotDeletion } from "./bots/bot-deletion.ts";
+import { normalizeGroupDefaultResponder } from "./rooms/group-default-responder.ts";
+import { eraseBotConversations, removeBotFromRooms, eraseRemovedBot, eraseRemovedBotNow, canEraseBotImmediately, deferRetry, notePendingBotDeletion, clearPendingBotDeletion, resumeBotDeletions, type EraseConversations, type FinishBotDeletion } from "./bots/bot-deletion.ts";
+import type { BotDeletionAudience } from "./bots/bot-deletion-audience.ts";
+import { createOrphanTranscriptSweep, messagesFile, ownedConversationIds, threadFiles } from "./bots/orphan-transcripts.ts";
 import type { SoulWrite, SoulWriteActor, SoulWriteMode } from "./bots/soul-sort.ts";
 import { cleanTemporaryAgent, type TemporaryAgent } from "./temporary-agents.ts";
 import { createdByBotMark, type BotCreatedBy } from "./bots/bot-creation.ts";
 import type { BotProfilePatch } from "./bots/bot-profile.ts";
 import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
-import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from "./config.ts";
+import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import { forgetConversationSendReceipts, runCommand, type Command } from "./commands.ts";
-import { idPathInside } from "./store-id.ts";
 import * as mdb from "./messages/message-db.ts";
 import { ThreadCache, type ThreadState } from "./threads/thread-cache.ts";
 import { sameStoredSpeaker, storedTurnSpeaker } from "./turns/thread-speakers.ts";
@@ -474,7 +476,8 @@ export type StoreChange =
   /** #5949: after the thread.deleted of each, once per batch: a listener that walks a whole list does it once. */
   | { type: "threads.deleted"; threadIds: string[] }
   | { type: "bot"; botId: string }
-  | { type: "bot.deleted"; botId: string }
+  | { type: "bot.deleted"; botId: string; resumed?: true }
+  | { type: "bot.erased"; botId: string; audience?: BotDeletionAudience }
   | { type: "group"; groupId: string }
   | { type: "group.deleted"; groupId: string }
   | { type: "groups.order" };
@@ -542,6 +545,7 @@ export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
 
 
+type RemovedBot = { threadIds: string[]; rooms: GroupRecord[]; audience?: BotDeletionAudience };
 const BOTS_FILE = join(DATA_DIR, "bots.json");
 const GROUPS_FILE = join(DATA_DIR, "groups.json");
 /** Room fields a turn changes that can be rebuilt or lose their last second harmlessly: saved on the deferred path. */
@@ -566,11 +570,6 @@ function tightenRegistryFile(file: string): void {
     /* absent, or not ours to change */
   }
 }
-const messagesFile = (threadId: string) => join(DATA_DIR, `messages-${threadId}.json`);
-/** #5949: a conversation's files, each checked to be one entry of its own folder (server/store-id.ts), or a throw. */
-const threadFiles = (id: string) => [idPathInside(DATA_DIR, id, messagesFile(id)), idPathInside(DATA_DIR, id, `${messagesFile(id)}.imported`),
-  idPathInside(EVENTS_DIR, id, join(EVENTS_DIR, `${id}.ndjson`)), idPathInside(NATIVE_DIR, id, join(NATIVE_DIR, `${id}.ndjson`))];
-
 const COLORS: MausColor[] = [
   "green",
   "blue",
@@ -623,37 +622,7 @@ export function mentionedBots<T extends { name: string; hidden?: boolean }>(text
   return found;
 }
 
-/** Normalize persisted or API-provided routing. Old rooms did not have this
- * field; giving them their first member as lead fixes the old silent-send
- * behavior without making every prompt fan out to every model. A kind this
- * build does not know degrades the same way. */
-export function normalizeGroupDefaultResponder(
-  value: unknown,
-  memberIds: string[],
-  dm = false,
-): GroupDefaultResponder {
-  if (dm) return { kind: "mentions" };
-  if (value && typeof value === "object") {
-    const candidate = value as { kind?: unknown; botId?: unknown; fallbackBotId?: unknown };
-    if (candidate.kind === "everyone") return { kind: "everyone" };
-    if (candidate.kind === "mentions") return { kind: "mentions" };
-    if (candidate.kind === "auto") {
-      // A fallback who left the room reverts to "the first member".
-      return typeof candidate.fallbackBotId === "string" && memberIds.includes(candidate.fallbackBotId)
-        ? { kind: "auto", fallbackBotId: candidate.fallbackBotId }
-        : { kind: "auto" };
-    }
-    if (
-      candidate.kind === "member" &&
-      typeof candidate.botId === "string" &&
-      memberIds.includes(candidate.botId)
-    ) {
-      return { kind: "member", botId: candidate.botId };
-    }
-  }
-  if (memberIds.length === 0) return { kind: "mentions" };
-  return { kind: "member", botId: memberIds[0] };
-}
+export { normalizeGroupDefaultResponder };
 
 /** Resolve the bots invoked by a human room message. Explicit targets win;
  * otherwise the room policy chooses one member, everyone, or nobody. */
@@ -2893,37 +2862,58 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
     return next;
   }
 
-  /** A bot and all it kept, erased on the loop (a bot just made and rolled back); a person's: deleteBotInSlices (#5949). */
+  deletionAudience?: (bot: BotRecord) => BotDeletionAudience;
+
+  /** Rollbacks remove the bot synchronously and finish large erasures in slices. */
   deleteBot(id: string, setupRequest?: TeamSetupRequest): boolean {
     const removed = this.removeBotRecord(id, setupRequest);
     if (!removed) return false;
-    eraseRemovedBotNow(id, removed.threadIds, this.eraseConversations);
-    this.botDeleted(id, removed.rooms);
+    if (!canEraseBotImmediately(removed.threadIds)) {
+      void this.eraseBot(id, removed).catch((error) => deferRetry(id, String(error)));
+    } else {
+      eraseRemovedBotNow(id, removed.threadIds, (ids) => this.deleteThreadRecords(ids), () => this.botDeleted(id, removed.rooms));
+      this.botErased(id, removed.audience);
+    }
     return true;
   }
 
-  /** #5949: deleteBot, its conversations erased a slice at a time with the event loop free between slices. Out of
-   * bots.json before it returns (a failed save throws here); a stop in the middle is finished by resumeBotDeletions. */
-  deleteBotInSlices(id: string, setupRequest?: TeamSetupRequest, finish?: FinishBotDeletion): Promise<boolean> {
-    const removed = this.removeBotRecord(id, setupRequest);
-    if (!removed) return Promise.resolve(false);
-    return eraseRemovedBot(id, removed.threadIds, this.eraseConversations, finish, () => this.botDeleted(id, removed.rooms)).then(() => true);
+  /** The roster change is durable before the first yield; resume finishes an interrupted erasure. */
+  deleteBotInSlices(id: string, setupRequest?: TeamSetupRequest, finish?: FinishBotDeletion, temporaryBrowser?: string): Promise<boolean> {
+    const removed = this.removeBotRecord(id, setupRequest, temporaryBrowser);
+    return removed ? this.eraseBot(id, removed, finish, temporaryBrowser) : Promise.resolve(false);
   }
-  private readonly eraseConversations: EraseConversations = (threadIds, sendReceipts) => this.deleteThreadRecords(threadIds, undefined, sendReceipts);
 
-  /** #5949: finish the bot deletions a stop interrupted (bot.deleted said for each), never for a bot or room there now, ids compared without case. */
+  private async eraseBot(id: string, removed: RemovedBot, finish?: FinishBotDeletion, temporaryBrowser?: string): Promise<boolean> {
+    if (await eraseRemovedBot(id, removed.threadIds, this.eraseConversations, finish, () => this.botDeleted(id, removed.rooms), temporaryBrowser)) {
+      this.botErased(id, removed.audience);
+    }
+    return true;
+  }
+
+  private readonly owners = () => [...this.bots, ...this.groups];
+  private readonly eraseConversations: EraseConversations = (ids, receipts) =>
+    eraseBotConversations(ids, (batch) => this.deleteThreadRecords(batch, undefined, receipts));
+
+  readonly sweepOrphanTranscripts = createOrphanTranscriptSweep(
+    () => this.botsUnreadable || this.groupsUnreadable ? null : this.owners(),
+    (ids, receipts) => this.deleteThreadRecords(ids, undefined, receipts),
+  );
+
   resumeBotDeletions(finish?: FinishBotDeletion): Promise<number> {
-    const owners = () => [...this.bots, ...this.groups], live = () => owners().flatMap((owner) => [owner.threadId, ...(owner.tasks ?? []).map((task) => task.threadId)]);
-    return resumeBotDeletions(() => owners().map((owner) => owner.id), live, this.eraseConversations, (botId) => this.botDeleted(botId, []), finish);
+    return resumeBotDeletions(() => this.owners().map(({ id }) => id), () => ownedConversationIds(this.owners()),
+      this.eraseConversations, (id, audience) => this.botErased(id, audience), finish, (id) => this.botDeleted(id, [], true));
   }
 
-  private botDeleted(id: string, rooms: readonly GroupRecord[]) {
-    this.emit({ type: "bot.deleted", botId: id });
+  private botErased(botId: string, audience?: BotDeletionAudience) {
+    this.emit({ type: "bot.erased", botId, ...(audience && { audience }) });
+  }
+
+  private botDeleted(id: string, rooms: readonly GroupRecord[], resumed?: true) {
+    this.emit({ type: "bot.deleted", botId: id, ...(resumed && { resumed }) });
     for (const g of rooms) this.emit({ type: "group", groupId: g.id });
   }
 
-  /** Out of bots.json and its rooms; what is left to erase is on disk first (server/bots/bot-deletion.ts). */
-  private removeBotRecord(id: string, setupRequest?: TeamSetupRequest): { threadIds: string[]; rooms: GroupRecord[] } | null {
+  private removeBotRecord(id: string, setupRequest?: TeamSetupRequest, temporaryBrowser?: string): RemovedBot | null {
     const bot = this.bot(id);
     if (!bot) return null;
     let nextBots = this.bots.filter((b) => b.id !== id);
@@ -2938,24 +2928,18 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "
     const threadIds = [...new Set([bot.threadId, ...(bot.tasks ?? []).map((t) => t.threadId)])]; // every task's, not just the open one
     // The mark first: it refuses the bot whole, still listed, if an id is not a store id. Then removal and the
     // review receipt, before any conversation or workspace data goes. A failed save leaves the bot in place.
-    notePendingBotDeletion(id, threadIds);
+    const audience = this.deletionAudience?.(bot);
+    notePendingBotDeletion(id, threadIds, temporaryBrowser, audience);
     try { this.saveBots(nextBots); } catch (error) { clearPendingBotDeletion(id); throw error; }
     this.bots = nextBots;
     this.legacyActivities.delete(id);
-    // A deleted bot leaves every room it was in, and a room it led falls back
-    // to its next member. Bot-to-bot channels keep their pair.
-    const rooms = this.groups.filter((g) => !g.dm && g.memberIds.includes(id));
-    for (const g of rooms) {
-      g.memberIds = g.memberIds.filter((member) => member !== id);
-      if (g.busyBotId === id) { g.busyBotId = null; delete g.turnStartedAt; }
-      g.defaultResponder = normalizeGroupDefaultResponder(g.defaultResponder, g.memberIds, false);
-    }
+    const rooms = removeBotFromRooms(this.groups, id);
     if (rooms.length) {
       // Bot removal is already durable. Finish erasing its data even if this
       // write fails; startup repair removes these stale memberships later.
       try { this.saveGroups(); } catch (error) { console.warn("store: room cleanup will retry on restart", error); }
     }
-    return { threadIds, rooms };
+    return { threadIds, rooms, audience };
   }
 
   /** Slice 4: replace a bot's grants; `directGrants` follows as the list of

@@ -1952,7 +1952,6 @@ export interface ThreadReadsResponse {
   reads: Record<string, ThreadReadPosition>;
   self: string | null;
 }
-
 export type ServerFrame =
   | { kind: "sections"; sections: string[] }
   | { kind: "bot.queued"; queues: BotQueuedMessages }
@@ -2005,6 +2004,7 @@ export type ServerFrame =
    * table loaded). Whole sheet each time: see shared/data-surface.ts. */
   | DataBroadcast
   | { kind: "bot.deleted"; botId: string }
+  | { kind: "bot.erased"; botId: string }
   /** A person's own unlocks (server/achievements/achievements.ts), to their streams only. */
   | { kind: "achievements"; audience: string; unlocked: Array<{ id: string; points: number; unlockedAt: number }> }
   /** A person's preferences after a save on any of their devices

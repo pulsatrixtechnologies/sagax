@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, renameSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { contentCacheEnabled, contentKey, externalReadReason, isGreenFile, mayStamp, partitionFiles, passedFiles, recordable, stageStep, writeGreen } from "./content-cache.mjs";
+import { contentCacheEnabled, contentKey, externalReadReason, isGreenFile, mayStamp, partitionFiles, passedFiles, readsOutsideClosure, readsWholeTree, recordable, stageStep, writeGreen } from "./content-cache.mjs";
 import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, headMoved, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, iosPlan, paritySuites, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe, swiftStringLiterals, swiftTestInputs } from "./verify-merge.mjs";
 
 describe("sanitizeGitEnv", () => {
@@ -725,6 +725,47 @@ describe("content cache of a green test (#6408)", () => {
     expect(externalReadReason("await fetch(\"https://example.com/status\");\n")).toEqual(["network"]);
     expect(externalReadReason("await fetch(\"http://127.0.0.1:9/status\");\n")).toEqual([]);
     expect(externalReadReason("const docs = \"https://example.com/docs\";\n")).toEqual([]);
+  });
+
+  it("a guard that reads a file by path outside its imports stays stale unless the whole tree is hashed", () => {
+    // #6408: the import closure does not link a file read with new URL or
+    // join, so a guard doing that keeps a stale green hash; only a
+    // whole-tree key sees the change
+    const fs = filesOf([
+      ["pkg/guard.test.ts", "import { n } from \"./lib\";\nconst css = readFileSync(\"../styles.css\", \"utf8\");\n"],
+      ["pkg/lib.ts", "export const n = 1;\n"],
+      ["pkg/styles.css", "a { color: red; }\n"],
+    ]);
+    const closureKey = contentKey({ file: "pkg/guard.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(closureKey.complete).toBe(true);
+    fs.files.set("pkg/styles.css", "a { color: blue; }\n");
+    const closureAfter = contentKey({ file: "pkg/guard.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(closureAfter.hash).toBe(closureKey.hash);
+    expect(readsOutsideClosure("pkg/guard.test.ts", fs.read("pkg/guard.test.ts"), ["pkg/guard.test.ts", "pkg/lib.ts"])).toBe(true);
+    expect(readsOutsideClosure("pkg/guard.test.ts", "import { n } from \"./lib\";\n", ["pkg/guard.test.ts", "pkg/lib.ts"])).toBe(false);
+    // contentKey falls back to the whole-tree key by itself
+    const wholeKey = contentKey({ file: "pkg/guard.test.ts", ...shared, tree: "tree-one", read: fs.read, exists: fs.exists });
+    expect(wholeKey.complete).toBe(true);
+    fs.files.set("src/other.css", "b { color: red; }\n");
+    const wholeAfter = contentKey({ file: "pkg/guard.test.ts", ...shared, tree: "tree-two", read: fs.read, exists: fs.exists });
+    expect(wholeAfter.hash).not.toBe(wholeKey.hash);
+    fs.files.set("pkg/unrelated.ts", "export const x = 1;\n");
+    const wholeUnmoved = contentKey({ file: "pkg/guard.test.ts", ...shared, tree: "tree-two", read: fs.read, exists: fs.exists });
+    expect(wholeUnmoved.hash).toBe(wholeAfter.hash);
+  });
+
+  it("keeps the out-of-graph guards on the whole-tree hash", () => {
+    const repo = new URL("../../..", import.meta.url);
+    const readText = (path) => readFileSync(new URL(path, repo), "utf8");
+    for (const guard of [
+      "src/lib/view-transitions.test.ts",
+      "src/components/bot-settings/panel-tabs.guard.test.ts",
+      "scripts/testing/index-route-ratchet.test.ts",
+      "scripts/testing/agents-md.guard.test.ts",
+      "scripts/self-knowledge/knowledge.test.ts",
+    ]) {
+      expect(readsWholeTree(guard, readText(guard)), guard).toBe(true);
+    }
   });
 
   it("stamps only when every step ran or hit a complete hash", () => {

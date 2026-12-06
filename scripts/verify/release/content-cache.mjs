@@ -33,6 +33,21 @@ export const WHOLE_TREE_TESTS = new Set([
   "src/locales/data-keys.test.ts",
   "src/locales/unused-keys.test.ts",
   "src/components/dialogs-close.test.ts",
+  // a guard that reads a file its import graph does not link stays stale
+  // under the import hash: it reads it by path (new URL, join), outside the
+  // closure, so its whole-tree read list is the safe hash (#6408):
+  //   view-transitions reads src/styles.css, src/components/GroupView.tsx
+  //   and src/App.tsx-parts/, none of it imported;
+  //   panel-tabs reads src/components/BotSettingsDialog.tsx;
+  //   index-route-ratchet reads server/index.ts;
+  //   agents-md reads AGENTS.md and the docs/code/*.md it names;
+  //   knowledge reads AGENTS.md, server/self-knowledge/knowledge.generated.json
+  //   and what buildKnowledge walks.
+  "src/lib/view-transitions.test.ts",
+  "src/components/bot-settings/panel-tabs.guard.test.ts",
+  "scripts/testing/index-route-ratchet.test.ts",
+  "scripts/testing/agents-md.guard.test.ts",
+  "scripts/self-knowledge/knowledge.test.ts",
   "scripts/testing/ios-modifier-chain.guard.test.ts",
   "scripts/testing/ios-license-scope.guard.test.ts",
   "scripts/testing/business-boundary.guard.test.ts",
@@ -77,6 +92,28 @@ export function externalReadReason(text) {
     }
   }
   return reasons;
+}
+
+/** A file read by path (new URL, join, a bare name) but never imported: the
+ * import closure does not link it, so a key from the closure alone stays
+ * stale when it changes. */
+const PATH_READ = /\breadFileSync\s*\(\s*(?:new URL|join|resolve)\s*\([^)]*\)|\breadFileSync\s*\(\s*["'][^"']+["']/g;
+
+/** True when `text` reads a file by path that `closure` does not cover. */
+export function readsOutsideClosure(file, text, closure) {
+  const covered = new Set(closure);
+  for (const match of text.matchAll(PATH_READ)) {
+    const spec = /["']([^"']+)["']/.exec(match[0].replace(/^readFileSync\s*\(\s*(?:new URL|join|resolve)?\s*\(?\s*/, ""))?.[1];
+    if (!spec || /^(node:|https?:)/.test(spec)) continue;
+    let target = spec;
+    if (spec.startsWith("@/")) target = posix.join("src", spec.slice(2));
+    else if (spec.startsWith(".")) target = posix.normalize(posix.join(posix.dirname(file), spec));
+    else continue;
+    const stripped = target.replace(/\.[cm]?jsx?$/, "");
+    if ([target, stripped].some((candidate) => covered.has(candidate))) continue;
+    return true;
+  }
+  return false;
 }
 
 export function readsWholeTree(file, text) {
@@ -155,6 +192,12 @@ export function contentKey({ file, read, exists, base, tree, configHash }) {
     return { file, ...key, reasons };
   }
   const closure = importClosure(file, read, exists);
+  // a file the test reads by path and never imports is invisible to the
+  // closure hash (#6408): hash the tree instead
+  if (closure.complete && !readsWholeTree(file, text) && readsOutsideClosure(file, text, closure.files)) {
+    const key = digestKey({ testFile: file, base, tree, wholeTree: true, configHash, files: [] });
+    return { file, ...key, reasons };
+  }
   const hashed = [];
   let readable = true;
   for (const path of closure.files) {

@@ -6,7 +6,7 @@ import { parse as parseYaml } from "yaml";
 import { splitCliString } from "../../env-path.ts";
 import { allowsTool, parseToolScope } from "../../../shared/tool-scope.ts";
 import { grokAliasBase, grokToolNameProblem } from "../../mcp/mcp-tool-names.ts";
-import { grokHome } from "./grok.ts";
+import { grokHome } from "./grok-home.ts";
 
 export interface GrokToolConfig { id: string; name_override?: string; [key: string]: unknown }
 export interface GrokScopeProfile {

@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { ModelCatalog, ProviderErrorCode, TurnAccessInput } from "../../contracts.ts";
-import { harnessHome } from "../../env-path.ts";
+import { grokHome } from "./grok-home.ts";
 import { DATA_DIR } from "../../config.ts";
 import { isolateGrokMcp } from "./grok-mcp-isolation.ts";
 import { resolveCli } from "../../procs.ts";
@@ -34,6 +34,7 @@ import { narrowsNativeTools } from "../../../shared/tool-scope.ts";
 import { grokToolScopeProfile, grokInheritedProfile } from "./grok-tool-scope.ts";
 import { turnTrace } from "../../turns/turn-trace.ts";
 import { grokMcpServerWaiting, grokMcpWaitClock, grokMountedServer } from "./grok-mcp-wait-parts.ts";
+export { grokHome } from "./grok-home.ts";
 export { grokToolScopeProfile, grokInheritedProfile, allowsRegisteredTool } from "./grok-tool-scope.ts";
 import {
   MAX_QUESTIONS, parseProtocolAskQuestions, pickedOptionLabels, QUESTION_UNANSWERED_NOTE, questionAnswersById, repeatsQuestionText,
@@ -143,12 +144,6 @@ export const GROK_TOOL_REUSE_HINT =
   GROK_NATIVE_TOOLS_HINT_TEXT;
 
 const SLUG = /^[a-z0-9][a-z0-9._-]*$/i;
-
-/** Grok's own home: `$GROK_HOME`, else `~/.grok`. Its grok.com sign-in,
- * config and catalog all live here. */
-export function grokHome(env: Record<string, string | undefined> = process.env): string {
-  return env.GROK_HOME || harnessHome("grok", env);
-}
 
 /** Env for the xAI account's cloud connectors (hosted and managed MCP).
  * Loaded on the person's own sign-in only (harness-connectors.ts

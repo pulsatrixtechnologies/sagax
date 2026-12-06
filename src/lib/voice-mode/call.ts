@@ -947,16 +947,9 @@ export class VoiceCall {
     if (this.closed || this.state.muted || this.state.phase === "held") return;
     const settings = this.o.settings();
     const pause = settings.pause ?? "normal";
-    if (this.o.localSpeech) {
-      // No streaming partials on this path: one steady silence ends the
-      // phrase, and the contour never ends it early (STEADY_ENDPOINT).
-      this.turns.setSteady();
-      this.turns.setProsody(false);
-    } else {
-      this.turns.setPause(pause);
-      // "Faster end of turn": how the voice ends counts (never in Patient)
-      this.turns.setProsody(settings.fasterEndOfTurn !== false && pause !== "patient" && settings.input !== "push");
-    }
+    if (this.o.localSpeech) this.turns.setSteady(); else this.turns.setPause(pause);
+    // "Faster end of turn": how the voice ends counts (never in Patient, never on an upload-only call: STEADY_ENDPOINT)
+    this.turns.setProsody(!this.o.localSpeech && settings.fasterEndOfTurn !== false && pause !== "patient" && settings.input !== "push");
     const level = rms(frame);
     const probability = await this.vad.probability(frame);
     const pitch = this.turns.prosody && probability >= 0.3 ? estimatePitch(frame) : null;

@@ -1,7 +1,8 @@
-#!/usr/bin/env -S node --experimental-strip-types
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 // Synthetic inbound call harness for V-1..V-4 (#5535 / parent #2642).
 //
-//   node --experimental-strip-types scripts/qa/inbound-call-harness.ts [--out DIR]
+//   node --experimental-strip-types business/server/qa-inbound-call-harness.ts [--out DIR]
 //
 // Exercises the Perspicax Voice inbound path on fixtures only: a loopback
 // telephony route with the same fake assertion verifier the unit tests use,
@@ -24,7 +25,7 @@ import {
   parseTelephonyEvent,
   type TelephonyRouteDeps,
 } from "../../server/bots/bot-inbound-telephony.ts";
-import { outboundWiring } from "../../server/outbound/outbound-wiring.ts";
+import { outboundWiring } from "./outbound/outbound-wiring.ts";
 import type { Message } from "../../server/store.ts";
 import { TELEPHONY_RUN_RULES, WebhookManager, maskedCaller } from "../../server/triggers/webhooks.ts";
 import {

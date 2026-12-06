@@ -684,7 +684,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/me\/credentials\/[a-z0-9]{8,40}\/(?:notes|grants|reveal)$/ },
   { methods: ["POST"], path: /^\/api\/me\/credentials\/purchases$/ },
   { methods: ["POST"], path: /^\/api\/me\/credentials\/purchases\/pay_[a-f0-9]{16}\/answer$/ },
-  // a phone call card (server/routes/outbound-calls.ts): the person's own answer
+  // a phone call card (business/server/outbound-calls-routes.ts): the person's own answer
   { methods: ["POST"], path: /^\/api\/me\/phone-calls$/ },
   { methods: ["POST"], path: /^\/api\/me\/phone-calls\/call_[a-f0-9]{16}\/answer$/ },
   { methods: ["DELETE"], path: /^\/api\/me\/credentials\/[a-z0-9]{8,40}\/grants\/[\w-]{1,128}$/ },

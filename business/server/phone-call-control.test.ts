@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { OutboundCalls } from "../outbound/outbound-calls.ts";
+import { OutboundCalls } from "./outbound/outbound-calls.ts";
 import { hangUpLiveCall, sendDtmfLiveCall, takeOverLiveCall, type LiveCallPatch } from "./phone-call-control.ts";
 
 const dirs: string[] = [];

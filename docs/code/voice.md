@@ -138,7 +138,7 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   person's content key) and is dropped 30 days after the call; the records
   file keeps metadata, never a word said. A callee who asks to stop goes on
   the person's own stop list for good.
-- Tests: `server/outbound-conversation.test.ts`.
+- Tests: `business/server/outbound/outbound-conversation.test.ts`.
 - Every placed call is a live conversation, never a spoken message (#4193):
   the one-way call Sagax built (inline TwiML through `twilio_api_write`) and
   the line's message mode are gone. `place_phone_call` takes `objective`,
@@ -159,7 +159,7 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   do-not-call list. A dry run and the harness's own call go as they are.
   `voice_sms` is a text like a Twilio Messages create
   (`shared/outbound.ts`): the same card and allowed recipients. Tests:
-  `server/voice-call-redirect-parity.test.ts`.
+  `business/server/outbound/voice-call-redirect-parity.test.ts`.
 
 ## Meetings: the bot takes notes (2026-10-16)
 

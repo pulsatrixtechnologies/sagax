@@ -17,6 +17,7 @@
  */
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,7 +26,7 @@ const arg = (name, fallback) => {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : fallback;
 };
-const outDir = resolve(arg("--out", "/Users/Workspace/artifacts/bot-context-menu-2026-11-17"));
+const outDir = resolve(arg("--out", join(tmpdir(), "sagax-bot-context-menu-captures")));
 const port = Number(arg("--port", "5178"));
 const chrome = process.env.SAGAX_CHROMIUM || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const themes = [{ theme: "dark", skin: "pulsatrix" }, { theme: "light", skin: "daylight" }];

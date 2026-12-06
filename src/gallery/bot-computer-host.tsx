@@ -1,10 +1,10 @@
 /** Gallery for screenshots of bot computers (#2726, #2727): the bot panel's
  * Computer menu and the chat bar's picker with a marked host, the host row
- * with its tags and ⋯ menu, and a bot thread on a mock "FS-01" (the
+ * with its tags and ⋯ menu, and a bot thread on a mock "Studio-Server" (the
  * isolated / as-is question, the quiet shell step, the provisioning state).
  * Every call is mocked; no real host. Not shipped.
  * #4327: view=row takes bots=<n> (1 to 6, default 1), the bots that work
- * on FS-01, each with its isolated / as-is answer (set in Bots…).
+ * on Studio-Server, each with its isolated / as-is answer (set in Bots…).
  * ?skin=<id>&lang=<code>&view=card|picker|row|thread&bots=<n> */
 import { StrictMode, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -28,7 +28,7 @@ applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? ski
 await loadLocale(params.get("lang") ?? "fr");
 const view = params.get("view") ?? "card";
 
-const FS01 = `h_${"a".repeat(32)}`;
+const STUDIO_SERVER_ID = `h_${"a".repeat(32)}`;
 const STUDIO = `h_${"b".repeat(32)}`;
 const NOW = Date.now();
 
@@ -43,11 +43,11 @@ const ROW_BOTS = [
 const rowModes = Object.fromEntries(ROW_BOTS.map((each, index) => [each.id, index % 3 === 1 ? "as_is" : "isolated"] as const));
 
 const hostViews: BotComputerHostView[] = [
-  { hostId: FS01, name: "FS-01", os: "linux", online: true, botComputer: true, tags: ["nas", "unraid"], shellOnly: true, access: "always", modes: rowModes, vm: { engine: "libvirt", state: "provisioning", name: "sagax-scout", step: "Creating the disk", updatedAt: NOW } },
+  { hostId: STUDIO_SERVER_ID, name: "Studio-Server", os: "linux", online: true, botComputer: true, tags: ["linux", "storage"], shellOnly: true, access: "always", modes: rowModes, vm: { engine: "libvirt", state: "provisioning", name: "sagax-scout", step: "Creating the disk", updatedAt: NOW } },
   { hostId: STUDIO, name: "Studio-Mac", os: "macos", online: false, botComputer: true, tags: ["gpu"], shellOnly: false, access: "ask", modes: {}, vm: null },
 ];
 const rows: UnattendedHostRow[] = [
-  { hostId: FS01, hostname: "FS-01", org: "Example", scope: "full-control", installedBy: null, enrolledAt: "2026-11-01T14:00:00Z", expiresAt: "2027-11-01T14:00:00Z", lastSeenAt: new Date(NOW - 20_000).toISOString(), revokedAt: null, state: "enrolled" } as UnattendedHostRow,
+  { hostId: STUDIO_SERVER_ID, hostname: "Studio-Server", org: "Example", scope: "full-control", installedBy: null, enrolledAt: "2026-11-01T14:00:00Z", expiresAt: "2027-11-01T14:00:00Z", lastSeenAt: new Date(NOW - 20_000).toISOString(), revokedAt: null, state: "enrolled" } as UnattendedHostRow,
   { hostId: STUDIO, hostname: "Studio-Mac", org: "Example", scope: "full-control", installedBy: null, enrolledAt: "2026-11-02T14:00:00Z", expiresAt: "2027-11-02T14:00:00Z", lastSeenAt: "2026-11-05T21:10:00Z", revokedAt: null, state: "enrolled" } as UnattendedHostRow,
 ];
 
@@ -56,7 +56,7 @@ const realFetch = window.fetch.bind(window);
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
-  if (url.includes("/host-computer") && url.includes("/api/bots/")) return reply({ hostId: FS01, hosts: hostViews });
+  if (url.includes("/host-computer") && url.includes("/api/bots/")) return reply({ hostId: STUDIO_SERVER_ID, hosts: hostViews });
   if (url.includes("/api/host-computers")) return reply({ hosts: hostViews });
   return realFetch(input, init);
 }) as typeof window.fetch;
@@ -78,9 +78,9 @@ function Card() {
 function Picker() {
   const items: ScreenPickerItem[] = [
     { key: "server", label: t("orgComputer.choice.cloud"), icon: Server, dot: "online" },
-    ...hostViews.map((host): ScreenPickerItem => ({ key: `bothost:${host.hostId}`, label: host.name, technical: host.name, icon: host.shellOnly ? Server : Monitor, here: host.hostId === FS01, dot: host.online ? "online" : "offline" })),
+    ...hostViews.map((host): ScreenPickerItem => ({ key: `bothost:${host.hostId}`, label: host.name, technical: host.name, icon: host.shellOnly ? Server : Monitor, here: host.hostId === STUDIO_SERVER_ID, dot: host.online ? "online" : "offline" })),
   ];
-  const [chosen, setChosen] = useState(`bothost:${FS01}`);
+  const [chosen, setChosen] = useState(`bothost:${STUDIO_SERVER_ID}`);
   return <Frame width={420}><ScreenPicker items={items} chosen={chosen} onPick={setChosen} /></Frame>;
 }
 
@@ -106,7 +106,7 @@ function ask(): Message {
     id: "q1", role: "bot", kind: "options", at: 1,
     card: {
       title: "", subtitle: "", options: [], requestId: "req-q1", requestType: "question",
-      questionRequest: { version: 1, questions: [{ header: "FS-01", question: "Comment je travaille sur FS-01 ?", options: [
+      questionRequest: { version: 1, questions: [{ header: "Studio-Server", question: "Comment je travaille sur Studio-Server ?", options: [
         { label: t("hostComputer.mode.isolated"), description: "Je crée une VM Linux légère sur cet hôte et je travaille seulement dedans." },
         { label: t("hostComputer.mode.asIs"), description: "Je travaille directement sur l'hôte, avec sa propre règle d'accès." },
       ] }] },
@@ -119,19 +119,19 @@ function Bubble({ me, children }: { me?: boolean; children: ReactNode }) {
 }
 
 function Thread() {
-  const shell = { name: "host_computer", ok: true, durationMs: 900, input: JSON.stringify({ action: "exec", command: "df -h /mnt/user" }), output: JSON.stringify({ where: "FS-01", exitCode: 0, stdout: "Filesystem  Size  Used Avail Use% Mounted on\nshfs        22T   14T  8.1T  63% /mnt/user\n" }) };
+  const shell = { name: "host_computer", ok: true, durationMs: 900, input: JSON.stringify({ action: "exec", command: "df -h /srv/data" }), output: JSON.stringify({ where: "Studio-Server", exitCode: 0, stdout: "Filesystem  Size  Used Avail Use% Mounted on\n/dev/vdb    10T    5T    5T  50% /srv/data\n" }) };
   const provision = { name: "host_computer", input: JSON.stringify({ action: "vm_provision" }) };
   return (
     <div className="min-h-[760px] bg-app text-ink">
       <div className="mx-auto flex max-w-[720px] flex-col gap-3 p-4">
-        <Bubble me>Vérifie l'espace libre sur FS-01.</Bubble>
+        <Bubble me>Vérifie l'espace libre sur Studio-Server.</Bubble>
         <ToolActivity tool={shell} />
-        <Bubble>FS-01 a 8,1 To de libre sur /mnt/user (63 % utilisé).</Bubble>
-        <Bubble me>Travaille sur FS-01 à partir de maintenant.</Bubble>
+        <Bubble>Studio-Server a 5 To de libre sur /srv/data (50 % utilisé).</Bubble>
+        <Bubble me>Travaille sur Studio-Server à partir de maintenant.</Bubble>
         <div data-gallery-question="" className="flex flex-col items-start gap-2">
           <QuestionCard threadId="t1" bot={{ name: "Scout" }} message={ask()} />
         </div>
-        <Bubble>Je prépare un environnement isolé sur FS-01.</Bubble>
+        <Bubble>Je prépare un environnement isolé sur Studio-Server.</Bubble>
         <div data-gallery-provision=""><ToolActivity tool={provision} live /></div>
       </div>
     </div>

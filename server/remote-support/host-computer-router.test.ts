@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { createHostComputerRouter, HOST_COMMAND_TIME_MAX_MS, HOST_CONNECT_WAIT_MS, HOST_SESSION_FRESH_MS, HOST_SESSION_IDLE_MS, HOST_SESSION_LIFE_MS, hostCallWorstCaseMs, HOST_LEFTOVER_CLOSE_MS, hostExecWorstCaseMs, hostFirstCallWorstCaseMs, NO_HYPERVISOR } from "./host-computer-router.ts";
 import { HOST_GATEWAY_CLOSE_MS, HOST_GATEWAY_LIST_MS, HOST_GATEWAY_OPEN_MS, HOST_OS_READ_WAIT_MAX_MS } from "./host-gateway-bound.ts";
 import { PERSPICAX_RELAY_TIMEOUT_MS } from "../perspicax/perspicax-mcp-rules.ts";
+import { DEFAULT_VM } from "./host-computer-vm.ts";
 import { createHostComputerStore } from "./host-computer-store.ts";
 import { KILL_GRACE_MS, KILL_RELEASE_MS } from "./remote-session-probe.ts";
 import { EXEC_TIMEOUT_MAX_MS } from "./remote-sessions.ts";
@@ -18,7 +19,7 @@ import { SESSION_STOP_TIME_MS, TUNNEL_PROBE_TIME_MS, TUNNEL_PROBE_WAIT_MAX_MS, T
 import type { UnattendedHostRow } from "../../shared/remote-unattended-host.ts";
 
 const ALICE = "alice@example.test";
-const FS01 = `h_${"a".repeat(32)}`;
+const STUDIO_SERVER_ID = `h_${"a".repeat(32)}`;
 const LAPTOP = `h_${"b".repeat(32)}`;
 const NOW = Date.parse("2026-11-07T20:00:00Z");
 
@@ -31,6 +32,8 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 
 function setup(opts: {
   hypervisor?: boolean;
+  vmDiskList?: string;
+  vmDeleteFails?: boolean;
   access?: "always" | "ask" | "never";
   rows?: UnattendedHostRow[];
   /** Each person's own host list (person isolation); default: `rows` for everyone. */
@@ -44,14 +47,16 @@ function setup(opts: {
   const dir = mkdtempSync(path.join(tmpdir(), "host-computer-"));
   dirs.push(dir);
   const store = createHostComputerStore({ dataDir: dir, now: () => NOW });
-  const rows = opts.rows ?? [row(FS01, "FS-01"), row(LAPTOP, "Laptop", null)];
+  const rows = opts.rows ?? [row(STUDIO_SERVER_ID, "Studio-Server"), row(LAPTOP, "Laptop", null)];
   const commands: string[] = [];
   const sessions = new Set<string>();
   const open = vi.fn(async () => { sessions.add("s1"); return { ok: true as const, code: "K7QMNP", botId: "wren", threadId: "t-wren", session: "s1" }; });
   const exec = vi.fn(async ({ command }: { command: string }) => {
     commands.push(command);
-    if (command.includes("command -v virsh")) return { host: "FS-01", os: "linux" as const, exitCode: 0, stdout: opts.hypervisor ? "libvirt\n" : "none\n", stderr: "", timedOut: false };
-    return { host: "FS-01", os: "linux" as const, exitCode: 0, stdout: "ok\n", stderr: "", timedOut: false };
+    if (command.includes("command -v virsh")) return { host: "Studio-Server", os: "linux" as const, exitCode: 0, stdout: opts.hypervisor ? "libvirt\n" : "none\n", stderr: "", timedOut: false };
+    if (command.includes("domblklist")) return { host: "Studio-Server", os: "linux" as const, exitCode: 0, stdout: opts.vmDiskList ?? "", stderr: "", timedOut: false };
+    const failed = opts.vmDeleteFails && command.includes("virsh -c qemu:///system destroy");
+    return { host: "Studio-Server", os: "linux" as const, exitCode: failed ? 1 : 0, stdout: "ok\n", stderr: failed ? "Storage is busy" : "", timedOut: false };
   });
   const raiseQuestion = vi.fn(() => "req-1");
   const markQuiet = vi.fn();
@@ -88,43 +93,43 @@ describe("host computer choices", () => {
     const { router, store } = setup();
     expect(await router.choices(ALICE)).toEqual([]);
     store.update(ALICE, LAPTOP, { botComputer: true });
-    store.update(ALICE, FS01, { botComputer: true, tags: ["nas", "unraid"] });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true, tags: ["linux", "storage"] });
     const hosts = await router.choices(ALICE);
-    expect(hosts.map((host) => host.name)).toEqual(["FS-01", "Laptop"]);
-    expect(hosts[0]).toMatchObject({ online: true, tags: ["nas", "unraid"] });
+    expect(hosts.map((host) => host.name)).toEqual(["Studio-Server", "Laptop"]);
+    expect(hosts[0]).toMatchObject({ online: true, tags: ["linux", "storage"] });
     expect(hosts[1]).toMatchObject({ online: false });
   });
 
   it("refuses a host that is not marked", async () => {
     const { router } = setup();
-    expect(await router.select(ALICE, "wren", FS01)).toMatchObject({ ok: false });
+    expect(await router.select(ALICE, "wren", STUDIO_SERVER_ID)).toMatchObject({ ok: false });
   });
 });
 
 describe("isolated or as-is question", () => {
   it("is asked once in the bot's chat when an Ask host is chosen, and remembered", async () => {
     const { router, store, raiseQuestion } = setup({ access: "ask" });
-    store.update(ALICE, FS01, { botComputer: true });
-    expect(await router.select(ALICE, "wren", FS01)).toEqual({ ok: true, asked: true });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    expect(await router.select(ALICE, "wren", STUDIO_SERVER_ID)).toEqual({ ok: true, asked: true });
     expect(raiseQuestion).toHaveBeenCalledTimes(1);
     expect((raiseQuestion.mock.calls[0] as unknown as [string])[0]).toBe("t-wren");
     const options = (raiseQuestion.mock.calls[0] as unknown as [string, { options: { id: string; label: string }[] }])[1].options;
     expect(options.map((option) => option.id)).toEqual(["isolated", "as_is"]);
     // a second pick while the question waits does not ask again
-    await router.select(ALICE, "wren", FS01);
+    await router.select(ALICE, "wren", STUDIO_SERVER_ID);
     expect(raiseQuestion).toHaveBeenCalledTimes(1);
-    expect(router.answer("req-1", "as_is")).toMatchObject({ hostId: FS01, botId: "wren", mode: "as_is" });
-    expect(store.mode(ALICE, FS01, "wren")).toBe("as_is");
+    expect(router.answer("req-1", "as_is")).toMatchObject({ hostId: STUDIO_SERVER_ID, botId: "wren", mode: "as_is" });
+    expect(store.mode(ALICE, STUDIO_SERVER_ID, "wren")).toBe("as_is");
     // remembered: picking it again asks nothing
     await router.select(ALICE, "wren", null);
-    expect(await router.select(ALICE, "wren", FS01)).toEqual({ ok: true, asked: false });
+    expect(await router.select(ALICE, "wren", STUDIO_SERVER_ID)).toEqual({ ok: true, asked: false });
     expect(raiseQuestion).toHaveBeenCalledTimes(1);
   });
 
   it("on an Ask host, an exec before the answer asks instead of running", async () => {
     const { router, store, exec } = setup({ access: "ask" });
-    store.update(ALICE, FS01, { botComputer: true });
-    store.setBotHost(ALICE, "wren", FS01);
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    store.setBotHost(ALICE, "wren", STUDIO_SERVER_ID);
     const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "uname -a" });
     expect(out.text).toMatch(/isolated VM/);
     expect(exec).not.toHaveBeenCalled();
@@ -132,49 +137,49 @@ describe("isolated or as-is question", () => {
 
   // #3319: Always allow already says "work on it": no card, as-is recorded
   it("on an Always allow host, an exec runs as-is with no card and records as_is", async () => {
-    const { router, store, exec, raiseQuestion } = setup({ access: "always", rows: [row(FS01, "FS-01")] });
-    store.update(ALICE, FS01, { botComputer: true });
+    const { router, store, exec, raiseQuestion } = setup({ access: "always", rows: [row(STUDIO_SERVER_ID, "Studio-Server")] });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
     const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "uname -a" });
     expect("isError" in out && out.isError).toBeFalsy();
-    expect(JSON.parse(out.text)).toMatchObject({ where: "FS-01", exitCode: 0 });
+    expect(JSON.parse(out.text)).toMatchObject({ where: "Studio-Server", exitCode: 0 });
     expect(exec).toHaveBeenCalledTimes(1);
     expect(raiseQuestion).not.toHaveBeenCalled();
-    expect(store.mode(ALICE, FS01, "wren")).toBe("as_is");
+    expect(store.mode(ALICE, STUDIO_SERVER_ID, "wren")).toBe("as_is");
     // another bot of the person: no card either
     await router.call({ principalId: ALICE, botId: "finch", threadId: "t-finch", action: "exec", command: "ls" });
     expect(raiseQuestion).not.toHaveBeenCalled();
-    expect(store.mode(ALICE, FS01, "finch")).toBe("as_is");
+    expect(store.mode(ALICE, STUDIO_SERVER_ID, "finch")).toBe("as_is");
   });
 
   it("on an Always allow host, picking it in the menu or by the bot asks nothing", async () => {
     const { router, store, raiseQuestion } = setup({ access: "always" });
-    store.update(ALICE, FS01, { botComputer: true });
-    expect(await router.select(ALICE, "wren", FS01)).toEqual({ ok: true, asked: false });
-    expect(await router.selectByBot(ALICE, "finch", "FS-01")).toMatchObject({ ok: true, asked: false });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    expect(await router.select(ALICE, "wren", STUDIO_SERVER_ID)).toEqual({ ok: true, asked: false });
+    expect(await router.selectByBot(ALICE, "finch", "Studio-Server")).toMatchObject({ ok: true, asked: false });
     expect(raiseQuestion).not.toHaveBeenCalled();
-    expect(store.mode(ALICE, FS01, "wren")).toBe("as_is");
-    expect(store.mode(ALICE, FS01, "finch")).toBe("as_is");
+    expect(store.mode(ALICE, STUDIO_SERVER_ID, "wren")).toBe("as_is");
+    expect(store.mode(ALICE, STUDIO_SERVER_ID, "finch")).toBe("as_is");
     await router.views(ALICE);
     expect(router.turnNote(ALICE, "wren", "hello", false)).not.toMatch(/ask_mode/);
   });
 
   it("on an Always allow host, an earlier isolated answer is kept", async () => {
-    const { router, store, exec, raiseQuestion } = setup({ access: "always", rows: [row(FS01, "FS-01")] });
-    store.update(ALICE, FS01, { botComputer: true });
-    store.setMode(ALICE, FS01, "wren", "isolated");
+    const { router, store, exec, raiseQuestion } = setup({ access: "always", rows: [row(STUDIO_SERVER_ID, "Studio-Server")] });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "isolated");
     const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls" });
     expect(out.text).toMatch(/isolated environment/);
     expect(exec).not.toHaveBeenCalled();
     expect(raiseQuestion).not.toHaveBeenCalled();
-    expect(store.mode(ALICE, FS01, "wren")).toBe("isolated");
-    expect(await router.select(ALICE, "wren", FS01)).toEqual({ ok: true, asked: false });
-    expect(store.mode(ALICE, FS01, "wren")).toBe("isolated");
+    expect(store.mode(ALICE, STUDIO_SERVER_ID, "wren")).toBe("isolated");
+    expect(await router.select(ALICE, "wren", STUDIO_SERVER_ID)).toEqual({ ok: true, asked: false });
+    expect(store.mode(ALICE, STUDIO_SERVER_ID, "wren")).toBe("isolated");
   });
 
   it("on a Never host, the exec is still refused", async () => {
-    const { router, store, exec } = setup({ access: "never", rows: [row(FS01, "FS-01")] });
-    store.update(ALICE, FS01, { botComputer: true });
-    store.setMode(ALICE, FS01, "wren", "as_is");
+    const { router, store, exec } = setup({ access: "never", rows: [row(STUDIO_SERVER_ID, "Studio-Server")] });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
     expect((await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls" })).text).toMatch(/Never/);
     expect(exec).not.toHaveBeenCalled();
   });
@@ -183,31 +188,31 @@ describe("isolated or as-is question", () => {
 describe("as-is routing", () => {
   it("runs a shell turn on the host through a quiet session (no session card) and reuses it", async () => {
     const { router, store, open, exec, markQuiet } = setup();
-    store.update(ALICE, FS01, { botComputer: true });
-    store.setBotHost(ALICE, "wren", FS01);
-    store.setMode(ALICE, FS01, "wren", "as_is");
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    store.setBotHost(ALICE, "wren", STUDIO_SERVER_ID);
+    store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
     const first = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "df -h" });
     expect("isError" in first && first.isError).toBeFalsy();
-    expect(JSON.parse(first.text)).toMatchObject({ where: "FS-01", exitCode: 0, stdout: "ok\n" });
+    expect(JSON.parse(first.text)).toMatchObject({ where: "Studio-Server", exitCode: 0, stdout: "ok\n" });
     expect(markQuiet).toHaveBeenCalledWith("s1");
-    await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls /mnt/user" });
+    await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls /srv/data" });
     expect(open).toHaveBeenCalledTimes(1);
     expect(exec).toHaveBeenCalledTimes(2);
   });
 
   it("respects Never and Ask on the host", async () => {
     const never = setup({ access: "never" });
-    never.store.update(ALICE, FS01, { botComputer: true });
-    never.store.setBotHost(ALICE, "wren", FS01);
-    never.store.setMode(ALICE, FS01, "wren", "as_is");
+    never.store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    never.store.setBotHost(ALICE, "wren", STUDIO_SERVER_ID);
+    never.store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
     await never.router.choices(ALICE);
     expect(await never.router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls" })).toMatchObject({ isError: true });
     expect(never.exec).not.toHaveBeenCalled();
 
     const ask = setup({ access: "ask" });
-    ask.store.update(ALICE, FS01, { botComputer: true });
-    ask.store.setBotHost(ALICE, "wren", FS01);
-    ask.store.setMode(ALICE, FS01, "wren", "as_is");
+    ask.store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    ask.store.setBotHost(ALICE, "wren", STUDIO_SERVER_ID);
+    ask.store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
     await ask.router.choices(ALICE);
     expect(ask.router.needsCard(ALICE, "wren", "rm -rf /tmp/x")).toBe(true);
     expect(ask.router.needsCard(ALICE, "wren", "ls /mnt")).toBe(false);
@@ -216,9 +221,9 @@ describe("as-is routing", () => {
 
   it("a shell-only host has no screenshot", async () => {
     const { router, store } = setup();
-    store.update(ALICE, FS01, { botComputer: true, shellOnly: true });
-    store.setBotHost(ALICE, "wren", FS01);
-    store.setMode(ALICE, FS01, "wren", "as_is");
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true, shellOnly: true });
+    store.setBotHost(ALICE, "wren", STUDIO_SERVER_ID);
+    store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
     const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "screenshot" });
     expect(out).toMatchObject({ isError: true });
     expect(out.text).toMatch(/shell only/);
@@ -228,24 +233,62 @@ describe("as-is routing", () => {
 describe("isolated provisioning on a mock host", () => {
   it("with a hypervisor: starts a libvirt VM and shows its state", async () => {
     const { router, store, commands } = setup({ hypervisor: true });
-    store.update(ALICE, FS01, { botComputer: true, os: "linux" });
-    store.setBotHost(ALICE, "wren", FS01);
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true, os: "linux" });
+    store.setBotHost(ALICE, "wren", STUDIO_SERVER_ID);
     const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "set_mode", mode: "isolated" });
     expect(out.text).toMatch(/KVM\/libvirt/);
     expect(commands.some((command) => command.includes("virsh"))).toBe(true);
-    expect(store.mode(ALICE, FS01, "wren")).toBe("isolated");
-    expect(store.host(ALICE, FS01)?.vm).toMatchObject({ engine: "libvirt", state: "provisioning" });
+    expect(store.mode(ALICE, STUDIO_SERVER_ID, "wren")).toBe("isolated");
+    expect(store.host(ALICE, STUDIO_SERVER_ID)?.vm).toMatchObject({ engine: "libvirt", state: "provisioning", poolDir: DEFAULT_VM.poolDir });
     // the VM is not one of the Computer choices
-    expect((await router.choices(ALICE)).map((host) => host.name)).toEqual(["FS-01"]);
+    expect((await router.choices(ALICE)).map((host) => host.name)).toEqual(["Studio-Server"]);
+  });
+
+  it("removes a legacy VM's disks from the directory reported by libvirt", async () => {
+    const { router, store, commands } = setup({ vmDiskList: "file disk vda /srv/Example VMs/sagax-wren/disk.qcow2\nfile cdrom sda /srv/Example VMs/sagax-wren/seed.iso\n" });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    store.setBotHost(ALICE, "wren", STUDIO_SERVER_ID);
+    store.setVm(ALICE, STUDIO_SERVER_ID, { engine: "libvirt", state: "ready", name: "sagax-wren", updatedAt: NOW });
+
+    expect(await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "vm_delete" })).toEqual({ text: "The VM sagax-wren was deleted." });
+    expect(commands.at(-2)).toContain("domblklist --details");
+    expect(commands.at(-1)).toContain("'/srv/Example VMs/sagax-wren'/disk.qcow2");
+    expect(commands.at(-1)).not.toContain(DEFAULT_VM.poolDir);
+    expect(store.host(ALICE, STUDIO_SERVER_ID)?.vm ?? null).toBeNull();
+  });
+
+  it("keeps the recovered directory when disk deletion fails so it can be retried", async () => {
+    const { router, store, commands } = setup({ vmDiskList: "file disk vda /srv/example-vms/sagax-wren/disk.qcow2", vmDeleteFails: true });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    store.setBotHost(ALICE, "wren", STUDIO_SERVER_ID);
+    store.setVm(ALICE, STUDIO_SERVER_ID, { engine: "libvirt", state: "ready", name: "sagax-wren", updatedAt: NOW });
+    const input = { principalId: ALICE, botId: "wren", threadId: "t-wren", action: "vm_delete" } as const;
+
+    expect(await router.call(input)).toEqual({ text: "Storage is busy", isError: true });
+    expect(store.host(ALICE, STUDIO_SERVER_ID)?.vm).toMatchObject({ state: "ready", poolDir: "/srv/example-vms" });
+    expect(await router.call(input)).toEqual({ text: "Storage is busy", isError: true });
+    expect(commands.filter((command) => command.includes("domblklist"))).toHaveLength(1);
+  });
+
+  it("keeps a legacy record when libvirt cannot locate the disks", async () => {
+    const { router, store, commands } = setup();
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    store.setBotHost(ALICE, "wren", STUDIO_SERVER_ID);
+    const vm = { engine: "libvirt", state: "failed", name: "sagax-wren", updatedAt: NOW } as const;
+    store.setVm(ALICE, STUDIO_SERVER_ID, vm);
+
+    expect(await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "vm_delete" })).toMatchObject({ isError: true });
+    expect(commands.at(-1)).toContain("domblklist --details");
+    expect(store.host(ALICE, STUDIO_SERVER_ID)?.vm).toEqual(vm);
   });
 
   it("without a hypervisor: says so in one sentence and offers as-is", async () => {
     const { router, store } = setup({ hypervisor: false });
-    store.update(ALICE, FS01, { botComputer: true, os: "linux" });
-    store.setBotHost(ALICE, "wren", FS01);
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true, os: "linux" });
+    store.setBotHost(ALICE, "wren", STUDIO_SERVER_ID);
     const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "vm_provision" });
     expect(out).toEqual({ text: NO_HYPERVISOR, isError: true });
-    expect(store.host(ALICE, FS01)?.vm ?? null).toBeNull();
+    expect(store.host(ALICE, STUDIO_SERVER_ID)?.vm ?? null).toBeNull();
   });
 });
 
@@ -253,19 +296,19 @@ describe("Auto hints", () => {
   it("lists the marked hosts with the ones whose tags the request names first", async () => {
     const { router, store } = setup();
     store.update(ALICE, LAPTOP, { botComputer: true, tags: ["gpu"] });
-    store.update(ALICE, FS01, { botComputer: true, tags: ["nas"] });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true, tags: ["storage"] });
     await router.views(ALICE);
-    const note = router.turnNote(ALICE, "wren", "check the nas shares", true);
-    expect(note).toMatch(/FS-01/);
+    const note = router.turnNote(ALICE, "wren", "check the storage shares", true);
+    expect(note).toMatch(/Studio-Server/);
     expect(note).toMatch(/prefer it/);
     expect(note).toMatch(/host_computer action exec and host set to its name/);
     expect(router.turnNote(ALICE, "wren", "hello", false)).toMatch(/nobody needs to pick it first/);
   });
 
   it("names no host the bot may not use", async () => {
-    const { router, store } = setup({ scopes: { [FS01]: ["other-bot"], [LAPTOP]: ["other-bot"] } });
+    const { router, store } = setup({ scopes: { [STUDIO_SERVER_ID]: ["other-bot"], [LAPTOP]: ["other-bot"] } });
     store.update(ALICE, LAPTOP, { botComputer: true });
-    store.update(ALICE, FS01, { botComputer: true });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
     await router.views(ALICE);
     expect(router.turnNote(ALICE, "wren", "hello", true)).toBeNull();
   });
@@ -277,74 +320,74 @@ describe("hosts shared with the bot, no pick", () => {
   const BOB = "bob@example.test";
   const BOB_HOST = `h_${"c".repeat(32)}`;
   const isolated = () => setup({
-    rowsOf: (principalId) => principalId === ALICE ? [row(FS01, "FS-01"), row(LAPTOP, "Laptop")] : [row(BOB_HOST, "Bob-Box")],
+    rowsOf: (principalId) => principalId === ALICE ? [row(STUDIO_SERVER_ID, "Studio-Server"), row(LAPTOP, "Laptop")] : [row(BOB_HOST, "Bob-Box")],
     owns: (principalId, botId) => (principalId === ALICE ? botId === "wren" : botId === "finch"),
   });
 
   it("runs exec on the owner's only All bots host without a pick", async () => {
-    const { router, store, exec } = setup({ rows: [row(FS01, "FS-01")] });
-    store.update(ALICE, FS01, { botComputer: true });
-    store.setMode(ALICE, FS01, "wren", "as_is");
+    const { router, store, exec } = setup({ rows: [row(STUDIO_SERVER_ID, "Studio-Server")] });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
     expect(store.botHost(ALICE, "wren")).toBeNull();
     const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "uname -a" });
     expect("isError" in out && out.isError).toBeFalsy();
-    expect(JSON.parse(out.text)).toMatchObject({ where: "FS-01", exitCode: 0 });
+    expect(JSON.parse(out.text)).toMatchObject({ where: "Studio-Server", exitCode: 0 });
     expect(exec).toHaveBeenCalledTimes(1);
   });
 
   it("with several hosts, takes one by name and the refusal lists the names", async () => {
     const { router, store, exec } = setup();
-    store.update(ALICE, FS01, { botComputer: true });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
     store.update(ALICE, LAPTOP, { botComputer: true });
-    store.setMode(ALICE, FS01, "wren", "as_is");
+    store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
     const refused = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls" });
     expect(refused).toMatchObject({ isError: true });
-    expect(refused.text).toMatch(/FS-01/);
+    expect(refused.text).toMatch(/Studio-Server/);
     expect(refused.text).toMatch(/Laptop/);
     expect(refused.text).not.toMatch(/not a host/);
-    const named = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls", host: "fs-01" });
-    expect(JSON.parse(named.text)).toMatchObject({ where: "FS-01" });
+    const named = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls", host: "studio-server" });
+    expect(JSON.parse(named.text)).toMatchObject({ where: "Studio-Server" });
     expect(exec).toHaveBeenCalledTimes(1);
   });
 
   it("select_computer's list holds the host and the bot switches to it itself", async () => {
     const { router, store, raiseQuestion } = setup({ access: "ask" });
-    store.update(ALICE, FS01, { botComputer: true });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
     const { hosts } = await router.botHosts(ALICE, "wren");
-    expect(hosts.map((host) => host.name)).toEqual(["FS-01"]);
-    const picked = await router.selectByBot(ALICE, "wren", "FS-01");
-    expect(picked).toMatchObject({ ok: true, host: { hostId: FS01 }, asked: true });
-    expect(store.botHost(ALICE, "wren")).toBe(FS01);
+    expect(hosts.map((host) => host.name)).toEqual(["Studio-Server"]);
+    const picked = await router.selectByBot(ALICE, "wren", "Studio-Server");
+    expect(picked).toMatchObject({ ok: true, host: { hostId: STUDIO_SERVER_ID }, asked: true });
+    expect(store.botHost(ALICE, "wren")).toBe(STUDIO_SERVER_ID);
     expect(raiseQuestion).toHaveBeenCalledTimes(1);
   });
 
   it("the host's access rule still decides: Ask gates a change, Never refuses", async () => {
-    const ask = setup({ access: "ask", rows: [row(FS01, "FS-01")] });
-    ask.store.update(ALICE, FS01, { botComputer: true });
-    ask.store.setMode(ALICE, FS01, "wren", "as_is");
+    const ask = setup({ access: "ask", rows: [row(STUDIO_SERVER_ID, "Studio-Server")] });
+    ask.store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    ask.store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
     await ask.router.views(ALICE);
     expect(ask.router.needsCard(ALICE, "wren", "rm -rf /tmp/x")).toBe(true);
     expect(ask.router.needsCard(ALICE, "wren", "ls /mnt")).toBe(false);
     expect(await ask.router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "rm -rf /tmp/x" })).toMatchObject({ isError: true });
     expect(ask.exec).not.toHaveBeenCalled();
 
-    const never = setup({ access: "never", rows: [row(FS01, "FS-01")] });
-    never.store.update(ALICE, FS01, { botComputer: true });
-    never.store.setMode(ALICE, FS01, "wren", "as_is");
+    const never = setup({ access: "never", rows: [row(STUDIO_SERVER_ID, "Studio-Server")] });
+    never.store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    never.store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
     expect((await never.router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls" })).text).toMatch(/Never/);
     expect(never.exec).not.toHaveBeenCalled();
   });
 
   it("another person's host is neither listed nor reachable", async () => {
     const { router, store, exec, open } = isolated();
-    store.update(ALICE, FS01, { botComputer: true });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
     store.update(BOB, BOB_HOST, { botComputer: true });
     store.setMode(BOB, BOB_HOST, "wren", "as_is");
     // Alice speaking to her bot: only her host
-    expect((await router.botHosts(ALICE, "wren")).hosts.map((host) => host.name)).toEqual(["FS-01"]);
+    expect((await router.botHosts(ALICE, "wren")).hosts.map((host) => host.name)).toEqual(["Studio-Server"]);
     const byName = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls", host: "Bob-Box" });
     expect(byName).toMatchObject({ isError: true });
-    expect(byName.text).toMatch(/Use one of: FS-01\.$/);
+    expect(byName.text).toMatch(/Use one of: Studio-Server\.$/);
     expect((await router.selectByBot(ALICE, "wren", "Bob-Box")).ok).toBe(false);
     // Bob speaking to Alice's bot: his All bots host is for his own bots only
     expect((await router.botHosts(BOB, "wren")).hosts).toEqual([]);
@@ -365,23 +408,23 @@ describe("hosts shared with the bot, no pick", () => {
   });
 
   it("a host whose Which bots leaves the bot out is refused; one naming it is used", async () => {
-    const { router, store, exec } = setup({ rows: [row(FS01, "FS-01"), row(LAPTOP, "Laptop")], scopes: { [FS01]: ["finch"], [LAPTOP]: ["wren"] } });
-    store.update(ALICE, FS01, { botComputer: true });
+    const { router, store, exec } = setup({ rows: [row(STUDIO_SERVER_ID, "Studio-Server"), row(LAPTOP, "Laptop")], scopes: { [STUDIO_SERVER_ID]: ["finch"], [LAPTOP]: ["wren"] } });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
     store.update(ALICE, LAPTOP, { botComputer: true });
-    store.setMode(ALICE, FS01, "wren", "as_is");
+    store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
     store.setMode(ALICE, LAPTOP, "wren", "as_is");
     expect((await router.botHosts(ALICE, "wren")).hosts.map((host) => host.name)).toEqual(["Laptop"]);
-    const refused = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls", host: "FS-01" });
+    const refused = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls", host: "Studio-Server" });
     expect(refused).toMatchObject({ isError: true });
     expect(refused.text).toMatch(/Laptop/);
-    expect((await router.selectByBot(ALICE, "wren", "FS-01")).ok).toBe(false);
+    expect((await router.selectByBot(ALICE, "wren", "Studio-Server")).ok).toBe(false);
     const used = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls" });
     expect(JSON.parse(used.text)).toMatchObject({ where: "Laptop" });
     expect(exec).toHaveBeenCalledTimes(1);
   });
 
   it("a host not marked as a bot computer stays out", async () => {
-    const { router, exec } = setup({ rows: [row(FS01, "FS-01")] });
+    const { router, exec } = setup({ rows: [row(STUDIO_SERVER_ID, "Studio-Server")] });
     const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "ls" });
     expect(out).toMatchObject({ isError: true });
     expect(out.text).toMatch(/Use as a bot computer/);
@@ -443,7 +486,7 @@ describe("the person's session on a host (#3393)", () => {
         if (opts.failReused === "expired") rows.get("s1")!.endAt = new Date(NOW - 1_000).toISOString();
         return { error: "The remote computer did not answer (the tunnel is down or the session ended)." };
       }
-      return { host: "FS-01", os: "linux" as const, exitCode: 0, stdout: `${input.botId}\n`, stderr: "", timedOut: false };
+      return { host: "Studio-Server", os: "linux" as const, exitCode: 0, stdout: `${input.botId}\n`, stderr: "", timedOut: false };
     });
     const closedIds = new Set<string>();
     const close = vi.fn(async (_principalId: string, _botId: string, id: string) => { closedIds.add(id); const found = rows.get(id); if (found) found.connected = false; });
@@ -452,7 +495,7 @@ describe("the person's session on a host (#3393)", () => {
       store,
       hosts: {
         // the host keeps beating: seen 30 s before the clock, wherever it is
-        list: async () => ({ available: true as const, hosts: [row(FS01, "FS-01", new Date(clock - 30_000).toISOString())] }),
+        list: async () => ({ available: true as const, hosts: [row(STUDIO_SERVER_ID, "Studio-Server", new Date(clock - 30_000).toISOString())] }),
         open,
         closeUnconnected,
         installCode: async () => ({ ok: false as const, error: "unavailable" as const, message: "no" }),
@@ -472,8 +515,8 @@ describe("the person's session on a host (#3393)", () => {
       // the wait for the host to take the session moves the clock
       sleep: (ms) => { clock += ms; return Promise.resolve(); },
     });
-    for (const person of [ALICE, BOB_PERSON]) store.update(person, FS01, { botComputer: true });
-    const run = (principalId: string, botId: string, command = "whoami", timeoutMs?: number) => router.call({ principalId, botId, threadId: `t-${botId}`, action: "exec", command, host: "FS-01", ...(timeoutMs ? { timeoutMs } : {}) });
+    for (const person of [ALICE, BOB_PERSON]) store.update(person, STUDIO_SERVER_ID, { botComputer: true });
+    const run = (principalId: string, botId: string, command = "whoami", timeoutMs?: number) => router.call({ principalId, botId, threadId: `t-${botId}`, action: "exec", command, host: "Studio-Server", ...(timeoutMs ? { timeoutMs } : {}) });
     return { router, lines, open, exec, close, closeUnconnected, rows, run, tick: (ms: number) => { clock += ms; }, clock: () => clock };
   }
 
@@ -536,7 +579,7 @@ describe("the person's session on a host (#3393)", () => {
       });
       const out = await run(ALICE, "ember");
       expect(out).toMatchObject({ isError: true });
-      expect(out.text).toMatch(/^The connection to FS-01 dropped during the command, so it may have run: /);
+      expect(out.text).toMatch(/^The connection to Studio-Server dropped during the command, so it may have run: /);
       expect(exec.mock.calls.map(([input]) => [input.id, input.actor])).toEqual([["s1", "sagax-test"], ["s1", "ember"]]);
       expect(close).toHaveBeenCalledWith(ALICE, "sagax-test", "s1");
       expect(open).toHaveBeenCalledTimes(1);
@@ -550,7 +593,7 @@ describe("the person's session on a host (#3393)", () => {
       const dead = shared({ endAt: TWO_HOURS, failReused: "live", reachable: () => false });
       await dead.run(ALICE, "sagax-test");
       const out = await dead.run(ALICE, "ember");
-      expect(out.text).toMatch(/^The connection to FS-01 dropped during the command, so it may have run: /);
+      expect(out.text).toMatch(/^The connection to Studio-Server dropped during the command, so it may have run: /);
       expect(dead.exec).toHaveBeenCalledTimes(2);
       expect(dead.close).toHaveBeenCalledWith(ALICE, "sagax-test", "s1");
       await dead.run(ALICE, "architect");
@@ -607,7 +650,7 @@ describe("the person's session on a host (#3393)", () => {
       // 60 s left: the first command fits and its tunnel answers
       tick(HOST_SESSION_LIFE_MS - 60_000);
       let release: () => void = () => undefined;
-      exec.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ host: "FS-01", os: "linux" as const, exitCode: 0, stdout: "", stderr: "", timedOut: false }); }));
+      exec.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ host: "Studio-Server", os: "linux" as const, exitCode: 0, stdout: "", stderr: "", timedOut: false }); }));
       const running = run(ALICE, "ember", "make test");
       await vi.waitFor(() => expect(exec).toHaveBeenCalledTimes(2));
       const queued = run(ALICE, "architect", "make build", 120_000);
@@ -651,7 +694,7 @@ describe("the person's session on a host (#3393)", () => {
   describe("a failed probe never closes the session under another bot's command (#3505)", () => {
     const TWO_HOURS = new Date(NOW + 2 * 60 * 60_000).toISOString();
     const DROPPED = { error: "The remote computer did not answer (the tunnel is down or the session ended)." };
-    const done = { host: "FS-01", os: "linux" as const, exitCode: 0, stdout: "", stderr: "", timedOut: false };
+    const done = { host: "Studio-Server", os: "linux" as const, exitCode: 0, stdout: "", stderr: "", timedOut: false };
 
     // Review of #3507: one ping in flight per session, shared by every
     // caller. A second bot that came during the ping pinged too, got "could
@@ -778,7 +821,7 @@ describe("the person's session on a host (#3393)", () => {
         const pingedWhileSent = asked === 1 && sentOn === "s1";
         seen.add(asked === 0 ? "not asked" : pingedWhileSent ? "asked with the command in flight" : "asked before the command came");
         answer(false);
-        expect((await fromB).text).toMatch(/^The connection to FS-01 dropped during the command, so it may have run: /);
+        expect((await fromB).text).toMatch(/^The connection to Studio-Server dropped during the command, so it may have run: /);
         // A's command is on s1 and its ping said no: the session is not closed under it
         if (sentOn === "s1") expect(close).not.toHaveBeenCalled();
         await vi.waitFor(() => expect(sentOn).toBeDefined());
@@ -811,7 +854,7 @@ describe("the person's session on a host (#3393)", () => {
       const fromA = run(ALICE, "architect", "make build");
       await vi.waitFor(() => expect(exec).toHaveBeenCalledTimes(2));
       const fromB = await run(ALICE, "ember", "uptime");
-      expect(fromB.text).toMatch(/^The connection to FS-01 dropped during the command, so it may have run: /);
+      expect(fromB.text).toMatch(/^The connection to Studio-Server dropped during the command, so it may have run: /);
       expect(asked).toBe(0);
       expect(close).not.toHaveBeenCalled();
       finishA();
@@ -837,7 +880,7 @@ describe("the person's session on a host (#3393)", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(exec).toHaveBeenCalledTimes(2);
       answer(false);
-      expect((await fromB).text).toMatch(/^The connection to FS-01 dropped during the command, so it may have run: /);
+      expect((await fromB).text).toMatch(/^The connection to Studio-Server dropped during the command, so it may have run: /);
       const outA = await fromA;
       expect(outA).not.toHaveProperty("isError");
       expect(JSON.parse(outA.text)).toMatchObject({ exitCode: 0 });
@@ -877,15 +920,15 @@ describe("the person's session on a host (#3393)", () => {
         screen: () => new Promise<Buffer | null>((resolve) => { shooting = true; shot = resolve; }),
       });
       await run(ALICE, "sagax-test");
-      const picture = router.call({ principalId: ALICE, botId: "architect", threadId: "t-architect", action: "screenshot", host: "FS-01" });
+      const picture = router.call({ principalId: ALICE, botId: "architect", threadId: "t-architect", action: "screenshot", host: "Studio-Server" });
       await vi.waitFor(() => expect(shooting).toBe(true));
       exec.mockImplementationOnce(async () => DROPPED);
       const fromB = await run(ALICE, "ember", "uptime");
-      expect(fromB.text).toMatch(/^The connection to FS-01 dropped during the command, so it may have run: /);
+      expect(fromB.text).toMatch(/^The connection to Studio-Server dropped during the command, so it may have run: /);
       expect(asked).toBe(0);
       expect(close).not.toHaveBeenCalled();
       shot(Buffer.from("png"));
-      expect(await picture).toMatchObject({ text: "Screenshot of FS-01." });
+      expect(await picture).toMatchObject({ text: "Screenshot of Studio-Server." });
       expect(open).toHaveBeenCalledTimes(1);
     });
 
@@ -1068,11 +1111,11 @@ describe("the person's session on a host (#3393)", () => {
       const dir = mkdtempSync(path.join(tmpdir(), "host-computer-"));
       dirs.push(dir);
       const store = createHostComputerStore({ dataDir: dir, now: () => NOW });
-      store.update(ALICE, FS01, { botComputer: true });
-      store.setMode(ALICE, FS01, "wren", "as_is");
+      store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+      store.setMode(ALICE, STUDIO_SERVER_ID, "wren", "as_is");
       const never = () => new Promise<never>(() => undefined);
-      const exec = vi.fn(async () => ({ host: "FS-01", os: "linux" as const, exitCode: 0, stdout: "ok\n", stderr: "", timedOut: false }));
-      const list = vi.fn(async () => (which === "list" ? never() : { available: true as const, hosts: [row(FS01, "FS-01")] }));
+      const exec = vi.fn(async () => ({ host: "Studio-Server", os: "linux" as const, exitCode: 0, stdout: "ok\n", stderr: "", timedOut: false }));
+      const list = vi.fn(async () => (which === "list" ? never() : { available: true as const, hosts: [row(STUDIO_SERVER_ID, "Studio-Server")] }));
       const open = vi.fn(async () => (which === "open" ? never() : which === "late" ? new Promise<{ ok: true; code: string; botId: string; threadId: string; session: string }>((resolve) => setTimeout(() => resolve({ ok: true, code: "K7QMNP", botId: "wren", threadId: "t-wren", session: "s-late" }), 120)) : { ok: true as const, code: "K7QMNP", botId: "wren", threadId: "t-wren", session: "s1" }));
       const closeUnconnected = vi.fn(async () => true);
       const close = vi.fn(async () => undefined);
@@ -1129,7 +1172,7 @@ describe("the person's session on a host (#3393)", () => {
     for (const bot of ["sagax-test", "ember", "architect"]) {
       const out = await run(ALICE, bot);
       expect(out).not.toHaveProperty("isError");
-      expect(JSON.parse(out.text)).toMatchObject({ where: "FS-01", exitCode: 0 });
+      expect(JSON.parse(out.text)).toMatchObject({ where: "Studio-Server", exitCode: 0 });
     }
     expect(open).toHaveBeenCalledTimes(1);
     // the session row is the opener's: every exec goes through it
@@ -1165,7 +1208,7 @@ describe("the person's session on a host (#3393)", () => {
       await run(ALICE, "sagax-test");
       const out = await run(ALICE, "ember");
       expect(out).toMatchObject({ isError: true });
-      expect(out.text).toMatch(/^The connection to FS-01 dropped during the command, so it may have run: /);
+      expect(out.text).toMatch(/^The connection to Studio-Server dropped during the command, so it may have run: /);
       expect(exec.mock.calls.map(([input]) => [input.id, input.command, input.actor])).toEqual([["s1", "whoami", "sagax-test"], ["s1", "whoami", "ember"]]);
       expect(open).toHaveBeenCalledTimes(1);
       expect(close).toHaveBeenCalledWith(ALICE, "sagax-test", "s1");
@@ -1191,7 +1234,7 @@ describe("the person's session on a host (#3393)", () => {
     await run(ALICE, "sagax-test");
     const out = await run(ALICE, "ember");
     expect(out).toMatchObject({ isError: true });
-    expect(out.text).toMatch(/^The connection to FS-01 dropped during the command, so it may have run: The remote computer did not answer/);
+    expect(out.text).toMatch(/^The connection to Studio-Server dropped during the command, so it may have run: The remote computer did not answer/);
     expect(exec.mock.calls.map(([input]) => input.id)).toEqual(["s1", "s1"]);
     expect(close).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledTimes(1);
@@ -1209,7 +1252,7 @@ describe("the person's session on a host (#3393)", () => {
     let finish: () => void = () => undefined;
     exec.mockImplementationOnce(async (input) => {
       await new Promise<void>((resolve) => { finish = resolve; });
-      return { host: "FS-01", os: "linux" as const, exitCode: 0, stdout: `${input.botId}\n`, stderr: "", timedOut: false };
+      return { host: "Studio-Server", os: "linux" as const, exitCode: 0, stdout: `${input.botId}\n`, stderr: "", timedOut: false };
     });
     const long = run(ALICE, "ember");
     await vi.waitFor(() => expect(exec).toHaveBeenCalledTimes(2));
@@ -1231,7 +1274,7 @@ describe("the person's session on a host (#3393)", () => {
     exec.mockImplementation(async () => ({ error: "This server does not have the tunnel of that session." }));
     const out = await run(ALICE, "ember");
     expect(out).toMatchObject({ isError: true });
-    expect(out.text).toMatch(/^The command did not run on FS-01: This server does not have the tunnel/);
+    expect(out.text).toMatch(/^The command did not run on Studio-Server: This server does not have the tunnel/);
     expect(out.text).not.toMatch(/exit code/);
   });
 });

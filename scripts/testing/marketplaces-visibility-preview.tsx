@@ -8,8 +8,8 @@ import "../../src/styles.css";
 
 const marketplaces: MarketplaceSummary[] = [
   {
-    name: "devjc", source: "example-owner/marketplace", visibility: "private", mine: true,
-    plugins: [{ name: "px-flow-devjc", installed: true }, { name: "homelab", installed: false }],
+    name: "demo-harbor", source: "example-owner/marketplace", visibility: "private", mine: true,
+    plugins: [{ name: "px-flow-demo-harbor", installed: true }, { name: "homelab", installed: false }],
   },
   {
     name: "acme", source: "acmetechnologies/marketplace", visibility: "org", mine: true,

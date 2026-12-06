@@ -318,10 +318,10 @@ describe("createInternalSessionsRoutes", () => {
   });
 
   it("#2702: GET /session-read reads a room hit the search returned, and still hides a room the bot is not in", async () => {
-    const room = { id: "g1", name: "Ops", memberIds: [BOT.id], threadId: "t-room", tasks: [{ threadId: "t-room-task", title: "FS-01 pool guard" }] };
+    const room = { id: "g1", name: "Ops", memberIds: [BOT.id], threadId: "t-room", tasks: [{ threadId: "t-room-task", title: "Studio-Server pool guard" }] };
     const route = createInternalSessionsRoutes(baseDeps({ groups: () => [room, { id: "g2", name: "Other", memberIds: ["bot-2"], threadId: "t-other" }] }));
     const roomRead = await call(route, { path: "/api/internal/session-read", method: "GET", query: `fromBotId=${BOT.id}&threadId=t-room-task&messageId=m1` });
-    expect(roomRead.sent[0]).toMatchObject({ status: 200, body: { text: "report in t-room-task", task: "FS-01 pool guard", crossed: false } });
+    expect(roomRead.sent[0]).toMatchObject({ status: 200, body: { text: "report in t-room-task", task: "Studio-Server pool guard", crossed: false } });
     const latest = await call(route, { path: "/api/internal/session-read", method: "GET", query: `fromBotId=${BOT.id}&threadId=t-room` });
     expect(latest.sent[0]).toMatchObject({ status: 200, body: { text: "latest in t-room" } });
     const own = await call(route, { path: "/api/internal/session-read", method: "GET", query: `fromBotId=${BOT.id}&threadId=t-1&messageId=m1` });

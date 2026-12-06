@@ -26,16 +26,16 @@ describe("grokIsolatedConfigToml (#2747)", () => {
       "x = \"y\"",
       "[plugins.vercel]",
       "enabled = true",
-      "[model.ornith-local]",
-      "model = \"ornith\"",
-      "[[model.ornith-local.reasoning_efforts]]",
+      "[model.harbor-local]",
+      "model = \"harbor\"",
+      "[[model.harbor-local.reasoning_efforts]]",
       "id = \"high\"",
       "[ui]",
       "yolo = true",
     ].join("\n");
     const out = grokIsolatedConfigToml(source);
     expect(out).not.toMatch(/mcp_servers|marketplace|plugins|prod\.example|vercel|tenant/);
-    for (const kept of ["[cli]", "auto_update = false", "[model.ornith-local]", "model = \"ornith\"", "[[model.ornith-local.reasoning_efforts]]", "id = \"high\"", "[ui]", "yolo = true"]) {
+    for (const kept of ["[cli]", "auto_update = false", "[model.harbor-local]", "model = \"harbor\"", "[[model.harbor-local.reasoning_efforts]]", "id = \"high\"", "[ui]", "yolo = true"]) {
       expect(out).toContain(kept);
     }
   });

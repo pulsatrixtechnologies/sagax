@@ -59,7 +59,7 @@ export function sharingStateText(share: boolean, recipients: LocalModelRecipient
   return recipients.people.length + recipients.teams.length > 0 ? t("localModels.shareState.chosen") : t("localModels.shareState.none");
 }
 
-/** The one-line summary of the folded list: "8 local servers · DwarfStar, Ollama, …". */
+/** The one-line summary of the folded list: "8 local servers · Splash, Ollama, …". */
 export function endpointsSummary(endpoints: Endpoint[]): string {
   const count = cardCount("servers", endpoints.length);
   if (endpoints.length === 0) return count;

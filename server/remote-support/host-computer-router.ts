@@ -27,6 +27,8 @@ import {
   AGENT_INSTALLER_URL,
   DEFAULT_VM,
   deleteCommand,
+  parseVmPoolDir,
+  vmDiskPathCommand,
   detectEngineCommand,
   parseEngine,
   parseVmStatus,
@@ -706,18 +708,19 @@ export function createHostComputerRouter(deps: {
       return { text: NO_HYPERVISOR, isError: true };
     }
     const name = vmName(deps.botName(botId));
+    const storage = engine === "libvirt" ? { poolDir: DEFAULT_VM.poolDir } : {};
     const code = await deps.hosts.installCode({ principalId }, { scope: "full-control" });
     if (!code.ok) {
-      setVm(principalId, hostId, { engine, state: "failed", name, error: code.message, updatedAt: now() });
+      setVm(principalId, hostId, { engine, state: "failed", name, ...storage, error: code.message, updatedAt: now() });
       return { text: `I could not get an install code for the VM's remote agent: ${code.message}`, isError: true };
     }
     const agentInstall = `curl -fsSL ${AGENT_INSTALLER_URL} | sh && ${code.installCommands?.linux ?? code.installCommand}`;
     const command = provisionCommand(engine, { ...DEFAULT_VM, name, agentInstall });
-    setVm(principalId, hostId, { engine, state: "provisioning", name, step: "Starting", updatedAt: now() });
+    setVm(principalId, hostId, { engine, state: "provisioning", name, ...storage, step: "Starting", updatedAt: now() });
     const started = await execOn(principalId, botId, hostId, command, 60_000);
     if ("error" in started || started.exitCode !== 0) {
       const why = "error" in started ? started.error : (started.stderr.trim().split("\n").pop() || "The host refused the provisioning script.");
-      setVm(principalId, hostId, { engine, state: "failed", name, error: why, updatedAt: now() });
+      setVm(principalId, hostId, { engine, state: "failed", name, ...storage, error: why, updatedAt: now() });
       return { text: `The VM could not start: ${why}`, isError: true };
     }
     void follow(principalId, botId, hostId).catch((error) => log(`host-computer follow: ${String(error)}`));
@@ -767,11 +770,19 @@ export function createHostComputerRouter(deps: {
   async function removeVm(principalId: string, botId: string, hostId: string): Promise<{ text: string; isError?: boolean }> {
     const vm = deps.store.host(principalId, hostId)?.vm;
     if (!vm) return { text: "There is no VM on that host." };
-    setVm(principalId, hostId, { ...vm, state: "deleting", step: "Deleting", updatedAt: now() });
-    const out = await execOn(principalId, botId, hostId, deleteCommand(vm.engine, vm.name), 60_000);
-    if ("error" in out) {
-      setVm(principalId, hostId, { ...vm, updatedAt: now() });
-      return { text: out.error, isError: true };
+    let poolDir = vm.poolDir;
+    if (vm.engine === "libvirt" && !poolDir) {
+      const disk = await execOn(principalId, botId, hostId, vmDiskPathCommand(vm.name), 20_000);
+      if ("error" in disk) return { text: disk.error, isError: true };
+      poolDir = disk.exitCode === 0 ? parseVmPoolDir(disk.stdout, vm.name) ?? undefined : undefined;
+      if (!poolDir) return { text: "I could not find the existing VM's disks in libvirt. Its record was kept.", isError: true };
+    }
+    const storedVm = poolDir ? { ...vm, poolDir } : vm;
+    setVm(principalId, hostId, { ...storedVm, state: "deleting", step: "Deleting", updatedAt: now() });
+    const out = await execOn(principalId, botId, hostId, deleteCommand(vm.engine, vm.name, poolDir), 60_000);
+    if ("error" in out || out.exitCode !== 0 || out.timedOut) {
+      setVm(principalId, hostId, { ...storedVm, updatedAt: now() });
+      return { text: "error" in out ? out.error : out.stderr.trim() || "The VM could not be deleted.", isError: true };
     }
     setVm(principalId, hostId, null);
     return { text: `The VM ${vm.name} was deleted.` };

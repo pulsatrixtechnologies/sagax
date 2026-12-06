@@ -1077,7 +1077,7 @@
           ]
         }
       },
-      "logPath": "/var/folders/5f/3cf00gg127173lthyf6bdkpc0000gn/T/openmausbot-verification-evidence/server-1793913788141-81488.log",
+      "logPath": "verification-evidence/before-8.log",
       "acpMethods": [
         "initialize",
         "authenticate",
@@ -1145,6 +1145,6 @@
       ]
     }
   },
-  "git": "gitdir: /Users/Repository/pti/Sagax/main/.git/worktrees/sagax-grok-cold",
+  "git": "linked worktree",
   "wallMs": 130477
 }

@@ -36,7 +36,7 @@ export type TerminalResourceScope = "server" | "personal";
 export interface TerminalResource {
   id: string;
   provider: TerminalProviderKind;
-  /** Short title ("Serveur unRAID", "Bureau cloud"). */
+  /** Short title ("Build server", "Cloud desktop"). */
   label: string;
   /** Host line in the widget header (hostname or alias). */
   hostLabel: string;

@@ -85,12 +85,12 @@ describe("the Plugins panel's one list", () => {
 describe("marketplace plugins in the list", () => {
   const withMarket = {
     ...sources,
-    servers: [...sources.servers, { name: "devjc-notes", enabled: true, url: "https://notes.example.com/mcp", source: "devjc" }],
-    skills: [...sources.skills, { name: "triage", description: "Triage", source: "devjc", enabled: false }],
+    servers: [...sources.servers, { name: "demo-harbor-notes", enabled: true, url: "https://notes.example.com/mcp", source: "demo-harbor" }],
+    skills: [...sources.skills, { name: "triage", description: "Triage", source: "demo-harbor", enabled: false }],
     marketplaces: [{
-      name: "devjc",
+      name: "demo-harbor",
       plugins: [
-        { name: "notes", description: "Notes for bots", version: "1.0.0", installed: true, servers: ["devjc-notes"], skills: ["triage"] },
+        { name: "notes", description: "Notes for bots", version: "1.0.0", installed: true, servers: ["demo-harbor-notes"], skills: ["triage"] },
         { name: "figma-kit", description: "Design helpers", category: "design", installed: false, servers: [], skills: [] },
       ],
     }],
@@ -99,16 +99,16 @@ describe("marketplace plugins in the list", () => {
   it("shows a marketplace's plugins under its own chip, with what they brought folded under them", () => {
     const items = buildPluginItems(withMarket);
     const byKey = Object.fromEntries(items.map((item) => [item.key, item]));
-    expect(byKey["plugin:notes@devjc"]).toMatchObject({ kind: "plugin", installed: true, source: "devjc", version: "1.0.0" });
-    expect(byKey["plugin:figma-kit@devjc"]).toMatchObject({ action: "add", category: "design" });
-    expect(byKey["mcp:devjc-notes"]).toMatchObject({ source: "devjc", parent: "plugin:notes@devjc" });
-    expect(byKey["skill:triage"]).toMatchObject({ parent: "plugin:notes@devjc" });
-    const sections = mainSections(items, "", "all", "any", ["devjc"]);
-    expect(sections.find((section) => section.id === "source:devjc")!.items.map((item) => item.key))
-      .toEqual(["plugin:notes@devjc", "plugin:figma-kit@devjc"]);
+    expect(byKey["plugin:notes@demo-harbor"]).toMatchObject({ kind: "plugin", installed: true, source: "demo-harbor", version: "1.0.0" });
+    expect(byKey["plugin:figma-kit@demo-harbor"]).toMatchObject({ action: "add", category: "design" });
+    expect(byKey["mcp:demo-harbor-notes"]).toMatchObject({ source: "demo-harbor", parent: "plugin:notes@demo-harbor" });
+    expect(byKey["skill:triage"]).toMatchObject({ parent: "plugin:notes@demo-harbor" });
+    const sections = mainSections(items, "", "all", "any", ["demo-harbor"]);
+    expect(sections.find((section) => section.id === "source:demo-harbor")!.items.map((item) => item.key))
+      .toEqual(["plugin:notes@demo-harbor", "plugin:figma-kit@demo-harbor"]);
     // installed once, as the plugin, not again as its server
-    expect(installedPlugins(items).map((item) => item.key)).toContain("plugin:notes@devjc");
-    expect(installedPlugins(items).map((item) => item.key)).not.toContain("mcp:devjc-notes");
+    expect(installedPlugins(items).map((item) => item.key)).toContain("plugin:notes@demo-harbor");
+    expect(installedPlugins(items).map((item) => item.key)).not.toContain("mcp:demo-harbor-notes");
   });
 });
 

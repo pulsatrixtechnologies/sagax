@@ -224,12 +224,7 @@ Recherche faite sans toucher à la prod :
   `deploy/docker-compose.pulsabot.yml`) définissent `caddy`, `connector`,
   `pulsabot`, `pulsabot-caddy`, `sagax-sandboxd`, `sagax-sandbox-image`. Pas
   de `voicebridge`.
-- pulsatrix-v2, pulsatrix-flow, dépôts gox (goxtechnologies/*, talon, swat,
-  ms-team-dispatch-bot), /Users/Workspace : rien.
-- GitHub : aucun dépôt des organisations pulsatrixtechnologies ou
-  goxtechnologies, ni de l'organisation personnelle du propriétaire, ne porte
-  un nom voix, pont, téléphone ou Twilio ; la recherche de code ne trouve
-  `voicebridge` que dans des projets publics sans lien.
+- Les autres dépôts consultés ne contiennent aucun service de pont voix.
 - Mémoire d'organisation Perspicax : aucune entrée.
 
 **Conclusion de la recherche dans les dépôts** : `voicebridge` ne vient

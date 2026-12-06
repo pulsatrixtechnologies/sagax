@@ -333,7 +333,6 @@ The app is Sagax everywhere a person can see it (`ca.pulsatrix.sagax`,
 stay inside the binary because the server protocol requires them; nobody
 sees them:
 
-- `_openmausbot._tcp`: the Bonjour service type the desktop advertises.
 - `/.well-known/openmausbot/environment`: the environment probe every
   released server answers (`/.well-known/sagax/` exists only from 0.4.0).
 - `openmaus.grok/1`: the bot starter document format shared with the desktop and server.

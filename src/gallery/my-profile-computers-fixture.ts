@@ -7,7 +7,7 @@ export function computersFixture(now = Date.now()) {
   const day = 24 * 60 * minute;
   const at = (ms: number) => new Date(now + ms).toISOString();
   const host: UnattendedHostRow = {
-    hostId: "h_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    hostId: "host-1",
     hostname: "Nimbus workstation",
     org: "Example",
     scope: "full-control",

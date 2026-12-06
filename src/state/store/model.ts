@@ -1195,7 +1195,7 @@ export interface InstanceInfo {
     update?: {
       title: string;
       message: string;
-      command: string;
+      command: string; serverInstall?: false;
     };
     /** a reported cost on a subscription is notional; the UI says so */
     billing?: "metered" | "subscription";

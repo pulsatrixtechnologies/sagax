@@ -16,6 +16,7 @@ import { waitForExit } from "./cleanup.ts";
 import { checkInvariants } from "../runtime/invariants.ts";
 import { openRuntimeStore } from "../runtime/store.ts";
 import type { Assignment } from "../runtime/types.ts";
+import { mintInternalCapability } from "./internal-capability.ts";
 
 export type CommsBot = { id: string; threadId: string; activeTaskId: string; modelSelection: any };
 const TEST_CAPABILITY = "comms-runtime-depth-fixture-0123456789abcdef";
@@ -208,12 +209,7 @@ export async function withCommsRuntime(test: (fixture: CommsRuntimeFixture) => P
         try { return checkInvariants(store, { running: new Set(), parked: new Set() }); } finally { store.close(); }
       },
       catalogAtDepth: async (owner, peer, depth) => {
-        const minted = await fetch(url + "/api/testing/internal-capability", {
-          method: "POST", headers: { "content-type": "application/json", "x-openmausbot-test-capability": TEST_CAPABILITY },
-          body: JSON.stringify({ botId: owner.id, threadId: owner.threadId, depth }),
-        });
-        expect(minted.status).toBe(201);
-        const { token } = await minted.json() as { token: string };
+        const token = await mintInternalCapability(url, TEST_CAPABILITY, { botId: owner.id, threadId: owner.threadId, depth });
         const proxy = spawn(process.execPath, [fileURLToPath(new URL("../drivers/agents-proxy.ts", import.meta.url))], {
           env: { HOME: dataDir, USERPROFILE: dataDir, PATH: process.env.PATH,
             SAGAX_HARNESS_URL: url, SAGAX_BOT_ID: owner.id, SAGAX_THREAD_ID: owner.threadId,

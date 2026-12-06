@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { CATALOG_TESTS, GUARD_TESTS, catalogFeeders, catalogPlan } from "./guard-tests.mjs";
+import { CATALOG_TESTS, GUARD_TESTS, catalogFeeders, catalogPlan, existingGuardTests } from "./guard-tests.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const roots = [];
@@ -21,6 +21,10 @@ function repo(files) {
   }
   return root;
 }
+
+it("runs the Swift parity input guard on every push", () => {
+  expect(existingGuardTests(ROOT)).toContain("scripts/verify/release/swift-parity-inputs.guard.test.mjs");
+});
 
 describe("catalogPlan (#4518)", () => {
   it("selects the budget and wire tests for the files the real catalog imports", () => {

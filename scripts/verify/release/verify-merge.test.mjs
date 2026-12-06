@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, headMoved, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, iosPlan, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe } from "./verify-merge.mjs";
+import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, headMoved, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, iosPlan, paritySuites, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe, swiftStringLiterals, swiftTestInputs } from "./verify-merge.mjs";
 
 describe("sanitizeGitEnv", () => {
   it("strips every GIT_* key and leaves the rest", () => {
@@ -335,6 +335,147 @@ describe("iOS stage without Swift (#3639)", () => {
     };
     expect(runIosStage(full.args)).toEqual([]);
     expect(full.ran).toEqual(["swift", "xcodegen", "xcodebuild"]);
+  });
+});
+
+describe("the Swift parity suites a desktop change selects (D-20261202-005)", () => {
+  const ok = (label) => ({ label, ok: true, seconds: "1" });
+  const commandsFor = (selection) => {
+    const commands = [];
+    runIosStage({ iosDir: "/x", selection, stop() {}, spawn: () => ({ status: 0 }), log() {},
+      run(label, command) { commands.push(command); return ok(label); } });
+    return commands;
+  };
+  const filterOf = (suites) => ["swift", "test", "--filter", `^CompanionCoreTests\\.(${suites.join("|")})/`];
+
+  it("selects the label parity suite for a desktop locale file alone, and only the suites that read it", () => {
+    const selection = iosPlan(["src/locales/fr.json"], false);
+    expect(selection).toMatchObject({ full: false, core: false, scheme: null, nativeSuites: [] });
+    expect(selection.suites).toContain("StepLabelTests");
+    expect(selection.suites).toContain("WatchListenCatalogTests");
+    expect(selection.suites).not.toContain("ParityR1TriggersTests"); // reads en.json only
+    expect(selection.suites).not.toContain("CarScreenTests");
+    expect(selection.parity).toEqual(selection.suites);
+    const readers = swiftTestInputs().filter(({ inputs }) => inputs.includes("src/locales/")).flatMap(({ suites }) => suites);
+    expect([...selection.suites].sort()).toEqual([...new Set(readers)].sort());
+    // swift test builds what the suites need: no package build, no Xcode
+    expect(commandsFor(selection)).toEqual([filterOf(selection.suites)]);
+  });
+
+  it("selects nothing for a desktop file no Swift suite reads", () => {
+    expect(iosPlan(["server/routes/account.ts"], false)).toBeNull();
+    expect(iosPlan(["shared/wire.ts", "docs/releasing.md"], false)).toBeNull();
+  });
+
+  it("adds no parity suite to a Swift source change", () => {
+    const selection = iosPlan(["ios/Sources/CompanionCore/CarScreen.swift"], false);
+    expect(selection).toMatchObject({ core: true, scheme: null, suites: ["CarScreenTests"], parity: [] });
+    expect(commandsFor(selection)).toEqual([["swift", "build"], filterOf(["CarScreenTests"])]);
+  });
+
+  it("still runs the full suite for an explicit --ios", () => {
+    expect(iosPlan(["src/locales/fr.json"], true)).toEqual({ full: true });
+  });
+
+  it("selects the readers of one file, not the neighbors in its folder", () => {
+    expect(iosPlan(["shared/permissions.ts"], false).parity).toContain("BotFieldRulesParityTests");
+    expect(iosPlan(["electron/os-permissions.vectors.json"], false).parity).toContain("PhonePermissionsTests");
+    expect(iosPlan(["electron/os-permissions.vectors.json"], false).parity).not.toContain("BotFieldRulesParityTests");
+  });
+
+  it("reads the plain string literals of Swift, not comments, raw or multi-line strings", () => {
+    const text = [
+      `// "commented/out.ts"`, `/* "block/out.ts" */`, `let a = "src/a.ts"`, `let b = #"{"raw":"shared/x.ts"}"#`,
+      `let c = """`, `"multi/line.ts"`, `"""`, `let d = root.appendingPathComponent("src/locales/\\(name).json")`,
+      `let e = "say \\"hi\\""`, `let f = #filePath`,
+    ].join("\n");
+    expect(swiftStringLiterals(text)).toEqual([
+      { value: "src/a.ts", cut: false, tail: "", pathArgument: false },
+      { value: "src/locales/", cut: true, tail: ".json", pathArgument: true },
+      { value: "say \\\"hi\\\"", cut: false, tail: "", pathArgument: false },
+    ]);
+  });
+
+  it("derives what a suite reads from its own code", () => {
+    const root = mkdtempSync(join(tmpdir(), "swift-parity-"));
+    try {
+      for (const file of ["src/locales/en.json", "src/locales/fr.json", "src/styles.css", "shared/rules.ts", "shared/extra.ts", "shared/other.ts", "ios/App/View.swift"]) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), "x");
+      }
+      const tests = join(root, "ios/Tests/CompanionCoreTests");
+      mkdirSync(join(tests, "Fixtures"), { recursive: true });
+      writeFileSync(join(tests, "LabelsTests.swift"), [
+        "import XCTest",
+        `// a comment naming "shared/other.ts" is not a read`,
+        "final class LabelsTests: XCTestCase {",
+        "    private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()",
+        `    func catalog(_ name: String) throws -> Data { try Data(contentsOf: root.appendingPathComponent("src/locales/\\(name).json")) }`,
+        `    func shared(_ name: String) throws -> String { try String(contentsOf: root.appendingPathComponent("shared").appendingPathComponent(name)) }`,
+        "    func testIt() throws {",
+        `        _ = try shared("rules.ts")`,
+        `        _ = try shared("extra.ts")`,
+        `        XCTAssertEqual(#"{"path":"shared/other.ts"}"#, "server")`,
+        `        _ = try String(contentsOf: root.appendingPathComponent("ios/App/View.swift"))`,
+        "    }",
+        "}",
+        "final class LabelsMoreTests: XCTestCase {}",
+      ].join("\n"));
+      // names a desktop path as data, never opens the repository
+      writeFileSync(join(tests, "PlainTests.swift"), `final class PlainTests: XCTestCase { func testPath() { XCTAssertEqual(short("src/styles.css"), "x") } }`);
+      writeFileSync(join(tests, "Fixtures/Copy.swift"), `let u = URL(fileURLWithPath: #filePath).appendingPathComponent("src/styles.css")`);
+      expect(swiftTestInputs(root)).toEqual([{
+        file: "ios/Tests/CompanionCoreTests/LabelsTests.swift",
+        suites: ["LabelsMoreTests", "LabelsTests"],
+        inputs: ["ios/App/View.swift", "shared/extra.ts", "shared/rules.ts", "src/locales/"],
+        folders: ["shared/"],
+        unresolved: [],
+      }]);
+      expect(paritySuites(["src/locales/fr.json"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      expect(paritySuites(["shared/rules.ts"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      expect(paritySuites(["shared/other.ts"], root)).toEqual([]);
+      expect(paritySuites(["src/styles.css"], root)).toEqual([]);
+      expect(paritySuites(["ios/App/View.swift"], root)).toEqual([]); // not a desktop file
+      // a deleted or renamed-away file that a suite reads by folder and bare
+      // name still selects that suite
+      rmSync(join(root, "shared/rules.ts"));
+      expect(paritySuites(["shared/rules.ts"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      expect(iosPlan(["shared/rules.ts"], false, root)?.parity).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      writeFileSync(join(root, "shared/rules.ts"), "x");
+      renameSync(join(root, "shared/rules.ts"), join(root, "shared/renamed.ts"));
+      expect(paritySuites(["shared/rules.ts", "shared/renamed.ts"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      expect(paritySuites(["shared/other.ts"], root)).toEqual([]);
+      renameSync(join(root, "shared/renamed.ts"), join(root, "shared/rules.ts"));
+      expect(iosPlan(["shared/rules.ts"], false, root)).toEqual({ full: false, core: false, suites: ["LabelsMoreTests", "LabelsTests"],
+        parity: ["LabelsMoreTests", "LabelsTests"], scheme: null, nativeSuites: [] });
+      // a path written from another base names nothing the gate can match
+      writeFileSync(join(tests, "OtherBaseTests.swift"), [
+        "final class OtherBaseTests: XCTestCase {",
+        "    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent(\"src\")",
+        `    func testIt() throws { _ = try Data(contentsOf: src.appendingPathComponent("locales/en.json")) }`,
+        "}",
+      ].join("\n"));
+      expect(swiftTestInputs(root).find((entry) => entry.suites.includes("OtherBaseTests")).unresolved).toEqual(["locales/en.json"]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it.each(["src/styles.css", "../src/styles.css"])("selects a suite that names a removed input as %s", (literal) => {
+    const root = mkdtempSync(join(tmpdir(), "swift-parity-"));
+    try {
+      const tests = join(root, "ios/Tests/CompanionCoreTests");
+      mkdirSync(tests, { recursive: true });
+      writeFileSync(join(tests, "StylesTests.swift"), [
+        "final class StylesTests: XCTestCase {",
+        `    let input = URL(fileURLWithPath: #filePath).appendingPathComponent("${literal}")`,
+        "}",
+      ].join("\n"));
+
+      expect(swiftTestInputs(root)[0].unresolved).toEqual([literal]);
+      expect(paritySuites(["src/other.css"], root)).toEqual([]);
+      const changed = ["src/styles.css"];
+      expect(swiftTestInputs(root, changed)[0]).toMatchObject({ inputs: changed, unresolved: [] });
+      expect(iosPlan(changed, false, root)?.parity).toEqual(["StylesTests"]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });
 

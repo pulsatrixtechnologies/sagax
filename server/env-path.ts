@@ -122,21 +122,7 @@ export function resetPathCache(): void {
 
 /** Current best PATH, synchronously. Cheap after the first call. */
 export function augmentedPath(): string {
-  if (cached === null) {
-    cached = mergePaths([
-      ...registeredDirs.filter((d) => existsSync(d)),
-      ...(process.env.SAGAX_EXTRA_PATH ? process.env.SAGAX_EXTRA_PATH.split(delimiter) : []),
-      ...(process.env.PATH ? process.env.PATH.split(delimiter) : []),
-      // Keep the last successful login-shell result while a rescan starts a
-      // fresh asynchronous probe. Otherwise resetPathCache() would make
-      // rc-only CLIs disappear again for the response that triggered it.
-      ...(loginShellPath ? loginShellPath.split(delimiter) : []),
-      // Both platforms scan their standard install locations; only the
-      // login-shell probe below stays unix-only, since Windows has no
-      // equivalent rc file to source.
-      ...(process.platform === "win32" ? windowsKnownDirs() : knownDirs()).filter((d) => existsSync(d)),
-    ]);
-  }
+  if (cached === null) cached = buildPath();
   // belt-and-braces: fold in the login shell's PATH once, in the
   // background — catches anything the known-dirs list doesn't (custom
   // rc exports). Never blocks a spawn; the next one benefits.
@@ -145,6 +131,23 @@ export function augmentedPath(): string {
     probeLoginShellPath();
   }
   return cached;
+}
+
+/** One PATH build for first probe and rescan so login-shell folders keep their order. */
+function buildPath(): string {
+  return mergePaths([
+    ...registeredDirs.filter((d) => existsSync(d)),
+    ...(process.env.SAGAX_EXTRA_PATH ? process.env.SAGAX_EXTRA_PATH.split(delimiter) : []),
+    ...(process.env.PATH ? process.env.PATH.split(delimiter) : []),
+    // Keep the last successful login-shell result while a rescan starts a
+    // fresh asynchronous probe. Otherwise resetPathCache() would make
+    // rc-only CLIs disappear again for the response that triggered it.
+    ...(loginShellPath ? loginShellPath.split(delimiter) : []),
+    // Both platforms scan their standard install locations; only the
+    // login-shell probe below stays unix-only, since Windows has no
+    // equivalent rc file to source.
+    ...(process.platform === "win32" ? windowsKnownDirs() : knownDirs()).filter((d) => existsSync(d)),
+  ]);
 }
 
 function mergePaths(parts: string[]): string {
@@ -157,7 +160,7 @@ const LOGIN_SHELL_PROBE_MS = 5_000;
 function probeLoginShellPath(): void {
   runLoginShellProbe(process.env.SHELL || "/bin/zsh", LOGIN_SHELL_PROBE_MS, (path) => {
     loginShellPath = path;
-    cached = mergePaths([...(cached ?? "").split(delimiter), ...path.split(delimiter)]);
+    cached = buildPath();
   });
 }
 
@@ -230,16 +233,17 @@ export function harnessHome(name: string, env: Record<string, string | undefined
   return join(userHome(env), `.${name}`);
 }
 
-/** Every `name` binary on the augmented PATH as absolute paths, in PATH
- * order (first = what a bare name would run). Used by the Engines panel's
- * "detected" dropdown and the /api/cli-candidates endpoint. A path-ish
- * name is echoed back as-is — it already IS a location. */
-export function findCliCandidates(name: string): string[] {
+/** Every `name` binary on the given PATH (or the augmented PATH) as absolute
+ * paths, in PATH order (first = what a bare name would run). Used by the
+ * Engines panel's "detected" dropdown, the /api/cli-candidates endpoint, and
+ * Claude's version re-check when PATH resolves another copy.
+ * A path-ish name is echoed back as-is — it already IS a location. */
+export function findCliCandidates(name: string, pathDirs?: string): string[] {
   if (!name || /[\n\r]/.test(name)) return [];
   if (/[/\\]/.test(name) || /^[a-zA-Z]:/.test(name)) return [name];
   const exts = process.platform === "win32" ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean) : [""];
   const out: string[] = [];
-  for (const dir of augmentedPath().split(delimiter)) {
+  for (const dir of (pathDirs ?? augmentedPath()).split(delimiter)) {
     if (!dir) continue;
     for (const ext of exts) {
       const p = join(dir, name + ext);

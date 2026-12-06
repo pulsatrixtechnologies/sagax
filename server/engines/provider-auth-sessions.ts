@@ -12,6 +12,9 @@ type Flow = {
   busy: boolean;
   starting: boolean;
   revoked: boolean;
+  /** Bumped when the flow is cancelled or replaced so an in-flight poll
+   * or completion cannot mark the provider signed in after the flow ended. */
+  revision: number;
 };
 
 const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
@@ -42,7 +45,7 @@ export class ProviderAuthSessions {
     // Reopening Settings may resume the same owner's flow. Keep its ownership
     // if the driver's retry fails, rather than orphaning a still-running CLI.
     const resuming = existing && existing.owner === owner && existing.expiresAt > Date.now() && !existing.revoked;
-    const flow: Flow = resuming ? existing : { instance, owner, flowId: null, expiresAt: Date.now() + 15 * 60_000, busy: false, starting: false, revoked: false };
+    const flow: Flow = resuming ? existing : { instance, owner, flowId: null, expiresAt: Date.now() + 15 * 60_000, busy: false, starting: false, revoked: false, revision: 0 };
     flow.busy = true;
     flow.starting = true;
     this.flows.set(instance.instanceId, flow);
@@ -81,8 +84,11 @@ export class ProviderAuthSessions {
   async status(instanceId: string, owner: string, flowId: string) {
     const flow = this.owned(instanceId, owner, flowId);
     if (!flow.instance.getAuthentication) throw failure("Sign-in status is unavailable for this provider.", 404);
+    const revision = flow.revision;
     const status = await flow.instance.getAuthentication(flowId);
-    if (flow.revoked) throw failure("This sign-in session ended.", 404);
+    if (flow.revoked || this.flows.get(instanceId) !== flow || flow.flowId !== flowId || flow.revision !== revision) {
+      throw failure("This sign-in session ended.", 404);
+    }
     // Keep the terminal result available to its owner, but release the slot so
     // another admin need not wait fifteen minutes after success or cancellation.
     if (status.phase !== "waiting") flow.expiresAt = 0;
@@ -96,6 +102,7 @@ export class ProviderAuthSessions {
     flow.busy = true;
     try {
       await flow.instance.completeAuthentication(flowId, callbackUrl);
+      if (flow.revoked || this.flows.get(instanceId) !== flow) throw failure("This sign-in session ended.", 404);
       // Keep the finished flow for its owner, as status() does for a terminal
       // phase: the browser asks for the outcome right after this call, and a
       // deleted flow answered 404 there, which the sign-in card read as a
@@ -109,6 +116,8 @@ export class ProviderAuthSessions {
   async cancel(instanceId: string, owner: string, flowId: string) {
     const flow = this.owned(instanceId, owner, flowId);
     flow.busy = true;
+    // Invalidate polls already in flight, but let a later poll read the provider's cancelled status.
+    flow.revision++;
     try { await flow.instance.cancelAuthentication?.(); }
     finally { flow.busy = false; flow.expiresAt = 0; }
   }
@@ -123,7 +132,7 @@ export class ProviderAuthSessions {
       throw failure("A sign-in is in progress. Finish or cancel it in the browser that started it, or wait for it to expire.", 409);
     }
     // Reserve the slot like a starting flow: start() answers 409 until we finish.
-    const flow: Flow = { instance, owner, flowId: null, expiresAt: Date.now() + 60_000, busy: true, starting: false, revoked: false };
+    const flow: Flow = { instance, owner, flowId: null, expiresAt: Date.now() + 60_000, busy: true, starting: false, revoked: false, revision: 0 };
     this.flows.set(instance.instanceId, flow);
     try {
       // This owner's own leftover flow is theirs to abandon.

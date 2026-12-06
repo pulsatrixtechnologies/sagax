@@ -13,10 +13,10 @@ import { createInterface } from "node:readline";
 import { expect } from "vitest";
 import { launchVerificationServer, verificationServerEnvironment } from "../../scripts/control-omb.ts";
 import { waitForExit } from "./cleanup.ts";
-import { mintInternalCapability } from "./internal-capability.ts";
 import { checkInvariants } from "../runtime/invariants.ts";
 import { openRuntimeStore } from "../runtime/store.ts";
 import type { Assignment } from "../runtime/types.ts";
+import { mintInternalCapability } from "./internal-capability.ts";
 
 export type CommsBot = { id: string; threadId: string; activeTaskId: string; modelSelection: any };
 const TEST_CAPABILITY = "comms-runtime-depth-fixture-0123456789abcdef";

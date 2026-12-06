@@ -4,11 +4,11 @@ import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb, verificationServerEnvironment } from "../scripts/control-omb.ts";
-import { CLAUDE_SIGN_IN_EXPIRED } from "./drivers/claude-errors.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { mintInternalCapability } from "./testing/internal-capability.ts";
+import { CLAUDE_SIGN_IN_EXPIRED } from "./drivers/claude-errors.ts";
 
 const fixtureCapabilityKey = "isolated-recovery-fixture-capability-key";
 const primary = { instanceId: "opencodeGo", model: "fixture/recovery" };

@@ -292,7 +292,7 @@ export function UnattendedHostsSection({ state, devices = [], osByHost, onOpened
           {notice.kind === "error" ? t(`remoteSessionsAdmin.hosts.error.${notice.error}`) : notice.kind === "access" ? t("remoteSessionsAdmin.hosts.accessFailed") : t(`remoteSessionsAdmin.hosts.${notice.kind}`, { host: notice.host })}
         </p>
       )}
-      {profile && (empty || (!narrowed && hostEntries.length === 0)) && (
+      {profile && empty && (
         <div data-unattended-hosts-empty="" data-loading={loading ? "" : undefined}>
           <PageEmpty
             title={narrowed ? t("remoteComputers.emptyFilteredTitle") : loading ? t("remoteSessionsAdmin.hosts.loading") : available ? t("remoteSessionsAdmin.hosts.empty") : t("remoteSessionsAdmin.hosts.unavailable")}

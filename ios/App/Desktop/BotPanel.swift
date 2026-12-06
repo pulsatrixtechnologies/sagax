@@ -71,6 +71,12 @@ private struct BotPanelContent: View {
     let bot: Bot
     let docked: Bool
 
+    /// The opening (#6357): true only when this panel's slot was free at its
+    /// first render, so a bot switch in an open panel replays nothing (#5228).
+    @State private var opening = BotPanelOpening.entrance(.botPanel)
+    /// The cascade's one counter, shared by the column's blocks.
+    @StateObject private var cascade = CascadeStep()
+
     @State private var sharedFile: ShareFile?
     @State private var viewerId: String?
     @State private var renaming = false
@@ -96,17 +102,25 @@ private struct BotPanelContent: View {
             AnyView(topBar)
             ScrollView {
                 VStack(spacing: 0) {
+                    // the opening's cascade (#6357, the web's
+                    // data-open-motion-cascade): the mascot and the name, the
+                    // tabs, then the open tab's body rise one after another.
+                    // A tab opened later mounts with `opening` false and
+                    // replays nothing, the same as the web.
                     AnyView(
                         BotPanelIdentity(bot: current, align: prefs.botPanelHeadAlign, editing: $inlineEditing)
                             .contextMenu { actionsMenu }
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("bot-panel.identity")
+                            .openMotionCascade(opening: opening, counter: cascade)
                     )
                     AnyView(tabRow)
                         .padding(.top, 16)
                         .padding(.bottom, 12)
+                        .openMotionCascade(opening: opening, counter: cascade)
                     AnyView(tabBody)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .openMotionCascade(opening: opening, counter: cascade)
                 }
             }
             .scrollIndicators(.automatic)

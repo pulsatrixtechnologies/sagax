@@ -639,19 +639,20 @@ a click on the bot page's mascot (or the Appearance row of its settings)
 opens a small panel anchored under the mascot (`MascotPickerPopover.tsx`),
 and the mascot above it changes as one picks. Every pick saves at once.
 
-- Two tabs, Shapes and Characters (the owl, Trombi, Bunbu, Shiba, Grump,
+- Two tabs, Bot and Characters (the owl, Trombi, Bunbu, Shiba, Grump,
   Ogre, Frog, Crab), and a gear at their right: "Eyes follow the pointer"
   and "Motion" (System, Reduced, Full; `mascotLook.motion`).
 - A grid, five to a row, in the bot's colour and material, the worn mascot
   outlined, names as tooltips. A locked character keeps its padlock and its
   tooltip names the achievement; Shapes locked puts the padlock on every
-  shape and hides the "+". The thumbnails are stills and the one under the
+  shape. The thumbnails are stills and the one under the
   pointer comes alive: fifty live mascots cost too much (opening about two
   seconds in Fluffy and Glass, one engine canvas each; measured by
   `scripts/capture/mascot-picker.mjs`).
-- The circled "+" ends the Shapes grid: its small panel imports a
-  definition. It also holds Generate when the picker is given `onGenerate`;
-  nothing passes it today, so the panel offers the import alone.
+- Generate and Upload are not in this picker (#6416). A definition the bot
+  already wears, when it is not a catalog shape, stays a tile of its own on
+  Bot. The phone's appearance pane still generates a definition and still
+  imports one, and that pane also holds picture generation and a photo.
 - Two pills of icons, no text: the material (flat, fluffy, glass, then a
   last segment that opens the character's skins by rarity, with padlocks and
   the line that names the achievement) and the mood (neutral, happy). A
@@ -683,7 +684,7 @@ captured at opening, including the previous photo if it changed.
 |---|---|
 | Geometry (radii, faces, skins) | `shared/mascot-geometry.json` |
 | Portable definition schema | `shared/shape-avatar-def.ts` |
-| A pasted open-bot-avatar definition (#4160) | `shared/engine-avatar-def.ts`, `mascot-picker.ts` `pastedShapeLook`, `MascotPicker.tsx` `AddShapePanel` |
+| A shape definition a bot already wears (#4160) | `shared/engine-avatar-def.ts`. The desktop picker no longer imports one (#6416); the phone's appearance pane still does. |
 | The mascot picker (#5369) | `src/components/floating-bots/MascotPicker.tsx`, `MascotPickerPopover.tsx`, `mascot-picker.ts`, `mascot-picker.css`, `skin-catalog.tsx`, `scripts/capture/mascot-picker.mjs` |
 | Object presets (bodies and eyes read from `mascot-geometry.json`) | `shared/shape-avatar-presets.ts` |
 | Generate from a description | `shared/shape-avatar-generate.ts`, `server/media/shape-avatar.ts` |

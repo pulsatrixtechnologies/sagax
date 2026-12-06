@@ -16454,7 +16454,6 @@
   "teamMap.org.moveTitle": "Move {name} to {team}?",
   "teamMap.org.moveBody": "The bot will follow the shared instructions of its new team and keep its conversations and model. Drag within the same team to change its position.",
   "teamMap.org.moveConfirm": "Move bot",
-  "teamMap.org.moveToTeam": "Move to team",
   "teamMap.org.keyboardList": "Arrow keys move between bots. Enter selects. Alt + ↑ / ↓ reorders in a team. Esc goes back.",
   "rich.x.draft.title": "Post",
   "rich.x.draft.aria": "X post draft",

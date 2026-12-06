@@ -66,7 +66,7 @@ function ProfileBotMenuItems({ bot, up, down, destinations, onMove, close, dispa
       <PageMenuItem icon={MessageCircle} onClick={() => run(() => openBot(dispatch, bot, showThreads))}>{t("canvas.openChat")}</PageMenuItem>
       {up && <PageMenuItem icon={ArrowUp} onClick={() => run(up)}>{t("sidebar.section.moveUp")}</PageMenuItem>}
       {down && <PageMenuItem icon={ArrowDown} onClick={() => run(down)}>{t("sidebar.section.moveDown")}</PageMenuItem>}
-      {destinations.length > 0 && <PageMenuItem icon={Users} onClick={() => setChooseTeam(true)}>{t("teamMap.org.moveToTeam")}</PageMenuItem>}
+      {destinations.length > 0 && <PageMenuItem icon={Users} onClick={() => setChooseTeam(true)}>{t("sidebar.bot.moveToSection")}</PageMenuItem>}
       <PageMenuItem icon={UserRound} onClick={() => run(() => openBotProfile(dispatch, bot.id))}>{t("teamMap.org.openPage")}</PageMenuItem>
     </>
   );

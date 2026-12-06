@@ -313,7 +313,7 @@ export function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onC
   const now = Date.now();
   const layout = (() => {
     if (!read.card) return undefined;
-    if (isProject && project.available) return { truncateTitle: true, body: <ProjectWindow card={read.card} detail={project} now={now} /> };
+    if (isProject && project.available) return { body: <ProjectWindow card={read.card} detail={project} now={now} /> };
     if (current.ref.kind === "ticket") {
       return detail.detail ? {
         body: <TicketWindow card={read.card} detail={detail.detail} type={type} now={now}

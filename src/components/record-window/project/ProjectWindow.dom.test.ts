@@ -78,6 +78,10 @@ describe("Project record window", () => {
     expect(text()).toContain("Verify the inventory");
     expect(text()).toContain("To do");
     expect(projectWindow().querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("52");
+    const title = document.querySelector(`[data-record-window] p[title="${fixture.cards.project.title}"]`);
+    expect(title?.classList.contains("truncate")).toBe(false);
+    expect(title?.textContent).toBe(fixture.cards.project.title);
+    expect(projectWindow().querySelectorAll("[data-record-facts] .truncate")).toHaveLength(0);
     expect(document.querySelector("[data-record-open]")).toBeTruthy();
     expect(document.querySelector("[data-record-copy]")).toBeTruthy();
     const phase = projectWindow().querySelector<HTMLDetailsElement>("details")!;

@@ -91,6 +91,7 @@ export interface RecordTitleEdit {
 export interface RecordWindowLayout {
   tabs?: ReactNode;
   body: ReactNode;
+  truncateTitle?: boolean;
   /** pills a kind adds to the head after the card's own (an invoice's lateness) */
   chips?: NonNullable<Card["chips"]>;
 }
@@ -171,6 +172,12 @@ const TabContext = createContext<number | undefined>(undefined);
 
 /** The product's page of the record: the target of every "See all" (absent: no such action). */
 const SeeAllContext = createContext<{ url?: string; product?: string }>({});
+
+/** Chips the opened head cannot hold. A kind's own body reads them and draws them with the facts. */
+const OverflowChipContext = createContext<NonNullable<Card["chips"]>>([]);
+export function useRecordOverflowChips(): NonNullable<Card["chips"]> {
+  return useContext(OverflowChipContext);
+}
 
 /** The quiet "N more" line of a list, with "See all" opening the record in its product. */
 function MoreLine({ fitKey, text, className }: { fitKey: string; text: string; className?: string }) {
@@ -400,7 +407,7 @@ function PersonRow({ person, fitKey }: { person: NonNullable<Card["people"]>[num
  * pointer crossing a card must not replace it); hovering shows the chip's own
  * hover tint and a tooltip. `slot` marks the card's own company slot (its
  * attribute is kept for the captures and the tests). */
-export function RecordRefChip({ name, refTo, onOpen, slot }: { name: string; refTo: RecordRef; onOpen: (ref: RecordRef, label: string) => void; slot?: "company" }) {
+export function RecordRefChip({ name, refTo, onOpen, slot, singleLine = false }: { name: string; refTo: RecordRef; onOpen: (ref: RecordRef, label: string) => void; slot?: "company"; singleLine?: boolean }) {
   const tab = useContext(TabContext);
   const roomy = useContext(RoomyContext);
   return (
@@ -410,11 +417,10 @@ export function RecordRefChip({ name, refTo, onOpen, slot }: { name: string; ref
       dir="auto"
       title={name}
       {...(slot === "company" ? { "data-record-company-link": true } : { "data-record-ref-link": true })}
-      // the opened card: a long name goes on a second line inside its chip (the same pill on one line: 11px is half its 22px)
-      className={cn(REF_PILL_CLASS, roomy ? "-ms-1.5 min-w-0 max-w-full cursor-pointer items-center whitespace-normal rounded-[11px] text-start font-sans text-[1em] no-underline" : "-ms-1.5 min-w-0 max-w-full cursor-pointer items-center truncate font-sans text-[1em] no-underline")}
+      className={cn(REF_PILL_CLASS, roomy && !singleLine ? "-ms-1.5 min-w-0 max-w-full cursor-pointer items-center whitespace-normal rounded-[11px] text-start font-sans text-[1em] no-underline" : "-ms-1.5 min-w-0 max-w-full cursor-pointer items-center truncate font-sans text-[1em] no-underline")}
       onClick={() => onOpen(refTo, name)}
     >
-      <span className={roomy ? "min-w-0 break-words" : "truncate"}>{name}</span>
+      <span className={roomy && !singleLine ? "min-w-0 break-words" : "truncate"}>{name}</span>
     </button>
   );
 }
@@ -489,7 +495,7 @@ type FactRow = { label: string; value: ReactNode; gap?: boolean; key: string };
 /** The dates and key fields as one description list. In the opened card the
  * company and the people lead it (`lead`), each under its label like any fact,
  * and facts that have the card's whole width lay two a row from 40rem (`pairs`). */
-function Facts({ card, now, lang, part = "all", chipRows = [], lead = [], tail = [], pairs = false }: { card: Card; now: number; lang: string; part?: "all" | "dates" | "fields"; chipRows?: NonNullable<Card["chips"]>; lead?: FactRow[]; tail?: FactRow[]; pairs?: boolean }) {
+export function Facts({ card, now, lang, part = "all", chipRows = [], lead = [], tail = [], pairs = false }: { card: Card; now: number; lang: string; part?: "all" | "dates" | "fields"; chipRows?: NonNullable<Card["chips"]>; lead?: FactRow[]; tail?: FactRow[]; pairs?: boolean }) {
   const edits = useContext(EditContext);
   const roomy = useContext(RoomyContext);
   const tz = card.tz;
@@ -578,7 +584,7 @@ function LineRow({ line }: { line: NonNullable<Card["lines"]>["items"][number] }
 /** The right pane's list (an invoice's products, an agreement's additions):
  * a label, a quiet detail, a value at the right in tabular figures. One row
  * is a unit of the fit pass, like a field. */
-function Lines({ card, above, pinned, folded }: { card: Card; above: boolean; pinned: boolean; /** the card also has an activity: a hovered list keeps one line for it */ folded: boolean }) {
+export function Lines({ card, above, pinned, folded }: { card: Card; above: boolean; pinned: boolean; /** the card also has an activity: a hovered list keeps one line for it */ folded: boolean }) {
   const { lines } = card;
   const roomy = useContext(RoomyContext);
   if (!lines) return null;
@@ -606,7 +612,7 @@ function Lines({ card, above, pinned, folded }: { card: Card; above: boolean; pi
   );
 }
 
-function Notes({ card, now, lang, description, above, pinned, stacked }: { card: Card; now: number; lang: string; description?: string; /** something sits above the activity in its pane */ above: boolean; pinned: boolean; stacked: boolean }) {
+export function Notes({ card, now, lang, description, above, pinned, stacked }: { card: Card; now: number; lang: string; description?: string; /** something sits above the activity in its pane */ above: boolean; pinned: boolean; stacked: boolean }) {
   const { notes } = card;
   const tab = useContext(TabContext);
   const roomy = useContext(RoomyContext);
@@ -984,7 +990,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     const chips = [...(card?.chips ?? []), ...(card ? layout?.chips ?? [] : [])];
     const title = card && (titleEdit
       ? <RecordTitle key={`${record.product}/${record.kind}/${record.id}`} title={card.title} edit={titleEdit} />
-      : <p dir="auto" className={cn("shrink-0 break-words px-6 pb-4 pt-2 text-[20px] font-semibold leading-7", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
+      : <p dir="auto" className={cn("shrink-0 break-words px-6 pb-4 pt-2 text-[20px] font-semibold leading-7", layout?.truncateTitle && "truncate", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
     const body = (() => {
       if (missBody) return <div className="record-scroll min-h-0 flex-1 overflow-y-auto">{missBody}</div>;
       if (!card) {
@@ -1002,7 +1008,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
           </div>
         );
       }
-      if (layout) return layout.body;
+      if (layout) return <OverflowChipContext.Provider value={narrowHead ? chips.slice(1) : []}>{layout.body}</OverflowChipContext.Provider>;
       const people = card.people ?? [];
       const owner = people.find((person) => person.role === "owner");
       const others = people.filter((person) => person !== owner);

@@ -76,7 +76,7 @@ export function Tiles({ tiles, columns = 4 }: { tiles: readonly ViewTile[]; colu
 }
 
 /** Labelled values, the label at the left; a record opens in the window, code is code. */
-export function FactList({ facts, labelWidth = "8rem" }: { facts: readonly ViewFact[]; labelWidth?: string }) {
+export function FactList({ facts, labelWidth = "8rem", truncate = false }: { facts: readonly ViewFact[]; labelWidth?: string; truncate?: boolean }) {
   if (!facts.length) return null;
   return (
     <dl className="grid min-w-0 gap-x-4 gap-y-2.5" style={{ gridTemplateColumns: `minmax(0, ${labelWidth}) minmax(0, 1fr)` }} data-record-facts="">
@@ -85,7 +85,7 @@ export function FactList({ facts, labelWidth = "8rem" }: { facts: readonly ViewF
           <dt className="text-[13px] leading-[22px] text-popover-ink-secondary">{fact.label}</dt>
           <dd className={cn("min-w-0 break-words", fact.tone && fact.tone !== "open" && TONE_TEXT[fact.tone])}>
             {fact.code ? <code className="rounded-md bg-popover-hover px-1.5 py-0.5 font-mono text-[13px] leading-5 [overflow-wrap:anywhere]">{fact.value}</code>
-              : fact.ref ? <RecordName name={fact.value} recordRef={fact.ref} /> : <span dir="auto">{fact.value}</span>}
+              : fact.ref ? <RecordName name={fact.value} recordRef={fact.ref} /> : <span dir="auto" className={truncate ? "block truncate" : undefined} title={truncate ? fact.value : undefined}>{fact.value}</span>}
           </dd>
         </div>
       ))}

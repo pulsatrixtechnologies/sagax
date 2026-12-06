@@ -41,4 +41,25 @@ describe("a permission ask that carries only the call's id (#1931)", () => {
     expect(opened.input).toContain("acme");
     for (const finish of current.asks.values()) (finish as (b: string, s: string) => void)("deny", "user");
   });
+
+  it("names a gateway permission by the actual MCP tool rather than the wrapper title", async () => {
+    const { createPermissionHandler } = await import("./session-permission.ts");
+    const events: any[] = [];
+    const handler = createPermissionHandler({
+      support: {} as never, DRIVER_KIND: "demo", DENY_TIMEOUT_NOTE: "", QUESTION_NO_MATCH_NOTE: "",
+      threadId: "demo", commandCwd: undefined, send: () => {}, emit: (event) => events.push(event),
+      base: () => ({}), sessionAllows: new Map(), handleClientFileRequest: async () => {},
+      getSession: () => ({}) as never, active: new Map(),
+    });
+    const target = "cursor__user-Nimbus-create_5fentries___6";
+    const current = { state: {}, turn: {}, turnConfig: {}, flushAssistantText: () => {}, asks: new Map() };
+    handler({
+      id: 1, method: "session/request_permission", params: {
+        toolCall: { kind: "other", title: "mcp__cursor__use_tool", rawInput: { variant: "UseTool", tool_name: target, tool_input: {} } },
+        options: [{ optionId: "deny", kind: "reject_once" }],
+      },
+    }, current as never);
+    expect(events.find((event) => event.type === "request.opened")).toMatchObject({ mcpTool: target });
+    for (const finish of current.asks.values()) finish("deny", "user");
+  });
 });

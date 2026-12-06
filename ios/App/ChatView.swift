@@ -919,7 +919,8 @@ struct ChatView: View {
                             color: current.color,
                             name: current.name,
                             chat: current,
-                            step: current.busy ? WorkingStepLine.current(messages) : nil
+                            step: current.busy ? WorkingStepLine.current(messages) : nil,
+                            stop: current.busy ? workingLineStop(current) : nil
                         )
 
                         // The bottom of the conversation: 26.3 pt from the
@@ -1263,6 +1264,22 @@ struct ChatView: View {
         composerFocused = true
     }
 
+    /// D-20261204-015: the working line's small Stop, the same request as
+    /// the + sheet's Interrupt (PlusActions); nil where this person cannot
+    /// stop the turn (a thread they cannot write in, a server without room
+    /// interrupts).
+    func workingLineStop(_ chat: Chat) -> WorkingLineStop? {
+        guard session.account?.canWrite(in: threadId) != false else { return nil }
+        let thread = threadId
+        switch chat {
+        case let .bot(bot):
+            return WorkingLineStop(key: "\(bot.id):\(thread)") { Task { await session.interrupt(bot: bot) } }
+        case let .room(room):
+            guard session.surfaceGate.allows(.roomInterrupt) else { return nil }
+            return WorkingLineStop(key: "\(room.id):\(thread)") { Task { await session.interrupt(room: room, threadId: thread) } }
+        }
+    }
+
     /// Desktop "Ask": the record's link goes on the end of this chat's draft.
     func askAboutRecord(_ markdown: String) {
         let addition = markdown.hasSuffix(" ") ? markdown : markdown + " "
@@ -1480,6 +1497,9 @@ struct ChatLiveTail: View {
     /// 2026-10-29: the running call's step, named on the line in place of
     /// "Thinking…" (shared/working-step.ts); nil between calls.
     var step: WorkingStepLine.Current? = nil
+    /// D-20261204-015: stops the running turn. The chat bar has no Stop; a
+    /// phone or a tablet has no hover, so the line shows it at all times.
+    var stop: WorkingLineStop? = nil
     /// Replies that finished streaming while this chat was open.
     @State private var finished = 0
 
@@ -1503,20 +1523,26 @@ struct ChatLiveTail: View {
             streams: streams, onCall: onCall, showsReasoning: showsReasoning, busy: busy
         ) {
         case let .bubble(live):
-            StreamingBubble(text: live, reasoning: nil, color: color)
-                .background {
-                    if let latency, latency.matches(.live, thread: threadId) {
-                        ChatLatencyProbe(trace: latency, render: .live, thread: threadId)
+            VStack(alignment: .leading, spacing: 0) {
+                StreamingBubble(text: live, reasoning: nil, color: color)
+                    .background {
+                        if let latency, latency.matches(.live, thread: threadId) {
+                            ChatLatencyProbe(trace: latency, render: .live, thread: threadId)
+                        }
                     }
-                }
-                .padding(.top, ChatView.rowGap)
-                .id(ChatView.liveBubbleId)
+                streamingStop
+            }
+            .padding(.top, ChatView.rowGap)
+            .id(ChatView.liveBubbleId)
         case let .reasoning(thinking):
             // Only while there is no answer yet. Once tokens of the reply
             // exist, the reasoning is behind us and showing both is noise.
-            StreamingBubble(text: nil, reasoning: thinking, color: color)
-                .padding(.top, ChatView.rowGap)
-                .id(ChatView.liveBubbleId)
+            VStack(alignment: .leading, spacing: 0) {
+                StreamingBubble(text: nil, reasoning: thinking, color: color)
+                streamingStop
+            }
+            .padding(.top, ChatView.rowGap)
+            .id(ChatView.liveBubbleId)
         case .working:
             workingLine
         case .nothing:
@@ -1525,8 +1551,46 @@ struct ChatLiveTail: View {
     }
 
     /// The reference design's thinking line: the bot's own small mascot at
-    /// work, then a quiet word (the dots for a room).
+    /// work, then a quiet word (the dots for a room), and the small Stop
+    /// beside them (D-20261204-015).
     private var workingLine: some View {
+        HStack(spacing: 10) {
+            workingWords
+            if let stop { stopButton(stop) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, ChatView.rowGap)
+        .id(ChatView.liveBubbleId)
+    }
+
+    /// While the reply (or its reasoning) streams as its bubble the working
+    /// line steps aside; its Stop stays under the bubble until the turn ends,
+    /// as on the desktop (D-20261204-015).
+    @ViewBuilder
+    private var streamingStop: some View {
+        if let stop {
+            stopButton(stop)
+                .padding(.top, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func stopButton(_ stop: WorkingLineStop) -> some View {
+        Button {
+            Haptics.selection()
+            stop.action()
+        } label: {
+            SmallStopGlyph()
+                // a finger's target, the disc unchanged
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Stop this turn"))
+        .accessibilityIdentifier("chat-working-stop")
+    }
+
+    private var workingWords: some View {
         Group {
             if let chat, chat.isBot {
                 HStack(spacing: 10) {
@@ -1548,17 +1612,37 @@ struct ChatLiveTail: View {
                     }
                 }
                 .padding(.leading, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .ignore)
             } else {
                 TypingIndicatorView(tintColor: MausPalette.color(color))
             }
         }
-        .padding(.top, ChatView.rowGap)
-        .id(ChatView.liveBubbleId)
         .accessibilityLabel("\(name) is working")
         .accessibilityValue(step.flatMap { WorkingStepText.label($0.step) } ?? "")
         .accessibilityIdentifier("chat-thinking")
+    }
+}
+
+/// The working line's Stop (D-20261204-015): equal while it stops the same
+/// conversation, so the live tail, redrawn per streamed frame, is not redrawn
+/// again for a new closure each time the chat's body runs.
+struct WorkingLineStop: Equatable {
+    let key: String
+    let action: () -> Void
+
+    static func == (lhs: WorkingLineStop, rhs: WorkingLineStop) -> Bool { lhs.key == rhs.key }
+}
+
+/// The small round Stop beside a working line: a parallel task's row
+/// (ParallelTaskCardView) and the chat's working line (D-20261204-015); the
+/// desktop's `SMALL_STOP_BUTTON`.
+struct SmallStopGlyph: View {
+    var body: some View {
+        Image(systemName: "stop.fill")
+            .font(.system(size: 8))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(width: 20, height: 20)
+            .background(Theme.cardRaised, in: Circle())
     }
 }
 

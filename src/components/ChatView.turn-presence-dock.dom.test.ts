@@ -94,6 +94,19 @@ describe("the working line", () => {
     for (const name of column) expect(slot.firstElementChild!.classList.contains(name)).toBe(true);
   });
 
+  // D-20261204-015: the chat bar's Stop circle moved to this line
+  it("holds the conversation's Stop on the line, none in the bar, the composer's own interrupt", () => {
+    render(bot);
+    const dock = host.querySelector("[data-composer-dock]")!;
+    expect(dock.querySelector("[data-composer-stop]")).toBeNull();
+    const stops = dock.querySelectorAll<HTMLButtonElement>('[aria-label="Stop this turn"]');
+    expect(stops).toHaveLength(1);
+    expect(stops[0]!.closest("[data-turn-presence-slot]")).not.toBeNull();
+    fixture.dispatch.mockClear();
+    flushSync(() => stops[0]!.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "interrupt", botId: "bot", threadId: "selected" });
+  });
+
   it("leaves no slot behind once the bot is done", () => {
     render({ ...bot, busy: false, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy: false, activity: "idle" as const })) });
     expect(host.querySelector(".turn-presence")).toBeNull();

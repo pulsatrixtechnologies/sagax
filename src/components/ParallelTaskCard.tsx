@@ -25,6 +25,7 @@ import { StepRow } from "./StepRow";
 import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { cn } from "@/lib/cn";
+import { SMALL_STOP_BUTTON, SMALL_STOP_ICON } from "@/lib/circle-button";
 import { formatElapsed } from "@/lib/working-time";
 import { codingJobView, isCodingJob } from "@/lib/coding-job-card";
 import { CodingJobCard, useCodingJob } from "./CodingJobCard";
@@ -144,9 +145,9 @@ export function ParallelTaskCard({ message, botId }: { message: Message; botId: 
                 onClick={() => dispatch({ type: "stopParallelTask", botId: owner.id, threadId: ref.threadId })}
                 title={t("chat.parallel.stop")}
                 aria-label={t("chat.parallel.stop")}
-                className="flex size-5 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:bg-danger/10 hover:text-danger"
+                className={SMALL_STOP_BUTTON}
               >
-                <Square size={9} className="fill-current" aria-hidden="true" />
+                <Square size={SMALL_STOP_ICON} className="fill-current" aria-hidden="true" />
               </button>
             }
           />

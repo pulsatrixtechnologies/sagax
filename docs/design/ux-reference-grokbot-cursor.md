@@ -181,6 +181,12 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
   en mots simples (« Lecture de ton courriel »), jamais un nom d'outil. Elle ne
   montre jamais les mots du bot (#4437) : une phrase que le bot écrit pendant le tour
   est une bulle dès son premier mot, au bureau comme au téléphone.
+  Elle porte le petit Stop du tour (D-20261204-015, #6316) : un disque de 20 px
+  après le temps écoulé, visible au survol de la ligne ou au focus clavier, toujours
+  sur un écran tactile (iPhone, iPad). Pendant que la réponse s'écrit dans sa bulle,
+  la ligne s'efface et seul son Stop reste là où elle était, révélé de la même façon
+  (toute la bande), jusqu'à la fin du tour ; au téléphone, sous la bulle qui s'écrit. La barre du compositeur n'a plus de Stop ;
+  Échap dans un champ vide et un message « stop » arrêtent toujours le tour.
 - Rangée du tour (#3581, #4437) : comme dans la référence (chaque message du bot est
   sa propre rangée, les appels d'outils ne sont jamais mêlés aux textes), chaque texte
   que le bot écrit à la personne pendant un tour est sa propre bulle, dans l'ordre,
@@ -276,10 +282,11 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
 - **Sections et boutons à soi (M-20261203-037, #6268)** : la personne cache et
   déplace les sections de l'onglet Activité (À venir, Suggestions, Ordinateur,
   Clavardage vocal, Tâches, Tâche, Sessions à distance, Permissions, provenance du
-  paquet), les boutons ronds du haut (engrenage, partager, fermer) et le bouton
-  Arrêter de la barre de message. Une seule préférence, la disposition de toute
-  l'app (`sagax.uiLayout.v1`, zones `botPanelSections` et `botPanelButtons`, Arrêter
-  dans `composerBar`), qui suit la personne d'un appareil à l'autre. Deux entrées :
+  paquet) et les boutons ronds du haut (engrenage, partager, fermer). La barre de
+  message n'a plus de bouton Arrêter (D-20261204-015) : la ligne d'activité au-dessus
+  le porte. Une seule préférence, la disposition de toute
+  l'app (`sagax.uiLayout.v1`, zones `botPanelSections` et `botPanelButtons`), qui suit
+  la personne d'un appareil à l'autre. Deux entrées :
   clic droit > Personnaliser, où chaque section prend un cadre pointillé avec, en
   haut à droite, la poignée, Monter, Descendre et l'œil (la section ne prend ni clic
   ni focus pendant ce temps), puis Enregistrer ; et Réglages > Apparence > Plus
@@ -287,10 +294,8 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   « Boutons de la barre de message », la même liste dans le même ordre, avec
   Réinitialiser. L’œil de Suggestions et de Permissions applique leur préférence
   de visibilité dès le clic, dans Personnaliser comme dans « Disposition du panneau du bot ».
-  Arrêter caché,
-  Échap dans une zone de message vide arrête quand même le
-  tour ; Fermer caché, Échap et le bouton du panneau en haut de la conversation le
-  ferment ; les deux rangées le disent. Par défaut : l'ordre d'avant, tout affiché.
+  Fermer caché, Échap et le bouton du panneau en haut de la conversation le
+  ferment ; sa rangée le dit. Par défaut : l'ordre d'avant, tout affiché.
   Captures : galerie `src/gallery/bot-panel-customize.html`.
 - **Bibliothèque** : groupes datés (Épinglés, Cette semaine, Plus ancien), chaque groupe
   une carte de rangées fines (icône de type, nom du fichier ou de la page). Vide : une
@@ -2162,7 +2167,9 @@ Rules that hold at every width:
   and the bot's alike; tables, charts and cards take the wide cap
   (min(94%, 780px)).
 - Composer: one capsule on the column's edges; the model chip sits inside it,
-  just before the voice button (M-20261126-104), the mode's icon then its name; it shows while
+  just before the voice button (M-20261126-104), the mode's icon then its name
+  (a model picked by hand: the model alone, the provider and the account in its
+  tooltip, M-20261204-023); it shows while
   the capsule is at least 560px wide (35rem) and folds into the + menu's
   Model row below that.
 - Mode menu (owner, 2026-11-19, #5088; 2026-11-23, M-20261123-040,
@@ -4082,6 +4089,55 @@ Captures: `node scripts/capture/my-profile.mjs --out DIR` (the gallery
 fr and en, with a check that no menu leaves the page). Tests:
 `src/components/content-page.test.ts`, `src/lib/topbar-parity.test.ts`,
 `src/components/my-profile/ProfileFrame.dom.test.ts`.
+
+### 8.15.5 My profile: the profile page and Edit profile (owner's mock-up version 12, D-20261202-016, #6179)
+
+The profile's own page (`src/components/my-profile/MyProfilePage.tsx`) is one
+scrolling page of the frame, built from the shared blocks of 8.15.
+
+- Head: a 150px banner (`ProfileBanner`, the bot page's) with three round
+  buttons at its top right (`CIRCLE_BUTTON`): Edit profile (the pencil, only
+  where the server keeps achievements), Settings, Close. The photo, 88px, sits
+  over the banner's lower edge; under it the name at 26px, one grey line
+  ("Level 12 · Title: Automator · 4 bots") and, on the right, the person's own
+  figures (points, streak, unlocked of total), then the level card (the level,
+  its bar, what is left to the next one). Under 560px the figures go under the
+  line and the bar under the level.
+- Colour: a person has no colour of their own as a bot has, so the head takes
+  one token of the skin they wear, `--color-primary-badge` (the mark of a
+  person's Primary Bot: orange in the default skin, each skin's own elsewhere).
+  The banner is that token at the strong wash's shares (82% at the top, 55% at
+  the bottom, over the banner's pale base: `tokenBannerWash`), mixed by the
+  browser so it follows the skin; the trophy and the level bar wear the same
+  token. Never a colour written in the component.
+- Sections, in this order, 24px apart: Achievements, Routines, My team, Memory,
+  My computers (`src/lib/my-profile.ts`). Each is a grey label with its
+  "N · Open" pill, then two or three lines; each line opens what it shows (the
+  run logs, a routine, the Team map, a note, My computers). Achievements is a
+  strip of the last three unlocks. My team is hidden on a remote client;
+  Achievements where the server keeps none. Without an organization My
+  computers lists the person's own computers and paired phones only
+  (D-20261202-017), with a read-only count and rows until the reduced
+  My computers view lands. Browse Bots stays in Connect apps
+  (D-20261202-021).
+- Empty: a section with nothing draws the dashed empty state under its label
+  and pill (what is missing, then what to do, and the action where there is
+  one); a figure the server cannot give leaves the pill alone ("Open").
+- Edit profile (`EditProfilePage.tsx`, D-20261202-019): the title row with
+  Done as its one primary action, a card that previews what a colleague sees
+  (it follows the switches at once), then "Your card" (Title, Show my points,
+  Show my title, Show my points to colleagues) and "When you unlock one"
+  (Unlock banners, System notification in the background). The rows are the
+  settings rows on the profile pages' plain surface, each with its grey line
+  under its name. The profile's pencil, the Achievements view's "Card
+  settings" (D-20261202-020) and `#achievements/settings` open it.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery page --out DIR` (the
+gallery `src/gallery/my-profile-page.html`). The
+[review captures](../../docs/screenshots/profile-review-6330) show both
+Achievements entry points and the pinned note after navigation. Tests:
+`src/lib/my-profile.test.ts`, `src/components/my-profile/MyProfilePage.dom.test.ts`,
+`EditProfilePage.dom.test.ts` and `my-profile.inventory.dom.test.ts`.
 
 ### 8.15.7 My profile: Routines, the List and the Run logs (owner's mock-up version 12, D-20261202-016, #6181)
 

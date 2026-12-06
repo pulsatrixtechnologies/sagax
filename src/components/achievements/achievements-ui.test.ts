@@ -519,7 +519,9 @@ describe("Automations and Achievements share their pieces", () => {
     expect(automationsHook).toContain("useDismissMenus(");
     expect(achievements).toContain("useDismissMenus(");
     expect(readFileSync(join(process.cwd(), "src/components/routines/RoutinesOverview.tsx"), "utf8")).toContain("<PageHeading");
-    expect(body).toContain("<PageHeading");
+    // the card settings moved to Edit profile (my-profile/CardSettings.tsx, D-20261202-019); the dialog still draws them
+    expect(body).toContain('export { AchievementSettingsPage } from "../my-profile/CardSettings"');
+    expect(readFileSync(join(process.cwd(), "src/components/my-profile/CardSettings.tsx"), "utf8")).toContain("<PageHeading");
     expect(achievements).toContain("<PageBody");
     // no header styles of their own: the shared constants only
     expect(automations).not.toContain('const HEADER_BUTTON = "');

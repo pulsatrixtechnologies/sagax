@@ -446,7 +446,6 @@ routines.editor.who
 routines.failureStreak
 routines.logsFor
 routines.neverRun
-routines.newRoutine
 routines.post.openRun
 routines.post.review
 routines.repeat.once

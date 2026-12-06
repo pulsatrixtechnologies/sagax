@@ -410,15 +410,13 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   // cards and the side panel skip a render that changes none of their data.
   // 2026-11-05 (#2098): a run on the grid opens in the chat, at its message;
   // a routine or a call opens its details beside the calendar.
+  // 2026-12-06: inside My profile's frame a routine card opens its page, not the side panel.
   const openGridItem = useStableHandler((item: CalendarEventItem) => {
     if (item.kind === "routine" && item.run) {
       openRun(item.run);
       return;
     }
-    if (profileNavigation && item.kind === "routine" && item.routine) {
-      openRoutine(item.routine);
-      return;
-    }
+    if (profileNavigation && item.kind === "routine" && item.routine) return openRoutine(item.routine);
     setSelected(item);
   });
   const moveGridItem = useStableHandler((item: { kind: EventKind; id: string; at: number }, at: number) => void moveEvent(item, at));

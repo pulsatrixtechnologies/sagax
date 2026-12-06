@@ -48,7 +48,7 @@ let root: Root | null = null;
 let container: HTMLDivElement;
 const routinesBack = vi.fn();
 
-function mount(view: ProfileViewName) {
+function mount(view: ProfileViewName, organization = true) {
   state = reducer({ ...initialState, connected: true, hydrated: true, config }, { type: "showProfile", view });
   source = createStoreSource<AppState, Action>(state, (action) => {
     state = reducer(state, action);
@@ -60,7 +60,7 @@ function mount(view: ProfileViewName) {
   root = createRoot(container);
   act(() => {
     root!.render(createElement(StoreSourceContext.Provider, { value: source as unknown as StoreSource<unknown, never> },
-      createElement(MyProfileHost, { organization: true, onRoutinesBack: routinesBack, onOpenRoom: () => {} })));
+      createElement(MyProfileHost, { organization, onRoutinesBack: routinesBack, onOpenRoom: () => {} })));
   });
 }
 const shown = () => container.querySelector("[data-my-profile]")?.getAttribute("data-my-profile-view");
@@ -105,15 +105,16 @@ describe("My profile's host and a framed view", () => {
   });
 
   it("a view that waits for its lot keeps the host's bar and today's page", () => {
-    mount("team-map");
+    // remote has no page of its own without an organization: it is the slot that still waits
+    mount("remote");
     expect(container.querySelector("[data-profile-frame]")).toBeNull();
     expect(container.querySelector("[data-my-profile-bar]")).not.toBeNull();
-    expect(container.querySelector('[data-page="team-map"]')).not.toBeNull();
+    expect(container.querySelector('[data-page="remote"]')).not.toBeNull();
   });
 
   it("moves focus from the host to the profile frame so Escape works immediately", () => {
-    // the Routines family is framed by its lot, so a view that still waits owns the host bar
-    mount("team-map");
+    // every view is framed by its lot now, so a view that still waits owns the host bar
+    mount("remote");
     expect(document.activeElement).toBe(container.querySelector("[data-my-profile]"));
     act(() => { source.dispatch({ type: "showProfile" }); });
     expect(document.activeElement).toBe(container.querySelector("[data-profile-frame]"));

@@ -329,11 +329,15 @@ ran in the PR body. Never put a result in the PR that you did not run.
 - `pnpm test:electron` for desktop-shell changes (also `pnpm check:electron`).
 - `pnpm build` for anything that touches the UI or the server bundle.
 
-A `pre-push` hook installed by `pnpm install` runs `pnpm verify:merge` before a push: lint,
-typecheck, locale catalogs, source terms, the guard tests, and the tests of the diff. Tests that
-directly import a changed file stay under the same 150 s ceiling as the related tests. A rebase
-that changes no patch runs lint, typecheck, catalogs and terms only, and leaves no OK stamp.
-`git push --no-verify` skips it once; `SAGAX_SKIP_HOOKS=1` skips it for a session.
+A `pre-push` hook installed by `pnpm install` runs the light gate before a working push: lint,
+typecheck, locale catalogs, source terms, and the tests of the changed files (a changed test, and
+the tests beside a changed source). It does not run the guard tests, and it writes no OK stamp. The
+merge queue's push is a working push, so it runs that same light gate. A rebase that changes no
+patch runs lint, typecheck, catalogs and terms only, and leaves no OK stamp. On the whole gate,
+tests that directly import a changed file stay under the same 150 s ceiling as the related tests.
+A push to `main` or to a `release/*` branch runs the whole gate (`pnpm verify:merge`).
+`SAGAX_GATE=merge` still selects that whole gate, and nothing sets it. `pnpm verify:merge` by hand
+is that whole gate. `git push --no-verify` skips the hook once; `SAGAX_SKIP_HOOKS=1` skips it for a session.
 
 Verify behavior against the isolated fixture described in
 [`docs/verification/README.md`](docs/verification/README.md) (`node --experimental-strip-types

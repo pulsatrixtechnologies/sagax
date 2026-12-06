@@ -8,6 +8,16 @@
 //   pnpm verify:merge --list          print the plan, run nothing
 //   pnpm verify:merge --ios           run the full Swift suite and simulator build
 //
+// A working push does not run this script (#6438). The pre-push hook runs the
+// light gate for it (lint, typecheck, locale catalogs, source terms, the
+// changed test files and the tests beside a changed source) and writes no
+// stamp. The merge queue's push is a working push, so it runs that light
+// gate too. A rebase that changes no patch never reaches this script either
+// (#6407): the hook runs lint, typecheck, catalogs and terms, and writes no
+// stamp. This script stays the whole gate: a hand run of `pnpm verify:merge`,
+// a push whose environment is SAGAX_GATE=merge (accepted, and nothing sets
+// it), and a push to main or to a release/* branch.
+//
 // Stages, in order:
 //   1. light checks, always: lint, typecheck, locale catalogs, source terms,
 //      skin contrast, unused files (about 30 s together)
@@ -31,8 +41,8 @@
 //      many each ceiling cut; they run after the merge.
 //      A push that is only a rebase with no content change never reaches
 //      this script (#6407). The pre-push hook runs lint, typecheck, catalogs
-//      and terms, and writes no stamp, so the merge queue still runs this
-//      gate on that head before it merges.
+//      and terms, and writes no stamp. The merge queue does not run this
+//      gate in its place: its push is a working push.
 //   4. Compile the changed Swift package, app or watch target. Select the
 //      changed test suites and the package suites beside changed sources,
 //      and the package suites that read a changed desktop file (the parity

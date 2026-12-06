@@ -14,18 +14,21 @@
 #              files are the commits since the merge base plus the working
 #              tree (staged, unstaged, untracked)
 #   --jobs     checks at once (default $FAST_GATE_JOBS, else 4; capped at 4)
-#   --only     a comma list of check names (typecheck, lint, terms, tests,
-#              related, rust-fmt, rust, py, extra-<name>)
+#   --only     a comma list of check names (typecheck, lint, terms, catalogs,
+#              tests, beside, related, rust-fmt, rust, py, extra-<name>)
 #   --list     print the touched files and the checks, run nothing
 #   --dry-run  print each check's command, run nothing
 #
 # What it detects (from the repository root):
 #   package.json   typecheck (script "typecheck", else tsc --noEmit when a
 #                  tsconfig.json exists), lint (oxlint, else eslint, on the
-#                  touched files), terms (script "check:terms"), tests
+#                  touched files), terms (script "check:terms"), catalogs
+#                  (script "i18n:check", only when --only names it), tests
 #                  (vitest on the touched tests and, for a touched source,
 #                  the tests of its stem, plus the tests that import it
 #                  under the same 150s ceiling as the related tests),
+#                  beside (the same touched tests and stem tests, with no
+#                  import graph: a working push asks for this and not tests),
 #                  related (vitest on the tests that import a touched source
 #                  through other files, nearest first, bounded)
 #   Cargo.toml     rust-fmt (cargo fmt --check on the touched crates), rust
@@ -116,6 +119,10 @@ touched_match() { grep -E "$1" "$TOUCHED" || true; }
 NAMES=""
 # Whether --only keeps a check (every check without --only).
 wanted() { [ -z "$ONLY" ] && return 0; case ",$ONLY," in *",$1,"*) return 0 ;; esac; return 1; }
+# Named in --only. Unlike wanted, an empty --only does not select it, so
+# catalogs and beside stay out of the default run. The tests check already
+# includes the beside files, and the whole merge gate runs the catalogs.
+named() { case ",$ONLY," in *",$1,"*) return 0 ;; esac; return 1; }
 add_check() { # name command
   local name="$1" cmd="$2"
   wanted "$name" || return 0
@@ -191,10 +198,21 @@ if [ -f package.json ]; then
     # comes first at its distance (#4391).
     TESTS="$LOG_DIR/tests.txt"
     RELATED="$LOG_DIR/related.txt"
+    BESIDE="$LOG_DIR/beside.txt"
     : > "$TESTS"
     : > "$RELATED"
-    # (the import graph is read only when one of the two checks runs)
-    if wanted tests || wanted related; then FAST_GATE_TOUCHED_JS="$JS" FAST_GATE_RELATED_OUT="$RELATED" FAST_GATE_RELATED_CUT="$LOG_DIR/related-cut.txt" FAST_GATE_RELATED_SKIP="$LOG_DIR/related-skip.txt" FAST_GATE_DIRECT_CUT="$LOG_DIR/direct-cut.txt" node -e '
+    : > "$BESIDE"
+    # beside is the narrow list: changed tests and stem tests, no import
+    # graph. tests and related still read the graph. Direct importers share
+    # the related tests' time ceiling (#6407). One selection per run.
+    SELECT_OUT="$TESTS"
+    BESIDE_ONLY=""
+    if named beside && ! wanted tests && ! wanted related; then
+      SELECT_OUT="$BESIDE"
+      BESIDE_ONLY=1
+    fi
+    # The import graph is read only when tests or related runs.
+    if [ -n "$BESIDE_ONLY" ] || wanted tests || wanted related; then FAST_GATE_BESIDE_ONLY="$BESIDE_ONLY" FAST_GATE_TOUCHED_JS="$JS" FAST_GATE_RELATED_OUT="$RELATED" FAST_GATE_RELATED_CUT="$LOG_DIR/related-cut.txt" FAST_GATE_RELATED_SKIP="$LOG_DIR/related-skip.txt" FAST_GATE_DIRECT_CUT="$LOG_DIR/direct-cut.txt" node -e '
       const fs = require("fs"), path = require("path").posix;
       const { execFileSync } = require("child_process");
       const isTest = (f) => /\.(test|spec)\.[^/]+$/.test(f);
@@ -211,6 +229,12 @@ if [ -f package.json ]; then
         const stem = noExt(f) + ".";
         for (const t of all) if (t.startsWith(stem)) out.add(t);
         sources.push(f);
+      }
+      // beside (#6438): changed tests and stem tests only. The import graph
+      // stays out, so a working push does not pull in tests reached by imports.
+      if (process.env.FAST_GATE_BESIDE_ONLY === "1") {
+        process.stdout.write([...out].sort().map((f) => f + "\n").join(""));
+        process.exit(0);
       }
       if (sources.length) {
         // The import graph of the repository, read once: who imports each file.
@@ -399,7 +423,10 @@ if [ -f package.json ]; then
         fs.writeFileSync(process.env.FAST_GATE_RELATED_SKIP, skip.length ? `^(?!(?:.* )?(?:${skip.join("|")})$)` : "");
       }
       process.stdout.write([...out].sort().map((f) => f + "\n").join(""));
-    ' > "$TESTS"; fi
+    ' > "$SELECT_OUT"; fi
+    if [ -n "$BESIDE_ONLY" ] && [ -s "$BESIDE" ] && [ -x "$BIN/vitest" ]; then
+      add_check beside "$(q "$BIN/vitest") run --reporter=dot$(qlist < "$BESIDE")"
+    fi
     if [ -s "$TESTS" ] && [ -x "$BIN/vitest" ]; then
       add_check tests "$(q "$BIN/vitest") run --reporter=dot$(qlist < "$TESTS")"
     fi
@@ -408,6 +435,11 @@ if [ -f package.json ]; then
       [ -s "$LOG_DIR/related-skip.txt" ] && SKIP_KNOWN=" -t $(q "$(cat "$LOG_DIR/related-skip.txt")")"
       add_check related "$(q "$BIN/vitest") run --reporter=dot --passWithNoTests$SKIP_KNOWN$(qlist < "$RELATED")"
     fi
+  fi
+  # Locale catalogs. Only a caller that names them (the light push) runs this.
+  # The default fast gate leaves it out: the whole merge gate runs it itself.
+  if named catalogs && has_script i18n:check; then
+    add_check catalogs "$PM run -s i18n:check"
   fi
 fi
 

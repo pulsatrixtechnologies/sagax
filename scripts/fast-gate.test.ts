@@ -115,6 +115,37 @@ describe("fast-gate.sh", () => {
     expect(out).not.toContain("other.test.ts");
   });
 
+  // #6438: the light push asks for beside, not tests. A changed test and the
+  // tests of a changed source's stem run. A test that only imports the source
+  // does not.
+  it("selects a changed test and the tests beside a changed source, not an importer", () => {
+    write("src/b.test.ts", "// beside b\n");
+    write("src/imports-b.test.ts", 'import { b } from "./b";\n');
+    git("add", "-A");
+    git("commit", "-q", "-m", "tests");
+    write("src/b.ts", "export const b = 2;\n");
+    write("src/a.test.ts", "// changed test\n");
+    const { out } = gate("--base", "HEAD", "--only", "beside", "--dry-run");
+    expect(out).toContain("'src/a.test.ts'");
+    expect(out).toContain("'src/b.test.ts'");
+    expect(out).not.toContain("imports-b.test.ts");
+    expect(out).not.toContain("[tests]");
+    expect(out).not.toContain("[related]");
+  });
+
+  it("runs locale catalogs only when --only names them", () => {
+    write("package.json", JSON.stringify({ scripts: { typecheck: join(fakeBin, "typecheck"), "check:terms": join(fakeBin, "terms"), "i18n:check": join(fakeBin, "catalogs") } }));
+    write("src/a.ts", "export const a = 2;\n");
+    const named = gate("--base", "main", "--only", "catalogs", "--dry-run");
+    expect(named.out).toContain("[catalogs] npm run -s i18n:check");
+    expect(named.out).not.toContain("[typecheck]");
+    expect(named.out).not.toContain("[tests]");
+    expect(named.out).not.toContain("[beside]");
+    const wide = gate("--base", "main", "--dry-run");
+    expect(wide.out).not.toContain("[catalogs]");
+    expect(wide.out).not.toContain("[beside]");
+  });
+
   it("runs every test that imports a touched source, wherever it lives", () => {
     write("tests/imports-b.test.ts", 'import { b } from "../src/b.ts";\n');
     write("tests/mocks-b.test.ts", 'vi.mock("../src/b", () => ({}));\nconst m = await import("../src/b.js");\n');

@@ -329,8 +329,12 @@ ran in the PR body. Never put a result in the PR that you did not run.
 - `pnpm test:electron` for desktop-shell changes (also `pnpm check:electron`).
 - `pnpm build` for anything that touches the UI or the server bundle.
 
-A `pre-push` hook installed by `pnpm install` runs lint, typecheck and the locale check before a
-push. `git push --no-verify` skips it once; `SAGAX_SKIP_HOOKS=1` skips it for a session.
+A `pre-push` hook installed by `pnpm install` runs the light gate before a working push: lint,
+typecheck, locale catalogs, source terms, and the tests of the changed files (a changed test, and
+the tests beside a changed source). It does not run the guard tests, and it writes no OK stamp. The
+merge queue sets `SAGAX_GATE=merge` and runs the whole gate (`pnpm verify:merge`) once per batch; a
+push to `main` or to a `release/*` branch does the same. `pnpm verify:merge` by hand is that whole
+gate. `git push --no-verify` skips the hook once; `SAGAX_SKIP_HOOKS=1` skips it for a session.
 
 Verify behavior against the isolated fixture described in
 [`docs/verification/README.md`](docs/verification/README.md) (`node --experimental-strip-types

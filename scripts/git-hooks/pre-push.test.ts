@@ -1,5 +1,7 @@
 // scripts/git-hooks/pre-push on a throwaway repository: which stamp lets a
 // push through without a test, and what runs otherwise (#4316).
+// A working push runs the light gate and writes no stamp (#6438). The whole
+// gate runs for SAGAX_GATE=merge and for a push to main or release/*.
 //
 // A landing step that ran typecheck, lint and terms alone left an empty
 // ok-<sha> stamp, and the hook took it for a verify:merge pass: no test ran
@@ -120,7 +122,7 @@ beforeEach(() => {
   // stand-ins that record their arguments and exit with $GATE_EXIT; the gate
   // also notes the sha it was handed and, with $GATE_SLEEP, the second it
   // started and the second it ended (the lanes tests read them)
-  const recorder = (name: string) => `#!/bin/sh\necho "${name} $*" >> "$FAKE_DIR/calls"\nexit "$GATE_EXIT"\n`;
+  const recorder = (name: string) => `#!/bin/sh\necho "${name} $*" >> "$FAKE_DIR/calls"\necho "$SAGAX_VERIFY_SHA" >> "$FAKE_DIR/verify-sha"\nif [ -n "$GATE_SLEEP" ]; then echo "start $(date +%s)" >> "$FAKE_DIR/windows"; sleep "$GATE_SLEEP"; echo "end $(date +%s)" >> "$FAKE_DIR/windows"; fi\nexit "$GATE_EXIT"\n`;
   write("scripts/fast-gate.sh", recorder("fast-gate"), 0o755);
   write(
     ".fake-bin/pnpm",
@@ -165,12 +167,12 @@ describe("pre-push", () => {
 
   it("runs the test side of the fast gate on a stamp written by a lint-only landing step", () => {
     stamp("");
-    const red = push(1);
+    const red = push(1, "", { SAGAX_GATE: "merge" });
     expect(red.code, red.out).not.toBe(0);
     expect(red.out).toContain("is not verify:merge's");
     expect(red.calls).toBe("pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts\n");
     rmSync(join(fakeBin, "calls"));
-    const green = push(0);
+    const green = push(0, "", { SAGAX_GATE: "merge" });
     expect(green.code, green.out).toBe(0);
     expect(green.calls).toBe(
       "pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts\n"
@@ -178,10 +180,10 @@ describe("pre-push", () => {
     );
   });
 
-  it("runs verify:merge when no stamp exists", () => {
+  it("runs the light gate when no stamp exists", () => {
     const { code, out, calls } = push(1);
     expect(code, out).not.toBe(0);
-    expect(calls).toBe("pnpm verify:merge --base main\n");
+    expect(calls).toBe(LIGHT);
   });
 
   it("fetches origin/main when the local tracking ref is missing", () => {
@@ -190,6 +192,61 @@ describe("pre-push", () => {
     const { code, out } = push();
     expect(code, out).toBe(0);
     expect(git("rev-parse", "origin/main")).toBe(git("rev-parse", "main"));
+  });
+});
+
+// #6438: a working push is the light gate. The merge queue, main and a
+// release branch stay on the whole gate. The light gate writes no stamp.
+const LIGHT = "fast-gate --base main --only typecheck,lint,catalogs,terms,beside\n";
+const WHOLE = "pnpm verify:merge --base main\n";
+
+describe("light push and the one whole gate (#6438)", () => {
+  it("runs the light gate and no guard test on a working push", () => {
+    const head = git("rev-parse", "HEAD");
+    const { code, out, calls } = push(1, `refs/heads/work ${head} refs/heads/work ${ZERO}\n`);
+    expect(code, out).not.toBe(0);
+    expect(calls).toBe(LIGHT);
+    expect(calls).not.toContain("verify:merge");
+    expect(calls).not.toContain("guard");
+    expect(calls).not.toContain("related");
+    expect(out).not.toContain("guard tests");
+  });
+
+  it("runs the whole gate when the merge queue sets SAGAX_GATE=merge", () => {
+    const head = git("rev-parse", "HEAD");
+    const { code, out, calls } = push(1, `refs/heads/work ${head} refs/heads/work ${ZERO}\n`, { SAGAX_GATE: "merge" });
+    expect(code, out).not.toBe(0);
+    expect(calls).toBe(WHOLE);
+    expect(out).toContain("pnpm verify:merge");
+  });
+
+  it("runs the whole gate on a push to main or to a release branch", () => {
+    const head = git("rev-parse", "HEAD");
+    const main = push(1, `refs/heads/main ${head} refs/heads/main ${ZERO}\n`);
+    expect(main.code, main.out).not.toBe(0);
+    expect(main.calls).toBe(WHOLE);
+    rmSync(join(fakeBin, "calls"));
+    const release = push(1, `refs/heads/release/1.2.3 ${head} refs/heads/release/1.2.3 ${ZERO}\n`);
+    expect(release.code, release.out).not.toBe(0);
+    expect(release.calls).toBe(WHOLE);
+  });
+
+  it("leaves no merge stamp after the light gate", () => {
+    const head = git("rev-parse", "HEAD");
+    const line = `refs/heads/work ${head} refs/heads/work ${ZERO}\n`;
+    const { code, out, calls } = push(0, line);
+    expect(code, out).toBe(0);
+    expect(calls).toBe(LIGHT);
+    expect(existsSync(join(repo, `.git/sagax-verify-merge/ok-${head}`))).toBe(false);
+    // an empty stamp is not a verify:merge pass, and a working push does not
+    // turn it into one or run the test side of the whole gate
+    stamp("");
+    rmSync(join(fakeBin, "calls"));
+    const again = push(0, line);
+    expect(again.code, again.out).toBe(0);
+    expect(again.calls).toBe(LIGHT);
+    expect(again.out).not.toContain("is not verify:merge's");
+    expect(readFileSync(join(repo, `.git/sagax-verify-merge/ok-${head}`), "utf8")).toBe("");
   });
 });
 
@@ -224,7 +281,7 @@ describe("pre-push stamp before the queue (#4392)", () => {
   it("still runs the tests of a pushed commit the quick gate alone stamped", () => {
     stamp("");
     const head = git("rev-parse", "HEAD");
-    const { code, out, calls } = push(1, `refs/heads/work ${head} refs/heads/work ${ZERO}\n`);
+    const { code, out, calls } = push(1, `refs/heads/work ${head} refs/heads/work ${ZERO}\n`, { SAGAX_GATE: "merge" });
     expect(code, out).not.toBe(0);
     expect(out).toContain("is not verify:merge's");
     expect(calls).toBe("pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts\n");
@@ -238,7 +295,7 @@ describe("pre-push stamp before the queue (#4392)", () => {
     const second = git("rev-parse", "HEAD");
     const r = push(1, `refs/tags/v1 ${first} refs/tags/v1 ${ZERO}\nrefs/heads/work ${second} refs/heads/work ${ZERO}\n`);
     expect(r.code, r.out).not.toBe(0);
-    expect(r.calls).toBe("pnpm verify:merge --base main\n");
+    expect(r.calls).toBe(LIGHT);
   });
 });
 
@@ -259,7 +316,7 @@ describe("pre-push queue (#4377)", () => {
     // the older waiter leaves: we are first and take the lock
     process.kill(older, "SIGKILL");
     expect(await hook.done, hook.out()).toBe(0);
-    expect(readCalls()).toBe("pnpm verify:merge --base main\n");
+    expect(readCalls()).toBe(LIGHT);
     expect(readdirSync(ticketDir()).filter((t) => t.endsWith(`-${hook.child.pid}`))).toEqual([]);
     expect(existsSync(lockDir())).toBe(false);
   }, 30000);
@@ -269,7 +326,7 @@ describe("pre-push queue (#4377)", () => {
     const name = ticket(1, dead);
     const hook = pushAsync();
     expect(await hook.done, hook.out()).toBe(0);
-    expect(readCalls()).toBe("pnpm verify:merge --base main\n");
+    expect(readCalls()).toBe(LIGHT);
     expect(readdirSync(ticketDir())).not.toContain(name);
   }, 30000);
 
@@ -278,7 +335,7 @@ describe("pre-push queue (#4377)", () => {
     const hook = pushAsync();
     expect(await hook.done, hook.out()).toBe(0);
     expect(hook.out()).toContain("removing stale verify:merge lock");
-    expect(readCalls()).toBe("pnpm verify:merge --base main\n");
+    expect(readCalls()).toBe(LIGHT);
     expect(existsSync(lockDir())).toBe(false);
   }, 30000);
 
@@ -319,7 +376,7 @@ describe("pre-push: what already passed, and a release (#4480)", () => {
     const { code, out, calls } = push(0, `refs/heads/work ${head} refs/heads/work ${ZERO}\n`);
     expect(code, out).toBe(0);
     expect(out).not.toContain("already on origin/main");
-    expect(calls).toContain("pnpm verify:merge");
+    expect(calls).toBe(LIGHT);
   });
 
   it("puts a release branch ahead of the pushes that arrived before it", async () => {
@@ -366,7 +423,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     expect(await b.done, b.out()).toBe(0);
     expect(windows()).toEqual(["start", "start", "end", "end"]);
     expect(`${a.out()}${b.out()}`).toContain("in lane 2 of 2");
-    expect(readCalls()).toBe("pnpm verify:merge --base main\npnpm verify:merge --base main\n");
+    expect(readCalls()).toBe(LIGHT + LIGHT);
     // both lanes and both tickets are gone
     expect(existsSync(lockDir())).toBe(false);
     expect(existsSync(`${lockDir()}.2`)).toBe(false);
@@ -389,7 +446,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     const r = push(0, "", { ...memory(50), SAGAX_GATE_LANES: "" });
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain("in lane 2 of 2 (1 other gate(s) running)");
-    expect(r.calls).toBe("pnpm verify:merge --base main\n");
+    expect(r.calls).toBe(LIGHT);
   });
 
   it("keeps one gate at a time while less than SAGAX_GATE_LANE_MB is available", async () => {
@@ -415,7 +472,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     // the running gate ends: the one gate of an idle machine needs no room
     rmSync(lockDir(), { recursive: true, force: true });
     expect(await hook.done, hook.out()).toBe(0);
-    expect(readCalls()).toBe("pnpm verify:merge --base main\n");
+    expect(readCalls()).toBe(LIGHT);
   }, 30000);
 
   it("reads SAGAX_GATE_LANE_MB for the room a second gate wants", () => {
@@ -423,7 +480,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     const r = push(0, "", { ...LANES2, ...memory(10), SAGAX_GATE_LANE_MB: "4096" });
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain("in lane 2 of 2 (1 other gate(s) running)");
-    expect(r.calls).toBe("pnpm verify:merge --base main\n");
+    expect(r.calls).toBe(LIGHT);
     expect(existsSync(`${lockDir()}.2`)).toBe(false);
     expect(existsSync(join(lockDir(), "pid"))).toBe(true); // the other gate's lane is left alone
   });
@@ -438,7 +495,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     // the running gate ends: the lane is ours, and the only gate needs no room
     rmSync(lockDir(), { recursive: true, force: true });
     expect(await hook.done, hook.out()).toBe(0);
-    expect(readCalls()).toBe("pnpm verify:merge --base main\n");
+    expect(readCalls()).toBe(LIGHT);
   }, 30000);
 
   it("takes a second lane beside a hook of an older checkout holding queue.lock, and frees only its own", () => {
@@ -446,7 +503,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     holdLock(other);
     const r = push(0, "", { ...LANES2, ...memory(50) });
     expect(r.code, r.out).toBe(0);
-    expect(r.calls).toBe("pnpm verify:merge --base main\n");
+    expect(r.calls).toBe(LIGHT);
     expect(readFileSync(join(lockDir(), "pid"), "utf8").trim()).toBe(String(other));
     expect(existsSync(`${lockDir()}.2`)).toBe(false);
   });
@@ -457,7 +514,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     const r = push(0, "", { ...LANES2, ...memory(50) });
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain("removing stale verify:merge lock");
-    expect(r.calls).toBe("pnpm verify:merge --base main\n");
+    expect(r.calls).toBe(LIGHT);
   });
 
   it("serves the oldest waiter first: one open lane goes to the older ticket", async () => {
@@ -473,7 +530,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     // the running gate ends: two lanes open, the two oldest waiters may go
     rmSync(lockDir(), { recursive: true, force: true });
     expect(await hook.done, hook.out()).toBe(0);
-    expect(readCalls()).toBe("pnpm verify:merge --base main\n");
+    expect(readCalls()).toBe(LIGHT);
     process.kill(older, "SIGKILL");
   }, 30000);
 

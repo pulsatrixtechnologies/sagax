@@ -201,7 +201,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
       call && state
         ? {
             botId: bot.id,
-            localSpeech: route.tts,
+            speech: route.tts,
             call,
             state,
             startedAt,
@@ -279,7 +279,7 @@ export function LiveCall({ bot }: { bot: Bot }) {
     <VoiceModeBar
       bot={bot}
       realtime={data.realtime}
-      localSpeech={data.localSpeech}
+      speech={data.speech}
       call={data.call}
       state={data.state}
       heard={data.heard}

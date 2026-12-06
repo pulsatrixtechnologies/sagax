@@ -24,7 +24,7 @@ import { useVoiceModeSettings, voiceSettingsForBot, writeVoiceForBot, writeVoice
 import { providerCallOptions } from "@/lib/voice-mode/provider-options";
 import { forgetVoiceprint } from "@/lib/voice-mode/speaker-id";
 import { mascotHex } from "@/lib/mascot";
-import { isCatalogVoiceProvider, voiceProviderLabel, type CatalogVoiceProvider } from "../../../shared/voice-providers";
+import { isCatalogVoiceProvider, voiceProviderLabel, type VoiceTtsProvider } from "../../../shared/voice-providers";
 import { BotAvatar } from "../Avatar";
 import { REVEAL_MOTION_MS, REVEAL_SHELL_CLASS, reducedMotion, useReveal } from "../MenuMotion";
 import type { LiveCallMetrics as CallMetrics } from "@/lib/voice-mode/live-call-store";
@@ -51,7 +51,8 @@ function callDebug(): boolean {
 export interface VoiceModeBarProps {
   /** the call runs on the realtime voice */
   realtime?: boolean;
-  localSpeech?: CatalogVoiceProvider;
+  /** the provider that speaks the call's replies (#6331) */
+  speech?: VoiceTtsProvider;
   bot: Bot;
   call: CallControls;
   state: CallState;
@@ -169,21 +170,25 @@ const ICON = 18;
 type Panel = "settings" | "transcript" | null;
 
 export function VoiceModeBar(props: VoiceModeBarProps) {
-  const { bot, call, state, heard, caption, note, noteRetry = true, notice, refusal, transcript, metrics, onRetry, onEnd, defaultPanel, startedAt, galleryVoices, realtime, localSpeech } = props;
+  const { bot, call, state, heard, caption, note, noteRetry = true, notice, refusal, transcript, metrics, onRetry, onEnd, defaultPanel, startedAt, galleryVoices, realtime, speech } = props;
   const { dispatch } = useStore();
   // the voice of the provider this bot speaks with for this person
   const stored = useVoiceModeSettings();
   const readAloud = useMemo(() => voiceSettingsForBot(stored, bot.id), [stored, bot.id]);
-  const provider = realtime ? "xai" as const : localSpeech;
+  const provider = speech ?? (realtime ? "xai" as const : undefined);
   const settings = useMemo(() => provider
     ? { ...readAloud, tts: provider, voice: readAloud.voices[provider] ?? "" }
     : readAloud, [readAloud, provider]);
   const callSettings = useCallSettings();
   const voiceStatus = useVoiceModeStatus(bot.id);
-  const key = realtime ? voiceStatus?.keys?.find((candidate) => !candidate.provider || candidate.provider === "xai") : voiceStatus?.key;
+  // the key that speaks this call: the first key of the speaking provider's
+  // own (#6331: a call may run on OpenAI or ElevenLabs), else the old line
+  const key = speech && voiceStatus?.keys?.some((candidate) => candidate.provider === speech)
+    ? voiceStatus.keys.find((candidate) => candidate.provider === speech)
+    : realtime ? voiceStatus?.keys?.find((candidate) => !candidate.provider || candidate.provider === "xai") : voiceStatus?.key;
   const keyProvider = key?.provider;
-  const keyLine = localSpeech
-    ? localSpeech === "computer" ? t("providers.payer.computer") : voiceProviderLabel(localSpeech, voiceStatus?.providers?.labels?.[localSpeech])
+  const keyLine = speech && speech !== "xai"
+    ? speech === "computer" ? t("providers.payer.computer") : voiceProviderLabel(speech, voiceStatus?.providers?.labels?.[speech])
     : key ? isCatalogVoiceProvider(keyProvider) ? voiceKeyLabel(key, t) : keyProvider && keyProvider !== "xai"
       ? t("voiceMode.keyLineProvider", { provider: voiceProviderLabel(keyProvider), key: voiceKeyLabel(key, t) })
       : t("voiceMode.keyLine", { key: voiceKeyLabel(key, t) })

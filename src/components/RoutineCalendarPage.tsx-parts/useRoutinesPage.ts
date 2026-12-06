@@ -29,6 +29,7 @@ import { resetMarkers, useEngineLimits, type ResetMarker } from "@/lib/limit-res
 import type { ResetDrop } from "@/components/routines/LimitResetMarkers";
 import { readableError } from "@/lib/plain-error";
 import { t } from "@/lib/i18n";
+import { profilePageEnabled } from "@/lib/feature-flags";
 import type { CalendarEventItem, EventKind, EventSeed } from "./types";
 import { nextHour, projectCalls, routineEditorAt } from "./helpers";
 import { selectRoutinesPage, useInFlightRuns, useStableHandler } from "./routinesPageModel";
@@ -61,8 +62,12 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const [section, setSection] = useState<"calendar" | "logs" | "webhooks">(state.routinesFocus?.section === "logs" || state.routinesFocus?.section === "webhooks" ? state.routinesFocus.section : "calendar");
   const [scheduleView, setScheduleView] = useState<"calendar" | "list">(state.routinesFocus?.view ?? "list");
-  // Mine, My teams or Everyone and the filters (src/lib/use-routine-scope.ts).
-  const scoped = useRoutineScope({ config: state.config, routines: state.routines ?? [], runs: state.routineRuns ?? [], ignoreStatus: section === "calendar" && scheduleView === "calendar" });
+  const profileNavigation = fill && profilePageEnabled(state.config);
+  const profileDetail = useStoreSelector((current) => current.profileView?.view === "routine-detail");
+  // Open details keep their record when a status change moves it out of the List filter.
+  const scoped = useRoutineScope({ config: state.config, routines: state.routines ?? [], runs: state.routineRuns ?? [],
+    ignoreStatus: (section === "calendar" && scheduleView === "calendar") || (profileNavigation && profileDetail),
+  });
   const [viewDays, setViewDays] = useState<1 | 3 | 7>(7);
   const [anchor, setAnchor] = useState(() => startOfDay(Date.now()));
   const [botFilter, setBotFilterState] = useState(state.routinesFocus?.botId ?? scoped.prefs.botId ?? "all");
@@ -216,7 +221,16 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
     dispatch({ type: "routinePatched", routine: { ...routine, name } });
     dispatch({ type: "updateRoutine", routineId: routine.id, patch: { name } });
   };
-  const openRoutine = (routine: Routine) => setSelected({ kind: "routine", id: routine.id, at: routine.nextRunAt ?? (routine.schedule.type === "once" ? routine.schedule.at : routine.schedule.type === "interval" ? routine.schedule.anchorAt : routine.schedule.type === "webhook" || routine.schedule.type === "event" ? Date.now() : routine.schedule.type === "cron" ? nextHour() : routine.schedule.type === "limit_reset" ? (routine.schedule.at ?? Date.now()) : atLocalTime(Date.now(), routine.schedule.time)), durationMinutes: routine.durationMinutes, routine, run: null });
+  const openRoutine = (routine: Routine) => {
+    if (profileNavigation) {
+      setQuick(null);
+      setEditor(null);
+      setSelected(null);
+      dispatch({ type: "showProfile", view: "routine-detail", routineId: routine.id });
+      return;
+    }
+    setSelected({ kind: "routine", id: routine.id, at: routine.nextRunAt ?? (routine.schedule.type === "once" ? routine.schedule.at : routine.schedule.type === "interval" ? routine.schedule.anchorAt : routine.schedule.type === "webhook" || routine.schedule.type === "event" ? Date.now() : routine.schedule.type === "cron" ? nextHour() : routine.schedule.type === "limit_reset" ? (routine.schedule.at ?? Date.now()) : atLocalTime(Date.now(), routine.schedule.time)), durationMinutes: routine.durationMinutes, routine, run: null });
+  };
   // An upcoming row: the calendar moves to its next run, and its details open.
   const showUpcoming = (routine: Routine) => {
     if (routine.nextRunAt != null) setAnchor(startOfDay(routine.nextRunAt));
@@ -241,6 +255,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   // 2026-11-02: Configuration in a run's ⋯ menu opens the routine's page
   // in the side panel (same RoutinePanelPage as the bot chat, D-20261127-005).
   useEffect(() => {
+    if (profileNavigation) return;
     const editId = state.routinesFocus?.editRoutineId;
     const routine = editId ? scopedRoutines.find((candidate) => candidate.id === editId) ?? state.routines.find((candidate) => candidate.id === editId) : undefined;
     if (!routine) return;
@@ -398,6 +413,10 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const openGridItem = useStableHandler((item: CalendarEventItem) => {
     if (item.kind === "routine" && item.run) {
       openRun(item.run);
+      return;
+    }
+    if (profileNavigation && item.kind === "routine" && item.routine) {
+      openRoutine(item.routine);
       return;
     }
     setSelected(item);

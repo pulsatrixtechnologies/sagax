@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, renameSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { contentCacheEnabled, contentKey, externalReadReason, isGreenFile, mayStamp, partitionFiles, passedFiles, readsOutsideClosure, readsWholeTree, recordable, stageStep, writeGreen } from "./content-cache.mjs";
 import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, headMoved, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, iosPlan, paritySuites, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe, swiftStringLiterals, swiftTestInputs } from "./verify-merge.mjs";
 
 describe("sanitizeGitEnv", () => {
@@ -608,6 +609,195 @@ describe("the tests that depend on the commit (#4316)", () => {
   it("selects nothing in a repository without the fast gate", () => {
     const root = mkdtempSync(join(tmpdir(), "verify-merge-4316-none-"));
     repos.push(root);
-    expect(dependentTests("main", root)).toEqual({ tests: [], related: [], cut: [], notes: [] });
+    expect(dependentTests("main", root)).toEqual({ tests: [], related: [], cut: [], directCut: [], notes: [] });
+  });
+
+  it("budgets tests that directly import a changed source and names the cut (#6407)", () => {
+    const root = mkdtempSync(join(tmpdir(), "verify-merge-6407-"));
+    repos.push(root);
+    sh(root, "init", "-q", "-b", "main");
+    sh(root, "config", "commit.gpgsign", "false");
+    sh(root, "config", "core.hooksPath", "/dev/null");
+    put(root, "package.json", "{}\n");
+    put(root, "scripts/fast-gate.sh", readFileSync(resolve(import.meta.dirname, "../../fast-gate.sh"), "utf8"));
+    put(root, "src/leaf.ts", "export const leaf = 1;\n");
+    put(root, "src/leaf.test.ts", 'import { leaf } from "./leaf";\n');
+    put(root, "src/near.test.ts", 'import { leaf } from "./leaf";\n');
+    put(root, "src/far.test.ts", 'import { leaf } from "./leaf";\n');
+    put(root, "scripts/testing/vitest-shard-weights.json", JSON.stringify({ "src/far.test.ts": 200, "src/near.test.ts": 40 }));
+    sh(root, "add", "-A");
+    sh(root, "commit", "-q", "-m", "base");
+    sh(root, "checkout", "-q", "-b", "topic");
+    put(root, "src/leaf.ts", "export const leaf = 2;\n");
+    sh(root, "commit", "-qam", "change the leaf");
+    const dependent = dependentTests("main", root);
+    expect(dependent.tests).toEqual(["src/leaf.test.ts", "src/near.test.ts"]);
+    expect(dependent.directCut).toEqual(["src/far.test.ts"]);
+    expect(dependent.related).toEqual([]);
+    expect(dependent.notes.join("\n")).toContain("fast-gate: direct imports: 1 of 2 test file(s) that import a touched source run here (about 40s of the 150s ceiling); the ceiling cut 1");
+  });
+});
+
+// #6408: a green test is reused only when the hash of what it reads is complete
+// and unchanged. An incomplete hash is not a result and never authorizes the stamp.
+describe("content cache of a green test (#6408)", () => {
+  const shared = { base: "base-sha", tree: "tree-sha", configHash: "config-sha" };
+  const filesOf = (entries) => {
+    const files = new Map(entries);
+    return {
+      files,
+      read: (file) => {
+        if (!files.has(file)) throw new Error(`missing ${file}`);
+        return files.get(file);
+      },
+      exists: (file) => files.has(file),
+    };
+  };
+
+  it("a changed import invalidates the test", () => {
+    const fs = filesOf([
+      ["pkg/widget.ts", "export const n = 1;\n"],
+      ["pkg/widget.test.ts", "import { n } from \"./widget\";\n"],
+    ]);
+    const first = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(first.complete).toBe(true);
+    fs.files.set("pkg/widget.ts", "export const n = 2;\n");
+    const second = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(second.complete).toBe(true);
+    expect(second.hash).not.toBe(first.hash);
+    const reused = partitionFiles([second], { enabled: true, isGreen: (hash) => hash === first.hash });
+    expect(reused.run.map((entry) => entry.file)).toEqual(["pkg/widget.test.ts"]);
+    expect(reused.reused).toEqual([]);
+  });
+
+  it("an unchanged tree reuses the green result", () => {
+    const fs = filesOf([
+      ["pkg/widget.ts", "export const n = 1;\n"],
+      ["pkg/widget.test.ts", "import { n } from \"./widget\";\n"],
+    ]);
+    const entry = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    const part = partitionFiles([entry], { enabled: true, isGreen: (hash) => hash === entry.hash });
+    expect(part.reused.map((item) => item.file)).toEqual(["pkg/widget.test.ts"]);
+    expect(part.run).toEqual([]);
+    expect(mayStamp([stageStep(part.run, part.reused)])).toBe(true);
+    const dir = mkdtempSync(join(tmpdir(), "content-cache-"));
+    expect(writeGreen(dir, entry.hash, entry.file, "2026-12-06T00:00:00.000Z")).toBe(true);
+    expect(isGreenFile(dir, entry.hash)).toBe(true);
+  });
+
+  it("an incomplete hash never writes the stamp", () => {
+    const fs = filesOf([["pkg/open.test.ts", "import { n } from \"./missing\";\n"]]);
+    const entry = contentKey({ file: "pkg/open.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(entry.complete).toBe(false);
+    expect(entry.hash).toBeNull();
+    const part = partitionFiles([entry], { enabled: true, isGreen: () => true });
+    expect(part.reused).toEqual([]);
+    expect(part.run.map((item) => item.file)).toEqual(["pkg/open.test.ts"]);
+    expect(mayStamp([{ ran: false, cacheHit: true, hashComplete: false }])).toBe(false);
+    expect(mayStamp([{ ran: false, cacheHit: false, hashComplete: false }])).toBe(false);
+    expect(mayStamp([])).toBe(false);
+  });
+
+  it("turns the cache off for one run", () => {
+    expect(contentCacheEnabled({ SAGAX_VERIFY_CONTENT_CACHE: "0" }, false)).toBe(false);
+    expect(contentCacheEnabled({}, true)).toBe(false);
+    expect(contentCacheEnabled({}, false)).toBe(true);
+    const fs = filesOf([["pkg/widget.test.ts", "export const n = 1;\n"]]);
+    const entry = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    const part = partitionFiles([entry], { enabled: false, isGreen: () => true });
+    expect(part.run.map((item) => item.file)).toEqual(["pkg/widget.test.ts"]);
+    expect(part.reused).toEqual([]);
+    expect(mayStamp([stageStep(part.run, part.reused)])).toBe(true);
+  });
+
+  it("includes the base and the lockfile configuration, and a whole-tree guard hashes the tree", () => {
+    const fs = filesOf([
+      ["pkg/widget.test.ts", "export const n = 1;\n"],
+      ["scripts/stability/portable-paths.test.ts", "git ls-files\n"],
+    ]);
+    const unit = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    const otherBase = contentKey({ file: "pkg/widget.test.ts", ...shared, base: "other-base", read: fs.read, exists: fs.exists });
+    const otherConfig = contentKey({ file: "pkg/widget.test.ts", ...shared, configHash: "other-config", read: fs.read, exists: fs.exists });
+    expect(otherBase.hash).not.toBe(unit.hash);
+    expect(otherConfig.hash).not.toBe(unit.hash);
+    const guard = contentKey({ file: "scripts/stability/portable-paths.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    const guardMoved = contentKey({ file: "scripts/stability/portable-paths.test.ts", ...shared, tree: "other-tree", read: fs.read, exists: fs.exists });
+    expect(guard.complete).toBe(true);
+    expect(guardMoved.hash).not.toBe(guard.hash);
+    fs.files.set("pkg/unrelated.ts", "export const x = 1;\n");
+    const unitAfter = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(unitAfter.hash).toBe(unit.hash);
+  });
+
+  it("keeps the green files of a failed batch and ignores a file that reads the clock", () => {
+    const report = { testResults: [{ name: "/repo/pkg/ok.test.ts", status: "passed" }, { name: "/repo/pkg/bad.test.ts", status: "failed" }] };
+    expect(passedFiles(report, ["pkg/ok.test.ts", "pkg/bad.test.ts"])).toEqual(["pkg/ok.test.ts"]);
+    const entries = [
+      { file: "pkg/ok.test.ts", complete: true, hash: "a".repeat(64), reasons: [] },
+      { file: "pkg/bad.test.ts", complete: true, hash: "b".repeat(64), reasons: [] },
+      { file: "pkg/clock.test.ts", complete: true, hash: "c".repeat(64), reasons: ["clock"] },
+    ];
+    expect(recordable(entries, { status: 1, report }).map((entry) => entry.file)).toEqual(["pkg/ok.test.ts"]);
+    const clock = contentKey({
+      file: "pkg/clock.test.ts",
+      ...shared,
+      read: () => "expect(Date.now()).toBeGreaterThan(0);\n",
+      exists: () => false,
+    });
+    expect(clock.reasons).toEqual(["clock"]);
+    expect(partitionFiles([clock], { enabled: true, isGreen: () => true }).reused).toEqual([]);
+    expect(externalReadReason("const n = Date.now();\nvi.useFakeTimers();\n")).toEqual([]);
+    expect(externalReadReason("await fetch(\"https://example.com/status\");\n")).toEqual(["network"]);
+    expect(externalReadReason("await fetch(\"http://127.0.0.1:9/status\");\n")).toEqual([]);
+    expect(externalReadReason("const docs = \"https://example.com/docs\";\n")).toEqual([]);
+  });
+
+  it("a guard that reads a file by path outside its imports stays stale unless the whole tree is hashed", () => {
+    // #6408: the import closure does not link a file read with new URL or
+    // join, so a guard doing that keeps a stale green hash; only a
+    // whole-tree key sees the change
+    const fs = filesOf([
+      ["pkg/guard.test.ts", "import { n } from \"./lib\";\nconst css = readFileSync(\"../styles.css\", \"utf8\");\n"],
+      ["pkg/lib.ts", "export const n = 1;\n"],
+      ["pkg/styles.css", "a { color: red; }\n"],
+    ]);
+    const closureKey = contentKey({ file: "pkg/guard.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(closureKey.complete).toBe(true);
+    fs.files.set("pkg/styles.css", "a { color: blue; }\n");
+    const closureAfter = contentKey({ file: "pkg/guard.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(closureAfter.hash).toBe(closureKey.hash);
+    expect(readsOutsideClosure("pkg/guard.test.ts", fs.read("pkg/guard.test.ts"), ["pkg/guard.test.ts", "pkg/lib.ts"])).toBe(true);
+    expect(readsOutsideClosure("pkg/guard.test.ts", "import { n } from \"./lib\";\n", ["pkg/guard.test.ts", "pkg/lib.ts"])).toBe(false);
+    // contentKey falls back to the whole-tree key by itself
+    const wholeKey = contentKey({ file: "pkg/guard.test.ts", ...shared, tree: "tree-one", read: fs.read, exists: fs.exists });
+    expect(wholeKey.complete).toBe(true);
+    fs.files.set("src/other.css", "b { color: red; }\n");
+    const wholeAfter = contentKey({ file: "pkg/guard.test.ts", ...shared, tree: "tree-two", read: fs.read, exists: fs.exists });
+    expect(wholeAfter.hash).not.toBe(wholeKey.hash);
+    fs.files.set("pkg/unrelated.ts", "export const x = 1;\n");
+    const wholeUnmoved = contentKey({ file: "pkg/guard.test.ts", ...shared, tree: "tree-two", read: fs.read, exists: fs.exists });
+    expect(wholeUnmoved.hash).toBe(wholeAfter.hash);
+  });
+
+  it("keeps the out-of-graph guards on the whole-tree hash", () => {
+    const repo = new URL("../../..", import.meta.url);
+    const readText = (path) => readFileSync(new URL(path, repo), "utf8");
+    for (const guard of [
+      "src/lib/view-transitions.test.ts",
+      "src/components/bot-settings/panel-tabs.guard.test.ts",
+      "scripts/testing/index-route-ratchet.test.ts",
+      "scripts/testing/agents-md.guard.test.ts",
+      "scripts/self-knowledge/knowledge.test.ts",
+    ]) {
+      expect(readsWholeTree(guard, readText(guard)), guard).toBe(true);
+    }
+  });
+
+  it("stamps only when every step ran or hit a complete hash", () => {
+    const source = readFileSync(new URL("./verify-merge.mjs", import.meta.url), "utf8");
+    expect(source).toContain("mayStamp(steps)");
+    expect(source.indexOf("const movedDuring")).toBeLessThan(source.indexOf("mayStamp(steps)"));
+    expect(source.indexOf("mayStamp(steps)")).toBeLessThan(source.indexOf("writeOkStamp(startSha, notes);"));
+    expect(source).toContain("SAGAX_VERIFY_CONTENT_CACHE");
   });
 });

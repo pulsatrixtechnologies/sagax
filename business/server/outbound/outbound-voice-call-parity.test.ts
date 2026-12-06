@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 // 2026-10-28: every phone call goes through place_phone_call. A bot's own
 // Perspicax `voice_call`, by every entry point that reaches the Perspicax
 // relay (its own name, a server-prefixed or folded name, an MCP directory's
@@ -10,18 +12,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
-import { readUseToolCall } from "../shared/mcp-gateway-call.ts";
-import { isMessageSendTool, isOutboundTool } from "../shared/outbound.ts";
-import { placeArgsFromVoiceCall } from "../shared/outbound-call.ts";
-import type { OutboundCard } from "../shared/wire.ts";
-import { directoryCallTarget } from "./mcp/mcp-directory.ts";
-import { destructiveKindOf, ownerDecision } from "./approvals/owner-approval.ts";
-import { outboundWiring } from "./outbound/outbound-wiring.ts";
-import type { ExchangeResult } from "./perspicax/perspicax-link.ts";
-import { PerspicaxMcp, VOICE_CALL_REDIRECTED, VOICE_CALL_UNAVAILABLE, type PerspicaxMcpLink } from "./perspicax/perspicax-mcp.ts";
-import type { Message } from "./store.ts";
-import { telephonyRefusal, voiceToolCall } from "./telephony-guard.ts";
+import { sendRecipientsAllowed } from "../../../shared/allowed-recipients.ts";
+import { readUseToolCall } from "../../../shared/mcp-gateway-call.ts";
+import { isMessageSendTool, isOutboundTool } from "../../../shared/outbound.ts";
+import { placeArgsFromVoiceCall } from "../../../shared/outbound-call.ts";
+import type { OutboundCard } from "../../../shared/wire.ts";
+import { directoryCallTarget } from "../../../server/mcp/mcp-directory.ts";
+import { destructiveKindOf, ownerDecision } from "../../../server/approvals/owner-approval.ts";
+import { outboundWiring } from "./outbound-wiring.ts";
+import type { ExchangeResult } from "../../../server/perspicax/perspicax-link.ts";
+import { PerspicaxMcp, VOICE_CALL_REDIRECTED, VOICE_CALL_UNAVAILABLE, type PerspicaxMcpLink } from "../../../server/perspicax/perspicax-mcp.ts";
+import type { Message } from "../../../server/store.ts";
+import { telephonyRefusal, voiceToolCall } from "../../../server/telephony-guard.ts";
 
 const ISS = "https://px.example.test";
 const PERSON = "pr_alex";

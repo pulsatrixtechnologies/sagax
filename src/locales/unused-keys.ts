@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+// business/ reads its own labels too (its keys are allowed there, not here).
 const ROOTS = ["src", "server", "electron", "shared", "companion", "scripts"];
 
 export function unreadLocaleKeys(repo: string): string[] {
@@ -28,6 +29,24 @@ export function unreadLocaleKeys(repo: string): string[] {
   for (const dir of ROOTS) {
     try { walk(join(repo, dir)); } catch { /* a checkout without that tree */ }
   }
+  // business/ is checked on its own (its labels are its own): its keys are
+  // never allowed here, and never counted unread here either.
+  const businessKeys = new Set<string>();
+  try {
+    const walkBusiness = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walkBusiness(path);
+        else if (/\.(tsx?|mjs|js)$/.test(name) && !name.endsWith(".d.ts")) {
+          const code = readFileSync(path, "utf8");
+          for (const match of code.matchAll(literal)) businessKeys.add(match[1]!);
+          for (const match of code.matchAll(template)) businessKeys.add(match[1]!);
+          for (const match of code.matchAll(plus)) businessKeys.add(match[1]!);
+        }
+      }
+    };
+    walkBusiness(join(repo, "business"));
+  } catch { /* a checkout without that tree */ }
   for (const path of files) {
     const code = readFileSync(path, "utf8");
     for (const match of code.matchAll(literal)) {
@@ -45,7 +64,7 @@ export function unreadLocaleKeys(repo: string): string[] {
   } catch { /* a checkout without the phone */ }
   const unread: string[] = [];
   for (const key of Object.keys(en)) {
-    if (literals.has(key)) continue;
+    if (literals.has(key) || businessKeys.has(key)) continue;
     let covered = false;
     const parts = key.split(".");
     for (let i = 1; i < parts.length; i += 1) {

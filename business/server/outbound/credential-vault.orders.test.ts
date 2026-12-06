@@ -1,12 +1,14 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 // Order tracking on a purchase and the Full approval level (2026-10-29).
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { CredentialVault, fillResolverFor, LOCAL_VAULT_PRINCIPAL, type PurchaseListing } from "./credential-vault.ts";
-import { purchaseCardFallback, purchaseOutboundCard } from "../outbound/outbound-wiring.ts";
-import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
+import { CredentialVault, fillResolverFor, LOCAL_VAULT_PRINCIPAL, type PurchaseListing } from "../../../server/vault/credential-vault.ts";
+import { purchaseCardFallback, purchaseOutboundCard } from "./outbound-wiring.ts";
+import type { VaultKeySource } from "../../../server/mcp/mcp-oauth.ts";
 
 // 4242... is the well-known test number, not a real card.
 const KEY: VaultKeySource = { kind: "key", key: Buffer.alloc(32, 7) };

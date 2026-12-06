@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 // Synthetic inbound call harness (#5535): V-1..V-4 on fixtures, loopback only.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +13,7 @@ import {
   parseInboundCallHarnessArgs,
   renderInboundCallHarnessMarkdown,
   runInboundCallHarness,
-} from "./inbound-call-harness.ts";
+} from "./qa-inbound-call-harness.ts";
 
 const dirs: string[] = [];
 afterEach(() => {

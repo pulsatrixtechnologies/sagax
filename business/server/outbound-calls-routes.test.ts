@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -6,13 +8,13 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { parseOutboundCall } from "../../shared/outbound-call.ts";
-import { json, readBody } from "../harness/http.ts";
-import { OutboundCalls, type OutboundCallRecord } from "../outbound/outbound-calls.ts";
-import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
-import { policyFor } from "../tools/tool-policy.ts";
-import { createOutboundCallRoutes } from "./outbound-calls.ts";
-import { setOrgApprovalPolicySource } from "../rules/custom-rules-org.ts";
-import { dispatchRoutes } from "./table.ts";
+import { json, readBody } from "../../server/harness/http.ts";
+import { OutboundCalls, type OutboundCallRecord } from "./outbound/outbound-calls.ts";
+import { requiredScope, type RequestAuth } from "../../server/auth/request-auth.ts";
+import { policyFor } from "../../server/tools/tool-policy.ts";
+import { createOutboundCallRoutes } from "./outbound-calls-routes.ts";
+import { setOrgApprovalPolicySource } from "../../server/rules/custom-rules-org.ts";
+import { dispatchRoutes } from "../../server/routes/table.ts";
 
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });

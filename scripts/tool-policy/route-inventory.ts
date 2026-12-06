@@ -86,7 +86,9 @@ function methodsOfConstant(lines: string[], i: number): RouteMethod[] | null {
 
 export function routeInventory(root: string): InventoryRoute[] {
   const seen = new Map<string, InventoryRoute>();
-  for (const full of sources(join(root, "server"))) {
+  // business/ answers routes too (the outbound calls, #6270): their rows are
+  // the same table's, reviewed like the core's
+  for (const full of [...sources(join(root, "server")), ...sources(join(root, "business"))]) {
     const file = relative(root, full).split("\\").join("/");
     const lines = readFileSync(full, "utf8").split("\n");
     lines.forEach((text, i) => {

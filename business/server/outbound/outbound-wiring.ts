@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 // R13 wiring (parité the reference design V4, 59, 83), kept out of server/index.ts: the
-// phone call cards (server/outbound/outbound-calls.ts) and the purchase cards of the
+// phone call cards (business/server/outbound/outbound-calls.ts) and the purchase cards of the
 // payment vault (server/vault/credential-vault.ts) in the conversation, the
 // person's answer routes, the Primary Bot's pending list, and the wake-up
 // that tells the bot what the person answered.
@@ -9,27 +11,27 @@
 // number, a security code, or an id in its words.
 import { randomBytes } from "node:crypto";
 
-import { formatPhone, ownerCallToPlaceArgs } from "../../shared/outbound-call.ts";
-import { lineVerifies } from "../reach-me/sms.ts";
-import { dedupeLiveLines } from "../../shared/phone-call-live.ts";
-import { PHONE_CALL_CONSENT_APPROVE, PHONE_CALL_CONSENT_DECLINE } from "../../shared/phone-call-consent.ts";
-import { purchaseContents } from "../../shared/payment-vault.ts";
-import { walletName } from "../../shared/single-use-card.ts";
-import { trackingLine } from "../../shared/order-tracking.ts";
-import type { OutboundCallResult, OutboundCard } from "../../shared/wire.ts";
-import type { PurchaseListing } from "../vault/credential-vault.ts";
+import { formatPhone, ownerCallToPlaceArgs } from "../../../shared/outbound-call.ts";
+import { lineVerifies } from "../../../server/reach-me/sms.ts";
+import { dedupeLiveLines } from "../../../shared/phone-call-live.ts";
+import { PHONE_CALL_CONSENT_APPROVE, PHONE_CALL_CONSENT_DECLINE } from "../../../shared/phone-call-consent.ts";
+import { purchaseContents } from "../../../shared/payment-vault.ts";
+import { walletName } from "../../../shared/single-use-card.ts";
+import { trackingLine } from "../../../shared/order-tracking.ts";
+import type { OutboundCallResult, OutboundCard } from "../../../shared/wire.ts";
+import type { PurchaseListing } from "../../../server/vault/credential-vault.ts";
 import {
   applyResult, callAnswerNote, callCard, callCardText, callResultNote, OutboundCalls, placePhoneCall,
   type IncomingCallResult, type OutboundCallRecord, type PlaceCallDeps,
 } from "./outbound-calls.ts";
-import { hangUpLiveCall, sendDtmfLiveCall, takeOverLiveCall, type LiveCallPatch } from "../phone/phone-call-control.ts";
-import { PhoneCallConsentStore } from "../phone/phone-call-consent.ts";
-import type { PrimaryCard, PrimaryDecision } from "../approvals/primary-approvals.ts";
-import { ORG_ALWAYS_ALLOW_OFF, standingGrantsAllowed } from "../rules/custom-rules-org.ts";
-import { createOutboundCallRoutes, type OutboundCallRouteDeps } from "../routes/outbound-calls.ts";
-import type { InternalRouteHandler } from "../routes/internal-route.ts";
-import { PASS, type RouteHandler } from "../routes/table.ts";
-import type { Message } from "../store.ts";
+import { hangUpLiveCall, sendDtmfLiveCall, takeOverLiveCall, type LiveCallPatch } from "../phone-call-control.ts";
+import { PhoneCallConsentStore } from "../../../server/phone/phone-call-consent.ts";
+import type { PrimaryCard, PrimaryDecision } from "../../../server/approvals/primary-approvals.ts";
+import { ORG_ALWAYS_ALLOW_OFF, standingGrantsAllowed } from "../../../server/rules/custom-rules-org.ts";
+import { createOutboundCallRoutes, type OutboundCallRouteDeps } from "../outbound-calls-routes.ts";
+import type { InternalRouteHandler } from "../../../server/routes/internal-route.ts";
+import { PASS, type RouteHandler } from "../../../server/routes/table.ts";
+import type { Message } from "../../../server/store.ts";
 
 export interface OutboundWiringDeps {
   dataDir: string;

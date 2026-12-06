@@ -36,6 +36,14 @@
 # the source-text tests and the parity pairs. Without a stamp it runs
 # verify:merge as before.
 #
+# A rebase that changes no patch (#6407): the commits this push adds on top
+# of the base match the previous pushed head (a range-diff with only "="
+# lines). The hook then runs the light checks only (lint, typecheck,
+# catalogs, terms) and writes no OK stamp. The merge queue still runs the
+# full gate on that head before it merges. A new branch, a changed patch, or
+# a range-diff that cannot run keeps the full gate. Guard tests stay on
+# every other push.
+#
 # Installed by `pnpm install` through scripts/install-git-hooks.mjs (sets
 # core.hooksPath). Skip once with `git push --no-verify`, or for a session
 # with SAGAX_SKIP_HOOKS=1.
@@ -64,6 +72,7 @@ LOCK_DIR="$STAMP_DIR/queue.lock"
 # commit; a deleted ref (all-zero sha) sends nothing.
 PUSHED=""
 RELEASE_PUSH=""
+PREV_PUSH=""
 if [ ! -t 0 ]; then
   while read -r _lref lsha _rref _rsha; do
     case "$lsha" in
@@ -73,6 +82,9 @@ if [ ! -t 0 ]; then
     [ -n "$lsha" ] || continue
     c="$(git rev-parse --verify -q "$lsha^{commit}" 2>/dev/null)" || c="$lsha"
     PUSHED="$PUSHED $c"
+    if [ "$c" = "$SHA" ]; then
+      PREV_PUSH="$_rsha"
+    fi
     case "$_rref" in refs/heads/release/*) RELEASE_PUSH=1 ;; esac
   done
 fi
@@ -369,6 +381,33 @@ case "${SAGAX_VERIFY_NICE:-}" in
   *[!0-9]*) ;;
   *) command -v nice >/dev/null 2>&1 && NICE="nice -n $SAGAX_VERIFY_NICE" ;;
 esac
+# "=" lines are unchanged patches. A "!", "<" or ">" summary, or any other
+# line (a patch body), is a content change. No previous head, the same sha,
+# or a range-diff that fails: not this path.
+content_free_rebase() {
+  prev="$1"
+  case "$prev" in
+    "" | *[!0-9a-f]*) return 1 ;;
+  esac
+  [ "$prev" = "$SHA" ] && return 1
+  git cat-file -e "${prev}^{commit}" 2>/dev/null || return 1
+  out="$(git range-diff --no-color "${BASE}..${prev}" "${BASE}..${SHA}" 2>/dev/null)" || return 1
+  printf '%s\n' "$out" | awk '
+    /^[[:space:]]*$/ { next }
+    /^[0-9-]+:[[:space:]]+[0-9a-f.]+[[:space:]]+=[[:space:]]/ { next }
+    { found = 1; exit }
+    END { exit found ? 1 : 0 }
+  '
+}
+if content_free_rebase "$PREV_PUSH"; then
+  short="$(git rev-parse --short "$PREV_PUSH" 2>/dev/null || printf '%s' "$PREV_PUSH")"
+  echo "pre-push: rebase with no content change since $short: light checks only (lint, typecheck, catalogs, terms), no OK stamp"
+  $NICE pnpm lint
+  $NICE pnpm typecheck
+  $NICE pnpm i18n:check
+  $NICE pnpm check:terms
+  exit 0
+fi
 if [ -f "$STAMP" ]; then
   TEST_SIDE="tests,related,extra-source-text,extra-parity-pairs"
   echo "pre-push: the stamp for $SHA_SHORT is not verify:merge's (no tests ran): ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $TEST_SIDE"
@@ -376,6 +415,9 @@ if [ -f "$STAMP" ]; then
   $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$TEST_SIDE"
   exit 0
 fi
+# SAGAX_VERIFY_CONTENT_CACHE=0 (or verify:merge --no-content-cache) turns the
+# content cache off for this push. The gate still runs; a green test is not
+# reused. The variable reaches verify:merge through the environment.
 echo "pre-push: ${NICE:+$NICE }pnpm verify:merge --base $BASE (git push --no-verify to skip)"
 $NICE pnpm verify:merge --base "$BASE"
 # Stamp is written by verify-merge.mjs on OK (shared across worktrees).

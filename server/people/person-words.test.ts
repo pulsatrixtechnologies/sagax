@@ -137,3 +137,10 @@ it.each(Object.values(ENGINE_SIGN_IN_NOTES))("says the engine sign-in note in th
   expect(serverLineIn("fr-CA", note)).toContain("n’est pas connecté.");
   expect(serverLineIn("fr-CA", note)).not.toContain("is not signed in");
 });
+
+it("says the exhausted reconnect line in the reader's language (#6089)", () => {
+  const stored = en["limitFailover.reconnect"];
+  expect(serverLineIn("en", stored)).toBe(stored);
+  expect(serverLineIn(undefined, stored)).toBe(stored);
+  expect(serverLineIn("fr-CA", stored)).toBe(fr["limitFailover.reconnect"]);
+});

@@ -107,19 +107,21 @@ organization facts and schedules. Claims prevent overlap and follow the
 owner and bot independently of the selected role. Legacy stored fields are
 inert compatibility data and never restore configuration controls.
 
-Before every merge (and before every push, through the pre-push hook), run
-`pnpm verify:merge`: the local gate (lint, typecheck, locale catalogs, source
+Before every merge, run `pnpm verify:merge`: the whole local gate (lint, typecheck, locale catalogs, source
 terms, contrast, unused files via `pnpm check:unused`, the guard tests that
-break `main` silently, the tests beside the files of the diff, iOS when `ios/`
+break `main` silently, the tests beside the files of the diff and the tests that reach them, iOS when `ios/`
 or `shared/` changed; when the `swift` binary is missing (and only then) that stage is
 skipped; a `swift --version` that fails any other way fails the gate. The summary and the pull request comment say the Swift tests were not run there,
 and they run after the merge). Tests that directly import a changed file have
 the same 150 s ceiling as the tests that reach it through other files; the
-summary names how many that ceiling leaves to the run after the merge. A push
-that is only a rebase with no patch change runs lint, typecheck, catalogs and
-terms, writes no OK stamp, and the merge queue runs the full gate before it
-merges. A few minutes;
-no CI runs on a private PR. It writes its result on the branch's pull request
+summary names how many that ceiling leaves to the run after the merge. A few minutes.
+The pre-push hook runs that whole gate on a push to `main` or a `release/*` branch.
+`SAGAX_GATE=merge` still selects it, and nothing sets that variable. A working push,
+including the merge queue's push, runs the light gate only (lint, typecheck, locale
+catalogs, source terms, the changed test files and the tests beside a changed source)
+and writes no OK stamp. A rebase that changes no patch runs lint, typecheck, catalogs
+and terms only, and writes no OK stamp. `pnpm verify:merge` by hand stays the whole gate.
+No CI runs on a private PR. It writes its result on the branch's pull request
 (a "verify:merge" comment with the commit it ran on): merge only a PR whose
 head commit has that OK; one without it was pushed around the gate
 (`--no-verify`). The full suite runs once, at the version cut.

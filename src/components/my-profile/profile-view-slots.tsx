@@ -84,7 +84,7 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   routines: routinesView("routines"),
 
   // L8: Routines, the calendar.
-  "routines-calendar": routines,
+  "routines-calendar": routinesView("routines-calendar"),
 
   // L7: Routines, the run logs.
   "routines-logs": routinesView("routines-logs"),

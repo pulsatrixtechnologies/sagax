@@ -73,7 +73,7 @@ import { useStoreSelector } from "@/state/store-selector";
 import { viewerCanCreateBots } from "@/lib/viewer";
 import { createAnswerErrorMessage, recoverCreatedRoutineAfterLostAnswer } from "@/lib/routine-save-recovery";
 import { limitResetWhen, type ResetMarker } from "@/lib/limit-resets";
-import { LimitResetMarker, type ResetDrop } from "@/components/routines/LimitResetMarkers";
+import { LimitResetMarker } from "@/components/routines/LimitResetMarkers";
 import { readableError } from "@/lib/plain-error";
 import {
   HOUR_HEIGHT,
@@ -97,6 +97,7 @@ import { AttachmentChips, BotPicker, formatWithAiRequest } from "./RoutineCalend
 import { EventEditorBody } from "./RoutineCalendarPage.tsx-parts/EventEditorBody";
 import { useRoutinesPage } from "./RoutineCalendarPage.tsx-parts/useRoutinesPage";
 import { RoutinesPageView } from "./RoutineCalendarPage.tsx-parts/RoutinesPageView";
+import type { CalendarGridProps } from "./routines/RoutinesProfileCalendar";
 import { RoutinesProfileView } from "./routines/RoutinesProfileView";
 import { RoutineWakeBar } from "./routines/RoutineWake";
 import { useProfileLook } from "./content-page";
@@ -375,7 +376,7 @@ const CalendarEventCard = memo(function CalendarEventCard({
   column,
   columns,
   reserveRight = 0,
-  past,
+  past, profile = false, hourHeight,
   onOpen,
   onResize,
 }: {
@@ -391,6 +392,8 @@ const CalendarEventCard = memo(function CalendarEventCard({
   reserveRight?: number;
   /** The occurrence is in the past (a plan there no longer moves). */
   past: boolean;
+  profile?: boolean;
+  hourHeight: number;
   onOpen: (item: CalendarEventItem) => void;
   onResize: (item: CalendarEventItem, minutes: number) => void;
 }) {
@@ -435,7 +438,7 @@ const CalendarEventCard = memo(function CalendarEventCard({
     const startDuration = previewDuration;
     let next = startDuration;
     const move = (pointer: PointerEvent) => {
-      next = Math.max(CALENDAR_SLOT_MINUTES, Math.min(240, Math.round((startDuration + ((pointer.clientY - startY) / HOUR_HEIGHT) * 60) / CALENDAR_SLOT_MINUTES) * CALENDAR_SLOT_MINUTES));
+      next = Math.max(CALENDAR_SLOT_MINUTES, Math.min(240, Math.round((startDuration + ((pointer.clientY - startY) / hourHeight) * 60) / CALENDAR_SLOT_MINUTES) * CALENDAR_SLOT_MINUTES));
       setPreviewDuration(next);
     };
     const up = () => {
@@ -471,26 +474,25 @@ const CalendarEventCard = memo(function CalendarEventCard({
         event.dataTransfer.setData(EVENT_DRAG_TYPE, JSON.stringify({ kind: item.kind, id: isCall ? item.call.id : routine!.id, at: item.at }));
       }}
       onClick={(event) => { event.stopPropagation(); onOpen(item); }}
-      className={cn("group absolute z-10 overflow-hidden rounded-md border text-left shadow-sm transition hover:z-20 hover:brightness-110 focus:z-20 focus:outline-none focus:ring-2 focus:ring-accent", previewDuration < 30 ? "px-1.5 py-0" : "px-2 py-1.5", (status === "cancelled" || deletedRoutine) && "opacity-55", deletedRoutine && "border-dashed", (status === "failed" || status === "missed") && "border-danger/60")}
+      className={cn("group absolute z-10 overflow-hidden rounded-md border text-left transition hover:z-20 hover:brightness-110 focus:z-20 focus:outline-none focus:ring-2 focus:ring-accent", profile ? isCall ? "border-accent/40 bg-accent/25 text-ink" : "border-accent/25 bg-accent/10 text-ink" : "shadow-sm", profile && titleOnly ? "px-1 py-0" : previewDuration < 30 ? "px-1.5 py-0" : "px-2 py-1.5", (status === "cancelled" || deletedRoutine) && "opacity-55", deletedRoutine && "border-dashed", (status === "failed" || status === "missed") && "border-danger/60")}
       style={{
         left: `calc(${(column / columns) * 100}% + 2px)`,
         width: `calc(${100 / columns}% - ${4 + reserveRight}px)`,
-        top: `${((new Date(item.at).getHours() * 60 + new Date(item.at).getMinutes()) / 60) * HOUR_HEIGHT}px`,
-        height: `${Math.max(16, (previewDuration / 60) * HOUR_HEIGHT)}px`,
-        background: `linear-gradient(110deg, color-mix(in srgb, ${color} 58%, #242424), color-mix(in srgb, ${color} 28%, #181818))`,
-        borderColor: `color-mix(in srgb, ${color} 70%, transparent)`,
+        top: `${((new Date(item.at).getHours() * 60 + new Date(item.at).getMinutes()) / 60) * hourHeight}px`,
+        height: `${Math.max(16, (previewDuration / 60) * hourHeight)}px`,
+        ...(profile ? {} : { background: `linear-gradient(110deg, color-mix(in srgb, ${color} 58%, #242424), color-mix(in srgb, ${color} 28%, #181818))`, borderColor: `color-mix(in srgb, ${color} 70%, transparent)` }),
       }}
     >
-      <div className="flex min-w-0 items-start gap-1.5 text-white">
-        {previewDuration >= 30 && (isCall ? <Video size={compact ? 13 : 15} className="mt-0.5 shrink-0" /> : primary ? <BotAvatar bot={primary} state={status ? statusState(status) : "idle"} size={compact ? 16 : 26} animated={status === "running" || status === "waiting"} /> : null)}
+      <div className={cn("flex min-w-0 items-start gap-1.5", !profile && "text-white")}>
+        {previewDuration >= 30 && (!profile || !compact) && (isCall ? <Video size={compact ? 13 : 15} className="mt-0.5 shrink-0" /> : primary ? <BotAvatar bot={primary} state={status ? statusState(status) : "idle"} size={compact ? 16 : 26} animated={status === "running" || status === "waiting"} /> : null)}
         <div className="min-w-0 flex-1">
           <div className={cn("truncate text-[11px] font-semibold", previewDuration < 30 ? "leading-none" : "leading-tight")}>{name}</div>
-          {!titleOnly && <div className="mt-0.5 truncate text-[11px] text-white/75">{metaLine}</div>}
-          {!titleOnly && previewDuration >= 45 && otherOwner && <RoutineOwnerBadge owner={otherOwner} size={12} className="mt-0.5 max-w-full text-[11px] text-white/80" />}
+          {!titleOnly && <div className={cn("mt-0.5 truncate text-[11px]", profile ? "text-ink-secondary" : "text-white/75")}>{metaLine}</div>}
+          {!titleOnly && previewDuration >= 45 && otherOwner && <RoutineOwnerBadge owner={otherOwner} size={12} className={cn("mt-0.5 max-w-full text-[11px]", profile ? "text-ink-secondary" : "text-white/80")} />}
         </div>
         {!titleOnly && ownerBots.length > 1 && <span className="rounded bg-black/20 px-1 py-0.5 text-[11px]">+{ownerBots.length - 1}</span>}
       </div>
-      {isCall && <div onPointerDown={beginResize} className="absolute inset-x-1 bottom-0 h-1.5 cursor-ns-resize rounded-full opacity-0 transition-opacity group-hover:opacity-100" aria-label={t("routineCalendar.resizeEvent")}><div className="mx-auto mt-0.5 h-0.5 w-5 rounded-full bg-white/55" /></div>}
+      {isCall && <div onPointerDown={beginResize} className="absolute inset-x-1 bottom-0 h-1.5 cursor-ns-resize rounded-full opacity-0 transition-opacity group-hover:opacity-100" aria-label={t("routineCalendar.resizeEvent")}><div className={cn("mx-auto mt-0.5 h-0.5 w-5 rounded-full", profile ? "bg-ink-secondary" : "bg-white/55")} /></div>}
     </button>
   );
 });
@@ -546,22 +548,9 @@ const CalendarGrid = memo(function CalendarGrid({
   onResize,
   markers,
   onDropOnReset,
-  pending,
-}: {
-  anchor: number;
-  days: number;
-  items: CalendarEventItem[];
-  bots: Bot[];
-  groups: Group[];
-  onOpen: (item: CalendarEventItem) => void;
-  onCreate: (seed: EventSeed) => void;
-  onMove: (item: { kind: EventKind; id: string; at: number }, nextAt: number) => void;
-  onResize: (item: CalendarEventItem, duration: number) => void;
-  markers?: ResetMarker[];
-  onDropOnReset?: (drop: ResetDrop, marker: ResetMarker) => void;
-  /** The slot quick create is open on: it stays marked while the popover is up. */
-  pending?: { at: number; durationMinutes: number; kind: EventKind } | null;
-}) {
+  pending, profile = false,
+}: CalendarGridProps) {
+  const hourHeight = profile ? 40 : HOUR_HEIGHT;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [selection, setSelection] = useState<{ day: number; start: number; end: number } | null>(null);
   const [dragPreview, setDragPreview] = useState<{ day: number; at: number } | null>(null);
@@ -591,14 +580,14 @@ const CalendarGrid = memo(function CalendarGrid({
     return Array.from({ length: 24 }, (_, hour) => hour === 0 ? "" : format.format(new Date(2000, 0, 1, hour)));
   }, []);
   const phone = useSidebarViewport() === "phone";
-  const { gridTemplateColumns, minWidth } = calendarGridColumns(days, phone);
+  const { gridTemplateColumns, minWidth } = calendarGridColumns(days, phone || profile);
 
   useEffect(() => {
     const viewport = scrollRef.current;
     if (!viewport) return;
     const now = new Date();
-    const hour = starts.includes(today) ? Math.max(0, now.getHours() - 2) : 7;
-    viewport.scrollTo({ top: hour * HOUR_HEIGHT });
+    const hour = profile ? 7 : starts.includes(today) ? Math.max(0, now.getHours() - 2) : 7;
+    viewport.scrollTo({ top: hour * hourHeight });
   }, [days]);
 
   // The bots read when a drag starts, so the listeners stay put while the
@@ -625,28 +614,28 @@ const CalendarGrid = memo(function CalendarGrid({
 
   const beginSelection = (event: ReactPointerEvent<HTMLDivElement>, day: number) => {
     if (event.button !== 0 || (event.target as HTMLElement).closest("[data-event-card]")) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const start = slotAt(day, event.clientY, rect.top, HOUR_HEIGHT);
+    const column = event.currentTarget;
+    const rect = column.getBoundingClientRect();
+    const start = slotAt(day, event.clientY, rect.top, hourHeight);
     let end = start + 30 * 60_000;
-    // 2026-11-03 (JC): a plain click on the grid never opens the create
-    // dialog; only a drag over the slots does (or a right-click, below).
+    // Tools keeps drag-selection and right-click; the profile also accepts a click.
     const startY = event.clientY;
     let dragged = false;
     const move = (pointer: PointerEvent) => {
       if (!dragged && Math.abs(pointer.clientY - startY) < 6) return;
       dragged = true;
-      const current = slotAt(day, pointer.clientY, rect.top, HOUR_HEIGHT);
+      const current = slotAt(day, pointer.clientY, rect.top, hourHeight);
       end = Math.max(start + CALENDAR_SLOT_MINUTES * 60_000, current + CALENDAR_SLOT_MINUTES * 60_000);
       setSelection({ day, start, end });
     };
-    const up = () => {
+    const up = (pointer: PointerEvent) => {
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", up);
       setSelection(null);
-      if (!dragged) return;
+      if (!dragged && (!profile || !(pointer.target instanceof Node) || !column.contains(pointer.target))) return;
       // Beside the day's column at the slot's top, so the marked slot stays in view.
-      const slotTop = rect.top + ((new Date(start).getHours() * 60 + new Date(start).getMinutes()) / 60) * HOUR_HEIGHT;
-      onCreate({ kind: "routine", at: start, durationMinutes: Math.max(CALENDAR_SLOT_MINUTES, Math.round((end - start) / 60_000)), botIds: [], anchor: { x: rect.right, y: slotTop, left: rect.left } });
+      const slotTop = rect.top + ((new Date(start).getHours() * 60 + new Date(start).getMinutes()) / 60) * hourHeight;
+      onCreate({ kind: "routine", at: start, durationMinutes: dragged ? Math.max(CALENDAR_SLOT_MINUTES, Math.round((end - start) / 60_000)) : 30, botIds: [], anchor: { x: rect.right, y: slotTop, left: rect.left } });
     };
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up, { once: true });
@@ -656,8 +645,8 @@ const CalendarGrid = memo(function CalendarGrid({
     if ((event.target as HTMLElement).closest("[data-event-card]")) return;
     event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
-    const at = slotAt(day, event.clientY, rect.top, HOUR_HEIGHT);
-    const slotTop = rect.top + ((new Date(at).getHours() * 60 + new Date(at).getMinutes()) / 60) * HOUR_HEIGHT;
+    const at = slotAt(day, event.clientY, rect.top, hourHeight);
+    const slotTop = rect.top + ((new Date(at).getHours() * 60 + new Date(at).getMinutes()) / 60) * hourHeight;
     onCreate({ kind: "routine", at, durationMinutes: 30, botIds: [], anchor: { x: rect.right, y: slotTop, left: rect.left } });
   };
 
@@ -665,7 +654,7 @@ const CalendarGrid = memo(function CalendarGrid({
     event.preventDefault();
     setDragPreview(null);
     const rect = event.currentTarget.getBoundingClientRect();
-    const at = slotAt(day, event.clientY, rect.top, HOUR_HEIGHT);
+    const at = slotAt(day, event.clientY, rect.top, hourHeight);
     const botId = event.dataTransfer.getData(BOT_DRAG_TYPE);
     if (botId) return onCreate({ kind: "routine", at, durationMinutes: 30, botIds: [botId], anchor: { x: event.clientX, y: event.clientY } });
     const raw = event.dataTransfer.getData(EVENT_DRAG_TYPE);
@@ -683,7 +672,7 @@ const CalendarGrid = memo(function CalendarGrid({
     event.preventDefault();
     event.dataTransfer.dropEffect = event.dataTransfer.types.includes(EVENT_DRAG_TYPE) ? "move" : "copy";
     const rect = event.currentTarget.getBoundingClientRect();
-    const at = slotAt(day, event.clientY, rect.top, HOUR_HEIGHT);
+    const at = slotAt(day, event.clientY, rect.top, hourHeight);
     setDragPreview((current) => current?.day === day && current.at === at ? current : { day, at });
   };
 
@@ -696,46 +685,47 @@ const CalendarGrid = memo(function CalendarGrid({
         </div>
       </div>
     )}
-    <div ref={scrollRef} className={cn("min-h-0 flex-1 overflow-auto border-l border-t border-hairline/40 bg-app", botDrag && "bg-accent/[0.03]")}>
-      <div className="sticky top-0 z-30 grid bg-app/95 backdrop-blur" style={{ gridTemplateColumns, minWidth }}>
-        <div className={cn("border-b border-r border-hairline/40 py-3 text-center font-medium text-ink-secondary", phone ? "px-0.5 text-[10px]" : "px-2 text-[12px]")}>{formatGmtOffset(-new Date(anchor).getTimezoneOffset())}</div>
+    <div ref={scrollRef} data-calendar-scroll="" className={cn("min-h-0 flex-1 overflow-auto border-hairline/40", profile ? "rounded-2xl border bg-card" : "border-l border-t bg-app", botDrag && "bg-accent/[0.03]")}>
+      <div className={cn("sticky top-0 z-30 grid backdrop-blur", profile ? "bg-card" : "bg-app/95")} style={{ gridTemplateColumns, minWidth }}>
+        <div className={cn("border-b border-r border-hairline/40 py-3 text-center font-medium text-ink-secondary", phone ? "px-0.5 text-[10px]" : "px-2 text-[12px]")}>{!profile && formatGmtOffset(-new Date(anchor).getTimezoneOffset())}</div>
         {starts.map((start) => {
           const date = new Date(start);
           const isToday = start === today;
+          if (profile) return <div key={start} role="columnheader" className={cn("truncate border-b border-r border-hairline/40 px-0.5 py-2 text-center text-[11px] font-medium last:border-r-0", isToday ? "bg-accent/[0.035] text-accent" : "text-ink-secondary")}>{weekdayNames[date.getDay()]} {date.getDate()}</div>;
           return <div key={start} role="columnheader" className={cn("min-w-0 border-b border-r border-hairline/40 py-2 text-center last:border-r-0", phone ? "px-0.5" : "px-2", isToday && "bg-accent/[0.035]")}><div className={cn("truncate font-medium", phone ? "text-[10px]" : "text-[11px]", isToday ? "text-accent" : "text-ink-secondary")}>{weekdayNames[date.getDay()]}</div><div className={cn("mx-auto mt-1 flex items-center justify-center rounded-full font-medium", phone ? "size-7 text-[13px]" : "size-8 text-[15px]", isToday ? "bg-accent text-accent-ink" : "text-ink")}>{date.getDate()}</div></div>;
         })}
       </div>
-      <div role="grid" aria-label={t("routineCalendar.calendarAria")} onDragEnd={() => setDragPreview(null)} className="relative grid" style={{ height: HOUR_HEIGHT * 24, gridTemplateColumns, minWidth }}>
+      <div role="grid" aria-label={t("routineCalendar.calendarAria")} onDragEnd={() => setDragPreview(null)} className="relative grid" style={{ height: hourHeight * 24, gridTemplateColumns, minWidth }}>
         <div className="relative border-r border-hairline/40">
-          {hourLabels.map((label, hour) => <div key={hour} className={cn("absolute -translate-y-1/2 tabular-nums", phone ? "right-1 text-[10px]" : "right-2 text-[11px]", "text-ink-tertiary")} data-hour-label="" style={{ top: hour * HOUR_HEIGHT }}>{label}</div>)}
+          {hourLabels.map((label, hour) => <div key={hour} className={cn("absolute -translate-y-1/2 tabular-nums", phone ? "right-1 text-[10px]" : "right-2 text-[11px]", "text-ink-tertiary")} data-hour-label="" style={{ top: hour * hourHeight }}>{label}</div>)}
         </div>
         {dayLayouts.map(({ start, shown: dayItems, overflow, layouts: collisionLayouts, crowded }) => {
           const now = new Date(minuteNow);
-          const nowTop = ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR_HEIGHT;
+          const nowTop = ((now.getHours() * 60 + now.getMinutes()) / 60) * hourHeight;
           const selected = selection?.day === start ? selection : null;
           const preview = dragPreview?.day === start ? dragPreview : null;
           return (
             <div key={start} role="gridcell" aria-label={t("routineCalendar.dayCalendar", { date: niceDate(start) })} onPointerDown={(event) => beginSelection(event, start)} onContextMenu={(event) => createFromMenu(event, start)} onDragOver={(event) => previewDrop(event, start)} onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragPreview(null); }} onDrop={(event) => drop(event, start)} className={cn("relative border-r border-hairline/40 last:border-r-0", start === today && "bg-accent/[0.025]")}>
-              {Array.from({ length: 48 }, (_, half) => <div key={half} className={cn("pointer-events-none absolute inset-x-0 border-t", half % 2 === 0 ? "border-hairline/30" : "border-hairline/10")} style={{ top: (half / 2) * HOUR_HEIGHT }} />)}
+              {Array.from({ length: 48 }, (_, half) => <div key={half} className={cn("pointer-events-none absolute inset-x-0 border-t", half % 2 === 0 ? "border-hairline/30" : "border-hairline/10")} style={{ top: (half / 2) * hourHeight }} />)}
               {start === today && <div className="pointer-events-none absolute inset-x-0 z-20 flex items-center" style={{ top: nowTop }}><span className="-ml-1 size-2 rounded-full bg-danger" /><span className="h-px flex-1 bg-danger/80" /></div>}
-              {selected && <div className="pointer-events-none absolute inset-x-1 z-10 rounded-md border border-accent/70 bg-accent/20" style={{ top: ((new Date(selected.start).getHours() * 60 + new Date(selected.start).getMinutes()) / 60) * HOUR_HEIGHT, height: Math.max(16, ((selected.end - selected.start) / 3_600_000) * HOUR_HEIGHT) }} />}
-              {!selected && pending && startOfDay(pending.at) === start && <div data-calendar-pending="" className="pointer-events-none absolute inset-x-1 z-10 overflow-hidden rounded-md border border-accent/70 bg-accent/15 px-2 py-1 text-[12px] font-medium text-accent-text" style={{ top: ((new Date(pending.at).getHours() * 60 + new Date(pending.at).getMinutes()) / 60) * HOUR_HEIGHT, height: Math.max(16, (pending.durationMinutes / 60) * HOUR_HEIGHT) }}>{pending.kind === "call" ? t("routineCalendar.newEvent") : t("routineEditor.titleNew")}</div>}
-              {preview && <div className="pointer-events-none absolute inset-x-1 z-20 rounded-md border border-accent/80 bg-accent/25 shadow-sm" style={{ top: ((new Date(preview.at).getHours() * 60 + new Date(preview.at).getMinutes()) / 60) * HOUR_HEIGHT, height: HOUR_HEIGHT / 2 }}><div className="px-2 py-1 text-[11px] font-medium text-accent">{niceTime(preview.at)}</div></div>}
-              {dayItems.map((item) => <CalendarEventCard key={item.id} item={item} bots={bots} groups={groups} compact={days === 7} column={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).column} columns={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).columns} reserveRight={crowded.has(item.id) ? 34 : 0} past={item.at < minuteNow} onOpen={onOpen} onResize={onResize} />)}
+              {selected && <div className="pointer-events-none absolute inset-x-1 z-10 rounded-md border border-accent/70 bg-accent/20" style={{ top: ((new Date(selected.start).getHours() * 60 + new Date(selected.start).getMinutes()) / 60) * hourHeight, height: Math.max(16, ((selected.end - selected.start) / 3_600_000) * hourHeight) }} />}
+              {!selected && pending && startOfDay(pending.at) === start && <div data-calendar-pending="" className="pointer-events-none absolute inset-x-1 z-10 overflow-hidden rounded-md border border-accent/70 bg-accent/15 px-2 py-1 text-[12px] font-medium text-accent-text" style={{ top: ((new Date(pending.at).getHours() * 60 + new Date(pending.at).getMinutes()) / 60) * hourHeight, height: Math.max(16, (pending.durationMinutes / 60) * hourHeight) }}>{pending.kind === "call" ? t("routineCalendar.newEvent") : t("routineEditor.titleNew")}</div>}
+              {preview && <div className="pointer-events-none absolute inset-x-1 z-20 rounded-md border border-accent/80 bg-accent/25 shadow-sm" style={{ top: ((new Date(preview.at).getHours() * 60 + new Date(preview.at).getMinutes()) / 60) * hourHeight, height: hourHeight / 2 }}><div className="px-2 py-1 text-[11px] font-medium text-accent">{niceTime(preview.at)}</div></div>}
+              {dayItems.map((item) => <CalendarEventCard key={item.id} item={item} bots={bots} groups={groups} compact={days === 7 || (profile && days === 3)} hourHeight={hourHeight} profile={profile} column={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).column} columns={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).columns} reserveRight={crowded.has(item.id) ? 34 : 0} past={item.at < minuteNow} onOpen={onOpen} onResize={onResize} />)}
               {(markers ?? NO_MARKERS).filter((marker) => startOfDay(marker.at) === start).map((marker) => (
                 <LimitResetMarker
                   key={marker.engine}
                   marker={marker}
-                  hourHeight={HOUR_HEIGHT}
+                  profile={profile} hourHeight={hourHeight}
                   onDrop={onDropOnReset ? (drop) => onDropOnReset(drop, marker) : undefined}
                 />
               ))}
               {overflow.map((group) => {
                 const layout = collisionLayouts.get(group.id.slice("more-".length)) ?? { column: 0, columns: 1 };
-                const top = ((new Date(group.at).getHours() * 60 + new Date(group.at).getMinutes()) / 60) * HOUR_HEIGHT;
+                const top = ((new Date(group.at).getHours() * 60 + new Date(group.at).getMinutes()) / 60) * hourHeight;
                 return (
-                  <div key={group.id} data-slot-more className={cn("absolute", moreOpen === group.id ? "z-40" : "z-20")} style={{ left: `calc(${((layout.column + 1) / layout.columns) * 100}% - 34px)`, width: 30, top, height: Math.max(16, HOUR_HEIGHT / 2) }}>
-                    <button ref={moreOpen === group.id ? moreButtonRef : undefined} type="button" aria-expanded={moreOpen === group.id} aria-label={t("routineCalendar.moreAt", { count: group.items.length, time: niceTime(group.at) })} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setMoreOpen((current) => current === group.id ? null : group.id); }} className="h-full w-full rounded-md border border-hairline/60 bg-raised px-0.5 text-center text-[11px] font-semibold text-ink-secondary hover:text-ink focus:outline-none focus:ring-2 focus:ring-accent">+{group.items.length}</button>
+                  <div key={group.id} data-slot-more className={cn("absolute", moreOpen === group.id ? "z-40" : "z-20")} style={{ left: `calc(${((layout.column + 1) / layout.columns) * 100}% - 34px)`, width: 30, top, height: Math.max(16, hourHeight / 2) }}>
+                    <button ref={moreOpen === group.id ? moreButtonRef : undefined} type="button" aria-haspopup={profile ? "menu" : undefined} aria-expanded={moreOpen === group.id} aria-label={t("routineCalendar.moreAt", { count: group.items.length, time: niceTime(group.at) })} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setMoreOpen((current) => current === group.id ? null : group.id); }} className="h-full w-full rounded-md border border-hairline/60 bg-raised px-0.5 text-center text-[11px] font-semibold text-ink-secondary hover:text-ink focus:outline-none focus:ring-2 focus:ring-accent">+{group.items.length}</button>
                     {moreOpen === group.id && (
                       <AnchoredPopover anchorRef={moreButtonRef} role="menu" data-slot-more="" maxHeight={256} onPointerDown={(event) => event.stopPropagation()} className={cn(MENU_SURFACE, MENU_FIT_ROW, "max-h-64 overflow-y-auto")}>
                         {group.items.map((entry) => (
@@ -1040,9 +1030,8 @@ export function RoutineEditor({
 }
 
 export const RoutinesPage = memo(function RoutinesPage(props: { onBack: () => void; onOpenRoom: (id: string) => void; embedded?: boolean; fill?: boolean }) {
-  const m = useRoutinesPage(props);
-  // Inside My profile's frame the page is the profile's own (the List and the Run logs, #6181); elsewhere, today's.
   const framed = useProfileLook();
-  if (framed) return <RoutinesProfileView m={m} chrome={{ QuickComposer, EventEditor, EventDetails }} />;
+  const m = useRoutinesPage(props, framed);
+  if (framed) return <RoutinesProfileView m={m} chrome={{ CalendarGrid, QuickComposer, EventEditor, EventDetails }} />;
   return <RoutinesPageView m={m} chrome={{ CalendarGrid, QuickComposer, EventEditor, EventDetails, RoutineWakeBar }} />;
 });

@@ -5528,6 +5528,8 @@
   "sidebar.preview.waitingFor": "En attente de toi : {text}",
   "sidebar.preview.waitingOnTeammate": "En attente d'un coéquipier…",
   "sidebar.preview.waitingOnNamed": "En attente de {names}…",
+  "sidebar.preview.waitingOnNamedWork": "En attente de {name} : {work}…",
+  "sidebar.preview.waitingOnTeammateCount": "En attente de {count} coéquipiers…",
   "sidebar.preview.working": "En cours…",
   "sidebar.preview.you": "Toi : {text}",
   "sidebar.profile.activeRoutines": "{count} routines actives",

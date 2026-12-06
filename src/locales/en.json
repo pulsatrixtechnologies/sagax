@@ -7473,6 +7473,8 @@
   "sidebar.preview.waitingFor": "Waiting for you: {text}",
   "sidebar.preview.waitingOnTeammate": "Waiting on a teammate…",
   "sidebar.preview.waitingOnNamed": "Waiting on {names}…",
+  "sidebar.preview.waitingOnNamedWork": "Waiting on {name}: {work}…",
+  "sidebar.preview.waitingOnTeammateCount": "Waiting on {count} teammates…",
   "sidebar.preview.working": "Working…",
   "sidebar.preview.you": "You: {text}",
   "sidebar.profile.activeRoutines": "{count} active routines",

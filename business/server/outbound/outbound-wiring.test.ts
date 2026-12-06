@@ -1,13 +1,15 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { PurchaseListing } from "../vault/credential-vault.ts";
+import type { PurchaseListing } from "../../../server/vault/credential-vault.ts";
 import { outboundWiring, primaryOutboundDecision, primaryPurchaseCard, purchaseCardFallback, purchaseOutboundCard, type OutboundWiringDeps } from "./outbound-wiring.ts";
-import type { Message } from "../store.ts";
-import { autoVerdict } from "../approvals/auto-approve.ts";
-import { setOrgApprovalPolicySource } from "../rules/custom-rules-org.ts";
+import type { Message } from "../../../server/store.ts";
+import { autoVerdict } from "../../../server/approvals/auto-approve.ts";
+import { setOrgApprovalPolicySource } from "../../../server/rules/custom-rules-org.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });

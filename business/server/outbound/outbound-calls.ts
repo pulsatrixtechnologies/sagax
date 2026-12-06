@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 // Outbound phone calls a bot places for the person (parité the reference design V4,
 // spec docs/specs/bot-telephony.md 4.4, 5.7 and 6.5; shared/outbound-call.ts).
 //
@@ -32,15 +34,15 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { writeFileAtomic } from "../atomic.ts";
-import { standingGrantsAllowed } from "../rules/custom-rules-org.ts";
-import { normalizePhone } from "../../shared/allowed-recipients.ts";
+import { writeFileAtomic } from "../../../server/atomic.ts";
+import { standingGrantsAllowed } from "../../../server/rules/custom-rules-org.ts";
+import { normalizePhone } from "../../../shared/allowed-recipients.ts";
 import {
   callDigestSource, canadianNumber, conversationDisclosure, formatPhone, maskPhone, parseOutboundCall, voiceCallArgs,
   type CallLanguage, type OutboundCallRequest,
-} from "../../shared/outbound-call.ts";
-import { wrapUntrusted } from "../../shared/safety-review.ts";
-import type { OutboundCallResult, OutboundCard } from "../../shared/wire.ts";
+} from "../../../shared/outbound-call.ts";
+import { wrapUntrusted } from "../../../shared/safety-review.ts";
+import type { OutboundCallResult, OutboundCard } from "../../../shared/wire.ts";
 
 export const CALL_APPROVAL_MS = 15 * 60_000;
 export const CALL_RETENTION_MS = 30 * 24 * 60 * 60_000;

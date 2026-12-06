@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 // The person's answer to a phone call card (server/outbound/outbound-calls.ts):
 //
 //   POST /api/me/phone-calls                  the calls waiting on this person
@@ -15,10 +17,10 @@
 // off. A person who protects "money" with a security key steps up as for
 // a purchase.
 import { formatPhone } from "../../shared/outbound-call.ts";
-import { OutboundCallError, type OutboundCallRecord, type OutboundCalls } from "../outbound/outbound-calls.ts";
-import type { RequestAuth } from "../auth/request-auth.ts";
-import { PASS, type RouteHandler } from "./table.ts";
-import { ORG_ALWAYS_ALLOW_OFF, standingGrantsAllowed } from "../rules/custom-rules-org.ts";
+import { OutboundCallError, type OutboundCallRecord, type OutboundCalls } from "./outbound/outbound-calls.ts";
+import type { RequestAuth } from "../../server/auth/request-auth.ts";
+import { PASS, type RouteHandler } from "../../server/routes/table.ts";
+import { ORG_ALWAYS_ALLOW_OFF, standingGrantsAllowed } from "../../server/rules/custom-rules-org.ts";
 
 export interface OutboundCallRouteDeps {
   calls: OutboundCalls;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 // Team secrets and Phone calls are rows of the Organization's bots card
 // (2026-10-26): no heading or card of their own inside it, no native
 // <select> or checkbox, and the secret's editor only once asked for.
@@ -6,9 +8,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as store from "@/state/store";
-import { EditorBox, EditorField, PillSelect } from "../SettingsPrimitives";
+import { EditorBox, EditorField, PillSelect } from "../../../src/components/SettingsPrimitives";
 import { OrgPhoneCalls } from "./OrgPhoneCalls";
-import { OrgTeamSecrets } from "./OrgTeamSecrets";
+import { OrgTeamSecrets } from "../../../src/components/settings/OrgTeamSecrets";
 
 afterEach(() => vi.restoreAllMocks());
 

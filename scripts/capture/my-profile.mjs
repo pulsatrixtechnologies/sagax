@@ -74,6 +74,15 @@ const GALLERIES = {
       { name: "browse-bots-detail", query: "profile", click: '[data-catalog-card="bot:nimbus"] button', wait: "[data-catalog-tabpanel]" },
     ],
   },
+  calendar: {
+    page: "my-profile-routines.html",
+    ready: '[data-routines-body="calendar"]',
+    now: "2026-12-02T17:30:00Z",
+    shots: [
+      { name: "routines-calendar", query: "view=routines-calendar&limit=1", wait: "[data-calendar-upcoming]" },
+      { name: "routines-calendar-menu", query: "view=routines-calendar&menu=more&org=1&wake=1&limit=1", menu: "[data-automations-menu] > [role=menu]" },
+    ],
+  },
   // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery with the switch on.
   memory: {
     page: "memory-manager.html",
@@ -198,8 +207,9 @@ try {
     for (const viewport of viewports) {
       for (const skin of skins) {
         // a gallery of long views asks for a taller window, so a shot shows the whole view
-        const context = await browser.newContext({ viewport: gallery.height ? { ...viewport, height: gallery.height } : viewport, deviceScaleFactor: 2, colorScheme: skin.label === "dark" ? "dark" : "light" });
+        const context = await browser.newContext({ viewport: gallery.height ? { ...viewport, height: gallery.height } : viewport, deviceScaleFactor: 2, colorScheme: skin.label === "dark" ? "dark" : "light", ...(gallery.now ? { timezoneId: "America/Toronto" } : {}) });
         const page = await context.newPage();
+        if (gallery.now) await page.clock.setFixedTime(new Date(gallery.now));
         page.on("pageerror", (error) => findings.push({ shot: id, problem: `page error: ${error.message}` }));
         for (const lang of langs) {
           for (const shot of gallery.shots) {

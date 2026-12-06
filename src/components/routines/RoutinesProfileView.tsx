@@ -8,13 +8,13 @@
 // (content-page.tsx, profile-card.tsx).
 //
 // Each tab is a view of the profile (src/lib/profile-views.ts), so the store
-// opens it: the Calendar is still today's page until its own lot, and
+// opens it: the Calendar uses the same schedule model, and
 // Webhooks is the Webhooks view (D-20261202-019). A run of the Run logs opens
 // in place; from the List, a run still opens in the main chat area. Escape
 // and Cmd+[ close that run before they leave the view (useProfileInnerBack).
 // The frame's round close does what the page's own close did (back to the
 // Team map when it opened from there, else the chat), so the page draws none.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { CalendarDays, CircleAlert, X } from "lucide-react";
 
 import { LimitMovedNote, useLimitMoves } from "@/components/automations/LimitMoveMenu";
@@ -33,6 +33,7 @@ import { RoutineAwayBanner } from "./RoutineAwayBanner";
 import { RoutineFolderMenuNotice, useRoutineFolderMenu } from "./RoutineFolderMenu";
 import { RoutineMenuPortal, RoutineRowMenuConnected } from "./RoutineRowMenu";
 import { RoutineScopeBar } from "./RoutineScopeBar";
+import { RoutinesCalendarMenu, RoutinesProfileCalendar, type CalendarGridProps } from "./RoutinesProfileCalendar";
 import { RoutinesProfileList } from "./RoutinesProfileList";
 import { NewRoutineMenu, RoutinesListMenu } from "./RoutinesProfileMenus";
 import { RunLogDetail } from "./RunLogDetail";
@@ -42,7 +43,7 @@ import { ROUTINE_LOG_PAGE, useRoutineLogFilters } from "./useRoutineLogFilters";
 type Tab = "list" | "calendar" | "logs";
 const TAB_VIEW = { list: "routines", calendar: "routines-calendar", logs: "routines-logs" } as const;
 
-export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrome: RoutinesPanelsChrome }) {
+export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrome: RoutinesPanelsChrome & { CalendarGrid: ComponentType<CalendarGridProps> } }) {
   const {
     onOpenRoom, state, dispatch, advanced, routinesOnly, newMenuRef, navMenuRef, section, scoped,
     botFilter, setBotFilter, routineFilter, setRoutineFilter, statusFilter, setStatusFilter, calls, setSelected,
@@ -52,7 +53,9 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
     scopeShown, overviewShown, hideStatus, activeFilters, logScopeFilters, clearFilters, editor, setEditor, liveSelected,
   } = m;
   const logs = section === "logs";
+  const calendar = m.calendarGrid;
   const [query, setQuery] = useState("");
+  const [calendarQuery, setCalendarQuery] = useState("");
   const [period, setPeriod] = useState<RunsPeriod>("week");
   const [groupBy, setGroupByState] = useState<RoutineListGroupBy>(() => routineListGroupBy(viewerId));
   const setGroupBy = (next: RoutineListGroupBy) => { setGroupByState(next); saveRoutineListGroupBy(viewerId, next); };
@@ -108,7 +111,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
   useProfileInnerBack(() => {
     if (editor) { setEditor(null); return true; }
     if (logs && openRunId) { setOpenRunId(null); return true; }
-    if (liveSelected && (liveSelected.kind === "call" || liveSelected.routine)) { setSelected(null); return true; }
+    if (liveSelected) { setSelected(null); return true; }
     return false;
   });
   // The app's own confirmation (ConfirmProvider): it sits above the frame, so its Escape cancels it and nothing else.
@@ -139,18 +142,19 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
           onCall={routinesOnly ? undefined : () => { toList(); openCreate({ kind: "call" }); }}
           onWebhook={routinesOnly || visibleBots.length === 0 ? undefined : () => dispatch({ type: "showProfile", view: "routines-webhooks" })} />}
         primary={<>
-          <PageSegment<Tab> label={t("routines.view.label")} value={logs ? "logs" : "list"} onChange={selectTab} data-routines-tabs="" options={[
+          <PageSegment<Tab> label={t("routines.view.label")} value={logs ? "logs" : calendar ? "calendar" : "list"} onChange={selectTab} data-routines-tabs="" options={[
             { value: "list", label: t("routinesProfile.tab.list"), data: { "data-page-tab": "list" } },
             { value: "calendar", label: t("connectApps.capabilities.calendar"), data: { "data-page-tab": "calendar" } },
             { value: "logs", label: t("routines.logs"), title: t("routines.logsHint"), data: { "data-page-tab": "logs" }, badge: unseenFailures, badgeLabel: t("routineCalendar.openProblemLogs"), onBadge: openProblemLogs },
           ]} />
           {logs
             ? <PageSearch value={logFilters.query} onChange={(next) => { logFilters.setQuery(next); logFilters.setLimit(ROUTINE_LOG_PAGE); }} placeholder={t("routines.searchLogs")} label={t("routines.searchLogs")} data-logs-search="" />
-            : <PageSearch value={query} onChange={setQuery} placeholder={t("routinesOverview.search")} label={t("routinesOverview.search")} data-routines-search="" />}
+            : <PageSearch value={calendar ? calendarQuery : query} onChange={calendar ? setCalendarQuery : setQuery} placeholder={t("routinesOverview.search")} label={t("routinesOverview.search")} data-routines-search="" />}
           {logs
             ? <RunLogsMenu menuRef={navMenuRef} filters={logFilters} status={statusFilter} onStatus={setStatusFilter} routineId={routineFilter} onRoutine={setRoutineFilter} scope={scopeFields} scopeActive={logScopeFilters}
                 unread={filteredRuns.some((run) => isRoutineProblemRun(run) && !run.seenAt)}
                 onMarkAllSeen={() => dispatch({ type: "markAllRoutineRunsSeen" })} onClearLogs={() => void confirmClearLogs()} canClear={filteredRuns.length > 0} />
+            : calendar ? <RoutinesCalendarMenu m={m} scope={scopeFields} limits={limits} query={calendarQuery} onClear={() => { clearFilters(); setCalendarQuery(""); }} />
             : <RoutinesListMenu menuRef={navMenuRef} scope={scopeFields} botFilter={botFilter} botChoices={botChoices} onBot={(next) => { setBotFilter(next); setRoutineFilter(undefined); }}
                 groupBy={groupBy} onGroupBy={setGroupBy} period={period} onPeriod={setPeriod} activeFilters={activeFilters} onClear={clearFilters}
                 onWebhooks={routinesOnly ? undefined : () => dispatch({ type: "showProfile", view: "routines-webhooks" })} folders={folders} limits={limits} />}
@@ -170,6 +174,8 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
             detail={(run) => <RunLogDetail run={run} runs={scopedRuns} routine={scopedRoutines.find((routine) => routine.id === run.routineId) ?? state.routines.find((routine) => routine.id === run.routineId) ?? null}
               bots={state.bots} groups={state.groups} config={state.config} viewerPrincipalId={viewerId} onOpenRoutine={openRoutine} onOpenRoom={onOpenRoom} />} />
         </PageBody>
+      ) : calendar ? (
+        <RoutinesProfileCalendar m={m} CalendarGrid={chrome.CalendarGrid} query={calendarQuery} loading={loading && m.items.length === 0} error={loadError} />
       ) : (
         <PageBody data-routines-body="list">
           <RoutineAwayBanner routines={state.routines} dispatch={dispatch} />

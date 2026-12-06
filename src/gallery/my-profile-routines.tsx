@@ -41,6 +41,7 @@ if (params.get("wake") === "1") {
 }
 
 const NOW = Date.now();
+const calendar = params.get("view") === "routines-calendar";
 const H = 3_600_000;
 const at = (hour: number, minute = 0, dayOffset = 0) => { const date = new Date(NOW); date.setHours(hour, minute, 0, 0); return date.getTime() + dayOffset * 24 * H; };
 const bot = (id: string, name: string, color: string, extra: Partial<Bot> = {}): Bot => ({
@@ -75,7 +76,7 @@ const REPORT_LINES = fr ? [
 const REPORT = REPORT_LINES.map((line, index) => (line.startsWith("## ") && index > 0 ? `\n${line}\n` : line)).join("\n");
 const routines = (empty ? [] : [
   { ...base, id: "r1", botId: "ada", name: W.brief, folder: W.reports, enabled: true, schedule: daily("08:00"), nextRunAt: at(8, 0, 1) },
-  { ...base, id: "r2", botId: "ada", name: W.midday, enabled: true, schedule: daily("12:00"), nextRunAt: at(12, 0, 1) },
+  { ...base, id: "r2", botId: "ada", name: W.midday, enabled: true, schedule: daily("12:00"), nextRunAt: calendar ? NOW + 30 * 60_000 : at(12, 0, 1) },
   { ...base, id: "r3", botId: "nimbus", name: W.backup, folder: W.reports, enabled: true, schedule: daily("09:00", [1]), nextRunAt: at(9, 0, ((8 - new Date(NOW).getDay()) % 7) || 7) },
   { ...base, id: "r4", botId: "orion", name: W.digest, enabled: false, schedule: daily("16:00", [5]), ...(params.get("away") === "1" ? { awaySkips: { count: 1, firstAt: NOW - 20 * H, lastAt: NOW - 20 * H, reportedAt: NOW - H } } : {}) },
   { ...base, id: "r5", botId: "orion", name: W.triage, enabled: true, schedule: { type: "event", source: "github", events: ["issue.opened"], filters: { repo: ["acme/api"] } }, nextRunAt: null },
@@ -121,7 +122,7 @@ window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (url.includes("/api/calendar-calls")) return json({ calls });
   if (url.includes("/api/limit-resets")) {
-    return json({ checkedAt: NOW, engines: params.get("limit") === "1" ? [{ engine: "nimbus-engine", name: "Nimbus Engine", driver: "codex", window: "5-hour", usedPercent: 94, resetsAt: NOW + 30 * H, blocked: false }] : [] });
+    return json({ checkedAt: NOW, engines: params.get("limit") === "1" ? [{ engine: "nimbus-engine", name: "Nimbus Engine", driver: "codex", window: "5-hour", usedPercent: 94, resetsAt: calendar ? NOW + H : NOW + 30 * H, blocked: false }] : [] });
   }
   // A run's activity entry: its steps and the files it touched.
   if (url.includes("/activity/item")) {

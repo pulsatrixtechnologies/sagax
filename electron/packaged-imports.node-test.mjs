@@ -1,9 +1,11 @@
 // Guard: every relative import reachable from the desktop entry points must
 // exist on disk, be covered by electron-builder.yml `files:` (and not excluded),
 // and never end in `.ts`. Catches the 0.8.177 start crash (#5557 import of
-// ../shared/paired-workspace-access.ts, which is outside electron/**).
+// ../shared/paired-workspace-access.ts, which is outside electron/**) and the
+// #6455 start crash (electron/agent-sessions/ was also an extraResources source,
+// and electron-builder leaves every extraResources source out of app.asar).
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -77,6 +79,46 @@ function isPackaged(repoPath, { includes, excludes }) {
   return true;
 }
 
+/**
+ * Every `extraResources` / `extraFiles` source, for all platforms.
+ * electron-builder removes each of them from the app files (app-builder-lib
+ * platformPackager: the extra matchers become the app copy's excludePatterns),
+ * so a path listed there is absent from app.asar even when `files:` names it.
+ */
+function loadExtraSources() {
+  const doc = parseYaml(readFileSync(BUILDER_YML, "utf8"));
+  const sources = [];
+  for (const scope of [doc, doc?.mac, doc?.win, doc?.linux]) {
+    for (const key of ["extraResources", "extraFiles"]) {
+      for (const entry of Array.isArray(scope?.[key]) ? scope[key] : []) {
+        const from = (typeof entry === "string" ? entry : entry?.from)?.replace(/\\/g, "/").replace(/\/+$/, "");
+        if (!from) continue;
+        const filter = typeof entry === "string" || entry.filter == null ? [] : [entry.filter].flat();
+        // A negated filter keeps nothing in app.asar: stay on the strict side.
+        sources.push({ from, filter: filter.filter((glob) => !glob.startsWith("!")).map(globToRegExp) });
+      }
+    }
+  }
+  return sources;
+}
+
+/** The extra source that takes a repo-relative path out of app.asar, if any. */
+function extraSourceOf(repoPath, sources) {
+  const posix = repoPath.split(sep).join("/");
+  return sources.find(({ from, filter }) => {
+    if (posix === from) return true;
+    if (!posix.startsWith(`${from}/`)) return false;
+    const inside = posix.slice(from.length + 1);
+    return filter.length === 0 || filter.some((re) => re.test(inside));
+  })?.from;
+}
+
+/** Parse `asarUnpack:` from electron-builder.yml into matchers. */
+function loadAsarUnpack() {
+  const doc = parseYaml(readFileSync(BUILDER_YML, "utf8"));
+  return [doc?.asarUnpack ?? []].flat().map((glob) => globToRegExp(String(glob)));
+}
+
 /** Resolve a relative specifier the way Node ESM does for this tree. */
 function resolveImport(fromFile, specifier) {
   const base = resolve(dirname(join(ROOT, fromFile)), specifier);
@@ -134,8 +176,10 @@ test("every relative import from desktop entries exists, is packaged, and is not
   const { imports } = walkImports();
   assert.ok(imports.length > 0, "expected at least one relative import from the entry points");
 
+  const extraSources = loadExtraSources();
   const missing = [];
   const unpackaged = [];
+  const extracted = [];
   const typescript = [];
 
   for (const { from, specifier, resolved } of imports) {
@@ -150,6 +194,8 @@ test("every relative import from desktop entries exists, is packaged, and is not
     if (!isPackaged(resolved, globs)) {
       unpackaged.push(`${from} -> ${specifier} (resolved ${resolved})`);
     }
+    const extra = extraSourceOf(resolved, extraSources);
+    if (extra) extracted.push(`${from} -> ${specifier} (resolved ${resolved}, extra source ${extra})`);
   }
 
   assert.equal(
@@ -167,6 +213,37 @@ test("every relative import from desktop entries exists, is packaged, and is not
     0,
     `relative imports resolve outside electron-builder.yml files: globs:\n  ${unpackaged.join("\n  ")}`,
   );
+  assert.equal(
+    extracted.length,
+    0,
+    `relative imports resolve to an extraResources/extraFiles source, which electron-builder leaves out of app.asar (use asarUnpack for a file that must also exist on disk):\n  ${extracted.join("\n  ")}`,
+  );
+});
+
+// The coding session hooks run outside the app: an engine's hook starts
+// hook-cli.mjs, and the Windows uninstaller starts uninstall-cli.mjs, both on
+// the app's own executable as plain Node. They need real files on disk, so the
+// folder is unpacked from app.asar, and it must hold everything those scripts
+// import.
+test("the coding session scripts are unpacked from app.asar with everything they import", () => {
+  const unpack = loadAsarUnpack();
+  const unpacked = (repoPath) => unpack.some((re) => re.test(repoPath));
+  const globs = loadFilesGlobs();
+  const extraSources = loadExtraSources();
+  const dir = "electron/agent-sessions";
+  const scripts = readdirSync(join(ROOT, dir)).filter((name) => name.endsWith(".mjs") && !name.includes(".test."))
+    .map((name) => `${dir}/${name}`);
+  assert.ok(scripts.includes(`${dir}/hook-cli.mjs`) && scripts.includes(`${dir}/uninstall-cli.mjs`));
+
+  const { files } = walkImports(scripts);
+  const problems = [...files].filter((file) => !unpacked(file) || !isPackaged(file, globs) || extraSourceOf(file, extraSources));
+  assert.deepEqual(problems, [], "needed on disk beside the coding session scripts, but not unpacked from app.asar");
+
+  // Both callers name the unpacked folder.
+  const controller = readFileSync(join(ROOT, dir, "controller.mjs"), "utf8");
+  assert.match(controller, /join\(process\.resourcesPath, "app\.asar\.unpacked", "electron", "agent-sessions", "hook-cli\.mjs"\)/);
+  const installer = readFileSync(join(ROOT, "build", "installer.nsh"), "utf8");
+  assert.match(installer, /\$INSTDIR\\resources\\app\.asar\.unpacked\\electron\\agent-sessions\\uninstall-cli\.mjs/);
 });
 
 test("electron/paired-workspace-access.mjs is the packaged copy (no shared/ .ts twin for runtime)", () => {

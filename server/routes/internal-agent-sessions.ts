@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { hostname } from "node:os";
-import { isSessionId, isSessionText } from "../../shared/agent-sessions.mjs";
+import { isSessionId, isSessionText } from "../../electron/agent-sessions/operation-rules.mjs";
 import { requestSessionChannel } from "../../electron/agent-sessions/channel.mjs";
 import type { SharedComputers } from "../computer/shared-computers.ts";
 import type { DesktopBridges } from "../desktop/desktop-bridge.ts";

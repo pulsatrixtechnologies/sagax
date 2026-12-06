@@ -28,7 +28,7 @@
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     System::Call 'kernel32::SetEnvironmentVariableW(w "ELECTRON_RUN_AS_NODE", w "1") i .r0'
-    ExecWait '"$appExe" "$INSTDIR\resources\agent-session-runtime\electron\agent-sessions\uninstall-cli.mjs" "$APPDATA\sagax\agent-sessions"'
+    ExecWait '"$appExe" "$INSTDIR\resources\app.asar.unpacked\electron\agent-sessions\uninstall-cli.mjs" "$APPDATA\sagax\agent-sessions"'
     System::Call 'kernel32::SetEnvironmentVariableW(w "ELECTRON_RUN_AS_NODE", p 0) i .r0'
   ${endIf}
 !macroend

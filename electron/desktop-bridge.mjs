@@ -12,7 +12,7 @@
 // person's credential stores are never read or written through the bridge,
 // sizes are bounded, and every action is recorded in this computer's
 // activity log (action and target only, never contents).
-import { validAgentSessionOperation } from "../shared/agent-sessions.mjs";
+import { validAgentSessionOperation } from "./agent-sessions/operation-rules.mjs";
 import { createAuthBackoff } from "./auth-backoff.mjs";
 import fs from "node:fs/promises";
 import { constants } from "node:fs";

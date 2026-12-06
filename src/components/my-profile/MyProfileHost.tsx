@@ -26,29 +26,19 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { profileViewDepth, profileViewParent, type ProfileViewName } from "@/lib/profile-views";
 import { currentProfileView } from "@/state/store/reduce-profile";
-import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { CHAT_PILL_AVATAR_PX, CHAT_PILL_CLASS, CHAT_PILL_HOVER, PillName } from "../BotHeaderPill";
 import { ChatHeaderBar } from "../ChatHeaderBar";
 import { useCaptionChrome } from "../DesktopCapabilities";
 import { PersonAvatar } from "../MessageAuthor";
-import { profileInitials, profileLabel } from "../SidebarProfileMenu";
 import { WindowCloseButton } from "../WindowCloseButton";
 import { PROFILE_VIEW_SLOTS, type ProfileViewContext } from "./profile-view-slots";
 import { ProfileHostContext } from "./ProfileViewFrame";
-
-/** The person on the pill, as the account row names them. */
-function usePillPerson(): { name: string; initials: string; avatarUrl?: string } {
-  const person = useStoreSelector((current) => ({
-    name: current.config?.profile?.name?.trim() || current.config?.viewer?.name?.trim(),
-    email: current.config?.profile?.email?.trim() || current.config?.viewer?.email?.trim(),
-    avatarUrl: current.config?.profile?.avatarUrl,
-  }), shallowEqual);
-  return { name: profileLabel(person), initials: profileInitials(person), ...(person.avatarUrl ? { avatarUrl: person.avatarUrl } : {}) };
-}
+import { useProfilePerson } from "./useProfilePerson";
 
 function ProfileHostBar({ view, onBack, onProfile, onClose }: { view: ProfileViewName; onBack: () => void; onProfile: () => void; onClose: () => void }) {
   const { noDragStyle } = useCaptionChrome();
-  const person = usePillPerson();
+  const person = useProfilePerson();
   const back = t("breadcrumb.back");
   const atProfile = view === "profile";
   return (
@@ -94,8 +84,8 @@ export function MyProfileHost({ organization, onRoutinesBack, onOpenRoom }: {
   // A view's own back step belongs to that view only.
   useEffect(() => {
     const host = hostRef.current;
-    // A framed view: the frame itself takes the keys.
-    if (host && !host.contains(document.activeElement)) (host.querySelector<HTMLElement>("[data-profile-frame]") ?? host).focus({ preventScroll: true });
+    const focusTarget = host?.querySelector<HTMLElement>("[data-profile-frame]") ?? host;
+    if (focusTarget && !focusTarget.contains(document.activeElement)) focusTarget.focus({ preventScroll: true });
     return () => { innerBack.current = null; };
   }, [view]);
 

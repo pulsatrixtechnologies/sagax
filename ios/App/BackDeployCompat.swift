@@ -137,6 +137,113 @@ enum Motion {
     }
 }
 
+/// Opening a bot's panel and page (#6357, the native half of #6319 /
+/// D-20261204-019): one motion for the web app (`src/lib/open-motion.ts`,
+/// the `open-motion` rules of `src/styles.css`) and the native app, so the
+/// two read as one. The panel slides in from the edge it opens on on a light
+/// spring (it passes its place by 4 pt, then settles, in about 340 ms,
+/// fading in), as the web panel does; the bot page fades in from a 98 % zoom
+/// (320 ms); then the content rises 10 pt in a quick cascade (the mascot and
+/// the name, the tabs, then each card), 20 ms apart, all in place by about
+/// 350 ms. Only on opening: a tab switch or a bot switch in an open panel
+/// replays nothing. Reduce Motion (the system setting; the iPad app has no
+/// switch of its own) plays none: every animation here goes through
+/// `Motion.animation(_, reduce:)`.
+enum OpenMotion {
+    /// The panel's spring: each leg eased, past its place then back to it,
+    /// the web's `--ease-spring-out` curve (cubic-bezier(0.25, 0.9, 0.35, 1)).
+    static let panelSpring = Animation.spring(response: 0.22, dampingFraction: 0.82, blendDuration: 0)
+    /// The page fades in from this zoom (the web's `pop-in`).
+    static let pageZoom: CGFloat = 0.98
+    static let pageZoomDuration: Double = 0.32
+    /// Each content block rises this many points (the web's `rise`).
+    static let rise: CGFloat = 10
+    static let riseDuration: Double = 0.2
+    /// The first block starts after the surface has arrived (the web's
+    /// 30 ms), each later one 20 ms after the last (the web's 20 ms apart),
+    /// the count stopping at 6 (about 350 ms in place).
+    static let cascadeStart: Double = 0.03
+    static let cascadeStep: Double = 0.02
+    static let cascadeCap = 6
+
+    /// The slide the panel's transition runs on: the spring that passes its
+    /// place by 4 pt then settles (the spring token, `OpenMotion.panelSpring`),
+    /// or nothing under Reduce Motion (the panel then appears where the
+    /// system puts it). The shell animates the `panelOpen` change with it,
+    /// so opening slides in and closing slides out on the same curve.
+    static func panelTravel(reduce: Bool) -> Animation? {
+        guard !reduce else { return nil }
+        return panelSpring
+    }
+
+    /// The delay of the cascade's block at step `i`, 0-based.
+    static func cascadeDelay(_ i: Int) -> Double {
+        cascadeStart + cascadeStep * Double(min(max(i, 0), cascadeCap))
+    }
+
+    /// The rise of the cascade's block at step `i`, 0-based: the web's
+    /// `rise` (10 pt up from below, fading in), or nothing under Reduce
+    /// Motion (the block is simply drawn).
+    static func rise(_ i: Int, reduce: Bool) -> Animation? {
+        Motion.animation(.easeOut(duration: riseDuration).delay(cascadeDelay(i)), reduce: reduce)
+    }
+}
+
+/// The opening's content cascade (#6357, the web's `data-open-motion-cascade`
+/// rules of src/styles.css): each block of the column rises into place on
+/// `OpenMotion.rise(step)` (20 ms after the last, all in place by about
+/// 350 ms), or is simply drawn under Reduce Motion.
+///
+/// The column owns one counter; every block takes its step from it at its
+/// first appearance, so the blocks go one after another in the order they
+/// appear and nothing depends on a layout pass. `opening` is true only for
+/// the opening (BotPanelOpening, the shell model): a tab or a bot switch in
+/// an open panel mounts its blocks with `opening` false and replays nothing,
+/// the same as the web dropping `data-open-motion` once its animations end.
+struct OpenMotionCascade: ViewModifier {
+    let opening: Bool
+    /// The column's counter, shared by its blocks (the column owns one
+    /// through `@StateObject`).
+    @ObservedObject var counter: CascadeStep
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// false: still 10 pt below, waiting for its turn. true: risen.
+    @State private var risen = false
+
+    func body(content: Content) -> some View {
+        if opening && !reduceMotion {
+            // the opening's rise: 10 pt below, fading in, up into place
+            content
+                .opacity(risen ? 1 : 0)
+                .offset(y: risen ? 0 : OpenMotion.rise)
+                .onAppear {
+                    guard !risen else { return }
+                    let mine = counter.claim()
+                    withAnimation(OpenMotion.rise(mine, reduce: false)) { risen = true }
+                }
+        } else {
+            content
+        }
+    }
+}
+
+/// The cascade's counter, one per column, handed to its blocks in the order
+/// they appear. The count stops at `OpenMotion.cascadeCap` like the web's
+/// min(i, 6): later cards share the last step.
+@MainActor
+final class CascadeStep: ObservableObject {
+    private var next = 0
+    func claim() -> Int { defer { next += 1 }; return min(next, OpenMotion.cascadeCap) }
+}
+
+extension View {
+    /// The opening cascade: put on each block of the panel's or the page's
+    /// column, `opening` only on the opening. `counter` is the column's one
+    /// counter, shared by its blocks.
+    func openMotionCascade(opening: Bool, counter: CascadeStep) -> some View {
+        modifier(OpenMotionCascade(opening: opening, counter: counter))
+    }
+}
+
 extension AnyTransition {
     /// A strip rising from the composer; a fade under Reduce Motion.
     static func slideUp(reduce: Bool) -> AnyTransition {

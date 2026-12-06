@@ -88,6 +88,21 @@ struct BotProfilePage: View {
     @FocusState private var searchFocused: Bool
     @StateObject private var owlHandle = OwlMascotHandle()
 
+    /// The opening (#6357): the page fades in from a 98 % zoom, then its
+    /// header, the tabs and each card rise in turn. The hosts key the page
+    /// per bot (`.id` on the iPad, `.id(bot.id)` on the phone's cover), so a
+    /// bot switch mounts a new page and replays the opening; a tab switch
+    /// inside it does not.
+    ///
+    /// `opening` is the opening's flag the cascade reads (true from the
+    /// page's first render); `opened` turns true once the first frame has
+    /// drawn, which starts the page's fade and zoom (the web's pop-in).
+    @State private var opening = true
+    /// The cascade's one counter, shared by the column's blocks.
+    @StateObject private var cascade = CascadeStep()
+    @State private var opened = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     init(
         bot: Bot,
         startTab: BotProfileTab = .general,
@@ -165,13 +180,21 @@ struct BotProfilePage: View {
                 VStack(spacing: 0) {
                     banner
                     VStack(spacing: 0) {
+                        // the opening's cascade (#6357, the web's
+                        // data-open-motion-cascade): the mascot and the name,
+                        // the tabs, then the open tab's body rise one after
+                        // another; the banner stays in place (the web's
+                        // data-open-motion-still).
                         hero
+                            .openMotionCascade(opening: opening, counter: cascade)
                         tabRow
                             .padding(.top, 16)
                             .padding(.bottom, 12)
                             .id("bot-profile-anchor.tabs")
+                            .openMotionCascade(opening: opening, counter: cascade)
                         tabBody
                             .padding(.bottom, 48)
+                            .openMotionCascade(opening: opening, counter: cascade)
                     }
                     // the desktop's 760 pt column (#3017, G14)
                     .frame(maxWidth: fillsMain ? 760 : .infinity)
@@ -246,6 +269,20 @@ struct BotProfilePage: View {
         .sheet(item: $accountsSheet, onDismiss: { Task { await loadCapabilities() } }) { sheet in
             accountsSheetView(sheet)
         }
+        // The opening (#6357, the web's pop-in on data-open-motion="page"):
+        // the page fades in from a 98 % zoom; then its blocks rise (the
+        // cascade above, which waits for this to have begun). Nothing plays
+        // under Reduce Motion: the page is simply drawn. The page's own hosts
+        // key it per bot (the iPad's DesktopContent `.id("profile-<bot>")`,
+        // the phone's cover `.id(bot.id)`), so a bot switch mounts a new
+        // page and replays the opening; a tab switch inside the page does not.
+        .scaleEffect(opened ? 1 : OpenMotion.pageZoom)
+        .opacity(opened ? 1 : 0)
+        .onAppear {
+            guard !opened else { return }
+            opened = true
+        }
+        .animation(Motion.animation(.easeOut(duration: OpenMotion.pageZoomDuration), reduce: reduceMotion), value: opened)
         // Keep children queryable for UITests (tabs, groups).
         .accessibilityIdentifier("bot-profile-page")
     }

@@ -603,8 +603,8 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           lot 5; the chat toggle and Download joined the right, #4099). */}
       <header ref={headerRef} data-page-header className={cn("@container/pagehead pointer-events-none absolute inset-x-0 top-0 z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>*]:pointer-events-auto",
         hideChrome && "transition-opacity duration-150 motion-reduce:transition-none", hideChrome && !chrome.shown && "opacity-0", hideChrome && isMac && "ps-20")}>
-        {/* own window, no native title bar (#2336): the header moves the window */}
-        {hideChrome && chrome.shown && <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-0 -z-10" />}
+        {/* #2336/#6379: no native title bar. The strip is always there, hidden header or not: a page window moves by grabbing anywhere along its top. */}
+        {hideChrome && <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />}
         <div className="flex min-w-0 items-center gap-2 justify-self-start">
           <button type="button" data-page-close aria-label={t("pages.backToChat")} title={t("pages.backToChat")} onClick={onClose} className={cn(ROUND, "window-no-drag")}>
             <X size={17} />

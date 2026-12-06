@@ -410,6 +410,9 @@ export interface ContainerComputerStatus {
   desktop_error: string | null;
   /** Runtime timestamp used to match an idle-stop record, never an inferred cause. */
   stopped_at?: string | null;
+  /** When the running container was started, as its runtime reports it: the
+   * desktop's boot. Absent when stopped, or on a runtime that reports none. */
+  started_at?: string | null;
   /** A stopped desktop whose only problem is that it is stopped. */
   resumable: boolean;
   create_supported: boolean;
@@ -625,11 +628,20 @@ export function cuaExecArgs(
   ];
 }
 
+/** Desktops whose readiness walk passed, by runtime and container: the boot
+ * (started_at) it passed on. The walk is five commands inside the desktop
+ * and a whole screenshot; a turn that only mounts the desktop's tools (the
+ * first screen call walks it again before it acts, readyLocalVmForTurn) reads
+ * this instead of walking the same boot before every message. */
+const desktopBootSeenReady = new Map<string, string>();
+
 export async function containerComputerStatus(
   runner: CommandRunner = sh,
   platform: NodeJS.Platform = process.platform,
   target: LocalVmTarget = SHARED_LOCAL_VM_TARGET,
-  options: { probeDesktop?: boolean } = {},
+  /** `sameBootDesktop`: a desktop whose readiness walk passed on this same
+   * boot is taken as ready without walking it again. */
+  options: { probeDesktop?: boolean; sameBootDesktop?: boolean } = {},
 ): Promise<ContainerComputerStatus> {
   const status = emptyStatus(platform, target);
   const runtimeStatus = await containerRuntimeStatus(runner, platform);
@@ -704,12 +716,13 @@ export async function containerComputerStatus(
         }>;
         EffectiveCaps?: string[];
         BoundingCaps?: string[];
-        State?: { Running?: boolean; FinishedAt?: string };
+        State?: { Running?: boolean; StartedAt?: string; FinishedAt?: string };
         Image?: string;
       }>;
       const detail = inspected[0];
       status.container = detail?.State?.Running ? "running" : "stopped";
       status.stopped_at = status.container === "stopped" ? detail?.State?.FinishedAt ?? null : null;
+      status.started_at = status.container === "running" ? detail?.State?.StartedAt ?? null : null;
       status.network = dockerPortsAreLocal(detail?.HostConfig?.PortBindings) ? "loopback" : "unsafe";
       status.viewer_port = dockerViewerPort(detail?.NetworkSettings?.Ports, target.viewerPort);
       status.imageMatches =
@@ -742,7 +755,10 @@ export async function containerComputerStatus(
     status.network === "loopback" &&
     status.security === "hardened" &&
     status.persistence === "durable";
-  if (canProbe) {
+  const bootKey = `${status.runtime}\0${target.containerName}`;
+  if (canProbe && options.sameBootDesktop && status.started_at && desktopBootSeenReady.get(bootKey) === status.started_at) {
+    status.desktopReady = true;
+  } else if (canProbe) {
     try {
       const expected = `cua-driver ${CUA_DRIVER_VERSION}`;
       const version = await runner(status.runtime, cuaExecArgs(["--version"], { container: target.containerName }), 8000);
@@ -784,7 +800,10 @@ export async function containerComputerStatus(
         throw new Error("Cua Driver returned an incomplete readiness screenshot");
       }
       status.desktopReady = true;
+      if (status.started_at) desktopBootSeenReady.set(bootKey, status.started_at);
     } catch (error) {
+      // A boot whose desktop stopped answering is walked again next time.
+      desktopBootSeenReady.delete(bootKey);
       // An empty log means XFCE and the supervisor-owned Cua daemon are
       // probably still starting. A real startup failure should be actionable
       // in the panel instead of looking like an endless readiness wait.
@@ -1293,6 +1312,10 @@ export function containerComputerMcp(
   runtime: Runtime,
   control?: { url: string; token: string },
   target: LocalVmTarget = SHARED_LOCAL_VM_TARGET,
+  /** The desktop's boot (status.started_at). It is part of the launch, so an
+   * engine process kept from the turn before is started fresh once the
+   * desktop was stopped and started again: its bridge died with that boot. */
+  boot?: string,
 ): ContainerMcpLaunch {
   return {
     command: process.execPath,
@@ -1302,6 +1325,7 @@ export function containerComputerMcp(
     env: {
       ELECTRON_RUN_AS_NODE: "1",
       ...(control ? { SAGAX_CONTROL_URL: control.url, SAGAX_CONTROL_TOKEN: control.token } : {}),
+      ...(boot ? { SAGAX_COMPUTER_BOOT: boot } : {}),
     },
   };
 }

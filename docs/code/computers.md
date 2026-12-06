@@ -299,6 +299,19 @@ lui-même." On every server (solo and organization):
   `isHiddenStatusNotice` (transcript rows and the Updates lines). The cloud,
   browser and Local VM lines and every "moved to" line stay, so a return to
   the computer after the cloud now leaves no line.
+- An Auto turn on a computer that has a Local VM mounts the desktop's tools
+  without claiming it (#1361). What that costs before the turn starts:
+  `containerComputerStatus` walks a desktop once per boot for this mount
+  (`sameBootDesktop`; the boot is the container's start time, `started_at`),
+  and the first screen call still walks it before it acts
+  (`readyLocalVmForTurn`). The desktop's boot rides its bridge's launch
+  (`SAGAX_COMPUTER_BOOT`, `containerComputerMcp`), so its turns keep one
+  control bearer and one engine process while it stays up, and a desktop
+  stopped and started again starts the engine fresh. A runtime that reports
+  no start time keeps a bearer per turn. On a live call a desktop that must
+  be started or recreated first comes up beside the call and the turn does
+  not wait for it. Tests: `server/voice-call-local-vm.e2e.test.ts`,
+  `server/computer/container-computer.test.ts`.
 - Tests: `server/surface.test.ts`, `server/surface-pins.e2e.test.ts`,
   `server/host-lazy-claim.e2e.test.ts`, `server/group-local-vm.e2e.test.ts`,
   `server/place-view.e2e.test.ts`, `server/desktop/desktop-bridge.e2e.test.ts`.

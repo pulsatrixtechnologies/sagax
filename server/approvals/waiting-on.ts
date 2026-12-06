@@ -7,7 +7,8 @@
 // into the person's conversation (origin-approvals.ts) is shown where the
 // copy is, since that is the one the chat draws.
 
-import type { OptionCardData, WaitingOnCard, WireMessage as Message } from "../../shared/wire.ts";
+import { stepTitle } from "../team-work/team-work.ts";
+import type { OptionCardData, WaitingOnCard, WireTeammateWait, WireMessage as Message } from "../../shared/wire.ts";
 
 export const WAITING_ON_TEXT_MAX = 120;
 
@@ -44,12 +45,36 @@ export function waitingOnCard(
   return undefined;
 }
 
-/** The teammates a coordinating thread waits on, by name, once each. */
-export function teammateNames(botIds: readonly string[], nameOf: (botId: string) => string | undefined): string[] {
-  const names: string[] = [];
-  for (const id of botIds) {
-    const name = nameOf(id)?.trim();
-    if (name && !names.includes(name)) names.push(name);
+/** A hand-off read for the wait line: who got it, what it asked for, and the
+ * conversation that holds it (a HandoffView carries all three). */
+export interface OutstandingHandoff {
+  botId: string;
+  /** The brief the teammate was sent. */
+  text?: string;
+  threadId?: string;
+}
+
+/** The teammates a coordinating thread waits on, once each, in the order
+ * their work was sent. Each one carries the work it still owes, so the
+ * sidebar can say what is blocked and not only who (2026-12-02). A teammate
+ * with several outstanding hand-offs is named once, with the first one: the
+ * oldest is what has been waiting longest. */
+export function teammateWaits(
+  handoffs: readonly OutstandingHandoff[],
+  nameOf: (botId: string) => string | undefined,
+): WireTeammateWait[] {
+  const waits: WireTeammateWait[] = [];
+  for (const handoff of handoffs) {
+    const name = nameOf(handoff.botId)?.trim();
+    if (!name) continue;
+    if (waits.some((wait) => wait.name === name)) continue;
+    const work = handoff.text?.trim() ? stepTitle(handoff.text) : "";
+    waits.push({
+      botId: handoff.botId,
+      name,
+      ...(work ? { work } : {}),
+      ...(handoff.threadId ? { threadId: handoff.threadId } : {}),
+    });
   }
-  return names;
+  return waits;
 }

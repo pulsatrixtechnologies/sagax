@@ -21,7 +21,7 @@ type DataAttributes = { [key: `data-${string}`]: string | undefined };
  * the first (the mock-up's). */
 export function CardRow({ icon, label, state, meta, action, children, rowId, onOpen, expanded }: {
   icon: ReactNode;
-  label: string;
+  label: ReactNode;
   state?: ReactNode;
   meta?: ReactNode;
   action?: ReactNode;
@@ -35,8 +35,10 @@ export function CardRow({ icon, label, state, meta, action, children, rowId, onO
   const hasState = state !== undefined && state !== null;
   const text = (
     <>
-      <span className={cn("truncate text-[14px] leading-5 text-ink", framed && "font-medium", onOpen && "group-hover/row:underline")}>{label}</span>
-      {hasState && <span data-bot-profile-state="" className={cn("truncate text-ink-secondary", framed ? "text-[13.5px] leading-5" : "text-[12px] leading-4")}>{state}</span>}
+      {typeof label === "string"
+        ? <span className={cn("truncate text-[14px] leading-5 text-ink", framed && "font-medium", onOpen && "group-hover/row:underline")}>{label}</span>
+        : label}
+      {hasState && <span data-bot-profile-state="" className={cn("text-ink-secondary", framed ? "text-[13.5px] leading-5" : "text-[12px] leading-4")}>{state}</span>}
     </>
   );
   return (

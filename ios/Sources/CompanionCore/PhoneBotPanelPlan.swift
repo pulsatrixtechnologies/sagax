@@ -36,6 +36,36 @@ public struct PhoneBotPanelPlan: Equatable, Sendable {
         return PhoneBotPanelPlan(top: [.library, .computer, .activity], configure: configure)
     }
 
+    /// Apply the shared order to the matching native row slots. Channels and
+    /// the grouped navigation keep their own slots on the compact panel.
+    public func applying(_ layout: UILayout) -> PhoneBotPanelPlan {
+        let sections = layout.visible(.botPanelSections)
+        let tabs = layout.visible(.botPage)
+        let sectionSlots: [PhoneBotPanelRow] = [.computer, .voiceChat, .routines]
+        let selected = sections.compactMap(PhoneBotPanelRow.init(rawValue:)).filter(sectionSlots.contains)
+        let defaultSections = sectionSlots.filter { sections.contains($0.rawValue) }
+        var orderedSections = (layout.hasStoredOrder(.botPanelSections) ? selected : defaultSections).makeIterator()
+        let tabOrder: [PhoneBotPanelRow] = tabs.compactMap {
+            switch $0 {
+            case "panel:activity": .activity
+            case "panel:library": .library
+            default: nil
+            }
+        }
+        let tabSlots: [PhoneBotPanelRow] = [.library, .activity]
+        var orderedTabs = (layout.hasStoredOrder(.botPage) ? tabOrder : tabSlots.filter(tabOrder.contains)).makeIterator()
+        func resolve(_ items: [PhoneBotPanelRow]) -> [PhoneBotPanelRow] {
+            items.compactMap { row in
+                if sectionSlots.contains(row) {
+                    return sections.contains(row.rawValue) ? orderedSections.next() : nil
+                }
+                if tabSlots.contains(row) { return orderedTabs.next() }
+                return row
+            }
+        }
+        return PhoneBotPanelPlan(top: resolve(top), configure: resolve(configure))
+    }
+
     /// Every row once, in screen order.
     public var rows: [PhoneBotPanelRow] { top + configure }
 

@@ -1,0 +1,307 @@
+import CompanionCore
+import SwiftUI
+
+/// The same rows are used in the panel, in the composer and in Appearance.
+struct UILayoutEditor: View {
+    @EnvironmentObject private var session: Session
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
+    @Environment(\.themePalette) private var themePalette
+
+    let zones: [UILayout.Zone]
+    var finish: (() -> Void)? = nil
+
+    @State private var edits: [Edit] = []
+
+    static var parityOpen: Bool {
+        #if DEBUG
+        return ParityLaunch.current != nil && ProcessInfo.processInfo.arguments.contains("-parity-customize-layout")
+        #else
+        return false
+        #endif
+    }
+
+    private enum Edit {
+        case visibility(UILayout.Zone, String, hidden: Bool)
+        case move(UILayout.Zone, String, String)
+        case reset(UILayout.Zone)
+
+        func apply(to layout: inout UILayout) {
+            switch self {
+            case let .visibility(zone, id, hidden):
+                if layout.hidden(zone).contains(id) != hidden { layout.toggle(zone, id) }
+            case let .move(zone, id, neighbour): layout.move(zone, id, beside: neighbour)
+            case let .reset(zone): layout.reset(zone)
+            }
+        }
+    }
+
+    private var layout: UILayout {
+        var layout = prefs.uiLayout
+        for edit in edits { edit.apply(to: &layout) }
+        return layout
+    }
+
+    var body: some View {
+        let snapshot = layout
+        VStack(spacing: 0) {
+            if let finish { header(finish) }
+            List {
+                ForEach(zones, id: \.self) { zone in
+                    section(zone, layout: snapshot)
+                }
+                Button("Reset to defaults", action: reset)
+                    .foregroundStyle(Theme.accentText)
+                    .listRowBackground(Theme.card)
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .environment(\.editMode, .constant(.active))
+        }
+        .background(Theme.bg)
+        .tint(Theme.accentText)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(finish == nil ? .visible : .hidden, for: .navigationBar)
+    }
+
+    private func header(_ finish: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Button(role: .cancel, action: finish) {
+                Text("Cancel")
+                    .frame(minHeight: Theme.Metric.glassLarge)
+                    .contentShape(Rectangle())
+            }
+            .keyboardShortcut(.cancelAction)
+            Spacer(minLength: 0)
+            Text("Customize")
+                .font(Theme.Font.bodyMedium)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button {
+                prefs.changeUILayout(session) { layout in
+                    for edit in edits { edit.apply(to: &layout) }
+                }
+                finish()
+            } label: {
+                Text("Save")
+                    .frame(minHeight: Theme.Metric.glassLarge)
+                    .contentShape(Rectangle())
+            }
+            .keyboardShortcut(.defaultAction)
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: Theme.Metric.glassLarge)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var title: LocalizedStringKey {
+        return zones == [.composerBar] ? "Message bar buttons" : "Bot panel layout"
+    }
+
+    private func section(_ zone: UILayout.Zone, layout: UILayout) -> some View {
+        let shown = zone == .composerBar
+            ? layout.composerItems(beforeField: true) + ["field"] + layout.composerItems(beforeField: false)
+            : layout.visible(zone)
+        let hidden = layout.hidden(zone)
+        return Section {
+            ForEach(shown, id: \.self) { id in
+                row(zone, id: id, order: shown)
+                    .moveDisabled(id == "field")
+            }
+            .onMove { source, destination in
+                guard let from = source.first else { return }
+                let to = destination > from ? destination - 1 : destination
+                guard shown.indices.contains(to), from != to else { return }
+                move(zone, shown[from], beside: shown[to], in: shown)
+            }
+            if !hidden.isEmpty {
+                Text("Hidden").font(.caption).foregroundStyle(Theme.textSecondary)
+                    .listRowBackground(Theme.card)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            ForEach(hidden, id: \.self) { id in
+                row(zone, id: id, order: shown)
+            }
+        } header: {
+            if zone != .composerBar { Text(zone.title) }
+        }
+    }
+
+    private func row(_ zone: UILayout.Zone, id: String, order: [String]) -> some View {
+        let index = order.firstIndex(of: id)
+        let hidden = index == nil || (id == "suggestions" && !prefs.showSuggestions)
+            || (id == "permissions" && !prefs.showPanelPermissions)
+        let label = Self.label(id)
+        let labels = VStack(alignment: .leading, spacing: 2) {
+            Text(label).foregroundStyle(hidden ? Theme.textTertiary : Theme.textPrimary)
+            if let note = Self.note(id) {
+                Text(note).font(.caption).foregroundStyle(Theme.textSecondary)
+            }
+        }
+        let controls = HStack(spacing: 0) {
+            if id != "field" {
+                control(Text("Move \(Text(label)) up"), icon: "chevron.up", enabled: (index ?? 0) > 0) {
+                    if let index { move(zone, id, beside: order[index - 1], in: order) }
+                }
+                control(Text("Move \(Text(label)) down"), icon: "chevron.down", enabled: index.map { $0 + 1 < order.count } == true) {
+                    if let index { move(zone, id, beside: order[index + 1], in: order) }
+                }
+                control(hidden ? Text("Show \(Text(label))") : Text("Hide \(Text(label))"), icon: hidden ? "eye.slash" : "eye", enabled: true) {
+                    toggle(zone, id)
+                }
+            }
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                labels.frame(minWidth: 116, alignment: .leading)
+                Spacer(minLength: 0)
+                controls
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                labels
+                controls.frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .padding(.leading, 8)
+        .background {
+            if finish != nil && id != "field" {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(Theme.hairline, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("layout.\(zone.rawValue).\(id)")
+        .listRowBackground(Theme.card)
+    }
+
+    private func control(_ label: Text, icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.subheadline)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(enabled ? Theme.accentText : Theme.textTertiary)
+        .accessibilityLabel(label)
+        .disabled(!enabled)
+    }
+
+    private func move(_ zone: UILayout.Zone, _ id: String, beside target: String, in order: [String]) {
+        guard zone == .composerBar, let field = order.firstIndex(of: "field"),
+              let from = order.firstIndex(of: id), let to = order.firstIndex(of: target) else {
+            apply(.move(zone, id, target))
+            return
+        }
+        // The field is stationary. A drag across it changes sides, then moves
+        // within that side; an arrow next to it crosses it in a single step.
+        if from < field, to >= field {
+            for next in order[(from + 1)...field] { apply(.move(zone, id, next)) }
+        } else if from > field, to <= field {
+            for next in order[field..<from].reversed() { apply(.move(zone, id, next)) }
+        }
+        if target != "field" { apply(.move(zone, id, target)) }
+    }
+
+    private func toggle(_ zone: UILayout.Zone, _ id: String) {
+        switch id {
+        case "suggestions": prefs.setShowSuggestions(session, !prefs.showSuggestions)
+        case "permissions": prefs.setShowPanelPermissions(session, !prefs.showPanelPermissions)
+        default: apply(.visibility(zone, id, hidden: !layout.hidden(zone).contains(id)))
+        }
+    }
+
+    private func reset() {
+        for zone in zones { apply(.reset(zone)) }
+        if finish == nil, zones.contains(.botPanelSections) {
+            prefs.update(session) {
+                $0.setShowSuggestions(true)
+                $0.values[PersonPrefKey.showPanelPermissions] = "0"
+            }
+        }
+    }
+
+    private func apply(_ edit: Edit) {
+        if finish == nil {
+            prefs.changeUILayout(session) { edit.apply(to: &$0) }
+        } else {
+            edits.append(edit)
+        }
+    }
+
+    static func label(_ id: String) -> LocalizedStringKey {
+        switch id {
+        case "panel:activity": "Activity tab"
+        case "panel:library": "Library tab"
+        case "panel:coding": "Task tab"
+        case "routines": "Upcoming"
+        case "suggestions": "Suggested"
+        case "computer": "Computer"
+        case "voiceChat": "Voice chat"
+        case "taskList": "Tasks"
+        case "coding": "Task"
+        case "remoteSessions": "Remote sessions"
+        case "permissions": "Permissions"
+        case "provenance": "Package origin"
+        case "gear": "botPanel.editPersona"
+        case "share": "Share"
+        case "close": "Close"
+        case "plus": "Plus button"
+        case "model": "Model choice"
+        case "usage": "Usage pill"
+        case "voice": "Voice button"
+        default: "Message field"
+        }
+    }
+
+    private static func note(_ id: String) -> LocalizedStringKey? {
+        switch id {
+        case "taskList": "What the bot is doing and has done"
+        case "coding": "The agents at work for the bot"
+        case "close": "Even hidden, Escape or the panel button at the top of the conversation closes the panel."
+        default: nil
+        }
+    }
+}
+
+private extension UILayout.Zone {
+    var title: LocalizedStringKey {
+        switch self {
+        case .botPage: "Tabs"
+        case .botPanelSections: "Sections"
+        case .botPanelButtons: "Buttons"
+        case .composerBar: "Message bar buttons"
+        }
+    }
+}
+
+struct UILayoutSettingsRow: View {
+    var panel: Bool
+    var desktop = false
+    @State private var open = false
+
+    private var title: LocalizedStringKey { panel ? "Bot panel layout" : "Message bar buttons" }
+
+    var body: some View {
+        Group {
+            if desktop {
+                DesktopLinkRow(label: Text(title), identifier: panel ? "botPanelLayout" : "messageBarLayout") {
+                    open = true
+                }
+            } else {
+                SettingsRow(title: title, accessory: .chevron,
+                            identifier: panel ? "settings.botPanelLayout" : "settings.messageBarLayout") { open = true }
+            }
+        }
+        .sheet(isPresented: $open) {
+            NavigationStack {
+                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons] : [.composerBar])
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { open = false }
+                        }
+                    }
+            }
+        }
+    }
+}

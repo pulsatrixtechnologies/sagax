@@ -176,8 +176,7 @@ extension ChatView {
             HStack(alignment: .bottom, spacing: 0) {
                 // "+" inside the capsule. Attachments, threads, slash
                 // commands and the rest live in the sheet it opens.
-                composerPlusButton
-                    .padding(.leading, 6)
+                composerButtons(beforeField: true)
 
                 // The field: "Message {name}", the mic (dictation) and the white
                 // capsule (voice mode, or send once there is something to send).
@@ -226,6 +225,8 @@ extension ChatView {
                         .onHardwareReturn { submit() }
                     }
 
+                    composerButtons(beforeField: false)
+
                     // Tap: dictation, as before. Hold: a voice note that a
                     // release sends (slide left to cancel). Kept in place
                     // while recording so the press that started it can end it.
@@ -252,17 +253,8 @@ extension ChatView {
                             .accessibilityIdentifier("composer-mic")
                     }
 
-                    if !voiceNote.isActive {
-                        ComposerVoiceSendButton(
-                            canSend: canSend,
-                            busy: preparingAttachments || sendingMessage,
-                            onCall: call.isOnCall(current),
-                            blocked: activeSendBlock?.blocksSend == true,
-                            send: { submit() },
-                            voice: startVoiceMode
-                        )
-                        .padding(.trailing, 9.3)
-                        .padding(.bottom, (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
+                    if !voiceNote.isActive && (canSend || call.isOnCall(current) || trailingVoice) {
+                        composerVoiceSendButton
                     }
                 }
             }
@@ -288,6 +280,76 @@ extension ChatView {
             if !heldSends.isEmpty { await power.load(botIds: [], threadId: nil, groupId: nil, session: session) }
         }
         .task(id: composerModelTaskKey) { await loadComposerModelLabel() }
+        .background { composerEscape }
+        .sheet(isPresented: $customizingComposer) { composerLayoutEditor }
+    }
+
+    private var trailingVoice: Bool {
+        sidebarPrefs.uiLayout.composerItems(beforeField: false).last == "voice"
+    }
+
+    private var composerVoiceSendButton: some View {
+        ComposerVoiceSendButton(
+            canSend: canSend,
+            busy: preparingAttachments || sendingMessage,
+            onCall: call.isOnCall(current),
+            blocked: activeSendBlock?.blocksSend == true,
+            send: { submit() },
+            voice: startVoiceMode
+        )
+        .padding(.trailing, 9.3)
+        .padding(.bottom, (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
+    }
+
+    private func composerButtons(beforeField: Bool) -> some View {
+        ForEach(sidebarPrefs.uiLayout.composerItems(beforeField: beforeField), id: \.self) { id in
+            switch id {
+            case "plus":
+                composerPlusButton
+                    .padding(.leading, 6)
+                    .contextMenu { customizeComposerButton }
+            case "voice":
+                if !canSend, !call.isOnCall(current), !voiceNote.isActive, !trailingVoice {
+                    composerVoiceSendButton
+                }
+            default: EmptyView()
+            }
+        }
+    }
+
+    var canStopComposerTurn: Bool {
+        guard current.busy, session.account?.canWrite(in: threadId) != false else { return false }
+        return current.isBot || session.surfaceGate.allows(.roomInterrupt)
+    }
+
+    func stopComposerTurn() {
+        guard canStopComposerTurn else { return }
+        let target = current
+        let thread = threadId
+        Task {
+            switch target {
+            case let .bot(bot): await session.interrupt(bot: bot)
+            case let .room(room): await session.interrupt(room: room, threadId: thread)
+            }
+        }
+    }
+
+    @ViewBuilder
+    var composerEscape: some View {
+        if canStopComposerTurn, composerFocused, draft.isEmpty, desktopChat?.panelOpen != true,
+           !dictation.isListening, !voiceNote.isActive {
+            DesktopEscapeKey(action: stopComposerTurn)
+        }
+    }
+
+    var customizeComposerButton: some View {
+        Button("Customize", systemImage: "slider.horizontal.3") { customizingComposer = true }
+    }
+
+    var composerLayoutEditor: some View {
+        NavigationStack {
+            UILayoutEditor(zones: [.composerBar]) { customizingComposer = false }
+        }
     }
 
     /// What the + sheet's Model row reads, refreshed when the selection

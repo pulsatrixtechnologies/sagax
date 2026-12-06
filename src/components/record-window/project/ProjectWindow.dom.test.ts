@@ -95,6 +95,23 @@ describe("Project record window", () => {
     expect(text()).toContain("Preparation and inventory");
   });
 
+  it("keeps the card while the project summary is still loading", async () => {
+    const view = Promise.withResolvers<Response>();
+    sectionAnswer = (section) => section === "view" ? view.promise : undefined;
+    await open(fixture.projectChat);
+    expect(projectWindow()).toBeNull();
+    expect(document.querySelector("[data-record-window]")?.textContent).toContain(fixture.cards.project.company.name);
+    await act(async () => { view.resolve(json(fixture.sections.view)); });
+    await settle();
+    expect(text()).toContain("$1,250.24");
+  });
+
+  it("opens the project view when the summary fails for a real error", async () => {
+    sectionAnswer = (section) => section === "view" ? json({}, 502) : undefined;
+    await open(fixture.projectChat);
+    expect(projectWindow().querySelector("[role=status]")?.textContent).toMatch(/load|read/i);
+  });
+
   it("keeps the project card when the connector has no detail handler", async () => {
     sectionAnswer = () => json({ code: "kind_unknown" }, 404);
     await open(fixture.projectChat);

@@ -57,10 +57,13 @@ export function useProjectDetail({ product, kind, id }: RecordRef, enabled: bool
     [product, kind, id, enabled, lang, stamp]);
   const { section, want, refresh } = useDetailSections(source, readProjectSection, (error) => detailRouteMissing(error) ? "refused" : "failed", () => {});
   const summary = section("view");
-  const canRead = Boolean(summary?.page || summary?.error);
+  // The card stays until the summary is actually known. A missing section, a
+  // read still in flight, or a console that does not serve this kind is not
+  // a project view yet; a page or a real failure is (#6322).
+  const canRead = Boolean((summary?.page || summary?.error) && !summary?.refused);
   useEffect(() => { if (source) want(["view"]); }, [source, want]);
   useEffect(() => { if (source && canRead) want(PROJECT_SECTIONS.slice(1)); }, [source, want, canRead]);
-  return { section, refresh, available: !summary?.refused };
+  return { section, refresh, available: canRead };
 }
 
 export type ProjectDetail = ReturnType<typeof useProjectDetail>;

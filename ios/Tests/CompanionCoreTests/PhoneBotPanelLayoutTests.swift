@@ -25,13 +25,31 @@ final class PhoneBotPanelLayoutTests: XCTestCase {
         return String(rest[..<end])
     }
 
+    /// The one-refusal state has a single placeholder (`{when}`); passing the
+    /// count as well made the date render as 1 (#6399). The other state keeps
+    /// both arguments.
+    func testTheOneRefusalStatePassesOnlyTheTimestamp() throws {
+        let sections = try source("App/Profile/BotPanelMetadataSections.swift")
+        let row = try member(sections, from: "private func refusalRow(")
+        XCTAssertTrue(row.contains("\"roles.refusal.state.one\", timestamp(refusal.lastAt))"),
+                      "the one state passes only the timestamp")
+        XCTAssertTrue(row.contains("\"roles.refusal.state.other\", String(refusal.count), timestamp(refusal.lastAt))"),
+                      "the other state keeps both arguments")
+        let one = try XCTUnwrap(row.range(of: "details(\"roles.refusal.state.one\", timestamp"))
+        let count = row.range(of: "String(refusal.count)", range: row.startIndex..<one.lowerBound)
+        XCTAssertNil(count, "no count argument reaches the one-placeholder format")
+    }
+
     func testTheLeadingControlIsTopLeftAndTheActionsTopRight() throws {
         let panel = try source("App/Profile/BotPanelPhone.swift")
         let bar = try member(panel, from: "private var topBar: some View {")
+        let buttons = try member(panel, from: "private func panelHeadButton(_ id: String) -> some View {")
         XCTAssertFalse(panel.contains("\"gearshape\""), "no gear on the panel")
-        let back = try XCTUnwrap(bar.range(of: "ProfileBackButton"), "the round back control")
+        XCTAssertTrue(buttons.contains("case \"close\":\n            ProfileBackButton"))
+        XCTAssertTrue(buttons.contains("case \"share\":\n            ShareGlassButton"))
+        let back = try XCTUnwrap(bar.range(of: "panelHeadButton(\"close\")"), "the round back control")
         let spacer = try XCTUnwrap(bar.range(of: "Spacer()"))
-        let share = try XCTUnwrap(bar.range(of: "ShareGlassButton"), "share at the top right")
+        let share = try XCTUnwrap(bar.range(of: "headButtons.filter { $0 == \"share\" }"), "share at the top right")
         let more = try XCTUnwrap(bar.range(of: "\"ellipsis\""), "more at the top right")
         XCTAssertLessThan(back.lowerBound, spacer.lowerBound)
         XCTAssertLessThan(spacer.lowerBound, share.lowerBound)

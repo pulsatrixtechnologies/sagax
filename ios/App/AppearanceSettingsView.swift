@@ -107,12 +107,9 @@ struct AppearanceSettingsView: View {
                     identifier: "settings.streamReplies"
                 )
                 CardHairline(leadingInset: SettingsMetrics.rowInset)
-                SettingsRow(
-                    title: "Show suggestions",
-                    subtitle: "Show the Suggestions card in the bot panel",
-                    accessory: .toggle(Binding(get: { prefs.showSuggestions }, set: { prefs.setShowSuggestions(session, $0) })),
-                    identifier: "settings.showSuggestions"
-                )
+                UILayoutSettingsRow(panel: false)
+                CardHairline(leadingInset: SettingsMetrics.rowInset)
+                UILayoutSettingsRow(panel: true)
             }
 
             // Settings > Appearance > Mascots (src/lib/hd-mascots-preference.ts)

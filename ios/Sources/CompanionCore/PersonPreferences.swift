@@ -41,7 +41,9 @@ public enum PersonPrefKey {
 
     public static let keepAvatarOnFailure = "sagax.keepAvatarOnFailure.v1"
 
-    public static let all = [language, skinTint, skinDepth, botAccent, botBubble, hdMascots, showSuggestions, readReceipts, notificationSound, routineScope, streamReplies, botReplyBubbles, keepAvatarOnFailure, botPanelHeadAlign]
+    public static let showPanelPermissions = "sagax.showPermissions.v1"
+
+    public static let all = [UILayout.key, UILayout.legacyComposerKey, UILayout.legacyUsageKey, showPanelPermissions, language, skinTint, skinDepth, botAccent, botBubble, hdMascots, showSuggestions, readReceipts, notificationSound, routineScope, streamReplies, botReplyBubbles, keepAvatarOnFailure, botPanelHeadAlign]
 }
 
 public extension SidebarPrefKey {
@@ -52,6 +54,17 @@ public extension SidebarPrefKey {
 // MARK: - Typed reads and edits
 
 public extension SidebarPrefs {
+    var uiLayout: UILayout {
+        UILayout(values[UILayout.key], legacyComposer: values[UILayout.legacyComposerKey],
+                 legacyUsage: values[UILayout.legacyUsageKey])
+    }
+
+    mutating func setUILayout(_ layout: UILayout) {
+        values[UILayout.key] = layout.encoded
+        values[UILayout.legacyComposerKey] = layout.legacyComposer
+        values[UILayout.legacyUsageKey] = layout.usagePlacement
+    }
+
     /// The stored language choice as the desktop wrote it; nil when never chosen.
     var languageCode: String? { values[PersonPrefKey.language] }
 

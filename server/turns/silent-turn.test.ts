@@ -72,16 +72,24 @@ describe("silentTurnCause", () => {
     expect(silentTurnCause(input({ ok: true, botId: "pesto", rows: [asked("👍", "bot:pesto"), digest] }))).toBe(NOTHING_ANSWERED_CAUSE);
   });
 
-  it("the composer's sign-in line is this turn's report, not a red card", () => {
-    // #2013: a refused sign-in says itself in the message box, with its action
-    expect(silentTurnCause(input({ composerSays: true, failureCause: "Claude's sign-in has expired." }))).toBeNull();
-    // and an ok turn is not silent anyway
+  it("a refused sign-in is said in the conversation, unless the reconnect line is already there", () => {
+    // The message bar no longer carries this refusal (#6406). With no row, the
+    // conversation says the cause, including while another account could still
+    // have taken the turn and no reconnect line has been written yet.
+    expect(silentTurnCause(input({ failureCause: "The sign-in was refused." })))
+      .toBe("The sign-in was refused.");
+    // The chat's reconnect line is the one statement: no second failed-turn row.
+    const reconnect = {
+      role: "bot" as const, kind: "activity" as const,
+      tool: { name: "Reconnect your account to continue.", ok: false, limitFailover: { kind: "exhausted" as const, tried: [], cause: "signed_out" as const } },
+    };
+    expect(silentTurnCause(input({
+      rows: [person, reconnect],
+      failureCause: "The sign-in was refused.",
+    }))).toBeNull();
+    // A composer line that still reports some other end (not a sign-in) counts.
+    expect(silentTurnCause(input({ composerSays: true, failureCause: "The engine was not ready." }))).toBeNull();
     expect(silentTurnCause(input({ ok: true, composerSays: true }))).toBe(NOTHING_ANSWERED_CAUSE);
-    // only a composer that can really answer counts (shared/send-state.ts
-    // composerReportsSignIn): a bot on Auto gets no line there, so the same
-    // refused sign-in says itself in the conversation
-    expect(silentTurnCause(input({ composerSays: false, failureCause: "Claude's sign-in has expired." })))
-      .toBe("Claude's sign-in has expired.");
   });
 
   it("a Stop, a hand-on, or a harness stop that writes its own row adds nothing", () => {

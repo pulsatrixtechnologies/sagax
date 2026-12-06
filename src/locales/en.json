@@ -11085,8 +11085,6 @@
   "sendBlock.switchEngine": "Switch engine",
   "sendBlock.engineConfigConflict": "{engine} has its own settings that conflict with this bot's tools. Nothing was sent.",
   "sendBlock.engineNotReady": "{engine} could not start this turn. Nothing was sent.",
-  "sendBlock.engineSignedOut": "{engine} needs you to sign in again.",
-  "sendBlock.signIn": "Sign in",
   "sendBlock.fix": "Fix",
   "sendBlock.fixFailed": "This could not be fixed automatically. Try again, or open the engine's settings.",
   "connectionNotice.updating": "Server update in progress, back in a moment",

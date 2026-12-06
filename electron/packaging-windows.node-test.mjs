@@ -50,6 +50,11 @@ test("a Windows uninstall cleans the coding hooks and an update leaves them in p
   const cleanup = /!macro customUnInstall\n([\s\S]*?)!macroend/.exec(include)?.[1] ?? "";
   assert.match(cleanup, /\$\{ifNot\} \$\{isUpdated\}[\s\S]*ExecWait[^\n]+uninstall-cli\.mjs[\s\S]*\$\{endIf\}/);
   assert.match(cleanup, /ELECTRON_RUN_AS_NODE/);
+  // The uninstaller is built apart from the installer: $appExe is set only by
+  // the install section, so NSIS rejects it here as an unknown variable and the
+  // Windows build stops. The executable comes from the build's own constant.
+  assert.doesNotMatch(cleanup, /\$appExe/);
+  assert.match(cleanup, /"\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}"/);
 });
 
 test("Windows publishes no publisherName while the installer is unsigned", () => {

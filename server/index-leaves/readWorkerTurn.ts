@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** readWorkerTurn (#1388). Pure move from server/index.ts. */
+import { workerKey } from "../worker-lifecycle.ts";
 import {
   deviceHasModel,
   deviceLacksModel,
@@ -22,7 +23,7 @@ function readWorkerTurn(input: {
   const { machineApprovals } = host;
 
   const queued = host.queuedWorkerTurns.some((item) => item.messageId === input.messageId && item.deviceId === input.deviceId && item.userId === input.userId && (!input.botId || item.botId === input.botId));
-  const inflight = (host.inflightWorkerTurns.get(input.deviceId) ?? []).includes(input.messageId);
+  const inflight = (host.inflightWorkerTurns.get(workerKey(input)) ?? []).includes(input.messageId);
   if (!queued && !inflight && !host.machineTurnDone.has(input.messageId)) return null;
   const held = host.machineTurnDone.get(input.messageId);
   const remembered = host.machineTurnBots.get(`${input.deviceId}\0${input.messageId}`);

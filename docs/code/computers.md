@@ -538,6 +538,18 @@ quits, then restarts when the server is ready. A claimed turn whose local
 request or reply stream fails receives a failed result on its organization
 server; failure delivery has its own bounded cancellation signal.
 
+A computer's published model list is the last one its own local server
+answered, kept while that server is briefly unreadable and dropped after
+`MODEL_LIST_STALE_READS` reads in a row that could not answer (same bound in
+`server/workers.ts` for a computer that stops naming any list): the
+organization then reads it as publishing no model instead of showing a model
+it may no longer serve, and the next readable list replaces it. A computer
+that publishes no model at all logs why, once, on a `machine worker:` line.
+Registrations are keyed on device id and person (`registerWorker`): a member
+who registers another person's device id lands beside their entry and never
+knocks that computer out of the list. Tests: `server/workers.test.ts`,
+`electron/machine-worker.node-test.mjs`, `server/machine-host.e2e.test.ts`.
+
 In server mode the desktop app is the bridge between the organization server
 and the person's PC (`electron/desktop-bridge.mjs`, `electron/desktop-tunnel.mjs`,
 `server/desktop/desktop-bridge*.ts`, `server/desktop/desktop-egress.ts`). Bots working for a

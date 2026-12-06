@@ -1179,9 +1179,9 @@ export function chatFollowups(kind?: ChatFollowup["kind"]): ChatFollowup[] {
   return out;
 }
 
-export function cancelledChatFollowup(kind: ChatFollowup["kind"], ownerId: string, threadId: string, sendId: string): boolean {
-  return Boolean(db().prepare(
-    "SELECT 1 FROM chat_followups WHERE kind = ? AND owner_id = ? AND thread_id = ? AND send_id = ? AND status = 'cancelled'",
+export function cancelledChatFollowup(kind: ChatFollowup["kind"], ownerId: string, threadId: string, sendId: string | null): boolean {
+  return Boolean(cached(
+    "SELECT 1 FROM chat_followups WHERE kind = ? AND owner_id = ? AND thread_id = ? AND send_id IS ? AND status = 'cancelled'",
   ).get(kind, ownerId, threadId, sendId));
 }
 

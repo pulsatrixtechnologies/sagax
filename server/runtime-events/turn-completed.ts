@@ -5,6 +5,7 @@ import { INCIDENTS_THREAD_TITLE } from "../peers/incidents.ts";
 import { isShuttingDown } from "../process/http-shutdown.ts";
 import { emptyOkAfterAnnouncement, emptyOkAfterWork } from "../empty-ok-after-work.ts";
 import { isEngineEmptyFailure } from "../peers/incidents.ts";
+import { FAILED_TURN_MAX_CHARS } from "../../shared/failed-turn.ts";
 import { withBotNotify } from "../../shared/notification.ts";
 import { composerReportsSignIn } from "../../shared/send-state.ts";
 import { retireSafetyHolds } from "../safety/safety-review.ts";
@@ -280,15 +281,25 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           const composerInstance = composerSelection?.auto === true
             ? null
             : host.registry.get(composerSelection?.instanceId ?? "");
+          const composerRefusal = composerInstance ? host.preSendRefusals.for(event.threadId, composerInstance.instanceId) : null;
           composerSaysSignIn = composerReportsSignIn({
             auto: composerSelection?.auto === true,
             engineEnabled: Boolean(composerInstance?.enabled),
-            refusalHeld: composerInstance
-              ? host.preSendRefusals.for(event.threadId, composerInstance.instanceId)?.kind === "signed_out"
-              : false,
+            refusalHeld: composerRefusal?.kind === "signed_out",
           });
           signedOutAgain = !firstSignedOut(instance.instanceId, account, `incident:${bot.id}`);
-
+          // #6089: the composer's line is this turn's report in the chat. The
+          // cause stays on the request (a delegation's own line when the handle
+          // names one) so await_turn says it. Account rotation stays on the
+          // failover path, which writes the reconnect line only after the
+          // accounts are exhausted.
+          const terminalMessageId = request?.delegatedMessageId ?? messageId;
+          if (composerSaysSignIn && !signInHeld && terminalMessageId && request && !request.stopped &&
+              completedTurnId && request.turnId === completedTurnId &&
+              request.generation === host.directTurnGenerationByThread.get(event.threadId)) {
+            const cause = host.redactSecretsInText(failureCause || composerRefusal?.cause || "").slice(0, FAILED_TURN_MAX_CHARS);
+            host.store.patchMessage(event.threadId, terminalMessageId, { requestSignInFailure: cause });
+          }
         }
       }
       if (!event.ok && !stopped && !limitTaken && !emptyRetried && !signInHeld && !signedOutAgain && !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)) {

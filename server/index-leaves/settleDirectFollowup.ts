@@ -3,23 +3,33 @@
 export type Host = Record<string, any>;
 
 export function createSettleDirectFollowup(getHost: () => Host): any {
-function settleDirectFollowup(generation: string | undefined, outcome: DirectTurnOutcome = { ok: false, text: "The coordinated turn was interrupted" }) {
+const INTERRUPTED: DirectTurnOutcome = { ok: false, text: "The coordinated turn was interrupted" };
+
+/** `turnEnded`: the turn itself completed with `given` (the runtime's
+ * turn.completed, or its completion read before the dispatch answered). */
+function settleDirectFollowup(generation: string | undefined, given?: DirectTurnOutcome, turnEnded = false) {
   const host = getHost();
 
   if (!generation) return;
-  if (outcome.limitTakeover) {
-    const { limitTakeover, ...failed } = outcome;
+  if (given?.limitTakeover) {
+    const { limitTakeover, ...failed } = given;
     void limitTakeover.then((taken) => {
       if (taken) {
         host.directCoordinationSettlers.delete(generation);
         host.directFollowupSettlers.delete(generation);
       } else {
-        settleDirectFollowup(generation, failed);
+        settleDirectFollowup(generation, failed, turnEnded);
       }
     }).catch(host.reportBackgroundError);
     return;
   }
-  host.settleDirectCoordination(generation, outcome);
+  // A completed turn settles twice: its own end first, then the plain end
+  // of the generation. The second pass is what ends a root this turn only
+  // continued (the same request sent again after a usage limit,
+  // coordinator.continueRoot): without it that root stays open and its
+  // teammates' results never resume the requester (#6365 folded the two).
+  if (given && turnEnded) host.settleDirectCoordination(generation, given);
+  host.settleDirectCoordination(generation, given && !turnEnded ? given : INTERRUPTED);
   const pending = host.directFollowupSettlers.get(generation);
   if (!pending) return;
   host.directFollowupSettlers.delete(generation);

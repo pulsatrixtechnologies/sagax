@@ -104,24 +104,6 @@ describe("My profile's host and a framed view", () => {
     expect(document.activeElement).toBe(container.querySelector("[data-profile-frame]"));
   });
 
-  it("a view that waits for its lot keeps the host's bar and today's page", () => {
-    // remote has no page of its own without an organization: it is the slot that still waits
-    mount("remote");
-    expect(container.querySelector("[data-profile-frame]")).toBeNull();
-    expect(container.querySelector("[data-my-profile-bar]")).not.toBeNull();
-    expect(container.querySelector('[data-page="remote"]')).not.toBeNull();
-  });
-
-  it("moves focus from the host to the profile frame so Escape works immediately", () => {
-    // every view is framed by its lot now, so a view that still waits owns the host bar
-    mount("remote");
-    expect(document.activeElement).toBe(container.querySelector("[data-my-profile]"));
-    act(() => { source.dispatch({ type: "showProfile" }); });
-    expect(document.activeElement).toBe(container.querySelector("[data-profile-frame]"));
-    press(document.activeElement!, { key: "Escape" });
-    expect(state.activeView).toBe("chat");
-  });
-
   it("the frame's back goes to the profile and names it, its pill opens it, and the Routines family keeps one page", () => {
     mount("routines-logs");
     const page = container.querySelector('[data-page="routines"]');

@@ -96,6 +96,7 @@
 //   GET    /api/pages/:id/live             (2026-10-28) an event stream: who has
 //          the page open (presence) and "threads changed" (server/pages/page-live.ts)
 import { pageAppSamples, SAMPLE_COPY } from "./page-app-samples.ts";
+import { samplePreview } from "../pages/page-sample-preview.ts";
 import { pageExtras, type ExtrasContext, type Extra } from "./published-page-extras.ts";
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
@@ -107,7 +108,7 @@ import { LINK_SHARING_OFF, pageErrorBody, READER_COMMENTS_OFF, failed } from "..
 import { commentAnswerDocument, escapeHtml, pageDocument, parseReaderAssets, splitSlides, wrapperDocument, type ReaderAssets } from "../pages/published-pages-render.ts";
 import type { ReaderBoot } from "../../shared/page-reader.ts";
 import type { PageLive } from "../pages/page-live.ts";
-import { pageCapabilitiesAny } from "../../shared/page-capabilities.ts";
+import { pageCapabilitiesAny, pageCapabilitiesOf } from "../../shared/page-capabilities.ts";
 import { anonymousBy, anonymousName, READER_ID, READER_ID_HEADER, STATE_LIMITS, STATE_PREFIX, stateLevelFor, stateMayWrite, stateRoleFor, validStateKey, type PageStateEntry, type PageStateView, type StateAccess, type StateRole } from "../../shared/page-state.ts";
 import { applySuggestion, parsePageQuote, parseSuggestion, parseThreadText, suggestable, type PageThread, type PageThreadsAnswer } from "../../shared/page-threads.ts";
 import { geistFace } from "../geist-face.ts";
@@ -442,9 +443,11 @@ function serveWrapper(options: PublicPageOptions, req: IncomingMessage, res: Ser
 
 function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): true {
   const rest = tokenAfter(path, PAGE_PREVIEW_PREFIX);
-  const target = previewTarget(options, rest);
+  // a sample of the gallery (#6419) is nobody's page: anybody signed in previews it
+  const sample = options.pages ? samplePreview(rest) : null;
+  const target = sample ?? previewTarget(options, rest);
   const viewer = options.viewer(req);
-  if (!target || !ownerActive(options, target.page) || !pageOwnedBy(target.page, viewer)) return notFound(req, res, method);
+  if (!target || !ownerActive(options, target.page) || !(sample ? viewer !== null : pageOwnedBy(target.page, viewer))) return notFound(req, res, method);
   const subject = `preview:${target.page.id}:${target.version.n}`;
   // annotation mode: the page's person only, on their preview, never a reader's link
   const annotate = query(req, "annotate") === "1";
@@ -727,8 +730,9 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
   const preview = path.startsWith(PAGE_PREVIEW_FRAME_PREFIX);
   let target: { page: PageRecord; version: PageVersionRecord } | null;
   let subject: string;
+  const sample = preview ? samplePreview(tokenAfter(path, PAGE_PREVIEW_FRAME_PREFIX)) : null;
   if (preview) {
-    target = previewTarget(options, tokenAfter(path, PAGE_PREVIEW_FRAME_PREFIX));
+    target = sample ?? previewTarget(options, tokenAfter(path, PAGE_PREVIEW_FRAME_PREFIX));
     subject = target ? `preview:${target.page.id}:${target.version.n}` : "";
   } else {
     target = pages.open(tokenAfter(path, PAGE_FRAME_PREFIX));
@@ -738,8 +742,8 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
   if (!target || bound === null || !ownerActive(options, target.page)) return notFound(req, res, method);
   const reader = options.separate ? viewerFromKey(bound) : options.viewer(req);
   if (options.separate && reader && options.viewerActive && !options.viewerActive(reader)) return notFound(req, res, method);
-  const allowed = preview ? pageOwnedBy(target.page, reader) : readableBy(options, target.page, reader);
-  const content = allowed ? pages.content(target.page.id, target.version.n) : null;
+  const allowed = sample ? reader !== null : preview ? pageOwnedBy(target.page, reader) : readableBy(options, target.page, reader);
+  const content = !allowed ? null : sample ? sample.content : pages.content(target.page.id, target.version.n);
   if (content === null) return notFound(req, res, method);
   const ancestors = options.separate ? options.separate.appOrigin.origin : "'self'";
   // the app's own scripts (annotation, keeping the place) and its theme: the
@@ -769,7 +773,7 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
     // #4099: the app's preview tells the app where the person's selection is
     ...(preview ? { selection: true } : {}),
     // #3413: the capabilities this version declares (null: today's frame)
-    capabilities: pages.capabilities(target.page.id, target.version.n),
+    capabilities: sample ? pageCapabilitiesOf(sample.content) : pages.capabilities(target.page.id, target.version.n),
     ...(theme ? { theme } : {}),
     ...(skin ? { skin } : {}),
     ...(schemes ? { schemes } : {}),

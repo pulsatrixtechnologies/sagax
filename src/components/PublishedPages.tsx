@@ -26,7 +26,7 @@ import { useWidgetTheme } from "./WidgetFrame";
 import { encodeSkinTokens } from "@/lib/page-theme";
 import { openPage } from "@/lib/open-page";
 import { capabilityLine, versionCapabilities } from "@/lib/page-capabilities-line";
-import type { PageAppSampleFacts } from "@/lib/page-app-samples";
+import { SamplesGroup } from "./PageSamplesGallery";
 import type { PageCapabilities } from "../../shared/page-capabilities";
 import { pageCardOpenVersion, pageCardStatusWithThreadLatest } from "@/lib/page-chat-layout";
 import { readableError } from "@/lib/plain-error";
@@ -346,73 +346,6 @@ function PageRow({ page, linkOff, onChange, onRemoved }: { page: PublishedPageSu
   );
 }
 
-/** The starter apps (#6381): a gallery of samples beside the person's own
- * pages. One Copy per sample; the copy lands in the person's own pages as a
- * draft, published only by their own gesture. What a sample declares it uses
- * is said here, before the copy, as on every page's card. */
-export function SamplesGroup({ onCopied }: { onCopied(page: PublishedPageSummary): void }) {
-  const [samples, setSamples] = useState<PageAppSampleFacts[] | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [done, setDone] = useState("");
-  const [copies, setCopies] = useState<Record<string, number>>({});
-  useEffect(() => {
-    let live = true;
-    api<{ samples: PageAppSampleFacts[] }>("/api/pages/samples")
-      .then((answer) => { if (live) setSamples(answer.samples); })
-      .catch((cause) => { if (live) { setSamples([]); setError(pageErrorText(cause)); } });
-    return () => { live = false; };
-  }, []);
-  const copy = async (sample: PageAppSampleFacts) => {
-    setBusy(sample.id);
-    setError("");
-    setDone("");
-    try {
-      const answer = await api<{ page: PublishedPageSummary }>(`/api/pages/samples/${encodeURIComponent(sample.id)}/copy`, { method: "POST", body: "{}" });
-      setCopies((current) => ({ ...current, [sample.id]: (current[sample.id] ?? 0) + 1 }));
-      setDone(t("pages.apps.copied"));
-      onCopied(answer.page);
-    } catch (cause) {
-      setError(pageErrorText(cause));
-    } finally {
-      setBusy(null);
-    }
-  };
-  return (
-    <SettingsGroup title={t("pages.apps.samples")} groupId="pages.apps.samples">
-      <SettingsTextRow>{t("pages.apps.samplesHint")}</SettingsTextRow>
-      {samples === null && <div className="px-3.5 py-2.5"><Loader2 size={14} className="animate-spin text-ink-secondary" /></div>}
-      {samples?.length === 0 && !error && <SettingsTextRow>{t("pages.apps.samplesNone")}</SettingsTextRow>}
-      {samples && samples.length > 0 && (
-        <ul className="flex flex-col">
-          {samples.map((sample) => {
-            const caps = capabilityLine(sample.capabilities);
-            const count = copies[sample.id] ?? 0;
-            return (
-              <li key={sample.id} data-page-sample={sample.id} className="space-y-1.5 px-3.5 py-2.5">
-                <div className="flex items-center gap-2">
-                  <FileText size={14} aria-hidden="true" className="text-ink-secondary" />
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{sample.title}</span>
-                  <span className="text-[11px] text-ink-tertiary">{t(`pages.kind.${sample.kind}`)}</span>
-                  <button type="button" data-page-sample-copy disabled={busy !== null} onClick={() => void copy(sample)}
-                    className="rounded-full border border-hairline/60 px-2.5 py-1 text-[12px] text-ink hover:bg-raised disabled:opacity-40">
-                    {busy === sample.id ? <Loader2 size={12} className="animate-spin" /> : t(count > 0 ? "pages.apps.copyAgain" : "pages.apps.copy")}
-                  </button>
-                </div>
-                <p className="text-[12px] text-ink-secondary">{sample.summary}</p>
-                {caps && <p data-page-sample-caps className="text-[11.5px] text-ink-tertiary">{caps}</p>}
-                {count > 0 && <p className="text-[11.5px] text-ink-tertiary">{t("pages.apps.copies", { count: String(count) })}</p>}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {done && <SettingsTextRow tone="success" live>{done}</SettingsTextRow>}
-      {error && <SettingsTextRow tone="danger">{error}</SettingsTextRow>}
-    </SettingsGroup>
-  );
-}
-
 /** Organization admins: every page of the server, and Revoke (audited on
  * the server). No content, no publish, no access change from here. */
 /** Every published page of the organization and its sharing rules: an
@@ -519,13 +452,15 @@ export function PublishedPagesSettings({ personal = false }: {
     <section data-settings-card="pages" className="flex min-w-0 flex-col gap-3">
       <SettingsIntro>{t("pages.apps.intro")}</SettingsIntro>
       {error && <SettingsNotice tone="danger">{error}</SettingsNotice>}
-      <SettingsGroup title={t("pages.apps.published")} groupId="pages.apps.published" accessory={t("pages.apps.publishedHint")}>
+      <SettingsGroup title={t("pages.apps.published")} groupId="pages.apps.published">
+        <SettingsTextRow>{t("pages.apps.publishedHint")}</SettingsTextRow>
         {pages === null && <div className="px-3.5 py-2.5"><Loader2 size={14} className="animate-spin text-ink-secondary" /></div>}
         {pages !== null && live.length === 0 && !error && <SettingsTextRow>{t("pages.apps.none")}</SettingsTextRow>}
         {live.length > 0 && list(live)}
       </SettingsGroup>
       <SamplesGroup onCopied={(page) => setPages((current) => [...(current ?? []), page])} />
-      <SettingsGroup title={t("pages.apps.unpublished")} groupId="pages.apps.unpublished" accessory={t("pages.apps.unpublishedHint")}>
+      <SettingsGroup title={t("pages.apps.unpublished")} groupId="pages.apps.unpublished">
+        <SettingsTextRow>{t("pages.apps.unpublishedHint")}</SettingsTextRow>
         {pages !== null && unpublished.length === 0 && <SettingsTextRow>{t("pages.apps.emptyUnpublished")}</SettingsTextRow>}
         {unpublished.length > 0 && list(unpublished)}
       </SettingsGroup>

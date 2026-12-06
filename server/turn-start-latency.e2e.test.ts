@@ -5,7 +5,8 @@
 // production data), for a fixture bot, several turns in one conversation:
 //   - the next turns reuse the engine the first one started (one process for
 //     the conversation, path other than spawn), also when the bot's own
-//     engine is signed out and a backup carries each turn;
+//     account is signed out and another account of the person carries each
+//     turn (D-20261203-015);
 //   - the second turn sends no second copy of the opening prompt;
 //   - the timing line of each turn is printed, for the record.
 import { fileURLToPath } from "node:url";
@@ -48,7 +49,12 @@ it("sends the opening prompt once and reuses the conversation's engine on its ne
   });
 }, 180_000);
 
-it("reuses the backup's warm engine when the bot's own engine is signed out (#4215, coverage: passes before the fix too)", async () => {
+// D-20261203-015: a refused sign-in continues in silence on another account of
+// the person, of the same provider. D-20261203-085: a backup of another
+// provider never takes such a turn (here the Grok fixture, set as the bot's
+// backup and as the automatic recovery's), so the engine that carries the
+// turns, and that must stay warm, is the person's other account.
+it("reuses the warm engine of the person's other account when the bot's own account is signed out (#4215, #6310, D-20261203-015, D-20261203-085)", async () => {
   await withLatencyFixture({ claudeSignedOut: true }, async (fixture) => {
     const { bot } = await fixture.control("new-bot", "--name", "Carried bot");
     await fixture.api("PATCH", `/api/bots/${bot.id}`, {
@@ -57,20 +63,29 @@ it("reuses the backup's warm engine when the bot's own engine is signed out (#42
     });
     const threadId = bot.activeTaskId;
     await threeTurns(fixture, bot.id, threadId);
-    // One line per engine that ran a turn: the bot's own engine, which refused
-    // its sign-in on the first turn, and the backup that carried all three.
-    const carried = timingLines(fixture.serverLog(), threadId, "grokAgent");
-    const refused = timingLines(fixture.serverLog(), threadId, "claude");
-    console.info(`[#4215] signed-out timing lines:\n${[...refused, ...carried].join("\n")}`);
-    // the person's backup answers each turn, and reuses the engine it started
+    // One line per account that ran a turn: the bot's own account, which
+    // refused its sign-in, and the person's other account, which answered.
+    const lines = timingLines(fixture.serverLog(), threadId, "claude");
+    const carried = lines.filter((line) => line.endsWith(" ok"));
+    const refused = lines.filter((line) => !line.endsWith(" ok"));
+    console.info(`[#4215] signed-out timing lines:\n${lines.join("\n")}`);
+    // the person's other account answers each turn, and reuses the engine it started
     expect(carried).toHaveLength(3);
     const paths = carried.map((line) => /path=(\w+)/.exec(line)?.[1]);
+    expect(paths[0]).toBe("spawn");
     expect(paths.slice(1)).not.toContain("spawn");
-    expect(fixture.promptPids().size).toBe(1);
-    // and it was the sign-in refusal that moved them: the refused engine shows
-    // once, held from the next turn on (server/engines/engine-refusals.ts)
-    expect(refused).toHaveLength(1);
-    expect(refused[0]).toMatch(/ auth_required$/);
+    expect(carried.slice(1).map((line) => /full=(\w+)/.exec(line)?.[1])).toEqual(["no", "no"]);
+    // and it was the sign-in refusal that moved them (how long a refused
+    // account is left out of the next turns is not this test's to say)
+    expect(refused.length).toBeGreaterThanOrEqual(1);
+    for (const line of refused) expect(line).toMatch(/ auth_required$/);
+    // nothing in the conversation says it: three questions, three answers, no line
+    const { messages } = await fixture.api("GET", `/api/threads/${threadId}/messages?limit=100`);
+    expect(messages.filter((message: any) => message.role === "bot" && message.kind === "text" && message.turnSucceeded === true)).toHaveLength(3);
+    expect(messages.filter((message: any) => message.kind === "access" || message.tool)).toEqual([]);
+    // the backup of another provider ran no turn
+    expect(timingLines(fixture.serverLog(), threadId, "grokAgent")).toEqual([]);
+    expect(fixture.promptPids().size).toBe(0);
   });
 }, 180_000);
 

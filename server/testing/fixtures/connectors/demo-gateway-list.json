@@ -1,0 +1,20 @@
+{
+  "sessionMcpResolved": true,
+  "servers": [
+    {
+      "name": "managed_gateway:cursor",
+      "displayName": "Demo gateway",
+      "type": "managedGateway",
+      "source": "managed",
+      "session": {
+        "enabled": true,
+        "status": "ready",
+        "tools": [
+          { "name": "cursor__user-Nimbus-create_5fentries___6", "enabled": true },
+          { "name": "cursor__user-Nimbus-create_5fentries___19", "enabled": true },
+          { "name": "cursor__user-Nimbus-create_5fentries___42", "enabled": true }
+        ]
+      }
+    }
+  ]
+}

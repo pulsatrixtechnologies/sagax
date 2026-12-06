@@ -16,6 +16,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import type { LegacyPermissionMode } from "./approval-level-migration.ts";
 import {
   MAX_EXACT_VALUE,
+  normalizeRuleTool,
   RULE_BEHAVIORS,
   RULE_SITUATIONS,
   type DestructiveKind,
@@ -109,10 +110,10 @@ export class OwnerApprovalStore {
     }
   }
 
-  private save(): void {
+  private save(data = this.data): void {
     if (this.unreadable) throw Object.assign(new Error("Saved approval rules could not be read. Repair owner-approvals.json first."), { status: 503 });
     mkdirSync(dirname(this.file), { recursive: true });
-    writeFileAtomic(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    writeFileAtomic(this.file, JSON.stringify(data, null, 2), { mode: 0o600 });
   }
 
   /** One person's rules, optionally only those that can apply to one bot. */
@@ -141,34 +142,30 @@ export class OwnerApprovalStore {
     // never cut a scope short: a dropped key would make the rule wider
     if (Object.keys(input.scope).length > 16) throw Object.assign(new Error("This rule's scope is too large to keep."), { status: 409 });
     const scope = { ...input.scope };
+    const tool = normalizeRuleTool(input.tool);
     const existing = this.data.rules.find((rule) =>
-      same(rule.ownerId, input.ownerId) && rule.botId === input.botId && rule.tool === input.tool
+      same(rule.ownerId, input.ownerId) && rule.botId === input.botId && normalizeRuleTool(rule.tool) === tool
       && rule.destructive === input.destructive && rule.from === input.from && JSON.stringify(rule.scope) === JSON.stringify(scope));
-    if (existing) {
-      existing.behavior = input.behavior;
-      existing.description = input.description.slice(0, MAX_DESCRIPTION);
-      existing.updatedAt = at;
-      this.save();
-      return { ...existing };
-    }
-    if (this.rulesOf(input.ownerId).length >= MAX_RULES_PER_OWNER) {
+    if (!existing && this.rulesOf(input.ownerId).length >= MAX_RULES_PER_OWNER) {
       throw Object.assign(new Error(`At most ${MAX_RULES_PER_OWNER} rules per person.`), { status: 409 });
     }
     const rule: OwnerRule = {
-      id: `rule_${randomUUID()}`,
+      id: existing?.id ?? `rule_${randomUUID()}`,
       ownerId: input.ownerId,
       botId: input.botId,
-      tool: input.tool,
+      tool,
       scope,
       ...(input.destructive ? { destructive: input.destructive } : {}),
       behavior: input.behavior,
       description: input.description.slice(0, MAX_DESCRIPTION),
       ...(input.from ? { from: input.from } : {}),
-      createdAt: at,
+      createdAt: existing?.createdAt ?? at,
       updatedAt: at,
     };
-    this.data.rules.push(rule);
-    this.save();
+    const rules = existing ? this.data.rules.map((row) => row === existing ? rule : row) : [...this.data.rules, rule];
+    const data = { ...this.data, rules };
+    this.save(data);
+    this.data = data;
     return { ...rule };
   }
 

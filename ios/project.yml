@@ -76,6 +76,8 @@ targets:
       # ship in the app, as the desktop ships them.
       - path: ../NOTICE
         buildPhase: resources
+      - path: ../TRADEMARKS.md
+        buildPhase: resources
       - path: ../third_party/open-bot-avatar
         type: folder
         buildPhase: resources

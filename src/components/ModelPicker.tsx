@@ -370,7 +370,7 @@ export function ModelPicker({
 
   const summary = modelPickerSummary({ autoOn, autoRecord, active, selection, selectedVariantLabel, advanced });
   const followLine = modelPickerFollowLine({ follows, profileName: profile.name, fallbackLine });
-  // #4329: the chip names the provider of the model in use (never a tool)
+  // #4329: the chip's tooltip names the provider of the model in use (never a tool)
   const providerLabel = currentProvider(menuSections)?.section.label;
   // M-20261119-015: and the account it runs on, while the provider has several
   const accountLabel = autoOn ? undefined : currentProvider(menuSections)?.section.rows.find((row) => row.current)?.account;
@@ -384,15 +384,19 @@ export function ModelPicker({
   // the one the person chose under Auto. M-20261125-073: Build reads as Auto.
   const modeNow = shownMode(selection);
   const modeLevel = modeNow === null ? undefined : modeNow === "auto" ? selection.effort : autoStatus?.modes?.[modeNow]?.effort;
-  const composerLabel = choose ? choose.label
-    : modeUi && autoOn && modeNow ? chatBarChipLabel(modeNow, modeLevel)
-    : modelPickerComposerLabel({ autoOn, autoRecord, active, selection, selectedVariantLabel, providerLabel, accountLabel, modes: modeUi });
+  const modeChip = modeUi && autoOn && modeNow ? chatBarChipLabel(modeNow, modeLevel) : undefined;
+  const pickedChip = { autoOn, autoRecord, active, selection, selectedVariantLabel, modes: modeUi };
+  // M-20261204-023: the chip names the model only; its tooltip leads with the
+  // provider, the model and the account it runs on (M-20261119-015), and the
+  // menu keeps naming the accounts
+  const composerLabel = choose ? choose.label : modeChip ?? modelPickerComposerLabel(pickedChip);
+  const composerLine = choose || modeChip ? composerLabel : modelPickerComposerLabel({ ...pickedChip, providerLabel, accountLabel });
   // M-20261126-104: Custom's row names the model picked by hand, the one the selection
   // keeps under a mode too (a turn off the modes runs it); its tooltip says the provider and the account
   const modeMenu: ModelPanelProps["modes"] = modeUi ? {
     current: modeNow,
     pinnedLabel: active ? modelLabel(active, selection.model) : autoOn ? undefined : selection.model || undefined,
-    pinnedTitle: autoOn ? undefined : modelPickerComposerLabel({ autoOn, autoRecord, active, selection, selectedVariantLabel, providerLabel, accountLabel }),
+    pinnedTitle: autoOn ? undefined : composerLine,
     resolutions: autoStatus?.modes,
     onPick: chooseMode,
   } : undefined;
@@ -409,7 +413,7 @@ export function ModelPicker({
   const pickedLine = accountPickChipLine(threadTask?.accountPick, selection);
   const servedForm = threadTask?.credentialServed?.form;
   const servedLine = servedForm ? `\n${t("turnAccess.servedBy", { form: t(credentialFormLabelKey(servedForm)) })}` : "";
-  const titled = pickedLine ? `${composerLabel}\n${pickedLine}${followLine}${servedLine}` : `${composerLabel}${followLine}${servedLine}`;
+  const titled = pickedLine ? `${composerLine}\n${pickedLine}${followLine}${servedLine}` : `${composerLine}${followLine}${servedLine}`;
   const composerTitle = bot.busy ? `${titled}\n${t(threadId ? "model.threadBusy" : "model.busy")}` : titled;
   const ultracodeChip = isUltracodeEffort(selection.effort);
   const menuShownOpen = menu && !locked;
@@ -454,6 +458,7 @@ export function ModelPicker({
     menu,
     toggleMenu: () => toggleMenu(),
     composerLabel,
+    composerLine,
     chipGlyph: modeUi && modeNow !== "auto" ? (modeNow ? MODE_GLYPHS[modeNow] : CUSTOM_GLYPH) : undefined,
     followLine: followLine + servedLine,
     summary,

@@ -1,7 +1,7 @@
 // Message bar button order (owner 2026-11-26, D-20261126-014; unified store
 // D-20261127-004, #5443): facade over sagax.uiLayout.v1. The movable buttons
-// (+, Stop while a turn runs (M-20261203-037), model, usage, voice). The text
-// field and Send stay fixed. Placement of
+// (+, model, usage, voice; no Stop, D-20261204-015). The text field and Send
+// stay fixed. Placement of
 // the usage pill lives on the same store (usagePlacement). [choix d'agent]:
 // the order stores a split so a button can sit left or right of the fixed field.
 import { useSyncExternalStore } from "react";
@@ -29,7 +29,7 @@ export type ComposerBarLayout = {
 export const COMPOSER_BAR_LAYOUT_KEY = "sagax.composerBarLayout.v1";
 
 export const DEFAULT_COMPOSER_BAR_LAYOUT: ComposerBarLayout = Object.freeze({
-  order: Object.freeze(["plus", "stop", "model", "usage", "voice"] as ComposerBarItem[]),
+  order: Object.freeze(["plus", "model", "usage", "voice"] as ComposerBarItem[]),
   left: 1,
 });
 

@@ -109,11 +109,7 @@ struct ParallelTaskCardView: View {
                     stopping = false
                 }
             } label: {
-                Image(systemName: "stop.fill")
-                    .font(.system(size: 8))
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 20, height: 20)
-                    .background(Theme.cardRaised, in: Circle())
+                SmallStopGlyph()
             }
             .buttonStyle(.plain)
             .disabled(stopping)

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { t } from "@/lib/i18n";
-import { ComposerPageCiteStrip, pageBotStatusLine, PageSelectionQuote } from "./PageComposerParts";
+import { ComposerPageCiteStrip, PageBotStatus, pageBotStatusLine, PageSelectionQuote } from "./PageComposerParts";
 
 const bot = (text: string, at: number) => ({ role: "bot" as const, kind: "text" as const, text, at });
 const user = (text: string, at: number) => ({ role: "user" as const, kind: "text" as const, text, at });
@@ -27,6 +27,24 @@ describe("pageBotStatusLine", () => {
   it("cuts a long answer", () => {
     const line = pageBotStatusLine([bot("x".repeat(400), 9)], false, 5);
     expect(line?.kind === "reply" && line.text.length).toBe(160);
+  });
+});
+
+// D-20261204-015: the page's docked chat bar has no Stop; this line holds it
+describe("PageBotStatus", () => {
+  const status = (working: boolean, onStop?: () => void) => renderToStaticMarkup(createElement(PageBotStatus, {
+    status: working ? { kind: "working" } : { kind: "reply", text: "Done" }, avatar: null, name: "Pepper", onStop,
+  }));
+
+  it("holds the small Stop while the bot works, outside the live region", () => {
+    const markup = status(true, () => {});
+    expect(markup).toContain("data-turn-stop");
+    expect(markup).toMatch(/<span role="status" aria-live="polite"[^>]*>(?:(?!data-turn-stop)[\s\S])*<\/span><button[^>]*data-turn-stop/);
+  });
+
+  it("draws no Stop on a reply, nor where the person cannot stop the turn", () => {
+    expect(status(false, () => {})).not.toContain("data-turn-stop");
+    expect(status(true)).not.toContain("data-turn-stop");
   });
 });
 

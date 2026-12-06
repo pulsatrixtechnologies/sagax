@@ -6,13 +6,13 @@
 // the points, the streak, the settings button and the ☰ menu. The toolbar
 // row under it: the status segment (All, Unlocked, Locked), the search and
 // Filters (the category with each one's unlocked count, the reward).
-// Under it, AchievementsPage in the centred column. The settings
-// (AchievementSettingsPage, still `#achievements/settings`) open in a dialog
-// of the Settings family, over the page.
+// Under it, AchievementsPage in the centred column. The settings open
+// Edit profile with the profile switch on, or a dialog over the page.
 import { useEffect, useRef, useState } from "react";
 import { Flame, Settings, Trophy } from "lucide-react";
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { t } from "@/lib/i18n";
+import { profilePageEnabled } from "@/lib/feature-flags";
 import { cn } from "@/lib/cn";
 import { unlocksFromSnapshot, useAchievements } from "@/lib/achievements";
 import { useStore, type AchievementsCategory } from "@/state/store";
@@ -20,7 +20,7 @@ import { useCaptionChrome } from "../DesktopCapabilities";
 import { useCategoryModalKeyboard } from "../category-modal";
 import { DIALOG, DialogCloseButton, DialogLayer } from "../SettingsPrimitives";
 import {
-  PAGE_FIELD_LABEL, PAGE_FILTER_RESET, PAGE_HEADER_BUTTON, PAGE_INDICATOR, PAGE_SELECT,
+  PAGE_FIELD_LABEL, PAGE_FILTER_RESET, PAGE_HEADER_BUTTON, PAGE_INDICATOR, PAGE_PRIMARY_BUTTON, PAGE_SELECT,
   PageBody, PageFilters, PageHeader, PageMenu, PageMenuItem, PageMenuSeparator, PageSearch, PageSegment, PageTopStrip, useDismissMenus,
 } from "../content-page";
 import { AchievementSettingsPage, AchievementsPage, achievementCategoryLabel, formatPoints } from "./AchievementsPage";
@@ -37,10 +37,12 @@ export function AchievementsScreen({ initialCategory }: { initialCategory?: Achi
   const { state, dispatch } = useStore();
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const { snapshot } = useAchievements();
+  const profilePage = profilePageEnabled(state.config);
   const focus = state.achievementsFocus;
   const start = initialCategory ?? focus.category;
   const [category, setCategory] = useState<AchievementsNavCategory>(start === "settings" ? "all" : start);
   const [settingsOpen, setSettingsOpen] = useState(start === "settings");
+  const showSettingsDialog = !profilePage && settingsOpen;
   const [status, setStatus] = useState<AchievementStatusFilter>("all");
   const [reward, setReward] = useState<AchievementRewardFilter>("all");
   const [search, setSearch] = useState("");
@@ -74,6 +76,11 @@ export function AchievementsScreen({ initialCategory }: { initialCategory?: Achi
 
   const back = () => dispatch({ type: "showChat" });
   const closeMenus = () => { for (const menu of [filtersRef.current, menuRef.current]) menu?.removeAttribute("open"); };
+  const openSettings = () => {
+    if (profilePage) dispatch({ type: "showAchievements", category: "settings" });
+    else setSettingsOpen(true);
+  };
+  const settingsLabel = t(profilePage ? "achievements.settings.cardSettings" : "achievements.settings.title");
 
   const counts = achievementCategoryCounts(new Set((snapshot?.items ?? []).filter((item) => item.unlockedAt).map((item) => item.id)));
   const activeFilters = (category !== "all" ? 1 : 0) + (reward !== "all" ? 1 : 0);
@@ -91,7 +98,7 @@ export function AchievementsScreen({ initialCategory }: { initialCategory?: Achi
         // menu, then leaves the settings, then goes back; Cmd/Ctrl+[ goes back.
         if (event.defaultPrevented) return;
         if (event.key === "Escape" && (filtersRef.current?.open || menuRef.current?.open)) { event.preventDefault(); closeMenus(); return; }
-        if (event.key === "Escape" && settingsOpen) { event.preventDefault(); setSettingsOpen(false); return; }
+        if (event.key === "Escape" && showSettingsDialog) { event.preventDefault(); setSettingsOpen(false); return; }
         if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); back(); }
       }}
     >
@@ -140,20 +147,29 @@ export function AchievementsScreen({ initialCategory }: { initialCategory?: Achi
           {snapshot && snapshot.streak > 0 && <span role="status" data-achievement-streak="" title={t("achievements.streak", { days: snapshot.streak })} aria-label={t("achievements.streak", { days: snapshot.streak })} className={cn(PAGE_INDICATOR, "text-ink")}>
             <Flame size={14} className="text-[#f97316]" aria-hidden="true" />{snapshot.streak}
           </span>}
-          <button type="button" data-achievements-settings-open="" aria-label={t("achievements.settings.title")} title={t("achievements.settings.title")} aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(true)} className={PAGE_HEADER_BUTTON}>
-            <Settings size={16} aria-hidden="true" />
+          <button
+            type="button"
+            data-achievements-settings-open=""
+            aria-label={settingsLabel}
+            title={settingsLabel}
+            aria-haspopup={profilePage ? undefined : "dialog"}
+            aria-expanded={profilePage ? undefined : showSettingsDialog}
+            onClick={openSettings}
+            className={profilePage ? PAGE_PRIMARY_BUTTON : PAGE_HEADER_BUTTON}
+          >
+            {profilePage ? settingsLabel : <Settings size={16} aria-hidden="true" />}
           </button>
           <PageMenu name="achievements" menuRef={menuRef} label={t("achievements.pageMenu")}>
             <PageMenuItem icon={Trophy} current data-achievements-menu-list="" onClick={() => { closeMenus(); setSettingsOpen(false); }}>{t("achievements.panel.all")}</PageMenuItem>
             <PageMenuSeparator />
-            <PageMenuItem icon={Settings} data-achievements-menu-settings="" onClick={() => { closeMenus(); setSettingsOpen(true); }}>{t("achievements.settings.title")}</PageMenuItem>
+            <PageMenuItem icon={Settings} data-achievements-menu-settings="" onClick={() => { closeMenus(); openSettings(); }}>{t("achievements.settings.title")}</PageMenuItem>
           </PageMenu>
         </>}
       />
       <PageBody data-achievements-pane="">
         <AchievementsPage category={category} status={status} reward={reward} search={search} openId={openId} onOpenChange={setOpenId} />
       </PageBody>
-      {settingsOpen && <AchievementSettingsDialog onClose={() => { setSettingsOpen(false); mainRef.current?.focus({ preventScroll: true }); }} />}
+      {showSettingsDialog && <AchievementSettingsDialog onClose={() => { setSettingsOpen(false); mainRef.current?.focus({ preventScroll: true }); }} />}
     </main>
   );
 }

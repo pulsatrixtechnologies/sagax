@@ -12,7 +12,10 @@ import { request } from "../scripts/mcp-server.ts";
 
 const MP3 = Buffer.from("ID3 fake mp3 for the voice note fixture");
 
-async function withVoiceFixture(test: (f: any) => Promise<void>, options?: { failFirstAudioAppend?: boolean }) {
+async function withVoiceFixture(
+  test: (f: any) => Promise<void>,
+  options?: { failFirstAudioAppend?: boolean; seedTts?: Record<string, unknown> },
+) {
   const session = await launchVerificationServer(
     {
       ...process.env,
@@ -23,6 +26,18 @@ async function withVoiceFixture(test: (f: any) => Promise<void>, options?: { fai
     undefined,
     undefined,
     { scripted: true },
+    [],
+    undefined,
+    undefined,
+    options?.seedTts && {
+      // The voice setting is already in the config when the server boots, so
+      // the first turn mounts the tool list from it, the way a real session
+      // does (#6296).
+      prepareDataDir: (dataDir: string) => {
+        const configPath = join(dataDir, "config.json");
+        writeFileSync(configPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, "utf8")), tts: options.seedTts }, null, 2));
+      },
+    },
   );
   const cli = (...args: string[]) => runControlOmb(args, { env: { SAGAX_URL: session.info.url } }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") =>
@@ -147,9 +162,10 @@ it("makes the note text the visible transcript when the turn writes no reply", a
   expect(f.mp3Files()).toHaveLength(1);
 }), 60_000);
 
+// The voice setting is already in the config when the server boots (#6296):
+// since #6274 a Chatterbox address alone is a voice, and a server with no
+// voice of its own hides the tool from its very first turn.
 it("hides the tool and refuses the call when no voice is configured", async () => withVoiceFixture(async (f) => {
-  const baseUrl = await f.serveTts();
-  await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "" } }, "PUT");
   const bot = (await f.cli("new-bot", "--name", "Silent bot")).bot;
   f.savePlan({
     [bot.id]: {
@@ -171,7 +187,7 @@ it("hides the tool and refuses the call when no voice is configured", async () =
   expect(messages.some((m: any) => (m.attachments ?? []).some((a: any) => a.kind === "audio"))).toBe(false);
   expect(f.seen).toEqual([]);
   expect(f.mp3Files()).toEqual([]);
-}), 60_000);
+}, { seedTts: { provider: "chatterbox", voice: "" } }), 60_000);
 
 it("hides the tool and refuses the call when voice notes are turned off for the bot", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();

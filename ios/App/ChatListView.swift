@@ -60,6 +60,7 @@ struct ChatListView: View {
     @State private var showingTemplates = false
     /// What the account menu opens besides Settings.
     @State private var accountSheet: HomeAccountSheet?
+    @State private var showingMyProfile = false
     /// Settings > Experimental's switches, for the places (same object as iPad).
     @ObservedObject private var flags = DesktopSidebarFlags.shared
     /// The bot row menu's prompts (rename, archive, delete, Primary Bot).
@@ -206,6 +207,9 @@ struct ChatListView: View {
                     connectAppsTab = .bots
                     showingConnectedApps = true
                 }
+            }
+            .fullScreenCover(isPresented: $showingMyProfile) {
+                phoneMyProfile
             }
             .sheet(item: $accountSheet) { sheet in
                 HomeAccountSheetView(sheet: sheet)
@@ -420,7 +424,7 @@ struct ChatListView: View {
     /// The account menu, as on the standard home.
     private var legacyAccountButton: some View {
         Menu {
-            HomeAccountMenuItems(select: selectAccount)
+            HomeAccountMenuItems(select: selectAccount, openProfile: openMyProfile)
         } label: {
             ProfileAvatar(name: session.connection?.name ?? "You", size: 30)
                 .frame(width: 44, height: 44)
@@ -816,6 +820,31 @@ struct ChatListView: View {
     /// Changes when a message or an unread mark arrives, or the roster's
     /// membership changes.
     private var rosterSignature: [String] { session.rosterSignature }
+
+    private func openMyProfile() {
+        guard flags.features?.profilePage == true, session.connection != nil else { return }
+        Haptics.selection()
+        showingMyProfile = true
+    }
+
+    @ViewBuilder private var phoneMyProfile: some View {
+        #if DEBUG
+        if ParityLaunch.current?.iPadScreen == .myProfileBlocks {
+            MyProfileParityGallery(phone: true, close: { showingMyProfile = false })
+        } else {
+            livePhoneMyProfile
+        }
+        #else
+        livePhoneMyProfile
+        #endif
+    }
+
+    private var livePhoneMyProfile: some View {
+        MyProfileHost(phone: true, close: { showingMyProfile = false }) { chat in
+            showingMyProfile = false
+            openChat(chat)
+        }
+    }
 
     /// The account menu's entries.
     private func selectAccount(_ item: AccountMenuItem) {
@@ -1367,6 +1396,10 @@ extension ChatListView {
             // capture only (#4066): the "+" card without the parity server
             if ProcessInfo.processInfo.arguments.contains("-home-plus-menu-preview") { showingPlusMenu = true }
             if ProcessInfo.processInfo.arguments.contains("-home-apps-menu-preview") { showingAppsMenu = true }
+            if ParityLaunch.current?.iPadScreen == .myProfileBlocks {
+                await flags.reload(session)
+                showingMyProfile = flags.features?.profilePage == true
+            }
             switch ParityLaunch.current?.screen {
             case .homePlusMenu?: showingPlusMenu = true
             case .search?: showingSearch = true
@@ -1962,7 +1995,7 @@ extension ChatListView {
                 .zIndex(4)
             }
             if showingAppsMenu {
-                HomeAppsMenu(select: selectAccount, openApp: openHomeApp) {
+                HomeAppsMenu(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp) {
                     withAnimation(.easeOut(duration: 0.18)) { showingAppsMenu = false }
                 }
                 .zIndex(5)

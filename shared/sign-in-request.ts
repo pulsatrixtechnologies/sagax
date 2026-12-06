@@ -5,7 +5,7 @@
  * then uses. This is the card's whole vocabulary, shared by the server that
  * writes it and every client that draws it.
  */
-import type { Surface } from "./wire.ts";
+import type { Surface } from "./surface.ts";
 
 /** A bot asked the person to sign in to a website themselves
  * (shared/sign-in-request.ts): they type the password into the page, in the

@@ -39,7 +39,7 @@ describe("bot panel layout (M-20261203-037)", () => {
   });
   afterEach(() => resetUiLayoutStoreForTests());
 
-  it("is today's panel by default: every section and button shown, in today's order, Stop first right of the field", () => {
+  it("is today's panel by default: every section and button shown, in today's order, no Stop in the bar", () => {
     const layout = defaultUiLayout();
     expect(botPanelSectionOrder(layout.zones.botPanelSections)).toEqual([
       "routines", "suggestions", "computer", "voiceChat", "taskList", "coding", "remoteSessions", "permissions", "provenance",
@@ -47,7 +47,8 @@ describe("bot panel layout (M-20261203-037)", () => {
     expect(botPanelButtonOrder(layout.zones.botPanelButtons)).toEqual(["gear", "share", "close"]);
     expect(layout.zones.botPanelSections.hidden).toEqual([]);
     expect(layout.zones.botPanelButtons.hidden).toEqual([]);
-    expect(layout.zones.composerBar.order).toEqual(["plus", "stop", "model", "usage", "voice"]);
+    // D-20261204-015: the activity line above the bar holds the Stop
+    expect(layout.zones.composerBar.order).toEqual(["plus", "model", "usage", "voice"]);
     expect(layout.zones.composerBar.left).toBe(1);
   });
 
@@ -63,7 +64,7 @@ describe("bot panel layout (M-20261203-037)", () => {
   it("keeps the hidden and moved items across a restart", () => {
     let layout = hideInZone(defaultUiLayout(), "botPanelSections", "voiceChat");
     layout = hideInZone(layout, "botPanelButtons", "share");
-    layout = hideInZone(layout, "composerBar", "stop");
+    layout = hideInZone(layout, "composerBar", "usage");
     layout = stepInList(layout, "botPanelSections", "taskList", -1, BOT_PANEL_SECTION_IDS);
     setUiLayout(layout);
     // a restart: the store reads the key again
@@ -73,11 +74,11 @@ describe("bot panel layout (M-20261203-037)", () => {
     expect(read.zones.botPanelSections.hidden).toEqual(["voiceChat"]);
     expect(botPanelSectionOrder(read.zones.botPanelSections).slice(0, 4)).toEqual(["routines", "suggestions", "taskList", "computer"]);
     expect(botPanelButtonOrder(read.zones.botPanelButtons)).toEqual(["gear", "close"]);
-    expect(read.zones.composerBar.hidden).toEqual(["stop"]);
-    expect(read.zones.composerBar.order).not.toContain("stop");
+    expect(read.zones.composerBar.hidden).toEqual(["usage"]);
+    expect(read.zones.composerBar.order).not.toContain("usage");
   });
 
-  it("reads a layout saved before these zones: the panel as today, Stop where it always was, first right of the field", () => {
+  it("reads a layout saved before these zones: the panel as today, the bar as saved", () => {
     const saved = JSON.stringify({
       version: 1,
       zones: { composerBar: { order: ["plus", "model", "usage", "voice"], hidden: [], left: 2, usagePlacement: "inBar" } },
@@ -85,8 +86,8 @@ describe("bot panel layout (M-20261203-037)", () => {
     const layout = parseUiLayout(saved);
     expect(layout.zones.botPanelSections).toEqual(defaultUiLayout().zones.botPanelSections);
     expect(layout.zones.botPanelButtons).toEqual(defaultUiLayout().zones.botPanelButtons);
-    // + and the model stay left of the field; Stop comes back on the right
-    expect(layout.zones.composerBar.order).toEqual(["plus", "model", "stop", "usage", "voice"]);
+    // + and the model stay left of the field
+    expect(layout.zones.composerBar.order).toEqual(["plus", "model", "usage", "voice"]);
     expect(layout.zones.composerBar.left).toBe(2);
   });
 
@@ -95,7 +96,6 @@ describe("bot panel layout (M-20261203-037)", () => {
       expect(isHideable("botPanelSections", id), id).toBe(id !== "suggestions" && id !== "permissions");
     }
     for (const id of BOT_PANEL_BUTTON_IDS) expect(isHideable("botPanelButtons", id), id).toBe(true);
-    expect(isHideable("composerBar", "stop")).toBe(true);
     const start = defaultUiLayout();
     expect(hideInZone(start, "botPanelSections", "suggestions")).toEqual(start);
   });
@@ -120,16 +120,16 @@ describe("bot panel layout (M-20261203-037)", () => {
   });
 
   it("steps the message bar as one line with the field in it", () => {
-    const start = defaultUiLayout(); // + | field | Stop, model, usage, voice
-    const stopLeft = stepComposerItem(start, "stop", -1);
-    expect(stopLeft.zones.composerBar.order).toEqual(["plus", "stop", "model", "usage", "voice"]);
-    expect(stopLeft.zones.composerBar.left).toBe(2);
+    const start = defaultUiLayout(); // + | field | model, usage, voice
+    const modelLeft = stepComposerItem(start, "model", -1);
+    expect(modelLeft.zones.composerBar.order).toEqual(["plus", "model", "usage", "voice"]);
+    expect(modelLeft.zones.composerBar.left).toBe(2);
     const plusRight = stepComposerItem(start, "plus", 1);
-    expect(plusRight.zones.composerBar.order).toEqual(["plus", "stop", "model", "usage", "voice"]);
+    expect(plusRight.zones.composerBar.order).toEqual(["plus", "model", "usage", "voice"]);
     expect(plusRight.zones.composerBar.left).toBe(0);
-    const stopAfterModel = stepComposerItem(start, "stop", 1);
-    expect(stopAfterModel.zones.composerBar.order).toEqual(["plus", "model", "stop", "usage", "voice"]);
-    expect(stopAfterModel.zones.composerBar.left).toBe(1);
+    const modelAfterUsage = stepComposerItem(start, "model", 1);
+    expect(modelAfterUsage.zones.composerBar.order).toEqual(["plus", "usage", "model", "voice"]);
+    expect(modelAfterUsage.zones.composerBar.left).toBe(1);
   });
 
   it("restores a hidden item, and Reset puts back the defaults of its own lists only", () => {
@@ -140,14 +140,14 @@ describe("bot panel layout (M-20261203-037)", () => {
     layout = hideInZone(layout, "botPanelButtons", "close");
     layout = hideInZone(layout, "botPage", "panel:library");
     layout = hideInZone(layout, "botPage", "card:settings");
-    layout = hideInZone(layout, "composerBar", "stop");
+    layout = hideInZone(layout, "composerBar", "usage");
     layout = { ...layout, zones: { ...layout.zones, composerBar: { ...layout.zones.composerBar, usagePlacement: "below" } } };
     const panel = resetZone(resetZone(resetList(layout, "botPage", PANEL_TAB_IDS), "botPanelSections"), "botPanelButtons");
     expect(panel.zones.botPanelSections).toEqual(defaultUiLayout().zones.botPanelSections);
     expect(panel.zones.botPanelButtons).toEqual(defaultUiLayout().zones.botPanelButtons);
     expect(panel.zones.botPage.hidden).toEqual(["card:settings"]);
     expect(panel.zones.botPage.order.filter((id) => id.startsWith("panel:"))).toEqual([...PANEL_TAB_IDS]);
-    expect(panel.zones.composerBar.hidden).toEqual(["stop"]);
+    expect(panel.zones.composerBar.hidden).toEqual(["usage"]);
     const bar = resetZone(layout, "composerBar");
     expect(bar.zones.composerBar).toEqual({ ...defaultUiLayout().zones.composerBar, usagePlacement: "below" });
   });

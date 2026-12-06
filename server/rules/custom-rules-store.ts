@@ -172,10 +172,10 @@ export class CustomRuleStore {
     }
   }
 
-  private save(): void {
+  private save(data = this.data): void {
     if (this.unreadable) throw Object.assign(new Error("Saved custom rules could not be read. Repair custom-approval-rules.json first."), { status: 503 });
     mkdirSync(dirname(this.file), { recursive: true });
-    writeFileAtomic(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    writeFileAtomic(this.file, JSON.stringify(data, null, 2), { mode: 0o600 });
   }
 
   /** The rules the reviewer applies for one person (and, with `botId`,
@@ -307,36 +307,30 @@ export class CustomRuleStore {
       && startKey(rule.startedBy) === startKey(startedBy)
       && JSON.stringify(rule.binding ?? null) === JSON.stringify(input.binding ?? null));
     const at = this.now();
-    if (existing) {
-      existing.behavior = input.behavior;
-      existing.riskScope = riskScope;
-      existing.enabled = true;
-      const pinned = cleanProducts(input.products);
-      // a product pinned before stays pinned: saving again never widens
-      if (pinned) existing.products = [...new Set([...(existing.products ?? []), ...pinned])].slice(0, MAX_RULE_PRODUCTS);
-      existing.updatedAt = at;
-      this.save();
-      return copy(existing);
-    }
-    if (this.ownRulesOf(input.ownerId).length >= MAX_CUSTOM_RULES_PER_OWNER) {
+    if (!existing && this.ownRulesOf(input.ownerId).length >= MAX_CUSTOM_RULES_PER_OWNER) {
       throw Object.assign(new Error(`At most ${MAX_CUSTOM_RULES_PER_OWNER} custom rules per person.`), { status: 409 });
     }
+    const pinned = cleanProducts(input.products);
+    // Existing product pins continue to constrain a rule saved again.
+    const products = pinned ? [...new Set([...(existing?.products ?? []), ...pinned])].slice(0, MAX_RULE_PRODUCTS) : existing?.products;
     const rule: CustomRule = {
-      id: `crule_${randomUUID()}`,
-      ownerId: input.ownerId,
+      id: existing?.id ?? `crule_${randomUUID()}`,
+      ownerId: existing?.ownerId ?? input.ownerId,
       botId: input.botId,
-      when,
+      when: existing?.when ?? when,
       behavior: input.behavior,
       riskScope,
       enabled: true,
       ...(startedBy ? { startedBy } : {}),
       ...(input.binding ? { binding: { ...input.binding } } : {}),
-      ...(input.products ? { products: cleanProducts(input.products)! } : {}),
-      createdAt: at,
+      ...(products ? { products } : {}),
+      createdAt: existing?.createdAt ?? at,
       updatedAt: at,
     };
-    this.data.rules.push(rule);
-    this.save();
+    const rules = existing ? this.data.rules.map((row) => row === existing ? rule : row) : [...this.data.rules, rule];
+    const data = { ...this.data, rules };
+    this.save(data);
+    this.data = data;
     return copy(rule);
   }
 

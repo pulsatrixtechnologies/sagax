@@ -51,8 +51,8 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39163,
-  "server/routines/routines.ts": 6771,
+  "server/index.ts": 39137,
+  "server/routines/routines.ts": 6705,
   "electron/main.mjs": 6218,
   "server/store.ts": 4534,
   "server/perspicax/perspicax-mcp.ts": 2830,

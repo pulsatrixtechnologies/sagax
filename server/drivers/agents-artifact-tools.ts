@@ -23,7 +23,7 @@ export const ARTIFACT_TOOL_DEFINITIONS = [
   {
     name: "save_artifact",
     description:
-      "Save a widget the person wants to keep, pin or watch as an artifact: it shows in your Files tab under Artifacts. With source and interval_seconds it refreshes itself. They cannot edit its settings; they ask you. It stays inside Sagax, for this person; to share a page with others through a link, use propose_page instead. Returns its id.",
+      "Save a widget the person wants to keep, pin or watch as an artifact: a page kept private for them, in your Files tab under Artifacts. With source and interval_seconds it refreshes itself, with no turn of yours: the same kind of refresh a page can propose through a <script type=\"application/sagax-capabilities+json\">. They cannot edit its settings; they ask you. It stays inside Sagax, for this person; to share a page with others through a link, use propose_page instead. Returns its id.",
     inputSchema: { type: "object", additionalProperties: false, properties: FIELDS, required: ["title", "html"] },
   },
   {
@@ -67,7 +67,7 @@ export const CHOOSE_PAGE_TARGET_TOOL = "choose_page_target";
 export const CHOOSE_PAGE_TARGET_DEF = {
   name: CHOOSE_PAGE_TARGET_TOOL,
   description:
-    "When asked to create a page or an artifact with no surface named, call this first. It returns the target to publish with (sagax_page → propose_page, sagax_artifact → save_artifact, claude_artifact → claude_artifact, or another registered target), or shows a choice card when several are available and this bot has no remembered default (one target, or a working default, skips the card). After the person picks (the next message is the target id), call that target's tool. Do not invent a surface: no propose_page, save_artifact or claude_artifact for a new page until this tool or the person names the target.",
+    "When asked to create a page or an artifact with no surface named, call this first. Pages is one surface: an artifact is a page kept private; it shows in your Files tab under Artifacts. It returns the target to publish with (sagax_page → propose_page, sagax_artifact → save_artifact, claude_artifact → claude_artifact, or another registered target), or shows a choice card when several are available and this bot has no remembered default (one target, or a working default, skips the card). After the person picks (the next message is the target id), call that target's tool. Do not invent a surface: no propose_page, save_artifact or claude_artifact for a new page until this tool or the person names the target.",
   inputSchema: {
     type: "object",
     additionalProperties: false,

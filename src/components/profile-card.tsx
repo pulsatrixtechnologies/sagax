@@ -38,7 +38,7 @@ export function CardRow({ icon, label, state, meta, action, children, rowId, onO
       {typeof label === "string"
         ? <span className={cn("truncate text-[14px] leading-5 text-ink", framed && "font-medium", onOpen && "group-hover/row:underline")}>{label}</span>
         : label}
-      {hasState && <span data-bot-profile-state="" className={cn("truncate text-ink-secondary", framed ? "text-[13.5px] leading-5" : "text-[12px] leading-4")}>{state}</span>}
+      {hasState && <span data-bot-profile-state="" className={cn("text-ink-secondary", framed ? "text-[13.5px] leading-5" : "text-[12px] leading-4")}>{state}</span>}
     </>
   );
   return (

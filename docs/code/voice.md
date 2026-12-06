@@ -349,7 +349,10 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   works or speaks cancels that turn, discards the steer queue, and starts
   only the latest utterance (`voiceCall.duplex`, issue #292). Off, the
   page's duplex and speculative marks are dropped and words said while it
-  works join that turn. No canned
+  works join that turn. The voice status says `duplex: true` when the server
+  runs that path; elsewhere the call runs with the setting off
+  (`callSettingsOn`), so the page never sends a turn on the words heard so
+  far that the server would take as a message of its own. No canned
   tool filler and no tool-chip narration on a call: while the bot works in
   silence the call says a short progress line built from the turn's real
   tool events (`src/lib/voice-mode/progress.ts`, the iPhone's

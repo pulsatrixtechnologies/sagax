@@ -55,6 +55,7 @@ import { RealtimeCallBridge, REALTIME_SAMPLE_RATE } from "./realtime-call.ts";
 import type { RealtimeVoiceMode } from "./realtime-call-host.ts";
 import { firstAudioNotice, parseVoiceAudioTiming, providerFallbackNotice, streamedTranscriptNotice, uploadedTranscriptNotice, type VoiceAudioTiming } from "./voice-timing.ts";
 import { openHttpSpeechStream } from "../tts/http-speech-stream.ts";
+import { voiceFullDuplexEnabled } from "./voice-call-duplex.ts";
 import {
   cleanSttChoice,
   cleanTtsChoice,
@@ -1202,6 +1203,9 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     if (tts.length || stt.length || status.available) {
       status.providers = { tts, stt, ...(Object.keys(labels).length ? { labels } : {}) };
     }
+    // what the server does with a turn sent before the person stopped
+    // (server/voice/voice-call-duplex.ts): the page only sends one when it is taken
+    if (voiceFullDuplexEnabled()) status.duplex = true;
     return json(res, 200, status);
   }
   if (action === "realtime") {

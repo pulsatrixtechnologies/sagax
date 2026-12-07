@@ -11,7 +11,7 @@ import { BotCatalogProfileView } from "./BotCatalogProfileView";
 
 type Props = Parameters<typeof BotCatalogProfileView>[0];
 const entry: BotCatalogEntry = {
-  id: "nimbus", name: "Nimbus", title: "", description: "Sorts requests",
+  id: "nimbus", name: "Nimbus", title: "Request sorter", description: "Sorts requests",
   look: { color: "blue" }, owner: { principalId: "ada", name: "Ada" }, source: "mine",
   archived: false, primary: false, catalog: { published: true, featured: true, category: "operations" },
 };
@@ -104,6 +104,13 @@ describe("Browse Bots in My profile", () => {
     expect(props.onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ entry }));
     click('[data-catalog-card="bot:nimbus"] [data-catalog-card-more]');
     expect(document.querySelector("[data-anchored-menu] [role=menuitem]")?.textContent).toBe("Open");
+    const card = host?.querySelector('[data-catalog-card="bot:nimbus"]');
+    const title = card?.querySelector("[data-catalog-title]");
+    expect(title?.textContent).toBe("Request sorter");
+    expect(title?.className).toContain("text-ink-secondary");
+    expect(card?.querySelector("[data-catalog-by]")?.textContent).toBe("by Ada");
+    expect(card?.textContent).not.toContain("Sorts requests");
+    expect(host?.querySelector("[data-catalog-open-profile]")).toBeNull();
   });
 
   it("hides unavailable choices and distinguishes empty, search, loading, and failed results", () => {

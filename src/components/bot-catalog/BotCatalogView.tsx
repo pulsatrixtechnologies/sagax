@@ -159,8 +159,6 @@ export interface BotCatalogViewProps {
   renderAction: (item: CatalogItem) => ReactNode;
   /** A notice above the list (feedback, the read-only note, an error). */
   notice?: ReactNode;
-  /** Open the profile page from the Connect apps tab when the experiment is on. */
-  onOpenProfile?: () => void;
   loading?: boolean;
   loadFailed?: boolean;
   /** Templates' tools (Import, From a folder, Share a team); absent: none
@@ -268,11 +266,6 @@ export function BotCatalogView(props: BotCatalogViewProps) {
           <h2 id="bot-catalog-title" className="sr-only">{current}</h2>
           {!expanded && (
             <p className={cn("text-[12.5px] leading-[18px] text-ink-secondary", crumbs.length > 0 && "mt-1")} data-catalog-subtitle="">{organization ? t("botCatalog.subtitle") : t("botCatalog.subtitleSolo")}</p>
-          )}
-          {!expanded && props.onOpenProfile && (
-            <button type="button" className="ui-button mt-2" onClick={props.onOpenProfile} data-catalog-open-profile="">
-              {t("botCatalog.openProfile")}
-            </button>
           )}
         </div>
       ) : (

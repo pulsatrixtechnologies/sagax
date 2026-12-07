@@ -280,7 +280,7 @@ struct DesktopCommandPalette: View {
         let hintSettings = String(localized: "Settings")
         // Must match palette.hint.currentBot / palette.hint.connectApps (en + fr).
         let hintCurrentBot = String(localized: "Current Bot")
-        let hintConnect = String(localized: "Search across apps and skills")
+        let hintConnect = String(localized: "Search across plugins and skills")
         for room in session.state.rooms {
             out.append(Item(id: "room:\(room.id)", group: .conversations, label: PeopleDirectory.shared.name(.room(room), session: session),
                             words: [conversations], action: .chat(.room(room))))
@@ -305,7 +305,7 @@ struct DesktopCommandPalette: View {
                 out.append(Item(id: "cmd:teamMap", group: .navigation, label: String(localized: "Team map"), detail: hintSidebar, words: [nav], action: .teamMap))
             }
         }
-        out.append(Item(id: "cmd:connectApps", group: .navigation, label: String(localized: "Connect apps"), detail: hintConnect, words: [nav, "plugins", "apps"], action: .capabilities))
+        out.append(Item(id: "cmd:connectApps", group: .navigation, label: String(localized: "Connections"), detail: hintConnect, words: [nav, "plugins", "apps"], action: .capabilities))
         let settingsWord = Self.label(.settings)
         out.append(Item(id: "cmd:settings", group: .settings, label: String(localized: "Open settings"), detail: hintSettings, words: [settingsWord],
                         shortcut: ["⌘", ","], action: .settings(nil)))

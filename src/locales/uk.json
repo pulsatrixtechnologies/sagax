@@ -2168,7 +2168,6 @@
   "routineEditor.copy": "Створити копію",
   "routineEditor.hint.duplicate": "Нова рутина з цими налаштуваннями.",
   "botPanel.library.kind.artifact": "Артефакт",
-  "botPanel.library.pageTitle": "Сторінка: {state}",
   "botPanel.library.pageState.draft": "чернетка",
   "botPanel.library.pageState.private": "опубліковано для мене",
   "botPanel.library.pageState.org": "опубліковано для моєї організації",

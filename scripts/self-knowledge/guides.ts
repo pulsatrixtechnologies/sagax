@@ -69,10 +69,10 @@ export const GUIDES: Guide[] = [
   {
     id: "bot-products",
     title: "Choose which of the person's organization products a bot can use",
-    where: "Connect Apps (Connecter des apps) > Manage, scope This bot (Ce bot): one row per product, with its switch",
+    where: "Connections (Connexions) > Manage, scope This bot (Ce bot): one row per product, with its switch",
     access: "the bot's owner, for their own bot; no administrator; a server linked to Perspicax only",
-    keywords: "produit produits product products acces access bot connect apps connecter applications ce bot this bot switch interrupteur desactiver activer turn off on api_list perspicax",
-    text: "On a server linked to Perspicax, Connect Apps > Manage lists at the Me scope the products the organization serves the person, and at the This bot scope the same products with one switch each, for that bot only. Every product is on for every bot until the person turns it off (bot setting products, a product id: false turns it off). A product off for a bot gives it none of that product's tools: they are not listed, not in its tool search, an identity search skips it, and a call is refused by the server; api_list still names it with off_for_this_bot. In a family of products that share tools (one api_list group), the server tells each call's product from its resource, action or task with Perspicax's own mapping, and a Flow action (flow_action) or routine (flow_run) is refused only when Perspicax's own card of it (flow describe) reaches an off product. Other bots and what the organization serves the person do not change. When the work needs a product that is off, the bot says so and offers to turn it on: it asks the person with a card, then sets bot.products with sagax_settings.",
+    keywords: "produit produits product products acces access bot connections connexions connect apps connecter applications ce bot this bot switch interrupteur desactiver activer turn off on api_list perspicax",
+    text: "On a server linked to Perspicax, Connections > Manage lists at the Me scope the products the organization serves the person, and at the This bot scope the same products with one switch each, for that bot only. Every product is on for every bot until the person turns it off (bot setting products, a product id: false turns it off). A product off for a bot gives it none of that product's tools: they are not listed, not in its tool search, an identity search skips it, and a call is refused by the server; api_list still names it with off_for_this_bot. In a family of products that share tools (one api_list group), the server tells each call's product from its resource, action or task with Perspicax's own mapping, and a Flow action (flow_action) or routine (flow_run) is refused only when Perspicax's own card of it (flow describe) reaches an off product. Other bots and what the organization serves the person do not change. When the work needs a product that is off, the bot says so and offers to turn it on: it asks the person with a card, then sets bot.products with sagax_settings.",
     refs: ["file:shared/bot-products.ts", "file:server/perspicax/bot-products-filter.ts", "file:src/components/plugins/InstalledView.tsx"],
   },
   {
@@ -251,10 +251,10 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "pages",
-    title: "Publish a web page to share",
-    where: "bot tool propose_page; manage in Capabilities > Pages (Capacités > Pages)",
-    keywords: "page web publier publish partager share lien link site html canevas canvas",
-    text: "The bot proposes it with propose_page; the person reviews it on the card and decides whether to publish and who sees it (only them, the organization, or anyone with the link). Not available in rooms. Published pages are managed, shared or revoked in Capabilities > Pages.",
+    title: "Publish an app to share",
+    where: "bot tool propose_page; manage in the account menu > My apps (Mes apps)",
+    keywords: "app apps application page web publier publish partager share lien link site html canevas canvas mes apps my apps",
+    text: "The bot proposes it with propose_page; the person reviews it on the card and decides whether to publish and who sees it (only them, the organization, or anyone with the link). Not available in rooms. Published apps are managed, shared or revoked in My apps, in the account menu.",
     refs: ["tool:propose_page"],
   },
   {

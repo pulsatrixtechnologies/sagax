@@ -8,10 +8,17 @@
 //
 //   GET  /api/me/achievements           the snapshot
 //   POST /api/me/achievements/events    { events: [{ type, key?, value? }] } client events only
-//   PUT  /api/me/achievements/settings  { settings: { showPoints, toasts, native, public, title, tzOffset } }
-//   GET  /api/achievements/public?ids=  { points: { <person>: { points, level, title?, unlocked } } }
+//   PUT  /api/me/achievements/settings  { settings?: { showPoints, toasts, native, public, sound, title, tzOffset }, card?: ProfileCardPatch }
+//   GET  /api/achievements/public?ids=  { points: { <person>: { points, level, title?, unlocked, card? } } }
+//
+// The person's card (my profile v2, lot 2; shared/profile-card.ts) rides
+// these routes: whole in the snapshot, written by the settings PUT (one of
+// `settings` and `card`, or both; a refused card writes neither), and its
+// public part on the public card, narrowed per viewer (profile-card.ts).
 import type { AchievementEvent, AchievementStore, AchievementUnlock } from "../achievements/achievements.ts";
+import { cardAccessRefusal, publicProfileCard, type ProfileCardAccess } from "../achievements/profile-card.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { parseProfileCardPatch } from "../../shared/profile-card.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export const ACHIEVEMENTS_PATH = "/api/me/achievements";
@@ -24,7 +31,12 @@ export interface AchievementRouteDeps {
   unlocked: (person: string, unlocks: AchievementUnlock[]) => void;
   /** Own Claude login or own Anthropic key. GET records claude.linked when true. */
   linked?: (person: string) => boolean | Promise<boolean>;
+  /** What a card may name and who sees it. Without it, a card names no
+   * image, bot or app, and colleagues receive no card. */
+  card?: ProfileCardAccess;
 }
+
+const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 function isJson(header: unknown): boolean {
   return /^application\/json\b/i.test(String(header ?? ""));
@@ -40,7 +52,8 @@ export function createAchievementRoutes(deps: AchievementRouteDeps): RouteHandle
     if (path === "/api/achievements/public") {
       if (method !== "GET") return json(res, 405, { error: "GET" });
       const ids = (url.searchParams.get("ids") ?? "").split(",").map((id) => id.trim()).filter(Boolean);
-      return json(res, 200, { points: deps.store.publicPoints(ids) });
+      const access = deps.card;
+      return json(res, 200, { points: deps.store.publicPoints(ids, access ? (owner, card, unlocked) => publicProfileCard(owner, card, unlocked, person, access) : undefined) });
     }
 
     if (path === ACHIEVEMENTS_PATH) {
@@ -73,10 +86,20 @@ export function createAchievementRoutes(deps: AchievementRouteDeps): RouteHandle
     if (path === `${ACHIEVEMENTS_PATH}/settings`) {
       if (method !== "PUT") return json(res, 405, { error: "PUT" });
       if (!isJson(req.headers["content-type"])) return json(res, 415, { error: "send the settings as JSON (content-type: application/json)" });
-      const body = await readBody(req, 4_096);
-      const settings = body && typeof body === "object" ? (body as { settings?: unknown }).settings : undefined;
-      if (!settings || typeof settings !== "object" || Array.isArray(settings)) return json(res, 400, { error: "settings must be an object" });
-      return json(res, 200, { settings: deps.store.updateSettings(person, settings) });
+      // a mascot look with its own shape is a few kilobytes
+      const body = await readBody(req, 65_536);
+      const { settings, card } = isObject(body) ? body : {};
+      if (settings !== undefined && !isObject(settings)) return json(res, 400, { error: "settings must be an object" });
+      if (settings === undefined && card === undefined) return json(res, 400, { error: "settings must be an object" });
+      if (card !== undefined) {
+        const parsed = parseProfileCardPatch(card);
+        if (!parsed.ok) return json(res, 400, { error: parsed.error, code: "card_invalid" });
+        const refused = cardAccessRefusal(person, parsed.patch, deps.card);
+        if (refused) return json(res, refused.status, refused.body);
+        const written = deps.store.updateCard(person, parsed.patch);
+        if (!written.ok) return json(res, written.status, written.body);
+      }
+      return json(res, 200, { settings: settings ? deps.store.updateSettings(person, settings) : deps.store.settingsOf(person), card: deps.store.cardOf(person) });
     }
 
     return json(res, 404, { error: "no such achievements route" });

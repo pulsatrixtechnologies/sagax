@@ -16,6 +16,10 @@
 // ("Show my points to colleagues") stays private (publicPoints). "Show my
 // points" and "Show my title" off leave the total and the title off that card
 // (the person's own choice, for everyone who looks). Locked ids stay off it.
+//
+// The record also keeps the person's card (my profile v2, lot 2: banner,
+// showcase, animated avatar; shared/profile-card.ts, checks in
+// profile-card.ts beside this file). Its public part rides the same card.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACHIEVEMENTS } from "../../shared/achievements-catalog.ts";
@@ -36,6 +40,7 @@ import {
   newlyEarned,
   pointsOf,
   ruleStatus,
+  ruleSteps,
   unlocksFor,
   type AchievementDefinition,
   type AchievementEventType,
@@ -49,6 +54,8 @@ import {
 
 export type { AchievementItemState, AchievementSettings, AchievementSnapshot, AchievementUnlock, PublicAchievementCard };
 import { writeFileAtomic } from "../atomic.ts";
+import { cleanProfileCard, isEmptyProfileCard, mergeProfileCard, profileCardImages, type ProfileCard, type ProfileCardPatch, type PublicProfileCard } from "../../shared/profile-card.ts";
+import { cardRecordRefusal, type CardRefusal } from "./profile-card.ts";
 
 export interface AchievementEvent {
   type: AchievementEventType;
@@ -74,6 +81,8 @@ interface PersonRecord extends AchievementProgress {
   /** Ids of events already counted (bounded). */
   seen: string[];
   updatedAt: number;
+  /** The person's card (shared/profile-card.ts); absent while empty. */
+  card?: ProfileCard;
 }
 
 export interface AchievementStore {
@@ -81,8 +90,22 @@ export interface AchievementStore {
   /** Count events for a person; returns what they unlocked. `source` client refuses server events. */
   record(person: string, events: readonly AchievementEvent[], source: "server" | "client"): { accepted: number; unlocked: AchievementUnlock[] };
   updateSettings(person: string, patch: unknown): AchievementSettings;
-  /** Cards of people who share them (the default). Absent when they stored public false, or have no record. */
-  publicPoints(people: readonly string[]): Record<string, PublicAchievementCard>;
+  /** Apply a card patch already checked for what it names (profile-card.ts
+   * cardAccessRefusal); refused when it pins a locked achievement or puts on
+   * a locked look. */
+  updateCard(person: string, patch: ProfileCardPatch): { ok: true; card: ProfileCard } | ({ ok: false } & CardRefusal);
+  /**
+   * Cards of people who share them (the default). Absent when they stored
+   * public false, or have no record. With `project`, each card carries the
+   * public part of the person's profile card it returns (its unlocked
+   * featured achievements already narrowed); without it, none.
+   */
+  publicPoints(people: readonly string[], project?: (owner: string, card: ProfileCard, unlocked: (id: string) => boolean) => PublicProfileCard | undefined): Record<string, PublicAchievementCard>;
+  /** A card image `viewer` reads: theirs, or one a public card shows. */
+  cardImageSeen(url: string, viewer: string): boolean;
+  /** The person's settings and card, without computing a whole snapshot. */
+  settingsOf(person: string): AchievementSettings;
+  cardOf(person: string): ProfileCard;
   remove(person: string): void;
   /** Write pending changes now (tests, shutdown). */
   flush(): void;
@@ -150,7 +173,7 @@ export function cleanSettings(input: unknown, base: AchievementSettings = DEFAUL
   const out: AchievementSettings = { ...base };
   if (!input || typeof input !== "object" || Array.isArray(input)) return out;
   const value = input as Record<string, unknown>;
-  for (const key of ["showPoints", "showTitle", "toasts", "native", "public"] as const) if (typeof value[key] === "boolean") out[key] = value[key] as boolean;
+  for (const key of ["showPoints", "showTitle", "toasts", "native", "public", "sound"] as const) if (typeof value[key] === "boolean") out[key] = value[key] as boolean;
   if (value.title === null) delete out.title;
   else if (typeof value.title === "string" && /^[a-z0-9-]{1,40}$/.test(value.title)) out.title = value.title;
   if (typeof value.tzOffset === "number" && Number.isInteger(value.tzOffset) && Math.abs(value.tzOffset) <= 14 * 60) out.tzOffset = value.tzOffset;
@@ -173,6 +196,8 @@ function cleanRecord(input: unknown, now: number): PersonRecord {
   record.settings = cleanSettings(value.settings);
   record.updatedAt = typeof value.updatedAt === "number" ? value.updatedAt : now;
   if (value.mastery && typeof value.mastery === "object") record.mastery = cleanMasteryState(value.mastery);
+  const card = cleanProfileCard(value.card);
+  if (!isEmptyProfileCard(card)) record.card = card;
   if (value.unlocked && typeof value.unlocked === "object") {
     for (const [id, at] of Object.entries(value.unlocked as Record<string, unknown>)) {
       if (typeof at === "number" && Number.isFinite(at)) record.unlocked[id] = at;
@@ -310,15 +335,18 @@ export function createAchievementStore(options: AchievementStoreOptions): Achiev
         items: catalog.map((item) => {
           const status = ruleStatus(item, record, catalog);
           const unlockedAt = record.unlocked[item.id];
+          const steps = ruleSteps(item, record);
           return {
             id: item.id,
             ...(unlockedAt ? { unlockedAt } : {}),
             current: unlockedAt ? status.target : status.current,
             target: status.target,
             ...(share ? { percent: share.get(item.id) ?? 0 } : {}),
+            ...(steps ? { steps } : {}),
           };
         }),
         settings: { ...record.settings },
+        card: structuredClone(record.card ?? {}),
       };
     },
 
@@ -384,7 +412,35 @@ export function createAchievementStore(options: AchievementStoreOptions): Achiev
       return { ...next };
     },
 
-    publicPoints(ids) {
+    updateCard(person, patch) {
+      const record = recordOf(person);
+      const refusal = cardRecordRefusal(patch, record, unlocksFor(record, catalog).keys, catalog);
+      if (refusal) return { ok: false, ...refusal };
+      const next = mergeProfileCard(record.card ?? {}, patch);
+      if (isEmptyProfileCard(next)) delete record.card;
+      else record.card = next;
+      record.updatedAt = now();
+      persist(true);
+      return { ok: true, card: structuredClone(next) };
+    },
+
+    settingsOf(person) {
+      return { ...recordOf(person).settings };
+    },
+
+    cardOf(person) {
+      return structuredClone(recordOf(person).card ?? {});
+    },
+
+    cardImageSeen(url, viewer) {
+      for (const [id, record] of Object.entries(load())) {
+        if (!record.card) continue;
+        if (id === viewer ? profileCardImages(record.card).includes(url) : record.settings.public && profileCardImages(record.card, true).includes(url)) return true;
+      }
+      return false;
+    },
+
+    publicPoints(ids, project) {
       const all = load();
       const out: Record<string, PublicAchievementCard> = {};
       for (const id of ids.slice(0, 500)) {
@@ -399,10 +455,12 @@ export function createAchievementStore(options: AchievementStoreOptions): Achiev
         });
         // "Show my points" / "Show my title" off: the person's own choice,
         // for everyone who looks. A record without the flag shows both.
+        const shown = project && record.card ? project(id, record.card, (item) => unlocked.some((row) => row.id === item)) : undefined;
         out[id] = {
           ...(record.settings.showPoints !== false ? { points, level: levelFor(points).level } : {}),
           ...(record.settings.title && record.settings.showTitle !== false ? { title: record.settings.title } : {}),
           unlocked,
+          ...(shown ? { card: shown } : {}),
         };
       }
       return out;

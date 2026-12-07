@@ -312,6 +312,29 @@ rules, each covered by `shared/achievements-catalog.test.ts`,
   default, and leaves out anyone who turned "Show my points to colleagues"
   off. Unlock percentages show only
   with five people or more.
+- The person's card (my profile v2, #6685; `shared/profile-card.ts`, its
+  checks in `server/achievements/profile-card.ts`, bound to the server in
+  `server/index-leaves/profileCardAccess.ts`) is kept in the person's
+  achievements record: `card.banner` (the bot's banner fields),
+  `card.showcase { achievements, botId, pageId }` and
+  `card.avatar { animatedUrl, animate, mascotLook }`. `GET /api/me/achievements`
+  carries it whole. `PUT /api/me/achievements/settings` writes it (`card`
+  beside `settings`, or alone): a field sent as null clears that field, a
+  part sent as null clears the part, a refused card writes neither. A
+  featured achievement is one the person unlocked, a featured bot their own,
+  a featured app their own published page, a card image a stored attachment
+  they already open (`server/attachments/readable-image.ts`).
+  `/api/achievements/public` carries `card` while the card is public,
+  narrowed per viewer: a featured bot or app only when that viewer already
+  sees it, the animated file only while `animate` is not false, never the
+  mascot look; `attachmentSeenBy` lets every member read a public card's
+  images. `settings.sound` (absent means on) is the earned notification's
+  sound switch. An item of rule kind `all` carries `steps`
+  (`[{ id: <event>, done }]`). `sagax_settings` rows:
+  `shared/profile-card-settings.ts`. Tests:
+  `server/achievements/achievements-card.test.ts`,
+  `server/achievements/profile-card.test.ts`, `shared/profile-card.test.ts`,
+  `server/people/colleague-profile.surface.test.ts`.
 - Visibility (2026-10-08, corrected). People rows in the sidebar never show an
   achievement title or points. The viewer's own account row at the bottom
   does: title then points under the name, each only while its switch is on,

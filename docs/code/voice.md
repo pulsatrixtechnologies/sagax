@@ -405,7 +405,10 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   backoff) switch the call to POST for good, logged once; a clause failed
   before any audio is spoken over POST, one cut mid-way is never said twice.
   Barge-in ducks then cancels the bot's voice and interrupts its running
-  turn. "Full-duplex conversation" (Advanced, off by default on every
+  turn: about -6 dB on the first voiced frame, silent once the sound is
+  taken for speech (128 ms, `DUCK_LEVEL` in `player.ts`), cut once the
+  person's words confirm it or after 400 ms of speech; a cough or a
+  "mm-hmm" gives the answer back. "Full-duplex conversation" (Advanced, off by default on every
   channel, `CallSettings.fullDuplex`, rev 3): when the person turns it on
   and the server has `SAGAX_VOICE_FULL_DUPLEX=1`, talking while the bot
   works or speaks cancels that turn, discards the steer queue, and starts

@@ -1204,7 +1204,7 @@ export class VoiceCall {
     if (((event.type === "barge-in-confirm" || event.type === "utterance") && cut && !this.rejoining) ||
       (event.type === "interrupt" && cut)) this.cutBot = true;
     for (const effect of effects) this.run(effect);
-    // a soft duck becomes the barge-in's 12% once the voice is confirmed
+    // a soft duck becomes silence once the sound over the bot is taken for speech
     if (state.bargePending && state.ducked && this.player.duckLevel !== DUCK_LEVEL) this.player.duck(DUCK_LEVEL);
     if (changed) this.emit("state", state);
   }
@@ -1213,7 +1213,7 @@ export class VoiceCall {
     switch (effect.type) {
       case "duck":
         // a first voiced frame may still be a cough: about -6 dB; a voice
-        // over the bot (a barge-in being checked): 12%
+        // over the bot (a barge-in being checked): silent
         this.player.duck(this.state.bargePending ? DUCK_LEVEL : DUCK_SOFT);
         if (this.bargeIn) this.bargeIn.duckedAt = this.now();
         return;

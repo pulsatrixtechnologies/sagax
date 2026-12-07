@@ -73,6 +73,40 @@ export function normalizeDeviceName(value: string): string {
   return spell(value).split(/\s+/).filter((word) => word.length > 1 && !NOISE.has(word)).join(" ");
 }
 
+/** Words that name a kind of computer by its system (2026-12-06): "mon Mac"
+ * is the person's Mac whatever its name says ("ADA-MBP.localdomain" has no
+ * "mac" in it). "pc" is not one of them: a person says "PC" of any computer. */
+const SYSTEM_WORDS: Readonly<Record<string, string>> = {
+  mac: "darwin", macs: "darwin", macbook: "darwin", macbooks: "darwin", imac: "darwin", imacs: "darwin", macos: "darwin",
+  windows: "win32", linux: "linux",
+};
+/** Model words that may follow a system word ("MacBook Pro", "Mac mini"). */
+const MODEL_WORDS = new Set(["pro", "air", "mini", "studio", "max"]);
+
+/** The system a name or a phrase names when it is only a kind of computer
+ * ("mon Mac", "the MacBook Pro", "Windows"), else null. */
+function systemNamedBy(wanted: string): string | null {
+  const words = normalizeDeviceName(wanted).split(/\s+/).filter(Boolean);
+  const systems = new Set(words.map((word) => SYSTEM_WORDS[word]).filter(Boolean));
+  if (systems.size !== 1 || !words.every((word) => SYSTEM_WORDS[word] || MODEL_WORDS.has(word))) return null;
+  return [...systems][0]!;
+}
+
+/** A device row's system, in the words the bridge registers ("darwin",
+ * "win32", "linux"), whichever spelling the row carries. */
+function systemOf(platform: string): string {
+  const value = platform.trim().toLowerCase();
+  return value === "macos" || value === "mac" ? "darwin" : value === "windows" ? "win32" : value;
+}
+
+/** Whether a phrase that only says a kind of computer ("mon Mac") fits this
+ * one. The fallback when no computer of theirs is named by its words: with a
+ * "Mac mini" and a "Portable" of theirs, "mon Mac" is still the Mac mini. */
+function namesItsSystem(wanted: string, entry: TurnComputer): boolean {
+  const system = systemNamedBy(wanted);
+  return system !== null && Boolean(entry.platform) && systemOf(entry.platform) === system;
+}
+
 /** Whether a name or a phrase refers to this computer: its words, or those
  * words inside the other's, either way round. The device key counts too, so
  * the name a person reads and the name their rows carry both work. */
@@ -166,12 +200,16 @@ export type ComputerChoice =
  * accident; a computer set to Never allow is refused by name. */
 export function chooseComputer(computers: readonly TurnComputer[], wanted: string): ComputerChoice {
   const names = computerNames(computers);
-  const matches = computers.filter((entry) => entry.access !== "never" && namesThisComputer(wanted, entry));
+  const byName = computers.filter((entry) => entry.access !== "never" && namesThisComputer(wanted, entry));
+  // Their words may say only the kind of computer ("mon Mac") of a computer
+  // whose name does not (2026-12-06: "ADA-MBP.localdomain").
+  const matches = byName.length ? byName : computers.filter((entry) => entry.access !== "never" && namesItsSystem(wanted, entry));
   if (matches.length === 1) return { ok: true, computer: matches[0] };
   if (matches.length > 1) {
     return { ok: false, error: `"${wanted.trim()}" could be more than one of their computers: ${computerNames(matches)}. Ask which one, or name it exactly.`, names };
   }
-  const closed = computers.find((entry) => entry.access === "never" && namesThisComputer(wanted, entry));
+  const closed = computers.find((entry) => entry.access === "never" && namesThisComputer(wanted, entry))
+    ?? computers.find((entry) => entry.access === "never" && namesItsSystem(wanted, entry));
   if (closed) {
     return { ok: false, error: `${closed.name} is set to Never allow for bots, so nothing runs there. Their other computers are: ${names}.`, names };
   }
@@ -210,6 +248,7 @@ export function namedComputerIn(text: string, computers: readonly TurnComputer[]
   // to words that point at a machine. The first wins when it settles one.
   const said: TurnComputer[] = [];
   const near: TurnComputer[] = [];
+  const bySystem: TurnComputer[] = [];
   const add = (into: TurnComputer[], entry: TurnComputer) => { if (!into.includes(entry)) into.push(entry); };
   for (let start = 0; start < words.length; start++) {
     // Their whole name, or their device key, said in one run of words: what a
@@ -226,8 +265,13 @@ export function namedComputerIn(text: string, computers: readonly TurnComputer[]
       if (!row.words.has(word)) continue;
       if (MACHINE_WORD.has(word) || pointsAtMachine(words, start)) add(near, row.entry);
     }
+    // The kind of computer, pointed at ("sur mon Mac", "on my MacBook"): their
+    // computers of that system, whatever their names say. Only when no name of
+    // theirs is said (below).
+    const system = SYSTEM_WORDS[word];
+    if (system && pointsAtMachine(words, start)) for (const row of rows) if (row.entry.platform && systemOf(row.entry.platform) === system) add(bySystem, row.entry);
   }
-  const named = said.length ? said : near;
+  const named = said.length ? said : near.length ? near : bySystem;
   if (!named.length) return null;
   // Their words may name the one computer they closed to bots: name nothing
   // rather than work on another of their computers.

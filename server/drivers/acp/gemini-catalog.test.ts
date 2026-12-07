@@ -98,12 +98,12 @@ describe("Gemini live model list", () => {
     expect(ids(await instance.modelsForAccess!({ via: "org-key", identity: "org-key" }))).toEqual(["gemini-2.5-flash"]);
   });
 
-  it("reads a person's key with no server key, and the written list when it fails", async () => {
+  it("reads a person's key with no server key, and leaves an unread key empty (#6256)", async () => {
     accounts = { "person-c": [row("gemini-3-flash", "Gemini 3 Flash")] };
     const instance = await create("gemini-4416-nokey", {});
     expect(instance.models).toBe(STATIC_GEMINI_MODELS);
     expect(ids(await instance.modelsForAccess!(personAccess("person-c", "person-c")))).toEqual(["gemini-3-flash"]);
-    expect(await instance.modelsForAccess!(personAccess("person-d", "person-d"))).toBe(STATIC_GEMINI_MODELS);
+    expect(await instance.modelsForAccess!(personAccess("person-d", "person-d"))).toEqual({ default: "", options: [], issue: "unreachable" });
   });
 
   it("keeps the written list without a key (Vertex or an enterprise login), with no lookup", async () => {

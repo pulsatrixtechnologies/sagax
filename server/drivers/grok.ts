@@ -4,7 +4,8 @@ import { titleCaseModelId, type ModelCatalog, type ProviderDriver } from "../con
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { createKeyModelCatalogs } from "../models/key-model-catalogs.ts";
+import { createKeyModelCatalogs, keyFingerprint } from "../models/key-model-catalogs.ts";
+import { readAccountModelCache, writeAccountModelCache } from "../models/startup-model-catalog.ts";
 import { imageTransportAllowed } from "./chat-images.ts";
 import { currentEnvName, readEnvName } from "../../electron/legacy-names.mjs";
 
@@ -153,6 +154,31 @@ function decodeConfig(raw: unknown): GrokConfig {
   };
 }
 
+function unmarkedCatalog(catalog: ModelCatalog): ModelCatalog {
+  if (catalog.kept === undefined && catalog.issue === undefined) return catalog;
+  const next = { ...catalog };
+  delete next.kept;
+  delete next.issue;
+  return next;
+}
+
+/** #6256: the kept list follows the account, never the instance alone: the
+ * endpoint and a one-way fingerprint of the key. A changed key or endpoint
+ * never gets the list another account gave. The key itself is never stored
+ * or logged; the cache file is named by a further hash of this name. */
+function grokListCacheKey(url: string, key: string): string {
+  return `grok:${url}#${keyFingerprint(key)}`;
+}
+
+/** A good read replaces the list and is the one kept on disk. A later failed
+ * read marks that list. Before any good read, the written list stays: a
+ * turn still has its default, and the engine is not reported down (#5935). */
+function applyGrokRefresh(current: ModelCatalog, live: boolean, next: ModelCatalog | null): { catalog: ModelCatalog; live: boolean } {
+  if (next && next.options.length) return { catalog: unmarkedCatalog(next), live: true };
+  if (!live) return { catalog: current, live: false };
+  return { catalog: { ...unmarkedCatalog(current), kept: "last", issue: "unreachable" }, live: true };
+}
+
 export const GrokDriver: ProviderDriver<GrokConfig> = {
   driverKind: DRIVER_KIND,
   metadata: { displayName: "Grok (API)", supportsMultipleInstances: true },
@@ -164,18 +190,33 @@ export const GrokDriver: ProviderDriver<GrokConfig> = {
     const { config } = input;
     const apiKey = readEnvName(config.apiKeyEnv, input.environment) ?? readEnvName(config.apiKeyEnv) ?? "";
     // #4416: the models this key really offers, read from xAI with no model
-    // turn. A failed or empty lookup keeps the last usable catalog (the
-    // written list until a lookup succeeds). What a model takes in is the
-    // model's, not the account's: one map for every key read here.
-    let catalog: ModelCatalog = MODELS;
+    // turn. #6256: the last good read stays on disk and is marked when the
+    // next one fails. Until a read answers, the written list stays. What a
+    // model takes in is the model's, not the account's: one map for every
+    // key read here.
+    const accountKey = grokListCacheKey(config.url, apiKey);
+    const stored = apiKey ? readAccountModelCache(accountKey) : null;
+    let catalog: ModelCatalog = stored?.options.length ? stored : MODELS;
+    let liveList = Boolean(stored?.options.length);
     const images = new Map<string, boolean>();
     const refreshModels = async () => {
       if (!apiKey) return;
       const next = await readXaiCatalog(config.url, apiKey, images).catch(() => null);
-      if (next) catalog = next;
+      const applied = applyGrokRefresh(catalog, liveList, next);
+      catalog = applied.catalog;
+      liveList = applied.live;
+      if (applied.live && applied.catalog.kept !== "last") writeAccountModelCache(accountKey, applied.catalog);
     };
-    // Each organization person's own key: its own list (per key, kept).
-    const perKey = createKeyModelCatalogs({ fallback: () => MODELS });
+    // Each organization person's own key: its own list (per key, on disk).
+    const perKey = createKeyModelCatalogs({
+      fallback: () => MODELS,
+      emptyWhenUnread: true,
+      issueFor: () => "unreachable",
+      store: {
+        read: (key) => readAccountModelCache(grokListCacheKey(config.url, key)),
+        write: (key, listed) => writeAccountModelCache(grokListCacheKey(config.url, key), listed),
+      },
+    });
     const modelsForKey = (key: string) => perKey.forKey(key, () => readXaiCatalog(config.url, key, images));
     if (apiKey) void refreshModels().catch(reportBackgroundError);
     return createOpenAIChatRuntime({

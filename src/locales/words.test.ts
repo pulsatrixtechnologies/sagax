@@ -119,13 +119,13 @@ it("iOS string catalogs have no em or en dashes", () => {
 // Connect Apps (2026-10-30 Capabilities; Plugins with #2104; Connect Apps with #4169 on the
 // owner's request #4153): one name for the window that adds plugins, skills, MCP servers and
 // connectors, and no text that points to a tab that is gone or calls the window by an old name.
-it("names the Connect Apps page and no retired tab", () => {
+it("names the Connections page (was Connect apps, #6464) and no retired tab", () => {
   const fr = JSON.parse(readFileSync(new URL("./fr.json", import.meta.url), "utf8")) as Record<string, string>;
-  expect(en["connectApps.title"]).toBe("Connect apps");
-  expect(fr["connectApps.title"]).toBe("Connecter des apps");
-  // Title is sentence case "Connect apps" (#5988); retire old wrong names only.
-  const retiredEn = [/Connected apps/i, /Plugins →/, /Plugins >/, /Manage > Advanced/, /> Manage\b/, /Managed on Grok/, /under Plugins/];
-  const retiredFr = [/Connecter des Apps/, /Applications connectées/i, /plugiciel/i, /Plugins >/, /Gérer > Avancé/, /Géré dans Grok/];
+  expect(en["connectApps.title"]).toBe("Connections");
+  expect(fr["connectApps.title"]).toBe("Connexions");
+  // "Connect apps" became "Connections" (#6464) so that "app" names one thing only; retire old wrong names only.
+  const retiredEn = [/Connect [Aa]pps/, /Connected apps/i, /Plugins →/, /Plugins >/, /Manage > Advanced/, /> Manage\b/, /Managed on Grok/, /under Plugins/];
+  const retiredFr = [/Connecter des apps/i, /Connecter des Apps/, /Applications connectées/i, /plugiciel/i, /Plugins >/, /Gérer > Avancé/, /Géré dans Grok/];
   const offending = [
     ...Object.entries(en).filter(([, value]) => retiredEn.some((word) => word.test(value))).map(([key]) => `en ${key}`),
     ...Object.entries(fr).filter(([, value]) => retiredFr.some((word) => word.test(value))).map(([key]) => `fr ${key}`),

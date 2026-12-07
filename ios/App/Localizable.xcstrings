@@ -22804,16 +22804,6 @@
         }
       }
     },
-    "Connect Apps: plugins, skills, MCP servers and the connectors of your engines' accounts. Let's have a look.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecter des apps : les plugins, les compétences, les serveurs MCP et les connecteurs des comptes de tes moteurs. Allons voir."
-          }
-        }
-      }
-    },
     "Connect Boat": {
       "localizations": {
         "fr": {
@@ -22986,28 +22976,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conectar outro computador"
-          }
-        }
-      }
-    },
-    "Connect apps": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect apps"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecter des apps"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conectar apps"
           }
         }
       }
@@ -23710,6 +23678,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conexões"
+          }
+        }
+      }
+    },
+    "Connections: plugins, skills, MCP servers and the connectors of your engines' accounts. Let's have a look.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexions : les plugins, les compétences, les serveurs MCP et les connecteurs des comptes de tes moteurs. Allons voir."
           }
         }
       }
@@ -46620,12 +46598,12 @@
         }
       }
     },
-    "Manage in Connect Apps": {
+    "Manage in Connections": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gérer dans Connecter des apps"
+            "value": "Gérer dans Connexions"
           }
         }
       }
@@ -49648,6 +49626,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Minha equipe"
+          }
+        }
+      }
+    },
+    "My apps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My apps"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes apps"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Páginas publicadas"
           }
         }
       }
@@ -52970,12 +52970,12 @@
         }
       }
     },
-    "No marketplace yet. Add one in Connect Apps > Sources.": {
+    "No marketplace yet. Add one in Connections > Sources.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune marketplace pour l'instant. Ajoutes-en une dans Connecter des apps > Sources."
+            "value": "Aucune marketplace pour l'instant. Ajoutes-en une dans Connexions > Sources."
           }
         }
       }
@@ -66287,28 +66287,6 @@
         }
       }
     },
-    "Published pages": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Published pages"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pages publiées"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Páginas publicadas"
-          }
-        }
-      }
-    },
     "Published. Who can see it: %@.": {
       "localizations": {
         "en": {
@@ -66325,12 +66303,12 @@
         }
       }
     },
-    "Publishing a page": {
+    "Publishing an app": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Publier une page"
+            "value": "Publier une app"
           }
         }
       }
@@ -66707,12 +66685,12 @@
         }
       }
     },
-    "Putting a page or a site online.": {
+    "Putting an app or a site online.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mettre une page ou un site en ligne."
+            "value": "Mettre une app ou un site en ligne."
           }
         }
       }
@@ -74972,18 +74950,18 @@
         }
       }
     },
-    "Search across apps and skills": {
+    "Search across plugins and skills": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search across apps and skills"
+            "value": "Search across plugins and skills"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recherche dans les apps et les skills"
+            "value": "Chercher dans les plugins et les compétences"
           }
         },
         "pt-BR": {
@@ -75396,12 +75374,12 @@
         }
       }
     },
-    "Search plugins, skills, MCP servers, bots, templates, pages and sources": {
+    "Search plugins, skills, MCP servers, bots, templates, apps and sources": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rechercher plugins, skills, serveurs MCP, bots, modèles, pages et sources"
+            "value": "Rechercher plugins, skills, serveurs MCP, bots, modèles, apps et sources"
           }
         }
       }
@@ -83957,12 +83935,12 @@
         }
       }
     },
-    "Switched off in Connect Apps > Installed. Test it and turn it on there first.": {
+    "Switched off in Connections > Installed. Test it and turn it on there first.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Désactivé dans Connecter des apps > Installées. Teste-le et active-le là d'abord."
+            "value": "Désactivé dans Connexions > Installées. Teste-le et active-le là d'abord."
           }
         }
       }
@@ -87526,18 +87504,18 @@
         }
       }
     },
-    "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connect Apps pill sits right beside it.": {
+    "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connections pill sits right beside it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connect Apps pill sits right beside it."
+            "value": "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connections pill sits right beside it."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le pied de la barre latérale : ton avatar ouvre la Carte de l’équipe, les Routines, Parcourir les bots et tes réglages. La pilule Connecter des apps est juste à côté."
+            "value": "Le pied de la barre latérale : ton avatar ouvre la Carte de l’équipe, les Routines, Parcourir les bots et tes réglages. La pilule Connexions est juste à côté."
           }
         },
         "pt-BR": {

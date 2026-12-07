@@ -105,7 +105,10 @@ A read that cannot be made (an access token past its life, which Claude Code
 renews on its next turn; no network; a restart) serves the list that account
 gave last (`accountModelsOrKept`, kept under
 `providers/engine-models/accounts/<fingerprint>.json`), never the written
-list, so a model only one account offers does not vanish. A turn moved to a
+list, marked as that last read with the reason the refresh failed, so a model
+only one account offers does not vanish. Nothing ever read leaves the picker
+empty and the engine status says why. Automatic selection uses the reported
+default and skips local rows. A turn moved to a
 sibling account (#2106) moves only among the organization's accounts and the
 payer's own (`accountsOpenTo`, the payer as `turnPayer` judges it, so the
 owner's accounts when the owner pays for the people who write to the bot). Tests: `shared/model-accounts.test.ts`,
@@ -841,7 +844,7 @@ successful connector call proves the card of the conversation it came from.
 Grok's grok.com connectors (Outlook, Microsoft Teams, Gmail, SharePoint)
 are managed gateway connectors (`managed_gateway:`). Sagax forced
 `GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED=false` on every turn, so a person's
-own Grok turn had none of them although Connect apps lists them. It is now
+own Grok turn had none of them although Connections lists them. It is now
 `true` on the person's own Grok sign-in on an organization turn without a
 tool selection, and `false` everywhere else (`grokCloudConnectorEnv`). A
 gateway call is a `use_tool` call to a server Sagax did not mount, so it

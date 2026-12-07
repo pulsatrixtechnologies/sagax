@@ -304,7 +304,7 @@ describe("the sidebar at 700 px (the automatic rail)", () => {
     expect(account!.querySelector("[title]")?.getAttribute("title")).toBe("Sample Person");
     const apps = container.querySelector<HTMLButtonElement>("[data-sidebar-rail-foot] [data-sidebar-connect-apps]");
     expect(apps).not.toBeNull();
-    expect(apps!.getAttribute("aria-label")).toBe("Connect apps");
+    expect(apps!.getAttribute("aria-label")).toBe("Connections");
     expect(apps!.querySelector("[data-apps-grid-icon]")).not.toBeNull();
     expect(apps!.hasAttribute("data-sidebar-rail-bare")).toBe(true);
     expect(classes(apps)).toEqual(expect.arrayContaining(["size-9"]));

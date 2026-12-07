@@ -1254,7 +1254,7 @@ struct PersonaAccessPage: View {
                                         .foregroundStyle(theme.ink)
                                         .lineLimit(1)
                                     if server.enabled == false {
-                                        DesktopText(verbatim: L("Switched off in Connect Apps > Installed. Test it and turn it on there first."),
+                                        DesktopText(verbatim: L("Switched off in Connections > Installed. Test it and turn it on there first."),
                                                     size: 11.5, line: 17.25, color: \.inkSecondary)
                                     }
                                 }
@@ -1286,7 +1286,7 @@ struct PersonaAccessPage: View {
                     model.modal = .plugins
                 } label: {
                     HStack(spacing: 4) {
-                        Text(verbatim: L("Manage in Connect Apps")).font(theme.font(12.5, .medium))
+                        Text(verbatim: L("Manage in Connections")).font(theme.font(12.5, .medium))
                         FolderIconView(paths: FolderIcon.arrowUpRight, size: 13)
                     }
                     .foregroundStyle(theme.accentText)

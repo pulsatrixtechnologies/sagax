@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DATA_DIR } from "../config.ts";
 import { readStartupModelCache, startupModelCachePath, writeStartupModelCache } from "../models/startup-model-catalog.ts";
 import { ClaudeDriver, readClaudeModelCatalog, STATIC_CLAUDE_MODELS } from "./claude.ts";
+import { encodeInjectId, setDesktopInjectModels } from "./local-inject.ts";
 
 const scratchDirs: string[] = [];
 
@@ -263,14 +264,20 @@ describe("live Claude catalog (#4973)", () => {
       accounts[own] = ["claude-mythos-5-3", ...accounts[own]!];
       await instance.refreshModels?.();
       expect(instance.models.options[0]?.id).toBe("claude-mythos-5-3");
+      // #6256: a later read that fails keeps that list and marks why.
+      delete accounts[own];
+      await instance.refreshModels?.();
+      expect(instance.models.kept).toBe("last");
+      expect(instance.models.issue).toBe("unreachable");
+      expect(instance.models.options[0]?.id).toBe("claude-mythos-5-3");
 
       const personDir = join(home, "principals", "pr_a", "claude");
       signIn(personDir, person);
       const theirs = await instance.modelsForAccess!({ via: "subscription", identity: "subscription:pr_a:claude", claudeConfigDir: personDir });
       expect(theirs.options.map((option) => option.id)).toEqual(["claude-sonnet-5", "claude-opus-4-7"]);
-      // A sign-in that cannot be read keeps the instance's list.
+      // A sign-in that was never read leaves the picker empty, with the reason.
       const unread = await instance.modelsForAccess!({ via: "subscription", identity: "subscription:pr_b:claude", claudeConfigDir: join(home, "principals", "pr_b", "claude") });
-      expect(unread).toBe(instance.models);
+      expect(unread).toEqual({ default: "", options: [], issue: "unreachable" });
     } finally {
       await instance.dispose();
       rmSync(startupModelCachePath(instanceId)!, { force: true });
@@ -285,8 +292,16 @@ describe("live Claude catalog (#4973)", () => {
     }
   });
 
-  it("keeps the written list when the account's list cannot be read", async () => {
+  it("leaves the picker empty when the account's list cannot be read (#6256)", async () => {
     delete process.env.SAGAX_DISABLE_LIVE_MODEL_LISTS;
+    const previousBase = process.env.ANTHROPIC_BASE_URL;
+    const previousModel = process.env.ANTHROPIC_MODEL;
+    const previousConfigDir = process.env.CLAUDE_CONFIG_DIR;
+    const previousVitest = process.env.VITEST;
+    delete process.env.ANTHROPIC_BASE_URL;
+    delete process.env.ANTHROPIC_MODEL;
+    delete process.env.CLAUDE_CONFIG_DIR;
+    process.env.VITEST = "true";
     globalThis.fetch = (async () => { throw new Error("offline"); }) as typeof fetch;
     const home = mkdtempSync(join(tmpdir(), "demo-claude-live-off-"));
     scratchDirs.push(home);
@@ -295,10 +310,62 @@ describe("live Claude catalog (#4973)", () => {
     const instance = await ClaudeDriver.create({ instanceId, displayName: "Claude", environment: { HOME: home }, enabled: true, config: ClaudeDriver.defaultConfig() });
     try {
       await instance.startupModelRefresh;
-      expect(instance.models.options.map((option) => option.id)).toEqual(STATIC_CLAUDE_MODELS.options.map((option) => option.id));
+      expect(instance.models).toEqual({ default: "", options: [], issue: "unreachable" });
     } finally {
       await instance.dispose();
       rmSync(startupModelCachePath(instanceId)!, { force: true });
+      if (previousBase === undefined) delete process.env.ANTHROPIC_BASE_URL;
+      else process.env.ANTHROPIC_BASE_URL = previousBase;
+      if (previousModel === undefined) delete process.env.ANTHROPIC_MODEL;
+      else process.env.ANTHROPIC_MODEL = previousModel;
+      if (previousConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = previousConfigDir;
+      if (previousVitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = previousVitest;
+    }
+  });
+
+  it("keeps local models when the account's list cannot be read (#6256)", async () => {
+    delete process.env.SAGAX_DISABLE_LIVE_MODEL_LISTS;
+    const previousBase = process.env.ANTHROPIC_BASE_URL;
+    const previousModel = process.env.ANTHROPIC_MODEL;
+    const previousConfigDir = process.env.CLAUDE_CONFIG_DIR;
+    const previousVitest = process.env.VITEST;
+    delete process.env.ANTHROPIC_BASE_URL;
+    delete process.env.ANTHROPIC_MODEL;
+    delete process.env.CLAUDE_CONFIG_DIR;
+    process.env.VITEST = "true";
+    globalThis.fetch = (async () => { throw new Error("offline"); }) as typeof fetch;
+    const local = encodeInjectId("deskabc123", "demo-local");
+    setDesktopInjectModels(() => [{ id: local, host: "deskabc123", model: "demo-local", label: "Demo local" }]);
+    const home = mkdtempSync(join(tmpdir(), "demo-claude-live-local-"));
+    scratchDirs.push(home);
+    signIn(join(home, ".claude"), "s".repeat(40));
+    const instanceId = "claude-live-catalog-local";
+    const instance = await ClaudeDriver.create({ instanceId, displayName: "Claude", environment: { HOME: home }, enabled: true, config: ClaudeDriver.defaultConfig() });
+    try {
+      await instance.startupModelRefresh;
+      // An empty cloud list removes only the cloud rows: the local one stays,
+      // without the cloud's issue, so the engine is still offered.
+      expect(instance.models.options.map((option) => option.id)).toEqual([local]);
+      expect(instance.models.issue).toBeUndefined();
+      expect(instance.models.kept).toBeUndefined();
+      // A person's sign-in that was never read: the same rule.
+      const unread = await instance.modelsForAccess!({ via: "subscription", identity: "subscription:pr_c:claude", claudeConfigDir: join(home, "principals", "pr_c", "claude") });
+      expect(unread.options.map((option) => option.id)).toEqual([local]);
+      expect(unread.issue).toBeUndefined();
+    } finally {
+      setDesktopInjectModels(() => []);
+      await instance.dispose();
+      rmSync(startupModelCachePath(instanceId)!, { force: true });
+      if (previousBase === undefined) delete process.env.ANTHROPIC_BASE_URL;
+      else process.env.ANTHROPIC_BASE_URL = previousBase;
+      if (previousModel === undefined) delete process.env.ANTHROPIC_MODEL;
+      else process.env.ANTHROPIC_MODEL = previousModel;
+      if (previousConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = previousConfigDir;
+      if (previousVitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = previousVitest;
     }
   });
 });

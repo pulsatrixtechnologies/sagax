@@ -1684,7 +1684,6 @@
   "routines.group.botMenu": "{name} के लिए और",
   "routines.group.newFor": "{name} के लिए नया रूटीन",
   "botPanel.library.kind.artifact": "आर्टिफ़ैक्ट",
-  "botPanel.library.pageTitle": "पेज: {state}",
   "botPanel.library.pageState.draft": "ड्राफ़्ट",
   "botPanel.library.pageState.private": "मेरे लिए प्रकाशित",
   "botPanel.library.pageState.org": "मेरे संगठन के लिए प्रकाशित",

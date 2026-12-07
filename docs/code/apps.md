@@ -317,7 +317,7 @@ rules, each covered by `shared/achievements-catalog.test.ts`,
   does: title then points under the name, each only while its switch is on,
   the name centred beside the avatar with both off, and the active routines
   badge always at the right edge of the row, centred (never under the name).
-  The foot's account row (no pill, beside the round Connect apps button)
+  The foot's account row (no pill, beside the round Connections button)
   shows the same second line; the row and the button take `--foot-tile-h`
   (36px, 44px with the line), so their heights always match.
   Titles and points also show in a person's detail (the person panel, from a

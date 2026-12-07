@@ -18,7 +18,7 @@ struct PublishedPagesPage: View {
     @State private var policy = PagesPolicy.default
 
     var body: some View {
-        SettingsPage(title: "Published pages") {
+        SettingsPage(title: "My apps") {
             SettingsFooter(text: "Pages your bots proposed. A page goes online only when you publish it. Revoking takes the link down at once.")
             if let pages {
                 if pages.isEmpty, error == nil {
@@ -52,7 +52,7 @@ struct PublishedPagesPage: View {
         } message: {
             Text(String(localized: "Delete this page and all its versions?"))
         }
-        .alert(String(localized: "Published pages"), isPresented: Binding(get: { copied != nil }, set: { if !$0 { copied = nil } })) {
+        .alert(String(localized: "My apps"), isPresented: Binding(get: { copied != nil }, set: { if !$0 { copied = nil } })) {
             Button(String(localized: "OK"), role: .cancel) {}
         } message: {
             Text(String(localized: "Link copied."))

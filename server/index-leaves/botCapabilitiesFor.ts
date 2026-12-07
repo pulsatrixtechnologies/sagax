@@ -19,7 +19,7 @@ function botCapabilitiesFor(auth: RequestAuth, botId: string, engineId: string |
   // #4527 lot E: the reader's own left out tools for this bot, never another person's
   const person = toolKeepPersonFor({ organization: host.IDENTITY.kind === "perspicax", sessionPrincipal, effectiveBotOwner: host.effectiveBotOwner }, auth, bot);
   // what THIS bot's engine really leaves out of its list up front
-  const engine = toolKeepEngine(bot, host.registry?.get(engineId ?? bot.modelSelection?.instanceId)?.driverKind);
+  const engine = toolKeepEngine(bot, host.registry?.get(engineId ?? bot.modelSelection?.instanceId));
   const withKeep = (result: any) => result?.ok && person ? { ...result, capabilities: { ...result.capabilities, toolKeep: toolKeepView(bot.id, person, engine) } } : result;
   return typeof answer?.then === "function" ? answer.then(withKeep) : withKeep(answer);
 

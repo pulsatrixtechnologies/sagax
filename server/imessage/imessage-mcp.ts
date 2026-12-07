@@ -201,7 +201,7 @@ async function macAppCall(deps: MessagesMcpDeps, name: string, args: Record<stri
   }
   const intoChat = typeof op.chat === "string";
   if (!deps.macApps || !macAppsReachable(deps)) return text("The Apple apps run only on the Mac where this Sagax app runs.", true);
-  if (!macAppOn(deps, app)) return text(`${app[0]!.toUpperCase()}${app.slice(1)} is off in Connect Apps > This Mac. Nothing was done.`, true);
+  if (!macAppOn(deps, app)) return text(`${app[0]!.toUpperCase()}${app.slice(1)} is off in Connections > This Mac. Nothing was done.`, true);
   if (macAppSavesFiles(name)) {
     if (!deps.saveDir) return text(name === "mac_photos_export" ? "There is no folder to save the photos in here." : "There is no folder to save the attachment in here.", true);
     return deps.macApps.run(name, { ...op, ...extra }, { saveDir: deps.saveDir });

@@ -25,6 +25,8 @@ import { engineRow, type EngineRow } from "./settings-engine-row.ts";
 import { USER_PREFERENCE_KEYS } from "./user-preferences.ts";
 import { pageProactiveChoices } from "./proactive-choices-page.ts";
 import { contextUsagePercent } from "./context-usage.ts";
+import { vaultListing } from "./settings-vault-listing.ts";
+import { addBotOrgAccountSettings } from "./bot-org-account-settings.ts";
 
 // The row's shape and its parts live in shared/settings-spec.ts, so the files
 // that add rows here do not import this table back.
@@ -61,17 +63,6 @@ const secretWhenKeyed = (value: unknown, ctx: SettingClassContext): SettingClass
 /** One path segment: a plain id as it is (a grant's `user:pr_…` keeps its
  * colon), anything else encoded, which act's path check then refuses. */
 const enc = (value: string): string => /^[\w.:@+-]+$/.test(value) ? value : encodeURIComponent(value);
-
-/** A vault listing as a bot reads it (#1545): names, sites, what it holds
- * and which bots may use it; never a user name, a card, an address or a
- * contact. */
-function vaultListing(value: unknown): unknown {
-  const one = (row: unknown) => {
-    const r = (row ?? {}) as Record<string, unknown>;
-    return { id: r.id, kind: r.kind, name: r.name, domains: r.domains, hasPassword: r.hasPassword, hasTotp: r.hasTotp, hasApiKey: r.hasApiKey, hasNotes: r.hasNotes, source: r.source, grants: r.grants };
-  };
-  return Array.isArray(value) ? value.map(one) : value && typeof value === "object" ? one(value) : value;
-}
 
 function nest(path: string, value: unknown): Record<string, unknown> {
   const parts = path.split(".");
@@ -221,6 +212,8 @@ add({
   read: (ids) => ({ path: `/api/bots/${enc(ids.target!)}/runtime-settings`, field: "settings.turnPayer" }),
   write: (ids, v) => ({ method: "PATCH", path: `/api/bots/${enc(ids.target!)}/runtime-settings`, body: { turnPayer: v === "default" ? null : v } }),
 });
+// D-20261207-044: the organization accounts paying its routines; the owner takes the bot off them
+addBotOrgAccountSettings(add);
 // #5019: a bot's RULES.md and docs/, by the routes rules_update's and
 // docs_update's own functions answer for the person (bot-workspace.ts)
 add({

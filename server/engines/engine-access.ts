@@ -92,12 +92,14 @@ export function speakerPrincipal(speaker: TurnSpeaker, ownerPrincipalId: string,
 /** The notification body for a refused turn (never provider text). A
  * no_access turn is the payer's to fix: the person who speaks, or the
  * owner for the bot's routines (engine-credentials.ts). */
-export function engineAccessNotice(reason: EngineAccessRefusal | "key_refused", engine: string, refusal: { payer?: "speaker" | "owner"; cause?: "payer_disabled" | "no_credentials" | "server_engine_not_allowed" | "owner_model_offline" | "sign_in_expired" | "act_as_personal_refused" | "confirm_paid_key" | "personal_keys_disabled"; routine?: boolean; ownerName?: string; error?: string } = {}): string {
+export function engineAccessNotice(reason: EngineAccessRefusal | "key_refused", engine: string, refusal: { payer?: "speaker" | "owner"; cause?: "payer_disabled" | "no_credentials" | "server_engine_not_allowed" | "owner_model_offline" | "sign_in_expired" | "act_as_personal_refused" | "confirm_paid_key" | "personal_keys_disabled" | "org_account_waiting"; routine?: boolean; ownerName?: string; error?: string } = {}): string {
   if (reason === "engine_missing") return `This bot uses ${engine}, which is not installed on this server.`;
   if (refusal.cause === "act_as_personal_refused") return refusal.error || "Acting as a role cannot use this person's account or API key unless they allowed it.";
   if (refusal.cause === "confirm_paid_key") return refusal.error || "Continuing would use a paid API key. Confirm that charge before this turn uses it.";
   if (refusal.cause === "personal_keys_disabled") return refusal.error || "Personal API keys are turned off for this organization.";
   if (refusal.cause === "sign_in_expired") return `Your ${engine} sign-in has expired. Reconnect ${engine} to keep using this bot.`;
+  // D-20261207-043: never the owner's own account meanwhile
+  if (refusal.cause === "org_account_waiting") return `This routine waits: the organization's ${engine} account for this bot cannot serve now. It never runs on its owner's own account; an admin signs that account in again.`;
   if (refusal.cause === "owner_model_offline") return `${refusal.ownerName?.trim() || "The owner"}'s model isn't reachable right now.`;
   if (reason === "key_refused") return "The provider refused this bot's key.";
   if (refusal.cause === "payer_disabled") {

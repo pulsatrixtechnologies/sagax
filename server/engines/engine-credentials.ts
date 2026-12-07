@@ -99,6 +99,7 @@ import { routineLineage, speakerPrincipal, type EngineAccessRefusal, type TurnSp
 import type { ModelProvider, ProviderKeyResult } from "../perspicax/perspicax-link.ts";
 import type { TurnPayerMode } from "../../shared/turn-payer.ts";
 import { DRIVER_KEY_PROVIDERS } from "../../shared/harness-matrix.ts";
+import { orgBotAccountAccess, orgBotAccountStep, type OrgBotAccountsOfBot } from "../org/org-bot-accounts.ts";
 import { ENGINE_VENDOR_ALIAS } from "../../shared/model-provider.ts";
 import {
   formOfAccessVia,
@@ -124,8 +125,9 @@ export type AccessPayer = "speaker" | "owner" | "organization";
 
 /** Why no credentials serve a turn. */
 /** `owner_model_offline` (#1137) is decided by the server around the plan:
- * the owner pays and their computer, whose model the bot runs on, is offline. */
-export type NoAccessCause = "payer_disabled" | "no_credentials" | "server_engine_not_allowed" | "owner_model_offline" | "sign_in_expired" | "act_as_personal_refused" | "confirm_paid_key" | "personal_keys_disabled";
+ * the owner pays and their computer, whose model the bot runs on, is offline.
+ * `org_account_waiting` (D-20261207-043): the routine waits for its bot's organization account. */
+export type NoAccessCause = "payer_disabled" | "no_credentials" | "server_engine_not_allowed" | "owner_model_offline" | "sign_in_expired" | "act_as_personal_refused" | "confirm_paid_key" | "personal_keys_disabled" | "org_account_waiting";
 
 /** A key of the payer's in Perspicax. */
 export function keyVia(via: AccessVia | undefined): via is "owner-key" | "speaker-key" {
@@ -334,11 +336,13 @@ export interface EngineCredentialInput {
    * points the Grok engine at that home; absent with orgAccountAvailable
    * means the form cannot run yet. */
   orgAccountPrincipalId?: string;
+  /** D-20261207-039: the organization accounts named for this bot's routines (ids only). */
+  orgBotAccounts?: OrgBotAccountsOfBot;
 }
 
 export type EngineCredentialPlan =
-  | { ok: true; via: AccessVia; payer: AccessPayer; payerPrincipalId?: string; provider?: ModelProvider; localKey?: true; routine?: true; ownerPays?: true; claudeAccount?: true; grokAccount?: true; codexAccount?: true; credential?: Extract<CredentialDecision, { ok: true }> }
-  | { ok: false; reason: EngineAccessRefusal; cause?: NoAccessCause; payer?: "speaker" | "owner"; payerPrincipalId?: string; routine?: true; ownerPays?: true; error?: string; confirm?: PaidKeyConfirm };
+  | { ok: true; via: AccessVia; payer: AccessPayer; payerPrincipalId?: string; provider?: ModelProvider; localKey?: true; routine?: true; ownerPays?: true; claudeAccount?: true; grokAccount?: true; codexAccount?: true; credential?: Extract<CredentialDecision, { ok: true }>; orgBotAccount?: string }
+  | { ok: false; reason: EngineAccessRefusal; cause?: NoAccessCause; payer?: "speaker" | "owner"; payerPrincipalId?: string; routine?: true; ownerPays?: true; error?: string; confirm?: PaidKeyConfirm; orgBotAccount?: string };
 
 const key = (id: string | undefined) => id?.trim().toLowerCase() ?? "";
 
@@ -464,6 +468,9 @@ export function resolveEngineAccess(input: EngineCredentialInput, skip: { key?: 
   // never another person's turn, routine or delegated hop, whoever's bot it is.
   const ownedBy = input.instance.personalOwner ?? input.instance.accountOwner;
   if (ownedBy && key(ownedBy) !== key(payer.principalId)) return { ok: false, reason: "no_access", cause: "no_credentials", ...who };
+  // D-20261207-039, -043: an account named for this bot's routines pays them first; when it cannot serve, they wait (org-bot-accounts.ts)
+  const botAccount = orgBotAccountStep(input);
+  if (botAccount.kind !== "none") return botAccount.kind === "serve" ? { ok: true, via: "org-account", payer: "organization", ...routine, orgBotAccount: botAccount.grant.accountId } : { ok: false, reason: "no_access", cause: "org_account_waiting", ...who, orgBotAccount: botAccount.grant.accountId };
   const driver = input.instance.driver;
   const signedIn = Boolean(payer.principalId) && !input.instance.keyOnly && subscriptionDriver(driver) && input.subscriptionSignedIn(payer.principalId, driver, input.instance.instanceId);
   // An expired sign-in is skipped: the payer's key or the organization's
@@ -612,7 +619,7 @@ export function engineCredentialCandidates(input: EngineCredentialInput): Creden
  * keys, and a confirmation before a fallback onto a paid API key. Without
  * a policy this is resolveEngineAccess. */
 export function resolveGovernedEngineAccess(input: EngineCredentialInput, skip: { key?: boolean; signIn?: boolean } = {}): { plan: EngineCredentialPlan; decision: CredentialDecision | null } {
-  if (!input.policy) return { plan: resolveEngineAccess(input, skip), decision: null };
+  if (!input.policy || orgBotAccountStep(input).kind !== "none") return { plan: resolveEngineAccess(input, skip), decision: null };
   const decision = resolveCredential({
     aspect: input.policy.aspect ?? "chat",
     engine: input.instance.driver,
@@ -956,6 +963,10 @@ export async function materializeEngineAccess(input: EngineCredentialInput, plan
       return { ok: false, reason: "no_access", plan: refused };
     }
     return { ok: false, reason: "no_access", detail: "perspicax_unreachable" };
+  }
+  if (plan.via === "org-account" && plan.orgBotAccount) { // D-20261207-039: the holder's own folder, read as a subscription; never copied
+    const grant = input.orgBotAccounts?.grants.find((entry) => entry.accountId === plan.orgBotAccount);
+    return grant && subscriptionDriver(driver) ? { ok: true, plan, access: orgBotAccountAccess(grant, driver, deps.loginDir(grant.holderPrincipalId, driver, grant.instanceId)) } : { ok: false, reason: "no_access" };
   }
   if (plan.via === "org-account") {
     // #5200: the organization's Grok account runs from the designated

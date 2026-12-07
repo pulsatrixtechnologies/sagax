@@ -209,6 +209,23 @@ order is `docs/credential-order.md` and is not applied. The turn records
 the form on the thread (`credentialServed`) and an audit row
 `credential.resolve` with no secret.
 
+## An organization account pays a named bot's routines (D-20261207-039)
+
+`resolveEngineAccess` asks `orgBotAccountStep` (`server/org/org-bot-accounts.ts`)
+right after the installed, disabled-payer and personal-endpoint checks, before
+the payer's subscription: a bot's own routine turn on an engine whose provider
+has an account the organization named for that bot runs on it
+(`via: "org-account"`, `orgBotAccount`), from the holder's login folder
+(`materializeEngineAccess` hands the driver a `subscription` access whose
+identity is `org-account:<id>`, so Claude, Codex, Grok Build and Kimi Code sign
+in from that folder as from anyone's). The turn's recorded access stays
+`org-account` (`orgTurnAccess` ranOn). When the account cannot serve, or the
+turn's engine is not the account's on a bot whose own engine is, the plan is
+`org_account_waiting`: the routine waits, never its owner's account
+(D-20261207-043). `resolveGovernedEngineAccess` leaves this step to the bare
+order. Description: `docs/code/organization.md`, "An organization account for
+bots' routines".
+
 ## MiniMax and Cline model lists (2026-11-22)
 
 MiniMax documents an OpenAI-compatible `GET /v1/models` on the configured

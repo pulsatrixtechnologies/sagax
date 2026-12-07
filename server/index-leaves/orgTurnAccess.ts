@@ -38,7 +38,10 @@ async function resolveBotEngineAccess(host: Host, bot: BotRecord, instance: { in
   return {
     access: host.withPiModelServers(outcome.access, instance, bot, speaker),
     ranOn: {
-      via: outcome.access.via,
+      // D-20261207-039: a turn on an organization account for bots runs from
+      // a sign-in folder (access.via subscription) and is recorded as org-account
+      via: plan.via === "org-account" ? "org-account" : outcome.access.via,
+      ...(plan.orgBotAccount ? { orgBotAccount: plan.orgBotAccount } : {}),
       payer: plan.payer,
       ...(plan.payerPrincipalId ? { payerPrincipalId: plan.payerPrincipalId } : {}),
       ...(plan.routine ? { routine: true as const } : {}),

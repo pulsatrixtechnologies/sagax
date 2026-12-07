@@ -85,7 +85,7 @@ export const CREDENTIAL_MATRIX: Record<CredentialForm, Record<CredentialMatrixAs
       serves: true, via: "org-account",
       where: "resolveEngineAccess (server/engines/engine-credentials.ts)",
       proof: "server/engines/engine-credentials.test.ts",
-      note: "Grok engines only, after the person's forms, before the org key (#5200).",
+      note: "Grok engines only, after the person's forms, before the org key (#5200). An account named for a bot's routines (any sign-in engine) pays those routines first and they wait when it cannot serve (D-20261207-039, D-20261207-043).",
     },
     image: {
       serves: true, via: "org-account",
@@ -100,7 +100,7 @@ export const CREDENTIAL_MATRIX: Record<CredentialForm, Record<CredentialMatrixAs
       serves: true, via: "org-account", account: "own",
       where: "accountConnectorsForTurn (server/harness-connectors.ts)",
       proof: "server/harness-connectors.test.ts",
-      note: "The organization Grok account loads account connectors for the person it was given to (#5200).",
+      note: "The organization Grok account loads account connectors for the person it was given to (#5200). An account named for a bot's routines never mounts its holder's connectors (D-20261207-039).",
     },
   },
   "personal-key": {

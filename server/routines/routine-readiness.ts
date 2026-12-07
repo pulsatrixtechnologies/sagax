@@ -14,6 +14,8 @@ export interface ReadinessRun { id?: string; botId: string; prompt?: string; run
 export interface ReadinessEngine { engine: string; name: string; account?: string; signedIn?: boolean; signedInAt?: number; detail?: string;
   /** Resolved routing facts, not credentials. Absent means unknown. */
   driver?: string; accessVia?: string; keyBacked?: boolean;
+  /** D-20261207-043: the organization account the bot's routines wait for (its label). */
+  orgAccount?: string;
   /** #3125: the sign-in facts are not loaded yet (the server just started and
    * has not read the organization directory). Not signed out: retried. */
   starting?: boolean;
@@ -114,7 +116,7 @@ function boundedProbe(work: (signal: AbortSignal) => unknown, timeoutMs = ROUTIN
 /** Bound checks at persistence boundaries as well as at probe creation. */
 export function loadRoutineReadiness(value: unknown): RoutineReadinessCheck[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  const codes = new Set(["engine_credits", "engine_limit", "engine_signed_out", "engine_artifacts", "skill_missing", "flow_plan", "mcp_missing", "perspicax_profile", "computer_offline", "trigger_unreachable", "ready", "probe_error"]);
+  const codes = new Set(["engine_credits", "engine_limit", "engine_signed_out", "engine_org_account", "engine_artifacts", "skill_missing", "flow_plan", "mcp_missing", "perspicax_profile", "computer_offline", "trigger_unreachable", "ready", "probe_error"]);
   return value.slice(0, 100).filter((check): check is RoutineReadinessCheck => Boolean(check && kinds.includes(check.kind) && codes.has(check.code) && typeof check.ok === "boolean" && typeof check.line === "string")).map(check => ({
     kind: check.kind, ok: check.ok, code: check.code, line: clean(check.line),
     ...(typeof check.detail === "string" ? { detail: clean(check.detail) } : {}),
@@ -204,6 +206,9 @@ export async function checkRoutineReadiness(routine: ReadinessRoutine, run: Read
           if (refusal?.cause === "signed_out" && engine.starting) {
             // #3125: not a sign-out. The scheduler retries the run (params.starting).
             checks.push({ kind, ok: false, code: "engine_signed_out", params: { engine: engine.name, starting: "true" }, line: `${engine.name}'s sign-in is still loading after a server start. The run is retried in a moment.` });
+          } else if (refusal?.cause === "signed_out" && engine.orgAccount) {
+            // D-20261207-043: the run waits for the bot's organization account, never on its owner's own
+            checks.push({ kind, ok: false, code: "engine_org_account", params: { engine: engine.name, account: engine.orgAccount }, line: `${engine.orgAccount}, the organization's ${engine.name} account for this bot's routines, cannot serve now. The run waits for it and never uses its owner's own account; an admin signs it in again.` });
           } else if (refusal?.cause === "signed_out") {
             checks.push({ kind, ok: false, code: "engine_signed_out", params: { engine: engine.name }, line: `${engine.name} is signed out for this bot. Reconnect it in Settings > Model providers.`, ...(engine.detail ? { detail: clean(engine.detail) } : {}) });
           } else if (refusal) {

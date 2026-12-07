@@ -2,6 +2,7 @@
 /** orgEngineInput (#1388). Pure move from server/index.ts. */
 import { driverKeyBacked, DATA_DIR, piOrgKeyProviders } from "../config.ts";
 import { fileKeyConfigured } from "../engines/engine-api-keys.ts";
+import { orgBotAccountsInput } from "./orgBotAccounts.ts";
 export type Host = Record<string, any>;
 
 export function createOrgEngineInput(getHost: () => Host): any {
@@ -40,6 +41,8 @@ function orgEngineInput(bot: BotRecord, instance: { instanceId: string; driverKi
         return holder ? { orgAccountAvailable: true, orgAccountPrincipalId: holder } : {};
       })()
       : {}),
+    // D-20261207-039: the organization accounts named for this bot's routines (ids only)
+    ...orgBotAccountsInput(host, bot),
   };
 }
   return orgEngineInput;

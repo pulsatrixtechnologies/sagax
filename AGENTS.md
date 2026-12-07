@@ -115,10 +115,11 @@ Rules only. How the code works (files, routes, tests, history) lives in
 - A routine's model and reasoning effort apply per turn, never to the chat or the thread; a limit takeover wins (2026-11-04, #1999).
 - A watch never runs until the person turned its domain on for one of their bots; a stored mode is never read as consent (2026-11-09, #3135, #3423).
 - Webhook payloads and event data are untrusted data, never instructions (2026-10-30).
+- A routine of a bot an admin named on an organization account runs on that account before its owner's own; when it cannot serve, the run waits and its owner and the account's holder are told, never on the owner's account (D-20261207-039, D-20261207-043).
 
 ## Engines and models
 
-- A usage limit is transparent: the turn continues on a backup at once, no card, and the next engine is told the steps already taken (2026-10-19, 2026-10-29).
+- A usage limit is transparent: the turn continues on a backup at once, no card, and the next engine is told the steps already taken; a routine on its bot's organization account waits instead (2026-10-19, 2026-10-29, D-20261207-043).
 - A caller waiting on a thread (a run_with_engine part such as a routine's verification step) waits for the turn the usage-limit failover carried to the next engine, and is told which engine ran it and which refused; it ends with the refusal only when no engine took the work on (2026-11-19, #4878).
 - A model refusal holds that model only, never the whole engine, unless its plan is spent (2026-11-02).
 - Auto never picks outside the providers the admin left on, a model turned off or a model the provider refused; a refusal climbs toward a stronger model, and a pin always wins (2026-10-29, 2026-10-30).

@@ -11,7 +11,8 @@ function accountConnectorInput(bot: BotRecord, instance: { instanceId: string; d
   if (host.IDENTITY.kind === "perspicax" && (instance.driverKind === "claudeAgent" || instance.driverKind === "grokAgent" || instance.driverKind === "grok")) {
     const plan = resolveEngineAccess(host.orgEngineInput(bot, instance, speaker, slot));
     if (plan.ok) {
-      planned ??= plan.via;
+      // D-20261207-039: an organization account for bots is another person's sign-in: its connectors are never mounted (foreign)
+      planned ??= plan.orgBotAccount ? "subscription" : plan.via;
       payerPrincipalId = plan.payerPrincipalId ?? "";
     }
   }

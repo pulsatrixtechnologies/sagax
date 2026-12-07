@@ -14714,6 +14714,7 @@
   "routineReadiness.engine_credits": "Le compte {engine} n’a plus de crédits (dernier refus du fournisseur : {at}). Ajoute des crédits chez le fournisseur ou choisis un autre engine pour ce bot.",
   "routineReadiness.engine_limit": "{engine} a atteint sa limite d’utilisation (reset : {until}). Attends le reset ou choisis un autre engine pour ce bot.",
   "routineReadiness.engine_signed_out": "{engine} est déconnecté pour ce bot. Reconnecte-le dans Réglages > Fournisseurs de modèles.",
+  "routineReadiness.engine_org_account": "{account}, le compte {engine} de l'organisation pour les routines de ce bot, ne peut pas servir pour l'instant. La routine l'attend et ne passe jamais par ton propre compte; un admin le reconnecte.",
   "routineReadiness.engine_artifacts": "Cette routine a besoin de {tool}, que {engine} ne peut pas offrir avec ce compte. Choisis Claude avec une connexion par abonnement claude.ai pour ce bot; les clés API et les autres moteurs ne fournissent pas les outils Artifacts de claude.ai.",
   "routineReadiness.skill_missing": "Le skill `{skill}` ne fait pas partie des skills de ce bot. Installe son plugin pour ce bot (Connexions > Sources) ou assigne-lui le skill.",
   "routineReadiness.mcp_missing": "Le serveur MCP `{server}` n’est pas connecté pour ce bot. Connecte-le pour ce bot dans Connexions.",

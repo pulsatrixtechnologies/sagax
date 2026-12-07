@@ -34,9 +34,9 @@ export function OtherAuthorLabel({ message }: { message: Pick<Message, "role" | 
  * one, else their initials (the same look as the group's people list). With
  * `presenceId`, their online / away / offline dot on its corner, ringed in
  * `presenceRing` (the surface behind the avatar). */
-export function PersonAvatar({ avatarUrl, initials, size = 20, presenceId, presenceRing }: { avatarUrl?: string; initials: string; size?: number; presenceId?: string | null; presenceRing?: string }) {
+export function PersonAvatar({ avatarUrl, initials, size = 20, presenceId, presenceRing, onError }: { avatarUrl?: string; initials: string; size?: number; presenceId?: string | null; presenceRing?: string; onError?: () => void }) {
   const face = avatarUrl ? (
-    <img src={avatarUrl} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
+    <img src={avatarUrl} alt="" width={size} height={size} onError={onError} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
   ) : (
     <InitialsAvatar initials={initials} size={size} />
   );

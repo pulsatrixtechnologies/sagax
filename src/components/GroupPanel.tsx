@@ -31,6 +31,9 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { showsGroupCostNotice } from "@/lib/usage-notices";
 import { GROUP_PANEL_TABS, groupLeadBotId, visibleGroupPanelTabs, type GroupPanelTab } from "@/lib/group-panel";
 import { lazyScreen } from "./lazy-screen";
+import { PersonAvatar } from "./MessageAuthor";
+import { GroupPictureButton } from "./group-panel/GroupPictureButton";
+import { useGroupPicture } from "@/hooks/use-group-picture";
 
 // The Details and Computer tabs pull the routines page, the computer panel and
 // the diff view: loaded when the tab opens, never on the launch path.
@@ -75,8 +78,18 @@ export function AdvancedDisclosure({ groupId, children, defaultOpen = false }: {
   );
 }
 
-/** Up to three member faces overlapped in a square, the group's avatar. */
-export function GroupAvatarStack({ members, size }: { members: Bot[]; size: number }) {
+/** Up to three member faces overlapped in a square, the group's avatar; the
+ * group's own picture instead once it has one (M-20261207-033), drawn by the
+ * shared round picture (PersonAvatar), the faces again if it fails to load. */
+export function GroupAvatarStack({ members, size, picture }: { members: Bot[]; size: number; picture?: string | null }) {
+  const own = useGroupPicture(picture);
+  if (own.url) {
+    return (
+      <span data-group-picture="" className="flex shrink-0 items-center justify-center" style={{ width: size, height: size }} aria-hidden="true">
+        <PersonAvatar avatarUrl={own.url} initials="" size={size} onError={own.failed} />
+      </span>
+    );
+  }
   const shown = members.slice(0, 3);
   if (shown.length <= 1) {
     return (
@@ -221,7 +234,10 @@ export function GroupPanel({
           {/* The group's avatar sits where the bot's mascot does (#977): the
               same top padding and box size, so the two headers line up. */}
           <div className="flex justify-center pt-5 pb-0">
-            <GroupAvatarStack members={members} size={144} />
+            {/* M-20261207-033: whoever may rename the group sets its picture here */}
+            <GroupPictureButton group={group} canEdit={canEdit} empty={members.length === 0} size={144}>
+              <GroupAvatarStack members={members} size={144} picture={group.avatarUrl} />
+            </GroupPictureButton>
           </div>
           {/* As on a bot: the name is edited where it shows (its owner),
               and the (i) beside it reveals the group instructions. */}

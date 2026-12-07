@@ -3858,6 +3858,8 @@
   "room.leave.last": "You are the last person in it, so you cannot leave. Delete the group instead.",
   "room.roster.left": "{name} left the group",
   "groupPanel.ownerOnly": "Only the group's owner can change these settings.",
+  "groupPanel.picture.add": "Add a group photo",
+  "groupPanel.picture.change": "Change the group photo",
   "groupPanel.people": "People",
   "groupPanel.tab.instructions": "Instructions",
   "groupPanel.tab.memory": "Memory",

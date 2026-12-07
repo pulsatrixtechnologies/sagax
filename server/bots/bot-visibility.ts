@@ -31,6 +31,7 @@
 import { z } from "zod";
 
 import type { BotVisibility } from "../../shared/wire.ts";
+import { groupPictureUse } from "../groups/group-picture.ts";
 
 export type { BotVisibility };
 
@@ -188,6 +189,8 @@ export interface VisibilityGroup {
   /** The narrowest audience the room has ever had. A bot leaving never
    * widens it; only an admin's explicit reset does (server/index.ts). */
   audienceFloor?: unknown;
+  /** The group's own picture (server/groups/group-picture.ts). */
+  avatarUrl?: string | null;
 }
 
 export type ThreadOwner = { bot: string; group?: undefined } | { group: string; bot?: undefined };
@@ -285,7 +288,8 @@ export class VisibleSet {
   }
 
   /** An attachment is refused only when everything that references it is
-   * hidden: an image in a restricted bot's thread, or its avatar. One that
+   * hidden: an image in a restricted bot's thread, its avatar, or a group's
+   * picture (M-20261207-033). One that
    * nothing references yet (a member's own upload before sending) is served;
    * its name is random. `threadsReferencing` is only called when needed. */
   attachment(name: string, threadsReferencing: (name: string) => readonly string[]): boolean {
@@ -297,6 +301,9 @@ export class VisibleSet {
       if (this.bot(bot.id)) return true;
       referenced = true;
     }
+    const picture = groupPictureUse(this.groups.values(), url, (group) => this.group(group.id));
+    if (picture.seen) return true;
+    referenced ||= picture.referenced;
     for (const threadId of threadsReferencing(name)) {
       if (this.thread(threadId)) return true;
       referenced = true;

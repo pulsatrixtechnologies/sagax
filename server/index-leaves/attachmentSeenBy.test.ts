@@ -129,6 +129,15 @@ describe("attachmentSeenBy", () => {
     expect(w.seen("listed.png", "pr_cy")).toBe(false);
   });
 
+  it("a group's own picture: whoever sees that group, never someone who cannot (M-20261207-033)", () => {
+    const w = world();
+    w.host.store.groups[0].avatarUrl = picture("crew.png");
+    expect(w.seen("crew.png", "pr_ann")).toBe(true);
+    expect(w.seen("crew.png", "pr_ben")).toBe(true);
+    expect(w.seen("crew.png", "pr_cy")).toBe(false);
+    expect(w.seen("crew.png", "pr_admin")).toBe(false);
+  });
+
   it("the new-bot template's picture: every member", () => {
     const w = world();
     w.host.cfg.newBotDefaults = { profile: { avatarUrl: picture("template.png") } };

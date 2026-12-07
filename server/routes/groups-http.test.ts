@@ -365,6 +365,45 @@ describe("createGroupsHttpRoutes", () => {
     expect(updateChannel).toHaveBeenCalled();
   });
 
+  it("lets a member session set the group's picture, as it may rename it (M-20261207-033)", async () => {
+    const updateChannel = vi.fn((_id: string, body: unknown) => ({ ...room, ...(body as object) } as GroupRecord));
+    const result = await call(baseDeps({ updateChannel }), {
+      method: "PATCH",
+      path: "/api/groups/g1",
+      body: { avatarUrl: "/api/attachments/crew.png" },
+    });
+    expect(updateChannel).toHaveBeenCalledWith("g1", { avatarUrl: "/api/attachments/crew.png" });
+    expect(result.sent?.status).toBe(200);
+  });
+
+  it("refuses the group's picture to someone who may not rename it on an organization server", async () => {
+    const updateChannel = vi.fn((_id: string, body: unknown) => ({ ...room, ...(body as object) } as GroupRecord));
+    const result = await call(baseDeps({
+      updateChannel,
+      groupOwnerRuleApplies: () => true,
+      groupActor: () => ({ id: "pr_member", email: "a@example.test", orgAdmin: false }),
+      store: storeStub({ group: (id) => (id === "g1" ? { ...room, createdBy: "pr_owner" } as GroupRecord : undefined) }),
+    }), {
+      method: "PATCH",
+      path: "/api/groups/g1",
+      body: { avatarUrl: null },
+    });
+    // no picture yet: a removal changes nothing and passes
+    expect(result.sent?.status).toBe(200);
+    const refused = await call(baseDeps({
+      updateChannel,
+      groupOwnerRuleApplies: () => true,
+      groupActor: () => ({ id: "pr_member", email: "a@example.test", orgAdmin: false }),
+      store: storeStub({ group: (id) => (id === "g1" ? { ...room, createdBy: "pr_owner" } as GroupRecord : undefined) }),
+    }), {
+      method: "PATCH",
+      path: "/api/groups/g1",
+      body: { avatarUrl: "/api/attachments/crew.png" },
+    });
+    expect(refused.sent).toMatchObject({ status: 403, body: { code: "not_group_owner" } });
+    expect(updateChannel).toHaveBeenCalledTimes(1);
+  });
+
   it("creates a task on the happy path", async () => {
     const createGroupTask = vi.fn(() => ({ threadId: "t-new", title: "Books" }));
     const result = await call(baseDeps({

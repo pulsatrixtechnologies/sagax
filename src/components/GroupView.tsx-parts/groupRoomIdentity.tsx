@@ -106,7 +106,7 @@ export function groupRoomIdentity({
     </button>
   ) : group.dm ? (
     <span className={cn(CHAT_PILL_CLASS, CHAT_PILL_GROUP_CLASS)}>
-      <GroupAvatarStack members={members} size={CHAT_PILL_AVATAR_PX} />
+      <GroupAvatarStack members={members} size={CHAT_PILL_AVATAR_PX} picture={group.avatarUrl} />
       <span title={group.name} className={cn("min-w-0 truncate whitespace-nowrap", CHAT_PILL_TEXT_CLASS)}>{group.name}</span>
     </span>
   ) : (
@@ -117,7 +117,7 @@ export function groupRoomIdentity({
       panelOpen={panelOpen}
       onToggle={onTogglePanel}
       group
-      avatar={<GroupAvatarStack members={members} size={CHAT_PILL_AVATAR_PX} />}
+      avatar={<GroupAvatarStack members={members} size={CHAT_PILL_AVATAR_PX} picture={group.avatarUrl} />}
     />
   ));
 

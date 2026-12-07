@@ -11,6 +11,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import {
   mergeModelServers,
   ownModelServers,
+  ownServerOnThisNetwork,
   PiOwnModelServersStore,
   PI_OWN_MODEL_SERVERS_FILE,
   probeModelServer,
@@ -183,6 +184,22 @@ describe("pi own model servers", () => {
     const merged = mergeModelServers([{ ...own[0]!, name: "From Perspicax" }], own);
     expect(merged).toHaveLength(1);
     expect(merged[0]!.name).toBe("From Perspicax");
+  });
+
+  it("#6571: a model on a server of this machine or network reads as local, a remote one or another provider's does not", () => {
+    const servers = [
+      { id: "sx-0123456789", url: "http://127.0.0.1:8000/v1" },
+      { id: "sx-aaaaaaaaaa", url: "http://192.168.1.20:11434/v1" },
+      { id: "sx-bbbbbbbbbb", url: "https://models.example.com/v1" },
+    ];
+    expect(ownServerOnThisNetwork(servers, "px-own-sx-0123456789/m")).toBe(true);
+    expect(ownServerOnThisNetwork(servers, "px-own-sx-aaaaaaaaaa/m")).toBe(true);
+    expect(ownServerOnThisNetwork(servers, "px-own-sx-bbbbbbbbbb/m")).toBe(false);
+    expect(ownServerOnThisNetwork(servers, "px-own-sx-cccccccccc/m")).toBe(false);
+    expect(ownServerOnThisNetwork(servers, "px-org-sx-0123456789/m")).toBe(false);
+    expect(ownServerOnThisNetwork(servers, "anthropic/claude-sonnet-5")).toBe(false);
+    expect(ownServerOnThisNetwork(servers, "m")).toBe(false);
+    expect(ownServerOnThisNetwork(servers, null)).toBe(false);
   });
 
   it("probes only the chat models of a gateway", async () => {

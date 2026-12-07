@@ -195,6 +195,12 @@ describe("usesCompactPrompt on pi (#1276)", () => {
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "anthropic/claude-sonnet-5" })).toBe(false);
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "omlx/Some-Model", bot: "full" })).toBe(false);
   });
+
+  it("#6571: is on for a pi model of the person's own server on this network, off for the same provider in the cloud", () => {
+    expect(usesCompactPrompt({ driverKind: "piAgent", model: "px-own-sx-0123456789/m", localModel: true })).toBe(true);
+    expect(usesCompactPrompt({ driverKind: "piAgent", model: "px-own-sx-0123456789/m" })).toBe(false);
+    expect(usesCompactPrompt({ driverKind: "piAgent", model: "px-own-sx-0123456789/m", localModel: true, engine: "full" })).toBe(false);
+  });
 });
 
 describe("bot's own sections last on a local model", () => {

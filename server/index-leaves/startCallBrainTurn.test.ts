@@ -1,0 +1,315 @@
+// The call's brain end to end in the server's own terms (D-20261207-027):
+// the send route hands it a spoken line, it writes the line, streams the
+// local model's answer through the same runtime frames every turn uses,
+// writes the reply, the ledger row and the latency line; code goes beside
+// the call; anything else, and a model that is late or down, takes the
+// usual path. The model is a fake server on this machine.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { startFakeLocalChat, type FakeLocalChat } from "../testing/fake-local-chat.ts";
+import { VoiceCallSessions } from "../voice/voice-call-session.ts";
+import { VoiceLatencyLog } from "../voice/voice-latency.ts";
+import { callBrainTurns, createStartCallBrainTurn, stopCallBrainTurn, type Host } from "./startCallBrainTurn.ts";
+
+const CALL = "call-0123456789";
+let fake: FakeLocalChat;
+let threadCount = 0;
+
+beforeEach(async () => { fake = await startFakeLocalChat({ model: "nimbus-mini" }); });
+afterEach(async () => { await fake.close(); });
+
+function setup(over: Record<string, unknown> = {}, botOver: Record<string, unknown> = {}) {
+  const threadId = `t-brain-${++threadCount}`;
+  const rows: Array<Record<string, any>> = [
+    { id: "m0", at: 1, role: "user", kind: "text", text: "Morning Ada" },
+    { id: "m1", at: 2, role: "bot", kind: "text", text: "Morning! What can I do?" },
+  ];
+  let next = 10;
+  const bot = { id: "b1", name: "Ada", title: "Chief of staff", description: "Keeps the week in order.", modelSelection: { instanceId: "claude", model: "big", auto: true }, ...botOver };
+  const voiceCalls = new VoiceCallSessions();
+  voiceCalls.start(threadId, CALL);
+  const lines: string[] = [];
+  const notices: string[] = [];
+  const voiceLatency = new VoiceLatencyLog(undefined, (line) => lines.push(line), (_thread, message) => notices.push(message));
+  const errors: unknown[] = [];
+  const activity: string[] = [];
+  let busy = false;
+  const host: Host = {
+    IDENTITY: { kind: "solo" },
+    cfg: { profile: { name: "Grace Hopper" } },
+    store: {
+      appendMessage: (_thread: string, message: Record<string, unknown>) => {
+        const row = { id: `m${next++}`, at: next, ...message };
+        rows.push(row);
+        return row;
+      },
+      activePath: () => rows,
+      projectBotForTask: () => bot,
+      taskByThread: () => ({ threadId, title: "Chat" }),
+      groupByThread: () => null,
+      setTaskAskedAt: vi.fn(),
+      restoreAutoArchived: vi.fn(),
+      setTaskActivity: (_bot: string, _thread: string, value: string) => {
+        if (activity.at(-1) !== value) activity.push(value);
+        busy = value === "working";
+      },
+    },
+    voiceCalls,
+    voiceLatency,
+    autoEnginesFor: vi.fn(() => [{
+      instanceId: "compat-nimbus", driverKind: "openai-compat", displayName: "Nimbus",
+      models: { default: "nimbus-mini", options: [] }, unranked: [{ id: "nimbus-mini", label: "Nimbus Mini", localNetwork: true }],
+    }]),
+    registry: { get: (id: string) => (id === "compat-nimbus" ? { driverKind: "openai-compat", localChatEndpoint: () => ({ baseUrl: fake.url }) } : undefined) },
+    autoPickForTurn: ({ text }: { text: string }) => ({ pick: { selection: { instanceId: "claude", model: "big" }, taskClass: /script|code/.test(text) ? "coding" : "chat" } }),
+    startParallelTask: vi.fn(async () => ({ ok: true, threadId, message: { id: "request" }, parallel: { threadId: "child", title: "Script", state: "running", cardMessageId: "card" } })),
+    startTurn: vi.fn(async () => {
+      // the usual turn finds the conversation free, and runs
+      expect(busy).toBe(false);
+      return { id: "fallback" };
+    }),
+    threadBusy: () => busy,
+    activeGroupTurnForBot: () => null,
+    parksBehindCoordination: () => false,
+    hasQueuedSteeredMessages: () => false,
+    isShuttingDown: () => false,
+    isInternalTurn: () => false,
+    cloudGuestDriven: () => false,
+    botmailConfined: () => false,
+    noteBotRead: vi.fn(),
+    clearUnattended: vi.fn(),
+    dashFreeReply: (text: string) => text,
+    markTaskContextExternallyUpdated: vi.fn(),
+    bookTurnUsage: vi.fn(),
+    broadcast: vi.fn(),
+    reportBackgroundError: (error: unknown) => errors.push(error),
+    ...over,
+  };
+  const start = createStartCallBrainTurn(() => host);
+  let utterance = 0;
+  const say = (text: string, extra: Record<string, unknown> = {}) => {
+    const utteranceId = `utt-${threadCount}-${++utterance}-000000`;
+    voiceLatency.received(threadId, utteranceId, { endpointMs: 450 });
+    return start({ botId: bot.id, threadId, text, voiceCall: { callId: CALL, utteranceId, ...extra }, sendId: `send-${utterance}-00000000`, sender: { name: "Grace Hopper" }, trigger: { kind: "owner" }, speaker: { origin: "person" } });
+  };
+  const replies = () => rows.filter((row) => row.role === "bot" && row.id !== "m1");
+  const streamed = () => (host.broadcast as ReturnType<typeof vi.fn>).mock.calls.map(([frame]) => frame.event.delta).join("");
+  return { host, threadId, rows, bot, say, replies, streamed, lines, notices, errors, voiceCalls, activity, busy: () => busy };
+}
+
+describe("startCallBrainTurn", () => {
+  it("answers a spoken line with the person's local model, through the frames every turn uses", async () => {
+    const t = setup();
+    const receipt = await t.say("how's the week looking");
+    expect(receipt?.message).toMatchObject({ role: "user", text: "how's the week looking", voiceCall: { callId: CALL } });
+    // busy while it answers, as for any turn: the call's page waits for its end
+    expect(t.busy()).toBe(true);
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    expect(t.busy()).toBe(false);
+    expect(t.activity).toEqual(["working", "idle"]);
+    const reply = t.replies()[0]!;
+    expect(reply).toMatchObject({ kind: "text", text: "Oh, nice. It went well, thanks.", requestMessageId: receipt!.message.id, turnRun: { instanceId: "compat-nimbus", model: "nimbus-mini", effort: "none" } });
+    expect(t.streamed()).toBe("Oh, nice. It went well, thanks.");
+    expect((t.host.broadcast as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ kind: "runtime", event: { type: "content.delta", streamKind: "assistant_text", threadId: t.threadId } });
+    // the request: short instruction, the card, the recent lines, the newest last,
+    // and no reasoning first (D-20261207-035)
+    const sent = fake.requests[0]!;
+    expect(sent).toMatchObject({ model: "nimbus-mini", stream: true, reasoning_effort: "none" });
+    expect(sent.messages![0]!.content).toContain("You are Ada, Chief of staff. Keeps the week in order.");
+    expect(sent.messages![0]!.content).toContain("live phone call with Grace.");
+    expect(sent.messages!.slice(1).map((message) => message.content)).toEqual(["Morning Ada", "Morning! What can I do?", "how's the week looking"]);
+    // a turn in the ledger at no cost, the usual model told, the latency line
+    expect(t.host.bookTurnUsage).toHaveBeenCalledWith(expect.objectContaining({ instanceId: "compat-nimbus", model: "nimbus-mini", costUsd: 0, input: 120 }), true);
+    expect(t.host.markTaskContextExternallyUpdated).toHaveBeenCalledWith(t.bot, t.threadId, false);
+    expect(t.lines[0]).toMatch(/^\[voice-latency\] utt=utt-\d+-1-000000 received->dispatch \d+ms dispatch->engine \d+ms \(warm\) engine->first-token \d+ms total \d+ms$/);
+    expect(t.notices[0]).toContain("(on Nimbus Mini (local, direct),");
+    expect(t.voiceCalls.heldBrain(t.threadId)).toEqual({ instanceId: "compat-nimbus", model: "nimbus-mini", label: "Nimbus Mini" });
+    expect(t.host.startTurn).not.toHaveBeenCalled();
+    expect(t.errors).toEqual([]);
+  });
+
+  it("keeps the effort the person chose for the bot (D-20261206-113)", async () => {
+    const t = setup({}, { modelSelection: { instanceId: "claude", model: "big", auto: true, effort: "medium" } });
+    await t.say("how's the week looking");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    expect(fake.requests[0]).toMatchObject({ reasoning_effort: "medium" });
+    expect(t.replies()[0]).toMatchObject({ turnRun: { effort: "medium" } });
+  });
+
+  it("hands a line that needs the person's data to the usual model after one short sentence, never saying what it made up (D-20261207-036)", async () => {
+    // as measured: the promise, then an invented result in the same answer
+    fake.options.reply = () => "[look] Je regarde ton agenda. Tu es libre tout l'après-midi, rien de prévu.";
+    fake.options.pieceMs = 5;
+    const t = setup();
+    const receipt = await t.say("qu'est-ce que j'ai à mon agenda cet après-midi");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    // the usual model takes the same line, with its tools, in the same conversation
+    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "qu'est-ce que j'ai à mon agenda cet après-midi", expect.objectContaining({
+      threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }),
+    }));
+    // what was said and kept: the one sentence, never the mark or the invention
+    expect(t.replies().map((row) => row.text)).toEqual(["Je regarde ton agenda."]);
+    expect(t.replies()[0]).toMatchObject({ requestMessageId: receipt!.message.id, turnRun: { instanceId: "compat-nimbus" } });
+    expect(t.streamed()).toBe("Je regarde ton agenda.");
+    expect(t.host.markTaskContextExternallyUpdated).toHaveBeenCalledWith(t.bot, t.threadId, false);
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
+  it("gives the line on after a promise that ends without a stop (D-20261207-036)", async () => {
+    fake.options.reply = () => "[look] Let me check your inbox";
+    const t = setup();
+    await t.say("did anyone answer my email about the printer");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    expect(t.replies().map((row) => row.text)).toEqual(["Let me check your inbox"]);
+  });
+
+  it("never answers a line while the usual model reads the data for the line before (D-20261207-036)", async () => {
+    // as measured: a promise with nothing after it, then an invented result on the next line
+    fake.options.reply = (body) => /agenda/.test(String(body.messages?.at(-1)?.content))
+      ? "[look] Je regarde ton agenda."
+      : "I checked the calendar, you're pretty clear this afternoon.";
+    const t = setup();
+    // the usual model's turn runs (it reads the calendar with its tools)
+    t.host.startTurn = vi.fn(async () => {
+      t.host.store.setTaskActivity("b1", t.threadId, "working");
+      return { id: "usual" };
+    });
+    await t.say("qu'est-ce que j'ai à l'agenda cet après-midi");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    // the next line takes the usual path: the running turn hears it
+    expect(await t.say("and tomorrow?")).toBeNull();
+    expect(fake.requests).toHaveLength(1);
+    expect(t.rows.some((row) => /pretty clear/.test(String(row.text)))).toBe(false);
+  });
+
+  it("never streams a secret the model repeats, even split across pieces, and stores the reply redacted", async () => {
+    const key = `sk-ant-api03-${"a1B2c3D4".repeat(5)}`;
+    fake.options.reply = () => `Sure, the key is ${key} as you said.`;
+    fake.options.pieceMs = 5;
+    const t = setup();
+    await t.say("read me back the key I pasted");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    expect(t.streamed()).not.toContain("sk-ant");
+    expect(t.streamed()).toContain("Sure, the key is");
+    expect(t.replies()[0]!.text).not.toContain("sk-ant");
+  });
+
+  it("leaves a very long line to the usual path", async () => {
+    const t = setup();
+    expect(await t.say(`here is everything ${"w ".repeat(1_100)}`)).toBeNull();
+    expect(t.rows).toHaveLength(2);
+  });
+
+  it("sends code beside the call on the usual model, and writes nothing of its own", async () => {
+    const t = setup();
+    const receipt = await t.say("write me a script that renames the photos");
+    expect(t.host.startParallelTask).toHaveBeenCalledWith(expect.objectContaining({ besideCall: true, text: "write me a script that renames the photos" }));
+    expect(receipt).toMatchObject({ parallel: { state: "running" } });
+    expect(t.rows).toHaveLength(2);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  it.each([
+    ["a typed line", { voiceCall: undefined }],
+    ["the end of the call", { text: "ok thanks, bye" }],
+    ["a stop", { text: "stop" }],
+  ])("leaves %s to the usual path", async (_name, change) => {
+    const t = setup();
+    const start = createStartCallBrainTurn(() => t.host);
+    const text = (change as { text?: string }).text ?? "how's the week looking";
+    const voiceCall = "voiceCall" in change ? undefined : { callId: CALL, utteranceId: "utt-typed-00000" };
+    expect(await start({ botId: "b1", threadId: t.threadId, text, voiceCall })).toBeNull();
+    expect(t.rows).toHaveLength(2);
+  });
+
+  it.each([
+    ["a pinned model", {}, { modelSelection: { instanceId: "claude", model: "big" } }],
+    ["a busy conversation", { threadBusy: () => true }, {}],
+    ["an organization server", { IDENTITY: { kind: "perspicax" } }, {}],
+    ["no local model", { autoEnginesFor: () => [] }, {}],
+  ])("leaves the line to the usual path with %s", async (_name, over, botOver) => {
+    const t = setup(over, botOver);
+    expect(await t.say("how's the week looking")).toBeNull();
+    expect(t.rows).toHaveLength(2);
+  });
+
+  it("gives the line to the usual model when the first word is late", async () => {
+    fake.options.firstPieceMs = 3_000;
+    const t = setup();
+    const receipt = await t.say("how's the week looking");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled(), { timeout: 3_000 });
+    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "how's the week looking", expect.objectContaining({ threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }) }));
+    expect(t.replies()).toHaveLength(0);
+    expect(t.streamed()).toBe("");
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+  });
+
+  it("gives the line to the usual model at once when the model server is down", async () => {
+    await fake.close();
+    const t = setup();
+    const started = Date.now();
+    await t.say("how's the week looking");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled(), { timeout: 1_000 });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    fake = await startFakeLocalChat();
+  });
+
+  it("answers words said while it still thought together with the line before (D-20261207-030)", async () => {
+    fake.options.firstPieceMs = 300;
+    const t = setup();
+    await t.say("what's the weather");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await t.say("in Montreal I mean");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(t.replies()).toHaveLength(1);
+    // one busy stretch for the two lines
+    expect(t.activity).toEqual(["working", "idle"]);
+    expect(fake.requests).toHaveLength(2);
+    expect(fake.requests[1]!.messages!.at(-1)).toEqual({ role: "user", content: "what's the weather\nin Montreal I mean" });
+    expect(t.rows.map((row) => row.text)).toEqual(["Morning Ada", "Morning! What can I do?", "what's the weather", "in Montreal I mean", "Oh, nice. It went well, thanks."]);
+  });
+
+  it("keeps what an answer already said when new words cut it, before those words", async () => {
+    fake.options.pieceMs = 200;
+    const t = setup();
+    await t.say("tell me about the week");
+    await vi.waitFor(() => expect(t.streamed().length).toBeGreaterThan(0));
+    await t.say("actually, just Monday");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(2), { timeout: 5_000 });
+    const texts = t.rows.map((row) => `${row.role}:${row.text}`);
+    expect(texts.indexOf("user:actually, just Monday")).toBe(texts.findIndex((text) => text.startsWith("bot:Oh,")) + 1);
+    expect(t.replies()[0]!.text.length).toBeLessThan("Oh, nice. It went well, thanks.".length);
+  });
+
+  it("lets another send land after its short answer", async () => {
+    fake.options.pieceMs = 30;
+    const t = setup();
+    await t.say("how's the week looking");
+    const start = createStartCallBrainTurn(() => t.host);
+    expect(await start({ botId: "b1", threadId: t.threadId, text: "typed meanwhile", voiceCall: { callId: CALL } })).toBeNull();
+    expect(t.replies()).toHaveLength(1);
+    expect(t.replies()[0]!.text).toBe("Oh, nice. It went well, thanks.");
+    expect(t.busy()).toBe(false);
+  });
+
+  it("frees the conversation when a Stop cuts its answer, keeping what it said", async () => {
+    fake.options.pieceMs = 200;
+    const t = setup();
+    await t.say("tell me about the week");
+    await vi.waitFor(() => expect(t.streamed().length).toBeGreaterThan(0));
+    stopCallBrainTurn(t.host, "b1", t.threadId);
+    expect(t.busy()).toBe(false);
+    expect(t.replies()).toHaveLength(1);
+    expect(callBrainTurns.current(t.threadId)).toBeUndefined();
+  });
+
+  it("takes a new spoken line while its own answer holds the conversation busy", async () => {
+    fake.options.firstPieceMs = 200;
+    const t = setup();
+    await t.say("what's the weather");
+    expect(t.busy()).toBe(true);
+    expect(await t.say("in Montreal I mean")).not.toBeNull();
+  });
+});

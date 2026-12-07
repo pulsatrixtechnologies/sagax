@@ -1,11 +1,14 @@
 // @ts-nocheck
 /** stopDirectThreadByPerson (#1388). Pure move from server/index.ts. */
+import { stopCallBrainTurn } from "./startCallBrainTurn.ts";
 export type Host = Record<string, any>;
 
 export function createStopDirectThreadByPerson(getHost: () => Host): any {
 async function stopDirectThreadByPerson(botId: string, threadId: string, utteranceId?: string) {
   const host = getHost();
 
+  // a call's brain answering in this conversation stops too (D-20261207-027)
+  stopCallBrainTurn(host, botId, threadId);
   host.videoGenerations.cancelThread(threadId, botId);
   // #1329: Stop between two relaunches (no turn running) ends the run
   // here; a running turn ends it when it settles as stopped.

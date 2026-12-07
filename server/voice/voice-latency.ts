@@ -100,6 +100,14 @@ export class VoiceLatencyLog {
     this.notice?.(threadId, audioTurnNotice(audio));
   }
 
+  /** The call's brain gave the line to the bot's usual model
+   * (server/index-leaves/startCallBrainTurn.ts): the stages start over for
+   * that engine, from the same receipt and with the page's own stages. */
+  restart(threadId: string): void {
+    const turn = this.turns.get(threadId);
+    if (turn) this.turns.set(threadId, { utteranceId: turn.utteranceId, receivedAt: turn.receivedAt, marks: {}, ...(turn.client ? { client: turn.client } : {}) });
+  }
+
   /** The thread's turn ended without streaming text (a tool-only turn, an error). */
   settled(threadId: string): void {
     this.turns.delete(threadId);

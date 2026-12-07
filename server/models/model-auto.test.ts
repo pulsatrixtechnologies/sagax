@@ -140,6 +140,25 @@ describe("classifyTask", () => {
     expect(classifyTask({ text }).taskClass).toBe(expected);
   });
 
+  it.each([
+    ["a script in French", "écris-moi un script"],
+    ["a bash script beside documents", "écris-moi un script bash qui sauvegarde mes documents"],
+    ["a script beside documents", "écris-moi un script qui sauvegarde mes documents"],
+    ["a script beside photos", "write me a python script that renames my photos by date"],
+    ["a small script beside photos", "peux-tu me faire un petit script pour renommer mes photos"],
+    ["a PowerShell script", "fais-moi un script powershell pour vider la corbeille"],
+  ] as const)("reads a script asked for as code (D-20261207-037): %s", (_name, text) => {
+    expect(classifyTask({ text }).taskClass).toBe("coding");
+  });
+
+  it.each([
+    ["a transcript", "Send me the transcript of the meeting."],
+    ["a manuscript", "a manuscript"],
+    ["scripture", "a passage of scripture"],
+  ] as const)("never reads script inside another word: %s", (_name, text) => {
+    expect(classifyTask({ text }).taskClass).not.toBe("coding");
+  });
+
   it("lets the bot's role break a tie", () => {
     expect(classifyTask({ text: "Take care of the thing we discussed this morning with the whole team, carefully and completely, please. ".repeat(3), role: "Senior software engineer" }).taskClass).toBe("coding");
     expect(classifyTask({ text: "Take care of the thing we discussed this morning with the whole team, carefully and completely, please. ".repeat(3), role: "Research analyst" }).taskClass).toBe("long-reading");

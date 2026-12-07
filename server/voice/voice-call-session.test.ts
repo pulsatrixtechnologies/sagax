@@ -163,4 +163,20 @@ describe("VoiceCallSessions", () => {
     calls.start("t1", "call-2");
     expect(calls.heldAuto("t1")).toBeUndefined();
   });
+
+  it("holds the call's brain from its first line to the hang-up (D-20261207-027)", () => {
+    const calls = new VoiceCallSessions(() => 1_000);
+    const brain = { instanceId: "compat-nimbus", model: "nimbus-mini", label: "Nimbus Mini" };
+    calls.holdBrain("t1", brain);
+    expect(calls.heldBrain("t1")).toBeUndefined();
+    calls.start("t1", "call-1");
+    calls.holdBrain("t1", brain);
+    // a heartbeat of the same call keeps it
+    calls.start("t1", "call-1", undefined, true);
+    expect(calls.heldBrain("t1")).toEqual(brain);
+    calls.end("t1", "call-1");
+    expect(calls.heldBrain("t1")).toBeUndefined();
+    calls.start("t1", "call-2");
+    expect(calls.heldBrain("t1")).toBeUndefined();
+  });
 });

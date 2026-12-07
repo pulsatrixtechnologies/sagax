@@ -133,6 +133,7 @@ async function runSequencedBotSend(input: {
   runningRequestText: any;
   runningTurnInstance: any;
   engineSteersImages: any;
+  startCallBrainTurn: any;
   startDuplexCallTurn: any;
   startOrQueueDirectMessage: any;
   startParallelTask: any;
@@ -147,7 +148,7 @@ async function runSequencedBotSend(input: {
     clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
     orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
     refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages,
-    startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
+    startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
   } = input;
 
   if (sendId) {
@@ -190,6 +191,12 @@ async function runSequencedBotSend(input: {
     registry.forgetSnapshots();
     await refreshUnsetModelSelections();
   }
+  // D-20261207-027: a line said on a call may be answered by the person's own
+  // local model (server/index-leaves/startCallBrainTurn.ts); any other send
+  // waits for that short answer to land, then goes on below.
+  const brain = guarded ? null : await startCallBrainTurn({ botId: bot.id, threadId, text, voiceCall, replyTo, sendId, dataContext,
+    sender: messageSender(auth), trigger, speaker: speakerFor(auth), principalId: auth.kind === "session" ? personKey(auth.session) : undefined, auth });
+  if (brain) return brain;
   const currentAtStart = store.projectBotForTask(bot.id, threadId);
   if (!currentAtStart) throw Object.assign(new Error("no such bot"), { status: 404 });
   if (!store.taskByThread(currentAtStart.id, threadId)) {
@@ -451,7 +458,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     orgFullAccessPolicy, orgJoinsRunningTurn, ownPageContext, parksBehindCoordination, preemptAtSafePoint,
     recordAchievements, recordMastery, refreshUnsetModelSelections, registry, requirePinnedClientThread,
     resolveReplyTarget, routeThreadId, routableSteers, routines, runningRequestText, runningTurnInstance, engineSteersImages,
-    sendSequencer, soloGoalReceipts, soloGoals, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask,
+    sendSequencer, soloGoalReceipts, soloGoals, startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask,
     idleThreads, startTurn, stoppingThreads, stopDirectThreadByPerson, store, threadBusy, usageTriggerFor, voiceCalls,
     voiceLatency, widgetPressesInFlight, feedback,
   } = deps;
@@ -708,7 +715,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
         clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
         orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
         refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages,
-        startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
+        startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
       }),
     ).catch((error: unknown) => {
       restoreGoal();

@@ -1126,24 +1126,50 @@ describe("A provider's accounts: sign in, sign out and remove in the row (#4415)
       expect(line("account:codex").querySelector("[data-sign-in-state], [data-sign-in-steps]"), "signed in: the row says it").toBeNull();
     });
 
-    it("xAI, two sign-ins of one engine are two rows; the second signs in with its own code", async () => {
+    // M-20261207-032: an empty second sign-in was a second row with the
+    // first one's name, "Not connected", that nothing could remove
+    it("xAI: no row for a second sign-in that does not exist; once the first is in, the second signs in with its own code", async () => {
       fixture.instances = [instance("grok", "grokAgent", "Grok", signedOut)];
       fixture.mine = [mine("grok", "grokAgent", "Grok", { subscription: { supported: true, signedIn: false }, accounts: [{ slot: "primary", signedIn: false }, { slot: "second", signedIn: false }] })];
+      await page("xai");
+      let accounts = host.querySelector<HTMLElement>('[data-settings-group="provider-accounts"]')!;
+      expect([...accounts.querySelectorAll<HTMLElement>("[data-provider-account]")].map((row) => row.dataset.providerLine)).toEqual(["account:grok"]);
+      expect(accounts.querySelector("[data-provider-add-second]"), "the first sign-in comes first").toBeNull();
+      expect(visibleText(accounts)).not.toContain("Switch between accounts");
+
+      fixture.mine = [mine("grok", "grokAgent", "Grok", { subscription: { supported: true, signedIn: true }, myTurns: "subscription", accounts: [{ slot: "primary", signedIn: true }, { slot: "second", signedIn: false }] })];
       fixture.answer = (path) => path === "/api/me/engines/grok/login/start?account=second"
         ? { auth: { phase: "waiting", flowId: "flow-4", authorizationUrl: "https://accounts.x.ai/device?user_code=WXYZ-1234", userCode: "WXYZ-1234", expiresAt: later() } }
         : undefined;
       await page("xai");
-      const accounts = host.querySelector<HTMLElement>('[data-settings-group="provider-accounts"]')!;
-      const rows = [...accounts.querySelectorAll<HTMLElement>("[data-provider-account]")];
-      expect(rows.map((row) => row.dataset.providerLine)).toEqual(["account:grok", "account:grok#second"]);
-      for (const row of rows) expect(row.querySelectorAll('[data-provider-action="signIn"]')).toHaveLength(1);
+      accounts = host.querySelector<HTMLElement>('[data-settings-group="provider-accounts"]')!;
+      expect([...accounts.querySelectorAll<HTMLElement>("[data-provider-account]")].map((row) => row.dataset.providerLine)).toEqual(["account:grok"]);
       noOldBlocks(accounts);
-      await click(line("account:grok#second").querySelector('[data-provider-action="signIn"]'));
+      const add = accounts.querySelector<HTMLElement>("[data-provider-add-second]")!;
+      expect(visibleText(add)).toContain("Connect a second Grok account");
+      await click(add.querySelector("[data-sign-in-start]"));
       expect(posts().at(-1)).toEqual(["/api/me/engines/grok/login/start?account=second", "{}"]);
-      const steps = line("account:grok#second").querySelector<HTMLElement>("[data-sign-in-steps]")!;
+      const steps = add.querySelector<HTMLElement>("[data-sign-in-steps]")!;
       expect(steps.querySelector("[data-sign-in-code]")!.textContent).toContain("WXYZ-1234");
       quietSteps(steps);
-      expect(line("account:grok").querySelector('[data-provider-action="signIn"]'), "the first keeps its own").not.toBeNull();
+    });
+
+    it("xAI: the person removes their second sign-in, connected or not, after one confirmation", async () => {
+      for (const expired of [false, true]) {
+        fixture.instances = [instance("grok", "grokAgent", "Grok", { access: "subscription" })];
+        fixture.mine = [mine("grok", "grokAgent", "Grok", { subscription: { supported: true, signedIn: true }, myTurns: "subscription", accounts: [{ slot: "primary", signedIn: true }, { slot: "second", signedIn: true, ...(expired ? { expired: true } : {}), email: "second@example.test" }] })];
+        fixture.answer = (path) => path === "/api/me/engines/grok/login/sign-out?account=second" ? { ok: true } : undefined;
+        await page("xai");
+        const second = line("account:grok#second");
+        expect(visibleText(second)).toContain("Second Grok account");
+        expect(visibleText(second)).toContain("second@example.test");
+        vi.mocked(apiMock).mockClear();
+        await click(second.querySelector<HTMLElement>('[data-provider-action="remove"] button'));
+        expect(dialog()!.textContent, "one confirmation first").toContain("No bot uses this account.");
+        expect(posts()).toEqual([]);
+        await confirmDialog();
+        expect(posts()).toEqual([["/api/me/engines/grok/login/sign-out?account=second", "{}"]]);
+      }
     });
 
     it("removes an added account from the person's own list (DELETE /api/me/engines/:id)", async () => {

@@ -69,6 +69,17 @@ describe("providerRows", () => {
       ["account:grok#second", "reconnect", "second"],
     ]);
   });
+  // M-20261207-032: an empty second sign-in drew a second row with the
+  // first one's name, "Not connected", that nothing could remove
+  it("draws no row for a second Grok sign-in that does not exist", () => {
+    const instances = [instance("grok", "grokAgent", "subscription")];
+    for (const primary of [false, true]) {
+      const rows = providerRows(base({ organization: true, instances, allInstances: instances, manageKeys: false, mine: [
+        mine("grok", "grokAgent", { subscription: { supported: true, signedIn: primary }, accounts: [{ slot: "primary", signedIn: primary }, { slot: "second", signedIn: false }] }),
+      ] }));
+      expect(rows.filter((row) => row.kind === "account").map((row) => row.id)).toEqual(["account:grok"]);
+    }
+  });
   it("merges a personal key with its engines and lists own voice keys and compatible servers", () => {
     const server = { instanceId: "lab", name: "Lab", url: "https://api.example.com/v1", protocol: "anthropic" as const, models: [{ id: "vendor/model", label: "Model" }] };
     const instances = [instance("codex", "codex", "subscription"), instance("personal-lab", "openai-compat", "api", { providerAccount: { serverId: "lab", provider: "compat:lab" } })];

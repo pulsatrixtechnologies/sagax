@@ -550,7 +550,10 @@ export class PrincipalEngineLogins {
   }
 
   async start(principalId: string, instanceId: string, sessionId: string, slot: LoginSlot = "primary"): Promise<ProviderAuthenticationStart> {
-    const { instance } = this.loginInstance(principalId, instanceId, slot);
+    const { driver, instance } = this.loginInstance(principalId, instanceId, slot);
+    // M-20261207-032: a sign-out deletes this folder while its controller
+    // stays, and the CLI runs in it; a missing folder reads as a missing CLI
+    this.ensureDir(principalId, driver, slot, instanceId);
     return this.sessions.start(instance, sessionId);
   }
 

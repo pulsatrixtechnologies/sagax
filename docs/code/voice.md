@@ -30,8 +30,13 @@ and through the realtime bridge, with no microphone, and times each stage:
 the end of the turn, the words, the first token, the first sound, silences
 inside the answer, the cut of an interrupted answer, and how many turns and
 answers one phrase made. Alone it runs on loopback stand-ins with fixed
-timings (the same run gives the same numbers); with `BENCH_SPEECH_API` it
-uses a real compatible speech server.
+timings (`scripts/voice-parity-stand-ins.ts`: the same run gives the same
+numbers); with `BENCH_SPEECH_API` it uses a real compatible speech server.
+The speech stand-in announces `stt.stream` and serves that socket
+(`BENCH_STT_STREAMS`; empty, it only takes a recording), so a call that
+hears as a stream and one that uploads each phrase are timed alike.
+`BENCH_RUNS` plays each phrase several times: the table then gives the
+median, and the worst trial in brackets.
 
 ## iOS composer dictation streams over /voice/listen (2026-10-31, #1695)
 

@@ -66,9 +66,7 @@
 //   POST   /api/pages/:id/invite            { people, teams } (2026-10-28, Share >
 //          Add people or groups): who else reads it while it is shared with
 //          "People you invite"; the person's own choice, no admin
-// Annotations (2026-10-28, shared/page-threads.ts): anyone signed in who may
-// read the published page (its person always), from the reader's bar. No
-// admin; another reader's page reads exactly like a missing one:
+// Annotations (2026-10-28, shared/page-threads.ts): anyone signed in who may read the published page (its person always), from the reader's bar. Another reader's page reads exactly like a missing one:
 //   GET    /api/pages/:id/threads           { threads, names, owner }
 //   POST   /api/pages/:id/threads           { anchor, text }
 //   POST   /api/pages/:id/threads/:tid/replies   { text }
@@ -78,10 +76,7 @@
 //   POST   /api/pages/:id/threads/:tid/decline   the page's person
 //   DELETE /api/pages/:id/threads/:tid      its author or the page's person
 //   DELETE /api/pages/:id/threads/:tid/replies/:rid   the same
-// Shared state (#1544, shared/page-state.ts): the page's script sets values
-// through window.sagax.page; its wrapper reads and writes them here. Who
-// writes a key is what the page declares (its sagax-state block), within its
-// sharing (2026-10-29); the default is anyone signed in who may read it:
+// Shared state (#1544, shared/page-state.ts): the page's script sets values through window.sagax.page; the wrapper reads and writes them here. Who writes a key is what the page declares, within its sharing (2026-10-29):
 //   GET    /pages/state/<token>             (before the gate) anyone who may read
 //          the page: { entries: { key: { value, name, at, who } }, access, me }
 //   PUT    /pages/state/<token>             (before the gate) { key, value } a
@@ -140,6 +135,7 @@ import {
 } from "../../shared/published-pages.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { parsePageDataRefresh, setPageDataRefresh } from "../pages/page-data-refresh.ts";
 
 /** Who is reading: null for nobody signed in. `principalId` is the person
  * on an organization server; `computerOwner` is the owner of a one-person
@@ -909,7 +905,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
   };
   // An admin's view of a page: never its link or path (they carry the token).
   const adminWire = (page: PageRecord, req: IncomingMessage) => {
-    const { url: _url, path: _path, reachable: _reachable, ...rest } = wire(page, req);
+    const { url: _url, path: _path, reachable: _reachable, dataRefresh: _dataRefresh, ...rest } = wire(page, req);
     return { ...rest, ownerId: page.ownerId ?? null };
   };
   return async ({ req, res, path, method, auth, json, readBody }) => {
@@ -958,7 +954,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return json(res, 200, {
         pages: [
           ...deps.pages.list(owner).filter((page) => !page.conversationOnly || deps.ownerActive?.(page) !== false).map((page) => wire(page, req)),
-          ...shared.map((page) => ({ ...wire(page, req), ...sharedFields(auth, page) })),
+          ...shared.map((page) => ({ ...wire(page, req), ...sharedFields(auth, page), dataRefresh: undefined })),
         ],
       });
     }
@@ -1052,7 +1048,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     const by = deps.owner(auth);
     if (!action && method === "PATCH") {
       const body = await readBody(req) as Record<string, unknown> | null;
-      if (!body || typeof body !== "object") return json(res, 400, { error: "Send { title?, access?, expiresAt?, readerComments?, pinned?, keepUpdated?, botShared?, editors? }.", code: "bad_body" });
+      if (!body || typeof body !== "object") return json(res, 400, { error: "Send { title?, access?, expiresAt?, readerComments?, pinned?, keepUpdated?, dataRefresh?, botShared?, editors? }.", code: "bad_body" });
       // every field is checked before anything changes: a refused request
       // changes nothing, and nothing a person asked is ever dropped quietly
       let title: string | undefined;
@@ -1081,6 +1077,8 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (typeof body.keepUpdated !== "boolean") return json(res, 400, { error: "keepUpdated: true or false.", code: "bad_keep" });
         keepUpdated = body.keepUpdated;
       }
+      const dataRefresh = "dataRefresh" in body ? parsePageDataRefresh(body.dataRefresh) : undefined;
+      if (dataRefresh && !dataRefresh.ok) return json(res, 400, { error: dataRefresh.error, code: "bad_data_refresh" });
       let botShared: boolean | undefined;
       if ("botShared" in body) {
         if (typeof body.botShared !== "boolean") return json(res, 400, { error: "botShared: true or false.", code: "bad_bot_shared" });
@@ -1104,6 +1102,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       if (!failed(result) && readerComments !== undefined) result = deps.pages.setReaderComments(page.id, readerComments, by);
       if (!failed(result) && pinned !== undefined) result = deps.pages.setPinned(page.id, pinned, by);
       if (!failed(result) && keepUpdated !== undefined) result = deps.pages.setKeepUpdated(page.id, keepUpdated, by);
+      if (!failed(result) && dataRefresh?.ok) result = setPageDataRefresh(deps.pages, page, dataRefresh.value);
       if (!failed(result) && botShared !== undefined) result = deps.pages.setBotShared(page.id, botShared, by);
       if (!failed(result) && editors !== undefined) result = deps.pages.setEditors(page.id, editors, by);
       return answer(result);

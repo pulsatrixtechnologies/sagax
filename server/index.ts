@@ -1250,6 +1250,7 @@ import { teamWorkClearSteps } from "../shared/team-work.ts";
 import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts";
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
+import { startPageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
@@ -6013,7 +6014,7 @@ bindLeafHost({
   get STATIC_DIR() { return STATIC_DIR; },
   get templateLinks() { return templateLinks; },
   get publishedPages() { return publishedPages; },
-  get pageLive() { return pageLive; },
+  get pageLive() { return pageLive; }, get pageSources() { return pageSources; }, get pageDataApprovals() { return pageDataApprovals; },
   get workspaceRestore() { return workspaceRestore; },
   get workspaceMaintenance() { return workspaceMaintenance; },
   get ENVIRONMENT_ID() { return ENVIRONMENT_ID; },
@@ -12937,6 +12938,7 @@ const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
 });
+const pageDataRefresh = startPageDataRefresh(getLeafHost);
 // #3413 lot 7: the reader's own connectors, through the same hub and
 // reading as call_connector, judged by their bot's own approval path
 // (owner decision of 2026-11-10): their own rules and the organization's
@@ -12987,6 +12989,7 @@ ROUTES.push(createPageDataRoutes({
   approvals: pageDataApprovals,
   links: pageLinkApprovals,
   watch: pageDataWatch,
+  refresh: { get: (id) => publishedPages.dataRefresh(id) ?? undefined, runNow: (id) => pageDataRefresh.refreshNow(id), set: (id, seconds) => pageDataRefresh.set(id, seconds) },
   store: pageStore,
   files: pageFiles,
   // #3413 lot 6: a version the page proposes is its reader's own edit

@@ -40,6 +40,8 @@ import { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceSlice, type PageSou
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
 import { pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
+import type { PageDataRefreshRecord } from "./page-data-refresh.ts";
+import { pageSharedWithOthers } from "./page-privacy.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
 import {
@@ -135,6 +137,7 @@ export interface PageRecord {
    * may use the bot reads it and asks the bot to refresh it. Absent means
    * personal, the default. */
   botShared?: boolean;
+  dataRefresh?: PageDataRefreshRecord;
   /** A draft scoped to its conversation, with no reading link or audience. */
   conversationOnly?: true;
   /** The people and teams the person invited to read it (Share). */
@@ -1133,6 +1136,11 @@ export class PublishedPages {
     });
   }
 
+  dataRefresh(id: string): PageDataRefreshRecord | null { return this.get(id)?.dataRefresh ?? null; }
+  setDataRefresh(id: string, record: PageDataRefreshRecord | null): PageRecord | PageError {
+    return this.mutate(id, (page) => { if (record === null) delete page.dataRefresh; else page.dataRefresh = record; return page; }, false);
+  }
+
   /** The person's switch: the bot may replace the published version. */
   setKeepUpdated(id: string, on: boolean, by?: string): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
@@ -1292,6 +1300,7 @@ export class PublishedPages {
       audience: pageAudienceOf(page.audience),
       pinned: page.pinned === true,
       keepUpdated: page.keepUpdated === true,
+      ...(page.dataRefresh ? { dataRefresh: { enabled: page.dataRefresh.enabled, intervalSeconds: page.dataRefresh.intervalSeconds, at: page.dataRefresh.at > 0 ? page.dataRefresh.at : null, waiting: page.dataRefresh.waiting, error: page.dataRefresh.error } } : {}),
       botShared: page.botShared === true,
       ...(page.conversationOnly ? { conversationOnly: true } : {}),
       invites: { people: [...(page.invites?.people ?? [])], teams: [...(page.invites?.teams ?? [])] },
@@ -1305,15 +1314,6 @@ export class PublishedPages {
   }
 }
 
-/** A page private to its person: shared with nobody (no invite, no editor,
- * not in a bot's Library for others). Pure. */
-export function pagePrivateToPerson(page: Pick<PageRecord, "access" | "invites" | "editors" | "botShared">): boolean {
-  if (page.access !== "private" || page.botShared === true) return false;
-  const invited = (page.invites?.people.length ?? 0) + (page.invites?.teams.length ?? 0);
-  return invited === 0 && !(page.editors?.length);
-}
+export { pagePrivateToPerson, pageSharedWithOthers } from "./page-privacy.ts";
 
-/** Someone other than its person may read the page now. Pure. */
-export function pageSharedWithOthers(page: Pick<PageRecord, "status" | "access" | "invites" | "editors" | "botShared">): boolean {
-  return page.status === "published" && !pagePrivateToPerson(page);
-}
+

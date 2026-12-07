@@ -125,7 +125,7 @@ describe("data and viewer", () => {
     const { call, result, calls } = setup({}, ROUTES);
     await call("data.read", { name: "team-board", params: {} });
     expect(result()).toEqual({ v: 1, type: CAP_RESULT_MESSAGE, id: 1, ok: true, value: { lanes: [] } });
-    expect(calls).toEqual(["/api/pages/page_12345678/capabilities?lang=en", "/api/pages/page_12345678/data/team-board?lang=en"]);
+    expect(calls).toEqual(["/api/pages/page_12345678/capabilities?lang=en", "/api/pages/page_12345678/refresh?lang=en", "/api/pages/page_12345678/data/team-board?lang=en"]);
     await call("viewer.get", {}, 2);
     expect(result(2)).toMatchObject({ ok: true, value: { name: "Ada", role: "owner" } });
     expect(calls.at(-1)).toBe("/api/pages/page_12345678/viewer?lang=en");
@@ -298,7 +298,7 @@ describe("the app's preview", () => {
     expect(await send("null", wrapper)).toBe(false);
     expect(await send("http://127.0.0.1:3000", inner)).toBe(false);
     expect(await send("http://127.0.0.1:3000", wrapper)).toBe(true);
-    expect(calls).toEqual(["/api/pages/page_12345678/capabilities?version=4&lang=fr", "/api/pages/page_12345678/data/team-board?version=4&lang=fr"]);
+    expect(calls).toEqual(["/api/pages/page_12345678/capabilities?version=4&lang=fr", "/api/pages/page_12345678/refresh?version=4&lang=fr", "/api/pages/page_12345678/data/team-board?version=4&lang=fr"]);
     expect(sent).toEqual([]);
     expect((wrapper.postMessage as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0]).toMatchObject({ type: CAP_RESULT_MESSAGE, id: 1, ok: true });
     // links the page opens come from its own frame

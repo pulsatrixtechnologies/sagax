@@ -12,7 +12,7 @@ const BOOT: ReaderBoot = { v: 1, lang: "en", title: "Board", kind: "html", versi
 const CAPS = { data: ["team-board" as const], viewer: true, open: true, files: [] };
 
 function brokerOf(state: Partial<CapabilityState>): CapabilityBroker {
-  const full: CapabilityState = { loaded: true, caps: null, reads: [], approvals: [], links: [], ...state };
+  const full: CapabilityState = { loaded: true, caps: null, reads: [], approvals: [], links: [], refresh: null, ...state };
   return { getState: () => full, subscribe: () => () => undefined } as unknown as CapabilityBroker;
 }
 const render = (state: Partial<CapabilityState>, boot: ReaderBoot = BOOT) => renderToStaticMarkup(createElement(ReaderCapabilities, { boot, broker: brokerOf(state) }));
@@ -59,6 +59,24 @@ describe("ReaderCapabilities", () => {
     expect(html).toContain("…");
     expect(/<code[^>]*data-cap-rest[^>]*>([^<]*)<\/code>/.exec(html)![1]!.length).toBeLessThan(130);
     expect(html).not.toContain("data-cap-link-always");
+  });
+
+  it("#6378: the page's person sees the last run, the last error, and Refresh now", () => {
+    const at = Date.parse("2026-06-01T15:04:00Z");
+    // the schedule sits in the open panel, the same place as a pending card
+    const open = { approvals: [{ id: 1, name: "team-board", label: "The work of your coding teams", at: 0, by: "org" as const, always: true }] };
+    const queued = readerText("en", "capRefreshQueued").replaceAll("'", "&#x27;");
+    const quiet = render({ caps: CAPS, ...open, refresh: { enabled: true, intervalSeconds: 600, at: null, waiting: false, error: "" } });
+    expect(quiet).toContain("data-cap-refresh-now");
+    expect(quiet).toContain(readerText("en", "capRefreshNow"));
+    expect(quiet).not.toContain(queued);
+    const waiting = render({ caps: CAPS, ...open, refresh: { enabled: true, intervalSeconds: 600, at: null, waiting: true, error: "" } });
+    expect(waiting).toContain(queued);
+    const failed = render({ caps: CAPS, ...open, refresh: { enabled: true, intervalSeconds: 600, at, waiting: false, error: "GitHub is down" } });
+    expect(failed).toContain(readerText("en", "capRefreshFailed"));
+    expect(failed).toContain("GitHub is down");
+    const ran = render({ caps: CAPS, ...open, refresh: { enabled: true, intervalSeconds: 600, at, waiting: false, error: "" } });
+    expect(ran).toContain(readerText("en", "capRefreshed", { when: new Date(at).toLocaleString("en-CA") }));
   });
 });
 

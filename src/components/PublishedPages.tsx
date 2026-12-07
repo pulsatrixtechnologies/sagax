@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FileText, Loader2, Maximize2, Pin, Share, Trash2, XCircle } from "lucide-react";
 
 import { t } from "@/lib/i18n";
+import { relativeTime } from "@/lib/memory";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { PillSelect, SettingsGroup, SettingsIntro, SettingsNotice, SettingsTextRow, SwitchRow } from "./SettingsPrimitives";
 import { api, useStore, type Message } from "@/state/store";
@@ -21,6 +22,7 @@ import {
 } from "../../shared/published-pages";
 import { ACCESS_LABEL, expiryFromHours, pageErrorText, pageGone, previewSrc, usePagesPolicy, when } from "./page-controls";
 import { PageFrame, PageGlyph } from "./PageViewer";
+import { intervalLabel } from "./artifacts/ArtifactsSection";
 import { PageSharePopover } from "./PageShare";
 import { useWidgetTheme } from "./WidgetFrame";
 import { encodeSkinTokens } from "@/lib/page-theme";
@@ -32,6 +34,22 @@ import { pageCardOpenVersion, pageCardStatusWithThreadLatest } from "@/lib/page-
 import { readableError } from "@/lib/plain-error";
 
 export { expiryFromHours, previewSrc };
+
+/** #6378: intervals a page's declared-data schedule may take, in seconds. */
+export const PAGE_REFRESH_CHOICES = [60, 300, 600, 1_800, 3_600, 86_400] as const;
+
+/** When declared data last refreshed, or why the last refresh failed.
+ * Null when no schedule is on, or nothing has run and nothing failed. Pure. */
+export function pageRefreshStatus(
+  refresh: PublishedPageSummary["dataRefresh"] | undefined,
+  now = Date.now(),
+): { text: string; detail: string; error?: string } | null {
+  if (!refresh?.enabled) return null;
+  if (refresh.error) return { text: t("pages.refreshFailed"), detail: refresh.error, error: refresh.error };
+  if (refresh.waiting) return { text: t("pages.refreshQueued"), detail: "" };
+  if (refresh.at === null) return null;
+  return { text: t("pages.refreshed", { when: relativeTime(refresh.at, now) }), detail: new Date(refresh.at).toLocaleString() };
+}
 
 /** The body of POST /api/pages/:id/publish. Pure. */
 export function publishBody(version: number, access: PageAccess, hours: number, now = Date.now()) {
@@ -249,6 +267,37 @@ function PageAudienceRow({ page, busy, onShare }: { page: PublishedPageSummary; 
   );
 }
 
+function PageDataRefreshRow({ page, busy, onRefresh }: { page: PublishedPageSummary; busy: boolean; onRefresh(seconds: number | null): void }) {
+  const refresh = page.dataRefresh;
+  const status = pageRefreshStatus(refresh);
+  return (
+    <div data-page-refresh={page.id} className="flex flex-wrap items-center gap-2 text-[12px]">
+      <label className="flex items-center gap-1.5 text-ink-secondary">
+        <input type="checkbox" aria-label={t("pages.refreshOn")} checked={refresh?.enabled === true} disabled={busy}
+          onChange={(event) => onRefresh(event.target.checked ? (refresh?.intervalSeconds ?? 600) : null)} />
+        {t("pages.refreshOn")}
+      </label>
+      {refresh?.enabled === true && (
+        <select aria-label={t("pages.refreshEvery")} value={String(refresh.intervalSeconds)} disabled={busy}
+          onChange={(event) => onRefresh(Number(event.target.value))}
+          className="max-w-32 rounded border border-hairline/60 bg-raised px-1.5 py-0.5 text-[11.5px] text-ink">
+          {PAGE_REFRESH_CHOICES.map((seconds) => (
+            <option key={seconds} value={String(seconds)}>{intervalLabel(seconds)}</option>
+          ))}
+          {!PAGE_REFRESH_CHOICES.includes(refresh.intervalSeconds as (typeof PAGE_REFRESH_CHOICES)[number]) && (
+            <option value={String(refresh.intervalSeconds)}>{intervalLabel(refresh.intervalSeconds)}</option>
+          )}
+        </select>
+      )}
+      {status && (
+        <span data-page-refresh-status className={status.error ? "text-danger" : "text-ink-tertiary"} title={status.detail || undefined}>
+          {status.text}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function PageRow({ page, linkOff, onChange, onRemoved }: { page: PublishedPageSummary; linkOff: boolean; onChange(page: PublishedPageSummary): void; onRemoved(id: string): void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -290,6 +339,7 @@ function PageRow({ page, linkOff, onChange, onRemoved }: { page: PublishedPageSu
         <p className="text-[12px] text-ink-secondary">{t("pages.coedit")}</p>
         <SwitchRow label={t("pages.keepUpdated")} description={t("pages.keepUpdatedHint")} checked={page.keepUpdated === true} disabled={busy}
           onChange={(next) => void call("", { method: "PATCH", body: JSON.stringify({ keepUpdated: next }) })} />
+        <PageDataRefreshRow page={page} busy={busy} onRefresh={(seconds) => void call("", { method: "PATCH", body: JSON.stringify({ dataRefresh: seconds === null ? null : { intervalSeconds: seconds } }) })} />
       </>}
       <p className="text-[11.5px] text-ink-tertiary">
         {t("pages.updated", { when: when(page.updatedAt) })}

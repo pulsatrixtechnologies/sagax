@@ -21,7 +21,7 @@ function page(over: Partial<PageRecord> = {}): PageRecord {
   return { id: "page-1", ownerId: "person-a", botId: "lead-bot", threadId: "t", access: "org", status: "published", currentVersion: 1, expiresAt: null, versions: [{ n: 1, kind: "html", title: "Board" }, { n: 2, kind: "html", title: "Board v2" }], ...over } as unknown as PageRecord;
 }
 
-function world(options: { caps?: PageCapabilities | null; capsOf?: (n?: number) => PageCapabilities | null; record?: PageRecord; orgRule?: PageDataRouteDeps["orgRule"] } = {}) {
+function world(options: { caps?: PageCapabilities | null; capsOf?: (n?: number) => PageCapabilities | null; record?: PageRecord; orgRule?: PageDataRouteDeps["orgRule"]; refresh?: PageDataRouteDeps["refresh"] } = {}) {
   const record = options.record ?? page();
   const read = vi.fn(async (auth: RequestAuth, _input: { fresh?: boolean; page?: { id: string; botId: string } }) => {
     const who = (auth as { session: { principalId: string } }).session.principalId;
@@ -53,6 +53,7 @@ function world(options: { caps?: PageCapabilities | null; capsOf?: (n?: number) 
     approvals,
     watch,
     ...(options.orgRule ? { orgRule: options.orgRule } : {}),
+    ...(options.refresh ? { refresh: options.refresh } : {}),
     now: () => NOW,
   };
   return { routes: createPageDataRoutes(deps), read, approvals, live, watch };
@@ -104,6 +105,39 @@ describe("page data: the reader's own data, never another's", () => {
     expect(answer.status).toBe(403);
     expect(answer.body.code).toBe("not_declared");
     expect(none.read).not.toHaveBeenCalled();
+  });
+
+  it("#6378: the page's person refreshes declared data now, and another reader sees no schedule", async () => {
+    const stored = { enabled: true, intervalSeconds: 600, at: NOW, waiting: false, error: "" };
+    const refresh = {
+      get: vi.fn(() => stored),
+      runNow: vi.fn(async () => ({ ...stored, at: NOW + 5, error: "" })),
+      set: vi.fn((_pageId: string, seconds: number | null) => seconds === null ? { ...stored, enabled: false } : { ...stored, intervalSeconds: seconds }),
+    };
+    const { routes } = world({ refresh });
+    const other = await call(routes, as("person-b"), "/api/pages/page-1/refresh");
+    expect(other.status).toBe(200);
+    expect(other.body).toEqual({ refresh: null });
+    expect(refresh.get).not.toHaveBeenCalled();
+
+    const mine = await call(routes, as("person-a"), "/api/pages/page-1/refresh");
+    expect(mine.body).toEqual({ refresh: { enabled: true, intervalSeconds: 600, at: NOW, waiting: false, error: "" } });
+
+    const ran = await call(routes, as("person-a"), "/api/pages/page-1/data-refresh", "POST", {});
+    expect(ran.status).toBe(200);
+    expect(refresh.runNow).toHaveBeenCalledWith("page-1");
+    expect(ran.body).toMatchObject({ record: { at: NOW + 5, error: "" } });
+
+    const bad = await call(routes, as("person-a"), "/api/pages/page-1/data-refresh", "POST", { intervalSeconds: 5 });
+    expect(bad.status).toBe(400);
+    expect(bad.body.code).toBe("bad_data_refresh");
+
+    const off = await call(routes, as("person-a"), "/api/pages/page-1/data-refresh", "POST", { intervalSeconds: null });
+    expect(off.status).toBe(200);
+    expect(refresh.set).toHaveBeenCalledWith("page-1", null);
+
+    expect((await call(routes, as("person-b"), "/api/pages/page-1/data-refresh", "POST", {})).status).toBe(403);
+    expect((await call(routes, as("person-a", true), "/api/pages/page-1/data-refresh", "POST", {})).status).toBe(403);
   });
 
   it("answers 404 to a reader who may not read the page, as for a missing one", async () => {

@@ -523,6 +523,15 @@ export interface PageViewerInfo {
   lang: "fr" | "en";
 }
 
+/** #6378: the page's data schedule, as its person's bar reads it. */
+export interface PageDataSchedule {
+  enabled: boolean;
+  intervalSeconds: number;
+  at: number | null;
+  waiting: boolean;
+  error: string;
+}
+
 /** An opaque reference to something of the app a data answer names, for
  * `sagax.open`: a bot's chat, or one of its conversations. Never shown. */
 export function pageOpenRef(botId: string, threadId?: string): string {

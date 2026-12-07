@@ -10,6 +10,8 @@
 //        Deny answers 403 `denied` with `reason: "org_rule"`; the reader's own
 //        refusal on the Ask first card is told by the wrapper (`declined`).
 //   GET  /api/pages/:id/viewer?version=n             PageViewerInfo
+//   GET  /api/pages/:id/refresh                      the person's data schedule, or { refresh: null }
+//   POST /api/pages/:id/data-refresh                 Refresh now, or { intervalSeconds } / null
 //   POST /api/pages/:id/data-approvals/:approvalId   PageDataApprovalAnswer -> { ok, answer }
 //   GET    /api/pages/:id/link-approvals?origin=<origin>  PageLinkApprovalState
 //   POST   /api/pages/:id/link-approvals  { origin, answer: "always" } -> { ok: true }
@@ -54,6 +56,7 @@ import {
 } from "../../shared/page-capabilities.ts";
 import type { PagesPolicy } from "../../shared/published-pages.ts";
 import type { PageDataApprovals } from "../pages/page-data-approvals.ts";
+import { PAGE_DATA_REFRESH_DEFAULT_SECONDS, PAGE_DATA_REFRESH_MAX_SECONDS, PAGE_DATA_REFRESH_MIN_SECONDS, type PageDataRefreshRecord } from "../pages/page-data-refresh.ts";
 import type { PageLinkApprovals } from "../pages/page-link-approvals.ts";
 import { PageSourceError, type PageDataWatch, type PageSources } from "../pages/page-sources.ts";
 import type { PageRecord } from "../pages/published-pages.ts";
@@ -79,10 +82,16 @@ export interface PageDataRouteDeps extends Omit<PageCapCallDeps, "pages" | "name
   /** "Always allow this site" answers of the link card. */
   links?: PageLinkApprovals;
   watch?: PageDataWatch;
+  /** #6378: the page's data schedule, for its person. */
+  refresh?: {
+    get(pageId: string): PageDataRefreshRecord | undefined;
+    runNow(pageId: string): Promise<PageDataRefreshRecord>;
+    set(pageId: string, seconds: number | null): PageDataRefreshRecord | null;
+  };
   now?(): number;
 }
 
-const ROUTE = /^\/api\/pages\/([\w-]+)\/(capabilities|viewer|data\/([\w-]+))$/;
+const ROUTE = /^\/api\/pages\/([\w-]+)\/(capabilities|viewer|refresh|data\/([\w-]+)|data-refresh)$/;
 const APPROVAL_ROUTE = /^\/api\/pages\/([\w-]+)\/data-approvals\/([\w-]+)$/;
 const LINK_ROUTE = /^\/api\/pages\/([\w-]+)\/link-approvals$/;
 
@@ -128,7 +137,7 @@ export function createPageDataRoutes(deps: PageDataRouteDeps): RouteHandler {
 
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     const approval = method === "POST" ? APPROVAL_ROUTE.exec(path) : null;
-    const match = method === "GET" ? ROUTE.exec(path) : null;
+    const match = method === "GET" || (method === "POST" && path.endsWith("/data-refresh")) ? ROUTE.exec(path) : null;
     const link = deps.links && (method === "GET" || method === "POST" || method === "DELETE") ? LINK_ROUTE.exec(path) : null;
     // #3413 lots 3 to 7 (server/routes/page-cap-calls.ts)
     const store = method === "GET" || method === "POST" || method === "PUT" || method === "DELETE" ? PAGE_STORE_ROUTE.exec(path) : null;
@@ -214,6 +223,39 @@ export function createPageDataRoutes(deps: PageDataRouteDeps): RouteHandler {
         lang,
       };
       return json(res, 200, info);
+    }
+
+    // #6378: the page's person reads their schedule from the bar. Anyone else
+    // gets nothing. A page with no stored schedule still offers Refresh now.
+    if (match![2] === "refresh") {
+      if (!deps.refresh || !who.owner) return json(res, 200, { refresh: null });
+      const record = deps.refresh.get(page.id);
+      const refresh = record
+        ? { enabled: record.enabled, intervalSeconds: record.intervalSeconds, at: record.at > 0 ? record.at : null, waiting: record.waiting, error: record.error }
+        : { enabled: false, intervalSeconds: PAGE_DATA_REFRESH_DEFAULT_SECONDS, at: null, waiting: false, error: "" };
+      return json(res, 200, { refresh });
+    }
+
+    // Refresh now (POST with no interval), or set or turn off the schedule.
+    // A null interval is "turn it off", never a run. A bot's act copy cannot.
+    if (match![2] === "data-refresh") {
+      if (!deps.refresh) return refuse(404, "not_found");
+      if (!who.owner) return json(res, 403, { error: lang === "fr" ? "Seule la personne de cette page gère son actualisation." : "Only this page's person manages its refresh.", code: "person_only" });
+      if (deps.botAct(auth)) return json(res, 403, { error: lang === "fr" ? "Seule la personne répond à cette carte, jamais un bot." : "Only the person answers this card, never a bot.", code: "person_only" });
+      if (method === "GET") {
+        const record = deps.refresh.get(page.id) ?? { enabled: false, intervalSeconds: PAGE_DATA_REFRESH_DEFAULT_SECONDS, at: 0, waiting: false, error: "" };
+        return json(res, 200, { record });
+      }
+      if (method === "POST") {
+        const body = await readBody(req) as Record<string, unknown> | null;
+        const asked = body && typeof body === "object" && "intervalSeconds" in body ? body.intervalSeconds : undefined;
+        if (asked !== null && asked !== undefined && (typeof asked !== "number" || !Number.isSafeInteger(asked) || asked < PAGE_DATA_REFRESH_MIN_SECONDS || asked > PAGE_DATA_REFRESH_MAX_SECONDS)) {
+          return json(res, 400, { error: lang === "fr" ? `dataRefresh: intervalSeconds de ${PAGE_DATA_REFRESH_MIN_SECONDS} à ${PAGE_DATA_REFRESH_MAX_SECONDS} secondes, ou null.` : `dataRefresh: intervalSeconds from ${PAGE_DATA_REFRESH_MIN_SECONDS} to ${PAGE_DATA_REFRESH_MAX_SECONDS} seconds, or null.`, code: "bad_data_refresh" });
+        }
+        const record = asked === undefined ? await deps.refresh.runNow(page.id) : deps.refresh.set(page.id, asked);
+        if (!record) return json(res, 400, { error: lang === "fr" ? `dataRefresh: intervalSeconds de ${PAGE_DATA_REFRESH_MIN_SECONDS} à ${PAGE_DATA_REFRESH_MAX_SECONDS} secondes, ou null.` : `dataRefresh: intervalSeconds from ${PAGE_DATA_REFRESH_MIN_SECONDS} to ${PAGE_DATA_REFRESH_MAX_SECONDS} seconds, or null.`, code: "bad_data_refresh" });
+        return json(res, 200, { record });
+      }
     }
 
     const name = match![3]!;

@@ -56,6 +56,7 @@ import {
   type PageCapDenyReason,
   type PageCapError,
   type PageCapRequest,
+  type PageDataSchedule,
 } from "../../shared/page-capabilities";
 import { parsePageOpenMessage, parsePageOpenUrl } from "../../shared/published-pages";
 import { readerApi } from "./api";
@@ -151,6 +152,8 @@ export interface CapabilityState {
   reads: { name: string; label: string }[];
   approvals: PendingApproval[];
   links: PendingLink[];
+  /** #6378: the page's data schedule, when this reader is its person. */
+  refresh: PageDataSchedule | null;
 }
 
 export interface BrokerDeps {
@@ -204,11 +207,13 @@ export interface CapabilityBroker {
   resolveApproval(id: number, choice: ApprovalChoice): boolean;
   /** Same for a link card: Open and Always allow this site wait, Cancel never does. */
   resolveLink(id: number, choice: LinkChoice): boolean;
+  /** #6378: the page's person asks for a read now, outside the interval. */
+  refreshNow(): Promise<void>;
   getState(): CapabilityState;
   subscribe(listener: () => void): () => void;
 }
 
-const EMPTY: CapabilityState = { loaded: false, caps: null, reads: [], approvals: [], links: [] };
+const EMPTY: CapabilityState = { loaded: false, caps: null, reads: [], approvals: [], links: [], refresh: null };
 
 function boundedAdd(set: Set<string>, values: readonly string[]) {
   for (const value of values) {
@@ -339,9 +344,23 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
           .slice(0, 20).map((entry) => ({ name: entry.name, label: entry.label.slice(0, 120) }))
         : [];
       set({ loaded: true, caps, reads });
+      if (caps?.data.length) {
+        deps.api<{ refresh?: PageDataSchedule | null }>(route("refresh")).then((body) => {
+          if (body.refresh) set({ refresh: body.refresh });
+        }).catch(() => { /* the bar stays as it was */ });
+      }
     } catch {
       set({ loaded: true, caps: null, reads: [] });
     }
+  };
+
+  const refreshNow = async () => {
+    if (!deps.pageId) return;
+    const body = await deps.api<{ record?: PageDataSchedule & { at: number } }>(route("data-refresh"), { method: "POST" });
+    const record = body.record;
+    if (!record) return;
+    set({ refresh: { enabled: record.enabled, intervalSeconds: record.intervalSeconds, at: record.at > 0 ? record.at : null, waiting: record.waiting, error: record.error } });
+    for (const name of state.reads.map((entry) => entry.name)) post({ type: CAP_EVENT_MESSAGE, v: 1, cap: "data", name });
   };
 
   const askFirst = (name: string, shown?: string, how: Pick<PendingApproval, "by" | "always"> = { by: "org", always: true }): Promise<ApprovalChoice> => {
@@ -671,6 +690,7 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
       deps.openUrl(entry.url);
       return true;
     },
+    refreshNow,
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);

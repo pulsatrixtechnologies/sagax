@@ -7,7 +7,9 @@ import { launchVerificationServer, runControlOmb, verificationServerEnvironment 
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { mintInternalCapability } from "./testing/internal-capability.ts";
 
+const fixtureCapabilityKey = "isolated-recovery-fixture-capability-key";
 const primary = { instanceId: "opencodeGo", model: "fixture/recovery" };
 const backup = { instanceId: "claude", model: "claude-sonnet-5" };
 const spare = { ...backup, instanceId: "claudeSpare" };
@@ -32,6 +34,8 @@ async function withRecoveryFixture(
   check: (fixture: {
     api: (method: string, path: string, body?: unknown, expectedStatus?: number) => Promise<any>;
     control: (...args: string[]) => Promise<any>;
+    agentClient: (id: string, threadId: string) => Promise<(path: string, body: unknown) => Promise<any>>;
+    awaitFailedTurn: (targetId: string, threadId: string) => Promise<void>;
     calls: () => Array<{ pid: number; method: string }>;
     backupPrompts: () => any[];
     sparePrompts: () => any[];
@@ -66,6 +70,18 @@ async function withRecoveryFixture(
     const result = await runControlOmb([...args, "--url", url]) as any;
     evidence.push({ command: args, result });
     return result;
+  };
+  // A bot's turn calling the internal API (agent-api/await_turn, threads).
+  const agentClient = async (botId: string, threadId: string): Promise<(path: string, body: unknown) => Promise<any>> => {
+    const token = await mintInternalCapability(url, fixtureCapabilityKey, { botId, threadId, kind: "agents", depth: 0 });
+    return async (path, body) => {
+      const response = await fetch(url + "/api/internal/" + path, {
+        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+      });
+      const result: any = await response.json();
+      expect(response.ok, JSON.stringify(result)).toBe(true);
+      return result;
+    };
   };
   try {
     await waitForExit(fixture.child, { signal: "SIGTERM" });
@@ -109,7 +125,7 @@ async function withRecoveryFixture(
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
+      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), SAGAX_TEST_INTERNAL_CAPABILITY_KEY: fixtureCapabilityKey }, stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {
@@ -119,7 +135,19 @@ async function withRecoveryFixture(
     // model discovery the server runs while it starts.
     writeFileSync(failureFile, JSON.stringify(options.error ?? transient));
     await check({
-      api, control, calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile), sparePrompts: () => jsonLines(spareFile),
+      api, control, agentClient,
+      async awaitFailedTurn(targetId, threadId) {
+        const { bot: observer } = await control("new-bot", "--name", "Recovery observer");
+        const call = await agentClient(observer.id, observer.activeTaskId);
+        const wait = (handle?: string) => call("agent-api/await_turn", { agent_id: targetId, handle, timeout_ms: 1000 });
+        const latest = await wait();
+        expect(latest.thread_id).toBe(threadId);
+        const result = await wait(latest.handle);
+        const failure = { status: "failed", finished: true, reply: "", error: "Reconnect your account to continue.", reason: "signed_out" };
+        expect(result).toMatchObject(failure);
+        expect(latest).toMatchObject(failure);
+      },
+      calls: () => turnCalls(rpcFile), backupPrompts: () => jsonLines(backupFile), sparePrompts: () => jsonLines(spareFile),
       codexTurns: () => jsonLines(codexFile).filter((call) => call.event === "turn/start"),
       backupReceipt: () => {
         const { argv, prompt, systemPrompt } = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
@@ -405,7 +433,7 @@ it("continues quietly on another account with automatic recovery disabled", asyn
 }, 90_000);
 
 it.each(["workspace", "bot"])("shows only the reconnect line and skips %s automatic recovery from another provider when personal sign-in accounts are exhausted", async scope => {
-  await withRecoveryFixture({ backupFails: true, spareAccount: "refuses", codexBackup: true }, async ({ api, control, backupPrompts, sparePrompts, codexTurns }) => {
+  await withRecoveryFixture({ backupFails: true, spareAccount: "refuses", codexBackup: true }, async ({ awaitFailedTurn, api, control, backupPrompts, sparePrompts, codexTurns }) => {
     const otherProvider = { instanceId: "codex", model: "gpt-fake-default" };
     await codexModelsListed(api);
     await api("PUT", "/api/config", { automaticRecovery: { enabled: scope === "workspace", backup: otherProvider } });
@@ -424,6 +452,29 @@ it.each(["workspace", "bot"])("shows only the reconnect line and skips %s automa
     const { messages } = await api("GET", `/api/threads/${threadId}/messages?limit=100`);
     expectReconnectLine(messages);
     expect(messages.some((message: any) => message.kind === "text" && message.role === "bot" && message.turnSucceeded === true)).toBe(false);
+    await awaitFailedTurn(bot.id, threadId);
+  });
+}, 90_000);
+
+it("keeps the send_to_bot handle on the delegated refusal after a later successful turn", async () => {
+  await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ api, control, agentClient }) => {
+    await codexModelsListed(api);
+    await api("PUT", "/api/config", { automaticRecovery: { enabled: false } });
+    const { bot: sender } = await control("new-bot", "--name", "Delegating bot");
+    const { bot: target } = await control("new-bot", "--name", "Receiving bot");
+    await api("PATCH", `/api/bots/${sender.id}`, { chiefOfStaff: true, acknowledgePeerScope: true });
+    await api("PATCH", `/api/bots/${target.id}/tasks/${target.activeTaskId}`, { modelSelection: backup, updateBotDefault: true });
+    const call = await agentClient(sender.id, sender.activeTaskId);
+    const sent = await call("threads", { toBotId: target.id, title: "Delegation", message: "First request", oneWay: true, priority: "now" });
+    expect(sent).toMatchObject({ handle: expect.any(String), threadId: expect.any(String) });
+    const wait = () => call("agent-api/await_turn", { agent_id: target.id, handle: sent.handle, timeout_ms: 0 });
+    // One refusing account and recovery off: the waiter reads the reconnect line, and this handle keeps it.
+    const failure = { status: "failed", finished: true, reply: "", error: "Reconnect your account to continue.", reason: "signed_out" };
+    await expect.poll(wait, { timeout: hostTimeout(20_000), interval: 250 }).toMatchObject(failure);
+    await api("PATCH", `/api/bots/${target.id}/tasks/${sent.threadId}`, { modelSelection: { instanceId: "codex", model: "gpt-fake-default" } });
+    await control("send", "--bot", target.id, "--task", sent.threadId, "--text", "Second request");
+    expect((await control("wait", "--bot", target.id, "--task", sent.threadId, "--timeout", "30")).status).toBe("settled");
+    expect(await wait()).toMatchObject(failure);
   });
 }, 90_000);
 

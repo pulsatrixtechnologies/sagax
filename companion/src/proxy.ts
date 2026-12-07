@@ -606,16 +606,19 @@ export function createProxyHandler(options: ProxyOptions) {
             // SAFETY: identity came from untrusted JSON, and this assertion
             // grants no domain behavior; it permits one optional property
             // read whose value must equal a fixed literal before success.
+            // Both spellings the product has carried are accepted, so a
+            // rolling upgrade keeps working (legacy-names.mjs isOwnHealth).
+            const answer = (identity as { app?: unknown } | null)?.app;
             if (
               (harness.statusCode ?? 500) < 200 ||
               (harness.statusCode ?? 500) >= 300 ||
-              (identity as { app?: unknown } | null)?.app !== "openmausbot"
+              (answer !== "sagax" && answer !== "openmausbot")
             ) {
               fail();
               return;
             }
             finished = true;
-            sendJson(res, 200, { app: "openmausbot" });
+            sendJson(res, 200, { app: "sagax" });
           });
           return;
         }

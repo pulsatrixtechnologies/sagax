@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { InstanceInfo } from "@/state/store";
-import { configuredModelInstances, splitEngineRail } from "./engine-rail";
+import { configuredModelInstances, isClaudeAccount, signInFamily, splitEngineRail } from "./engine-rail";
 
 describe("splitEngineRail", () => {
   it("groups sign-in plans, pasted provider keys and Local engines", () => {
@@ -153,5 +153,16 @@ describe("Claude in the picker when Claude Code is signed out or not found", () 
     expect(configuredModelInstances([missing], "claude")).toEqual([missing]);
     expect(configuredModelInstances([missing])).toEqual([]);
     expect(configuredModelInstances([missing], "codex")).toEqual([]);
+  });
+});
+
+describe("signInFamily", () => {
+  it("groups official Claude sign-ins but keeps custom endpoints and Bedrock apart", () => {
+    expect(signInFamily({ driverKind: "claudeAgent" })).toBe("claude");
+    expect(signInFamily({ driverKind: "claudeAgent", access: "subscription" })).toBe("claude");
+    expect(signInFamily({ driverKind: "claudeAgent", access: "custom" })).toBeUndefined();
+    expect(signInFamily({ driverKind: "claudeAgent", access: "api" })).toBeUndefined();
+    expect(isClaudeAccount({ driverKind: "claudeAgent", access: "custom" })).toBe(false);
+    expect(signInFamily({ driverKind: "codex" })).toBe("openai");
   });
 });

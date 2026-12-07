@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { agoLabel } from "@/lib/team-map-format";
 import type { TeamMapPair } from "@/lib/team-map";
+import { useProfileLook } from "../content-page";
 import { OrgBotAvatar } from "./OrgCard";
 import { orgState } from "@/lib/team-map-format";
 
@@ -24,8 +25,8 @@ export function openPairTarget(
 
 type Scope = { kind: "busiest" } | { kind: "bot"; bot: Bot } | { kind: "team"; key: string; name: string; botIds: string[] };
 
-function PairRow({ pair, bots, bars, maxCount, onSelect }: {
-  pair: TeamMapPair; bots: Map<string, Bot>; bars?: boolean; maxCount: number; onSelect: (bot: Bot) => void;
+function PairRow({ pair, bots, bars, maxCount, showCount, onSelect }: {
+  pair: TeamMapPair; bots: Map<string, Bot>; bars?: boolean; maxCount: number; showCount?: boolean; onSelect: (bot: Bot) => void;
 }) {
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
@@ -48,10 +49,11 @@ function PairRow({ pair, bots, bars, maxCount, onSelect }: {
           <ExternalLink size={12} />
         </button>
       </div>
-      {bars
+      {bars && !showCount
         ? <div className="ml-3.5 h-1 rounded-full bg-control" role="presentation"><div className={cn("h-1 rounded-full", tone)} style={{ width: `${Math.max(6, (pair.count / Math.max(1, maxCount)) * 100)}%` }} /></div>
         : <div className="ml-3.5 truncate text-[11px] text-ink-tertiary">
             {pair.reason || (pair.connected && pair.count === 0 ? t("teamMap.org.connected") : reviews ? t("teamMap.org.reviews") : t("teamMap.org.delegates"))}
+            {showCount && pair.count > 0 && ` · ${pair.count}`}
           </div>}
     </div>
   );
@@ -69,6 +71,7 @@ export function TeamMapDetail({ scope, pairs, bots, onSelect, onClose, fluid = f
   /** On a phone the detail is a section of the page, not a column. */
   fluid?: boolean;
 }) {
+  const showCount = useProfileLook() && fluid;
   const byId = new Map(bots.map((bot) => [bot.id, bot]));
   const counted = pairs.filter((pair) => pair.count > 0 || pair.live);
   let body;
@@ -77,7 +80,7 @@ export function TeamMapDetail({ scope, pairs, bots, onSelect, onClose, fluid = f
     const top = [...counted].sort((a, b) => b.count - a.count).slice(0, 5);
     const max = top[0]?.count ?? 1;
     title = <span className="font-medium text-ink">{t("teamMap.org.busiest")}</span>;
-    body = top.length ? top.map((pair) => <PairRow key={`${pair.sourceBotId}:${pair.targetBotId}`} pair={pair} bots={byId} bars maxCount={max} onSelect={onSelect} />)
+    body = top.length ? top.map((pair) => <PairRow key={`${pair.sourceBotId}:${pair.targetBotId}`} pair={pair} bots={byId} bars maxCount={max} showCount={showCount} onSelect={onSelect} />)
       : <p className="px-2.5 py-2 text-[12px] text-ink-secondary">{t("teamMap.org.noHandoffs")}</p>;
   } else {
     const ids = scope.kind === "bot" ? new Set([scope.bot.id]) : new Set(scope.botIds);
@@ -88,7 +91,7 @@ export function TeamMapDetail({ scope, pairs, bots, onSelect, onClose, fluid = f
     const talked = touching.filter((pair) => pair.count === 0 && !pair.live && pair.connected);
     const group = (label: string, list: TeamMapPair[]) => list.length ? (
       <div key={label}><div className="px-2.5 pb-0.5 pt-2 text-[11px] text-ink-tertiary">{label}</div>
-        {list.map((pair) => <PairRow key={`${pair.sourceBotId}:${pair.targetBotId}`} pair={pair} bots={byId} maxCount={1} onSelect={onSelect} />)}</div>
+        {list.map((pair) => <PairRow key={`${pair.sourceBotId}:${pair.targetBotId}`} pair={pair} bots={byId} maxCount={1} showCount={showCount} onSelect={onSelect} />)}</div>
     ) : null;
     title = scope.kind === "bot"
       ? <><OrgBotAvatar bot={scope.bot} size={20} state={orgState(scope.bot)} ring="var(--color-panel)" /><span className="font-medium text-ink">{scope.bot.name}</span></>

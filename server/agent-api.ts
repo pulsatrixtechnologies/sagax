@@ -4,6 +4,9 @@ import { FILES_NOTE, PRIVATE_FILES_NOTE } from "./messages/staged-file-refs.ts";
 import { failedTurnCause, failedTurnRepeatsReply, failedTurnTool } from "../shared/failed-turn.ts";
 import { isStoppedTurnName } from "../shared/client-cancel.ts";
 import { TURN_NOT_RESUMED } from "../shared/restart-words.ts";
+import { isTurnPrompt, legacyDelegationAnchor, turnAnchorIndex } from "./turns/turn-anchor.ts";
+import { b64, HANDLE_TTL_MS, handleLifetime, signHandle, unb64, verifyHandle, type HandleBody } from "./turns/turn-handle.ts";
+export { HANDLE_TTL_MS, handleExpiresAt, handleLifetime, signHandle, signTurnHandle, verifyHandle, type VerifyHandleResult } from "./turns/turn-handle.ts";
 import { restartCauseNotResumed, restartPendingRow } from "./turns/restart-line-words.ts";
 import { botTextIn, readerLanguage, serverLineIn } from "./people/person-words.ts";
 import { TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR } from "../shared/turn-cause-words.ts";
@@ -51,7 +54,7 @@ import { modelKey } from "../shared/offered-models.ts";
 // drawn like a bot-to-bot one and silent for the person
 // (shared/agent-conversation.ts); the turn still runs as the person.
 import type { GuardDecision, GuardPolicy, GuardTarget, ToolGuardMode } from "./tools/tool-guard.ts";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { parseWakePriority, planPriorityWake, releasePriorityNow, wakeSenderId, type PriorityDelivery } from "./proactive/priority-wake.ts";
 import { TEMP_AGENT_IDLE_HOURS_MAX } from "./temporary-agents.ts";
@@ -244,8 +247,6 @@ export type CreateAgentInput =
     /** The engine and model; absent, the person's own default, as in the app. */
     selection?: { instanceId?: string; model?: string; effort?: string; auto?: boolean };
   };
-/** How long a turn handle stays valid. */
-export const HANDLE_TTL_MS = 7 * 24 * 3_600_000;
 const POLL_MS = 400;
 /** Idle looks in a row that end a wait with no words (a turn that said nothing or failed). */
 const IDLE_LOOKS_DONE = 3;
@@ -453,6 +454,11 @@ export interface StoredMessage {
   tool?: { name?: string; ok?: boolean; output?: string; limitFailover?: LimitFailoverLine } | null;
   /** false: the row ended a failed turn (a limit's words an engine said too). */
   turnSucceeded?: boolean;
+  /** #6089: the cause of a sign-in refusal the composer reported for this
+   * prompt (the chat holds no row for it, #2013). */
+  requestSignInFailure?: string;
+  /** A handed-over request (phase request): a delegation's anchor. */
+  roomRequest?: { id: string; phase: "request" | "result" };
   /** image: an attached image the agent API can hand over
    * (read_transcript_attachment, #3203); inline: carried by a tag in the
    * text, so it is not listed again in files. */
@@ -460,6 +466,8 @@ export interface StoredMessage {
   /** A send that waited in the server queue: the id its 202 answered
    * (the handle's anchor), stored on the line when its own turn starts. */
   queueId?: string;
+  /** The bot that sent this prompt (send_prompt or a delegation). */
+  peerBotId?: string;
   /** #2922: a person's line that answers a card (the card message's id):
    * part of the turn it unblocked, not a new prompt. */
   replyToId?: string;
@@ -663,8 +671,10 @@ export interface AgentApiDeps {
   /** #3203: copy a stored attached image into a bot caller's own workspace;
    * answers the workspace-relative path. */
   saveAttachment?(caller: AgentCaller, name: string): string | Refusal;
-  /** The live state of one conversation. */
   turnState(agentId: string, threadId: string): TurnState;
+  turnTakeoverPending?(threadId: string, promptAt: number, answeredAt: number | null): boolean;
+  /** #6089: the bot that opened the conversation, and its delegation. */
+  threadOpener?(agentId: string, threadId: string): { delegationId?: string; botId: string } | undefined;
   /** #2922: the cards the turn waits on (child threads included), filtered
    * for this caller. Absent: await_turn reads turnState only. */
   pendingApproval?(caller: AgentCaller, agentId: string, threadId: string, since?: number, anchorId?: string): PendingApproval | null;
@@ -685,8 +695,11 @@ export interface AgentApiDeps {
    * is anchored on. They survive a restart; a pending send_prompt receipt
    * checks them as well as the transcript. queuedAt is when the item was
    * queued (payload.queuedAt): only an item queued at or after the receipt's
-   * issued_at can be that send. */
-  queuedPrompts?(threadId: string): Array<{ id: string; text: string; queuedAt: number }>;
+   * issued_at can be that send. peerBotId: the bot that sent it. */
+  queuedPrompts?(threadId: string): Array<{ id: string; text: string; queuedAt: number; peerBotId?: string }>;
+  /** #6089: a bot's queued prompt with no send id was cancelled here (its
+   * sender is no longer known). */
+  hasCancelledUnidentifiedPrompt?(agentId: string, threadId: string): boolean;
   /** Put the prompt (and the staged files) into the conversation and start or
    * queue its turn. messageId is the stored prompt's id, when known. */
   post(caller: AgentCaller, agentId: string, threadId: string, prompt: string, files: FileInput[], wake?: PriorityDelivery): Promise<{ messageId: string | null } | Refusal>;
@@ -803,7 +816,7 @@ export interface TurnResult {
 export { TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR };
 
 /** #2922: a card a little older than the handle (the prompt line's own
- * clock) is still this turn's, like turnAnchorIndex's tolerance. */
+ * clock) is still this turn's. */
 const ANCHOR_SLACK_MS = 1_000;
 
 /** #2922: a card under model review: wait this long before looking again. */
@@ -866,9 +879,6 @@ interface CursorKey {
   id: string;
 }
 
-const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
-const unb64 = (text: string) => Buffer.from(text, "base64url").toString("utf8");
-
 export function encodeCursor(key: CursorKey): string {
   return `c1.${b64(`${key.at}\n${key.threadId}\n${key.id}`)}`;
 }
@@ -887,51 +897,7 @@ function compareKeys(a: CursorKey, b: CursorKey): number {
   return a.at - b.at || (a.threadId < b.threadId ? -1 : a.threadId > b.threadId ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-/** The claims inside a turn handle. Decision (audit 2026-10-29, B8): the
- * handle is opaque by contract. It is HMAC signed (never forged) and stays
- * base64url readable, because nothing in it is secret (the agent, the
- * conversation, the caller's own key) and a readable body costs nothing; but
- * its layout is not an interface and may change. Every value a caller needs
- * comes back as a result field: agent_id, thread_id and expires_at. */
-interface HandleBody {
-  /** agent id */
-  a: string;
-  /** conversation */
-  t: string;
-  /** the prompt's message id, when it was stored at once */
-  m: string | null;
-  /** issued at (ms): a queued prompt's turn is what follows it */
-  i: number;
-  /** caller key: a handle answers only the caller it was given to */
-  c: string;
-}
-
 const callerKey = (caller: AgentCaller) => `${caller.kind}:${caller.id}`;
-
-export function signHandle(secret: Buffer, body: HandleBody): string {
-  const payload = b64(JSON.stringify(body));
-  const mac = createHmac("sha256", secret).update(payload).digest("base64url").slice(0, 32);
-  return `turn_${payload}.${mac}`;
-}
-
-/** The same handle send_prompt returns, for a one-way send whose prompt is
- * stored when its turn starts (messageId null until then). */
-export function signTurnHandle(secret: Buffer, input: {
-  agentId: string;
-  threadId: string;
-  messageId: string | null;
-  issuedAt: number;
-  callerId: string;
-  callerKind: "bot" | "person";
-}): string {
-  return signHandle(secret, {
-    a: input.agentId,
-    t: input.threadId,
-    m: input.messageId,
-    i: input.issuedAt,
-    c: `${input.callerKind}:${input.callerId}`,
-  });
-}
 
 /** Why await_turn refused a handle. verifyHandle yields format, signature or
  * age; await_turn adds other_agent and other_caller after a valid body. */
@@ -947,12 +913,6 @@ export const BAD_HANDLE_CODE: Record<BadHandleReason, string> = {
   other_agent: "handle_agent_mismatch",
   other_caller: "handle_session_mismatch",
 };
-
-export type VerifyHandleResult =
-  | { ok: true; body: HandleBody }
-  /** age: the signature held, so the body is authentic and comes back. */
-  | { ok: false; reason: "age"; body: HandleBody }
-  | { ok: false; reason: "signature" | "format" };
 
 const BAD_HANDLE_HINT =
   "Call read_latest_page with the agent_id and the thread_id send_prompt returned (it needs no handle), or await_turn without a handle.";
@@ -975,40 +935,6 @@ export function badHandleRefusal(reason: BadHandleReason, threadId?: string | nu
     ...named,
     hint: BAD_HANDLE_HINT,
   });
-}
-
-/** When a handle stops being valid (ms since the epoch). */
-export const handleExpiresAt = (issuedAt: number): number => issuedAt + HANDLE_TTL_MS;
-
-/** The lifetime fields every answer that carries a handle publishes (#1896):
- * `expires_at` (unix ms, the contract since 0.8.24), the same instant as an
- * ISO 8601 string, and the handle's whole lifetime in ms. */
-export function handleLifetime(issuedAt: number): { expires_at: number; expires_at_iso: string; ttl_ms: number } {
-  const expiresAt = handleExpiresAt(issuedAt);
-  return { expires_at: expiresAt, expires_at_iso: new Date(expiresAt).toISOString(), ttl_ms: HANDLE_TTL_MS };
-}
-
-export function verifyHandle(secret: Buffer, handle: string, now: number): VerifyHandleResult {
-  if (typeof handle !== "string" || !handle.startsWith("turn_") || handle.length > 1_200) {
-    return { ok: false, reason: "format" };
-  }
-  const [payload, mac] = handle.slice(5).split(".");
-  if (!payload || !mac) return { ok: false, reason: "format" };
-  const expected = createHmac("sha256", secret).update(payload).digest("base64url").slice(0, 32);
-  const given = Buffer.from(mac);
-  if (given.length !== expected.length || !timingSafeEqual(given, Buffer.from(expected))) {
-    return { ok: false, reason: "signature" };
-  }
-  try {
-    const body = JSON.parse(unb64(payload)) as HandleBody;
-    if (typeof body.a !== "string" || typeof body.t !== "string" || typeof body.i !== "number" || typeof body.c !== "string") {
-      return { ok: false, reason: "format" };
-    }
-    if (now - body.i > HANDLE_TTL_MS) return { ok: false, reason: "age", body };
-    return { ok: true, body };
-  } catch {
-    return { ok: false, reason: "format" };
-  }
 }
 
 // ── rate limits ───────────────────────────────────────────────────────
@@ -1163,24 +1089,6 @@ function pageBefore(entries: readonly TranscriptEntry[], before: CursorKey | nul
 
 // ── turns ─────────────────────────────────────────────────────────────
 
-/** Index of the prompt that anchors a handle, or -1 when it is not in the transcript yet. */
-function turnAnchorIndex(messages: readonly StoredMessage[], anchor: { id: string | null; at: number }): number {
-  if (anchor.id) {
-    // #2575: a queued send is stored when its own turn starts, under a new
-    // id that carries the queueId the handle names. Until then the anchor
-    // is not in the transcript: never borrow another prompt's line.
-    return messages.findIndex((message) => message.id === anchor.id || message.queueId === anchor.id);
-  }
-  // A send that answered no id (a front send): the newest user line at or
-  // after the handle's time is the prompt.
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index]!;
-    if (message.at < anchor.at - 1_000) break;
-    if (message.role === "user") return index;
-  }
-  return -1;
-}
-
 /** #3008: a failed turn's cause as an AI client reads it: an engine that
  * died before replying is one plain sentence, never its stderr tail. */
 function turnFailureWords(cause: string): string {
@@ -1194,17 +1102,16 @@ function turnFailureWords(cause: string): string {
  * text, the words after the turn's last tool call. */
 type TurnRestart = "pending" | "resumed" | "not_resumed" | null;
 
-function turnReply(messages: readonly StoredMessage[], anchor: { id: string | null; at: number }, language?: string): { reply: string; sawAnchor: boolean; failed: string | null; stopped: boolean; followUp: "answer" | "text" | null; answerNotStartedAt: number | null; restart: TurnRestart; restartAt: number | null; limit: LimitFailoverLine | null } {
+function turnReply(messages: readonly StoredMessage[], anchor: { id: string | null; at: number }, language?: string): { reply: string; promptId: string | null; laterPrompt: boolean; failed: string | null; signInFailure: boolean; answeredAt: number | null; stopped: boolean; followUp: "answer" | "text" | null; answerNotStartedAt: number | null; restart: TurnRestart; restartAt: number | null; limit: LimitFailoverLine | null } {
   const start = turnAnchorIndex(messages, anchor);
-  if (start < 0) return { reply: "", sawAnchor: false, failed: null, stopped: false, followUp: null, answerNotStartedAt: null, restart: null, restartAt: null, limit: null };
-  // #3217: a server restart cut this turn: "pending" from the stop's note
-  // (or the resuming step) until the resumed turn's words ("resumed") or a
-  // row saying it did not resume ("not_resumed"). The words written before
-  // the cut are progress, never the reply.
+  if (start < 0) return { reply: "", promptId: null, laterPrompt: false, failed: null, signInFailure: false, answeredAt: null, stopped: false, followUp: null, answerNotStartedAt: null, restart: null, restartAt: null, limit: null };
+  // #3217: a restart leaves the turn pending until it answers or fails.
+  // Text before the cut belongs to progress.
   let restart: TurnRestart = null;
   let restartAt: number | null = null;
   let run: string[] = [];
   let lastRun: string[] = [];
+  let answeredAt: number | null = null;
   // #3008: the turn's last word is a failed-turn row (the engine died, a
   // provider refused): the turn failed, even with words before it.
   let failed: string | null = null;
@@ -1218,16 +1125,18 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
   // #3056: the time of an ask_choice answer line with no bot row after it
   // yet: the answer's own turn may not have started.
   let answerNotStartedAt: number | null = null;
-  // #3530: the conversation's usage-limit line that left this turn
-  // unanswered (no engine could answer, or out of credit), until words of an
-  // answer come after it (the held message, sent again at the reset). Its
-  // plain words, when an engine's own failed text repeats them, are no reply.
+  // The line that leaves the turn unanswered, until a retry answers it.
+  // The line's own words, repeated by an engine as failed text, are no reply.
   let limit: { line: LimitFailoverLine; words: string } | null = null;
+  let laterPrompt = false;
   for (const message of messages.slice(start + 1)) {
+    if (isTurnPrompt(message)) {
+      laterPrompt = true;
+      break;
+    }
     if (message.role === "user" && (message.kind ?? "text") === "text") {
       // #2922: the person's answer to a card is part of this turn: the reply
       // is the words after it, never the ones before the card.
-      if (!message.replyToId) break;
       if (run.length) lastRun = run;
       run = [];
       if (followUp === "answer") {
@@ -1283,6 +1192,7 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
     if (said && limit && message.turnSucceeded === false && said === limit.words.trim()) continue;
     if (said) limit = null;
     if (said) {
+      if (message.turnSucceeded) answeredAt = message.at;
       run.push(said);
       failed = null;
       stopped = false;
@@ -1293,16 +1203,23 @@ function turnReply(messages: readonly StoredMessage[], anchor: { id: string | nu
   const joined = followUp ? "" : (run.length ? run : lastRun).join("\n\n");
   // a row that only repeats the reply (flagged after it answered) is no failure
   if (failed !== null && joined && failedTurnRepeatsReply(failed, [joined])) failed = null;
+  // #6089: read the terminal reconnect line after account rotation is exhausted
+  // (#6185), or the cause on the prompt when the composer reported the failure.
+  const reconnect = limit?.line.kind === "exhausted" && limit.line.cause === "signed_out" ? limit : null;
+  const signInFailure = reconnect?.words ?? messages[start]!.requestSignInFailure;
+  failed = signInFailure ?? failed;
   return {
     reply: clipEntry(joined, REPLY_MAX_CHARS),
-    sawAnchor: true,
+    promptId: messages[start]!.id,
+    laterPrompt,
     failed: failed === null ? null : turnFailureWords(serverLineIn(language, failed)),
+    signInFailure: signInFailure !== undefined, answeredAt,
     stopped: stopped && !joined,
     followUp,
     answerNotStartedAt: followUp === "text" ? answerNotStartedAt : null,
     restart,
     restartAt,
-    limit: limit?.line ?? null,
+    limit: reconnect ? null : limit?.line ?? null,
   };
 }
 
@@ -1318,10 +1235,8 @@ function turnSteps(
   if (start < 0) return [];
   const steps: TurnStep[] = [];
   for (const message of messages.slice(start + 1)) {
-    if (message.role === "user" && (message.kind ?? "text") === "text") {
-      if (!message.replyToId) break;
-      continue;
-    }
+    if (isTurnPrompt(message)) break;
+    if (message.role === "user" && (message.kind ?? "text") === "text") continue;
     const entry = toEntry(threadId, message, language);
     if (!entry || (entry.kind !== "tool" && entry.kind !== "note" && !(entry.kind === "text" && entry.role === "agent"))) continue;
     const key = keyOf(entry);
@@ -1887,7 +1802,7 @@ function createAgentApiHandlers(env: {
         const verified = verifyHandle(deps.secret, args.handle, now());
         // Altered or not a handle: nothing in it is trusted, nothing is read.
         if (!verified.ok && verified.reason !== "age") return badHandleRefusal(verified.reason);
-        const body = verified.body;
+        let body = verified.body;
         if (body.a !== agentId) {
           // Authentic, but for another agent (the caller mixed up agent_id).
           // Name the handle's conversation and agent only when it is one of
@@ -1898,23 +1813,38 @@ function createAgentApiHandlers(env: {
           return own ? badHandleRefusal("other_agent", body.t, body.a) : badHandleRefusal("other_agent");
         }
         const reason: BadHandleReason | null = !verified.ok ? "age" : body.c !== callerKey(caller) ? "other_caller" : null;
-        if (!reason) return ok({ ...resultBody(await waitTurn(body, args.handle, timeoutMs!, signal, after, caller)), ...handleLifetime(body.i) });
         // The caller key is the person's principal id (or the bot id), never
         // the MCP session or AI client: a person who reconnects after an idle
-        // gap (new session, same person) matches and lands above (#1896).
+        // gap (new session, same person) matches and is answered below (#1896).
         // The handle is authentic (its signature held). A conversation of the
         // caller's own (deps.threads) is one it may read anyway with
         // read_latest_page: naming it, or answering from it, discloses nothing.
-        if (!deps.threads(caller, agentId).some((thread) => thread.threadId === body.t)) return badHandleRefusal(reason);
-        // Expired, or issued to another session of a caller who may read the
-        // conversation: answer that turn as read_latest_page would, without a
-        // handle (a new one would anchor at the wrong time).
+        const own = () => deps.threads(caller, agentId).some((thread) => thread.threadId === body.t);
+        if (reason && !own()) return badHandleRefusal(reason);
+        // #6089: an older bot handle named no prompt. It waits the delegation
+        // its sender opened the conversation with; when that sender sent another
+        // prompt there, it is read from thread_id as a handle the server can no
+        // longer resolve (a rotated key answers the same: bad_handle).
+        let recovered: BadHandleReason | null = reason;
+        if (!body.m && body.c.startsWith("bot:")) {
+          const anchor = legacyDelegationAnchor(deps, body.a, body.t, body.c.slice(4));
+          if (anchor) body = { ...body, m: anchor };
+          else if (anchor === null) recovered ??= "format";
+        }
+        if (recovered && !reason && !own()) return badHandleRefusal(recovered);
+        if (!recovered) return ok({ ...resultBody(await waitTurn(body, args.handle, timeoutMs!, signal, after, caller)), ...handleLifetime(body.i) });
+        // Expired, issued to another session, or an older handle the server
+        // cannot tie to one prompt, of a caller who may read the conversation:
+        // answer that turn as read_latest_page would, without a handle (a new
+        // one would anchor at the wrong time).
         const result = await waitTurn(body, "", timeoutMs!, signal, after, caller);
+        const why = recovered === "age" ? "The handle expired" : recovered === "other_caller" ? "The handle was issued to another session"
+          : "The handle is an older one that names no prompt, and its sender sent another prompt here";
         return ok({
           ...resultBody(result),
           handle: null,
-          recovered_from: BAD_HANDLE_CODE[reason],
-          note: `${reason === "age" ? "The handle expired" : "The handle was issued to another session"}; this answer was read from thread_id ${body.t}. ${result.finished ? "" : "The turn is still going: call await_turn without a handle, or read_latest_page with this thread_id. "}Never send the prompt again.`,
+          recovered_from: BAD_HANDLE_CODE[recovered],
+          note: `${why}; this answer was read from thread_id ${body.t}. ${result.finished ? "" : "The turn is still going: call await_turn without a handle, or read_latest_page with this thread_id. "}Never send the prompt again.`,
         });
       }
       // No handle: the in-flight turn of the caller's newest conversation
@@ -1926,9 +1856,10 @@ function createAgentApiHandlers(env: {
       if (!threadId) return ok({ agent_id: agentId, finished: true, status: "idle", reply: "", note: "You have no conversation with this agent yet." });
       const body: HandleBody = { a: agentId, t: threadId, m: lastUser?.id ?? null, i: lastUser?.at ?? now(), c: callerKey(caller) };
       const handle = signHandle(deps.secret, body);
-      const read = turnReply(deps.messages(threadId), { id: body.m, at: body.i });
-      const reconnect = read.limit?.kind === "exhausted" && read.limit.cause === "signed_out";
-      if (deps.turnState(agentId, threadId) === "idle" && read.restart !== "pending" && !reconnect) {
+      // Read a restart, a failure or a pending takeover through the wait.
+      const read = turnReply(deps.messages(threadId), { id: body.m, at: body.i }, deps.language?.(caller));
+      if (deps.turnState(agentId, threadId) === "idle" && read.restart !== "pending" && read.failed === null &&
+          !deps.turnTakeoverPending?.(threadId, body.i, read.answeredAt)) {
         const last = [...entries].reverse().find((entry) => entry.thread_id === threadId && entry.role === "agent" && entry.kind === "text");
         return ok({ handle, ...handleLifetime(body.i), agent_id: agentId, thread_id: threadId, finished: true, status: "idle", reply: last?.text ?? "" });
       }
@@ -2443,23 +2374,27 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
       // #2922: a card of THIS turn (created after the handle's time) the
       // caller must answer, here or down the handoff, is the answer, before
       // any "finished": the turn is blocked on it.
-      const pending = caller && deps.pendingApproval ? deps.pendingApproval(caller, body.a, body.t, body.i - ANCHOR_SLACK_MS, body.m ?? undefined) : null;
+      const pending = read.promptId && !read.laterPrompt && caller && deps.pendingApproval
+        ? deps.pendingApproval(caller, body.a, body.t, body.i - ANCHOR_SLACK_MS, read.promptId) : null;
       // A waiting conversation with no card of this turn for this caller: the
       // card is someone else's (a teammate's thread another person answers,
       // or any card down the handoff for a bot caller), or one an earlier
       // turn left. The turn runs on for this caller, or is done.
-      const state: TurnState = pending && raw === "waiting" && !pending.approvals.length
+      const takeover = raw === "idle" && read.promptId && read.failed === null && !read.limit && !read.stopped &&
+        deps.turnTakeoverPending?.(body.t, body.i, read.answeredAt);
+      const promptState = read.laterPrompt ? "idle" : takeover ? "running" : !read.promptId && raw === "waiting" ? "queued" : raw;
+      const state: TurnState = pending && promptState === "waiting" && !pending.approvals.length
         ? (pending.blockedElsewhere || pending.engineBusy ? "running" : "idle")
-        : raw;
+        : promptState;
       if (pending?.approvals.length) {
         const result = unfinished(body, handle, "waiting", read.reply, after, "waiting_for_approval", language);
         return { ...result, approval: pending.approvals[0]!, approvals: pending.approvals };
       }
       const reviewing = pending?.reviewing === true;
       // #3530: no engine answered this turn under their usage limits
-      const limited = state === "idle" && read.sawAnchor && read.limit && !reviewing ? limitUnanswered(read.limit, language, timeZone) : null;
+      const limited = state === "idle" && read.promptId && read.limit && !reviewing ? limitUnanswered(read.limit, language, timeZone) : null;
       if (limited && !limited.held) {
-        deps.collected?.(body.a, body.t);
+        if (!read.laterPrompt) deps.collected?.(body.a, body.t);
         const signInFailed = limited.why.reason === "signed_out";
         return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: signInFailed ? "failed" : "interrupted",
           ...(signInFailed ? {} : { resumed: false }), reply: "", ...limited.why };
@@ -2468,16 +2403,16 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
       const answerTurnAhead = read.answerNotStartedAt !== null
         && answerTurnSeen !== read.answerNotStartedAt
         && now() - read.answerNotStartedAt < ANSWER_TURN_START_MS;
-      if (state === "idle" && read.sawAnchor && reviewing) {
+      if (state === "idle" && read.promptId && reviewing) {
         // a reviewer still decides a card of this turn: not finished
         idleLooks = 0;
       } else if (limited) {
         // #3530: the message is held for the reset: not finished
         idleLooks = 0;
-      } else if (state === "idle" && read.sawAnchor && restartPending) {
+      } else if (state === "idle" && read.promptId && restartPending) {
         // #3217: the restart's resume has not answered yet: not finished
         idleLooks = 0;
-      } else if (state === "idle" && read.sawAnchor && read.followUp === "answer" && followUpLooks < FOLLOW_UP_LOOKS) {
+      } else if (state === "idle" && read.promptId && read.followUp === "answer" && followUpLooks < FOLLOW_UP_LOOKS) {
         // #3007: an ask_choice was answered and the person's answer line is
         // not in the conversation yet (a late answer waits for the turn
         // before it to end): not finished. Once the answer is recorded and
@@ -2485,32 +2420,29 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
         // idle looks below end the wait at once.
         followUpLooks += 1;
         idleLooks = 0;
-      } else if (state === "idle" && read.sawAnchor && answerTurnAhead) {
+      } else if (state === "idle" && read.promptId && answerTurnAhead) {
         // #3056: the answer is recorded but its own turn has not started
         // yet: an idle conversation now is the gap before it, never a
         // finished turn with no words. Bounded by ANSWER_TURN_START_MS.
         idleLooks = 0;
-      } else if (state === "idle" && read.sawAnchor) {
+      } else if (state === "idle" && read.promptId) {
         idleLooks += 1;
         // #2922: a reply needs a second idle look: a question card the bot
         // raises right after its words lands between two polls. With no
         // time left for that look (timeout_ms 0), the reply is the answer.
-        const lastLook = Boolean(signal?.aborted) || now() + POLL_MS > deadline;
+        const lastLook = read.laterPrompt || Boolean(signal?.aborted) || now() + POLL_MS > deadline;
         if (((read.reply || read.failed !== null || read.stopped) && (idleLooks >= 2 || lastLook)) || idleLooks >= IDLE_LOOKS_DONE) {
           // the reply is collected: an AI client's conversation leaves the
           // person's list (server/threads/background-sweep.ts)
-          deps.collected?.(body.a, body.t);
+          if (!read.laterPrompt) deps.collected?.(body.a, body.t);
           // #3217: a turn a restart cut and nothing resumed says so: the
           // person sends the request again.
           if (read.restart === "not_resumed" || restartLost) {
             return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "interrupted", interrupted: true, resumed: false, reason: "restart", reply: "",
               error: read.failed ?? turnFailureWords(serverLineIn(language, TURN_NOT_RESUMED)) };
           }
-          // #3008: a turn that ended on a failed-turn row says so, never
-          // "finished" with an empty reply.
-          if (read.failed !== null) {
-            return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "failed", reply: read.reply, error: read.failed };
-          }
+          if (read.failed !== null) return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "failed",
+            reply: read.reply, error: read.failed, ...(read.signInFailure ? { reason: "signed_out" as const } : {}) };
           // M-20261129-059: a turn a Stop ended before it answered says so
           if (read.stopped) {
             return { handle, agent_id: body.a, thread_id: body.t, finished: true, status: "interrupted", interrupted: true, resumed: false, reason: "stopped", reply: "",

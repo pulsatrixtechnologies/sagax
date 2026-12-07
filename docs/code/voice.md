@@ -17,6 +17,14 @@ speech-only source uses the available transcription provider. The call
 settings save the voice for the selected provider, effective on the next
 reply.
 
+This path has no streaming partials, so nothing tells a finished sentence
+from a breath. One steady silence ends the phrase (`STEADY_ENDPOINT` in
+`src/lib/voice-mode/turns.ts`, about 850 ms) and the voice's contour never
+ends it early: every ended turn is a whole answer from the bot, and a
+quarter second of quiet inside "Hello, hello. This is a test." used to make
+three turns and three answers. The pause preference and "Faster end of
+turn" apply to the realtime call only.
+
 The realtime voice uses `GET /voice/realtime` to bridge the call to xAI's
 Voice Agent API. Every completed utterance enters the bot's conversation
 through `server/voice/realtime-call-host.ts`. The voice provider speaks the
@@ -138,7 +146,7 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   person's content key) and is dropped 30 days after the call; the records
   file keeps metadata, never a word said. A callee who asks to stop goes on
   the person's own stop list for good.
-- Tests: `server/outbound-conversation.test.ts`.
+- Tests: `business/server/outbound/outbound-conversation.test.ts`.
 - Every placed call is a live conversation, never a spoken message (#4193):
   the one-way call Sagax built (inline TwiML through `twilio_api_write`) and
   the line's message mode are gone. `place_phone_call` takes `objective`,
@@ -159,7 +167,7 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   do-not-call list. A dry run and the harness's own call go as they are.
   `voice_sms` is a text like a Twilio Messages create
   (`shared/outbound.ts`): the same card and allowed recipients. Tests:
-  `server/voice-call-redirect-parity.test.ts`.
+  `business/server/outbound/voice-call-redirect-parity.test.ts`.
 
 ## Meetings: the bot takes notes (2026-10-16)
 

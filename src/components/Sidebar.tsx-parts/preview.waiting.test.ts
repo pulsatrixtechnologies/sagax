@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Bot, Message } from "@/state/store";
-import { preview, teammateWaitLine, waitingLine } from "./preview";
+import { preview, teammateWaitLine, teammateWaitTarget, waitingLine } from "./preview";
 
 describe("waiting lines", () => {
   it("names the card the bot waits on", () => {
@@ -14,8 +14,40 @@ describe("waiting lines", () => {
   });
 
   it("names the awaited teammates", () => {
-    expect(teammateWaitLine({ waitingOnTeammates: ["Milo", "Lina"] })).toBe("Waiting on Milo, Lina…");
+    expect(teammateWaitLine({
+      waitingOnTeammates: [{ botId: "b-milo", name: "Milo", threadId: "t-1" }, { botId: "b-lina", name: "Lina", threadId: "t-2" }],
+    })).toBe("Waiting on Milo, Lina…");
     expect(teammateWaitLine({})).toBe("Waiting on a teammate…");
+  });
+
+  // #6031: the row says what is blocked, not only who
+  it("says what the one awaited teammate is asked for", () => {
+    expect(teammateWaitLine({ waitingOnTeammates: [{ botId: "b-milo", name: "Milo", work: "Rewrite the pricing page", threadId: "t-1" }] }))
+      .toBe("Waiting on Milo: Rewrite the pricing page…");
+  });
+
+  it("keeps a plain named line without a work line (an older server)", () => {
+    expect(teammateWaitLine({ waitingOnTeammates: [{ botId: "b-milo", name: "Milo" }] })).toBe("Waiting on Milo…");
+  });
+
+  it("counts the awaited teammates once a list would fill the row", () => {
+    const many = ["Milo", "Lina", "Geo", "Ada"].map((name, index) => ({ botId: `b-${index}`, name, work: "Review the changelog" }));
+    expect(teammateWaitLine({ waitingOnTeammates: many })).toBe("Waiting on 4 teammates…");
+    const few = many.slice(0, 3);
+    expect(teammateWaitLine({ waitingOnTeammates: few })).toBe("Waiting on Milo, Lina, Geo…");
+  });
+
+  describe("teammateWaitTarget", () => {
+    it("points at the one awaited teammate's conversation", () => {
+      expect(teammateWaitTarget({ waitingOnTeammates: [{ botId: "b-milo", name: "Milo", work: "Rewrite the pricing page", threadId: "t-1" }] }))
+        .toEqual({ botId: "b-milo", threadId: "t-1" });
+    });
+
+    it("names no target for several teammates, or without a conversation to open", () => {
+      expect(teammateWaitTarget({ waitingOnTeammates: [{ botId: "b-milo", name: "Milo", threadId: "t-1" }, { botId: "b-lina", name: "Lina", threadId: "t-2" }] })).toBeUndefined();
+      expect(teammateWaitTarget({ waitingOnTeammates: [{ botId: "b-milo", name: "Milo" }] })).toEqual({ botId: "b-milo" });
+      expect(teammateWaitTarget({})).toBeUndefined();
+    });
   });
 });
 

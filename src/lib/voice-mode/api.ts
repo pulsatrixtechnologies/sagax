@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { VoiceKeyInfo, VoiceModeRefusalCause, VoiceModeSettings, VoiceModeStatus, VoiceProviderFailure } from "../../../shared/voice-mode";
-import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceTtsProvider, type CatalogVoiceProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
+import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
 import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "./settings";
 import { readableError } from "../plain-error";
 import { activeLocale } from "../i18n";
@@ -589,12 +589,20 @@ export function voiceModeRealtimeUrl(botId: string, settings: VoiceModeSettings,
   return `${origin.replace(/^http/, "ws")}${base(botId)}/realtime?${query}`;
 }
 
+/** A call runs as an ordinary turn of the bot whose replies are spoken by a
+ * speech source: xAI, OpenAI, ElevenLabs or a computer / speech server. Only
+ * xAI's realtime voice listens in one session; the rest hears through the
+ * call's transcription and speaks each reply (#6331). */
+export type CallSpeechProvider = Exclude<VoiceTtsProvider, "auto">;
+
 export type CallVoiceRoute =
-  | { kind: "local"; tts: CatalogVoiceProvider; stt: Exclude<VoiceSttChoice, "auto">; canFallback: boolean }
+  | { kind: "local"; tts: CallSpeechProvider; stt: Exclude<VoiceSttChoice, "auto">; canFallback: boolean }
   | { kind: "realtime"; localUnavailable: boolean };
 
-/** Keep an explicit local speech choice on the call. A speech-only source
- * keeps the separately selected transcription provider. */
+/** Keep the speech provider the person chose for this bot on the call: a
+ * computer, a speech server or one of the hosted voices they have a key for
+ * (#6331, D-20261130-012). A speech-only source keeps the separately
+ * selected transcription provider. */
 export function callVoiceRoute(
   status: VoiceModeStatus | null | undefined,
   botId: string,
@@ -602,13 +610,15 @@ export function callVoiceRoute(
 ): CallVoiceRoute | null {
   if (!status) return null;
   const { tts, stt } = voiceSettingsForBot(settings, botId);
-  const local = isCatalogVoiceProvider(tts);
-  if (local && status.providers?.tts.includes(tts)) {
-    const hearing = status.providers.stt;
-    const ear = stt !== "auto" ? stt : hearing.includes(tts) ? tts : status.stt ?? hearing.find(isCatalogVoiceProvider);
+  const offered = status.providers?.tts ?? [];
+  if (tts !== "auto" && offered.includes(tts)) {
+    const hearing = status.providers!.stt;
+    // an OpenAI or ElevenLabs choice speaks with that provider and hears
+    // with the selected or resolved transcription provider, xAI by default
+    const ear = stt !== "auto" && hearing.includes(stt) ? stt : status.stt && hearing.includes(status.stt) ? status.stt : hearing[0];
     if (ear && hearing.includes(ear)) return { kind: "local", tts, stt: ear, canFallback: status.realtime === true };
   }
-  return status.realtime === true ? { kind: "realtime", localUnavailable: local } : null;
+  return status.realtime === true ? { kind: "realtime", localUnavailable: !isCatalogVoiceProvider(tts) } : null;
 }
 
 /** The person's providers for this bot, or for no bot (Settings > Voice):

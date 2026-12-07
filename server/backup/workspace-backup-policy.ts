@@ -1,4 +1,5 @@
 import { isMap, isScalar, isSeq, parseAllDocuments, visit as visitYaml } from "yaml";
+import { isStoreId } from "../store-id.ts";
 import { parseStoredConfig } from "../config.ts";
 import { WORKSPACE_BACKUP_RECONNECT, type WorkspaceBackupReconnect, type WorkspaceBackupReconnectCategory } from "../../shared/workspace-backup.ts";
 
@@ -768,4 +769,20 @@ export function configSecretCounts(value: unknown): { providerKeys: number; mcp:
 export function disposableEngineHomePath(path: string): boolean {
   const rest = ENGINE_HOME.exec(path)?.[1];
   return !!rest && /^(?:tmp|\.tmp|\.cache|Library\/Caches)(?:\/|$)/i.test(rest);
+}
+
+export function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function countRosterRecords(value: unknown): number {
+  if (!Array.isArray(value)) throw new Error("A workspace roster is not a valid JSON array.");
+  const ids = new Set<string>();
+  for (const item of value) {
+    if (!record(item) || !isStoreId(item.id) || ids.has(item.id)) throw new Error("A workspace roster contains an invalid or duplicate identifier.");
+    ids.add(item.id);
+    if (item.threadId !== undefined && !isStoreId(item.threadId)) throw new Error("A workspace roster contains an invalid thread identifier.");
+    if (item.tasks !== undefined && (!Array.isArray(item.tasks) || !item.tasks.every((task) => record(task) && isStoreId(task.threadId)))) throw new Error("A workspace roster contains invalid task records.");
+  }
+  return value.length;
 }

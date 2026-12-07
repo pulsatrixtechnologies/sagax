@@ -9,7 +9,6 @@
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { OrgPhoneCalls } from "../components/settings/OrgPhoneCalls";
 import { PhoneCallsCard } from "../components/settings/PhoneCallsCard";
 import { OrgTeamSecrets } from "../components/settings/OrgTeamSecrets";
 import { OrgVaultExportPolicy } from "../components/settings/OrgVaultExportPolicy";
@@ -186,16 +185,9 @@ function Gallery() {
           <GalleryBotsLink />
         </SettingsGroup>
       </Sample>
-      <Sample id="experimental-phone-calls-off">
-        <SettingsGroup title={t("settings.experimental.title")} groupId="experimental">
-          <OrgPhoneCalls initial={{ enabled: false, callbackNumber: "+15145550100", doNotCall: ["+15145550142"] }} />
-        </SettingsGroup>
-      </Sample>
-      <Sample id="experimental-phone-calls-on">
-        <SettingsGroup title={t("settings.experimental.title")} groupId="experimental">
-          <OrgPhoneCalls initial={{ enabled: true, callbackNumber: "+15145550100", doNotCall: ["+15145550142", "+14385550199"] }} />
-        </SettingsGroup>
-      </Sample>
+      {/* The editable phone-call pilot (OrgPhoneCalls) is a business feature
+          (business/src/settings/): it draws in its own layout tests and in the
+          business gallery, not in the core's. */}
       <Sample id="voice-phone-calls"><PhoneCallsCard /></Sample>
       <Sample id="telemetry">
         <SettingsGroup title={t("settings.loopGuard.title")} groupId="loopGuard"><LoopGuardRow /></SettingsGroup>

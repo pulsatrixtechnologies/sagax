@@ -3,16 +3,16 @@
 // never a line per sweep. A busy computer says it is busy, not silent.
 import { describe, expect, it } from "vitest";
 
+import { workerKey } from "../worker-lifecycle.ts";
 import { MACHINE_TURN_WAIT_MS } from "../workers.ts";
 import { createNoticeMachineWaits } from "./noticeMachineWaits.ts";
 
 const HELD_AT = 1_000;
 const row = { messageId: "m-1", deviceId: "demo-mac", userId: "morgan@example.test", authorId: "p_morgan", started: false, heldAt: HELD_AT, botId: "bot-desk" };
 
-function waitingServer(overrides: Record<string, unknown> = {}) {
+function waitingServer(overrides: { online?: boolean; extra?: typeof row[]; inflight?: Map<string, string[]> } = {}) {
   const appended: { threadId: string; row: Record<string, any> }[] = [];
-  const queued = [{ ...row }, ...((overrides.extra as typeof row[]) ?? [])];
-  const inflight = (overrides.inflight as string[] | undefined) ?? [];
+  const queued = [{ ...row }, ...(overrides.extra ?? [])];
   const host = {
     get queuedWorkerTurns() { return queued; },
     get registeredWorkers() {
@@ -21,7 +21,7 @@ function waitingServer(overrides: Record<string, unknown> = {}) {
         : [{ deviceId: "demo-mac", userId: "morgan@example.test", online: true, name: "Demo Mac" }]) as unknown as never;
     },
     get inflightWorkerTurns() {
-      return new Map([["demo-mac", inflight]]);
+      return overrides.inflight ?? new Map();
     },
     locateChannelMessage: () => ({ threadId: "thread-1" }),
     store: {
@@ -52,18 +52,25 @@ describe("a turn waiting on a computer", () => {
   });
 
   it("says the computer is busy when another turn is already in flight", () => {
-    const wait = waitingServer({ inflight: ["other-turn"] });
+    const wait = waitingServer({ inflight: new Map([[workerKey(row), ["other-turn"]]]) });
     wait.notice(HELD_AT + MACHINE_TURN_WAIT_MS);
     expect(wait.appended).toHaveLength(1);
     expect(wait.appended[0]?.row?.tool?.machineTurn?.stage).toBe("busy");
     expect(String(wait.appended[0]?.row?.tool?.name ?? "")).toMatch(/busy/i);
   });
 
+  it("ignores another person's in-flight turns on the same device id", () => {
+    const other = workerKey({ deviceId: row.deviceId, userId: "ada@example.test" });
+    const wait = waitingServer({ inflight: new Map([[other, ["other-turn"]]]) });
+    wait.notice(HELD_AT + MACHINE_TURN_WAIT_MS);
+    expect(wait.appended[0]?.row?.tool?.machineTurn?.stage).toBe("notTaken");
+  });
+
   it("keeps quiet while the computer still has time, and after it took the turn", () => {
     const wait = waitingServer();
     wait.notice(HELD_AT + 1_000);
     expect(wait.appended).toEqual([]);
-    const taken = waitingServer({ extra: [{ ...row, messageId: "m-2", started: true, noticedAt: undefined }] });
+    const taken = waitingServer({ extra: [{ ...row, messageId: "m-2", started: true }] });
     taken.notice(HELD_AT + MACHINE_TURN_WAIT_MS * 4);
     expect(taken.appended).toHaveLength(1);
     expect(String(taken.appended[0]?.row?.tool?.name ?? "")).not.toContain("m-2");

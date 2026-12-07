@@ -263,6 +263,36 @@ describe("cache keep-warm", () => {
     expect(h.pings).toEqual([]);
     expect(h.holds).toEqual([expect.any(Number), null]);
   });
+
+  it.each([
+    ["engine", { ...T, instanceId: "claude-two" }],
+    ["room speaker", { ...T, botId: "another-bot" }],
+  ] as const)("resets the window when the %s changes on the same thread", async (_kind, replacement) => {
+    const held: Array<{ target: KeepWarmTarget; until: number | null }> = [];
+    const tracking = harness({
+      hold: (target, until) => { held.push({ target, until }); },
+    });
+    tracking.keepWarm.noteTurnCompleted(T, BIG);
+    tracking.keepWarm.noteTurnStarted(T.threadId);
+    tracking.keepWarm.noteTurnCompleted(replacement, BIG);
+    expect(held).toEqual([
+      { target: T, until: expect.any(Number) },
+      { target: T, until: null },
+      { target: replacement, until: expect.any(Number) },
+    ]);
+    tracking.keepWarm.dispose();
+  });
+
+  it("does not show the previous target's ping as the replacement's last ping", async () => {
+    const h = harness();
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    await h.advance(PING_AFTER_MS);
+    expect(h.keepWarm.status("t1")?.last).toBeDefined();
+    h.keepWarm.noteTurnStarted(T.threadId);
+    h.keepWarm.noteTurnCompleted({ ...T, instanceId: "claude-two" }, BIG);
+    expect(h.keepWarm.status("t1")?.last).toBeUndefined();
+    h.keepWarm.dispose();
+  });
 });
 
 describe("keep-warm setting", () => {

@@ -9,6 +9,31 @@ now means the section of that title in one of the files of `docs/code/`.
 "The Computer tab" below names the computer view: the bot panel has no
 Computer tab, Activity > Computer opens that view (2026-11-05, #2085, #2125).
 
+## External coding sessions
+
+See [Coding sessions on your computer](../coding-sessions.md) for the engine
+matrix and desktop setting. The Electron hook channel in
+`electron/agent-sessions/` keeps the session inbox. The embedded server gets
+its channel address over its private parent port. Remote servers use the
+existing desktop and personal computer sharing connections with the published
+`agentSessions` capability.
+
+The built-in agents tools call `server/routes/internal-agent-sessions.ts`
+with the turn's capability. The route resolves the speaker and bot owner,
+uses existing device access and approval, and binds a returned message ID to
+that person and bot. It sends only explicit inbox operations through the
+bridge. Hooks exchange folder labels, message contents and addressed replies
+with the desktop. They leave prompts and transcripts on the coding client.
+
+Packaging: `electron/agent-sessions/` is in `asarUnpack` (`electron-builder.yml`).
+Main imports it from `app.asar`; the engine hooks and the Windows uninstaller
+start `hook-cli.mjs` and `uninstall-cli.mjs` from `app.asar.unpacked`, as plain
+Node on the app's executable. The folder imports nothing outside itself, and
+the validation rules the server shares with it live there
+(`operation-rules.mjs`). Never list it under `extraResources`: electron-builder
+leaves every such source out of `app.asar` and the packaged app does not start
+(#6455). Guard: `electron/packaged-imports.node-test.mjs`.
+
 ## Web work stays out of sight; this computer's screen is announced (2026-10-28)
 
 A bot on Auto, asked for "the latest video of" someone, opened Chrome on the
@@ -274,6 +299,20 @@ lui-même." On every server (solo and organization):
   `isHiddenStatusNotice` (transcript rows and the Updates lines). The cloud,
   browser and Local VM lines and every "moved to" line stay, so a return to
   the computer after the cloud now leaves no line.
+- An Auto turn on a computer that has a Local VM mounts the desktop's tools
+  without claiming it (#1361). What that costs before the turn starts:
+  `containerComputerStatus` walks a desktop once per boot for this mount
+  (`sameBootDesktop`; the boot is the container's start time, `started_at`,
+  `server/computer/local-vm-boot.ts`),
+  and the first screen call still walks it before it acts
+  (`readyLocalVmForTurn`). The desktop's boot rides its bridge's launch
+  (`SAGAX_COMPUTER_BOOT`, `containerComputerMcp`), so its turns keep one
+  control bearer and one engine process while it stays up, and a desktop
+  stopped and started again starts the engine fresh. A runtime that reports
+  no start time keeps a bearer per turn. On a live call a desktop that must
+  be started or recreated first comes up beside the call and the turn does
+  not wait for it. Tests: `server/voice-call-local-vm.e2e.test.ts`,
+  `server/computer/container-computer.test.ts`.
 - Tests: `server/surface.test.ts`, `server/surface-pins.e2e.test.ts`,
   `server/host-lazy-claim.e2e.test.ts`, `server/group-local-vm.e2e.test.ts`,
   `server/place-view.e2e.test.ts`, `server/desktop/desktop-bridge.e2e.test.ts`.
@@ -537,6 +576,18 @@ cancels its requests when the local server becomes unavailable or the app
 quits, then restarts when the server is ready. A claimed turn whose local
 request or reply stream fails receives a failed result on its organization
 server; failure delivery has its own bounded cancellation signal.
+
+A computer's published model list is the last one its own local server
+answered, kept while that server is briefly unreadable and dropped after
+`MODEL_LIST_STALE_READS` reads in a row that could not answer (same bound in
+`server/workers.ts` for a computer that stops naming any list): the
+organization then reads it as publishing no model instead of showing a model
+it may no longer serve, and the next readable list replaces it. A computer
+that publishes no model at all logs why, once, on a `machine worker:` line.
+Registrations are keyed on device id and person (`registerWorker`): a member
+who registers another person's device id lands beside their entry and never
+knocks that computer out of the list. Tests: `server/workers.test.ts`,
+`electron/machine-worker.node-test.mjs`, `server/machine-host.e2e.test.ts`.
 
 In server mode the desktop app is the bridge between the organization server
 and the person's PC (`electron/desktop-bridge.mjs`, `electron/desktop-tunnel.mjs`,

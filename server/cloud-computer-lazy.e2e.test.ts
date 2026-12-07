@@ -11,7 +11,7 @@ import { createServer, type Server } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CONTROL_WAITED } from "./control-client.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
@@ -222,9 +222,9 @@ describe("a cloud computer starts only when the bot uses it", () => {
         // Fixed Workspace seam: Auto is the only product setting since #743.
         SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", SAGAX_HARNESS_MCP_HTTP: "0",
         // Three fake Claude engines share one account: no usage-limit takeover
-        // (#1986) moves a bot between them here. A refused sign-in continues
-        // on another account whatever this switch says (D-20261203-015): the
-        // signed-out test below reads that one move.
+        // (#1986) moves a bot between them here. With the switch off, a
+        // refused sign-in does not move to another account either
+        // (D-20261206-037): the signed-out test below reads the reconnect line.
         SAGAX_LIMIT_FAILOVER: "0",
         HOME: home, USERPROFILE: home, SAGAX_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
         SAGAX_PORT: String(port), SAGAX_LOCAL_VM_TEST_NAMESPACE: process.env.SAGAX_LOCAL_VM_TEST_NAMESPACE ?? "", SAGAX_WEBHOOK_PORT: String(port + 1),
@@ -332,24 +332,25 @@ describe("a cloud computer starts only when the bot uses it", () => {
     await apiOk("DELETE", `/api/bots/${bot.id}`);
   }, 60_000);
 
-  it("a signed-out account hands its turn to the person's other account in silence, with no relay call (D-20261203-015)", async () => {
+  it("a signed-out account stays put when automatic failover is off, and shows the reconnect line (D-20261206-037)", async () => {
     const bot = await cloudBot("Signed out", { modelSelection: { instanceId: "claude-out", model: "claude-sonnet-5" } });
     const before = requests.length;
-    // D-20261203-015: a refused sign-in continues on another account of the
-    // person and shows nothing. Here that account is "claude", whose launch
-    // files are the dump: the same message, sent once by the person.
-    const sent = await startTurn(bot.id, "hi");
-    expect(sent.mcpConfig.mcpServers.computer?.args?.at(-1)).toBe("computer");
-    await finish(bot.id);
-    expect(withoutTurnClock((await lastReply(bot.id))?.text ?? "")).toContain("reply to: hi");
-    // Nothing says it: no line or card in the chat, nothing in the composer,
-    // and the bot keeps the model the person chose.
+    // The other account ("claude") could carry the turn, and does so only
+    // while the switch is on. Here the switch is off: one reconnect line,
+    // the message is not sent again, and the model the person chose stays.
+    await apiOk("POST", `/api/bots/${bot.id}/messages`, { text: "hi" });
+    const row = await failedRow(bot.id);
+    expect(row.tool).toMatchObject({
+      name: "error: Reconnect your account to continue.", terminal: true,
+      limitFailover: { kind: "exhausted", cause: "signed_out" },
+    });
+    await idle(bot.id);
     const after = await task(bot.id);
     expect(after.messages.filter((message: any) => message.role === "user" && message.text === "hi")).toHaveLength(1);
-    expect(after.messages.filter((message: any) => message.kind === "access" || message.tool?.name?.startsWith("error:") || message.tool?.limitFailover)).toEqual([]);
+    expect(after.messages.filter((message: any) => message.role === "bot" && message.kind === "text" && message.turnSucceeded === true)).toEqual([]);
+    expect(after.messages.filter((message: any) => message.tool?.ok === false)).toHaveLength(1);
     expect((await apiOk("GET", `/api/bots/${bot.id}/send-state`)).block).toBeNull();
     expect(after.modelSelection).toMatchObject({ instanceId: "claude-out", model: "claude-sonnet-5" });
-    // The refused start and the resend cost no relay call: the cloud computer is still not created.
     expect(requests.slice(before)).toEqual([]);
     expect(starts(bot.id)).toEqual([]);
     await apiOk("DELETE", `/api/bots/${bot.id}`);
@@ -456,4 +457,34 @@ describe("a cloud computer starts only when the bot uses it", () => {
       refuse.creates = false;
     }
   }, 60_000);
+  it("a signed-out engine reports reconnect once, with no relay call", async () => {
+    const signedOutCli = join(home, "signed-out-cli.mjs");
+    writeFileSync(signedOutCli, [
+      "#!/usr/bin/env node",
+      'process.env.FAKE_CLAUDE_MODE = "not-logged-in";',
+      'process.env.FAKE_CLAUDE_AUTH = "out";',
+      `await import(${JSON.stringify(pathToFileURL(FAKE_CLAUDE).href)});`,
+    ].join("\n"), { mode: 0o700 });
+    // The other personal accounts also refuse this turn.
+    const siblings = ["claude", "uses"];
+    try {
+      for (const id of siblings) await apiOk("PATCH", `/api/instances/${id}`, { cli: signedOutCli });
+      const bot = await cloudBot("Signed out", { modelSelection: { instanceId: "claude-out", model: "claude-sonnet-5" } });
+      const before = requests.length;
+      await apiOk("POST", `/api/bots/${bot.id}/messages`, { text: "hi" });
+      const row = await failedRow(bot.id);
+      expect(row.tool).toMatchObject({
+        name: "error: Reconnect your account to continue.", terminal: true,
+        limitFailover: { kind: "exhausted", cause: "signed_out" },
+      });
+      await idle(bot.id);
+      expect((await task(bot.id))?.messages.filter((message: any) => message.tool?.ok === false)).toHaveLength(1);
+      expect(await apiOk("GET", `/api/bots/${bot.id}/send-state`)).toMatchObject({ block: null });
+      expect(requests.slice(before)).toEqual([]);
+      await apiOk("DELETE", `/api/bots/${bot.id}`);
+    } finally {
+      for (const id of siblings) await apiOk("PATCH", `/api/instances/${id}`, { cli: FAKE_CLAUDE });
+    }
+  }, 30_000);
+
 });

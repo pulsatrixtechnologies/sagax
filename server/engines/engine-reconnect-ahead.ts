@@ -10,7 +10,7 @@ import {
   isClaudeReconnectCondition,
 } from "../drivers/claude-errors.ts";
 import { CODEX_SIGN_IN_EXPIRED, codexNotSignedIn } from "../drivers/codex-errors.ts";
-import type { LoginDriver } from "./principal-engine-logins.ts";
+import type { LoginDriver } from "./login-types.ts";
 
 /** How far ahead of a due run to warn that the engine needs reconnecting. */
 export const ENGINE_RECONNECT_AHEAD_MS = 6 * 60 * 60 * 1000;

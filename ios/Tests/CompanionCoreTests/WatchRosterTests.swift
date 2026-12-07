@@ -58,6 +58,40 @@ final class WatchRosterTests: XCTestCase {
         XCTAssertEqual(rows([other, bot()], messages: [:]).map(\.id), ["scout", "pixel"])
     }
 
+    /// A personal computer records a principal as the owner and the watch
+    /// session does not repeat that id. Those bots stay on the list. A
+    /// hidden bot stays out, as on the phone. This is the regression where
+    /// the home showed only the waiting inbox (#6474).
+    func testAPrincipalOwnedBotStaysOnTheList() {
+        var owned = bot()
+        owned.ownerUserId = "pr_00000000-0000-4000-8000-0000000000aa"
+        var hidden = bot()
+        hidden.id = "quiet"
+        hidden.threadId = "quiet-thread"
+        hidden.hidden = true
+        hidden.ownerUserId = "pr_00000000-0000-4000-8000-0000000000aa"
+        var legacy = bot()
+        legacy.id = "legacy"
+        legacy.threadId = "legacy-thread"
+        legacy.ownerUserId = "local-owner"
+        XCTAssertEqual(WatchRoster.listed([owned, hidden, legacy]).map(\.id), ["pixel", "legacy"])
+    }
+
+    /// No session, a fleet that never answers, or an empty answer is a
+    /// reason and a retry, not the waiting inbox. A list already shown
+    /// stays up when a later refresh fails.
+    func testAMissingRosterIsNotTheWaitingInbox() {
+        XCTAssertEqual(WatchRoster.home(hasClient: false, loaded: false, failed: false, unreachable: false, count: 0), .notConnected)
+        XCTAssertEqual(WatchRoster.home(hasClient: true, loaded: false, failed: false, unreachable: false, count: 0), .loading)
+        XCTAssertEqual(WatchRoster.home(hasClient: true, loaded: false, failed: true, unreachable: true, count: 0), .serverUnreachable)
+        XCTAssertEqual(WatchRoster.home(hasClient: true, loaded: false, failed: true, unreachable: false, count: 0), .couldNotLoad)
+        XCTAssertEqual(WatchRoster.home(hasClient: true, loaded: true, failed: false, unreachable: false, count: 0), .noBot)
+        XCTAssertEqual(WatchRoster.home(hasClient: true, loaded: true, failed: true, unreachable: true, count: 2), .roster)
+        XCTAssertTrue(WatchRoster.serverUnreachable(APIError.transport("The network connection was lost.")))
+        XCTAssertFalse(WatchRoster.serverUnreachable(APIError.transport("The computer sent something this app couldn't read.")))
+        XCTAssertFalse(WatchRoster.serverUnreachable(APIError.status(code: 500, message: nil)))
+    }
+
     // MARK: - Helpers
 
     private func row(_ bot: Bot, cardBots: Set<String> = []) -> WatchBotRow {

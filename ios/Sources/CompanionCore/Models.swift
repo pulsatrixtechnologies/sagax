@@ -1276,6 +1276,7 @@ public struct QueuedSend: Codable, Hashable, Identifiable, Sendable {
 public struct Bot: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var threadId: String
+    public var installedPackage: BotPackageOrigin? = nil
     /// The bot's main thread (`WireBot.mainThreadId`): where a bot-to-bot
     /// line is drawn. Absent on an older computer; the selected thread is
     /// the fallback, as on the desktop.

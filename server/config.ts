@@ -36,7 +36,8 @@ import { EFFORT_LEVELS, type LiveSettings } from "../shared/wire.ts";
 import { isModelVariant, type InstanceConfigMap, type McpServerSpec, type ModelSelection } from "./contracts.ts";
 import { DEFAULT_WINDOW_MINUTES, MAX_WINDOW_MINUTES } from "./cache-keepwarm.ts";
 import { PROVIDER_ICON_PRESETS, providerIconError } from "../shared/provider-icon.ts";
-import { helperStoredShape, type HelperConfig } from "./side-jobs.ts";
+import { featureConfigSchema, type FeatureConfig } from "./config-features.ts";
+import { helperStoredShape, type HelperConfig } from "./helper-config.ts";
 import type { MailSettings } from "./mail/mail-config.ts";
 import { isRemoteMcpServer, mcpServerServes, parseStoredMcpServer, reservedMcpServerLog, reservedMcpServerName } from "./mcp/mcp-registry.ts";
 import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schema.ts";
@@ -335,88 +336,6 @@ const browserProfilesSchema = z.array(browserProfileSchema).max(20).superRefine(
       message: `browser profile id ${profile.id} is duplicated`,
     });
   });
-});
-// Deliberately non-strict: an unknown flag (such as `skillRecorder`, the
-// pre-rename name a stale client may still PATCH) is dropped as a no-op
-// instead of failing the whole stored config or the request.
-const featureConfigSchema = z.object({
-  /** Bots may draft skills (skill_manage, the Verify card's Save as skill,
-   * /learn) for your review. On unless explicitly switched off in Settings;
-   * every draft still waits for review. */
-  skillAuthoring: z.boolean().optional(),
-  /** Learn skills automatically: after enough tool steps in a conversation
-   * the bot's own engine reviews it in the background and may create or
-   * update its learned skills, each shown with Undo (server/skills/skill-review.ts).
-   * Off unless explicitly enabled, and only while skillAuthoring is on. */
-  skillReview: z.boolean().optional(),
-  /** Tool steps in one conversation between automatic reviews. */
-  skillReviewSteps: z.number().int().min(3).max(100).optional(),
-  /** Show each tool run in the transcript. Off unless explicitly enabled. */
-  showToolCalls: z.boolean().optional(),
-  /** Run a routine inside the conversation it reports to, instead of a hidden
-   * thread. Off unless explicitly enabled. The run still starts from its own
-   * instructions, but the messages stay in that chat. */
-  routinesInConversation: z.boolean().optional(),
-  /** Templates in the sidebar's bottom menu (the team library). Off unless
-   * explicitly enabled; a package install link still opens the library. */
-  templates: z.boolean().optional(),
-  /** VPS Computer (a bot's computer on the person's own VPS): Settings card,
-   * bot pickers. Off unless explicitly enabled (experimental). */
-  vpsComputer: z.boolean().optional(),
-  /** Boat Computer (a cloud computer, "Boat"): Settings card, bot pickers,
-   * team map. Off unless explicitly enabled (experimental). */
-  boatComputer: z.boolean().optional(),
-  /** Settings > Decision model. Off unless explicitly enabled (experimental).
-   * Does not change whether the decider runs. */
-  decisionModel: z.boolean().optional(),
-  /** The Data window (a bot's DuckDB results in a window of their own,
-   * opened from the chat header). Off unless explicitly enabled
-   * (experimental). */
-  dataWindow: z.boolean().optional(),
-  /** The meeting notetaker (join_meeting, server/meetings): a bot joins a
-   * Google Meet and takes notes. Off unless explicitly enabled
-   * (experimental: not yet validated on a real meeting). */
-  meetingNotetaker: z.boolean().optional(),
-  /** Settings > General's Routines in the conversation row and Group turns
-   * card. Off unless explicitly enabled (experimental): hidden only, their
-   * saved values keep applying. */
-  routineGroupSettings: z.boolean().optional(),
-  /** Experimental built-in browser. Off until explicitly enabled; each bot
-   * also has its own switch. */
-  browser: z.boolean().optional(),
-  /** Opt-in computer sharing (a desktop lending folders, a terminal or
-   * computer control to a workspace). Off until explicitly enabled; there is
-   * no Settings toggle — see sharedComputersEnabled. */
-  sharedComputers: z.boolean().optional(),
-  /** Claude bots also load the MCP servers and connectors from this
-   * machine's own Claude Code setup (Capabilities > Installed switch). Off by
-   * default: each extra tool costs tokens on every model call. */
-  claudeUserMcp: z.boolean().optional(),
-  /** Claude bots also load the skills in ~/.claude/skills, in place via
-   * --add-dir. Off unless true (org-safe like Claude MCP). */
-  claudeUserSkills: z.boolean().optional(),
-  /** LLM-generated titles for new bot threads. Off until explicitly
-   * enabled; a one-shot that fails or answers junk leaves the first-message
-  * snippet in place — see llmThreadTitlesEnabled. */
-  llmThreadTitles: z.boolean().optional(),
-  /** Before each turn, passages from the bot's own memory files and earlier
-   * conversations that share words with the message ride into the turn.
-   * Read-only; on unless explicitly switched off — see autoRecallEnabled. */
-  autoRecall: z.boolean().optional(),
-  /** Skills referenced by bots instead of per-workspace copies.
-   * Available unless explicitly switched off. */
-  skillsLibrary: z.boolean().optional(),
-  /** Repeat a computer task from its saved steps (no AI). On unless false;
-   * macOS host computer only in v1 (see savedStepsEnabled / createSavedSteps). */
-  savedSteps: z.boolean().optional(),
-  /** Learn from group chats: memory upkeep also reads a member bot's room
-   * turns. Off until explicitly enabled; see roomMemoryCaptureEnabled. */
-  roomMemoryCapture: z.boolean().optional(),
-  /** Connected apps (Composio-style triggers and actions). Off until
-   * explicitly enabled in Settings > Developer > Experimental. */
-  connectedApps: z.boolean().optional(),
-  /** My profile in place of the Tools pages; no Settings row (profilePageEnabled). */
-  profilePage: z.boolean().optional(),
 });
 /** First-run progress. Kept in the workspace config rather than a browser so
  * it survives cleared site data and is shared by every paired client. Hint
@@ -1016,7 +935,7 @@ export interface AppConfig extends HelperConfig {
    * seats shared by all conversations, with per-thread affinity (#1654). */
   localVm?: { mode?: "shared" | "per-bot" | "pool"; maxInstances?: number; idleTimeoutMinutes?: number; memoryGb?: number; cpus?: number };
   /** Opt-in product experiments. Every flag defaults to disabled. */
-  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; autoRecall?: boolean; routinesInConversation?: boolean; templates?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; skillsLibrary?: boolean; savedSteps?: boolean; roomMemoryCapture?: boolean; connectedApps?: boolean; profilePage?: boolean };
+  features?: FeatureConfig;
   /** First-run progress; see onboardingConfigSchema. */
   onboarding?: { completedAt?: string; version?: number; reelSeen?: boolean; hintsSeen?: string[]; launchMode?: "solo" | "server"; firstTurnAt?: string };
   /** Named browser sessions any bot can be pointed at. */

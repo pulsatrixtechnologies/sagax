@@ -1,6 +1,7 @@
-// The mascot picker as it is drawn (#5369, [D-20261130-044]/[D-20261130-045]):
-// Bot / Characters / Generate / Upload tabs, Reset, a five-wide grid, twelve
-// colour swatches, materials and eyes kept, no title / close / Use.
+// The mascot picker as it is drawn (#5369, [D-20261130-044]/[D-20261130-045],
+// Generate and Upload removed [#6416]): Bot / Characters tabs, Reset, a
+// five-wide grid, twelve colour swatches, materials and eyes kept, no title /
+// close / Use.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -24,17 +25,17 @@ beforeEach(async () => {
 afterEach(() => resetMaterialSupport(null));
 
 describe("the mascot picker", () => {
-  it("has Bot / Characters / Upload (and Generate when wired), opening on what the bot wears", () => {
+  it("has Bot and Characters, never Generate or Upload, opening on what the bot wears (#6416)", () => {
     const shapes = render({ character: "shape", shape: "cup" });
-    expect(count(shapes, 'role="tab"')).toBe(3);
+    expect(count(shapes, 'role="tab"')).toBe(2);
     expect(shapes).toContain('data-mascot-picker-grid="bot"');
     expect(shapes).toMatch(/data-mascot-picker-tab="bot"[^>]*aria-selected="true"/);
-    expect(shapes).toContain('data-mascot-picker-tab="upload"');
+    expect(shapes).toContain('data-mascot-picker-tab="characters"');
+    expect(shapes).not.toContain('data-mascot-picker-tab="upload"');
     expect(shapes).not.toContain('data-mascot-picker-tab="generate"');
+    expect(shapes).not.toContain("data-mascot-add");
+    expect(shapes).not.toContain("data-mascot-generate");
     expect(render({ character: "frog" })).toContain('data-mascot-picker-grid="characters"');
-    const withGenerate = render({ character: "shape", shape: "cup" }, { onGenerate: async () => "" });
-    expect(count(withGenerate, 'role="tab"')).toBe(4);
-    expect(withGenerate).toContain('data-mascot-picker-tab="generate"');
   });
 
   it("draws every shape once, the worn one pressed, with no plus cell", () => {
@@ -108,25 +109,23 @@ describe("the mascot picker", () => {
   it("says it all in French too", async () => {
     await loadLocale("fr");
     const html = render({ character: "shape", shape: "cup" });
-    for (const text of ["Bot", "Personnages", "Importer", "Remettre", 'aria-label="Peluche"', 'aria-label="Verre"', 'aria-label="Unie"', 'aria-label="Joyeuse"', 'aria-label="Couleur libre"', 'aria-label="Réglages"']) expect(html).toContain(text);
+    for (const text of ["Bot", "Personnages", "Remettre", 'aria-label="Peluche"', 'aria-label="Verre"', 'aria-label="Unie"', 'aria-label="Joyeuse"', 'aria-label="Couleur libre"', 'aria-label="Réglages"']) expect(html).toContain(text);
     expect(html).toContain('aria-label="Sarcelle"');
+    expect(html).not.toContain("Générer");
+    expect(html).not.toContain("Importer");
     expect(html).not.toContain("Apparence");
     expect(html).not.toContain("Utiliser");
     expect(html).not.toMatch(/[–—]/);
-    const generate = render({ character: "shape", shape: "cup" }, { initialTab: "generate", onGenerate: async () => "" });
-    expect(generate).toContain("Générer");
-    expect(generate).not.toContain("Garder");
   });
 
-  it("the gear's panel and the Upload tab open on what Sagax offers today", () => {
+  it("the gear's panel opens on what the picker offers today", () => {
     const gear = render({ character: "shape", shape: "cup" }, { initialLayer: "gear" });
     expect(gear).toContain("Eyes follow the pointer");
     expect(gear).toContain("Follows your device");
     for (const option of ["system", "reduced", "full"]) expect(gear).toContain(`data-mascot-motion-option="${option}"`);
-    const upload = render({ character: "shape", shape: "cup" }, { initialTab: "upload" });
-    expect(upload).toContain("data-mascot-add-import");
-    expect(upload).not.toContain("data-mascot-add-generate");
-    expect(render({ character: "shape", shape: "cup" }, { initialTab: "generate", onGenerate: async () => "" })).toContain("data-mascot-add-generate");
+    expect(gear).not.toContain("data-mascot-add");
+    expect(gear).not.toContain('data-mascot-picker-tab="generate"');
+    expect(gear).not.toContain('data-mascot-picker-tab="upload"');
   });
 
   it("lists a shape's skins by rarity, a locked one with its padlock and the line that names its achievement", () => {

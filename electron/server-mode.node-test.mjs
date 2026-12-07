@@ -158,7 +158,7 @@ test("the packaged app starts no local server in server mode until Personal is o
 test("organization sign-in uses the desktop bridge alone for computer access", async () => {
   const state = env.withServerMode(env.withEnvironment({ environments: [], activeId: "local" }, { origin: ORG, org: true }, () => "org"), "org");
   const context = vm.createContext({ serverModeEnvironment: env.serverModeEnvironment, environmentsState: state });
-  vm.runInContext(section("async function refreshSharedComputersAllowed()", "/** Refuse a workspace sharing control"), context);
+  vm.runInContext(section("async function refreshSharedComputersAllowed()", "const hostScreenLease = createHostScreenLease("), context);
   assert.equal(await context.refreshSharedComputersAllowed(), false);
   assert.match(source, /environments: \(\) => environmentsState\.environments\.filter\(\(env\) => !env\.org\)/);
 });

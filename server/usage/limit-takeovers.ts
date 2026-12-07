@@ -18,21 +18,28 @@ export interface LimitTakeovers {
   note(threadId: string, turnId: string | undefined): void;
   /** Whether it did, consumed once. */
   take(threadId: string, turnId: string | undefined): boolean;
+  /** A wait for a prompt posted before the failover gives its retry time to start. */
+  pendingSince(threadId: string, promptAt: number, answeredAt: number | null): boolean;
 }
 
 export function createLimitTakeovers(): LimitTakeovers {
-  const taken = new Map<string, string>();
+  const taken = new Map<string, { turnId?: string; at: number; consumed: boolean }>();
   return {
     note(threadId, turnId) {
       taken.delete(threadId);
-      taken.set(threadId, turnId ?? "");
+      taken.set(threadId, { turnId, at: Date.now(), consumed: false });
       if (taken.size > MAX_KEPT) taken.delete(taken.keys().next().value!);
     },
     take(threadId, turnId) {
       const noted = taken.get(threadId);
-      if (noted === undefined || (noted && turnId && noted !== turnId)) return false;
-      taken.delete(threadId);
+      if (!noted || noted.consumed || (noted.turnId && turnId && noted.turnId !== turnId)) return false;
+      noted.consumed = true;
       return true;
+    },
+    pendingSince(threadId, promptAt, answeredAt) {
+      const noted = taken.get(threadId);
+      return !!noted && noted.at >= promptAt && (answeredAt === null || answeredAt < noted.at) &&
+        Date.now() < noted.at + LIMIT_TAKEOVER_GRACE_MS;
     },
   };
 }

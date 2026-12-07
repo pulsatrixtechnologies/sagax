@@ -405,6 +405,22 @@ final class SidebarPrefsModel: ObservableObject {
         persist()
     }
 
+    var uiLayout: UILayout { prefs.uiLayout }
+    var showPanelPermissions: Bool { prefs.values[PersonPrefKey.showPanelPermissions] == "1" }
+
+    func setShowPanelPermissions(_ session: Session, _ on: Bool) {
+        update(session) { $0.values[PersonPrefKey.showPanelPermissions] = on ? "1" : "0" }
+    }
+
+    func changeUILayout(_ session: Session, _ edit: (inout UILayout) -> Void) {
+        update(session) { prefs in
+            var layout = prefs.uiLayout
+            let before = layout.encoded
+            edit(&layout)
+            if layout.encoded != before { prefs.setUILayout(layout) }
+        }
+    }
+
     var showSuggestions: Bool { prefs.showSuggestions }
     func setShowSuggestions(_ session: Session, _ on: Bool) { update(session) { $0.setShowSuggestions(on) } }
 

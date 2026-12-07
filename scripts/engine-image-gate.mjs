@@ -120,7 +120,7 @@ export function assessHealthz(body) {
     }
   }
   if (!parsed || parsed.ok !== true) errors.push("healthz not ok");
-  if (!parsed || parsed.app !== "openmausbot") errors.push("healthz missing openmausbot");
+  if (!parsed || parsed.app !== "sagax") errors.push("healthz missing sagax");
   return { ok: errors.length === 0, errors };
 }
 

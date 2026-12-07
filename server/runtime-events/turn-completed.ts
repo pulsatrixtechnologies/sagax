@@ -6,7 +6,6 @@ import { isShuttingDown } from "../process/http-shutdown.ts";
 import { emptyOkAfterAnnouncement, emptyOkAfterWork } from "../empty-ok-after-work.ts";
 import { isEngineEmptyFailure } from "../peers/incidents.ts";
 import { withBotNotify } from "../../shared/notification.ts";
-import { composerReportsSignIn } from "../../shared/send-state.ts";
 import { retireSafetyHolds } from "../safety/safety-review.ts";
 import { firstSignedOut } from "../engines/engine-refusals.ts";
 import { routineReportsByStreak, routineRunRowInEveryChat } from "../../shared/routine-repeat.ts";
@@ -256,39 +255,17 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // this payer (new turns and conversations start on a chosen backup),
       // and its stretch files one incident per bot, not one per refused turn.
       let signedOutAgain = false;
-      // #2013: an engine whose sign-in this turn refused is held for this
-      // payer, and the composer says it with its own Connect action
-      // (shared/send-state.ts engine_signed_out). Where the composer really can
-      // say it, that line is this turn's report and the conversation gets no red
-      // card for it. Where it cannot (a bot on Auto, an engine that is off, a
-      // refusal already dropped), the turn keeps its own row: the rule that a
-      // turn never ends silent (M-20261129-059) may not send a person away with
-      // neither line.
-      let composerSaysSignIn = false;
+      // A refused sign-in is held for this payer. The message bar does not
+      // say it (#6406): a direct turn moves to another account, and the
+      // chat's one reconnect line is the statement when none can answer.
+      // Where that line is absent, the turn keeps its own row (M-20261129-059).
       if (!event.ok && !stopped && !limitTaken && bot) {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
         if (instance && signedOut) {
           const access = host.turnAccessByThread.get(event.threadId);
           const account = host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance));
           host.noteEngineRefusal({ engine: instance.instanceId, account, cause: "signed_out", at: Date.now() });
-          // Judged the way the composer judges (server/index-leaves/sendStateFor.ts):
-          // the model this conversation's message box shows, which is the
-          // conversation's own when it has one, and the refusal it still holds
-          // for this conversation on that engine. A bot on Auto gets no composer
-          // line at all, so its refused sign-in says itself in the conversation.
-          const composerSelection = host.store.taskByThread(bot.id, event.threadId)?.modelSelection ?? bot.modelSelection;
-          const composerInstance = composerSelection?.auto === true
-            ? null
-            : host.registry.get(composerSelection?.instanceId ?? "");
-          composerSaysSignIn = composerReportsSignIn({
-            auto: composerSelection?.auto === true,
-            engineEnabled: Boolean(composerInstance?.enabled),
-            refusalHeld: composerInstance
-              ? host.preSendRefusals.for(event.threadId, composerInstance.instanceId)?.kind === "signed_out"
-              : false,
-          });
           signedOutAgain = !firstSignedOut(instance.instanceId, account, `incident:${bot.id}`);
-
         }
       }
       if (!event.ok && !stopped && !limitTaken && !emptyRetried && !signInHeld && !signedOutAgain && !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)) {
@@ -313,13 +290,12 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           harnessCause: host.turnStops?.read(event.threadId, completedTurnId)?.cause,
           failureCause,
           engine: event.providerInstanceId ?? bot.modelSelection?.instanceId,
-          // its own 👍 on the person's message is the answer (reactions), when
-          // this turn put it there, and a sign-in the composer can report with
-          // its action is its report
+          // its own reaction on the person's message is the answer (reactions),
+          // when this turn put it there. A refused sign-in is not a message-bar
+          // line: the chat's reconnect line, when one was written, is the report.
           botId: bot.id,
           turnStartedAt: host.turnStartedAt?.get(event.threadId),
           placedReaction: host.placedBotReactions?.get(`${event.threadId}:${bot.id}`),
-          composerSays: composerSaysSignIn,
         });
         if (silentCause) {
           console.warn(`[silent-turn] ${event.threadId}: ended without words or a reason; its failed-turn row says: ${silentCause.slice(0, 160)}`);

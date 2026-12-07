@@ -1,4 +1,7 @@
 import { join } from "node:path";
+import { cancelledChatFollowup, settleChatFollowups } from "./messages/message-db.ts";
+import { cancelSteeredMessage, queueSteeredMessage } from "./turns/steer-queue.ts";
+import { createStartAgentPrompt } from "./index-leaves/startAgentPrompt.ts";
 import { ToolGrantStore } from "./tools/tool-grants.ts";
 import { guardDecision } from "./tools/tool-guard.ts";
 import { describe, expect, it } from "vitest";
@@ -1375,8 +1378,149 @@ describe("send_prompt / await_turn", () => {
     });
     const r = await w.api.call(bot("sender"), "await_turn", { agent_id: "bot-a", handle, timeout_ms: 0 });
     expect(r.body).toMatchObject({ finished: true, reply: "done" });
+    w.add("t-handle", { role: "user", kind: "text", text: "later question" });
+    w.add("t-handle", { role: "bot", kind: "text", text: "unrelated answer" });
+    const again = await w.api.call(bot("sender"), "await_turn", { agent_id: "bot-a", handle, timeout_ms: 0 });
+    expect(again.body).toMatchObject({ status: "finished", reply: "done" });
     const other = await w.api.call(bot("other"), "await_turn", { agent_id: "bot-a", handle, timeout_ms: 0 });
     expect(other.body.code).toBe("handle_session_mismatch");
+  });
+
+  it("waits for the queued delegation's own request even when another message is present", async () => {
+    const w = world();
+    const thread = "queued-delegation-thread";
+    const c = bot("sender");
+    const issuedAt = w.deps.now!();
+    w.deps.threadOpener = () => ({ botId: "sender", at: issuedAt, delegationId: "handoff-1" });
+    const handles = ["handoff-1", null].map(messageId => signTurnHandle(SECRET, {
+      agentId: "bot-a", threadId: thread, messageId, issuedAt, callerId: "sender", callerKind: "bot",
+    }));
+    w.add(thread, { role: "user", text: "another request" });
+    w.add(thread, { role: "bot", text: "another answer" });
+    w.state.set(thread, "running");
+    const read = async (handle: string) => (await w.api.call(c, "await_turn", { agent_id: "bot-a", handle, timeout_ms: 0 })).body;
+    for (const handle of handles) expect(await read(handle)).toMatchObject({ finished: false, reply: "" });
+    const request = w.add(thread, { role: "bot", text: "delegated work", roomRequest: { id: "handoff-1", phase: "request" } });
+    request.requestSignInFailure = "The delegated engine needs sign-in.";
+    w.add(thread, { role: "user", text: "newer question" });
+    for (const handle of handles) expect(await read(handle)).toMatchObject({ finished: true, status: "failed", error: request.requestSignInFailure, reply: "" });
+  });
+
+  it("keeps a legacy handle reissued six seconds later on its original delegation", async () => {
+    const w = world();
+    const thread = "dedicated-thread";
+    const sender = bot("sender");
+    const openedAt = w.deps.now!();
+    w.deps.threadOpener = () => ({ botId: "sender", delegationId: "original", at: openedAt });
+    const cause = "The delegated engine needs sign-in.";
+    w.add(thread, { role: "bot", text: "First request", roomRequest: { id: "original", phase: "request" }, requestSignInFailure: cause });
+    w.advance(6000);
+    const old = signTurnHandle(SECRET, { agentId: "bot-a", threadId: thread, messageId: null, issuedAt: w.deps.now!(), callerKind: "bot", callerId: "sender" });
+    w.add(thread, { role: "user", text: "Second request" });
+    w.add(thread, { role: "bot", text: "Second answer" });
+    const read = await w.api.call(sender, "await_turn", { agent_id: "bot-a", handle: old, timeout_ms: 0 });
+    expect(read.body).toMatchObject({ status: "failed", finished: true, error: cause, reply: "" });
+  });
+
+  it("never reads a handle with no prompt id as the prompt written just before it was issued", async () => {
+    const w = world();
+    const thread = "t-no-id";
+    w.add(thread, { role: "user", kind: "text", text: "earlier question" });
+    w.add(thread, { role: "bot", kind: "text", text: "earlier answer" });
+    // issued within a second of the earlier prompt, before its own is posted
+    const handle = signTurnHandle(SECRET, { agentId: "bot-a", threadId: thread, messageId: null, issuedAt: w.deps.now!(), callerKind: "bot", callerId: "sender" });
+    const read = async () => (await w.api.call(bot("sender"), "await_turn", { agent_id: "bot-a", handle, timeout_ms: 0 })).body;
+    expect(await read()).toMatchObject({ finished: false, reply: "" });
+    w.add(thread, { role: "user", kind: "text", text: "its own question" });
+    w.add(thread, { role: "bot", kind: "text", text: "its own answer" });
+    expect(await read()).toMatchObject({ finished: true, status: "finished", reply: "its own answer" });
+  });
+
+  // #6089: an older bot handle named no prompt. When its sender also sent a
+  // prompt into the delegation, the server cannot tell which one it waits: it
+  // answers through the recovery an expired handle gets (read from thread_id,
+  // handle null, recovered_from), never a refusal of its own.
+  it("reads an older handle from thread_id when its sender also queued a prompt in that delegation", async () => {
+    const w = world();
+    const thread = "dedicated-thread";
+    const sender = bot("sender");
+    w.deps.threadOpener = () => ({ botId: "sender", delegationId: "original" });
+    const cause = "Original failed.";
+    w.add(thread, { role: "bot", roomRequest: { phase: "request", id: "original" }, requestSignInFailure: cause });
+    w.advance(6000);
+    const handle = (messageId: string | null) => signTurnHandle(SECRET, {
+      agentId: "bot-a", threadId: thread, callerKind: "bot", callerId: "sender", issuedAt: w.deps.now!(), messageId,
+    });
+    const legacy = handle(null);
+    const read = (handle: string) => w.api.call(sender, "await_turn", { agent_id: "bot-a", handle, timeout_ms: 0 });
+
+    const queued = { id: "second", text: "Second request", queuedAt: w.deps.now!(), peerBotId: "sender" };
+    w.deps.queuedPrompts = () => [{ ...queued, peerBotId: "another-bot" }];
+    expect((await read(legacy)).body).toMatchObject({ status: "failed", error: cause });
+    w.deps.queuedPrompts = () => [queued];
+    // a conversation the caller cannot read: the bad_handle family, naming nothing
+    const unread = await read(legacy);
+    expect(unread.status).toBe(400);
+    expect(unread.body).toMatchObject({ code: "bad_handle", details: { family: "bad_handle" } });
+    expect(unread.body).not.toHaveProperty("thread_id");
+    w.threads.set(thread, { agentId: "bot-a", owner: "bot:sender", title: "Delegation", hidden: false });
+    const waiting = await read(legacy);
+    expect(waiting.status).toBe(200);
+    expect(waiting.body).toMatchObject({ finished: false, handle: null, recovered_from: "bad_handle", thread_id: thread });
+    expect(String(waiting.body.note)).toContain(`read from thread_id ${thread}`);
+    expect((await read(handle("second"))).body.finished).toBe(false);
+
+    w.advance(50);
+    w.add(thread, { role: "user", queueId: queued.id, peerBotId: "sender", text: queued.text });
+    w.deps.queuedPrompts = () => [];
+    w.add(thread, { role: "bot", text: "Second succeeded." });
+    const recovered = await read(legacy);
+    expect(recovered.status).toBe(200);
+    expect(recovered.body).toMatchObject({ finished: true, status: "finished", reply: "Second succeeded.", handle: null, recovered_from: "bad_handle", thread_id: thread });
+    expect(recovered.body).not.toHaveProperty("code");
+    expect((await read(handle("original"))).body).toMatchObject({ status: "failed", error: cause });
+    expect((await read(handle("second"))).body).toMatchObject({ status: "finished", reply: "Second succeeded." });
+  });
+
+  it("reads an older handle from thread_id after a queued prompt is cancelled before dispatch", async () => {
+    const w = world();
+    const thread = "dedicated-cancelled";
+    const cause = "Original failed.";
+    w.deps.threadOpener = () => ({ botId: "sender", delegationId: "original" });
+    w.deps.hasCancelledUnidentifiedPrompt = (agentId, threadId) => cancelledChatFollowup("bot", agentId, threadId, null);
+    w.threads.set(thread, { agentId: "bot-a", owner: "bot:sender", title: "Delegation", hidden: false });
+    w.add(thread, { role: "bot", roomRequest: { phase: "request", id: "original" }, requestSignInFailure: cause });
+    w.advance(6000);
+    const read = (messageId: string | null) => w.api.call(bot("sender"), "await_turn", { agent_id: "bot-a", timeout_ms: 0,
+      handle: signTurnHandle(SECRET, { agentId: "bot-a", threadId: thread, callerKind: "bot", callerId: "sender", issuedAt: w.deps.now!(), messageId }),
+    });
+    const other = queueSteeredMessage("bot-a", thread, "Composer request", { sendId: "from-composer" });
+    try {
+      expect(cancelSteeredMessage("bot-a", other.id, thread)).toBe(true);
+      expect((await read(null)).body).toMatchObject({ status: "failed", error: cause });
+    } finally {
+      settleChatFollowups([other.id], null);
+    }
+    const queued = queueSteeredMessage("bot-a", thread, "Second request", { peerAsk: { botId: "sender", name: "Sender" } });
+    try {
+      expect(cancelSteeredMessage("bot-a", queued.id, thread)).toBe(true);
+      const result = await read(null);
+      expect(result.status).toBe(200);
+      expect(result.body).toMatchObject({ finished: false, handle: null, recovered_from: "bad_handle", thread_id: thread });
+      expect((await read("original")).body).toMatchObject({ status: "failed", error: cause });
+    } finally {
+      settleChatFollowups([queued.id], null);
+    }
+  });
+
+  it("returns the exact queue id for a bot prompt sent into an existing delegation thread", async () => {
+    const post = createStartAgentPrompt(() => ({
+      isUnattended: () => false, peerSpeaker: () => undefined, botAtThreadCapacity: () => true,
+      activeGroupTurnForBot: () => false, isShuttingDown: () => false,
+      admit: () => ({ action: "queue", reason: "capacity" }), queueSteeredMessage: () => ({ id: "queued-prompt" }),
+    }));
+    expect(await post({ id: "sender", name: "Sender" }, { id: "recipient" }, "dedicated-thread", "Second request", "source", 0))
+      .toEqual({ messageId: "queued-prompt" });
   });
 
   it("send_prompt and await_turn publish the handle's expires_at (audit 2026-10-29)", async () => {
@@ -2046,6 +2190,73 @@ describe("await_turn and a turn that failed (#3008)", () => {
     const r = await w.api.call(c, "await_turn", { agent_id: "bot-a", handle: sent.body.handle, timeout_ms: 5_000 });
     expect(r.body).toMatchObject({ finished: true, status: "failed", reply: "", error: ENGINE_EXITED_SENTENCE });
     expect(String(r.body.error)).not.toContain("ENOENT");
+  });
+
+  it("keeps an earlier sign-in refusal on its own handle after a later send succeeds", async () => {
+    const cause = "Sign in to the fixture engine.";
+    const w = world({ reply: prompt => prompt === "first" ? "" : "second reply" });
+    const c = person("p1");
+    const first = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "first" });
+    const threadId = String(first.body.thread_id);
+    await w.settle();
+    w.messages.get(threadId)![0]!.requestSignInFailure = cause;
+    const second = await w.api.call(c, "send_prompt", { agent_id: "bot-a", thread_id: threadId, prompt: "second" });
+    const read = (handle: unknown) => w.api.call(c, "await_turn", { agent_id: "bot-a", handle, timeout_ms: 0 });
+    expect((await read(second.body.handle)).body.status).toBe("still_working");
+    expect((await read(first.body.handle)).body).toMatchObject({ status: "failed", error: cause });
+    await w.settle();
+    expect((await read(second.body.handle)).body).toMatchObject({ status: "finished", reply: "second reply" });
+    expect((await read(first.body.handle)).body).toMatchObject({ status: "failed", reply: "", error: cause });
+  });
+
+  it("keeps waiting through the idle gap when another account takes over", async () => {
+    const w = world({ reply: () => "" });
+    const c = person("p1");
+    const sent = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "first" });
+    const threadId = String(sent.body.thread_id);
+    await w.settle();
+    w.deps.turnTakeoverPending = (id, _promptAt, answeredAt) => id === threadId && answeredAt === null;
+    w.add(threadId, { role: "bot", text: "partial before takeover", turnSucceeded: false });
+    const args = { agent_id: "bot-a", timeout_ms: 0 };
+    const read = () => w.api.call(c, "await_turn", { ...args, handle: sent.body.handle });
+    expect((await read()).body).toMatchObject({ finished: false, status: "still_working" });
+    expect((await w.api.call(c, "await_turn", args)).body).toMatchObject({ finished: false, status: "still_working" });
+    w.add(threadId, { role: "bot", text: "reply from another account", turnSucceeded: true });
+    expect((await read()).body).toMatchObject({ finished: true, status: "finished", reply: expect.stringContaining("reply from another account") });
+  });
+
+  it("reports the terminal reconnect line with and without a handle", async () => {
+    const cause = "Reconnect your account to continue.";
+    const w = world({ replyAfterPolls: 1, replyRows: () => [
+      { role: "bot", kind: "activity", tool: {
+        ...failedTurnTool(cause), limitFailover: { kind: "exhausted", tried: [], cause: "signed_out" },
+      }, turnSucceeded: false },
+      { role: "bot", kind: "text", text: cause, turnSucceeded: false },
+    ] });
+    const c = person("p1");
+    const sent = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "first" });
+    const args = { agent_id: "bot-a", timeout_ms: 5_000 };
+    const expected = { finished: true, status: "failed", reason: "signed_out", reply: "", error: cause };
+    expect((await w.api.call(c, "await_turn", { ...args, handle: sent.body.handle })).body).toMatchObject(expected);
+    expect((await w.api.call(c, "await_turn", args)).body).toMatchObject(expected);
+  });
+
+  it("waits again on the same handle when the same prompt resumes", async () => {
+    const w = world({ reply: () => "" });
+    const c = person("p1");
+    const sent = await w.api.call(c, "send_prompt", { agent_id: "bot-a", prompt: "first" });
+    const threadId = String(sent.body.thread_id);
+    await w.settle();
+    const prompt = w.messages.get(threadId)![0]!;
+    const read = async () => (await w.api.call(c, "await_turn", { agent_id: "bot-a", handle: sent.body.handle, timeout_ms: 0 })).body;
+    prompt.requestSignInFailure = "Sign in to the fixture engine.";
+    expect((await read()).status).toBe("failed");
+    delete prompt.requestSignInFailure;
+    w.state.set(threadId, "running");
+    expect(await read()).toMatchObject({ finished: false, status: "still_working" });
+    w.add(threadId, { role: "bot", text: "reply after sign-in" });
+    w.state.set(threadId, "idle");
+    expect(await read()).toMatchObject({ finished: true, status: "finished", reply: "reply after sign-in" });
   });
 
   // M-20261129-059 (2026-11-29): a Works on change stopped a bot's turn

@@ -31,13 +31,19 @@ export interface MachineWorkerOptions {
   requestTimeoutMs?: number;
   /** How long the local engine may stay silent before the turn ends. */
   runTimeoutMs?: number;
-  /** Overrides the model list read from this computer's server. */
+  /** Overrides the model list read from this computer's server. No list at
+   * all counts as a read that could not answer, like a failed request. */
   engines?: () => MachineWorkerEngine[] | null | Promise<MachineWorkerEngine[] | null>;
   now?: () => number;
   random?: () => number;
 }
 
 export declare const MACHINE_RUN_TIMEOUT_MS: number;
+
+/** Reads in a row this computer's server may fail to answer before the model
+ * list kept from the last good read is dropped and this computer publishes
+ * none (sagax #5994). */
+export declare const MODEL_LIST_STALE_READS: number;
 
 export interface MachineWorker {
   cycle: () => Promise<void>;

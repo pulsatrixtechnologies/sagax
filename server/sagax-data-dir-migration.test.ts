@@ -85,10 +85,9 @@ describe("the same server under both names", () => {
     expect(old).toEqual(fresh);
   });
 
-  it("answers health with the word deployed checks grep for and the new name", async () => {
+  it("answers health with the product's name (#6343)", async () => {
     const text = await (await fetch(`http://127.0.0.1:${PORT}/api/health`)).text();
-    expect(text).toContain("openmausbot");
     expect(text).toContain("sagax");
-    expect(JSON.parse(text)).toMatchObject({ app: "openmausbot", product: "sagax" });
+    expect(JSON.parse(text)).toMatchObject({ app: "sagax", product: "sagax" });
   });
 });

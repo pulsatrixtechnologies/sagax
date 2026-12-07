@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "./testing/fake-oidc-provider.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { mintInternalCapability } from "./testing/internal-capability.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { waitForServerReady } from "./testing/server-ready.ts";
 
@@ -87,11 +88,8 @@ const createBot = async (name: string, description: string) =>
 
 const botState = async (botId: string) => (await api("GET", "/api/bots")).body.bots.find((bot: { id: string }) => bot.id === botId);
 
-const mint = async (botId: string, threadId: string, depth = 0): Promise<string> => {
-  const minted = await api("POST", "/api/testing/internal-capability", { botId, threadId, kind: "agents", depth }, { "x-openmausbot-test-capability": TEST_CAPABILITY_KEY });
-  expect(minted.status).toBe(201);
-  return String(minted.body.token);
-};
+const mint = (botId: string, threadId: string, depth = 0): Promise<string> =>
+  mintInternalCapability(base, TEST_CAPABILITY_KEY, { botId, threadId, kind: "agents", depth });
 
 const tool = (token: string, name: string, args: unknown) =>
   api("POST", `/api/internal/agent-api/${name}`, args, { authorization: `Bearer ${token}` });
@@ -298,10 +296,7 @@ describe.skipIf(process.platform === "win32")("agent-to-agent API between people
     const blair = await signIn(BLAIR);
     const foreign = await createAs(blair, "Blair Dispatch", "Schedules technicians");
 
-    const minted = await orgApi("POST", "/api/testing/internal-capability", undefined, { botId: caller.id, threadId: caller.threadId, kind: "agents", depth: 0 },
-      { "x-openmausbot-test-capability": ORG_CAPABILITY_KEY });
-    expect(minted.status, JSON.stringify(minted.body)).toBe(201);
-    const token = String(minted.body.token);
+    const token = await mintInternalCapability(orgBase, ORG_CAPABILITY_KEY, { botId: caller.id, threadId: caller.threadId, kind: "agents", depth: 0 });
 
     const listed = await orgTool(token, "list_agents", {});
     expect(listed.status, JSON.stringify(listed.body)).toBe(200);

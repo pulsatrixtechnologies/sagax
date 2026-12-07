@@ -14,17 +14,21 @@
 #              files are the commits since the merge base plus the working
 #              tree (staged, unstaged, untracked)
 #   --jobs     checks at once (default $FAST_GATE_JOBS, else 4; capped at 4)
-#   --only     a comma list of check names (typecheck, lint, terms, tests,
-#              related, rust-fmt, rust, py, extra-<name>)
+#   --only     a comma list of check names (typecheck, lint, terms, catalogs,
+#              tests, beside, related, rust-fmt, rust, py, extra-<name>)
 #   --list     print the touched files and the checks, run nothing
 #   --dry-run  print each check's command, run nothing
 #
 # What it detects (from the repository root):
 #   package.json   typecheck (script "typecheck", else tsc --noEmit when a
 #                  tsconfig.json exists), lint (oxlint, else eslint, on the
-#                  touched files), terms (script "check:terms"), tests
+#                  touched files), terms (script "check:terms"), catalogs
+#                  (script "i18n:check", only when --only names it), tests
 #                  (vitest on the touched tests and, for a touched source,
-#                  the tests of its stem and every test importing it),
+#                  the tests of its stem, plus the tests that import it
+#                  under the same 150s ceiling as the related tests),
+#                  beside (the same touched tests and stem tests, with no
+#                  import graph: a working push asks for this and not tests),
 #                  related (vitest on the tests that import a touched source
 #                  through other files, nearest first, bounded)
 #   Cargo.toml     rust-fmt (cargo fmt --check on the touched crates), rust
@@ -100,7 +104,7 @@ fi
 
 TOUCHED="$LOG_DIR/touched.txt"
 # (a reused log folder keeps no cut list of an earlier run)
-rm -f "$LOG_DIR/related-cut.txt" "$LOG_DIR/related-skip.txt"
+rm -f "$LOG_DIR/related-cut.txt" "$LOG_DIR/related-skip.txt" "$LOG_DIR/direct-cut.txt"
 {
   [ -n "$SINCE" ] && git diff --name-only --diff-filter=ACMR "$SINCE" HEAD
   git diff --name-only --diff-filter=ACMR HEAD 2>/dev/null
@@ -115,6 +119,10 @@ touched_match() { grep -E "$1" "$TOUCHED" || true; }
 NAMES=""
 # Whether --only keeps a check (every check without --only).
 wanted() { [ -z "$ONLY" ] && return 0; case ",$ONLY," in *",$1,"*) return 0 ;; esac; return 1; }
+# Named in --only. Unlike wanted, an empty --only does not select it, so
+# catalogs and beside stay out of the default run. The tests check already
+# includes the beside files, and the whole merge gate runs the catalogs.
+named() { case ",$ONLY," in *",$1,"*) return 0 ;; esac; return 1; }
 add_check() { # name command
   local name="$1" cmd="$2"
   wanted "$name" || return 0
@@ -150,6 +158,12 @@ if [ -f package.json ]; then
     # itself after the merge, names the pull request and opens an issue).
     # For the same reason a source imported by more than 25 test files
     # brings only the tests of its own name, and the gate prints its count.
+    # The importers that bound keeps still have the same time ceiling as
+    # the related tests (#6407): 150 s estimated (FAST_GATE_RELATED_SECONDS),
+    # their own pool, not shared with the related list. What does not fit
+    # is listed in direct-cut.txt and runs after the merge. The gate says
+    # how many it cut. The tests of the touched file's own stem stay outside
+    # that pool: they are the tests beside the touched file.
     # An import through a path alias of tsconfig.json or of a folder's index
     # counts like a relative one.
     #
@@ -184,10 +198,21 @@ if [ -f package.json ]; then
     # comes first at its distance (#4391).
     TESTS="$LOG_DIR/tests.txt"
     RELATED="$LOG_DIR/related.txt"
+    BESIDE="$LOG_DIR/beside.txt"
     : > "$TESTS"
     : > "$RELATED"
-    # (the import graph is read only when one of the two checks runs)
-    if wanted tests || wanted related; then FAST_GATE_TOUCHED_JS="$JS" FAST_GATE_RELATED_OUT="$RELATED" FAST_GATE_RELATED_CUT="$LOG_DIR/related-cut.txt" FAST_GATE_RELATED_SKIP="$LOG_DIR/related-skip.txt" node -e '
+    : > "$BESIDE"
+    # beside is the narrow list: changed tests and stem tests, no import
+    # graph. tests and related still read the graph. Direct importers share
+    # the related tests' time ceiling (#6407). One selection per run.
+    SELECT_OUT="$TESTS"
+    BESIDE_ONLY=""
+    if named beside && ! wanted tests && ! wanted related; then
+      SELECT_OUT="$BESIDE"
+      BESIDE_ONLY=1
+    fi
+    # The import graph is read only when tests or related runs.
+    if [ -n "$BESIDE_ONLY" ] || wanted tests || wanted related; then FAST_GATE_BESIDE_ONLY="$BESIDE_ONLY" FAST_GATE_TOUCHED_JS="$JS" FAST_GATE_RELATED_OUT="$RELATED" FAST_GATE_RELATED_CUT="$LOG_DIR/related-cut.txt" FAST_GATE_RELATED_SKIP="$LOG_DIR/related-skip.txt" FAST_GATE_DIRECT_CUT="$LOG_DIR/direct-cut.txt" node -e '
       const fs = require("fs"), path = require("path").posix;
       const { execFileSync } = require("child_process");
       const isTest = (f) => /\.(test|spec)\.[^/]+$/.test(f);
@@ -204,6 +229,12 @@ if [ -f package.json ]; then
         const stem = noExt(f) + ".";
         for (const t of all) if (t.startsWith(stem)) out.add(t);
         sources.push(f);
+      }
+      // beside (#6438): changed tests and stem tests only. The import graph
+      // stays out, so a working push does not pull in tests reached by imports.
+      if (process.env.FAST_GATE_BESIDE_ONLY === "1") {
+        process.stdout.write([...out].sort().map((f) => f + "\n").join(""));
+        process.exit(0);
       }
       if (sources.length) {
         // The import graph of the repository, read once: who imports each file.
@@ -287,10 +318,13 @@ if [ -f package.json ]; then
           const stem = noExt(file) + ".";
           return all.filter((t) => t.startsWith(stem));
         };
+        // Direct importers wait for the ceiling below. Stem tests of the
+        // non-test files that import a shared module stay in `out` (#4407).
+        const direct = [];
         for (const source of sources) {
           const tests = [...(importers.get(source) ?? [])].filter(isTest);
           if (verificationFixture(source) || tests.length <= most) {
-            for (const t of tests) out.add(t);
+            for (const t of tests) direct.push(t);
           } else {
             console.error(`fast-gate: ${source} is imported by ${tests.length} test files: only the tests of its own name run here, the others run after the merge`);
           }
@@ -328,9 +362,35 @@ if [ -f package.json ]; then
           }
         } catch { /* no list */ }
         const wholeFileKnown = (f) => (known.get(f) ?? []).includes("(whole file)");
+        // #6407: tests that import a touched source directly. Same 150s
+        // estimate as the related tests, counted on its own. A file that
+        // does not fit is cut; a lighter one after it may still fit.
+        const directSeen = new Set();
+        const directList = [];
+        for (const t of direct) {
+          if (directSeen.has(t) || out.has(t) || wholeFileKnown(t)) continue;
+          directSeen.add(t);
+          directList.push(t);
+        }
+        directList.sort((a, b) => (a < b ? -1 : 1));
+        const directCut = [];
+        let directSpent = 0;
+        for (const t of directList) {
+          const s = estimate(t);
+          if (directSpent + s <= ceiling) { out.add(t); directSpent += s; }
+          else directCut.push(t);
+        }
+        if (directList.length) {
+          const ran = directList.length - directCut.length;
+          console.error(directCut.length
+            ? `fast-gate: direct imports: ${ran} of ${directList.length} test file(s) that import a touched source run here (about ${directSpent}s of the ${ceiling}s ceiling); the ceiling cut ${directCut.length}, listed in direct-cut.txt of the logs: they run after the merge`
+            : `fast-gate: direct imports: ${directList.length} test file(s) import a touched source (about ${directSpent}s, under the ${ceiling}s ceiling)`);
+        }
+        fs.writeFileSync(process.env.FAST_GATE_DIRECT_CUT, directCut.sort().map((f) => f + "\n").join(""));
         const dirs = [...new Set(sources.map((s) => path.dirname(s)))];
         const nearness = (t) => Math.max(...dirs.map((d) => (t.startsWith(d + "/") ? d.split("/").length : 0)));
         const seen = new Set(sources);
+        for (const t of directCut) seen.add(t);
         const related = [], cut = [];
         let spent = 0, frontier = sources;
         for (let depth = 1; depth <= depthMax && frontier.length; depth++) {
@@ -363,7 +423,10 @@ if [ -f package.json ]; then
         fs.writeFileSync(process.env.FAST_GATE_RELATED_SKIP, skip.length ? `^(?!(?:.* )?(?:${skip.join("|")})$)` : "");
       }
       process.stdout.write([...out].sort().map((f) => f + "\n").join(""));
-    ' > "$TESTS"; fi
+    ' > "$SELECT_OUT"; fi
+    if [ -n "$BESIDE_ONLY" ] && [ -s "$BESIDE" ] && [ -x "$BIN/vitest" ]; then
+      add_check beside "$(q "$BIN/vitest") run --reporter=dot$(qlist < "$BESIDE")"
+    fi
     if [ -s "$TESTS" ] && [ -x "$BIN/vitest" ]; then
       add_check tests "$(q "$BIN/vitest") run --reporter=dot$(qlist < "$TESTS")"
     fi
@@ -372,6 +435,11 @@ if [ -f package.json ]; then
       [ -s "$LOG_DIR/related-skip.txt" ] && SKIP_KNOWN=" -t $(q "$(cat "$LOG_DIR/related-skip.txt")")"
       add_check related "$(q "$BIN/vitest") run --reporter=dot --passWithNoTests$SKIP_KNOWN$(qlist < "$RELATED")"
     fi
+  fi
+  # Locale catalogs. Only a caller that names them (the light push) runs this.
+  # The default fast gate leaves it out: the whole merge gate runs it itself.
+  if named catalogs && has_script i18n:check; then
+    add_check catalogs "$PM run -s i18n:check"
   fi
 fi
 
@@ -509,6 +577,10 @@ echo "fast-gate: ran:${RAN:- nothing}; skipped:${SKIPPED:- nothing}"
 CUT="$LOG_DIR/related-cut.txt"
 if [ -s "$CUT" ]; then
   echo "fast-gate: not run here: $(wc -l < "$CUT" | tr -d ' ') related test file(s) past the time ceiling (listed in $CUT), they run after the merge"
+fi
+DIRECT_CUT="$LOG_DIR/direct-cut.txt"
+if [ -s "$DIRECT_CUT" ]; then
+  echo "fast-gate: not run here: $(wc -l < "$DIRECT_CUT" | tr -d ' ') test file(s) that import a touched source past the time ceiling (listed in $DIRECT_CUT), they run after the merge"
 fi
 for n in $FAILED; do
   echo "--- $n (last 40 lines) ---"

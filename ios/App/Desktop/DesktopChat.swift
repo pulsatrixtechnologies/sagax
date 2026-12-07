@@ -288,8 +288,12 @@ extension ChatView {
                 send: { submit() },
                 voice: startVoiceMode,
                 hardwareReturn: { submit() },
-                draftChanged: { old, new in draftChanged(from: old, to: new) }
+                draftChanged: { old, new in draftChanged(from: old, to: new) },
+                stopTurn: canStopComposerTurn && !dictation.isListening ? { stopComposerTurn() } : nil,
+                customize: { customizingComposer = true }
             ))
+            .background { composerEscape }
+            .sheet(isPresented: $customizingComposer) { composerLayoutEditor }
             // ⌘I, ⌘L, ⌘D (DesktopKeyCommands): the field, a quote of the
             // selected text, dictation
             .onReceive(NotificationCenter.default.publisher(for: DesktopComposerCommand.notification)) { note in

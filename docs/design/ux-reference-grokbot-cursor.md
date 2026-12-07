@@ -297,6 +297,11 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   Fermer caché, Échap et le bouton du panneau en haut de la conversation le
   ferment ; sa rangée le dit. Par défaut : l'ordre d'avant, tout affiché.
   Captures : galerie `src/gallery/bot-panel-customize.html`.
+  Sur iPad et iPhone, un appui prolongé ouvre les mêmes réglages dans le panneau
+  ou dans la barre de message. Apparence donne aussi accès aux deux listes.
+  L'iPhone applique la disposition aux rangées de son panneau et aux sections
+  de sa page Activité. Partager et Retour suivent les boutons Partager et Fermer
+  du layout. Le bouton Modifier continue d'ouvrir le profil du bot.
 - **Bibliothèque** : groupes datés (Épinglés, Cette semaine, Plus ancien), chaque groupe
   une carte de rangées fines (icône de type, nom du fichier ou de la page). Vide : une
   icône de dossier et une phrase qui dit ce qui apparaîtra ici.
@@ -4139,6 +4144,36 @@ Achievements entry points and the pinned note after navigation. Tests:
 `src/lib/my-profile.test.ts`, `src/components/my-profile/MyProfilePage.dom.test.ts`,
 `EditProfilePage.dom.test.ts` and `my-profile.inventory.dom.test.ts`.
 
+### 8.15.6 My profile: Achievements (#6180, D-20261202-016, D-20261202-020)
+
+The desktop and web view uses the shared frame from 8.15. The title row
+has one primary action, "Card settings". Under it, the summary shows level
+progress, points to the next level, the unlocked count, total points and
+the current streak when there is one.
+
+- The toolbar has All, Unlocked and Locked, search, and "⋯". The menu holds
+  Categories with unlocked and total counts, Reward, Clear filters when a
+  filter is active, and "Card and unlock settings ›". Both settings entries
+  open Edit profile, where the card preview and the existing card and
+  notification controls are grouped.
+- Recent unlocks open their row. Category cards fold independently and show
+  their progress and counts in their headers. The shared rows retain the
+  badge, description, points, rarity, unlock share, locked progress and
+  reward previews. The detail opens under its row. Locked secrets keep
+  their hint and mask their name, points, progress and rewards.
+- Escape dismisses an open menu. Escape and Cmd/Ctrl+[ close an open
+  achievement before going back to My profile. The top bar follows 8.15.
+- Search results can be reset from the empty state. Loading and an
+  unsupported server each have their own message. The Tools page remains
+  pixel-identical with the profile switch off.
+
+The app supplies the icons, shared chrome and skin colors. The live
+catalog determines category counts, rarity and rewards. The native
+screens follow in their own lot.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery achievements --out DIR`.
+Inventory: `src/components/achievements/achievements.inventory.dom.test.ts`.
+
 ### 8.15.7 My profile: Routines, the List and the Run logs (owner's mock-up version 12, D-20261202-016, #6181)
 
 Routines inside the profile's frame is the Routines page's own model
@@ -4210,6 +4245,98 @@ today's page, found where the mock-up puts it),
 every slot: a framed one draws one frame and no bar of the host),
 `src/components/my-profile/ProfileViewFrame.dom.test.ts`.
 
+### 8.15.8 My profile: Routines Calendar (#6355)
+
+Calendar shares the Routines title, tabs, search and frame with List and Run
+logs. The date bar has Previous, Today, Next, the selected range and its GMT
+offset. The toolbar menu holds the day, three-day and week ranges, the bot
+and available scope filters, the Upcoming toggle, eligible limit moves and
+the desktop keep-awake switch.
+
+The compact time grid keeps all 24 hours, the current-time line and the
+engine reset targets. Clicking, dragging across or right-clicking an empty
+time opens quick create. Dragging a card, resizing a call and dropping a bot
+or a reset use the existing calendar handlers. Calls open the existing
+details panel with Join group, Edit and Delete. Below 560px of profile
+content the grid becomes a date-grouped list, with event times, bot names
+and resets. The Upcoming card sits below the calendar when it cannot fit
+alongside it. The mini month shows the entire month and keeps its previous
+and next month controls.
+
+The headless [capture set](../screenshots/my-profile/routines-calendar) in
+`docs/screenshots/my-profile/routines-calendar` includes the profile view and
+the flag-off comparison against main at 1280, 700 and 390 px, in both skins
+and both languages. Regenerate the profile gallery with
+`node scripts/capture/my-profile.mjs --gallery calendar --out DIR`.
+
+Calendar inventory: `src/components/routines/routines.inventory.dom.test.ts`.
+
+### 8.15.10 My profile: Team map (#6182)
+
+With My profile enabled, the Team map opens in the shared profile frame from
+the palette, the profile and direct links. The title row counts visible bots,
+named teams and handoffs over seven days. Its Add menu brings together team
+creation, plugin import and the existing computer actions. The menu offers the
+actions the signed-in person can use.
+
+- The toolbar groups state counts, bot search and the More menu. More holds the
+  searchable team filter, the handoff panel toggle, minimap, image export,
+  keyboard help and the legend. The chart keeps its existing team placement,
+  links, drag ordering and move confirmation. Busiest pairs opens the handoff
+  panel from the chart, with zoom and Fit in its lower corner.
+- The bot popover keeps the current model and computer, the last handoff and
+  shortcuts to the bot's handoffs, chat and page. A team's menu keeps shared
+  instructions, memory and team management. The team's computer opens the
+  computers view.
+- Below 560 px of content width, the chart gives way to cards grouped by team.
+  The bot's row menu has chat, page, and available ordering and move actions.
+  The team menu and computer stay in the group heading and handoffs follow the
+  groups. The shared frame handles back and close, including an open detail.
+- The gallery uses the real profile host and reducer. Capture it with
+  `node scripts/capture/my-profile.mjs --gallery team-map`. The gallery's
+  regular Team map route also supplies the switch-off comparison. The
+  screenshots use the shared profile bar, the active skin, and the app's bot
+  avatars and org chart.
+
+The reference captures in `docs/screenshots/my-profile/team-map` cover 1280,
+700 and 390 px in English and French, dark and light. The switch-off gallery
+matches the baseline pixel for pixel.
+[Baseline](../screenshots/my-profile/team-map/before),
+[switch off](../screenshots/my-profile/team-map/after-off),
+[switch on](../screenshots/my-profile/team-map/after-on).
+
+### 8.15.13 My profile: My computers (#6184)
+
+Computers and Sessions share one frame and toolbar. The title row opens Add
+computer at the OS choice. The existing enrollment dialog handles access and
+installation. The toolbar's menu holds the filters for the selected view and
+Refresh. The Unattended and My devices headings fold their cards independently.
+Rows keep the OS, presence, access, sharing, tags and enrollment details.
+Each computer's menu keeps the actions its owner or viewer can use. Remove for
+a computer is unavailable while it is online. A phone listed for presence alone
+has no management actions. A locally paired phone can be unpaired.
+
+A live session has a Take control button where the existing control flow is
+available. Logs unfold below the session with the redacted audit and the
+existing End session and Revoke confirmations where offered. Cards replace
+column headings. On a narrow column, actions and chips wrap under the name.
+The title row, gutters, card and control sizes, and colours follow the shared
+profile blocks. Fold controls sit above the cards. Logs start collapsed, and
+session facts such as the account and expiry are written on the row.
+
+Without an organization, the page shows this computer and the phones paired
+through its desktop companion. A browser has no companion bridge and shows
+this computer alone. Pair a phone opens the existing pairing flow when that
+window can use it.
+
+For the section 6 checks, the gallery exercises the shared frame, both tabs,
+the menus, inline logs, empty views and personal views in both languages and
+skins at 1280, 700 and 390 px. Switch-off captures compare the same Tools
+fixture on the base and the branch. The
+[switch-off capture index](../screenshots/my-profile/computers-6184/README.md)
+links every pair. The inventory test covers the former actions, states and
+permission-dependent controls.
+
 ### 8.15.14 My profile: Browse Bots (#6361, D-20261204-013)
 
 The desktop and web profile view uses the shared profile frame. The catalog's
@@ -4272,3 +4399,27 @@ et 834x1194. Les vues inscrites pour les lots suivants entrent dans la
 capture quand leur page native est prête. Les deux entrées continuent
 d’afficher les menus actuels tant que le serveur n’active pas
 `features.profilePage`.
+
+### 8.18 Page et panneau d'un bot sur iPhone (#6323)
+
+- La page du bot dessine sa propre barre, jamais la barre du système : le
+  bouton rond de retour du panneau en haut à gauche, puis une seule capsule de
+  verre pour Privé ou Partagé, Partager et le « … » en haut à droite. Un seul
+  contour par contrôle : rien dans la capsule ne dessine son fond ou son anneau
+  (M-20261204-031).
+- La bannière passe sous cette barre jusqu'au haut de l'écran, au repos comme
+  pendant le défilement ; tirer la page vers le bas étire la bannière, jamais
+  une bande noire. La barre reste transparente jusqu'à ce que le nom passe
+  dessous, puis prend un fond flou avec le titre réduit (M-20261204-031).
+- « Nom ✎ · Titre ✎ » : les crayons à 13 pt et le point dessiné au milieu de
+  la ligne, à la hauteur des majuscules, le même espace de chaque côté du point
+  (M-20261204-031).
+- Les rangées groupées du panneau (Bibliothèque, Ordinateur, Activité, Chat
+  vocal, Routines, Notifications) et des pages qu'il ouvre ont la taille de
+  l'app Réglages d'iOS (M-20261204-032) : texte de 17 pt, rangée de 44 pt,
+  icône à 17 pt centrée à 28 pt du bord de la carte, texte et filet à 56 pt,
+  chevron de 7 x 12 pt, filet arrêté à 16 pt du bord droit, interrupteur de
+  63 x 28, marges de 16 pt, coin de carte de 26 pt (une carte d'une seule
+  rangée devient une capsule). Mesures prises sur Réglages et sur une liste
+  SwiftUI native en simulateur iOS 27, le 2026-12-04 ; la hauteur de 44 pt
+  suit la consigne, Réglages d'iOS 26 et 27 dessinant 52 pt.

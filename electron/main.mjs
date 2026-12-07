@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { startCua, stopCua, registerCuaIpc, setCuaStateListener, currentCuaConnection } from "./cua.mjs";
 import { createAgentCursorOverlay } from "./agent-cursor-overlay.mjs";
+import { desktopAgentSessions } from "./agent-sessions/controller.mjs";
 import { createLocalComputerGrant } from "./local-computer-grant.mjs";
 import { createHostScreenLease } from "./host-screen-lease.mjs";
 import { createAndroidDeviceController } from "./android-device.mjs";
@@ -774,6 +775,8 @@ const localComputerGrant = createLocalComputerGrant({
   isCurrent: (proc) => serverSupervisor.isCurrent(proc),
   log: (line) => slog(line),
 });
+const agentSessions = desktopAgentSessions(app, () => serverProc);
+
 /** Settles once the local server answers /api/health (startServerOn). */
 let localServerAnswering = Promise.resolve();
 // The first page load comes from this app's bundle while the server loads
@@ -1921,6 +1924,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     syncDesktopMutationToken(proc, { token: desktopMutationToken, companionToken: companionMutationToken }, (line) => slog(line));
     syncPhoneSecretKey(proc);
     localComputerGrant.attach(proc);
+    agentSessions.publish(proc);
   });
   let exited = false;
   proc.once("exit", (code) => {
@@ -2602,6 +2606,7 @@ function sharingController() {
     fetch: (url, init) => session.defaultSession.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
     environments: () => environmentsState.environments.filter((env) => !env.org),
     enabled: refreshSharedComputersAllowed,
+    agentSessions: (args, origin) => agentSessions.operate(args, origin),
     cuaConnection: () => cuaReady,
     hostControl: (id, signal) => hostScreenLease(id, signal),
   });
@@ -2725,22 +2730,13 @@ function desktopBridgeLocalModelKeys() {
   return bridgeLocalModelKeys;
 }
 
-/** Remote environment the desktop bridge should serve: server-mode org, or
- * the active paired non-organization workspace (#4856). Never Local. */
-function bridgeEnvironment() {
-  const locked = serverModeEnvironment(environmentsState);
-  if (locked) return locked;
-  const active = activeEnvironment(environmentsState);
-  if (active && active.kind !== "local" && !active.org && active.origin) return active;
-  return null;
-}
-
 function desktopBridge() {
   // The bridge's attachments folder: files the server stages for this Mac,
   // and attachments an Apple app read saves for the server to read back.
   const attachmentsDir = path.join(app.getPath("temp"), "Sagax", "attachments");
   desktopBridgeConnector ??= createDesktopBridge({
-    environment: () => bridgeEnvironment(),
+    environment: () => environmentsModule.bridgeEnvironment(environmentsState),
+    agentSessions: (args, origin) => agentSessions.operate(args, origin),
     // main's own calls never go through the bundled-UI handler (bundled-ui.cjs)
     fetch: (url, init) => session.defaultSession.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
     cookieHeader: async (origin) => (await session.defaultSession.cookies.get({ url: origin })).map((cookie) => `${cookie.name}=${cookie.value}`).join("; "),
@@ -4276,6 +4272,7 @@ ipcMain.handle("mac-apps:open-settings", desktopUiOnly("mac-apps:open-settings",
   if (typeof anchor !== "string" || !/^Privacy_[A-Za-z]+$/.test(anchor)) return false;
   return shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${anchor}`).then(() => true);
 }));
+agentSessions.registerIpc(ipcMain, desktopUiOnly);
 ipcMain.handle("local-models:key-bases", desktopUiOnly("local-models:key-bases", () => desktopBridgeLocalModelKeys().bases()));
 ipcMain.handle("local-models:set-key", desktopUiOnly("local-models:set-key", async (_event, base, key) => {
   const ok = await desktopBridgeLocalModelKeys().set(base, key);
@@ -6074,6 +6071,7 @@ app.whenReady().then(async () => {
   // Each saved grant checks the server before registration and retries
   // when its capability descriptor is temporarily unavailable.
   sharingController().start();
+  void agentSessions.start().catch(() => slog("Coding session hooks could not start."));
   startupPhase("opening the workspace");
   let restoredOrganizationEntry = false;
   await workspaceMenuAction(async () => { restoredOrganizationEntry = await organizationEntry.restore(); });
@@ -6155,6 +6153,7 @@ app.on("before-quit", (e) => {
   companyBackupController?.abort();
   computerSharing?.close();
   desktopBridgeConnector?.close();
+  agentSessions.close();
   if (cuaCleanedUp) return;
   e.preventDefault();
   // Cancel a scheduled recovery before yielding, and stop the owned child

@@ -112,6 +112,15 @@ async function readSse(response, onEvent, signal) {
  * the computer registered; without this bound a hung engine never ends. */
 export const MACHINE_RUN_TIMEOUT_MS = 15 * 60_000;
 
+/** How many reads in a row this computer's own server may fail to answer
+ * before the model list kept from the last good read is dropped. Until then
+ * an unreadable list stays unknown, not empty, and a computer restarting its
+ * local server keeps the models the organization already shows. Past this
+ * many, the kept list is too old to claim: the computer publishes none until
+ * a read answers again, so it never advertises a model it no longer serves
+ * (#5994). */
+export const MODEL_LIST_STALE_READS = 3;
+
 export function createMachineWorker({
   origins,
   localOrigin,
@@ -140,23 +149,47 @@ export function createMachineWorker({
 
   // The last list this computer's own server answered. A list that could not
   // be read is unknown, never empty: publishing [] would erase the models
-  // the organization already shows for this computer.
+  // the organization already shows for this computer. The keep is bounded by
+  // MODEL_LIST_STALE_READS reads in a row, so a computer whose local server
+  // went away stops claiming the models it last confirmed (#5994).
   let knownEngines = null;
+  let unreadReads = 0;
   let enginesNote = "";
+  // One line per reason, not one per cycle: a person reporting a computer
+  // that published no model reads why it published none (#5994). A list the
+  // app hands in has no reason of its own to report.
   const noteEngines = (note) => {
+    if (engines) return;
     if (note !== enginesNote && note) log(`machine worker: ${note}`);
     enginesNote = note;
   };
+  /** What this computer's server answers now; throws when it answers nothing. */
+  const readEngines = async () => {
+    if (engines) {
+      const provided = await engines();
+      if (!Array.isArray(provided)) throw new Error("this computer gave no model list");
+      return provided;
+    }
+    const response = await fetchLocal(`${localOrigin()}/api/instances`, { cache: "no-store", signal: bounded() });
+    if (!response.ok) throw new Error(`status ${response.status}`);
+    const body = await response.json();
+    return publishEngines(body.instances);
+  };
   const loadEngines = async () => {
-    if (engines) return engines();
     try {
-      const response = await fetchLocal(`${localOrigin()}/api/instances`, { cache: "no-store", signal: bounded() });
-      if (!response.ok) throw new Error(`status ${response.status}`);
-      const body = await response.json();
-      knownEngines = publishEngines(body.instances);
+      knownEngines = await readEngines();
+      unreadReads = 0;
       noteEngines(knownEngines.length ? "" : "no model is ready on this computer, so it publishes none");
     } catch (error) {
       if (!stopped) noteEngines(`this computer's models could not be listed (${error instanceof Error ? error.message : String(error)})`);
+      if (!knownEngines) return null;
+      unreadReads += 1;
+      if (unreadReads < MODEL_LIST_STALE_READS) return knownEngines;
+      // The kept list has aged out: publish none, and a read that answers
+      // brings the models back on the next cycle.
+      knownEngines = null;
+      noteEngines("the model list kept from this computer is too old to publish, so it publishes none");
+      return [];
     }
     return knownEngines;
   };

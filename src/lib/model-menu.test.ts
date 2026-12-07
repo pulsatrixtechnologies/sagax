@@ -9,7 +9,7 @@ const model = (key: string, label: string, extra: Partial<ModelMenuRow> = {}): M
 const sections: ModelMenuSection[] = [
   { key: "top", rows: [{ key: "auto", kind: "auto", label: "Auto", detail: "le meilleur modèle par tâche", current: false }] },
   { key: "claude", label: "Claude", rows: [model("opus", "Claude Opus 5.5", { detail: "Élevé" }), model("sonnet", "Claude Sonnet 5", { current: true, tags: ["Par défaut"] })] },
-  { key: "grok", label: "Grok", rows: [model("grok-4.7", "Grok 4.7"), model("local", "Splash: Harbor Swift", { unavailable: "Grok cannot run it." })] },
+  { key: "grok", label: "Grok", rows: [model("grok-4.7", "Grok 4.7"), model("local", "Demo server: Demo Chat", { unavailable: "Grok cannot run it." })] },
 ];
 
 describe("the model menu's search", () => {

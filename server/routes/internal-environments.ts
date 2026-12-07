@@ -16,14 +16,13 @@ import {
   routeComputerMcp,
   routeComputerSelect,
   routeDesktopMcp,
-  routeMessagesMcp,
   routePersonalMcp,
   routePhoneClaim,
   routeSandboxMcp,
-  routeSharedComputersGet,
-  routeSharedComputersPost,
   routeWorkplaceMcp,
 } from "./internal-environments-handlers.ts";
+import { routeMessagesMcp } from "./internal-environments-messages.ts";
+import { routeSharedComputersGet, routeSharedComputersPost } from "./internal-environments-shared-computers.ts";
 
 export type {
   ComputerSelectionSource,

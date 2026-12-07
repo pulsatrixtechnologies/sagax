@@ -5,11 +5,11 @@ import { isAccountEmail, type PrincipalRegistry } from "../auth/principals.ts";
 const folder = z.object({ id: z.string().uuid(), name: z.string().min(1).max(120), write: z.boolean() }).strict();
 export const sharedComputerRegistration = z.object({
   id: z.string().uuid(), name: z.string().min(1).max(120), environmentId: z.string().uuid(),
-  folders: z.array(folder).max(20), terminal: z.boolean(), computer: z.boolean(),
+  folders: z.array(folder).max(20), terminal: z.boolean(), computer: z.boolean(), agentSessions: z.boolean().optional(),
 }).strict();
 export const sharedComputerOperation = z.object({
   computer_id: z.string().uuid(),
-  action: z.enum(["list_files", "read_file", "write_file", "run_command", "computer_tools", "computer_call", "read_copy"]),
+  action: z.enum(["list_files", "read_file", "write_file", "run_command", "computer_tools", "computer_call", "read_copy", "agent_sessions"]),
   folder_id: z.string().uuid().optional(), path: z.string().max(2048).optional(),
   /** read_copy: the person's stored chrome list or lent folder, not a live call. */
   kind: z.enum(["chrome", "folder"]).optional(),
@@ -72,6 +72,8 @@ const OFFLINE = "This shared computer is offline. Keep its desktop app open; do 
  * said it lends. */
 export function sharedComputerScopeRefusal(registration: Registration, operation: Pick<Operation, "action" | "folder_id">): string | null {
   switch (operation.action) {
+    case "agent_sessions":
+      return registration.agentSessions ? null : "Coding sessions are unavailable on this computer.";
     case "run_command":
       return registration.terminal ? null : "Terminal access is not lent to this server.";
     case "computer_tools":

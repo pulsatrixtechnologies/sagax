@@ -771,8 +771,11 @@ what aims at two seconds or less from the end of speech to the first sound.
   (`voiceCall.utteranceId`, never a duplex guess), while the conversation is
   free (no turn running, nothing queued, no room turn). Auto's own keyword
   reading goes first (`classifyTask`, `heavyWorthy`, `callLineIsHeavy`): a
-  line of code, or the big or risky work Auto gives its Heavy team, starts
-  beside the call as a parallel task (`startParallelTask` with
+  line of code, a script asked for (D-20261207-037: "script", "bash",
+  "powershell" are among Auto's code words, and "un script" or "a python
+  script" counts once more, so a word like "documents" or "photos" beside it
+  never outweighs it), or the big or risky work Auto gives its Heavy team,
+  starts beside the call as a parallel task (`startParallelTask` with
   `besideCall`), which says "I'm on it" and brings the result back, as
   before. A stop, a line that may end the call (`endsTheCall`: bye, au
   revoir, hang up, c'est tout...), a reply to a message, a command or an

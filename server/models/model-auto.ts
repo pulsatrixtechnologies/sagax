@@ -274,7 +274,11 @@ const KEYWORDS: Readonly<Record<Exclude<TaskClass, "general" | "large-context">,
       "refactor\\w*", "bugs?", "bogues?", "debug\\w*", "débogu\\w*", "fix(es|ed)?", "corrige[rz]?", "implement\\w*", "implément\\w*", "compile\\w*",
       "build", "tests?", "unit tests?", "tests unitaires", "typescript", "javascript", "python", "rust", "golang", "kotlin", "sql", "regex",
       "api endpoint", "functions?", "méthodes?", "classes?", "pull request", "PR", "commit", "merge", "branch", "branche", "lint\\w*",
-      "stack ?trace", "exception", "segfault", "repo(sitory)?", "dépôt"),
+      "stack ?trace", "exception", "segfault", "repo(sitory)?", "dépôt",
+      // D-20261207-037: a script is code (a request said on a call goes beside the call)
+      "scripts?", "scripting", "scripter", "bash", "powershell"),
+    // ...and "a script" asked for counts once more, so "my documents" or "my photos" beside it never outweighs it
+    words("(a|an|the|this|my|your|un|une|le|ce|mon|ton)(?: \\p{L}+)? scripts?"),
     /```/,
     /\b[\w./-]+\.(ts|tsx|js|py|go|rs|java|swift|kt|rb|cs|cpp|c|h)\b/,
   ],

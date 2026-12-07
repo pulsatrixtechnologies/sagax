@@ -65,6 +65,11 @@ it("answers call lines with the person's local model, code beside, a late model 
     expect(model.requests).toHaveLength(1);
     await expect.poll(async () => (await messages()).some((row) => row.parallelTask?.role === "card" && row.parallelTask?.besideCall === true), { timeout: 10_000 }).toBe(true);
 
+    // 2b. a script asked for: beside the call too (D-20261207-037)
+    const script = await say(4, "écris-moi un script qui sauvegarde mes documents");
+    expect(script.parallel?.threadId).toBeTruthy();
+    expect(model.requests).toHaveLength(1);
+
     // 3. the model server is late: the usual model takes the line, no error row
     model.options.firstPieceMs = 4_000;
     const late = await say(3, "and Tuesday");

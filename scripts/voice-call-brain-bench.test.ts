@@ -23,6 +23,8 @@ it("times call turns on the server's clock and reads where each labelled line go
   expect(result.late).toBe(0);
   expect(result.firstWord.median).not.toBeNull();
   expect(result.routing.of).toBe(LABELLED_LINES.length);
+  // every labelled line goes where it belongs, a script asked for beside the call included (D-20261207-037)
+  expect(result.routing.wrong).toEqual([]);
   expect(result.lookups).toHaveLength(LOOKUP_LINES.length);
   // the conversation grows: the last turn sends more context than the first
   expect(result.turns.at(-1)!.contextBytes).toBeGreaterThan(result.turns[0]!.contextBytes);
@@ -32,4 +34,10 @@ it("sends the end of a call to the usual model and a line of code beside it", ()
   expect(routeOf("ok thanks, bye")).toBe("usual");
   expect(routeOf("can you fix the bug in the login page code")).toBe("beside");
   expect(routeOf("tell me a joke")).toBe("brain");
+});
+
+it("sends a script asked for beside the call, in English and French (D-20261207-037)", () => {
+  for (const text of ["écris-moi un script", "écris-moi un script qui sauvegarde mes documents", "write me a python script that renames my photos by date", "can you write a bash script for my backups"]) {
+    expect(routeOf(text), text).toBe("beside");
+  }
 });

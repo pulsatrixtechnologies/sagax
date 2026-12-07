@@ -75,10 +75,10 @@ export function useComposerDraftState({
     [draftId, setAttachments],
   );
   const restoreDraft = useCallback(
-    (sent: ComposerDraftSnapshot) => {
+    (sent: ComposerDraftSnapshot, options?: { serverDown?: boolean }) => {
       // Shared recovery reaches a newly mounted view after navigation and
       // falls back to a separate retry item when a newer draft already exists.
-      if (recoverFailedComposerSend(sent) === "restored") {
+      if (recoverFailedComposerSend(sent, options) === "restored") {
         if (sent.reply) onRestoreReply?.(sent.reply, sent.threadId);
       }
     },

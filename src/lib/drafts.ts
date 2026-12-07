@@ -38,6 +38,11 @@ export interface FailedComposerSend {
   /** The network was down when this send failed: it is queued, labelled, and
    * goes out by itself when the connection returns. */
   offline?: boolean;
+  /** #6578: the network was up but the server did not answer (stopped, an
+   * edge with nothing behind it): queued like `offline`, labelled as waiting
+   * for the server, and sent once the app's live connection to the server
+   * opens again. */
+  serverDown?: true;
 }
 type FailedComposerSendInput = Omit<FailedComposerSend, "id">;
 export interface ComposerSendSnapshot extends FailedComposerSendInput {
@@ -513,13 +518,32 @@ export function useNetworkOnline(): boolean {
   return useSyncExternalStore(subscribe, () => !isNetworkOffline(), () => true);
 }
 
+/** #6578: whether a send failed because no server answered it: the request
+ * got no HTTP answer at all (a stopped server, a lost route: the page's fetch
+ * fails), or the edge in front of the server says nothing stands behind it
+ * (502, 503, 504). `streamDown`: the app's live connection to the server is
+ * down at the same moment, which also covers a proxy that words a missing
+ * server as another 5xx. An answer the server gave (any 4xx, a refusal)
+ * keeps its own line and is never queued. */
+export function sendFailedUnanswered(failure: unknown, streamDown: boolean): boolean {
+  const status = (failure as { status?: unknown } | null | undefined)?.status;
+  if (typeof status !== "number") return failure instanceof TypeError || streamDown;
+  if (status === 502 || status === 503 || status === 504) return true;
+  return status >= 500 && streamDown;
+}
+
 /** Recovers a rejected POST without ever replacing a newer draft. A send
  * that failed with no network is always queued (never put back in the box),
  * attachments included, so it can be labelled and sent when the connection
- * returns. The composed request already names the uploaded files. */
-export function recoverFailedComposerSend(sent: ComposerSendSnapshot): "restored" | "outbox" {
-  if (isNetworkOffline() || draftRevision(sent.draftId) !== sent.revision) {
+ * returns; so is one the server never answered (`serverDown`, #6578), sent
+ * once the app's live connection to the server opens again. The composed
+ * request already names the uploaded files. */
+export function recoverFailedComposerSend(sent: ComposerSendSnapshot, options: { serverDown?: boolean } = {}): "restored" | "outbox" {
+  // #6578: a send the server never answered waits for it the same way.
+  const serverDown = options.serverDown === true && !isNetworkOffline();
+  if (isNetworkOffline() || serverDown || draftRevision(sent.draftId) !== sent.revision) {
     rememberFailedComposerSend(sent.draftId, {
+      ...(serverDown ? { offline: true, serverDown: true as const } : {}),
       sendId: sent.sendId,
       text: sent.text,
       requestText: sent.requestText,

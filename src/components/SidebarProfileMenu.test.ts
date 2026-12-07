@@ -195,16 +195,16 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     ...patch,
   });
 
-  it("is Usage, My apps, Help, Settings, then My profile, in that order", () => {
+  it("is Usage, My profile, My apps, Settings, then Help, in that order (D-20261207-013)", () => {
     // M-20261129-029: Customize left the account menu for the right-click entry.
-    expect(items().map((entry) => entry.key)).toEqual(["usage", "pages", "help", "settings", "my-profile"]);
+    expect(items().map((entry) => entry.key)).toEqual(["usage", "my-profile", "pages", "settings", "help"]);
   });
 
   it("hides the Usage row when hideAccountUsage is set (#5443)", () => {
-    expect(items({ hideAccountUsage: true }).map((entry) => entry.key)).toEqual(["pages", "help", "settings", "my-profile"]);
+    expect(items({ hideAccountUsage: true }).map((entry) => entry.key)).toEqual(["my-profile", "pages", "settings", "help"]);
   });
 
-  it("has an entry of its own for My apps, with an icon, just above Help, that opens the page", () => {
+  it("has an entry of its own for My apps, with an icon, under My profile, that opens the page", () => {
     let opened = 0;
     const menu = items({ mobile: true, handlers: { ...handlers, onPages: () => { opened += 1; } } });
     const entry = menu.find((item) => item.key === "pages")!;
@@ -212,7 +212,7 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     expect(entry.label).toBe("My apps");
     expect(entry.icon).toBeTruthy();
     expect(entry.submenu).toBeUndefined();
-    expect(menu.map((item) => item.key).slice(0, 4)).toEqual(["usage", "mobile", "pages", "help"]);
+    expect(menu.map((item) => item.key).slice(0, 5)).toEqual(["usage", "my-profile", "mobile", "pages", "settings"]);
     entry.onSelect!();
     expect(opened).toBe(1);
     // lit while its page is the one on screen
@@ -233,7 +233,7 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
   it("shows one My profile row in Tools' place, with the tour's anchor and no submenu", () => {
     let opened = 0;
     const menu = items({ myProfile: { active: true, onOpen: () => { opened += 1; } } });
-    expect(menu.map((entry) => entry.key)).toEqual(["usage", "pages", "help", "settings", "my-profile"]);
+    expect(menu.map((entry) => entry.key)).toEqual(["usage", "my-profile", "pages", "settings", "help"]);
     const row = menu.find((entry) => entry.key === "my-profile")!;
     expect(row).toMatchObject({ label: "My profile", tourId: "nav-automations", active: true });
     expect(row.submenu).toBeUndefined();
@@ -303,7 +303,7 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
 
   it("offers Get Sagax on mobile only with a link", () => {
     expect(items().some((entry) => entry.key === "mobile")).toBe(false);
-    expect(items({ mobile: true }).map((entry) => entry.key).indexOf("mobile")).toBe(1);
+    expect(items({ mobile: true }).map((entry) => entry.key).indexOf("mobile")).toBe(2);
   });
 
   it("ends with a hairline, Switch organization and Sign out where they apply", () => {
@@ -313,12 +313,12 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
       signOut: true,
     });
     expect(menu.map((entry) => entry.key).slice(-2)).toEqual(["switch-organization", "sign-out"]);
-    expect(menu.filter((entry) => entry.separatorBefore).map((entry) => entry.key)).toEqual(["switch-organization"]);
+    expect(menu.filter((entry) => entry.separatorBefore).map((entry) => entry.key)).toEqual(["my-profile", "settings", "switch-organization"]);
     const switching = menu.find((entry) => entry.key === "switch-organization")!;
     expect(switching.submenu!.map((entry) => [entry.key, entry.checked ?? false])).toEqual([
       ["switch:local", true], ["switch:acme", false], ["add-organization", false],
     ]);
-    expect(items().some((entry) => entry.separatorBefore)).toBe(false);
+    expect(items().filter((entry) => entry.separatorBefore).map((entry) => entry.key)).toEqual(["my-profile", "settings"]);
   });
 
   it("opens Switch account on the accounts it was given, the current one checked", () => {
@@ -388,7 +388,7 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
 describe("footerMenuItems", () => {
   const item = (key: string, separatorBefore?: boolean) => ({ key, label: key, separatorBefore, onSelect: () => {} });
 
-  it("adds the places to the group just above the hairline", () => {
+  it("adds the places just above the foot's hairline", () => {
     const merged = footerMenuItems(
       [item("archived")],
       [item("usage"), item("settings"), item("team-map"), item("switch-organization", true), item("sign-out")],

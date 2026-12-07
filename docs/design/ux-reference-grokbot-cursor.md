@@ -2552,9 +2552,13 @@ fields). Tests: `src/components/my-profile/ColleagueProfilePage.dom.test.ts`,
 
 #### Account menu
 
-Team map and Automations open from the account row at the foot of the
-sidebar (`SidebarProfileMenu`), in that order, with a hairline under the
-pair. Archived bots, when there are any, sit above the pair. Connected
+The account row at the foot of the sidebar (`SidebarProfileMenu`) opens
+the menu in this order (D-20261207-013): Usage alone, a hairline, My profile
+and My apps, a hairline, Settings and Help (then Archived bots when there are
+any), a hairline, then Switch account or Switch organization and Sign out. A
+row that is not there leaves no hairline at the top, at the end or twice in a
+row, and the keyboard follows the drawn order
+(`SidebarProfileMenu.order.dom.test.ts`). Connected
 apps (puzzle) and Browse Bots (2x2 grid) stay rows above that row
 (`SidebarPlaces`) while Settings > Appearance > Sidebar shortcuts is on
 (2026-10-14, `src/lib/sidebar-shortcuts-preferences.ts`, per person in

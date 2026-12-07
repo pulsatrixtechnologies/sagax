@@ -325,8 +325,9 @@ A call turn is never left unanswered (`server/voice/voice-call-watchdog.ts`):
 2.5 s after a direct turn settles on a thread on a call, the person's
 newest call words with no written answer after them (nothing running or
 queued, no open question, not words they cut on purpose) run once more,
-told to answer briefly or ask. Words sent while a turn is being stopped
-wait for the next turn; words whose steer raced the turn's end start the
+told to answer briefly or ask. Words that started a parallel task are left
+to that task, whose result is said when it lands: they are never run again.
+Words sent while a turn is being stopped wait for the next turn; words whose steer raced the turn's end start the
 next one. A send that fails is retried once with the same utterance, then
 the call says it did not get through.
 

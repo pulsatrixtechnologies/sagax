@@ -358,18 +358,20 @@ send carries `voiceCall`, the server knows the thread is on a call (so
 - **Full duplex.** The microphone stays open for the whole call. While the bot
   speaks, the person can talk over it: on the first voiced frame (32 ms) the
   bot is ducked within 10 ms to about -6 dB (it may still be a cough,
-  `DUCK_SOFT`), then to 12% once the voice is confirmed (128 ms), and it
-  stays ducked, nothing cancelled,
+  `DUCK_SOFT`), then to silence once the sound is taken for speech (128 ms,
+  `DUCK_LEVEL`), and it stays silent, nothing cancelled,
   while the call checks that this is the person talking to it
-  (`call-machine.ts` `bargePending`). The bot is cut (its voice fades out in
+  (`call-machine.ts` `bargePending`): a cough or a "mm-hmm" gives the
+  answer back at full level. The bot is cut (its voice fades out in
   12 ms, every queued sentence is dropped, and its running turn is
   interrupted with `/interrupt` if it is still writing) as soon as the
   streamed words are real words (not a sound the recognizer spelled, not a
   backchannel such as "mm-hmm", "uh-huh", "hum", "euh") and, with Only my
   voice, match the voiceprint; or, when no words have come yet, after
   400 ms of voiced speech (`BARGE_IN_CONFIRM_MS`). Worst case for a real
-  barge-in: ducked by 42 ms, silent by 412 ms (400 ms plus the 12 ms
-  fade, `call.test.ts`); usually sooner, when xAI's first words arrive
+  barge-in: ducked by 42 ms, silent by 170 ms (128 ms of speech, a frame
+  and the 10 ms ramp), cut by 412 ms (400 ms plus the 12 ms fade,
+  `call.test.ts`); usually sooner, when xAI's first words arrive
   first. With Only my voice the check of the voiceprint adds the
   embedding's time, and a clip too short to judge waits for more audio. A
   cough, a chair or a "mm-hmm" never cuts the answer: when the turn ends

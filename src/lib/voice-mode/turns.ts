@@ -605,6 +605,17 @@ export class TurnDetector {
     if (this.contour.length > keep) this.contour.splice(0, this.contour.length - keep);
   }
 
+  /** The person carried on a turn that had ended, `pauseMs` after their
+   * last word (call.ts joins the two parts): they pause that long inside a
+   * phrase. Their next pause of that length does not end the turn; turns
+   * that end cleanly bring the endpoint back (`adapt`). A pause the range
+   * cannot hold teaches nothing: it would end the turn all the same, and
+   * every other turn would only wait longer. */
+  learnPause(pauseMs: number): void {
+    const wait = Math.round(pauseMs) + 160;
+    if (wait > this.endpoint && wait <= this.o.maxEndpointMs) this.endpoint = wait;
+  }
+
   /** A pause close to the endpoint inside a turn means this person thinks
    * between phrases: give them more room. A turn without one: tighten. */
   private adapt(longestPauseMs: number): void {

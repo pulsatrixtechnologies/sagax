@@ -693,6 +693,42 @@ describe("VoiceCall", () => {
     expect(t.interrupts).toHaveLength(0);
   });
 
+  it("a turn the person carried on teaches its pause: their next pause of that length stays inside the phrase", async () => {
+    const t = await setup({
+      transcripts: ["I wanted to ask you something", "about the capital of France.", "I wanted to ask you something about the capital of Spain."],
+      settings: { fullDuplex: false, fasterEndOfTurn: false },
+    });
+    const pause = 25; // 800 ms: longer than Normal's wait
+    // a first phrase with that pause in it: the pause ends the turn, the rest carries it on
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, pause);
+    await t.settle();
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 45);
+    await t.settle();
+    expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([
+      ["I wanted to ask you something", undefined],
+      ["I wanted to ask you something about the capital of France.", true],
+    ]);
+    // the bot was started on the fragment, stopped, and started again
+    expect(t.interrupts).toHaveLength(1);
+    t.call.setBotBusy(false);
+    await t.feed(0.02, 0.001, 60);
+    // the next phrase, said the same way: the pause no longer ends the turn
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, pause);
+    await t.settle();
+    expect(t.utterances).toHaveLength(2);
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 45);
+    await t.settle();
+    // one phrase, one turn of the bot
+    expect(t.utterances.slice(2).map((u) => [u.text, u.continues])).toEqual([["I wanted to ask you something about the capital of Spain.", undefined]]);
+    expect(t.interrupts).toHaveLength(1);
+    // a silence past the range of the pause preference still ends a turn
+    expect(t.call.endpointMs).toBeLessThanOrEqual(1_100);
+  });
+
   it("pins the chosen voice for the session: a settings read that reports no voice keeps it", async () => {
     const live = { value: { voice: "ara", speed: 1, language: "fr" } as VoiceModeSettings };
     const t = await setup({ options: { voice: () => live.value } });

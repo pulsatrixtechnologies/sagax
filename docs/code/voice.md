@@ -64,6 +64,13 @@ answers. A turn whose final words are already there when it ends (the
 silence's probe brought them) is sent with those words as the recognizer
 wrote them, question mark included.
 
+A person who goes on after a turn has ended is joined back to it
+(`CONTINUATION_MS`): the fragment's turn is stopped and the whole phrase is
+sent. That pause is also learned (`TurnDetector.learnPause`): when the
+range of the pause preference can hold it, the person's next pause of that
+length stays inside the phrase, so the bot is started once, not twice.
+Turns that end cleanly bring the wait back down.
+
 The realtime voice uses `GET /voice/realtime` to bridge the call to xAI's
 Voice Agent API. Every completed utterance enters the bot's conversation
 through `server/voice/realtime-call-host.ts`. The voice provider speaks the

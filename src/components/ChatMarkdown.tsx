@@ -39,7 +39,7 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { scrollMotion } from "@/lib/motion";
 import { remarkBareImages } from "@/lib/remark-bare-images";
 import { remarkSoftBreaks } from "@/lib/remark-soft-breaks";
-import { remarkMentions, type MentionPeer } from "@/lib/mentions";
+import { remarkMentions, samePeers, type MentionPeer } from "@/lib/mentions";
 
 import {
   countLines,
@@ -1178,10 +1178,12 @@ const MAY_LINK_THREAD = /#[^\s#]|sagax/i;
 const NO_THREAD_REFS: ThreadRefsValue = { threads: [] };
 
 /** Render message Markdown with math, protected code, scoped attachments, and mentions. */
-function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION_PEERS, everyone = false, youtubeSendToBot, delivered, inert = false, emailDrafts = true, draftId, pendingFileAccess = false }: {
+function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION_PEERS, everyone = false, youtubeSendToBot, delivered, inert = false, emailDrafts = true, draftId, pendingFileAccess = false, offerSagaxCopy = false }: {
   text: string; message?: MessageAttachmentContext; botId?: string;
   /** A room is streaming this text. The stored message will establish file access. */
   pendingFileAccess?: boolean;
+  /** A stored bot reply in a direct conversation can ask for its original page. */
+  offerSagaxCopy?: boolean;
   /** False when this bot's email drafts are turned off. */
   emailDrafts?: boolean;
   /** Markdown inside a declarative chat widget (src/components/widget):
@@ -1224,6 +1226,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
   // iframe widget or a chart is not torn down and rebuilt on each token.
   const components = useMemo<Components>(() => {
     const scopedMessage = threadId && messageId ? { threadId, messageId } : undefined;
+    const copyConversation = offerSagaxCopy && botId && scopedMessage ? { botId, threadId: scopedMessage.threadId } : undefined;
     const pendingAt = (node: unknown) => {
       const offset = nodeOffset(node);
       return openFence >= 0 && offset !== undefined && offset >= openFence;
@@ -1308,7 +1311,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           if (page && claudeUrl) {
             const offset = nodeOffset(node);
             const publishKey = !pending && offset !== undefined ? `${messageId ?? prefix}:${offset}` : undefined;
-            return <ClaudeArtifactCard url={claudeUrl} title={page.title} pending={pending} publishKey={publishKey} onSendToBot={youtubeSendToBot} />;
+            return <ClaudeArtifactCard url={claudeUrl} title={page.title} pending={pending} publishKey={publishKey} onSendToBot={youtubeSendToBot} copyConversation={copyConversation} />;
           }
           // a YouTube page is the video itself: the player, not a page card
           const pageVideo = page?.url && !pending ? youtubeVideoId(page.url) : null;
@@ -1439,7 +1442,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           return <LocalFileLink filePath={copy ?? localPath} name={copy ? fileName(localPath) : undefined} message={scopedMessage}>{children}</LocalFileLink>;
         }
         const claudeUrl = href && !inert ? claudeArtifactUrl(href) : null;
-        if (claudeUrl) return <ClaudeArtifactCard url={claudeUrl} onSendToBot={youtubeSendToBot} />;
+        if (claudeUrl) return <ClaudeArtifactCard url={claudeUrl} onSendToBot={youtubeSendToBot} copyConversation={copyConversation} />;
         const ytId = href && !inert ? youtubeVideoId(href) : null;
         if (ytId) {
           return (
@@ -1555,7 +1558,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         return <hr className="border-hairline/40" />;
       },
     } as Components;
-  }, [threadId, messageId, botId, threads, currentBotId, openFence, prefix, delivered, inert, draftId, drawImage, pendingFileAccess]);
+  }, [threadId, messageId, botId, threads, currentBotId, openFence, prefix, delivered, inert, draftId, drawImage, pendingFileAccess, offerSagaxCopy]);
   // KaTeX loads the first time a message actually holds math (ensureChatKatex).
   const needsMath = normalizedSourceHasMath(source);
   const [katexReady, setKatexReady] = useState(() => katexPlugin !== null);
@@ -1603,20 +1606,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
   );
 }
 
-/** Compare the roster by the fields that actually change the render, not by
- * identity. Both callers derive this list from `state.bots` / group members
- * with `useMemo`, and the reducer rebuilds those arrays with `.map()` on every
- * bot patch — so a reference test fails on events that changed nothing here,
- * and every mounted bubble re-parses its markdown. Rosters are small; this
- * walk is far cheaper than the re-render it prevents. */
-export function samePeers(previous: readonly MentionPeer[], next: readonly MentionPeer[]): boolean {
-  if (previous === next) return true;
-  if (previous.length !== next.length) return false;
-  return previous.every((peer, index) => {
-    const other = next[index]!;
-    return peer.name === other.name && peer.hidden === other.hidden && peer.color === other.color && peer.person === other.person && peer.me === other.me;
-  });
-}
+export { samePeers } from "@/lib/mentions";
 
 export const ChatMarkdown = memo(ChatMarkdownComponent, (previous, next) => (
   previous.text === next.text
@@ -1629,6 +1619,7 @@ export const ChatMarkdown = memo(ChatMarkdownComponent, (previous, next) => (
   && previous.emailDrafts === next.emailDrafts
   && previous.inert === next.inert
   && previous.pendingFileAccess === next.pendingFileAccess
+  && previous.offerSagaxCopy === next.offerSagaxCopy
   && previous.draftId === next.draftId
   && sameDelivered(previous.delivered, next.delivered)
 ));

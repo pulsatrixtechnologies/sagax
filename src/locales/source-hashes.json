@@ -8257,6 +8257,8 @@
       "rich.claudeArtifact.copy": "0e06902bf74ebe8858dd589ba889b535e0d9c4413e4b81aaa026d2dc9cfc5a4f",
       "rich.claudeArtifact.copyPrompt": "da890f4d8c22d1104c5809537532045b9117c98c60ceb832372205e141015c7e",
       "rich.claudeArtifact.copySent": "73afb69d7849249c3fff941ff8e6b478770d33b0195532108345a33280f3bec2",
+      "rich.claudeArtifact.sagaxCopy": "e095e89772837d3cd8d16b0542b7dcd3009770e5b52d781ae26c58e37d5bd03f",
+      "rich.claudeArtifact.sagaxCopyFailed": "0baa1ec7f72f8119bba9c4c7e76a4e664483debf9059b4999ebcef93e81047de",
       "rich.claudeArtifact.error": "eb2cc8d5b80d83790f0fc95c9d7bf5eb2da68764edab583dfb9829288665432e",
       "rich.claudeArtifact.loading": "21847f36b5fc456a446b3ef924f5c5678fdda1627c9f82d99f84ac8cf9312ce3",
       "rich.claudeArtifact.owned": "54b26f7d3d0ddc663e4c70e3b258a424af7930131b8c43384b0e9086f2a8b32a",

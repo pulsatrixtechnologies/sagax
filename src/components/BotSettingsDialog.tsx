@@ -22,7 +22,6 @@ import { reportAchievement } from "@/lib/achievements";
 import { cn } from "@/lib/cn";
 import { useDockedPanelEntrance } from "@/lib/docked-panel-entrance";
 import { useOpenMotion } from "@/lib/open-motion";
-import { TabIndicator, TabIndicatorGroup } from "@/components/TabIndicator";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { BotActionsMenu, type BotActionsMenuAnchor } from "./bot-settings/BotActionsMenu";
 import { LibraryTab } from "./bot-settings/LibraryTab";
@@ -53,6 +52,7 @@ import { botsReadOnlyText } from "@/lib/permissions";
 import { RemoteSessionsSection } from "./remote-session/RemoteSessionsSection";
 import { PanelPageHostProvider } from "./bot-settings/PanelPage";
 import { BotPanelHeadButtons, BotPanelSections } from "./bot-settings/BotPanelLayout";
+import { PanelTabList } from "./bot-settings/PanelTabList";
 import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { botPanelTabOrder, panelTabComponentId, panelTabFromComponentId } from "@/lib/ui-layout/bot-page-order";
@@ -66,6 +66,7 @@ import { mascotDominantColor } from "@/lib/mascot-dominant";
 import { profileBannerColors } from "@/lib/profile-banner";
 import { useReducedMotion } from "@/components/skin-fx/skin-fx";
 import { useBotPanelHeadAlign } from "@/lib/bot-panel-head-align";
+import { useCompactPanelHead } from "@/lib/compact-panel-head";
 
 /** #2149: the panel body's scroll per bot and tab, put back when the header
  * pill reopens the panel it closed. */
@@ -167,16 +168,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   };
   const dockedPanel = useDockedPanelWidth(BOT_PANEL_BOUNDS);
   // Compact head: once the in-flow tabs reach the top bar, they move into it.
-  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const { bodyRef, tabsRef, compact, onBodyScroll } = useCompactPanelHead();
   const codingHost = useCallback((element: HTMLDivElement | null) => setCodingPanelHost(bot.id, element), [bot.id]);
-  const tabsRef = useRef<HTMLDivElement | null>(null);
-  const [compact, setCompact] = useState(false);
-  const onBodyScroll = () => {
-    const body = bodyRef.current;
-    const tabs = tabsRef.current;
-    if (!body || !tabs) return;
-    setCompact(body.scrollTop > 0 && tabs.offsetTop - body.scrollTop <= 0);
-  };
   // #2149: reopened by the header pill, the panel scrolls back where it was.
   const restoredScroll = useRef(state.botPanelRestored ? panelScroll.get(`${bot.id}:${tab}`) : undefined);
   useEffect(() => {
@@ -470,48 +463,22 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
 
 function renderPanelTabs(panelTabs: PanelTab[], tab: PanelTab, chooseTab: (next: PanelTab) => void, inBar: boolean) {
   return (
-    <div
-      role="tablist"
-      aria-label={t("botPanel.tabsAria")}
-      data-panel-tabs-compact={inBar ? "" : undefined}
-      onKeyDown={(event) => {
-        // Arrow keys move between tabs, as in any tab list.
-        const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-        if (!step || panelTabs.length === 0) return;
-        event.preventDefault();
-        const next = panelTabs[(panelTabs.indexOf(tab) + step + panelTabs.length) % panelTabs.length]!;
-        chooseTab(next);
-        event.currentTarget.querySelector<HTMLElement>(`[data-panel-tab="${next}"]`)?.focus();
-      }}
-      className="flex max-w-full items-center gap-1"
-    >
-      <TabIndicatorGroup>
-        {panelTabs.map((id) => (
-          <span key={id} className="inline-flex">
-            <UiMovable
-              zoneId="botPage"
-              id={panelTabComponentId(id)}
-              label={t(`ui.customize.item.panel.${id}` as LocaleKey)}
-            >
-              <button
-                type="button"
-                role="tab"
-                data-panel-tab={id}
-                aria-selected={tab === id}
-                tabIndex={tab === id ? 0 : -1}
-                onClick={() => chooseTab(id)}
-                className={cn(
-                  "relative rounded-full px-3 py-[3px] text-[14px] font-normal leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
-                  tab === id ? "text-ink" : "text-ink-secondary hover:text-ink",
-                )}
-              >
-                {tab === id && <TabIndicator className="bg-raised" />}
-                <span className="relative">{t(`botPanel.tab.${id}`)}</span>
-              </button>
-            </UiMovable>
-          </span>
-        ))}
-      </TabIndicatorGroup>
-    </div>
+    <PanelTabList
+      tabs={panelTabs}
+      current={tab}
+      onChoose={chooseTab}
+      ariaLabel={t("botPanel.tabsAria")}
+      labelOf={(id) => t(`botPanel.tab.${id}`)}
+      inBar={inBar}
+      wrap={(id, button) => (
+        <UiMovable
+          zoneId="botPage"
+          id={panelTabComponentId(id)}
+          label={t(`ui.customize.item.panel.${id}` as LocaleKey)}
+        >
+          {button}
+        </UiMovable>
+      )}
+    />
   );
 }

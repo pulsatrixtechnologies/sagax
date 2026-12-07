@@ -6,7 +6,7 @@
 // form keeps "Name · Title" for callers that still want the chat pill's
 // joined line (#4151). Both stay editable where they show: a hover or focus
 // shows the pencil, a click opens the field; nothing is highlighted at rest.
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -65,6 +65,51 @@ export function BotNameTitleStack({
     );
   }
   return (
+    <NameTitleRow
+      align={align}
+      className={className}
+      onContextMenu={onContextMenu}
+      name={(
+        <InlineEditableText
+          id="bot-settings-title"
+          value={shown.name}
+          required
+          maxLength={BOT_PROFILE_LIMITS.name}
+          ariaLabel={t("botPanel.name.edit")}
+          onSave={saveName}
+          editRequest={renameRequest}
+          className={HEAD_NAME_TEXT}
+        />
+      )}
+      title={shownTitle ? (
+        <InlineEditableText
+          value={shownTitle}
+          maxLength={BOT_PROFILE_LIMITS.title}
+          placeholder={t("botPanel.label.add")}
+          ariaLabel={t("botPanel.label.edit")}
+          onSave={saveTitle}
+          className={HEAD_TITLE_TEXT}
+        />
+      ) : null}
+    />
+  );
+}
+
+/** The head's name at the panel's measure (22px). */
+export const HEAD_NAME_TEXT = "min-w-0 shrink gap-0 px-0.5 text-[22px] font-medium leading-7 text-ink";
+/** The head's title (a bot's) or label (a person's) after the dot, in the secondary colour at the name's size. */
+export const HEAD_TITLE_TEXT = "min-w-0 shrink gap-0 px-0.5 text-[22px] font-normal leading-7 text-ink-secondary";
+
+/** The stacked head's one line "Name · Title" (M-20261204-025, #6318), aligned as the head: the bot panel's
+ * (BotNameTitleStack) and a person's panel (PersonPanel, M-20261207-002) draw it. No title, no dot. */
+export function NameTitleRow({ name, title, align = "center", className, onContextMenu }: {
+  name: ReactNode;
+  title?: ReactNode;
+  align?: "center" | "left";
+  className?: string;
+  onContextMenu?: (event: MouseEvent) => void;
+}) {
+  return (
     <div
       data-bot-name-title=""
       data-bot-name-align={align}
@@ -76,28 +121,12 @@ export function BotNameTitleStack({
           the title in the secondary colour after a dot; no title, no dot. */}
       <div data-bot-name-row="" className={cn("flex min-w-0 max-w-full flex-wrap items-baseline", align === "left" ? "justify-start" : "justify-center")}>
         <span className="flex min-w-0 shrink items-baseline">
-          <InlineEditableText
-            id="bot-settings-title"
-            value={shown.name}
-            required
-            maxLength={BOT_PROFILE_LIMITS.name}
-            ariaLabel={t("botPanel.name.edit")}
-            onSave={saveName}
-            editRequest={renameRequest}
-            className="min-w-0 shrink gap-0 px-0.5 text-[22px] font-medium leading-7 text-ink"
-          />
-          {shownTitle && <span data-bot-name-separator="" aria-hidden="true" className="shrink-0 px-1 text-[22px] font-normal leading-7 text-ink-secondary">·</span>}
+          {name}
+          {title && <span data-bot-name-separator="" aria-hidden="true" className="shrink-0 px-1 text-[22px] font-normal leading-7 text-ink-secondary">·</span>}
         </span>
-        {shownTitle && (
+        {title && (
           <div data-bot-title-line="" className={cn("flex min-w-0 max-w-full", align === "left" ? "justify-start" : "justify-center")}>
-            <InlineEditableText
-              value={shownTitle}
-              maxLength={BOT_PROFILE_LIMITS.title}
-              placeholder={t("botPanel.label.add")}
-              ariaLabel={t("botPanel.label.edit")}
-              onSave={saveTitle}
-              className="min-w-0 shrink gap-0 px-0.5 text-[22px] font-normal leading-7 text-ink-secondary"
-            />
+            {title}
           </div>
         )}
       </div>

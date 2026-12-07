@@ -61,7 +61,7 @@ import { waitingOnPersonCount } from "@/lib/bot-unread";
 
 import { InitialsAvatar } from "./Avatar";
 import { SidebarPopoverMenu, type SidebarMenuItem, type SidebarSubmenuEntry } from "./SidebarPopoverMenu";
-import { isProfilePage } from "@/lib/profile-views";
+import { ownProfileShown } from "@/state/store/reduce-profile";
 import { useServerMode } from "./ServerModeSettings";
 import { api } from "@/state/store";
 import { accountChoices, businessAccount, SAGAX_MOBILE_URL, switchAccount, switchTargets as listSwitchTargets, usageSummary, type AccountChoice, type SwitchTarget } from "@/lib/account-menu";
@@ -584,7 +584,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   memberLine?: boolean;
 }) {
   const dispatch = useStoreDispatch();
-  const state = useStoreSelector((current) => ({ config: current.config, activeView: current.activeView, memoryManagerOpen: current.memoryManagerOpen }), shallowEqual);
+  const state = useStoreSelector((current) => ({ config: current.config, activeView: current.activeView, memoryManagerOpen: current.memoryManagerOpen, ownProfile: ownProfileShown(current) }), shallowEqual);
   const update = useUpdateItem();
   // Settings > Appearance "Show the account menu above my name": the wide
   // foot keeps the menu open above the name (SidebarPopoverMenu `docked`)
@@ -697,7 +697,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     mobile: SAGAX_MOBILE_URL !== null,
     pagesActive: state.activeView === "pages",
     // My profile (#6129, #6476): the one row in Tools' place, for everyone
-    myProfile: { active: isProfilePage(state.activeView), onOpen: () => dispatch({ type: "showProfile" }) },
+    myProfile: { active: state.ownProfile, onOpen: () => dispatch({ type: "showProfile" }) },
     shortcutsTrailing: <ShortcutHint id="shortcuts-cheat-sheet" />,
     // #4093: a downloaded update is offered at the top of the menu (the
     // banner below), so Help does not tell it a second time.

@@ -27,6 +27,7 @@ import {
 } from "./mascot-look.ts";
 import { isMasteryCharacter, masteryKey, masteryLock, masterySkins, masterySkinTier, type MasteryCharacter } from "./mascot-unlocks.ts";
 import { masteryMetricValue, type MasteryMetric, type MasteryState } from "./achievements-mastery.ts";
+import type { ProfileCard, PublicProfileCard } from "./profile-card.ts";
 
 /** Events the server records by itself. A client may never post one. */
 export const SERVER_EVENTS = [
@@ -211,6 +212,9 @@ export interface AchievementSettings {
   native: boolean;
   /** Colleagues may see my points. On unless this record stored false. */
   public: boolean;
+  /** The sound of the earned notification (my profile v2, M-20261207-036,
+   * D-20261207-049). Absent or true: on; false: silent. */
+  sound?: boolean;
   /** The title shown on my achievements page, one I unlocked. */
   title?: string;
   /** Minutes east of UTC, for days and streaks (ET in summer: -240). */
@@ -237,6 +241,9 @@ export interface PublicAchievementCard {
   title?: string;
   /** Unlocked achievements only, catalog order. */
   unlocked: AchievementUnlock[];
+  /** Their banner, showcase and animated avatar (shared/profile-card.ts),
+   * narrowed to what the colleague may already see. Absent when empty. */
+  card?: PublicProfileCard;
 }
 
 export interface AchievementItemState {
@@ -246,6 +253,15 @@ export interface AchievementItemState {
   target: number;
   /** Share of this server's people who unlocked it, when there are enough people to say it without naming anyone. */
   percent?: number;
+  /** The named steps of a rule of kind `all` (ruleSteps). */
+  steps?: AchievementStep[];
+}
+
+/** One step of an achievement with steps: an event type for a rule of kind
+ * `all`, and whether it happened. */
+export interface AchievementStep {
+  id: string;
+  done: boolean;
 }
 
 export interface AchievementSnapshot {
@@ -261,6 +277,8 @@ export interface AchievementSnapshot {
   recent: string[];
   items: AchievementItemState[];
   settings: AchievementSettings;
+  /** The person's card (shared/profile-card.ts): banner, showcase, avatar. */
+  card?: ProfileCard;
 }
 
 /* ------------------------------------------------------------------ */
@@ -373,6 +391,20 @@ export function ruleStatus(definition: AchievementDefinition, progress: Achievem
       return of(others.filter((item) => progress.unlocked[item.id]).length, rule.target);
     }
   }
+}
+
+/**
+ * The steps a rule names, each done or not: the events of a rule of kind
+ * `all` (With Great Power: Full access granted, then taken back). Other
+ * kinds have none here: a `category` or `completion` rule's steps are the
+ * achievements the app already has, a count is one bar. A locked secret
+ * names none, so its theme stays hidden.
+ */
+export function ruleSteps(definition: AchievementDefinition, progress: Pick<AchievementProgress, "counters" | "unlocked">): AchievementStep[] | undefined {
+  if (definition.rule.kind !== "all") return undefined;
+  const unlocked = Boolean(progress.unlocked[definition.id]);
+  if (definition.hidden && !unlocked) return undefined;
+  return definition.rule.events.map((event) => ({ id: event, done: unlocked || (progress.counters[event] ?? 0) > 0 }));
 }
 
 /**

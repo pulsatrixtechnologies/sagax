@@ -316,6 +316,10 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 |---|---|---|---|
 | How people see your name | Your own person panel > Label | `sagax_settings` get, set `account.label` | simple |
 | Your photo (a data URL, null removes) | Settings > General | `sagax_settings` set `account.avatar` | simple |
+| Your banner on My profile, edited like a bot's ({bannerUrl: a stored image you can open, bannerPreset: default, mascot, mascot-deep, dots, grid or waves, bannerZoom: 1 to 3, bannerFocusX and bannerFocusY: 0 to 1, bannerEffects: {blur, darken, grain, animatedGradient, parallax}}; each field optional, null puts one back to its default; null clears the banner) | My profile > Banner | `sagax_settings` get, set `account.profileBanner` | simple |
+| Your showcase at the top of My profile ({achievements: up to 6 ids of achievements you unlocked, in order; botId: one of your own bots; pageId: one of your own published apps}; each field optional, null removes one; null empties the showcase). Colleagues see the bot and the app only when they may already see them | My profile > General > Showcase | `sagax_settings` get, set `account.profileShowcase` | simple |
+| Your animated avatar moves on your profile and on hover (off: it stays still everywhere) | My profile > Profile settings > Animated avatar | `sagax_settings` get, set `account.profileAvatarMotion` | simple |
+| Sound when you earn an achievement | My profile > Profile settings > Sound when I earn an achievement | `sagax_settings` get, set `account.achievementSound` | simple |
 | What the person's bots know about them (text, every bot of theirs reads it) | None: their bots keep it (this setting) | `sagax_settings` get, set `account.aboutMe` | simple |
 | Your own model and notifications for a shared bot | Shared bot > Model / Notifications | `sagax_settings` get, set `account.botOverride` | simple |
 | Your time zone (an IANA zone such as America/Toronto; turns automatic detection off) | Settings > General > Appearance > Time zone | `sagax_settings` get, set `account.timeZone` | simple |

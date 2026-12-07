@@ -8,6 +8,9 @@
  *     those it is shared with), the members of a room it is in, and the
  *     organization when the bot is published to its catalogue;
  *   - a group's own picture: whoever sees that group (M-20261207-033);
+ *   - a person's card image (their banner, their animated avatar while
+ *     their switch is on): every member while the card is public, its
+ *     person always (my profile v2, M-20261207-034, D-20261207-033);
  *   - the new-bot template's picture: every member, who opens New bot on it;
  *   - a routine's attached file: whoever sees that routine whole.
  * Nobody else, an administrator included: a file no such object uses is
@@ -34,6 +37,8 @@ function attachmentSeenBy(name: string, viewerId: string) {
   }
   // a group's own picture: whoever sees that group
   if (groupPictureUse(host.store.groups, url, (group) => host.groupVisible(group, viewerId)).seen) return true;
+  // a person's card image: whoever the public card is shown to
+  if (host.achievementStore?.cardImageSeen(url, viewerId)) return true;
   // the new-bot template's picture: every member opens New bot on it
   if (host.cfg?.newBotDefaults?.profile?.avatarUrl === url) return true;
   // a routine's attached file: whoever sees the routine with its attachments

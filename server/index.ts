@@ -1225,6 +1225,8 @@ import { createDesktopAppearanceRoutes } from "./routes/desktop-appearance.ts";
 import { createDesktopAppearanceStore } from "./desktop/desktop-appearance.ts";
 import { createAchievementStore } from "./achievements/achievements.ts";
 import { createAchievementRoutes } from "./routes/achievements.ts";
+import { createProfileCardAccess } from "./index-leaves/profileCardAccess.ts";
+import { storedAvatarExists } from "./attachments/readable-image.ts";
 import { grandfatheredFromBots, migratedCrabFromBots } from "../shared/achievements.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
 import { createToolGrantRoutes } from "./routes/tool-grants.ts";
@@ -13807,13 +13809,6 @@ function roomTurnApprovalMode(bot: BotRecord, threadId: string, orchestration?: 
  * this message. */
 
 
-/** Profile URLs are app-owned references, not merely strings with a trusted
- * prefix. Resolve them before persistence so every accepted avatar can be
- * fetched immediately and a deleted/guessed attachment id cannot become a
- * dangling profile reference. */
-const storedAvatarExists = (avatarUrl: string): boolean =>
-  attachmentExists(avatarUrl.slice("/api/attachments/".length));
-
 /** A bot with its open thread's newest page, for HTTP replies and a
  * member stream's first frame of it. With a viewer the page is the one that
  * person may read; without one it is the whole page, and the caller projects
@@ -25878,6 +25873,8 @@ const soloClaudeLinkCache: SoloClaudeLinkCache = { probe: null };
 // A person's achievements (server/achievements/achievements.ts), on every server.
 ROUTES.push(createAchievementRoutes({
   store: achievementStore,
+  // a person's card (my profile v2): what it may name, what a colleague gets
+  card: createProfileCardAccess(getLeafHost),
   person: (auth) => actorPrincipalId(auth) || null,
   unlocked: (person, unlocked) => broadcast({ kind: "achievements", audience: person, unlocked }),
   linked: (person) => {

@@ -183,6 +183,13 @@ call counts once, MCP calls by their failing start),
   The engines that are handed the stored transcript every turn (the OpenAI
   chat drivers) are folded as soon as the replay (`context.rebuildBytes`)
   would drop a message and the kept turns fit beside the summary.
+- On a model server of this machine or network (`instance.localModel`),
+  a replay that no longer holds the whole thread starts at a stable point
+  (`selectReplay` `stableStart`, `server/context/context-rebuild.ts`, #6573):
+  points counted from the first entry, one each half budget, so the replay
+  drops a block at once and keeps the same head for the turns that fill it
+  again, and the server's cached prefix holds instead of breaking on every
+  turn. Hosted engines keep the newest entries that fit, as before.
 - The fold keeps the two latest exchanges and the incoming request word for
   word and summarizes the rest with the engine's tool-free `generateText`
   (bounded, with a deterministic fallback). The summary is the thread's

@@ -882,6 +882,45 @@ describe("Settings > Providers, in an organization", () => {
     expect(vi.mocked(apiMock).mock.calls.some(([path]) => path === "/api/me/providers"), "the person's own list reloads").toBe(true);
   });
 
+  // M-20261207-051: "I tried to add a new Claude account: nothing happens".
+  // The account was created, but the page draws a person's accounts from the
+  // organization's list in their settings, read when the app opened; the
+  // server now sends the list naming the account (a config frame) at the add.
+  it("the Claude account a person adds gets its row and Sign in once their settings name it", async () => {
+    const id = "claude-00000001-aaaa-4bbb-8ccc-dddddddddddd";
+    fixture.config = { viewer: { operator: false, role: "member" }, allowedEngines: ["claude"], ownAccountsOutsideList: true };
+    const memberView = createMemberInstanceView(() => ({ engineNameForPerson: (_id: string, name: string) => name }));
+    fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })].map((entry) => memberView(entry, "member-1") as InstanceInfo);
+    fixture.mine = [mine("claude", "claudeAgent", "Claude Code", { subscription: { supported: true, signedIn: true }, myTurns: "subscription" })];
+    fixture.answer = (path, init) => {
+      if (path !== "/api/instances/claude-accounts" || init?.method !== "POST") return undefined;
+      // what the server answers and lists next: the person's new account, not signed in
+      fixture.instances = [...fixture.instances, memberView(instance(id, "claudeAgent", "Work", { access: "subscription", snapshot: { state: "available", authenticated: false } }), "member-1") as InstanceInfo];
+      fixture.mine = [...fixture.mine!, mine(id, "claudeAgent", "Work", { subscription: { supported: true, signedIn: false } })];
+      return { instanceId: id, instances: fixture.instances };
+    };
+    await page("anthropic");
+    const add = host.querySelector('[data-settings-group="provider-accounts"] [data-provider-add-account]')!;
+    await click(add.querySelector("button"));
+    const input = add.querySelector<HTMLInputElement>("form input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Work");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(add.querySelector('button[type="submit"]'));
+    expect(apiCalls("POST")).toContainEqual(["/api/instances/claude-accounts", JSON.stringify({ displayName: "Work" })]);
+    await page("anthropic");
+    // the settings the app read when it opened: the page has nothing to draw
+    expect(host.querySelector(`[data-provider-line="account:${id}"]`), "what the person saw: nothing").toBeNull();
+    // the person's settings as the server sends them after the add
+    fixture.config = { ...fixture.config, allowedEngines: ["claude", id] };
+    await page("anthropic");
+    const row = host.querySelector<HTMLElement>(`[data-provider-line="account:${id}"]`)!;
+    expect(row, "the new account's row").not.toBeNull();
+    expect(row.querySelector("[data-provider-account-line]")!.textContent).toContain("Not connected");
+    expect(row.querySelector('[data-provider-action="signIn"]')!.textContent).toBe("Sign in");
+  });
+
   it("renames an account for this person alone: PUT /api/me/engines/:id/name (#4376)", async () => {
     await page("openai");
     await click(host.querySelector('[data-account-rename="account:codex"]'));

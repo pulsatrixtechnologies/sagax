@@ -35565,8 +35565,8 @@ ROUTES.push(createOpenAiCompatServerRoutes({
       // the key first: the instance reads it when it loads
       saveConfig({ openaiCompatServers: keys });
       cfg.openaiCompatServers = keys;
+      // its config frame goes out from persistProviderInstance
       await persistProviderInstance(instanceId, instances);
-      broadcast({ kind: "config", ...configStatus() });
     } finally {
       providerInstancesChanging.delete(instanceId);
     }

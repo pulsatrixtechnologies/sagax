@@ -319,7 +319,7 @@ function accountProviders(accounts: string | null): { providers?: unknown[] } {
   return { providers: lists.slice(0, Math.max(1, Math.min(3, Number(accounts) || 1))) };
 }
 
-/** &accounts=claude|claude-one|openai|openai-solo|xai|xai-org-key (#4415, #4426, #5948): a provider's Accounts in
+/** &accounts=claude|claude-one|claude-added|claude-added-opened|openai|openai-solo|xai|xai-org-key (#4415, #4426, #5948, M-20261207-051): a provider's Accounts in
  * each state the owner met: several accounts all signed out, one sign-in
  * read by two engines (one row), a second sign-in of one engine, and the
  * answers a sign-in in progress gets (a pasted code, a device code, the
@@ -375,6 +375,22 @@ function accountScenes(scene: string, config: Record<string, unknown>, role: "ad
       "/api/instances": { instances: [...ids.map((instanceId, at) => claude(instanceId, names[at]!)), codex] },
       "/api/me/engines": { engines: [...ids.map((instanceId, at) => mine(instanceId, "claudeAgent", names[at]!, connected)), mine("codex", "codex", "Codex", connected)] },
       "/api/me/providers": { keys: [], servers: [] },
+    };
+  }
+  // M-20261207-051: the person just added "Work" beside their Claude account
+  // on a server whose organization keeps a list of providers; the server lists
+  // it and names it in their settings. claude-added-opened: the settings the
+  // app read when it opened, which 0.8.192 never sent again (no row for it)
+  if (scene === "claude-added" || scene === "claude-added-opened") {
+    const added = id("claude", 6);
+    return {
+      ...org,
+      "/api/config": { ...org["/api/config"], allowedEngines: ["claude", ...(scene === "claude-added" ? [added] : [])], ownAccountsOutsideList: true },
+      "/api/instances": { instances: [engine("claude", "claudeAgent", "Claude", true), engine(added, "claudeAgent", "Work", false), pi] },
+      "/api/me/engines": { engines: [mine("claude", "claudeAgent", "Claude", true), mine(added, "claudeAgent", "Work", false), piMine] },
+      "/api/me/providers": { keys: [], servers: [] },
+      [`/api/me/engines/${added}/login/start`]: waiting({ authorizationUrl: "https://claude.ai/oauth/authorize?code=true" }),
+      [`/api/me/engines/${added}/login/status`]: waiting({ authorizationUrl: "https://claude.ai/oauth/authorize?code=true" }),
     };
   }
   // #4426: a provider's only account, signed in: nothing to remove

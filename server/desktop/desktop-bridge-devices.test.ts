@@ -2,7 +2,7 @@
 // one of the person's devices, with a per-device access level for bots
 // (always, ask, never) that holds across reconnects and server restarts.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -216,5 +216,91 @@ describe("the computer a turn named by name", () => {
     const job = await bridges.poll(mini.id, "ada-2", secret, 10);
     bridges.complete(mini.id, "ada-2", secret, job!.id, { stdout: "hi" });
     await expect(routed).resolves.toEqual({ stdout: "hi" });
+  });
+});
+
+// 2026-12-06: macOS names a computer after the network it is on
+// ("ADA-MBP.localdomain" at home, "Ada-MacBook.local" elsewhere). Each name
+// used to be a computer of its own: two rows for one Mac, the person's words
+// pointing at the one asleep, and its access level back at Always allow.
+describe("one computer under another name", () => {
+  const named = (name: string, aliases: string[]): DesktopBridgeRegistration => ({ ...registration(name), aliases });
+
+  it("folds the rows of its other names into one, keeping the stricter access and the name the person gave it", () => {
+    const folder = mkdtempSync(join(tmpdir(), "sagax-devices-")); folders.push(folder);
+    const file = join(folder, "devices.json");
+    let at = 1_000_000;
+    const bridges = new DesktopBridges((session) => (session.startsWith("ada") ? ADA : session.startsWith("bob") ? BOB : null), () => at, join(folder, "labels.json"), join(folder, "apps.json"), file);
+    const home = registration("ADA-MBP.localdomain");
+    bridges.register(home, "ada-1", secret);
+    bridges.setAccess(ADA, "ADA-MBP.localdomain", "ask");
+    bridges.rename(ADA, "ADA-MBP.localdomain", "Mon portable");
+    bridges.disconnect(home.id, "ada-1", secret);
+    at += 60_000;
+    bridges.register(registration("Ada-MacBook.local"), "ada-1", secret);
+    bridges.setAccess(ADA, "Ada-MacBook.local", "never");
+    bridges.register(registration("Bob PC", "win32"), "bob-1", secret);
+    at += 60_000;
+    // the app now registers under the name the person gave the Mac, and says
+    // which network names it had
+    const stable = named("Ada's MacBook Pro", ["ADA-MBP.localdomain", "Ada-MacBook.local"]);
+    bridges.register(stable, "ada-1", secret);
+    const rows = bridges.devices(ADA, "ada-1");
+    expect(rows.map((row) => [row.key, row.name, row.online, row.access])).toEqual([["ada's macbook pro", "Mon portable", true, "never"]]);
+    expect(rows[0]!.desktopId).toBe(stable.id);
+    // another person's computer is never touched
+    expect(bridges.devices(BOB).map((row) => row.name)).toEqual(["Bob PC"]);
+    // and it holds after a server restart
+    const restarted = new DesktopBridges((session) => (session.startsWith("ada") ? ADA : null), () => at, join(folder, "labels.json"), join(folder, "apps.json"), file);
+    expect(restarted.devices(ADA).map((row) => [row.key, row.name, row.access])).toEqual([["ada's macbook pro", "Mon portable", "never"]]);
+  });
+
+  it("folds the name its own session last connected under, with no aliases from an older app", () => {
+    const { bridges } = setup();
+    bridges.setAccess(ADA, "Work MacBook", "ask");
+    // the app was killed, then came back under its new network name
+    bridges.register(registration("Work-MacBook.lan"), "ada-1", secret);
+    expect(bridges.devices(ADA, "ada-1").map((row) => [row.key, row.online, row.access])).toEqual([
+      ["work-macbook.lan", true, "ask"],
+      ["mac mini", true, "always"],
+    ]);
+  });
+
+  it("folds the rows an older app leaves under its network names, by the app that left them, across a server restart", () => {
+    const folder = mkdtempSync(join(tmpdir(), "sagax-devices-")); folders.push(folder);
+    const file = join(folder, "devices.json");
+    let at = 1_000_000;
+    const first = new DesktopBridges((session) => (session.startsWith("ada") ? ADA : null), () => at, undefined, undefined, file);
+    const home = registration("ADA-MBP.localdomain");
+    first.register(home, "ada-app", secret);
+    first.setAccess(ADA, "ADA-MBP.localdomain", "ask");
+    first.disconnect(home.id, "ada-app", secret);
+    // another Mac of hers, another app: never folded
+    first.register(registration("Studio"), "ada-studio", secret);
+    at += 60_000;
+    // the same app on another network: no aliases from an older app, one row still
+    const road = registration("Ada-MacBook.local");
+    first.register(road, "ada-app", secret);
+    expect(first.devices(ADA, "ada-app").map((row) => [row.key, row.online, row.access])).toEqual([
+      ["ada-macbook.local", true, "ask"],
+      ["studio", false, "always"],
+    ]);
+    first.disconnect(road.id, "ada-app", secret);
+    // the file keeps a one-way tag of the app, never its session
+    expect(readFileSync(file, "utf8")).not.toContain("ada-app");
+    const restarted = new DesktopBridges((session) => (session.startsWith("ada") ? ADA : null), () => at + 60_000, undefined, undefined, file);
+    restarted.register(registration("ADA-MBP.localdomain"), "ada-app", secret);
+    expect(restarted.devices(ADA, "ada-app").map((row) => [row.key, row.online, row.access])).toEqual([
+      ["ada-mbp.localdomain", true, "ask"],
+      ["studio", false, "always"],
+    ]);
+  });
+
+  it("never folds another computer of theirs that is connected under that name", () => {
+    const { bridges, mini } = setup();
+    bridges.register(named("Ada's MacBook Pro", ["Mac mini"]), "ada-3", secret);
+    const rows = bridges.devices(ADA, "ada-3");
+    expect(rows.map((row) => row.key).sort()).toEqual(["ada's macbook pro", "mac mini", "work macbook"]);
+    expect(rows.find((row) => row.key === "mac mini")?.desktopId).toBe(mini.id);
   });
 });

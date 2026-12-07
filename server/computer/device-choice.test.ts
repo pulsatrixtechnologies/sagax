@@ -96,6 +96,23 @@ describe("choosing the computer a name refers to", () => {
     expect((choice as { error: string }).error).toContain("Which computer did you mean");
   });
 
+  it("takes the kind of computer for a Mac whose name does not say Mac, and only when no name answers", () => {
+    // 2026-12-06: macOS names a computer after its network, "ADA-MBP.localdomain".
+    const named: TurnComputer = { key: "ada-mbp.localdomain", name: "ADA-MBP.localdomain", platform: "darwin", online: true, access: "always" };
+    expect((chooseComputer([named, pc], "mon Mac") as { computer: TurnComputer }).computer.key).toBe(named.key);
+    expect((chooseComputer([named, pc], "the MacBook Pro") as { computer: TurnComputer }).computer.key).toBe(named.key);
+    expect((chooseComputer([named, pc], "Windows") as { computer: TurnComputer }).computer.key).toBe(pc.key);
+    // a Mac whose name says Mac still wins over another Mac of theirs
+    expect((chooseComputer([mac, named], "mon Mac") as { computer: TurnComputer }).computer.key).toBe(mac.key);
+    // two Macs and no name to tell them apart: ask, never guess
+    const other: TurnComputer = { ...named, key: "lin-mbp.lan", name: "LIN-MBP.lan" };
+    expect(chooseComputer([named, other], "mon Mac").ok).toBe(false);
+    // a Mac set to Never allow stays closed, by name
+    const closed = chooseComputer([{ ...named, access: "never" }, pc], "mon Mac");
+    expect(closed.ok).toBe(false);
+    expect((closed as { error: string }).error).toContain("Never allow");
+  });
+
   it("will not match on two letters alone", () => {
     const choice = chooseComputer([mac, { ...pc, name: "Poste de Lin" }], "po");
     expect(choice.ok).toBe(false);
@@ -140,6 +157,16 @@ describe("the computer named in the person's own words", () => {
     const two: TurnComputer[] = [mac, { ...asleep, name: "Mac du bureau", online: true }];
     expect(namedComputerIn("copie ça sur mon Mac", two)).toBeNull();
     expect(namedComputerIn("ouvre ça sur le pc", ordinaryWords)).toBeNull();
+  });
+
+  it("names their Mac by its kind when its name does not say Mac", () => {
+    const named: TurnComputer = { key: "ada-mbp.localdomain", name: "ADA-MBP.localdomain", platform: "darwin", online: true, access: "always" };
+    expect(namedComputerIn("Sur mon Mac, lance uname", [named, pc])?.key).toBe(named.key);
+    expect(namedComputerIn("open it on my MacBook", [named, home])?.key).toBe(named.key);
+    // a name said wins over the kind; the kind alone never pins a computer
+    expect(namedComputerIn("ouvre ça sur mon Mac", [mac, named])?.key).toBe(mac.key);
+    expect(namedComputerIn("is a Mac better than a PC", [named, pc])).toBeNull();
+    expect(namedComputerIn("sur mon Mac", [{ ...named, access: "never" }, pc])).toBeNull();
   });
 
   it("names nothing when their words name none of them", () => {

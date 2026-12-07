@@ -148,15 +148,17 @@ describe("mounting the messages MCP for an organization turn", () => {
 describe("#4158: what a Mac runs, as its desktop app reports it", () => {
   it("keeps the tools a current desktop reports, across a restart, and null while only older desktop apps reported", () => {
     const file = join(mkdtempSync(join(tmpdir(), "sagax-mac-apps-")), "desktop-mac-apps.json");
-    const sessions = new Map([["ada-session", ADA]]);
+    // Two Macs are two apps, so two sessions: one session under a second name
+    // is the same Mac renamed, whose rows fold into the new name (2026-12-06).
+    const sessions = new Map([["ada-session", ADA], ["ada-session-2", ADA]]);
     const bridges = new DesktopBridges((session) => sessions.get(session) ?? null, Date.now, undefined, file);
     const old = registration("Old Mac");
     bridges.register(old, "ada-session", secret);
     bridges.setMacApps(old.id, "ada-session", secret, ["mail"]);
     expect(bridges.macAppTools(ADA)).toBeNull();
     const current = registration("New Mac");
-    bridges.register(current, "ada-session", secret);
-    bridges.setMacApps(current.id, "ada-session", secret, ["mail"], ["mac_mail_delete", "mac_mail_search", "not_a_tool"]);
+    bridges.register(current, "ada-session-2", secret);
+    bridges.setMacApps(current.id, "ada-session-2", secret, ["mail"], ["mac_mail_delete", "mac_mail_search", "not_a_tool"]);
     // The older Mac still runs its 12 tools; the newer one, what it reported.
     const tools = bridges.macAppTools(ADA)!;
     expect(tools).toEqual(expect.arrayContaining(["mac_mail_delete", "mac_mail_search", "mac_notes_create"]));

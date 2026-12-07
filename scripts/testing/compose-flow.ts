@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import { jsLiteral } from "./js-literal.mjs";
-import { openAccountMenu, clickAccessible, dismissOverlays } from "./ui-click.ts";
+import { openProfileView, openTeamMenuJs, clickAccessible, dismissOverlays } from "./ui-click.ts";
 
 export type CatalogFlow = {
   click: (name: string) => Promise<unknown>;
@@ -136,18 +136,17 @@ export async function openNewBotDialog(flow: NewBotFlow): Promise<void> {
 
   const onTeamMap = async () => Boolean(await flow.evaluate(`Boolean(document.querySelector("[data-team-key]"))`));
   if (!(await onTeamMap())) {
-    // Team map sits in the account menu's Tools submenu (#1064), as the
-    // other team smokes reach it (team-computers-ui, team-canvas-ui).
-    await openAccountMenu({ click, snapshot: flow.snapshot });
-    await click("Tools");
-    await click("Team map");
+    // Team map opens from My profile, which stands where the account menu's
+    // Tools submenu was (#6476), as the other team smokes reach it
+    // (team-computers-ui, trust-controls-ui).
+    await openProfileView({ click, snapshot: flow.snapshot, evaluate: flow.evaluate }, "team-map");
     await until(onTeamMap, 12_000, "Team map");
   }
 
   const namedTeam = async () => (await flow.evaluate(`([...document.querySelectorAll("[data-team-key]")].map((el) => el.getAttribute("data-team-key")).find(Boolean) || "")`)) as string;
   // canEditTeams loads from the session after first paint (#3568): wait for the
-  // Add control before creating a team, else the Manage summary is missing too.
-  await until(async () => Boolean(await flow.evaluate(`Boolean(document.querySelector('summary[aria-label="Add to team map"]') || document.querySelector('summary[aria-label^="Manage "]'))`)), 12_000, "Team map manage controls");
+  // Add control before creating a team, else the team's "..." menu is missing too.
+  await until(async () => Boolean(await flow.evaluate(`Boolean(document.querySelector('summary[aria-label="Add to team map"]') || document.querySelector('[data-team-map-team-more]'))`)), 12_000, "Team map manage controls");
   let team = await namedTeam();
   if (!team) {
     await flow.evaluate(`(() => {
@@ -172,15 +171,8 @@ export async function openNewBotDialog(flow: NewBotFlow): Promise<void> {
     team = "Desk";
   }
 
-  const manageSummaryJs = `document.querySelector(${JSON.stringify(`[data-team-key="${team}"] summary[aria-label^="Manage "]`)}) || document.querySelector('summary[aria-label^="Manage "]')`;
-  await until(async () => Boolean(await flow.evaluate(`Boolean(${manageSummaryJs})`)), 12_000, `Manage ${team}`);
-  await flow.evaluate(`(() => {
-    const summary = ${manageSummaryJs};
-    if (!summary) throw new Error("no named team to manage");
-    const details = summary.parentElement;
-    if (details && !("open" in details && details.open)) summary.click();
-    return true;
-  })()`);  const move = `Move bots to ${team}`;
+  await until(async () => Boolean(await flow.evaluate(openTeamMenuJs(team))), 12_000, `Manage ${team}`);
+  const move = `Move bots to ${team}`;
   await until(async () => (await flow.snapshot()).includes(move), 10_000, move);
   await click(move);
   await until(async () => (await flow.snapshot()).includes("New Bot"), 10_000, "New Bot");

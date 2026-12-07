@@ -7,6 +7,8 @@
 // (server/routes/me-avatar.ts). Remove asks first. Errors and the outcome
 // show under the row. The new URL lands in the config at once and every
 // other window and person gets it through the `person.avatar` frame.
+// My profile's photo is the same control, drawn at the head's size (My
+// profile v2, lot 1).
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Camera } from "lucide-react";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE } from "@/components/menu-look";
@@ -32,6 +34,7 @@ import {
   uploadOwnAvatar,
   withViewerAvatar,
 } from "@/lib/person-avatars";
+import { managedProfile } from "@/lib/profile-management";
 import { useStore } from "@/state/store";
 import { InitialsAvatar } from "../Avatar";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -89,16 +92,32 @@ const ERROR_KEYS: Record<string, LocaleKey> = {
   network: "settings.profile.photoError.unreachable",
 };
 
+/** Who keeps the signed-in person's photo, so where they change it: "perspicax" on an organization server (this
+ * control, written to Perspicax as them), "server" for the operator of a personal server (Settings > Account's own
+ * photo menu, saved in this server's profile), null where the person cannot change it here. One rule for the account
+ * row and My profile. */
+export type OwnPhotoControl = { kind: "perspicax"; principalId: string } | { kind: "server" } | null;
+
+export function ownPhotoControl(viewer: { operator?: boolean; principalId?: string | null } | null | undefined): OwnPhotoControl {
+  if (managedProfile(viewer)) {
+    const principalId = viewer && !viewer.operator ? viewer.principalId?.trim() : "";
+    return principalId ? { kind: "perspicax", principalId } : null;
+  }
+  return !viewer || viewer.operator ? { kind: "server" } : null;
+}
+
 /** The sentence shown for a failed upload or removal. */
 export function ownAvatarErrorText(error: unknown): string {
   const code = error instanceof OwnAvatarError ? error.code : "avatar_unreadable";
   return t(ERROR_KEYS[code] ?? "settings.profile.photoError.unreachable");
 }
 
-export function OwnAvatarField({ principalId, avatarUrl, initials, onStatus }: {
+export function OwnAvatarField({ principalId, avatarUrl, initials, size = 36, onStatus }: {
   principalId: string;
   avatarUrl?: string;
   initials: string;
+  /** The photo's size in px: the account row's 36 by default, the profile head's 88. */
+  size?: number;
   /** Saving, done or what went wrong, for the line under the account row. */
   onStatus: (status: OwnAvatarStatus) => void;
 }) {
@@ -178,13 +197,14 @@ export function OwnAvatarField({ principalId, avatarUrl, initials, onStatus }: {
         aria-haspopup={avatarUrl ? "menu" : undefined}
         aria-expanded={avatarUrl ? menuOpen : undefined}
         data-own-avatar-button=""
-        className="group relative flex size-9 items-center justify-center overflow-hidden rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:opacity-60"
+        style={{ width: size, height: size }}
+        className="group relative flex items-center justify-center overflow-hidden rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:opacity-60"
       >
         {avatarUrl
-          ? <img src={avatarUrl} alt="" width={36} height={36} className="size-9 rounded-full object-cover" />
-          : <InitialsAvatar initials={initials} size={36} />}
+          ? <img src={avatarUrl} alt="" width={size} height={size} style={{ width: size, height: size }} className="rounded-full object-cover" />
+          : <InitialsAvatar initials={initials} size={size} />}
         <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none">
-          <Camera size={14} />
+          <Camera size={size >= 64 ? 24 : 14} />
         </span>
       </button>
       {menuOpen && (

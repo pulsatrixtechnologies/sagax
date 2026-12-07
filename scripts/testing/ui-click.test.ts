@@ -71,6 +71,9 @@ describe("former Tools pages through My profile (#6476)", () => {
 
   it("names marks the app still draws, and no renderer smoke looks for Tools", () => {
     expect(openProfileViewJs("team-map")).toContain("[data-my-profile-open=");
+    // a pill on another tab of the profile opens that tab first (My profile v2, lot 1)
+    expect(openProfileViewJs("routines")).toContain('"routines"');
+    expect(openProfileViewJs("routines")).toContain("[data-my-profile-tab=");
     expect(openTeamMenuJs("")).toContain("[data-team-map-team-more]");
     const sections = readFileSync(new URL("../../src/components/my-profile/profile-sections.tsx", import.meta.url), "utf8");
     expect(sections).toContain("data-my-profile-open={view}");

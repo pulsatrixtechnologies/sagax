@@ -1,6 +1,9 @@
 // The store's part of My profile (#6129): which view of the profile is on
-// screen and what it was opened on. The views and their parents are in
-// src/lib/profile-views.ts; the actions are reduced in reduce-profile.ts.
+// screen, what it was opened on and which tab the profile shows (My profile
+// v2, lot 1, M-20261207-034). The views and their parents are in
+// src/lib/profile-views.ts, the tabs in src/lib/my-profile.ts; the actions
+// are reduced in reduce-profile.ts.
+import type { ProfileTab } from "@/lib/my-profile";
 import type { ProfileViewName } from "@/lib/profile-views";
 
 /** What a view opens on, when it shows one record. A type, not an
@@ -13,6 +16,9 @@ export type ProfileViewParams = {
   personId?: string;
   /** memory-note: the note. */
   noteId?: string;
+  /** The tab the profile shows (General when absent); the `achievements` view is the Achievements tab. Kept while a
+   * view the profile opened shows (its settings window, a Tools page), so back lands on the tab the person left. */
+  tab?: ProfileTab;
 };
 
 export type ProfileViewState = ProfileViewParams & {
@@ -30,4 +36,6 @@ export type ProfileAction =
    * so it lands exactly where the older links land. */
   | ({ type: "showProfile"; view?: ProfileViewName } & ProfileViewParams)
   /** Back one view, to the view's parent; nothing on the profile itself. */
-  | { type: "profileBack" };
+  | { type: "profileBack" }
+  /** A tab of the profile, switched in place as a bot page's: the right panels (a bot's side panel) stay as they are. */
+  | { type: "showProfileTab"; tab: ProfileTab };

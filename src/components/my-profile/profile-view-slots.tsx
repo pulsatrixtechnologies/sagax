@@ -13,14 +13,13 @@ import { type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import type { ProfileViewName } from "@/lib/profile-views";
 import { lazyScreen } from "../lazy-screen";
-import { AchievementsScreen, RoutinesPage, TeamMapPage } from "../lazy-profile-screens";
+import { RoutinesPage, TeamMapPage } from "../lazy-profile-screens";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { viewerActorId } from "@/lib/viewer";
 import { profilePersonId } from "@/state/store/reduce-profile";
 import { useStoreSelector } from "@/state/store-selector";
 import { ColleagueProfileView } from "./ColleagueProfilePage";
-import { EditProfilePage } from "./EditProfilePage";
-import { MyProfileBanner, MyProfilePage } from "./MyProfilePage";
+import { MyProfileBanner, MyProfilePage, type MyProfilePageView } from "./MyProfilePage";
 import { ProfileViewFrame } from "./ProfileViewFrame";
 import type { ProfileViewContext } from "./profile-view-context";
 
@@ -35,11 +34,6 @@ function framedSlot(slot: (context: ProfileViewContext) => ReactNode): ProfileVi
   return Object.assign(slot, { framed: true });
 }
 
-const achievementsView = (view: "achievements" | "profile-edit"): ProfileViewSlot => framedSlot(() => (
-  <ProfileViewFrame view={view} label={t(view === "achievements" ? "achievements.menu" : "myProfile.edit.title")}>
-    <AchievementsScreen profileView={view} />
-  </ProfileViewFrame>
-));
 /** A view of Routines whose lot has landed: one wrapper and one page for the whole family, so the page stays mounted
  * from one view to the next. The round close is Routines' own way out (the Team map it opened from, else the chat),
  * so the page inside draws no close of its own. */
@@ -62,30 +56,29 @@ const computersView = (view: ProfileViewName): ProfileViewSlot => framedSlot((co
   </ProfileViewFrame>
 ));
 
-/** The viewer's own profile, or the colleague the view names (ColleagueProfilePage.tsx). */
-function ProfileSlot({ context }: { context: ProfileViewContext }) {
+/** The viewer's own profile, or the colleague the view names (ColleagueProfilePage.tsx). The profile, its settings
+ * window (`profile-edit`) and its Achievements tab (`achievements`) are one page (My profile v2, lot 1): one slot
+ * component, so the page, its head and the tab on screen stay mounted from one of the three views to the next. */
+function ProfileSlot({ view, context }: { view: MyProfilePageView; context: ProfileViewContext }) {
   const colleague = useStoreSelector((state) => profilePersonId(state, viewerActorId(state.config)));
   if (colleague) return <ColleagueProfileView key={colleague} personId={colleague} onClose={context.close} />;
   return (
-    <ProfileViewFrame view="profile" label={t("myProfile.title")} banner={<MyProfileBanner onClose={context.close} />}>
-      <MyProfilePage organization={context.organization} />
+    <ProfileViewFrame view={view} label={t("myProfile.title")} banner={<MyProfileBanner onClose={context.close} />}>
+      <MyProfilePage organization={context.organization} view={view} />
     </ProfileViewFrame>
   );
 }
+const profileView = (view: MyProfilePageView): ProfileViewSlot => framedSlot((context) => <ProfileSlot view={view} context={context} />);
 
 export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
-  // L5: the profile page (MyProfilePage); a colleague's, read-only, when the view names one (D-20261207-003).
-  profile: framedSlot((context) => <ProfileSlot context={context} />),
+  // L5: the profile page (MyProfilePage) on its tabs; a colleague's, read-only, when the view names one (D-20261207-003).
+  profile: profileView("profile"),
 
-  // L5: Edit profile (EditProfilePage): the card and unlock settings.
-  "profile-edit": framedSlot(() => (
-    <ProfileViewFrame view="profile-edit" label={t("myProfile.edit.title")}>
-      <EditProfilePage />
-    </ProfileViewFrame>
-  )),
+  // L5: the profile settings window over the profile (the card and unlock settings), My profile v2 lot 1.
+  "profile-edit": profileView("profile-edit"),
 
-  // L6: Achievements.
-  achievements: achievementsView("achievements"),
+  // L6: Achievements, the profile's Achievements tab (My profile v2 lot 1).
+  achievements: profileView("achievements"),
 
   // L7: Routines, the list.
   routines: routinesView("routines"),

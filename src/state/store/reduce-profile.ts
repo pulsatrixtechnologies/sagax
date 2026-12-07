@@ -5,6 +5,13 @@
 // (showRoutines, showTeamMap, toggleMemoryManager, showRemoteSessions,
 // showAchievements), and those actions, from any caller, name the view they
 // opened (followToolsPageView): one state, whichever way the person came.
+//
+// The profile's tabs (My profile v2, lot 1, M-20261207-034): a tab is a
+// parameter of the `profile` view, and the `achievements` view is the
+// Achievements tab. A tab switches in place (showProfileTab) and leaves the
+// right panels alone, as a bot page's tabs do; a view the profile opens keeps
+// the tab it was opened from, so back lands on it.
+import type { ProfileTab } from "@/lib/my-profile";
 import {
   isProfilePage, legacyProfileView, profileViewPage, profileViewParent, type ProfileViewName,
 } from "@/lib/profile-views";
@@ -56,6 +63,29 @@ function withParams(params: ProfileViewParams): ProfileViewParams {
     ...(params.routineId ? { routineId: params.routineId } : {}),
     ...(params.noteId ? { noteId: params.noteId } : {}),
     ...(params.personId?.trim() ? { personId: params.personId.trim() } : {}),
+    // General is the profile's first tab: kept as no tab at all
+    ...(params.tab && params.tab !== "general" && !params.personId?.trim() ? { tab: params.tab } : {}),
+  };
+}
+
+/** The tab the profile shows now, carried to a view it opens; none when the profile is not on screen (a page opened
+ * from elsewhere goes back to General). */
+function shownTab(state: AppState): ProfileTab | undefined {
+  const view = currentProfileView(state);
+  if (!view) return undefined;
+  return view === "achievements" ? "achievements" : state.profileView.tab;
+}
+
+/** The Achievements tab: the `achievements` view, without the Achievements action's closing of the right panels. A
+ * tab picked fresh opens the screen on All, as the action does; back from the settings window the screen keeps its
+ * place (its focus changes no nonce, so a screen on screen follows nothing). */
+function achievementsTab(state: AppState, fresh: boolean): AppState {
+  const focus = state.achievementsFocus;
+  return {
+    ...state,
+    activeView: "achievements",
+    achievementsFocus: { category: "all", nonce: fresh ? focus.nonce + 1 : focus.nonce },
+    profileView: { view: "achievements", tab: "achievements", nonce: state.profileView.nonce + 1 },
   };
 }
 
@@ -84,14 +114,24 @@ export function reduceProfile(state: AppState, action: Action, reduce: ReduceFn)
   switch (action.type) {
     case "showProfile": {
       const view = action.view ?? "profile";
+      const tab = view === "achievements" ? "achievements" : action.tab ?? (view === "profile" ? undefined : shownTab(state));
+      // the profile on its Achievements tab is the `achievements` view
+      if (view === "profile" && tab === "achievements" && !action.personId?.trim()) return achievementsTab({ ...state, ...pageOpened }, false);
       const through = toolsPageAction(view, action);
       const opened = through ? reduce(state, through) : { ...state, ...pageOpened, activeView: profileViewPage(view) };
-      return { ...opened, profileView: { view, ...withParams(action), nonce: state.profileView.nonce + 1 } };
+      return { ...opened, profileView: { view, ...withParams({ ...action, tab }), nonce: state.profileView.nonce + 1 } };
+    }
+    case "showProfileTab": {
+      if (action.tab === "achievements") return achievementsTab(state, true);
+      return { ...state, activeView: "profile", profileView: { view: "profile", ...withParams({ tab: action.tab }), nonce: state.profileView.nonce + 1 } };
     }
     case "profileBack": {
       const view = currentProfileView(state);
       const parent = view ? profileViewParent(view) : null;
-      return parent ? reduce(state, { type: "showProfile", view: parent }) : state;
+      if (!parent) return state;
+      // back to the profile lands on the tab the view was opened from; from the Achievements tab itself, on General
+      const tab = parent === "profile" && view !== "achievements" ? state.profileView.tab : undefined;
+      return reduce(state, { type: "showProfile", view: parent, ...(tab ? { tab } : {}) });
     }
   }
   return undefined;

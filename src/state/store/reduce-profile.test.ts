@@ -172,3 +172,75 @@ describe("a colleague's profile page (D-20261207-003)", () => {
     expect(profilePersonId(run(viewer, { type: "showProfile", personId: "pr_ada" }, { type: "showChat" }), "pr_sam")).toBeNull();
   });
 });
+
+describe("the profile's tabs (My profile v2, lot 1, M-20261207-034)", () => {
+  const profile = reducer(on, { type: "showProfile" });
+
+  it("a tab switches in place and leaves the right panels alone, as a bot page's tabs do", () => {
+    const withPanels: AppState = { ...profile, settingsOpen: true, personPanelId: "p1", activityOpen: true };
+    const routines = reducer(withPanels, { type: "showProfileTab", tab: "routines" });
+    expect(routines).toMatchObject({ activeView: "profile", settingsOpen: true, personPanelId: "p1", activityOpen: true });
+    expect(routines.profileView).toMatchObject({ view: "profile", tab: "routines" });
+    expect(currentProfileView(routines)).toBe("profile");
+    // General is the first tab: kept as no tab at all
+    expect(reducer(routines, { type: "showProfileTab", tab: "general" }).profileView.tab).toBeUndefined();
+  });
+
+  it("the Achievements tab is the achievements view, opened on All, the right panels left alone", () => {
+    const start: AppState = { ...profile, settingsOpen: true, achievementsFocus: { category: "mastery", nonce: 4, achievementId: "first-words" } };
+    const tab = reducer(start, { type: "showProfileTab", tab: "achievements" });
+    expect(tab).toMatchObject({ activeView: "achievements", settingsOpen: true });
+    expect(currentProfileView(tab)).toBe("achievements");
+    expect(tab.achievementsFocus).toEqual({ category: "all", nonce: 5 });
+    expect(reducer(tab, { type: "showProfileTab", tab: "knowledge" })).toMatchObject({ activeView: "profile", profileView: { view: "profile", tab: "knowledge" } });
+  });
+
+  it("a view the profile opens keeps its tab, so back lands on it", () => {
+    const routinesTab = reducer(profile, { type: "showProfileTab", tab: "routines" });
+    const logs = reducer(routinesTab, { type: "showProfile", view: "routines-logs" });
+    expect(logs.profileView).toMatchObject({ view: "routines-logs", tab: "routines" });
+    expect(reducer(logs, { type: "profileBack" }).profileView).toMatchObject({ view: "profile", tab: "routines" });
+    // a routine's page goes back to Routines, then to the profile on its Routines tab
+    const detail = reducer(routinesTab, { type: "showProfile", view: "routine-detail", routineId: "r1" });
+    const routinesView = reducer(detail, { type: "profileBack" });
+    expect(currentProfileView(routinesView)).toBe("routines");
+    expect(reducer(routinesView, { type: "profileBack" }).profileView).toMatchObject({ view: "profile", tab: "routines" });
+  });
+
+  it("the gear's settings window opens over the tab on screen and closes back to it", () => {
+    const knowledge = reducer(profile, { type: "showProfileTab", tab: "knowledge" });
+    const settings = reducer(knowledge, { type: "showProfile", view: "profile-edit" });
+    expect(currentProfileView(settings)).toBe("profile-edit");
+    expect(settings.profileView.tab).toBe("knowledge");
+    expect(reducer(settings, { type: "profileBack" }).profileView).toMatchObject({ view: "profile", tab: "knowledge" });
+  });
+
+  it("from the Achievements tab, the settings window closes back to it without moving its screen", () => {
+    const tab = reducer(profile, { type: "showProfileTab", tab: "achievements" });
+    const settings = reducer(tab, { type: "showProfile", view: "profile-edit" });
+    expect(settings.profileView.tab).toBe("achievements");
+    expect(settings.achievementsFocus.category).toBe("settings");
+    const back = reducer(settings, { type: "profileBack" });
+    expect(back.activeView).toBe("achievements");
+    expect(currentProfileView(back)).toBe("achievements");
+    // the screen follows only a new nonce: the same one keeps its filters and its open row
+    expect(back.achievementsFocus).toEqual({ category: "all", nonce: settings.achievementsFocus.nonce });
+  });
+
+  it("lands on General when opened afresh, from an address or from the settings' address", () => {
+    const routinesTab = reducer(profile, { type: "showProfileTab", tab: "routines" });
+    expect(reducer(routinesTab, { type: "showProfile" }).profileView.tab).toBeUndefined();
+    const away = run(routinesTab, { type: "showChat" }, { type: "showAchievements", category: "settings" });
+    expect(currentProfileView(away)).toBe("profile-edit");
+    expect(away.profileView.tab).toBeUndefined();
+    expect(run(routinesTab, { type: "showChat" }, { type: "showProfile", view: "routines" }).profileView.tab).toBeUndefined();
+    // back from the Achievements tab itself goes to General
+    const fromAchievements = run(on, { type: "showAchievements" }, { type: "profileBack" });
+    expect(currentProfileView(fromAchievements)).toBe("profile");
+    expect(fromAchievements.profileView.tab).toBeUndefined();
+  });
+
+  it("a colleague's page has no tab", () => {
+    expect(reducer(on, { type: "showProfile", personId: "pr_ada", tab: "routines" }).profileView.tab).toBeUndefined();
+  });
+});

@@ -1,6 +1,8 @@
-// A person's profile for the DOM tests of My profile's own page and Edit profile (#6179): the profile's host on a
-// real store, with the achievements, the bots, the routines and the answers of the routes the page reads. The pages
-// of the other views are stand-ins: only where a click lands matters here. Fictional names only.
+// A person's profile for the DOM tests of My profile's own page, its tabs and its settings window (#6179; My profile
+// v2, lot 1): the profile's host on a real store, with the achievements, the bots, the routines and the answers of the
+// routes the page reads. The pages of the other views are stand-ins: only where a click lands matters here. The
+// settings window is drawn over the page in the body, so a selector the container lacks is looked for there.
+// Fictional names only.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { vi } from "vitest";
@@ -24,6 +26,9 @@ export interface ProfileFixture {
   remoteClient?: boolean;
   settings?: Partial<AchievementSnapshot["settings"]>;
   snapshot?: AchievementSnapshot;
+  /** The signed-in person as the server names them (an organization member whose profile Perspicax keeps); absent,
+   * the operator of a personal server. */
+  viewer?: Record<string, unknown>;
 }
 
 export function profileSnapshot(data: "full" | "empty", settings: Partial<AchievementSnapshot["settings"]> = {}): AchievementSnapshot {
@@ -76,7 +81,7 @@ export interface MountedProfile {
 }
 
 /** Mounts the profile's host on `view` and waits for what the page reads. */
-export async function mountProfile(MyProfileHost: (props: { organization: boolean; onRoutinesBack: () => void; onOpenRoom: (id: string) => void }) => unknown, view: "profile" | "profile-edit", fixture: ProfileFixture = {}): Promise<MountedProfile> {
+export async function mountProfile(MyProfileHost: (props: { organization: boolean; onRoutinesBack: () => void; onOpenRoom: (id: string) => void }) => unknown, view: "profile" | "profile-edit" | "achievements", fixture: ProfileFixture = {}): Promise<MountedProfile> {
   const options = { organization: fixture.organization ?? true, data: fixture.data ?? "full" };
   const asked: string[] = [];
   const saved: unknown[] = [];
@@ -108,7 +113,7 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
   let state: AppState = reducer({
     ...initialState, connected: true, hydrated: true,
     bots: full ? BOTS : [], routines: full ? ROUTINES : [], routineRuns: full ? RUNS : [],
-    config: { profile: { name: "Sam Rivera", email: "sam@example.test" } } as unknown as AppState["config"],
+    config: { profile: { name: "Sam Rivera", email: "sam@example.test" }, ...(fixture.viewer ? { viewer: fixture.viewer } : {}) } as unknown as AppState["config"],
   }, { type: "showProfile", view });
   const container = document.createElement("div");
   document.body.append(container);
@@ -127,7 +132,7 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
     state: () => state,
     send: async (action) => { await act(async () => { dispatch(action); }); await settle(); },
     click: async (selector) => {
-      const target = container.querySelector<HTMLElement>(selector);
+      const target = container.querySelector<HTMLElement>(selector) ?? document.body.querySelector<HTMLElement>(selector);
       if (!target) throw new Error(`nothing to click at ${selector}`);
       await act(async () => { target.click(); });
       await settle();

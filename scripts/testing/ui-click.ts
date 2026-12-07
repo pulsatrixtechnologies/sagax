@@ -49,13 +49,18 @@ export async function openAccountMenu(flow: {
   if (!(await flow.snapshot()).includes('menu "You"')) await flow.click("You");
 }
 
+/** The tab of My profile that holds a view's pill (My profile v2, lot 1): My team and My computers on General,
+ * Routines on its own tab. */
+const PROFILE_PILL_TAB: Record<string, string> = { "team-map": "general", remote: "general", routines: "routines" };
+
 /** My profile's "N · Open" pill for one of its views (profile-sections.tsx,
- * `data-my-profile-open`): "team-map", "routines", "memory", "remote",
- * "achievements". Its accessible name carries a count, so it is found by its
- * view. False until My profile paints that section. */
+ * `data-my-profile-open`): "team-map", "routines", "remote". Its accessible
+ * name carries a count, so it is found by its view. On another tab, it opens
+ * the tab that holds it first. False until My profile paints that section. */
 export function openProfileViewJs(view: string): string {
   return `(() => {
     const pill = document.querySelector('[data-my-profile-open="' + ${jsLiteral(view)} + '"]');
+    if (!pill) document.querySelector('[data-my-profile-tab="' + ${jsLiteral(PROFILE_PILL_TAB[view] ?? "general")} + '"][aria-selected="false"]')?.click();
     pill?.click();
     return Boolean(pill);
   })()`;
@@ -77,7 +82,7 @@ export function openTeamMenuJs(teamKey: string): string {
 /** A page that sat under the account menu's Tools › (Team map, Routines,
  * Memory, My computers, Achievements). Since #6476 (#6552) My profile stands
  * where Tools was and opens each of them from its page: the account menu,
- * My profile, then that view's pill. */
+ * My profile, then that view's pill, on the tab that holds it. */
 export async function openProfileView(flow: {
   snapshot: () => Promise<string>;
   click: (name: string) => Promise<unknown>;

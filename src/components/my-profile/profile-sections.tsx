@@ -1,23 +1,24 @@
-// The five sections of My profile's own page (MyProfilePage.tsx; the approved mock-up version 12): Achievements,
-// Routines, My team, Memory, My computers. Each is a grey label with its "N · Open" pill (ProfileCard,
-// ProfileCardLink), then two or three lines (CardRow) that each open what they show, or the dashed empty state
-// (PageEmpty). The figures come from what the app already holds (the achievements, the routines and their runs, the
-// bots, the devices and enrolled computers the pages read) and from the profile summary (src/lib/profile-summary.ts);
-// which line shows is decided in src/lib/my-profile.ts.
+// The sections of My profile's tabs (MyProfilePage.tsx; My profile v2, lot 1): Routines (its tab), My team and My
+// computers (General); Knowledge draws its own rows (MyProfilePage.tsx-parts/KnowledgeTab.tsx). Each is a grey label
+// with its "N · Open" pill (ProfileCard, ProfileCardLink), then two or three lines (CardRow) that each open what they
+// show, or the dashed empty state (PageEmpty). The figures come from what the app already holds (the routines and
+// their runs, the bots, the devices and enrolled computers the pages read) and from the profile summary
+// (src/lib/profile-summary.ts); which line shows is decided in src/lib/my-profile.ts. A colleague's page shows their
+// unlocks with UnlockedStrip.
 import { useMemo, type ReactNode } from "react";
-import { Brain, Check, ChevronRight, Monitor, MonitorSmartphone, PieChart, Pin, Plus, Repeat2, Smartphone } from "lucide-react";
+import { ChevronRight, Monitor, MonitorSmartphone, PieChart, Plus, Repeat2, Smartphone } from "lucide-react";
 
 import { achievementById } from "../../../shared/achievements-catalog";
-import { rarityForPoints, type AchievementDefinition, type AchievementSnapshot } from "../../../shared/achievements";
+import { rarityForPoints, type AchievementDefinition } from "../../../shared/achievements";
 import { unattendedHostOnline } from "../../../shared/remote-unattended-host";
 import { localized } from "@/lib/achievements";
 import { cn } from "@/lib/cn";
 import { myDevices, useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
-import { PROFILE_RECENT_UNLOCKS, PROFILE_SECTION_ROWS, routinesDigest, teamDigest } from "@/lib/my-profile";
+import { PROFILE_SECTION_ROWS, routinesDigest, teamDigest } from "@/lib/my-profile";
 import type { ProfileViewName } from "@/lib/profile-views";
-import { useNewestPinnedNote, type ProfileSummaryRead } from "@/lib/profile-summary";
+import type { ProfileSummaryRead } from "@/lib/profile-summary";
 import { routineNextText, routineRunAgo, routineRunLabel, routineRunTime, routineRunTone, routineState } from "@/lib/routine-display";
 import { teamMapBotCount } from "@/lib/team-map";
 import { orgStateLabel, type OrgState } from "@/lib/team-map-format";
@@ -25,11 +26,9 @@ import { viewerActorId } from "@/lib/viewer";
 import type { Bot } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
 import type { LocaleKey } from "@/locales";
-import type { AchievementCategoryCounts } from "../achievements/achievement-filters";
 import { achievementIcon } from "../achievements/icons";
 import { BotAvatar } from "../Avatar";
 import { PAGE_PRIMARY_SMALL_BUTTON, PageEmpty } from "../content-page";
-import { readPins } from "../memory-manager/memory-manager-helpers";
 import { CardRow, PROFILE_CARD_BOX, ProfileCard, ProfileCardLink } from "../profile-card";
 import { deviceKind, devicePresence, groupDevices, numberSameNames } from "../remote-session/MyDevicesList";
 import { hostKind, hostPresence, sortDeviceEntries, unattendedHostLabel } from "../remote-session/UnattendedHostsSection";
@@ -46,10 +45,10 @@ function pill(figure: string | null, verb: string): string {
 }
 
 /** "1 more bot" or "{count} more bots": the catalog's two forms of a counted thing. */
-const count = (n: number, one: LocaleKey, many: LocaleKey) => (n === 1 ? t(one) : t(many, { count: n }));
+export const count = (n: number, one: LocaleKey, many: LocaleKey) => (n === 1 ? t(one) : t(many, { count: n }));
 
 /** The chevron of a line that only opens its view. */
-const OPENS = <ChevronRight size={16} className="shrink-0 text-ink-secondary" aria-hidden="true" />;
+export const OPENS = <ChevronRight size={16} className="shrink-0 text-ink-secondary" aria-hidden="true" />;
 /** A live state at the end of a line: a dot and its word, in the state's colour. */
 function Live({ tone, children }: { tone: string; children: ReactNode }) {
   return <span className={cn("whitespace-nowrap", tone)}><span aria-hidden="true">● </span>{children}</span>;
@@ -105,20 +104,6 @@ export function UnlockedStrip({ ids, limit, onOpenAchievement }: { ids: readonly
         );
       })}
     </ul>
-  );
-}
-
-/** The last unlocks (UnlockedStrip); each opens the page on that achievement. With nothing unlocked yet, how to
- * earn the first one. */
-export function AchievementsSection({ snapshot, counts, onOpenAchievement, onOpen }: { snapshot: AchievementSnapshot; counts: AchievementCategoryCounts["all"]; onOpenAchievement: (id: string) => void; onOpen: OpenProfileView }) {
-  const first = achievementById("first-words");
-  return (
-    <Section id="achievements" title={t("achievements.menu")} view="achievements" onOpen={onOpen} plain
-      link={pill(t("myProfile.achievements.count", { count: counts.unlocked, total: counts.total }), t("myProfile.achievements.seeAll"))}>
-      {counts.unlocked === 0 ? (
-        <PageEmpty title={t("myProfile.achievements.empty")}>{first ? t("myProfile.achievements.emptyHint", { name: localized(first.name) }) : ""}</PageEmpty>
-      ) : <UnlockedStrip ids={snapshot.recent} limit={PROFILE_RECENT_UNLOCKS} onOpenAchievement={onOpenAchievement} />}
-    </Section>
   );
 }
 
@@ -205,38 +190,6 @@ export function TeamSection({ organization, onOpen }: { organization: boolean; o
           )}
         </>
       )}
-    </Section>
-  );
-}
-
-/* ------------------------------------------------------------------ Memory */
-
-/** What waits for the person's yes, then their newest pinned note (it opens the note). A server from before the
- * summary shows the pill alone. */
-export function MemorySection({ summary, onOpen, now = Date.now() }: { summary: ProfileSummaryRead; onOpen: OpenProfileView; now?: number }) {
-  const pins = useMemo(() => readPins(), []);
-  const pinned = useNewestPinnedNote(pins);
-  const memory = summary.status === "ready" ? summary.summary.memory : null;
-  const empty = memory !== null && memory.notes === 0 && memory.proposals === 0 && !pinned;
-  const rows = memory === null && !pinned ? null : (
-    <>
-      {memory !== null && memory.proposals > 0 && (
-        <CardRow rowId="proposals" icon={<Check />} label={count(memory.proposals, "myProfile.memory.proposalOne", "myProfile.memory.proposals")} state={t("myProfile.memory.proposalsHint")} onOpen={() => onOpen("memory")}
-          meta={<span className="whitespace-nowrap rounded-full bg-ink/[0.06] px-2.5 py-0.5 text-[12px] leading-4 text-ink-secondary">{t("memoryManager.proposed")}</span>} />
-      )}
-      {pinned && (
-        <CardRow rowId="pinned" icon={<Pin />} label={pinned.title} onOpen={() => onOpen("memory-note", { noteId: pinned.key })} action={OPENS}
-          state={[t("myProfile.memory.pinned"), pinned.source, pinned.updatedAt ? t("myProfile.memory.changed", { when: relativeTime(pinned.updatedAt, now) }) : ""].filter(Boolean).join(" · ")} />
-      )}
-      {memory !== null && memory.proposals === 0 && !pinned && memory.notes > 0 && (
-        <CardRow rowId="notes" icon={<Brain />} label={t("memoryManager.nav.all")} state={count(memory.notes, "myProfile.memory.noteOne", "myProfile.memory.notes")} onOpen={() => onOpen("memory")} action={OPENS} />
-      )}
-    </>
-  );
-  return (
-    <Section id="memory" title={t("sidebar.nav.memory")} view="memory" onOpen={onOpen} plain={empty}
-      link={pill(memory && memory.notes > 0 ? count(memory.notes, "myProfile.memory.noteOne", "myProfile.memory.notes") : null, t("myProfile.section.open"))}>
-      {empty ? <PageEmpty title={t("memoryManager.emptySources")}>{t("myProfile.memory.emptyHint")}</PageEmpty> : rows}
     </Section>
   );
 }

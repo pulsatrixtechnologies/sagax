@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
-// My profile's own page (#6179, the approved mock-up version 12): the head (banner buttons, name, line, figures, level
-// card), the five sections in order with their pills, each line opening what it shows, the sections that hide (My
-// team on a remote client, Achievements on a server that keeps none), the reduced My computers of a server without an
-// organization (D-20261202-017), the empty states, and the frame: no second bar, Escape closes.
+// My profile's own page (#6179; My profile v2, lot 1 [M-20261207-034, M-20261207-037, M-20261207-041,
+// M-20261207-056]): the head (the gear and Close, no pencil; the name with the title beside it while it shows; the
+// line; the figures; the photo's own control), the tabs (General, Achievements, Routines, Knowledge) switched in
+// place, each tab's lines opening what they show, a view going back to the tab it was opened from, the sections that
+// hide (My team on a remote client, Achievements where the server keeps none), the reduced My computers of a server
+// without an organization (D-20261202-017), the empty states, and the frame: no second bar, Escape closes.
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
+import { settingsTarget } from "@/lib/settings-sections";
 import { currentProfileView } from "@/state/store/reduce-profile";
 import { mountProfile, PIN, profileSnapshot, type MountedProfile } from "./my-profile-fixture";
 
@@ -16,9 +19,17 @@ import { mountProfile, PIN, profileSnapshot, type MountedProfile } from "./my-pr
 // The other views' pages come with their lots: a stand-in each, so a click's landing is what is read.
 // Memory's slot loads MemoryProfilePage itself (not the Tools page above). The real page opens the named note and,
 // when that read fails, leaves for the notes list, which hides the click's landing once the chunk is already warm.
-vi.mock("../lazy-screens", () => {
-  const page = (name: string) => () => createElement("div", { "data-stand-in": name });
-  return { AchievementsScreen: page("achievements"), MemoryManagerPanel: page("memory"), RemoteSessionsAdminPage: page("remote"), RoutinesPage: page("routines"), TeamMapPage: page("team-map") };
+/** The Achievements stand-in's own back step: what it has open in place (an achievement). */
+const achievementsStep = vi.hoisted(() => ({ open: 0 }));
+vi.mock("../lazy-profile-screens", async () => {
+  const { createElement: element } = await import("react");
+  const { useProfileInnerBack } = await import("./ProfileViewFrame");
+  const page = (name: string) => () => element("div", { "data-stand-in": name });
+  const AchievementsScreen = () => {
+    useProfileInnerBack(() => { if (achievementsStep.open === 0) return false; achievementsStep.open -= 1; return true; });
+    return element("div", { "data-stand-in": "achievements" });
+  };
+  return { AchievementsScreen, RemoteSessionsAdminPage: page("remote"), RoutinesPage: page("routines"), TeamMapPage: page("team-map") };
 });
 vi.mock("../memory-manager/MemoryProfilePage", () => ({
   MemoryProfilePage: () => createElement("div", { "data-stand-in": "memory" }),
@@ -29,42 +40,68 @@ const { MyProfileHost } = await import("./MyProfileHost");
 
 let page: MountedProfile | null = null;
 const open = async (fixture: Parameters<typeof mountProfile>[2] = {}) => { page = await mountProfile(MyProfileHost, "profile", fixture); return page; };
-afterEach(() => { page?.unmount(); page = null; });
+afterEach(() => { page?.unmount(); page = null; achievementsStep.open = 0; });
 
 const text = (root: ParentNode, selector: string) => root.querySelector(selector)?.textContent ?? null;
 const sections = (root: ParentNode) => [...root.querySelectorAll("[data-my-profile-section]")].map((node) => node.getAttribute("data-my-profile-section"));
 const rows = (root: ParentNode, section: string) => [...root.querySelectorAll(`[data-my-profile-section="${section}"] [data-bot-profile-row]`)].map((node) => node.getAttribute("data-bot-profile-row"));
+const tabs = (root: ParentNode) => [...root.querySelectorAll("[data-my-profile-tab]")].map((tab) => [tab.getAttribute("data-my-profile-tab"), tab.textContent, tab.getAttribute("aria-selected")]);
+const panel = (root: ParentNode) => root.querySelector("[role=tabpanel]")?.getAttribute("data-my-profile-panel");
 const view = (mounted: MountedProfile) => currentProfileView(mounted.state());
+const settingsWindow = () => document.body.querySelector('[data-bot-page-modal="my-profile-settings"]');
+const tab = (mounted: MountedProfile, id: string) => mounted.click(`[data-my-profile-tab="${id}"]`);
 
 describe("My profile: the head", () => {
-  it("draws the banner with Edit profile, Settings and Close, the name, the line, the figures and the level card", async () => {
+  it("draws the banner with the gear and Close (no pencil), the name with its title, the line and the figures", async () => {
     const { container } = await open();
     const snapshot = profileSnapshot("full");
     expect(container.querySelector("[data-my-profile-banner]")).not.toBeNull();
-    expect([...container.querySelectorAll("[data-my-profile-banner-bar] button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Edit profile", "Settings", "Close"]);
+    expect([...container.querySelectorAll("[data-my-profile-banner-bar] button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Profile settings", "Close"]);
+    expect(container.querySelector("[data-my-profile-edit]")).toBeNull();
     expect(text(container, "[data-my-profile-name]")).toBe("Sam Rivera");
-    expect(text(container, "[data-my-profile-line]")).toBe(`Level ${snapshot.level.level} · Title: Rookie · 4 bots`);
+    expect(text(container, "[data-my-profile-title]")).toBe("Rookie");
+    // the title sits beside the name, in the heading, never in the grey line
+    expect(text(container, "[data-my-profile-heading]")).toBe("Sam Rivera·Rookie");
+    expect(text(container, "[data-my-profile-line]")).toBe(`Level ${snapshot.level.level} · 4 bots`);
     expect(container.querySelector("[data-my-profile-points]")?.getAttribute("aria-label")).toBe(`${snapshot.points} points`);
     expect(container.querySelector("[data-my-profile-streak]")?.getAttribute("aria-label")).toBe("6-day streak");
     expect(text(container, "[data-my-profile-unlocked]")).toBe(`12 / ${ACHIEVEMENTS.length}`);
-    expect(text(container, "[data-my-profile-level] strong")).toBe(`Level ${snapshot.level.level}`);
-    expect(container.querySelector("[data-my-profile-level] [role=progressbar]")).not.toBeNull();
   });
 
-  it("uses the app catalog for both unlocked figures when the server catalog differs", async () => {
+  it("names no title while Show my title is off (M-20261207-041)", async () => {
+    const { container } = await open({ settings: { showTitle: false } });
+    expect(container.querySelector("[data-my-profile-title]")).toBeNull();
+    expect(text(container, "[data-my-profile-heading]")).toBe("Sam Rivera");
+    expect(text(container, "[data-my-profile-line]")).not.toContain("Rookie");
+  });
+
+  it("uses the app catalog for the unlocked figure when the server catalog differs", async () => {
     const snapshot = profileSnapshot("full");
     snapshot.count += 1;
     snapshot.unlockedCount += 1;
     snapshot.items.push({ id: "future-achievement", current: 1, target: 1, unlockedAt: Date.now() });
-
     const { container } = await open({ snapshot });
-    expect.soft(text(container, "[data-my-profile-unlocked]")).toBe(`12 / ${ACHIEVEMENTS.length}`);
-    expect(text(container, '[data-my-profile-open="achievements"]')).toBe(`12 of ${ACHIEVEMENTS.length} · See all`);
+    expect(text(container, "[data-my-profile-unlocked]")).toBe(`12 / ${ACHIEVEMENTS.length}`);
   });
 
-  it.each([{ key: "Escape" }, { key: "[", metaKey: isMacPlatform(), ctrlKey: !isMacPlatform() }])("closes Settings before leaving the profile with $key", async (shortcut) => {
+  it("the gear opens the profile's own settings window, never Sagax's settings; the round close goes back to the chat", async () => {
     const mounted = await open();
     await mounted.click("[data-my-profile-settings]");
+    expect(view(mounted)).toBe("profile-edit");
+    expect(mounted.state().appSettingsOpen).toBe(false);
+    expect(settingsWindow()?.querySelector("h2")?.textContent).toBe("Profile settings");
+    // the profile stays drawn behind it
+    expect(mounted.container.querySelector("[data-my-profile-head]")).not.toBeNull();
+    await mounted.click('[data-bot-page-modal="my-profile-settings"] [data-dialog-close]');
+    expect(view(mounted)).toBe("profile");
+    expect(settingsWindow()).toBeNull();
+    await mounted.click("[data-my-profile-close]");
+    expect(mounted.state().activeView).toBe("chat");
+  });
+
+  it.each([{ key: "Escape" }, { key: "[", metaKey: isMacPlatform(), ctrlKey: !isMacPlatform() }])("closes Sagax's Settings (the photo's crop) before leaving the profile with $key", async (shortcut) => {
+    const mounted = await open();
+    await mounted.send({ type: "toggleAppSettings", open: true, section: "account" });
     await mounted.press(shortcut);
     expect(mounted.state().appSettingsOpen).toBe(false);
     expect(view(mounted)).toBe("profile");
@@ -81,84 +118,147 @@ describe("My profile: the head", () => {
     expect(mounted.state().activeView).toBe("chat");
   });
 
-  it("the pencil opens Edit profile, the gear opens Settings and the round close goes back to the chat", async () => {
+  it("a click on the photo opens today's own-photo control: the account row's on an organization server", async () => {
+    const mounted = await open({ viewer: { principalId: "pr_sam", operator: false, profileManagedBy: "perspicax", name: "Sam Rivera" } });
+    const photo = mounted.container.querySelector("[data-my-profile-photo] [data-own-avatar-button]");
+    expect(photo?.getAttribute("aria-label")).toBe("Change photo");
+    expect((photo as HTMLElement).style.width).toBe("88px");
+  });
+
+  it("for the operator of a personal server, a click on the photo opens Settings > Account, where their photo menu is", async () => {
     const mounted = await open();
-    await mounted.click("[data-my-profile-settings]");
-    expect(mounted.state().appSettingsOpen).toBe(true);
-    await mounted.click("[data-my-profile-edit]");
-    expect(view(mounted)).toBe("profile-edit");
-    await mounted.send({ type: "showProfile" });
-    await mounted.click("[data-my-profile-close]");
-    expect(mounted.state().activeView).toBe("chat");
+    await mounted.click("[data-my-profile-photo-open]");
+    // the Account card, wherever Settings files it (src/lib/settings-sections.ts)
+    expect(mounted.state()).toMatchObject({ appSettingsOpen: true, appSettingsSection: settingsTarget("account").section });
+  });
+
+  it("a person who cannot change their photo here has a plain photo", async () => {
+    const { container } = await open({ viewer: { principalId: "pr_sam", operator: false, name: "Sam Rivera" } });
+    expect(container.querySelector("[data-my-profile-photo] button")).toBeNull();
   });
 });
 
-describe("My profile: the sections", () => {
-  it("are five, in order, each with its figure and its pill", async () => {
+describe("My profile: the tabs", () => {
+  it("are General, Achievements, Routines and Knowledge, General first, holding the level card, My team and My computers", async () => {
     const { container } = await open();
-    expect(sections(container)).toEqual(["achievements", "routines", "team", "memory", "computers"]);
+    const snapshot = profileSnapshot("full");
+    expect(tabs(container)).toEqual([["general", "General", "true"], ["achievements", "Achievements", "false"], ["routines", "Routines", "false"], ["knowledge", "Knowledge", "false"]]);
+    expect(container.querySelector("[role=tablist]")?.getAttribute("aria-label")).toBe("My profile sections");
+    expect(panel(container)).toBe("general");
+    expect(text(container, "[data-my-profile-level] strong")).toBe(`Level ${snapshot.level.level}`);
+    expect(container.querySelector("[data-my-profile-level] [role=progressbar]")).not.toBeNull();
+    expect(sections(container)).toEqual(["team", "computers"]);
     expect([...container.querySelectorAll("[data-my-profile-open]")].map((pill) => [pill.getAttribute("data-my-profile-open"), pill.textContent])).toEqual([
-      ["achievements", `12 of ${ACHIEVEMENTS.length} · See all`],
-      ["routines", "4 runs in 7 days · Open"],
       ["team-map", "4 bots · Open the map"],
-      ["memory", "128 notes · Open"],
       ["remote", "3 computers · Open"],
     ]);
-    // Browse Bots is not a section of the profile (D-20261202-021)
+    // Browse Bots is not a section of the profile (D-20261202-021), and Analytics has no tab before its lot
     expect(container.textContent).not.toContain("Browse Bots");
+    expect(container.textContent).not.toContain("Analytics");
+  });
+
+  it("each tab switches in place, the profile's view and head kept", async () => {
+    const mounted = await open();
+    const head = mounted.container.querySelector("[data-my-profile-head]");
+    for (const [id, shown] of [["routines", "profile"], ["knowledge", "profile"], ["achievements", "achievements"], ["general", "profile"]] as const) {
+      await tab(mounted, id);
+      expect(panel(mounted.container), id).toBe(id);
+      expect(view(mounted), id).toBe(shown);
+      expect(mounted.container.querySelector(`[data-my-profile-tab="${id}"]`)?.getAttribute("aria-selected"), id).toBe("true");
+      expect(mounted.container.querySelector("[data-my-profile-head]"), id).toBe(head);
+    }
+  });
+
+  it("Achievements shows the Achievements screen, and the Achievements view is that tab (M-20261207-037)", async () => {
+    const mounted = await open();
+    await tab(mounted, "achievements");
+    expect(mounted.container.querySelector('[data-my-profile-panel="achievements"] [data-stand-in="achievements"]')).not.toBeNull();
+    await mounted.send({ type: "showChat" });
+    await mounted.send({ type: "showAchievements", category: "mastery" });
+    expect(view(mounted)).toBe("achievements");
+    expect(mounted.container.querySelector('[data-my-profile-tab="achievements"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(mounted.container.querySelector("[data-my-profile-head]")).not.toBeNull();
+  });
+
+  it("on the Achievements tab, Escape closes what the screen has open, then the profile; a window over it closes first", async () => {
+    const mounted = await open();
+    await tab(mounted, "achievements");
+    achievementsStep.open = 1;
+    await mounted.press({ key: "Escape" });
+    expect(achievementsStep.open).toBe(0);
+    expect(view(mounted)).toBe("achievements");
+    await mounted.send({ type: "toggleAppSettings", open: true, section: "account" });
+    achievementsStep.open = 1;
+    await mounted.press({ key: "Escape" });
+    expect(mounted.state().appSettingsOpen).toBe(false);
+    expect(achievementsStep.open).toBe(1);
+    await mounted.press({ key: "Escape" });
+    expect(achievementsStep.open).toBe(0);
+    await mounted.press({ key: "Escape" });
+    expect(mounted.state().activeView).toBe("chat");
+  });
+
+  it("Routines holds the week's digest; its pill and each line open what they show", async () => {
+    const mounted = await open();
+    await tab(mounted, "routines");
+    expect(sections(mounted.container)).toEqual(["routines"]);
+    expect(text(mounted.container, '[data-my-profile-open="routines"]')).toBe("4 runs in 7 days · Open");
+    expect(rows(mounted.container, "routines")).toEqual(["runs", "next"]);
+    expect(text(mounted.container, '[data-bot-profile-row="runs"]')).toContain("75% succeeded3 of 4 runs · 1 failed run to look at");
+    expect(text(mounted.container, '[data-bot-profile-row="next"]')).toContain("Morning brief");
+    await mounted.click('[data-bot-profile-row="next"] [data-card-row-open]');
+    expect(view(mounted)).toBe("routine-detail");
+    expect(mounted.state().profileView.routineId).toBe("r-brief");
+  });
+
+  it("Knowledge is headed for all of it, never Memory: Memory is its first row, then today's digest (M-20261207-056)", async () => {
+    const mounted = await open();
+    await tab(mounted, "knowledge");
+    const knowledge = mounted.container.querySelector('[data-my-profile-section="knowledge"]')!;
+    expect(knowledge.querySelector("h3")?.textContent).toBe("What your bots know and follow");
+    expect(rows(mounted.container, "knowledge")).toEqual(["memory", "proposals", "pinned"]);
+    expect(text(mounted.container, '[data-bot-profile-row="memory"]')).toContain("MemoryWhat your bots know about you · 128 notes");
+    expect(text(mounted.container, '[data-bot-profile-row="proposals"]')).toContain("2 proposals to review");
+    expect(text(mounted.container, '[data-bot-profile-row="pinned"]')).toContain("Release checklistPinned · Ada's memory · changed 2 hr ago");
+  });
+
+  it("each line opens what it shows, and back lands on the tab it was opened from", async () => {
+    const mounted = await open();
+    const cases: Array<[string, string, string, (state: ReturnType<MountedProfile["state"]>) => unknown, unknown]> = [
+      ["routines", '[data-bot-profile-row="runs"] [data-card-row-open]', "routines-logs", () => null, null],
+      ["general", '[data-bot-profile-row="ada"] [data-card-row-open]', "team-map", () => null, null],
+      ["general", '[data-my-profile-section="team"] [data-bot-profile-row="more"] [data-card-row-open]', "team-map", () => null, null],
+      ["general", '[data-bot-profile-row="host:host-1"] [data-card-row-open]', "remote", () => null, null],
+      ["knowledge", '[data-bot-profile-row="memory"] [data-card-row-open]', "memory", () => null, null],
+      ["knowledge", '[data-bot-profile-row="proposals"] [data-card-row-open]', "memory", () => null, null],
+      ["knowledge", '[data-bot-profile-row="pinned"] [data-card-row-open]', "memory-note", (state) => state.profileView.noteId, PIN],
+    ];
+    for (const [from, selector, target, read, expected] of cases) {
+      await mounted.send({ type: "showProfile" });
+      await tab(mounted, from);
+      await mounted.click(selector);
+      expect(view(mounted), selector).toBe(target);
+      expect(read(mounted.state()), selector).toBe(expected);
+      await mounted.click("[data-profile-frame-back]");
+      if (view(mounted) !== "profile") await mounted.click("[data-profile-frame-back]");
+      expect(view(mounted), selector).toBe("profile");
+      expect(panel(mounted.container), selector).toBe(from);
+    }
   });
 
   it("each pill opens its section's view", async () => {
     const mounted = await open();
-    for (const target of ["achievements", "routines", "team-map", "memory", "remote"] as const) {
+    for (const [from, target] of [["general", "team-map"], ["general", "remote"], ["routines", "routines"]] as const) {
       await mounted.send({ type: "showProfile" });
+      await tab(mounted, from);
       await mounted.click(`[data-my-profile-open="${target}"]`);
       expect(view(mounted), target).toBe(target);
     }
   });
 
-  it("names two or three lines per section", async () => {
-    const { container } = await open();
-    expect(container.querySelectorAll("[data-recent-achievement]")).toHaveLength(3);
-    expect(rows(container, "routines")).toEqual(["runs", "next"]);
-    expect(text(container, '[data-bot-profile-row="runs"]')).toContain("75% succeeded3 of 4 runs · 1 failed run to look at");
-    expect(text(container, '[data-bot-profile-row="next"]')).toContain("Morning brief");
-    expect(rows(container, "team")).toEqual(["ada", "nimbus", "more"]);
-    expect(text(container, '[data-bot-profile-row="ada"]')).toContain("AdaLead · Primary Bot · Auto● Working");
-    expect(text(container, '[data-bot-profile-row="nimbus"]')).toContain("Research · Auto● Needs you");
-    expect(text(container, '[data-my-profile-section="team"] [data-bot-profile-row="more"]')).toContain("2 more botsOrion, Pixel · 2 teams");
-    expect(rows(container, "memory")).toEqual(["proposals", "pinned"]);
-    expect(text(container, '[data-bot-profile-row="proposals"]')).toContain("2 proposals to review");
-    expect(text(container, '[data-bot-profile-row="pinned"]')).toContain("Release checklistPinned · Ada's memory · changed 2 hr ago");
-    expect(rows(container, "computers")).toEqual(["device:studio", "host:host-1", "more"]);
-    expect(text(container, '[data-bot-profile-row="device:studio"]')).toContain("Studio MacComputer · This device● Online now");
-    expect(text(container, '[data-bot-profile-row="host:host-1"]')).toContain("demo-serverLinux · Unattended● Online now");
-    expect(text(container, '[data-my-profile-section="computers"] [data-bot-profile-row="more"]')).toContain("1 more devicePocket phone");
-  });
-
-  it("each line opens what it shows", async () => {
-    const mounted = await open();
-    const cases: Array<[string, string, (state: ReturnType<MountedProfile["state"]>) => unknown, unknown]> = [
-      ['[data-bot-profile-row="runs"] [data-card-row-open]', "routines-logs", () => null, null],
-      ['[data-bot-profile-row="next"] [data-card-row-open]', "routine-detail", (state) => state.profileView.routineId, "r-brief"],
-      ['[data-bot-profile-row="ada"] [data-card-row-open]', "team-map", () => null, null],
-      ['[data-my-profile-section="team"] [data-bot-profile-row="more"] [data-card-row-open]', "team-map", () => null, null],
-      ['[data-bot-profile-row="proposals"] [data-card-row-open]', "memory", () => null, null],
-      ['[data-bot-profile-row="pinned"] [data-card-row-open]', "memory-note", (state) => state.profileView.noteId, PIN],
-      ['[data-bot-profile-row="host:host-1"] [data-card-row-open]', "remote", () => null, null],
-      ["[data-recent-achievement] button", "achievements", (state) => state.achievementsFocus.achievementId, profileSnapshot("full").recent[0]],
-    ];
-    for (const [selector, target, read, expected] of cases) {
-      await mounted.send({ type: "showProfile" });
-      await mounted.click(selector);
-      expect(view(mounted), selector).toBe(target);
-      expect(read(mounted.state()), selector).toBe(expected);
-    }
-  });
-
   it("hides My team on a remote client", async () => {
     const { container } = await open({ remoteClient: true });
-    expect(sections(container)).toEqual(["achievements", "routines", "memory", "computers"]);
+    expect(sections(container)).toEqual(["computers"]);
   });
 
   it("without an organization, My computers lists this person's own computers and paired phones only", async () => {
@@ -185,24 +285,29 @@ describe("My profile: the sections", () => {
 });
 
 describe("My profile: with nothing yet", () => {
-  it("draws each section's empty state, with its pill and no figure", async () => {
-    const { container } = await open({ data: "empty" });
-    expect(sections(container)).toEqual(["achievements", "routines", "team", "memory", "computers"]);
-    expect([...container.querySelectorAll("[data-page-empty-title]")].map((title) => title.textContent)).toEqual([
-      "No achievement yet", "No schedules yet.", "No bot yet", "No memory sources yet.", "No computer is enrolled for unattended access.",
-    ]);
-    expect([...container.querySelectorAll("[data-my-profile-open]")].map((pill) => pill.textContent)).toEqual([`0 of ${ACHIEVEMENTS.length} · See all`, "Open", "Open the map", "Open", "Open"]);
-    expect(container.querySelectorAll("[data-bot-profile-row]")).toHaveLength(0);
+  it("draws each tab's empty state, with its pill and no figure", async () => {
+    const mounted = await open({ data: "empty" });
+    const { container } = mounted;
+    expect(sections(container)).toEqual(["team", "computers"]);
+    expect([...container.querySelectorAll("[data-page-empty-title]")].map((title) => title.textContent)).toEqual(["No bot yet", "No computer is enrolled for unattended access."]);
+    expect([...container.querySelectorAll("[data-my-profile-open]")].map((pill) => pill.textContent)).toEqual(["Open the map", "Open"]);
     expect(text(container, "[data-my-profile-line]")).toBe("Level 1");
+    await tab(mounted, "routines");
+    expect(text(container, "[data-page-empty-title]")).toBe("No schedules yet.");
+    expect(text(container, '[data-my-profile-open="routines"]')).toBe("Open");
+    await tab(mounted, "knowledge");
+    expect(rows(container, "knowledge")).toEqual(["memory"]);
+    expect(text(container, '[data-bot-profile-row="memory"]')).toContain("What your bots know about you · Your bots' notes show here once they write some.");
   });
 
   it("the empty states' buttons open their view", async () => {
     const mounted = await open({ data: "empty" });
-    await mounted.click("[data-my-profile-new-routine]");
-    expect(view(mounted)).toBe("routines");
-    await mounted.send({ type: "showProfile" });
     await mounted.click("[data-my-profile-add-computer]");
     expect(view(mounted)).toBe("remote");
+    await mounted.send({ type: "showProfile" });
+    await tab(mounted, "routines");
+    await mounted.click("[data-my-profile-new-routine]");
+    expect(view(mounted)).toBe("routines");
   });
 
   it("without an organization and without a device, My computers says so in its own words", async () => {
@@ -211,14 +316,18 @@ describe("My profile: with nothing yet", () => {
     expect(container.querySelector("[data-my-profile-add-computer]")).toBeNull();
   });
 
-  it("on a server from before achievements and the summary: no level, no pencil, and the pills alone", async () => {
-    const { container } = await open({ data: "none" });
-    expect(sections(container)).toEqual(["routines", "team", "memory", "computers"]);
+  it("on a server from before achievements and the summary: no level, no gear, no Achievements tab, the Memory row alone", async () => {
+    const mounted = await open({ data: "none" });
+    const { container } = mounted;
+    expect(tabs(container).map(([id]) => id)).toEqual(["general", "routines", "knowledge"]);
+    expect(sections(container)).toEqual(["team", "computers"]);
     expect(container.querySelector("[data-my-profile-level]")).toBeNull();
     expect(container.querySelector("[data-my-profile-stats]")).toBeNull();
-    expect(container.querySelector("[data-my-profile-edit]")).toBeNull();
-    expect(text(container, '[data-my-profile-open="memory"]')).toBe("Open");
-    expect(container.querySelector('[data-my-profile-section="memory"] [data-page-empty]')).toBeNull();
-    expect(container.querySelector("[data-my-profile-settings]")).not.toBeNull();
+    expect(container.querySelector("[data-my-profile-settings]")).toBeNull();
+    expect([...container.querySelectorAll("[data-my-profile-banner-bar] button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Close"]);
+    await tab(mounted, "knowledge");
+    expect(rows(container, "knowledge")).toEqual(["memory"]);
+    expect(text(container, '[data-bot-profile-row="memory"] [data-card-row-open]')).toContain("What your bots know about you");
+    expect(text(container, '[data-bot-profile-row="memory"]')).not.toContain("notes");
   });
 });

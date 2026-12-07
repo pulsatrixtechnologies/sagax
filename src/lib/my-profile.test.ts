@@ -1,25 +1,51 @@
-// My profile's own page (#6179): which sections show and what each one names, without a store.
+// My profile's own page (#6179; My profile v2, lot 1): which tabs show, what each one holds and names, without a store.
 import { describe, expect, it } from "vitest";
 
-import { levelProgress, PROFILE_SECTIONS, profileSections, publicCardView, routinesDigest, teamDigest } from "./my-profile";
+import {
+  levelProgress, PROFILE_TABS, profileTabSections, profileTabShown, profileTabs, publicCardView, routinesDigest, shownTitleId, teamDigest,
+} from "./my-profile";
 import type { Routine, RoutineRun } from "./routines";
 
 const NOW = Date.UTC(2026, 10, 30, 15, 0);
 const HOUR = 3_600_000;
 
-describe("the profile's sections", () => {
-  it("are five, in the mock-up's order, without Browse Bots (D-20261202-021)", () => {
-    expect(PROFILE_SECTIONS).toEqual(["achievements", "routines", "team", "memory", "computers"]);
-    expect(profileSections({ remoteClient: false, achievementsReady: true })).toEqual([...PROFILE_SECTIONS]);
+describe("the profile's tabs (M-20261207-034, M-20261207-037, M-20261207-056)", () => {
+  it("are General, Achievements, Routines and Knowledge, in the mock-up's order; no Analytics tab before it works", () => {
+    expect(PROFILE_TABS).toEqual(["general", "achievements", "routines", "knowledge"]);
+    expect(profileTabs({ achievements: true })).toEqual([...PROFILE_TABS]);
   });
 
-  it("hide My team on a remote client and Achievements where the server keeps none", () => {
-    expect(profileSections({ remoteClient: true, achievementsReady: true })).toEqual(["achievements", "routines", "memory", "computers"]);
-    expect(profileSections({ remoteClient: false, achievementsReady: false })).toEqual(["routines", "team", "memory", "computers"]);
+  it("hide Achievements where the server keeps none, unless it is the tab on screen", () => {
+    expect(profileTabs({ achievements: false })).toEqual(["general", "routines", "knowledge"]);
+    expect(profileTabs({ achievements: false, current: "achievements" })).toEqual([...PROFILE_TABS]);
   });
 
-  it("always keep My computers: a server without an organization shows the reduced list (D-20261202-017)", () => {
-    expect(profileSections({ remoteClient: true, achievementsReady: false })).toContain("computers");
+  it("General holds the level card, My team and My computers; Achievements, Routines and Knowledge their own", () => {
+    const all = { remoteClient: false, achievementsReady: true };
+    expect(profileTabSections("general", all)).toEqual(["level", "team", "computers"]);
+    expect(profileTabSections("achievements", all)).toEqual(["achievements"]);
+    expect(profileTabSections("routines", all)).toEqual(["routines"]);
+    expect(profileTabSections("knowledge", all)).toEqual(["memory"]);
+  });
+
+  it("hide My team on a remote client and the level card until the achievements are read; My computers always shows (D-20261202-017)", () => {
+    expect(profileTabSections("general", { remoteClient: true, achievementsReady: true })).toEqual(["level", "computers"]);
+    expect(profileTabSections("general", { remoteClient: false, achievementsReady: false })).toEqual(["team", "computers"]);
+    expect(profileTabSections("general", { remoteClient: true, achievementsReady: false })).toEqual(["computers"]);
+  });
+
+  it("the achievements view is the Achievements tab; the profile and its settings window show the stored tab, General by default", () => {
+    expect(profileTabShown("achievements", undefined)).toBe("achievements");
+    expect(profileTabShown("achievements", "routines")).toBe("achievements");
+    expect(profileTabShown("profile", undefined)).toBe("general");
+    expect(profileTabShown("profile", "knowledge")).toBe("knowledge");
+    expect(profileTabShown("profile-edit", "achievements")).toBe("achievements");
+  });
+
+  it("names the chosen title beside the name only while Show my title is on (M-20261207-041)", () => {
+    expect(shownTitleId({ title: "rookie", showTitle: true })).toBe("rookie");
+    expect(shownTitleId({ title: "rookie", showTitle: false })).toBeNull();
+    expect(shownTitleId({ showTitle: true })).toBeNull();
   });
 });
 

@@ -83,9 +83,11 @@ it("keeps one engine process for a whole call, its tools working on every turn",
     await t.send({ text: "in writing now" });
     await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(4);
     expect(t.processes()).toBe(2);
-    // Spoken and written turns use the same saved effort.
+    // Nobody chose an effort for this bot: its call reasons at low, the
+    // written turn at the engine's own default.
     const effort = (argv: string[]) => (argv.includes("--effort") ? argv[argv.indexOf("--effort") + 1] : undefined);
-    expect(effort(t.launched()[0]!.argv)).toBe(effort(t.launched()[1]!.argv));
+    expect(effort(t.launched()[0]!.argv)).toBe("low");
+    expect(effort(t.launched()[1]!.argv)).toBeUndefined();
   } finally {
     await t.server.close();
   }
@@ -184,7 +186,8 @@ async function grokFixture() {
   // The seed bot only gets a signed-in engine by itself (#2614) and this
   // fake Grok is signed out: put the bot on it.
   const seed = (await api("GET", "/api/bots")).bots[0];
-  // Spoken and written turns both run at the bot's own effort.
+  // An effort the person chose stays on a call: spoken and written turns
+  // both run at it.
   await api("PATCH", `/api/bots/${seed.id}`, { modelSelection: { instanceId: "grok", model: "grok-4.7", effort: "high" } });
   const bot = (await api("GET", "/api/bots")).bots[0];
   expect(bot.modelSelection.instanceId).toBe("grok");

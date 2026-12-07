@@ -508,17 +508,19 @@ What keeps it short:
   API drivers are not warmed (a Codex warm would need its handshake and
   `session/new`, not done here; API drivers cannot start without a prompt,
   and no hidden prompt is sent).
-- **Low reasoning effort on a call.** A call turn, and the warm that starts
-  its process (so both share one spawn contract), runs at the engine's low
+- **Low reasoning effort on a call, unless the person chose one.** A call
+  turn of a bot whose effort nobody chose, and the warm that starts its
+  process (so both share one spawn contract), runs at the engine's low
   effort: Grok `--reasoning-effort low`, Claude `--effort low`, Codex
-  `effort: low` (`server/voice/voice-call-effort.ts`). The rule: "low" where the
-  engine offers it, else its lowest level but "none" (which turns reasoning
-  off: another answer, not a faster one); a bot already set lower keeps its
-  level; a Codex bot with no effort is left alone, since Codex would keep
-  the call's level for the turns after the call. Written turns keep the
-  bot's own effort, so the first written turn after a call starts a new
-  Grok or Claude process. The model changes too: see "A call turn runs
-  fast" below.
+  `effort: low` (`server/turns/turn-effort.ts`, kind `call`). "Low" where
+  the engine offers it, else its lowest level but "none" (which turns
+  reasoning off: another answer, not a faster one); a model that does not
+  take the level runs at its own default. An effort the person chose for
+  the bot (or the mode they picked sets) stays as it is on a call. Written
+  turns of a bot with no chosen effort run at the engine's default, so the
+  first written turn after its call starts a new Grok or Claude process,
+  and a Codex thread that held the call's level is rebuilt from the
+  transcript rather than resumed on it.
 - **The server environment stays up.** sandboxd stops a person's
   environment after 10 minutes without use. The call's start and each
   heartbeat (about every 5 minutes) count as use of the environment the

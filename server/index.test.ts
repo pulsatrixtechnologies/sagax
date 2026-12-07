@@ -243,7 +243,7 @@ const waitForIsolatedServer = async (
   capturedStderr: () => string,
 ): Promise<void> => {
   await waitForServerReady(serverChild, `http://127.0.0.1:${port}`, capturedStderr,
-    health => health.app === "openmausbot" && health.pid === serverChild.pid && health.static === true);
+    health => health.app === "sagax" && health.pid === serverChild.pid && health.static === true);
 };
 
 const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
@@ -1742,7 +1742,7 @@ describe("harness HTTP API", () => {
       req.end();
     });
     expect(probe.status).toBe(200);
-    expect(probe.body).toEqual({ app: "openmausbot", product: "sagax", version: releaseVersion() });
+    expect(probe.body).toEqual({ app: "sagax", product: "sagax", version: releaseVersion() });
     // the brand is public too: the sign-in page is branded before anyone has a session
     const brand = await new Promise<{ status: number; body: unknown }>((resolve, reject) => {
       const req = request({ hostname: "127.0.0.1", port: PORT, path: "/api/brand", headers: { host: "example.com" } }, (res) => {
@@ -1788,7 +1788,7 @@ describe("harness HTTP API", () => {
   it("identifies itself on /api/health", async () => {
     const { status, body } = await api("GET", "/api/health");
     expect(status).toBe(200);
-    expect(body.app).toBe("openmausbot");
+    expect(body.app).toBe("sagax");
     expect(typeof body.version).toBe("string");
     expect(body.version.length).toBeGreaterThan(0);
     expect(typeof body.pid).toBe("number");

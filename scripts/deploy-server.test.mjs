@@ -59,7 +59,7 @@ function io(overrides = {}) {
     },
     async smoke() {
       calls.push("smoke");
-      return overrides.smoke ?? { ok: true, healthz: '{"ok":true,"app":"openmausbot"}', log: startupLog(), imageId: "sha256:running" };
+      return overrides.smoke ?? { ok: true, healthz: '{"ok":true,"app":"sagax"}', log: startupLog(), imageId: "sha256:running" };
     },
     async recreateCaddy() {
       calls.push(["caddy", [...CADDY_RECREATE_ARGV]]);
@@ -106,7 +106,7 @@ describe("deployImage", () => {
     const fake = io({
       smoke: {
         ok: true,
-        healthz: '{"ok":true,"app":"openmausbot"}',
+        healthz: '{"ok":true,"app":"sagax"}',
         log: `${startupLog()}\n[engines] engine_missing engineSet=all missing=grok`,
         imageId: "sha256:bad",
       },
@@ -136,7 +136,7 @@ describe("deployImage", () => {
   });
 
   it("rolls back when healthz is not ok", async () => {
-    const fake = io({ smoke: { ok: true, healthz: '{"app":"openmausbot"}', log: startupLog(), imageId: "sha256:x" } });
+    const fake = io({ smoke: { ok: true, healthz: '{"app":"sagax"}', log: startupLog(), imageId: "sha256:x" } });
     const result = await deployImage({ image: candidate, lock }, fake);
     expect(result.rolledBack).toBe(true);
     expect(result.errors).toContain("healthz not ok");

@@ -125,7 +125,7 @@ export class QualServer {
       try {
         const response = await fetch(`${this.url}/api/health`, { signal: AbortSignal.timeout(1_000) });
         const body = response.ok ? await response.json() as { app?: string } : null;
-        if (body?.app === "openmausbot") return;
+        if (body?.app === "sagax") return;
       } catch { /* still starting */ }
       if (Date.now() > deadline) throw new Error("the qualification server did not become ready in 30 seconds");
       await sleep(100);

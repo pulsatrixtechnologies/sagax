@@ -42,7 +42,6 @@ export function sendBlockText(block: SendBlock): string {
     case "engine_refused": return block.refusal?.kind === "config_conflict"
       ? t("sendBlock.engineConfigConflict", { engine: block.name ?? "" })
       : t("sendBlock.engineNotReady", { engine: block.name ?? "" });
-    case "engine_signed_out": return t("sendBlock.engineSignedOut", { engine: block.name ?? "" });
     default: return block.message;
   }
 }
@@ -51,7 +50,6 @@ export function sendBlockText(block: SendBlock): string {
 export function sendBlockActionLabel(block: SendBlock): string {
   if (block.action.kind === "fix") return t("sendBlock.fix");
   if (block.action.kind === "resend") return t("sendBlock.retry");
-  if (block.reason === "engine_signed_out") return t("sendBlock.signIn");
   return block.action.kind === "connect" ? t("sendBlock.connect", { engine: block.action.engine }) : t("sendBlock.retry");
 }
 

@@ -216,5 +216,5 @@ LABEL org.opencontainers.image.revision="${SAGAX_COMMIT_SHA}" \
       io.sagax.engine-set="${SAGAX_ENGINE_SET}"
 USER maus
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD curl -sf http://127.0.0.1:8799/api/health | grep -q openmausbot || exit 1
+  CMD curl -sf http://127.0.0.1:8799/api/health | grep -qE "sagax|openmausbot" || exit 1
 CMD ["node", "dist-server/index.js"]

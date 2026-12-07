@@ -18,6 +18,7 @@ async function persistProviderInstance(instanceId: string, instances: NonNullabl
     host.registry.release(instanceId);
     host.resetPathCache();
     drainRemovedInstance(host, instanceId, leaving, () => turnsOn(host, leaving));
+    engineListChanged(host);
     return;
   }
   host.bus.detach(instanceId);
@@ -31,9 +32,19 @@ async function persistProviderInstance(instanceId: string, instances: NonNullabl
     await host.registry.dispose(instanceId);
   }
   host.resetPathCache();
-
+  engineListChanged(host);
 }
   return persistProviderInstance;
+}
+
+/** M-20261207-051: an account added, renamed or removed changes what each
+ * person's settings say (their own added accounts sit in the organization's
+ * list, `allowedEngines`, for them alone), and their app draws their accounts
+ * from those settings, read when it opened. Every stream gets its person's
+ * own copy of this frame (configForPerson), and its app reads the engines
+ * again; before, an added account was created and never drawn. */
+function engineListChanged(host: Host): void {
+  host.broadcast({ kind: "config", ...host.configStatus() });
 }
 
 /** Whether a turn still runs on this live engine (start-turn-prompt.ts and

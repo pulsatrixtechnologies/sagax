@@ -23,6 +23,21 @@ describe("the page theme", () => {
     }
   });
 
+  it("gives the application style by default and the page's own style when asked", () => {
+    const html = "<!doctype html><html lang=\"en\"><head></head><body><style>body{color:red}</style><h1>x</h1></body></html>";
+    const app = pageDocument({ kind: "html", title: "T", content: html }, { theme: "dark" });
+    expect(app).toContain("data-appearance=\"application\"");
+    expect(app).toContain("data-scheme=\"dark\"");
+    expect(app).toContain("html[data-appearance=\"application\"] body");
+    expect(app).toContain("--space-4:16px");
+    expect(app).toContain(".btn{");
+    expect(app.indexOf(`@layer ${PAGE_THEME_LAYER}`)).toBeLessThan(app.indexOf("body{color:red}"));
+    const own = pageDocument({ kind: "html", title: "T", content: html }, { theme: "light", appearance: "own" });
+    expect(own).toContain("data-appearance=\"own\"");
+    expect(own).not.toContain("sagax-page-application");
+    expect(own).toContain("--background:#ffffff");
+  });
+
   it("follows light and dark, and the reader's system when the app gives no theme", () => {
     expect(pageThemeVars("dark")).toContain("color-scheme:dark");
     expect(pageThemeVars("dark")).toContain("--background:#161616");

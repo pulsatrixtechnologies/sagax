@@ -10,7 +10,7 @@ import { bargeInEffects, thinkingCueMs } from "./duplex-policy";
 import { EchoGuard } from "./echo";
 import { loadOrt } from "./onnx";
 import { DUCK_LEVEL, DUCK_SOFT, PcmPlayer, type PlaybackCut, type Sentence } from "./player";
-import { SentenceStream, STREAMING_CLAUSES } from "./sentences";
+import { SentenceStream, STREAMING_CLAUSES, utteranceGroups } from "./sentences";
 import { SpeechSocket } from "./speech-stream";
 import { estimatePitch } from "./prosody";
 import { spokenAnswer } from "./answer-budget";
@@ -24,7 +24,7 @@ import { discardSpeculation, holdSpeculativePlayback, mayReviseSpeculation, mayS
 import { NO_LEAD, ttsLeadStep, type TtsLeadAction, type TtsLeadState } from "./tts-lead";
 import { resampler } from "./resample";
 import { LevelVad, VAD_FRAME, type VoiceProbability } from "./vad";
-import { stripFillers, VOICE_MODE_MAX_TEXT, type VoiceModeSettings } from "../../../shared/voice-mode";
+import { stripFillers, type VoiceModeSettings } from "../../../shared/voice-mode";
 
 const RATE = 16_000;
 /** After the bot's turn ends, how long its answer's replyDone may take
@@ -259,11 +259,11 @@ export class VoiceCall {
    * second time; cleared when a new turn starts (2026-10-22: voice
    * repeated the same answer twice). */
   private answered: string | null = null;
-  /** the last utterance sent, and whether the bot has spoken since */
-  /** the last utterance sent; `earlyCut`: its turn ended early (contour,
-   * meaning or punctuation on the short window), so words within
+  /** the last utterance sent, when the person stopped (`stoppedAt`) and
+   * whether the bot has spoken since; `earlyCut`: its turn ended early
+   * (contour, meaning or punctuation on the short window), so words within
    * EARLY_CUT_CONTINUATION_MS rejoin it even over the bot's first words */
-  private lastSent: { text: string; endedAt: number; botSpoke: boolean; earlyCut?: boolean } | null = null;
+  private lastSent: { text: string; endedAt: number; stoppedAt?: number; botSpoke: boolean; earlyCut?: boolean } | null = null;
   /** the turn being heard rejoins an early cut (not a barge-in of its own) */
   private rejoining = false;
   /** a voiceprint check of an unconfirmed barge-in is running */
@@ -952,7 +952,7 @@ export class VoiceCall {
     // speaks: one steady silence ends the phrase (STEADY_ENDPOINT). Words
     // that stream in, from any source, follow the person's pause preference.
     const uploads = this.o.localSpeech === true && !this.transcriber.streaming;
-    if (uploads) this.turns.setSteady(); else this.turns.setPause(pause);
+    if (uploads) this.turns.setSteady(pause); else this.turns.setPause(pause);
     // "Faster end of turn": how the voice ends counts (never in Patient, never on a call that uploads each phrase)
     this.turns.setProsody(!uploads && settings.fasterEndOfTurn !== false && pause !== "patient" && settings.input !== "push");
     const level = rms(frame);
@@ -1189,6 +1189,9 @@ export class VoiceCall {
     if (event.type === "speech-start" && this.lastSent && (wrongCut || (!this.state.botAudible && !this.lastSent.botSpoke &&
       this.now() - this.lastSent.endedAt <= CONTINUATION_MS))) {
       this.continuing = true;
+      // the silence that ended that turn was a pause inside the phrase: the
+      // person's next pause of that length does not end the turn
+      if (!wrongCut && this.lastSent.stoppedAt !== undefined) this.turns.learnPause(this.candidateAt - this.lastSent.stoppedAt);
       // over the bot's voice the barge-in itself stops its turn. A pause
       // continuation of the same utterance still replaces the fragment.
       if (this.state.botBusy && !this.state.botAudible && bargeInEffects(this.state) !== "cancel-and-interrupt") this.emit("interrupt-bot");
@@ -1204,7 +1207,7 @@ export class VoiceCall {
     if (((event.type === "barge-in-confirm" || event.type === "utterance") && cut && !this.rejoining) ||
       (event.type === "interrupt" && cut)) this.cutBot = true;
     for (const effect of effects) this.run(effect);
-    // a soft duck becomes the barge-in's 12% once the voice is confirmed
+    // a soft duck becomes silence once the sound over the bot is taken for speech
     if (state.bargePending && state.ducked && this.player.duckLevel !== DUCK_LEVEL) this.player.duck(DUCK_LEVEL);
     if (changed) this.emit("state", state);
   }
@@ -1213,7 +1216,7 @@ export class VoiceCall {
     switch (effect.type) {
       case "duck":
         // a first voiced frame may still be a cough: about -6 dB; a voice
-        // over the bot (a barge-in being checked): 12%
+        // over the bot (a barge-in being checked): silent
         this.player.duck(this.state.bargePending ? DUCK_LEVEL : DUCK_SOFT);
         if (this.bargeIn) this.bargeIn.duckedAt = this.now();
         return;
@@ -1264,7 +1267,7 @@ export class VoiceCall {
         const text = continues ? continuedTurn(this.lastSent!.text, said) : said;
         this.continuing = false;
         this.rejoining = false;
-        this.lastSent = { text, endedAt: this.turn?.endedAt ?? this.now(), botSpoke: false, ...(this.turn?.earlyEnd ? { earlyCut: true } : {}) };
+        this.lastSent = { text, endedAt: this.turn?.endedAt ?? this.now(), ...(this.turn ? { stoppedAt: this.turn.stoppedAt } : {}), botSpoke: false, ...(this.turn?.earlyEnd ? { earlyCut: true } : {}) };
         this.emit("utterance", text, this.turn ?? { stoppedAt: this.now(), endedAt: this.now(), utteranceId }, {
           interrupted: this.cutBot,
           ...(this.cutBot && this.lastCut ? { cut: this.lastCut } : {}),
@@ -1587,20 +1590,4 @@ function pcmStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
       controller.close();
     },
   });
-}
-
-/** Sentences said together on the streaming voice: as few utterances as
- * fit the server's length cap, each with its sentences as captions. */
-function utteranceGroups(sentences: string[], max = VOICE_MODE_MAX_TEXT - 20): Array<{ text: string; captions: Array<{ text: string; at: number }> }> {
-  const groups: Array<{ text: string; captions: Array<{ text: string; at: number }> }> = [];
-  for (const sentence of sentences) {
-    const last = groups.at(-1);
-    if (last && last.text.length + 1 + sentence.length <= max) {
-      last.captions.push({ text: sentence, at: last.text.length + 1 });
-      last.text += ` ${sentence}`;
-    } else {
-      groups.push({ text: sentence, captions: [{ text: sentence, at: 0 }] });
-    }
-  }
-  return groups;
 }

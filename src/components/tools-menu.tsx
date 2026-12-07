@@ -4,7 +4,7 @@
 // src/lib/feature-flags.ts profilePageEnabled) the menu shows one My profile
 // row in Tools' place instead, keeping the tour's anchor, and the profile
 // lists these same pages: one list, read by both.
-import { Brain, CalendarDays, Monitor as MonitorIcon, Network, Trophy, UserRound, Wrench } from "lucide-react";
+import { AppWindow, Brain, CalendarDays, Monitor as MonitorIcon, Network, Trophy, UserRound, Wrench } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import type { SidebarMenuItem, SidebarSubmenuEntry } from "./SidebarPopoverMenu";
@@ -15,6 +15,8 @@ export interface ToolsHandlers {
   onTeamMap: () => void;
   onRemoteSessions: () => void;
   onAchievements: () => void;
+  /** Published pages: the person's pages and the samples, a full page */
+  onPages: () => void;
 }
 
 export interface ToolsInput {
@@ -32,7 +34,22 @@ export interface ToolsInput {
   /** My profile is on: its one row in Tools' place. `active` while one of
    * its views is on screen. */
   myProfile?: { active: boolean; onOpen: () => void } | null;
+  /** Published pages is the page on screen */
+  pagesActive?: boolean;
   handlers: ToolsHandlers;
+}
+
+/** The account menu's own entry for Published pages (activeView "pages",
+ * src/components/PublishedPagesPage.tsx), just above Help. Its label is the
+ * name the product already gives that surface. */
+export function pagesMenuItem(input: Pick<ToolsInput, "pagesActive" | "handlers">): SidebarMenuItem {
+  return {
+    key: "pages",
+    label: t("settings.section.pages"),
+    icon: <AppWindow size={18} />,
+    active: input.pagesActive === true,
+    onSelect: input.handlers.onPages,
+  };
 }
 
 /** The Tools pages, in order. Each row keeps the place it had on the top level. */

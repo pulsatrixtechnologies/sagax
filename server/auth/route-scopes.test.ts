@@ -43,6 +43,17 @@ describe("a member's own secret request card (#4471)", () => {
   let dir = "";
   afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = ""; });
 
+  // review of #6394: POST /api/pages/samples/:id/copy had no class and fell
+  // to admin without a reason. The copy becomes the person's own page, so a
+  // member's session may make it.
+  it.each([
+    ["POST", "/api/pages/samples/sample-todo/copy"],
+    ["POST", "/api/pages/samples/starter-ledger-2/copy"],
+  ])("is the person's own route: %s %s", (method, path) => {
+    expect(requiredScope(method, path, ORG)).toBe("client");
+    expect(requiredScope(method, path, {})).toBe("client");
+  });
+
   it("lets a member's session save the value instead of refusing it", () => {
     dir = mkdtempSync(join(tmpdir(), "route-scopes-"));
     const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });

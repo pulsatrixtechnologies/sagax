@@ -143,6 +143,8 @@ async function start() {
       SAGAX_OIDC_REFRESH_AFTER_SECONDS: "2",
       SAGAX_ANTHROPIC_API_KEY: ORG_KEY,
       SAGAX_ORG_NAME: "Acme",
+      // The written Claude list: a fixture key is never read live (#6256).
+      SAGAX_DISABLE_LIVE_MODEL_LISTS: "1",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

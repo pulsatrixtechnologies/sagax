@@ -446,6 +446,11 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   // A suite about the usage limit itself turns the automatic backup engine
   // off (server/usage/limit-failover-host.ts); only "0" crosses.
   if (parentEnv.SAGAX_LIMIT_FAILOVER?.trim() === "0") childEnv.SAGAX_LIMIT_FAILOVER = "0";
+  // The written Claude list, as the unit tests read it (server/testing/setup.ts
+  // sets the switch): a fixture's synthetic key is never listed by a real
+  // provider, and since #6256 a key whose list was never read has no cloud
+  // rows, which left a fixture's bots with no engine. Only "1" crosses.
+  if (parentEnv.SAGAX_DISABLE_LIVE_MODEL_LISTS === "1") childEnv.SAGAX_DISABLE_LIVE_MODEL_LISTS = "1";
   // A Vitest run owns this namespace and removes exactly its containers.
   if (parentEnv.SAGAX_LOCAL_VM_TEST_NAMESPACE) childEnv.SAGAX_LOCAL_VM_TEST_NAMESPACE = parentEnv.SAGAX_LOCAL_VM_TEST_NAMESPACE;
   // A suite that checks how a failed turn reads (a rate limit, a refused key)

@@ -1,3 +1,4 @@
+import { compactBudget } from "../context/context-budget.ts";
 import { prefixBytes } from "../context/context-rebuild.ts";
 import type { ChatContentPart } from "./chat-images.ts";
 import type { OpenAIChatMessage } from "./openai-chat-message.ts";
@@ -65,17 +66,19 @@ function shortenedToolOutput(message: OpenAIChatMessage): OpenAIChatMessage {
   return { ...message, content: typeof envelope?.result === "string" ? JSON.stringify({ ...envelope, result: shorten(envelope.result) }) : shorten(content) };
 }
 
-/** Aims at half of `refusedBytes`; null when nothing but the system prompt and `request` could shrink. */
+/** Aims at half of `refusedBytes`, or at `targetBytes` for the whole request; null when nothing but the system prompt
+ * and `request` could shrink. */
 export function smallerResend(
   messages: readonly OpenAIChatMessage[],
   request: OpenAIChatMessage,
   refusedBytes: number,
+  targetBytes = Math.floor(refusedBytes / 2),
 ): { messages: OpenAIChatMessage[]; before: RequestSize; after: RequestSize } | null {
   const requestAt = messages.indexOf(request);
   if (requestAt < 0) throw new Error("the turn's request is not among the messages to resend");
   const before = requestSize(messages);
   const overhead = Math.max(0, refusedBytes - before.bytes);
-  const target = Math.floor(refusedBytes / 2) - overhead;
+  const target = targetBytes - overhead;
   const out: Array<OpenAIChatMessage | null> = [...messages];
   const sizes = out.map(bytesOf);
   let total = sizes.reduce((sum, size) => sum + size, 0);
@@ -102,6 +105,21 @@ export function smallerResend(
     ...(message ? [message] : []),
   ]);
   return { messages: kept, before: { ...before, bytes: refusedBytes }, after: requestSize(kept, overhead) };
+}
+
+/** #6574: a request past the fold point of the window the model announces (compactBudget; tokens read as bytes / 4,
+ * as the fold reads them), cut before it is sent by the same steps as a refused one, so the server takes the first
+ * request instead of refusing it. Null when the window is unknown, the request fits, or nothing could shrink. */
+export function fittedToWindow(
+  messages: readonly OpenAIChatMessage[],
+  request: OpenAIChatMessage,
+  overheadBytes: number,
+  window: number | undefined,
+): ReturnType<typeof smallerResend> {
+  if (!window || !Number.isFinite(window) || window <= 0) return null;
+  const budgetBytes = compactBudget(window) * 4;
+  const bytes = requestSize(messages, overheadBytes).bytes;
+  return bytes > budgetBytes ? smallerResend(messages, request, bytes, budgetBytes) : null;
 }
 
 export function sizeChange(before: RequestSize, after: RequestSize): string {

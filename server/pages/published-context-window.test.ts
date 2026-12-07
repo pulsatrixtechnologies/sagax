@@ -10,6 +10,9 @@ describe("publishedContextWindow", () => {
     expect(publishedContextWindow({ id: "m", top_provider: { max_model_len: 16384 } })).toBe(16384);
     expect(publishedContextWindow({ id: "m", context_window: 0 })).toBeUndefined();
     expect(publishedContextWindow({ id: "m" })).toBeUndefined();
+    // llama.cpp's server: the window each slot runs at, never the model's training length
+    expect(publishedContextWindow({ id: "m", owned_by: "llamacpp", meta: { n_ctx: 32768, n_ctx_train: 262144 } })).toBe(32768);
+    expect(publishedContextWindow({ id: "m", owned_by: "llamacpp", meta: { n_ctx_train: 262144 } })).toBeUndefined();
     expect(contextWindowFor("gpt-4.1", { default: "gpt-4.1", options: [{ id: "gpt-4.1", label: "gpt-4.1", contextWindow: 32000 }] })).toBe(32000);
   });
 });

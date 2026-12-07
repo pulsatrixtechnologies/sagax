@@ -219,11 +219,17 @@ has an account the organization named for that bot runs on it
 (`materializeEngineAccess` hands the driver a `subscription` access whose
 identity is `org-account:<id>`, so Claude, Codex, Grok Build and Kimi Code sign
 in from that folder as from anyone's). The turn's recorded access stays
-`org-account` (`orgTurnAccess` ranOn). When the account cannot serve, or the
-turn's engine is not the account's on a bot whose own engine is, the plan is
-`org_account_waiting`: the routine waits, never its owner's account
-(D-20261207-043). `resolveGovernedEngineAccess` leaves this step to the bare
-order. Description: `docs/code/organization.md`, "An organization account for
+`org-account` (`orgTurnAccess` ranOn). The same account follows a hop that
+unattended work started (D-20261207-053), webhooks and the bot's own wakes
+included (D-20261207-054). When the account cannot serve, the plan is
+`org_account_waiting`: the run is held and resumes when the account can
+serve again, never on a personal account (D-20261207-043). A hop whose
+engine is another provider waits the same way. A bot whose own engine has
+an account also waits on any other engine, so a limit backup never spends
+the owner's account. The bot's own turn on an engine of another provider
+keeps today's payer. A person's chat turn never reaches it.
+`resolveGovernedEngineAccess` leaves this step to the bare order.
+Description: `docs/code/organization.md`, "An organization account for
 bots' routines".
 
 ## MiniMax and Cline model lists (2026-11-22)

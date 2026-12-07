@@ -185,31 +185,44 @@ console, and names the bots whose routines it pays.
 
 - The rule, one place: `orgBotAccountStep` (`server/org/org-bot-accounts.ts`),
   read by `resolveEngineAccess` before the payer's own forms (rank 1 of
-  `docs/credential-order.md`, the explicit pick). It applies to the bot's own
-  routine turns only (`owner-routine`, D-20261207-042); a person's chat turn
-  with the bot and a hop another bot's routine started keep today's who pays.
-  The account of the turn's engine provider serves (`via: "org-account"`,
-  payer the organization, `orgBotAccount` its id); the turn runs from the
-  holder's own login folder, read by the engine as a subscription
-  (`orgBotAccountAccess`, identity `org-account:<id>`, never a warm process of
-  anyone else's).
-- It waits, never the owner's account (D-20261207-043): when the account
+  `docs/credential-order.md`, the explicit pick). It applies to a named bot's
+  unattended turns (`owner-routine`: a routine, a webhook, the bot's own
+  wake, D-20261207-042, D-20261207-054) and to every hop that work starts
+  (`peer` with the accounts carried on the speaker, D-20261207-053; the
+  routine's account wins over a teammate's own, and each teammate does not
+  have to be named). A person's chat turn, and a hop that carries no account,
+  keep today's who pays. The account of the turn's engine provider serves
+  (`via: "org-account"`, payer the organization, `orgBotAccount` its id); the
+  turn runs from the holder's own login folder, read by the engine as a
+  subscription (`orgBotAccountAccess`, identity `org-account:<id>`, never a
+  warm process of anyone else's).
+- It waits, never a personal account (D-20261207-043): when the account
   cannot serve (signed out, refused since, its holder disabled), the plan is
-  `no_access` / `org_account_waiting`; a routine of a bot whose own engine has
-  an account never runs on another engine its owner pays for either (a
-  usage-limit backup, Auto's pick). The existing mechanisms carry the wait:
-  the routine's readiness check holds the run with `engine_org_account`
-  (its line names the account, `routineReadiness.engine_org_account`), the
-  owner is told once per bot and cause (`ownerNoticeTells`), and the
+  `no_access` / `org_account_waiting`. A hop whose engine is another provider
+  than the account waits the same way (D-20261207-039). A routine of a bot
+  whose own engine has an account never runs on another engine its owner pays
+  for either (a usage-limit backup, Auto's pick). The bot's own turn on an
+  engine of another provider than its accounts keeps today's payer. The
+  scheduler holds the run with the same queue a usage-limit wait already
+  uses, not a new one (`readinessHoldPlan`): signed out, expired or a
+  disabled holder becomes `waiting` with the reconnect attention, and
+  `resumeEngineReconnectWaits` starts it when the holder signs in again or
+  an administrator names another sign-in. A usage limit on the account
+  (`engine_limit` with the account's label on the check) stays `queued`
+  until the reset, with no 12 hour block and without using the run's one
+  automatic retry. One held run of a routine stands for the occurrences that
+  fire while it is held (the same overlapping rule as a limit wait, including
+  when overlap is queue). The next occurrence does not replace that hold; the
+  skip is counted.
+  The owner is told once per bot and cause (`ownerNoticeTells`), and the
   account's holder (every active admin once the holder is out) hears it once
   per account and cause (`noteOrgBotAccountProbe`,
-  `server/index-leaves/orgBotAccounts.ts`). At the account's usage limit the
-  engine's refusal record holds it (key `["org-account","organization",slot]`)
-  and the run starts again after the reset (#3223), or is held when the reset
-  is past 12 hours. A turn refused for the account's sign-in renews it in the
+  `server/index-leaves/orgBotAccounts.ts`), including a limit and a disabled
+  holder. A turn refused for the account's sign-in renews it in the
   holder's folder, else marks it expired (`subscriptionExpiredCard`), with no
   card asking the owner to reconnect; the holder's reconnect resumes the runs
-  waiting on it (`resumeEngineReconnectForPerson`).
+  waiting on it (`resumeEngineReconnectWaits`). Taking the bot off the
+  account ends the hold, and today's payer applies again.
 - Nothing changes for a bot named on no account, for a bot whose own engine
   is another provider than its accounts, or on a server without an
   organization.

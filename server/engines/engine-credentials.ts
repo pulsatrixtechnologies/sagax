@@ -8,8 +8,8 @@
 //   - a routine of the bot (a scheduled run, a run someone started by hand,
 //     a run after someone edited the routine): always the bot's OWNER, never
 //     whoever created, edited or started it;
-//   - a bot hop a routine started: that routine's bot owner, carried along
-//     the hops (TurnSpeaker routinePayer); else the person it speaks for;
+//   - a bot hop a routine started: its organization account when one follows
+//     it (D-20261207-053), else that bot's owner (routinePayer) or the speaker;
 //   - 2026-10-26 (#1137): a bot whose "who pays" is the owner
 //     (shared/turn-payer.ts, `payerMode: "owner"`): the bot's OWNER for every
 //     known person who writes to it (and the hops that speak for them). The
@@ -99,7 +99,7 @@ import { routineLineage, speakerPrincipal, type EngineAccessRefusal, type TurnSp
 import type { ModelProvider, ProviderKeyResult } from "../perspicax/perspicax-link.ts";
 import type { TurnPayerMode } from "../../shared/turn-payer.ts";
 import { DRIVER_KEY_PROVIDERS } from "../../shared/harness-matrix.ts";
-import { orgBotAccountAccess, orgBotAccountStep, type OrgBotAccountsOfBot } from "../org/org-bot-accounts.ts";
+import { grantOfTurn, orgBotAccountAccess, orgBotAccountStep, type OrgBotAccountsOfBot } from "../org/org-bot-accounts.ts";
 import { ENGINE_VENDOR_ALIAS } from "../../shared/model-provider.ts";
 import {
   formOfAccessVia,
@@ -468,7 +468,7 @@ export function resolveEngineAccess(input: EngineCredentialInput, skip: { key?: 
   // never another person's turn, routine or delegated hop, whoever's bot it is.
   const ownedBy = input.instance.personalOwner ?? input.instance.accountOwner;
   if (ownedBy && key(ownedBy) !== key(payer.principalId)) return { ok: false, reason: "no_access", cause: "no_credentials", ...who };
-  // D-20261207-039, -043: an account named for this bot's routines pays them first; when it cannot serve, they wait (org-bot-accounts.ts)
+  // D-20261207-039, -043, -053: a named bot's unattended work, hops included, is paid first; when it cannot serve, it waits
   const botAccount = orgBotAccountStep(input);
   if (botAccount.kind !== "none") return botAccount.kind === "serve" ? { ok: true, via: "org-account", payer: "organization", ...routine, orgBotAccount: botAccount.grant.accountId } : { ok: false, reason: "no_access", cause: "org_account_waiting", ...who, orgBotAccount: botAccount.grant.accountId };
   const driver = input.instance.driver;
@@ -965,7 +965,7 @@ export async function materializeEngineAccess(input: EngineCredentialInput, plan
     return { ok: false, reason: "no_access", detail: "perspicax_unreachable" };
   }
   if (plan.via === "org-account" && plan.orgBotAccount) { // D-20261207-039: the holder's own folder, read as a subscription; never copied
-    const grant = input.orgBotAccounts?.grants.find((entry) => entry.accountId === plan.orgBotAccount);
+    const grant = grantOfTurn(input, plan.orgBotAccount);
     return grant && subscriptionDriver(driver) ? { ok: true, plan, access: orgBotAccountAccess(grant, driver, deps.loginDir(grant.holderPrincipalId, driver, grant.instanceId)) } : { ok: false, reason: "no_access" };
   }
   if (plan.via === "org-account") {

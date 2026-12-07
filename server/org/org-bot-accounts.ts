@@ -9,15 +9,20 @@
 //
 //   - `orgBotAccountStep` is the one rule resolveEngineAccess
 //     (server/engines/engine-credentials.ts) asks before the payer's own
-//     forms. It applies to a bot's own routine turns only (origin
-//     `owner-routine`). When the bot has an account of the turn's engine
+//     forms. It applies to a named bot's unattended turns (origin
+//     `owner-routine`: a routine, a webhook, the bot's own wake,
+//     D-20261207-054) and to every hop that work starts (origin `peer`
+//     with `routine` and the accounts carried on the speaker,
+//     D-20261207-053). When that work has an account of the turn's engine
 //     provider, that account serves; when it cannot (signed out, expired,
-//     its holder disabled), the routine waits: never its owner's
-//     subscription or key (D-20261207-043). A routine of a bot whose own
-//     engine has an account never runs on another engine its owner pays for
-//     either (a usage-limit backup, Auto's pick): it waits too. A bot whose
-//     own engine is another provider, a person's chat turn and a hop
-//     another bot's routine started keep today's order.
+//     its holder disabled, or the hop's engine is another provider), the
+//     turn waits: never a personal subscription or key (D-20261207-043,
+//     D-20261207-039). A routine of a bot whose own engine has an account
+//     never runs on another engine its owner pays for either (a
+//     usage-limit backup, Auto's pick): it waits too. A bot whose own
+//     engine is another provider keeps today's payer for its own turns. A
+//     person's chat turn, and a hop that does not carry an account, keep
+//     today's order.
 //   - The record holds ids only: the account's label, its engine, whose
 //     sign-in it is (principal id) and which of that person's account
 //     folders (an engine instance id), and the bots it pays for. No token is
@@ -34,8 +39,6 @@ import { z } from "zod";
 import { isPrincipalId } from "../auth/principals.ts";
 import { ORG_BOT_ACCOUNT_DRIVERS, orgBotAccountDriver, type OrgBotAccountDriver } from "../../shared/org-bot-account.ts";
 
-export const MAX_ORG_BOT_ACCOUNTS = 200;
-export const MAX_BOTS_PER_ACCOUNT = 2_000;
 export const MAX_ACCOUNT_LABEL = 80;
 const ACCOUNT_ID = /^oba_[\w-]{1,64}$/;
 const BOT_ID = /^[\w-]{1,128}$/;
@@ -77,7 +80,8 @@ export interface OrgBotAccountsOfBot {
  * (engine-credentials.ts EngineCredentialInput). */
 export interface OrgBotAccountStepInput {
   identity: "solo" | "perspicax";
-  speaker: { origin: string };
+  /** `routineOrgAccounts`: the accounts a hop carries from the routine that started it (D-20261207-053). */
+  speaker: { origin: string; routine?: true; routineOrgAccounts?: OrgBotAccountsOfBot };
   owner: { principalId: string; disabled?: boolean };
   instance: { driver: string; keyOnly?: boolean };
   person?: (principalId: string) => { disabled?: boolean } | undefined;
@@ -106,17 +110,36 @@ export function orgBotAccountReady(input: OrgBotAccountStepInput, grant: OrgBotA
   return input.subscriptionExpired?.(holder, grant.driver, grant.instanceId) !== true;
 }
 
+/** The accounts this turn follows: the bot's own on an unattended turn, the
+ * ones the routine carried on a hop. A chat turn and a hop with nothing
+ * carried follow none. */
+export function accountsFollowed(input: { speaker: OrgBotAccountStepInput["speaker"]; orgBotAccounts?: OrgBotAccountsOfBot }): OrgBotAccountsOfBot | undefined {
+  const speaker = input.speaker;
+  if (speaker.origin === "peer") return speaker.routine && speaker.routineOrgAccounts?.grants.length ? speaker.routineOrgAccounts : undefined;
+  if (speaker.origin !== "owner-routine") return undefined;
+  return input.orgBotAccounts?.grants.length ? input.orgBotAccounts : undefined;
+}
+
+/** The grant a materialized org-account turn runs from. A hop reads the
+ * accounts it carried, not the callee's own (D-20261207-053). */
+export function grantOfTurn(input: { speaker: OrgBotAccountStepInput["speaker"]; orgBotAccounts?: OrgBotAccountsOfBot }, accountId: string): OrgBotAccountGrant | undefined {
+  return accountsFollowed(input)?.grants.find((entry) => entry.accountId === accountId);
+}
+
 /** The one rule: see the header. */
 export function orgBotAccountStep(input: OrgBotAccountStepInput): OrgBotAccountStep {
-  const accounts = input.orgBotAccounts;
-  if (input.identity !== "perspicax" || input.speaker.origin !== "owner-routine" || !accounts?.grants.length) return NONE;
+  const accounts = input.identity === "perspicax" ? accountsFollowed(input) : undefined;
+  if (!accounts) return NONE;
   // a key-only engine of the same tool never runs on a sign-in
   const grant = input.instance.keyOnly ? undefined : accounts.grants.find((candidate) => candidate.driver === input.instance.driver);
   if (grant) return orgBotAccountReady(input, grant) ? { kind: "serve", grant } : { kind: "wait", grant };
   // the bot's own engine is paid by an account: no other engine of its
   // owner's takes the routine over
   const held = accounts.grants.find((candidate) => candidate.driver === accounts.homeDriver);
-  return held ? { kind: "wait", grant: held } : NONE;
+  if (held) return { kind: "wait", grant: held };
+  // a hop follows the routine's account even on another provider: it waits
+  // there, and no personal account is drained (D-20261207-039, D-20261207-053)
+  return input.speaker.origin === "peer" ? { kind: "wait", grant: accounts.grants[0]! } : NONE;
 }
 
 /** What the engine reads for one turn on the account (engine-credentials.ts
@@ -136,7 +159,7 @@ const accountSchema = z.object({
   driver: z.enum(ORG_BOT_ACCOUNT_DRIVERS),
   holderPrincipalId: z.string().refine(isPrincipalId),
   instanceId: z.string().regex(INSTANCE_ID),
-  botIds: z.array(z.string().regex(BOT_ID)).max(MAX_BOTS_PER_ACCOUNT),
+  botIds: z.array(z.string().regex(BOT_ID)),
   createdAt: z.number().int().nonnegative(),
   createdBy: z.string().max(200),
 });
@@ -144,7 +167,7 @@ const accountSchema = z.object({
 /** The accounts of a stored file; an entry that does not parse is dropped. */
 export function parseOrgBotAccounts(value: unknown): OrgBotAccount[] {
   const entries = (value && typeof value === "object" && Array.isArray((value as { accounts?: unknown }).accounts))
-    ? (value as { accounts: unknown[] }).accounts.slice(0, MAX_ORG_BOT_ACCOUNTS) : [];
+    ? (value as { accounts: unknown[] }).accounts : [];
   const out: OrgBotAccount[] = [];
   for (const entry of entries) {
     const parsed = accountSchema.safeParse(entry);
@@ -180,14 +203,13 @@ export type AccountChange =
   | { ok: true; accounts: OrgBotAccount[]; account: OrgBotAccount; movedFrom?: OrgBotAccount }
   | { ok: false; status: 400 | 404 | 409; code: string; message: string };
 
-/** Names one sign-in: refused when it is already named, or past the ceiling. */
+/** Names one sign-in: refused when it is already named. No count ceiling (D-20261117-122). */
 export function nameAccount(accounts: readonly OrgBotAccount[], input: { label: string; driver: string; holderPrincipalId: string; instanceId: string; createdBy: string; at: number; id?: string }): AccountChange {
   if (!orgBotAccountDriver(input.driver)) return { ok: false, status: 400, code: "driver_not_supported", message: "This engine has no sign-in an organization can name for bots." };
   if (!isPrincipalId(input.holderPrincipalId) || !INSTANCE_ID.test(input.instanceId)) return { ok: false, status: 400, code: "bad_request", message: "Choose one of your sign-ins on this server." };
   if (accounts.some((account) => same(account.holderPrincipalId, input.holderPrincipalId) && account.driver === input.driver && account.instanceId === input.instanceId)) {
     return { ok: false, status: 409, code: "already_named", message: "This sign-in is already named for bots." };
   }
-  if (accounts.length >= MAX_ORG_BOT_ACCOUNTS) return { ok: false, status: 409, code: "too_many_accounts", message: `An organization names at most ${MAX_ORG_BOT_ACCOUNTS} accounts for bots.` };
   const account: OrgBotAccount = {
     id: input.id ?? `oba_${randomUUID()}`, label: input.label, driver: input.driver, holderPrincipalId: input.holderPrincipalId,
     instanceId: input.instanceId, botIds: [], createdAt: input.at, createdBy: input.createdBy,
@@ -201,7 +223,6 @@ export function addBotToAccount(accounts: readonly OrgBotAccount[], accountId: s
   const account = accounts.find((candidate) => candidate.id === accountId);
   if (!account) return { ok: false, status: 404, code: "account_not_found", message: "No such account." };
   if (!BOT_ID.test(botId)) return { ok: false, status: 400, code: "bad_request", message: "Send { \"botId\" }." };
-  if (!account.botIds.includes(botId) && account.botIds.length >= MAX_BOTS_PER_ACCOUNT) return { ok: false, status: 409, code: "too_many_bots", message: `An account pays for at most ${MAX_BOTS_PER_ACCOUNT} bots.` };
   const movedFrom = accounts.find((candidate) => candidate.id !== accountId && candidate.driver === account.driver && candidate.botIds.includes(botId));
   const next = accounts.map((candidate) => candidate.id === accountId
     ? { ...candidate, botIds: candidate.botIds.includes(botId) ? candidate.botIds : [...candidate.botIds, botId] }

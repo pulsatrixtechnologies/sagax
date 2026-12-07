@@ -35,7 +35,7 @@ describe("routine readiness on an organization account for bots (D-20261207-043)
       engine: () => ({ engine: "claude-org-limit", name: "Claude", account, signedIn: true, accessVia: "org-account", orgAccount: "Acme routines" }),
       backup: () => undefined,
     }));
-    expect(answer.checks.find((check) => !check.ok)).toMatchObject({ code: "engine_limit", params: { engine: "Claude", until: new Date(now + 2 * 60 * 60_000).toISOString() } });
+    expect(answer.checks.find((check) => !check.ok)).toMatchObject({ code: "engine_limit", params: { engine: "Claude", until: new Date(now + 2 * 60 * 60_000).toISOString(), account: "Acme routines" } });
   });
 
   it("a sign-out the engine reported on the account keeps the account's line", async () => {

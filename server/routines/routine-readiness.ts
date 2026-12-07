@@ -217,7 +217,7 @@ export async function checkRoutineReadiness(routine: ReadinessRoutine, run: Read
             const human = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
             checks.push(refusal.cause === "credits"
               ? { kind, ok: false, code: "engine_credits", params: { engine: engine.name, at }, line: `${engine.name}'s account is out of credit (the provider refused at ${human(at)}). Add credit with the provider, or choose another engine for this bot.` }
-              : { kind, ok: false, code: "engine_limit", params: { engine: engine.name, until }, line: `${engine.name} reached its usage limit until ${human(until)}. Wait for the reset, or choose another engine for this bot.` });
+              : { kind, ok: false, code: "engine_limit", params: { engine: engine.name, until, ...(engine.orgAccount ? { account: engine.orgAccount } : {}) }, line: `${engine.name} reached its usage limit until ${human(until)}. Wait for the reset, or choose another engine for this bot.` });
           }
         }
       } else if (kind === "skills") {

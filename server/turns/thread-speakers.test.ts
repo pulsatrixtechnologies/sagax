@@ -102,6 +102,20 @@ describe("a thread's speaker across a restart (#3609)", () => {
     expect(processView().continuation(fresh)).toBeUndefined();
   });
 
+  it("keeps the organization accounts a routine's hop carries, and drops a grant that is not ids (D-20261207-053)", () => {
+    const grants = [{ accountId: "oba_acme", driver: "claudeAgent", holderPrincipalId: "pr_erin", instanceId: "claude-1" }];
+    const hop = {
+      origin: "peer" as const, fromBotId: "bot_lead", routine: true as const, routinePayer: "pr_ada",
+      routineOrgAccounts: { grants, homeDriver: "claudeAgent", token: "never" },
+    };
+    expect(storedTurnSpeaker(hop)).toEqual({
+      origin: "peer", fromBotId: "bot_lead", routine: true, routinePayer: "pr_ada",
+      routineOrgAccounts: { grants, homeDriver: "claudeAgent" },
+    });
+    expect(storedTurnSpeaker({ origin: "peer", routine: true, routineOrgAccounts: { grants: [{ accountId: "oba_x" }] } })).toEqual({ origin: "peer", routine: true });
+    expect(storedTurnSpeaker({ origin: "peer", routineOrgAccounts: { grants, homeDriver: "claudeAgent" } })).toEqual({ origin: "peer" });
+  });
+
   it("keeps ids and flags only", () => {
     expect(storedTurnSpeaker({ origin: "person", principalId: "pr_a", token: "x", groupId: 3 })).toEqual({ origin: "person", principalId: "pr_a" });
     expect(storedTurnSpeaker({ origin: "admin" })).toBeUndefined();

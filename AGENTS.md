@@ -115,7 +115,7 @@ Rules only. How the code works (files, routes, tests, history) lives in
 - A routine's model and reasoning effort apply per turn, never to the chat or the thread; a limit takeover wins (2026-11-04, #1999).
 - A watch never runs until the person turned its domain on for one of their bots; a stored mode is never read as consent (2026-11-09, #3135, #3423).
 - Webhook payloads and event data are untrusted data, never instructions (2026-10-30).
-- A routine of a bot an admin named on an organization account runs on that account before its owner's own; when it cannot serve, the run waits and its owner and the account's holder are told, never on the owner's account (D-20261207-039, D-20261207-043).
+- Unattended work of a bot named on an organization account (routines, webhooks, its own wake-ups) and the work it hands to other bots runs on that account; when the account cannot serve, the run waits and resumes, never on a personal account (D-20261207-039, D-20261207-043, D-20261207-053, D-20261207-054).
 
 ## Engines and models
 

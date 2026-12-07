@@ -90,8 +90,17 @@ function botOf(host: Host, botId: string) {
   return bot ? { id: bot.id, name: bot.name, ownerPrincipalId: host.effectiveBotOwner(bot) } : null;
 }
 
+/** An administrator named another sign-in, or took a bot off: held runs of those bots ask again. */
+export function resumeOrgAccountHolds(host: Host, accounts: { botIds?: string[] }[]): void {
+  const bots = [...new Set(accounts.flatMap((account) => account.botIds ?? []))];
+  if (bots.length) host.routines?.resumeEngineReconnectWaits(bots);
+}
+
 function saveAccounts(host: Host, next) {
-  storeOf(host).save(forgetBots(next, (botId) => Boolean(host.store.bot(botId))));
+  const before = storeOf(host).list();
+  const cleaned = forgetBots(next, (botId) => Boolean(host.store.bot(botId)));
+  storeOf(host).save(cleaned);
+  resumeOrgAccountHolds(host, [...before, ...cleaned]);
 }
 
 function adminName(host: Host, principalId: string): string {

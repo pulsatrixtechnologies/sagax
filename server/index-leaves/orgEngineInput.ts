@@ -41,7 +41,7 @@ function orgEngineInput(bot: BotRecord, instance: { instanceId: string; driverKi
         return holder ? { orgAccountAvailable: true, orgAccountPrincipalId: holder } : {};
       })()
       : {}),
-    // D-20261207-039: the organization accounts named for this bot's routines (ids only)
+    // D-20261207-039: accounts named for this bot. A hop follows the accounts its speaker carries (D-20261207-053), not these.
     ...orgBotAccountsInput(host, bot),
   };
 }

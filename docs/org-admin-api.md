@@ -1074,8 +1074,11 @@ turn runs from the holder's own folder. Rule and record:
 - `state`: `connected`; `signed_out` or `expired` (its holder signs in to it
   again in Sagax, Settings > Providers); `holder_disabled` (name another
   account); `limited` (its engine refused it at its usage limit, back at
-  `until`, epoch ms, when known). The routines of its bots wait meanwhile:
-  they never run on their owner's own account (D-20261207-043).
+  `until`, epoch ms, when known). The unattended work of its bots, and the
+  work that hands to other bots, is held until the account can serve again
+  (a sign-in, the limit's reset, or another sign-in named here). It never
+  runs on a personal account (D-20261207-043, D-20261207-053). One held run
+  of a routine stands for the firings that come while it waits.
 
 ### `GET bot-accounts/sign-ins`
 
@@ -1092,8 +1095,8 @@ organization can name (`shared/org-bot-account.ts`), less those already named.
 characters; `driver` and `instanceId` one of `GET bot-accounts/sign-ins`.
 Answers `201 { "account", "accounts" }`. Refusals: `400 bad_request`,
 `400 driver_not_supported`, `400 sign_in_not_found` (only the console
-person's own sign-in, present here, can be named), `409 already_named`,
-`409 too_many_accounts` (200). Audited `bot_accounts.name`.
+person's own sign-in, present here, can be named), `409 already_named`.
+No count of accounts (D-20261117-122). Audited `bot_accounts.name`.
 
 ### `POST bot-accounts/{id}/test`
 
@@ -1114,8 +1117,8 @@ bot off it (asking the bot, `sagax_settings` `bot.orgAccounts`, or
 about their own bot. A bot has one account per engine: naming it on
 another account of the same engine moves it (`movedFrom`). Taking it off
 tells the owner too. Answers `{ "account", "accounts" }`;
-`404 account_not_found`, `404 bot_not_found`, `409 too_many_bots` (2,000).
-Audited `bot_accounts.bot_add` and `bot_accounts.bot_remove`.
+`404 account_not_found`, `404 bot_not_found`. No count of bots
+(D-20261117-122). Audited `bot_accounts.bot_add` and `bot_accounts.bot_remove`.
 
 ## Usage and cost
 

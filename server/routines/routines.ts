@@ -122,9 +122,10 @@ import {
 } from "../engines/engine-reconnect-ahead.ts";
 import type { LoginDriver } from "../engines/login-types.ts";
 import {
-  classifyRoutineFailure, firstOwnerNotice, dispatchRefusal, engineFacts, engineTakeovers, loadOwnerNotices, recoverRun, requeueOnce, usedRetry, ROUTINE_LIMIT_TAKEOVERS, ROUTINE_LIMIT_WAIT_MS, weekRuns,
+  classifyRoutineFailure, firstOwnerNotice, dispatchRefusal, engineFacts, engineTakeovers, loadOwnerNotices, recoverRun, requeueOnce, usedRetry, ROUTINE_LIMIT_TAKEOVERS, weekRuns,
   type OwnerNoticeBook, type RoutineAlert, type RoutineFailureFacts, type RoutineOwnerNotice,
 } from "./routine-recovery.ts";
+import { holdOrgLimit, orgAccountReconnectWait, pullOrgAccountHold, readinessHoldPlan } from "./readiness-hold.ts";
 import { SignalLedger } from "../proactive/signal-ledger.ts";
 import type { RoutineUsageLimit } from "./routine-limit-words.ts";
 import { routineLimitUnknownEngineText } from "./routine-limit-words.ts";
@@ -3645,7 +3646,7 @@ export class RoutineManager {
       // An unanswered wait gives way to its routine's next occurrence, which would otherwise be skipped behind it.
       for (const routine of dueRoutines) {
         if (routine.schedule.type === "once" || now - routine.nextRunAt! > CATCH_UP_MS) continue;
-        const stale = this.runs.filter((run) => run.routineId === routine.id && supersededBy(routine.nextRunAt!, run, this.options.handedOffWorkLive));
+        const stale = this.runs.filter((run) => run.routineId === routine.id && !orgAccountReconnectWait(run) && supersededBy(routine.nextRunAt!, run, this.options.handedOffWorkLive));
         for (const run of stale) await this.cancelRun(run.id, ROUTINE_SUPERSEDED);
       }
       // Cancelling awaited the engine: a routine deleted, paused or
@@ -3907,29 +3908,7 @@ export class RoutineManager {
               continue;
             }
             run.readiness = readiness.checks;
-            if (!readiness.ok) {
-              const blocker = readiness.checks.find(check => !check.ok)!;
-              // #3223: a usage limit with a reset in reach is waited out (the run starts again after it), as a limit
-              // met mid-run is, never a blocked run the person has to notice: one start after the reset.
-              const until = blocker.code === "engine_limit" && run.target === "bot" ? Date.parse(blocker.params?.until ?? "") : NaN;
-              if (Number.isFinite(until) && until > this.now() && until - this.now() <= ROUTINE_LIMIT_WAIT_MS && !usedRetry(run)) {
-                const who = { botId: run.botId, ...(run.runAs ? { runAs: run.runAs } : {}) };
-                const words = { language: this.options.languageFor?.(who), timeZone: this.options.timeZoneFor?.(who) };
-                const at = until + 60_000;
-                if (requeueOnce(run, "usage_limit", blocker.line, this.now(), at, routineLimitUnknownEngineText({ ...words, timeZone: words.timeZone ?? hostTimeZone() }, at))) {
-                  run.readiness = readiness.checks;
-                  this.saveLater();
-                  this.showRunWhenSaved(run);
-                  continue;
-                }
-              }
-              const cause = blocker.code === "engine_credits" ? "credits" : blocker.code === "engine_limit" ? "usage_limit"
-                : blocker.code === "engine_signed_out" ? "signed_out" : blocker.code === "ready" ? "probe_error" : blocker.code;
-              const told = this.ownerNoticeTells(run, cause);
-              const alert = told ? { detail: `${routine.name}: "${blocker.line}"` } : null;
-              this.blockRun(run, blocker.line, alert, true);
-              continue;
-            }
+            if (!readiness.ok) { this.finishReadinessRefusal(run, routine, readiness.checks); continue; }
           }
         }
         // #3322: the pre-check, admission or readiness above may have been
@@ -4054,8 +4033,8 @@ export class RoutineManager {
         const overlapping = routine.schedule.type !== "once" && this.runs.some(
           (run) => run.routineId === routine.id && ["queued", "running", "waiting"].includes(run.status),
         );
-        const scheduledQueued = this.runs.some(run => run.routineId === routine.id && run.status === "queued" &&
-          (run.triggerSource ?? (run.manual ? "manual" : "schedule")) === "schedule");
+        const scheduledQueued = this.runs.some(run => run.routineId === routine.id && (orgAccountReconnectWait(run) || run.status === "queued" &&
+          (run.triggerSource ?? (run.manual ? "manual" : "schedule")) === "schedule"));
         // #5074: a one-time routine already started by hand is that
         // occurrence. The due time does not queue a second copy and does
         // not count a skip. The schedule still ends, below.
@@ -4873,6 +4852,7 @@ export class RoutineManager {
     const resumed: RoutineRun[] = [];
     const now = this.now();
     for (const run of this.runs) {
+      if (pullOrgAccountHold(run, now, filter)) { resumed.push(run); continue; }
       if (run.status !== "waiting" || !isEngineReconnectAttention(run.attention)) continue;
       if (engineName) {
         const waited = engineNameFromReconnectAttention(run.attention);
@@ -5126,6 +5106,26 @@ export class RoutineManager {
   getRoutine(id: string): Routine | null {
     const routine = this.routines.find((candidate) => candidate.id === id);
     return routine ? cloneRoutine(routine) : null;
+  }
+
+  /** #3223 and D-20261207-043: a limit in reach is requeued; an organization account that cannot serve is held until it can. */
+  private finishReadinessRefusal(run: RoutineRun, routine: Routine, checks: NonNullable<RoutineRun["readiness"]>): void {
+    const plan = readinessHoldPlan(checks, run.target, this.now(), usedRetry(run));
+    if (plan.action === "limit" || plan.action === "org-limit") {
+      const who = { botId: run.botId, ...(run.runAs ? { runAs: run.runAs } : {}) };
+      const attention = routineLimitUnknownEngineText({ language: this.options.languageFor?.(who), timeZone: this.options.timeZoneFor?.(who) ?? hostTimeZone() }, plan.at);
+      const held = plan.action === "org-limit" ? holdOrgLimit(run, plan.at, attention) : requeueOnce(run, "usage_limit", plan.line, this.now(), plan.at, attention);
+      if (held) { run.readiness = checks; this.saveLater(); this.showRunWhenSaved(run); return; }
+    } else if (plan.action === "org") {
+      this.wait(run, engineNeedsReconnecting(plan.engine));
+      delete run.error;
+      const told = this.ownerNoticeTells(run, "engine_org_account");
+      this.saveLater();
+      this.showRunWhenSaved(run, told ? () => this.options.onRunDeferred?.(cloneRun(run), { detail: `${routine.name}: "${plan.line}"` }) : undefined);
+      return;
+    }
+    const told = this.ownerNoticeTells(run, plan.action === "block" ? plan.code : "usage_limit");
+    this.blockRun(run, plan.line, told ? { detail: `${routine.name}: "${plan.line}"` } : null, true);
   }
 
   /** Timed from when it began, so a later occurrence can tell a wait that went unanswered. */

@@ -27,6 +27,22 @@ function storedAuthorization(value: unknown): RoutineOwnerAuthorization | undefi
   return runId && routineId && botId && principalId ? { runId, routineId, botId, principalId } : undefined;
 }
 
+/** The organization accounts a routine's hop carries (ids only, D-20261207-053). */
+function storedOrgAccounts(value: unknown): { grants: { accountId: string; driver: string; holderPrincipalId: string; instanceId: string }[]; homeDriver?: string } | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (!Array.isArray(raw.grants)) return undefined;
+  const grants = raw.grants.flatMap((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const grant = entry as Record<string, unknown>;
+    const accountId = text(grant.accountId), driver = text(grant.driver), holderPrincipalId = text(grant.holderPrincipalId), instanceId = text(grant.instanceId);
+    return accountId && driver && holderPrincipalId && instanceId ? [{ accountId, driver, holderPrincipalId, instanceId }] : [];
+  });
+  if (!grants.length) return undefined;
+  const homeDriver = text(raw.homeDriver);
+  return { grants, ...(homeDriver ? { homeDriver } : {}) };
+}
+
 /** The speaker as it is kept: only the known fields of a known origin, or
  * undefined for anything else (a record from an older or damaged file). */
 export function storedTurnSpeaker(value: unknown): TurnSpeaker | undefined {
@@ -43,6 +59,7 @@ export function storedTurnSpeaker(value: unknown): TurnSpeaker | undefined {
     case "peer": {
       const fromBotId = text(raw.fromBotId), routinePayer = text(raw.routinePayer), routineTrigger = text(raw.routineTrigger);
       const routineOwnerAuthorization = storedAuthorization(raw.routineOwnerAuthorization);
+      const routineOrgAccounts = raw.routine === true ? storedOrgAccounts(raw.routineOrgAccounts) : undefined;
       return {
         origin: "peer",
         ...(fromBotId ? { fromBotId } : {}),
@@ -51,6 +68,7 @@ export function storedTurnSpeaker(value: unknown): TurnSpeaker | undefined {
         ...(routinePayer ? { routinePayer } : {}),
         ...(routineTrigger ? { routineTrigger } : {}),
         ...(routineOwnerAuthorization ? { routineOwnerAuthorization } : {}),
+        ...(routineOrgAccounts ? { routineOrgAccounts } : {}),
       };
     }
     default: return undefined;

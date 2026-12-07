@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { addBotToAccount, botsPaidByHolder, cleanAccountLabel, forgetBots, grantsOfBot, MAX_ORG_BOT_ACCOUNTS, nameAccount, orgBotAccountAccess, orgBotAccountStep, parseOrgBotAccounts, removeBotFromAccounts, type OrgBotAccount, type OrgBotAccountStepInput } from "./org-bot-accounts.ts";
+import { addBotToAccount, botsPaidByHolder, cleanAccountLabel, forgetBots, grantsOfBot, nameAccount, orgBotAccountAccess, orgBotAccountStep, parseOrgBotAccounts, removeBotFromAccounts, type OrgBotAccount, type OrgBotAccountStepInput } from "./org-bot-accounts.ts";
 import { OrgBotAccountStore, orgBotAccountStore, ORG_BOT_ACCOUNTS_FILE } from "./org-bot-account-store.ts";
 
 const ADA = "pr_00000000-0000-4000-8000-00000000000a";
@@ -54,6 +54,20 @@ describe("orgBotAccountStep: the one rule", () => {
     expect(orgBotAccountStep(stepInput({ instance: { driver: "codex" }, orgBotAccounts: { ...stepInput().orgBotAccounts!, homeDriver: "codex" } })).kind).toBe("none");
   });
 
+  it("a hop the routine started follows the accounts it carries, and waits on another provider (D-20261207-053)", () => {
+    const carried = { grants: grantsOfBot([named({ botIds: ["bot_nimbus"] })], "bot_nimbus"), homeDriver: "claudeAgent" };
+    const hop = { origin: "peer", routine: true as const, routineOrgAccounts: carried };
+    expect(orgBotAccountStep(stepInput({ speaker: hop })).kind).toBe("serve");
+    // the callee's own accounts are not this hop's: the carried account wins
+    const other = { grants: [{ accountId: "oba_other", driver: "claudeAgent", holderPrincipalId: ADA, instanceId: "claude" }], homeDriver: "claudeAgent" };
+    expect(orgBotAccountStep(stepInput({ speaker: hop, orgBotAccounts: other }))).toMatchObject({ kind: "serve", grant: { accountId: "oba_acme-claude" } });
+    expect(orgBotAccountStep(stepInput({ speaker: hop, instance: { driver: "codex" } })).kind).toBe("wait");
+    // no home driver on the carried set: still a wait, never today's payer
+    expect(orgBotAccountStep(stepInput({ speaker: { origin: "peer", routine: true, routineOrgAccounts: { grants: carried.grants } }, instance: { driver: "codex" } })).kind).toBe("wait");
+    expect(orgBotAccountStep(stepInput({ speaker: { origin: "peer", routine: true } })).kind).toBe("none");
+    expect(orgBotAccountStep(stepInput({ speaker: { origin: "peer", routineOrgAccounts: carried } })).kind).toBe("none");
+  });
+
   it("the holder may be the bot's owner: their own state is read", () => {
     const own = stepInput({ owner: { principalId: ERIN }, person: () => undefined });
     expect(orgBotAccountStep(own).kind).toBe("serve");
@@ -77,8 +91,20 @@ describe("the record", () => {
     expect(nameAccount(first.accounts, { label: "Again", driver: "claudeAgent", holderPrincipalId: ERIN, instanceId: ADDED, createdBy: ERIN, at: 6 })).toMatchObject({ ok: false, status: 409, code: "already_named" });
     expect(nameAccount([], { label: "Key", driver: "grok", holderPrincipalId: ERIN, instanceId: "grok", createdBy: ERIN, at: 6 })).toMatchObject({ ok: false, code: "driver_not_supported" });
     expect(nameAccount([], { label: "Nobody", driver: "codex", holderPrincipalId: "someone", instanceId: "codex", createdBy: ERIN, at: 6 })).toMatchObject({ ok: false, status: 400 });
-    const full = Array.from({ length: MAX_ORG_BOT_ACCOUNTS }, (_, i) => named({ id: `oba_${i}`, instanceId: `claude-${i}` }));
-    expect(nameAccount(full, { label: "One more", driver: "codex", holderPrincipalId: ERIN, instanceId: "codex", createdBy: ERIN, at: 6 })).toMatchObject({ ok: false, code: "too_many_accounts" });
+  });
+
+  it("names a 201st account and a bot past the old count, and keeps every stored account (D-20261117-122)", () => {
+    const full = Array.from({ length: 200 }, (_, i) => named({ id: `oba_${i}`, instanceId: `claude-${i}` }));
+    const more = nameAccount(full, { label: "One more", driver: "codex", holderPrincipalId: ERIN, instanceId: "codex", createdBy: ERIN, at: 6 });
+    expect(more.ok).toBe(true);
+    if (!more.ok) return;
+    expect(more.accounts).toHaveLength(201);
+    const crowded = named({ botIds: Array.from({ length: 2000 }, (_, i) => `bot_${i}`) });
+    const added = addBotToAccount([crowded], crowded.id, "bot_more");
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+    expect(added.account.botIds).toHaveLength(2001);
+    expect(parseOrgBotAccounts({ accounts: more.accounts })).toHaveLength(201);
   });
 
   it("a bot has one account per engine: naming it on another of the same engine moves it", () => {

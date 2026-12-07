@@ -119,11 +119,32 @@ describe("an organization account named for a bot's routines (D-20261207-039)", 
     expect(resolveEngineAccess(input({ speaker: bobSpeaks, signedIn: [ERIN_ACCOUNT] }))).toMatchObject({ ok: false, cause: "no_credentials" });
   });
 
-  it("never serves a hop another bot's routine started, nor a turn on another person's added account", () => {
+  it("a hop that does not carry the routine's account keeps today's payer, and another person's added account stays theirs", () => {
     const hop: TurnSpeaker = { origin: "peer", fromBotId: "bot_other", routine: true, routinePayer: BOB };
     expect(resolveEngineAccess(input({ speaker: hop, signedIn: [ERIN_ACCOUNT, `${BOB}/claudeAgent/claude`] }))).toEqual({ ok: true, via: "subscription", payer: "speaker", payerPrincipalId: BOB, routine: true });
     const erinsOwnAccount = { ...CLAUDE_ADDED, accountOwner: ERIN };
     expect(resolveEngineAccess(input({ instance: erinsOwnAccount, signedIn: [ERIN_ACCOUNT] }))).toMatchObject({ ok: false, cause: "no_credentials" });
+  });
+
+  it("pays a hop the routine started from the account the routine carries, not the teammate's own (D-20261207-053)", async () => {
+    const carried = { grants: [GRANT], homeDriver: "claudeAgent" };
+    const hop: TurnSpeaker = { origin: "peer", fromBotId: "bot_nimbus", routine: true, routinePayer: BOB, routineOrgAccounts: carried };
+    const callee = { grants: [{ ...GRANT, accountId: "oba_callee", holderPrincipalId: BOB, instanceId: "claude" }], homeDriver: "claudeAgent" };
+    const served = input({ speaker: hop, orgBotAccounts: callee, signedIn: [ERIN_ACCOUNT, `${BOB}/claudeAgent/claude`] });
+    expect(resolveEngineAccess(served)).toEqual({ ok: true, via: "org-account", payer: "organization", routine: true, orgBotAccount: GRANT.accountId });
+    const deps: MaterializeDeps = {
+      dataDir: "/data",
+      resolveKey: async () => ({ ok: false, error: "no_key" }),
+      invalidate: () => undefined,
+      loginDir: (principalId, driver, instanceId) => `/data/principals/${principalId}/${driver}/${instanceId}`,
+    };
+    expect(await materializeEngineAccess(served, resolveEngineAccess(served), deps)).toMatchObject({
+      ok: true,
+      access: { claudeConfigDir: `/data/principals/${ERIN}/claudeAgent/${GRANT.instanceId}` },
+    });
+    // the teammate's engine is another provider: the hop waits, and Bob's sign-in is not used
+    const other = input({ speaker: hop, instance: CODEX, orgBotAccounts: undefined, signedIn: [`${BOB}/codex/codex`, ERIN_ACCOUNT] });
+    expect(resolveEngineAccess(other)).toMatchObject({ ok: false, cause: "org_account_waiting", payer: "speaker", payerPrincipalId: BOB, orgBotAccount: GRANT.accountId });
   });
 
   it("is never read on a server without an organization", () => {

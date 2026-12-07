@@ -353,6 +353,8 @@ export type StartTurnHost = {
   accountManagedPlugins?: (instanceId: string) => readonly string[],
   /** #5014: the account a turn took by the person's account strategy, and why. */
   noteAccountPick?: (botId: string, threadId: string, pick: AccountPick, moved: boolean) => void,
+  /** A spoken line too heavy for a call's model starts beside the call (start-turn-prepare-validate.ts). */
+  startParallelTask?: (input: Record<string, unknown>) => Promise<{ message: unknown }>,
   releaseBootEngineSlot: any,
   releaseLocalVmThread: any,
   releasePlain: any,

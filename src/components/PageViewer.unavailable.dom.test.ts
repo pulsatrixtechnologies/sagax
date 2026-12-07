@@ -130,7 +130,7 @@ describe("the page's card", () => {
     await flush();
     const frames = [...host.querySelectorAll("iframe")];
     expect(frames).toHaveLength(1);
-    expect(frames[0]!.getAttribute("src")).toMatch(/^\/pages\/preview\/abcdefgh12345678\/1\?bare=1&theme=light$/);
+    expect(frames[0]!.getAttribute("src")).toMatch(/^\/pages\/preview\/abcdefgh12345678\/1\?bare=1&theme=light&appearance=application$/);
   });
 
   it("a preview address that is not the page's frames nothing: Preview unavailable", async () => {

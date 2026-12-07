@@ -95,6 +95,8 @@ public extension SkinPalette {
             "--color-warning": warning.cssValue,
             "--color-danger": danger.cssValue,
             "--color-danger-ink": dangerInk.cssValue,
+            "--radius-lg": "0.5rem",
+            "--radius-xl": "0.75rem",
         ]
         switch typeface {
         case .system: tokens["--font-sans"] = "\"Geist Variable\", -apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"

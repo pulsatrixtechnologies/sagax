@@ -211,6 +211,7 @@ export function useShellNavigation() {
   const mainIsApprovals = state.activeView === "approvals";
   const mainIsRemoteSessions = state.activeView === "remote-sessions";
   const mainIsAchievements = state.activeView === "achievements";
+  const mainIsPages = state.activeView === "pages";
   const mainIsApps = state.activeView === "apps" || state.pluginsOpen;
   const archivedBots = useStoreSelector((current) => current.archivedBotsOpen ? current.bots.filter((bot) => bot.hidden) : [], shallowEqual);
   const calendarFillsMain = calendarOpen;
@@ -287,6 +288,7 @@ export function useShellNavigation() {
     mainIsApprovals,
     mainIsRemoteSessions,
     mainIsAchievements,
+    mainIsPages,
     mainIsApps,
     archivedBots,
     calendarFillsMain,

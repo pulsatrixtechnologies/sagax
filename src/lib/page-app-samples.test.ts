@@ -15,7 +15,8 @@ describe("the gallery's samples (#6419)", () => {
   it("each has a name for an id, its own title and a summary", () => {
     const ids = PAGE_APP_SAMPLES.map((sample) => sample.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(expect.arrayContaining(["sample-service-desk", "sample-devices"]));
+    // the five concepts of #6419, in the order the gallery shows them
+    expect(ids).toEqual(["sample-service-desk", "sample-accounting", "sample-law-25", "sample-people", "sample-devices"]);
     for (const sample of PAGE_APP_SAMPLES) {
       // the preview address takes it (server/pages/page-sample-preview.ts)
       expect(sample.id).toMatch(/^sample-[a-z0-9-]{1,33}$/);

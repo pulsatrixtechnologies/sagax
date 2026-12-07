@@ -31,9 +31,3 @@ export function slugFromTitle(title: string): string {
     .replace(/[._-]+$/, "");
   return slug.length >= 2 ? slug : "";
 }
-
-/** Whether a reading address is a slug (#6380) rather than a token link:
- * a token carries a dot, a slug never does. Pure. */
-export function isPageSlugAddress(address: string): boolean {
-  return Boolean(address) && !address.includes(".") && address.length <= PAGE_LIMITS.slug;
-}

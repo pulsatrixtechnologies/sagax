@@ -95,7 +95,7 @@
 //          makes one key read-only, or writable again
 //   GET    /api/pages/:id/live             (2026-10-28) an event stream: who has
 //          the page open (presence) and "threads changed" (server/pages/page-live.ts)
-import { openReading, patchSlug } from "../pages/page-slug.ts";
+import { openReading, parseSlugField, patchSlug } from "../pages/page-slug.ts";
 import { pageAppSamples, SAMPLE_COPY } from "./page-app-samples.ts";
 import { samplePreview } from "../pages/page-sample-preview.ts";
 import { pageExtras, type ExtrasContext, type Extra } from "./published-page-extras.ts";
@@ -1093,12 +1093,14 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (!parsed) return json(res, 400, { error: `editors: up to ${PAGE_LIMITS.editors} principal ids, not the page's person.`, code: "bad_editors" });
         editors = parsed;
       }
+      const slug = parseSlugField(body);
+      if (!slug.ok) return json(res, 400, { error: slug.error, code: "bad_slug" });
       if ((access !== undefined || expiresAt !== undefined) && page.status !== "published") return json(res, 409, { error: "Publish this page first.", code: "not_published" });
       if (access === "link" && page.access !== "link" && !deps.pages.policy().linkSharing) return json(res, 403, LINK_SHARING_OFF);
       if (readerComments === true && !deps.pages.policy().readerComments) return json(res, 403, READER_COMMENTS_OFF);
-      let result: PageRecord | PageError = page;
-      if (title !== undefined) result = deps.pages.rename(page.id, title, by);
-      if ("ok" in (result = patchSlug(body, deps.pages, page.id, by, result))) return answer(result);
+      // the slug first: its refusals (a taken address) come before any write
+      let result: PageRecord | PageError = patchSlug(slug.value, deps.pages, page, by);
+      if (!failed(result) && title !== undefined) result = deps.pages.rename(page.id, title, by);
       if (!failed(result) && (access !== undefined || expiresAt !== undefined)) {
         result = deps.pages.update(page.id, { ...(access !== undefined ? { access: access as PageAccess } : {}), ...(expiresAt !== undefined ? { expiresAt } : {}), ...(by ? { by } : {}) });
       }

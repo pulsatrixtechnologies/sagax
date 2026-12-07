@@ -1821,6 +1821,56 @@ describe("human-readable addresses: a slug the person chooses (#6380)", () => {
     expect(pages.get(page.id)!.history.map((entry) => entry.action)).toContain("slug");
   });
 
+  it("a slug with a dot opens its page, and the address reads whatever its case", async () => {
+    const { pages } = store();
+    // a token is 22 characters, a dot, 32 characters: a dot alone does not make one
+    const dotted = publishedWithSlug(pages, "a-b.c_d");
+    expect(dotted.summary.path).toBe("/pages/view/a-b.c_d");
+    expect((await read(pages, "/pages/view/a-b.c_d", null)).wrapper.status).toBe(200);
+    // the address is read as the slug was written: lower case
+    expect((await hit(options(pages, null), "/pages/view/A-B.C_D")).status).toBe(200);
+    // an accented slug, as a browser sends it
+    const accented = publishedWithSlug(pages, "été");
+    expect((await hit(options(pages, null), `/pages/view/${encodeURIComponent("Été")}`)).status).toBe(200);
+    // and the token link of the same page still opens
+    expect((await hit(options(pages, null), accented.path)).status).toBe(200);
+    // a made-up token-shaped address stays a 404
+    expect((await hit(options(pages, null), `/pages/view/${"a".repeat(22)}.${"b".repeat(32)}`)).status).toBe(404);
+  });
+
+  it("one slug names one page on the server: another person's page never takes it, so it never hides the first", async () => {
+    const { pages } = store();
+    const anyone = null;
+    // Alice's private page holds the address first
+    const kept = publishedWithSlug(pages, "rapport", "private");
+    const bob = proposed(pages, "pr_bob", { botId: "bot3" });
+    pages.publish(bob.page.id, { version: 1, access: "link", expiresAt: null });
+    const clash = setPageSlug(pages.addressStore(), bob.page.id, "Rapport", "pr_bob");
+    if ("ok" in clash) {
+      expect(clash.code).toBe("slug_taken");
+      // the refusal names nobody and no page
+      expect(clash.error).not.toMatch(/alice|pr_/i);
+    } else {
+      expect.unreachable("a second person took an address that is already in use");
+    }
+    expect(pages.get(bob.page.id)!.slug).toBeUndefined();
+    // the address opens Alice's page for Alice only; nobody else reads a page there
+    expect((await hit(options(pages, anyone), "/pages/view/rapport")).status).toBe(404);
+    expect((await hit(options(pages, { principalId: "pr_bob", computerOwner: false }), "/pages/view/rapport")).status).toBe(404);
+    const own = await read(pages, "/pages/view/rapport", { principalId: "pr_alice", computerOwner: false });
+    expect(own.frame?.status).toBe(200);
+    // Bob's public page is untouched: it reads on its own link
+    const bobPath = pages.path(pages.get(bob.page.id)!.linkId!);
+    expect(pages.summary(pages.get(bob.page.id)!, "https://sagax.example.com", true).path).toBe(bobPath);
+    expect((await hit(options(pages, anyone), bobPath)).status).toBe(200);
+    // once Alice lets the address go, Bob takes it and anyone reads his page there
+    expect("ok" in setPageSlug(pages.addressStore(), kept.id, null, "pr_alice")).toBe(false);
+    expect("ok" in setPageSlug(pages.addressStore(), bob.page.id, "rapport", "pr_bob")).toBe(false);
+    const opened = await read(pages, "/pages/view/rapport", anyone);
+    expect(opened.wrapper.status).toBe(200);
+    expect(String(opened.wrapper.headers["content-security-policy"])).toContain(`/pages/frame/${bobPath.slice("/pages/view/".length)};`);
+  });
+
   it("two pages of one person cannot take the same slug, whatever the case", () => {
     const { pages } = store();
     const first = proposed(pages, "pr_alice");
@@ -1836,10 +1886,6 @@ describe("human-readable addresses: a slug the person chooses (#6380)", () => {
       expect.unreachable("the clash was accepted");
     }
     expect(pages.get(second.page.id)!.slug).toBeUndefined();
-    // another person may take it
-    const third = proposed(pages, "pr_bob", { botId: "bot3" });
-    pages.publish(third.page.id, { version: 1, access: "link", expiresAt: null });
-    expect("ok" in setPageSlug(pages.addressStore(), third.page.id, "rapport")).toBe(false);
   });
 
   it("the slug never opens a page: private, org and expired pages keep their checks", async () => {
@@ -1900,9 +1946,18 @@ describe("human-readable addresses: a slug the person chooses (#6380)", () => {
     // another person's page reads exactly like a missing one, even from the bot's owner
     const other = proposed(pages, "pr_bob", { botId: "bot2" });
     pages.publish(other.page.id, { version: 1, access: "link", expiresAt: null });
-    expect("ok" in setPageSlug(pages.addressStore(), other.page.id, "rapport")).toBe(false);
+    expect("ok" in setPageSlug(pages.addressStore(), other.page.id, "rapport-de-bob")).toBe(false);
     const clash = await call(handler, alice, "PATCH", `/api/pages/${other.page.id}`, { slug: "autre" });
     expect(clash.status).toBe(404);
+    // a refused request changes nothing: a good title beside a bad or a taken slug leaves the page as it was
+    const before = pages.get(page.id)!;
+    const half = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { title: "Nouveau titre", slug: "rap port" });
+    expect(half.status).toBe(400);
+    expect(half.body!.code).toBe("bad_slug");
+    const taken = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { title: "Nouveau titre", slug: "rapport-de-bob" });
+    expect(taken.status).toBe(409);
+    expect(taken.body!.code).toBe("slug_taken");
+    expect(pages.get(page.id)).toEqual(before);
     const cleared = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { slug: null });
     expect(cleared.status).toBe(200);
     expect(cleared.body!.page.slug).toBeUndefined();

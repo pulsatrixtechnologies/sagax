@@ -5,6 +5,7 @@
 import type { OrgDirectory } from "@/lib/perspicax-org";
 import { showPrivateConversationHint } from "@/lib/private-threads";
 import type { PageAccess, PageInvites, PublishedPageSummary } from "../../shared/published-pages";
+import { parsePageSlug } from "../../shared/page-slug";
 
 export interface ShareStep {
   method: "POST" | "PATCH";
@@ -43,7 +44,11 @@ export function pageReadingUrl(url: unknown): string | null {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    return /^\/pages\/view\/[A-Za-z0-9._-]+$/.test(parsed.pathname) ? parsed.href : null;
+    // one segment, decoded: a token link, or a slug as the server reads it
+    // (accents included; the address bar writes them percent-encoded)
+    const address = decodeURIComponent(/^\/pages\/view\/([^/]+)$/.exec(parsed.pathname)?.[1] ?? "");
+    const slug = parsePageSlug(address || null);
+    return /^[A-Za-z0-9._-]+$/.test(address) || (slug.ok && slug.value !== null) ? parsed.href : null;
   } catch {
     return null;
   }

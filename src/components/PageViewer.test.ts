@@ -122,7 +122,10 @@ describe("the page's links and a deleted page (0.8.11)", () => {
     expect(pageReadingUrl("https://sagax.example.com/pages/view/abc.def")).toBe("https://sagax.example.com/pages/view/abc.def");
     // the readable address of a page with a slug (#6380)
     expect(pageReadingUrl("https://sagax.example.com/pages/view/rapport-trimestriel")).toBe("https://sagax.example.com/pages/view/rapport-trimestriel");
-    for (const bad of ["https://sagax.example.com/", "https://sagax.example.com/pages/preview/abcdefgh/1", "https://sagax.example.com/settings", "javascript:alert(1)", "/pages/view/abc", "", undefined, null]) {
+    // an accented address, as new URL writes it, and a slug with a dot
+    expect(pageReadingUrl("https://sagax.example.com/pages/view/été")).toBe("https://sagax.example.com/pages/view/%C3%A9t%C3%A9");
+    expect(pageReadingUrl("https://sagax.example.com/pages/view/a-b.c_d")).toBe("https://sagax.example.com/pages/view/a-b.c_d");
+    for (const bad of ["https://sagax.example.com/pages/view/", "https://sagax.example.com/pages/view/a%2Fb", "https://sagax.example.com/pages/view/%E0%A4%A", "https://sagax.example.com/pages/view/rap%20port", "https://sagax.example.com/", "https://sagax.example.com/pages/preview/abcdefgh/1", "https://sagax.example.com/settings", "javascript:alert(1)", "/pages/view/abc", "", undefined, null]) {
       expect(pageReadingUrl(bad), String(bad)).toBeNull();
     }
   });

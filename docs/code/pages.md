@@ -38,8 +38,11 @@ The person can choose a human-readable slug for a published page
 as its token link, which stays as the fallback and is always returned as
 `tokenPath` in the summary. The slug is the person's choice, checked
 (2 to 80 characters, shared/published-pages.ts `parsePageSlug`), stable
-across versions and renames, unique among that person's pages; two pages
-never take the same one. A slug opens nothing on its own: published, not
+across versions and renames, and one slug names one page on the whole
+server, whatever the case: the address is the same for every reader, so
+another person's page never takes it and never hides the first (the refusal,
+`slug_taken`, names nobody). The address is read token first, then as a slug
+written the same way (a slug may carry a dot). A slug opens nothing on its own: published, not
 expired, and the reader's access (`pageReadable`, the organization's link
 switch) are checked exactly as on the token address, so a private or org
 page never becomes public because a slug exists. Revoking drops the link:

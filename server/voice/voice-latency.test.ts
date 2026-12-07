@@ -66,6 +66,29 @@ describe("VoiceLatencyLog", () => {
     ]);
   });
 
+  it("starts a turn's stages over when the call's brain gives the line back, from the same receipt", () => {
+    let clock = 0;
+    const lines: string[] = [];
+    const notices: string[] = [];
+    const log = new VoiceLatencyLog(() => clock, (line) => lines.push(line), (_threadId, message) => notices.push(message));
+    log.received("t-8", "utt-00000008", { endpointMs: 500 });
+    clock += 5;
+    log.mark("t-8", "dispatch", { run: { model: "Nimbus Mini (local, direct)", contextBytes: 3_000 } });
+    log.mark("t-8", "engine", { warm: true });
+    clock += 1_200;
+    log.restart("t-8");
+    expect(log.current("t-8")).toBe("utt-00000008");
+    clock += 300;
+    log.mark("t-8", "dispatch");
+    clock += 10;
+    log.mark("t-8", "engine", { warm: true });
+    clock += 700;
+    log.mark("t-8", "firstToken");
+    expect(lines).toEqual(["[voice-latency] utt=utt-00000008 received->dispatch 1505ms dispatch->engine 10ms (warm) engine->first-token 700ms total 2215ms"]);
+    expect(notices[0]).toContain("end of speech 500 ms");
+    expect(notices[0]).not.toContain("Nimbus");
+  });
+
   it("puts the turn in the thread's Events lens with the page's stages first", () => {
     let clock = 0;
     const notices: Array<[string, string]> = [];

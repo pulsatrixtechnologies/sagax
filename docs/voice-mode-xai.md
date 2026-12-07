@@ -533,7 +533,9 @@ What keeps it short:
   whose first line already took a strong model keeps its code too. Past the bot's parallel
   limit the call's model takes the line. A model that can no longer run (a
   usage limit, a refusal) is replaced by Auto's next pick, which becomes
-  the call's model. A bot with a pinned model is unchanged.
+  the call's model. A bot with a pinned model is unchanged. On the
+  person's computer, a bot on Auto answers with their own local model
+  instead: see "The call's brain" below.
 - **A change of model keeps the process.** Under Auto the call's warm may
   start on another model than its first line takes, and a written turn may
   take another model than the one before. The model is part of
@@ -750,11 +752,86 @@ release waits on it. Recipe: [docs/verification/voice-acceptance.md](verificatio
 
 ## A call keeps the conversation context (M-20261204-046)
 
-The conversation's model, session and prompt are used for spoken and typed
-turns. A call adds instructions for speaking the reply and keeps its audio
-interruption handling. The conversation keeps each spoken line in order.
-Waiting lines from the same call can be drained together with the earlier
-lines as context for the latest one (`voiceQueuePrompt`).
+The conversation's model, session and prompt are used for typed turns, for
+spoken turns of a bot with a pinned model, and for every spoken line the
+call's brain gives back (below). A call adds instructions for speaking the
+reply and keeps its audio interruption handling. The conversation keeps each
+spoken line in order. Waiting lines from the same call can be drained
+together with the earlier lines as context for the latest one
+(`voiceQueuePrompt`).
+
+## The call's brain (D-20261207-027)
+
+On the person's own computer (a solo server), a bot on Auto answers a
+spoken line with the person's local model, as the voice test page does,
+and leaves code and big work to its usual model beside the call. This is
+what aims at two seconds or less from the end of speech to the first sound.
+
+- **Which lines.** A whole line said on the call
+  (`voiceCall.utteranceId`, never a duplex guess), while the conversation is
+  free (no turn running, nothing queued, no room turn). Auto's own keyword
+  reading goes first (`classifyTask`, `heavyWorthy`, `callLineIsHeavy`): a
+  line of code, or the big or risky work Auto gives its Heavy team, starts
+  beside the call as a parallel task (`startParallelTask` with
+  `besideCall`), which says "I'm on it" and brings the result back, as
+  before. A stop, a line that may end the call (`endsTheCall`: bye, au
+  revoir, hang up, c'est tout...), a reply to a message, a command or an
+  attachment take the usual path, where the bot can still hang up
+  (`end_call`). A bot with a pinned model, or a chosen mode, is unchanged.
+- **Which model.** A row Auto lists for the person and never picks on its
+  own (`autoEnginesFor(...).unranked`, so every rule of the organization and
+  the person applies): a model this computer has loaded first, then a model
+  server's own default. It is held in the call's record from the first line
+  it answers to the hang-up (`VoiceCallSessions.holdBrain`, D-20261206-112).
+  One resolver gives its address, key and model (`resolveCallBrainEndpoint`):
+  a `host::model` row through its host, a server on this network through its
+  engine (`ProviderInstance.localChatEndpoint`). A model of another computer,
+  through the desktop app, is the next lot.
+- **What it is told.** A short call instruction (two short sentences, a
+  small reaction first, the tone of a conversation, D-20261207-028; never a
+  follow-up question at the end, D-20261207-029; never a guess: when the
+  answer needs a lookup or an action it says it is checking), the bot's
+  name, title and description (400 characters at most), the person's first
+  name and the call's language, and the conversation's last eight text lines
+  (`liveHistoryFrom`, `liveInitialInput`): about 2 KB, never the bot's whole
+  prompt. Effort: the person's own choice for the bot, else low
+  (D-20261206-113).
+- **One request, streamed.** The chat completions code of the API drivers
+  (`createChatCompletions`), with no tool; a server that refuses
+  `reasoning_effort` is asked again without it. The answer streams in the
+  same `content.delta` runtime frames as any turn, then lands as the reply
+  of the line (`requestMessageId`, `turnRun` naming the local model): the
+  page says it with no change.
+- **Back to the usual model.** No first word within
+  `CALL_BRAIN_FIRST_WORD_MS` (1.2 s), no words at all, or a server that does
+  not answer: the line goes to the conversation's usual turn
+  (`startTurn` with the line already written), with no error and no line
+  said; the log says why (`[call-brain]`) and the latency line starts over
+  for that turn (`VoiceLatencyLog.restart`).
+- **Busy, as any turn.** The conversation reads busy while the brain
+  answers and free once its reply landed (the call's page waits for that
+  to leave its thinking state). No watchdog, no dispatch claim: no engine
+  runs. The brain never takes its own busy state for another turn's.
+- **Lines that cross.** Words said while the brain still thinks are answered
+  together with the line before them, in one answer (D-20261207-030); words
+  said over its answer stop it, and what it said stays as its reply, before
+  the new line. A Stop stops it too. Any other send to the conversation waits
+  for the short answer to land (at most 5 s).
+- **What it leaves as any turn does.** The line and the reply in the
+  conversation, a ledger row at no cost (the person's computer ran it), the
+  `[voice-latency]` line and the Events notice (`on <model> (local, direct)`),
+  and the usual model told the conversation moved
+  (`markTaskContextExternallyUpdated`): its next written turn reads the
+  call's lines.
+
+Code: `server/voice/call-brain.ts` (the choice, the request, the
+instruction, the answers in flight), `server/index-leaves/startCallBrainTurn.ts`
+(the turn), called by `server/routes/bots-messages-send.ts` before its usual
+paths. Tests: `server/voice/call-brain.test.ts`,
+`server/index-leaves/startCallBrainTurn.test.ts`,
+`server/voice-call-brain.e2e.test.ts`. Bench without a microphone:
+`node scripts/voice-call-brain-bench.ts` (`BENCH_CHAT_API` and
+`BENCH_CHAT_MODEL` for a real model server).
 
 ## A call recovers by itself
 

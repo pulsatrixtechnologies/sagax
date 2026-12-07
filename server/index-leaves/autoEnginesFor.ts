@@ -4,7 +4,13 @@ import { modelOn } from "../../shared/offered-models.ts";
 export type Host = Record<string, any>;
 
 export function createAutoEnginesFor(getHost: () => Host): any {
-function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = false, excluded?: AutoModelExcluded[]) {
+/** `forCallBrain`: the engines whose local rows a call's brain may answer
+ * with (server/voice/call-brain.ts). It answers in words only, with no tool,
+ * workspace or approval, so the checks for moving a whole turn to another
+ * engine do not apply, nor the engine's own sign-in probe (the brain asks the
+ * model server itself, and a server that does not answer gives the line
+ * back at once); every rule of the organization and the person does. */
+function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = false, excluded?: AutoModelExcluded[], forCallBrain = false) {
   const host = getHost();
   const { approvalModeFor, engineProbes, isLoginDriver, modelSwitchNeedsAsk, resolveEngineAccess } = host;
   const base = host.registry.get(bot.modelSelection.instanceId);
@@ -38,13 +44,13 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
     const own = instance.instanceId === base?.instanceId;
     if (!own) {
       if (!base) { omit("capabilities"); continue; }
-      if (modelSwitchNeedsAsk(mode, base.driverKind, instance.driverKind)) { omit("approval"); continue; }
-      if (host.recoveryCapabilityError(
+      if (!forCallBrain && modelSwitchNeedsAsk(mode, base.driverKind, instance.driverKind)) { omit("approval"); continue; }
+      if (!forCallBrain && host.recoveryCapabilityError(
         { driverKind: base.driverKind, capabilities: base.adapter.capabilities },
         { driverKind: instance.driverKind, capabilities: instance.adapter.capabilities })) { omit("capabilities"); continue; }
       if (host.IDENTITY.kind === "perspicax") {
         if (instance.adapter.capabilities.withholdsHostTools !== true) { omit("capabilities"); continue; }
-      } else if (host.engineProbes.get(instance.instanceId)?.ready !== true) {
+      } else if (!forCallBrain && host.engineProbes.get(instance.instanceId)?.ready !== true) {
         omit("offline"); continue;
       }
     }
@@ -83,6 +89,7 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
         ...(option.contextWindow ? { contextWindow: option.contextWindow } : {}),
         ...(option.local ? { local: true as const } : {}),
         ...(option.localNetwork ? { localNetwork: true as const } : {}),
+        ...(option.loaded ? { loaded: true as const } : {}),
       }));
     engines.push({
       instanceId: instance.instanceId,

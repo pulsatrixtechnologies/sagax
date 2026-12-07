@@ -218,7 +218,7 @@ export async function checkRoutineReadiness(routine: ReadinessRoutine, run: Read
       } else if (kind === "skills") {
         const available = probe.value as string[] | undefined;
         if (available) for (const skill of routineNeededSkills(run.prompt ?? routine.prompt, routine.requires)) {
-          if (!available.includes(skill)) checks.push({ kind, ok: false, code: "skill_missing", params: { skill }, line: `Skill \`${skill}\` is not among this bot's skills. Install its plugin for this bot (Connect apps > Sources) or assign the skill to it.` });
+          if (!available.includes(skill)) checks.push({ kind, ok: false, code: "skill_missing", params: { skill }, line: `Skill \`${skill}\` is not among this bot's skills. Install its plugin for this bot (Connections > Sources) or assign the skill to it.` });
         }
       } else if (kind === "mcp") {
         const servers = probe.value as ReadinessMcp | undefined;
@@ -229,7 +229,7 @@ export async function checkRoutineReadiness(routine: ReadinessRoutine, run: Read
           for (const [prefix, server] of Object.entries(prefixes)) {
             if (prompt.match(/[a-zA-Z][a-zA-Z0-9_-]*/g)?.some(word => word.startsWith(`${prefix}_`))) needed.add(server);
           }
-          for (const server of [...needed].slice(0, 40)) if (!servers.enabled.includes(server)) checks.push({ kind, ok: false, code: "mcp_missing", params: { server }, line: `MCP server \`${server}\` is not connected for this bot. Connect it in the bot's Connect apps.` });
+          for (const server of [...needed].slice(0, 40)) if (!servers.enabled.includes(server)) checks.push({ kind, ok: false, code: "mcp_missing", params: { server }, line: `MCP server \`${server}\` is not connected for this bot. Connect it in the bot's Connections.` });
         }
       } else if (kind === "perspicax") {
         const connection = probe.value as { refused?: boolean; detail?: string } | undefined;

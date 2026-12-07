@@ -306,7 +306,7 @@ describe("the page says routines (D-20261117-092)", () => {
   const nativeHelpKeys = [
     "A routine’s webhook is managed in that routine; a webhook of its own, in Routines.",
     "Routines. Bots that run on a schedule, or when a webhook calls. Let's open it.",
-    "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connect Apps pill sits right beside it.",
+    "The foot of the sidebar: your avatar opens Team map, Routines, Browse Bots and your settings. The Connections pill sits right beside it.",
     "When this routine has a known end (one time, or until a date), remove it from Routines after its last run settles. Past runs stay in the calendar and the run log.",
     "When on, this routine posts its result as a message in the conversation. When off, it runs in the background and the result stays in Routines. Questions, approvals and errors always reach you, and the routine's instructions are never posted.",
   ];

@@ -162,8 +162,8 @@ botField("bot.hidden", "hidden", "boolean", "Archived (hidden)", "Bot editor > .
 botField("bot.memoryEnabled", "memoryEnabled", "boolean", "Memory on", "Bot editor > Memory");
 botField("bot.memoryUpkeep", "memoryUpkeep", "any", "Memory upkeep", "Bot editor > Memory");
 botField("bot.skillLearning", "skillLearning", "boolean", "Skill learning (revise skills, propose new ones)", "Bot editor > Skills");
-botField("bot.builtinPlugins", "builtinPlugins", "any", "Built-in plugins by id, false switches one off (rea: REA reverse engineering)", "Connect Apps > Installed");
-botField("bot.products", "products", "any", "The person's organization products this bot may use, by product id (api_list id), false switches one off for this bot", "Connect Apps > Manage > This bot");
+botField("bot.builtinPlugins", "builtinPlugins", "any", "Built-in plugins by id, false switches one off (rea: REA reverse engineering)", "Connections > Installed");
+botField("bot.products", "products", "any", "The person's organization products this bot may use, by product id (api_list id), false switches one off for this bot", "Connections > Manage > This bot");
 // widening who gets this bot's team-memory cards (back to "shared") reaches
 // other people: a card at every level; narrowing to "private" runs as simple
 botField("bot.teamMemorySharing", "teamMemorySharing", "enum:shared|private", "Team memory sharing (shared, private)", "Bot editor > Memory > Team memory",
@@ -1114,13 +1114,13 @@ org("org.pendingApprovalExpireDays", "pendingApprovalExpireDays", "number", "Wai
 org("org.pluginMarketplaces", "pluginMarketplaces", "any", "Plugin marketplaces", "Capabilities > Sources > Organization sources and access");
 // published pages (lot R8): the admins' switch for public links, a card at every level
 add({
-  key: "org.pagesLinkSharing", family: "organization", target: "none", value: "boolean", label: "Public links for published pages", where: "Settings > General > Pages > Organization pages",
+  key: "org.pagesLinkSharing", family: "organization", target: "none", value: "boolean", label: "Public links for published apps", where: "Settings > General > Apps > Organization apps",
   read: () => ({ path: "/api/admin/pages/policy", field: "linkSharing" }),
   write: (_ids, v) => typeof v === "boolean" ? { method: "PUT", path: "/api/admin/pages/policy", body: { linkSharing: v } } : "value is true or false.",
   classes: always("org"),
 });
 add({
-  key: "org.pagesReaderComments", family: "organization", target: "none", value: "boolean", label: "Reader comments on published pages", where: "Settings > General > Pages > Organization pages",
+  key: "org.pagesReaderComments", family: "organization", target: "none", value: "boolean", label: "Reader comments on published apps", where: "Settings > General > Apps > Organization apps",
   read: () => ({ path: "/api/admin/pages/policy", field: "readerComments" }),
   write: (_ids, v) => typeof v === "boolean" ? { method: "PUT", path: "/api/admin/pages/policy", body: { readerComments: v } } : "value is true or false.",
   classes: always("org"),
@@ -1631,7 +1631,7 @@ add({
   classes: always("others"),
 });
 add({
-  key: "org.pageRevoke", family: "organization", target: "none", value: "string", label: "Take down a published page of the organization (its id)", where: "Settings > General > Pages > Organization pages",
+  key: "org.pageRevoke", family: "organization", target: "none", value: "string", label: "Take down a published app of the organization (its id)", where: "Settings > General > Apps > Organization apps",
   write: (_ids, v) => typeof v === "string" && v ? { method: "POST", path: `/api/admin/pages/${enc(v)}/revoke`, body: {} } : "value is a page's id.",
   classes: always("others", "delete"),
 });

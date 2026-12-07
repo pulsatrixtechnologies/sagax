@@ -177,8 +177,8 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Memory on | Bot editor > Memory | `sagax_settings` get, set `bot.memoryEnabled` | simple |
 | Memory upkeep | Bot editor > Memory | `sagax_settings` get, set `bot.memoryUpkeep` | simple |
 | Skill learning (revise skills, propose new ones) | Bot editor > Skills | `sagax_settings` get, set `bot.skillLearning` | simple |
-| Built-in plugins by id, false switches one off (rea: REA reverse engineering) | Connect Apps > Installed | `sagax_settings` get, set `bot.builtinPlugins` | simple |
-| The person's organization products this bot may use, by product id (api_list id), false switches one off for this bot | Connect Apps > Manage > This bot | `sagax_settings` get, set `bot.products` | simple |
+| Built-in plugins by id, false switches one off (rea: REA reverse engineering) | Connections > Installed | `sagax_settings` get, set `bot.builtinPlugins` | simple |
+| The person's organization products this bot may use, by product id (api_list id), false switches one off for this bot | Connections > Manage > This bot | `sagax_settings` get, set `bot.products` | simple |
 | Team memory sharing (shared, private) | Bot editor > Memory > Team memory | `sagax_settings` get, set `bot.teamMemorySharing` | simple (autrui pour élargir à shared) |
 | Browser | Bot editor > Access > Browser | `sagax_settings` get, set `bot.browser` | simple |
 | Browser profile | Bot editor > Access > Browser | `sagax_settings` get, set `bot.browserProfile` | simple |
@@ -502,15 +502,15 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | People from before: days | Settings > Organization > People | `sagax_settings` get, set `org.interimAttachDays` | organisation |
 | Waiting cards expire after (days) | Settings > Organization > Approvals | `sagax_settings` get, set `org.pendingApprovalExpireDays` | organisation |
 | Plugin marketplaces | Capabilities > Sources > Organization sources and access | `sagax_settings` get, set `org.pluginMarketplaces` | organisation |
-| Public links for published pages | Settings > General > Pages > Organization pages | `sagax_settings` get, set `org.pagesLinkSharing` | organisation |
-| Reader comments on published pages | Settings > General > Pages > Organization pages | `sagax_settings` get, set `org.pagesReaderComments` | organisation |
+| Public links for published apps | Settings > General > Apps > Organization apps | `sagax_settings` get, set `org.pagesLinkSharing` | organisation |
+| Reader comments on published apps | Settings > General > Apps > Organization apps | `sagax_settings` get, set `org.pagesReaderComments` | organisation |
 | Phone calls ({enabled, addDoNotCall, removeDoNotCall}) | Settings > Providers > Voice > Phone calls | `sagax_settings` get, set `org.phoneCalls` | organisation |
 | Organization bot secrets ({op: add, kind, label, value, injection, botIds} / {op: replace, id, value} / {op: assign, id, botIds} / {op: remove, id}; value a {$secret} reference; get lists names and ids, never a value) | Settings > Organization > Bots > Team secrets | `sagax_settings` get, set `org.botSecrets` | secret + organisation |
 | People's tool access (get lists it; set with a grant's id revokes it) | Settings > General > Advanced > People's tool access | `sagax_settings` get, set `org.toolGrants` | autrui + suppression |
 | Reports (get lists them; set with a report's id resolves it) | Settings > General > Notifications > Privacy > Reports | `sagax_settings` get, set `org.reports` | autrui |
 | Attach a person from before to a member ({interimPrincipalId, principalId}) | Settings > Organization > People from before | `sagax_settings` set `org.interimAttach` | autrui + organisation |
 | Invitations ({invite: email} or {revoke: token}; get lists them) | Settings > Organization > Servers > Invitations | `sagax_settings` get, set `org.invites` | autrui |
-| Take down a published page of the organization (its id) | Settings > General > Pages > Organization pages | `sagax_settings` set `org.pageRevoke` | autrui + suppression |
+| Take down a published app of the organization (its id) | Settings > General > Apps > Organization apps | `sagax_settings` set `org.pageRevoke` | autrui + suppression |
 
 ### Ordinateur
 

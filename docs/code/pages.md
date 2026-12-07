@@ -67,7 +67,7 @@ A card of the person's own page says who made it (the person who shared it,
 else its bot) and its day; a press opens the page. Its "⋯" holds Open,
 Share, Manage and Delete: the last three show the page's row (`PageRow`,
 src/components/PublishedPages.tsx: pin, who sees it, Share, versions, Delete)
-under its grid, so every control exists once. Connect apps > Pages
+under its grid, so every control exists once. Connections > Pages
 (`PublishedPagesSettings`) lists nothing any more: one line and a button that
 opens this page.
 

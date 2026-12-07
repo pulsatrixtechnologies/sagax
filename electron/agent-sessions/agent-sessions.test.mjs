@@ -44,6 +44,22 @@ describe("coding session inbox", () => {
     }
   });
 
+  it("separates hook and app credentials and ages out crashed sessions", async () => {
+    const channel = await startSessionChannel();
+    try {
+      await assert.rejects(requestSessionChannel(channel.hook, "app", { kind: "list" }));
+      await assert.rejects(requestSessionChannel(channel.app, "hook", { phase: "start" }));
+    } finally {
+      channel.close();
+    }
+    let now = 0;
+    const inbox = createSessionInbox(() => now);
+    inbox.hook({ engine: "codex", native: "a", cwd: "C:\\Code\\nimbus", phase: "start" });
+    assert.equal(inbox.operate({ kind: "list" }, "workspace").sessions[0].folder, "nimbus");
+    now += 25 * 60 * 60 * 1000;
+    assert.deepEqual(inbox.operate({ kind: "list" }, "workspace"), { sessions: [] });
+  });
+
   it("lists a connected session again after the desktop restarts, never one that never connected", async () => {
     const home = await mkdtemp(join(tmpdir(), "coding-sessions-restart-"));
     const dir = join(home, "sagax");
@@ -103,22 +119,6 @@ describe("coding session inbox", () => {
     ])), [{ engine: "claude", native: "a", cwd: "/code/nimbus", name: "nimbus", startedAt: 5 }]);
     const missing = runningClaudeSessions({ home: "/nowhere", env: { PATH: "" }, platform: "linux", run: () => assert.fail("no CLI to run") });
     assert.deepEqual(await missing(), []);
-  });
-
-  it("separates hook and app credentials and ages out crashed sessions", async () => {
-    const channel = await startSessionChannel();
-    try {
-      await assert.rejects(requestSessionChannel(channel.hook, "app", { kind: "list" }));
-      await assert.rejects(requestSessionChannel(channel.app, "hook", { phase: "start" }));
-    } finally {
-      channel.close();
-    }
-    let now = 0;
-    const inbox = createSessionInbox(() => now);
-    inbox.hook({ engine: "codex", native: "a", cwd: "C:\\Code\\nimbus", phase: "start" });
-    assert.equal(inbox.operate({ kind: "list" }, "workspace").sessions[0].folder, "nimbus");
-    now += 25 * 60 * 60 * 1000;
-    assert.deepEqual(inbox.operate({ kind: "list" }, "workspace"), { sessions: [] });
   });
 });
 

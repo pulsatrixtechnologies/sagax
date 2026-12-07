@@ -66,6 +66,17 @@ function harness(overrides: Partial<BrowserEngineRouteDeps> = {}) {
 }
 
 describe("GET /api/health", () => {
+  it("identifies itself as sagax on the health probe (#6343)", async () => {
+    const { sent } = await harness().call("/api/health", {
+      auth: { kind: "loopback", scopes: ["client"], trust: "service" } as RequestAuth,
+    });
+    expect(sent?.status).toBe(200);
+    expect((sent!.body as { app: string }).app).toBe("sagax");
+    const shuttingDown = harness({ isShuttingDown: () => true });
+    const { sent: unready } = await shuttingDown.call("/api/health");
+    expect((unready.body as { app: string }).app).toBe("sagax");
+  });
+
   it("exposes aggregate warm-resource usage, caps and evictions to a signed-in reader", async () => {
     const { sent } = await harness().call("/api/health");
     expect(sent.body).toMatchObject({ warmResources: { count: 0, memoryBytes: 0, evictions: 0,

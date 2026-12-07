@@ -1,3 +1,4 @@
+import type { PartPair, RoutinePart } from "../packages/package-parts.ts";
 import type { SignalLevel } from "../../shared/signal-levels.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import type { RoutineRequirements, RoutineReadinessCheck } from "../../shared/routine-readiness.ts";
@@ -262,4 +263,12 @@ export interface RoutineMemoryHint {
   turn: string;
   checkedAt: number;
   duplicates: Array<{ hintId: string; pointer: string; day: string; who: string; score: number; readable: boolean; intent?: string; link?: string }>;
+}
+
+/** Which organization install a routine came from, its key in the package,
+ * and each part's release and written hashes (server/packages/package-parts.ts). */
+export interface RoutinePackageStamp {
+  installId: string;
+  key: string;
+  parts: Record<RoutinePart, PartPair>;
 }

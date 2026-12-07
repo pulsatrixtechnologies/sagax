@@ -129,7 +129,7 @@ beforeAll(async () => {
     if (child.exitCode !== null) throw new Error(`the server exited:\n${log}`);
     // Sagax: a Cloud home's loopback is service trust, which /api/health
     // answers with capabilities but no pid (request-auth healthDetail).
-    try { const health = (await api("GET", "/api/health")).body; if (health?.pid === child.pid || (health?.app === "openmausbot" && health?.capabilities && health?.pid === undefined)) break; } catch { /* starting */ }
+    try { const health = (await api("GET", "/api/health")).body; if (health?.pid === child.pid || (health?.app === "sagax" && health?.capabilities && health?.pid === undefined)) break; } catch { /* starting */ }
     if (Date.now() > deadline) throw new Error(`the server did not start:\n${log}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }

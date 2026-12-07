@@ -55,6 +55,13 @@ export const PAUSE_PRESETS = {
   patient: { minEndpointMs: 800, endpointMs: 1_000, maxEndpointMs: 1_500, incompleteMs: 1_000, completeMs: 288 },
 } as const;
 
+/** A call that uploads each finished phrase (no streaming partials, so no
+ * words to judge an ending by): one steady silence ends the turn, never an
+ * early cut on the voice's contour. A quarter second of quiet inside a
+ * phrase ("Hello, hello. This is a test.") made three turns and three
+ * answers; a plain 850 ms made one. */
+export const STEADY_ENDPOINT = { minEndpointMs: 800, endpointMs: 850, maxEndpointMs: 900, incompleteMs: 0, completeMs: 0 } as const;
+
 /** Under this voice probability a silent frame is a confident one. */
 export const QUIET_PROBABILITY = 0.15;
 
@@ -377,7 +384,15 @@ export class TurnDetector {
 
   /** The pause preference changed: a new range, the learned place kept in it. */
   setPause(preset: PausePreset): void {
-    const range = PAUSE_PRESETS[preset];
+    this.setRange(PAUSE_PRESETS[preset]);
+  }
+
+  /** The steady endpoint of an upload-only call (STEADY_ENDPOINT). */
+  setSteady(): void {
+    this.setRange(STEADY_ENDPOINT);
+  }
+
+  private setRange(range: { minEndpointMs: number; endpointMs: number; maxEndpointMs: number; incompleteMs: number; completeMs: number }): void {
     if (this.o.minEndpointMs === range.minEndpointMs && this.o.maxEndpointMs === range.maxEndpointMs) return;
     const share = (this.endpoint - this.o.minEndpointMs) / Math.max(1, this.o.maxEndpointMs - this.o.minEndpointMs);
     Object.assign(this.o, range);

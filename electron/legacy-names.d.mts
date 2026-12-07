@@ -47,7 +47,8 @@ export declare const TOKEN_PREFIX: "sgx_";
 export declare const LEGACY_TOKEN_PREFIX: "omb_";
 export declare function hasTokenPrefix(value: unknown, kind: string): boolean;
 
-export declare const HEALTH_APP: "openmausbot";
+export declare const HEALTH_APP: "sagax";
+export declare const LEGACY_HEALTH_APP: "openmausbot";
 export declare const HEALTH_PRODUCT: "sagax";
-export declare const HEALTH_IDENTITY: Readonly<{ app: "openmausbot"; product: "sagax" }>;
+export declare const HEALTH_IDENTITY: Readonly<{ app: "sagax"; product: "sagax" }>;
 export declare function isOwnHealth(body: unknown): boolean;

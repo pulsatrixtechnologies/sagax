@@ -1,28 +1,19 @@
-// The mascot picker's rules (#5369, layout [D-20261130-044]/[D-20261130-045]):
-// the reference tabs (Bot / Characters / Generate / Upload, Reset at the
-// right), the twelve quick colours in two rows of six, five tiles per row,
-// and what each pick saves. A pick changes only what it names: every other
-// key of the look stays as it was stored. Click applies at once; Reset puts
-// back the look the panel opened on.
+// The mascot picker's rules (#5369, layout [D-20261130-044]/[D-20261130-045],
+// Generate and Upload removed [#6416]): the tabs (Bot / Characters, Reset at
+// the right), the twelve quick colours in two rows of six, five tiles per
+// row, and what each pick saves. A pick changes only what it names: every
+// other key of the look stays as it was stored. Click applies at once; Reset
+// puts back the look the panel opened on.
 import { MAUS_COLORS, type MausColor } from "@/lib/mascot";
 import type { BotAvatarCrop } from "../../../shared/bot-avatar";
 import { MASCOT_COLOR_NAMES } from "../../../shared/mascot-colors";
 import type { MascotSkinId } from "../../../shared/mascot-skins";
 import { completeMascotLook, engineLookOf, PUMPKIN_COLOR, SHAPE_MATERIALS, SHAPE_SKINS_IN_BOT_COLOR, withEngineLook, type MascotCharacter, type MascotLook, type MascotShape, type ShapeMaterial } from "../../../shared/mascot-look";
-import { parseEngineAvatar, type EngineAvatarReason } from "../../../shared/engine-avatar-def";
 import type { CompleteLook } from "./mascots";
 
-/** Every tab the picker may show. Generate is omitted when the surface has no generator. */
-export const PICKER_TABS = ["bot", "characters", "generate", "upload"] as const;
+/** Every tab the picker shows. Generate and Upload left the picker (#6416). */
+export const PICKER_TABS = ["bot", "characters"] as const;
 export type PickerTab = (typeof PICKER_TABS)[number];
-
-/** The tabs that list mascots (shapes or characters); Generate and Upload are forms. */
-export const PICKER_GRID_TABS = ["bot", "characters"] as const satisfies readonly PickerTab[];
-
-/** Visible tabs for this surface: Generate only when a generator is wired [D-20261130-044]. */
-export function pickerTabs(options: { generate: boolean }): readonly PickerTab[] {
-  return options.generate ? PICKER_TABS : (["bot", "characters", "upload"] as const);
-}
 
 /**
  * Whether the tab chrome (labels + Reset + gear) fits on one row at `panelWidth`.
@@ -194,30 +185,4 @@ export function skinPatch(look: CompleteLook, character: MascotCharacter, skin: 
   if (character === "owl") return { mascotSkin: skin as MascotSkinId };
   const next = { ...look, skins: { ...look.skins, [character]: skin } };
   return { mascotLook: (character === "shape" ? withEngineLook(next, { material: "flat" }) : next) as MascotLook };
-}
-
-/**
- * A definition pasted, typed, dropped or answered by a model, as the bot's
- * own shape: stored on the look when the engine accepts it (the catalog shape
- * stays under it, for a platform that cannot draw the definition yet), else
- * the reasons it is refused.
- */
-export function pastedShapeLook(look: CompleteLook, text: string): { ok: true; mascotLook: MascotLook } | { ok: false; reasons: EngineAvatarReason[] } {
-  const parsed = parseEngineAvatar(definitionJson(text));
-  if (!parsed.ok) return { ok: false, reasons: parsed.reasons };
-  return { ok: true, mascotLook: { ...look, character: "shape", avatarDef: parsed.def } as MascotLook };
-}
-
-/**
- * The JSON of a definition out of what was pasted or what a model answered:
- * the inside of a code fence, or the object between the text around it (as
- * the upstream picker's import reads a reply). Anything else is left as it is.
- */
-export function definitionJson(text: string): string {
-  const trimmed = text.trim();
-  const fence = /```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)```/.exec(trimmed);
-  if (fence) return fence[1]!.trim();
-  const first = trimmed.indexOf("{");
-  const last = trimmed.lastIndexOf("}");
-  return first > 0 && last > first ? trimmed.slice(first, last + 1) : trimmed;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { composerReportsSignIn, sendBlockFor, type SendStateInput } from "./send-state.ts";
+import { sendBlockFor, type SendStateInput } from "./send-state.ts";
 
 const base: SendStateInput = { auto: false, engine: { instanceId: "claude", name: "Claude" }, accessRefused: false, ownerComputerOffline: null, local: "unknown" };
 
@@ -39,9 +39,18 @@ describe("sendBlockFor: pre-send refusals (#2013)", () => {
     expect(block!.message).toMatch(/Nothing was sent/);
   });
 
-  it("offers a resend for an engine that was not ready, and a sign-in for an expired one", () => {
+  it("offers a resend for an engine that was not ready", () => {
     expect(sendBlockFor({ ...base, refused: { kind: "engine_not_ready", cause: "x" } })).toMatchObject({ reason: "engine_refused", advisory: true, action: { kind: "resend" } });
-    expect(sendBlockFor({ ...base, refused: { kind: "signed_out", cause: "x" } })).toMatchObject({ reason: "engine_signed_out", advisory: true, action: { kind: "connect", instanceId: "claude" } });
+  });
+
+  // A direct turn moves to another account without a message-bar line. The
+  // chat's reconnect line is the statement when none can answer (#6406). The
+  // same refusal still makes no Connect block while another account can take
+  // the turn: there is no block to show in that intermediate state either.
+  it("does not put a refused sign-in on the message bar (#6406)", () => {
+    expect(sendBlockFor({ ...base, refused: { kind: "signed_out", cause: "x" } })).toBeNull();
+    expect(sendBlockFor({ ...base, accessRefused: true, refused: { kind: "signed_out", cause: "x" } })?.reason).toBe("engine_not_connected");
+    expect(sendBlockFor({ ...base, local: "computer_offline", refused: { kind: "signed_out", cause: "x" } })?.reason).toBe("computer_offline");
   });
 
   it("lets a certain block win over a refusal", () => {
@@ -50,19 +59,4 @@ describe("sendBlockFor: pre-send refusals (#2013)", () => {
   });
 });
 
-// The never-silent rule may only leave a refused sign-in to the composer when
-// the composer can really say it (server/turns/silent-turn.ts, M-20261129-059).
-describe("composerReportsSignIn (#2013, M-20261129-059)", () => {
-  it("says it only where sendStateFor would answer something", () => {
-    const refused = { auto: false, engineEnabled: true, refusalHeld: true };
-    expect(composerReportsSignIn(refused)).toBe(true);
-    // Auto picks its model per turn, and sendStateFor answers nothing for it: a
-    // bot on Auto with a signed-out engine and no backup has no composer line,
-    // so its turn writes its own in the conversation.
-    expect(composerReportsSignIn({ ...refused, auto: true })).toBe(false);
-    // an engine that is off has nothing to report either
-    expect(composerReportsSignIn({ ...refused, engineEnabled: false })).toBe(false);
-    // and once the refusal no longer stands for this conversation, the line is gone
-    expect(composerReportsSignIn({ ...refused, refusalHeld: false })).toBe(false);
-  });
-});
+

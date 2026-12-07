@@ -14,9 +14,7 @@ export type SendBlockReason = "engine_not_connected" | "computer_offline" | "loc
   /** #2013: the engine refused this conversation's last turn before any
    * prompt went out (not ready, or its own configuration conflicts with
    * the bot's). Advisory: the line says it, the next message still sends. */
-  | "engine_refused"
-  /** #2013: the engine's sign-in expired or was refused on the last turn. */
-  | "engine_signed_out";
+  | "engine_refused";
 
 export type SendBlockAction =
   /** Connect this engine (Settings > Engines). */
@@ -41,12 +39,12 @@ export interface SendBlock {
   action: SendBlockAction;
   /** The engine's display name, or the owner's for owner_computer_offline. */
   name?: string;
-  /** True: the line informs, the composer still sends (engine_refused,
-   * engine_signed_out). Absent: the message does not go out. */
+  /** True: the line informs, the composer still sends (engine_refused).
+   * Absent: the message does not go out. */
   advisory?: true;
-  /** engine_refused / engine_signed_out: what kind of refusal, and the
-   * engine's own words for a Details disclosure. */
-  refusal?: { kind: "config_conflict" | "engine_not_ready" | "signed_out"; cause: string };
+  /** engine_refused: what kind of refusal, and the engine's own words for a
+   * Details disclosure. A refused sign-in is not one of these lines. */
+  refusal?: { kind: "config_conflict" | "engine_not_ready"; cause: string };
 }
 
 /** How the computer-shared model behind a bot is doing, as the server last
@@ -101,16 +99,14 @@ export function sendBlockFor(input: SendStateInput): SendBlock | null {
     };
   }
   if (input.refused) {
-    const { instanceId, name } = input.engine;
+    const { name } = input.engine;
     const { kind, cause, fix } = input.refused;
+    // A refused sign-in is not a block on the message bar. A direct turn
+    // moves to another account of the person, and the chat's one reconnect
+    // line is the statement when none can answer (shared/limit-failover.ts).
+    // There is no Connect action here while another account can still answer.
+    if (kind === "signed_out") return null;
     const refusal = { kind, cause };
-    if (kind === "signed_out") {
-      return {
-        reason: "engine_signed_out", name, advisory: true, refusal,
-        message: `${name} needs you to sign in again. Reconnect it, then send your message again.`,
-        action: { kind: "connect", instanceId, engine: name },
-      };
-    }
     return {
       reason: "engine_refused", name, advisory: true, refusal,
       message: kind === "config_conflict"
@@ -122,23 +118,4 @@ export function sendBlockFor(input: SendStateInput): SendBlock | null {
   return null;
 }
 
-/** Whether the composer can really say a turn's end for itself, as the
- * never-silent rule reads it (server/turns/silent-turn.ts): the line it would
- * say is `sendBlockFor` above, and that answers nothing when the bot's model is
- * Auto, when its engine is off, and when the refusal no longer stands for this
- * conversation (server/index-leaves/sendStateFor.ts). A refused sign-in whose
- * report would live only there gets its own line in the conversation instead,
- * so the person is never left with a turn that said nothing. */
-export function composerReportsSignIn(input: {
-  /** Whether this conversation's composer judges an Auto model: Auto picks its
-   * model per turn and is never blocked here. */
-  auto: boolean;
-  /** The engine that refused, as the registry holds it: an engine that is off
-   * has nothing to report. */
-  engineEnabled: boolean;
-  /** Whether the engine's sign-in refusal still stands for this conversation
-   * (server/engines/presend-refusals.ts): the line says it until it goes. */
-  refusalHeld: boolean;
-}): boolean {
-  return !input.auto && input.engineEnabled && input.refusalHeld;
-}
+

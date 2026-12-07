@@ -175,12 +175,12 @@ describe("My profile: the sections", () => {
     expect(mounted.asked).not.toContain("/api/me/desktop-bridge");
   });
 
-  it("without an organization, the My computers view sends back to the profile until its reduced view lands (L13)", async () => {
+  it("without an organization, the My computers view stays on this person's computers (L13, D-20261202-017)", async () => {
     const mounted = await open({ organization: false });
     await mounted.send({ type: "showProfile", view: "remote" });
-    expect(view(mounted)).toBe("profile");
+    expect(view(mounted)).toBe("remote");
+    expect(mounted.container.querySelector("[data-profile-frame][data-profile-view='remote']")).not.toBeNull();
     expect(mounted.container.querySelector("[data-stand-in]")).toBeNull();
-    expect(mounted.container.querySelector("[data-my-profile-banner]")).not.toBeNull();
   });
 });
 

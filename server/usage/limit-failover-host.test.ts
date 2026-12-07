@@ -192,6 +192,78 @@ describe("a turn its engine's limit refused", () => {
       line: { kind: "exhausted", tried: [], cause: "signed_out" } }]);
   });
 
+  // D-20261206-037: the switch cuts every move. Off, a sign-in refusal stays
+  // on this account and shows the reconnect line. On, the silent move to
+  // another account of the same person stays (D-20261203-015).
+  it.each([true, false])("moves a sign-in refusal to another account of the person only while automatic failover is on (on: %s)", async (on) => {
+    const w = world();
+    const attempts: unknown[] = [];
+    const host = createLimitFailoverHost({
+      ...w.deps,
+      enabled: () => on,
+      candidates: async () => [
+        { instanceId: "claude-2", driverKind: "claudeAgent", models: ["opus"], via: "subscription" },
+      ],
+      preferred: () => [{ instanceId: "claude-2" }],
+      resend: async (_bot, _thread, messageId, _speaker, _trigger, resume) => {
+        attempts.push({ messageId, resume });
+        return true;
+      },
+    });
+    host.noteDispatch("thread", {
+      botId: "bot", engine: { instanceId: A.instanceId, driverKind: "claudeAgent" },
+      selection: A, payer: "person", at: w.clock.now,
+    });
+    expect(host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "401 Unauthorized" })).toBe(true);
+    await host.idle();
+    const reconnect = { kind: "exhausted" as const, tried: [] as string[], cause: "signed_out" as const };
+    if (on) {
+      expect(attempts).toEqual([{ messageId: "m1", resume: { turnId: "turn-1",
+        accountRetry: { selection: { instanceId: "claude-2", model: "opus" }, tried: ["claude"] } } }]);
+      expect(w.state.lines).toEqual([]);
+    } else {
+      expect(attempts).toEqual([]);
+      expect(w.state.switches).toEqual([]);
+      expect(w.state.lines).toEqual([{ threadId: "thread", replaced: "turn-1", line: reconnect }]);
+    }
+    expect(host.accountRetryPending("thread")).toBe(false);
+  });
+
+  it("does not continue an account move, and writes no line for a stopped turn, when automatic failover is off", async () => {
+    const w = world();
+    const attempts: unknown[] = [];
+    const host = createLimitFailoverHost({
+      ...w.deps,
+      enabled: () => false,
+      candidates: async () => [
+        { instanceId: "personal", driverKind: "claudeAgent", models: ["opus"], via: "subscription" },
+      ],
+      resend: async () => { attempts.push("resent"); return true; },
+    });
+    const spare = { instanceId: "claude-2", model: "opus" };
+    host.noteDispatch("thread", {
+      botId: "bot", engine: { instanceId: spare.instanceId, driverKind: "claudeAgent" },
+      selection: spare, payer: "person", at: w.clock.now,
+      accountRetry: { selection: spare, tried: ["claude"] },
+    });
+    expect(host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "429 Too Many Requests; retry-after: 600" })).toBe(true);
+    await host.idle();
+    expect(attempts).toEqual([]);
+    expect(w.state.lines).toEqual([{ threadId: "thread", replaced: "turn-1",
+      line: { kind: "exhausted", tried: [], cause: "signed_out" } }]);
+
+    w.state.lines.length = 0;
+    w.state.request = { messageId: "m1", turnId: "turn-1", origin: { kind: "user" }, stopped: true };
+    host.noteDispatch("thread", {
+      botId: "bot", engine: { instanceId: A.instanceId, driverKind: "claudeAgent" },
+      selection: A, payer: "person", at: w.clock.now,
+    });
+    expect(host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "401 Unauthorized" })).toBe(true);
+    await host.idle();
+    expect(attempts).toEqual([]);
+    expect(w.state.lines).toEqual([]);
+  });
+
   it.each([true, false])("continues after a sign-in resend fails to start (another account can start: %s)", async (canStart) => {
     const w = world({ preferred: [{ instanceId: "claude-2" }, { instanceId: "personal" }] });
     const attempts: unknown[] = [];

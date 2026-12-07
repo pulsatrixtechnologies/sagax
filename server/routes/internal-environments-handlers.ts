@@ -1118,8 +1118,6 @@ async function handleComputerMcp(deps: InternalEnvironmentsDeps, ctx: InternalRo
   });
 }
 
-export { routeMessagesMcp, macAppRule } from "./internal-environments-messages.ts";
-
 export function routePhoneClaim(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
   const { path, method } = ctx;
   if (!(method === "POST" && path === "/api/internal/phone/claim")) return PASS;
@@ -1135,7 +1133,6 @@ async function handlePhoneClaim(deps: InternalEnvironmentsDeps, ctx: InternalRou
   return json(res, 200, { claimed: true });
 }
 
-export { routeSharedComputersGet, routeSharedComputersPost } from "./internal-environments-shared-computers.ts";
 export function routeComputerControl(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
   const { path } = ctx;
   if (!(path === "/api/internal/computer-control")) return PASS;

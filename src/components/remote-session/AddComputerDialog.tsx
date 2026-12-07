@@ -10,16 +10,17 @@
 // "<host> is connected" as soon as the host appears in the enrolled list.
 // The Team map opens this same modal from its computer button.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Apple, Check, ExternalLink, Headset, KeyRound, Loader2, Monitor, Terminal, type LucideIcon } from "lucide-react";
+import { Apple, Check, ExternalLink, Headset, KeyRound, Loader2, Monitor, Plus, Terminal, type LucideIcon } from "lucide-react";
 
 import { UNATTENDED_HOST_SCOPES, type UnattendedHostOs, type UnattendedHostRow, type UnattendedHostScope } from "../../../shared/remote-unattended-host";
 import { DialogFrame, DialogLayer, FIELD, FieldRow, GROUP_CARD, PILL, PillSelect, PRIMARY_PILL } from "@/components/SettingsPrimitives";
+import { PAGE_MENU_IN_PAGE, PAGE_PRIMARY_BUTTON, PAGE_PRIMARY_SMALL_BUTTON, PageMenuItem, PageMenuSeparator, useDismissMenus } from "@/components/content-page";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { readableError } from "@/lib/plain-error";
-import { useStore } from "@/state/store";
+import { useStore, useStoreOptional, type Bot } from "@/state/store";
 import { CopyBlock } from "./CopyBlock";
 import { HostBotsPicker, useHostBotChoices } from "./HostSharingControls";
 import { createHostInstallCode, setRemoteHostBots, type HostInstallCode } from "./remote-hosts-client";
@@ -34,6 +35,42 @@ const OS_CHOICES: { value: UnattendedHostOs; label: string; icon: LucideIcon }[]
   { value: "windows", label: "Windows", icon: Monitor },
   { value: "linux", label: "Linux", icon: Terminal },
 ];
+
+function enrollmentBot(bots: readonly Bot[]) {
+  return bots.find((bot) => bot.chiefOfStaff && !bot.hidden) ?? bots.find((bot) => !bot.hidden);
+}
+
+export function AddComputerMenu({ onChoose, available, compact }: {
+  onChoose: (os: UnattendedHostOs) => void;
+  available: boolean;
+  compact?: boolean;
+}) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  useDismissMenus([menu]);
+  const store = useStoreOptional();
+  const assisted = Boolean(enrollmentBot(store?.state.bots ?? []));
+  if (!available && !assisted) return null;
+  return (
+    <details ref={menu} data-profile-add-computer="" className="relative">
+      <summary className={compact ? PAGE_PRIMARY_SMALL_BUTTON : PAGE_PRIMARY_BUTTON}>
+        <Plus size={15} aria-hidden="true" /> {t("remoteSessionsAdmin.addComputer")}
+      </summary>
+      <div role="menu" className={PAGE_MENU_IN_PAGE}>
+        <p className="px-2 py-1 text-[12px] text-ink-secondary">{t("addComputer.stepOf", { n: 1, total: STEPS.length })} · {t("addComputer.step.os")}</p>
+        {OS_CHOICES.map(({ value, label, icon }) => (
+          <PageMenuItem key={value} icon={icon} data-profile-add-os={value} onClick={() => {
+            menu.current?.removeAttribute("open");
+            menu.current?.querySelector("summary")?.focus();
+            onChoose(value);
+          }}>{label}</PageMenuItem>
+        ))}
+        <PageMenuSeparator />
+        <p className="px-2 py-1 text-[12px] text-ink-secondary">{available && assisted ? t("myProfile.computers.addNext")
+          : t(available ? "addComputer.unattended.body" : "addComputer.assisted.body")}</p>
+      </div>
+    </details>
+  );
+}
 
 /** The exact line for the chosen OS (older servers only send the POSIX line). */
 export function commandFor(issued: HostInstallCode, os: UnattendedHostOs): string {
@@ -112,11 +149,12 @@ function ModeCard({ selected, icon: Icon, title, body, onSelect, ...rest }: {
   );
 }
 
-export function AddComputerDialog({ available = true, hosts = [], onClose, onIssued }: {
+export function AddComputerDialog({ available = true, hosts = [], initialOs, onClose, onIssued }: {
   /** Perspicax can issue codes on this server. */
   available?: boolean;
   /** The enrolled hosts as the page lists them: the new one turns "Waiting" into "Connected". */
   hosts?: readonly UnattendedHostRow[];
+  initialOs?: UnattendedHostOs;
   onClose: () => void;
   /** A code was issued, or the dialog waits for the computer: the page refreshes its list. */
   onIssued?: () => void;
@@ -124,9 +162,13 @@ export function AddComputerDialog({ available = true, hosts = [], onClose, onIss
   const { state, dispatch } = useStore();
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalDialog(dialogRef, onClose);
-  const [step, setStep] = useState<Step>("os");
-  const [os, setOs] = useState<UnattendedHostOs>("macos");
-  const [mode, setMode] = useState<Mode>("unattended");
+  const [step, setStep] = useState<Step>(initialOs ? "mode" : "os");
+  const [os, setOs] = useState<UnattendedHostOs>(initialOs ?? "macos");
+  const [pickedMode, setMode] = useState<Mode>("unattended");
+  const bot = enrollmentBot(state.bots);
+  const offerUnattended = !initialOs || available;
+  const offerAssisted = !initialOs || Boolean(bot);
+  const mode = offerUnattended && offerAssisted ? pickedMode : offerUnattended ? "unattended" : "assisted";
   const [scope, setScope] = useState<UnattendedHostScope>("full-control");
   const [consentRef, setConsentRef] = useState("");
   const [bots, setBots] = useState<string[] | null>(null);
@@ -139,7 +181,9 @@ export function AddComputerDialog({ available = true, hosts = [], onClose, onIss
   const mounted = useRef(true);
   const botChoices = useHostBotChoices();
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { dialogRef.current?.focus({ preventScroll: true }); }, []);
+  // The button that advances the wizard disappears on the next step.
+  const focusStep = initialOs ? step : null;
+  useEffect(() => { dialogRef.current?.focus({ preventScroll: true }); }, [focusStep]);
 
   // The clock for "Code expires in …" and the list refresh while waiting.
   const waiting = step === "done" && issued !== null && connected === null;
@@ -168,7 +212,6 @@ export function AddComputerDialog({ available = true, hosts = [], onClose, onIss
     if (bots && bots.length > 0) void setRemoteHostBots(row.hostId, bots).catch(() => { /* the row's Bots… menu stays the way to set it */ });
   }, [waiting, hosts, bots]);
 
-  const bot = state.bots.find((candidate) => candidate.chiefOfStaff && !candidate.hidden) ?? state.bots.find((candidate) => !candidate.hidden);
   const osLabel = OS_CHOICES.find((choice) => choice.value === os)?.label ?? "";
   const timeLeft = useMemo(() => (issued ? timeLeftLabel(issued.expiresAt, now) : ""), [issued, now]);
   const expired = Boolean(issued?.expiresAt) && timeLeft === "" && !connected;
@@ -244,10 +287,10 @@ export function AddComputerDialog({ available = true, hosts = [], onClose, onIss
           {step === "mode" && (
             <>
               <div role="radiogroup" aria-label={t("addComputer.mode")} className="grid gap-2.5 sm:grid-cols-2">
-                <ModeCard data-add-computer-mode="unattended" selected={mode === "unattended"} icon={KeyRound}
-                  title={t("addComputer.unattended.title")} body={t("addComputer.unattended.body")} onSelect={() => setMode("unattended")} />
-                <ModeCard data-add-computer-mode="assisted" selected={mode === "assisted"} icon={Headset}
-                  title={t("addComputer.assisted.title")} body={t("addComputer.assisted.body")} onSelect={() => setMode("assisted")} />
+                {offerUnattended && <ModeCard data-add-computer-mode="unattended" selected={mode === "unattended"} icon={KeyRound}
+                  title={t("addComputer.unattended.title")} body={t("addComputer.unattended.body")} onSelect={() => setMode("unattended")} />}
+                {offerAssisted && <ModeCard data-add-computer-mode="assisted" selected={mode === "assisted"} icon={Headset}
+                  title={t("addComputer.assisted.title")} body={t("addComputer.assisted.body")} onSelect={() => setMode("assisted")} />}
               </div>
               {mode === "unattended" && (
                 <section aria-label={t("addComputer.settings")} className="flex flex-col gap-2">

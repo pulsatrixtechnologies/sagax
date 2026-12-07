@@ -346,7 +346,7 @@ describe("VoiceCall", () => {
     expect(t.player.ducks).toBeGreaterThan(before);
   });
 
-  it("barge-in: ducks the bot on the first voiced frame, keeps it ducked at 128 ms, cuts it once the words come", async () => {
+  it("barge-in: ducks the bot on the first voiced frame, silences it at 128 ms, cuts it once the words come", async () => {
     const t = await setup({ transcripts: ["wait, stop"] });
     t.call.setBotBusy(true);
     void t.call.say("Here is a long answer. It goes on and on for a while.");
@@ -359,10 +359,13 @@ describe("VoiceCall", () => {
     expect(t.player.ducks).toBe(1);
     // a first frame may be a cough: about -6 dB
     expect(t.player.duckLevel).toBe(DUCK_SOFT);
-    // speech-start (128 ms) only keeps it ducked, now at 12%
+    // speech-start (128 ms): the person no longer hears the bot under
+    // their own voice, and nothing is cancelled until their words say so
     await t.feed(0.95, 0.06, 4);
     expect(t.call.current).toMatchObject({ phase: "hearing", bargePending: true });
     expect(t.player.duckLevels).toEqual([DUCK_SOFT, DUCK_LEVEL]);
+    expect(t.player.duckLevel).toBe(0);
+    expect(t.clock() - onset).toBeLessThanOrEqual(160);
     expect(t.player.cancels).toBe(0);
     expect(t.interrupts).toHaveLength(0);
     // xAI's first words are the person's: the bot is cut at once

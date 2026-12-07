@@ -83,9 +83,10 @@ export function teammateWaitLine(bot: Pick<Bot, "waitingOnTeammates">): string {
   return t("sidebar.preview.waitingOnNamed", { names: names.join(", ") });
 }
 
-/** Where a click on a waiting row goes: the conversation of the one teammate
- * it waits on, which is where the awaited work runs. Several teammates name
- * no single one, so the row keeps opening its own bot. */
+/** Where a click on a row's "Waiting on Geo" status goes (TeammateWaitStatus):
+ * the conversation of the one teammate it waits on, where the awaited work
+ * runs. Several teammates name no single one, so the status is plain text.
+ * The row itself always opens its own bot (M-20261207-029). */
 export function teammateWaitTarget(bot: Pick<Bot, "waitingOnTeammates">): { botId: string; threadId?: string } | undefined {
   const waits = (bot.waitingOnTeammates ?? []).filter((wait) => wait.name.trim());
   if (waits.length !== 1) return undefined;

@@ -262,7 +262,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     engine: parseLocalPromptMode(process.env.SAGAX_LOCAL_PROMPT)
   };
   const roomStable = usesStablePrompt(roomPromptMode);
-  const roomWantsCompact = usesCompactPrompt({ ...roomPromptMode, driverKind: instance.driverKind, model: roomModel });
+  const roomWantsCompact = usesCompactPrompt({ ...roomPromptMode, driverKind: instance.driverKind, model: roomModel, localModel: instance.localModel === true });
   // #2037: Claude with localPrompt full still needs agents use for deferral.
   const roomNeedsAgentsUse = roomWantsCompact || instance.driverKind === "claudeAgent";
   const roomPromptLevel = roomTurnApprovalMode(readyBot, threadId, orchestration);

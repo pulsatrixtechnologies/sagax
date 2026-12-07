@@ -35,11 +35,14 @@ export function toolKeepPersonFor(deps: { organization: boolean; sessionPrincipa
 }
 
 /** The engine a bot's next turn runs on, as far as its listing goes: the
- * same compact-prompt answer a turn start reads (start-turn-prompt.ts). */
-export function toolKeepEngine(bot: { localPrompt?: unknown; modelSelection?: { model?: unknown } }, driverKind: string | undefined, env: Record<string, string | undefined> = process.env): ListingEngine {
-  const kind = driverKind ?? "";
+ * same compact-prompt answer a turn start reads (start-turn-prompt.ts).
+ * `instance` is the engine (its kind, and whether it answers a model server
+ * of this network, #5927), or its kind alone. */
+export function toolKeepEngine(bot: { localPrompt?: unknown; modelSelection?: { model?: unknown } }, instance: string | { driverKind?: string; localModel?: boolean } | undefined, env: Record<string, string | undefined> = process.env): ListingEngine {
+  const kind = (typeof instance === "string" ? instance : instance?.driverKind) ?? "";
+  const localModel = typeof instance === "object" && instance?.localModel === true;
   const model = typeof bot.modelSelection?.model === "string" ? bot.modelSelection.model : null;
-  return { driverKind: kind, compactPrompt: usesCompactPrompt({ bot: parseLocalPromptMode(bot.localPrompt), engine: parseLocalPromptMode(env.SAGAX_LOCAL_PROMPT), driverKind: kind, model }) };
+  return { driverKind: kind, compactPrompt: usesCompactPrompt({ bot: parseLocalPromptMode(bot.localPrompt), engine: parseLocalPromptMode(env.SAGAX_LOCAL_PROMPT), driverKind: kind, model, localModel }) };
 }
 
 /** The person's own view of one bot: the tools its engine really leaves out

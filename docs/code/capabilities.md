@@ -106,6 +106,24 @@ by group. Claude already has deferred rare tools and the find_tool bridge;
 Codex merges families. Prefer groups or an existing lazy path before cutting
 copy. Margin per profile is printed by the wire-size tests.
 
+## A local model's compact list (#1276, #5927)
+
+A local model reads the whole request before its first token, so it gets
+the compact prompt (`usesCompactPrompt`, `server/context/compact-prompt.ts`):
+Pi on a local host's model, and an engine that answers a model server of this
+machine or network (`ProviderInstance.localModel`, the "Another server" chat
+engine). The agents server lists the heart of a chat turn (the tools Claude
+Code loads up front for a bot with no recorded use, the chat-turn core plus
+the bot's own pins once its use is known) and `search_tools`,
+`describe_tool`, `call_tool`; a big catalog of the bot's own servers lists
+only the tools its person's bots use, behind its gate's search
+(`compactGateSearch`). Pi mounts it in `buildMcpServers`, the chat engines in
+`chatMcpServers` (`server/drivers/chat-mcp-servers.ts`), both through
+`server/drivers/compact-mounts.ts`; a call through `call_tool` is read as the
+tool it runs on both. A bot or server set to `localPrompt: "full"` keeps the
+whole list. Measured on a one-word turn (#5927): 128 tools and 44,218 prompt
+tokens before, 42 tools and 18,863 after.
+
 ## Tools a bot leaves out of its next conversations (#4527, lots A and B)
 
 Use is counted on every engine under one id per tool, `<server>/<tool>`
@@ -150,8 +168,9 @@ the session; the other left out tools stay as the session froze them.
 
 - Claude Code keeps its native tool search (every name listed, rare schemas
   deferred, the session's compact pins loaded); a compact prompt (Pi on a
-  local model) keeps its compact listing; the external runtime's 9-tool
-  profile is never pruned.
+  local model, a chat-completions engine on a model server of this network)
+  keeps its compact listing; the external runtime's 9-tool profile is never
+  pruned.
 - Codex, the ACP engines, Muse Code, Pi on a cloud model and the
   chat-completions engines get `SAGAX_COMPACT_TOOLS` with core `kept`: the
   agents proxy lists every tool but the session's left out ones, plus

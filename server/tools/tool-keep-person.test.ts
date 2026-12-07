@@ -54,6 +54,12 @@ describe("what the card says is left out, per engine family", () => {
     expect(engineLeavesOut("crm/old_report", engine)).toBe(false);
   });
 
+  it("#5927: an engine on a model server of this network reads as a compact prompt, the same engine in the cloud does not", () => {
+    expect(toolKeepEngine({ modelSelection: { model: "small-local" } }, { driverKind: "openai-compat", localModel: true }, {})).toEqual({ driverKind: "openai-compat", compactPrompt: true });
+    expect(toolKeepEngine({ modelSelection: { model: "small-local" } }, { driverKind: "openai-compat" }, {})).toEqual({ driverKind: "openai-compat", compactPrompt: false });
+    expect(toolKeepEngine({ localPrompt: "full", modelSelection: { model: "small-local" } }, { driverKind: "openai-compat", localModel: true }, {}).compactPrompt).toBe(false);
+  });
+
   it("Claude Code and a compact prompt leave out a connector's tools too", () => {
     expect(engineLeavesOut("crm/old_report", toolKeepEngine({}, "claudeAgent", {}))).toBe(true);
     expect(engineLeavesOut("crm/old_report", { driverKind: "piAgent", compactPrompt: true })).toBe(true);

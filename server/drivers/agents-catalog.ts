@@ -484,6 +484,14 @@ export function compactToolsFromEnv(env: Record<string, string | undefined>): Co
   }
 }
 
+/** #1276: the SAGAX_COMPACT_TOOLS of a compact prompt (a local model): its
+ * agents core and the bot's own pins, sorted, so the same use gives the same
+ * bytes in every conversation. Pi and the chat engines mount it the same way
+ * (#5927). */
+export function compactToolsEnv(agents: { core: "default" | "used"; pinned: readonly string[] }): string {
+  return JSON.stringify({ core: agents.core, pinned: [...new Set(agents.pinned)].sort() });
+}
+
 /** #4527 lot C: the SAGAX_COMPACT_TOOLS of a session that leaves out these
  * agents tools (bare names), on an engine with no tool search of its own.
  * Sorted, so one verdict gives the same bytes in every conversation. */

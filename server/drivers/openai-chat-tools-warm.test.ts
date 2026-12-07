@@ -221,6 +221,33 @@ rl.on("line", (line) => {
     cleanup();
   });
 
+  it("#5927: a compact prompt's prewarm is found under the fingerprint its turn reads, never under the whole list's", async () => {
+    cleanup();
+    const cache = createWarmToolSessions();
+    const agents = fakeMcp("agents");
+    const compactPrompt = { agents: { core: "default" as const, pinned: ["propose_routine"] }, pinned: { crm: ["get_deal"] } };
+    const turn = {
+      threadId: `t-compact-${process.pid}`,
+      botId: "bot-osprey",
+      text: "",
+      warmOnly: true,
+      compactPrompt,
+      integrations: { agents: { ...agents, env: { ...agents.env, SAGAX_COMMS_TOKEN: "tok-1", SAGAX_TURN_DEPTH: "0", SAGAX_BOT_ID: "bot-osprey" } } },
+    };
+    expect(await cache.prewarm(turn as never, { computerUse: false, driverKind: "openai-compat", person: "person-osprey" })).toBe("mounted");
+    const limit = chatToolsTurnLimit({ toolsEnabled: true, toolLimit: undefined, driverKind: "openai-compat" });
+    if (!limit.ok) throw new Error(limit.error);
+    const integrations = withWarmTokens(turn as never, turn.threadId).integrations;
+    const base = { computerUse: false, toolLimit: limit.toolLimit, callTimeoutMs: undefined };
+    expect(cache.get(turn.threadId, chatToolsFingerprint(integrations, { ...base, compact: compactPrompt }), "person-osprey")).toBeDefined();
+    expect(cache.get(turn.threadId, chatToolsFingerprint(integrations, base), "person-osprey")).toBeUndefined();
+    // the bot's pins changed: another mount
+    expect(chatToolsFingerprint(integrations, { ...base, compact: { ...compactPrompt, agents: { core: "used", pinned: [] } } }))
+      .not.toBe(chatToolsFingerprint(integrations, { ...base, compact: compactPrompt }));
+    await cache.releaseAll();
+    cleanup();
+  });
+
   it("idle release drops an unused prewarmed mount", async () => {
     cleanup();
     const cache = createWarmToolSessions();

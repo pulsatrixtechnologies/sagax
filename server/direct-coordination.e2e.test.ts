@@ -1187,8 +1187,12 @@ it("gives a teammate each request once, never also as a bare assistant line", ()
  * where `answer` replies to every chat request. */
 async function onLoopbackEngine(f: any, answer: (res: ServerResponse) => void): Promise<() => Promise<void>> {
   const llm = createServer(async (req, res) => {
-    for await (const _ of req) { /* drain */ }
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
     if (req.url?.endsWith("/models")) { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ data: [{ id: "loop-model" }] })); return; }
+    // A loopback URL is a model server of this machine (#5927): Sagax also asks
+    // it what it announces (GET /props, #6597), which is no chat round.
+    if (!raw.trim()) { res.writeHead(404); res.end("{}"); return; }
     answer(res);
   });
   await new Promise<void>(resolve => llm.listen(0, "127.0.0.1", resolve));

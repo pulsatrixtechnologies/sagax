@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { annotationPrompt, parseAnnotationMessage, PAGE_ANNOTATION_MESSAGE } from "../../shared/published-pages";
-import { pageGone, pageReadingUrl, previewSrc } from "./page-controls";
+import { pageFrameAppearance, pageGone, pageReadingUrl, previewSrc } from "./page-controls";
 import { ApiError } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { acceptAnnotation, acceptScroll, needsLinkConfirm, newerVersion, pageErrorText, pageVersionToShow, renameTitle, republishBody, MAX_ANNOTATIONS } from "./PageViewer";
@@ -92,6 +92,13 @@ describe("the open page's pure rules (2026-10-28)", () => {
     expect(previewSrc("/pages/preview/abcdefgh12345678/2", { y: -1 })).toBe("/pages/preview/abcdefgh12345678/2");
   });
 
+  it("the style choice changes what the frame is asked to draw", () => {
+    expect(previewSrc("/pages/preview/abcdefgh12345678/2", { bare: true, theme: "dark", appearance: "own" })).toBe("/pages/preview/abcdefgh12345678/2?bare=1&theme=dark&appearance=own");
+    expect(previewSrc("/pages/preview/abcdefgh12345678/2", { appearance: "application" })).toBe("/pages/preview/abcdefgh12345678/2?appearance=application");
+    expect(pageFrameAppearance({ appearance: "own" })).toBe("own");
+    expect(pageFrameAppearance(undefined)).toBe("application");
+  });
+
   it("takes a scroll report only from the page's own frame, as a whole number", () => {
     const frame = {} as Window;
     expect(acceptScroll({ source: frame, data: { type: "sagax-page-scroll", v: 1, y: 120 } }, frame)).toBe(120);
@@ -120,7 +127,12 @@ describe("the open page's pure rules (2026-10-28)", () => {
 describe("the page's links and a deleted page (0.8.11)", () => {
   it("Open in browser and Copy link take the page's reading link only, never the app's address", () => {
     expect(pageReadingUrl("https://sagax.example.com/pages/view/abc.def")).toBe("https://sagax.example.com/pages/view/abc.def");
-    for (const bad of ["https://sagax.example.com/", "https://sagax.example.com/pages/preview/abcdefgh/1", "https://sagax.example.com/settings", "javascript:alert(1)", "/pages/view/abc", "", undefined, null]) {
+    // the readable address of a page with a slug (#6380)
+    expect(pageReadingUrl("https://sagax.example.com/pages/view/rapport-trimestriel")).toBe("https://sagax.example.com/pages/view/rapport-trimestriel");
+    // an accented address, as new URL writes it, and a slug with a dot
+    expect(pageReadingUrl("https://sagax.example.com/pages/view/été")).toBe("https://sagax.example.com/pages/view/%C3%A9t%C3%A9");
+    expect(pageReadingUrl("https://sagax.example.com/pages/view/a-b.c_d")).toBe("https://sagax.example.com/pages/view/a-b.c_d");
+    for (const bad of ["https://sagax.example.com/pages/view/", "https://sagax.example.com/pages/view/a%2Fb", "https://sagax.example.com/pages/view/%E0%A4%A", "https://sagax.example.com/pages/view/rap%20port", "https://sagax.example.com/", "https://sagax.example.com/pages/preview/abcdefgh/1", "https://sagax.example.com/settings", "javascript:alert(1)", "/pages/view/abc", "", undefined, null]) {
       expect(pageReadingUrl(bad), String(bad)).toBeNull();
     }
   });

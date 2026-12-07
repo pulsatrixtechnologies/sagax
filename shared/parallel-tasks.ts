@@ -57,6 +57,10 @@ export interface ParallelTaskRef {
   /** On the card only: the last state the server recorded. While the task
    * runs, clients read live state from the task itself (busy, activity). */
   state?: ParallelTaskState;
+  /** On the card only: a line said on a call left the conversation for this
+   * task (heavy work under Auto, server/voice/voice-call-auto-model.ts). The
+   * call says once that the bot is on it. */
+  besideCall?: boolean;
   startedAt?: number;
   endedAt?: number;
 }

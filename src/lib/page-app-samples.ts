@@ -8,13 +8,16 @@
 // large volume of made-up rows in the page from one seed, computes every
 // figure it shows from those rows, and reads no account. Nothing is stored.
 //
-// Pure. The gallery in Settings > Published pages reads it, and the server
+// Pure. The published pages page (src/components/PublishedPagesPage.tsx) reads it, and the server
 // reads it to answer GET /api/pages/samples (server/routes/published-pages.ts),
 // so a copy is the same page whatever drew the gallery.
 import { pageCapabilitiesOf, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import type { PageKind } from "../../shared/published-pages.ts";
 import { stateRulesOf, type StateRules } from "../../shared/page-state.ts";
+import { ACCOUNTING_HTML } from "./page-samples/accounting.ts";
 import { DEVICES_HTML } from "./page-samples/devices.ts";
+import { LAW25_HTML } from "./page-samples/law25.ts";
+import { PEOPLE_HTML } from "./page-samples/people.ts";
 import { SERVICE_DESK_HTML } from "./page-samples/service-desk.ts";
 
 /** What a copy of a sample stores on the person's page. */
@@ -73,6 +76,9 @@ function sample(id: string, title: string, summary: string, content: string): Pa
 /** The samples, in the order the gallery shows them. */
 export const PAGE_APP_SAMPLES: readonly PageAppSample[] = [
   sample("service-desk", "Service desk", "A year of tickets for 64 client companies, against the response and resolution targets, with a timeline to scrub and replay.", SERVICE_DESK_HTML),
+  sample("accounting", "Accounting", "Five years of a ledger read in plain words: income, expenses, margins by service and by client, the charges that come back, and a budget to drag.", ACCOUNTING_HTML),
+  sample("law-25", "Privacy compliance", "Quebec's Law 25: a register of 220,000 records of personal information, the incidents log, the assessments due and a readiness score computed from the entries.", LAW25_HTML),
+  sample("people", "People", "Ten years of an organization, one dot per person: headcount, the hiring pipeline, the absences calendar, certifications that expire and turnover.", PEOPLE_HTML),
   sample("devices", "Devices and patching", "240,000 endpoints through a 30-day patch cycle: one cell per endpoint, the rollout ring by ring, and a grid that stays fast.", DEVICES_HTML),
 ];
 

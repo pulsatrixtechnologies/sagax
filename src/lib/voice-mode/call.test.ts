@@ -15,7 +15,7 @@ import type { SpeakerEmbedder } from "./speaker-id";
 import { voiceprintOf } from "./speaker-id";
 import { SPECULATIVE_REVISE_MS } from "./speculative";
 import { LiveTranscriber } from "./stt-stream";
-import { BARGE_IN_CONFIRM_MS } from "./turns";
+import { BARGE_IN_CONFIRM_MS, PAUSE_PRESETS } from "./turns";
 import { VAD_FRAME, type VoiceProbability } from "./vad";
 import type { VoiceModeSettings } from "../../../shared/voice-mode";
 
@@ -307,8 +307,8 @@ describe("VoiceCall", () => {
     expect(t.socket().audioBytes).toBeLessThan(72 * VAD_FRAME * 2);
     const turn = t.utterances[0]!.metrics;
     // ended about one endpoint (the normal pause) after the last voiced frame
-    expect(turn.endedAt - turn.stoppedAt).toBeGreaterThanOrEqual(700);
-    expect(turn.endedAt - turn.stoppedAt).toBeLessThan(800);
+    expect(turn.endedAt - turn.stoppedAt).toBeGreaterThanOrEqual(PAUSE_PRESETS.normal.endpointMs);
+    expect(turn.endedAt - turn.stoppedAt).toBeLessThan(PAUSE_PRESETS.normal.endpointMs + 100);
     expect(t.call.current.phase).toBe("thinking");
   });
 
@@ -346,7 +346,7 @@ describe("VoiceCall", () => {
     expect(t.player.ducks).toBeGreaterThan(before);
   });
 
-  it("barge-in: ducks the bot on the first voiced frame, keeps it ducked at 128 ms, cuts it once the words come", async () => {
+  it("barge-in: ducks the bot on the first voiced frame, silences it at 128 ms, cuts it once the words come", async () => {
     const t = await setup({ transcripts: ["wait, stop"] });
     t.call.setBotBusy(true);
     void t.call.say("Here is a long answer. It goes on and on for a while.");
@@ -359,10 +359,13 @@ describe("VoiceCall", () => {
     expect(t.player.ducks).toBe(1);
     // a first frame may be a cough: about -6 dB
     expect(t.player.duckLevel).toBe(DUCK_SOFT);
-    // speech-start (128 ms) only keeps it ducked, now at 12%
+    // speech-start (128 ms): the person no longer hears the bot under
+    // their own voice, and nothing is cancelled until their words say so
     await t.feed(0.95, 0.06, 4);
     expect(t.call.current).toMatchObject({ phase: "hearing", bargePending: true });
     expect(t.player.duckLevels).toEqual([DUCK_SOFT, DUCK_LEVEL]);
+    expect(t.player.duckLevel).toBe(0);
+    expect(t.clock() - onset).toBeLessThanOrEqual(160);
     expect(t.player.cancels).toBe(0);
     expect(t.interrupts).toHaveLength(0);
     // xAI's first words are the person's: the bot is cut at once
@@ -658,7 +661,9 @@ describe("VoiceCall", () => {
   });
 
   it("a local call whose source streams its words follows the pause preference; one that uploads each phrase waits the steady silence", async () => {
-    // 736 ms of silence: past Normal's endpoint, under the steady one
+    // 736 ms of silence: past Normal's endpoint, under the steady one a
+    // Patient person keeps (the plain steady silence is Normal's half second
+    // since [D-20261206-119]: see steady-endpoint.test.ts)
     const quiet = 23;
     const streams = await setup({ transcripts: ["call Max about the invoice"], settings: { fullDuplex: false }, options: { localSpeech: true } });
     await streams.feed(0.95, 0.05, 30);
@@ -667,7 +672,7 @@ describe("VoiceCall", () => {
     expect(streams.utterances.map((u) => u.text)).toEqual(["call Max about the invoice"]);
     expect(streams.upload).not.toHaveBeenCalled();
 
-    const uploads = await setup({ socketFails: true, settings: { fullDuplex: false }, options: { localSpeech: true } });
+    const uploads = await setup({ socketFails: true, settings: { fullDuplex: false, pause: "patient" }, options: { localSpeech: true } });
     await uploads.feed(0.95, 0.05, 30);
     await uploads.feed(0.02, 0.001, quiet);
     await uploads.settle();
@@ -675,6 +680,16 @@ describe("VoiceCall", () => {
     await uploads.feed(0.02, 0.001, 5);
     await uploads.settle();
     expect(uploads.utterances.map((u) => u.text)).toEqual(["uploaded words"]);
+
+    // the plain steady silence: the half second a realtime call waits
+    const plain = await setup({ socketFails: true, settings: { fullDuplex: false }, options: { localSpeech: true } });
+    await plain.feed(0.95, 0.05, 30);
+    await plain.feed(0.02, 0.001, 14); // 448 ms
+    await plain.settle();
+    expect(plain.utterances).toHaveLength(0);
+    await plain.feed(0.02, 0.001, 3);
+    await plain.settle();
+    expect(plain.utterances.map((u) => u.text)).toEqual(["uploaded words"]);
   });
 
   it("sends the words as the recognizer wrote them when the silence's probe already brought the final words", async () => {
@@ -688,6 +703,42 @@ describe("VoiceCall", () => {
     expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([["You are coming tomorrow?", undefined]]);
     expect(t.utterances[0]!.metrics.earlyStart).toBe(true);
     expect(t.interrupts).toHaveLength(0);
+  });
+
+  it("a turn the person carried on teaches its pause: their next pause of that length stays inside the phrase", async () => {
+    const t = await setup({
+      transcripts: ["I wanted to ask you something", "about the capital of France.", "I wanted to ask you something about the capital of Spain."],
+      settings: { fullDuplex: false, fasterEndOfTurn: false },
+    });
+    const pause = 25; // 800 ms: longer than Normal's wait
+    // a first phrase with that pause in it: the pause ends the turn, the rest carries it on
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, pause);
+    await t.settle();
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 45);
+    await t.settle();
+    expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([
+      ["I wanted to ask you something", undefined],
+      ["I wanted to ask you something about the capital of France.", true],
+    ]);
+    // the bot was started on the fragment, stopped, and started again
+    expect(t.interrupts).toHaveLength(1);
+    t.call.setBotBusy(false);
+    await t.feed(0.02, 0.001, 60);
+    // the next phrase, said the same way: the pause no longer ends the turn
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, pause);
+    await t.settle();
+    expect(t.utterances).toHaveLength(2);
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 45);
+    await t.settle();
+    // one phrase, one turn of the bot
+    expect(t.utterances.slice(2).map((u) => [u.text, u.continues])).toEqual([["I wanted to ask you something about the capital of Spain.", undefined]]);
+    expect(t.interrupts).toHaveLength(1);
+    // a silence past the range of the pause preference still ends a turn
+    expect(t.call.endpointMs).toBeLessThanOrEqual(1_100);
   });
 
   it("pins the chosen voice for the session: a settings read that reports no voice keeps it", async () => {
@@ -905,7 +956,7 @@ describe("latency (docs/voice-mode-xai.md, Latency)", () => {
     await t.settle();
     expect(t.utterances.map((u) => u.text)).toEqual(["What time is it in Tokyo?"]);
     const turn = t.utterances[0]!.metrics;
-    // the Normal endpoint is 700 ms; a finished sentence ends at completeMs
+    // under the Normal endpoint: a finished sentence ends at completeMs
     expect(turn.endedAt - turn.stoppedAt).toBeLessThan(420);
     expect(turn.earlyEnd).toBe(true);
     // sent on the partial: no wait for the final's round trip
@@ -1475,7 +1526,7 @@ describe("faster end of turn (docs/voice-mode-xai.md, Latency)", () => {
       await t.feed(0.02, 0.001, 40);
       await t.settle();
       const turn = t.utterances[0]!.metrics;
-      expect(turn.endedAt - turn.stoppedAt, JSON.stringify(settings)).toBeGreaterThanOrEqual(700);
+      expect(turn.endedAt - turn.stoppedAt, JSON.stringify(settings)).toBeGreaterThanOrEqual(PAUSE_PRESETS["pause" in settings ? "patient" : "normal"].endpointMs);
       expect(turn.contourEnd).toBeUndefined();
     }
   });
@@ -1566,7 +1617,7 @@ describe("understanding the person (docs/voice-mode-xai.md, Turn-taking)", () =>
     await t.settle();
     const turn = t.utterances[0]!.metrics;
     expect(turn.earlyEnd).toBeUndefined();
-    expect(turn.endedAt - turn.stoppedAt).toBeGreaterThanOrEqual(1_400);
+    expect(turn.endedAt - turn.stoppedAt).toBeGreaterThanOrEqual(PAUSE_PRESETS.normal.endpointMs + PAUSE_PRESETS.normal.incompleteMs);
   });
 
   it("a candidate cancelled a moment ago gives its frames back: \"Ok... regarde\" keeps Ok", async () => {

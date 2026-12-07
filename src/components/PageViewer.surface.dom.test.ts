@@ -67,7 +67,7 @@ describe("the open page", () => {
     rememberPagePlace("abcdefgh12345678", 320);
     render({});
     await flush();
-    expect(frameSrc()).toMatch(/^\/pages\/preview\/abcdefgh12345678\/1\?bare=1&theme=(light|dark)&y=320$/);
+    expect(frameSrc()).toMatch(/^\/pages\/preview\/abcdefgh12345678\/1\?bare=1&theme=(light|dark)&y=320&appearance=application$/);
     // the page is never handed over as a srcdoc
     expect(host.querySelector("iframe[srcdoc]")).toBeNull();
   });
@@ -109,7 +109,7 @@ describe("the open page", () => {
     summary = { ...summary, versions: [version(1), version(2)] };
     render({ latestVersion: 2 });
     await flush();
-    expect(frameSrc()).toMatch(/\/2\?bare=1&theme=(light|dark)&y=900$/);
+    expect(frameSrc()).toMatch(/\/2\?bare=1&theme=(light|dark)&y=900&appearance=application$/);
   });
 
   it("the round × closes", async () => {

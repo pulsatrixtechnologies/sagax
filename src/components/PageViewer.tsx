@@ -573,9 +573,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const shown = page?.versions.find((entry) => entry.n === version);
   // the place is read once per drawing: scrolling never reloads the frame
   const src = useMemo(
-    () => (previewPath ? previewSrc(previewPath, { annotate: annotating, bare: true, theme, skin, y: pagePlace(pageId) }) : null),
+    () => (previewPath ? previewSrc(previewPath, { annotate: annotating, bare: true, theme, skin, y: pagePlace(pageId), appearance: page?.appearance === "own" ? "own" : "application" }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [previewPath, annotating, theme, skin, pageId, reloads],
+    [previewPath, annotating, theme, skin, pageId, reloads, page?.appearance],
   );
   const title = page?.title ?? initialTitle;
   // Top-bar pin (#5463): separate from Library page.pinned.

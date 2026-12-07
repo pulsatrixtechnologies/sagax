@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { CatalogInstance } from "../../shared/provider-catalog.ts";
 import { desktopModelGrant, withDesktopModelPerson } from "../desktop/desktop-model-grant.ts";
 import { carryKey, createMediaSourcesFor, issuedKey } from "./provider-sources.ts";
@@ -40,6 +40,24 @@ describe("catalog media transports", () => {
     expect(speech.find(({ payer }) => payer === "org")).toMatchObject({ id: "server:shared", model: "narrator" });
     expect(speech.every(({ payer }) => payer !== "computer")).toBe(true);
     expect(await resolve("viewer", "transcription")).toEqual([]);
+  });
+
+  it("a person's own speech server carries the stream its speaking model announces", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => Response.json({
+      data: [{ id: "reader", capabilities: String(input).includes("streams.") ? ["audio.speech", "tts.stream"] : ["audio.speech"] }],
+    })));
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const resolve = createMediaSourcesFor({
+      organization: false, instances: () => [], server: () => null, orgMeansForMembers: () => false, computer: () => [],
+      ownSpeechServers: () => [
+        { id: "sx-streams", name: "Streams", url: "http://streams.example.test/v1", models: [] },
+        { id: "sx-plain", name: "Plain", url: "http://plain.example.test/v1", models: [] },
+      ],
+    });
+    expect(await resolve(null, "speech")).toEqual([
+      { id: "server:sx-streams", label: "Streams", baseUrl: "http://streams.example.test/v1", model: "reader", streams: ["tts.stream"], payer: "me" },
+      { id: "server:sx-plain", label: "Plain", baseUrl: "http://plain.example.test/v1", model: "reader", payer: "me" },
+    ]);
   });
 
   it("issues a computer grant only when a source is used, never on a status read", async () => {

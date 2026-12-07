@@ -293,6 +293,14 @@ describe("live Claude catalog (#4973)", () => {
 
   it("leaves the picker empty when the account's list cannot be read (#6256)", async () => {
     delete process.env.SAGAX_DISABLE_LIVE_MODEL_LISTS;
+    const previousBase = process.env.ANTHROPIC_BASE_URL;
+    const previousModel = process.env.ANTHROPIC_MODEL;
+    const previousConfigDir = process.env.CLAUDE_CONFIG_DIR;
+    const previousVitest = process.env.VITEST;
+    delete process.env.ANTHROPIC_BASE_URL;
+    delete process.env.ANTHROPIC_MODEL;
+    delete process.env.CLAUDE_CONFIG_DIR;
+    process.env.VITEST = "true";
     globalThis.fetch = (async () => { throw new Error("offline"); }) as typeof fetch;
     const home = mkdtempSync(join(tmpdir(), "demo-claude-live-off-"));
     scratchDirs.push(home);
@@ -305,6 +313,14 @@ describe("live Claude catalog (#4973)", () => {
     } finally {
       await instance.dispose();
       rmSync(startupModelCachePath(instanceId)!, { force: true });
+      if (previousBase === undefined) delete process.env.ANTHROPIC_BASE_URL;
+      else process.env.ANTHROPIC_BASE_URL = previousBase;
+      if (previousModel === undefined) delete process.env.ANTHROPIC_MODEL;
+      else process.env.ANTHROPIC_MODEL = previousModel;
+      if (previousConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = previousConfigDir;
+      if (previousVitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = previousVitest;
     }
   });
 });

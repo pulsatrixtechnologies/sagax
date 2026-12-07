@@ -27,7 +27,8 @@
 // goes to the reader's action journal. A read the page's own person makes
 // is the one their page's data schedule runs again (#6378,
 // server/pages/page-data-refresh.ts): through this same call, with no card
-// (`unattended`: an Ask first with no answer waits, ask_first).
+// (`unattended`: an Ask first runs on the person's Always allow only, never
+// spends their Allow once, and otherwise waits, ask_first).
 //
 // A version the page proposes is the edit of the reader who clicked, for
 // the page's person and its editors only (anyone else: not_allowed); it is a
@@ -383,10 +384,13 @@ export async function runPageConnectorCall(
   const card = verdict.rule === "ask" || (outbound && verdict.rule !== "allow" && !verdict.acts);
   if (card) {
     const ask = { person: env.person, pageId: env.scopeId, version, source: `connector:${mcpTool}` };
-    if (!deps.approvals || !deps.approvals.use(ask)) {
-      if (!deps.approvals) return { kind: "refuse", status: 503, code: "unavailable" };
-      // a schedule's read opens no card for a person who is not there: it waits for their answer
-      if (env.unattended) return { kind: "refuse", status: 409, code: "ask_first" };
+    if (!deps.approvals) return { kind: "refuse", status: 503, code: "unavailable" };
+    // a schedule's read, with nobody there, never spends the person's Allow
+    // once (that is for their own click): it runs on their Always allow
+    // only, else it opens no card and waits for their answer
+    if (env.unattended) {
+      if (!deps.approvals.keptAlways(ask)) return { kind: "refuse", status: 409, code: "ask_first" };
+    } else if (!deps.approvals.use(ask)) {
       const answer: PageActAskFirst = { error: fr ? `Cette page veut utiliser ${entry.name} avec ton compte : ${toolId}.` : `This page wants to use ${entry.name} with your account: ${toolId}.`, code: "ask_first", approvalId: deps.approvals.open(ask), source: ask.source, label: summary, version, by: verdict.rule === "ask" && verdict.by ? verdict.by : "page", always: deps.approvals.alwaysOffered() };
       return { kind: "ask", body: answer };
     }

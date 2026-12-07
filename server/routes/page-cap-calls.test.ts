@@ -479,6 +479,24 @@ describe("connector.call (lot 7): the reader's own connectors", () => {
     expect(full.hubCall).not.toHaveBeenCalled();
   });
 
+  it("#6378: a schedule's read never spends the person's Allow once: it reads on their Always allow only", async () => {
+    const { routes, deps, hubCall } = withConnectors({ rule: "ask", full: true });
+    const env = { caps: { ...BASE, ...CONNECTORS }, version: 1, scopeId: "page-1", person: "person-a", viewer: { principalId: "person-a", computerOwner: false }, lang: "en" as const, unattended: true };
+    const asked = await call(routes, A, "/api/pages/page-1/connector", "POST", read);
+    expect((await call(routes, A, `/api/pages/page-1/data-approvals/${String(asked.body.approvalId)}`, "POST", { answer: "once" })).status).toBe(200);
+    // the schedule's tick waits, and leaves the Allow once to the person's own click
+    expect(await runPageConnectorCall(deps, env, { ...read, click: false })).toMatchObject({ kind: "refuse", code: "ask_first" });
+    expect(hubCall).not.toHaveBeenCalled();
+    expect((await call(routes, A, "/api/pages/page-1/connector", "POST", read)).status).toBe(200);
+    expect(hubCall).toHaveBeenCalledTimes(1);
+    // Always allow: the schedule reads, and reads again
+    const again = await call(routes, A, "/api/pages/page-1/connector", "POST", read);
+    expect((await call(routes, A, `/api/pages/page-1/data-approvals/${String(again.body.approvalId)}`, "POST", { answer: "always" })).status).toBe(200);
+    expect(await runPageConnectorCall(deps, env, { ...read, click: false })).toMatchObject({ kind: "ok", read: true });
+    expect(await runPageConnectorCall(deps, env, { ...read, click: false })).toMatchObject({ kind: "ok", read: true });
+    expect(hubCall).toHaveBeenCalledTimes(3);
+  });
+
   it("runs a change only from a click, and through the reader's card: Allow once is one call", async () => {
     const { routes, hubCall, journal } = withConnectors();
     expect((await call(routes, B, "/api/pages/page-1/connector", "POST", change)).body.code).toBe("bad_request");

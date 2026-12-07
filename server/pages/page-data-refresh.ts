@@ -1,8 +1,8 @@
 // A page's declared data on an interval (#6378): the server re-reads the
-// data sources the published version declares, and the reads of the
-// person's own connectors it declares (connector.call, ConnectWise among
-// them), as the person who owns that schedule, whether or not that page is
-// open. The person's page list shows
+// data sources the published version declares, whether or not that page is
+// open, and the reads of the person's own connectors it declares
+// (connector.call, ConnectWise among them) while that person has the page
+// open, as the person who owns that schedule. The person's page list shows
 // when it last ran and the last error; the schedule and its record are the
 // page's own fields (dataRefresh), kept with the page index.
 //
@@ -27,7 +27,9 @@
 // Storage: the page record (published-pages.json). A page with no schedule
 // stores nothing; a deleted page takes its record with it. The connector
 // reads to run again are kept in memory only, one per declared tool: the
-// page's person makes them again when they next open the page.
+// page's person makes them again when they next open the page. A connector
+// read's answer is not kept: it runs only while that person has the page
+// open (their open page reads it again), never for a page nobody has open.
 import type { PageDataSchedule } from "../../shared/page-capabilities.ts";
 import { redactSecretsInText } from "../redact.ts";
 
@@ -103,8 +105,13 @@ export interface PageDataRefreshDeps {
   read(auth: unknown, input: { name: string; pageId: string; botId: string }): Promise<unknown>;
   /** One connector read, through the page's own connector path, with no
    * card: "waiting" when it needs the person's answer. Throws on a refusal
-   * (`code: "denied"` for a rule's Deny) or a failed call. */
+   * (`code: "denied"` for a rule's Deny, with `reason: "person_rule"` when
+   * the rule is the person's own) or a failed call. */
   readConnector?(target: PageDataRefreshTarget, read: PageConnectorRead): Promise<"ok" | "waiting">;
+  /** Whether this person has the page open now (page-live). A connector
+   * read's answer is kept nowhere: it is read again by that person's open
+   * page only, so with no page of theirs open it is not run. */
+  isOpen?(pageId: string, person: string): boolean;
   /** A run ended. `via`: what started it, the interval or the person's
    * Refresh now. The person sets the schedule on the page itself
    * (PATCH /api/pages/:id, setPageDataRefresh). */
@@ -224,12 +231,15 @@ export function createPageDataRefresh(options: PageDataRefreshDeps): PageDataRef
   const runOne = async (target: PageDataRefreshTarget, record: PageDataRefreshRecord, via: "interval" | "now") => {
     const { id: pageId } = target;
     const names = target.declared;
-    const reads = options.readConnector ? connectorReadsOf(target) : [];
+    // a connector read runs only while the person who made it has the page
+    // open: that page reads it again; with none open nobody would see it
+    const reads = options.readConnector ? connectorReadsOf(target).filter((read) => options.isOpen?.(pageId, read.by) !== false) : [];
     let error = "";
     let waiting = false;
-    const refused = (cause: unknown) => (cause as { code?: unknown })?.code === "denied"
-      ? "Your organization refuses this page's data read."
-      : pageDataRefreshErrorText(cause instanceof Error ? cause.message : "This data could not be read now.");
+    // a Deny says whose rule it is: the person's own, or the organization's
+    const refused = (cause: unknown) => (cause as { code?: unknown })?.code !== "denied"
+      ? pageDataRefreshErrorText(cause instanceof Error ? cause.message : "This data could not be read now.")
+      : (cause as { reason?: unknown }).reason === "person_rule" ? "Your own rule refuses this page's data read." : "Your organization refuses this page's data read.";
     if (!target.auth || (!names.length && !reads.length)) {
       // nothing declared, or nobody to read as: the schedule stays, idle
     } else {

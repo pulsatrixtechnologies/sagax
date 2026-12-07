@@ -21,21 +21,21 @@ export interface Host {
   publishedPages: Pick<PublishedPages, "list" | "get" | "capabilities" | "setDataRefresh">;
   pageSources: Pick<PageSources, "get">;
   pageDataApprovals: PageDataApprovals;
-  pageLive: Pick<PageLive, "people" | "data" | "connector">;
+  pageLive: Pick<PageLive, "people" | "data" | "connector" | "isOpen">;
   customRules: { orgRules(): readonly CustomRule[] };
   /** The reader's own connectors, as a page calls them (server/index.ts). */
   pageReaderConnectors: NonNullable<PageCapCallDeps["connectors"]>;
 }
 
 /** The page's declared data on an interval, as the person who owns the
- * schedule, whether or not that page is open. The same declared sources and
- * the same bounds as their open page's reads: the organization's Deny and
- * Ask first in the person's context, their recorded answer, and the very
- * source.read with the person's own session. A declared connector read is
- * the call their page last made for that tool, through the page's own
- * connector path (runPageConnectorCall) with no card. The last run and the
- * last error are the page's own (dataRefresh), shown to them in the page
- * list. Declared sources only; a tool of the page that has no source never
+ * schedule, a source whether or not that page is open. The same declared
+ * sources and the same bounds as their open page's reads: the organization's
+ * Deny and Ask first in the person's context, their recorded answer, and the
+ * very source.read with the person's own session. A declared connector read
+ * is the call their page last made for that tool, through the page's own
+ * connector path (runPageConnectorCall) with no card, and only while that
+ * person has the page open. The last run and the last error are the page's
+ * own (dataRefresh), shown to them in the page list. Declared sources only; a tool of the page that has no source never
  * runs here.
  *
  * The person's session comes from the session registry: their own live
@@ -75,7 +75,7 @@ export function createPageDataRefreshHost(getHost: () => Host) {
     if (outcome.kind === "ok") return "ok";
     if (outcome.kind === "ask" || outcome.code === "ask_first") return "waiting";
     const said = typeof outcome.extra?.error === "string" ? outcome.extra.error : `${read.connector} could not be read now.`;
-    throw Object.assign(new Error(said), { code: outcome.code });
+    throw Object.assign(new Error(said), { code: outcome.code, reason: outcome.extra?.reason });
   }
   function pageDataRefresh() {
     const host = getHost();
@@ -114,6 +114,8 @@ export function createPageDataRefreshHost(getHost: () => Host) {
         return source.read(auth as RequestAuth, { params: {}, fresh: true, page: { id: input.pageId, botId: input.botId } });
       },
       readConnector,
+      // a connector read only for the person's open page, which reads it again
+      isOpen: (pageId, person) => pageLive.isOpen(pageId, person),
       // an interval run gives every open bar of that person's page its `data`
       // and `connector` events, so the open page reads the refreshed data on
       // its own. Refresh now: the bar that clicked tells its page itself.

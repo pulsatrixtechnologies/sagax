@@ -13,7 +13,7 @@ function target(over: Partial<PageDataRefreshTarget> = {}): PageDataRefreshTarge
   return { id: "page-1", dataRefresh: null, person: "person-a", version: 1, botId: "bot-a", active: true, declared: ["team-board"], auth: { kind: "session", session: { id: "s" }, via: "cookie", scopes: ["client"] }, ...over };
 }
 
-function world(options: { targets?: PageDataRefreshTarget[]; orgRule?: PageDataRefreshDeps["orgRule"]; allowed?: () => boolean; read?: PageDataRefreshDeps["read"]; readConnector?: PageDataRefreshDeps["readConnector"]; timeoutMs?: number } = {}) {
+function world(options: { targets?: PageDataRefreshTarget[]; orgRule?: PageDataRefreshDeps["orgRule"]; allowed?: () => boolean; read?: PageDataRefreshDeps["read"]; readConnector?: PageDataRefreshDeps["readConnector"]; isOpen?: PageDataRefreshDeps["isOpen"]; timeoutMs?: number } = {}) {
   const pages = options.targets ?? [target()];
   const saved = new Map<string, PageDataRefreshTarget["dataRefresh"]>();
   const runs: Array<{ name: string; pageId: string; botId: string }> = [];
@@ -25,6 +25,7 @@ function world(options: { targets?: PageDataRefreshTarget[]; orgRule?: PageDataR
     allowed: options.allowed ?? (() => true),
     read: options.read ?? (async (_auth, input) => { runs.push(input); return { value: { ok: true } }; }),
     ...(options.readConnector ? { readConnector: options.readConnector } : {}),
+    ...(options.isOpen ? { isOpen: options.isOpen } : {}),
     onChange: (change) => { changes.push(change); },
     now: () => now,
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
@@ -209,6 +210,48 @@ describe("connector reads and Refresh now (#6378, review)", () => {
     now += 61_000;
     await refresh.tick();
     expect(saved.get("page-1")).toMatchObject({ waiting: false, error: "Your organization refuses this page's data read." });
+  });
+
+  it("says whose rule refuses a connector read: the person's own, or the organization's", async () => {
+    let reason = "person_rule";
+    const { refresh, saved } = world({
+      targets: [target({ declared: [], dataRefresh: ON, connectors: { ConnectWise: ["find_invoices"] } })],
+      readConnector: async () => { throw Object.assign(new Error("refused"), { code: "denied", reason }); },
+    });
+    refresh.noteConnectorRead("page-1", cw);
+    await refresh.tick();
+    expect(saved.get("page-1")).toMatchObject({ error: "Your own rule refuses this page's data read." });
+    reason = "org_rule";
+    now += 61_000;
+    await refresh.tick();
+    expect(saved.get("page-1")).toMatchObject({ error: "Your organization refuses this page's data read." });
+  });
+
+  it("reads a connector only while the person who made that read has the page open: its answer is kept nowhere else", async () => {
+    const calls: PageConnectorRead[] = [];
+    const open = new Set<string>();
+    const { refresh, saved } = world({
+      targets: [target({ declared: [], dataRefresh: ON, connectors: { ConnectWise: ["find_invoices"] } })],
+      readConnector: async (_target, read) => { calls.push(read); return "ok"; },
+      isOpen: (pageId, person) => open.has(`${pageId}:${person}`),
+    });
+    refresh.noteConnectorRead("page-1", cw);
+    // nobody has the page open: the run is recorded, ConnectWise is not called
+    await refresh.tick();
+    expect(calls).toEqual([]);
+    expect(saved.get("page-1")).toMatchObject({ at: now, error: "", waiting: false });
+    expect(await refresh.refreshNow("page-1")).toMatchObject({ at: now });
+    expect(calls).toEqual([]);
+    // another person's open bar is not that person's page
+    open.add("page-1:person-b");
+    now += 61_000;
+    await refresh.tick();
+    expect(calls).toEqual([]);
+    // the person who made the read opens the page: it runs again
+    open.add("page-1:person-a");
+    now += 61_000;
+    await refresh.tick();
+    expect(calls).toEqual([cw]);
   });
 
   it("refuses Refresh now on a page that is not readable, before any read", async () => {

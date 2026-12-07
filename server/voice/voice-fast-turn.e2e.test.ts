@@ -64,14 +64,16 @@ it("uses the conversation model for every call turn and keeps the spoken lines i
     await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(1);
     const written = t.launched().at(-1)!;
     const model = t.arg(written.argv, "--model");
-    const effort = t.arg(written.argv, "--effort");
+    // nobody chose an effort for this bot: the written turn names none
+    expect(t.arg(written.argv, "--effort")).toBeUndefined();
     await t.call("start");
     for (let turn = 1; turn <= 2; turn++) {
       await t.send(said(turn, `question ${turn}`));
       await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(1 + turn);
       const launch = t.launched().at(-1)!;
       expect(t.arg(launch.argv, "--model")).toBe(model);
-      expect(t.arg(launch.argv, "--effort")).toBe(effort);
+      // and its call turns reason at low (docs/voice-mode-xai.md, "Latency")
+      expect(t.arg(launch.argv, "--effort")).toBe("low");
       expect(t.prompts().at(-1)).toContain(`question ${turn}`);
     }
     await t.call("end");

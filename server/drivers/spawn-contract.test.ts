@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { readFileSync, statSync } from "node:fs";
 
-import { contractChanges, perspicaxTokenFile, sandboxTokenFile, switchesCover, turnFiles, turnSwitches, warmPerspicaxEnv, warmSandboxEnv, withoutTurnTokens } from "./spawn-contract.ts";
+import { contractChanges, modelOnlyChange, perspicaxTokenFile, sandboxTokenFile, switchesCover, turnFiles, turnSwitches, warmPerspicaxEnv, warmSandboxEnv, withoutTurnTokens } from "./spawn-contract.ts";
 
 describe("spawn contract", () => {
   it("names the fields that changed, never their values", () => {
@@ -16,6 +16,20 @@ describe("spawn contract", () => {
     expect(changes.join(" ")).not.toContain("secret");
     expect(contractChanges(before, structuredClone(before))).toEqual([]);
     expect(contractChanges({ a: 1, b: 2, c: 3 }, { a: 2, b: 3, c: 4 }, 2)).toHaveLength(2);
+  });
+
+  it("says when the model is all that changed, so the live process can be moved to it", () => {
+    const launch = (model: string, more: Record<string, unknown> = {}) => ({ args: ["-p", "--effort", "low", "--model", model], system: "s", model, cwd: "/w", ...more });
+    expect(modelOnlyChange(launch("fast"), launch("strong"))).toBe("strong");
+    // the same model, another difference beside the model, or a side without a model: a relaunch
+    expect(modelOnlyChange(launch("fast"), launch("fast"))).toBeNull();
+    expect(modelOnlyChange(launch("fast"), launch("strong", { system: "other" }))).toBeNull();
+    expect(modelOnlyChange(launch("fast"), launch("strong", { cwd: "/elsewhere" }))).toBeNull();
+    expect(modelOnlyChange({ args: ["-p"], model: null }, launch("strong"))).toBeNull();
+    expect(modelOnlyChange(launch("fast"), { args: ["-p"], model: null })).toBeNull();
+    // the changed argument must be the value of --model, on both sides
+    expect(modelOnlyChange({ args: ["-p", "--effort", "low"], model: "fast" }, { args: ["-p", "--effort", "high"], model: "strong" })).toBeNull();
+    expect(modelOnlyChange(undefined, launch("strong"))).toBeNull();
   });
 
   it("masks a turn token so two turns of one call make the same contract", () => {

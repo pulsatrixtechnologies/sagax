@@ -72,6 +72,13 @@ public struct BotPanelRoles: Decodable, Sendable {
         public let lastAt: Double
         public let count: Int
         public var sentAt: Double?
+
+        /// The wording key of a refusal's state line and the values its
+        /// format takes: the one state has a single placeholder (the date),
+        /// so the count is passed only to the other state.
+        public static func stateLine(count: Int, when: String) -> (key: String, values: [String]) {
+            count == 1 ? ("roles.refusal.state.one", [when]) : ("roles.refusal.state.other", [String(count), when])
+        }
     }
 
     public let nodes: [Node]

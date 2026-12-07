@@ -3,7 +3,8 @@
 // CLI. The bot's Works on is Auto, so every turn mounts the desktop's tools
 // without claiming it. The call keeps one engine process while the desktop
 // stays up, starts a fresh one once the desktop was stopped and started
-// again, and never waits for a desktop that still has to come up.
+// again, and never waits for a desktop that still has to come up. A written
+// message does not wait for it either.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -90,8 +91,9 @@ async function fixture(vm: Record<string, unknown>) {
    * tools were mounted, and the boot they were mounted for. */
   const launches = () => (existsSync(launchFile) ? readFileSync(launchFile, "utf8").trim().split("\n").filter(Boolean)
     .map((line) => JSON.parse(line) as { computer: boolean; boot: string | null }) : []);
-  /** A bot on Auto with its own conversation, and a live call on it. */
-  const call = async (name: string, callId: string) => {
+  /** A bot on Auto with its own conversation, and a live call on it
+   * (`live` false: the same lines, written in the chat). */
+  const call = async (name: string, callId: string, live = true) => {
     const bot = (await api("POST", "/api/bots", { name })).bot;
     await api("PATCH", `/api/bots/${bot.id}`, { computer: null, browser: false });
     const thread = bot.threadId as string;
@@ -101,10 +103,10 @@ async function fixture(vm: Record<string, unknown>) {
     const say = async () => {
       said += 1;
       await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text: `question ${said}`,
-        sendId: `${callId}-send-${said}`, voiceCall: { callId, utteranceId: `${callId}-utt-${said}` } });
+        sendId: `${callId}-send-${said}`, ...(live ? { voiceCall: { callId, utteranceId: `${callId}-utt-${said}` } } : {}) });
       await expect.poll(async () => (await replies()).length, { timeout: 20_000 }).toBe(said);
     };
-    await api("POST", `/api/bots/${bot.id}/voice/call`, { threadId: thread, callId, state: "start" });
+    if (live) await api("POST", `/api/bots/${bot.id}/voice/call`, { threadId: thread, callId, state: "start" });
     return { say };
   };
   return { api, call, launches, readState, vmState, log: () => output, close };
@@ -149,6 +151,28 @@ it("answers on a call while a stopped Local VM is still coming up, then mounts i
     await expect.poll(() => t.readState().actions, { timeout: 20_000 }).toEqual([{ action: "start", target: "shared" }]);
     await expect.poll(async () => (await t.api("GET", "/api/local-computer")).ready, { timeout: 20_000 }).toBe(true);
     await line.say();
+    expect(t.launches().at(-1)).toEqual({ computer: true, boot: t.readState().boots.shared });
+  } finally {
+    await t.close();
+  }
+}, 120_000);
+
+it("answers a written message while a stopped Local VM is still coming up, then mounts it", async () => {
+  const t = await fixture({ containers: ["shared"], stopped: ["shared"], stoppedAt: "2026-01-01T10:00:00Z", boots: {}, holdStart: true });
+  try {
+    const chat = await t.call("Zephyr", "chat-desktop-down-1", false);
+    await chat.say();
+    // answered with the desktop still down: nothing waited for it
+    expect(t.readState().holdStart).toBe(true);
+    expect(t.readState().stopped).toContain("shared");
+    expect(t.launches().length).toBeGreaterThan(0);
+    expect(t.launches().every((launch) => !launch.computer)).toBe(true);
+
+    // it comes up beside the chat, and the next message has its tools
+    t.vmState({ ...t.readState(), holdStart: false });
+    await expect.poll(() => t.readState().actions, { timeout: 20_000 }).toEqual([{ action: "start", target: "shared" }]);
+    await expect.poll(async () => (await t.api("GET", "/api/local-computer")).ready, { timeout: 20_000 }).toBe(true);
+    await chat.say();
     expect(t.launches().at(-1)).toEqual({ computer: true, boot: t.readState().boots.shared });
   } finally {
     await t.close();

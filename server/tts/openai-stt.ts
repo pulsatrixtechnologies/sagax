@@ -11,7 +11,8 @@
 // https://developers.openai.com/api/docs/guides/speech-to-text
 import { WebSocket as WsWebSocket } from "ws";
 
-import type { HeaderWebSocket, TranscriptionHandlers, TranscriptionStream } from "./grok.ts";
+import type { LocalModelStream } from "../../shared/local-model-engines.ts";
+import { openTranscriptionStream, type HeaderWebSocket, type TranscriptionHandlers, type TranscriptionStream } from "./grok.ts";
 import { openAiRefusal, openAiResponseError, openAiVoiceApi } from "./openai-voice.ts";
 import { catalogVoiceWord } from "./catalog-voice-words.ts";
 
@@ -60,11 +61,22 @@ function errorMessage(frame: Record<string, unknown>): string {
   return "OpenAI speech to text reported an error. Try again.";
 }
 
+/** A compatible server's refused handshake in this side's words: its status,
+ * or null when it did not answer. A 404 there is the route, never a voice. */
+function catalogRefusal(status: number | null, body = ""): string {
+  if (status === null) return catalogVoiceWord("unreachable");
+  return status === 404 ? catalogVoiceWord("failed", { status }) : openAiRefusal(status, body, true);
+}
+
 export interface OpenAiSttOptions {
   api?: string;
   streamModel?: string;
   fileModel?: string;
   catalog?: boolean;
+  /** A compatible server: the streaming shape its model announces
+   * (shared/local-model-engines.ts LOCAL_MODEL_STREAMS). Absent or
+   * `realtime.transcription`: the Realtime transcription session below. */
+  stream?: LocalModelStream;
   fetch?: typeof fetch;
   Socket?: HeaderWebSocket;
 }
@@ -111,8 +123,13 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
 
     /** A live call's streaming speech to text: one socket per call, a
      * commit per turn (the page's finalize). */
-    openTranscription(key: string, opts: { language?: string; keyterms?: readonly string[] }, handlers: TranscriptionHandlers): TranscriptionStream {
+    openTranscription(key: string, opts: { language?: string; endpointingMs?: number; keyterms?: readonly string[]; format?: boolean }, handlers: TranscriptionHandlers): TranscriptionStream {
       const Socket = options.Socket ?? (WsWebSocket as unknown as HeaderWebSocket);
+      // the shape of xAI's socket, on the server that announces it: the same client
+      if (options.stream === "stt.stream") {
+        return openTranscriptionStream(key, opts, handlers, Socket, { api: api(), model: streamModel(), refused: catalogRefusal, failed: catalogVoiceWord("invalidTranscript") });
+      }
+      const unreachable = options.catalog ? catalogVoiceWord("unreachable") : "Could not reach OpenAI voice. Check your connection.";
       const url = `${api().replace(/^http/, "ws")}/realtime?intent=transcription`;
       const upsample = createUpsampler();
       const texts = new Map<string, string>();
@@ -147,9 +164,9 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
         handlers.onClose();
       };
       try {
-        socket = new Socket(url, { headers: { authorization: `Bearer ${key}` } });
+        socket = new Socket(url, { headers: key ? { authorization: `Bearer ${key}` } : {} });
       } catch {
-        queueMicrotask(() => fail("Could not reach OpenAI voice. Check your connection."));
+        queueMicrotask(() => fail(unreachable));
         return { ready, send() {}, finalize() {}, close() {} };
       }
       const node = socket as unknown as { on?: (event: string, cb: (req: unknown, res: { statusCode?: number; on(event: string, cb: (chunk?: unknown) => void): unknown }) => void) => void };
@@ -157,7 +174,7 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
         node.on("unexpected-response", (_req, res) => {
           let body = "";
           res.on("data", (chunk) => { if (body.length < 2048) body += String(chunk); });
-          const done = () => fail(openAiRefusal(res.statusCode ?? 0, body));
+          const done = () => fail(options.catalog ? catalogRefusal(res.statusCode ?? 0, body) : openAiRefusal(res.statusCode ?? 0, body));
           res.on("end", done);
           res.on("error", done);
         });
@@ -212,7 +229,7 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
           completedItems.add(id);
           handlers.onTranscript({ text: typeof frame.transcript === "string" ? frame.transcript : "", final: true, speechFinal: true, ...(requestId ? { requestId } : {}) });
         } else if (type === "conversation.item.input_audio_transcription.failed") {
-          fail("OpenAI could not transcribe the audio. Try again.");
+          fail(options.catalog ? catalogVoiceWord("invalidTranscript") : "OpenAI could not transcribe the audio. Try again.");
         } else if (type === "error") {
           const code = String(((frame.error ?? {}) as Record<string, unknown>).code ?? "");
           // a finalize with nothing heard: an empty turn, not a failure
@@ -223,10 +240,10 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
             const requestId = commits.splice(index, 1)[0]!.requestId;
             handlers.onTranscript({ text: "", final: true, speechFinal: true, ...(requestId ? { requestId } : {}) });
           }
-          else fail(errorMessage(frame));
+          else fail(options.catalog ? catalogVoiceWord("invalidTranscript") : errorMessage(frame));
         }
       });
-      socket.addEventListener("error", () => fail("Could not reach OpenAI voice. Check your connection."));
+      socket.addEventListener("error", () => fail(unreachable));
       socket.addEventListener("close", () => {
         if (closed) return;
         closed = true;

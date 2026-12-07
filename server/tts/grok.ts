@@ -462,6 +462,18 @@ export const SMART_TURN_THRESHOLD = 0.9;
 /** Smart Turn's own timeout, long for the same reason. */
 export const SMART_TURN_TIMEOUT_MS = 5_000;
 
+/** Another server that speaks this streaming shape (a compatible speech
+ * server whose model announces `stt.stream`, shared/local-model-engines.ts):
+ * its API root, its model, and this side's words for it. Absent: xAI. */
+export interface TranscriptionStreamServer {
+  api: string;
+  model: string;
+  /** a handshake it refused (its HTTP status), or null: it did not answer */
+  refused(status: number | null): string;
+  /** an error frame on the open socket */
+  failed: string;
+}
+
 /** Streaming speech to text for a live call: one connection per call,
  * audio frames in, partial and final transcripts out. The session goes on
  * after a finalize, so every turn of the call reuses it.
@@ -471,9 +483,10 @@ export function openTranscriptionStream(
   options: { language?: string; endpointingMs?: number; keyterms?: readonly string[]; format?: boolean },
   handlers: TranscriptionHandlers,
   Socket: HeaderWebSocket = WsWebSocket as unknown as HeaderWebSocket,
+  server?: TranscriptionStreamServer,
 ): TranscriptionStream {
   const query = new URLSearchParams({
-    model: "grok-voice-transcribe-2.0",
+    model: server?.model ?? "grok-voice-transcribe-2.0",
     encoding: "pcm",
     sample_rate: "16000",
     interim_results: "true",
@@ -494,7 +507,7 @@ export function openTranscriptionStream(
   // vocabulary biasing: the bot's and the person's names, the thread's
   // proper nouns (server/voice/voice-keyterms.ts)
   for (const term of options.keyterms ?? []) query.append("keyterm", term);
-  const url = `${wsBase()}/stt?${query}`;
+  const url = `${server ? server.api.replace(/\/+$/, "").replace(/^http/, "ws") : wsBase()}/stt?${query}`;
   let socket: WebSocket;
   let closed = false;
   let ping: ReturnType<typeof setInterval> | null = null;
@@ -520,13 +533,14 @@ export function openTranscriptionStream(
     handlers.onClose();
   };
   try {
-    socket = new Socket(url, { headers: socketHeaders(key) });
+    // a server of the person's own takes its key when it has one, and no xAI header
+    socket = new Socket(url, { headers: server ? (key ? { authorization: `Bearer ${key}` } : {}) : socketHeaders(key) });
   } catch {
-    queueMicrotask(() => fail("Could not reach Grok voice. Check your connection."));
+    queueMicrotask(() => fail(server ? server.refused(null) : "Could not reach Grok voice. Check your connection."));
     return { ready, send() {}, finalize() {}, close() {} };
   }
   socket.binaryType = "arraybuffer";
-  onRefused(socket, fail);
+  if (!server) onRefused(socket, fail);
   socket.addEventListener("open", () => {
     if (closed || ping) return;
     ping = setInterval(() => {
@@ -553,10 +567,10 @@ export function openTranscriptionStream(
       // xAI's message may echo request details; never pass it on verbatim.
       // Credits / key / rate-limit in the frame still sort the refusal
       // (held 5 min for credits, next key of the same provider) (#5416).
-      fail(sttErrorMessage(frame));
+      fail(server ? server.failed : sttErrorMessage(frame));
     }
   });
-  socket.addEventListener("error", (event) => fail(socketFailure(event)));
+  socket.addEventListener("error", (event) => fail(server ? server.refused(handshakeStatus(event)) : socketFailure(event)));
   socket.addEventListener("close", () => {
     stopPing();
     if (closed) return;

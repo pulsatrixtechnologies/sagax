@@ -118,6 +118,7 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   // #2199 / #2048: pick which surface hosts a page or artifact the member asked for
   p("pages:choose", "own", "choose_page_target"),
   p("pages:comments", "own", "page_comments"),
+  p("pages:records", "own", "page_records"),
   // place_call is the same tool under its compatibility name
   p("phone:call", "own", "place_phone_call", "sagax", ["place_call", "phone_call_owner"]),
   // #2194: allowlisted SMS contact persona (numbers live on Perspicax)

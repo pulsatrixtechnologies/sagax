@@ -31,6 +31,22 @@ export function contractChanges(before: unknown, after: unknown, limit = 8, path
   return out;
 }
 
+/** The model a live process can be moved to in place of a relaunch: the next
+ * turn's model, when the model is all that differs between the two contracts
+ * (the `model` field and the value that follows `--model`). Null for any
+ * other difference, and when a side names no model. */
+export function modelOnlyChange(live: unknown, next: unknown): string | null {
+  const before = live as { args?: unknown; model?: unknown } | null | undefined;
+  const after = next as { args?: unknown; model?: unknown } | null | undefined;
+  if (!before || !after || typeof before.model !== "string" || typeof after.model !== "string" || !after.model) return null;
+  if (!Array.isArray(before.args) || !Array.isArray(after.args)) return null;
+  const changed = contractChanges(live, next, 3);
+  if (changed.length !== 2 || !changed.includes("model")) return null;
+  const at = Number(/^args\.(\d+)$/.exec(changed.find((path) => path !== "model") ?? "")?.[1] ?? Number.NaN);
+  if (!Number.isInteger(at) || at < 1) return null;
+  return before.args[at - 1] === "--model" && after.args[at - 1] === "--model" && after.args[at] === after.model ? after.model : null;
+}
+
 /** Environment entries of an MCP server that hold a per-turn credential:
  * they are handed to a long-lived process through a file the harness
  * rewrites each turn instead (see `withoutTurnTokens`). */

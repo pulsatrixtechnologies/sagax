@@ -309,9 +309,12 @@ lui-même." On every server (solo and organization):
   (`SAGAX_COMPUTER_BOOT`, `containerComputerMcp`), so its turns keep one
   control bearer and one engine process while it stays up, and a desktop
   stopped and started again starts the engine fresh. A runtime that reports
-  no start time keeps a bearer per turn. On a live call a desktop that must
-  be started or recreated first comes up beside the call and the turn does
-  not wait for it. Tests: `server/voice-call-local-vm.e2e.test.ts`,
+  no start time keeps a bearer per turn. A desktop that must be started or recreated
+  first comes up beside the turn, on a live call and for a written message:
+  the turn does not wait for it and the next one mounts it. An unattended
+  run (a routine, a webhook) and work already under way (a continuation)
+  still start it first, and a written turn whose desktop another turn
+  holds still parks until it is free. Tests: `server/voice-call-local-vm.e2e.test.ts`,
   `server/computer/container-computer.test.ts`.
 - Tests: `server/surface.test.ts`, `server/surface-pins.e2e.test.ts`,
   `server/host-lazy-claim.e2e.test.ts`, `server/group-local-vm.e2e.test.ts`,

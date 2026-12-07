@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
+import { pageOwnerFor } from "../pages/published-pages.ts";
 import {
   createInternalMemoryRoutes,
   type InternalMemoryBot,
@@ -34,6 +35,7 @@ function deps(over: Partial<InternalMemoryDeps> = {}): InternalMemoryDeps {
     authored: () => undefined,
     proposePublishedPage: () => ({ ok: true, page: { id: "p1" }, version: { n: 1 } }),
     getPage: () => null,
+    pageRecords: () => ({ status: 404, body: { error: "no" } }),
     pageSource: () => null,
     replyPage: () => ({ ok: true }),
     resolvePageThread: () => ({ ok: true }),
@@ -301,6 +303,37 @@ describe("createInternalMemoryRoutes", () => {
       await call(html.route, { path: "/api/internal/options-card", body: {} }).run();
       expect(html.answer()).toMatchObject({ ok: false, status: 400, error: expect.stringContaining("whole page") });
     });
+  });
+
+  it("POST /api/internal/page-records names this conversation's person, and a room", async () => {
+    const pageRecords = vi.fn(() => ({ status: 200, body: { ok: true } }));
+    const route = createInternalMemoryRoutes(deps({ pageRecords }));
+    const direct = call(route, { path: "/api/internal/page-records", body: { page_id: "page-own1", collection: "rows", action: "list" } });
+    await direct.run();
+    expect(direct.sent[0]?.status).toBe(200);
+    expect(pageRecords).toHaveBeenCalledWith({ page_id: "page-own1", collection: "rows", action: "list" }, {
+      botId: "bot-1", threadId: "t-1", personId: undefined, room: false, confidential: false,
+    });
+    const task = { ownerPrincipalId: "person-a" };
+    const org = createInternalMemoryRoutes(deps({
+      pageRecords,
+      isPerspicax: () => true,
+      taskByThread: () => task,
+      botOwner: () => "bot-owner",
+    }));
+    await call(org, { path: "/api/internal/page-records", body: { page_id: "page-own1" } }).run();
+    expect(pageRecords).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ personId: pageOwnerFor(task, "bot-owner") }));
+    const roomRecords = vi.fn((_body: unknown, caller: { room: boolean }) => (
+      caller.room ? { status: 409, body: { error: "Pages are not available in rooms." } } : { status: 200, body: { ok: true } }
+    ));
+    const room = createInternalMemoryRoutes(deps({
+      pageRecords: roomRecords,
+      groupByThread: () => ({ id: "g1", name: "Room", memberIds: ["bot-1"] }),
+    }));
+    const refused = call(room, { path: "/api/internal/page-records", body: { page_id: "page-own1" } });
+    await refused.run();
+    expect(refused.sent[0]?.status).toBe(409);
+    expect(roomRecords).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ room: true }));
   });
 
   it("POST /api/internal/page-comments refuses rooms (409)", async () => {

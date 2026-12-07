@@ -2,14 +2,25 @@
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { sectionFingerprints } from "../prompt-split.ts";
-import { contractChanges, switchesCover, turnSwitches } from "../spawn-contract.ts";
+import { contractChanges, modelOnlyChange, switchesCover, turnSwitches } from "../spawn-contract.ts";
 import { volatileTurnMessage } from "./messages.ts";
 import type { ClaudeTurnCtx, ClaudeTurnEarly } from "./turn-ctx.ts";
+
+/** How long a live process has to confirm a change of model. The CLI answers
+ * in 0.4 to 0.8 s (measured on 2.1.332); past this the turn relaunches, as it
+ * did before, and that engine is not asked again for a while. */
+export const MODEL_CHANGE_WAIT_MS = 2_000;
+const MODEL_CHANGE_ASK_AGAIN_MS = 10 * 60_000;
+
+/** Engines whose CLI left a change of model unanswered, and when to ask one
+ * again (an older CLI never answers; a slow network answers late once). */
+const modelChangeUnanswered = new Map<string, number>();
 
 export async function tryReuseClaudeSession(ctx: ClaudeTurnCtx): Promise<ClaudeTurnEarly | null> {
   const {
     turn, threadId, turnId, argsKey, sessionId, contract, sessions, active,
     emit, base, closeSession, stopSession, holdWarm, writeUser, retry, retryAbort, instanceId,
+    controlRequest, warmContracts,
   } = ctx;
   let { mcpConfigPath } = ctx;
   const mcpServers = ctx.mcpServers;
@@ -24,6 +35,38 @@ const dropUnusedMcp = () => {
   mcpConfigPath = null;
 };
 const switches = turnSwitches(mcpServers);
+// Auto takes a fast model for a short line and a stronger one for the next,
+// and a call's warm may have started on another model than its first line
+// takes. A change of model alone goes to the live process (set_model), as a
+// change of approval level does (#1373): a relaunch for it cost the engine's
+// whole cold start, on a call most of the pause before the answer. Refused,
+// unanswered or closed meanwhile: the relaunch below, as before.
+const idle = () => Boolean(live && sessions.get(threadId) === live && !live.turn && !live.closing && live.child.exitCode === null);
+// Only a process that finished starting is asked: one still booting answers
+// when it is up, later than the wait allows.
+const model = live && !turn.sessionReset && idle() && live.sawInit && live.argsKey !== argsKey && (modelChangeUnanswered.get(instanceId) ?? 0) <= Date.now()
+  && switchesCover(live.switches, switches) && (!sessionId || sessionId === live.sessionId) && (live.budget?.active() ?? true)
+  ? modelOnlyChange(live.contract, contract) : null;
+if (live && model) {
+  const asked = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const moved = await Promise.race([
+    controlRequest(live, threadId, { subtype: "set_model", model }),
+    new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), MODEL_CHANGE_WAIT_MS); }),
+  ]);
+  clearTimeout(timer);
+  if (moved && idle()) {
+    live.argsKey = argsKey;
+    live.contract = contract;
+    live.sessionModel = model;
+    // a keep-warm ping replays the launch: it names the model the process runs now
+    const warm = warmContracts.get(threadId);
+    if (warm) warmContracts.set(threadId, { ...warm, args: warm.args.map((arg, index, all) => (all[index - 1] === "--model" ? model : arg)) });
+    console.warn(`claude (${instanceId}): thread ${threadId} model changed in the live process (${Date.now() - asked} ms)`);
+  } else if (!moved && Date.now() - asked >= MODEL_CHANGE_WAIT_MS) {
+    modelChangeUnanswered.set(instanceId, Date.now() + MODEL_CHANGE_ASK_AGAIN_MS);
+  }
+}
 if (!turn.sessionReset && live && !live.turn && !live.closing && live.child.exitCode === null && live.argsKey === argsKey && switchesCover(live.switches, switches) && (!sessionId || sessionId === live.sessionId) && (live.budget?.active() ?? true)) {
   if (live.idleTimer) clearTimeout(live.idleTimer);
   // A second warm of the same call keeps the process and writes nothing.

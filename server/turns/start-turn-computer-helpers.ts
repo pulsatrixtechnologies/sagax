@@ -286,11 +286,15 @@ export function createComputerHelpersStartTurn(host: StartTurnHost) {
         if (!seen || !autoLocalVmAttachable(seen)) return false;
         if (host.localVmImageBusy || host.localVmModeChangeBusy || localVmLifecycleBusy.has(localVmTarget.key)) return false;
         if (seen.ready && seen.runtime) lazyReadyVm = { runtime: seen.runtime, ...(seen.started_at ? { boot: seen.started_at } : {}) };
-        else if (state.onCall) {
-          // On a call the person waits in silence for the first word: a
+        else if (state.onCall || (!state.opts?.automationSource && !state.opts?.cardContinuation && !turnResources.blocker(`computer:vm:${localVmTarget.key}`, state.resourceOwner))) {
+          // A person waits for the answer, on a call and in the chat: a
           // desktop that must be started or recreated first comes up beside
-          // the call (the same walk, its own fences), and the turns that
-          // follow mount it once it answers.
+          // the turn (the same walk, its own fences), and the turns that
+          // follow mount it once it answers. An unattended run has nobody
+          // waiting and one turn to work in: it starts the desktop first.
+          // So does work already under way (a continuation), and a written
+          // turn whose desktop another turn holds waits for it below (it
+          // parks, and resumes with the desktop).
           void readyLocalVmForTurn(state.bot.id, localVmTarget).catch(() => undefined);
           return false;
         }

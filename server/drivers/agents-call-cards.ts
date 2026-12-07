@@ -21,7 +21,7 @@ import type { Json } from "./agents-client.ts";
 
 export const CARD_TOOL_NAMES: ReadonlySet<string> = new Set([
   "create_options_card", ASK_CHOICE_TOOL, CHOOSE_PAGE_TARGET_TOOL, "check_widget", "show_widget", "update_widget", "show_html", "update_html",
-  "propose_page", "page_comments", PLACE_PHONE_CALL_TOOL, PHONE_CALL_OWNER_TOOL, PHONE_LINE_CONTACT_TOOL, PLACE_CALL_TOOL, SEND_DTMF_TOOL, TRANSFER_CALL_TOOL, HANG_UP_TOOL,
+  "propose_page", "page_comments", "page_records", PLACE_PHONE_CALL_TOOL, PHONE_CALL_OWNER_TOOL, PHONE_LINE_CONTACT_TOOL, PLACE_CALL_TOOL, SEND_DTMF_TOOL, TRANSFER_CALL_TOOL, HANG_UP_TOOL,
 ]);
 
 const CARD_ROUTE = "/api/internal/options-card";
@@ -196,6 +196,14 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
   if (name === "page_comments") {
     const { ok, body } = await apiResponse("/api/internal/page-comments", { method: "POST", body: JSON.stringify(args) });
     if (!ok) return { text: String(body.error ?? "Could not reach that page's comments."), isError: true };
+    return { text: JSON.stringify(body) };
+  }
+
+  // page_records (#6437): the collections this person's page keeps, through
+  // the harness, which checks the page is this bot's for this person
+  if (name === "page_records") {
+    const { ok, body } = await apiResponse("/api/internal/page-records", { method: "POST", body: JSON.stringify(args) });
+    if (!ok) return { text: String(body.error ?? "Could not reach that page's records."), isError: true };
     return { text: JSON.stringify(body) };
   }
 

@@ -12,7 +12,6 @@ import { PASS } from "./table.ts";
 import type { InternalEnvironmentsDeps } from "./internal-environments-handlers.ts";
 import {
   routeBrowserMcp,
-  routeComputerControl,
   routeComputerMcp,
   routeComputerSelect,
   routeDesktopMcp,
@@ -21,6 +20,7 @@ import {
   routeSandboxMcp,
   routeWorkplaceMcp,
 } from "./internal-environments-handlers.ts";
+import { routeComputerControl } from "./internal-environments-computer-control.ts";
 import { routeMessagesMcp } from "./internal-environments-messages.ts";
 import { routeSharedComputersGet, routeSharedComputersPost } from "./internal-environments-shared-computers.ts";
 

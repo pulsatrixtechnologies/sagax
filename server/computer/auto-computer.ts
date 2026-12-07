@@ -283,6 +283,38 @@ export function autoComputerReason(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 200) : "";
 }
 
+/** #6241: a path that can only be on a Windows machine of the person's: a
+ * drive letter like "D:\\...", "D:/...", or "\\\\server\\share". Linux server
+ * environments and the Local VM never have one; the person's own computer
+ * may. The refusal of a call that names one points at the move the turn is
+ * about to make, so the bot sees one answer instead of two. */
+const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/;
+const UNC_PATH = /^\\\\/;
+
+/** Whether the argument string of a server environment tool call names a
+ * place only the person's own computer has (a Windows path). */
+export function windowsOnlyPathIn(value: unknown): boolean {
+  if (typeof value === "string") return WINDOWS_DRIVE_PATH.test(value.trim()) || UNC_PATH.test(value.trim());
+  if (value && typeof value === "object") return Object.values(value as Record<string, unknown>).some(windowsOnlyPathIn);
+  return false;
+}
+
+/** Where a server environment tool call of an Auto turn on the cloud goes:
+ * "this_computer" when it names a Windows path and the person's computer is
+ * mounted for this turn, else null (the call stays in the cloud). #6241:
+ * bots on Workspace Auto start every turn in the server environment and
+ * their first read_file on a local Windows path failed there; the switch
+ * costs them a move and they had no way to know it would work. */
+export function windowsPathRedirect(
+  state: Pick<AutoComputerState, "selected" | "desktopMounted">,
+  desktopConnected: boolean,
+  argumentsValue: unknown,
+): AutoComputerTarget | null {
+  if (state.selected !== "cloud") return null;
+  if (!state.desktopMounted || !desktopConnected) return null;
+  return windowsOnlyPathIn(argumentsValue) ? "this_computer" : null;
+}
+
 /** Whether one tool call of a proxied server may run under the current Auto
  * selection: null when it may, else the text the tool answers with. */
 export function autoComputerToolRefusal(

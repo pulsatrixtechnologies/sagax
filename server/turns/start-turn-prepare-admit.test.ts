@@ -55,6 +55,7 @@ function fixture(driverKind = "codex", over: Record<string, unknown> = {}) {
       ...over,
     };
     const host = new Proxy(values, { get: (target, key: string) => target[key] ?? noOp }) as unknown as StartTurnHost;
+    const states: unknown[] = [];
     async function turn(init: { text?: string; opts?: Record<string, unknown> } = {}) {
       const text = init.text ?? "Do the task";
       const state = createTurnState({ botId: bot.id, text, opts: init.opts ?? { cardContinuation: true }, startTurn: async () => {} });
@@ -64,11 +65,12 @@ function fixture(driverKind = "codex", over: Record<string, unknown> = {}) {
       const claim = vi.fn(() => ({ kind: "continue" as const }));
       await createPrepareAdmitStartTurn(host, claim)(state);
       expect(claim).toHaveBeenCalledOnce();
+      states.push(state);
       await createDispatchStartTurn(host)(state);
       return sendTurn.mock.calls.at(-1)![0];
     }
     return {
-      turn, bot, selection, receipt,
+      turn, bot, selection, receipt, states,
       setRoutine: (value: boolean) => { routine = value; },
       setRoutineSubagent: (value: string | null) => { routineSubagent = value; },
       takeover: () => { takenOver = true; },
@@ -203,5 +205,57 @@ describe("the computer the person's own line names", () => {
     const act = places({ isBotActSend: () => true });
     await act.f.turn({ text: "ouvre mes notes sur mon Mac", opts: { sendId: "act-0123456789abcdef" } });
     expect(act.seeded.at(-1)![6]).toBeUndefined();
+  });
+});
+
+// #6241: an Auto turn starts in the person's server environment even when
+// their computer is connected (#2670), and its first call on a Windows path
+// of that computer failed there. The turn must be able to keep the place its
+// previous turn ended on: the thread's last place is read back (lastAutoPlace
+// reads the activity rows), and the move the path causes is audited like a
+// computer_select move, keeps the machine their words named, and costs no
+// switch of the turn's budget (#2736 counts the bot's own moves).
+describe("the thread's place is kept between turns (#6241)", () => {
+  it("seeds a person-asked Auto turn with the thread's last place", async () => {
+    const seeded: unknown[][] = [];
+    const f = fixture("claudeAgent", {
+      IDENTITY: { kind: "perspicax" },
+      desktopBridges: { devices: () => [{ key: "pc-de-nimbus", name: "PC de Nimbus", platform: "windows", online: true, kind: "computer", access: null }], connected: () => true, current: () => null },
+      sandboxPrincipalForTurn: () => "ada",
+      orgSpeakerPrincipal: () => "ada",
+      routineLineage: () => false,
+      resolveTurnSpeaker: () => ({ origin: "person", principalId: "ada" }),
+      turnWorksOn: () => ({ auto: true }),
+      autoWorkspaceWanted: () => null,
+      // The seam: where the turn is sent to start. The thread last worked on
+      // the person's computer (its last Workspace line said so), so a turn
+      // that continues that work asks for that place; the server answers
+      // with it when it is allowed.
+      autoStartTarget: (input: { wanted?: unknown }) => ({ target: input.wanted ?? "this_computer", wanted: input.wanted ?? "this_computer", fallback: null }),
+      decideWorkplace: () => ({ principal: "ada", target: "user-desktop", reason: "desktop" }),
+      autoComputerStateFor: (...args: unknown[]) => {
+        seeded.push(args);
+        return { auto: true, selected: "this_computer", routine: false, sandboxConfigured: true, desktopMounted: true, browserAvailable: true };
+      },
+      store: {
+        activePath: () => [],
+        appendMessage: (_threadId: string, message: Record<string, unknown>) => ({ id: "m1", at: Date.now(), role: "user", kind: "text", ...message }),
+        isConfidentialThread: () => false,
+        taskByThread: () => undefined,
+        titleTaskFromFirstMessage: () => undefined,
+      },
+      desktopLocalModels: { assertAvailable: () => undefined },
+      typedCommandForTurn: async () => ({ kind: "none" as const }),
+      bundledKnowledgeIndex: async () => null,
+      isSmallTalk: () => false,
+      listeningSoFarFor: (_threadId: string, _person: unknown, text: string) => text,
+      officeTurnText: (text: string) => ({ text, images: [] }),
+      turnClockEnabled: () => false,
+      principals: { byId: () => null },
+    });
+    await f.turn({ text: "continue mes notes", opts: {} });
+    // the turn was sent to the place the thread was on, not to the cloud
+    const args = seeded.at(-1)!;
+    expect((args[3] as { target?: string } | null)?.target).toBe("this_computer");
   });
 });

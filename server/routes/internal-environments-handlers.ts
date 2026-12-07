@@ -12,6 +12,7 @@ import {
   type AutoComputerState,
   type AutoComputerTarget,
 } from "../computer/auto-computer.ts";
+import { moveAutoTurnToWindowsPath, type WindowsPathTurnRecord } from "../computer/windows-path-redirect.ts";
 import { MY_CHROME_PROFILE, runMyChromeTool, toolName as browserToolName } from "../browser/my-chrome/pilot.ts";
 import { browserNavigationRefusal } from "../browser/browser-navigation.ts";
 import { pickComputer } from "../computer/computer-selection.ts";
@@ -21,7 +22,6 @@ import { botTmpScope, handleDesktopBridgeMcp } from "../desktop/desktop-bridge-t
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
 import { misusePathRefusal, misuseToolFrameText } from "../safety/misuse-guardrails.ts";
 import { commandForEnvironment, serverPathAnswer, serverPathInCommand } from "../sandbox/sandbox-server-path.ts";
-import { deliverableNotification } from "../notify.ts";
 import { enginePluginCommandRefusal } from "../people/person-integrations.ts";
 import type { PersonalMcpServer } from "../people/person-connections.ts";
 import { SANDBOX_CONTROL_REFUSAL } from "../sandbox/sandbox-control.ts";
@@ -32,7 +32,6 @@ import { SMALL_TALK_CLOUD_REFUSAL } from "../small-talk.ts";
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { parseSurface, surfaceLabel, type Surface } from "../surface.ts";
 import { chooseComputer, nameRefersToMachine, offlineComputerText, type TurnComputer } from "../computer/device-choice.ts";
-import { teamComputerOwner } from "../computer/team-computers.ts";
 import { USER_SANDBOX_MCP_NAME } from "../sandbox/user-sandbox-routing.ts";
 import { UserSandboxUnavailable } from "../sandbox/user-sandbox-manager.ts";
 import { handleUserSandboxMcp } from "../sandbox/user-sandbox-tools.ts";
@@ -288,7 +287,7 @@ export interface InternalEnvironmentsDeps {
     auto?: AutoComputerState;
     decision: { principal?: string };
   } | undefined;
-  setTurnWorkplaceAuto(threadId: string, auto: AutoComputerState): void;
+  setTurnWorkplaceAuto(threadId: string, auto: AutoComputerState | WindowsPathTurnRecord): void;
   appendAdminAction(row: Record<string, unknown>): void;
   auditBotTarget(botId: string): { kind: string; id: string; name?: string };
 
@@ -694,7 +693,14 @@ async function handleSandboxMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
     if (rpcMethod === "tools/call" && toolName === "computer_use" && deps.sandboxControlHeld(ownerId)) {
       return json(res, 200, { result: { content: [{ type: "text", text: SANDBOX_CONTROL_REFUSAL }], isError: true } });
     }
+    // #6241: a Windows path moves the turn to the person's computer; the call is then theirs to make there, never here (windows-path-redirect.ts).
     const autoState = rpcMethod === "tools/call" ? deps.autoComputerSelectionFor(capability) : null;
+    const callArgs = rpcMethod === "tools/call" ? (frame?.params as { arguments?: unknown } | undefined)?.arguments : undefined;
+    const moved = autoState && moveAutoTurnToWindowsPath(autoState, capability, {
+      ownerId, desktopConnected: (person) => deps.desktopConnected(person), computers: () => turnComputersFor(deps, capability, autoState.computers),
+      select: (args) => selectTurnComputer(deps, capability, args), setTurnWorkplaceAuto: (threadId, next) => { deps.setTurnWorkplaceAuto?.(threadId, next); },
+    }, String(toolName ?? ""), callArgs);
+    if (moved) return json(res, 200, { result: { content: [{ type: "text", text: moved.text }], ...(moved.ok ? {} : { isError: true }) } });
     const autoRefusal = autoState && (
       deps.autoComputerToolRefusal(autoState.selected, USER_SANDBOX_MCP_NAME, String(toolName ?? ""))
       ?? autoComputerToolRefusal(autoState.selected, USER_SANDBOX_MCP_NAME, String(toolName ?? ""))
@@ -1133,56 +1139,5 @@ async function handlePhoneClaim(deps: InternalEnvironmentsDeps, ctx: InternalRou
   return json(res, 200, { claimed: true });
 }
 
-export function routeComputerControl(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
-  const { path } = ctx;
-  if (!(path === "/api/internal/computer-control")) return PASS;
-  return handleComputerControl(deps, ctx);
-}
-
-async function handleComputerControl(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): Promise<void> {
-  const { res, method, json, capability, readBody, url } = ctx;
-  const botId = url?.searchParams.get("botId") ?? "";
-  const bot = deps.bot(botId);
-  if (!bot) return json(res, 404, { error: "no such bot" });
-  if (method === "GET") {
-    deps.gateChecked(capability);
-    const abort = new AbortController();
-    res.once("close", () => {
-      if (!res.writableEnded) abort.abort();
-    });
-    return json(res, 200, await deps.computerCallGate(capability, abort.signal));
-  }
-  if (method === "POST") {
-    const body = await readBody();
-    const controlKey = capability.teamComputerId ? teamComputerOwner(capability.teamComputerId) : botId;
-    const { snapshot, requestId } = deps.requestHelpLease(controlKey, body.reason);
-    const roomTurn = deps.activeGroupTurnForBot(bot.id);
-    const target = deps.blockedTarget(
-      { ...bot, threadId: capability.threadId },
-      roomTurn ? { ...roomTurn.group, threadId: roomTurn.threadId } : null,
-    );
-    const helpPlace = deps.taskSurfacePin(bot.id, capability.threadId)
-      ?? deps.computerSelectionMove(capability.threadId)
-      ?? bot.computer;
-    const helpWhere = helpPlace && helpPlace !== "off" ? ` on ${surfaceLabel(helpPlace as never)}` : "";
-    deps.notify(
-      deliverableNotification(
-        "takeover",
-        bot as never,
-        target.threadId,
-        `${snapshot.helpReason ?? "asked you to take over"}${helpWhere}`,
-        { group: target.group as never },
-      ),
-    );
-    return json(res, 200, { held: snapshot.held, helpOpen: snapshot.helpReason !== null, requestId });
-  }
-  if (method === "DELETE") {
-    const body = await readBody();
-    const snapshot = deps.expireHelp(
-      capability.teamComputerId ? teamComputerOwner(capability.teamComputerId) : botId,
-      body.requestId,
-    );
-    return json(res, 200, { held: snapshot.held, helpOpen: snapshot.helpReason !== null });
-  }
-  return json(res, 405, { error: "method not allowed" });
-}
+// The /api/internal/computer-control route lives in
+// internal-environments-computer-control.ts (#6241, file-size pin).

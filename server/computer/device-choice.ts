@@ -200,6 +200,13 @@ export type ComputerChoice =
  * accident; a computer set to Never allow is refused by name. */
 export function chooseComputer(computers: readonly TurnComputer[], wanted: string): ComputerChoice {
   const names = computerNames(computers);
+  // A device key is one computer's own (one row per computer, 2026-12-06): a
+  // caller that already knows the machine passes it (#6241, the move of an
+  // Auto turn), and a name that holds another's ("Nimbus", "PC de Nimbus")
+  // never makes it "more than one".
+  const raw = wanted.trim().toLowerCase();
+  const keyed = computers.find((entry) => entry.access !== "never" && entry.key.toLowerCase() === raw);
+  if (keyed) return { ok: true, computer: keyed };
   const byName = computers.filter((entry) => entry.access !== "never" && namesThisComputer(wanted, entry));
   // Their words may say only the kind of computer ("mon Mac") of a computer
   // whose name does not (2026-12-06: "ADA-MBP.localdomain").

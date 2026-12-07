@@ -61,6 +61,12 @@ describe("choosing the computer a name refers to", () => {
     expect((chooseComputer(several, "pc-de-nimbus") as { computer: TurnComputer }).computer.key).toBe(pc.key);
   });
 
+  it("takes a device key as that one computer, even when its name sits inside another's", () => {
+    const nimbus: TurnComputer = { key: "nimbus", name: "Nimbus", platform: "windows", online: true, access: "always" };
+    expect((chooseComputer([nimbus, pc], "nimbus") as { computer: TurnComputer }).computer.key).toBe(nimbus.key);
+    expect((chooseComputer([nimbus, pc], "pc-de-nimbus") as { computer: TurnComputer }).computer.key).toBe(pc.key);
+  });
+
   it("lets a computer that sleeps be named, so the turn says it is offline", () => {
     const choice = chooseComputer(several, "mon portable");
     expect(choice.ok).toBe(true);

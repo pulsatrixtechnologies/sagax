@@ -120,8 +120,6 @@ export interface PaletteContext {
   currentBotId?: string;
   /** Set only when a channel (not a direct conversation) is open. */
   goal?: PaletteGoal;
-  /** My profile is on (#6129): its row; Routines and Team map then open inside it. */
-  profilePage?: boolean;
 }
 
 /** A favorite artifact as the palette lists it. */
@@ -204,16 +202,14 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       action: { kind: "teamMap" },
     },
   );
-  if (context.profilePage) {
-    items.push({
-      id: "cmd:myProfile",
-      group: "navigation",
-      label: t("myProfile.title"),
-      detail: hintSidebar,
-      words: [nav, "profile", "profil", "achievements", "succès", "memory", "mémoire", "tools", "outils"],
-      action: { kind: "myProfile" },
-    });
-  }
+  items.push({
+    id: "cmd:myProfile",
+    group: "navigation",
+    label: t("myProfile.title"),
+    detail: hintSidebar,
+    words: [nav, "profile", "profil", "achievements", "succès", "memory", "mémoire", "tools", "outils"],
+    action: { kind: "myProfile" },
+  });
   if (context.advanced) {
     items.push({
       id: "cmd:connectApps",

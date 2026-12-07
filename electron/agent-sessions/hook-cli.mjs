@@ -7,6 +7,11 @@ const events = {
   BeforeAgent: "prompt", AfterAgent: "stop",
   sessionStart: "start", sessionEnd: "end", afterAgentResponse: "reply", stop: "prompt",
 };
+// Engines whose Stop hook continues the turn with `decision: "block"` and a
+// reason, which becomes the next prompt (stop_hook_active marks it): a message
+// queued while the session works reaches it when that turn ends, not only at
+// the next prompt the person types (#6549).
+const CONTINUES_AT_STOP = new Set(["claude", "codex", "qwen"]);
 
 export function extractSessionReplies(value) {
   if (typeof value !== "string") return [];
@@ -24,10 +29,12 @@ export async function runSessionHook(engine, data, endpoint) {
   if (!phase || data.agent_id || data.calling_session_id) return {};
   if (data.hook_event_name === "stop" && (data.status !== "completed" || data.loop_count > 0)) return {};
   const response = data.last_assistant_message ?? data.prompt_response ?? data.response_text ?? data.text;
+  const continues = data.hook_event_name === "Stop" && CONTINUES_AT_STOP.has(engine);
   const { pending } = await requestSessionChannel(endpoint, "hook", {
     engine, native: data.session_id ?? data.conversation_id,
     cwd: data.cwd ?? data.workspace_roots?.[0], name: data.session_name ?? data.session_title, phase,
     ...(phase === "stop" || phase === "reply" ? { replies: extractSessionReplies(response) } : {}),
+    ...(continues ? { deliver: true } : {}),
   });
   if (!pending?.length) return {};
   const instructions = [
@@ -36,6 +43,7 @@ export async function runSessionHook(engine, data, endpoint) {
     "For a reply you want to send, add one final response line per message in this format: SAGAX_REPLY <message ID> <short reply>. Include only the text you intend for that bot.",
     JSON.stringify(pending),
   ].join("\n");
+  if (continues) return { decision: "block", reason: instructions };
   return data.hook_event_name === "stop" ? { followup_message: instructions }
     : { hookSpecificOutput: { hookEventName: data.hook_event_name, additionalContext: instructions } };
 }

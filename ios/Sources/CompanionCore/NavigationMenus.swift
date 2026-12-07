@@ -139,7 +139,7 @@ public struct SectionMenuContext: Hashable, Sendable {
 // MARK: - Account, New, places, Settings
 
 public enum AccountMenuItem: String, Hashable, Sendable, CaseIterable {
-    case archivedBots, settings, teamMap, automations, memory, achievements, releaseNotes, about, help
+    case archivedBots, settings, releaseNotes, about, help
 }
 
 public enum NewMenuItem: Hashable, Sendable {
@@ -278,34 +278,20 @@ public enum NavigationMenus {
     }
 
     /// `SidebarProfileMenu` on a phone: Archived bots (housekeeping, when
-    /// there are any), Settings, then Team map, Automations and Memory,
-    /// Achievements, then About and Help Center. Team map, Automations and
-    /// Memory sit in this popup, under Settings, on iOS only (desktop Tools
-    /// > Memory). "Your phone" and Keyboard shortcuts are the iPad menu's
-    /// own extra rows.
-    public static func account(gate: SurfaceGate, hasArchivedBots: Bool, achievementsReady: Bool, connected: Bool, features: ServerFeatures? = nil) -> [[AccountMenuItem]] {
+    /// there are any), Settings, then Release notes, About and Help Center.
+    /// My profile (#6129, #6476) heads the menu, the person's photo and
+    /// name, and holds what was under Tools: Team map, Routines, Memory,
+    /// Achievements and My computers. "Your phone" and Keyboard shortcuts
+    /// are the iPad menu's own extra rows.
+    public static func account(gate: SurfaceGate, hasArchivedBots: Bool) -> [[AccountMenuItem]] {
         var groups: [[AccountMenuItem]] = []
         // An organization member restores the bots they own (2026-10-26):
         // `hasArchivedBots` counts what this person may restore.
         if gate.allows(.archiveBot) || gate.archivesOwnBots, hasArchivedBots { groups.append([.archivedBots]) }
-        var main: [AccountMenuItem] = [.settings] + accountShortcuts(gate: gate, connected: connected, features: features)
-        if features?.profilePage != true, gate.allows(.achievements), achievementsReady { main.append(.achievements) }
-        groups.append(main)
+        groups.append([.settings])
         // Release notes (#184) opens the account menu's last group
         groups.append([.releaseNotes, .about, .help])
         return groups
-    }
-
-    /// Team map, Automations and Memory, in that order, once a server is
-    /// paired. The iPhone account menu and the iPad avatar popup both read
-    /// this. Memory is the desktop Tools > Memory manager (2026-11-02).
-    public static func accountShortcuts(gate: SurfaceGate, connected: Bool, features: ServerFeatures? = nil) -> [AccountMenuItem] {
-        guard connected, features?.profilePage != true else { return [] }
-        var items: [AccountMenuItem] = []
-        if gate.allows(.teamMap) { items.append(.teamMap) }
-        items.append(.automations)
-        items.append(.memory)
-        return items
     }
 
     /// `composeRows` in browse mode: Create new Bot (when the pairing may),

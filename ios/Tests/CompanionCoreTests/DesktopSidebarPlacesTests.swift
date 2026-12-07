@@ -26,12 +26,6 @@ final class DesktopSidebarPlacesTests: XCTestCase {
         XCTAssertEqual(DesktopSidebarPlaces.visible(connected: false, gate: SurfaceGate(scope: .serverAdmin), features: features), [])
     }
 
-    func testMyProfileSwitchKeepsTemplatesAvailable() {
-        let gate = SurfaceGate(scope: .serverAdmin)
-        let features = ServerFeatures(templates: true, profilePage: true)
-        XCTAssertEqual(DesktopSidebarPlaces.visible(connected: true, gate: gate, features: features), [.templates])
-    }
-
     func testGamertagShowsGroupedPointsOnlyWhenReadyAndShown() {
         let snapshot = AchievementSnapshot(points: 1240)
         XCTAssertEqual(DesktopSidebarPlaces.gamertag(ready: true, snapshot: snapshot, locale: Locale(identifier: "en_US")), "1,240")

@@ -5,6 +5,9 @@ import { createSessionInbox } from "./inbox.mjs";
 
 const LOOPBACK = "127.0.0.1";
 const MAX_EVENT_BYTES = 64 * 1024;
+// A list waits this long for the engines' own lists; a slower answer lands
+// in the inbox for the next list.
+const LIST_WAIT_MS = 800;
 const key = () => randomBytes(32).toString("hex");
 
 function matches(header, token) {
@@ -23,8 +26,21 @@ async function readEvent(request) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-export async function startSessionChannel() {
-  const inbox = createSessionInbox();
+/** `known` and `running` (both optional): the IDs of sessions that connected
+ * on this computer, and the engines' own lists of running sessions (#6550). */
+export async function startSessionChannel({ known, running } = {}) {
+  const inbox = createSessionInbox(Date.now, known);
+  let reading = null;
+  // The engines' running sessions join the inbox before a list answers.
+  async function refresh() {
+    if (!running) return;
+    reading ??= running().then(rows => inbox.adopt(rows), () => {}).finally(() => { reading = null; });
+    await Promise.race([reading, new Promise(resolve => setTimeout(resolve, LIST_WAIT_MS).unref())]);
+  }
+  const appOperate = async (event) => {
+    if (event?.kind === "list") await refresh();
+    return inbox.operate(event, "embedded");
+  };
   const hookKey = key();
   const appKey = key();
   const server = createServer({ requestTimeout: 3000, connectionsCheckingInterval: 1000 }, async (req, res) => {
@@ -36,7 +52,7 @@ export async function startSessionChannel() {
     }
     try {
       const event = await readEvent(req);
-      const result = hook ? inbox.hook(event) : inbox.operate(event, "embedded");
+      const result = hook ? inbox.hook(event) : await appOperate(event);
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
     } catch {
       res.writeHead(400).end();
@@ -46,9 +62,11 @@ export async function startSessionChannel() {
   await once(server, "listening");
   server.unref();
   const port = server.address().port;
+  void refresh();
   return {
     hook: { port, token: hookKey },
     app: { port, token: appKey },
+    refresh,
     operate: inbox.operate,
     close() {
       server.close();

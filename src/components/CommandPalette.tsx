@@ -43,7 +43,6 @@ import { setComposerChannelMode } from "@/lib/drafts";
 import { useAllArtifacts } from "@/lib/artifacts";
 import { openArtifact } from "@/lib/artifact-events";
 import { viewerActorId, viewerCanCreateBots } from "@/lib/viewer";
-import { profilePageEnabled } from "@/lib/feature-flags";
 import { requestBotHistory } from "@/lib/panel-visibility";
 import { readableError } from "@/lib/plain-error";
 import { peopleDmPeer, personInitials } from "@/lib/people-dm";
@@ -259,14 +258,13 @@ export function CommandPalette({
           desktop: Boolean(window.ogb),
           canCreateBots: viewerCanCreateBots(state.config),
           advanced,
-          profilePage: profilePageEnabled(state.config),
           ...(selectedBot ? { currentBotId: selectedBot.id } : {}),
           ...(goalGroup
             ? { goal: { groupId: goalGroup.id, threadId: goalGroup.threadId, latest: latestGoalRun(goalGroup) } }
             : {}),
         })
         : [],
-    [open, state.bots, state.groups, artifacts, state.config, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup],
+    [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup],
   );
 
   if (!open) return null;

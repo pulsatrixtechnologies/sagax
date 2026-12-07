@@ -1,4 +1,4 @@
-// Browse Bots in the real profile host or legacy catalog window, with isolated demo data.
+// Browse Bots in the real profile host (?profile) or the catalog window an install link opens, with isolated demo data.
 import { useMemo, useReducer, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { BotCatalogModal, BotCatalogPane } from "../components/bot-catalog/BotCatalogModal";
@@ -16,7 +16,7 @@ const lang = params.get("lang") ?? "en";
 await loadLocale(lang);
 document.documentElement.lang = lang;
 const fr = lang === "fr";
-const profilePage = params.has("profile");
+const inProfile = params.has("profile");
 const organization = !params.has("solo");
 const inConnectApps = params.has("connect-apps");
 const canCreate = !params.has("readonly");
@@ -42,7 +42,7 @@ const bots = entries.filter((entry) => entry.source !== "organization").map((ent
 }));
 const start: AppState = {
   ...initialState, connected: true, hydrated: true, bots,
-  config: { ...initialState.config, profile: { name: "Ada", email: "ada@example.com" }, features: { skillAuthoring: true, profilePage, templates: true } } as AppState["config"],
+  config: { ...initialState.config, profile: { name: "Ada", email: "ada@example.com" }, features: { skillAuthoring: true, templates: true } } as AppState["config"],
 };
 
 const json = (value: unknown, status = 200) => Response.json(value, { status });
@@ -68,7 +68,7 @@ window.fetch = async (input, init) => {
   if (pathname === "/api/team-library/xai") return json({ url: "https://x.ai/bot/marketplace", bots: [] });
   if (pathname === "/api/team-library/catalog") return json({
     repositoryUrl: "https://example.com/templates",
-    teams: profilePage ? [{
+    teams: inProfile ? [{
       slug: "calendar-brief", name: fr ? "Résumé du calendrier" : "Calendar brief",
       summary: fr ? "Prépare les notes des prochaines rencontres." : "Prepares notes for upcoming meetings.",
       category: "Operations", members: 1, skills: [], requires: { apps: ["Calendar"] },
@@ -87,7 +87,7 @@ window.fetch = async (input, init) => {
 
 const opened = inConnectApps
   ? reducer(start, { type: "togglePlugins", open: true })
-  : profilePage ? reducer(start, { type: "showProfile", view: "browse-bots" }) : reducer(start, { type: "openBotCatalog" });
+  : inProfile ? reducer(start, { type: "showProfile", view: "browse-bots" }) : reducer(start, { type: "openBotCatalog" });
 const commands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 
 function Gallery() {

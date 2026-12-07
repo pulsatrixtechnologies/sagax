@@ -210,21 +210,24 @@ final class HomeMenusUITests: XCTestCase {
         XCTAssertTrue(app.buttons["chat-name"].label.contains("Aurora"))
     }
 
+    /// #6476: My profile heads the account menu and holds Team map and
+    /// Routines; neither is a row or a place of its own.
     @MainActor
-    func testTeamMapAndAutomationsSitUnderSettingsInTheAccountMenu() {
+    func testMyProfileHoldsTeamMapAndRoutines() {
         let app = launch()
         app.buttons["home-apps"].tap()
-        let settings = app.buttons["account-menu.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
-        let map = app.buttons["account-menu.teamMap"]
-        let automations = app.buttons["account-menu.automations"]
-        XCTAssertTrue(map.waitForExistence(timeout: 5))
-        XCTAssertTrue(automations.exists)
-        XCTAssertGreaterThan(map.frame.minY, settings.frame.minY)
-        XCTAssertGreaterThan(automations.frame.minY, map.frame.minY)
+        let header = app.buttons["account-menu.header"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["account-menu.settings"].exists)
+        XCTAssertFalse(app.buttons["account-menu.teamMap"].exists)
+        XCTAssertFalse(app.buttons["account-menu.automations"].exists)
         XCTAssertFalse(app.buttons["home-place.teamMap"].exists)
         XCTAssertFalse(app.buttons["home-place.automations"].exists)
-        automations.tap()
+        header.tap()
+        XCTAssertTrue(app.buttons["my-profile-entry.team-map"].waitForExistence(timeout: 10))
+        let routines = app.buttons["my-profile-entry.routines"]
+        XCTAssertTrue(routines.exists)
+        routines.tap()
         XCTAssertTrue(app.segmentedControls["routines-section"].waitForExistence(timeout: 15))
     }
 }

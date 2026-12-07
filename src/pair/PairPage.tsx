@@ -20,6 +20,7 @@ import {
 } from "../lib/session";
 import { pairedDestination } from "../lib/phone-pairing";
 import { readSignInProfileCache, writeSignInProfileCache } from "@/lib/sign-in-profile-cache";
+import { keepAppLinkThroughSignIn } from "@/lib/installed-apps";
 import { isSignInCredential, markSignInCredentialSpent, previewSignInPerson, signInCredentialSpent } from "../lib/session";
 import { ConnectionSignInPanel } from "./ConnectionSignInPanel";
 
@@ -147,6 +148,8 @@ export function PairPage({ initialCode: handedCode, initialEmail = null, reason,
   );
   const [connectionProfile, setConnectionProfile] = useState(() => readSignInProfileCache());
   const autoStarted = useRef(false);
+  // an installed app opened while signed out (#6602): this screen comes forward, the app opens after
+  useEffect(() => keepAppLinkThroughSignIn(), []);
   useEffect(() => {
     if (!finishing || !initialCode) return;
     const cached = readSignInProfileCache();

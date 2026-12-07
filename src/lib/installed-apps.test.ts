@@ -2,7 +2,7 @@
 // installed here comes from this computer's desktop app only.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { appIdOfLink, canInstallApps, refreshInstalledApps, resetInstalledApps, setAppInstalled } from "./installed-apps";
+import { appIdOfLink, canInstallApps, keepAppLinkThroughSignIn, refreshInstalledApps, rememberAppLink, resetInstalledApps, setAppInstalled, takeRememberedAppLink } from "./installed-apps";
 
 afterEach(() => { vi.unstubAllGlobals(); resetInstalledApps(); });
 
@@ -33,5 +33,33 @@ describe("installed apps", () => {
     expect(await setAppInstalled({ appId: "bad id", title: "Sales" }, true)).toBe("unavailable");
     await refreshInstalledApps();
     expect(list).toHaveBeenCalled();
+  });
+
+  it("keeps an app's link through the sign-in and shows the sign-in at once (#6602)", () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) });
+    let deliver: ((link: string) => void) | undefined;
+    const showMain = vi.fn(async () => true);
+    vi.stubGlobal("window", { ogb: { onChatLink: (cb: (link: string) => void) => { deliver = cb; return () => {}; }, installedApps: { showMain } } });
+    keepAppLinkThroughSignIn();
+    deliver!("sagax://bot/scout");
+    expect(showMain).not.toHaveBeenCalled();
+    expect(kept.size).toBe(0);
+    deliver!("sagax://page/Rk3_x-9QpZ");
+    expect(showMain).toHaveBeenCalledTimes(1);
+    expect(takeRememberedAppLink()).toBe("sagax://page/Rk3_x-9QpZ");
+    // read once
+    expect(takeRememberedAppLink()).toBeNull();
+  });
+
+  it("drops a kept link that is stale or not an app's", () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) });
+    rememberAppLink("sagax://page/Rk3_x-9QpZ", 1_000);
+    expect(takeRememberedAppLink(1_000 + 16 * 60_000)).toBeNull();
+    rememberAppLink("sagax://thread/abc?bot=def", 1_000);
+    expect(takeRememberedAppLink(1_000)).toBeNull();
+    kept.set("sagax.appLink", JSON.stringify({ link: "sagax://page/Rk3_x-9QpZ?token=x", at: 1_000 }));
+    expect(takeRememberedAppLink(1_000)).toBeNull();
   });
 });

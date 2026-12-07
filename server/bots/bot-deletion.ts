@@ -50,20 +50,16 @@ import { workspaceDir, WORKSPACES_DIR } from "../workspace/workspace.ts";
 import { removeBotFolder } from "./bot-folder.ts";
 import { readDeletionAudience, type BotDeletionAudience } from "./bot-deletion-audience.ts";
 import { overflowBotDeletions, PENDING_FILE_CAP, setOverflowBotDeletion } from "./bot-deletion-overflow.ts";
+import type { FinishBotDeletion, PendingBotDeletion } from "./bot-deletion-types.ts";
+
 export { PENDING_FILE_CAP } from "./bot-deletion-overflow.ts";
+export type { FinishBotDeletion, PendingBotDeletion } from "./bot-deletion-types.ts";
 
 /** How long one slice of conversations may hold the event loop. */
 export const SLICE_BUDGET_MS = 40;
 const FIRST_SLICE = 1;
 const MAX_SLICE = 256;
 const SKILL_STATE_DIR = () => join(DATA_DIR, "skill-state");
-
-export interface PendingBotDeletion {
-  botId: string;
-  threadIds: string[];
-  temporaryBrowser?: string;
-  audience?: BotDeletionAudience;
-}
 
 /** Store's erasure of a batch of conversations. Their send receipts are
  * `sendReceipts`' keys when given, else read during the erasure. */
@@ -131,9 +127,6 @@ export function removeBotFromRooms(
   }
   return rooms;
 }
-
-/** A false result or an error leaves the mark for a later sweep. */
-export type FinishBotDeletion = (botId: string, temporaryBrowser?: string) => Promise<boolean | Error | void>;
 
 const journal = () => join(DATA_DIR, "bot-deletions.json");
 /** Bots erased right now in this process: a resume never starts a second erasure of one. */

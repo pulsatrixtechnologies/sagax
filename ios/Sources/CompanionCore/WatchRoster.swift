@@ -48,10 +48,58 @@ public struct WatchBotRow: Equatable, Identifiable, Sendable {
     }
 }
 
+/// What the watch home shows (#6474). The waiting inbox is not a gate:
+/// it stays one row once `.roster` is on screen.
+public enum WatchHomeGate: Equatable, Sendable {
+    /// The paired phone has not handed over a session.
+    case notConnected
+    /// A session is here and the fleet has not answered yet.
+    case loading
+    /// The fleet request never reached the server.
+    case serverUnreachable
+    /// The server answered with a refusal or a body this build could not read.
+    case couldNotLoad
+    /// The fleet answered and this person has no bot.
+    case noBot
+    /// The person's bots are on screen. Waiting is one row among them.
+    case roster
+}
+
 public enum WatchRoster {
     /// Newest messages per bot the list asks for: enough for the preview's
     /// fold to find the bot's last words behind a few tool steps.
     public static let messagesPerBot = 6
+
+    /// Bots the watch lists. The fleet is already this session's list, the
+    /// same one the phone shows, so a second owner filter is not applied.
+    /// Hidden bots stay out. A recorded owner is kept: a personal computer
+    /// stores a principal id on each bot, and the watch session does not
+    /// carry that id. Dropping those bots leaves only the waiting inbox.
+    public static func listed(_ bots: [Bot]) -> [Bot] {
+        bots.filter { $0.hidden != true }
+    }
+
+    /// The home, from the session and the last fleet attempt. A failed
+    /// refresh after a list was shown keeps `.roster` (the rows stay).
+    public static func home(hasClient: Bool, loaded: Bool, failed: Bool, unreachable: Bool, count: Int) -> WatchHomeGate {
+        if !hasClient { return .notConnected }
+        if !loaded {
+            if !failed { return .loading }
+            return unreachable ? .serverUnreachable : .couldNotLoad
+        }
+        if count == 0 { return .noBot }
+        return .roster
+    }
+
+    /// A fleet request that never got an answer. A refusal, and a body this
+    /// build could not read, are not "the server is unreachable".
+    public static func serverUnreachable(_ error: Error) -> Bool {
+        guard let api = error as? APIError else { return error is URLError }
+        if case let .transport(detail) = api {
+            return detail != "The computer sent something this app couldn't read."
+        }
+        return false
+    }
 
     /// The rows, in the order given (the list keeps the server's order).
     /// - Parameters:

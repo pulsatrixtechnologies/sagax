@@ -16,7 +16,7 @@ import { createSecretKey, randomBytes, type KeyObject } from "node:crypto";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 
 import { BlindTokenizer, deriveSubkey, keyAad, newContentKey, open, seal } from "./content-crypto.ts";
-import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
+import type { VaultKeySource } from "../vault/vault-key-source.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
 /** The owner of rooms, unowned threads and receipts. Never a principal id. */

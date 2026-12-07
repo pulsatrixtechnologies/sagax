@@ -77,16 +77,18 @@ async function wireBytes(env: Record<string, string>): Promise<{ bytes: number; 
   }
 }
 
-/** Bytes of agents tool definitions per model request, measured 2026-11-28:
- * 55 tools left out. The tools the chat prompt names (threads, artifacts,
+/** Bytes of agents tool definitions per model request, measured 2026-12-06:
+ * 58 tools left out. The tools the chat prompt names (threads, artifacts,
  * pages, routines, profile, skills) stay listed by the rule, so the saving
- * is about 43 KB (about 10,800 tokens) per request, not the whole rare set.
- * Baseline moved on purpose: catalog grew past the 2% band of 2026-11-17. */
+ * is about 44 KB (about 11,000 tokens) per request, not the whole rare set.
+ * Baseline moved on purpose: #6339 (coding session tools) grew the whole
+ * list (+2,998 bytes) past the 2% band of 2026-11-28, same raise the wire
+ * test's BUDGET_BASELINE took in the same batch. */
 const KEPT_BASELINE = {
   // ACP engines, Muse Code, Pi on a cloud model, the chat-completions engines
-  plain: { before: 104983, after: 62998 },
+  plain: { before: 107981, after: 63018 },
   // Codex: each family of what it lists is one tool
-  merged: { before: 102760, after: 62991 },
+  merged: { before: 105758, after: 63011 },
 } as const;
 
 let leftOut: string[] = [];
@@ -127,6 +129,26 @@ describe("#4527 kept listing, wire size of a typical product bot", () => {
       const actual = measured[family][side];
       expect(actual, `${family} ${side}: move KEPT_BASELINE to ${actual} on purpose`).toBeLessThanOrEqual(Math.floor(baseline[side] * 1.02));
       expect(actual, `${family} ${side}: move KEPT_BASELINE to ${actual} so the saving cannot creep back`).toBeGreaterThanOrEqual(Math.ceil(baseline[side] * 0.98));
+    }
+  });
+
+  // #6443: the band must fail the moment the wire moves past it, both ways,
+  // so an inter-batch catalog growth cannot pass unnoticed. The state that
+  // caused the regression: a merge grew the whole list (+2,998 bytes, the
+  // coding session tools) without moving KEPT_BASELINE, and both families
+  // failed their "before". Same growth replayed on the fixed baseline must
+  // fail the upper bound and nothing else.
+  it("the 2% band fails when the wire moves past it, both ways", () => {
+    for (const family of ["plain", "merged"] as const) {
+      const baseline = KEPT_BASELINE[family];
+      for (const side of ["before", "after"] as const) {
+        const at = (value: number) => value <= Math.floor(baseline[side] * 1.02) && value >= Math.ceil(baseline[side] * 0.98);
+        expect(at(measured[family][side]), `${family} ${side}: measured value inside its own band`).toBe(true);
+        expect(at(Math.floor(baseline[side] * 1.02) + 1), `${family} ${side}: growth past +2% fails`).toBe(false);
+        expect(at(Math.ceil(baseline[side] * 0.98) - 1), `${family} ${side}: saving past -2% fails`).toBe(false);
+        expect(at(Math.floor(baseline[side] * 1.02)), `${family} ${side}: +2% exactly still passes`).toBe(true);
+        expect(at(Math.ceil(baseline[side] * 0.98)), `${family} ${side}: -2% exactly still passes`).toBe(true);
+      }
     }
   });
 });

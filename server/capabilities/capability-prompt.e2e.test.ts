@@ -36,7 +36,10 @@ it("indexes personal and plugin references, then loads exact scoped instructions
   await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
   const address = provider.address();
   if (!address || typeof address === "string") throw new Error("fixture provider has no port");
-  const fixture = await launchVerificationServer({ ...process.env, SAGAX_LIMIT_FAILOVER: "0" }, undefined, undefined, undefined, undefined, undefined, [], undefined, undefined, {
+  // The API engine is a loopback fake that stands for a cloud provider: since
+  // #5927 a model server of this machine gets the compact tool list, so the
+  // suite keeps the whole list with the product's own switch.
+  const fixture = await launchVerificationServer({ ...process.env, SAGAX_LIMIT_FAILOVER: "0", SAGAX_LOCAL_PROMPT: "full" }, undefined, undefined, undefined, undefined, undefined, [], undefined, undefined, {
     prepareDataDir(dataDir) {
       const markets = seedMarketplaceBeforeBoot(dataDir, {
         name: "catalog",

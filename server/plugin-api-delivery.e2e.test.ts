@@ -76,8 +76,11 @@ it("delivers plugin skills on an API turn with tools, preserves bytes across swi
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("fixture provider address missing");
 
+  // The API engine is a loopback fake that stands for a cloud provider: since
+  // #5927 a model server of this machine gets the compact tool list, so the
+  // suite keeps the whole list with the product's own switch.
   const fixture = await launchVerificationServer(
-    { ...process.env, SAGAX_LIMIT_FAILOVER: "0" },
+    { ...process.env, SAGAX_LIMIT_FAILOVER: "0", SAGAX_LOCAL_PROMPT: "full" },
     undefined, undefined, undefined, undefined, undefined, [], undefined, undefined,
     {
       prepareDataDir(dataDir) {

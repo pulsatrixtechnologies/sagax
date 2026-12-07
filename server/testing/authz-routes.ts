@@ -50,6 +50,8 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "products/": "callerOwnId",
   // #4507: a record's product, kind and id (the handler reads as the caller only)
   "records/": "callerOwnId",
+  // a sample of the published pages page: the same for everyone, copied into the caller's own pages
+  "samples/": "callerOwnId",
   "{callerOwnId}/": "callerOwnId",
   "store/": "callerOwnId",
   "data-approvals/": "callerOwnId",
@@ -155,8 +157,6 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   // an event subscription, a model server, a page annotation)
   // an item the organization offers: shared by everyone, the person only reads it or sets their own switch
   "org-capabilities/": "fake",
-  // a starter app of the product (#6381): shared by everyone, its copy is the caller's own draft
-  "samples/": "fake",
   "remote-sessions/": "fake",
   "host-computers/h_": "unattendedHost",
   "saved-steps/": "fake",

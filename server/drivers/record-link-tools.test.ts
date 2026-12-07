@@ -41,10 +41,12 @@ describe("record links: every catalog tool is classified", () => {
 
   it("strips the tools that send words out, and an unknown tool by default", () => {
     for (const name of ["call_connector", "vault_http_request", "launch_cloud_agent", "cloud_agent_follow_up", "phone_tool",
-      "make_image", "make_video", "sagax_web_search", "post_to_room", "ask_bot", "send_prompt", "send_to_bot", "a_tool_added_tomorrow"]) {
+      "make_image", "make_video", "sagax_web_search", "post_to_room", "ask_bot", "send_prompt", "send_to_bot", "send_to_coding_session",
+      "a_tool_added_tomorrow"]) {
       expect(appToolWordsLeave(name, {}), name).toBe(true);
     }
-    for (const name of ["save_artifact", "skill_manage", "memory_update", "workspace_read", "vm_exec", "docs_update"]) {
+    for (const name of ["save_artifact", "skill_manage", "memory_update", "workspace_read", "vm_exec", "docs_update",
+      "list_coding_sessions", "read_coding_session_reply"]) {
       expect(appToolWordsLeave(name, {}), name).toBe(false);
     }
   });

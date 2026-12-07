@@ -44,7 +44,9 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   can serve is the usage-limit takeover's pool (`serves` of GET
   `/api/bots/<id>/auto-model`, `limitServingPool` in
   `server/usage/limit-failover.ts`; with `SAGAX_LIMIT_FAILOVER=0` a model
-  chosen by hand is served by its own engine alone, Auto keeps its pool),
+  chosen by hand is served by its own engine alone, and a sign-in refusal
+  on it shows the reconnect line instead of moving to another account
+  (D-20261206-037); Auto keeps its pool),
   whether an account refuses work is the limit report's `blocked` (GET
   `/api/limit-resets`: a full window that Claude's Extra Usage still serves
   is not blocked, a refusal's hold is), and the windows come from the plan

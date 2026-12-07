@@ -423,10 +423,10 @@ server/workspace-backup-maintenance.test.ts -> server/backup/workspace-backup-ma
 server/workspace-backup-maintenance.ts -> server/backup/workspace-backup-maintenance.ts
 server/workspace-backup-policy.test.ts -> server/backup/workspace-backup-policy.test.ts
 server/workspace-backup-policy.ts -> server/backup/workspace-backup-policy.ts
-server/outbound-counts.test.ts -> server/outbound/outbound-counts.test.ts
-server/outbound-counts.ts -> server/outbound/outbound-counts.ts
-server/outbound-requests.test.ts -> server/outbound/outbound-requests.test.ts
-server/outbound-requests.ts -> server/outbound/outbound-requests.ts
+# 2026-12-06 (#6465): the server/outbound/ regroup was undone when the
+# business/ outbound calls PR (base from before it) was integrated with a
+# squash merge; the four files live at their root paths again and upstream
+# counts and requests were restored there on purpose.
 server/incidents.e2e.test.ts -> server/peers/incidents.e2e.test.ts
 server/incidents.test.ts -> server/peers/incidents.test.ts
 server/incidents.ts -> server/peers/incidents.ts

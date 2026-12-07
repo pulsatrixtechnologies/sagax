@@ -509,6 +509,19 @@ What keeps it short:
   API drivers are not warmed (a Codex warm would need its handshake and
   `session/new`, not done here; API drivers cannot start without a prompt,
   and no hidden prompt is sent).
+- **A change of model keeps the process.** Under Auto a short line runs on
+  the fast model and a request on a stronger one, and the call's warm may
+  start on another model than its first line takes. The model is part of
+  the Claude spawn contract, so each such line relaunched the CLI. When the
+  model is all that differs from the live process's contract
+  (`modelOnlyChange`, `server/drivers/spawn-contract.ts`), the driver moves
+  that process to the turn's model with a `set_model` control request on
+  its stdin (`server/drivers/claude/turn-reuse.ts`), and the turn reuses
+  it. A CLI that refuses the request relaunches as before; one that leaves
+  it unanswered for 2 s relaunches and is not asked again for ten minutes.
+  A process still starting is not asked. Any other difference in the
+  contract still relaunches. It holds for written turns that reuse a live
+  process too.
 - **Low reasoning effort on a call.** A call turn, and the warm that starts
   its process (so both share one spawn contract), runs at the engine's low
   effort: Grok `--reasoning-effort low`, Claude `--effort low`, Codex

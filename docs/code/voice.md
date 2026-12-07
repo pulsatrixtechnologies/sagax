@@ -10,20 +10,45 @@ now means the section of that title in one of the files of `docs/code/`.
 
 A desktop or web call follows the bot's effective speech choice for the
 person. A selected computer or compatible speech server speaks the bot's
-own reply through `POST /voice/stream`. The call uploads completed utterances
-to `POST /voice/transcribe` and sends the resulting text as an ordinary bot
+own reply through `POST /voice/stream`. The call hears with the
+transcription provider it resolved, through the listen socket
+(`GET /voice/listen`, with `localCall=1` on a computer or model server so no
+other provider takes its call over), and sends the words as an ordinary bot
 turn. A source that provides both roles can serve the entire call. A
 speech-only source uses the available transcription provider. The call
 settings save the voice for the selected provider, effective on the next
 reply.
 
-This path has no streaming partials, so nothing tells a finished sentence
-from a breath. One steady silence ends the phrase (`STEADY_ENDPOINT` in
-`src/lib/voice-mode/turns.ts`, about 850 ms) and the voice's contour never
-ends it early: every ended turn is a whole answer from the bot, and a
-quarter second of quiet inside "Hello, hello. This is a test." used to make
-three turns and three answers. The pause preference and "Faster end of
-turn" apply to the realtime call only.
+A model server says how its hearing model can be heard in the same
+`capabilities` list as its uses (`LOCAL_MODEL_STREAMS` in
+`shared/local-model-engines.ts`): `stt.stream` is the streaming shape of
+xAI's socket (`WS <api>/stt`: interim words with an estimate that the
+speaker is done, the final words on `finalize`), `realtime.transcription`
+the Realtime transcription session (`WS <api>/realtime?intent=transcription`).
+The driver keeps those words with the model's media endpoint
+(`server/drivers/openai-compat.ts`), the source carries them
+(`MediaProviderSource.streams`), and its adapter opens the first one with
+the same client a hosted provider uses (`server/tts/openai-stt.ts`:
+`openTranscriptionStream` of `server/tts/grok.ts` or its own Realtime
+session, with the server's model, its key when it has one, and the catalog's
+words for a failure). The listen route, its session and the page's
+transcriber are the hosted providers' own: nothing is written twice for a
+local source. A server that announces neither, and a computer reached
+through the desktop bridge, answer the socket with 426: the page then
+uploads each finished phrase to `POST /voice/transcribe`.
+
+The end of a turn follows what the call hears. While words stream in
+(`LiveTranscriber.streaming`), the call uses the person's pause preference
+and "Faster end of turn", the unfinished-clause wait, the continuation of a
+phrase cut by a pause and the barge-in on words, as every streamed call
+does. When each phrase is uploaded there are no words to judge by: one
+steady silence ends it (`STEADY_ENDPOINT` in `src/lib/voice-mode/turns.ts`,
+about 850 ms) and the voice's contour never ends it early, because every
+ended turn is a whole answer from the bot, and a quarter second of quiet
+inside "Hello, hello. This is a test." used to make three turns and three
+answers. A turn whose final words are already there when it ends (the
+silence's probe brought them) is sent with those words as the recognizer
+wrote them, question mark included.
 
 The realtime voice uses `GET /voice/realtime` to bridge the call to xAI's
 Voice Agent API. Every completed utterance enters the bot's conversation
@@ -32,6 +57,21 @@ engine's reply in the selected voice. When the selected local source is
 unreachable, the desktop call shows the existing unreachable notice and
 switches to realtime if available. Audio of a cut realtime response is
 dropped by response ID.
+
+`scripts/voice-parity-bench.ts` plays the same phrases through the local call
+and through the realtime bridge, with no microphone, and times each stage:
+the end of the turn, the words, the first token, the first sound, silences
+inside the answer, the cut of an interrupted answer, and how many turns and
+answers one phrase made. Alone it runs on loopback stand-ins with fixed
+timings (`scripts/voice-parity-stand-ins.ts`: the same run gives the same
+numbers); with `BENCH_SPEECH_API` it uses a real compatible speech server.
+The speech stand-in announces `stt.stream` and `tts.stream` and serves
+both sockets (`BENCH_STT_STREAMS`, `BENCH_TTS_STREAMS`; empty, it only takes
+a recording, or says one request at a time), so a call that streams and one
+that does not are timed alike. The call's voice is wired by the tree's own
+`src/lib/voice-mode/local-call.ts` when it has one, so the bench times what
+the page runs. `BENCH_RUNS` plays each phrase several times: the table then
+gives the median, and the worst trial in brackets.
 
 ## iOS composer dictation streams over /voice/listen (2026-10-31, #1695)
 
@@ -443,8 +483,8 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   A hangup closes the idle process
   (`releaseWarmSession`). Codex and the API drivers are not warmed (no
   hidden prompt is sent). A call turn and its warm run at the engine's low
-  effort (`server/voice/voice-call-effort.ts`: "low", never "none", a bot set
-  lower keeps its level, a Codex bot with no effort is left alone); the
+  effort when nobody chose an effort for the bot (`server/turns/turn-effort.ts`,
+  kind `call`: "low", never "none"; an effort the person chose stays); the
   model is unchanged (the call's model tier belongs to Auto, PR #153). The
   call's start and each heartbeat mark the person's server environment
   used (`UserSandboxManager.markUsed`, sandboxd `POST .../used`, starts

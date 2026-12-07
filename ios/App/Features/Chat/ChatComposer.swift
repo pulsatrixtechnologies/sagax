@@ -308,11 +308,6 @@ extension ChatView {
                 composerPlusButton
                     .padding(.leading, 6)
                     .contextMenu { customizeComposerButton }
-            case "stop":
-                if canStopComposerTurn, !voiceNote.isActive, !dictation.isListening {
-                    ComposerStopControl(stop: stopComposerTurn)
-                        .contextMenu { customizeComposerButton }
-                }
             case "voice":
                 if !canSend, !call.isOnCall(current), !voiceNote.isActive, !trailingVoice {
                     composerVoiceSendButton

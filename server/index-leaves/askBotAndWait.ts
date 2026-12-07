@@ -52,6 +52,9 @@ function askBotAndWait(targetBotId: string, message: string, depth: number, from
             carried = failed;
             text = "";
             carryTimer = setTimeout(() => { if (carried) finish(carried); }, host.LIMIT_TAKEOVER_GRACE_MS ?? 30_000);
+            void host.limitFailover?.peerResendOf(e.threadId, e.turnId)?.then((sent: boolean) => {
+              if (!sent && carried === failed) finish(failed);
+            });
             return;
           }
           finish(failed);

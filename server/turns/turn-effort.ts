@@ -1,13 +1,14 @@
 // Reasoning effort for one turn, in one place (docs/code/engines.md).
-// A call and a background one-shot run at the lowest effort the engine
-// offers ("low" where it exists). A chat, a warm of that chat, and a
-// routine run use the saved effort. Grok's HTTP API is included: when a
+// A background one-shot runs at the lowest effort the engine offers ("low"
+// where it exists). A call turn does too when nobody chose an effort for
+// the bot; an effort the person chose stays, on a call as in the chat. A
+// chat, a warm of that chat, and a routine run use the saved effort. Grok's HTTP API is included: when a
 // chat, warm or routine names no effort, it runs at high, which is that
 // API's own default, sent explicitly so two turns of one conversation
 // name the same level.
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { resolveEngineTurnEffort } from "../../shared/ultracode-effort.ts";
-import { callTurnEffort } from "../voice/voice-call-effort.ts";
+import { callLowEffort, callTurnEffort } from "../voice/voice-call-effort.ts";
 
 export type TurnEffortKind = "chat" | "call" | "routine" | "background" | "warm";
 
@@ -23,6 +24,7 @@ export function effortForTurn(input: {
 }): EffortLevel | undefined {
   switch (input.kind) {
     case "call":
+      return resolveEngineTurnEffort(input.effort, input.driverKind, input.levels) ?? callLowEffort(input.levels);
     case "background":
       return callTurnEffort({ driverKind: input.driverKind, levels: input.levels, effort: input.effort });
     case "chat":

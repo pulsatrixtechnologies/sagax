@@ -11,6 +11,7 @@ import { memoryExcerptBytes } from "../workspace/workspace.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
+import { peerLimitRetryFor } from "./peer-limit-retry.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
 export function createPromptStartTurn(host: StartTurnHost) {
@@ -353,7 +354,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
       ...(state.fastDetour ? { detour: true as const } : {}),
       ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
-      peer: peerLimitResume(state, host)
+      ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
     });
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,
@@ -370,31 +371,5 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // must never survive a soul change by laundering its record. A
     // person-facing delegated return still re-decides here: that turn is
     // the one the person watches.
-  };
-}
-
-/** Keep the same assignment and speaker when a peer's provider reaches a limit. */
-function peerLimitResume(state: TurnState, host: StartTurnHost) {
-  const { botId, threadId, dispatchClaimId, opts, speaker, userMessage } = state;
-  const nodeId = opts?.coordination?.id;
-  if (opts?.automationSource || opts?.accountRetry || !userMessage ||
-    (nodeId ? !host.coordinator.node(nodeId)?.parentId : !(state.commsDepth > 0 || userMessage.peerAsk))) return undefined;
-  const current = () => {
-    const request = host.directRequestOwners.get(threadId);
-    return host.directTurnGenerationByThread.get(threadId) === dispatchClaimId && !request?.stopped &&
-      (!nodeId || host.coordinator.node(nodeId)?.status === "running");
-  };
-  return {
-    key: nodeId ?? userMessage.id,
-    current,
-    resend: async (turnId?: string) => {
-      if (!current()) return false;
-      const text = turnId ? host.limitResumeText(threadId, turnId, state.text) : state.text;
-      await state.startTurn(botId, text, {
-        ...opts, threadId, userMessage, speaker,
-        ...(nodeId ? {} : { continuesGeneration: dispatchClaimId }),
-      });
-      return true;
-    },
   };
 }

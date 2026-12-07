@@ -6,7 +6,8 @@
 // socket cannot open.
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { VoiceCall, callAudioConstraints, continuedTurn, isNoiseFragment, REPLY_END_GRACE_MS, resampler, stablePartial, THINKING_CUE_MS, type BargeInMetrics, type TurnMetrics, type VoiceCallOptions } from "./call";
+import { VoiceCall, callAudioConstraints, continuedTurn, isNoiseFragment, REPLY_END_GRACE_MS, stablePartial, THINKING_CUE_MS, type BargeInMetrics, type TurnMetrics, type VoiceCallOptions } from "./call";
+import { resampler } from "./resample";
 import { VoiceProviderError, voiceFailureKind } from "./api";
 import { cleanCallSettings, DEFAULT_CALL_SETTINGS, type CallSettings } from "./call-settings";
 import { DUCK_LEVEL, DUCK_SOFT, FADE_MS, type PcmPlayer, type Sentence } from "./player";
@@ -654,6 +655,39 @@ describe("VoiceCall", () => {
     expect(t.speech.mock.lastCall?.[2]).toMatchObject({ voice: "" });
     t.player.drain();
     await third;
+  });
+
+  it("a local call whose source streams its words follows the pause preference; one that uploads each phrase waits the steady silence", async () => {
+    // 736 ms of silence: past Normal's endpoint, under the steady one
+    const quiet = 23;
+    const streams = await setup({ transcripts: ["call Max about the invoice"], settings: { fullDuplex: false }, options: { localSpeech: true } });
+    await streams.feed(0.95, 0.05, 30);
+    await streams.feed(0.02, 0.001, quiet);
+    await streams.settle();
+    expect(streams.utterances.map((u) => u.text)).toEqual(["call Max about the invoice"]);
+    expect(streams.upload).not.toHaveBeenCalled();
+
+    const uploads = await setup({ socketFails: true, settings: { fullDuplex: false }, options: { localSpeech: true } });
+    await uploads.feed(0.95, 0.05, 30);
+    await uploads.feed(0.02, 0.001, quiet);
+    await uploads.settle();
+    expect(uploads.utterances).toHaveLength(0);
+    await uploads.feed(0.02, 0.001, 5);
+    await uploads.settle();
+    expect(uploads.utterances.map((u) => u.text)).toEqual(["uploaded words"]);
+  });
+
+  it("sends the words as the recognizer wrote them when the silence's probe already brought the final words", async () => {
+    const t = await setup({ transcripts: ["You are coming tomorrow?"], settings: { fullDuplex: false, fasterEndOfTurn: false } });
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 5); // 160 ms of silence: the probe went out at 128 ms
+    await t.settle(); // its answer: the final words, with the mark the recognizer heard
+    await t.feed(0.02, 0.001, 20); // the endpoint
+    await t.settle();
+    // sent at once on the words already there, and as written: a question stays a question
+    expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([["You are coming tomorrow?", undefined]]);
+    expect(t.utterances[0]!.metrics.earlyStart).toBe(true);
+    expect(t.interrupts).toHaveLength(0);
   });
 
   it("pins the chosen voice for the session: a settings read that reports no voice keeps it", async () => {

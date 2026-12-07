@@ -166,8 +166,10 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
           state,
           instanceIds: [instance.instanceId], brings: [], manage: true, ...(mine.driver === "claudeAgent" ? { claude: true } : {}),
         });
-        // the person's second sign-in on it (Grok), its own row
-        const second = mine.accounts?.find((account) => account.slot === "second");
+        // the person's second sign-in on it (Grok), its own row once it
+        // exists; an empty one is "Connect a second Grok account" under the
+        // accounts, never a row with the first one's name (M-20261207-032)
+        const second = mine.accounts?.find((account) => account.slot === "second" && account.signedIn);
         if (second && !lead) rows.push({
           id: `account:${instance.instanceId}#second`, kind: "account", name: instance.displayName, payer: "me", keyWhere: "session",
           state: second.signedIn ? (second.expired ? "reconnect" : "connected") : "available",

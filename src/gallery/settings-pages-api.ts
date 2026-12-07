@@ -66,7 +66,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
         // ?models=many: sixteen Claude models in all, the long list a provider can have
         ...(params.get("models") === "many" ? Array.from({ length: 13 }, (_, index) => ({ id: `claude-extra-${index}`, label: `Claude Model ${index + 1}` })) : [])] }, capabilities: { effortLevels: ["low", "medium", "high"] } },
       // &noxai=1 (#4329 lot 2): no xAI account here, for the bots link alone under its provider
-      { instanceId: "grok", displayName: "Grok", driverKind: "grokAgent", cliDefault: "grok", access: "subscription", snapshot: { state: "available", authenticated: true }, models: { default: "grok-4", options: [{ id: "grok-4", label: "Grok 4" }] }, capabilities: { effortLevels: ["low", "medium", "high"] } },
+      { instanceId: "grok", displayName: params.get("grok") ? "alex@example.com" : "Grok", driverKind: "grokAgent", cliDefault: "grok", access: "subscription", snapshot: { state: "available", authenticated: true }, models: { default: "grok-4", options: [{ id: "grok-4", label: "Grok 4" }] }, capabilities: { effortLevels: ["low", "medium", "high"] } },
       // ?providers=1 (#2080): several accounts per provider (emails stay inside
       // the Claude group), a personal openai-compat server (Skye), Azure Foundry.
       ...(params.get("providers") ? [
@@ -131,7 +131,9 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       "/api/me/engines": { engines: [
         { instanceId: "claude", driver: "claudeAgent", displayName: "Claude", installed: true, subscription: { supported: true, signedIn: true, expired: true }, myKey: false, orgKey: true, myTurns: "org-key" },
         { instanceId: "codex", driver: "codex", displayName: "Codex", installed: true, subscription: { supported: true, signedIn: false }, myKey: true, keyWhere: "perspicax", orgKey: false, myTurns: "key" },
-        { instanceId: "grok", driver: "grokAgent", displayName: "Grok", installed: true, subscription: { supported: true, signedIn: true }, myKey: false, orgKey: false, myTurns: "subscription" },
+        // &grok=out|in: the person's two Grok sign-ins as the server lists them, the second empty (M-20261207-032)
+        { instanceId: "grok", driver: "grokAgent", displayName: params.get("grok") ? "alex@example.com" : "Grok", installed: true, subscription: { supported: true, signedIn: params.get("grok") !== "out" }, myKey: false, orgKey: false, myTurns: params.get("grok") === "out" ? "none" : "subscription",
+          ...(params.get("grok") ? { accounts: [{ slot: "primary", signedIn: params.get("grok") === "in" }, { slot: "second", signedIn: false }] } : {}) },
         { instanceId: "compat-azure", driver: "openaiCompat", displayName: "Azure Foundry", installed: true, subscription: { supported: false, signedIn: false }, myKey: false, orgKey: true, myTurns: "org-key" },
         ...(params.get("expired") ? [{ instanceId: "grok-team", driver: "grokAgent", displayName: "Grok team", installed: true, subscription: { supported: true, signedIn: true, expired: true }, myKey: false, orgKey: false, myTurns: "expired" }] : []),
       ] },

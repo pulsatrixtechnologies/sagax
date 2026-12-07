@@ -216,13 +216,22 @@ describe("Local VM stop and resume", () => {
     await api("POST", `/api/bots/${bot.id}/local-computer/stop`, {});
     await api("PATCH", `/api/bots/${bot.id}`, { computer: null, browser: false });
     rmSync(dumpFile, { force: true }); rmSync(finishFile, { force: true });
+    // The stopped desktop starts beside the first message, which does not
+    // wait for it; the next message has it.
     await api("POST", `/api/bots/${bot.id}/messages`, { text: "Use the existing computer." });
-    expect(computer(await dump())).toBeTruthy();
+    expect(computer(await dump())).toBeUndefined();
     writeFileSync(finishFile, "finish");
     await idle(bot.id);
+    await until(() => JSON.parse(readFileSync(stateFile, "utf8")).actions.map((entry: any) => entry.action), (actions: string[]) => actions.length === 5);
     expect(JSON.parse(readFileSync(stateFile, "utf8")).actions.map((entry: any) => entry.action)).toEqual([
       "run", "stop", "start", "stop", "start",
     ]);
+    await until(() => api("GET", `/api/bots/${bot.id}/local-computer`), (status: any) => status.ready === true);
+    rmSync(dumpFile, { force: true }); rmSync(finishFile, { force: true });
+    await api("POST", `/api/bots/${bot.id}/messages`, { text: "Use the existing computer now." });
+    expect(computer(await dump())).toBeTruthy();
+    writeFileSync(finishFile, "finish");
+    await idle(bot.id);
     await api("DELETE", `/api/bots/${bot.id}`);
     await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2 } });
   });
@@ -372,6 +381,11 @@ describe("Group Local VM ownership on the real isolated server", () => {
       rmSync(stateFile + ".entered", { force: true });
       expect(await turn(fresh)).toBeUndefined(); // Free capacity does not authorize its first VM.
       expect(existsSync(stateFile + ".entered")).toBe(false);
+      // Its desktop is recreated beside the first message, which does not
+      // wait for it; the next message mounts it.
+      expect(await turn(returning)).toBeUndefined();
+      await until(() => JSON.parse(readFileSync(stateFile, "utf8")).actions.slice(before), (actions: any[]) => actions.some((entry) => entry.action === "run"));
+      await until(() => api("GET", `/api/bots/${returning.id}/local-computer`), (status: any) => status.ready === true);
       const recovered = await turn(returning);
       expect(recovered).toBeTruthy();
       expect(JSON.stringify(recovered)).toContain(created.container_name);

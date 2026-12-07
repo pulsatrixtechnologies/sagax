@@ -9,6 +9,7 @@ import { withHelpPrefetch } from "../self-knowledge/help-prefetch.ts";
 import { turnTrace } from "./turn-trace.ts";
 import { conversationKind } from "./turn-log.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
+import { effortForTurn } from "./turn-effort.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
 
@@ -228,7 +229,15 @@ export function createPrepareAdmitStartTurn(
   }
   // The engine takes it but this model may not (shared/model-capabilities.ts):
   // then nothing is sent and the model runs at its own default.
-  state.effort = effortForModel(askedEffort, state.instance.models.options.find((option: any) => option.id === state.model),
+  // On a live call a bot whose effort nobody chose reasons at the engine's
+  // low level, the warm that prepares the call's process included (one
+  // launch for both); a chosen effort stays (server/turns/turn-effort.ts).
+  const callTurn = Boolean(voiceCalls.active(state.threadId)) && !state.opts?.automationSource && !state.opts?.commsDepth &&
+    !(state.opts?.peerAsk ?? state.opts?.userMessage?.peerAsk);
+  const turnEffortAsked = askedEffort ?? (callTurn
+    ? effortForTurn({ kind: "call", driverKind: state.instance.driverKind, levels: state.instance.adapter.capabilities.effortLevels })
+    : undefined);
+  state.effort = effortForModel(turnEffortAsked, state.instance.models.options.find((option: any) => option.id === state.model),
     state.instance.adapter.capabilities.effortLevels);
   // #4417: the context size this turn runs at (shared/context-size.ts),
   // read each turn so a change applies to the bot's next one

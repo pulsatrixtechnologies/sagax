@@ -254,3 +254,96 @@ describe("OpenAI speech to text (server/tts/openai-stt.ts)", () => {
     expect(ogg).toBeInstanceOf(Error);
   });
 });
+
+describe("a compatible speech server that announces a stream (catalog)", () => {
+  /** A loopback server in the streaming shape: interim words on audio, the final words on finalize. */
+  async function fakeStream(seen: Array<{ url?: string; authorization?: string }>) {
+    const server = createServer();
+    const wss = new WebSocketServer({ server });
+    wss.on("connection", (socket, req) => {
+      seen.push({ url: req.url, authorization: req.headers.authorization });
+      const send = (frame: unknown) => socket.send(JSON.stringify(frame));
+      send({ type: "transcript.created" });
+      socket.on("message", (data, binary) => {
+        if (binary) return send({ type: "transcript.partial", text: "What is", is_final: false, speech_final: false, end_of_turn_confidence: 0 });
+        if (JSON.parse(String(data)).type === "finalize") send({ type: "transcript.partial", text: "What is the capital of Canada?", is_final: true, speech_final: true, end_of_turn_confidence: 0.81 });
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    closers.push(() => { wss.close(); server.close(); });
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+  }
+
+  it("hears through the stream its model announces: the words while the person speaks, with its estimate that they are done", async () => {
+    const seen: Array<{ url?: string; authorization?: string }> = [];
+    const api = await fakeStream(seen);
+    const events: TranscriptEvent[] = [];
+    let done!: () => void;
+    const finished = new Promise<void>((resolve) => { done = resolve; });
+    const stream = createOpenAiStt({ api, catalog: true, fileModel: "speech-1", streamModel: "speech-1", stream: "stt.stream" }).openTranscription("", { language: "en", endpointingMs: 1500, keyterms: ["Nimbus"] }, {
+      onTranscript: (event) => { events.push(event); if (event.speechFinal) done(); },
+      onError: () => {},
+      onClose: () => {},
+    });
+    await stream.ready;
+    stream.send(pcm16(1, 2, 3, 4));
+    stream.finalize("page-1");
+    await finished;
+    stream.close();
+    const opened = new URL(seen[0]!.url!, "http://stand-in");
+    expect(opened.pathname).toBe("/v1/stt");
+    // its own model, the page's 16 kHz as it is, interim words asked for
+    expect(Object.fromEntries(opened.searchParams)).toMatchObject({ model: "speech-1", encoding: "pcm", sample_rate: "16000", interim_results: "true", endpointing: "1500", language: "en", keyterm: "Nimbus" });
+    // a server the person saved no key for gets no Authorization header
+    expect(seen[0]!.authorization).toBeUndefined();
+    expect(events).toEqual([
+      { text: "What is", final: false, speechFinal: false, endOfTurnConfidence: 0 },
+      { text: "What is the capital of Canada?", final: true, speechFinal: true, endOfTurnConfidence: 0.81 },
+    ]);
+  });
+
+  it("opens a Realtime transcription session on a server that announces that shape, with its model and its key", async () => {
+    const seen: Record<string, unknown>[] = [];
+    const frames: Record<string, any>[] = [];
+    const api = await fakeRealtime((frame, send) => {
+      frames.push(frame);
+      if (frame.type === "session.update") send({ type: "session.updated" });
+    }, seen);
+    const open = (key: string) => createOpenAiStt({ api, catalog: true, fileModel: "speech-1", streamModel: "speech-1", stream: "realtime.transcription" })
+      .openTranscription(key, { language: "fr" }, { onTranscript: () => {}, onError: () => {}, onClose: () => {} });
+    const unkeyed = open("");
+    await unkeyed.ready;
+    unkeyed.close();
+    const keyed = open(KEY);
+    await keyed.ready;
+    keyed.close();
+    expect(seen).toEqual([
+      { url: "/v1/realtime?intent=transcription", authorization: undefined },
+      { url: "/v1/realtime?intent=transcription", authorization: `Bearer ${KEY}` },
+    ]);
+    expect(frames[0]!.session.audio.input.transcription).toEqual({ model: "speech-1", languages: ["fr"] });
+  });
+
+  it("says a server that does not answer or refuses in the catalog's words, sorted like every voice failure", async () => {
+    const failure = (api: string, stream: "stt.stream" | "realtime.transcription") => new Promise<string>((resolve) => {
+      createOpenAiStt({ api, catalog: true, streamModel: "speech-1", stream }).openTranscription("", {}, { onTranscript: () => {}, onError: resolve, onClose: () => {} }).ready.catch(() => {});
+    });
+    // nothing listens there
+    for (const stream of ["stt.stream", "realtime.transcription"] as const) {
+      const message = await failure("http://127.0.0.1:1/v1", stream);
+      expect(message).toBe("The selected provider is not reachable. Check its connection.");
+      expect(grokVoiceFailure(message)).toBe("down");
+    }
+    // a server that refuses the key
+    const refusing = createServer();
+    refusing.on("upgrade", (_req, socket) => socket.end("HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"));
+    await new Promise<void>((resolve) => refusing.listen(0, "127.0.0.1", resolve));
+    closers.push(() => refusing.close());
+    const api = `http://127.0.0.1:${(refusing.address() as AddressInfo).port}/v1`;
+    for (const stream of ["stt.stream", "realtime.transcription"] as const) {
+      const message = await failure(api, stream);
+      expect(message).toMatch(/^The selected provider rejected the key/);
+      expect(grokVoiceFailure(message)).toBe("key");
+    }
+  });
+});

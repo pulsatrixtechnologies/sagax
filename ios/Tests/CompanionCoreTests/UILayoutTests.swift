@@ -3,15 +3,70 @@ import XCTest
 @testable import CompanionCore
 
 final class UILayoutTests: XCTestCase {
-    func testDefaultAndLegacyComposerKeepStopFirstAfterField() {
+    func testDefaultAndLegacyComposerNeverInsertStop() {
         XCTAssertEqual(UILayout().composerItems(beforeField: true), ["plus"])
-        XCTAssertEqual(UILayout().composerItems(beforeField: false), ["stop", "model", "usage", "voice"])
-        let legacy = UILayout(legacyComposer: #"{"order":["voice","plus","model","usage"],"left":2}"#)
-        XCTAssertEqual(legacy.composerItems(beforeField: true), ["voice", "plus"])
-        XCTAssertEqual(legacy.composerItems(beforeField: false), ["stop", "model", "usage"])
+        XCTAssertEqual(UILayout().composerItems(beforeField: false), ["model", "usage", "voice"])
+        // The legacy split counts on the saved order, Stop included: a saved
+        // left of 2 with a leading Stop is a split of 1 (`leftWithoutDropped`).
+        let legacy = UILayout(legacyComposer: #"{"order":["stop","voice","plus","model","usage"],"left":2}"#)
+        XCTAssertEqual(legacy.composerItems(beforeField: true), ["voice"])
+        XCTAssertEqual(legacy.composerItems(beforeField: false), ["plus", "model", "usage"])
         let stored = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["model","plus","voice","usage"],"left":0}}}"#)
-        XCTAssertEqual(stored.composerItems(beforeField: false), ["stop", "model", "plus", "voice", "usage"])
+        XCTAssertEqual(stored.composerItems(beforeField: false), ["model", "plus", "voice", "usage"])
         XCTAssertEqual(UILayout("broken").visible(.botPanelButtons), ["gear", "share", "close"])
+    }
+
+    /// A saved order that still holds the bar's Stop (a document written
+    /// before D-20261204-015 took it out of the composer) must lose it on
+    /// read and on write: nothing inserts it again, the saved split keeps
+    /// the other buttons on their saved side, and the layout-save path
+    /// writes the order back without the Stop.
+    func testSavedStopLeavesOnReadAndTheSavePathWritesItBackOut() throws {
+        let stored = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["stop","plus","model","usage","voice"],"hidden":[],"left":2}}}"#)
+        XCTAssertEqual(stored.composerItems(beforeField: true), ["plus"])
+        XCTAssertEqual(stored.composerItems(beforeField: false), ["model", "usage", "voice"])
+
+        var preferences = SidebarPrefs().receiving([UILayout.key: stored.encoded!], pending: [])
+        var layout = preferences.uiLayout
+        layout.move(.composerBar, "voice", beside: "model")
+        preferences.setUILayout(layout)
+        let saved = try XCTUnwrap(preferences.values[UILayout.key])
+        XCTAssertFalse(saved.contains("\"stop\""), "the saved order writes back without the Stop")
+        let reloaded = UILayout(saved)
+        XCTAssertEqual(reloaded.composerItems(beforeField: true), ["plus"])
+        XCTAssertEqual(reloaded.composerItems(beforeField: false), ["voice", "model", "usage"])
+        let legacy = try XCTUnwrap(preferences.values[UILayout.legacyComposerKey])
+        XCTAssertFalse(legacy.contains("\"stop\""), "the legacy mirror drops it too")
+
+        // A hidden Stop in a saved document stays dropped: no hide option
+        // offers it back, and toggling a listed button never re-adds it.
+        var hidden = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["plus","model","voice"],"hidden":["stop","usage"],"left":1}}}"#)
+        XCTAssertEqual(hidden.hidden(.composerBar), ["usage"])
+        hidden.toggle(.composerBar, "stop")
+        XCTAssertEqual(hidden.hidden(.composerBar), ["usage"], "the Stop is not listed: nothing hides or shows it")
+        // The bar's other buttons hide and come back, like the web
+        // (D-20261127-004): a usage pill hidden in the shared document shows again.
+        hidden.toggle(.composerBar, "model")
+        XCTAssertEqual(hidden.hidden(.composerBar), ["usage", "model"])
+        XCTAssertEqual(hidden.composerItems(beforeField: true), ["plus"])
+        XCTAssertEqual(hidden.composerItems(beforeField: false), ["voice"])
+        hidden.toggle(.composerBar, "usage")
+        XCTAssertEqual(hidden.hidden(.composerBar), ["model"])
+        XCTAssertEqual(hidden.composerItems(beforeField: false), ["voice", "usage"])
+        XCTAssertFalse(hidden.encoded!.contains("\"stop\""), "and the Stop does not come back")
+    }
+
+    /// The split stays on the last button still known left of the field
+    /// (`leftWithoutDropped`, then `composerLeftAfterFill` on the web): with
+    /// a leading Stop and a saved left of 3, plus and model stay on the left.
+    func testTheSplitAnchorsOnTheLastKnownButtonLeftOfTheField() {
+        let stored = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["stop","plus","model","usage","voice"],"hidden":[],"left":3}}}"#)
+        XCTAssertEqual(stored.composerItems(beforeField: true), ["plus", "model"])
+        XCTAssertEqual(stored.composerItems(beforeField: false), ["usage", "voice"])
+        // a hidden button left of the field does not shift the anchor either
+        let hidden = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["plus","stop","model","voice"],"hidden":["usage"],"left":3}}}"#)
+        XCTAssertEqual(hidden.composerItems(beforeField: true), ["plus", "model"])
+        XCTAssertEqual(hidden.composerItems(beforeField: false), ["voice"])
     }
 
     func testNativeWriteRetainsDesktopZonesAndUnknownIDs() throws {
@@ -43,18 +98,25 @@ final class UILayoutTests: XCTestCase {
         XCTAssertEqual(preferences.values[UILayout.legacyUsageKey], "above")
     }
 
-    func testStopStepsAroundFieldAndStaysHiddenUntilRestored() {
+    /// Moving a listed button across the field still steps `left` around the
+    /// stationary field; the Stop, no longer listed, is simply ignored.
+    func testMovingAcrossTheFieldStepsLeftAndIgnoresTheStop() {
         var layout = UILayout()
-        layout.move(.composerBar, "stop", beside: "field")
-        XCTAssertEqual(layout.composerItems(beforeField: true), ["plus", "stop"])
+        layout.move(.composerBar, "plus", beside: "model")
+        XCTAssertEqual(layout.composerItems(beforeField: true), [])
+        XCTAssertEqual(layout.composerItems(beforeField: false), ["model", "plus", "usage", "voice"],
+                       "the plus crossed the field to the right and the split stepped with it")
+        layout.move(.composerBar, "model", beside: "field")
+        XCTAssertEqual(layout.composerItems(beforeField: true), ["model"])
         layout.move(.composerBar, "stop", beside: "plus")
-        XCTAssertEqual(layout.composerItems(beforeField: true), ["stop", "plus"])
-        layout.toggle(.composerBar, "stop")
-        let roundTrip = UILayout(layout.encoded)
-        XCTAssertEqual(roundTrip.composerItems(beforeField: true), ["plus"])
-        XCTAssertEqual(roundTrip.hidden(.composerBar), ["stop"])
-        layout.toggle(.composerBar, "stop")
-        XCTAssertEqual(layout.composerItems(beforeField: false).last, "stop")
+        let visible = layout.composerItems(beforeField: true) + layout.composerItems(beforeField: false)
+        XCTAssertEqual(visible, ["model", "plus", "usage", "voice"], "the Stop move is ignored, the order is kept")
+    }
+
+    /// The Stop left the message bar (D-20261204-015): the zone never lists
+    /// it, so no editor row and no hide option can offer it.
+    func testTheComposerZoneNeverListsTheStop() {
+        XCTAssertFalse(UILayout.Zone.composerBar.items.contains("stop"), "the zone never lists the Stop")
     }
 
     func testCompactPanelMapsRowsWithoutMovingChannels() {

@@ -19,7 +19,7 @@
 // checks again that this session is live AND still that same person: a session
 // that changed hands, or another person's session holding a stolen id and
 // secret, is refused.
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
@@ -58,6 +58,13 @@ export const desktopBridgeRegistration = z.object({
     agentSessions: z.boolean().optional(),
   }).strict(),
   version: z.string().max(40).optional(),
+  /** Other names this same computer registered under (2026-12-06): macOS
+   * gives a computer a network name that changes with the network
+   * ("name.localdomain", "name.local"), and an older app registered under
+   * it. The server folds those rows into this one (`register`), so the
+   * person keeps one row per computer and its access level. Optional, so an
+   * older app still registers. */
+  aliases: z.array(z.string().min(1).max(120).regex(NO_CONTROL)).max(4).optional(),
 }).strict();
 export type DesktopBridgeRegistration = z.infer<typeof desktopBridgeRegistration>;
 
@@ -190,6 +197,8 @@ export function desktopBridgeCapability(action: DesktopBridgeAction): keyof Desk
 export const DEVICE_ACCESS = ["always", "ask", "never"] as const;
 export type DeviceAccess = typeof DEVICE_ACCESS[number];
 export const isDeviceAccess = (value: unknown): value is DeviceAccess => typeof value === "string" && (DEVICE_ACCESS as readonly string[]).includes(value);
+/** The stricter of two access levels (Never, then Ask every time, then Always allow). */
+export const stricterAccess = (a: DeviceAccess, b: DeviceAccess): DeviceAccess => (DEVICE_ACCESS.indexOf(a) >= DEVICE_ACCESS.indexOf(b) ? a : b);
 
 export type DesktopBridgeStatus = { id: string; name: string; platform: string; online: boolean; busy: boolean; lastSeenAt: number; capabilities: DesktopBridgeRegistration["capabilities"]; system?: DesktopSystemInfo; access: DeviceAccess };
 
@@ -217,7 +226,12 @@ export type MyDevice = {
  * turn's (server/desktop/desktop-model-grant.ts) or a meeting's own. */
 export type DeviceAskContext = { botId: string; threadId: string; answers?: Map<string, Promise<boolean>> };
 export type DeviceAskHook = (input: { person: string; device: { id: string; name: string }; context: DeviceAskContext }) => Promise<boolean>;
-type KnownDevice = { name: string; platform: string; lastSeenAt: number; access?: Exclude<DeviceAccess, "always"> };
+/** `app`: which app install last connected this computer, as a one-way tag of
+ * its sign-in session (never the session itself), so the rows that one app
+ * left under several names fold into one (2026-12-06, `register`). */
+type KnownDevice = { name: string; platform: string; lastSeenAt: number; access?: Exclude<DeviceAccess, "always">; app?: string };
+const APP_TAG = /^[a-f0-9]{16}$/;
+const appTag = (session: string) => createHash("sha256").update(`sagax-desktop-app\n${session}`).digest("hex").slice(0, 16);
 
 export type DesktopChatUpdates = { chunk(value: unknown): Promise<boolean> };
 type JobUpdates = ((message: string) => void) | DesktopChatUpdates;
@@ -288,7 +302,7 @@ export class DesktopBridges {
         const stored = JSON.parse(readFileSync(devicesFile, "utf8")) as Record<string, Partial<KnownDevice>>;
         for (const [key, value] of Object.entries(stored)) {
           if (!value || typeof value.name !== "string" || typeof value.platform !== "string" || typeof value.lastSeenAt !== "number") continue;
-          this.known.set(key, { name: value.name.slice(0, 120), platform: value.platform, lastSeenAt: value.lastSeenAt, ...(value.access === "ask" || value.access === "never" ? { access: value.access } : {}) });
+          this.known.set(key, { name: value.name.slice(0, 120), platform: value.platform, lastSeenAt: value.lastSeenAt, ...(value.access === "ask" || value.access === "never" ? { access: value.access } : {}), ...(typeof value.app === "string" && APP_TAG.test(value.app) ? { app: value.app } : {}) });
         }
       } catch { /* none yet, or unreadable: no devices remembered */ }
     }
@@ -378,7 +392,7 @@ export class DesktopBridges {
   private remember(entry: Bridge): void {
     const key = `${entry.person}\n${hostKey(entry.registration.name)}`;
     const before = this.known.get(key);
-    this.known.set(key, { ...before, name: entry.registration.name, platform: entry.registration.platform, lastSeenAt: Math.max(entry.seen, before?.lastSeenAt ?? 0) });
+    this.known.set(key, { ...before, name: entry.registration.name, platform: entry.registration.platform, lastSeenAt: Math.max(entry.seen, before?.lastSeenAt ?? 0), app: appTag(entry.session) });
     this.saveDevices();
   }
 
@@ -423,17 +437,70 @@ export class DesktopBridges {
       return;
     }
     this.reap();
+    // The other names of this computer (2026-12-06): the ones its app says it
+    // had, and the ones its own app install connected under before (an older
+    // app sends no aliases: its rows are known by the session that left them).
+    const others = new Set((registration.aliases ?? []).map(hostKey));
+    const tag = appTag(session);
+    for (const [stored, device] of this.known) if (device.app === tag && stored.startsWith(`${person}\n`)) others.add(stored.slice(person.length + 1));
     // One bridge per desktop session: a new id from the same session
     // replaces its earlier one (an app restart), never another session's.
     for (const [stale, entry] of this.bridges) {
       if (entry.session !== session) continue;
+      if (entry.person === person) others.add(hostKey(entry.registration.name));
       this.drop(stale, entry, "Your desktop app reconnected. An action in flight may have completed; check before repeating it.");
     }
+    others.delete(hostKey(registration.name));
+    // A computer of theirs connected right now under one of those names, from
+    // another session, is another computer: its row stays its own.
+    for (const entry of this.bridges.values()) {
+      if (entry.person === person && this.online(entry)) others.delete(hostKey(entry.registration.name));
+    }
+    // What is left is this computer under an older name: its leftover
+    // registrations go, and its row folds into this one (one computer, one row).
+    for (const [stale, entry] of this.bridges) {
+      if (entry.person === person && others.has(hostKey(entry.registration.name))) this.drop(stale, entry, DESKTOP_BRIDGE_MESSAGES.offline);
+    }
+    for (const other of others) this.fold(person, other, registration.name);
     if (this.bridges.size >= TOTAL) throw failure("Too many connected desktops", 503);
     const at = this.now();
     const bridge: Bridge = { registration, session, person, secret, seen: at, connectedAt: at, jobs: new Map() };
     this.bridges.set(key, bridge);
     this.remember(bridge);
+  }
+
+  /** One computer, one row (2026-12-06): the row a computer had under another
+   * name (`from`, a host key) becomes part of its row under `into`. macOS
+   * renames a computer on the network ("name.localdomain", "name.local"), and
+   * each name used to be a computer of its own, back at Always allow. The
+   * stricter access level of the two rows stays, so folding never opens a
+   * computer the person closed on either (D-20261129-009); the name they gave
+   * it follows it; the old name's Apple apps go (the app reports its own). */
+  private fold(person: string, from: string, into: string): void {
+    const target = hostKey(into);
+    if (!from || from === target) return;
+    const old = this.known.get(`${person}\n${from}`);
+    if (old) {
+      const before = this.known.get(`${person}\n${target}`);
+      const access = stricterAccess(old.access ?? "always", before?.access ?? "always");
+      const { access: _previous, ...rest } = before ?? { name: into, platform: old.platform, lastSeenAt: old.lastSeenAt };
+      this.known.set(`${person}\n${target}`, { ...rest, lastSeenAt: Math.max(rest.lastSeenAt, old.lastSeenAt), ...(access === "always" ? {} : { access }) });
+      this.known.delete(`${person}\n${from}`);
+      this.saveDevices();
+    }
+    const label = this.labels.get(`${person}\nhost:${from}`);
+    if (label !== undefined) {
+      if (!this.labels.has(`${person}\nhost:${target}`)) this.labels.set(`${person}\nhost:${target}`, label);
+      this.labels.delete(`${person}\nhost:${from}`);
+      this.saveLabels();
+    }
+    let apps = false;
+    for (const table of [this.macApps, this.macAppToolNames] as Map<string, unknown>[]) {
+      for (const stored of table.keys()) {
+        if (stored.startsWith(`${person}\n`) && hostKey(stored.slice(person.length + 1)) === from) apps = table.delete(stored) || apps;
+      }
+    }
+    if (apps) this.saveMacApps();
   }
 
   private drop(key: string, entry: Bridge, message: string) {

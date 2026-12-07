@@ -44,9 +44,11 @@ function variantList(value: unknown): Array<{ id: string; label: string }> | und
   return variants.length ? variants : undefined;
 }
 
+const MODEL_LIST_ISSUES: ReadonlySet<string> = new Set(["key-refused", "bad-url", "unreachable", "azure-bad-url", "azure-no-deployments"]);
+
 function catalogFrom(value: unknown): ModelCatalog | null {
   if (!value || typeof value !== "object") return null;
-  const raw = value as { default?: unknown; options?: unknown };
+  const raw = value as { default?: unknown; options?: unknown; issue?: unknown; kept?: unknown };
   if (typeof raw.default !== "string" || !Array.isArray(raw.options) || raw.options.length === 0) return null;
   const options: ModelCatalog["options"] = [];
   for (const entry of raw.options) {
@@ -86,7 +88,11 @@ function catalogFrom(value: unknown): ModelCatalog | null {
       ...(effort.defaultEffort ? { defaultEffort: effort.defaultEffort } : {}),
     });
   }
-  return { default: raw.default, options };
+  // #6256: a failed refresh leaves the last good list and why. Both survive
+  // a restart, so the next start says the same until a read answers again.
+  const issue = MODEL_LIST_ISSUES.has(raw.issue as string) ? (raw.issue as ModelCatalog["issue"]) : undefined;
+  const kept = raw.kept === "last" ? "last" as const : undefined;
+  return { default: raw.default, options, ...(issue ? { issue } : {}), ...(kept ? { kept } : {}) };
 }
 
 export function readStartupModelCache(instanceId: string): ModelCatalog | null {

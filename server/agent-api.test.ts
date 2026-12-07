@@ -15,6 +15,7 @@ import {
   routeRefusal, TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR,
   type AgentApiDeps, type AgentCaller, type CreateAgentInput, type AgentModelChoice, type AgentModelSummary, type AgentRoutinePatch, type AgentScope, type AgentSettingsResult, type AgentSummary, type AuditEntry, type FileInput, type SendReceipt, type StoredMessage, type TurnState,
 } from "./agent-api.ts";
+import { SPOKEN_REPLY_NOTE, withSpokenReply } from "./agent-api-send-prompt.ts";
 import { PRIORITY_DOWNGRADED_NOTE, resetPriorityWakeForTests, type PriorityDelivery } from "./proactive/priority-wake.ts";
 import { failedTurnTool } from "../shared/failed-turn.ts";
 import { limitFailoverText, resetClockText, type LimitFailoverLine } from "../shared/limit-failover.ts";
@@ -857,6 +858,21 @@ describe("get_agent / delete_agent", () => {
       expect(r.body.code, tool).toBe("unknown_agent");
     }
     expect(w.archived).toEqual([]);
+  });
+});
+
+describe("send_prompt spoken (M-20261129-037, #6559)", () => {
+  it("adds the spoken-reply line after the person's words, and only when asked; a wrong value is refused", async () => {
+    const w = world();
+    const prompts: string[] = [];
+    const api = createAgentApi({ ...w.deps, post: async (...args: Parameters<typeof w.deps.post>) => { prompts.push(args[3]); return w.deps.post(...args); } });
+    expect((await api.call(person("p1"), "send_prompt", { agent_id: "bot-a", prompt: "Sur mon Mac, lance uname -s", spoken: true })).body).toMatchObject({ accepted: true });
+    expect((await api.call(person("p1"), "send_prompt", { agent_id: "bot-a", prompt: "plain", spoken: false })).body).toMatchObject({ accepted: true });
+    expect(prompts).toEqual([withSpokenReply("Sur mon Mac, lance uname -s"), "plain"]);
+    expect(prompts[0]).toBe(`Sur mon Mac, lance uname -s\n\n${SPOKEN_REPLY_NOTE}`);
+    const refused = await api.call(person("p1"), "send_prompt", { agent_id: "bot-a", prompt: "x", spoken: "yes" });
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({ code: "bad_request" });
   });
 });
 

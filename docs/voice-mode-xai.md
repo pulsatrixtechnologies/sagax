@@ -792,8 +792,8 @@ what aims at two seconds or less from the end of speech to the first sound.
   through the desktop app, is the next lot.
 - **What it is told.** A short call instruction (two short sentences, a
   small reaction first, the tone of a conversation, D-20261207-028; never a
-  follow-up question at the end, D-20261207-029; never a guess: when the
-  answer needs a lookup or an action it says it is checking), the bot's
+  follow-up question at the end, D-20261207-029; never an answer it would
+  have to read or do: the look mark, then one sentence, below), the bot's
   name, title and description (400 characters at most), the person's first
   name and the call's language, and the conversation's last eight text lines
   (`liveHistoryFrom`, `liveInitialInput`; the person's newest words whole, a
@@ -809,6 +809,20 @@ what aims at two seconds or less from the end of speech to the first sound.
   lands as the reply
   of the line (`requestMessageId`, `turnRun` naming the local model): the
   page says it with no change.
+- **Data it would have to read (D-20261207-036).** A line whose answer needs
+  the person's real data or an action (calendar, email, messages, tickets,
+  files, accounts, the weather or the web, memory) is never answered from
+  the model itself. The instruction asks for `[look]`
+  (`CALL_BRAIN_LOOK_MARK`) first, then one short sentence saying it is
+  looking. `callBrainSaid` reads the answer as it streams: the mark is never
+  said, only that one sentence is (the words before the mark, else the
+  first sentence after it), and the model is stopped as soon as the
+  sentence is whole, so a result it would make up next is never said nor
+  kept. The sentence lands as the reply, then the line goes to the
+  conversation's usual turn (`startTurn` with the line already written),
+  whose model reads the data with its tools and answers it: the page says
+  that answer too. While that turn runs, a new line takes the usual path
+  (the running turn hears it), never the brain.
 - **Back to the usual model.** No first word within
   `CALL_BRAIN_FIRST_WORD_MS` (1.2 s), no words at all, or a server that does
   not answer: the line goes to the conversation's usual turn

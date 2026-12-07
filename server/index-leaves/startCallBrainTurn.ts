@@ -14,6 +14,7 @@ import {
   CallBrainTurns,
   callBrainEffort,
   callBrainRequest,
+  callBrainSaid,
   endsTheCall,
   pickCallBrain,
   resolveCallBrainEndpoint,
@@ -174,9 +175,10 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
   let sentEffort: string | undefined = effort;
   let usage: { input?: number; output?: number; cachedInput?: number } | null = null;
 
-  /** The answer, or what a cut one said, as a reply of this line. */
+  /** The answer, or what a cut one said, as a reply of this line (never the
+   * look mark, nor what the model wrote after a hand-off's sentence). */
   const keep = (raw: string) => {
-    const said = host.dashFreeReply(cleanReplyStyle(redactSecretsInText(raw.trim())), threadId, bot).trim();
+    const said = host.dashFreeReply(cleanReplyStyle(redactSecretsInText(callBrainSaid(raw, true).text.trim())), threadId, bot).trim();
     if (said) {
       host.store.appendMessage(threadId, {
         role: "bot", kind: "text", text: said, requestMessageId: userMessage.id,
@@ -198,12 +200,14 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
   // back until it ends, so a secret split across pieces never streams; a
   // redaction that changes what was already sent stops the stream (the
   // reply, redacted, still comes). As the relay of a teammate's reply does.
+  // The look mark never streams, nor anything after a hand-off's sentence.
   let sent = "";
   let streaming = true;
   const stream = (upTo: "word" | "end") => {
     if (!streaming) return;
-    const redacted = redactSecretsInText(flight.written);
-    const ready = upTo === "end" ? redacted : redacted.slice(0, Math.max(redacted.lastIndexOf(" "), redacted.lastIndexOf("\n")) + 1);
+    const said = callBrainSaid(flight.written, upTo === "end");
+    const redacted = redactSecretsInText(said.text);
+    const ready = upTo === "end" || said.complete ? redacted : redacted.slice(0, Math.max(redacted.lastIndexOf(" "), redacted.lastIndexOf("\n")) + 1);
     if (!ready.startsWith(sent)) { streaming = false; return; }
     if (ready.length <= sent.length) return;
     const delta = ready.slice(sent.length);
@@ -223,14 +227,10 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     flight.end();
   };
 
-  /** No first word in time, or no answer: the bot's usual model takes the line. */
-  const giveBack = async (why: string) => {
-    if (flight.state !== "waiting") return;
-    flight.state = "fallback";
-    flight.abort.abort();
-    console.log(`[call-brain] ${threadId} utt=${input.voiceCall?.utteranceId ?? "?"} ${why} after ${Date.now() - startedAt}ms: the bot's own model takes the line`);
-    host.voiceLatency.restart(threadId);
-    // free for the usual turn, which marks it busy again
+  /** The bot's usual model takes the line (the conversation is freed for
+   * its turn, which marks it busy again). Until that turn started, another
+   * line said waits for it rather than reach the brain. */
+  const toUsualModel = async () => {
     host.store.setTaskActivity(botId, threadId, "idle");
     try {
       // a turn another path started may still be ending (as a resend waits)
@@ -250,6 +250,30 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     }
   };
 
+  /** No first word in time, or no answer: the bot's usual model takes the line. */
+  const giveBack = async (why: string) => {
+    if (flight.state !== "waiting") return;
+    flight.state = "fallback";
+    flight.abort.abort();
+    console.log(`[call-brain] ${threadId} utt=${input.voiceCall?.utteranceId ?? "?"} ${why} after ${Date.now() - startedAt}ms: the bot's own model takes the line`);
+    host.voiceLatency.restart(threadId);
+    await toUsualModel();
+  };
+
+  /** D-20261207-036: the answer needs the person's real data or an action.
+   * Its one sentence (I'm looking) is said and kept, the model is stopped
+   * there, and the bot's usual model reads the data with its tools and
+   * answers the line: never a result the local model made up. */
+  const handOff = async () => {
+    if (flight.state !== "speaking") return;
+    flight.state = "fallback";
+    flight.abort.abort();
+    stream("end");
+    keep(flight.written);
+    console.log(`[call-brain] ${threadId} utt=${input.voiceCall?.utteranceId ?? "?"} needs a lookup after ${Date.now() - startedAt}ms: the bot's own model takes the line`);
+    await toUsualModel();
+  };
+
   const timer = setTimeout(() => { void giveBack(`no first word in ${CALL_BRAIN_FIRST_WORD_MS}ms`); }, CALL_BRAIN_FIRST_WORD_MS);
   timer.unref?.();
   try {
@@ -263,6 +287,8 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
         }
         if (flight.state !== "speaking") return;
         flight.written += delta;
+        const said = callBrainSaid(flight.written, false);
+        if (said.handOff && said.complete) return void handOff().catch(host.reportBackgroundError);
         stream("word");
       },
     });
@@ -271,11 +297,16 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     usage = result.usage;
     if (flight.state === "waiting") return void giveBack("no words");
     if (flight.state !== "speaking") return;
+    if (callBrainSaid(result.text || flight.written, true).handOff) {
+      flight.written = result.text || flight.written;
+      return void handOff().catch(host.reportBackgroundError);
+    }
     finish(result.text || flight.written);
   } catch (error) {
     clearTimeout(timer);
     if (flight.state === "waiting") return void giveBack(`no answer (${error instanceof Error ? error.name : "error"})`);
-    // the stream broke halfway: what was said stays the answer
+    // the stream broke halfway: what was said stays the answer (a hand-off's sentence goes on to the usual model)
+    if (flight.state === "speaking" && callBrainSaid(flight.written, true).handOff) return void handOff().catch(host.reportBackgroundError);
     if (flight.state === "speaking") finish(flight.written);
   }
 }

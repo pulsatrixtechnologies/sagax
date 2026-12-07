@@ -5,10 +5,12 @@ import { removeDesktopInjectHost, upsertDesktopInjectHost } from "../drivers/loc
 import { startFakeLocalChat, type FakeLocalChat } from "../testing/fake-local-chat.ts";
 import {
   CALL_BRAIN_DESCRIPTION_CHARS,
+  CALL_BRAIN_LOOK_MARK,
   CallBrainTurns,
   callBrainEffort,
   callBrainInstruction,
   callBrainRequest,
+  callBrainSaid,
   endsTheCall,
   firstName,
   pickCallBrain,
@@ -104,8 +106,10 @@ describe("the call instruction", () => {
     expect(text).toContain("Two short sentences at most");
     expect(text).toContain("a small natural reaction first");
     expect(text).toContain("Never end with a follow-up question");
-    expect(text).toContain("Never guess.");
-    expect(text).toContain("say in one short sentence that you are checking");
+    // D-20261207-036: never an answer it would have to read; the mark, then one sentence
+    expect(text).toContain("Never answer from yourself what you would have to read or do: their calendar, email");
+    expect(text).toContain(`write ${CALL_BRAIN_LOOK_MARK} first, then one short sentence saying you are looking`);
+    expect(text).toContain("never claim a result you did not get");
     expect(text).toContain("(their call is set to French)");
     expect(text).not.toContain("x".repeat(CALL_BRAIN_DESCRIPTION_CHARS));
   });
@@ -155,6 +159,29 @@ describe("callBrainRequest", () => {
     expect(request.messages.at(-1)).toEqual({ role: "user", content: "and Paris" });
     expect(String(request.messages[0]!.content)).toContain("They interrupted your previous answer");
     expect(String(request.messages[0]!.content)).toContain("this message is the complete version of it");
+  });
+});
+
+describe("callBrainSaid (D-20261207-036)", () => {
+  it("says an ordinary answer as it is, holding a bracket that may open the mark", () => {
+    expect(callBrainSaid("Oh, nice. It went well.", false)).toEqual({ text: "Oh, nice. It went well.", handOff: false, complete: false });
+    expect(callBrainSaid("Oh, nice. [lo", false)).toEqual({ text: "Oh, nice. ", handOff: false, complete: false });
+    expect(callBrainSaid("Oh, nice. [sic]", false).text).toBe("Oh, nice. [sic]");
+    expect(callBrainSaid("Oh, nice. [lo", true).text).toBe("Oh, nice. [lo");
+  });
+
+  it("hands the line over behind the mark, saying its one sentence and nothing it made up after it", () => {
+    expect(callBrainSaid("[look] Je regarde ton agenda.", false)).toEqual({ text: "Je regarde ton agenda.", handOff: true, complete: true });
+    expect(callBrainSaid("[look] Je regarde ton agenda. Tu as une réunion à deux heures.", false)).toEqual({ text: "Je regarde ton agenda.", handOff: true, complete: true });
+    expect(callBrainSaid("[look] Je consulte ton calendrier.\n\nTon prochain rendez-vous est le vingt-quatre.", true).text).toBe("Je consulte ton calendrier.");
+    expect(callBrainSaid("[look] Let me check", false)).toEqual({ text: "Let me check", handOff: true, complete: false });
+    expect(callBrainSaid("[look] Let me check", true)).toEqual({ text: "Let me check", handOff: true, complete: true });
+    expect(callBrainSaid("[look]", true)).toEqual({ text: "", handOff: true, complete: true });
+  });
+
+  it("reads the mark spaced, cased, closed or after the sentence, and never says it", () => {
+    expect(callBrainSaid("[ LOOK ]Let me open your budget file. [/look]", true)).toEqual({ text: "Let me open your budget file.", handOff: true, complete: true });
+    expect(callBrainSaid("Je regarde ta boîte de réception. [look] Tu as deux courriels.", false)).toEqual({ text: "Je regarde ta boîte de réception.", handOff: true, complete: true });
   });
 });
 

@@ -21,6 +21,7 @@ it("times call turns on the server's clock and reads where each labelled line go
     expect(turn.contextBytes).toBeLessThan(8 * 1024);
   }
   expect(result.late).toBe(0);
+  expect(result.handOffs).toBe(0);
   expect(result.firstWord.median).not.toBeNull();
   expect(result.routing.of).toBe(LABELLED_LINES.length);
   // every labelled line goes where it belongs, a script asked for beside the call included (D-20261207-037)
@@ -40,4 +41,15 @@ it("sends a script asked for beside the call, in English and French (D-20261207-
   for (const text of ["écris-moi un script", "écris-moi un script qui sauvegarde mes documents", "write me a python script that renames my photos by date", "can you write a bash script for my backups"]) {
     expect(routeOf(text), text).toBe("beside");
   }
+});
+
+it("counts the lookup lines the brain hands to the usual model, and says only its sentence (D-20261207-036)", async () => {
+  fake = await startFakeLocalChat({ reply: (body) => (/calendar|agenda|email|courriel|weather|billets|fichier|rendez-vous/.test(String(body.messages?.at(-1)?.content))
+    ? "[look] One moment, I'm looking. You're free all day."
+    : "Oh, nice. It went well, thanks.") });
+  const result = await runCallBrainBench({ endpoint: { baseUrl: fake.url, key: "", model: "nimbus-mini", via: "direct" }, turns: 2, effort: "none", withLookups: true });
+  const brain = result.lookups.filter((row) => row.route === "brain");
+  expect(brain.length).toBeGreaterThan(5);
+  for (const row of brain) expect(row).toMatchObject({ handOff: true, answer: "One moment, I'm looking." });
+  expect(result.handOffs).toBe(0);
 });

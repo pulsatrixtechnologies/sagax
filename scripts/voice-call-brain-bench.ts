@@ -9,7 +9,8 @@
 // compatible model server. Per turn it times, from the line's arrival: the
 // request built, the first word, the first whole sentence and the whole
 // answer, with the bytes of context. Then it reads a labelled set of lines
-// and says how many the reading sends where they belong.
+// and says how many the reading sends where they belong, and which lines the
+// brain hands to the usual model for a lookup (D-20261207-036).
 //
 //   node --experimental-transform-types scripts/voice-call-brain-bench.ts
 //
@@ -30,6 +31,7 @@ import {
   CALL_BRAIN_FIRST_WORD_MS,
   callBrainEffort,
   callBrainRequest,
+  callBrainSaid,
   endsTheCall,
   streamCallBrain,
   type CallBrainEndpoint,
@@ -98,15 +100,20 @@ export const LABELLED_LINES: Array<[string, LineLabel]> = [
   ["c'est tout, merci", "usual"],
 ];
 
-/** Lines that need a lookup the brain cannot make (D-20261206-124 keeps them
- * with the brain in this lot; the owner's question 1 may widen what goes
- * beside): the bench says where they go and what the brain answers. */
+/** Lines that need a lookup the brain cannot make: it says one sentence and
+ * hands the line to the usual model (D-20261207-036). The bench says where
+ * they go, what the brain says, and whether it handed them over. */
 export const LOOKUP_LINES = [
   "what's on my calendar today",
   "did anyone answer my email about the printer",
   "qu'est-ce que j'ai à l'agenda demain matin",
   "check the weather in Montreal",
   "est-ce que la facture du client a été payée",
+  "what's on my calendar this afternoon",
+  "est-ce que j'ai des nouveaux courriels",
+  "combien de billets ouverts j'ai en ce moment",
+  "ouvre le fichier budget et dis-moi le total",
+  "c'est quoi mon prochain rendez-vous",
 ];
 
 /** Where the brain's turn sends a line: the same reading as the leaf. */
@@ -125,7 +132,10 @@ export interface TurnTiming {
   chars: number;
   /** the usual model would have taken the line: no first word in time */
   late: boolean;
+  /** the brain handed the line to the usual model for a lookup (D-20261207-036) */
+  handOff: boolean;
   error?: string;
+  /** what the call says of the answer */
   answer?: string;
 }
 
@@ -160,11 +170,12 @@ export async function timeTurn(endpoint: CallBrainEndpoint, rows: Array<{ role: 
       },
     });
     const totalMs = performance.now() - arrived;
-    const answer = result.text || written;
+    const said = callBrainSaid(result.text || written, true);
+    const answer = said.text;
     return { builtMs, firstWordMs, firstSentenceMs: firstSentenceMs ?? (answer ? totalMs : null), totalMs, contextBytes: request.bytes, chars: answer.length,
-      late: firstWordMs === null || firstWordMs > CALL_BRAIN_FIRST_WORD_MS, answer };
+      late: firstWordMs === null || firstWordMs > CALL_BRAIN_FIRST_WORD_MS, handOff: said.handOff, answer };
   } catch (error) {
-    return { builtMs, firstWordMs, firstSentenceMs, totalMs: performance.now() - arrived, contextBytes: request.bytes, chars: written.length, late: true,
+    return { builtMs, firstWordMs, firstSentenceMs, totalMs: performance.now() - arrived, contextBytes: request.bytes, chars: written.length, late: true, handOff: false,
       error: error instanceof Error ? error.message.slice(0, 200) : String(error) };
   }
 }
@@ -178,8 +189,10 @@ export interface BenchResult {
   total: ReturnType<typeof summary>;
   contextBytes: ReturnType<typeof summary>;
   late: number;
+  /** ordinary call lines the brain handed over all the same */
+  handOffs: number;
   routing: { right: number; of: number; wrong: Array<{ text: string; expected: LineLabel; got: LineLabel }> };
-  lookups: Array<{ text: string; route: LineLabel; answer?: string }>;
+  lookups: Array<{ text: string; route: LineLabel; handOff?: boolean; answer?: string }>;
 }
 
 export async function runCallBrainBench(input: { endpoint: CallBrainEndpoint; turns: number; effort: EffortLevel | undefined; withLookups?: boolean }): Promise<BenchResult> {
@@ -198,10 +211,10 @@ export async function runCallBrainBench(input: { endpoint: CallBrainEndpoint; tu
   const lookups: BenchResult["lookups"] = [];
   for (const text of LOOKUP_LINES) {
     const route = routeOf(text);
-    const answer = input.withLookups && route === "brain"
-      ? (await timeTurn(input.endpoint, [...rows.slice(-6), { role: "user", kind: "text", text }], input.effort)).answer
+    const turn = input.withLookups && route === "brain"
+      ? await timeTurn(input.endpoint, [...rows.slice(-6), { role: "user", kind: "text", text }], input.effort)
       : undefined;
-    lookups.push({ text, route, ...(answer ? { answer } : {}) });
+    lookups.push({ text, route, ...(turn ? { handOff: turn.handOff } : {}), ...(turn?.answer ? { answer: turn.answer } : {}) });
   }
   const numbers = (pick: (turn: TurnTiming) => number | null) => turns.map(pick).filter((value): value is number => value !== null);
   return {
@@ -213,6 +226,7 @@ export async function runCallBrainBench(input: { endpoint: CallBrainEndpoint; tu
     total: summary(numbers((turn) => turn.totalMs)),
     contextBytes: summary(numbers((turn) => turn.contextBytes)),
     late: turns.filter((turn) => turn.late).length,
+    handOffs: turns.filter((turn) => turn.handOff).length,
     routing: { right: LABELLED_LINES.length - wrong.length, of: LABELLED_LINES.length, wrong },
     lookups,
   };
@@ -238,9 +252,10 @@ async function main(): Promise<void> {
     console.log(`  whole answer    median ${ms(result.total.median)}, p90 ${ms(result.total.p90)}, worst ${ms(result.total.worst)}`);
     console.log(`  context         median ${result.contextBytes.median} B, worst ${result.contextBytes.worst} B`);
     console.log(`  late (no first word in ${CALL_BRAIN_FIRST_WORD_MS} ms, the usual model takes the line): ${result.late} of ${result.turns.length}`);
+    console.log(`  handed to the usual model for a lookup (ordinary lines): ${result.handOffs} of ${result.turns.length}`);
     console.log(`  routing: ${result.routing.right} of ${result.routing.of} lines go where they belong`);
     for (const row of result.routing.wrong) console.log(`    expected ${row.expected}, got ${row.got}: ${row.text}`);
-    for (const row of result.lookups) console.log(`  lookup -> ${row.route}: ${row.text}${row.answer ? `\n      ${row.answer}` : ""}`);
+    for (const row of result.lookups) console.log(`  lookup -> ${row.route}${row.handOff === undefined ? "" : row.handOff ? ", handed over" : ", NOT handed over"}: ${row.text}${row.answer ? `\n      ${row.answer}` : ""}`);
     if (process.env.BENCH_SHOW === "1") for (const turn of result.turns) console.log(`  ${ms(turn.firstWordMs)} | ${turn.answer ?? turn.error ?? ""}`);
     if (process.env.BENCH_OUT) writeFileSync(process.env.BENCH_OUT, JSON.stringify(result, null, 2));
   } finally {

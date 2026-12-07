@@ -1,10 +1,13 @@
 // The call's brain through the real server (D-20261207-027): a bot on Auto
 // that lives on the person's computer answers a spoken line with the
 // person's own model server (a fake one on this machine, added as a model
-// server the way Settings adds one), without the engine's turn; a line of
-// code starts beside the call on the bot's usual model; a model server that
-// stops answering in time hands the line to the usual model (the fake Claude
-// CLI), with no error in the conversation.
+// server the way Settings adds one), without the engine's turn and with no
+// reasoning first (D-20261207-035); a line of code, or a script asked for
+// (D-20261207-037), starts beside the call on the bot's usual model; a line
+// that needs the person's data gets the local model's one sentence, then the
+// usual model's answer (D-20261207-036); a model server that stops
+// answering in time hands the line to the usual model (the fake Claude CLI),
+// with no error in the conversation.
 import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-omb.ts";
@@ -12,8 +15,11 @@ import { startFakeLocalChat } from "./testing/fake-local-chat.ts";
 
 const CALL_ID = "call-0123456789";
 
-it("answers call lines with the person's local model, code beside, a late model on the usual one", async () => {
-  const model = await startFakeLocalChat({ model: "nimbus-mini", reply: () => "Oh, sure. Monday is clear." });
+it("answers call lines with the person's local model, code beside, a lookup and a late model on the usual one", async () => {
+  const model = await startFakeLocalChat({
+    model: "nimbus-mini",
+    reply: (body) => (/calendar/.test(String(body.messages?.at(-1)?.content)) ? "[look] Let me look at your calendar. You're free all afternoon." : "Oh, sure. Monday is clear."),
+  });
   const server = await launchVerificationServer();
   try {
     const { url, logPath } = server.info;
@@ -69,6 +75,18 @@ it("answers call lines with the person's local model, code beside, a late model 
     const script = await say(4, "écris-moi un script qui sauvegarde mes documents");
     expect(script.parallel?.threadId).toBeTruthy();
     expect(model.requests).toHaveLength(1);
+
+    // 2c. a line that needs the person's data: the local model's one sentence,
+    // never what it made up after it, then the usual model's answer (D-20261207-036)
+    const lookup = await say(5, "what's on my calendar this afternoon");
+    const answersTo = async (id: string) => (await messages()).filter((row) => row.role === "bot" && row.kind === "text" && row.requestMessageId === id);
+    await expect.poll(async () => (await answersTo(lookup.message.id)).length, { timeout: 30_000 }).toBe(2);
+    const [looking, usual] = await answersTo(lookup.message.id);
+    expect(looking).toMatchObject({ text: "Let me look at your calendar.", turnRun: { instanceId: serverId } });
+    expect(usual.turnRun?.instanceId).not.toBe(serverId);
+    expect((await messages()).some((row) => /free all afternoon|\[look\]/.test(String(row.text ?? "")))).toBe(false);
+    expect(model.requests).toHaveLength(2);
+    await expect.poll(async () => (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id)?.busy, { timeout: 10_000 }).toBe(false);
 
     // 3. the model server is late: the usual model takes the line, no error row
     model.options.firstPieceMs = 4_000;

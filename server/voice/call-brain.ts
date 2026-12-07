@@ -5,9 +5,14 @@
 // person's first name and language and the conversation's last eight text
 // lines (a few kilobytes, never the bot's whole prompt), sent in one
 // streamed request straight to the model server, with no harness and no
-// tool. Code and big work never reach it: Auto's own keyword reading
-// (classifyTask, heavyWorthy, callLineIsHeavy) sends such a line beside the
-// call, where the bot's usual model does it (startParallelTask), as before.
+// tool, and no reasoning (D-20261207-035). Code, scripts and big work never
+// reach it: Auto's own keyword reading (classifyTask, heavyWorthy,
+// callLineIsHeavy) sends such a line beside the call, where the bot's usual
+// model does it (startParallelTask), as before (D-20261207-037). A line whose
+// answer needs the person's real data is never answered from the model
+// itself: it says in one short sentence that it is looking, behind
+// CALL_BRAIN_LOOK_MARK, and the bot's usual model reads the data with its
+// tools and gives the answer (D-20261207-036, callBrainSaid).
 // The model is picked when the call's first line needs it and held until
 // the hang-up (VoiceCallSessions.holdBrain, D-20261206-112). A model that
 // gives no first word in CALL_BRAIN_FIRST_WORD_MS, or cannot be reached,
@@ -126,10 +131,20 @@ function languageName(code: string | undefined): string | undefined {
   return VOICE_MODE_LANGUAGES.find((entry) => entry.code === code)?.label;
 }
 
+/** What the brain writes before its one sentence when the answer needs the
+ * person's real data or an action (D-20261207-036). Never said: the server
+ * takes it out and hands the line to the bot's usual model. */
+export const CALL_BRAIN_LOOK_MARK = "[look]";
+/** The mark as the model may write it: spaced, cased or closed. */
+const LOOK_MARK = /\[\s*\/?\s*look\s*\]/gi;
+/** The end of a sentence: its stop, then a space or the end. */
+const SENTENCE_END = /[.!?\u2026](?=\s|$)/;
+
 /** The brain's call instruction: the speaking style of the voice test page
  * (D-20261207-028: two sentences, a small reaction first, the tone of a
- * conversation; D-20261207-029: never a follow-up at the end), and never a
- * guess. */
+ * conversation; D-20261207-029: never a follow-up at the end), and never an
+ * answer it would have to read or do: the look mark, then one sentence
+ * (D-20261207-036). */
 export function callBrainInstruction(input: { bot: CallBrainBot; person?: string; language?: string }): string {
   const name = oneLine(input.bot.name) || "the assistant";
   const title = oneLine(input.bot.title);
@@ -140,7 +155,7 @@ export function callBrainInstruction(input: { bot: CallBrainBot; person?: string
     `You are on a live phone call with ${firstName(input.person)}. Their words reach you through speech recognition, and everything you write is read aloud to them.`,
     "- Talk the way a person talks on the phone: a small natural reaction first, a word or two, then the answer. Two short sentences at most, in an easy conversational tone.",
     "- Never end with a follow-up question, an offer of more help or a check-in. Stop once the answer is said. Ask a question only when you cannot answer without it.",
-    "- Never guess. When the answer needs something this conversation does not hold (their files, calendar, email, the web, your memory) or needs you to do something, do not make it up: say in one short sentence that you are checking. Never claim a result you did not get.",
+    `- Never answer from yourself what you would have to read or do: their calendar, email, messages, tickets, files, accounts, the weather or the web, your memory, or any action for them. For such a line write ${CALL_BRAIN_LOOK_MARK} first, then one short sentence saying you are looking ("${CALL_BRAIN_LOOK_MARK} Let me look at your calendar."), and stop there: you get the real data right after. Never say you are looking, checking or reading anything without ${CALL_BRAIN_LOOK_MARK} first, and never claim a result you did not get. Advice, facts, ideas and opinions are yours: answer them.`,
     "- No markdown, lists, emojis, links, ids or code: none of it can be heard. Say numbers, times and dates the way a person says them aloud.",
     "- Their words may hold transcription mistakes: take the obvious meaning and never comment on it.",
     `- Speak the language of their last message${language ? ` (their call is set to ${language})` : ""}.`,
@@ -189,6 +204,29 @@ export function callBrainRequest(input: {
   const messages: OpenAIChatMessage[] = [{ role: "system", content: system }, ...history];
   const bytes = messages.reduce((total, message) => total + Buffer.byteLength(String(message.content ?? "")), 0);
   return { messages, bytes };
+}
+
+/** What may be said of the brain's answer so far (`done`: the answer is
+ * over), and whether it hands the line to the bot's usual model
+ * (D-20261207-036). The look mark is never said. With the mark, only one
+ * sentence is: the words before the mark when there are any, else the first
+ * sentence after it; `complete` says that sentence is whole, so the model
+ * is stopped there and nothing it writes next (an invented result) is said
+ * or kept. While the answer runs, the words from an opening bracket on wait,
+ * since they may be the start of the mark. */
+export function callBrainSaid(raw: string, done: boolean): { text: string; handOff: boolean; complete: boolean } {
+  const hold = (text: string) => {
+    if (done) return text;
+    const open = text.lastIndexOf("[");
+    return open > text.lastIndexOf("]") ? text.slice(0, open) : text;
+  };
+  const mark = new RegExp(LOOK_MARK.source, "i").exec(raw);
+  if (!mark) return { text: hold(raw), handOff: false, complete: false };
+  const before = raw.slice(0, mark.index).trim();
+  if (before) return { text: before, handOff: true, complete: true };
+  const after = hold(raw.slice(mark.index + mark[0].length).replace(LOOK_MARK, "").trimStart());
+  const end = SENTENCE_END.exec(after);
+  return end ? { text: after.slice(0, end.index + 1), handOff: true, complete: true } : { text: after, handOff: true, complete: done };
 }
 
 const END_OF_CALL = [

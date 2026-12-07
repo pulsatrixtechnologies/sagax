@@ -136,6 +136,53 @@ describe("startCallBrainTurn", () => {
     expect(t.replies()[0]).toMatchObject({ turnRun: { effort: "medium" } });
   });
 
+  it("hands a line that needs the person's data to the usual model after one short sentence, never saying what it made up (D-20261207-036)", async () => {
+    // as measured: the promise, then an invented result in the same answer
+    fake.options.reply = () => "[look] Je regarde ton agenda. Tu es libre tout l'après-midi, rien de prévu.";
+    fake.options.pieceMs = 5;
+    const t = setup();
+    const receipt = await t.say("qu'est-ce que j'ai à mon agenda cet après-midi");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    // the usual model takes the same line, with its tools, in the same conversation
+    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "qu'est-ce que j'ai à mon agenda cet après-midi", expect.objectContaining({
+      threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }),
+    }));
+    // what was said and kept: the one sentence, never the mark or the invention
+    expect(t.replies().map((row) => row.text)).toEqual(["Je regarde ton agenda."]);
+    expect(t.replies()[0]).toMatchObject({ requestMessageId: receipt!.message.id, turnRun: { instanceId: "compat-nimbus" } });
+    expect(t.streamed()).toBe("Je regarde ton agenda.");
+    expect(t.host.markTaskContextExternallyUpdated).toHaveBeenCalledWith(t.bot, t.threadId, false);
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
+  it("gives the line on after a promise that ends without a stop (D-20261207-036)", async () => {
+    fake.options.reply = () => "[look] Let me check your inbox";
+    const t = setup();
+    await t.say("did anyone answer my email about the printer");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    expect(t.replies().map((row) => row.text)).toEqual(["Let me check your inbox"]);
+  });
+
+  it("never answers a line while the usual model reads the data for the line before (D-20261207-036)", async () => {
+    // as measured: a promise with nothing after it, then an invented result on the next line
+    fake.options.reply = (body) => /agenda/.test(String(body.messages?.at(-1)?.content))
+      ? "[look] Je regarde ton agenda."
+      : "I checked the calendar, you're pretty clear this afternoon.";
+    const t = setup();
+    // the usual model's turn runs (it reads the calendar with its tools)
+    t.host.startTurn = vi.fn(async () => {
+      t.host.store.setTaskActivity("b1", t.threadId, "working");
+      return { id: "usual" };
+    });
+    await t.say("qu'est-ce que j'ai à l'agenda cet après-midi");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    // the next line takes the usual path: the running turn hears it
+    expect(await t.say("and tomorrow?")).toBeNull();
+    expect(fake.requests).toHaveLength(1);
+    expect(t.rows.some((row) => /pretty clear/.test(String(row.text)))).toBe(false);
+  });
+
   it("never streams a secret the model repeats, even split across pieces, and stores the reply redacted", async () => {
     const key = `sk-ant-api03-${"a1B2c3D4".repeat(5)}`;
     fake.options.reply = () => `Sure, the key is ${key} as you said.`;

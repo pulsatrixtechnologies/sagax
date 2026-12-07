@@ -16,7 +16,7 @@ import {
   type ModelListIssue,
 } from "../../shared/azure-openai.ts";
 import { atWorkspaceServer, stripOpenAiEndpointSuffix } from "../../shared/openai-compat-url.ts";
-import { announcedModels, chatCapable, type AnnouncedModels } from "../../shared/local-model-engines.ts";
+import { announcedModels, chatCapable, localModelStreams, type AnnouncedModels, type LocalModelStream } from "../../shared/local-model-engines.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
 const DRIVER_KIND = "openai-compat";
@@ -229,6 +229,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     /** #5742: what the server's own list announces besides chat (its image
      * and voice models), kept apart from the chat list. */
     let announced: AnnouncedModels = {};
+    /** The sockets its hearing model announces to give the words while a
+     * person speaks (shared/local-model-engines.ts LOCAL_MODEL_STREAMS). */
+    let hearingStreams: LocalModelStream[] = [];
     /** Models OpenAI refused for a conversation (openai-chat.ts): they leave
      * the catalog, so neither the picker nor Auto offers them again. Loaded
      * from the durable store (#1696) so a restart does not retry them. */
@@ -359,7 +362,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         // A local gateway also lists image and voice models, tagged by
         // `capabilities`: they are said by use (#5742), the chat list keeps
         // chat models only (a row that announces nothing stays).
-        announced = announcedModels(rows.filter((row) => row.ready !== false));
+        const ready = rows.filter((row) => row.ready !== false);
+        announced = announcedModels(ready);
+        hearingStreams = localModelStreams(ready.find((row) => row.id === announced.transcription?.[0]), "transcription");
         rows = rows.filter((row) => chatCapable(row));
         // OpenAI lists its catalog unordered and mixed with non-chat models:
         // keep chat models, newest first.
@@ -495,7 +500,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       runtime.mediaEndpoint = (use) => {
         const model = announced[use]?.[0];
         if (!model || issue) return undefined;
-        return { baseUrl: apiUrl, model, ...(apiKey ? { key: apiKey } : {}) };
+        return { baseUrl: apiUrl, model, ...(apiKey ? { key: apiKey } : {}), ...(use === "transcription" && hearingStreams.length ? { streams: hearingStreams } : {}) };
       };
     }
     return runtime;

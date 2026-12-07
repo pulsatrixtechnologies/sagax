@@ -85,6 +85,27 @@ export function localModelUses(record: unknown): LocalModelUse[] {
   return uses;
 }
 
+/** What a model that hears announces beside its use, in the same
+ * `capabilities` list: a socket that gives the words while the person
+ * speaks, named by the shape it speaks. The first one listed here that the
+ * model announces is used; a model that announces none takes one recording
+ * per request.
+ * - `stt.stream`: `WS <api>/stt`, audio in, interim words with an estimate
+ *   that the speaker is done, the final words on `finalize`.
+ * - `realtime.transcription`: `WS <api>/realtime?intent=transcription`, a
+ *   Realtime transcription session, one commit per turn. */
+export const LOCAL_MODEL_STREAMS = {
+  transcription: ["stt.stream", "realtime.transcription"],
+} as const;
+
+export type LocalModelStream = (typeof LOCAL_MODEL_STREAMS)[keyof typeof LOCAL_MODEL_STREAMS][number];
+
+/** The streams a /v1/models record announces for one use, the preferred first. */
+export function localModelStreams(record: unknown, use: keyof typeof LOCAL_MODEL_STREAMS): LocalModelStream[] {
+  const raw = record && typeof record === "object" ? (record as { capabilities?: unknown }).capabilities : undefined;
+  return Array.isArray(raw) ? LOCAL_MODEL_STREAMS[use].filter((word) => raw.includes(word)) : [];
+}
+
 /** #5742: a server's models that announce something besides chat, ids by
  * use (ModelCatalog.uses). Absent use: no model announces it. */
 export type AnnouncedModels = Partial<Record<Exclude<LocalModelUse, "chat">, string[]>>;

@@ -18,12 +18,16 @@ export function voiceAdapter(deps: VoiceModeDeps, candidate: VoiceCandidate): Vo
 
 /** Bind the HTTP adapter to the model and credential of this request and use.
  * Eligibility already verified the catalog capability. The computer has no
- * /models/:id check or realtime transcription socket. */
+ * /models/:id check or transcription socket. A model server whose hearing
+ * model announces a stream (`source.streams`) is heard through it, by the
+ * same listen socket as a hosted provider; the others take one recording per
+ * request. */
 function catalogVoiceCandidate(source: MediaProviderSource, use: "speech" | "transcription", speaker: VoiceSpeaker): VoiceCandidate | undefined {
   if (!isCatalogVoiceProvider(source.id)) return undefined;
+  const stream = use === "transcription" ? source.streams?.[0] : undefined;
   const adapter = use === "speech"
     ? createOpenAiVoice({ api: source.baseUrl, ttsModel: source.model, catalog: true })
-    : createOpenAiStt({ api: source.baseUrl, fileModel: source.model, catalog: true });
+    : createOpenAiStt({ api: source.baseUrl, fileModel: source.model, catalog: true, ...(stream ? { stream, streamModel: source.model } : {}) });
   const { payer } = source;
   // the key is read when the candidate is tried: a computer's is issued then
   const candidate: VoiceCandidate = {
@@ -31,7 +35,7 @@ function catalogVoiceCandidate(source: MediaProviderSource, use: "speech" | "tra
     via: payer === "org" ? "org-key" : speaker.principalId ? "speaker-key" : "server",
     source: payer === "computer" ? "computer" : payer === "org" ? "org-key" : "server",
     ...(payer === "me" && speaker.principalId ? { payerPrincipalId: speaker.principalId } : {}),
-    adapter: "transcribe" in adapter ? { transcribe: adapter.transcribe }
+    adapter: "transcribe" in adapter ? { transcribe: adapter.transcribe, ...(stream ? { openTranscription: adapter.openTranscription } : {}) }
       : { listVoices: adapter.listVoices, synthesize: adapter.synthesize, synthesizeStream: adapter.synthesizeStream },
   };
   return carryKey(candidate, source);

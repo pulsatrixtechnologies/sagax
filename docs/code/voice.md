@@ -10,20 +10,45 @@ now means the section of that title in one of the files of `docs/code/`.
 
 A desktop or web call follows the bot's effective speech choice for the
 person. A selected computer or compatible speech server speaks the bot's
-own reply through `POST /voice/stream`. The call uploads completed utterances
-to `POST /voice/transcribe` and sends the resulting text as an ordinary bot
+own reply through `POST /voice/stream`. The call hears with the
+transcription provider it resolved, through the listen socket
+(`GET /voice/listen`, with `localCall=1` on a computer or model server so no
+other provider takes its call over), and sends the words as an ordinary bot
 turn. A source that provides both roles can serve the entire call. A
 speech-only source uses the available transcription provider. The call
 settings save the voice for the selected provider, effective on the next
 reply.
 
-This path has no streaming partials, so nothing tells a finished sentence
-from a breath. One steady silence ends the phrase (`STEADY_ENDPOINT` in
-`src/lib/voice-mode/turns.ts`, about 850 ms) and the voice's contour never
-ends it early: every ended turn is a whole answer from the bot, and a
-quarter second of quiet inside "Hello, hello. This is a test." used to make
-three turns and three answers. The pause preference and "Faster end of
-turn" apply to the realtime call only.
+A model server says how its hearing model can be heard in the same
+`capabilities` list as its uses (`LOCAL_MODEL_STREAMS` in
+`shared/local-model-engines.ts`): `stt.stream` is the streaming shape of
+xAI's socket (`WS <api>/stt`: interim words with an estimate that the
+speaker is done, the final words on `finalize`), `realtime.transcription`
+the Realtime transcription session (`WS <api>/realtime?intent=transcription`).
+The driver keeps those words with the model's media endpoint
+(`server/drivers/openai-compat.ts`), the source carries them
+(`MediaProviderSource.streams`), and its adapter opens the first one with
+the same client a hosted provider uses (`server/tts/openai-stt.ts`:
+`openTranscriptionStream` of `server/tts/grok.ts` or its own Realtime
+session, with the server's model, its key when it has one, and the catalog's
+words for a failure). The listen route, its session and the page's
+transcriber are the hosted providers' own: nothing is written twice for a
+local source. A server that announces neither, and a computer reached
+through the desktop bridge, answer the socket with 426: the page then
+uploads each finished phrase to `POST /voice/transcribe`.
+
+The end of a turn follows what the call hears. While words stream in
+(`LiveTranscriber.streaming`), the call uses the person's pause preference
+and "Faster end of turn", the unfinished-clause wait, the continuation of a
+phrase cut by a pause and the barge-in on words, as every streamed call
+does. When each phrase is uploaded there are no words to judge by: one
+steady silence ends it (`STEADY_ENDPOINT` in `src/lib/voice-mode/turns.ts`,
+about 850 ms) and the voice's contour never ends it early, because every
+ended turn is a whole answer from the bot, and a quarter second of quiet
+inside "Hello, hello. This is a test." used to make three turns and three
+answers. A turn whose final words are already there when it ends (the
+silence's probe brought them) is sent with those words as the recognizer
+wrote them, question mark included.
 
 The realtime voice uses `GET /voice/realtime` to bridge the call to xAI's
 Voice Agent API. Every completed utterance enters the bot's conversation

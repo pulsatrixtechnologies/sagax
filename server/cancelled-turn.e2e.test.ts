@@ -34,6 +34,8 @@ it("keeps a client abort a quiet stop and retries the room request it stopped", 
     }
     let body = "";
     for await (const chunk of req) body += chunk;
+    // Sagax also asks a model server of this machine what it announces (GET /props, #6597): no chat round
+    if (!body.trim()) { res.writeHead(404); res.end("{}"); return; }
     const request = JSON.parse(body) as ChatRequest;
     requests.push(request);
     const user = lastUser(request);

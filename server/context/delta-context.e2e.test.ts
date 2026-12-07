@@ -823,6 +823,8 @@ it.each(["SIGTERM", "SIGKILL"] as const)("runs each teammate turn a restart cut 
     if (req.url === "/v1/models") { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ data: [{ id: "fixture-model" }] })); return; }
     let body = "";
     for await (const chunk of req) body += chunk;
+    // Sagax also asks a model server of this machine what it announces (GET /props, #6597): no chat round
+    if (!body.trim()) { res.writeHead(404); res.end("{}"); return; }
     const content = JSON.parse(body).messages.filter((m: any) => m.role === "user").at(-1)?.content;
     chats.push(typeof content === "string" ? content : JSON.stringify(content));
     if (chats.length === 1) return; // never answered: still running when the server stops

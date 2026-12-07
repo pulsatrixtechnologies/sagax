@@ -253,6 +253,10 @@ admission:
   dedicated:
     enabled: false
     validationActions: ["Warn", "Audit"]
+    # false with SAGAX_SANDBOX_K8S_DEDICATED_NODE=0: several sandboxes share a
+    # node (smaller requests, see SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB);
+    # the policy then stops requiring the per-node anti-affinity only.
+    ownNode: true
     nodeLabelKey: sagax.io/isolation
     nodeLabelValue: dedicated
   kyverno:

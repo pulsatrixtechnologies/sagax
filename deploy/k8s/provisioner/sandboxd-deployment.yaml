@@ -79,6 +79,9 @@ spec:
               value: ""
             - name: SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB
               value: ""
+            # Memory request (MiB) below DEDICATED_MEMORY_MB (the limit stays); empty: request = limit.
+            - name: SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB
+              value: ""
             # Reserve Deployment (chart warmNode.spare) as namespace/name; empty: none.
             - name: SAGAX_SANDBOX_K8S_SPARE
               value: ""

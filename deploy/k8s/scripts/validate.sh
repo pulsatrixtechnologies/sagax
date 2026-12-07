@@ -97,6 +97,16 @@ for want in "kind: PriorityClass" "preemptionPolicy: Never" "priorityClassName: 
     exit 1
   fi
 done
+if ! grep -q "keep every other sandbox off their node" "$tmp/dedicated.yaml"; then
+  echo "the dedicated policy lost its per-node anti-affinity rule" >&2
+  exit 1
+fi
+helm template sandboxes "$chart" --set admission.dedicated.enabled=true --set admission.dedicated.ownNode=false > "$tmp/shared-node.yaml"
+if grep -q "keep every other sandbox off their node" "$tmp/shared-node.yaml" \
+  || ! grep -q "hostUsers == false" "$tmp/shared-node.yaml" || ! grep -q "must select the dedicated sandbox pool" "$tmp/shared-node.yaml"; then
+  echo "ownNode=false must drop only the anti-affinity rule" >&2
+  exit 1
+fi
 
 # The reserve runs the pause image (and any prepull image). The images policy
 # must admit them even when a values file replaces admission.allowedImages with

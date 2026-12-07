@@ -269,6 +269,65 @@ describe("one node and one user namespace per person", () => {
     expect(() => dedicatedFromEnv({ SAGAX_SANDBOX_K8S_HOST_USERS: "false", SAGAX_SANDBOX_K8S_DEDICATED_CPUS: "1.5", SAGAX_SANDBOX_K8S_DEDICATED_CPU_REQUEST: "0" })).toThrow(/positive/);
   });
 
+  it("requests less memory than the limit when DEDICATED_MEMORY_REQUEST_MB is set, the limit unchanged", () => {
+    const sandbox = sandboxdConfigFromEnv(env());
+    const parsed = kubernetesSandboxConfigFromEnv(env({
+      ...dedicatedEnv,
+      SAGAX_SANDBOX_K8S_DEDICATED_KEYS: key,
+      SAGAX_SANDBOX_K8S_DEDICATED_CPUS: "1.5",
+      SAGAX_SANDBOX_K8S_DEDICATED_CPU_REQUEST: "0.25",
+      SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB: "3072",
+      SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB: "1024",
+    }), sandbox).k8s;
+    const pod = podFromDockerSpec(sandboxContainerSpec(sandbox, key), parsed);
+    const resources = (pod.spec as Record<string, any>).containers[0].resources;
+    expect(resources.requests).toEqual({ cpu: "250m", memory: "1024Mi", "ephemeral-storage": "512Mi" });
+    expect(resources.limits).toEqual({ cpu: "1500m", memory: "3072Mi", "ephemeral-storage": "512Mi" });
+    expect(podIsolationProblems(pod, key, parsed)).toEqual([]);
+    // Any other memory request, or a pod without its limit, is refused.
+    const other1 = structuredClone(pod);
+    (other1.spec as Record<string, any>).containers[0].resources.requests.memory = "512Mi";
+    expect(podIsolationProblems(other1, key, parsed)).toContain("cpu or memory limit missing");
+    const noLimit = structuredClone(pod);
+    delete (noLimit.spec as Record<string, any>).containers[0].resources.limits.memory;
+    expect(podIsolationProblems(noLimit, key, parsed)).toContain("cpu or memory limit missing");
+    // Without the setting a lower request is still refused.
+    expect(podIsolationProblems(pod, key)).toContain("cpu or memory limit missing");
+    // Someone not listed keeps request = limit.
+    const shared = podFromDockerSpec(sandboxContainerSpec(sandbox, other), parsed).spec as Record<string, any>;
+    expect(shared.containers[0].resources.requests.memory).toBe(shared.containers[0].resources.limits.memory);
+    expect(() => dedicatedFromEnv({ SAGAX_SANDBOX_K8S_HOST_USERS: "false", SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB: "1024" })).toThrow(/needs SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB/);
+    expect(() => dedicatedFromEnv({ SAGAX_SANDBOX_K8S_HOST_USERS: "false", SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB: "3072", SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB: "4096" })).toThrow(/no higher than/);
+    expect(() => dedicatedFromEnv({ SAGAX_SANDBOX_K8S_HOST_USERS: "false", SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB: "3072", SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB: "0" })).toThrow(/positive whole number/);
+    expect(() => dedicatedFromEnv({ SAGAX_SANDBOX_K8S_HOST_USERS: "false", SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB: "3072", SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB: "1.5" })).toThrow(/positive whole number/);
+  });
+
+  it("shares nodes when DEDICATED_NODE is off: user namespace and pool kept, no anti-affinity", () => {
+    const sandbox = sandboxdConfigFromEnv(env());
+    const parsed = kubernetesSandboxConfigFromEnv(env({
+      ...dedicatedEnv,
+      SAGAX_SANDBOX_K8S_DEDICATED_NODE: "0",
+      SAGAX_SANDBOX_K8S_DEDICATED_CPUS: "1.5",
+      SAGAX_SANDBOX_K8S_DEDICATED_CPU_REQUEST: "0.25",
+      SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB: "3072",
+      SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB: "1024",
+    }), sandbox).k8s;
+    expect(dedicatedFor(parsed, other)).toBeDefined();
+    const pod = podFromDockerSpec(sandboxContainerSpec(sandbox, key), parsed);
+    const spec = pod.spec as Record<string, any>;
+    expect(spec.hostUsers).toBe(false);
+    expect(spec.affinity).toBeUndefined();
+    expect(spec.nodeSelector).toEqual({ "example.com/pool": "sandboxes", "example.com/isolation": "dedicated" });
+    expect(spec.containers[0].resources.requests).toEqual({ cpu: "250m", memory: "1024Mi", "ephemeral-storage": "512Mi" });
+    // A shared node is never scaled down from under the people on it.
+    expect(((pod.metadata as Record<string, any>).annotations)["cluster-autoscaler.kubernetes.io/safe-to-evict"]).toBe("false");
+    expect(podIsolationProblems(pod, key, parsed)).toEqual([]);
+    // The user namespace is still required.
+    const weak = structuredClone(pod);
+    delete (weak.spec as Record<string, any>).hostUsers;
+    expect(podIsolationProblems(weak, key, parsed)).toContain("user namespace missing (hostUsers)");
+  });
+
   it("refuses a listed person's pod that lost an option, and * covers everyone", () => {
     const sandbox = sandboxdConfigFromEnv(env());
     const parsed = kubernetesSandboxConfigFromEnv(env({ ...dedicatedEnv, SAGAX_SANDBOX_K8S_DEDICATED_KEYS: "*" }), sandbox).k8s;

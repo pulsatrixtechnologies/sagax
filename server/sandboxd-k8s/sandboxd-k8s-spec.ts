@@ -71,6 +71,12 @@ export interface K8sDedicatedConfig {
    * The limit stays nanoCpus, so the sandbox runs as fast; the smaller
    * request leaves room on its own node for a DaemonSet added later. */
   nanoCpuRequest?: number;
+  /** Memory request below the limit
+   * (SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB). The limit stays
+   * memoryBytes, so the sandbox may still use all of it; the smaller request
+   * lets several sandboxes share a node. Under node memory pressure the node
+   * evicts first a sandbox that uses more than its request. */
+  memoryRequestBytes?: number;
   /** The reserve Deployment the provisioner scales (warmNode.spare). */
   spare?: K8sSpareConfig;
 }
@@ -209,6 +215,16 @@ export function dedicatedFromEnv(env: NodeJS.ProcessEnv): K8sDedicatedConfig | u
     if (!Number.isInteger(value) || value <= 0 || value > 65536) throw new Error("SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB must be a whole number of MiB up to 65536");
     memoryBytes = value * MiB;
   }
+  const memoryRequestMb = env.SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB?.trim();
+  let memoryRequestBytes: number | undefined;
+  if (memoryRequestMb) {
+    const value = Number(memoryRequestMb);
+    if (!memoryBytes) throw new Error("SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB needs SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB (the limit it stays under)");
+    if (!Number.isInteger(value) || value <= 0 || value * MiB > memoryBytes) {
+      throw new Error("SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB must be a positive whole number of MiB no higher than SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB");
+    }
+    memoryRequestBytes = value * MiB;
+  }
   const spareRaw = env.SAGAX_SANDBOX_K8S_SPARE?.trim();
   let spare: K8sSpareConfig | undefined;
   if (spareRaw) {
@@ -231,6 +247,7 @@ export function dedicatedFromEnv(env: NodeJS.ProcessEnv): K8sDedicatedConfig | u
     ...(nanoCpus ? { nanoCpus } : {}),
     ...(nanoCpuRequest ? { nanoCpuRequest } : {}),
     ...(memoryBytes ? { memoryBytes } : {}),
+    ...(memoryRequestBytes ? { memoryRequestBytes } : {}),
   };
 }
 
@@ -420,6 +437,7 @@ export function podFromDockerSpec(spec: Obj, k8s: K8sSandboxConfig): Obj {
   const cpu = quantityCpu(nanoCpus);
   const cpuRequest = dedicated?.nanoCpuRequest ? quantityCpu(dedicated.nanoCpuRequest) : cpu;
   const memoryQ = quantityBytes(memory);
+  const memoryRequestQ = dedicated?.memoryRequestBytes ? quantityBytes(dedicated.memoryRequestBytes) : memoryQ;
   const tmpQ = quantityBytes(Math.min(tmpBytes || MiB, memory));
   const shmQ = quantityBytes(Math.min(shmBytes || 8 * MiB, 128 * MiB, memory));
   return {
@@ -431,8 +449,9 @@ export function podFromDockerSpec(spec: Obj, k8s: K8sSandboxConfig): Obj {
       labels,
       annotations: {
         [PIDS_ANNOTATION]: String(pids || 0),
-        // Aggressive node scale-down never takes a node from under a person.
-        ...(dedicated?.ownNode ? { "cluster-autoscaler.kubernetes.io/safe-to-evict": "false" } : {}),
+        // Aggressive node scale-down never takes a node from under a person,
+        // whether the node is theirs alone or shared (DEDICATED_NODE off).
+        ...(dedicated ? { "cluster-autoscaler.kubernetes.io/safe-to-evict": "false" } : {}),
       },
     },
     spec: {
@@ -500,7 +519,7 @@ export function podFromDockerSpec(spec: Obj, k8s: K8sSandboxConfig): Obj {
           { name: "SAGAX_ENVIRONMENT", value: "user-sandbox" },
         ],
         resources: {
-          requests: { cpu: cpuRequest, memory: memoryQ, "ephemeral-storage": tmpQ },
+          requests: { cpu: cpuRequest, memory: memoryRequestQ, "ephemeral-storage": tmpQ },
           limits: { cpu, memory: memoryQ, "ephemeral-storage": tmpQ },
         },
         volumeMounts: [
@@ -571,7 +590,9 @@ export function podIsolationProblems(pod: Obj, key: string, k8s?: Pick<K8sSandbo
   const requests = asObj(resources.requests);
   const cpuRequestOk = limits.cpu === requests.cpu
     || (dedicated?.nanoCpuRequest !== undefined && requests.cpu === quantityCpu(dedicated.nanoCpuRequest));
-  if (!limits.cpu || !limits.memory || !cpuRequestOk || limits.memory !== requests.memory) problems.push("cpu or memory limit missing");
+  const memoryRequestOk = limits.memory === requests.memory
+    || (dedicated?.memoryRequestBytes !== undefined && requests.memory === quantityBytes(dedicated.memoryRequestBytes));
+  if (!limits.cpu || !limits.memory || !cpuRequestOk || !memoryRequestOk) problems.push("cpu or memory limit missing");
   const volumes = Array.isArray(spec.volumes) ? spec.volumes as Obj[] : [];
   for (const volume of volumes) {
     if (volume.hostPath || volume.nfs || volume.iscsi) problems.push(`host volume ${String(volume.name ?? "")}`);

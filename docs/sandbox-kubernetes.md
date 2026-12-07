@@ -17,7 +17,7 @@ StorageClass.
 
 | Object | Name | Notes |
 |---|---|---|
-| Pod | `sagax-user-<key>` | uid 1000, read-only root, drop all capabilities, seccomp RuntimeDefault, no token, no host namespaces, requests equal limits |
+| Pod | `sagax-user-<key>` | uid 1000, read-only root, drop all capabilities, seccomp RuntimeDefault, no token, no host namespaces, requests equal limits (unless the dedicated CPU or memory request is set) |
 | PVC | `sagax-user-<key>-workspace` | ReadWriteOnce, the operator StorageClass, size `SAGAX_SANDBOX_DISK_MB` (32768 by default; a smaller existing claim is grown before each start, `sandbox.pvc.grow` in the audit) |
 | NetworkPolicy | `sagax-user-<key>-net` | no ingress; egress `0.0.0.0/0` except the deny list; no IPv6 |
 | NetworkPolicy | `sagax-default-deny` | every Pod in the namespace; no ingress and no egress |
@@ -82,7 +82,17 @@ person their own node, which is a VM of its own on every cloud:
    `SAGAX_SANDBOX_K8S_DEDICATED_CPU_REQUEST` can request a little less CPU
    than that limit (for example 1.3 under a 1.5 limit): the sandbox runs
    with the same limit, and a DaemonSet added to the pool later still
-   leaves room to place it. Memory stays request = limit.
+   leaves room to place it. `SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB`
+   does the same for memory; unset, memory stays request = limit.
+   To let several sandboxes share a node instead (cheaper, one kernel per node
+   instead of per person), set `SAGAX_SANDBOX_K8S_DEDICATED_NODE=0` with small
+   requests under the same limits (for example 0.25 CPU and 1024 MiB under
+   1.5 CPU and 3072 MiB) and `admission.dedicated.ownNode=false` in the chart:
+   the user namespace and the pool stay required. Memory is then
+   overcommitted: under node memory pressure the kubelet evicts first the
+   sandbox using most above its request; its workspace volume is kept, its
+   running processes and memory-backed `/tmp` are lost, and the next start
+   recreates the pod.
 3. `warmNode.spare.enabled=true` in the chart, with
    `warmNode.spare.nodeSelector` and `warmNode.spare.tolerations` on that pool,
    and `SAGAX_SANDBOX_K8S_SPARE=<system namespace>/sagax-sandbox-spare`.
@@ -92,7 +102,8 @@ person their own node, which is a VM of its own on every cloud:
    `SAGAX_SANDBOX_K8S_SPARE_MAX` (default 2), and none when nobody is active,
    so the first arrival on an idle pool waits for a node and every later
    one does not. Size `warmNode.spare.cpu` so that node allocatable minus it
-   is less than one sandbox request. Sandbox pods on that pool carry
+   is less than one sandbox request (with shared nodes, a reserve at least one
+   sandbox request in size still frees room for one at once). Sandbox pods on that pool carry
    `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, so a short
    `scale-down-unneeded-time` removes idle nodes quickly and never a
    person's node.
@@ -140,6 +151,7 @@ emptyDir, because that policy allows no other egress.
 | `SAGAX_SANDBOX_K8S_DEDICATED_TOLERATION` | no | that pool's taint, added to `SAGAX_SANDBOX_K8S_TOLERATION` |
 | `SAGAX_SANDBOX_K8S_DEDICATED_CPUS` / `SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB` | no | CPU (fractions allowed) and MiB for those people; default the shared `SAGAX_SANDBOX_CPUS` / `SAGAX_SANDBOX_MEMORY_MB` |
 | `SAGAX_SANDBOX_K8S_DEDICATED_CPU_REQUEST` | no | CPU request below `SAGAX_SANDBOX_K8S_DEDICATED_CPUS` (the limit stays); needs `SAGAX_SANDBOX_K8S_DEDICATED_CPUS`; empty: request = limit |
+| `SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_REQUEST_MB` | no | memory request in MiB below `SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB` (the limit stays); needs `SAGAX_SANDBOX_K8S_DEDICATED_MEMORY_MB`; empty: request = limit |
 | `SAGAX_SANDBOX_K8S_SPARE` | no | reserve Deployment as `namespace/name` (chart `warmNode.spare`, `sagax-sandbox-system/sagax-sandbox-spare`); the provisioner scales it |
 | `SAGAX_SANDBOX_K8S_SPARE_MAX` | no | default `2`: reserve nodes = people active on the dedicated pool, capped here; 0 when nobody is active |
 | `SAGAX_SANDBOX_K8S_API` | no | default `https://kubernetes.default.svc` |

@@ -367,6 +367,7 @@ import { GrokBridgeStore } from "./grok-bridge/store.ts";
 import { GrokBridgeOutbound } from "./grok-bridge/outbound.ts";
 import { GrokBridgeService } from "./grok-bridge/service.ts";
 import { handleBridgePhone } from "./grok-bridge/phone.ts";
+import { bridgeTurnOptions } from "./grok-bridge/bridge-turn.ts";
 import { fenceBridgePayload } from "../shared/grok-bridge.ts";
 import { createBotTailscaleRoutes, botTailscaleScopeFor } from "./routes/bot-tailscale.ts";
 import { BotTailscaleService } from "./bots/bot-tailscale.ts";
@@ -30531,13 +30532,12 @@ const grokBridgeService = new GrokBridgeService(
         text: prompt,
         aiClient: true,
       });
-      // Start a turn so the bot answers in the unified chat.
-      void startTurn(target.id, prompt, {
-        threadId,
-        userMessage: message,
-        speaker: { origin: "person", principalId: personId.trim().toLowerCase() },
-        unattended: true,
-      }).catch(() => undefined);
+      // Start a turn so the bot answers in the unified chat. The person's own
+      // turn (M-20261129-037, lot 5, #6559): the same computers, computer
+      // choice and device tools as a turn they type in the app, under the
+      // same per-device rules (D-20261129-009); its cards go to their phone
+      // and watch. The fence above still says the words are never a GO.
+      void startTurn(target.id, prompt, bridgeTurnOptions(threadId, message, personId)).catch(() => undefined);
       return { ok: true as const, sagaxThreadId: threadId };
     },
     // P3: phone tasks from a linked Grok. Opt-ins skip owner cards;

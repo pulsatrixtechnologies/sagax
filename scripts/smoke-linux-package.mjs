@@ -259,7 +259,8 @@ try {
     location,
     title,
   } = result;
-  if (health?.app !== "sagax" || health.static !== true) {
+  // `app` is "openmausbot" on the wire (electron/legacy-names.mjs HEALTH_APP); 0.8.190 answered "sagax".
+  if ((health?.app !== "openmausbot" && health?.app !== "sagax") || health.static !== true) {
     throw new Error(`unexpected embedded health response: ${JSON.stringify(health)}`);
   }
   if (!String(title).includes("Sagax")) throw new Error(`unexpected renderer title: ${title}`);

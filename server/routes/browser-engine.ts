@@ -98,9 +98,8 @@ export function createBrowserEngineRoutes(deps: BrowserEngineRouteDeps): RouteHa
           return { instanceId, driver, installed, ...(version ? { version } : {}), ...(notAvailable ? { notAvailable } : {}) };
         })
         .sort((a, b) => a.instanceId.localeCompare(b.instanceId));
-      // The identity names the product: app: "sagax" (legacy-names.mjs
-      // HEALTH_IDENTITY). Clients that compared the old name are accepted by
-      // isOwnHealth, which still reads both spellings.
+      // app: "openmausbot" beside product: "sagax" (legacy-names.mjs
+      // HEALTH_IDENTITY): released phone apps compare `app` exactly.
       return json(res, 200, { ...identity, pid: process.pid, static: Boolean(deps.staticDir()), capabilities, engines, warmResources: warmResources.stats() });
     }
 

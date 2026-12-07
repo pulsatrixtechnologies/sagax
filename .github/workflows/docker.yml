@@ -90,7 +90,7 @@ jobs:
           set -euo pipefail
           docker run -d --name omb openmausbot:ci
           for i in $(seq 1 40); do
-            if docker exec omb curl -sf http://127.0.0.1:8799/api/health | grep -q '"app":"sagax"'; then break; fi
+            if docker exec omb curl -sf http://127.0.0.1:8799/api/health | grep -q '"app":"openmausbot"'; then break; fi
             sleep 2
             if [ "$i" = "40" ]; then docker logs omb; echo "server never became healthy"; exit 1; fi
           done
@@ -98,7 +98,7 @@ jobs:
           docker exec omb curl -sf http://127.0.0.1:8799/ | grep -qi "<html" || { docker logs omb; echo "UI not served"; exit 1; }
           docker exec omb curl -sf http://127.0.0.1:8799/healthz > /tmp/healthz.json || { docker logs omb; echo "healthz request failed"; exit 1; }
           grep -q '"ok":true' /tmp/healthz.json || { echo "healthz body:"; cat /tmp/healthz.json; exit 1; }
-          grep -q '"app":"sagax"' /tmp/healthz.json || { echo "healthz body:"; cat /tmp/healthz.json; exit 1; }
+          grep -q '"app":"openmausbot"' /tmp/healthz.json || { echo "healthz body:"; cat /tmp/healthz.json; exit 1; }
           for i in $(seq 1 60); do
             if docker logs omb 2>&1 | grep -q '\[engines\] self-check:'; then break; fi
             sleep 2
@@ -119,7 +119,7 @@ jobs:
           set -euo pipefail
           docker run -d --name omb-ent -e SAGAX_LICENSE_KEY=omb1.not.real openmausbot:ci
           for i in $(seq 1 40); do
-            if docker exec omb-ent curl -sf http://127.0.0.1:8799/api/health | grep -q '"app":"sagax"'; then break; fi
+            if docker exec omb-ent curl -sf http://127.0.0.1:8799/api/health | grep -q '"app":"openmausbot"'; then break; fi
             sleep 2
             if [ "$i" = "40" ]; then docker logs omb-ent; echo "server never became healthy"; exit 1; fi
           done
@@ -181,7 +181,7 @@ jobs:
           body() { curl -sk --max-time 10 "$@"; }
           H=https://localhost
           grep -q '"environmentId"' <<<"$(body $H/.well-known/openmausbot/environment)"   # descriptor is public
-          grep -q '^{"app":"sagax","product":"sagax"}$' <<<"$(body $H/api/health)"  # the probe is public, and says only the app and product names
+          grep -q '^{"app":"openmausbot","product":"sagax"}$' <<<"$(body $H/api/health)"  # public probe: app and product only; released phone apps compare app exactly
           test "$(code $H/api/bots)" = 403                                        # nothing else before pairing
           grep -q 'pair this device' <<<"$(body $H/api/bots)"
           grep -qi '<html' <<<"$(body $H/pair)"                                    # the UI shell is served so /pair can load
@@ -196,7 +196,7 @@ jobs:
           grep -qi 'Secure' <<<"$paired"                                          # over TLS the cookie is Secure
           grep -qi 'HttpOnly' <<<"$paired"
           test "$(code -b "$jar" $H/api/health)" = 200                              # paired: the API answers
-          grep -q '"app":"sagax"' <<<"$(body -b "$jar" $H/api/health)"
+          grep -q '"app":"openmausbot"' <<<"$(body -b "$jar" $H/api/health)"
           test "$(code -b "$jar" -H 'Origin: https://evil.example' -X POST -d '{}' $H/api/bots)" = 403   # cookie is same-origin only
           test "$(code -b "$jar" -H 'Origin: https://localhost' $H/api/auth/session)" = 200
           grep -q '"via":"cookie"' <<<"$(body -b "$jar" $H/api/auth/session)"

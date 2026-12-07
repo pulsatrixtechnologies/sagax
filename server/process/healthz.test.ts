@@ -6,14 +6,14 @@ import { healthzBody, healthzUnreadyBody } from "./healthz.ts";
 
 describe("healthz", () => {
   it("answers ok with the app identity", () => {
-    expect(healthzBody()).toEqual({ ok: true, app: "sagax", product: "sagax" });
+    expect(healthzBody()).toEqual({ ok: true, app: "openmausbot", product: "sagax" });
   });
 
   it("answers unready during graceful shutdown", () => {
     expect(healthzUnreadyBody()).toEqual({
       ok: false,
       shuttingDown: true,
-      app: "sagax",
+      app: "openmausbot",
       product: "sagax",
     });
   });

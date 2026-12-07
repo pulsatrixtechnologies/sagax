@@ -158,14 +158,14 @@ describe("assessStartupLog", () => {
 });
 
 describe("assessHealthz", () => {
-  it("requires ok and the app name (#6343)", () => {
+  it("requires ok and the product identity, with either spelling of app", () => {
+    expect(assessHealthz('{"ok":true,"app":"openmausbot","product":"sagax"}').ok).toBe(true);
+    expect(assessHealthz({ ok: true, app: "openmausbot", product: "sagax" }).ok).toBe(true);
     expect(assessHealthz('{"ok":true,"app":"sagax","product":"sagax"}').ok).toBe(true);
-    expect(assessHealthz({ ok: true, app: "sagax" }).ok).toBe(true);
-    expect(assessHealthz('{"app":"sagax"}').errors).toContain("healthz not ok");
-    expect(assessHealthz('{"ok":true}').errors).toContain("healthz missing sagax");
-    // A server that still answers the historical name fails the gate: the
-    // deploy smoke must tell the new image from an old one still running.
-    expect(assessHealthz('{"ok":true,"app":"openmausbot","product":"sagax"}').errors).toContain("healthz missing sagax");
+    expect(assessHealthz('{"app":"openmausbot","product":"sagax"}').errors).toContain("healthz not ok");
+    expect(assessHealthz('{"ok":true}').errors).toContain("healthz missing the sagax identity");
+    expect(assessHealthz('{"ok":true,"app":"openmausbot"}').errors).toContain("healthz missing the sagax identity");
+    expect(assessHealthz('{"ok":true,"app":"other","product":"sagax"}').errors).toContain("healthz missing the sagax identity");
     expect(assessHealthz("nope").ok).toBe(false);
   });
 });

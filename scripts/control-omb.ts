@@ -3,6 +3,7 @@
 // external clients. It deliberately owns no second API client or wait loop.
 // Old names in the shell (OMB_PORT) become SAGAX_* first.
 import "../electron/legacy-env-boot.mjs";
+import { isOwnHealth } from "../electron/legacy-names.mjs";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, constants, copyFileSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -190,7 +191,7 @@ export async function runControlOmb(
     const health = rawHealth as { status: string; endpoint?: string; app: string; packaged: boolean };
     const instances = (models as { instances?: Array<{ instanceId?: string; snapshot?: { state?: string } }> }).instances ?? [];
     return {
-      ok: health.app === "sagax"
+      ok: isOwnHealth(health)
         && instances.some((instance) => instance.snapshot?.state === "available"),
       health: endpoint ? { ...health, endpoint } : health,
       availableEngines: instances
@@ -685,7 +686,7 @@ export async function launchVerificationServer(
           signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         });
         const body = response.ok ? await response.json() as { app?: string } : null;
-        if (body?.app === "sagax") break;
+        if (isOwnHealth(body)) break;
       } catch {
         // The server is still starting.
       }

@@ -123,7 +123,14 @@ export async function deployImage({ image, lock }, io) {
   const alerts = alertsFromLog(log);
   const health = assessHealthz(smoke?.healthz ?? "");
   const startup = assessStartupLog(log, productionEngineIds(lock));
-  if (smoke?.ok === false || !health.ok || !startup.ok) {
+  // The health body does not name the release, so an older image still
+  // running would pass it: the container must run the candidate's image id.
+  const candidateId = await io.imageId?.(image);
+  const imageErrors = candidateId && smoke?.imageId && smoke.imageId !== candidateId
+    ? [`the container runs ${smoke.imageId}, not the candidate ${candidateId}`]
+    : [];
+  health.errors.push(...imageErrors);
+  if (smoke?.ok === false || !health.ok || imageErrors.length || !startup.ok) {
     if (!previous) {
       if (alerts.length) await io.alert?.(alerts);
       return { ok: false, code: 1, rolledBack: false, alerts, errors: [...health.errors, ...startup.errors] };
@@ -257,6 +264,10 @@ function dockerIo(config) {
     },
     smoke() {
       return smokeContainer(config.container);
+    },
+    imageId(image) {
+      const result = run(["docker", "image", "inspect", "-f", "{{.Id}}", image]);
+      return result.status === 0 ? result.stdout.trim() : "";
     },
     recreateCaddy() {
       const result = run(CADDY_RECREATE_ARGV, { cwd: config.composeDir });

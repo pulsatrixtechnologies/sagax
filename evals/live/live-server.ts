@@ -3,6 +3,7 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isOwnHealth } from "../../electron/legacy-names.mjs";
 import { verificationServerEnvironment } from "../../scripts/control-omb.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { freePortBlock } from "../../server/testing/ports.ts";
@@ -80,7 +81,7 @@ export async function spawnLiveServer(
     try {
       const response = await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) });
       const body = response.ok ? await response.json() as { app?: string } : null;
-      if (body?.app === "sagax") break;
+      if (isOwnHealth(body)) break;
     } catch {
       // still starting
     }

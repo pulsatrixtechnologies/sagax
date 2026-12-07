@@ -114,7 +114,7 @@ async function relaunchWithStatic(
       const response = await fetch(`${url}/api/health`, { headers: { origin: url } });
       if (response.ok) {
         const body = await response.json() as { app?: string };
-        if (body.app === "openmausbot") break;
+        if (body.app === "sagax") break;
       }
     } catch { /* not ready */ }
     if (Date.now() >= deadline) throw new Error(`relaunch not ready; see ${logPath}`);

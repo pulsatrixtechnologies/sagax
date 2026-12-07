@@ -93,7 +93,7 @@ export async function probeBaseUrls(candidates: string[]): Promise<string> {
       const health = await fetchJson(`${candidate}/api/health`, {
         signal: AbortSignal.timeout(Math.min(requestTimeoutMs(), 2_000)),
       });
-      if (health?.app !== "openmausbot") {
+      if (health?.app !== "sagax") {
         failures.push(`${candidate} answered, but it was not Sagax`);
         continue;
       }
@@ -836,11 +836,11 @@ export async function handleToolCall(
   switch (name) {
     case "get_system_health": {
       const res = await fetcher("/api/health");
-      if (res?.app !== "openmausbot") throw new Error("The configured endpoint is not a Sagax server");
+      if (res?.app !== "sagax") throw new Error("The configured endpoint is not a Sagax server");
       return {
         status: "connected",
         endpoint: discoveredBaseUrl ?? SAGAX_BASE_URL,
-        app: "openmausbot",
+        app: "sagax",
         packaged: Boolean(res.static),
       };
     }

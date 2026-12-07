@@ -1,11 +1,13 @@
-/** Isolated gallery of My profile's own page and Edit profile (#6179), for headless captures beside the approved
- * mock-up (version 12): the banner with its three round buttons, the photo, the name, the figures and the level card,
- * then the five sections (Achievements, Routines, My team, Memory, My computers), their empty states, and Edit
- * profile (the card preview, Your card, When you unlock one). Drawn through the profile's host with a real store, so
- * the pencil, Done, the pills and Escape go where they go in the app. The page answers its own /api calls.
- * Fictional data only. Not shipped in the app. Captured by scripts/capture/my-profile.mjs.
- * ?view=profile|edit|achievements &data=full|empty|none (none: a server that keeps no achievements and has no summary route)
- * &org=1|0 (an organization server or not) &remote=1 (a remote client) &skin=<id> &lang=<code> */
+/** Isolated gallery of My profile's own page and its settings window (#6179; My profile v2, lot 1), for headless
+ * captures beside the approved mock-up and the bot page: the banner with its gear and Close, the photo, the name with
+ * its title, the figures, then the tabs (General: the level card, My team, My computers; Achievements; Routines;
+ * Knowledge), their empty states, and the profile settings window (the card preview, Your card, When you unlock one).
+ * Drawn through the profile's host with a real store, so the gear, the tabs, the pills and Escape go where they go in
+ * the app. The page answers its own /api calls. Fictional data only. Not shipped in the app. Captured by
+ * scripts/capture/my-profile.mjs.
+ * ?view=profile|edit|achievements (edit: the settings window) &tab=general|achievements|routines|knowledge
+ * &title=off (Show my title off) &data=full|empty|none (none: a server that keeps no achievements and has no summary
+ * route) &org=1|0 (an organization server or not) &remote=1 (a remote client) &skin=<id> &lang=<code> */
 import { StrictMode, useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -14,6 +16,7 @@ import { levelFor, type AchievementSnapshot } from "../../shared/achievements";
 import type { ProfileSummary } from "../../shared/profile-summary";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
 import { activeLocale, loadLocale } from "../lib/i18n";
+import { isProfileTab } from "../lib/my-profile";
 import type { Routine, RoutineRun } from "../lib/routines";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot } from "../state/store";
@@ -26,6 +29,7 @@ await loadLocale(params.get("lang") ?? "en");
 const fr = activeLocale().startsWith("fr");
 const requestedView = params.get("view");
 const view = requestedView === "edit" ? "profile-edit" : requestedView === "achievements" ? "achievements" : "profile";
+const tab = params.get("tab");
 const data = params.get("data") ?? "full";
 const organization = params.get("org") !== "0";
 if (params.get("remote") === "1") (window as unknown as { ogb: unknown }).ogb = { remoteClient: { active: true } };
@@ -47,7 +51,7 @@ const snapshot: AchievementSnapshot = {
   rewards: [],
   recent: [...unlocked].slice(-3).reverse(),
   items: ACHIEVEMENTS.map((item) => ({ id: item.id, current: unlocked.has(item.id) ? 1 : 0, target: 1, ...(unlocked.has(item.id) ? { unlockedAt: now - 3 * HOUR } : {}) })),
-  settings: { showPoints: true, showTitle: true, toasts: true, native: false, public: true, ...(data === "full" ? { title: "rookie" } : {}) },
+  settings: { showPoints: true, showTitle: params.get("title") !== "off", toasts: true, native: false, public: true, ...(data === "full" ? { title: "rookie" } : {}) },
 };
 
 /* ---- bots, routines and their runs ---- */
@@ -120,7 +124,7 @@ window.fetch = async (input, init) => {
   return new Response(JSON.stringify(body ?? { error: `no route: GET ${url.pathname}` }), { status: body === null ? 404 : 200, headers: { "content-type": "application/json" } });
 };
 
-const start: AppState = reducer({
+const opened: AppState = reducer({
   ...initialState,
   connected: true,
   hydrated: true,
@@ -132,7 +136,10 @@ const start: AppState = reducer({
     profile: { name: "Sam Rivera", email: "sam@example.com" },
     viewer: { principalId: "pr_viewer", name: "Sam Rivera" },
   } as unknown as AppState["config"],
-}, { type: "showProfile", view });
+}, { type: "showProfile" });
+// the tab first, then the view over it (the settings window opens over the tab on screen)
+const onTab = isProfileTab(tab) ? reducer(opened, { type: "showProfileTab", tab }) : opened;
+const start: AppState = view === "profile" ? onTab : reducer(onTab, { type: "showProfile", view });
 
 function Gallery() {
   const [state, setState] = useState(start);

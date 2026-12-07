@@ -4165,6 +4165,11 @@ fr and en, with a check that no menu leaves the page). Tests:
 The profile's own page (`src/components/my-profile/MyProfilePage.tsx`) is one
 scrolling page of the frame, built from the shared blocks of 8.15.
 
+Since My profile v2 (8.15.15) the pencil, the Settings button, the five
+sections in one column and the Edit profile page below are replaced by the
+gear, the tabs and the profile settings window; the colour, the empty states
+and the sections' own rows stay as written here.
+
 - Head: a 150px banner (`ProfileBanner`, the bot page's) with three round
   buttons at its top right (`CIRCLE_BUTTON`): Edit profile (the pencil, only
   where the server keeps achievements), Settings, Close. The photo, 88px, sits
@@ -4208,6 +4213,50 @@ gallery `src/gallery/my-profile-page.html`). The
 Achievements entry points and the pinned note after navigation. Tests:
 `src/lib/my-profile.test.ts`, `src/components/my-profile/MyProfilePage.dom.test.ts`,
 `EditProfilePage.dom.test.ts` and `my-profile.inventory.dom.test.ts`.
+
+### 8.15.15 My profile v2: the head, the tabs and the profile settings (lot 1, M-20261207-034, M-20261207-037, M-20261207-041, M-20261207-056)
+
+The profile becomes a page like a bot's: its head, then tabs. The parts are
+`src/components/my-profile/MyProfilePage.tsx-parts/` (banner bar, head, tabs,
+each tab's body, settings window); the pure rules are `src/lib/my-profile.ts`.
+
+- Banner buttons: the gear, then Close. The pencil is gone. The gear opens the
+  profile's own settings, never Sagax's settings, which stay in the account
+  menu; it shows only where the server keeps the card settings it holds. The
+  banner's own button (the bot's banner icon) comes before the gear with its
+  lot.
+- Head: the name, then the chosen title beside it while "Show my title" is
+  on, as the bot page's "Name · Label": the same size, regular weight, plain
+  secondary grey, never a pill. The grey line keeps the level and the bots.
+  A click on the photo opens the person's own-photo control: the account
+  row's own control on an organization server (`OwnAvatarField` at 88px),
+  Settings > Account for the operator of a personal server, nothing where the
+  person cannot change it here.
+- Tabs: the bot page's pill tabs (`PillTabs`), 16px under the head:
+  General (the level card, My team, My computers), Achievements (the
+  Achievements screen as it is), Routines (the week's digest), Knowledge.
+  No Analytics tab before its lot. A tab switches in place and leaves the
+  right panels open; a tab is a parameter of the `profile` view, and the
+  `achievements` view is the Achievements tab, so the view table shared with
+  the iPhone does not change. A view the profile opens remembers its tab:
+  back lands on it.
+- Knowledge: headed "What your bots know and follow", never "Memory"; Memory
+  is its first row (what the bots know about the person, the note count),
+  opening the Memory view, with the proposals waiting and the newest pinned
+  note under it.
+- Profile settings window: the bot page's dialog shell (`BotPageModal`,
+  medium), titled "Profile settings" with "Only your profile. Sagax's
+  settings stay in the account menu." under it; the card preview, then Your
+  card and When you unlock one. It is the `profile-edit` view: the gear, the
+  Achievements screen's "Card settings" and `#achievements/settings` open it
+  over the profile; its close, Escape and a press outside go back to the tab
+  it was opened from.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery page --out DIR`, and
+`--gallery bot-page` for the bot page at the same widths, skins and languages.
+Tests: `src/lib/my-profile.test.ts`, `src/state/store/reduce-profile.test.ts`,
+`MyProfilePage.dom.test.ts`, `EditProfilePage.dom.test.ts` and
+`my-profile.inventory.dom.test.ts`.
 
 ### 8.15.6 My profile: Achievements (#6180, D-20261202-016, D-20261202-020)
 

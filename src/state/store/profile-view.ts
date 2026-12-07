@@ -8,6 +8,9 @@ import type { ProfileViewName } from "@/lib/profile-views";
 export type ProfileViewParams = {
   /** routine-detail: the routine. */
   routineId?: string;
+  /** profile: another person of the organization, whose profile page shows read-only in place of the viewer's own
+   * (D-20261207-003); absent, the viewer's own My profile. */
+  personId?: string;
   /** memory-note: the note. */
   noteId?: string;
 };

@@ -98,16 +98,11 @@ const NO_ARTIFACTS: ArtifactList = { artifacts: [], error: false, reload: () => 
 // reads as failed too, so the Library shows its Retry instead of nothing.
 const NO_ARTIFACTS_FAILED: ArtifactList = { ...NO_ARTIFACTS, artifacts: null, error: true };
 
-/** A person's Library (#2117): the files of the rooms the viewer and this
- * person both belong to, their direct conversation included
- * (GET /api/people/:id/library, server/routes/person-library.ts). Each
- * file carries its conversation; Show in chat opens its room. */
-export function PersonLibraryTab({ personId }: { personId: string }) {
-  const { dispatch } = useStore();
+/** The files the viewer and this person have together (GET /api/people/:id/library): null while the first load is in
+ * flight. A person's Library tab and their profile page (D-20261207-003) read it. */
+export function usePersonLibrary(personId: string) {
   const [files, setFiles] = useState<ThreadFile[] | null>(null);
   const [error, setError] = useState(false);
-  const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const advanced = useAdvancedMode();
   const request = useRef(0);
   const load = useCallback(() => {
     const id = ++request.current;
@@ -117,6 +112,18 @@ export function PersonLibraryTab({ personId }: { personId: string }) {
       .catch(() => { if (id === request.current) setError(true); });
   }, [personId]);
   useEffect(() => { setFiles(null); load(); }, [load]);
+  return { files, setFiles, error, load };
+}
+
+/** A person's Library (#2117): the files of the rooms the viewer and this
+ * person both belong to, their direct conversation included
+ * (GET /api/people/:id/library, server/routes/person-library.ts). Each
+ * file carries its conversation; Show in chat opens its room. */
+export function PersonLibraryTab({ personId }: { personId: string }) {
+  const { dispatch } = useStore();
+  const { files, setFiles, error, load } = usePersonLibrary(personId);
+  const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const advanced = useAdvancedMode();
   const setPinned = (file: ThreadFile, pinned: boolean) => {
     if (!file.threadId) return;
     const patch = (value: boolean) => setFiles((current) => (current ?? []).map((entry) => (entry.id === file.id && entry.threadId === file.threadId ? { ...entry, pinned: value } : entry)));

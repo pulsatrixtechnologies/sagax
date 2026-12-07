@@ -5,10 +5,15 @@
 //   Not published yet: the person's drafts and the samples, each sample
 //     marked "Sample" (Open, Use as a start);
 //   Published: what is online, or an empty state.
-// A card of the person's own page opens it; its "⋯" holds Open, Share,
-// Manage and Delete. Manage and Delete open the page's Manage window, Share
-// the Share popover (src/components/PageManageDialog.tsx): every control a
-// page had in Connect apps > Pages, once. Where the desktop app can install
+// A card of the person's own page opens it in place of the list, in the main
+// area, through the same surface and bar as from a conversation (PageSurface,
+// src/components/PageViewer.tsx; M-20261207-004, D-20261207-004,
+// D-20261207-005): the open app covers the list, which stays mounted under
+// it, so its X goes back to the list where it was left (M-20261207-006).
+// Its "⋯" holds Open, Share, Manage and Delete. Manage and Delete open the
+// page's Manage window, Share the Share popover
+// (src/components/PageManageDialog.tsx): every control a page had in
+// Connect apps > Pages, once. Where the desktop app can install
 // an app on this computer (#6601), the "⋯" also holds Install on this
 // computer or Uninstall, and the card's line says it is installed here.
 // The samples and their copy are src/components/PageSamplesGallery.tsx.
@@ -18,7 +23,6 @@ import { AppWindow, CopyPlus, Loader2, Maximize2, MonitorDown, MonitorX, Setting
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { activeLocale, t } from "@/lib/i18n";
 import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
-import { openPage } from "@/lib/open-page";
 import { encodeSkinTokens } from "@/lib/page-theme";
 import { api, useStore } from "@/state/store";
 import type { PublishedPageSummary } from "../../shared/published-pages";
@@ -27,7 +31,8 @@ import { useCaptionChrome } from "./DesktopCapabilities";
 import { pageErrorText, previewSrc, usePagesPolicy } from "./page-controls";
 import { SampleWindow, sampleWords, useSamples } from "./PageSamplesGallery";
 import { PageManageDialog, PageShareLayer, shownVersion, usePagePreviewPath, type PageLook as Look } from "./PageManageDialog";
-import { PageFrame } from "./PageViewer";
+import { PageOpenWindowItem } from "./PageOpenWindowItem";
+import { PageFrame, PageSurface } from "./PageViewer";
 import { useWidgetTheme } from "./WidgetFrame";
 
 /** What a card's "⋯" opened over the page: the Manage window (on its delete
@@ -89,9 +94,8 @@ function PageTile({ id, sample, title, hint, line, src, look, openLabel, onOpen,
 }
 
 /** A page of the person as a card: its latest version drawn live. */
-function OwnTile({ page, bot, look, installed, onManage, onInstall }: { page: PublishedPageSummary; bot: string | null; look: Look; installed: boolean | null; onManage(intent: Managed["intent"]): void; onInstall(on: boolean): void }) {
+function OwnTile({ page, bot, look, installed, onOpen: open, onManage, onInstall }: { page: PublishedPageSummary; bot: string | null; look: Look; installed: boolean | null; onOpen(): void; onManage(intent: Managed["intent"]): void; onInstall(on: boolean): void }) {
   const path = usePagePreviewPath(page.id, shownVersion(page));
-  const open = () => void openPage({ pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title }, "window");
   return (
     <PageTile
       id={page.id}
@@ -126,6 +130,8 @@ export function PublishedPagesPage() {
   const [pages, setPages] = useState<PublishedPageSummary[] | null>(null);
   const [error, setError] = useState("");
   const [managed, setManaged] = useState<Managed | null>(null);
+  // the app open in place of the list (its id), or none
+  const [openApp, setOpenApp] = useState<string | null>(null);
   const installed = useInstalledApps();
   const gallery = useSamples((page) => setPages((current) => [...(current ?? []), page]));
   const mainRef = useRef<HTMLElement>(null);
@@ -152,6 +158,21 @@ export function PublishedPagesPage() {
     (more ?? mainRef.current)?.focus({ preventScroll: true });
   }, [managed]);
 
+  // the X of an open app: back to the list, the focus on its card, as the
+  // conversation gives it back to the card that opened the page
+  const lastOpen = useRef<string | null>(null);
+  useEffect(() => {
+    if (openApp) { lastOpen.current = openApp; return; }
+    const id = lastOpen.current;
+    lastOpen.current = null;
+    if (id === null) return;
+    const frame = requestAnimationFrame(() => {
+      const card = mainRef.current?.querySelector<HTMLElement>(`[data-page-app="${CSS.escape(id)}"] [data-page-tile-open]`);
+      (card ?? mainRef.current)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [openApp]);
+
   const back = () => dispatch({ type: "showChat" });
   const botName = (id: string) => state.bots?.find((bot) => bot.id === id)?.name ?? null;
   const online = (page: PublishedPageSummary) => page.status === "published" && !page.expired;
@@ -163,12 +184,14 @@ export function PublishedPagesPage() {
 
   const tile = (page: PublishedPageSummary) => (
     <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look} installed={installed ? installed.has(page.id) : null}
+      onOpen={() => setOpenApp(page.id)}
       onManage={(intent) => setManaged({ id: page.id, intent })}
       onInstall={(on) => { setError(""); void setAppInstalled({ appId: page.id, title: page.title }, on).then((failed) => { if (failed) setError(t("pages.installFailed")); }); }} />
   );
   const managedPage = managed ? (pages ?? []).find((entry) => entry.id === managed.id) : undefined;
   const closeManaged = () => setManaged(null);
   const changed = (next: PublishedPageSummary) => setPages((current) => (current ?? []).map((entry) => (entry.id === next.id ? next : entry)));
+  const opened = openApp ? (pages ?? []).find((entry) => entry.id === openApp) : undefined;
   const loading = <div className="py-2"><Loader2 size={14} className="animate-spin text-ink-secondary" /></div>;
 
   return (
@@ -178,15 +201,19 @@ export function PublishedPagesPage() {
       data-published-pages-page=""
       className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink outline-none"
       onKeyDown={(event) => {
-        // Escape closes what is open on the page first (a sample, a menu, a
-        // popover and the Manage window take their own), then goes back
-        if (event.defaultPrevented || gallery.opened) return;
+        // Escape closes what is open on the page first (an app, a sample, a
+        // menu, a popover and the Manage window take their own), then goes
+        // back; over an open app Cmd/Ctrl+[ does what it does over a
+        // conversation's page: nothing
+        if (event.defaultPrevented || opened || gallery.opened) return;
         if (event.key === "Escape" && document.querySelector("[data-published-pages-page] [role=menu], [data-published-pages-page] [role=dialog]")) return;
         if (managed) return;
         if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); back(); }
       }}
     >
       <PageTopStrip />
+      {/* under an open app the list stays mounted (its scroll kept) and inert */}
+      <div className="contents" data-my-apps-list="" inert={opened ? true : undefined}>
       <PageHeader
         name="published-pages"
         icon={AppWindow}
@@ -245,6 +272,28 @@ export function PublishedPagesPage() {
           {published.length > 0 && <ul data-page-tiles className={GRID}>{published.map(tile)}</ul>}
         </PageSection>
       </PageBody>
+      </div>
+      {opened && (
+        // the conversation's page surface and bar, over the list (stage, as
+        // over a conversation): its X comes back here. What needs the
+        // conversation it was opened from (the chat toggle, the docked
+        // composer, ask about a passage) is not drawn. It follows the bot's
+        // new versions as the app's own window did, quietly: the bar stays
+        // the conversation's.
+        <div data-my-apps-open-app={opened.id} className="absolute inset-0 z-[6] flex min-h-0 min-w-0 flex-col bg-app">
+          <PageSurface
+            key={opened.id}
+            pageId={opened.id}
+            initialTitle={opened.title}
+            follow="quiet"
+            closeLabel={t("settings.subPage.back", { section: t("settings.section.pages") })}
+            onClose={() => setOpenApp(null)}
+            onChange={(next) => setPages((current) => (current ?? []).map((entry) => (entry.id === next.id ? { ...entry, ...next } : entry)))}
+            className="h-full min-h-0"
+            moreItems={(close) => <PageOpenWindowItem page={{ pageId: opened.id, botId: opened.botId, threadId: opened.threadId, title: opened.title }} close={close} />}
+          />
+        </div>
+      )}
       {gallery.opened && openedSrc && (
         <SampleWindow sample={gallery.opened} src={openedSrc} theme={look.theme} busy={gallery.busy === gallery.opened.id} onStart={() => void gallery.start(gallery.opened!)} onClose={gallery.close} />
       )}

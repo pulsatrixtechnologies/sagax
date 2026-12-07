@@ -1,11 +1,10 @@
 import type { Dispatch, RefObject } from "react";
-import { AppWindow } from "lucide-react";
 import { BotAvatar } from "../Avatar";
 import { Composer, interruptTurnAction } from "../Composer";
 import { PageBotStatus, pageBotStatusLine } from "../PageComposerParts";
 import { PageSurface } from "../PageViewer";
-import { MenuItem } from "../bot-settings/FilesSection";
-import { closePagePanel, openPage as openPageAt, renameOpenPage } from "@/lib/open-page";
+import { PageOpenWindowItem } from "../PageOpenWindowItem";
+import { closePagePanel, renameOpenPage } from "@/lib/open-page";
 import { withPageContext } from "@/lib/composer-attachments";
 import type { PageContextRef } from "../../../shared/data-context";
 import { PAGE_CHAT_SURFACE_DEFAULT, type PageChatSurface } from "@/lib/page-chat-layout";
@@ -13,7 +12,6 @@ import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
 import { agentStateForBot, stateForBot } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
-import { t } from "@/lib/i18n";
 import type { Action, Bot, ConfigStatus, Message } from "@/state/store";
 import { NewConversationInstead } from "./NewConversationInstead";
 
@@ -108,15 +106,7 @@ export function ChatViewPagePanel({
         }}
         onChange={(next) => renameOpenPage(next.id, next.title)}
         className="h-full min-h-0"
-        moreItems={(close) => (
-          <>
-            <MenuItem icon={<AppWindow size={14} />} label={t("pages.openWindow")} onClick={() => {
-              close();
-              if (!openPage.botId || !openPage.threadId) return;
-              void openPageAt({ pageId: openPage.pageId, botId: openPage.botId, threadId: openPage.threadId, title: openPage.title ?? "" }, "window");
-            }} />
-          </>
-        )}
+        moreItems={(close) => <PageOpenWindowItem page={openPage} close={close} />}
         // The optional side transcript (the reference's canvas chat pane) is
         // the top bar's chat toggle (#4099); the page still covers the chat
         // by default, and on a narrow host it can only cover it, so the

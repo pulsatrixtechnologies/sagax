@@ -45,6 +45,17 @@ export function when(at: number): string {
   return new Date(at).toLocaleString(activeLocale(), { dateStyle: "medium", timeStyle: "short" });
 }
 
+/** Save a text file in the person's Downloads, by the browser (the open
+ * page's Download, PageViewer.tsx). */
+export function saveFile(name: string, text: string, type = "text/html") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** A page's reading link, in the system browser (the desktop app sends a
  * window.open of another page out: electron/main.mjs). Never a surface of
  * the app: opening a page inside the app is openPage (src/lib/open-page.ts). */

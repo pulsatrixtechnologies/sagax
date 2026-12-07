@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { PROFILE_VIEWS, profileViewPage, profileViewParent, type ProfileViewName } from "@/lib/profile-views";
 import { initialState, type Action, type AppState } from "./model";
 import { reducer } from "./reducer";
-import { currentProfileView } from "./reduce-profile";
+import { currentProfileView, ownProfileShown, profilePersonId } from "./reduce-profile";
 
 const on: AppState = { ...initialState, connected: true, hydrated: true, selectedId: "ada" };
 const run = (state: AppState, ...actions: Action[]) => actions.reduce(reducer, state);
@@ -147,5 +147,28 @@ describe("currentProfileView", () => {
     const set: AppState = { ...on, activeView: "routines", routinesFocus: { view: "calendar", nonce: 3 } };
     expect(currentProfileView(set)).toBe("routines-calendar");
     expect(currentProfileView({ ...on, activeView: "chat" })).toBeNull();
+  });
+});
+
+describe("a colleague's profile page (D-20261207-003)", () => {
+  const viewer: AppState = { ...on, config: { viewer: { principalId: "pr_sam" } } as unknown as AppState["config"] };
+
+  it("opens the profile on the colleague a person panel names, and My profile stays the viewer's own", () => {
+    const colleague = reducer({ ...viewer, personPanelId: "pr_ada" }, { type: "showProfile", personId: "pr_ada" });
+    expect(colleague.activeView).toBe("profile");
+    expect(colleague.personPanelId).toBeNull();
+    expect(profilePersonId(colleague, "pr_sam")).toBe("pr_ada");
+    expect(ownProfileShown(colleague)).toBe(false);
+    const own = reducer(colleague, { type: "showProfile" });
+    expect(profilePersonId(own, "pr_sam")).toBeNull();
+    expect(ownProfileShown(own)).toBe(true);
+  });
+
+  it("reads the viewer's own id as My profile, and drops the colleague once another view opens", () => {
+    expect(profilePersonId(reducer(viewer, { type: "showProfile", personId: "PR_SAM" }), "pr_sam")).toBeNull();
+    const away = run(viewer, { type: "showProfile", personId: "pr_ada" }, { type: "showAchievements" });
+    expect(profilePersonId(away, "pr_sam")).toBeNull();
+    expect(away.profileView.personId).toBeUndefined();
+    expect(profilePersonId(run(viewer, { type: "showProfile", personId: "pr_ada" }, { type: "showChat" }), "pr_sam")).toBeNull();
   });
 });

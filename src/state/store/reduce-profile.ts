@@ -8,6 +8,7 @@
 import {
   isProfilePage, legacyProfileView, profileViewPage, profileViewParent, type ProfileViewName,
 } from "@/lib/profile-views";
+import { viewerActorId } from "@/lib/viewer";
 import type { Action, AppState } from "./model";
 import type { ProfileViewParams } from "./profile-view";
 import { closedRightPanels, type ReduceFn } from "./reduce-views";
@@ -51,7 +52,11 @@ const pageOpened = {
 } satisfies Partial<AppState>;
 
 function withParams(params: ProfileViewParams): ProfileViewParams {
-  return { ...(params.routineId ? { routineId: params.routineId } : {}), ...(params.noteId ? { noteId: params.noteId } : {}) };
+  return {
+    ...(params.routineId ? { routineId: params.routineId } : {}),
+    ...(params.noteId ? { noteId: params.noteId } : {}),
+    ...(params.personId?.trim() ? { personId: params.personId.trim() } : {}),
+  };
 }
 
 /** The view on screen, or null when no profile page shows. Reads the stored
@@ -61,6 +66,18 @@ export function currentProfileView(state: Pick<AppState, "activeView" | "profile
   const page = state.activeView;
   if (!isProfilePage(page)) return null;
   return profileViewPage(state.profileView.view) === page ? state.profileView.view : legacyProfileView({ ...state, activeView: page });
+}
+
+/** The colleague whose profile page shows (D-20261207-003), or null on the viewer's own My profile and off it. */
+export function profilePersonId(state: Pick<AppState, "activeView" | "profileView" | "routinesFocus" | "achievementsFocus">, viewerId: string): string | null {
+  const id = state.profileView.personId?.trim().toLowerCase();
+  if (!id || id === viewerId.trim().toLowerCase() || currentProfileView(state) !== "profile") return null;
+  return state.profileView.personId!.trim();
+}
+
+/** The viewer's own My profile is on screen (its row in the account menu reads as current), never a colleague's. */
+export function ownProfileShown(state: Pick<AppState, "activeView" | "profileView" | "routinesFocus" | "achievementsFocus" | "config">): boolean {
+  return isProfilePage(state.activeView) && profilePersonId(state, viewerActorId(state.config)) === null;
 }
 
 export function reduceProfile(state: AppState, action: Action, reduce: ReduceFn): AppState | undefined {

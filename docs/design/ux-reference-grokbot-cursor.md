@@ -1217,6 +1217,18 @@ statistiques (grand chiffre, libellé, une ligne de couleur seulement pour un é
 cartes de graphiques sans ombre. Voir `docs/code/pages.md` « Page view » et « Bot content has a
 default theme ».
 
+**Depuis « Mes apps » (M-20261207-004, D-20261207-004, D-20261207-005,
+M-20261207-006).** Un clic sur la carte d'une app (ou Ouvrir sous son « … ») ouvre
+l'app dans la zone principale, à la place de la liste, par la même surface et la même
+barre qu'au-dessus d'une conversation : rien d'ajouté, rien de retiré. Ce qui dépend
+de la conversation d'où la page a été ouverte (le bouton de conversation, le
+compositeur posé, demander au bot sur un passage) n'est pas dessiné, jamais grisé. La
+liste reste montée dessous : le × (« Retour à Mes apps ») et Échap ramènent à la liste,
+au même défilement, le focus sur la carte ; depuis une conversation, le × ramène à
+cette conversation. Aucun fil d'Ariane ni autre bouton de retour. La fenêtre Gérer
+(style, audience, mises à jour, versions) reste une fenêtre ; un exemple reste dans sa
+fenêtre d'aperçu.
+
 **Barre du haut, bouton de conversation et Télécharger (#4099, 2026-11-13).** La
 version installée de la référence (relevée en lecture seule, valeurs seulement) n'a
 pas encore ces deux boutons sur sa page : ses barres d'en-tête dessinent chaque action
@@ -2507,6 +2519,25 @@ the bot-wide action. Tests: `src/lib/sidebar-hidden*.test.ts`,
 `PersonConnectionsSection.test.ts`,
 `src/state/person-panel.reducer.test.ts`.
 
+Since M-20261207-002 the person panel is drawn as the bot panel, from the
+bot panel's own parts: the colour band (`PersonBanner`, My profile's wash in
+the skin's colour), the round head buttons (`BotPanelHeadButtons`: the gear,
+then Close), the photo over the band's lower edge, "Name · Label" on one line
+(`NameTitleRow`), the round tabs (`PanelTabList`) that move into the top bar
+once the body scrolls (`useCompactPanelHead`), the head alignment of Settings
+> Appearance, and grey section labels over flat cards (`PANEL_LABEL`,
+`PANEL_CARD`). The gear opens the person's profile page, or the viewer's own
+My profile on their own panel. A colleague's profile page
+(`src/components/my-profile/ColleagueProfilePage.tsx`, D-20261207-003) is My
+profile's page and frame (`showProfile` with `personId`), reduced to four
+blocks: who they are, their level and achievements (the public card), the
+files the viewer shares with them, and their bots the viewer sees; their
+memory, routines, webhooks, computers, settings, usage and private bots are
+absent, and nothing on it edits. It reads only the panel's own routes
+(`server/people/colleague-profile.surface.test.ts` holds each answer's
+fields). Tests: `src/components/my-profile/ColleagueProfilePage.dom.test.ts`,
+`src/state/store/reduce-profile.test.ts`.
+
 #### Compact sidebar (the reference design parity, 2026-10-16)
 
 - No side thread: a thread never opens in a column beside the main chat,
@@ -2521,9 +2552,13 @@ the bot-wide action. Tests: `src/lib/sidebar-hidden*.test.ts`,
 
 #### Account menu
 
-Team map and Automations open from the account row at the foot of the
-sidebar (`SidebarProfileMenu`), in that order, with a hairline under the
-pair. Archived bots, when there are any, sit above the pair. Connected
+The account row at the foot of the sidebar (`SidebarProfileMenu`) opens
+the menu in this order (D-20261207-013): Usage alone, a hairline, My profile
+and My apps, a hairline, Settings and Help (then Archived bots when there are
+any), a hairline, then Switch account or Switch organization and Sign out. A
+row that is not there leaves no hairline at the top, at the end or twice in a
+row, and the keyboard follows the drawn order
+(`SidebarProfileMenu.order.dom.test.ts`). Connected
 apps (puzzle) and Browse Bots (2x2 grid) stay rows above that row
 (`SidebarPlaces`) while Settings > Appearance > Sidebar shortcuts is on
 (2026-10-14, `src/lib/sidebar-shortcuts-preferences.ts`, per person in

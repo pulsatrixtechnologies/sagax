@@ -548,6 +548,11 @@ What keeps it short:
   bot's own effort, so the first written turn after a call starts a new
   Grok or Claude process. The model changes too: see "A call turn runs
   fast" below.
+- **A Local VM never holds a call turn.** On a computer that has a Local
+  VM, a bot on Auto mounts the desktop's tools on every turn. That mount
+  walks the desktop once per boot, keeps the call's one engine process while
+  the desktop stays up, and never waits for a desktop that still has to
+  start (`docs/code/computers.md`, `server/voice-call-local-vm.e2e.test.ts`).
 - **The server environment stays up.** sandboxd stops a person's
   environment after 10 minutes without use. The call's start and each
   heartbeat (about every 5 minutes) count as use of the environment the

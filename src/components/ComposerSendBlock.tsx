@@ -7,9 +7,10 @@ import { sendBlockActionLabel, sendBlockText, type SendBlock } from "@/lib/send-
 import { ComposerNoticeBand } from "./WorkplaceNotice";
 
 /** The one line above the composer while the bot cannot answer this person
- * (src/lib/send-state.ts): the reason and the one thing to do. #2013: the
- * engine refusing a turn before any prompt went out says it here too, never
- * as a red card in the chat, with the engine's own words under Details.
+ * (src/lib/send-state.ts): the reason and the one thing to do. #2013: a
+ * configuration conflict, or an engine that was not ready, says it here too,
+ * never as a red card in the chat, with the engine's own words under Details.
+ * A refused sign-in is not one of these lines.
  * #3552: a usage limit is never one of its reasons; the conversation's one
  * line and the model picker's dot say it. */
 export function ComposerSendBlock({ block, onConnect, onRetry, onResend, onFix }: {

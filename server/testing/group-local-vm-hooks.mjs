@@ -37,11 +37,16 @@ registerHooks({
           container: missing ? 'missing' : stopped ? 'stopped' : 'running', ready,
           imageMatches: true, network: 'loopback', security: 'hardened', persistence: 'durable', resumable: Boolean(stopped),
           stopped_at: stopped ? read().stoppedAt : null, problem: ready ? null : 'fixture desktop unavailable',
+          // a fixture that names its boots (state.boots) reports the running desktop's, as a runtime does
+          started_at: !missing && !stopped ? read().boots?.[target.key] ?? null : null,
           container_name: target.containerName, target_key: target.key, workspace_path: target.workspaceDir };
       }
       export async function containerComputerAction(action, _run, _platform, target = SHARED_LOCAL_VM_TARGET) {
+        // state.holdStart: a desktop that takes its time to come up
+        while ((action === 'run' || action === 'start') && read().holdStart) await new Promise(r => setTimeout(r, 30));
         const state = read();
         if (!state.containers || !['run', 'start', 'stop', 'remove'].includes(action)) throw new Error('Unexpected container mutation in VM routing test');
+        if (state.boots && (action === 'run' || action === 'start')) state.boots = { ...state.boots, [target.key]: 'boot-' + Date.now() };
         if (action === 'run') {
           mkdirSync(target.workspaceDir, { recursive: true });
           state.containers.push(target.key);

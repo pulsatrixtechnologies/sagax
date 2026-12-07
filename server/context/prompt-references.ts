@@ -102,7 +102,7 @@ const REFERENCE_ROWS = references();
 const MEMORY_GUIDE = MEMORY_ROUTING_GUIDANCE.replace("<topicDir>", JSON.stringify("memory/"));
 const LOCAL_REFERENCE_ROWS: ReadonlyArray<{ id: string; section: string; full: string; brief: string }> = [
   { id: "select-computer", section: "plan", full: SELECT_COMPUTER_PROMPT,
-    brief: " For a screen task, call select_computer and pick the place from its result yourself; never ask the person to switch it." + read("select-computer") },
+    brief: " For a screen task, use the tools already mounted when they fit; otherwise call select_computer and pick the place from its result yourself, never asking the person to switch it." + read("select-computer") },
   { id: "rea", section: "mcp", full: ` ${BUILTIN_PROMPT.rea}`,
     brief: " Sagax gives you REA (MCP server \"rea\"): reverse engineering of programs and files (native binaries, .NET assemblies, APKs, JS/Electron apps) and runtime observation; use it to learn what a program really does instead of guessing." + read("rea") },
   { id: "memory", section: "memory", full: MEMORY_GUIDE,

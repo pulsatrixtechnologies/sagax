@@ -1,4 +1,5 @@
 import { prefixBytes } from "../context/context-rebuild.ts";
+import { isContextFullText } from "../context/context-renewal.ts";
 import type { ChatContentPart } from "./chat-images.ts";
 import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import { object } from "./openai-chat-protocol.ts";
@@ -9,11 +10,15 @@ const TOO_LARGE = /\b(?:request entity|payload|request) too large\b/i;
 
 export function refusesRequestSize(status: number, body: string): boolean {
   if (status === 413 || TOO_LARGE.test(body)) return true;
-  // An HTTP 400 with the structured context length code or type (upstream #4548).
+  // An HTTP 400 for a prompt past the model's window: its error's code, type or message in the words isContextFullText
+  // reads. OpenAI's code context_length_exceeded (upstream #4548), llama.cpp's server type exceed_context_size_error
+  // (older builds: invalid_request_error, "the request exceeds the available context size"), vLLM's BadRequestError
+  // "This model's maximum context length is N tokens. However, ...", whose fields vLLM up to 0.9 sent at the top level.
   if (status !== 400) return false;
   try {
-    const error = object(object(JSON.parse(body))?.error);
-    return error?.code === "context_length_exceeded" || error?.type === "context_length_exceeded";
+    const answer = object(JSON.parse(body));
+    const error = object(answer?.error) ?? (answer?.object === "error" ? answer : undefined);
+    return [error?.code, error?.type, error?.message].some((said) => typeof said === "string" && isContextFullText(said));
   } catch {
     return false;
   }

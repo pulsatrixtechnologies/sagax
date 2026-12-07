@@ -854,7 +854,10 @@ export function numberToCopy(card: Card | null, record: RecordRef, label: string
 
 /** The sentence of a state, with the product named when it is known. */
 export function missSentence(miss: RecordCardMiss, product: RecordCardProduct | undefined): string {
-  return t(MISS[miss.state].sentence as Parameters<typeof t>[0], { product: product?.name ?? t("recordCard.productFallback") });
+  const name = product?.name ?? t("recordCard.productFallback");
+  // the vendor refused this read to the person's account: their key works, only this read fails
+  if (miss.state === "no_access" && miss.by === "vendor") return t("recordCard.state.vendorRefused", { product: name });
+  return t(MISS[miss.state].sentence as Parameters<typeof t>[0], { product: name });
 }
 
 /** The hovered card's outer box: it is the container the stacked layout asks

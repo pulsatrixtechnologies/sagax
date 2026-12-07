@@ -15918,6 +15918,7 @@
   "recordCard.connect": "Connect",
   "recordCard.signIn": "Sign in again",
   "recordCard.state.noAccess": "You have no access to this record.",
+  "recordCard.state.vendorRefused": "{product} refused this read for your account.",
   "recordCard.state.unknown": "This record was not found, or it is outside your access.",
   "recordCard.state.notConnected": "{product} is not connected for you.",
   "recordCard.state.signIn": "Sign in again to read this record.",

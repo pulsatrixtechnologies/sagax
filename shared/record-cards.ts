@@ -719,6 +719,9 @@ export interface RecordCardMiss {
   retryAfter?: number;
   /** the product's state, for `not_connected` (shared/person-products.ts ProductState) */
   productState?: string;
+  /** for `no_access`: the vendor itself refused this read to the person's
+   * account; their key works and only this read fails */
+  by?: "vendor";
   /** the organization rule, for `org_refused` */
   rule?: { id: string; text: string };
 }
@@ -995,6 +998,7 @@ export function parseRecordCardAnswer(raw: unknown): RecordCardAnswer {
     ...(code ? { code } : {}),
     ...(retryAfter !== undefined ? { retryAfter } : {}),
     ...(productState ? { productState } : {}),
+    ...(body?.by === "vendor" ? { by: "vendor" as const } : {}),
     ...(ruleId && ruleText ? { rule: { id: ruleId, text: ruleText } } : {}),
   };
 }

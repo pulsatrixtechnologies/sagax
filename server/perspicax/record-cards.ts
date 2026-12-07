@@ -18,7 +18,9 @@
 //   404 product_unknown        -> no_access
 //   404 kind_unknown           -> unknown
 //   404 record_unknown         -> unknown
-//   403 record_forbidden       -> no_access
+//   403 record_forbidden       -> no_access (details.by "vendor": the
+//                                 vendor refused this read to the person's
+//                                 account, their key still works)
 //   409 product_not_connected  -> not_connected (details.state)
 //   429 vendor_busy            -> busy (details.retry_after)
 //   502 vendor_down            -> down
@@ -65,7 +67,8 @@ export function recordCardMiss(result: Extract<LinkPostResult, { ok: false }>): 
   const details = object(object(result.body)?.details);
   switch (code) {
     case "subject": return { state: "sign_in", code };
-    case "product_unknown": case "record_forbidden": return { state: "no_access", code };
+    case "product_unknown": return { state: "no_access", code };
+    case "record_forbidden": return { state: "no_access", code, ...(details?.by === "vendor" ? { by: "vendor" as const } : {}) };
     case "kind_unknown": case "record_unknown": return { state: "unknown", code };
     case "product_not_connected": {
       const productState = typeof details?.state === "string" && /^[a-z_]{1,64}$/.test(details.state) ? details.state : undefined;

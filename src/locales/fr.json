@@ -15903,6 +15903,7 @@
   "recordCard.connect": "Connecter",
   "recordCard.signIn": "Te reconnecter",
   "recordCard.state.noAccess": "Tu n'as pas accès à cette fiche.",
+  "recordCard.state.vendorRefused": "{product} a refusé cette lecture pour ton compte.",
   "recordCard.state.unknown": "Cette fiche est introuvable ou hors de ton accès.",
   "recordCard.state.notConnected": "{product} n'est pas connecté pour toi.",
   "recordCard.state.signIn": "Reconnecte-toi pour lire cette fiche.",

@@ -86,6 +86,13 @@ function duplexFromRecord(record: Record<string, unknown>): boolean {
   return DEFAULT_CALL_SETTINGS.fullDuplex;
 }
 
+/** The settings a call runs with: "Full duplex" only where the server runs
+ * that path. Elsewhere a turn sent on the words heard so far would be an
+ * ordinary message of its own, answered beside the final one. */
+export function callSettingsOn(settings: CallSettings, serverDuplex: boolean): CallSettings {
+  return settings.fullDuplex && !serverDuplex ? { ...settings, fullDuplex: false } : settings;
+}
+
 export function readCallSettings(store: Storage | null = storage()): CallSettings {
   let raw: string | null = null;
   try {

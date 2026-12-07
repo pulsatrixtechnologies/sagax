@@ -23,6 +23,14 @@ describe("unansweredCallMessage", () => {
     expect(unansweredCallMessage([question], { retried: new Set([question.id]) })).toBeNull();
   });
 
+  it("is quiet for words that started a task beside the running work", () => {
+    const task = { threadId: "t-side", title: "Check the backups", requestMessageId: "" };
+    const request = msg({ text: "check the backups too", voiceCall: { callId: "call-0123456789" }, parallelTask: { ...task, role: "request" } });
+    const card = msg({ role: "bot", kind: "activity", text: undefined, parallelTask: { ...task, role: "card", state: "running", startedAt: 1 } });
+    // the first line's answer came before these words: nothing written follows them yet
+    expect(unansweredCallMessage([said("hello"), reply("Hi!"), request, card], { retried: new Set() })).toBeNull();
+  });
+
   it("is quiet while a question or approval waits for the person", () => {
     const words = said("delete the file");
     const card = msg({ role: "bot", kind: "options", card: { requestId: "r1", subtitle: "Allow?", options: [] } as unknown as Message["card"] });

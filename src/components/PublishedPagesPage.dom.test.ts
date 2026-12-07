@@ -163,6 +163,28 @@ describe("the published pages page", () => {
     expect(section("published").querySelector("svg")).not.toBeNull();
   });
 
+  it("says so in Not published yet when no sample ships and nothing is drafted, and shows the drafts alone when there are some", async () => {
+    samples = [];
+    await mount();
+    expect(section("unpublished").querySelector("[data-page-tiles]")).toBeNull();
+    expect(section("unpublished").querySelector("[data-page-sample]")).toBeNull();
+    expect(section("unpublished").textContent).toMatch(/Nothing here yet/);
+    act(() => root?.unmount());
+    root = createRoot(host);
+    myPages = [draft()];
+    await mount();
+    expect([...section("unpublished").querySelectorAll("[data-page-tiles] > li")].map((card) => card.getAttribute("data-page-app"))).toEqual(["draftPage1"]);
+    expect(section("unpublished").textContent).not.toMatch(/Nothing here yet/);
+  });
+
+  it("says what a sample declares in its open window, under the data note", async () => {
+    samples = [{ id: "sample-later", title: "A later sample", summary: "Its own words.", kind: "html", bytes: 10, previewPath: "/pages/preview/sample-later/1", capabilities: { data: [], viewer: true, open: false, files: [] }, state: {} }];
+    await mount();
+    await click(host.querySelector('[data-page-sample="sample-later"] [data-page-tile-open]'));
+    const caps = document.querySelector('[data-page-sample-window="sample-later"] [data-page-sample-note] [data-page-sample-caps]')!;
+    expect(caps.textContent!.trim().length).toBeGreaterThan(0);
+  });
+
   it("marks each sample Sample, drawn live from its own preview, with Open and Use as a start under its \"⋯\"", async () => {
     await mount();
     const card = host.querySelector('[data-page-sample="sample-service-desk"]')!;

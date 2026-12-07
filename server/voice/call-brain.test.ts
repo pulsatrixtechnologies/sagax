@@ -139,6 +139,13 @@ describe("callBrainRequest", () => {
     ]);
   });
 
+  it("keeps the person's newest words whole, however long the earlier lines are cut", () => {
+    const long = `so here is the whole story ${"z".repeat(900)} and my question is: which one?`;
+    const request = callBrainRequest({ bot, rows: [row("bot", `old ${"q".repeat(900)}`), row("user", long)] });
+    expect(request.messages.at(-1)).toEqual({ role: "user", content: long });
+    expect(String(request.messages[1]!.content).length).toBeLessThan(700);
+  });
+
   it("drops an answer after the person's words and adds the call notes of the line", () => {
     const request = callBrainRequest({
       bot, rows: [row("user", "and Paris"), row("bot", "Half of an old answer")],

@@ -4,11 +4,13 @@
 import type { Message } from "../store.ts";
 import type { VoiceCallMeta } from "../voice/voice-call-prompt.ts";
 import { newEventId } from "../contracts.ts";
+import { redactSecretsInText } from "../redact.ts";
 import { attachmentsInText } from "../models/model-auto.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
 import { callLineIsHeavy } from "../voice/voice-call-auto-model.ts";
 import {
   CALL_BRAIN_FIRST_WORD_MS,
+  CALL_BRAIN_LINE_CHARS,
   CallBrainTurns,
   callBrainEffort,
   callBrainRequest,
@@ -78,6 +80,7 @@ function brainFor(host: Host, input: CallBrainSend): Chosen | { why: string; spo
   if (host.voiceCalls.active(threadId)?.callId !== voiceCall.callId) return no("no live call");
   // a reply, a page's data, a command or an attachment: the usual path
   if (input.replyTo || input.dataContext || text.startsWith("/") || attachmentsInText(text).attachments.length) return no("not plain words");
+  if (text.length > CALL_BRAIN_LINE_CHARS) return no("a long line");
   // a stop, or the end of the call (end_call is the usual model's tool)
   if (isStopIntent(text) || endsTheCall(text)) return no("a stop or the end of the call");
   const bot = host.store.projectBotForTask(botId, threadId);
@@ -173,7 +176,7 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
 
   /** The answer, or what a cut one said, as a reply of this line. */
   const keep = (raw: string) => {
-    const said = host.dashFreeReply(cleanReplyStyle(raw.trim()), threadId, bot).trim();
+    const said = host.dashFreeReply(cleanReplyStyle(redactSecretsInText(raw.trim())), threadId, bot).trim();
     if (said) {
       host.store.appendMessage(threadId, {
         role: "bot", kind: "text", text: said, requestMessageId: userMessage.id,
@@ -191,9 +194,30 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     }, Boolean(usage));
   };
   flight.onCut = (written) => keep(written);
+  // What streams to the page is redacted as a whole, the last word held
+  // back until it ends, so a secret split across pieces never streams; a
+  // redaction that changes what was already sent stops the stream (the
+  // reply, redacted, still comes). As the relay of a teammate's reply does.
+  let sent = "";
+  let streaming = true;
+  const stream = (upTo: "word" | "end") => {
+    if (!streaming) return;
+    const redacted = redactSecretsInText(flight.written);
+    const ready = upTo === "end" ? redacted : redacted.slice(0, Math.max(redacted.lastIndexOf(" "), redacted.lastIndexOf("\n")) + 1);
+    if (!ready.startsWith(sent)) { streaming = false; return; }
+    if (ready.length <= sent.length) return;
+    const delta = ready.slice(sent.length);
+    sent = ready;
+    // the same frame every turn's text streams in: the call speaks it as it comes
+    host.broadcast({ kind: "runtime", event: {
+      eventId: newEventId(), provider: driverKind, providerInstanceId: hold.instanceId, threadId, turnId: flight.id,
+      createdAt: new Date().toISOString(), type: "content.delta", streamKind: "assistant_text", delta,
+    } });
+  };
   /** The answer is over: its reply, then the conversation free, as a turn ends. */
   const finish = (text: string) => {
     flight.state = "done";
+    stream("end");
     keep(text);
     host.store.setTaskActivity(botId, threadId, "idle");
     flight.end();
@@ -239,11 +263,7 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
         }
         if (flight.state !== "speaking") return;
         flight.written += delta;
-        // the same frame every turn's text streams in: the call speaks it as it comes
-        host.broadcast({ kind: "runtime", event: {
-          eventId: newEventId(), provider: driverKind, providerInstanceId: hold.instanceId, threadId, turnId: flight.id,
-          createdAt: new Date().toISOString(), type: "content.delta", streamKind: "assistant_text", delta,
-        } });
+        stream("word");
       },
     });
     clearTimeout(timer);

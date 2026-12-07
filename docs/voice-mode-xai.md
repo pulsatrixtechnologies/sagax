@@ -793,13 +793,16 @@ what aims at two seconds or less from the end of speech to the first sound.
   answer needs a lookup or an action it says it is checking), the bot's
   name, title and description (400 characters at most), the person's first
   name and the call's language, and the conversation's last eight text lines
-  (`liveHistoryFrom`, `liveInitialInput`): about 2 KB, never the bot's whole
-  prompt. Effort: the person's own choice for the bot, else low
+  (`liveHistoryFrom`, `liveInitialInput`; the person's newest words whole, a
+  line over 2,000 characters takes the usual path): about 2 KB, never the
+  bot's whole prompt. Effort: the person's own choice for the bot, else low
   (D-20261206-113).
 - **One request, streamed.** The chat completions code of the API drivers
   (`createChatCompletions`), with no tool; a server that refuses
   `reasoning_effort` is asked again without it. The answer streams in the
-  same `content.delta` runtime frames as any turn, then lands as the reply
+  same `content.delta` runtime frames as any turn (redacted as a whole, the
+  last word held back, so a secret split across pieces never streams), then
+  lands as the reply
   of the line (`requestMessageId`, `turnRun` naming the local model): the
   page says it with no change.
 - **Back to the usual model.** No first word within

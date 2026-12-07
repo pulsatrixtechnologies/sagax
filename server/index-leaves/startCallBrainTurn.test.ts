@@ -127,6 +127,24 @@ describe("startCallBrainTurn", () => {
     expect(t.errors).toEqual([]);
   });
 
+  it("never streams a secret the model repeats, even split across pieces, and stores the reply redacted", async () => {
+    const key = `sk-ant-api03-${"a1B2c3D4".repeat(5)}`;
+    fake.options.reply = () => `Sure, the key is ${key} as you said.`;
+    fake.options.pieceMs = 5;
+    const t = setup();
+    await t.say("read me back the key I pasted");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    expect(t.streamed()).not.toContain("sk-ant");
+    expect(t.streamed()).toContain("Sure, the key is");
+    expect(t.replies()[0]!.text).not.toContain("sk-ant");
+  });
+
+  it("leaves a very long line to the usual path", async () => {
+    const t = setup();
+    expect(await t.say(`here is everything ${"w ".repeat(1_100)}`)).toBeNull();
+    expect(t.rows).toHaveLength(2);
+  });
+
   it("sends code beside the call on the usual model, and writes nothing of its own", async () => {
     const t = setup();
     const receipt = await t.say("write me a script that renames the photos");

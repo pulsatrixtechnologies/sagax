@@ -35,6 +35,10 @@ export const CALL_BRAIN_FIRST_WORD_MS = 1_200;
 export const CALL_BRAIN_MAX_TOKENS = 400;
 /** The bot's description, as the live call's own instructions bound it. */
 export const CALL_BRAIN_DESCRIPTION_CHARS = 400;
+/** The conversation's lines a request carries, the person's newest included. */
+const CALL_BRAIN_HISTORY_LINES = 8;
+/** The person's newest words go whole; a longer line is the usual model's. */
+export const CALL_BRAIN_LINE_CHARS = 2_000;
 /** A stream that stops sending for this long is over. */
 const CALL_BRAIN_IDLE_MS = 15_000;
 /** The levels a model server takes as `reasoning_effort` (Sagax's own ultracode is not one). */
@@ -150,9 +154,11 @@ export interface CallBrainRequest {
 
 /** The request for one call line: the instruction, a note when the line cut
  * the bot off or completes the line before it, and the conversation's last
- * text lines, the person's newest last. Lines of one speaker in a row are
- * joined, so a line said while the brain was still thinking is answered
- * together with the one before it (D-20261207-030). */
+ * text lines, the person's newest last. The earlier lines are bounded as the
+ * live call's history is; the person's newest words (the lines after the
+ * last reply) go whole. Lines of one speaker in a row are joined, so a line
+ * said while the brain was still thinking is answered together with the one
+ * before it (D-20261207-030). */
 export function callBrainRequest(input: {
   bot: CallBrainBot;
   person?: string;
@@ -162,15 +168,23 @@ export function callBrainRequest(input: {
 }): CallBrainRequest {
   const notes = input.meta ? [voiceCallInterruptedNote(input.meta), input.meta.continues ? VOICE_CALL_CONTINUES_NOTE : ""].filter(Boolean) : [];
   const system = [callBrainInstruction(input), ...notes].join("\n");
-  const history: Array<{ role: "user" | "assistant"; content: string }> = [];
-  for (const item of liveInitialInput(liveHistoryFrom(input.rows))) {
-    const text = item.content[0]!.text;
-    const last = history.at(-1);
-    if (last?.role === item.role) last.content = `${last.content}\n${text}`;
-    else history.push({ role: item.role, content: text });
-  }
+  const lines = liveHistoryFrom(input.rows);
   // the person's words are what it answers: a reply after them is not
-  while (history.length && history.at(-1)!.role !== "user") history.pop();
+  while (lines.length && lines.at(-1)!.role !== "user") lines.pop();
+  let newest = lines.length;
+  while (newest > 0 && lines[newest - 1]!.role === "user") newest--;
+  const history: Array<{ role: "user" | "assistant"; content: string }> = [];
+  const add = (role: "user" | "assistant", text: string) => {
+    const last = history.at(-1);
+    if (last?.role === role) last.content = `${last.content}\n${text}`;
+    else history.push({ role, content: text });
+  };
+  // eight lines in all, as the live call's history (its own budget per line)
+  const earlier = liveInitialInput(lines.slice(0, newest));
+  for (const item of earlier.slice(Math.max(0, earlier.length - Math.max(0, CALL_BRAIN_HISTORY_LINES - (lines.length - newest))))) {
+    add(item.role, item.content[0]!.text);
+  }
+  for (const line of lines.slice(newest)) if (line.text.trim()) add("user", line.text.trim());
   const messages: OpenAIChatMessage[] = [{ role: "system", content: system }, ...history];
   const bytes = messages.reduce((total, message) => total + Buffer.byteLength(String(message.content ?? "")), 0);
   return { messages, bytes };

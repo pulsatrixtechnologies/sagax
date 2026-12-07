@@ -6,7 +6,8 @@ Ask your bot to find a coding session by its engine and folder, send it a questi
 
 | Engine or client | How messages reach the session |
 | --- | --- |
-| [Claude Code](https://code.claude.com/docs/en/hooks), [Codex](https://developers.openai.com/codex/hooks), [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/), [Kimi Code](https://moonshotai.github.io/kimi-code/en/customization/hooks) | User-level hooks register the session, add the message as context on the next prompt, and return addressed replies at turn end. |
+| [Claude Code](https://code.claude.com/docs/en/hooks), [Codex](https://developers.openai.com/codex/hooks), [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) | User-level hooks register the session and return addressed replies at turn end. A message reaches the session at its next prompt. If the session is working, it continues the turn with the message when that turn ends, so nobody needs to type in it. |
+| [Kimi Code](https://moonshotai.github.io/kimi-code/en/customization/hooks) | User-level hooks register the session, add the message as context on the next prompt, and return addressed replies at turn end. |
 | [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | The next `BeforeAgent` hook adds the message as context. `AfterAgent` returns addressed replies. |
 | Pi and [OpenCode](https://opencode.ai/docs/plugins/) | Sagax installs a local extension or plugin. The next prompt carries the message. The integration reads addressed reply lines from the engine's response event. |
 | Cursor and [Grok Build Agents Window](https://docs.grok.com/build/agents-window/hooks) | Clients with the supported Cursor hook format receive a single follow-up at the next successful turn end. The response event returns addressed replies. These clients share one user hook file and appear under the Cursor hook adapter. |

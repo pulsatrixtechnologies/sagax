@@ -9,16 +9,19 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
+import { browserSessionId } from "../browser/browser-engine.ts";
 import { DATA_DIR, EVENTS_DIR, NATIVE_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { journalFile } from "../memory/memory-journal.ts";
 import * as mdb from "../messages/message-db.ts";
-import { Store, type BotRecord } from "../store.ts";
+import { Store, type BotRecord, type StoreChange } from "../store.ts";
 import { UnsafeIdPathError } from "../store-id.ts";
 import { workspaceDir, WORKSPACES_DIR } from "../workspace/workspace.ts";
 import { clearPendingBotDeletion, eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, PENDING_FILE_CAP, pendingBotDeletions, resumeBotDeletions } from "./bot-deletion.ts";
+import { setOverflowBotDeletion } from "./bot-deletion-overflow.ts";
 import { botFolder, BOTS_DIR, removeBotFolder } from "./bot-folder.ts";
 
 vi.mock("node:fs", async (importOriginal) => {
@@ -49,7 +52,7 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   });
   afterEach(() => {
-    warn.mockRestore();
+    vi.restoreAllMocks();
     rmSync(outside, { recursive: true, force: true });
   });
 
@@ -82,20 +85,57 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
   it("resumes a mark beyond the JSON cap and clears only the intended bot", async () => {
     const ids = Array.from({ length: 100_000 }, (_, i) => "conversation-0123456789abcdef0123456789abcdef-" + i);
     notePendingBotDeletion("waiting", ["keep"]);
-    notePendingBotDeletion("large", ids);
+    const session = browserSessionId("large", "guest");
+    const audience = { principals: ["ada"], visibility: "admins" } as const;
+    const savedAudience = { ...audience, principals: [...audience.principals] };
+    notePendingBotDeletion("large", ids, session, savedAudience);
     expect(readFileSync(join(DATA_DIR, "bot-deletions.json")).length).toBeLessThanOrEqual(PENDING_FILE_CAP);
-    expect(pendingBotDeletions().find((entry) => entry.botId === "large")?.threadIds).toEqual(ids);
+    expect(pendingBotDeletions().find((entry) => entry.botId === "large")).toEqual({ botId: "large", threadIds: ids, temporaryBrowser: session, audience });
     notePendingBotDeletion("next", ["next-thread"]);
     clearPendingBotDeletion("large");
     expect(pendingBotDeletions()).toEqual([{ botId: "waiting", threadIds: ["keep"] }, { botId: "next", threadIds: ["next-thread"] }]);
-    notePendingBotDeletion("large", ids);
+    notePendingBotDeletion("large", ids, undefined, savedAudience);
     const erased: string[] = [];
     const completed = vi.fn();
     expect(await resumeBotDeletions(() => ["waiting", "next"], () => [ids[0]!], (batch) => {
       for (const id of batch) erased.push(id);
     }, completed)).toBe(1);
     expect(erased).toEqual(ids.slice(1));
-    expect(completed.mock.calls).toEqual([["large"]]);
+    expect(completed.mock.calls).toEqual([["large", audience]]);
+    expect(pendingBotDeletions()).toEqual([]);
+  });
+
+  it("runs deletion listeners before finishing a legacy mark for a removed bot", async () => {
+    const store = new Store(selection);
+    notePendingBotDeletion("gone", ["gone-thread"]);
+    const events: StoreChange[] = [];
+    store.onChange((change) => events.push(change));
+    let eventsAtFinish: StoreChange[] = [];
+    const finish = vi.fn(async () => { eventsAtFinish = events.slice(); });
+
+    expect(await store.resumeBotDeletions(finish)).toBe(1);
+    expect(finish).toHaveBeenCalledExactlyOnceWith("gone");
+    expect(eventsAtFinish[0]).toEqual({ type: "bot.deleted", botId: "gone", resumed: true });
+    expect(eventsAtFinish).not.toContainEqual({ type: "bot.erased", botId: "gone" });
+    expect(events.at(-1)).toEqual({ type: "bot.erased", botId: "gone" });
+    expect(await store.resumeBotDeletions(finish)).toBe(0);
+  });
+
+  it("resumes overflow threads and resources when the browser row is invalid", async () => {
+    const audience = { principals: ["ada"], visibility: "admins" } as const;
+    const savedAudience = { ...audience, principals: [...audience.principals] };
+    setOverflowBotDeletion("gone", ["gone-thread"], browserSessionId("gone", "guest"), savedAudience);
+    const db = new DatabaseSync(join(DATA_DIR, "bot-deletions.sqlite"));
+    try { db.prepare("UPDATE pending_browsers SET session = ? WHERE bot = ?").run("named-profile", "gone"); }
+    finally { db.close(); }
+
+    const erase = vi.fn();
+    const finish = vi.fn();
+    const erased = vi.fn();
+    expect(await resumeBotDeletions(() => [], () => [], erase, erased, finish)).toBe(1);
+    expect(erase).toHaveBeenCalledExactlyOnceWith(["gone-thread"], expect.any(Map));
+    expect(finish).toHaveBeenCalledExactlyOnceWith("gone");
+    expect(erased).toHaveBeenCalledExactlyOnceWith("gone", audience);
     expect(pendingBotDeletions()).toEqual([]);
   });
 
@@ -307,15 +347,33 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     notePendingBotDeletion("gone-a", ["ta-1", "ta-2"]);
     notePendingBotDeletion("gone-b", ["tb-1"]);
     const told: string[] = [];
-    const finished = await resumeBotDeletions(() => [], () => [], (threadIds) => {
-      if (threadIds.includes("ta-1")) throw new Error("the disk went away");
-    }, (botId) => told.push(botId));
+    let clock = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    let fail = true;
+    const erase = vi.fn((threadIds: string[]) => {
+      if (fail && threadIds.includes("ta-1")) throw new Error("the disk went away");
+    });
+    const sweep = () => resumeBotDeletions(() => [], () => [], erase, (botId) => told.push(botId));
+    const finished = await sweep();
     expect(finished).toBe(1);
     expect(told).toEqual(["gone-b"]);
     const lines = warn.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("interrupted deletion"));
     expect(lines).toEqual([expect.stringContaining("gone-a")]);
     expect(lines[0]).toContain("the disk went away");
-    // kept for the next pass
     expect(pendingBotDeletions()).toEqual([{ botId: "gone-a", threadIds: ["ta-1", "ta-2"] }]);
+    const tries = () => erase.mock.calls.filter(([ids]) => ids.includes("ta-1")).length;
+    clock += 5 * 60_000;
+    expect(await sweep()).toBe(0);
+    expect(tries()).toBe(1);
+    clock += 5 * 60_000;
+    expect(await sweep()).toBe(0);
+    expect(tries()).toBe(2);
+    expect(warn.mock.calls.filter(([line]) => String(line).includes("interrupted deletion"))).toHaveLength(1);
+    fail = false;
+    clock += 10 * 60_000;
+    expect(await sweep()).toBe(0);
+    clock += 10 * 60_000;
+    expect(await sweep()).toBe(1);
+    expect(told).toEqual(["gone-b", "gone-a"]);
   });
 });

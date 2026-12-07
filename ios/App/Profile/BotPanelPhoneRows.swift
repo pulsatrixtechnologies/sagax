@@ -1,6 +1,7 @@
-// The iPhone bot panel's grouped rows as the reference app draws them (#4101):
-// a card at the page margin, rows with a leading outline icon, the label, a
-// muted value and a chevron, a hairline that starts at the label; a muted
+// The iPhone bot panel's grouped rows (#4101), at the iOS Settings app's size
+// (#6323): a card at the page margin with the system's corner radius, 44 pt
+// rows with a leading outline icon, the 17 pt label, a muted value and a
+// chevron, a hairline from the label to 16 pt before the card's edge; a muted
 // group title and a footnote at the rows' text inset. The measures are
 // `PhonePanelMetrics` (CompanionCore). The column that holds them takes the
 // side margin once (`profileColumn`), so no card pads itself again.
@@ -25,6 +26,11 @@ extension Theme {
         static let iconCentre = CGFloat(PhonePanelMetrics.iconCentre)
         static let textColumn = CGFloat(PhonePanelMetrics.textColumn)
         static let chevronTrailing = CGFloat(PhonePanelMetrics.chevronTrailing)
+        static let dividerTrailing = CGFloat(PhonePanelMetrics.dividerTrailing)
+        static let iconSize = CGFloat(PhonePanelMetrics.iconSize)
+        static let chevronSize = CGFloat(PhonePanelMetrics.chevronSize)
+        /// The cards' corner; square on a bevelled skin, as every card.
+        static var cardRadius: CGFloat { Theme.palette.bevelled ? 0 : CGFloat(PhonePanelMetrics.cardRadius) }
         static let textInset = CGFloat(PhonePanelMetrics.textInset)
         static let switchRow = CGFloat(PhonePanelMetrics.switchRow)
         static let titleToCard = CGFloat(PhonePanelMetrics.titleToCard)
@@ -52,9 +58,12 @@ extension Theme {
 }
 
 extension View {
-    /// The panel's column and every page pushed from it: one side margin.
+    /// The panel's column and every page pushed from it: one side margin,
+    /// the system's card corner.
     func phonePanelColumn() -> some View {
-        profileColumn(margin: Theme.PhonePanel.margin).environment(\.profileCardOutlined, true)
+        profileColumn(margin: Theme.PhonePanel.margin)
+            .environment(\.profileCardOutlined, true)
+            .environment(\.profileCardRadius, Theme.PhonePanel.cardRadius)
     }
 }
 
@@ -90,13 +99,16 @@ struct PanelFootnote: View {
     }
 }
 
-/// The hairline between two rows, from the label to the card's edge.
+/// The hairline between two rows, from the label to 16 pt before the
+/// card's edge, as the system's inset grouped list draws it.
 struct PanelRowDivider: View {
     @Environment(\.themePalette) var themePalette
     var leading: CGFloat = Theme.PhonePanel.textColumn
 
     var body: some View {
-        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, leading)
+        Rectangle().fill(Theme.hairline).frame(height: 1)
+            .padding(.leading, leading)
+            .padding(.trailing, Theme.PhonePanel.dividerTrailing)
     }
 }
 
@@ -120,7 +132,7 @@ struct PanelNavRow: View {
         } label: {
             HStack(spacing: 0) {
                 icon
-                    // centred 33 pt in; the label still starts 57 pt in
+                    // centred 28 pt in; the label starts 56 pt in
                     .frame(width: Theme.PhonePanel.iconCentre * 2)
                     .frame(width: Theme.PhonePanel.textColumn, alignment: .leading)
                     .accessibilityHidden(true)
@@ -135,9 +147,10 @@ struct PanelNavRow: View {
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .padding(.trailing, 10)
+                        .padding(.trailing, 12)
                 }
-                ProfileChevron()
+                // the system's disclosure mark: 7 x 12 pt of ink
+                ProfileChevron(size: Theme.PhonePanel.chevronSize, weight: .semibold)
                     .padding(.trailing, Theme.PhonePanel.chevronTrailing)
             }
             .frame(height: Theme.PhonePanel.row)
@@ -156,8 +169,8 @@ struct PanelNavRow: View {
                 .frame(width: Theme.PhonePanel.glyph, height: Theme.PhonePanel.glyph)
         } else {
             Image(systemName: systemImage)
-                // the reference draws thin outline icons
-                .font(.system(size: 18, weight: .light))
+                // the reference draws thin outline icons, at the label's size
+                .font(.system(size: Theme.PhonePanel.iconSize, weight: .light))
                 .foregroundStyle(Theme.iconGrey)
         }
     }

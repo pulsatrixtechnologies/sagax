@@ -46,7 +46,10 @@ describe("routines after the shutdown pause (#3322)", () => {
     } finally { h.manager.stop(); }
   });
 
-  it("keeps the next queued run untouched when the pause comes while a dispatch is awaited", async () => {
+  // #5956: a pass decides its runs and then lands them as one group, so a pause that comes while one run's
+  // dispatch is awaited finds the next run of that group already holding its task. It starts no turn, and waits on
+  // the task it was given, which is the shape requeueAfterPause already promises for a run cut before its prompt.
+  it("starts no second run when the pause comes while a dispatch is awaited", async () => {
     let open!: () => void;
     const pending = new Promise<void>((resolve) => { open = resolve; });
     const startTurn = vi.fn(async () => { await pending; });
@@ -63,12 +66,12 @@ describe("routines after the shutdown pause (#3322)", () => {
     await pass;
     await h.settle();
     expect(startTurn).toHaveBeenCalledTimes(1);
-    expect(h.createTask).toHaveBeenCalledTimes(1);
+    expect(h.createTask).toHaveBeenCalledTimes(2);
     expect(h.manager.listRuns()).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: a.id, status: "running" }),
-      expect.objectContaining({ id: b.id, status: "queued" }),
+      expect.objectContaining({ id: b.id, status: "queued", attention: "Starts again after the restart, in this task" }),
     ]));
-    expect(h.manager.listRuns().find((run) => run.id === b.id)?.threadId).toBeUndefined();
+    expect(h.manager.listRuns().find((run) => run.id === b.id)?.threadId).toBe("t-2");
   });
 
   it("leaves a run queued, with no task, when the pause comes while its admission is awaited", async () => {

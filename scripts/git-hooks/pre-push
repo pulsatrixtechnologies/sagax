@@ -1,13 +1,28 @@
 #!/bin/sh
-# Runs before every push: the local merge gate, scripts/verify/release/verify-merge.mjs
-# (`pnpm verify:merge`). No CI runs on a private PR, so this is the barrier:
+# Runs before every push.
+#
+# A working push runs the light gate only, one selection of
+# scripts/fast-gate.sh (--only typecheck,lint,catalogs,terms,beside):
+# lint, typecheck, locale catalogs, source terms, the changed test files
+# and the tests beside a changed source (same folder, same stem). No guard
+# test, no test reached through an import, no related test. It writes no
+# ok-<sha> stamp of the merge gate. The merge queue's push is a working
+# push, so it runs this same light gate.
+#
+# The whole gate, `pnpm verify:merge`, runs on a push to main or to a
+# release/* branch. SAGAX_GATE=merge still selects that whole gate, and
+# nothing sets the variable. That push accepts a stamp verify-merge.mjs
+# wrote, or runs the gate, which writes the stamp. A hand-run
+# `pnpm verify:merge` is the same whole gate.
+# No CI runs on a private PR, so the queue's run is the barrier before main:
 # lint, typecheck, locale catalogs, source terms, skin contrast, the guard
 # tests that break main silently (ratchets, goldens, source scans), the
-# tests beside the files of the diff, and the affected Swift package or Xcode targets
-# and their selected suites when iOS build inputs change. A missing Swift binary is reported. Any
-# other probe failure fails the gate. The full Swift suite runs after merge.
-# A few minutes. The full suite is deliberately NOT here: it runs once, at
-# the version cut.
+# tests of the diff and the tests that reach them, and the affected Swift
+# package or Xcode targets and their selected suites when iOS build inputs
+# change, plus the Swift parity suites that read a changed desktop file. A
+# missing Swift binary is reported. Any other probe failure fails the gate.
+# The full Swift suite runs after merge. A few minutes. The full suite is
+# deliberately NOT here: it runs once, at the version cut.
 #
 # At normal priority (SAGAX_VERIFY_NICE lowers it), through a first come first served queue (mkdir locks and
 # waiter tickets in the common git dir) with SAGAX_GATE_LANES gates at once on the machine that
@@ -25,15 +40,26 @@
 # while the push waits refuses the push before any gate, and verify-merge.mjs,
 # told the sha (SAGAX_VERIFY_SHA), stamps nothing when HEAD moves during it.
 #
-# Only a stamp verify-merge.mjs wrote counts (its first line is "ok <time>"),
-# #4316: a landing step that ran typecheck, lint and terms alone also left an
-# ok-<sha> file, empty, and the hook skipped every test, so a lot whose own
-# tests were red (#4354, #4356) still landed. On such a stamp the lint side is
-# done, so the hook runs the test side of the fast gate against the base
-# (scripts/fast-gate.sh --only tests,related,extra-source-text,extra-parity-pairs):
-# the tests of the touched files, the tests that reach them through imports,
-# the source-text tests and the parity pairs. Without a stamp it runs
-# verify:merge as before.
+# A real stamp verify-merge.mjs wrote (first line "ok <time>") skips the
+# hook for that sha on any push: the commit was already gated (#4392). An
+# empty stamp counts only for the whole gate (#4316, #6438): a landing step
+# that ran typecheck, lint and terms alone also left an ok-<sha> file,
+# empty, and the hook skipped every test, so a lot whose own tests were red
+# (#4354, #4356) still landed. On such a stamp the whole gate runs the test
+# side of the fast gate against the base (scripts/fast-gate.sh --only
+# tests,related,extra-source-text,extra-parity-pairs): the tests of the
+# touched files, the tests that reach them through imports, the source-text
+# tests and the parity pairs. Without a real stamp it runs verify:merge.
+# A working push never takes that empty-stamp path: it runs the light gate
+# and leaves the empty stamp unread.
+#
+# A rebase that changes no patch (#6407): the commits this push adds on top
+# of the base match the previous pushed head (a range-diff with only "="
+# lines). On a working push the hook then runs the light checks only (lint,
+# typecheck, catalogs, terms) and writes no OK stamp. It does not also run
+# the light gate. A push to main or release/*, or SAGAX_GATE=merge, stays
+# on the whole gate. A changed patch, a new branch, or a range-diff that
+# cannot run takes the light gate. Guard tests stay on the whole gate.
 #
 # Installed by `pnpm install` through scripts/install-git-hooks.mjs (sets
 # core.hooksPath). Skip once with `git push --no-verify`, or for a session
@@ -63,6 +89,8 @@ LOCK_DIR="$STAMP_DIR/queue.lock"
 # commit; a deleted ref (all-zero sha) sends nothing.
 PUSHED=""
 RELEASE_PUSH=""
+PREV_PUSH=""
+MAIN_PUSH=""
 if [ ! -t 0 ]; then
   while read -r _lref lsha _rref _rsha; do
     case "$lsha" in
@@ -72,7 +100,11 @@ if [ ! -t 0 ]; then
     [ -n "$lsha" ] || continue
     c="$(git rev-parse --verify -q "$lsha^{commit}" 2>/dev/null)" || c="$lsha"
     PUSHED="$PUSHED $c"
+    if [ "$c" = "$SHA" ]; then
+      PREV_PUSH="$_rsha"
+    fi
     case "$_rref" in refs/heads/release/*) RELEASE_PUSH=1 ;; esac
+    case "$_rref" in refs/heads/main) MAIN_PUSH=1 ;; esac
   done
 fi
 
@@ -368,6 +400,50 @@ case "${SAGAX_VERIFY_NICE:-}" in
   *[!0-9]*) ;;
   *) command -v nice >/dev/null 2>&1 && NICE="nice -n $SAGAX_VERIFY_NICE" ;;
 esac
+# "=" lines are unchanged patches. A "!", "<" or ">" summary, or any other
+# line (a patch body), is a content change. No previous head, the same sha,
+# or a range-diff that fails: not this path.
+content_free_rebase() {
+  prev="$1"
+  case "$prev" in
+    "" | *[!0-9a-f]*) return 1 ;;
+  esac
+  [ "$prev" = "$SHA" ] && return 1
+  git cat-file -e "${prev}^{commit}" 2>/dev/null || return 1
+  out="$(git range-diff --no-color "${BASE}..${prev}" "${BASE}..${SHA}" 2>/dev/null)" || return 1
+  printf '%s\n' "$out" | awk '
+    /^[[:space:]]*$/ { next }
+    /^[0-9-]+:[[:space:]]+[0-9a-f.]+[[:space:]]+=[[:space:]]/ { next }
+    { found = 1; exit }
+    END { exit found ? 1 : 0 }
+  '
+}
+# A working push is the light gate (#6438): one fast-gate selection, no
+# guard test, no import-reached test, no related test, and no ok-<sha>
+# stamp. SAGAX_GATE=merge still selects the whole gate, and nothing sets
+# it. A push to main or to a release/* branch is always the whole gate.
+whole_gate() {
+  case "${SAGAX_GATE:-}" in merge) return 0 ;; esac
+  [ -n "$RELEASE_PUSH" ] || [ -n "$MAIN_PUSH" ]
+}
+# A content-free rebase (#6407) is lighter than the light gate, and only
+# on a working push. It does not also run the beside tests. main, a
+# release/* branch and SAGAX_GATE=merge stay on the whole gate below.
+if ! whole_gate && content_free_rebase "$PREV_PUSH"; then
+  short="$(git rev-parse --short "$PREV_PUSH" 2>/dev/null || printf '%s' "$PREV_PUSH")"
+  echo "pre-push: rebase with no content change since $short: light checks only (lint, typecheck, catalogs, terms), no OK stamp"
+  $NICE pnpm lint
+  $NICE pnpm typecheck
+  $NICE pnpm i18n:check
+  $NICE pnpm check:terms
+  exit 0
+fi
+if ! whole_gate; then
+  LIGHT_ONLY="typecheck,lint,catalogs,terms,beside"
+  echo "pre-push: light gate: ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $LIGHT_ONLY"
+  $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$LIGHT_ONLY"
+  exit 0
+fi
 if [ -f "$STAMP" ]; then
   TEST_SIDE="tests,related,extra-source-text,extra-parity-pairs"
   echo "pre-push: the stamp for $SHA_SHORT is not verify:merge's (no tests ran): ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $TEST_SIDE"
@@ -375,6 +451,9 @@ if [ -f "$STAMP" ]; then
   $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$TEST_SIDE"
   exit 0
 fi
+# SAGAX_VERIFY_CONTENT_CACHE=0 (or verify:merge --no-content-cache) turns the
+# content cache off for this push. The gate still runs; a green test is not
+# reused. The variable reaches verify:merge through the environment.
 echo "pre-push: ${NICE:+$NICE }pnpm verify:merge --base $BASE (git push --no-verify to skip)"
 $NICE pnpm verify:merge --base "$BASE"
 # Stamp is written by verify-merge.mjs on OK (shared across worktrees).

@@ -70,10 +70,10 @@ export async function createAcpInstance(
   // Models this account itself offered (see sessionModelEnv): the
   // discovered catalog, never the static one, or a live session's list.
   let accountModels: ReadonlySet<string> | null = null;
-  const refreshModels = async () => {
+  const refreshModels = async (fresh = true) => {
     if (!support.resolveModels) return;
     try {
-      const resolved = await support.resolveModels(childEnv(), config, instanceId);
+      const resolved = await support.resolveModels(childEnv(), config, instanceId, fresh);
       if (resolved.options.length) {
         models = resolved;
         accountModels = new Set(resolved.options.map((option) => option.id));

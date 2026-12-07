@@ -254,7 +254,7 @@ and `directoryTeams`, and `setDirectoryStatus(sub, status)`.
   directory before and after a sign-in, S3-11 the engines in the
   authenticated health (an admin and a member read them; a session-less
   local caller, which on an organization server is any bot's shell, gets
-  exactly `{"app":"openmausbot"}`), S3-4 a bot shared with bob answered with the
+  `app` `sagax`, with `product` and the release `version`), S3-4 a bot shared with bob answered with the
   organization key while dave sees nothing (list, thread, search, stream),
   S3-5 the grant removed ends bob's stream and access at once, S3-6 the
   no_access and engine_missing cards (and an admin's own login-backed bot
@@ -385,14 +385,14 @@ regressions.
 | loopback trusted as the owner (desktop, a one-person server) | the same |
 | the `openmausbot serve` CLI, with its per-launch secret | the same (it waits on the pid it started) |
 | session-less loopback on a hosted workspace (service trust) | `app` and `capabilities` (the Slack worker's guarded send contract) |
-| session-less loopback on an organization server, or anyone remote without a session | `{"app":"openmausbot"}` only |
+| session-less loopback on an organization server, or anyone remote without a session | `app` `sagax`, `product`, and the release `version` |
 
 ```sh
 pnpm exec vitest run server/auth/request-auth.test.ts server/org/org-sharing.e2e.test.ts server/hosted-access.test.ts
 ```
 
 By hand on an isolated organization server (port 19092 below):
-`curl -s http://127.0.0.1:19092/api/health` prints `{"app":"openmausbot"}`;
+`curl -s http://127.0.0.1:19092/api/health` prints `app` `sagax`, with `product` and the release `version`;
 the same with a signed-in cookie or `Authorization: Bearer omb_sess_...`
 lists `engines`.
 

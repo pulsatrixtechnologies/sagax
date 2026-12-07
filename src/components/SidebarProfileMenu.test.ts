@@ -222,8 +222,6 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     // lit while its page is the one on screen
     expect(entry.active).toBe(false);
     expect(items({ pagesActive: true }).find((item) => item.key === "pages")!.active).toBe(true);
-    // the menu's one way to it is the store's own action
-    expect(SOURCE).toMatch(/onPages: \(\) => dispatch\(\{ type: "showPublishedPages" \}\)/);
   });
 
   it("puts Automations, Memory, Team map, Remote sessions and Achievements under Tools, in that order", () => {

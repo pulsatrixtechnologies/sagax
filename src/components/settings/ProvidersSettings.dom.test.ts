@@ -335,7 +335,7 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
 
   it("a server for pi is one row with no button: its Remove is on its page (#4376)", async () => {
     fixture.instances = [instance("pi", "piAgent", "pi", { access: "custom" })];
-    fixture.piServers = [{ id: "sx-1", name: "oMLX", url: "http://127.0.0.1:8000/v1", configured: false, models: [{ id: "qwen" }], provider: "px-own-sx-1" }];
+    fixture.piServers = [{ id: "sx-1", name: "Demo studio", url: "http://127.0.0.1:4101/v1", configured: false, models: [{ id: "demo-chat" }], provider: "px-own-sx-1" }];
     await render();
     const row = host.querySelector<HTMLElement>('[data-provider="pi-server:sx-1"]')!;
     expect(row.querySelector("[data-provider-action]")).toBeNull();
@@ -345,21 +345,21 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
   });
 
   it("lists this computer when it is on by its models, its switch on its page; a server for pi as a provider of its own", async () => {
-    fixture.local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", label: "", baseUrl: "http://127.0.0.1:8000/v1" }], published: [{ id: "e1", label: "", models: ["a", "b", "c"] }], probes: [] };
+    fixture.local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", label: "", baseUrl: "http://127.0.0.1:4101/v1" }], published: [{ id: "e1", label: "", models: ["a", "b", "c"] }], probes: [] };
     fixture.instances = [instance("pi", "piAgent", "pi", { access: "custom" })];
-    fixture.piServers = [{ id: "sx-1", name: "oMLX", url: "http://127.0.0.1:8000/v1", configured: false, models: [{ id: "qwen" }], provider: "px-own-sx-1" }];
+    fixture.piServers = [{ id: "sx-1", name: "Demo studio", url: "http://127.0.0.1:4101/v1", configured: false, models: [{ id: "demo-chat" }], provider: "px-own-sx-1" }];
     await render();
     const computer = host.querySelector<HTMLElement>('[data-provider="computer"]')!;
     expect(computer.textContent).toContain("This computer");
     expect(computer.querySelector("[data-provider-summary]")!.textContent).toBe("3 models on this computer");
     expect(computer.querySelector("[data-provider-action]"), "Turn off is on its page").toBeNull();
     const server = host.querySelector<HTMLElement>('[data-provider="pi-server:sx-1"]')!;
-    expect(server.textContent).toContain("oMLX");
+    expect(server.textContent).toContain("Demo studio");
     expect(server.textContent).not.toContain("127.0.0.1");
   });
 
   it("says what this computer does besides its models as the served list says it, nothing it does not say (#5742)", async () => {
-    fixture.local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", label: "", baseUrl: "http://127.0.0.1:8000/v1" }], published: [{ id: "e1", label: "", models: ["demo-flash"] }], probes: [] };
+    fixture.local = { expose: true, share: false, connected: true, endpoints: [{ id: "e1", label: "", baseUrl: "http://127.0.0.1:4101/v1" }], published: [{ id: "e1", label: "", models: ["demo-flash"] }], probes: [] };
     fixture.computer = { images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] };
     await render();
     const summary = () => host.querySelector('[data-provider="computer"] [data-provider-summary]')!.textContent;

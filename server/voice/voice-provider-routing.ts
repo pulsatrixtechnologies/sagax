@@ -89,6 +89,18 @@ export async function voiceProviderRoutes(
   return { resolved, byProvider, speech, hearing, ttsKeys: speech.keys, sttKeys: hearing.keys };
 }
 
+/** #6331 (D-20261130-012): a call's speech starts on the selected voice's
+ * keys; the other providers stay the silent fallback when its keys give way. */
+export function callSpeechKeys(
+  picked: "auto" | VoiceProviderId,
+  serving: ReadonlyMap<VoiceProviderId, readonly VoiceCandidate[]>,
+  keys: readonly VoiceCandidate[],
+): VoiceCandidate[] {
+  if (!keys.length || picked === "auto" || isCatalogVoiceProvider(picked)) return [...keys];
+  const own = serving.get(picked);
+  return own?.length ? [...own, ...keys.filter((candidate) => candidateProvider(candidate) !== picked)] : [...keys];
+}
+
 /** At the spending cap, voice from a local source keeps working through the
  * person's own computer or a computer shared with them. Paid voice stays
  * blocked (D-20261202-015, D-20261203-023). */

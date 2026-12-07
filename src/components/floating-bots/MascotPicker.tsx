@@ -1,19 +1,19 @@
-// The mascot picker (#5369, layout [D-20261130-044]/[D-20261130-045]): how a
-// bot's look is chosen. It is a small panel that opens right under the bot's
-// mascot (MascotPickerPopover): no window and no preview of its own, the real
-// mascot above it changes live.
+// The mascot picker (#5369, layout [D-20261130-044]/[D-20261130-045],
+// Generate and Upload removed [#6416]): how a bot's look is chosen. It is a
+// small panel that opens right under the bot's mascot (MascotPickerPopover):
+// no window and no preview of its own, the real mascot above it changes live.
 //
-//   Text tabs in a soft pill: Bot, Characters, Generate (when wired), Upload;
-//   Reset at the far right restores the look the panel opened on. No title,
-//   no close, no Use: a click applies at once. Bot keeps Sagax's Flat /
+//   Text tabs in a soft pill: Bot, Characters; Reset at the far right
+//   restores the look the panel opened on. No title, no close, no Use, no
+//   Generate, no Upload: a click applies at once. Bot keeps Sagax's Flat /
 //   Fluffy / Glass / Skins row and the eyes (mood) toggle. A grid of five
 //   tiles per row, drawn in the bot's colour, slightly tilted; the worn one
 //   outlined. Two rows of six colour swatches plus the free colour ring.
 //
 // Every pick saves at once. The rules (what shows, what a pick saves) are in
 // mascot-picker.ts.
-import { useEffect, useId, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
-import { Check, Lock, Settings, Upload } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Check, Lock, Settings } from "lucide-react";
 import { characterLock, lockHint, reportAchievement, skinLock, useUnlocks, type LockInfo } from "@/lib/achievements";
 import "@/components/achievements/achievements.css";
 import { cn } from "@/lib/cn";
@@ -24,7 +24,6 @@ import { relativeLuminance } from "../../../shared/mascot-colors";
 import type { BotAvatarCrop } from "../../../shared/bot-avatar";
 import { MASCOT_SKIN_IDS, OWL_SKIN_TIER, botMascotSkin, type MascotSkinId } from "../../../shared/mascot-skins";
 import { completeMascotLook, engineLookOf, SHAPE_MOTIONS, withEngineLook, type MascotCharacter, type MascotLook, type MascotShape, type ShapeMaterial, type ShapeMoodSetting, type ShapeMotion, type SkinTier } from "../../../shared/mascot-look";
-import { parseEngineAvatar, type EngineAvatarDef, type EngineAvatarReason } from "../../../shared/engine-avatar-def";
 import { mascotFit } from "../../../shared/mascot-ink";
 import { ShapeMascot } from "@/components/ShapeMascot";
 import { materialsSupported } from "@/components/shape-material";
@@ -39,9 +38,10 @@ import "@/components/skin-fx/skin-fx.css";
 import { skinTierTabs } from "./editor-tabs";
 import { CHARACTER_LABEL, OWL_SKIN_LABEL, SHAPE_LABEL, SKIN_TIER_LABEL } from "./mascot-look-labels";
 import { MASCOTS, SHAPE_CHOICES, type CompleteLook } from "./mascots";
-import { appearanceChanged, appearanceSnapshot, bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, pastedShapeLook, pickerColor, pickerControls, pickerTabs, PICKER_GRID_COLS, QUICK_COLORS, resetPatch, shapePatch, skinPatch, tabOf, type PickerPatch, type PickerTab } from "./mascot-picker";
+import { appearanceChanged, appearanceSnapshot, bodyColorOf, characterPatch, colorPatch, materialPatch, pickerColor, pickerControls, PICKER_GRID_COLS, PICKER_TABS, QUICK_COLORS, resetPatch, shapePatch, skinPatch, tabOf, type PickerPatch, type PickerTab } from "./mascot-picker";
 import { CHARACTER_SKINS, skinPreview } from "./skin-catalog";
-import { wardrobeStep } from "./wardrobe";import "./mascot-picker.css";
+import { wardrobeStep } from "./wardrobe";
+import "./mascot-picker.css";
 
 /** A small panel of the picker open over it: the skins list or the gear's settings. */
 export type PickerLayer = "skins" | "gear";
@@ -50,11 +50,6 @@ export interface MascotPickerProps {
   bot: { id?: string; name?: string; color: MausColor; mascotSkin?: MascotSkinId | null; mascotLook?: MascotLook | null; avatarCrop?: BotAvatarCrop | null };
   disabled?: boolean;
   onPatch: (patch: PickerPatch) => void;
-  /**
-   * Asks a model of the app for a shape from a description and answers its
-   * reply (the definition's JSON). Without it the Generate tab is hidden.
-   */
-  onGenerate?: (description: string) => Promise<string>;
   /** Closes the popover (Escape / outside). Kept for the host; the chrome no longer shows Use or a close control [D-20261130-045]. */
   onClose?: () => void;
   /** The tab it opens on (the one the bot's character sits under unless told; a gallery or a test opens another). */
@@ -80,8 +75,6 @@ export function setGridLiveForMeasure(mode: "all" | "hover") {
 const PICKER_TAB_LABEL = {
   bot: "mascotPicker.tab.bot",
   characters: "mascotPicker.tab.characters",
-  generate: "mascotPicker.tab.generate",
-  upload: "mascotPicker.tab.upload",
 } satisfies Record<PickerTab, LocaleKey>;
 
 export const QUICK_COLOR_LABEL = {
@@ -115,17 +108,6 @@ const MOTION_LABEL = {
   reduced: "mascotPicker.motion.reduced",
   full: "mascotPicker.motion.full",
 } satisfies Record<ShapeMotion, LocaleKey>;
-
-/** Each reason a definition is refused, said in the person's language. */
-export const PASTE_REASON_LABEL = {
-  json: "appearance.shape.pasteReason.json",
-  fields: "appearance.shape.pasteReason.fields",
-  path: "appearance.shape.pasteReason.path",
-  outside: "appearance.shape.pasteReason.outside",
-  small: "appearance.shape.pasteReason.small",
-  eyesOutside: "appearance.shape.pasteReason.eyesOutside",
-  eyesSize: "appearance.shape.pasteReason.eyesSize",
-} as const satisfies Record<EngineAvatarReason, LocaleKey>;
 
 /** The rainbow rim of the free colour ring, from the bot colours. */
 const RAINBOW = (["red", "amber", "green", "teal", "blue", "purple", "pink", "red"] as const).map((name) => MAUS_COLORS[name]).join(", ");
@@ -307,222 +289,6 @@ function LockBadge({ lock }: { lock: LockInfo }) {
 const THUMB = 64;
 /** Where a character's thumb is laid out in its THUMB tile: the size and point that give it a shape tile's silhouette (shared/mascot-ink.ts). */
 const thumbFit = (character: MascotCharacter) => mascotFit(character, THUMB, 1);
-const field = "block w-full rounded-xl border border-hairline-weak bg-inset px-3 py-2 text-[13px] leading-5 text-ink outline-none placeholder:text-ink-tertiary";
-const button = "inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-control px-3 text-[13px] leading-4 text-ink outline-none transition-colors hover:bg-raised-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50";
-const primary = "inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-ink px-3 text-[13px] font-medium leading-4 text-app outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
-
-/**
- * Generate and Upload tabs [D-20261130-044]: the two ways to add a shape of
- * one's own, each on its own tab (the reference layout). Generate asks a
- * model of the app (through `onGenerate`) and shows an in-panel preview:
- * Keep, Retry or Cancel [D-20261127-005]. Upload takes a definition's JSON,
- * pasted, typed or dropped as a file. Either way the engine checks the
- * definition before it becomes the bot's shape.
- */
-function AddShapePanel({
-  onAdd,
-  onGenerate,
-  disabled,
-  preview,
-  mode,
-}: {
-  onAdd: (text: string) => EngineAvatarReason[] | null;
-  onGenerate?: (description: string) => Promise<string>;
-  disabled?: boolean;
-  preview: { color: string; shape: MascotShape; skin: string; material: ShapeMaterial; mood: ShapeMoodSetting; eyeColor?: string; depth?: number; motion: ShapeMotion };
-  /** Which tab is showing this panel. */
-  mode: "generate" | "upload";
-}) {
-  const [description, setDescription] = useState("");
-  const [generating, setGenerating] = useState(false);
-  const [generateFailed, setGenerateFailed] = useState(false);
-  const [generateReasons, setGenerateReasons] = useState<EngineAvatarReason[] | null>(null);
-  const [draft, setDraft] = useState<{ text: string; def: EngineAvatarDef } | null>(null);
-  const [text, setText] = useState("");
-  const [reasons, setReasons] = useState<EngineAvatarReason[] | null>(null);
-  const [fileProblem, setFileProblem] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const ids = useId();
-  // a click while a previous ask is in flight is a new generation: the older
-  // reply is dropped (the panel can remount under StrictMode or a parent
-  // refresh, so a one-shot "alive" flag would swallow the result)
-  const generateSeq = useRef(0);
-
-  const add = (source: string) => {
-    setFileProblem(null);
-    setReasons(onAdd(source));
-  };
-  const readFile = async (file: File | undefined) => {
-    if (!file) return;
-    if (file.size > 256 * 1024) {
-      setReasons(null);
-      setFileProblem(t("mascotPicker.add.tooLarge", { name: file.name }));
-      return;
-    }
-    const content = await file.text();
-    setText(content);
-    add(content);
-  };
-  const clearDraft = () => {
-    setDraft(null);
-    setGenerateFailed(false);
-    setGenerateReasons(null);
-  };
-  const generate = async () => {
-    if (!onGenerate || generating || !description.trim()) return;
-    const seq = ++generateSeq.current;
-    setGenerating(true);
-    setGenerateFailed(false);
-    setGenerateReasons(null);
-    // keep an existing preview up while Retry runs so Import does not flash back
-    try {
-      const reply = await onGenerate(description.trim());
-      if (seq !== generateSeq.current) return;
-      // same check as Import: a reply the engine cannot draw is never offered to Keep
-      const parsed = parseEngineAvatar(definitionJson(reply));
-      if (!parsed.ok) {
-        setDraft(null);
-        setGenerateFailed(true);
-        setGenerateReasons(parsed.reasons);
-        return;
-      }
-      setDraft({ text: JSON.stringify(parsed.def), def: parsed.def });
-    } catch {
-      if (seq === generateSeq.current) {
-        setDraft(null);
-        setGenerateFailed(true);
-      }
-    } finally {
-      if (seq === generateSeq.current) setGenerating(false);
-    }
-  };
-  const keep = () => {
-    if (!draft) return;
-    const refused = onAdd(draft.text);
-    if (refused) {
-      setGenerateFailed(true);
-      setGenerateReasons(refused);
-      setDraft(null);
-    }
-  };
-  const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    setDragging(false);
-    void readFile(event.dataTransfer.files[0]);
-  };
-
-  // During a preview the Generate tab shows only Keep / Retry / Cancel
-  // [M-20261127-191].
-  if (draft && mode === "generate") {
-    return (
-      <div className="flex w-full flex-col gap-3 px-3 py-3" data-mascot-add="" data-mascot-add-mode="generate">
-        <div className="flex flex-col items-center gap-2" data-mascot-generate-preview="">
-          <ShapeMascot
-            shape={preview.shape}
-            skin={preview.skin as never}
-            color={preview.color}
-            size={96}
-            animated
-            detail="full"
-            engineLook={{ material: preview.material, mood: preview.mood, eyeColor: preview.eyeColor, depth: preview.depth, motion: preview.motion }}
-            trackPointer={false}
-            avatarDef={draft.def}
-            label={draft.def.name}
-          />
-          <p className="m-0 text-center text-[13px] font-medium leading-4 text-ink" data-mascot-generate-name="">{draft.def.name}</p>
-          <div className="flex w-full flex-wrap gap-2">
-            <button type="button" className={cn(primary, "flex-1")} disabled={disabled} data-mascot-generate-keep="" onClick={keep}>{t("mascotPicker.add.keep")}</button>
-            <button type="button" className={cn(button, "flex-1")} disabled={disabled || generating} data-mascot-generate-retry="" onClick={() => void generate()}>{t("mascotPicker.add.retry")}</button>
-            <button type="button" className={cn(button, "flex-1 bg-transparent text-ink-secondary")} disabled={disabled} data-mascot-generate-cancel="" onClick={clearDraft}>{t("mascotPicker.add.cancel")}</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (mode === "generate") {
-    return (
-      <div className="flex w-full flex-col gap-3 px-3 py-3" data-mascot-add="" data-mascot-add-mode="generate">
-        <section className="flex flex-col gap-2" data-mascot-add-generate="">
-          <textarea
-            className={cn(field, "resize-none")}
-            rows={3}
-            maxLength={400}
-            value={description}
-            disabled={disabled || generating || !onGenerate}
-            aria-label={t("mascotPicker.add.describe")}
-            placeholder={t("mascotPicker.add.describe")}
-            onChange={(event) => { setDescription(event.target.value); setGenerateFailed(false); setGenerateReasons(null); }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void generate(); }
-            }}
-          />
-          <button type="button" className={cn(primary, "w-full")} disabled={disabled || generating || !onGenerate || !description.trim()} aria-busy={generating} data-mascot-generate="" onClick={() => void generate()}>
-            {generating ? t("mascotPicker.add.generating") : t("mascotPicker.add.generate")}
-          </button>
-          {generateFailed && <p role="alert" className="m-0 text-[12px] leading-4 text-danger" data-mascot-generate-failed="">{t("mascotPicker.add.generateFailed")}</p>}
-          {generateReasons && generateReasons.length > 0 && (
-            <ul role="alert" className="m-0 flex list-disc flex-col gap-1 pl-4 text-[12px] leading-4 text-danger" data-mascot-generate-reasons="">
-              {generateReasons.map((reason) => <li key={reason} data-reason={reason}>{t(PASTE_REASON_LABEL[reason])}</li>)}
-            </ul>
-          )}
-        </section>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex w-full flex-col gap-3 px-3 py-3" data-mascot-add="" data-mascot-add-mode="upload">
-      <section className="flex flex-col gap-2" data-mascot-add-import="">
-        <p id={`${ids}-lead`} className="m-0 text-[12px] leading-[18px] text-ink-secondary">{t("mascotPicker.add.importLead")}</p>
-        <div className="relative" onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
-          <textarea
-            className={cn(field, "resize-none whitespace-pre font-mono text-[12px] leading-[18px]")}
-            rows={5}
-            spellCheck={false}
-            value={text}
-            disabled={disabled}
-            aria-label={t("mascotPicker.add.definition")}
-            aria-describedby={`${ids}-lead ${ids}-result`}
-            placeholder={'{\n  "version": 1, "id": "controller",\n  "name": "Controller", "body": { … },\n  "eyes": { "x": 50, "y": 46, … }\n}'}
-            onChange={(event) => { setText(event.target.value); setReasons(null); setFileProblem(null); }}
-            onPaste={(event) => {
-              const pasted = event.clipboardData.getData("text");
-              // a whole-field paste is checked right away; a partial edit waits for the button
-              if (pasted && (text.trim() === "" || event.currentTarget.selectionEnd - event.currentTarget.selectionStart === text.length)) {
-                event.preventDefault();
-                setText(pasted);
-                add(pasted);
-              }
-            }}
-          />
-          {dragging && <div className="pointer-events-none absolute inset-0 grid place-items-center rounded-xl border border-dashed border-hairline bg-panel/90 text-[13px] text-ink">{t("mascotPicker.add.drop")}</div>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={primary} disabled={disabled || !text.trim()} data-mascot-import="" onClick={() => add(text)}>{t("mascotPicker.add.import")}</button>
-          <button type="button" className={button} disabled={disabled} onClick={() => fileInput.current?.click()}>
-            <Upload size={14} aria-hidden="true" />
-            {t("mascotPicker.add.chooseFile")}
-          </button>
-          {text && (
-            <button type="button" className={cn(button, "bg-transparent text-ink-secondary")} onClick={() => { setText(""); setReasons(null); setFileProblem(null); }}>{t("mascotPicker.add.clear")}</button>
-          )}
-          <input ref={fileInput} type="file" accept="application/json,.json,text/plain" hidden onChange={(event) => { void readFile(event.target.files?.[0]); event.target.value = ""; }} />
-        </div>
-        <div id={`${ids}-result`} aria-live="polite">
-          {fileProblem && <p role="alert" className="m-0 text-[12px] leading-4 text-danger">{fileProblem}</p>}
-          {reasons && reasons.length > 0 && (
-            <ul role="alert" className="m-0 flex list-disc flex-col gap-1 pl-4 text-[12px] leading-4 text-danger" data-mascot-import-reasons="">
-              {reasons.map((reason) => <li key={reason} data-reason={reason}>{t(PASTE_REASON_LABEL[reason])}</li>)}
-            </ul>
-          )}
-        </div>
-      </section>
-    </div>
-  );
-}
-
 /** The skins of the character the bot wears, by rarity: each with its padlock and, locked, the line that names the achievement which unlocks it. */
 function SkinsList({ character, look, color, owlSkin, unlocks, disabled, onPick }: { character: MascotCharacter; look: CompleteLook; color: string; owlSkin: MascotSkinId; unlocks: ReturnType<typeof useUnlocks>; disabled?: boolean; onPick: (skin: string) => void }) {
   const skins: readonly string[] = character === "owl" ? MASCOT_SKIN_IDS : CHARACTER_SKINS[character].skins;
@@ -581,7 +347,7 @@ function SkinsList({ character, look, color, owlSkin, unlocks, disabled, onPick 
 
 /* ------------------------------------------------------------- the picker */
 
-export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGenerate, onClose: _onClose, initialTab, initialLayer, live = gridLive }: MascotPickerProps) {
+export default function MascotPicker({ bot, disabled, onPatch: savePatch, onClose: _onClose, initialTab, initialLayer, live = gridLive }: MascotPickerProps) {
   const look = completeMascotLook(bot.mascotLook);
   const settings = engineLookOf(look);
   const owlSkin = botMascotSkin(bot.mascotSkin);
@@ -591,17 +357,13 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
   const color = pickerColor(bot);
   const body = bodyColorOf(bot);
   const systemReduced = useReducedMotion();
-  const tabs = pickerTabs({ generate: Boolean(onGenerate) });
 
   const onPatch = (patch: PickerPatch) => {
     savePatch(patch);
     reportAchievement("bot.customized", { key: patch.mascotLook?.character ?? character });
   };
 
-  const [tab, setTab] = useState<PickerTab>(() => {
-    const want = initialTab ?? tabOf(character);
-    return (tabs as readonly string[]).includes(want) ? want : tabOf(character);
-  });
+  const [tab, setTab] = useState<PickerTab>(initialTab ?? tabOf(character));
   const [layer, setLayer] = useState<PickerLayer | null>(initialLayer === "skins" || initialLayer === "gear" ? initialLayer : null);
   const [hovered, setHovered] = useState<string | null>(null);
   // the look the panel opened on: Reset puts it back whole [D-20261130-045]
@@ -617,17 +379,12 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
   const wearsShape = character === "shape";
   // Shapes is a character an achievement gives: until then its grid shows what waits, and nothing in it is worn or added
   const shapesLock: LockInfo = wearsShape ? { locked: false } : characterLock(unlocks, "shape");
-  // a layer whose trigger is gone (another tab, another character) closes with it
+  // a layer whose trigger is gone (another character) closes with it
   useEffect(() => {
     if (layer === "gear" && !controls.gear) setLayer(null);
-    if (layer === "skins" && (tab === "generate" || tab === "upload")) setLayer(null);
-  }, [layer, tab, controls.gear]);
-  // a tab that disappeared (Generate unplugged) falls back to Bot
-  useEffect(() => {
-    if (!(tabs as readonly string[]).includes(tab)) setTab(tabOf(character));
-  }, [tabs, tab, character]);
+  }, [layer, controls.gear]);
 
-  // a person's own shape (imported, generated, or an earlier drawing that is no catalog shape) is a tile of its own
+  // a shape the bot already wears that is not a catalog shape stays a tile of its own
   const ownShape = look.avatarDef && !bakedShapeFor(look.shape, look.avatarDef) ? look.avatarDef : null;
   const ownShapeName = ownShape ? (ownShape.name ?? t("appearance.shape.own")) : "";
   const shapesHint = shapesLock.locked ? lockHint(shapesLock) : "";
@@ -679,14 +436,6 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
     />
   );
 
-  const addDefinition = (text: string): EngineAvatarReason[] | null => {
-    const added = pastedShapeLook(look, text);
-    if (!added.ok) return added.reasons;
-    onPatch({ mascotLook: added.mascotLook });
-    setTab("bot");
-    return null;
-  };
-
   const skinsSegment = controls.skins ? (
     <button
       ref={skinsRef}
@@ -710,27 +459,15 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
     ? t(systemReduced ? "mascotPicker.motion.hint.systemReduced" : "mascotPicker.motion.hint.systemFull")
     : t(settings.motion === "reduced" ? "mascotPicker.motion.hint.reduced" : "mascotPicker.motion.hint.full");
 
-  const showGrid = tab === "bot" || tab === "characters";
-  const addPreview = {
-    color: body,
-    shape: look.shape,
-    skin: look.skins.shape,
-    material: settings.material,
-    mood: settings.mood,
-    eyeColor: settings.eyeColor ?? undefined,
-    depth: settings.depth ?? undefined,
-    motion: settings.motion,
-  };
-
   return (
     // min-h-0: when the popover's height is capped by the window, the grid
     // shrinks and scrolls; tabs, materials and colours stay visible [D-20261130-044].
-    // 400px (= PICKER_PANEL_WIDTH): four tabs + Reset fit on one line in English and French when Generate is present.
+    // 400px (= PICKER_PANEL_WIDTH): Bot, Characters and Reset fit on one line in English and French.
     <div className="mascot-picker flex min-h-0 w-[400px] max-w-[calc(100vw-16px)] flex-1 flex-col overflow-hidden" data-mascot-picker="" data-mascot-picker-character={character}>
       {/* tabs + gear + Reset on ONE row [D-20261130-044]/[D-20261130-045]: no title, no close */}
       <div className="flex shrink-0 flex-nowrap items-center gap-0.5 px-2 pb-1.5 pt-2.5" data-mascot-picker-chrome="tabs">
         <PillTabs
-          tabs={tabs}
+          tabs={PICKER_TABS}
           tab={tab}
           onTab={setTab}
           idPrefix="mascot-picker"
@@ -741,7 +478,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
           tabClassName={() => "px-1.5"}
           label={(id) => t(PICKER_TAB_LABEL[id])}
         />
-        {controls.gear && showGrid && (
+        {controls.gear && (
           <button
             ref={gearRef}
             type="button"
@@ -769,9 +506,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
         </button>
       </div>
 
-      {showGrid ? (
-        <>
-          {/* the grid: only it scrolls; five tiles per row, last row centred [D-20261130-044] */}
+      {/* the grid: only it scrolls; five tiles per row, last row centred [D-20261130-044] */}
           <div ref={grid} id={`mascot-picker-panel-${tab}`} role="tabpanel" aria-labelledby={`mascot-picker-tab-${tab}`} data-mascot-picker-grid={tab} className="min-h-0 max-h-[300px] flex-1 overflow-y-auto px-2 py-2">
             <div className="mp-grid">
               {tab === "bot" && SHAPE_CHOICES.map((shape) => {
@@ -887,18 +622,6 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onGene
               </div>
             </>
           )}
-        </>
-      ) : (
-        <div id={`mascot-picker-panel-${tab}`} role="tabpanel" aria-labelledby={`mascot-picker-tab-${tab}`} data-mascot-picker-form={tab} className="min-h-0 flex-1 overflow-y-auto">
-          <AddShapePanel
-            mode={tab === "generate" ? "generate" : "upload"}
-            onAdd={addDefinition}
-            onGenerate={onGenerate}
-            disabled={disabled || shapesLock.locked}
-            preview={addPreview}
-          />
-        </div>
-      )}
 
       {layer === "gear" && controls.gear && (
         <Layer anchorRef={gearRef} popoverRef={layerRef} name="gear" align="end" label={t("mascotPicker.settings")} className="w-[288px] py-1">

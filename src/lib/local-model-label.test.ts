@@ -11,13 +11,13 @@ describe("local model second line", () => {
   });
 
   it("says who shares a model from another person's computer, in English and French, whole", () => {
-    expect(localModelSubtext({ sharedBy: "Camille Tremblay-Lachance" })).toBe("Shared by Camille Tremblay-Lachance");
+    expect(localModelSubtext({ sharedBy: "Ada Nimbus-Lachance" })).toBe("Shared by Ada Nimbus-Lachance");
     setLocale("fr");
-    expect(localModelSubtext({ sharedBy: "Camille Tremblay-Lachance" })).toBe("Partagé par Camille Tremblay-Lachance");
+    expect(localModelSubtext({ sharedBy: "Ada Nimbus-Lachance" })).toBe("Partagé par Ada Nimbus-Lachance");
   });
 
   it("adds the server beside it when a name is duplicated", () => {
-    expect(localModelSubtext({ server: "oMLX" })).toBe("oMLX");
-    expect(localModelSubtext({ sharedBy: "Camille Tremblay", server: ":8002" })).toBe("Shared by Camille Tremblay · :8002");
+    expect(localModelSubtext({ server: "Demo studio" })).toBe("Demo studio");
+    expect(localModelSubtext({ sharedBy: "Ada Nimbus", server: ":4100" })).toBe("Shared by Ada Nimbus · :4100");
   });
 });

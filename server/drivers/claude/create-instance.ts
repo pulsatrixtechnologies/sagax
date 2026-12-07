@@ -16,7 +16,9 @@ import type {
 import { newEventId } from "../../contracts.ts";
 import { decodeInjectId } from "../local-inject.ts";
 import { openStartupModelCatalog, readAccountModelCache, writeAccountModelCache, writeStartupModelCache } from "../../models/startup-model-catalog.ts";
-import { cliVersionReader, execCli, killCliTree } from "../../procs.ts";
+import { findCliCandidates } from "../../env-path.ts";
+import { cliToLaunch, cliVersionProbe } from "../../cli-version-probe.ts";
+import { execCli, killCliTree } from "../../procs.ts";
 import {
   claudeSubscriptionHomeKey,
   ensureClaudeSubscriptionFresh,
@@ -219,6 +221,9 @@ export async function createClaudeInstance(
   // confirmed version and autocompact a confirmed help listing.
   let cliVersion: ClaudeCliVersion | null = null;
   let cliVersionChecked = false;
+  /** Absolute path of the CLI copy whose version we last accepted; re-check
+   * when PATH resolves another copy (for example nvm ahead of Homebrew). */
+  let cliProbedAt: string | undefined;
   // Whether `claude --help` lists --autocompact, read once per CLI version
   // by snapshot(). The flag is not in every build above its version floor
   // (2.1.129 rejects it), so the listing wins over the floor; null until
@@ -232,23 +237,51 @@ export async function createClaudeInstance(
     if (version !== null) autocompactRefusedBy.add(version);
     if (version === cliHelpVersion) cliHasAutocompact = false;
   };
-  const versionOf = cliVersionReader(config.cli);
-  const readCliVersion = (env: NodeJS.ProcessEnv) => new Promise<ReturnType<typeof versionOf>>((resolve) => {
-    execCli(config.cli, ["--version"], { timeout: 8000, env }, (err, stdout) => resolve(versionOf(err, stdout)));
-  });
+  const probeVersion = cliVersionProbe(config.cli);
+  const readCliVersion = async (env: NodeJS.ProcessEnv) => {
+    const at = findCliCandidates(config.cli, env.PATH ?? "")[0];
+    // A different absolute path means another copy of the CLI won on PATH
+    // (nvm ahead of Homebrew, for example): drop the previous copy's flags
+    // so the next help probe and turn args match the one we will launch.
+    if (cliVersionChecked && at !== cliProbedAt) {
+      cliVersion = null;
+      cliVersionChecked = false;
+      cliHasAutocompact = null;
+      cliHelpVersion = null;
+      helpRead = null;
+    }
+    const probe = await probeVersion(env);
+    if ("version" in probe) {
+      cliProbedAt = at;
+      return probe;
+    }
+    if (cliProbedAt !== undefined && at !== cliProbedAt) {
+      cliVersion = null;
+      cliVersionChecked = false;
+      cliHasAutocompact = null;
+      cliHelpVersion = null;
+      helpRead = null;
+      cliProbedAt = undefined;
+    }
+    return probe;
+  };
   // The --help read while it runs: snapshots that overlap (the server's
   // read at start and the app's first one) share it.
   let helpRead: { version: string; done: Promise<void> } | null = null;
   const readCliHelp = (version: string, env: NodeJS.ProcessEnv): Promise<void> => {
     if (helpRead?.version === version) return helpRead.done;
+    const launch = cliToLaunch(config.cli, findCliCandidates(config.cli, env.PATH ?? "")[0]);
     const read = {
       version,
       done: new Promise<string | null>((resolve) => {
-        execCli(config.cli, ["--help"], { timeout: 8000, env }, (err, stdout) => resolve(err ? null : stdout));
+        execCli(launch, ["--help"], { timeout: 8000, env }, (err, stdout) => resolve(err ? null : stdout));
       }).then((help) => {
-        cliHasAutocompact = help === null ? null : !autocompactRefusedBy.has(version) && /^\s*--autocompact\b/m.test(help);
-        cliHelpVersion = version;
-        if (helpRead === read) helpRead = null;
+        // A read another copy's read or a failed re-probe replaced must not bring back its flags.
+        if (helpRead === read) {
+          cliHasAutocompact = help === null ? null : !autocompactRefusedBy.has(version) && /^\s*--autocompact\b/m.test(help);
+          cliHelpVersion = version;
+          helpRead = null;
+        }
       }),
     };
     helpRead = read;
@@ -415,6 +448,7 @@ export async function createClaudeInstance(
     setCliVersion: (v) => { cliVersion = v; },
     getCliVersionChecked: () => cliVersionChecked,
     setCliVersionChecked: (v) => { cliVersionChecked = v; },
+    getCliProbedAt: () => cliProbedAt,
     getCliHasAutocompact: () => cliHasAutocompact,
     getCliHelpVersion: () => cliHelpVersion,
     noteAutocompactRefused,

@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { cliToLaunch } from "../../cli-version-probe.ts";
 import { killCliTree, spawnCli } from "../../procs.ts";
 import { MiB, warmResourcePerson, warmResources } from "../../resources/warm-resources.ts";
 import { retireClosedWarmProcess } from "../../resources/warm-process.ts";
@@ -25,7 +26,7 @@ export async function spawnClaudeSession(ctx: ClaudeTurnCtx): Promise<ClaudeTurn
     sessions, active, emit, base, heldVolatile, warmContracts, sessionConfigDirs,
     support, config, controlsHost, commandCwd, permissionEnv, socketPath,
     mcpServers, settings, authSettingsPath, retryState, switches,
-    relaunch, passedAutocompact, autocompactVersion, isolated,
+    relaunch, passedAutocompact, autocompactVersion, isolated, launchCli,
   } = ctx;
   let { broker, mcpConfigPath, systemPromptPath } = ctx;
   const { createPermissionBroker, askQuestions, askSummary, parseChoices, questionChoices,
@@ -186,7 +187,7 @@ try {
   const spawnEnv = turn.warmOnly === true
     ? { ...env, FAKE_CLAUDE_WARM_BOOT_INIT: "1" }
     : env;
-  child = spawnCli(config.cli, args, {
+  child = spawnCli(cliToLaunch(config.cli, launchCli), args, {
     cwd,
     env: spawnEnv,
     stdio: ["pipe", "pipe", "pipe"],

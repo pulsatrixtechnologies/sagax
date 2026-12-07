@@ -214,4 +214,45 @@ describe("routines.json saves", () => {
     expect(run).toMatchObject({ status: "running", watchNote: "3 new invoices in the folder" });
     manager.stop();
   });
+
+  // The pass pays for routines.json by the size of the file, not by the change: about 7 ms of blocked event loop per
+  // rewrite at this size (a temp file, an fsync, a rename). 300 one-time routines due in the same pass used to cost
+  // one rewrite per start; the pass now lands its starts in groups of at most 32 rows, and the rule that no row
+  // reaches the wire before the file holds it still holds on every one of those rows.
+  it("land a pass of 300 due routines in a handful of writes, every shown row on disk first", async () => {
+    const file = join(dir, "routines.json");
+    let now = Date.now();
+    const shown: string[] = [];
+    const check = shownOnDisk(file, shown);
+    let threads = 0;
+    const started: string[] = [];
+    const options = {
+      file,
+      now: () => now,
+      botState: () => "ready" as const,
+      createTask: () => ({ threadId: `thread-${++threads}` }),
+      startTurn: async (_botId: string, threadId: string) => { started.push(threadId); },
+      emit: (payload: Record<string, unknown>) => {
+        if (payload.kind === "routine.run") check("run", payload.run as Record<string, unknown>);
+      },
+    };
+    const manager = new RoutineManager(options);
+    const at = now + 60_000;
+    for (let index = 0; index < 300; index++) {
+      manager.create({ name: `Brief ${index + 1}`, prompt: "One line.", botId: "bot-1", schedule: { type: "once", at } });
+    }
+    now = at;
+    vi.mocked(fs.renameSync).mockClear();
+    await manager.tick();
+    // One write for the pass's durable commit of the 300 runs, then one per group of at most 32 rows: a dozen, not
+    // three hundred. The bound is the group size, so a smaller group size can only ever lower it.
+    expect(writesOf("routines.json")).toBeLessThanOrEqual(Math.ceil(300 / 32) + 2);
+    expect(started).toHaveLength(300);
+    // Each run was shown running exactly once, and the file already held that row when it was shown: `check` read
+    // the file at the moment of every show and compared the whole row.
+    expect(shown.filter((line) => line.endsWith(":running"))).toHaveLength(300);
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { runs: Array<{ status: string, threadId?: string }> };
+    expect(stored.runs.filter((run) => run.status === "running" && run.threadId).map((run) => run.threadId)).toHaveLength(300);
+    manager.stop();
+  });
 });

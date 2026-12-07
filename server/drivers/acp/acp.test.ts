@@ -122,8 +122,8 @@ function ungated<T>(value: T): T {
 
 describe("skipSubscriptionAuthForLocalInject", () => {
   it("is true only for a host:: inject id", () => {
-    expect(skipSubscriptionAuthForLocalInject("omlx::MiniMax-M3-4bit")).toBe(true);
-    expect(skipSubscriptionAuthForLocalInject("unsloth::orcarouter/Qwen3.8-27B-Uncensored-GGUF")).toBe(true);
+    expect(skipSubscriptionAuthForLocalInject("omlx::Demo-Compact-Chat")).toBe(true);
+    expect(skipSubscriptionAuthForLocalInject("unsloth::example/demo-remote-chat")).toBe(true);
     expect(skipSubscriptionAuthForLocalInject("grok-4.6")).toBe(false);
     expect(skipSubscriptionAuthForLocalInject(undefined)).toBe(false);
   });
@@ -259,7 +259,7 @@ describe("ACP turns (fake CLI)", () => {
     delete process.env.GROK_AGENT;
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
-    scratch = mkdtempSync(join(tmpdir(), "sagax-acp-test-"));
+    scratch = mkdtempSync(join(tmpdir(), "demo-acp-test-"));
   });
 
   afterEach(async () => {
@@ -2441,7 +2441,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     await instance.adapter.sendTurn({
       threadId: "t-local-auth",
       text: "go",
-      model: "omlx::MiniMax-M3-4bit",
+      model: "omlx::Demo-Compact-Chat",
     });
     const done = await recorder.until((e) => e.type === "turn.completed");
     expect(done).toMatchObject({ ok: true });
@@ -3234,12 +3234,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     await instance.adapter.sendTurn({
       threadId: "t-turn-env",
       text: "go",
-      model: "ollama::harbor:35b-bf16",
+      model: "ollama::demo-chat:compact",
     });
     await recorder.until((e) => e.type === "turn.completed");
 
     expect(JSON.parse(readFileSync(dump, "utf8")).env.TEST_TURN_MODEL).toBe(
-      "resolved/ollama::harbor:35b-bf16|ollama::harbor:35b-bf16",
+      "resolved/ollama::demo-chat:compact|ollama::demo-chat:compact",
     );
   });
 
@@ -4429,7 +4429,7 @@ describe("ACP snapshot", () => {
   });
 
   it("kimi checks KIMI_CODE_HOME before the child HOME", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "sagax-kimi-auth-"));
+    const scratch = mkdtempSync(join(tmpdir(), "demo-kimi-auth-"));
     const kimiHome = join(scratch, "custom-kimi-home");
     const childHome = join(scratch, "child-home");
     mkdirSync(join(childHome, ".kimi-code", "credentials"), { recursive: true });
@@ -4454,7 +4454,7 @@ describe("ACP snapshot", () => {
   });
 
   it("droid resolves the signed-in CLI before falling back to FACTORY_API_KEY", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "sagax-droid-auth-"));
+    const scratch = mkdtempSync(join(tmpdir(), "demo-droid-auth-"));
     // FACTORY_HOME_OVERRIDE replaces the CLI's HOME, not its data root: droid
     // writes <home>/.factory/auth.v2.file either way (verified against 0.196.0).
     const overrideHome = join(scratch, "custom-home");
@@ -4519,17 +4519,17 @@ describe("ACP snapshot", () => {
   });
 
   it("droid reads custom models, favourites order, and the configured default", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "sagax-droid-models-"));
+    const scratch = mkdtempSync(join(tmpdir(), "demo-droid-models-"));
     mkdirSync(join(scratch, ".factory"), { recursive: true });
     writeFileSync(
       join(scratch, ".factory", "settings.json"),
       JSON.stringify({
         customModels: [
-          { id: "custom:LMStudio-Qwen-0", displayName: "Qwen (local)" },
+          { id: "custom:LMStudio-Demo-Chat-0", displayName: "Demo Chat (local)" },
           { id: "custom:Azure-Opus-0", displayName: "Azure Opus" },
         ],
-        modelFavorites: ["custom:Azure-Opus-0", "custom:LMStudio-Qwen-0"],
-        sessionDefaultSettings: { model: "custom:LMStudio-Qwen-0" },
+        modelFavorites: ["custom:Azure-Opus-0", "custom:LMStudio-Demo-Chat-0"],
+        sessionDefaultSettings: { model: "custom:LMStudio-Demo-Chat-0" },
       }),
     );
 
@@ -4544,10 +4544,10 @@ describe("ACP snapshot", () => {
       // favourites first in the user's own order, then the built-in slice
       expect(instance.models.options.slice(0, 2)).toEqual([
         { id: "custom:Azure-Opus-0", label: "Azure Opus", custom: true },
-        { id: "custom:LMStudio-Qwen-0", label: "Qwen (local)", custom: true },
+        { id: "custom:LMStudio-Demo-Chat-0", label: "Demo Chat (local)", custom: true },
       ]);
       expect(instance.models.options.some((o) => o.id === "claude-opus-5")).toBe(true);
-      expect(instance.models.default).toBe("custom:LMStudio-Qwen-0");
+      expect(instance.models.default).toBe("custom:LMStudio-Demo-Chat-0");
     } finally {
       await instance.dispose();
       await removeTempDir(scratch);
@@ -4555,7 +4555,7 @@ describe("ACP snapshot", () => {
   });
 
   it("droid falls back to the built-in catalog when settings.json is unreadable", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "sagax-droid-nosettings-"));
+    const scratch = mkdtempSync(join(tmpdir(), "demo-droid-nosettings-"));
     mkdirSync(join(scratch, ".factory"), { recursive: true });
     writeFileSync(join(scratch, ".factory", "settings.json"), "{ not json");
 
@@ -4576,7 +4576,7 @@ describe("ACP snapshot", () => {
   });
 
   it("kimi resolves default credentials from the child HOME", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "sagax-kimi-home-"));
+    const scratch = mkdtempSync(join(tmpdir(), "demo-kimi-home-"));
     const credentialDir = join(scratch, ".kimi-code", "credentials");
     mkdirSync(credentialDir, { recursive: true });
     writeFileSync(join(credentialDir, "kimi-code.json"), "{}");

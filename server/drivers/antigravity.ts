@@ -105,7 +105,9 @@ const support: AcpSupport = {
     };
   },
 
-  resolveModels,
+  // Fourth argument on the shared callback is a refresh flag for other engines.
+  // This driver's probe handle stays on the launch path, not on that flag.
+  resolveModels: (env, config, instanceId) => loadAntigravityModels(env, config, instanceId),
 
   pickAuthMethod: (methods) => methods.some((method) => method.id === "oauth-personal")
     ? "oauth-personal"
@@ -160,7 +162,7 @@ const support: AcpSupport = {
   },
 };
 
-async function resolveModels(env: NodeJS.ProcessEnv, config: AcpConfig, instanceId: string, probe?: { signal: AbortSignal; onClient(client: AntigravityAcpClient): void }) {
+async function loadAntigravityModels(env: NodeJS.ProcessEnv, config: AcpConfig, instanceId: string, probe?: { signal: AbortSignal; onClient(client: AntigravityAcpClient): void }) {
   const runtime = await resolveAntigravityRuntime(config.cli, env);
   const profile = await prepareAntigravityProfile({ instanceId, runtime, baseEnv: env });
   if (!(await antigravityProfileAuthenticated(profile))) throw new Error(ANTIGRAVITY_LOGIN_NOTE);
@@ -191,7 +193,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
         const abort = new AbortController();
         probes.add(abort);
         let client: AntigravityAcpClient | undefined;
-        return resolveModels(env, config, instanceId, { signal: abort.signal, onClient: (launched) => {
+        return loadAntigravityModels(env, config, instanceId, { signal: abort.signal, onClient: (launched) => {
           client = launched;
           probeClients.add(launched);
         } }).finally(() => {

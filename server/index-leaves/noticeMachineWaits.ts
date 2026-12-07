@@ -2,6 +2,7 @@
 /** noticeMachineWaits (#6019): a turn held for a computer that never took it
  * says so in its conversation, once. A computer busy with another turn says
  * that instead of "not answering". */
+import { workerKey } from "../worker-lifecycle.ts";
 import { machineDeviceNameForThread, machineLog, machineTurnActivity, machineTurnWaits } from "../workers.ts";
 export type Host = Record<string, any>;
 
@@ -16,7 +17,7 @@ function noticeMachineWaits(now = Date.now()) {
     const bot = row.botId ? host.store.bot(row.botId) : undefined;
     const threadId = host.locateChannelMessage(row.messageId)?.threadId ?? bot?.threadId;
     if (!threadId) continue;
-    const inflight = host.inflightWorkerTurns?.get(row.deviceId) ?? [];
+    const inflight = host.inflightWorkerTurns?.get(workerKey(row)) ?? [];
     const busy = inflight.some((id: string) => id !== row.messageId);
     const answering = (host.registeredWorkers as any[]).some((worker) => worker.online && worker.deviceId === row.deviceId && worker.userId === row.userId);
     const stage = busy ? "busy" : "notTaken";

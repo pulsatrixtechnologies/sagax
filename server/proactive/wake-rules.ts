@@ -2,7 +2,7 @@
 // prompt rules of server/proactive/proactive-wake.ts), and whether such a
 // wake posts its report in the chat. Pure text: no store, no run.
 // proactive-wake.ts re-exports all of it, so its importers do not change.
-import type { ProactiveEvent, ProactiveSource } from "./proactive-wake.ts";
+import type { ProactiveEvent, ProactiveSource } from "./proactive-event.ts";
 
 /** 2026-11-02: a post in a direct conversation of two bots is addressed to
  * this bot. #3581: an exchange between bots stays out of the person's chat:

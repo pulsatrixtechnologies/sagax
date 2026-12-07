@@ -156,7 +156,7 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
     };
   }
 
-  // place_phone_call / place_call / phone_call_owner (server/outbound/outbound-calls.ts):
+  // place_phone_call / place_call / phone_call_owner (business/server/outbound/outbound-calls.ts):
   // consent once, then the request card (Ask) or Auto place; the harness builds every word.
   // phone_call_owner (#2194) resolves the person's verified number then places a conversation call.
   if (name === PLACE_PHONE_CALL_TOOL || name === PLACE_CALL_TOOL) {

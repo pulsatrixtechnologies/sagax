@@ -470,6 +470,19 @@ describe("Handoffs", () => {
     expect(handedStateUsable(f.records.get("claude")!, "surprise", order)).toBe(false);
   });
 
+  it("does not treat frames that arrive only after Stop as the provider acting", () => {
+    // A process torn down after Stop can still emit. Those frames are not
+    // the provider acting, or a result the turn carried would be swallowed.
+    const order = ids(5);
+    const f = setup(order, { session: "s", through: "m1", ids: [] });
+    f.start({ resumeCursor: "s", placed: ["m2"], carried: ["m3"], own: ["m3"] });
+    f.handoffs.stoppedByPerson("t");
+    f.event(output);
+    f.event({ type: "item.completed", itemType: "assistant_text", text: "never sent" });
+    f.event({ type: "turn.completed", ok: false, stopReason: "interrupted" });
+    expect(unseenIds(order, f.records.get("claude")!)).toEqual(["m2", "m4"]);
+  });
+
   it("withdraws what the person sent into a turn they stopped before any output, but not external content", () => {
     const order = ids(6);
     const f = setup(order, { session: "s", through: "m1", ids: [] });
@@ -491,7 +504,10 @@ describe("Handoffs", () => {
     f.event({ ...output, providerInstanceId: "codex" });
     f.event({ ...output, turnId: "other" });
     expect(f.records.get("claude")).toEqual({ session: "s", through: "m1", ids: [] });
-    // the stale steer is not this turn's: Stop does not withdraw it
+    // the provider did act, so this turn's message is received. The stale
+    // steer is not this turn's: Stop does not withdraw it, and a frame that
+    // arrives after Stop does not accept anything further.
+    f.event(output);
     f.handoffs.stoppedByPerson("t");
     f.event(output);
     f.event({ type: "turn.completed", ok: false, stopReason: "interrupted" });

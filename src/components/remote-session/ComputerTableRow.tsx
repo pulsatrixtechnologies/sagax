@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
 import { RowMenu, type RowMenuSpec } from "@/components/content-page";
+import { CardRow } from "@/components/profile-card";
 import { PillSelect } from "@/components/SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -44,7 +45,8 @@ export function ComputerTableHead() {
   );
 }
 
-export function ComputerTableRow({ kind, icon: Icon, title, sub, type, presence, folded, foldedTitle, meta, online, dim, access, menu, rowData, children }: {
+export function ComputerTableRow({ kind, icon: Icon, title, sub, type, presence, folded, foldedTitle, meta, online, dim, access, menu, rowData, children, profile }: {
+  profile?: boolean;
   /** "my-device" or "unattended-host". */
   kind: string;
   icon: LucideIcon;
@@ -71,6 +73,39 @@ export function ComputerTableRow({ kind, icon: Icon, title, sub, type, presence,
   /** Below the main line: error, tags, dialogs. */
   children?: ReactNode;
 }) {
+  const accessChip = access && (
+    <div className="flex min-w-0 [&>div]:min-w-0 [&_button]:max-w-full" {...data(kind, "access", access.value)}>
+      <PillSelect bordered value={access.value} disabled={access.disabled} ariaLabel={t("myDevices.access.aria", { name: access.name })} onChange={access.onChange}
+        options={[
+          { value: "always", label: t("myDevices.access.always") },
+          { value: "ask", label: t("myDevices.access.ask") },
+          { value: "never", label: t("myDevices.access.never") },
+        ]} />
+    </div>
+  );
+  const rowMenu = menu && <RowMenu kind={kind} menu={menu} />;
+  if (profile) {
+    return (
+      <div role="row" {...rowData} data-online={online ? "yes" : "no"} data-dim={dim ? "" : undefined} className={cn(dim && "opacity-60")}>
+        <div role="cell">
+          <CardRow rowId={kind} icon={<Icon />} label={title} action={rowMenu}
+            state={<span className="whitespace-normal break-words">{type}{sub && <> · {sub}</>}</span>}
+            meta={
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @[561px]/profile:max-w-[min(45vw,27rem)]">
+                {meta}
+                <span className={cn("flex items-center gap-1.5 text-[12px]", online && "text-success")}>
+                  <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", online ? "bg-success" : "bg-ink-tertiary")} />
+                  {presence}
+                </span>
+                {accessChip}
+              </div>
+            }>
+            {children}
+          </CardRow>
+        </div>
+      </div>
+    );
+  }
   const reset = "@[44rem]/remote:[grid-area:auto]";
   return (
     <div role="row" {...rowData} data-online={online ? "yes" : "no"} data-dim={dim ? "" : undefined} className="border-b border-hairline/40 hover:bg-hover">
@@ -96,19 +131,10 @@ export function ComputerTableRow({ kind, icon: Icon, title, sub, type, presence,
           {meta && <span className="flex min-w-0 flex-wrap items-center gap-1" {...data(kind, "meta")}>{meta}</span>}
         </div>
         <div role="cell" className={cn("flex min-w-0 [grid-area:2/2]", reset)}>
-          {access && (
-            <div className="flex min-w-0 [&>div]:min-w-0 [&_button]:max-w-full" {...data(kind, "access", access.value)}>
-              <PillSelect bordered value={access.value} disabled={access.disabled} ariaLabel={t("myDevices.access.aria", { name: access.name })} onChange={access.onChange}
-                options={[
-                  { value: "always", label: t("myDevices.access.always") },
-                  { value: "ask", label: t("myDevices.access.ask") },
-                  { value: "never", label: t("myDevices.access.never") },
-                ]} />
-            </div>
-          )}
+          {accessChip}
         </div>
         <div role="cell" className={cn("flex justify-end [grid-area:1/2]", reset)}>
-          {menu && <RowMenu kind={kind} menu={menu} />}
+          {rowMenu}
         </div>
       </div>
       {children && <div className="flex flex-col gap-1 pb-2.5 pl-[2.625rem]">{children}</div>}

@@ -312,6 +312,10 @@ const __BUILD_DATE__: string;
        * this computer only. `keyBases` lists which loopback bases have a key
        * (never the key value); `setKey`/`clearKey` store or remove one and
        * re-probe. Absent on remote server pages and in older desktop builds. */
+      agentSessions?: {
+        status(): Promise<{ enabled: boolean; failures: string[] }>;
+        set(enabled: boolean): Promise<{ enabled: boolean; failures: string[] }>;
+      };
       localModels?: {
         keyBases(): Promise<string[]>;
         setKey(base: string, key: string): Promise<boolean>;

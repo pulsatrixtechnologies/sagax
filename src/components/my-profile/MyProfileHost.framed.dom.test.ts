@@ -105,14 +105,15 @@ describe("My profile's host and a framed view", () => {
   });
 
   it("a view that waits for its lot keeps the host's bar and today's page", () => {
-    mount("routines-calendar");
+    mount("routines-webhooks");
     expect(container.querySelector("[data-profile-frame]")).toBeNull();
     expect(container.querySelector("[data-my-profile-bar]")).not.toBeNull();
     expect(container.querySelector('[data-page="routines"]')).not.toBeNull();
   });
 
   it("moves focus from the host to the profile frame so Escape works immediately", () => {
-    mount("routines-calendar");
+    // routines-calendar is framed by this lot, so a view that still waits owns the host bar
+    mount("routines-webhooks");
     expect(document.activeElement).toBe(container.querySelector("[data-my-profile]"));
     act(() => { source.dispatch({ type: "showProfile" }); });
     expect(document.activeElement).toBe(container.querySelector("[data-profile-frame]"));
@@ -120,7 +121,7 @@ describe("My profile's host and a framed view", () => {
     expect(state.activeView).toBe("chat");
   });
 
-  it("the frame's back goes to the profile and names it, its pill opens it, and the List and the Run logs keep one page", () => {
+  it("the frame's back goes to the profile and names it, its pill opens it, and the Routines family keeps one page", () => {
     mount("routines-logs");
     const page = container.querySelector('[data-page="routines"]');
     const frame = container.querySelector("[data-profile-frame]");
@@ -128,6 +129,10 @@ describe("My profile's host and a framed view", () => {
     expect(container.querySelector('[data-page="routines"]')).toBe(page);
     expect(container.querySelector("[data-profile-frame]")).toBe(frame);
     expect(frame?.getAttribute("data-profile-view")).toBe("routines");
+    act(() => { source.dispatch({ type: "showProfile", view: "routines-calendar" }); });
+    expect(container.querySelector('[data-page="routines"]')).toBe(page);
+    expect(container.querySelector("[data-profile-frame]")).toBe(frame);
+    expect(frame?.getAttribute("data-profile-view")).toBe("routines-calendar");
     const back = container.querySelector<HTMLElement>("[data-profile-frame-back]")!;
     expect(back.getAttribute("aria-label")).toBe("My profile");
     act(() => { back.click(); });

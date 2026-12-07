@@ -302,6 +302,25 @@ describe("BotListItem", () => {
     expect(markup).toContain("Waiting on a teammate…");
   });
 
+  // #6031: the row says who is awaited and what that teammate is asked for
+  it("names the awaited teammate and the work it owes", () => {
+    const markup = renderRow(bot({
+      waitingForTeammates: true, busy: false, activity: "idle",
+      waitingOnTeammates: [{ botId: "geo", name: "Geo", work: "Rewrite the pricing page", threadId: "t-geo" }],
+    }));
+    expect(markup).toContain("Waiting on Geo: Rewrite the pricing page…");
+    expect(markup).toContain('data-testid="teammate-wait-dot"');
+    expect(markup).not.toContain("Waiting on a teammate…");
+  });
+
+  it("counts them when a list of names would fill the row", () => {
+    const markup = renderRow(bot({
+      waitingForTeammates: true, busy: false, activity: "idle",
+      waitingOnTeammates: ["Milo", "Lina", "Geo", "Ada"].map((name) => ({ botId: `bot-${name}`, name, work: "Review the changelog" })),
+    }));
+    expect(markup).toContain("Waiting on 4 teammates…");
+  });
+
   it("keeps real sibling work visible while another thread waits for a teammate", () => {
     const markup = renderRow(bot({ waitingForTeammates: true, busy: true, activity: "working" }));
     expect(markup).toContain('data-testid="working-dot"');

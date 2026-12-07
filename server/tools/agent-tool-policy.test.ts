@@ -7,6 +7,8 @@ describe("built-in agent tool read policy", () => {
       "list_bots",
       "list_team_setup",
       "list_shared_computers",
+      "list_coding_sessions",
+      "read_coding_session_reply",
       "list_rooms",
       "list_threads",
       "check_delegation",

@@ -27,7 +27,7 @@ interface ServerSessions {
 }
 
 /** The signed-in devices the server lists for this person. */
-function useServerSessions(): ServerSessions {
+function useServerSessions(enabled: boolean): ServerSessions {
   const [sessions, setSessions] = useState<ServerSession[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +35,7 @@ function useServerSessions(): ServerSessions {
   const [ending, setEnding] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     const { signal } = controller;
     void api<{ current: string | null; sessions: ServerSession[] }>("/api/me/sessions", { signal })
@@ -50,7 +51,7 @@ function useServerSessions(): ServerSessions {
         if (!signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, []);
+  }, [enabled]);
 
   const signOut = (id: string) => {
     setEnding(id);
@@ -79,14 +80,17 @@ export interface MyDeviceRows {
 
 /** `companion`: this computer's phone controller (usePhoneSetupController),
  * which the caller owns because its pairing flow uses the same one. */
-export function useMyDeviceRows(c: Pick<PhoneSetupController, "state" | "busy" | "act">): MyDeviceRows {
+export function useMyDeviceRows(c: Pick<PhoneSetupController, "state" | "busy" | "act">, currentComputerOnly = false): MyDeviceRows {
   const advanced = useAdvancedMode();
-  const listed = myDevices(useDesktopBridgeStatus());
-  const served = useServerSessions();
+  const devices = myDevices(useDesktopBridgeStatus());
+  const listed = currentComputerOnly ? devices.filter((device) => device.current && device.kind === "computer") : devices;
+  const served = useServerSessions(!currentComputerOnly);
   const phones = companionPhones(c.state);
   // this window is the desktop app on its own computer: the list names it even
   // where the server lists no device
-  const thisComputer = companionBridge() ? c.state?.discovery?.name || t("settings.thisComputer.title") : null;
+  const thisComputer = companionBridge() || currentComputerOnly
+    ? c.state?.discovery?.name || t("settings.thisComputer.title")
+    : null;
   const model = deviceRowsModel({ listed, phones, sessions: served.sessions, current: served.current, thisComputer });
 
   const phoneById = new Map(phones.map((phone) => [phone.id, phone]));

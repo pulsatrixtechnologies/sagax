@@ -958,7 +958,7 @@ peux l'entendre, dialoguer avec lui et me revenir avec un résumé. »
   règles Refuser et Demander d'abord s'appliquent comme pour le mode message.
 - Code : `shared/outbound-call.ts`, `server/outbound/outbound-calls.ts`,
   `server/outbound/outbound-wiring.ts`, `server/bots/bot-inbound-telephony.ts`. Tests :
-  `server/outbound-conversation.test.ts` (cycle complet, faux Twilio et fausse
+  `business/server/outbound/outbound-conversation.test.ts` (cycle complet, faux Twilio et fausse
   voix temps réel).
 
 ### 10.1 Tout appel passe par `place_phone_call` (2026-10-28)
@@ -971,4 +971,4 @@ d'organisation et même liste « Ne pas appeler ». Un essai à blanc et l'appel
 harnais lui-même passent tels quels. Un `place_phone_call` en mode message sans
 `from` part de la ligne Perspicax Voice de la personne. `voice_sms` est traité
 comme un texto Twilio : même carte et mêmes destinataires permis. Tests :
-`server/voice-call-redirect-parity.test.ts`.
+`business/server/outbound/voice-call-redirect-parity.test.ts`.

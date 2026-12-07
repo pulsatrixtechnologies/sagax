@@ -140,6 +140,7 @@ struct PanelInlineText: View {
 // MARK: - Details
 
 struct BotPanelDetails: View {
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     @Environment(\.desktopTheme) private var theme
     @Environment(\.openWindow) private var openWindow
     @EnvironmentObject private var session: Session
@@ -157,8 +158,9 @@ struct BotPanelDetails: View {
     @State private var suggestionsSetup: [BotSetupStep]?
     /// The Admin link that adds this bot to Slack, for Suggested > Add to Slack.
     @State private var slackURL: URL?
-    /// Suggested > Add to meeting: a new routine from the Upcoming card.
-    @State private var meetingRequest = 0
+    /// Suggested can open the editor while Upcoming is hidden.
+    @State private var addingRoutine = false
+    @State private var routinesRevision = 0
 
     init(bot: Bot) {
         self.bot = bot
@@ -173,36 +175,9 @@ struct BotPanelDetails: View {
         // while the bot keeps none) takes no gap, as a flex gap skips an
         // empty child's box only when it is not rendered at all
         PanelSectionStack(spacing: 24) {
-            // Activity: Upcoming, Suggested, Computer card, Voice chat (#2127).
-            AnyView(BotPanelRoutines(bot: bot, createRequest: meetingRequest))
-            DesktopBotSuggestionsCard(
-                bot: bot,
-                setup: suggestionsSetup,
-                slackURL: slackURL,
-                onSlack: { shell.showPersona(.slack) },
-                onAddToMeeting: { meetingRequest += 1 }
-            ) { action in
-                switch action {
-                case let .openThread(threadId): session.openChat(threadId: threadId)
-                case .openSection("routines"): meetingRequest += 1
-                case let .openSection(name): shell.showPersona(DesktopPanelSection(rawValue: name))
-                }
+            ForEach(prefs.uiLayout.visible(.botPanelSections), id: \.self) { id in
+                AnyView(section(id))
             }
-            BotPanelComputerCard(bot: bot) {
-                DesktopComputerWindow.open(botId: bot.id, openWindow: openWindow, model: shell)
-            }
-            BotPanelVoiceChat(bot: bot)
-            // Progressive disclosure: tasks, coding, remote sessions stay.
-            BotTaskListCard(bot: bot) { threadId in session.openChat(threadId: threadId) }
-            if showsActivity {
-                if activity.showsCodingSection {
-                    AnyView(codingSection)
-                }
-                if showAllHistory, activity.list != nil, !activity.showsCodingSection {
-                    AnyView(allHistoryRow)
-                }
-            }
-            BotPanelRemoteSessions(model: remoteSessions)
         }
         .padding(.top, 8)
         // the panel's 1 pt leading border sits inside the desktop's px-4
@@ -229,6 +204,10 @@ struct BotPanelDetails: View {
             activity.stop()
             remoteSessions.stop()
         }
+        .sheet(isPresented: $addingRoutine) {
+            RoutineEditorView(routine: nil, presetBotId: bot.id) { routinesRevision += 1 }
+                .environmentObject(session)
+        }
         .sheet(item: $route) { route in
             BotActivitySheet(botId: bot.id, route: route, model: activity) { _, threadId in
                 self.route = nil
@@ -239,6 +218,49 @@ struct BotPanelDetails: View {
                 }
             }
             .environmentObject(session)
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ id: String) -> some View {
+        switch id {
+        case "routines":
+            BotPanelRoutines(bot: bot, revision: routinesRevision, openEditor: { addingRoutine = true })
+        case "suggestions":
+            DesktopBotSuggestionsCard(
+                bot: bot, setup: suggestionsSetup, slackURL: slackURL,
+                onSlack: { shell.showPersona(.slack) }, onAddToMeeting: { addingRoutine = true }
+            ) { action in
+                switch action {
+                case let .openThread(threadId): session.openChat(threadId: threadId)
+                case .openSection("routines"): addingRoutine = true
+                case let .openSection(name): shell.showPersona(DesktopPanelSection(rawValue: name))
+                }
+            }
+        case "computer":
+            BotPanelComputerCard(bot: bot) {
+                DesktopComputerWindow.open(botId: bot.id, openWindow: openWindow, model: shell)
+            }
+        case "voiceChat":
+            BotPanelVoiceChat(bot: bot)
+        case "taskList":
+            BotTaskListCard(bot: bot) { threadId in session.openChat(threadId: threadId) }
+        case "coding":
+            if showsActivity, activity.showsCodingSection {
+                codingSection
+            } else if showsActivity, showAllHistory, activity.list != nil {
+                allHistoryRow
+            }
+        case "remoteSessions":
+            BotPanelRemoteSessions(model: remoteSessions)
+        case "permissions":
+            if prefs.showPanelPermissions, session.surfaceGate.organization { BotPanelPermissionRefusals(botId: bot.id).id(bot.id) }
+        case "provenance":
+            if let stamp = bot.installedPackage, stamp.source == "org" {
+                BotPanelPackageOrigin(stamp: stamp)
+            }
+        default:
+            EmptyView()
         }
     }
 
@@ -652,8 +674,8 @@ struct BotPanelRoutines: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var model: DesktopShellModel
     let bot: Bot
-    /// Bumped by Suggested > Add to meeting: opens the new-routine editor.
-    var createRequest: Int = 0
+    var revision: Int = 0
+    var openEditor: (() -> Void)? = nil
 
     @State private var routines: [Routine] = []
     @State private var loaded = false
@@ -686,7 +708,7 @@ struct BotPanelRoutines: View {
                 Menu {
                     Button(String(localized: "Run logs"), systemImage: "list.bullet.rectangle") { model.show(.automations) }
                     Button(String(localized: "Routines"), systemImage: "calendar") { model.show(.automations) }
-                    Button(String(localized: "New routine"), systemImage: "plus") { adding = true }
+                    Button(String(localized: "New routine"), systemImage: "plus", action: addRoutine)
                 } label: {
                     DesktopIconView(icon: .ellipsis, size: 15)
                         .foregroundStyle(theme.inkSecondary)
@@ -699,14 +721,17 @@ struct BotPanelRoutines: View {
             AnyView(list)
             }
         }
-        .task { await load() }
-        .onValueChange(of: createRequest) { _ in adding = true }
+        .task(id: revision) { await load() }
         .sheet(isPresented: $adding) {
             RoutineEditorView(routine: nil, presetBotId: bot.id) { await load() }
                 .environmentObject(session)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("desktop-panel-routines")
+    }
+
+    private func addRoutine() {
+        if let openEditor { openEditor() } else { adding = true }
     }
 
     /// A bot without routines: one centered, quiet line. "Ask it in chat" opens
@@ -730,7 +755,7 @@ struct BotPanelRoutines: View {
                     return .handled
                 })
                 .accessibilityIdentifier("desktop-panel-routines-hint")
-            Button { adding = true } label: {
+            Button(action: addRoutine) {
                 Text("New routine")
                     .font(theme.font(12))
                     .foregroundStyle(theme.inkSecondary)

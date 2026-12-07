@@ -115,6 +115,37 @@ describe("fast-gate.sh", () => {
     expect(out).not.toContain("other.test.ts");
   });
 
+  // #6438: the light push asks for beside, not tests. A changed test and the
+  // tests of a changed source's stem run. A test that only imports the source
+  // does not.
+  it("selects a changed test and the tests beside a changed source, not an importer", () => {
+    write("src/b.test.ts", "// beside b\n");
+    write("src/imports-b.test.ts", 'import { b } from "./b";\n');
+    git("add", "-A");
+    git("commit", "-q", "-m", "tests");
+    write("src/b.ts", "export const b = 2;\n");
+    write("src/a.test.ts", "// changed test\n");
+    const { out } = gate("--base", "HEAD", "--only", "beside", "--dry-run");
+    expect(out).toContain("'src/a.test.ts'");
+    expect(out).toContain("'src/b.test.ts'");
+    expect(out).not.toContain("imports-b.test.ts");
+    expect(out).not.toContain("[tests]");
+    expect(out).not.toContain("[related]");
+  });
+
+  it("runs locale catalogs only when --only names them", () => {
+    write("package.json", JSON.stringify({ scripts: { typecheck: join(fakeBin, "typecheck"), "check:terms": join(fakeBin, "terms"), "i18n:check": join(fakeBin, "catalogs") } }));
+    write("src/a.ts", "export const a = 2;\n");
+    const named = gate("--base", "main", "--only", "catalogs", "--dry-run");
+    expect(named.out).toContain("[catalogs] npm run -s i18n:check");
+    expect(named.out).not.toContain("[typecheck]");
+    expect(named.out).not.toContain("[tests]");
+    expect(named.out).not.toContain("[beside]");
+    const wide = gate("--base", "main", "--dry-run");
+    expect(wide.out).not.toContain("[catalogs]");
+    expect(wide.out).not.toContain("[beside]");
+  });
+
   it("runs every test that imports a touched source, wherever it lives", () => {
     write("tests/imports-b.test.ts", 'import { b } from "../src/b.ts";\n');
     write("tests/mocks-b.test.ts", 'vi.mock("../src/b", () => ({}));\nconst m = await import("../src/b.js");\n');
@@ -341,6 +372,28 @@ describe("fast-gate.sh", () => {
     expect(cut.out).toContain("fast-gate: related: 3 of 4 test file(s) that reach the touched sources through imports run here (about 32s of the 40s ceiling); the ceiling cut 1, listed in related-cut.txt of the logs: they run after the merge");
     expect(readFileSync(join(repo, ".gate-logs", "related-cut.txt"), "utf8")).toBe("src/ui/heavy.test.ts\n");
   }, 60_000);
+
+  // #6407: a changed file imported by many suites had no time ceiling, so
+  // the pre-push lane held those tests with no bound. They now have the
+  // same 150s estimate as the related tests. The test beside the touched
+  // file stays. The summary names how many the ceiling cut.
+  it("budgets the tests that directly import a touched source at 150s and names the ones it cuts", () => {
+    write("src/leaf.ts", "export const leaf = 1;\n");
+    write("src/leaf.test.ts", 'import { leaf } from "./leaf";\n');
+    write("src/near.test.ts", 'import { leaf } from "./leaf";\n');
+    write("src/far.test.ts", 'import { leaf } from "./leaf";\n');
+    write("scripts/testing/vitest-shard-weights.json", JSON.stringify({ "src/far.test.ts": 200, "src/near.test.ts": 40 }));
+    git("add", "-A");
+    git("commit", "-q", "-m", "tests");
+    write("src/leaf.ts", "export const leaf = 2;\n");
+    const { out } = gate("--base", "HEAD", "--only", "tests", "--dry-run");
+    const tests = out.split("\n").find((l) => l.startsWith("[tests]")) ?? "";
+    expect(tests).toContain("'src/leaf.test.ts'");
+    expect(tests).toContain("'src/near.test.ts'");
+    expect(tests).not.toContain("far.test.ts");
+    expect(out).toContain("fast-gate: direct imports: 1 of 2 test file(s) that import a touched source run here (about 40s of the 150s ceiling); the ceiling cut 1, listed in direct-cut.txt of the logs: they run after the merge");
+    expect(readFileSync(join(repo, ".gate-logs", "direct-cut.txt"), "utf8")).toBe("src/far.test.ts\n");
+  });
 
   it("runs the checks in parallel, never more than the cap, and is green", () => {
     write("src/a.ts", "export const a = 2;\n");

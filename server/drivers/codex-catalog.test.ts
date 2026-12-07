@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 function scratchHome(files: Record<string, string>, parent = tmpdir()): string {
-  const home = mkdtempSync(join(parent, "omb-codex-catalog-"));
+  const home = mkdtempSync(join(parent, "demo-codex-catalog-"));
   scratchDirs.push(home);
   const root = join(home, ".codex");
   mkdirSync(root, { recursive: true });
@@ -62,8 +62,8 @@ describe("decodeCodexSelection", () => {
   });
 
   it("splits provider-encoded custom ids", () => {
-    expect(decodeCodexSelection("omlx::Qwen3.6-35B-A3B-bf16:qwen3-5-6-n-r-reasoning")).toEqual({
-      model: "Qwen3.6-35B-A3B-bf16:qwen3-5-6-n-r-reasoning",
+    expect(decodeCodexSelection("omlx::Demo-Taggable-Chat:reasoning")).toEqual({
+      model: "Demo-Taggable-Chat:reasoning",
       modelProvider: "omlx",
     });
   });
@@ -71,7 +71,7 @@ describe("decodeCodexSelection", () => {
 
 describe("readCodexModelCatalog", () => {
   it("returns the static cloud fallback when there is no config or CLI probe", async () => {
-    expect(await readCodexModelCatalog({ HOME: join(tmpdir(), "omb-codex-missing-home") })).toEqual(
+    expect(await readCodexModelCatalog({ HOME: join(tmpdir(), "demo-codex-missing-home") })).toEqual(
       STATIC_CODEX_MODELS,
     );
   });
@@ -79,7 +79,7 @@ describe("readCodexModelCatalog", () => {
   it("uses every visible page from the installed Codex app-server catalog", async () => {
     chmodSync(FAKE_CLI, 0o755);
     const catalog = await readCodexModelCatalog(
-      { HOME: join(tmpdir(), "omb-codex-app-server-models"), PATH: process.env.PATH },
+      { HOME: join(tmpdir(), "demo-codex-app-server-models"), PATH: process.env.PATH },
       fetch,
       FAKE_CLI,
     );
@@ -96,7 +96,7 @@ describe("readCodexModelCatalog", () => {
   it("adds a Fast row after each model that offers Fast and does not already run on it", async () => {
     chmodSync(FAKE_CLI, 0o755);
     const catalog = await readCodexModelCatalog(
-      { HOME: join(tmpdir(), "omb-codex-app-server-tiers"), PATH: process.env.PATH, FAKE_CODEX_TIERS: "1" },
+      { HOME: join(tmpdir(), "demo-codex-app-server-tiers"), PATH: process.env.PATH, FAKE_CODEX_TIERS: "1" },
       fetch,
       FAKE_CLI,
     );
@@ -137,7 +137,7 @@ describe("readCodexModelCatalog", () => {
     const home = scratchHome({
       "config.toml": `
 model_provider = "omlx"
-model = "Qwen3.6-35B-A3B-bf16:qwen3-5-6-n-r-reasoning"
+model = "Demo-Taggable-Chat:reasoning"
 
 [model_providers.omlx]
 name = "oMLX"
@@ -145,10 +145,10 @@ base_url = "http://127.0.0.1:9/v1"
 `,
       "omlx.config.toml": `
 model_provider = "omlx"
-model = "GLM-5.2-mxfp4"
+model = "Demo-5.2-compact"
 `,
       "model-catalogs/omlx-models.json": JSON.stringify({
-        models: [{ slug: "GLM-5.2-mxfp4", display_name: "GLM-5.2-mxfp4 (oMLX)" }],
+        models: [{ slug: "Demo-5.2-compact", display_name: "Demo-5.2-compact (oMLX)" }],
       }),
     });
 
@@ -156,13 +156,13 @@ model = "GLM-5.2-mxfp4"
       throw new Error("live probe should not be required");
     });
 
-    expect(catalog.default).toBe(encodeCodexSelection("omlx", "Qwen3.6-35B-A3B-bf16:qwen3-5-6-n-r-reasoning"));
+    expect(catalog.default).toBe(encodeCodexSelection("omlx", "Demo-Taggable-Chat:reasoning"));
     expect(catalog.options.slice(0, STATIC_CODEX_MODELS.options.length)).toEqual(STATIC_CODEX_MODELS.options);
     expect(catalog.options.filter((option) => option.custom).map((option) => option.id)).toEqual([
-      encodeCodexSelection("omlx", "Qwen3.6-35B-A3B-bf16:qwen3-5-6-n-r-reasoning"),
-      encodeCodexSelection("omlx", "GLM-5.2-mxfp4"),
+      encodeCodexSelection("omlx", "Demo-Taggable-Chat:reasoning"),
+      encodeCodexSelection("omlx", "Demo-5.2-compact"),
     ]);
-    expect(catalog.options.find((option) => option.id.endsWith("GLM-5.2-mxfp4"))?.label).toBe("GLM-5.2-mxfp4 (oMLX)");
+    expect(catalog.options.find((option) => option.id.endsWith("Demo-5.2-compact"))?.label).toBe("Demo-5.2-compact (oMLX)");
   });
 
   it("keeps an official-looking model slug bound to its configured local provider", async () => {
@@ -195,7 +195,7 @@ name = "oMLX"
     const ignored = scratchHome({
       "config.toml": `model_provider = "omlx"\nmodel = "ignored"\n`,
     });
-    const parent = mkdtempSync(join(tmpdir(), "omb-codex-home-"));
+    const parent = mkdtempSync(join(tmpdir(), "demo-codex-home-"));
     scratchDirs.push(parent);
     const codexHome = join(parent, "codex");
     mkdirSync(codexHome, { recursive: true });
@@ -283,7 +283,7 @@ describe("CodexDriver catalog", () => {
     const home = scratchHome({
       "config.toml": `
 model_provider = "omlx"
-model = "MiniMax-M3-4bit"
+model = "Demo-Compact-Chat"
 
 [model_providers.omlx]
 name = "oMLX"
@@ -297,7 +297,7 @@ name = "oMLX"
       config: { ...CodexDriver.defaultConfig(), cli: FAKE_CLI },
     });
     try {
-      expect(instance.models.options.some((option) => option.id === "omlx::MiniMax-M3-4bit" && option.custom)).toBe(true);
+      expect(instance.models.options.some((option) => option.id === "omlx::Demo-Compact-Chat" && option.custom)).toBe(true);
       expect(instance.refreshModels).toEqual(expect.any(Function));
     } finally {
       await instance.dispose();

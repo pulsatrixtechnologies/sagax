@@ -336,7 +336,7 @@ sees them:
 - `/.well-known/openmausbot/environment`: the environment probe every
   released server answers (`/.well-known/sagax/` exists only from 0.4.0).
 - `openmaus.grok/1`: the bot starter document format shared with the desktop and server.
-- The health body's `app: "openmausbot"`.
+- Health `app` is `sagax`. Clients still accept `openmausbot` during a rolling upgrade.
 - `omb_pair_`: the pairing credential prefix.
 - `openmausbot-phone-credential-v1` and `OpenMausBot phone credential v1`:
   the phone credential encryption labels (#63). Changing them breaks

@@ -204,11 +204,17 @@ struct BotProfilePage: View {
                 // than it scrolls or stacks inside itself, it never widens
                 // the whole page past both edges (#4041).
                 .frame(width: viewport.size.width)
+                #if DEBUG
+                .background {
+                    if let offset = Self.parityScrollOffset { ScrollOffsetSetter(offset: offset) }
+                }
+                #endif
             }
             #if DEBUG
             // `-parityBotProfileScroll tabs|accounts|more` (the captures): scroll there once loaded
             .task {
-                guard let anchor = UserDefaults.standard.string(forKey: "parityBotProfileScroll") else { return }
+                guard Self.parityScrollOffset == nil,
+                      let anchor = UserDefaults.standard.string(forKey: "parityBotProfileScroll") else { return }
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
                 proxy.scrollTo("bot-profile-anchor.\(anchor)", anchor: .top)
             }
@@ -217,15 +223,18 @@ struct BotProfilePage: View {
             .scrollIndicators(.visible)
             // typing in the hero fields: drag the list to put the keyboard away (G17)
             .scrollDismissesKeyboard(.interactively)
+            // the bar takes its own material once the name passes under it:
+            // the system's dimming under the status bar darkened the banner (#6323)
+            .topScrollEdgeEffectHiddenCompat()
             }
-            if fillsMain { topBar }
+            if fillsMain { topBar } else { phoneBar }
         }
-        // the top of the safe area is the bar's lower edge (the iPad's own
-        // bar is 56 under it)
+        // the bar's lower edge: the iPad's bar is 56 under the top of the
+        // safe area, the phone's `phoneBarHeight`
         .overlay(alignment: .top) {
             GeometryReader { box in
                 Color.clear.onValueChange(of: box.frame(in: .global).minY, initial: true) { top in
-                    barEdge = top + (fillsMain ? 56 : 0)
+                    barEdge = top + (fillsMain ? 56 : phoneBarHeight)
                     condense()
                 }
             }
@@ -234,25 +243,14 @@ struct BotProfilePage: View {
             .accessibilityHidden(true)
         }
         .background(Theme.bg.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if !fillsMain {
-                ToolbarItem(placement: .topBarLeading) {
-                    ProfileBackButton { actions.close() }
-                }
-                ToolbarItem(placement: .principal) {
-                    condensedTitle.opacity(condensed ? 1 : 0)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    headerActions
-                }
-            }
-        }
-        .toolbarBackground(condensed ? AnyShapeStyle(.bar) : AnyShapeStyle(bannerTop), for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .navigationBarHidden(fillsMain)
-        // One back button: ours, not the system one beside it.
+        // Our own bar on the phone as on the iPad: the system bar wrapped our
+        // round controls in a second glass ring and kept the banner from
+        // running under it (#6323). The swipe back still works.
+        .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
+        .background {
+            if !fillsMain { SwipeBackBridge() }
+        }
         .task(id: bot.id) { await loadSummaries() }
         .onValueChange(of: query) { _ in followSearch() }
         .sheet(isPresented: $reachOpen, onDismiss: { Task { await loadReach() } }) {
@@ -303,16 +301,44 @@ struct BotProfilePage: View {
         let colors = ProfileBanner.colors(accent: accent, mascot: body, base: washBaseHex)
         return (Color(hex: colors.from), Color(hex: colors.to))
     }
-    private var bannerTop: Color { bannerColors.from }
 
+    /// The phone's bar: the round back control centred where the panel it
+    /// came from draws its own (`PhonePanelMetrics.barCentre`), on the page margin.
+    private var phoneBarHeight: CGFloat { Theme.PhonePanel.barCentre * 2 }
+
+    /// The wash under the phone's bar and below it, from the top of the safe
+    /// area: the 54 pt system bar it replaces plus the former 104 pt banner,
+    /// so the mascot and everything under it keep their place.
+    private let phoneBannerHeight: CGFloat = 158
+
+    #if DEBUG
+    /// `-parityBotProfileScroll overscroll|<points>` (the captures, #6323):
+    /// the page pulled 120 pt past its top, or scrolled that far down.
+    private static var parityScrollOffset: CGFloat? {
+        guard let raw = UserDefaults.standard.string(forKey: "parityBotProfileScroll") else { return nil }
+        if raw == "overscroll" { return -120 }
+        return Double(raw).map { CGFloat($0) }
+    }
+    #endif
+
+    /// The wash. The bar floats over it (iPad and phone); on the phone it
+    /// also runs up under the status bar to the top of the screen, and a
+    /// pull past the top stretches it there: never the page's colour
+    /// between the bar and the banner (#6323).
     private var banner: some View {
-        LinearGradient(
-            colors: [bannerColors.from, bannerColors.to],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        // iPad: the bar floats over the wash, so the wash runs under it
-        .frame(height: fillsMain ? 152 : 104)
+        GeometryReader { box in
+            // how far the banner's top sits under the top of the screen: the
+            // safe area at rest, more while the page is pulled down
+            let above = fillsMain ? 0 : max(0, box.frame(in: .global).minY)
+            LinearGradient(
+                colors: [bannerColors.from, bannerColors.to],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(width: box.size.width, height: box.size.height + above)
+            .offset(y: -above)
+        }
+        .frame(height: fillsMain ? 152 : phoneBannerHeight)
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier("bot-profile-banner")
         .accessibilityHidden(true)
@@ -375,69 +401,151 @@ struct BotProfilePage: View {
         .accessibilityIdentifier("bot-profile-condensed-title")
     }
 
-    /// Private / Shared (a label, never a button), Share, then the "…" menu.
+    private var hasActionsMenu: Bool { context.archive || context.delete }
+
+    /// Private / Shared: a label, never a button.
+    private func visibilityLabel(glyph: CGFloat, font: Font, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: privateBot ? "lock" : "person.2")
+                .font(.system(size: glyph, weight: .regular))
+            Text(privateBot ? "Private" : "Shared")
+                .font(font)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .foregroundStyle(color)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("bot-profile-visibility")
+    }
+
+    /// The "…" menu's items: Archive, Delete (only where this pairing allows them).
+    @ViewBuilder
+    private var actionsMenuItems: some View {
+        if context.archive {
+            Button {
+                Haptics.selection()
+                actions.archive()
+            } label: {
+                Label("Archive…", systemImage: "archivebox")
+            }
+            .accessibilityIdentifier("bot-profile-archive")
+        }
+        if context.delete {
+            Button(role: .destructive) {
+                Haptics.selection()
+                actions.delete()
+            } label: {
+                Label("Delete bot…", systemImage: "trash")
+            }
+            .accessibilityIdentifier("bot-profile-delete")
+        }
+    }
+
+    /// iPad: Private / Shared, Share, then the "…" menu, each in the desktop's chrome.
     private var headerActions: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                Image(systemName: privateBot ? "lock" : "person.2")
-                    .font(.system(size: 11, weight: .regular))
-                Text(privateBot ? "Private" : "Shared")
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .foregroundStyle(fillsMain ? desktopTheme.inkSecondary : Theme.textSecondary)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("bot-profile-visibility")
+            visibilityLabel(glyph: 11, font: .system(size: 12, weight: .medium), color: desktopTheme.inkSecondary)
             if canShare {
                 Button(action: openShare) {
                     Text("Share")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(fillsMain ? desktopTheme.ink : Theme.textPrimary)
+                        .foregroundStyle(desktopTheme.ink)
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.horizontal, 12)
-                        .frame(height: fillsMain ? 36 : 30)
-                        .background(Capsule().fill(fillsMain ? desktopTheme.elevated : Theme.cardRaised))
-                        .overlay(Capsule().strokeBorder(fillsMain ? desktopTheme.hairlineWeak : Theme.hairline, lineWidth: 1))
+                        .frame(height: 36)
+                        .background(Capsule().fill(desktopTheme.elevated))
+                        .overlay(Capsule().strokeBorder(desktopTheme.hairlineWeak, lineWidth: 1))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("bot-profile-share")
             }
-            if context.archive || context.delete {
-                Menu {
-                    if context.archive {
-                        Button {
-                            Haptics.selection()
-                            actions.archive()
-                        } label: {
-                            Label("Archive…", systemImage: "archivebox")
-                        }
-                        .accessibilityIdentifier("bot-profile-archive")
-                    }
-                    if context.delete {
-                        Button(role: .destructive) {
-                            Haptics.selection()
-                            actions.delete()
-                        } label: {
-                            Label("Delete bot…", systemImage: "trash")
-                        }
-                        .accessibilityIdentifier("bot-profile-delete")
-                    }
-                } label: {
+            if hasActionsMenu {
+                Menu { actionsMenuItems } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(fillsMain ? desktopTheme.ink : Theme.textPrimary)
-                        .frame(width: fillsMain ? 36 : 30, height: fillsMain ? 36 : 30)
-                        .background(Circle().fill(fillsMain ? desktopTheme.elevated : Theme.cardRaised))
-                        .overlay(Circle().strokeBorder(fillsMain ? desktopTheme.hairlineWeak : Theme.hairline, lineWidth: 1))
+                        .foregroundStyle(desktopTheme.ink)
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(desktopTheme.elevated))
+                        .overlay(Circle().strokeBorder(desktopTheme.hairlineWeak, lineWidth: 1))
                         .contentShape(Circle())
                 }
                 .accessibilityLabel(Text("More actions"))
                 .accessibilityIdentifier("bot-profile-actions")
             }
         }
+    }
+
+    /// The phone: Private / Shared, Share and the "…" menu in ONE glass
+    /// capsule, as the system groups a bar's items, at the back control's
+    /// height. Nothing inside draws a fill or a ring of its own: the system
+    /// bar's glass around our own drew the doubled outline (#6323).
+    private var phoneActions: some View {
+        let control = Theme.Metric.glassLarge
+        return HStack(spacing: 0) {
+            visibilityLabel(glyph: 13, font: Theme.PhonePanel.pillFont, color: Theme.textSecondary)
+                .padding(.leading, 16)
+                .padding(.trailing, canShare || hasActionsMenu ? 6 : 16)
+            if canShare {
+                Button(action: openShare) {
+                    Text("Share")
+                        .font(Theme.PhonePanel.pillFont)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 8)
+                        .frame(height: control)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, hasActionsMenu ? 0 : 8)
+                .accessibilityIdentifier("bot-profile-share")
+            }
+            if hasActionsMenu {
+                Menu { actionsMenuItems } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 40, height: control)
+                        .contentShape(Rectangle())
+                }
+                .padding(.trailing, 4)
+                .accessibilityLabel(Text("More actions"))
+                .accessibilityIdentifier("bot-profile-actions")
+            }
+        }
+        .frame(height: control)
+        .themeGlass(Capsule(), interactive: canShare || hasActionsMenu)
+        .chatGlassRim(Capsule())
+    }
+
+    /// The phone's bar (#6323): the round back control at the top left and
+    /// the actions capsule at the top right, floating over the banner, which
+    /// runs on under them to the top of the screen. Clear at rest; once the
+    /// name has passed under it, a material with the condensed title.
+    private var phoneBar: some View {
+        HStack(spacing: 8) {
+            ProfileBackButton { actions.close() }
+            condensedTitle
+                .opacity(condensed ? 1 : 0)
+                .frame(maxWidth: .infinity)
+            phoneActions
+        }
+        .padding(.horizontal, Theme.PhonePanel.margin)
+        .frame(height: phoneBarHeight)
+        .frame(maxWidth: .infinity)
+        .background {
+            if condensed {
+                Rectangle().fill(.bar)
+                    .overlay(alignment: .bottom) { Theme.hairline.frame(height: 0.5) }
+                    .ignoresSafeArea(edges: .top)
+                    .transition(.opacity)
+            }
+        }
+        .zIndex(1)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("bot-profile-topbar")
     }
 
     /// iPad: the bar floats over the wash, clear until the name passes

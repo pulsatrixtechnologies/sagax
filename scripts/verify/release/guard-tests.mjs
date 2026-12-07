@@ -348,6 +348,8 @@ export const GUARD_TESTS = [
   // #6261: ios/ keeps its license, the widgets and share extension their
   // Apache text, and ios/LICENSE-SCOPE.md names only real files
   "scripts/testing/ios-license-scope.guard.test.ts",
+  // Keep repository reads in Swift tests visible to desktop change selection.
+  "scripts/verify/release/swift-parity-inputs.guard.test.mjs",
   ...SOURCE_TEXT_TESTS,
 ];
 

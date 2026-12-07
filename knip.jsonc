@@ -33,12 +33,18 @@
     "server/user-sandbox-proxy.ts",
     "server/sandboxd.ts",
     "server/sagax-runner.ts",
+    // business/'s outbound calls load at start through
+    // server/outbound-features.ts (a dynamic import the static scan
+    // cannot see, like server/enterprise.ts); their entry is an entry point
+    "business/server/outbound/index.ts",
     "server/drivers/agents-proxy.ts",
     "server/drivers/dweb-proxy.ts",
     "server/drivers/phone-proxy.ts",
     "server/drivers/imessage-proxy.ts",
     "server/testing/**/*.{ts,mjs,js}",
     "electron/main.mjs",
+    "electron/agent-sessions/session-plugins.mjs",
+    "electron/agent-sessions/uninstall-cli.mjs",
     "electron/*preload*.cjs",
     "electron/*main*.mjs",
     "electron/*.node-test.mjs",

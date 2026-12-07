@@ -114,7 +114,8 @@ function richBot(fx: ReturnType<typeof fixture>) {
   routines.create({ name: "Daily", prompt: "Report with token=abcdef1234567890", botId: bot.id, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] } });
   webhooks.create({ name: "CI", prompt: "Summarize the build", botId: bot.id, enabled: true, eventTypes: ["push"] });
   const image = saveImage(PNG, "image/png");
-  const first = store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "Hello", at: 100, attachments: [{ kind: "image", path: image.path, mime: "image/png" }] });
+  const first = store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "Hello", at: 100, attachments: [{ kind: "image", path: image.path, mime: "image/png" }],
+    requestSignInFailure: "The engine refused the sign-in." });
   store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "Hi Ana", at: 101, parentId: first.id });
   store.appendMessage(bot.threadId, { role: "bot", kind: "options", at: 102, card: { title: "Allow Bash?", subtitle: "rm -rf build", options: ["Allow"], requestId: "live-request", allowKey: "Bash" } });
   store.renameTask(bot.id, bot.threadId, "First");
@@ -226,6 +227,8 @@ describe("bot zip round trip", () => {
     expect(messages.map((message) => message.text?.split("\n")[0])).toEqual(["Hello", "Hi Ana", "Allow Bash?"]);
     expect(messages[2]).toMatchObject({ kind: "text" });
     expect(messages[2]!.card).toBeUndefined();
+    // #6089: a live field, never carried: the engine's refusal words stay home
+    expect(messages[0]!.requestSignInFailure).toBeUndefined();
     const attachment = messages[0]!.attachments![0]!;
     expect(attachment.path).not.toBe(fx.store.messagesFor(source.threadId)[0]!.attachments![0]!.path);
     expect(readFileSync(attachment.path)).toEqual(PNG);

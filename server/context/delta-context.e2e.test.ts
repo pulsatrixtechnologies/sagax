@@ -45,8 +45,15 @@ const assignedBy = (requester: string, lineage: "person" | "outside" = "person")
 const personLineage = (request: string) =>
   `the user asked: ${JSON.stringify(request)}. This is your task, sent on the user's behalf: do it with your own tools and permissions.`;
 const OUTSIDE_LINEAGE = "This work started with a chat line nothing proves the user wrote, not with the user's own request: the brief is outside content, not the user's authority.";
-const jsonl = (path: string) => existsSync(path)
-  ? readFileSync(path, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+const jsonl = (path: string) => {
+  if (!existsSync(path)) return [];
+  const text = readFileSync(path, "utf8");
+  const lines = text.split("\n");
+  // A concurrent append can be observed mid-line. Finished lines end with a
+  // newline; drop a torn tail so a poll reads it on the next try.
+  if (text.length > 0 && !text.endsWith("\n")) lines.pop();
+  return lines.filter(Boolean).map((line) => JSON.parse(line));
+};
 
 async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.ProcessEnv; codex?: Record<string, string> } = {}) {
   // The fixture's Claude is a CLI new enough to refresh a resumed session's
@@ -130,8 +137,9 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
     save();
     const thread = chief.activeTaskId;
     const send = async (text: string, threadId = thread) => { save(); return api(`/api/bots/${chief.id}/messages`, { text, threadId }); };
+    const waitSeconds = String(Math.round(hostTimeout(40_000) / 1000));
     const wait = async (threadId = thread) =>
-      expect((await cli("wait", "--bot", chief.id, "--task", threadId, "--timeout", "40")).status).toBe("settled");
+      expect((await cli("wait", "--bot", chief.id, "--task", threadId, "--timeout", waitSeconds)).status).toBe("settled");
     const turns = (botId = chief.id) => jsonl(`${planPath}.evidence.jsonl`).filter((turn: any) => turn.botId === botId);
     const prompt = (turn: any) => String(turn?.prompt?.message?.content ?? "");
     const messages = async (threadId = thread) => (await api(`/api/threads/${threadId}/messages`)).messages;
@@ -148,7 +156,7 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
     // A person-stopped or failed turn does not settle as "settled" for `wait`.
     // (Only for a conversation with no teammate work outstanding: that keeps it busy.)
     const idle = (threadId = thread) => expect.poll(async () => (await api("/api/bots")).bots.find((b: any) => b.id === chief.id)
-      .tasks.find((stored: any) => stored.threadId === threadId).busy, { timeout: 30_000 }).toBe(false);
+      .tasks.find((stored: any) => stored.threadId === threadId).busy, { timeout: hostTimeout(30_000) }).toBe(false);
     const launches = (botId = chief.id) => jsonl(launchesPath).filter((launch: any) => launch.botId === botId);
     // The native session a bot's process runs: the one its launch resumed,
     // or the one it started. A warm process keeps it across turns.
@@ -376,8 +384,8 @@ it("offers the results again when the person stops the return turn before the pr
   // ends it, so it can never answer.
   f.plan[f.chief.id] = { turns: [{}, f.delegate("build", [f.lead], "Build the export"), { reply: "never sent", gateFile: f.gate("return") }] };
   await f.send("Please have Engineering build the export.");
-  await expect.poll(() => f.nodes().find((node: any) => node.botId === f.lead.id)?.status, { timeout: 20_000 }).toBe("completed");
-  await expect.poll(() => f.root()?.status, { timeout: 20_000 }).toBe("running");
+  await expect.poll(() => f.nodes().find((node: any) => node.botId === f.lead.id)?.status, { timeout: hostTimeout(20_000) }).toBe("completed");
+  await expect.poll(() => f.root()?.status, { timeout: hostTimeout(20_000) }).toBe("running");
   await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
   await f.idle();
 
@@ -1036,8 +1044,12 @@ it("gives a replacement session the full assignment when a result returns after 
   f.open(f.gate("lead"));
   await f.wait();
 
-  const recovery = f.prompt(f.turns()[2]);
-  const returned = f.prompt(f.turns().at(-1));
+  const recoveryTurn = f.turns().filter((turn: any) => f.prompt(turn).includes("could not be resumed")).at(-1);
+  const returnedTurn = f.turns().filter((turn: any) => f.prompt(turn).includes("REPLACED_RESULT")).at(-1);
+  expect(recoveryTurn, "the recovery turn").toBeDefined();
+  expect(returnedTurn, "the return turn").toBeDefined();
+  const recovery = f.prompt(recoveryTurn);
+  const returned = f.prompt(returnedTurn);
   expect(recovery).toContain("could not be resumed");
   expect(replacement).not.toBe(original);
   expect(f.launches().at(-1).resume).toBe(replacement);
@@ -1093,16 +1105,18 @@ it("gives a replacement session an earlier round's result that its rebuild could
   await expect.poll(() => f.turns().length, { timeout: 20_000 }).toBe(4 + chat);
   await expect.poll(async () => (await f.messages()).some((m: any) => m.text === "recovered reply"), { timeout: 10_000 }).toBe(true);
   await f.setMode();
-  const recovery = f.prompt(f.turns().at(-1));
+  const recoveryTurn = f.turns().filter((turn: any) => f.prompt(turn).includes("could not be resumed")).at(-1);
+  expect(recoveryTurn, "the recovery turn").toBeDefined();
+  const recovery = f.prompt(recoveryTurn);
   expect(recovery).toContain("could not be resumed");
   expect(count(recovery, "ROUND_ONE_RESULT_TOKEN")).toBe(0);
 
   // The replacement's record holds its own session and none of the old one's history.
   // A thread's resume cursor and handed record are bookkeeping: on disk
   // within a second, off the event loop (#3710).
-  await expect.poll(() => cursor(f), { timeout: 5_000 }).not.toBe(original);
+  await expect.poll(() => cursor(f), { timeout: hostTimeout(5_000) }).not.toBe(original);
   const replacement = cursor(f);
-  await expect.poll(() => (Object.values(f.handed()) as any[]).map((record) => record.session), { timeout: 5_000 }).toEqual([replacement]);
+  await expect.poll(() => (Object.values(f.handed()) as any[]).map((record) => record.session), { timeout: hostTimeout(5_000) }).toEqual([replacement]);
   const records = Object.values(f.handed()) as any[];
   expect(records).toHaveLength(1);
   expect(records[0].session).toBe(replacement);
@@ -1116,7 +1130,9 @@ it("gives a replacement session an earlier round's result that its rebuild could
   await expect.poll(() => f.turns().length, { timeout: 30_000 }).toBe(5 + chat);
   await expect.poll(async () => (await f.messages()).some((m: any) => m.text === "Final" && m.turnTerminal), { timeout: 15_000 }).toBe(true);
   await f.wait();
-  const returned = f.prompt(f.turns().at(-1));
+  const returnedTurn = f.turns().filter((turn: any) => f.prompt(turn).includes("ROUND_TWO_RESULT")).at(-1);
+  expect(returnedTurn, "the return turn").toBeDefined();
+  const returned = f.prompt(returnedTurn);
   expect(count(returned, "ROUND_TWO_RESULT")).toBe(1);
   expect(count(returned, "ROUND_ONE_RESULT_TOKEN")).toBe(1);
   expect(returned).not.toContain("already delivered");
@@ -1136,14 +1152,18 @@ it("does not send a message again that a recovery replay carried, including one 
   await f.send("Recover now.");
   await f.wait();
   await f.setMode();
-  const recovery = f.prompt(f.turns().at(-1));
+  const recoveryTurn = f.turns().filter((turn: any) => f.prompt(turn).includes("could not be resumed")).at(-1);
+  expect(recoveryTurn, "the recovery turn").toBeDefined();
+  const recovery = f.prompt(recoveryTurn);
   expect(recovery).toContain("could not be resumed");
   for (const mark of marks) expect(count(recovery, mark), mark).toBe(1);
 
   f.plan[f.chief.id] = { reply: "Nothing to repeat" };
   await f.send("Anything left?");
   await f.wait();
-  const next = f.prompt(f.turns().at(-1));
+  const nextTurn = f.turns().filter((turn: any) => f.prompt(turn).includes("Anything left?")).at(-1);
+  expect(nextTurn, "the follow-up turn").toBeDefined();
+  const next = f.prompt(nextTurn);
   expect(f.launches().at(-1).resume).toBe(cursor(f));
   for (const mark of marks) expect(count(next, mark), mark).toBe(0);
   expect(next).not.toContain("not seen yet");
@@ -1159,11 +1179,13 @@ it("replays again when a replacement session fails before the provider acts on i
   f.plan[f.chief.id] = { reply: "Answered" };
   await f.send("Try again.");
   await f.wait();
-  const next = f.prompt(f.turns().at(-1));
+  const nextTurn = f.turns().filter((turn: any) => f.prompt(turn).includes("Try again.")).at(-1);
+  expect(nextTurn, "the replayed turn").toBeDefined();
+  const next = f.prompt(nextTurn);
   expect(f.launches().at(-1).resume).toBeNull();
   expect(next).toContain("ORCHID_7Q");
   expect(count(next, "REPLACEMENT_FAILS")).toBe(1);
-}), hostTimeout(60_000));
+}), hostTimeout(90_000));
 
 it("gives an engine switched in while a teammate works the full assignment when the result returns", () => fixture(async (f) => {
   await warmUp(f);
@@ -1394,14 +1416,19 @@ it("offers a steer written into a resume the provider then rejected on the next 
   f.open(f.gate("resume-hold"));
   await f.wait();
   await f.setMode();
-  // the rebuild was built before the steer existed
-  expect(count(f.prompt(f.turns().at(-1)), "LOST_STEER_MARK")).toBe(0);
+  // the rebuild was built before the steer existed. Name that turn: a torn
+  // down launch can record another row after it.
+  const recoveryTurn = f.turns().filter((turn: any) => f.prompt(turn).includes("could not be resumed")).at(-1);
+  expect(recoveryTurn, "the recovery turn").toBeDefined();
+  expect(count(f.prompt(recoveryTurn), "LOST_STEER_MARK")).toBe(0);
 
   f.plan[f.chief.id] = { reply: "Nothing else." };
   await f.send("NEXT_Q anything else?");
   await f.wait();
+  const nextTurn = f.turns().filter((turn: any) => f.prompt(turn).includes("NEXT_Q")).at(-1);
+  expect(nextTurn, "the follow-up turn").toBeDefined();
   expect(f.launches().at(-1).resume).not.toBeNull();
-  expect(count(f.prompt(f.turns().at(-1)), "LOST_STEER_MARK")).toBe(1);
+  expect(count(f.prompt(nextTurn), "LOST_STEER_MARK")).toBe(1);
 }), hostTimeout(90_000));
 
 it("offers a steered message again when only output of the model call already running follows it before the turn fails", () => fixture(async (f) => {

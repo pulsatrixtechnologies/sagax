@@ -8,6 +8,16 @@
 //   pnpm verify:merge --list          print the plan, run nothing
 //   pnpm verify:merge --ios           run the full Swift suite and simulator build
 //
+// A working push does not run this script (#6438). The pre-push hook runs the
+// light gate for it (lint, typecheck, locale catalogs, source terms, the
+// changed test files and the tests beside a changed source) and writes no
+// stamp. The merge queue's push is a working push, so it runs that light
+// gate too. A rebase that changes no patch never reaches this script either
+// (#6407): the hook runs lint, typecheck, catalogs and terms, and writes no
+// stamp. This script stays the whole gate: a hand run of `pnpm verify:merge`,
+// a push whose environment is SAGAX_GATE=merge (accepted, and nothing sets
+// it), and a push to main or to a release/* branch.
+//
 // Stages, in order:
 //   1. light checks, always: lint, typecheck, locale catalogs, source terms,
 //      skin contrast, unused files (about 30 s together)
@@ -16,18 +26,27 @@
 //   3. the tests of the diff: every changed test file, the tests beside a
 //      changed source (same folder, same stem: foo.test.ts, foo.*.test.ts,
 //      foo.e2e.test.ts), the tests beside a changed route's module, the
-//      tests that import a changed source, and the tests of an area the diff
-//      touches (AREA_TESTS: the connector matrix and the hosts' launch
-//      contract for the connector paths; catalogPlan of guard-tests.mjs: the
-//      catalog budget and wire tests for a file that feeds the tool list)
+//      tests that directly import a changed source and fit the time ceiling
+//      below, and the tests of an area the diff touches (AREA_TESTS: the
+//      connector matrix and the hosts' launch contract for the connector
+//      paths; catalogPlan of guard-tests.mjs: the catalog budget and wire
+//      tests for a file that feeds the tool list)
 //   3b. the related tests: the tests that reach a changed source through
-//      other files, under a time ceiling (#4316). Both lists come from
-//      scripts/fast-gate.sh, the one selection of both gates: a shared list,
-//      a locale key, a menu or a server module merged green here and broke
-//      the tests that depend on it, found only by the run after the merge.
-//      The summary says how many the ceiling cut; they run after the merge.
+//      other files, under a time ceiling (#4316). The tests that directly
+//      import a changed source have the same ceiling, 150 s estimated, as
+//      their own pool (#6407). Both lists come from scripts/fast-gate.sh,
+//      the one selection of both gates: a shared list, a locale key, a menu
+//      or a server module merged green here and broke the tests that depend
+//      on it, found only by the run after the merge. The summary says how
+//      many each ceiling cut; they run after the merge.
+//      A push that is only a rebase with no content change never reaches
+//      this script (#6407). The pre-push hook runs lint, typecheck, catalogs
+//      and terms, and writes no stamp. The merge queue does not run this
+//      gate in its place: its push is a working push.
 //   4. Compile the changed Swift package, app or watch target. Select the
-//      changed test suites and the package suites beside changed sources.
+//      changed test suites and the package suites beside changed sources,
+//      and the package suites that read a changed desktop file (the parity
+//      tests: swiftTestInputs derives what each one reads from its code).
 //      Xcode runs only the selected app or UI suites. Full tests run after merge.
 //      Explicit --ios runs the full suite and the generic simulator build.
 //      A missing Swift binary is reported. Every other probe failure or
@@ -55,15 +74,26 @@
 // its first line is "ok <time>", the rest names any stage skipped on the host)
 // so the pre-push hook can skip a re-run for the same HEAD. The hook trusts
 // only that first line (#4316): a stamp written by anything else (an empty
-// file) still runs the test side of the fast gate. Strips every GIT_*
-// from the process env before any stage so a leaked hook GIT_DIR cannot make a
-// test commit into the branch being pushed (issue #1705).
+// file) still runs the test side of the fast gate. The stamp is written only
+// when every step ran or was skipped on a complete content hash (#6408).
+// Strips every GIT_* from the process env before any stage so a leaked hook
+// GIT_DIR cannot make a test commit into the branch being pushed (issue #1705).
+//
+// A green test file is reused when the hash of what it reads is unchanged
+// (#6408): the file, the files it imports transitively, the lockfile, the
+// test configuration, and the base the diff is compared with. A guard that
+// reads the whole tree hashes that tree. An incomplete hash is never reused
+// and never authorizes the stamp. SAGAX_VERIFY_CONTENT_CACHE=0 or
+// --no-content-cache turns the cache off for one run. A test file that reads
+// the wall clock without a fake timer, or that calls the network at a host
+// other than the local machine, is not cached.
 import { spawnSync, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { pruneTestTemps } from "../../testing/test-temp.mjs";
+import { configDigest, contentCacheEnabled, contentKey, externalReadReason, isGreenFile, lightKey, mayStamp, partitionFiles, recordable, stageStep, TEST_CONFIG_FILES, writeGreen } from "./content-cache.mjs";
 import { catalogPlan, existingGuardTests } from "./guard-tests.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -118,13 +148,14 @@ const LIGHT_CHECKS = [
 ];
 
 function parseArgs(argv) {
-  const options = { base: "origin/main", list: false, ios: false, report: true };
+  const options = { base: "origin/main", list: false, ios: false, report: true, noContentCache: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--base") options.base = argv[++i];
     else if (arg === "--list") options.list = true;
     else if (arg === "--ios") options.ios = true;
     else if (arg === "--no-report") options.report = false;
+    else if (arg === "--no-content-cache") options.noContentCache = true;
     else throw new Error(`unknown argument: ${arg}`);
   }
   return options;
@@ -176,7 +207,7 @@ function writeOkStamp(sha, notes = []) {
 export function changedFiles(base, root = ROOT) {
   let since;
   try { since = git(["merge-base", "HEAD", base], root); } catch { return []; }
-  return [...new Set(lines(git(["diff", "--name-only", since, "HEAD"], root)))].sort();
+  return [...new Set(lines(git(["diff", "--name-only", "--no-renames", since, "HEAD"], root)))].sort();
 }
 
 const IMPORT_SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
@@ -257,14 +288,16 @@ function siblingTests(file) {
 }
 
 /** The tests that depend on the commit's changed sources, as
- * scripts/fast-gate.sh selects them (#4316): `tests` (the tests of a changed
- * source's stem and the tests that import it) and `related` (the tests that
- * reach it through other files, within the gate's time ceiling), plus `cut`
- * (the related tests the ceiling left to the run after the merge) and the
- * gate's own lines about its choice. One selection for both gates: this
- * asks the fast gate for its plan (--dry-run) and runs nothing itself. */
+ * scripts/fast-gate.sh selects them (#4316, #6407): `tests` (the tests of a
+ * changed source's stem, and the tests that import it and fit the 150 s
+ * ceiling), `related` (the tests that reach it through other files, within
+ * the same ceiling, its own pool), `cut` (the related tests the ceiling left
+ * to the run after the merge), `directCut` (the direct importers that the
+ * ceiling left out) and the gate's own lines about its choice. One
+ * selection for both gates: this asks the fast gate for its plan (--dry-run)
+ * and runs nothing itself. */
 export function dependentTests(base, root = ROOT, spawn = spawnSync) {
-  const empty = { tests: [], related: [], cut: [], notes: [] };
+  const empty = { tests: [], related: [], cut: [], directCut: [], notes: [] };
   const script = join(root, "scripts", "fast-gate.sh");
   if (!existsSync(script)) return empty;
   const logDir = mkdtempSync(join(tmpdir(), "verify-merge-related-"));
@@ -272,7 +305,7 @@ export function dependentTests(base, root = ROOT, spawn = spawnSync) {
     const result = spawn("bash", [script, "--base", base, "--only", "tests,related", "--dry-run"], { cwd: root, encoding: "utf8", env: { ...process.env, FAST_GATE_LOG_DIR: logDir }, stdio: ["ignore", "pipe", "pipe"] });
     const read = (name) => { try { return lines(readFileSync(join(logDir, name), "utf8")); } catch { return []; } };
     const notes = lines(`${result.stdout ?? ""}\n${result.stderr ?? ""}`).filter((line) => line.startsWith("fast-gate: ") && !/ touched file\(s\) since /.test(line));
-    return { tests: read("tests.txt").filter(isVitestFile), related: read("related.txt").filter(isVitestFile), cut: read("related-cut.txt"), notes };
+    return { tests: read("tests.txt").filter(isVitestFile), related: read("related.txt").filter(isVitestFile), cut: read("related-cut.txt"), directCut: read("direct-cut.txt"), notes };
   } finally {
     rmSync(logDir, { recursive: true, force: true });
   }
@@ -293,6 +326,192 @@ function collectSuites(root, file, into, prefix = "") {
   for (const match of readFileSync(path, "utf8").matchAll(/^[ \t]*(?:(?:final|public|private|internal|open)\s+)*class\s+(\w+)\s*:\s*(?:XCTest\.)?XCTestCase\b/gm)) {
     into.add(prefix + match[1]);
   }
+}
+
+/** A literal passed to a path API: `.appendingPathComponent("shared")`,
+ * `.appending(path: "App")`, `.appending(component: "x")`. */
+const SWIFT_PATH_ARGUMENT = /(?:appendingPathComponent\(|appending\(\s*(?:path|component)\s*:)\s*$/;
+
+/** The plain string literals of a Swift source, comments, raw strings
+ * (#"..."#) and multi-line strings left out. An interpolated literal
+ * ("src/locales/\(name).json") keeps the text before its first
+ * interpolation, with `cut` set and `tail` the text after its last one;
+ * `pathArgument` says the literal is passed to a path API. */
+export function swiftStringLiterals(text) {
+  const out = [];
+  const n = text.length;
+  let i = 0;
+  while (i < n) {
+    const c = text[i];
+    if (c === "/" && text[i + 1] === "/") { const end = text.indexOf("\n", i); i = end < 0 ? n : end; continue; }
+    if (c === "/" && text[i + 1] === "*") { const end = text.indexOf("*/", i + 2); i = end < 0 ? n : end + 2; continue; }
+    if (c !== "#" && c !== "\"") { i += 1; continue; }
+    let hashes = 0;
+    while (text[i + hashes] === "#") hashes += 1;
+    if (text[i + hashes] !== "\"") { i += hashes; continue; }
+    const multi = text.startsWith("\"\"\"", i + hashes);
+    const open = i + hashes + (multi ? 3 : 1);
+    if (hashes || multi) {
+      const close = (multi ? "\"\"\"" : "\"") + "#".repeat(hashes);
+      const end = text.indexOf(close, open);
+      i = end < 0 ? n : end + close.length;
+      continue;
+    }
+    let value = "";
+    let tail = "";
+    let cut = false;
+    let j = open;
+    while (j < n && text[j] !== "\"" && text[j] !== "\n") {
+      if (text[j] === "\\" && text[j + 1] === "(") {
+        cut = true;
+        tail = "";
+        let depth = 1;
+        j += 2;
+        while (j < n && depth) { if (text[j] === "(") depth += 1; else if (text[j] === ")") depth -= 1; j += 1; }
+        continue;
+      }
+      const step = text[j] === "\\" ? 2 : 1;
+      if (cut) tail += text.slice(j, j + step);
+      else value += text.slice(j, j + step);
+      j += step;
+    }
+    out.push({ value, cut, tail, pathArgument: SWIFT_PATH_ARGUMENT.test(text.slice(Math.max(0, i - 64), i)) });
+    i = j + 1;
+  }
+  return out;
+}
+
+/** A Swift test that opens a file of the repository: it climbs from its own
+ * path (#filePath) or starts from the working folder (`swift test` runs in ios/). */
+const SWIFT_READS_REPO = /URL\(\s*(?:fileURLWithPath|filePath)\s*:\s*#file(?:Path)?\b|currentDirectoryPath/;
+
+/** "file", "dir" or null for a repository path, with its exact case (a
+ * case-insensitive disk would otherwise find "ios/shared" for "ios/Shared"). */
+function repoPathKind(root) {
+  const listings = new Map();
+  const list = (dir) => {
+    if (!listings.has(dir)) {
+      let entries;
+      try { entries = new Map(readdirSync(join(root, dir), { withFileTypes: true }).map((entry) => [entry.name, entry.isDirectory()])); } catch { entries = new Map(); }
+      listings.set(dir, entries);
+    }
+    return listings.get(dir);
+  };
+  return (path) => {
+    const parts = path.split("/").filter(Boolean);
+    let dir = "";
+    for (let k = 0; k < parts.length; k += 1) {
+      const entries = list(dir);
+      if (!entries.has(parts[k])) return null;
+      if (k === parts.length - 1) return entries.get(parts[k]) ? "dir" : "file";
+      if (!entries.get(parts[k])) return null;
+      dir = dir ? `${dir}/${parts[k]}` : parts[k];
+    }
+    return null;
+  };
+}
+
+const FILE_NAME = /\.[A-Za-z][A-Za-z0-9]*$/;
+
+/** Text that is never a repository path: spaces, a URL, an absolute path, a
+ * "." or ".." step after one leading "../" (the traversal strings of the
+ * security tests: "../../etc/passwd", "a/../b"). */
+const notRepoPath = (value) => /\s|:\/\/|^\//.test(value) || /(^|\/)\.\.?(\/|$)/.test(value.replace(/^\.\.\//, ""));
+
+/** A literal written as a repository path: a "/" in it and a file name at
+ * its end ("App/Foo.swift", "src/locales/\(name).json"), or a path API's
+ * argument. Data such as "acme/app", "America/Toronto" or "HTTP/1.1" is not. */
+function pathLike({ value, cut, tail, pathArgument }) {
+  return value.includes("/") && !notRepoPath(value) && (pathArgument || FILE_NAME.test(cut ? tail : value));
+}
+
+/** The repository paths a literal names, from the repository root or from
+ * ios/ (where the tests climb to): a file, or a folder ending with "/" (an
+ * interpolated literal names the folder before its interpolation). A word
+ * without "/" names a path only as a path API's argument ("shared" in
+ * `.appendingPathComponent("shared")`), never as data ("server", "apps"). */
+function literalPaths(literal, kind, removedDesktop) {
+  const { value, cut, pathArgument } = literal;
+  if (!value || notRepoPath(value)) return [];
+  if (!value.includes("/") && !pathArgument) return [];
+  const text = cut ? value.slice(0, value.lastIndexOf("/") + 1) : value;
+  if (!text) return [];
+  const found = [];
+  for (const base of ["", "ios/"]) {
+    const path = posix.normalize(base + text).replace(/\/$/, "");
+    if (!path || path === "." || path === ".." || path.startsWith("../")) continue;
+    const type = kind(path);
+    if (type === "dir") found.push(`${path}/`);
+    else if (!cut && (type === "file" || (removedDesktop.has(path) && pathLike(literal)))) found.push(path);
+  }
+  return found;
+}
+
+/** What each package test file reads in the repository, derived from its
+ * own code (no table to keep): for a test that opens repository files, the
+ * paths its string literals name. A folder named alone ("shared", then
+ * shared(name) with "permissions.ts") is the base of the bare names beside
+ * it when they name its files, and stays the input otherwise (or when a
+ * computed name such as "\(name).json" may sit under it).
+ * A full desktop path in the diff still counts when the file was removed.
+ * `unresolved`: path literals that match neither the tree nor such a removal.
+ * The guard test keeps it empty. */
+export function swiftTestInputs(root = ROOT, changed = []) {
+  const testDir = join(root, CORE_TESTS);
+  if (!existsSync(testDir)) return [];
+  const kind = repoPathKind(root);
+  const removedDesktop = new Set(changed.filter((file) => !file.startsWith("ios/") && !kind(file)));
+  const out = [];
+  for (const entry of readdirSync(testDir, { recursive: true })) {
+    const name = String(entry).split("\\").join("/");
+    if (!name.endsWith(".swift") || name.startsWith("Fixtures/")) continue;
+    const text = readFileSync(join(testDir, name), "utf8");
+    if (!SWIFT_READS_REPO.test(text)) continue;
+    const literals = swiftStringLiterals(text);
+    const computed = literals.some((literal) => literal.cut && !literal.value.includes("/") && (literal.pathArgument || FILE_NAME.test(literal.tail)));
+    const bare = literals.filter((literal) => !literal.cut && literal.value && !literal.value.includes("/") && !notRepoPath(literal.value));
+    const inputs = new Set();
+    // Folders whose bare file names narrowed the inputs: a file that is
+    // deleted or renamed away from one of them no longer resolves on this
+    // tree, yet the suite still reads that folder.
+    const folders = new Set();
+    const unresolved = new Set();
+    for (const literal of literals) {
+      const paths = literalPaths(literal, kind, removedDesktop);
+      if (!paths.length && pathLike(literal)) unresolved.add(literal.cut ? `${literal.value}\\(...)${literal.tail}` : literal.value);
+      for (const path of paths) {
+        const under = path.endsWith("/") && !literal.cut && !literal.value.includes("/") && !computed
+          ? bare.filter((other) => kind(path + other.value) === "file").map((other) => path + other.value)
+          : [];
+        if (under.length) folders.add(path);
+        for (const input of under.length ? under : [path]) inputs.add(input);
+      }
+    }
+    const suites = new Set();
+    collectSuites(root, CORE_TESTS + name, suites);
+    out.push({ file: CORE_TESTS + name, suites: [...suites].sort(), inputs: [...inputs].sort(), folders: [...folders].sort(), unresolved: [...unresolved].sort() });
+  }
+  return out.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+/** [D-20261202-005] The package suites that read a changed desktop file
+ * (outside ios/): the desktop, iPhone and iPad parity tests. Only those. */
+export function paritySuites(changed, root = ROOT) {
+  const desktop = changed.filter((file) => !file.startsWith("ios/"));
+  if (!desktop.length) return [];
+  const out = new Set();
+  for (const { suites, inputs, folders } of swiftTestInputs(root, desktop)) {
+    const reads = inputs.filter((input) => !input.startsWith("ios/"));
+    const readFolders = folders.filter((folder) => !folder.startsWith("ios/"));
+    // A file gone from the tree (deleted, or the old name of a rename) is an
+    // input of the suite that reads its folder, even when it is not a bare
+    // name the suite still resolves.
+    const gone = (file) => !existsSync(join(root, file)) && readFolders.some((folder) => file.startsWith(folder));
+    if (desktop.some((file) => gone(file) || reads.some((input) => (input.endsWith("/") ? file.startsWith(input) : file === input)))) {
+      for (const suite of suites) out.add(suite);
+    }
+  }
+  return [...out].sort();
 }
 
 export function iosPlan(changed, full, root = ROOT) {
@@ -338,8 +557,12 @@ export function iosPlan(changed, full, root = ROOT) {
     }
     for (const name of missingNames) if (declared.has(name)) suites.add(name);
   }
-  if (!core && !app && !watch) return null;
-  return { full: false, core, suites: [...suites].sort(), scheme: app ? "Sagax" : watch ? "SagaxWatch" : null, nativeSuites: [...nativeSuites].sort() };
+  // [D-20261202-005] the parity suites that read a changed desktop file;
+  // `swift test` builds what they need, so no package build stage of its own
+  const parity = paritySuites(changed, root);
+  for (const suite of parity) suites.add(suite);
+  if (!core && !app && !watch && !suites.size) return null;
+  return { full: false, core, suites: [...suites].sort(), parity, scheme: app ? "Sagax" : watch ? "SagaxWatch" : null, nativeSuites: [...nativeSuites].sort() };
 }
 
 /** Pick a type and runtime for a new simulator. Older simctl versions list
@@ -387,13 +610,13 @@ function plan(options) {
   for (const test of dependent.tests) tests.add(test);
   const related = dependent.related.filter((test) => !tests.has(test));
   const ios = iosPlan(changed, options.ios);
-  return { changed, tests: [...tests].sort(), related, cut: dependent.cut, dependentNotes: dependent.notes, electronTests: [...electronTests].sort(), ios };
+  return { changed, tests: [...tests].sort(), related, cut: dependent.cut, directCut: dependent.directCut ?? [], dependentNotes: dependent.notes, electronTests: [...electronTests].sort(), ios };
 }
 
-function run(label, command, { cwd = ROOT } = {}) {
+function run(label, command, { cwd = ROOT, env = process.env } = {}) {
   const started = Date.now();
   process.stdout.write(`\n== ${label}\n`);
-  const result = spawnSync(command[0], command.slice(1), { cwd, stdio: "inherit", env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" } });
+  const result = spawnSync(command[0], command.slice(1), { cwd, stdio: "inherit", env: { ...env, FORCE_COLOR: "0", NO_COLOR: "1" } });
   const seconds = ((Date.now() - started) / 1000).toFixed(0);
   const ok = result.status === 0;
   process.stdout.write(`${ok ? "ok" : "FAILED"}: ${label} (${seconds}s)\n`);
@@ -440,7 +663,7 @@ export function runIosStage({ iosDir, selection, stop, run: runStage = run, spaw
     if (selection.core) stop(runStage("swift build (CompanionCore)", ["swift", "build"], { cwd: iosDir }));
     if (selection.suites.length) {
       const filter = `^CompanionCoreTests\\.(${selection.suites.join("|")})/`;
-      stop(runStage("swift test (changed suites)", ["swift", "test", "--filter", filter], { cwd: iosDir }));
+      stop(runStage("swift test (selected suites)", ["swift", "test", "--filter", filter], { cwd: iosDir }));
     }
     if (selection.scheme) {
       stop(runStage("xcodegen generate", ["xcodegen", "generate"], { cwd: iosDir }));
@@ -508,6 +731,56 @@ function report(outcome, sha) {
   console.log(written.status === 0 ? `verify:merge: result on ${pr.url}` : `verify:merge: could not write on ${pr.url} (${(written.stderr || "").trim().split("\n")[0]})`);
 }
 
+function readRepo(file) {
+  return readFileSync(join(ROOT, file), "utf8");
+}
+
+function repoHas(file) {
+  return existsSync(join(ROOT, file));
+}
+
+/** The content cache for this run. A missing base, tree or config file makes
+ * keys incomplete, so those tests run and a green one is not stored. */
+function openContentCache(options) {
+  const enabled = contentCacheEnabled(process.env, options.noContentCache);
+  let dir = null;
+  try { dir = join(git(["rev-parse", "--git-common-dir"]), STAMP_FOLDER); } catch { dir = null; }
+  let base = "";
+  try { base = git(["merge-base", "HEAD", options.base]); } catch { base = ""; }
+  let tree = "";
+  try { tree = git(["rev-parse", "HEAD^{tree}"]); } catch { tree = ""; }
+  const configHash = configDigest(TEST_CONFIG_FILES.map((file) => {
+    try { return { path: file, text: readRepo(file) }; } catch { return { path: file, text: null }; }
+  }));
+  const textCache = new Map();
+  const read = (file) => {
+    if (textCache.has(file)) return textCache.get(file);
+    const text = readRepo(file);
+    textCache.set(file, text);
+    return text;
+  };
+  const keyFor = (file) => contentKey({ file, read, exists: repoHas, base, tree, configHash });
+  const isGreen = (hash) => (enabled && dir ? isGreenFile(dir, hash) : false);
+  const remember = (entries) => {
+    if (!enabled || !dir) return;
+    for (const entry of entries) writeGreen(dir, entry.hash, entry.file);
+  };
+  return { enabled, base, tree, configHash, keyFor, isGreen, remember };
+}
+
+function logExclusions(files) {
+  const lines = [];
+  for (const file of files) {
+    let text;
+    try { text = readRepo(file); } catch { continue; }
+    const reasons = externalReadReason(text);
+    if (reasons.length) lines.push(`${file} (${reasons.join("+")})`);
+  }
+  if (!lines.length) return;
+  console.log(`  not cached, the test file reads the clock or the network (${lines.length}):`);
+  for (const line of lines) console.log(`    ${line}`);
+}
+
 function main() {
   // Before any git call or child process: a pre-push hook exports GIT_DIR and
   // friends; leaving them set lets a test commit into the branch being pushed.
@@ -516,7 +789,7 @@ function main() {
   const options = parseArgs(process.argv.slice(2));
   const startSha = headSha();
   const moved = headMoved((process.env.SAGAX_VERIFY_SHA ?? "").trim(), startSha);
-  const { changed, tests, related: relatedAll, cut, dependentNotes, electronTests, ios } = plan(options);
+  const { changed, tests, related: relatedAll, cut, directCut, dependentNotes, electronTests, ios } = plan(options);
   const guards = existingGuardTests(ROOT);
   const diffTests = tests.filter((file) => !guards.includes(file));
   const related = relatedAll.filter((file) => !guards.includes(file));
@@ -526,12 +799,14 @@ function main() {
   console.log(`  tests of the diff: ${diffTests.length ? diffTests.join(", ") : "none"}`);
   console.log(`  related tests (reach a changed source through imports): ${related.length ? related.join(", ") : "none"}`);
   if (cut.length) console.log(`  related tests cut by the time ceiling, left to the run after the merge (${cut.length}): ${cut.slice(0, 10).join(", ")}${cut.length > 10 ? ` and ${cut.length - 10} more` : ""}`);
+  if (directCut.length) console.log(`  tests that import a changed file, cut by the time ceiling, left to the run after the merge (${directCut.length}): ${directCut.slice(0, 10).join(", ")}${directCut.length > 10 ? ` and ${directCut.length - 10} more` : ""}`);
   for (const note of dependentNotes) console.log(`  ${note}`);
   if (electronTests.length) console.log(`  electron tests: ${electronTests.join(", ")}`);
   if (!ios) console.log("  iOS: skipped (no iOS build inputs changed)");
   else if (ios.full) console.log("  iOS: full Swift suite and simulator build (--ios)");
   else {
-    if (ios.core) console.log(`  iOS: swift build, selected Swift suites: ${ios.suites.join(", ") || "none"}`);
+    if (ios.core || ios.suites.length) console.log(`  iOS: ${ios.core ? "swift build, " : ""}selected Swift suites: ${ios.suites.join(", ") || "none"}`);
+    if (ios.parity.length) console.log(`  iOS parity: these suites read a changed desktop file: ${ios.parity.join(", ")}`);
     if (ios.scheme) console.log(`  Xcode: ${ios.scheme}, ${ios.nativeSuites.length ? ios.nativeSuites.join(", ") : "build"}`);
   }
   const refusal = driftMessage(commitDrift(ROOT, [...changed, ...tests, ...electronTests]));
@@ -549,10 +824,17 @@ function main() {
     process.exit(1);
   }
 
+  const cache = openContentCache(options);
+  if (!cache.enabled) console.log("verify:merge: content cache off for this run");
+  else logExclusions([...guards, ...diffTests, ...related, ...electronTests]);
+
   const started = Date.now();
   const results = [];
-  const stop = (result) => {
+  const steps = [];
+  const stop = (result, extra = {}) => {
     results.push(result);
+    if (extra.step) steps.push(extra.step);
+    if (extra.record?.length) cache.remember(extra.record);
     if (!result.ok) {
       const seconds = ((Date.now() - started) / 1000).toFixed(0);
       console.log(`\nverify:merge FAILED at "${result.label}" after ${seconds}s`);
@@ -560,11 +842,22 @@ function main() {
       process.exit(1);
     }
   };
-  for (const [label, command] of LIGHT_CHECKS) stop(run(label, command));
+  for (const [label, command] of LIGHT_CHECKS) {
+    const key = { file: `light:${label}`, ...lightKey({ label, base: cache.base, tree: cache.tree, configHash: cache.configHash }), reasons: [] };
+    const { run: misses, reused } = partitionFiles([key], { enabled: cache.enabled, isGreen: cache.isGreen });
+    const step = stageStep(misses, reused);
+    if (misses.length === 0) {
+      console.log(`\n== ${label}\nok: ${label} (reused, content hash) (0s)`);
+      stop({ label: `${label} (reused)`, ok: true, seconds: "0" }, { step });
+      continue;
+    }
+    const result = run(label, command);
+    stop(result, { step, record: result.ok ? recordable([key], { status: 0, report: null }) : [] });
+  }
   // a source scan (data-keys, dialogs-close) reads the whole tree: under
   // load (the full suite beside it) 20 s is not enough, 60 s is
   const vitest = [process.execPath, VITEST, "run", "--reporter=dot", "--testTimeout=60000"];
-  stop(run(`guard tests (${guards.length} files)`, [...vitest, ...guards]));
+  const vitestOptions = { env: { ...process.env, SAGAX_VERIFY_BASE: options.base } };
   // a test of scripts/testing/known-failures.json is red on main already: a lot that did not make it red
   // does not stop on it (the same rule as the fast gate); vitest names a test "<describe> > <test>"
   const knownSkip = (files) => {
@@ -576,10 +869,46 @@ function main() {
       return [];
     }
   };
-  if (diffTests.length) stop(run(`tests of the diff (${diffTests.length} files)`, [...vitest, ...knownSkip(diffTests), ...diffTests]));
-  if (related.length) stop(run(`related tests (${related.length} files${cut.length ? `, ${cut.length} cut by the time ceiling` : ""})`, [...vitest, "--passWithNoTests", ...knownSkip(related), ...related]));
-  for (const test of electronTests) stop(run(`electron ${test}`, [process.execPath, "--test", test]));
+  const runCachedVitest = (label, files, extra) => {
+    if (!files.length) return;
+    const entries = files.map((file) => cache.keyFor(file));
+    const { run: misses, reused } = partitionFiles(entries, { enabled: cache.enabled, isGreen: cache.isGreen });
+    const step = stageStep(misses, reused);
+    if (reused.length) console.log(`  content cache: ${label} reuses ${reused.length} of ${files.length}`);
+    if (misses.length === 0) {
+      console.log(`\n== ${label}\nok: ${label} (reused ${reused.length}, content hash) (0s)`);
+      stop({ label: `${label} (reused)`, ok: true, seconds: "0" }, { step });
+      return;
+    }
+    const jsonDir = mkdtempSync(join(tmpdir(), "verify-merge-cache-"));
+    const jsonFile = join(jsonDir, "results.json");
+    const result = run(
+      `${label} (${misses.length} file${misses.length === 1 ? "" : "s"}${reused.length ? `, ${reused.length} reused` : ""})`,
+      [...vitest, "--reporter=json", `--outputFile.json=${jsonFile}`, ...extra, ...misses.map((entry) => entry.file)],
+      vitestOptions,
+    );
+    let report = null;
+    try { report = JSON.parse(readFileSync(jsonFile, "utf8")); } catch { report = null; }
+    rmSync(jsonDir, { recursive: true, force: true });
+    stop(result, { step, record: recordable(misses, { status: result.ok ? 0 : 1, report }) });
+  };
+  runCachedVitest("guard tests", guards, []);
+  if (diffTests.length) runCachedVitest("tests of the diff", diffTests, knownSkip(diffTests));
+  if (related.length) runCachedVitest(cut.length ? `related tests, ${cut.length} cut by the time ceiling` : "related tests", related, ["--passWithNoTests", ...knownSkip(related)]);
+  for (const test of electronTests) {
+    const entry = cache.keyFor(test);
+    const { run: misses, reused } = partitionFiles([entry], { enabled: cache.enabled, isGreen: cache.isGreen });
+    const step = stageStep(misses, reused);
+    if (misses.length === 0) {
+      console.log(`\n== electron ${test}\nok: electron ${test} (reused, content hash) (0s)`);
+      stop({ label: `electron ${test} (reused)`, ok: true, seconds: "0" }, { step });
+      continue;
+    }
+    const result = run(`electron ${test}`, [process.execPath, "--test", test]);
+    stop(result, { step, record: result.ok ? recordable([entry], { status: 0, report: null }) : [] });
+  }
   const notes = ios ? runIosStage({ iosDir: join(ROOT, "ios"), selection: ios, stop }) : [];
+  if (ios) steps.push({ ran: true, cacheHit: false, hashComplete: true, label: "iOS" });
   const seconds = ((Date.now() - started) / 1000).toFixed(0);
   const movedDuring = headMoved(startSha, headSha());
   if (movedDuring) {
@@ -589,7 +918,8 @@ function main() {
   }
   console.log(`\nverify:merge OK in ${seconds}s: ${results.map((r) => `${r.label} ${r.seconds}s`).join("; ")}`);
   for (const note of notes) console.log(`verify:merge NOTE: ${note}`);
-  writeOkStamp(startSha, notes);
+  if (mayStamp(steps)) writeOkStamp(startSha, notes);
+  else console.log("verify:merge: no OK stamp: a step did not run and its content hash is incomplete");
   if (options.report) report({ ok: true, seconds, stages: results, notes }, startSha);
 }
 

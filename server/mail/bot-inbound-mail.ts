@@ -201,6 +201,7 @@ export function botmailRunConfined(
  * work, so the teammate, the room turn or the parallel task would run with
  * its usual tools. Reads and the run's own tools (cards, connectors) pass. */
 const BOTMAIL_CONFINED_ROUTES = new Set([
+  "/api/internal/agent-sessions/send",
   "/api/internal/ask-bot",
   "/api/internal/delegate-bot",
   "/api/internal/coordinate-bots",

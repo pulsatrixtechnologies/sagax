@@ -55,6 +55,7 @@ vi.mock("@/lib/perspicax-org", () => ({ usePerspicaxOrg: () => null }));
 
 import { openPage } from "@/lib/open-page";
 import { PublishedPagesSettings } from "./PublishedPages";
+import { resetInstalledApps } from "@/lib/installed-apps";
 import { pageTileLine, PublishedPagesPage } from "./PublishedPagesPage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -323,6 +324,50 @@ describe("the published pages page", () => {
     expect(calls.find((call) => call.init?.method === "DELETE")!.path).toBe("/api/pages/draftPage1");
     expect(host.querySelector('[data-page-app="draftPage1"]')).toBeNull();
     expect(document.querySelector("[data-page-manage]")).toBeNull();
+  });
+
+  it("installs an app on this computer from its \"⋯\" and its Manage window where the desktop app can, and says so on its card (#6601)", async () => {
+    const installed: Array<{ appId: string; title: string }> = [];
+    const asked: string[] = [];
+    window.ogb = { installedApps: {
+      list: async () => [...installed],
+      install: async (app: { appId: string; title: string }) => { asked.push(`install ${app.appId} ${app.title}`); installed.push(app); return app; },
+      uninstall: async ({ appId }: { appId: string }) => { asked.push(`uninstall ${appId}`); installed.splice(installed.findIndex((app) => app.appId === appId), 1); return true; },
+    } } as unknown as Window["ogb"];
+    try {
+      myPages = [live(), draft()];
+      await mount();
+      const card = host.querySelector('[data-page-app="draftPage1"]')!;
+      const line = () => card.querySelector("[data-page-tile-line]")!.textContent;
+      expect(line()).not.toMatch(/Installed on this computer/);
+      const menu = await more(card);
+      expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Install on this computer", "Delete"]);
+      await click(menu.querySelector('[data-page-tile-action="install"]'));
+      expect(asked).toEqual(["install draftPage1 Page draftPage1"]);
+      expect(line()).toMatch(/Installed on this computer/);
+      // the Manage window says it too, and Uninstall removes only that entry
+      await click((await more(card)).querySelector('[data-page-tile-action="manage"]'));
+      const row = document.querySelector("[data-page-manage] [data-page-manage-install]")!;
+      expect(row.textContent).toMatch(/In Applications and Launchpad/);
+      await click(row.querySelector('[data-page-manage-install-toggle="uninstall"]'));
+      expect(asked).toEqual(["install draftPage1 Page draftPage1", "uninstall draftPage1"]);
+      expect(calls.some((call) => call.init?.method === "DELETE" || call.init?.method === "PATCH")).toBe(false);
+      expect(document.querySelector('[data-page-manage] [data-page-manage-install-toggle="install"]')!.textContent).toBe("Install on this computer");
+      expect(line()).not.toMatch(/Installed on this computer/);
+    } finally {
+      window.ogb = undefined;
+      resetInstalledApps();
+    }
+  });
+
+  it("does not show Install on this computer where the desktop app cannot install an app", async () => {
+    myPages = [draft()];
+    await mount();
+    const card = host.querySelector('[data-page-app="draftPage1"]')!;
+    const menu = await more(card);
+    expect(menu.querySelector('[data-page-tile-action="install"], [data-page-tile-action="uninstall"]')).toBeNull();
+    await click(menu.querySelector('[data-page-tile-action="manage"]'));
+    expect(document.querySelector("[data-page-manage] [data-page-manage-install]")).toBeNull();
   });
 
   it("offers no sharing, audience or bot switch for a page kept to its conversation", async () => {

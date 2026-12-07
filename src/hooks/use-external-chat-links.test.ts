@@ -9,6 +9,16 @@ vi.mock("react", async (original) => ({
   useEffect: (effect: EffectCallback) => { fixture.effects.push(effect); },
 }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => fixture.showThreads }));
+const opened = vi.hoisted(() => ({ calls: [] as unknown[], api: [] as string[] }));
+vi.mock("@/lib/open-page", () => ({ openPage: async (...args: unknown[]) => { opened.calls.push(args); return "window"; } }));
+vi.mock("@/state/store", async (original) => ({
+  ...await original<typeof import("@/state/store")>(),
+  api: async (path: string) => {
+    opened.api.push(path);
+    if (path === "/api/pages/Rk3_x-9QpZ") return { page: { id: "Rk3_x-9QpZ", botId: "scout", threadId: "scout-main", title: "Sales report" } };
+    throw new Error("gone");
+  },
+}));
 
 import { useExternalChatLinks } from "./use-external-chat-links";
 
@@ -30,6 +40,29 @@ function render(state: AppState, dispatch: (action: Action) => void) {
 afterEach(() => { vi.unstubAllGlobals(); fixture.effects = []; fixture.link = null; fixture.showThreads = true; });
 
 describe("useExternalChatLinks", () => {
+  it("opens an installed app's link in the app's own window, and nothing else changes (#6601)", async () => {
+    let deliver: ((link: string) => void) | undefined;
+    vi.stubGlobal("window", { ogb: { onChatLink: (cb: (link: string) => void) => { deliver = cb; return () => {}; } } });
+    const dispatch = vi.fn();
+    opened.calls.length = 0;
+    opened.api.length = 0;
+    render(loaded, dispatch);
+    deliver!("sagax://page/Rk3_x-9QpZ");
+    render(loaded, dispatch);
+    await vi.waitFor(() => expect(opened.calls).toHaveLength(1));
+    expect(opened.api).toEqual(["/api/pages/Rk3_x-9QpZ"]);
+    expect(opened.calls[0]).toEqual([{ pageId: "Rk3_x-9QpZ", botId: "scout", threadId: "scout-main", title: "Sales report" }, "window"]);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(fixture.link).toBeNull();
+  });
+
+  it("opens nothing for an app that is gone; the desktop app then shows its main window", async () => {
+    const { openInstalledApp } = await import("./use-external-chat-links");
+    opened.calls.length = 0;
+    expect(await openInstalledApp("GoneApp123")).toBe(false);
+    expect(opened.calls).toEqual([]);
+  });
+
   it("holds a link that arrives at launch until the bots have loaded, then opens it once", () => {
     let deliver: ((link: string) => void) | undefined;
     const unsubscribe = vi.fn();

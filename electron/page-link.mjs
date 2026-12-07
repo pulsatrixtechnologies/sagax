@@ -41,9 +41,22 @@ export function pageLinkFromCommandLine(argv) {
 }
 
 /**
+ * What an app's link does to the main window (#6601). Windows and Linux bring
+ * it forward. macOS leaves it as it is; when there is none (the application
+ * was not running, or its windows were closed) the one made for the link
+ * stays hidden, so only the app's window shows. Pure.
+ */
+export function mainWindowForPageLink({ platform, hasMainWindow }) {
+  if (platform !== "darwin") return "reveal";
+  return hasMainWindow ? "keep" : "open-hidden";
+}
+
+/**
  * After an app's link was handed to the page: when no window shows that app
- * within `timeoutMs` (the app is gone, the person is signed out), `reveal`
- * brings the main window forward, so a launch never ends on nothing.
+ * within `timeoutMs` (the page could not answer), `reveal` brings the main
+ * window forward, so a launch never ends on nothing. A deleted app still gets
+ * its window, which says so; a signed-out page brings its sign-in forward at
+ * once (#6602, src/lib/installed-apps.ts).
  * `isOpen(pageId)` says whether the app's window is open. Returns a stop.
  */
 export function watchPageLinkOpened({ link, isOpen, reveal, timeoutMs = 10_000, every = 250 }) {

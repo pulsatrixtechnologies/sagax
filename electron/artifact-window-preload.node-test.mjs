@@ -51,3 +51,16 @@ test("artifact window preload exposes always-on-top, fit-to-content and OS fulls
   stop();
   assert.deepEqual(seen, [true]);
 });
+
+test("on macOS a page window lists and uninstalls installed apps, and installs none (#6602)", async () => {
+  const installed = exposed.get("ogb").installedApps;
+  if (process.platform !== "darwin") {
+    assert.equal(installed, undefined);
+    return;
+  }
+  assert.deepEqual(Object.keys(installed).sort(), ["list", "uninstall"]);
+  invoked.length = 0;
+  await installed.list();
+  await installed.uninstall({ appId: "Rk3_x-9QpZ", extra: "dropped" });
+  assert.deepEqual(invoked, [["installed-apps:list"], ["installed-apps:uninstall", { appId: "Rk3_x-9QpZ" }]]);
+});

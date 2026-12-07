@@ -30,11 +30,12 @@
 // frame, and its fields are plain text (parseAnnotationMessage). Nothing
 // reaches a bot until the person presses Send.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { Check, Download, Ellipsis, Globe, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
+import { Check, Download, Ellipsis, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
+import { PageGlyph, PageUnavailable } from "./PageUnavailable";
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
 import { pagePlace, rememberPagePlace } from "@/lib/open-page";
 import { acceptPageOpen } from "@/lib/sandboxed-open";
@@ -153,19 +154,8 @@ const PILL = "inline-flex h-9 items-center gap-1.5 rounded-full border border-ha
 
 const errorText = pageErrorText;
 
-/** The page's icon: a globe (a page is shared by a link) on the accent tint,
- * the same on the card, the panel's title pill, the Library and a message
- * about the page. Theme tokens only, so it follows light and dark (#1922);
- * an artifact wears an app window instead. */
-export function PageGlyph({ size = 20, className }: { size?: number; className?: string }) {
-  return (
-    <span aria-hidden="true" data-page-glyph
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-[6px] bg-accent/15 text-accent-text", className)}
-      style={{ width: size, height: size }}>
-      <Globe size={Math.round(size * 0.68)} strokeWidth={2.2} />
-    </span>
-  );
-}
+// the page's glyph and its "cannot be drawn" view live beside this file
+export { PageGlyph, PageUnavailable };
 
 /** The title pill: a click turns it into a field; Enter saves, Escape or
  * leaving it without a change cancels. */
@@ -734,7 +724,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
             </div>
           )}
           {gone ? (
-            <PageUnavailable kind="gone" onClose={onClose} />
+            <PageUnavailable kind="gone" pageId={pageId} onClose={onClose} />
           ) : failed && !src ? (
             <PageUnavailable kind="failed" detail={error} onClose={onClose} />
           ) : src ? (
@@ -798,23 +788,6 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           </aside>
         )}
       </div>
-    </div>
-  );
-}
-
-/** In place of the page when it cannot be drawn: deleted, or its preview
- * could not be asked. A neutral line and Close, never a spinner that does
- * not end, never the app. */
-export function PageUnavailable({ kind, detail, onClose }: { kind: "gone" | "failed"; detail?: string; onClose(): void }) {
-  return (
-    <div data-page-unavailable={kind} role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-      <PageGlyph size={36} className="rounded-xl opacity-60" />
-      <p className="text-[14px] font-medium text-ink">{kind === "gone" ? t("pages.gone") : t("pages.previewUnavailable")}</p>
-      {kind === "failed" && detail ? <p className="max-w-md text-[12px] text-ink-secondary">{detail}</p> : null}
-      <button type="button" data-page-unavailable-close onClick={onClose}
-        className="window-no-drag rounded-full border border-hairline/60 bg-raised px-4 py-1.5 text-[13px] font-medium text-ink hover:bg-raised-hover">
-        {t("pages.close")}
-      </button>
     </div>
   );
 }

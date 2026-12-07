@@ -4,6 +4,9 @@
 // for its own BrowserWindow (#2043), and fit-to-content for a page window
 // (#2051). It holds no token and reaches no file, no network and no other
 // window. Main answers only for the BrowserWindow that loaded this preload.
+// On macOS a page window also lists and uninstalls the apps installed on this
+// computer (#6602): a deleted app's window offers to remove its entry; the
+// same local-only channels as the main page (electron/app-launchers.mjs).
 const { contextBridge, ipcRenderer } = require("electron");
 
 const finite = (value) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
@@ -25,6 +28,12 @@ contextBridge.exposeInMainWorld("artifactWindowSelf", {
 });
 
 contextBridge.exposeInMainWorld("ogb", {
+  ...(process.platform === "darwin" ? {
+    installedApps: {
+      list: () => ipcRenderer.invoke("installed-apps:list"),
+      uninstall: (request) => ipcRenderer.invoke("installed-apps:uninstall", { appId: String(request?.appId ?? "") }),
+    },
+  } : {}),
   windowFullscreen: {
     set: (on) => ipcRenderer.invoke("window:set-fullscreen", on === true),
     state: () => ipcRenderer.invoke("window:fullscreen-state"),

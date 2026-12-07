@@ -433,6 +433,8 @@ const __BUILD_DATE__: string;
         list(): Promise<Array<{ appId: string; title: string }> | { error: string }>;
         install(request: { appId: string; title: string }): Promise<{ appId: string; title: string } | { error: string }>;
         uninstall(request: { appId: string }): Promise<boolean | { error: string }>;
+        /** Bring the main window forward: an app's link waits for a sign-in there (#6602). */
+        showMain?(): Promise<boolean>;
       };
       appIcon?: {
         get(): Promise<{ platform: string; id: string | null; updatedAt: number | null }>;

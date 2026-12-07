@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { chatLinkFrom } from "./chat-link.mjs";
-import { pageIdOfLink, pageLink, pageLinkFrom, pageLinkFromCommandLine, watchPageLinkOpened } from "./page-link.mjs";
+import { mainWindowForPageLink, pageIdOfLink, pageLink, pageLinkFrom, pageLinkFromCommandLine, watchPageLinkOpened } from "./page-link.mjs";
 
 const APP_ID = "Rk3_x-9QpZ";
 
@@ -56,4 +56,13 @@ test("leaves the main window alone once the app's window is open", async () => {
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.equal(revealed, 0);
   assert.deepEqual(asked, [APP_ID]);
+});
+
+test("the application not running: macOS starts it with its main window hidden, only the app's window shows (#6602)", () => {
+  assert.equal(mainWindowForPageLink({ platform: "darwin", hasMainWindow: false }), "open-hidden");
+  // already running: the main window stays as the person left it
+  assert.equal(mainWindowForPageLink({ platform: "darwin", hasMainWindow: true }), "keep");
+  // Windows and Linux bring it forward
+  assert.equal(mainWindowForPageLink({ platform: "win32", hasMainWindow: false }), "reveal");
+  assert.equal(mainWindowForPageLink({ platform: "linux", hasMainWindow: true }), "reveal");
 });

@@ -153,11 +153,13 @@ export function createAppLaunchers(deps) {
   return { dir, list, install, uninstall: (raw) => remove(typeof raw?.appId === "string" && APP_ID.test(raw.appId) ? raw.appId : "") };
 }
 
-/** The bridge's three channels, for this application's own page only
+/** The bridge's channels, for this application's own pages only
  * (`guard`: main's localOnly). */
-export function registerAppLauncherIpc({ ipcMain, launchers, guard }) {
+export function registerAppLauncherIpc({ ipcMain, launchers, guard, showMain = () => {} }) {
   const answer = (promise) => promise.then((value) => value, (error) => ({ error: String(error?.message ?? error) }));
   ipcMain.handle("installed-apps:list", guard("installed-apps:list", () => answer(launchers.list().then((apps) => apps.map(({ appId, title }) => ({ appId, title }))))));
   ipcMain.handle("installed-apps:install", guard("installed-apps:install", (_event, raw) => answer(launchers.install(raw).then(({ appId, title }) => ({ appId, title })))));
   ipcMain.handle("installed-apps:uninstall", guard("installed-apps:uninstall", (_event, raw) => answer(launchers.uninstall(raw))));
+  // the sign-in screen holds an app's link (#6602): it comes forward at once
+  ipcMain.handle("installed-apps:show-main", guard("installed-apps:show-main", () => { showMain(); return true; }));
 }

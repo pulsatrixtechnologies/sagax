@@ -8347,6 +8347,7 @@
   "voiceMode.call.fullDuplex": "Full-duplex conversation",
   "voiceMode.call.fullDuplexHelp": "Talk over the bot at any time. Speech stops the current spoken answer. A new topic while it thinks keeps that work running. Off by default. The switch has no effect unless the server has SAGAX_VOICE_FULL_DUPLEX=1. Turn on to interrupt; leave off so words said while it works join that turn.",
   "voiceMode.call.taskQueued": "That one is waiting for a free slot.",
+  "voiceMode.call.taskBeside": "I'm on it. I'll get back to you.",
   "voiceMode.call.handsFree": "Hands-free",
   "voiceMode.call.input": "Microphone",
   "voiceMode.call.latency": "Last answer: first audio {total} ms after you stopped",

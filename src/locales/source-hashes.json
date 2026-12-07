@@ -9395,6 +9395,7 @@
       "voiceMode.call.fullDuplex": "db5e4eb13754050fb9fd9bb90eed37b6b3ed07da9ca43a2b2108ef73b4f8a428",
       "voiceMode.call.fullDuplexHelp": "3691a56bbde2c74039d1ce04d8984c9a953ead10c06f8b548373ee66f7697ad1",
       "voiceMode.call.taskQueued": "020945e185745f854f349ede09ab5b4b8334b150c031930bf888632609ac261f",
+      "voiceMode.call.taskBeside": "3a88b932f35184eba3f7d49c3443fefadc8ce040c6500d47801739c43c61ffe6",
       "voiceMode.call.handsFree": "12096979c20bfb6e3cd1d8feff2218bdcf8ce1f62af07f58156f74c3045aeaea",
       "voiceMode.call.input": "186352a881d0550e2da1f74e5c317770702bc2a0f9c3da69a10e27c14a217bac",
       "voiceMode.call.latency": "9b9fc68c1456b6bc0d0418d6afdcb4192eff130e92fc97ec418338ecf8e5f12f",

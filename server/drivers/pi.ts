@@ -76,6 +76,7 @@ import { facadeNetworkEnv } from "./network-proxy.ts";
 import { agentsPreferredToolNames, withholdForConnector } from "../mcp/agents-tool-priority.ts";
 import { isPerspicaxBridge } from "./acp/grok-read-only-tools.ts";
 import { remoteMcpSpec } from "../mcp/mcp-http.ts";
+import { compactToolsEnv } from "./agents-catalog.ts";
 
 const DRIVER_KIND = "piAgent";
 const PI_ARGS = ["--mode", "rpc", "--no-session"];
@@ -614,7 +615,7 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
     // #1276: a compact prompt (a local model) lists the heart of a chat turn
     // and the bot's own most used Sagax tools; the rest are searched.
     servers.agents = turn.compactPrompt
-      ? { ...turn.integrations.agents, env: { ...turn.integrations.agents.env, SAGAX_COMPACT_TOOLS: JSON.stringify({ core: turn.compactPrompt.agents.core, pinned: [...new Set(turn.compactPrompt.agents.pinned)].sort() }) } }
+      ? { ...turn.integrations.agents, env: { ...turn.integrations.agents.env, SAGAX_COMPACT_TOOLS: compactToolsEnv(turn.compactPrompt.agents) } }
       : { ...turn.integrations.agents };
   }
   if (turn.integrations?.phone) servers.phone = { ...turn.integrations.phone };

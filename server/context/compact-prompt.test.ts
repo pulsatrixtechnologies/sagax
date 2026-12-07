@@ -176,6 +176,19 @@ describe("every tool stays reachable", () => {
   });
 });
 
+describe("usesCompactPrompt on a model server of this network (#5927)", () => {
+  it("is on for an engine that answers a local model server, and off for the same engine in the cloud", () => {
+    expect(usesCompactPrompt({ driverKind: "openai-compat", model: "small-local", localModel: true })).toBe(true);
+    expect(usesCompactPrompt({ driverKind: "openai-compat", model: "small-local" })).toBe(false);
+    expect(usesCompactPrompt({ driverKind: "openai-compat", model: "small-local", localModel: false })).toBe(false);
+  });
+
+  it("goes back to the whole list when the bot or the server says full", () => {
+    expect(usesCompactPrompt({ driverKind: "openai-compat", localModel: true, bot: "full" })).toBe(false);
+    expect(usesCompactPrompt({ driverKind: "openai-compat", localModel: true, engine: "full" })).toBe(false);
+  });
+});
+
 describe("usesCompactPrompt on pi (#1276)", () => {
   it("is on for a pi model of a local host only", () => {
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "omlx/Some-Model" })).toBe(true);

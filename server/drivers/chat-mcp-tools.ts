@@ -5,7 +5,7 @@ import { lstat, mkdir, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ValidateFunction } from "ajv";
 import { stripControlPlaneEnv } from "../config.ts";
-import type { SendTurnInput } from "../contracts.ts";
+import type { CompactPromptInput, SendTurnInput } from "../contracts.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { createStdioStderrCapture, stdioStartSecrets } from "../sandbox/stdio-mcp-start-detail.ts";
 import { MESSAGE_FILE_MAX_BYTES } from "../messages/message-file.ts";
@@ -16,7 +16,9 @@ import { READ_OPEN_PAGE_ONLY, readsAroundBrowser } from "../browser/browser-tool
 import { chatImage, type ChatImagePart } from "./chat-images.ts";
 import { CALL_TOOL, bm25Ranker, directoryCallTarget, inputSignature, isDirectoryTool, oneLine, type CatalogTool } from "../mcp/mcp-directory.ts";
 import { gateServer, mcpStdioServer } from "../mcp/mcp-gate-config.ts";
-import { connectorKeptGate, gateMaySearch } from "../mcp/mcp-gate-search.ts";
+import { compactGateSearch, connectorKeptGate, gateMaySearch } from "../mcp/mcp-gate-search.ts";
+import { compactToolsEnv } from "./agents-catalog.ts";
+import { isPerspicaxBridge } from "./acp/grok-read-only-tools.ts";
 import { REMOTE_MCP_STARTUP_MS, remoteMcpSpec } from "../mcp/mcp-http.ts";
 import { serverToolValidator } from "../mcp/mcp-schema-validator.ts";
 import { agentsPreferredToolNames, filterToolsPreferringAgents, resolvedServerLog } from "../mcp/agents-tool-priority.ts";
@@ -490,8 +492,12 @@ function toolTier(entry: { hostTool: boolean; agents: boolean; directory: boolea
 }
 
 /** The MCP servers a chat turn mounts under its tool scope: the harness's
- * own (computer, browser, agents, data, messages), then the person's. */
-function chatMcpServers(integrations: SendTurnInput["integrations"], computerUse: boolean, toolScope: ToolScope | undefined) {
+ * own (computer, browser, agents, data, messages), then the person's.
+ * #5927: in a compact prompt (a model server of this network) they are
+ * mounted as pi mounts them on a local model (pi.ts buildMcpServers): the
+ * agents core and the bot's pins listed whole, a big catalog of the bot's
+ * own servers behind its gate's search; every tool stays one search away. */
+function chatMcpServers(integrations: SendTurnInput["integrations"], computerUse: boolean, toolScope: ToolScope | undefined, compact?: CompactPromptInput) {
   const parsed = parseToolScope(toolScope);
   if (!parsed.ok) throw new Error(parsed.error);
   const scope = parsed.scope;
@@ -503,10 +509,11 @@ function chatMcpServers(integrations: SendTurnInput["integrations"], computerUse
   if (computerUse && integrations?.localComputer && eligible("computer")) servers.push(["computer", integrations.localComputer]);
   if (computerUse && integrations?.browser && eligible("browser")) servers.push(["browser", integrations.browser]);
   if (integrations?.agents && eligible("agents")) {
-    servers.push(["agents", integrations.agents]);
+    const agents = compact ? { ...integrations.agents, env: { ...integrations.agents.env, SAGAX_COMPACT_TOOLS: compactToolsEnv(compact.agents) } } : integrations.agents;
+    servers.push(["agents", agents]);
     // #4527 lot C: the tools its session leaves out wait behind its own
     // call_tool, read as the tool it runs (scope, card, use count)
-    if (agentsSearchedFromEnv((integrations.agents as { env?: Record<string, string> }).env)) searchable.add("agents");
+    if (agentsSearchedFromEnv((agents as { env?: Record<string, string> }).env)) searchable.add("agents");
   }
   if (integrations?.data && eligible("data")) servers.push(["data", integrations.data]);
   if (integrations?.messages && eligible("messages")) servers.push(["messages", integrations.messages]);
@@ -519,12 +526,18 @@ function chatMcpServers(integrations: SendTurnInput["integrations"], computerUse
     // the tool it runs), and notes what the server offered, for the count.
     // A URL server keeps the proxy's directory over a big catalog.
     const kept = connectorKeptGate(integrations?.connectorsKept, name, { mount: true });
-    const stdio = kept.search
-      ? gateServer({ name, server, threadId: `chat-${name}`, budget: 0, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, search: kept.search, directory: remote,
+    // #1276 / #5927: a compact prompt lists whole only the tools the
+    // person's bots use (and the Perspicax bridge's own core); a URL server
+    // keeps the proxy's directory
+    const search = compact
+      ? remote ? undefined : compactGateSearch(Object.hasOwn(compact.pinned, name) ? compact.pinned[name]! : [], isPerspicaxBridge(server))
+      : kept.search;
+    const stdio = search
+      ? gateServer({ name, server, threadId: `chat-${name}`, budget: 0, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, search, directory: remote,
         ...(kept.offered ? { offered: kept.offered } : {}), ...(scope ? { toolScope: scope } : {}) })
       : mcpStdioServer(server, { nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, ...(remote ? { directory: { name, ...(scope ? { toolScope: scope } : {}) } } : {}) });
     if (!stdio) throw new Error("MCP server configuration is invalid");
-    if (remote || gateMaySearch(kept.search)) searchable.add(name);
+    if (remote || gateMaySearch(search)) searchable.add(name);
     servers.push([name, { command: stdio.command, args: stdio.args ?? [], env: stdio.env ?? {} }]);
   }
   if (servers.length > 32) throw new Error("MCP server count exceeds the 32-server limit");
@@ -535,10 +548,10 @@ function chatMcpServers(integrations: SendTurnInput["integrations"], computerUse
  * A warm mount is reused: `bindResultSave` points the next turn's results at that turn's folder and mask.
  * Under `schemaProfile` the model reads each tool's schema fitted to its provider; calls are still checked against the full one. */
 export async function mountChatTools(integrations: SendTurnInput["integrations"], signal: AbortSignal, computerUse = false, toolScope?: ToolScope, callTimeoutMs: number = DEFAULT_CALL_MS, toolLimit: number = DEFAULT_TOOL_LIMIT, resultFolder?: string, scrub: (text: string) => string = redactSecretsInText,
-  schemaProfile?: ToolSchemaProfile): Promise<ChatToolSession> {
+  schemaProfile?: ToolSchemaProfile, compact?: CompactPromptInput): Promise<ChatToolSession> {
   let saveFolder = resultFolder;
   let saveScrub = scrub;
-  const { scope, servers, searchable, besideBrowser } = chatMcpServers(integrations, computerUse, toolScope);
+  const { scope, servers, searchable, besideBrowser } = chatMcpServers(integrations, computerUse, toolScope, compact);
   const clients: ChatMcpClient[] = [];
   // If a configured server or optional built-in cannot mount, skip it and tell
   // the model so the other tools remain usable;

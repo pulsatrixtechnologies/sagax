@@ -1,6 +1,7 @@
 import { CalendarClock } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { RightRailPanel } from "@/components/RightRail";
+import { ProfileCard } from "@/components/profile-card";
 import { t } from "@/lib/i18n";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import type { Bot } from "@/state/store";
@@ -32,15 +33,39 @@ export interface CalendarSidebarProps {
   /** Some routines match the filters but none will run (paused ones, for
    * instance): the empty line says so instead of "Nothing scheduled". */
   filteredOut?: boolean;
-  /** Hidden under 1024px, as the page has always drawn it. */
+  /** Drawn as a card in the profile column. */
+  profile?: boolean;
 }
 
 /** The calendar's right panel (2026-10-18): the month, then what runs
  * next. Bots are scheduled by dragging them from the left sidebar, which
  * already lists them, so this panel no longer repeats them. */
-export const CalendarSidebar = memo(function CalendarSidebar({ anchor, onSelectDate, routines, runs, bots, viewerPrincipalId, loading, error, onOpenRoutine, onCollapse, filteredOut = false }: CalendarSidebarProps) {
+export const CalendarSidebar = memo(function CalendarSidebar({ anchor, onSelectDate, routines, runs, bots, viewerPrincipalId, loading, error, onOpenRoutine, onCollapse, filteredOut = false, profile = false }: CalendarSidebarProps) {
   const [month, setMonth] = useState(() => startOfMonth(anchor));
   useEffect(() => setMonth(startOfMonth(anchor)), [anchor]);
+  const list = (
+    <RoutineList
+      variant="upcoming"
+      routines={routines}
+      runs={runs}
+      bots={bots}
+      viewerPrincipalId={viewerPrincipalId}
+      loading={loading}
+      error={error}
+      onOpen={onOpenRoutine}
+      emptyText={t(filteredOut ? "routines.upcoming.emptyFiltered" : "routines.upcoming.empty")}
+          />
+  );
+  if (profile) return (
+    <aside aria-label={t("routines.upcoming.sidebar")} data-calendar-upcoming="" className="min-w-0">
+      <ProfileCard title={t("routines.upcoming.title")} groupId="calendar-upcoming"
+        accessory={<span className="text-[12px] tabular-nums text-ink-secondary">{routines.length}</span>}>
+        <MiniMonth profile anchor={anchor} onSelect={onSelectDate} />
+        <p data-calendar-drag-hint="" className="hidden px-4 pb-3 text-[12px] leading-relaxed text-ink-secondary @min-[560px]/profile:block">{t("routines.upcoming.dragHint")}</p>
+        <div className="max-h-80 overflow-y-auto border-t border-hairline/40 px-2 py-2">{list}</div>
+      </ProfileCard>
+    </aside>
+  );
   return (
     // The shared right rail (RightRail.tsx), the same as the Memory explorer's. Its content below keeps a 24 px right
     // margin, so it ends on the page header's right edge (the close X); the rail itself reaches the window's edge.
@@ -61,17 +86,7 @@ export const CalendarSidebar = memo(function CalendarSidebar({ anchor, onSelectD
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
-          <RoutineList
-            variant="upcoming"
-            routines={routines}
-            runs={runs}
-            bots={bots}
-            viewerPrincipalId={viewerPrincipalId}
-            loading={loading}
-            error={error}
-            onOpen={onOpenRoutine}
-            emptyText={t(filteredOut ? "routines.upcoming.emptyFiltered" : "routines.upcoming.empty")}
-          />
+          {list}
         </div>
 
         <p data-calendar-drag-hint className="mt-2 px-2 text-[11px] leading-relaxed text-ink-tertiary">

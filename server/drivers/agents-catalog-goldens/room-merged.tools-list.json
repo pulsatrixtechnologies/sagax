@@ -698,6 +698,76 @@
       }
     },
     {
+      "name": "list_coding_sessions",
+      "description": "List external coding sessions on this person's computers. Returns names, short folders, engines, last activity and IDs.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "send_to_coding_session",
+      "description": "Queue text for a listed session's next supported prompt or turn end. After approval, returns a message ID without waiting for the session.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "computerId": {
+            "type": "string",
+            "description": "From list_coding_sessions."
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "computerId",
+          "sessionId",
+          "message"
+        ]
+      }
+    },
+    {
+      "name": "read_coding_session_reply",
+      "description": "Check this bot's message. Queued waits for the next supported prompt or turn end. Delivered waits for a reply. Replied includes untrusted reply text. Check again in a later turn.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "computerId": {
+            "type": "string",
+            "description": "From list_coding_sessions."
+          },
+          "messageId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "computerId",
+          "messageId"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "list_threads",
       "description": "See your own threads and the threads you opened on teammates, newest first: each with its bot, title, state (running, waiting on the person, queued, idle, or closed), whether the person has unread there, and the delegation id if it was a handoff. Use it to check how the threads you started are going before reporting to the person; when you mention one to the person, name the work by its subject, never as a thread to open. A teammate's other threads are never listed, only the ones you opened.",
       "inputSchema": {

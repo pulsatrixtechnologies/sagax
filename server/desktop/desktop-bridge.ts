@@ -55,6 +55,7 @@ export const desktopBridgeRegistration = z.object({
      * (#5922). A desktop without it takes 1 MB of chat JSON and answers in
      * one body (`request` refuses it a larger chat). */
     localChatStream: z.boolean().optional(),
+    agentSessions: z.boolean().optional(),
   }).strict(),
   version: z.string().max(40).optional(),
 }).strict();
@@ -94,7 +95,7 @@ export const DESKTOP_BRIDGE_ACTIONS = [
   // (server/desktop/desktop-terminal.ts): the app connects back with the ticket.
   "terminal_open", "vm_terminal_open",
   // One Apple app tool on the person's Mac (tool_name + bounded arguments).
-  "mac_app",
+  "mac_app", "agent_sessions",
 ] as const;
 export type DesktopBridgeAction = (typeof DESKTOP_BRIDGE_ACTIONS)[number];
 
@@ -178,6 +179,7 @@ export function desktopBridgeCapability(action: DesktopBridgeAction): keyof Desk
     case "vm_stop": case "vm_pause": case "vm_resume": case "vm_setup": case "vm_install": case "vm_screenshot": case "vm_computer_call": case "vm_terminal_open": return "localVm";
     case "local_model": return "localModels";
     case "mac_app": return "macApps";
+    case "agent_sessions": return "agentSessions";
   }
 }
 

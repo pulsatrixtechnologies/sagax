@@ -25,7 +25,7 @@ import { PILL, PRIMARY_PILL } from "./SettingsPrimitives";
 import { t, activeLocale } from "@/lib/i18n";
 import { AddComputerDialog } from "./remote-session/AddComputerDialog";
 import { fetchRemoteHosts, type RemoteHostCard } from "./remote-session/remote-hosts-client";
-import { PAGE_ACTION_BUTTON, PAGE_HEADER_BUTTON, PageHeader } from "./content-page";
+import { PAGE_HEADER_BUTTON, PAGE_MENU_IN_PAGE, PageHeader, useDismissMenus, usePageActionButton, useProfileLook } from "./content-page";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, MenuGlyph } from "./menu-look";
 import { MarkdownEditor } from "./markdown/MarkdownEditor";
 import { unattendedHostLabel } from "./remote-session/UnattendedHostsSection";
@@ -194,8 +194,40 @@ export function SectionContextDialog({ section, label, onClose }: { section: str
   );
 }
 
+function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, onComputer, onLocalVm }: {
+  canEditTeams: boolean;
+  ownComputers: boolean;
+  localVm: boolean;
+  onCreate: () => void;
+  onImport: () => void;
+  onComputer: () => void;
+  onLocalVm: () => void;
+}) {
+  const profile = useProfileLook();
+  const action = usePageActionButton();
+  const menu = useRef<HTMLDetailsElement>(null);
+  useDismissMenus(profile ? [menu] : []);
+  const close = () => {
+    menu.current?.querySelector("summary")?.focus();
+    menu.current?.removeAttribute("open");
+  };
+  return (
+    <details ref={menu} data-team-map-add="" className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }}
+      onKeyDown={profile ? undefined : (event) => { if (event.key === "Escape") close(); }}>
+      <summary aria-label={t("teamMap.addAria")} className={action}><Plus size={15} /> {t("common.add")}</summary>
+      <div role="menu" aria-label={t("teamMap.addAria")} className={profile ? PAGE_MENU_IN_PAGE : cn(MENU_SURFACE, MENU_FIT_ROW, "absolute right-0 top-full z-40 mt-1.5")} onClick={close}>
+        {canEditTeams && <button type="button" role="menuitem" className={MENU_ROW} onClick={onCreate}><MenuGlyph><Users size={16} /></MenuGlyph>{t("team.create")}</button>}
+        {canEditTeams && <button type="button" role="menuitem" data-team-map-import-plugin="" className={MENU_ROW} onClick={onImport}><MenuGlyph><Puzzle size={16} /></MenuGlyph>{t("pluginTeam.menu")}</button>}
+        {ownComputers && <button type="button" role="menuitem" data-team-map-unattended="" className={MENU_ROW} onClick={onComputer}><MenuGlyph><MonitorSmartphone size={16} /></MenuGlyph>{t("teamMap.unattendedComputer")}</button>}
+        {localVm && <button type="button" role="menuitem" className={MENU_ROW} onClick={onLocalVm}><MenuGlyph><Monitor size={16} /></MenuGlyph>{t("teamMap.localVm")}</button>}
+      </div>
+    </details>
+  );
+}
+
 export function TeamMapPage() {
   const { state, dispatch } = useStore();
+  const profile = useProfileLook();
   const { dragProps, controlsShiftStyle } = useCaptionChrome();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   // Pulsatrix Light's navy top band mirrors the sidebar's own macOS-inset
@@ -324,43 +356,46 @@ export function TeamMapPage() {
     setPendingMove(null);
   }, []);
 
+  const localVm = adminTeams && placeOffered("vm", state.config);
+  const Root = profile ? "div" : "main";
+  const teamCount = sections.filter((team) => team.key).length;
+  const handoffs = pairs.reduce((total, pair) => total + pair.count, 0);
+  const summary = [
+    teamMapBotCount(bots.length),
+    t(teamCount === 1 ? "teamMap.org.oneTeam" : "settings.card.teams", { count: teamCount }),
+    t(handoffs === 1 ? "teamMap.org.oneHandoff" : "teamMap.org.handoffCount", { count: handoffs }),
+  ].join(" · ");
+  const moveDestination = sections.find((team) => team.key === pendingMove?.destination)?.name;
   return (
-    <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink">
-      {(macInset || browser) && <div className="content-topbar-strip" />}
+    <Root className={profile ? "flex min-w-0 flex-col gap-3" : "flex min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink"}>
+      {!profile && (macInset || browser) && <div className="content-topbar-strip" />}
       <PageHeader
         name="team-map"
         icon={Network}
         title={t("sidebar.nav.teamMap")}
         count={teamMapBotCount(bots.length)}
-        subtitle={t("canvas.description")}
-        {...dragProps}
-        topbar
-        actionsStyle={controlsShiftStyle}
+        subtitle={profile ? summary : t("canvas.description")}
+        {...(profile ? {} : dragProps)}
+        topbar={!profile}
+        actionsStyle={profile ? undefined : controlsShiftStyle}
         actions={!remoteClient && <>
-          {ownComputers && <button onClick={() => setAddingComputer(true)} aria-label={t("settings.group.computers")} aria-haspopup="dialog" data-team-map-computers="" className={PAGE_HEADER_BUTTON}><Monitor size={16} /></button>}
-          {(canEditTeams || ownComputers) && <details className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }} onKeyDown={(event) => {
-            if (event.key === "Escape") { event.currentTarget.removeAttribute("open"); event.currentTarget.querySelector("summary")?.focus(); }
-          }}>
-            <summary aria-label={t("teamMap.addAria")} className={PAGE_ACTION_BUTTON}><Plus size={15} /> {t("common.add")}</summary>
-            <div role="menu" aria-label={t("teamMap.addAria")} className={cn(MENU_SURFACE, MENU_FIT_ROW, "absolute right-0 top-full z-40 mt-1.5")} onClick={(event) => {
-              const details = event.currentTarget.closest("details"); details?.querySelector("summary")?.focus(); details?.removeAttribute("open");
-            }}>
-              {canEditTeams && <button type="button" role="menuitem" className={MENU_ROW} onClick={() => setTeamEditor({})}><MenuGlyph><Users size={16} /></MenuGlyph>{t("team.create")}</button>}
-              {canEditTeams && <button type="button" role="menuitem" data-team-map-import-plugin="" className={MENU_ROW} onClick={() => { setTeamEditor(null); setPluginImport(true); }}><MenuGlyph><Puzzle size={16} /></MenuGlyph>{t("pluginTeam.menu")}</button>}
-              {ownComputers && <button type="button" role="menuitem" data-team-map-unattended="" className={MENU_ROW} onClick={() => setAddingComputer(true)}><MenuGlyph><MonitorSmartphone size={16} /></MenuGlyph>{t("teamMap.unattendedComputer")}</button>}
-              {/* An OMB Cloud home has no Local VM (shared/cloud-home.ts). */}
-              {adminTeams && placeOffered("vm", state.config) && <button type="button" role="menuitem" className={MENU_ROW} onClick={() => dispatch({ type: "toggleAppSettings", section: "computer", open: true })}><MenuGlyph><Monitor size={16} /></MenuGlyph>{t("teamMap.localVm")}</button>}
-            </div>
-          </details>}
+          {!profile && ownComputers && <button onClick={() => setAddingComputer(true)} aria-label={t("settings.group.computers")} aria-haspopup="dialog" data-team-map-computers="" className={PAGE_HEADER_BUTTON}><Monitor size={16} /></button>}
+          {(canEditTeams || ownComputers || (profile && localVm)) && <TeamMapAdd
+            canEditTeams={canEditTeams} ownComputers={ownComputers} localVm={localVm}
+            onCreate={() => setTeamEditor({})}
+            onImport={() => { setTeamEditor(null); setPluginImport(true); }}
+            onComputer={() => setAddingComputer(true)}
+            onLocalVm={() => dispatch({ type: "toggleAppSettings", section: "computer", open: true })}
+          />}
         </>}
       />
-      <div className="content-card-body flex min-h-0 flex-1 flex-col">
+      <div className={profile ? "flex min-w-0 flex-col gap-3" : "content-card-body flex min-h-0 flex-1 flex-col"}>
       {manageTeams === false && !orgMode && !remoteClient && <p data-team-map-admin-only className="shrink-0 border-b border-hairline/40 bg-panel px-6 py-2 text-[12px] text-ink-secondary">{t("team.adminOnly")}</p>}
       {(error || refreshError) && <div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b border-danger/20 bg-danger/10 px-6 py-2 text-[12px] text-danger">
         {error || refreshError}
         <button aria-label={t("common.close")} className="rounded p-1 hover:bg-danger/10" onClick={() => { setError(null); setRefreshError(null); }}><X size={14} /></button>
       </div>}
-      <div className="relative flex min-h-0 flex-1">
+      <div className={profile ? "relative flex min-w-0 flex-col" : "relative flex min-h-0 flex-1"}>
       <TeamMapOrgChart sections={sections} pairs={pairs} leadId={leadId} canManage={canEditTeams} onMove={requestMove}
         onComputer={(bot) => dispatch({ type: "toggleSettings", botId: bot.id, section: "access", open: true })}
         teamComputers={Object.fromEntries(hostAnswer.hosts.filter((host) => host.state === "enrolled" && host.section !== null).map((host) => [host.section!, { name: unattendedHostLabel(host), state: host.online ? t("myDevices.onlineNow") : undefined }]))}
@@ -382,9 +417,9 @@ export function TeamMapPage() {
       {teamEditor && <TeamDialog {...teamEditor} onClose={() => setTeamEditor(null)} />}
       {pluginImport && !teamEditor && <PluginTeamImportDialog onClose={() => setPluginImport(false)} />}
       {memoryEditor && <TeamMemoryDialog key={memoryEditor.section} {...memoryEditor} onClose={() => setMemoryEditor(null)} />}
-      <ConfirmDialog open={pendingMove !== null} tone="neutral" title={`Move ${pendingMove?.bot.name ?? "bot"} to ${pendingMove?.destination || t("sidebar.section.general")}?`}
-        body="This changes the bot's home team and shared instructions, not just its position. Its conversations and model stay with it. To arrange visually, drag within the same team."
-        confirmLabel="Move bot" onCancel={cancelMove} onConfirm={() => {
+      <ConfirmDialog open={pendingMove !== null} tone="neutral" title={profile ? t("teamMap.org.moveTitle", { name: pendingMove?.bot.name ?? "", team: pendingMove?.destination ? moveDestination ?? pendingMove.destination : t("sidebar.section.general") }) : `Move ${pendingMove?.bot.name ?? "bot"} to ${pendingMove?.destination || t("sidebar.section.general")}?`}
+        body={profile ? t("teamMap.org.moveBody") : "This changes the bot's home team and shared instructions, not just its position. Its conversations and model stay with it. To arrange visually, drag within the same team."}
+        confirmLabel={profile ? t("teamMap.org.moveConfirm") : "Move bot"} onCancel={cancelMove} onConfirm={() => {
           const move = pendingMoveRef.current;
           if (!move) return;
           setPendingMove(null);
@@ -398,6 +433,6 @@ export function TeamMapPage() {
           if (!name) return;
           void deleteTeam(writeContext, name).catch((cause) => setError(teamMapMutationError(cause)));
         }} />
-    </main>
+    </Root>
   );
 }

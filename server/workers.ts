@@ -29,6 +29,9 @@ export interface Worker {
   name?: string;
   /** Engines and models on that computer. Absent until it publishes them. */
   engines?: WorkerEngine[];
+  /** Check-ins in a row since that computer named a model list. Absent while
+   * its list is current; past MODEL_LIST_STALE_READS the list is dropped. */
+  unconfirmedReads?: number;
   /** Last register or pull, epoch ms. Absent on a record that does not time out. */
   seenAt?: number;
 }
@@ -39,6 +42,12 @@ export const PULL_WAIT_MS = 20_000;
 export const WORKER_OFFLINE_MS = 45_000;
 /** A pull from a computer this server does not know (it restarted since the registration). */
 export const WORKER_NOT_REGISTERED = "This computer is not registered here yet. Register it again, then pull.";
+/** How many check-ins in a row may name no model list, before the list kept
+ * for that computer is too old to show. A computer whose local model server
+ * went away stops advertising a model it may no longer serve, and its next
+ * readable list replaces it (#5994). Same bound as `MODEL_LIST_STALE_READS`
+ * in `electron/machine-worker.mjs`, which counts its own unread reads. */
+export const MODEL_LIST_STALE_READS = 3;
 /** How long a turn may wait on a computer before the conversation says so. A
  * running Sagax app takes a held turn in about a second: its long poll wakes
  * the moment the turn lands. Past this, something on that computer is wrong
@@ -139,9 +148,16 @@ export function machineTurnWaits(row: DeviceQueuedTurn, now: number, waitMs = MA
   return !row.started && row.noticedAt === undefined && typeof row.heldAt === "number" && now - row.heldAt >= waitMs;
 }
 
-/** Same deviceId is one entry. The new record replaces it. Other devices stay. */
+/** One entry per computer, per person: the new record replaces the entry this
+ * person holds for that device id, and nothing else. Another person's computer
+ * that happens to carry the same id keeps its own registration, so knowing
+ * someone else's device id cannot knock their computer out of the list
+ * (#5994). Every other device stays. */
 export function registerWorker(workers: Worker[], worker: Worker): Worker[] {
-  return [...workers.filter((entry) => entry.deviceId !== worker.deviceId), worker];
+  return [
+    ...workers.filter((entry) => !(entry.deviceId === worker.deviceId && entry.userId === worker.userId)),
+    worker,
+  ];
 }
 
 export function queueTurn(input: {
@@ -534,12 +550,13 @@ export function pullQueuedForSession(input: {
   workers: Worker[];
   queued: DeviceQueuedTurn[];
 }): { status: 200; ids: string[]; queued: DeviceQueuedTurn[] } | { status: 409; error: typeof WORKER_NOT_REGISTERED } {
-  const owner = input.workers.find((worker) => worker.deviceId === input.deviceId);
+  // By device id and person, like every other computer lookup: another person
+  // holding the same id changes nothing for this one (#5994).
   // Registrations live in memory: after a restart the computer is unknown
   // until it registers again. That is a retry, never a refused session.
   // A computer someone else registered gets the same answer: a different one
   // would tell a signed-in member that the id belongs to another person.
-  if (!owner || owner.userId !== input.userId) return { status: 409, error: WORKER_NOT_REGISTERED };
+  if (!workerOwns(input.workers, input.deviceId, input.userId)) return { status: 409, error: WORKER_NOT_REGISTERED };
   const pulled = takeQueued(input.deviceId, input.queued, input.userId);
   return { status: 200, ids: pulled.ids, queued: pulled.queued };
 }
@@ -786,12 +803,17 @@ export function registerWorkerBody(input: {
   if (!deviceId) return { status: 400, error: "deviceId is required" };
   if (!DEVICE_ID.test(deviceId)) return { status: 400, error: "deviceId is required" };
   if (!userId) return { status: 400, error: "session user is required" };
-  // No `engines` field: the computer could not list its models this time.
-  // Its last published list stays; only a list it sends replaces it.
-  const known = input.body?.engines === undefined
-    ? input.workers.find((entry) => entry.deviceId === deviceId && entry.userId === userId)?.engines
-    : undefined;
-  const engines = known ?? publishedEngines(input.body?.engines);
+  // No `engines` field: this computer could not read its models, so it names
+  // none. Its last published list stays, but only for MODEL_LIST_STALE_READS
+  // check-ins in a row: past that the kept list is too old to show, and the
+  // computer reads as publishing none until a list comes back (#5994).
+  const previous = input.workers.find((entry) => entry.deviceId === deviceId && entry.userId === userId);
+  // Check-ins in a row that name no model list, counting this one.
+  const unreadReads = input.body?.engines === undefined
+    ? (previous?.engines?.length ? previous.unconfirmedReads ?? 0 : 0) + 1
+    : 0;
+  const kept = unreadReads > 0 && unreadReads < MODEL_LIST_STALE_READS ? previous?.engines ?? [] : undefined;
+  const engines = kept ?? publishedEngines(input.body?.engines);
   if ("error" in engines) return { status: 400, error: engines.error };
   const name = clip(input.body?.name, 80);
   const worker: Worker = {
@@ -800,6 +822,7 @@ export function registerWorkerBody(input: {
     online: true,
     ...(name ? { name } : {}),
     ...(engines.length ? { engines } : {}),
+    ...(engines.length > 0 && unreadReads > 0 ? { unconfirmedReads: unreadReads } : {}),
     ...(input.now !== undefined ? { seenAt: input.now } : {}),
   };
   return { status: 200, worker, workers: registerWorker(input.workers, worker) };

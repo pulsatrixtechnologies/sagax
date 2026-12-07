@@ -129,7 +129,7 @@ function nodes(value: ReactNode): Node[] {
 }
 
 const official = [{ id: "claude-opus-5-5", label: "Opus 5.5" }, { id: "claude-sonnet-5", label: "Sonnet 5" }];
-const qwen = { id: "ollama::qwen3", label: "qwen3 (Ollama)", custom: true };
+const localChat = { id: "ollama::demo-chat", label: "demo-chat (Ollama)", custom: true };
 const claudeInstall = {
   command: { darwin: "npm install -g @anthropic-ai/claude-code", linux: "npm install -g @anthropic-ai/claude-code", win32: "npm install -g @anthropic-ai/claude-code" },
   signInCommand: "claude",
@@ -265,7 +265,7 @@ describe("the Grok list", () => {
     snapshot: { state: "available", version: "1.0.50", authenticated: true },
     models: { default: "grok-4.7", options: [
       { id: "grok-4.7", label: "Grok 4.7" }, { id: "grok-4.7-build-fast", label: "Grok 4.7 Fast" },
-      { id: "splash::harbor-swift", label: "Splash: Harbor Swift", custom: true, local: true },
+      { id: "demoloop::demo-chat", label: "Demo server: Demo Chat", custom: true, local: true },
     ] },
     capabilities: { withholdsHostTools: true },
   };
@@ -284,7 +284,7 @@ describe("the Grok list", () => {
     expect(html).toContain('data-model-provider="xai"');
     expect(html).toContain('data-model-provider="computer"');
     expect(html).not.toContain("data-model-harness");
-    expect(row(opened, "splash::harbor-swift")).toBeDefined();
+    expect(row(opened, "demoloop::demo-chat")).toBeDefined();
     expect(html).not.toContain("data-model-unavailable");
   });
 });
@@ -425,7 +425,7 @@ describe("the composer's model menu (2026-10-12)", () => {
     const gemini = (authenticated: boolean): InstanceInfo => ({
       instanceId: "gemini", driverKind: "geminiAgent", displayName: "Gemini", access: "api",
       snapshot: { state: "available", authenticated },
-      models: { default: "gemini-pro", options: [{ id: "gemini-pro", label: "Gemini Pro" }, { id: "splash::harbor-swift", label: "Splash: Harbor Swift", custom: true, local: true }] },
+      models: { default: "gemini-pro", options: [{ id: "gemini-pro", label: "Gemini Pro" }, { id: "demoloop::demo-chat", label: "Demo server: Demo Chat", custom: true, local: true }] },
     });
     const sectionKeys = (opened: ReturnType<typeof render>) => lists(opened)[0]!.props.sections.map((section) => section.key);
     const rowIds = (opened: ReturnType<typeof render>, key: string) =>
@@ -510,7 +510,7 @@ describe("the composer's model menu (2026-10-12)", () => {
       { id: "grok-4.7", label: "Grok 4.7", contextWindow: 256_000, effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
       { id: "grok-4.7-build-fast", label: "Grok 4.7 Fast", contextWindow: 256_000, effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
       { id: "grok-4.5", label: "Grok 4.5", effortLevels: ["low", "medium", "high"], defaultEffort: "high" },
-      { id: "splash::harbor-swift", label: "Splash: Harbor Swift", custom: true, local: true, effortLevels: [] },
+      { id: "demoloop::demo-chat", label: "Demo server: Demo Chat", custom: true, local: true, effortLevels: [] },
     ] },
     capabilities: { withholdsHostTools: true, effortLevels: ["low", "medium", "high", "xhigh"] },
   });
@@ -523,7 +523,7 @@ describe("the composer's model menu (2026-10-12)", () => {
     expect(settings(open(bot("grok", "grok-4.5"), composer))!.props.effort!.levels).toEqual(["low", "medium", "high"]);
     fixture.values = [];
     // a model with no effort control gets no Effort row at all
-    const local = open(bot("grok", "splash::harbor-swift"), composer);
+    const local = open(bot("grok", "demoloop::demo-chat"), composer);
     expect(settings(local)!.props.effort).toBeUndefined();
     expect(local.html).not.toContain("data-model-settings-effort");
   });
@@ -868,15 +868,15 @@ describe("the flat model picker", () => {
   });
 
   it("keeps a signed-out engine's working local model and the model in use, without an embedded connection form", () => {
-    fixture.instances = [claude({ state: "available", authenticated: false }, [...official, qwen])];
+    fixture.instances = [claude({ state: "available", authenticated: false }, [...official, localChat])];
     const opened = open(bot("claude", "claude-opus-5-5"));
-    expect(row(opened, qwen.id)).toBeDefined();
+    expect(row(opened, localChat.id)).toBeDefined();
     expect(row(opened, "claude-opus-5-5")?.props).toMatchObject({ current: true, warning: "Not responding" });
     expect(opened.html).not.toContain("data-claude-sign-in");
   });
 
   it("keeps a local model through an engine that can run it, with no unavailable alternative", () => {
-    const local = { id: "deskab12cd8002::qwen3", label: "Local Qwen", custom: true, local: true };
+    const local = { id: "deskab12cddemo::demo-chat", label: "Local Demo Chat", custom: true, local: true };
     fixture.org = org;fixture.myEngines = [mine("claude"), mine("codex")];
     fixture.instances = [{ ...signedIn(), models: { default: official[0]!.id, options: [...official, local] } },
       { ...codex, models: { ...codex.models, options: [...codex.models.options, local] } }];
@@ -889,8 +889,8 @@ describe("the flat model picker", () => {
 
   it("allows Claude's desktop model when its server speaks Anthropic and hides an unsupported one", () => {
     fixture.org = org;fixture.myEngines = [mine("claude")];
-    const supported = { id: "deskab12cd8002::qwen", label: "Local Qwen", custom: true, local: true, anthropic: true };
-    const unsupported = { id: "deskab12cd9337::gguf", label: "Other local", custom: true, local: true };
+    const supported = { id: "deskab12cddemo::demo-chat", label: "Local Demo Chat", custom: true, local: true, anthropic: true };
+    const unsupported = { id: "deskab12cdoffline::demo-backup-chat", label: "Other local", custom: true, local: true };
     fixture.instances = [claude({ state: "available", authenticated: true }, [...official, supported, unsupported])];
     const opened = open(bot("claude", "claude-opus-5-5"));
     expect(row(opened, supported.id)).toBeDefined();expect(row(opened, unsupported.id)).toBeUndefined();

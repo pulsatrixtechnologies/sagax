@@ -432,7 +432,10 @@ export class Handoffs {
       if (pending.replaced) this.store.write(pending.botId, event.threadId, pending.instanceId, { ids: [] });
       return;
     }
-    if ((actedOn(event) || (event.type === "turn.completed" && event.ok)) && !pending.accepted) {
+    // Stop already landed and nothing had been accepted. Later frames are the
+    // process being torn down, which can outlive Stop, not the provider acting.
+    // Counting them would swallow a result the turn was still carrying.
+    if ((actedOn(event) || (event.type === "turn.completed" && event.ok)) && !pending.accepted && !pending.stopped) {
       pending.accepted = true;
       pending.turnId ??= event.turnId;
       this.accept(event.threadId, pending);

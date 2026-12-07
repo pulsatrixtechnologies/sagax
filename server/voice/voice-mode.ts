@@ -55,6 +55,7 @@ import { RealtimeCallBridge, REALTIME_SAMPLE_RATE } from "./realtime-call.ts";
 import type { RealtimeVoiceMode } from "./realtime-call-host.ts";
 import { firstAudioNotice, parseVoiceAudioTiming, providerFallbackNotice, streamedTranscriptNotice, uploadedTranscriptNotice, type VoiceAudioTiming } from "./voice-timing.ts";
 import { openHttpSpeechStream } from "../tts/http-speech-stream.ts";
+import { voiceFullDuplexEnabled } from "./voice-call-duplex.ts";
 import {
   cleanSttChoice,
   cleanTtsChoice,
@@ -69,13 +70,12 @@ import {
   type VoiceProviderId,
   type VoiceSttChoice,
   type VoiceSttProvider,
-  type VoiceTtsChoice,
   type VoiceTtsProvider,
 } from "../../shared/voice-providers.ts";
 import { issuedKey, type MediaProviderSource, type MediaSourceOptions } from "../media/provider-sources.ts";
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import { catalogVoiceIn, catalogVoiceSentence } from "../tts/catalog-voice-words.ts";
-import { voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
+import { callSpeechKeys, isUnkeyedVoice, voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
 import { cleanVoiceModeSettings } from "../../shared/voice-mode.ts";
 import {
   candidateProvider,
@@ -649,7 +649,6 @@ function handshake(req: IncomingMessage): { key: string } | { status: number; er
  * server/voice/voice-keyterms.ts, and what SFSpeechRecognizer takes well). */
 export const VOICE_CALL_KEYTERM_MAX = 100;
 
-
 function createSpeechAction(env: any) {
   const { adapterOf, deps, sayFallback, socketRefusal } = env;
 return async function speech(req: IncomingMessage, res: import("node:http").ServerResponse, url: URL, json: Json, keys: VoiceKeyCandidate[], refusals: VoiceKeyRefusals, who: string, usageFor: UsageFor, voiceFor: (provider: VoiceProviderId) => string | undefined, threadId: string, botVoice: { speed?: number; language?: string } = {}): Promise<void> {
@@ -1072,10 +1071,6 @@ async function voiceKeysFor(
   return voiceProviderRoutes(deps, speaker, choice, resolved, options);
 }
 
-function isUnkeyedVoice(provider: VoiceTtsChoice): boolean {
-  return provider === "system" || provider === "chatterbox" || isCatalogVoiceProvider(provider);
-}
-
 /** Why voice mode cannot run for this person with these keys, or null. */
 function refusedCauseOf(resolved: VoiceKeys, ttsKeys: VoiceKeyCandidate[], sttKeys: VoiceKeyCandidate[]): VoiceModeRefusalCause | null {
   return ttsKeys.length && sttKeys.length
@@ -1203,6 +1198,8 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     if (tts.length || stt.length || status.available) {
       status.providers = { tts, stt, ...(Object.keys(labels).length ? { labels } : {}) };
     }
+    // a turn sent before the person stopped is taken here (voice-call-duplex.ts): the page only sends one then
+    if (voiceFullDuplexEnabled()) status.duplex = true;
     return json(res, 200, status);
   }
   if (action === "realtime") {
@@ -1218,7 +1215,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const roleOf = action === "transcribe" || action === "listen" ? "stt" : "tts";
   const picked = choice[roleOf];
   const localCall = url.searchParams.get("localCall") === "1"
-    && (action === "stream" || action === "transcribe") && isCatalogVoiceProvider(picked);
+    && (action === "stream" || action === "speech" || action === "transcribe" || action === "listen") && isCatalogVoiceProvider(picked);
   if (localCall) {
     if (roleOf === "tts") ttsKeys = ttsKeys.filter((candidate) => candidateProvider(candidate) === picked);
     else sttKeys = sttKeys.filter((candidate) => candidateProvider(candidate) === picked);
@@ -1320,7 +1317,8 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     const booked: UsageFor = listening ? (candidate) => (model, input) => usageFor(candidate)(model, input, "listening") : usageFor;
     return listen(req, res, url, json, sttKeys, refusals, who, booked, keyterms(), target.threadId);
   }
-  if (action === "speech") return speech(req, res, url, json, ttsKeys, refusals, who, usageFor, voiceFor, target.threadId, { speed: target.speed, language: target.language });
+  // #6331 (D-20261130-012): the socket starts on the selected provider's keys.
+  if (action === "speech") return speech(req, res, url, json, callSpeechKeys(picked, routes.speech.serving, ttsKeys), refusals, who, usageFor, voiceFor, target.threadId, { speed: target.speed, language: target.language });
 
   if (action === "speak" || action === "stream") {
     const record = body as Record<string, unknown>;

@@ -103,6 +103,7 @@ const REFUSED_INTERNAL_ROUTES: Record<string, string> = {
   "/api/internal/artifacts": "artifact",
   // nothing of it goes to another bot, a room or a channel
   "/api/internal/ask-bot": "peer",
+  "/api/internal/agent-sessions/send": "peer",
   "/api/internal/delegate-bot": "peer",
   "/api/internal/coordinate-bots": "peer",
   "/api/internal/post-to-room": "peer",

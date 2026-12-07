@@ -47,6 +47,7 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   ...READ,
   ask_bot: "conversation",
   send_to_bot: "conversation",
+  send_to_coding_session: "own-account",
   delegate_bot: "conversation",
   // the member's own bot on another engine the member may use, for the member
   run_with_engine: "conversation",
@@ -102,6 +103,8 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   choose_page_target: "conversation",
   // the annotations of the member's own page, answered in their own conversation
   page_comments: "conversation",
+  // the records a page of this conversation keeps, read and written here
+  page_records: "conversation",
   // a phone call: a card in the member's own conversation, through their own Twilio profile
   place_phone_call: "conversation",
   phone_call_owner: "conversation",

@@ -1,6 +1,6 @@
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
-import type { OutboundCounts } from "../outbound/outbound-counts.ts";
+import type { OutboundCounts } from "../outbound-counts.ts";
 import { readBotActivity } from "../activity/activity.ts";
 import { DEFAULT_OUTBOUND_POLICY } from "../../shared/outbound.ts";
 import { PASS, type RouteHandler } from "./table.ts";

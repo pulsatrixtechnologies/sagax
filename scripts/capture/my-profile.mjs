@@ -42,6 +42,18 @@ const GALLERIES = {
       { name: "blocks-banner", query: "view=banner" },
     ],
   },
+  achievements: {
+    page: "achievements-screen.html",
+    ready: "[data-achievements-header][data-page-look=profile]",
+    shots: [
+      { name: "achievements", query: "profile=1", wait: "[data-achievement-grid]" },
+      { name: "achievements-detail", query: "profile=1&achievement=right-hand", wait: "[data-achievement-detail=right-hand]" },
+      { name: "achievements-menu", query: "profile=1", click: "[data-achievements-menu] > summary", menu: "[data-achievements-menu] > [role=menu]" },
+      { name: "achievements-locked", query: "profile=1&category=mastery", wait: "[data-mastery-preview]" },
+      { name: "achievements-unavailable", query: "profile=1&state=unavailable", wait: "[data-achievements-unavailable]" },
+      { name: "achievements-edit-profile", query: "profile=1", click: "[data-achievements-settings-open]", wait: "[data-achievements-settings-page]" },
+    ],
+  },
   // Routines, the List and the Run logs (#6181): the real page on the real reducer, in the profile's frame
   routines: {
     page: "my-profile-routines.html",
@@ -62,6 +74,16 @@ const GALLERIES = {
       { name: "routines-logs-empty", query: "view=routines-logs&empty=1" },
     ],
   },
+  "team-map": {
+    page: "team-map.html",
+    ready: "[data-profile-frame][data-profile-view=team-map]",
+    shots: [
+      { name: "team-map", query: "profile=1", wait: "[data-bot-id=nimbus]" },
+      { name: "team-map-menu-add", query: "profile=1", click: "[data-team-map-add] summary", menu: "[data-team-map-add] > [role=menu]" },
+      { name: "team-map-menu-toolbar", query: "profile=1", click: "[data-team-map-menu] summary", menu: "[data-team-map-menu] > [role=menu]" },
+      { name: "team-map-bot", query: "profile=1", click: "[data-bot-id=ada]", wait: "[data-team-map-popover]" },
+    ],
+  },
   "browse-bots": {
     page: "my-profile-browse-bots.html",
     ready: "[data-bot-catalog-home]",
@@ -72,6 +94,47 @@ const GALLERIES = {
       { name: "browse-bots-filters", query: "profile", click: "[data-catalog-filters-menu] > summary", menu: "[data-catalog-filters-menu] > [role=menu]", visibleFields: ["[data-catalog-category]", "[data-catalog-app-filter]", "[data-catalog-show-archived]"] },
       { name: "browse-bots-card-menu", query: "profile", click: "[data-catalog-card-more]", menu: "[data-anchored-menu]" },
       { name: "browse-bots-detail", query: "profile", click: '[data-catalog-card="bot:nimbus"] button', wait: "[data-catalog-tabpanel]" },
+    ],
+  },
+  calendar: {
+    page: "my-profile-routines.html",
+    ready: '[data-routines-body="calendar"]',
+    now: "2026-12-02T17:30:00Z",
+    shots: [
+      { name: "routines-calendar", query: "view=routines-calendar&limit=1", wait: "[data-calendar-upcoming]" },
+      { name: "routines-calendar-menu", query: "view=routines-calendar&menu=more&org=1&wake=1&limit=1", menu: "[data-automations-menu] > [role=menu]" },
+    ],
+  },
+  computers: {
+    page: "my-profile-computers.html",
+    ready: "[data-page-header]",
+    fixedTime: "2026-11-27T10:54:00Z",
+    shots: [
+      { name: "computers-legacy", query: "profile=0", wait: "[data-unattended-host]" },
+      { name: "sessions-legacy", query: "profile=0", click: '[data-remote-tab="sessions"]', wait: "[data-remote-admin-row]" },
+      { name: "computers", query: "", wait: "[data-unattended-host]" },
+      { name: "computers-more", query: "", click: "[data-page-menu] > summary", menu: "[data-page-menu] > [role=menu]" },
+      { name: "computers-add", query: "", click: "[data-profile-add-computer] > summary", menu: "[data-profile-add-computer] > [role=menu]" },
+      { name: "computers-host-menu", query: "", click: "[data-unattended-host-more]", menu: "[data-anchored-menu]" },
+      { name: "sessions", query: "tab=sessions", wait: "[data-remote-admin-row]" },
+      { name: "sessions-logs", query: "tab=sessions", click: "[data-remote-admin-logs-open]", wait: "[data-remote-admin-log-list]" },
+      { name: "sessions-more", query: "tab=sessions", click: "[data-page-menu] > summary", menu: "[data-page-menu] > [role=menu]" },
+      { name: "computers-personal", query: "personal=1", wait: "[data-profile-pair-phone]" },
+      { name: "computers-personal-desktop", query: "personal=1&desktop=1", wait: "[data-my-device-paired]" },
+      { name: "computers-empty", query: "empty=1", wait: "[data-unattended-hosts-empty]:not([data-loading])" },
+      { name: "sessions-empty", query: "tab=sessions&empty=1", wait: "[data-remote-admin-empty]:not([data-loading])" },
+    ],
+  },
+  "routine-and-webhooks": {
+    page: "my-profile-routines.html",
+    ready: "[data-page-header]",
+    shots: [
+      { name: "routine-detail-legacy", query: "view=routine-detail&profile=0", wait: "[data-routine-panel-page]" },
+      { name: "webhooks-legacy", query: "view=routines-webhooks&profile=0", wait: "[data-trigger-builder]" },
+      { name: "routine-detail", query: "view=routine-detail&profile=1", wait: "[data-routine-profile-detail]" },
+      { name: "routine-detail-menu", query: "view=routine-detail&profile=1", click: "[data-routine-detail-menu] > summary", menu: "[data-routine-detail-menu] > [role=menu]" },
+      { name: "webhooks", query: "view=routines-webhooks&profile=1", click: "[data-trigger-row] [data-card-row-open]", wait: "[data-trigger-row] [aria-expanded=true]" },
+      { name: "webhooks-menu", query: "view=routines-webhooks&profile=1", click: "[data-trigger-more]", menu: "[data-anchored-menu]" },
     ],
   },
   // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery with the switch on.
@@ -198,14 +261,18 @@ try {
     for (const viewport of viewports) {
       for (const skin of skins) {
         // a gallery of long views asks for a taller window, so a shot shows the whole view
-        const context = await browser.newContext({ viewport: gallery.height ? { ...viewport, height: gallery.height } : viewport, deviceScaleFactor: 2, colorScheme: skin.label === "dark" ? "dark" : "light" });
+        const context = await browser.newContext({ viewport: gallery.height ? { ...viewport, height: gallery.height } : viewport, deviceScaleFactor: 2, ...(gallery.now ? { timezoneId: "America/Toronto" } : {}), ...(id === "routine-and-webhooks" ? { reducedMotion: "reduce" } : {}), colorScheme: skin.label === "dark" ? "dark" : "light" });
         const page = await context.newPage();
+        if (gallery.now) await page.clock.setFixedTime(new Date(gallery.now));
+        if (gallery.fixedTime) await page.clock.setFixedTime(new Date(gallery.fixedTime));
+        if (id === "routine-and-webhooks") await page.clock.setFixedTime(new Date("2026-12-02T16:00:00Z"));
         page.on("pageerror", (error) => findings.push({ shot: id, problem: `page error: ${error.message}` }));
         for (const lang of langs) {
           for (const shot of gallery.shots) {
             if (onlyShots && !onlyShots.includes(shot.name)) continue;
             const name = `${prefix}-${shot.name}-${viewport.width}-${skin.label}-${lang}`;
             // a shot of one long view asks for its own height
+            if (id === "routine-and-webhooks") await page.mouse.move(0, 0);
             await page.setViewportSize({ width: viewport.width, height: shot.height ?? gallery.height ?? viewport.height });
             // the dev server reloads a page while it optimizes a dependency it meets for the first time: ask again
             const url = `http://127.0.0.1:${port}/src/gallery/${gallery.page}?${shot.query}&skin=${skin.id}&lang=${lang}`;
@@ -216,13 +283,18 @@ try {
             for (const control of [].concat(shot.click ?? [])) await page.locator(control).first().click();
             if (shot.menu) await page.waitForSelector(shot.menu, { timeout: 10_000 }).catch(() => {});
             if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 10_000 }).catch(() => findings.push({ shot: name, problem: `never showed ${shot.wait}` }));
+            if (id === "team-map") await page.mouse.move(0, 0);
             await page.waitForTimeout(400);
             if (shot.full) {
               const height = await page.evaluate(() => document.querySelector("[data-profile-frame-scroll]")?.scrollHeight ?? 0);
               if (height > viewport.height) await page.setViewportSize({ width: viewport.width, height });
               await page.waitForTimeout(150);
             }
-            await page.screenshot({ path: join(outDir, `${name}.png`) });
+            if (shot.name === "sessions-legacy") {
+              await page.locator('[data-remote-tab="sessions"]').evaluate((element) => element.blur());
+              await page.mouse.move(0, 0);
+            }
+            await page.screenshot({ path: join(outDir, `${name}.png`), ...(id === "routine-and-webhooks" ? { animations: "disabled", caret: "hide" } : {}) });
             if (shot.full) await page.setViewportSize(viewport);
             for (const problem of await page.evaluate(CHECK, { menuSelector: shot.menu ?? null, visibleFields: shot.visibleFields ?? [] })) findings.push({ shot: name, problem });
           }

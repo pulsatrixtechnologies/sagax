@@ -14,6 +14,9 @@
 //   fallback   desktop disconnected: the server environment, and the bot is
 //              told why; the person's status says not connected
 //   authz      Bob's session cannot poll or tunnel for Alice's desktop
+import { createHash } from "node:crypto";
+import { startSessionChannel } from "../../electron/agent-sessions/channel.mjs";
+import { runSessionHook } from "../../electron/agent-sessions/hook-cli.mjs";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -47,6 +50,10 @@ const SANDBOXD_KEY = "d".repeat(64);
 const INSTANCE = "e2e-bridge";
 const ALICE: FakeOidcUser = { sub: "01J9S5ALICE00000000000000A", email: "alice@example.test", name: "Alice", preferred_username: "alice", role: "admin" };
 const BOB: FakeOidcUser = { sub: "01J9S5BOB000000000000000B", email: "bob@example.test", name: "Bob", preferred_username: "bob", role: "employee" };
+const SESSION_COMPUTER = "Nimbus Studio";
+const SESSION_NAME = "nimbus-coding";
+const sessionHandle = createHash("sha256").update(JSON.stringify(["claude", SESSION_NAME])).digest("hex").slice(0, 32);
+const sessionComputerId = createHash("sha256").update(SESSION_COMPUTER.toLowerCase()).digest("hex").slice(0, 32);
 const README = "# Sagax\nthe nimbus system prompt lives here\n";
 
 let PORT = 0;
@@ -107,7 +114,7 @@ async function waitFor<T>(read: () => Promise<T | null | undefined | false>, ms 
   }
 }
 
-type Message = { id: string; role: string; kind: string; text?: string; tool?: { name: string } };
+type Message = { card?: { requestId?: string; title?: string }; id: string; role: string; kind: string; text?: string; tool?: { name: string } };
 const threadMessages = async (auth: Auth, threadId: string) => ((await api("GET", `/api/threads/${threadId}/messages`, auth)).body.messages ?? []) as Message[];
 
 async function turn(auth: Auth, bot: { id: string; threadId: string }, text: string): Promise<string> {
@@ -253,9 +260,17 @@ posixOnly("organization server: the desktop bridge", () => {
               { server: "sagax-desktop", tool: "read_file", arguments: { path: "~/notes.md" }, when: "lis mes notes sur le Mac" },
               { server: "sagax-desktop", tool: "run_command", arguments: { command: "ls ~" }, when: "lis mes notes sur le Mac" },
               // Auto: a sub-agent sent to the cloud (start_thread workspace).
+              { server: "agents", tool: "list_coding_sessions", arguments: {}, when: "coding session check" },
+              { server: "agents", tool: "send_to_coding_session", arguments: {
+                computerId: sessionComputerId, sessionId: sessionHandle, message: "What is the test status?",
+              }, when: "coding session check" },
+              { server: "agents", tool: "read_coding_session_reply", arguments: {
+                computerId: sessionComputerId, messageId: "$PROMPT_ID",
+              }, when: "coding session reply" },
               { server: "agents", tool: "start_thread", arguments: { title: "Cloud job", message: "run it", workspace: "cloud" }, when: "ouvre un fil infonuagique" },
             ]),
             FAKE_CLAUDE_MCP_DUMP: mcpDump,
+            ...(process.env.SAGAX_CODING_SESSIONS_CAPTURE ? { FAKE_CLAUDE_MCP_ROWS: "1" } : {}),
             FAKE_CLAUDE_PROMPTS: prompts,
             FAKE_CLAUDE_PROXY_FETCH: "http://intranet.test/hello",
           },
@@ -636,6 +651,62 @@ posixOnly("organization server: the desktop bridge", () => {
     const tunnel = openFakeTunnel({ url: `${BASE.replace("http", "ws")}/api/desktop-bridge/${desktop.id}/tunnel`, headers: { cookie: bob.cookie!, "x-sagax-bridge-secret": desktop.secret } });
     await expect(tunnel.ready).rejects.toThrow();
   });
+
+  it("routes coding sessions from an actual bot turn to the person's desktop hook", async () => {
+    const channel = await startSessionChannel();
+    const hook = (event: string, text?: string) => runSessionHook("claude", {
+      hook_event_name: event, session_id: SESSION_NAME, cwd: "/work/nimbus", last_assistant_message: text,
+    }, channel.hook);
+    const computer = await connectFakeDesktop({
+      base: BASE, cookie: alice.cookie!, name: SESSION_COMPUTER, tunnel: false, agentSessions: true,
+      handle: (operation) => channel.operate(operation.arguments, "fixture"),
+    });
+    try {
+      await hook("SessionStart");
+      const bot = await createBot(alice, "Nimbus Planner");
+      const running = turn(alice, bot, "Run the coding session check.");
+      const approval = await waitFor(async () => (await threadMessages(alice, bot.threadId))
+        .find(message => message.card?.requestId?.startsWith("held-"))?.card?.requestId);
+      expect((await api("POST", `/api/threads/${bot.threadId}/respond`, alice, {
+        requestId: approval, behavior: "allow",
+      })).status).toBe(200);
+      const response = await running;
+      expect(response, JSON.stringify(dump())).toContain("mcp:list_coding_sessions:ok");
+      expect(response).toContain("mcp:send_to_coding_session:ok");
+      const calls = dump().calls;
+      const list = calls.find(call => call.tool === "list_coding_sessions");
+      expect(list?.text).toContain("nimbus");
+      const output = await hook("UserPromptSubmit");
+      expect(output.hookSpecificOutput?.additionalContext).toContain("What is the test status?");
+      const sent = calls.find(call => call.tool === "send_to_coding_session");
+      const { messageId } = JSON.parse(sent?.text ?? "{}");
+      await hook("Stop", `SAGAX_REPLY ${messageId} The Nimbus tests passed.`);
+      const operation = computer.operations.find(row => (row.arguments as { kind?: string })?.kind === "send");
+      const actor = (operation?.arguments as { actor?: string } | undefined)?.actor;
+      expect(actor).toBeTypeOf("string");
+      expect(channel.operate({ kind: "read", actor, messageId }, "fixture")).toEqual({
+        status: "replied", reply: "The Nimbus tests passed.",
+      });
+      expect((await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, alice, {
+        approvalMode: "full", confirmFullAccess: true,
+      })).status).toBe(200);
+      const readPrompt = `Check the coding session reply. PROMPT_ID=${messageId}`;
+      expect(await turn(alice, bot, readPrompt)).toContain("mcp:read_coding_session_reply:ok");
+      expect(dump().calls.find(call => call.tool === "read_coding_session_reply")?.text).toContain("The Nimbus tests passed.");
+      const otherBot = await createBot(alice, "Nimbus Reviewer");
+      expect(await turn(alice, otherBot, readPrompt)).toContain("mcp:read_coding_session_reply:error");
+      const sendsBeforeGuest = computer.operations.filter(row => (row.arguments as { kind?: string })?.kind === "send").length;
+      const guest = await createBot(bob, "Harbor Reviewer");
+      const guestReply = await turn(bob, guest, "Run the coding session check.");
+      expect(guestReply).toContain("mcp:send_to_coding_session:error");
+      expect(computer.operations.filter(row => (row.arguments as { kind?: string })?.kind === "send")).toHaveLength(sendsBeforeGuest);
+      const capture = process.env.SAGAX_CODING_SESSIONS_CAPTURE;
+      if (capture) writeFileSync(capture, JSON.stringify(await threadMessages(alice, bot.threadId)));
+    } finally {
+      await computer.close();
+      channel.close();
+    }
+  }, 120_000);
 
   it("says the person's computer is not connected when the bot works there, and never falls back silently", async () => {
     expect((await api("PATCH", `/api/bots/${aliceBot.id}`, alice, { computer: "vm" })).status).toBe(200);

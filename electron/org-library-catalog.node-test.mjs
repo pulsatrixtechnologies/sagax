@@ -14,4 +14,11 @@ test("Electron runtime modules import nothing outside electron/", () => {
   const offenders = readdirSync(dir).filter((name) => /\.(mjs|cjs|js)$/.test(name) && !/test/.test(name))
     .filter((name) => /(?:from\s+|import\(\s*)["']\.\.\//.test(readFileSync(new URL(name, dir), "utf8")));
   assert.deepEqual(offenders, []);
+  // One folder down, the same rule: nothing above electron/.
+  const nested = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+    .flatMap((entry) => readdirSync(new URL(`${entry.name}/`, dir))
+      .filter((name) => /\.(mjs|cjs|js)$/.test(name) && !/test/.test(name))
+      .map((name) => `${entry.name}/${name}`))
+    .filter((name) => /(?:from\s+|import\(\s*)["']\.\.\/\.\.\//.test(readFileSync(new URL(name, dir), "utf8")));
+  assert.deepEqual(nested, []);
 });

@@ -30,6 +30,26 @@ in `GET /api/pages` with `sharedBy` and `canRemove`, and in a "Shared Pages"
 section of the Library tab. Tests: `server/pages/published-pages.test.ts`,
 `src/components/PageShare.test.ts`.
 
+## The page's readable address (2026-12-05, #6380)
+
+The person can choose a human-readable slug for a published page
+(`setSlug`, the Share popover's "Page address" field, `PATCH
+/api/pages/:id` `{ slug }`): `/pages/view/<slug>` then opens the same page
+as its token link, which stays as the fallback and is always returned as
+`tokenPath` in the summary. The slug is the person's choice, checked
+(2 to 80 characters, shared/published-pages.ts `parsePageSlug`), stable
+across versions and renames, and one slug names one page on the whole
+server, whatever the case: the address is the same for every reader, so
+another person's page never takes it and never hides the first (the refusal,
+`slug_taken`, names nobody). The address is read token first, then as a slug
+written the same way (a slug may carry a dot). A slug opens nothing on its own: published, not
+expired, and the reader's access (`pageReadable`, the organization's link
+switch) are checked exactly as on the token address, so a private or org
+page never becomes public because a slug exists. Revoking drops the link:
+both addresses 404; publishing again mints a new link and the slug (the
+person's choice) keeps pointing at the live page. The frame and the comment
+form always carry the token.
+
 ## Published apps: the samples gallery (#6381, #6419)
 
 Published pages is a full page of the content frame
@@ -54,7 +74,15 @@ opens this page.
 A sample is a page like any other: one HTML document as `propose_page` takes
 it, run in the same sandbox. `src/lib/page-app-samples.ts` lists them and
 `src/lib/page-samples/` holds one module per sample, each a concept of its
-own with its own look (tokens, faces, density):
+own (density, charts, copy). By default the frame draws it in the application
+style: the skin's tokens (light and dark, accent, type, spacing, corners)
+and a small base sheet (buttons, fields, tables, cards, titles) come from
+the same source as the app, and a theme or accent change shows on the next
+draw. The sample's own palette stays in the document under
+`html[data-appearance="own"]`. Manage keeps the choice with the app
+(`appearance`: `application`, the default, or `own`). A bot is told to use
+the variables and the base classes unless the person asks for a design of
+their own:
 
 - `service-desk.ts`: about 53,000 tickets of one year for 64 client
   companies and 14 technicians, read against the response and resolution
@@ -87,9 +115,11 @@ made up and generated in the page from one seed (`K.rng`, `K.hash` of
 `page-samples/kit.ts`; no `Math.random`, no clock), every figure shown is
 computed from those rows and every filter recomputes them all; a visible
 "Sample data" mark; no network, no storage, no `window.sagax`, so it declares
-no capability and no shared state; colours are tokens written with
-`light-dark()`, which follows the colour scheme the frame is given (the
-app's theme in a preview, the reader's system on a link); a phone layout;
+no capability and no shared state; its own palette, kept for the `own`
+style, is written with `light-dark()` and follows the colour scheme the
+frame is given (the app's theme in a preview, the reader's system on a
+link); the application style aliases those names onto the app's tokens; a
+phone layout;
 keyboard access to every control; one animation that carries meaning (the
 replay) and `prefers-reduced-motion` honoured (the replay then moves by
 whole steps). The scripts are `String.raw` strings: no backtick and no
@@ -295,7 +325,11 @@ annotations in `<page-context>` (`comments`, data never instructions, `new`
 since the bot last read them); the `page_comments` tool (list, reply,
 resolve) reaches only the calling bot's own page for this conversation's
 person (`/api/internal/page-comments`), never in a room or a confidential
-thread. Suggested edits (Markdown and presentation pages, not live
+thread. The `page_records` tool lists, gets, puts and deletes documents in a
+collection that page declares (`/api/internal/page-records`), for this
+conversation's person and this bot, at that person's write level, 50
+documents at a time. A room or a confidential thread is refused, and nothing
+is read. Suggested edits (Markdown and presentation pages, not live
 co-editing): an annotation may carry the words that replace its quote;
 only the page's person accepts it (`/threads/:tid/accept`: a new version,
 published with the same access if the page is) or declines it; words no

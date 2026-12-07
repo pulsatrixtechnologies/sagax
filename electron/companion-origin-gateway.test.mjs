@@ -89,6 +89,18 @@ describe("managed Companion origin endpoint", () => {
     const allocated = endpoint();
     const target = createHttpServer((_request, response) => {
       response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ app: "sagax" }));
+    });
+    servers.push(target);
+    await listen(target, allocated.socketPath);
+
+    await expect(companionOriginHealth(allocated)).resolves.toBe(true);
+  });
+
+  it("still accepts the legacy identity during a rolling upgrade (#6343)", async () => {
+    const allocated = endpoint();
+    const target = createHttpServer((_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ app: "openmausbot" }));
     });
     servers.push(target);

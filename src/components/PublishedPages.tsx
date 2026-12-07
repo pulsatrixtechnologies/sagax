@@ -149,7 +149,7 @@ export function PagePublishCard({ message, threadLatestVersion }: { message: Mes
   const status = pageCardStatusWithThreadLatest(loadedStatus, ref.version, threadLatestVersion);
   // the page's own preview address, and nothing else, is ever framed: any
   // other answer (an older server, a bad path) is "Preview unavailable"
-  const src = !deleted && previewPath ? previewSrc(previewPath, { bare: true, theme, skin }) : null;
+  const src = !deleted && previewPath ? previewSrc(previewPath, { bare: true, theme, skin, appearance: page?.appearance === "own" ? "own" : "application" }) : null;
   const unavailable = deleted || noPreview || (previewPath !== null && src === null);
   const capsLine = showsCaps ? capabilityLine(declared.next, declared.published) : null;
   // the page names its own bot and conversation; Updated below opens latest

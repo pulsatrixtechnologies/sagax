@@ -36,6 +36,36 @@ public struct PhoneBotPanelPlan: Equatable, Sendable {
         return PhoneBotPanelPlan(top: [.library, .computer, .activity], configure: configure)
     }
 
+    /// Apply the shared order to the matching native row slots. Channels and
+    /// the grouped navigation keep their own slots on the compact panel.
+    public func applying(_ layout: UILayout) -> PhoneBotPanelPlan {
+        let sections = layout.visible(.botPanelSections)
+        let tabs = layout.visible(.botPage)
+        let sectionSlots: [PhoneBotPanelRow] = [.computer, .voiceChat, .routines]
+        let selected = sections.compactMap(PhoneBotPanelRow.init(rawValue:)).filter(sectionSlots.contains)
+        let defaultSections = sectionSlots.filter { sections.contains($0.rawValue) }
+        var orderedSections = (layout.hasStoredOrder(.botPanelSections) ? selected : defaultSections).makeIterator()
+        let tabOrder: [PhoneBotPanelRow] = tabs.compactMap {
+            switch $0 {
+            case "panel:activity": .activity
+            case "panel:library": .library
+            default: nil
+            }
+        }
+        let tabSlots: [PhoneBotPanelRow] = [.library, .activity]
+        var orderedTabs = (layout.hasStoredOrder(.botPage) ? tabOrder : tabSlots.filter(tabOrder.contains)).makeIterator()
+        func resolve(_ items: [PhoneBotPanelRow]) -> [PhoneBotPanelRow] {
+            items.compactMap { row in
+                if sectionSlots.contains(row) {
+                    return sections.contains(row.rawValue) ? orderedSections.next() : nil
+                }
+                if tabSlots.contains(row) { return orderedTabs.next() }
+                return row
+            }
+        }
+        return PhoneBotPanelPlan(top: resolve(top), configure: resolve(configure))
+    }
+
     /// Every row once, in screen order.
     public var rows: [PhoneBotPanelRow] { top + configure }
 
@@ -45,12 +75,17 @@ public struct PhoneBotPanelPlan: Equatable, Sendable {
     }
 }
 
-/// The panel's measures, in points, from the reference app on a 430 pt wide
-/// phone (#4101). Every card, group title, footnote and top control sits on
-/// the same side margin; a card never adds its own.
+/// The panel's measures, in points. The header and the Library page come
+/// from the reference app on a 430 pt wide phone (#4101); the grouped rows
+/// take the iOS Settings app's size (M-20261204-032, #6323): 17 pt text in a
+/// 44 pt row, the native inset grouped paddings and the system's corner
+/// radius, where the reference's 52 pt rows read as zoomed. Every card,
+/// group title, footnote and top control sits on the same side margin; a
+/// card never adds its own.
 public enum PhonePanelMetrics {
-    /// The page's side margin: cards, chips and the top controls.
-    public static let margin: Double = 17
+    /// The page's side margin: cards, chips and the top controls (16, the
+    /// inset grouped list's on an iPhone).
+    public static let margin: Double = 16
     /// The top controls' centre, under the safe area.
     public static let barCentre: Double = 31
     /// Two trailing controls (share, more) sit this far apart.
@@ -67,26 +102,34 @@ public enum PhonePanelMetrics {
     /// The first card under the pill, and the gap between two groups.
     public static let headerToCard: Double = 26
     public static let groupGap: Double = 26
-    /// Row: 52 pt high; the outline icon centred 33 pt into the card; the
-    /// label (and the hairline under it) 57 pt in; the chevron's ink ends
-    /// 24 pt from the card's trailing edge.
-    public static let row: Double = 52
-    public static let iconCentre: Double = 33
-    public static let textColumn: Double = 57
-    public static let chevronTrailing: Double = 24
+    /// Row: 44 pt high; the outline icon centred 28 pt into the card; the
+    /// label (and the hairline under it) 56 pt in; the chevron's ink ends
+    /// 18 pt from the card's trailing edge; the hairline stops 16 pt before it.
+    public static let row: Double = 44
+    public static let iconCentre: Double = 28
+    public static let textColumn: Double = 56
+    public static let chevronTrailing: Double = 18
+    public static let dividerTrailing: Double = 16
+    /// The outline icon (17 pt, the label's size) and the chevron (14 pt
+    /// semibold: 7 x 12 pt of ink, the system's disclosure mark).
+    public static let iconSize: Double = 17
+    public static let chevronSize: Double = 14
     /// A row without an icon (Notifications, a routine): its text and its
-    /// switch 20 pt from the card's edges; the group title and the
+    /// switch 16 pt from the card's edges; the group title and the
     /// footnote start at the same inset.
-    public static let textInset: Double = 20
-    public static let switchRow: Double = 61
+    public static let textInset: Double = 16
+    public static let switchRow: Double = 44
     public static let titleToCard: Double = 8.7
     public static let footnoteTop: Double = 10
-    /// Type: row label and value 16, group title and footnote 13.
-    public static let rowSize: Double = 16
+    /// Type: row label and value 17, group title and footnote 13.
+    public static let rowSize: Double = 17
     public static let titleSize: Double = 13
-    /// The switch: 66 x 30.
-    public static let switchWidth: Double = 66
-    public static let switchHeight: Double = 30
+    /// The switch: the system's 63 x 28.
+    public static let switchWidth: Double = 63
+    public static let switchHeight: Double = 28
+    /// The cards' corner: the system's inset grouped radius (26); a card of
+    /// one row becomes a capsule, as Settings draws it.
+    public static let cardRadius: Double = 26
     /// Library page: chips 35 pt high, 8 pt apart, their words 12 pt
     /// medium 14 pt in; rows 69 pt with a 26 pt thumbnail 19 pt into the
     /// card and the name 55 pt in.
@@ -105,8 +148,8 @@ public enum PhonePanelMetrics {
     public static let routineSubtitleLines = 2
     /// Every card on the panel and its pages: a faint hairline outline.
     public static let cardOutline: Double = 0.75
-    /// The Library row's drawn folder with books: 21 pt, 1.2 pt stroke.
-    public static let glyph: Double = 21
+    /// The Library row's drawn folder with books: 20 pt, 1.2 pt stroke.
+    public static let glyph: Double = 20
 }
 
 /// The Library page's chips as the reference draws them (#4101): All, Media

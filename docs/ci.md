@@ -82,8 +82,9 @@ keeps them equal.
 How long a run takes now, measured on the first complete run of every
 platform (November 2026, 3,579 test files): each Linux shard took 8 to 12
 minutes, each Windows shard 7 to 15 and each macOS shard 8 to 15, with
-setup. A push to main runs the twenty Linux shards side by side, so its
-tests finish in about 15 minutes after `typecheck + lint`. A run of every
+setup. A push to main runs the twenty Linux shards with `max-parallel: 12`
+(twelve at a time, so the quick checks of open pull requests get a runner),
+so its tests finish in about 25 minutes after `typecheck + lint`. A run of every
 platform (the nightly run, a manual run) takes longer, because the macOS
 shards run three at a time (see "macOS runners").
 
@@ -179,9 +180,9 @@ vitest runner (`scripts/testing/ci-retry-runner.ts`) gives each listed test
 two retries; nothing else is retried, and local runs never retry. Retries
 are bounded per file: once a listed test fails all three attempts, that is a
 real failure, and the file's later listed tests get no retry. Otherwise a
-regression that breaks a whole fixture (six listed tests share
-`server/context/delta-context.e2e.test.ts`) would triple their wall time and push the
-Linux shard past its cap, and a timed-out job loses the failing
+regression that breaks a whole fixture, with several listed tests in one
+file, would triple their wall time and push the Linux shard past its cap,
+and a timed-out job loses the failing
 tests' annotations and this summary. The cost: a real flake listed after a
 broken test in the same file is not retried in that run. A listed
 test that needed a retry is written to the vitest job's summary and raised as

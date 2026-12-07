@@ -73,6 +73,7 @@ private struct WatchHome: View {
     @State private var rows: [WatchBotRow] = []
     @State private var loaded = false
     @State private var failed = false
+    @State private var unreachable = false
     @State private var picking = false
 
     /// The kept bot among the current roster, when one is still there.
@@ -83,18 +84,27 @@ private struct WatchHome: View {
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if session.client == nil {
-                    List {
-                        Label("Open Sagax on your paired iPhone.", systemImage: "iphone")
+                switch WatchRoster.home(hasClient: session.client != nil, loaded: loaded, failed: failed, unreachable: unreachable, count: rows.count) {
+                case .notConnected:
+                    notice("Open Sagax on your paired iPhone.", systemImage: "iphone")
+                case .loading:
+                    ProgressView()
+                        .navigationTitle("Sagax")
+                case .serverUnreachable:
+                    notice("The server is unreachable.", systemImage: "wifi.exclamationmark")
+                case .couldNotLoad:
+                    notice("Couldn’t load your bots.", systemImage: "wifi.exclamationmark")
+                case .noBot:
+                    notice("No bots yet.", systemImage: "person.crop.circle")
+                case .roster:
+                    if let chosen, !picking {
+                        WatchBotHubView(row: chosen, session: session) {
+                            path = []
+                            picking = true
+                        }
+                    } else {
+                        picker
                     }
-                    .navigationTitle("Sagax")
-                } else if let chosen, !picking {
-                    WatchBotHubView(row: chosen, session: session) {
-                        path = []
-                        picking = true
-                    }
-                } else {
-                    picker
                 }
             }
             .navigationDestination(for: WatchDestination.self) { destination in
@@ -204,9 +214,6 @@ private struct WatchHome: View {
                     }
                     .listRowBackground(Color.clear)
                 }
-                NavigationLink(value: WatchDestination.waiting) {
-                    Label("To answer", systemImage: "tray")
-                }
                 ForEach(rows) { row in
                     Button {
                         choose(row.id)
@@ -216,11 +223,10 @@ private struct WatchHome: View {
                         WatchBotRowView(row: row)
                     }
                 }
-                if failed {
-                    Label("Couldn’t load your bots.", systemImage: "wifi.exclamationmark")
-                    Button("Retry") { Task { await loadBots() } }
-                } else if rows.isEmpty {
-                    if loaded { Text("No bots yet.") } else { ProgressView() }
+                Button {
+                    path.append(.waiting)
+                } label: {
+                    Label("To answer", systemImage: "tray")
                 }
             }
             #if DEBUG
@@ -232,9 +238,23 @@ private struct WatchHome: View {
         .navigationTitle(picking || chosen == nil ? "Choose a bot" : "Sagax")
     }
 
+    /// Why the roster is not on screen, with a way to ask again.
+    private func notice(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        List {
+            Label(title, systemImage: systemImage)
+            Button("Retry") { Task { await retry() } }
+        }
+        .navigationTitle("Sagax")
+    }
+
     private func choose(_ id: String) {
         chosenBotId = id
         picking = false
+    }
+
+    private func retry() async {
+        session.refresh()
+        await loadBots()
     }
 
     @MainActor private func loadBots() async {
@@ -242,9 +262,8 @@ private struct WatchHome: View {
         do {
             async let fleet = client.fleet(messages: WatchRoster.messagesPerBot)
             async let waiting = try? WatchWaitingList.read(using: client)
-            let person = client.connection.serverEnvironmentId == nil ? nil : try await client.authSession().principalId
             let snapshot = try await fleet
-            let mine = OrgJoin.offered(snapshot.bots, principalId: person)
+            let mine = WatchRoster.listed(snapshot.bots)
             var transcripts = CompanionState()
             transcripts.hydrate(snapshot)
             let cardBots = Set((await waiting)?.waiting.map(\.botId) ?? [])
@@ -258,10 +277,12 @@ private struct WatchHome: View {
                 picking = false
             }
             failed = false
+            unreachable = false
             loaded = true
         } catch {
             guard !Task.isCancelled else { return }
             failed = true
+            unreachable = WatchRoster.serverUnreachable(error)
             await session.recover(after: error, using: client)
         }
     }

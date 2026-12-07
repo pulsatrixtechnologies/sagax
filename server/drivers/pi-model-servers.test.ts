@@ -108,15 +108,15 @@ describe("models.json", () => {
   it("replaces the server providers, keeps the others, never writes a key", () => {
     const dir = tempDir();
     const path = join(dir, "models.json");
-    writeFileSync(path, JSON.stringify({ providers: { omlx: { baseUrl: "http://127.0.0.1:8000/v1" }, "px-org-gone": { baseUrl: "https://old.example.com" } } }));
+    writeFileSync(path, JSON.stringify({ providers: { demoloop: { baseUrl: "http://127.0.0.1:4101/v1" }, "px-org-gone": { baseUrl: "https://old.example.com" } } }));
     const { servers } = modelServerAccess(parseModelServers(ANSWER));
     expect(writePiModelServers(dir, servers)).toBe(true);
     const text = readFileSync(path, "utf8");
-    expect(Object.keys(JSON.parse(text).providers)).toEqual(["omlx", "px-org-acme-models", "px-own-acme-models"]);
+    expect(Object.keys(JSON.parse(text).providers)).toEqual(["demoloop", "px-org-acme-models", "px-own-acme-models"]);
     expect(text).not.toContain("test-key-org");
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(writePiModelServers(dir, [])).toBe(true);
-    expect(Object.keys(JSON.parse(readFileSync(path, "utf8")).providers)).toEqual(["omlx"]);
+    expect(Object.keys(JSON.parse(readFileSync(path, "utf8")).providers)).toEqual(["demoloop"]);
   });
 
   it("leaves a malformed file alone", () => {
@@ -142,7 +142,7 @@ describe("catalog", () => {
     const unsized: PiModelServer = {
       instanceId: "sx-0123456789",
       name: "Demo server",
-      url: "http://127.0.0.1:8000/v1",
+      url: "http://127.0.0.1:4101/v1",
       protocol: "openai",
       scope: "personal",
       provider: "px-own-sx-0123456789",

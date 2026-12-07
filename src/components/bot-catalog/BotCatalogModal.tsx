@@ -9,7 +9,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { LayoutGrid, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
-import { browseBotsEnabled, profilePageEnabled } from "@/lib/feature-flags";
 import { orgPackagePreview } from "@/lib/org-library";
 import { teamImportPreview, type PendingTeamImport } from "@/lib/team-import";
 import type { PackageDocument } from "../../../shared/package-format";
@@ -390,7 +389,6 @@ export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, foc
     setPublishing(false);
     setSelected(item);
   };
-  const profileEntry = tabLabel !== undefined && browseBotsEnabled(state.config) && profilePageEnabled(state.config);
   const listProps: BotCatalogViewProps = {
     trail,
     rootLabel: tabLabel,
@@ -414,7 +412,6 @@ export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, foc
     onOpen: openItem,
     renderAction: renderCardAction,
     notice,
-    onOpenProfile: profileEntry ? () => dispatch({ type: "showProfile", view: "browse-bots" }) : undefined,
     loading: !data && !loadFailed,
     loadFailed,
     onTemplateTool: templateToolsOn ? openTool : undefined,

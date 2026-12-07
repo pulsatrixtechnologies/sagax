@@ -171,6 +171,8 @@ it("never leaves a call turn unanswered: a turn that said nothing runs again onc
     expect(sent[1]).toContain("can you draw me a llama");
     // the person said it once: the retry adds no message of theirs
     expect((await t.messages()).filter((m) => m.role === "user")).toHaveLength(1);
+    // the retry runs as the person who said the words, so it takes the call's engine process as is
+    expect(readFileSync(t.fixture.info.logPath, "utf8")).not.toMatch(/relaunch: spawn contract changed/);
   } finally {
     await t.fixture.close();
   }

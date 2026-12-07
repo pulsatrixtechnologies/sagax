@@ -94,6 +94,8 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("cloudagents:find", "read", "find_cloud_agent_by_pr"),
   p("cloudagents:transcript", "read", "cloud_agent_transcript"),
   p("cloudagents:artifacts", "read", "list_cloud_agent_artifacts"),
+  p("codingsessions:list", "read", "list_coding_sessions"),
+  p("codingsessions:reply", "read", "read_coding_session_reply"),
   // Own work
   p("memory:save", "own", "memory_update"),
   p("memory:log", "own", "memory_log"),
@@ -116,11 +118,12 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   // #2199 / #2048: pick which surface hosts a page or artifact the member asked for
   p("pages:choose", "own", "choose_page_target"),
   p("pages:comments", "own", "page_comments"),
+  p("pages:records", "own", "page_records"),
   // place_call is the same tool under its compatibility name
   p("phone:call", "own", "place_phone_call", "sagax", ["place_call", "phone_call_owner"]),
   // #2194: allowlisted SMS contact persona (numbers live on Perspicax)
   p("phone:contacts", "own", "phone_line_contact"),
-  // mid-call controls on the person's own live call (server/outbound/outbound-calls.ts)
+  // mid-call controls on the person's own live call (business/server/outbound/outbound-calls.ts)
   p("phone:dtmf", "own", "send_dtmf"),
   p("phone:transfer", "own", "transfer"),
   p("phone:hangup", "own", "hang_up"),
@@ -205,6 +208,7 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("cloudagents:followup", "dispatch", "cloud_agent_follow_up"),
   p("cloudagents:cancel", "dispatch", "cancel_cloud_agent"),
   p("cloudagents:archive", "dispatch", "archive_cloud_agent"),
+  p("codingsessions:send", "dispatch", "send_to_coding_session"),
   // Admin
   p("bots:create", "admin", "create_bot"),
   p("bots:delete.propose", "admin", "propose_bot_deletion"),

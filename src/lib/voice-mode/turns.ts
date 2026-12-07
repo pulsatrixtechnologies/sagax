@@ -48,12 +48,25 @@ export { looksFrench };
 
 export const FRAME_MS = 32;
 
-/** The endpoint range for each pause preference (the call's settings). */
+/** The endpoint range for each pause preference (the call's settings).
+ * Normal ends a turn on the half second of silence a realtime call waits
+ * (server/voice/realtime-call.ts TURN_SILENCE_MS), and that is its floor:
+ * a learned pause stretches it from there and clean turns bring it back.
+ * Short starts on its own floor, under Normal. */
 export const PAUSE_PRESETS = {
-  short: { minEndpointMs: 420, endpointMs: 520, maxEndpointMs: 800, incompleteMs: 500, completeMs: 224 },
-  normal: { minEndpointMs: 560, endpointMs: 700, maxEndpointMs: 1_100, incompleteMs: 750, completeMs: 256 },
+  short: { minEndpointMs: 420, endpointMs: 420, maxEndpointMs: 800, incompleteMs: 500, completeMs: 224 },
+  normal: { minEndpointMs: 500, endpointMs: 500, maxEndpointMs: 1_100, incompleteMs: 750, completeMs: 256 },
   patient: { minEndpointMs: 800, endpointMs: 1_000, maxEndpointMs: 1_500, incompleteMs: 1_000, completeMs: 288 },
 } as const;
+
+/** A call that uploads each finished phrase (no streaming partials, so no
+ * words to judge an ending by): one steady silence ends the turn, never an
+ * early cut on the voice's contour. A quarter second of quiet inside a
+ * phrase ("Hello, hello. This is a test.") made three turns and three
+ * answers; a plain steady silence made one. That silence is the half second
+ * a realtime call waits; a person who chose Patient keeps the longer one. */
+export const STEADY_ENDPOINT = { minEndpointMs: 500, endpointMs: 500, maxEndpointMs: 900, incompleteMs: 0, completeMs: 0 } as const;
+export const STEADY_PATIENT_ENDPOINT = { minEndpointMs: 800, endpointMs: 850, maxEndpointMs: 900, incompleteMs: 0, completeMs: 0 } as const;
 
 /** Under this voice probability a silent frame is a confident one. */
 export const QUIET_PROBABILITY = 0.15;
@@ -377,11 +390,21 @@ export class TurnDetector {
 
   /** The pause preference changed: a new range, the learned place kept in it. */
   setPause(preset: PausePreset): void {
-    const range = PAUSE_PRESETS[preset];
+    this.setRange(PAUSE_PRESETS[preset]);
+  }
+
+  /** The steady endpoint of an upload-only call (STEADY_ENDPOINT). */
+  setSteady(preset: PausePreset = "normal"): void {
+    this.setRange(preset === "patient" ? STEADY_PATIENT_ENDPOINT : STEADY_ENDPOINT);
+  }
+
+  private setRange(range: { minEndpointMs: number; endpointMs: number; maxEndpointMs: number; incompleteMs: number; completeMs: number }): void {
     if (this.o.minEndpointMs === range.minEndpointMs && this.o.maxEndpointMs === range.maxEndpointMs) return;
+    // nothing learned yet: the new range's own start, not a share of the old one
+    const fresh = this.endpoint === this.o.endpointMs;
     const share = (this.endpoint - this.o.minEndpointMs) / Math.max(1, this.o.maxEndpointMs - this.o.minEndpointMs);
     Object.assign(this.o, range);
-    this.endpoint = Math.round(range.minEndpointMs + Math.min(1, Math.max(0, share)) * (range.maxEndpointMs - range.minEndpointMs));
+    this.endpoint = fresh ? range.endpointMs : Math.round(range.minEndpointMs + Math.min(1, Math.max(0, share)) * (range.maxEndpointMs - range.minEndpointMs));
   }
 
   /** Smart Turn's confidence is under SMART_TURN_UNFINISHED. */
@@ -588,6 +611,17 @@ export class TurnDetector {
     // twice the window: the voice's own end is found in it (prosody.ts endOfVoice)
     const keep = Math.max(8, Math.round((2 * CONTOUR_MS) / frameMs));
     if (this.contour.length > keep) this.contour.splice(0, this.contour.length - keep);
+  }
+
+  /** The person carried on a turn that had ended, `pauseMs` after their
+   * last word (call.ts joins the two parts): they pause that long inside a
+   * phrase. Their next pause of that length does not end the turn; turns
+   * that end cleanly bring the endpoint back (`adapt`). A pause the range
+   * cannot hold teaches nothing: it would end the turn all the same, and
+   * every other turn would only wait longer. */
+  learnPause(pauseMs: number): void {
+    const wait = Math.round(pauseMs) + 160;
+    if (wait > this.endpoint && wait <= this.o.maxEndpointMs) this.endpoint = wait;
   }
 
   /** A pause close to the endpoint inside a turn means this person thinks

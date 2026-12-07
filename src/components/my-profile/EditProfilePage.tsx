@@ -68,7 +68,9 @@ export function EditProfilePage() {
       <div className="mt-3">
         <PageBody data-my-profile-edit-body="">
           <CardPreview />
-          <AchievementSettingsPage heading={false} />
+          <div data-achievements-settings-page="">
+            <AchievementSettingsPage heading={false} />
+          </div>
         </PageBody>
       </div>
     </>

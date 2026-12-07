@@ -1,9 +1,10 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, headMoved, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, iosPlan, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe } from "./verify-merge.mjs";
+import { contentCacheEnabled, contentKey, externalReadReason, isGreenFile, mayStamp, partitionFiles, passedFiles, readsOutsideClosure, readsWholeTree, recordable, stageStep, writeGreen } from "./content-cache.mjs";
+import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, headMoved, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, iosPlan, paritySuites, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe, swiftStringLiterals, swiftTestInputs } from "./verify-merge.mjs";
 
 describe("sanitizeGitEnv", () => {
   it("strips every GIT_* key and leaves the rest", () => {
@@ -338,6 +339,147 @@ describe("iOS stage without Swift (#3639)", () => {
   });
 });
 
+describe("the Swift parity suites a desktop change selects (D-20261202-005)", () => {
+  const ok = (label) => ({ label, ok: true, seconds: "1" });
+  const commandsFor = (selection) => {
+    const commands = [];
+    runIosStage({ iosDir: "/x", selection, stop() {}, spawn: () => ({ status: 0 }), log() {},
+      run(label, command) { commands.push(command); return ok(label); } });
+    return commands;
+  };
+  const filterOf = (suites) => ["swift", "test", "--filter", `^CompanionCoreTests\\.(${suites.join("|")})/`];
+
+  it("selects the label parity suite for a desktop locale file alone, and only the suites that read it", () => {
+    const selection = iosPlan(["src/locales/fr.json"], false);
+    expect(selection).toMatchObject({ full: false, core: false, scheme: null, nativeSuites: [] });
+    expect(selection.suites).toContain("StepLabelTests");
+    expect(selection.suites).toContain("WatchListenCatalogTests");
+    expect(selection.suites).not.toContain("ParityR1TriggersTests"); // reads en.json only
+    expect(selection.suites).not.toContain("CarScreenTests");
+    expect(selection.parity).toEqual(selection.suites);
+    const readers = swiftTestInputs().filter(({ inputs }) => inputs.includes("src/locales/")).flatMap(({ suites }) => suites);
+    expect([...selection.suites].sort()).toEqual([...new Set(readers)].sort());
+    // swift test builds what the suites need: no package build, no Xcode
+    expect(commandsFor(selection)).toEqual([filterOf(selection.suites)]);
+  });
+
+  it("selects nothing for a desktop file no Swift suite reads", () => {
+    expect(iosPlan(["server/routes/account.ts"], false)).toBeNull();
+    expect(iosPlan(["shared/wire.ts", "docs/releasing.md"], false)).toBeNull();
+  });
+
+  it("adds no parity suite to a Swift source change", () => {
+    const selection = iosPlan(["ios/Sources/CompanionCore/CarScreen.swift"], false);
+    expect(selection).toMatchObject({ core: true, scheme: null, suites: ["CarScreenTests"], parity: [] });
+    expect(commandsFor(selection)).toEqual([["swift", "build"], filterOf(["CarScreenTests"])]);
+  });
+
+  it("still runs the full suite for an explicit --ios", () => {
+    expect(iosPlan(["src/locales/fr.json"], true)).toEqual({ full: true });
+  });
+
+  it("selects the readers of one file, not the neighbors in its folder", () => {
+    expect(iosPlan(["shared/permissions.ts"], false).parity).toContain("BotFieldRulesParityTests");
+    expect(iosPlan(["electron/os-permissions.vectors.json"], false).parity).toContain("PhonePermissionsTests");
+    expect(iosPlan(["electron/os-permissions.vectors.json"], false).parity).not.toContain("BotFieldRulesParityTests");
+  });
+
+  it("reads the plain string literals of Swift, not comments, raw or multi-line strings", () => {
+    const text = [
+      `// "commented/out.ts"`, `/* "block/out.ts" */`, `let a = "src/a.ts"`, `let b = #"{"raw":"shared/x.ts"}"#`,
+      `let c = """`, `"multi/line.ts"`, `"""`, `let d = root.appendingPathComponent("src/locales/\\(name).json")`,
+      `let e = "say \\"hi\\""`, `let f = #filePath`,
+    ].join("\n");
+    expect(swiftStringLiterals(text)).toEqual([
+      { value: "src/a.ts", cut: false, tail: "", pathArgument: false },
+      { value: "src/locales/", cut: true, tail: ".json", pathArgument: true },
+      { value: "say \\\"hi\\\"", cut: false, tail: "", pathArgument: false },
+    ]);
+  });
+
+  it("derives what a suite reads from its own code", () => {
+    const root = mkdtempSync(join(tmpdir(), "swift-parity-"));
+    try {
+      for (const file of ["src/locales/en.json", "src/locales/fr.json", "src/styles.css", "shared/rules.ts", "shared/extra.ts", "shared/other.ts", "ios/App/View.swift"]) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), "x");
+      }
+      const tests = join(root, "ios/Tests/CompanionCoreTests");
+      mkdirSync(join(tests, "Fixtures"), { recursive: true });
+      writeFileSync(join(tests, "LabelsTests.swift"), [
+        "import XCTest",
+        `// a comment naming "shared/other.ts" is not a read`,
+        "final class LabelsTests: XCTestCase {",
+        "    private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()",
+        `    func catalog(_ name: String) throws -> Data { try Data(contentsOf: root.appendingPathComponent("src/locales/\\(name).json")) }`,
+        `    func shared(_ name: String) throws -> String { try String(contentsOf: root.appendingPathComponent("shared").appendingPathComponent(name)) }`,
+        "    func testIt() throws {",
+        `        _ = try shared("rules.ts")`,
+        `        _ = try shared("extra.ts")`,
+        `        XCTAssertEqual(#"{"path":"shared/other.ts"}"#, "server")`,
+        `        _ = try String(contentsOf: root.appendingPathComponent("ios/App/View.swift"))`,
+        "    }",
+        "}",
+        "final class LabelsMoreTests: XCTestCase {}",
+      ].join("\n"));
+      // names a desktop path as data, never opens the repository
+      writeFileSync(join(tests, "PlainTests.swift"), `final class PlainTests: XCTestCase { func testPath() { XCTAssertEqual(short("src/styles.css"), "x") } }`);
+      writeFileSync(join(tests, "Fixtures/Copy.swift"), `let u = URL(fileURLWithPath: #filePath).appendingPathComponent("src/styles.css")`);
+      expect(swiftTestInputs(root)).toEqual([{
+        file: "ios/Tests/CompanionCoreTests/LabelsTests.swift",
+        suites: ["LabelsMoreTests", "LabelsTests"],
+        inputs: ["ios/App/View.swift", "shared/extra.ts", "shared/rules.ts", "src/locales/"],
+        folders: ["shared/"],
+        unresolved: [],
+      }]);
+      expect(paritySuites(["src/locales/fr.json"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      expect(paritySuites(["shared/rules.ts"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      expect(paritySuites(["shared/other.ts"], root)).toEqual([]);
+      expect(paritySuites(["src/styles.css"], root)).toEqual([]);
+      expect(paritySuites(["ios/App/View.swift"], root)).toEqual([]); // not a desktop file
+      // a deleted or renamed-away file that a suite reads by folder and bare
+      // name still selects that suite
+      rmSync(join(root, "shared/rules.ts"));
+      expect(paritySuites(["shared/rules.ts"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      expect(iosPlan(["shared/rules.ts"], false, root)?.parity).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      writeFileSync(join(root, "shared/rules.ts"), "x");
+      renameSync(join(root, "shared/rules.ts"), join(root, "shared/renamed.ts"));
+      expect(paritySuites(["shared/rules.ts", "shared/renamed.ts"], root)).toEqual(["LabelsMoreTests", "LabelsTests"]);
+      expect(paritySuites(["shared/other.ts"], root)).toEqual([]);
+      renameSync(join(root, "shared/renamed.ts"), join(root, "shared/rules.ts"));
+      expect(iosPlan(["shared/rules.ts"], false, root)).toEqual({ full: false, core: false, suites: ["LabelsMoreTests", "LabelsTests"],
+        parity: ["LabelsMoreTests", "LabelsTests"], scheme: null, nativeSuites: [] });
+      // a path written from another base names nothing the gate can match
+      writeFileSync(join(tests, "OtherBaseTests.swift"), [
+        "final class OtherBaseTests: XCTestCase {",
+        "    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent(\"src\")",
+        `    func testIt() throws { _ = try Data(contentsOf: src.appendingPathComponent("locales/en.json")) }`,
+        "}",
+      ].join("\n"));
+      expect(swiftTestInputs(root).find((entry) => entry.suites.includes("OtherBaseTests")).unresolved).toEqual(["locales/en.json"]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it.each(["src/styles.css", "../src/styles.css"])("selects a suite that names a removed input as %s", (literal) => {
+    const root = mkdtempSync(join(tmpdir(), "swift-parity-"));
+    try {
+      const tests = join(root, "ios/Tests/CompanionCoreTests");
+      mkdirSync(tests, { recursive: true });
+      writeFileSync(join(tests, "StylesTests.swift"), [
+        "final class StylesTests: XCTestCase {",
+        `    let input = URL(fileURLWithPath: #filePath).appendingPathComponent("${literal}")`,
+        "}",
+      ].join("\n"));
+
+      expect(swiftTestInputs(root)[0].unresolved).toEqual([literal]);
+      expect(paritySuites(["src/other.css"], root)).toEqual([]);
+      const changed = ["src/styles.css"];
+      expect(swiftTestInputs(root, changed)[0]).toMatchObject({ inputs: changed, unresolved: [] });
+      expect(iosPlan(changed, false, root)?.parity).toEqual(["StylesTests"]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
 describe("the gate verifies the commit, not the working tree (#3684)", () => {
   const repos = [];
   afterEach(() => { for (const dir of repos.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -467,6 +609,195 @@ describe("the tests that depend on the commit (#4316)", () => {
   it("selects nothing in a repository without the fast gate", () => {
     const root = mkdtempSync(join(tmpdir(), "verify-merge-4316-none-"));
     repos.push(root);
-    expect(dependentTests("main", root)).toEqual({ tests: [], related: [], cut: [], notes: [] });
+    expect(dependentTests("main", root)).toEqual({ tests: [], related: [], cut: [], directCut: [], notes: [] });
+  });
+
+  it("budgets tests that directly import a changed source and names the cut (#6407)", () => {
+    const root = mkdtempSync(join(tmpdir(), "verify-merge-6407-"));
+    repos.push(root);
+    sh(root, "init", "-q", "-b", "main");
+    sh(root, "config", "commit.gpgsign", "false");
+    sh(root, "config", "core.hooksPath", "/dev/null");
+    put(root, "package.json", "{}\n");
+    put(root, "scripts/fast-gate.sh", readFileSync(resolve(import.meta.dirname, "../../fast-gate.sh"), "utf8"));
+    put(root, "src/leaf.ts", "export const leaf = 1;\n");
+    put(root, "src/leaf.test.ts", 'import { leaf } from "./leaf";\n');
+    put(root, "src/near.test.ts", 'import { leaf } from "./leaf";\n');
+    put(root, "src/far.test.ts", 'import { leaf } from "./leaf";\n');
+    put(root, "scripts/testing/vitest-shard-weights.json", JSON.stringify({ "src/far.test.ts": 200, "src/near.test.ts": 40 }));
+    sh(root, "add", "-A");
+    sh(root, "commit", "-q", "-m", "base");
+    sh(root, "checkout", "-q", "-b", "topic");
+    put(root, "src/leaf.ts", "export const leaf = 2;\n");
+    sh(root, "commit", "-qam", "change the leaf");
+    const dependent = dependentTests("main", root);
+    expect(dependent.tests).toEqual(["src/leaf.test.ts", "src/near.test.ts"]);
+    expect(dependent.directCut).toEqual(["src/far.test.ts"]);
+    expect(dependent.related).toEqual([]);
+    expect(dependent.notes.join("\n")).toContain("fast-gate: direct imports: 1 of 2 test file(s) that import a touched source run here (about 40s of the 150s ceiling); the ceiling cut 1");
+  });
+});
+
+// #6408: a green test is reused only when the hash of what it reads is complete
+// and unchanged. An incomplete hash is not a result and never authorizes the stamp.
+describe("content cache of a green test (#6408)", () => {
+  const shared = { base: "base-sha", tree: "tree-sha", configHash: "config-sha" };
+  const filesOf = (entries) => {
+    const files = new Map(entries);
+    return {
+      files,
+      read: (file) => {
+        if (!files.has(file)) throw new Error(`missing ${file}`);
+        return files.get(file);
+      },
+      exists: (file) => files.has(file),
+    };
+  };
+
+  it("a changed import invalidates the test", () => {
+    const fs = filesOf([
+      ["pkg/widget.ts", "export const n = 1;\n"],
+      ["pkg/widget.test.ts", "import { n } from \"./widget\";\n"],
+    ]);
+    const first = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(first.complete).toBe(true);
+    fs.files.set("pkg/widget.ts", "export const n = 2;\n");
+    const second = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(second.complete).toBe(true);
+    expect(second.hash).not.toBe(first.hash);
+    const reused = partitionFiles([second], { enabled: true, isGreen: (hash) => hash === first.hash });
+    expect(reused.run.map((entry) => entry.file)).toEqual(["pkg/widget.test.ts"]);
+    expect(reused.reused).toEqual([]);
+  });
+
+  it("an unchanged tree reuses the green result", () => {
+    const fs = filesOf([
+      ["pkg/widget.ts", "export const n = 1;\n"],
+      ["pkg/widget.test.ts", "import { n } from \"./widget\";\n"],
+    ]);
+    const entry = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    const part = partitionFiles([entry], { enabled: true, isGreen: (hash) => hash === entry.hash });
+    expect(part.reused.map((item) => item.file)).toEqual(["pkg/widget.test.ts"]);
+    expect(part.run).toEqual([]);
+    expect(mayStamp([stageStep(part.run, part.reused)])).toBe(true);
+    const dir = mkdtempSync(join(tmpdir(), "content-cache-"));
+    expect(writeGreen(dir, entry.hash, entry.file, "2026-12-06T00:00:00.000Z")).toBe(true);
+    expect(isGreenFile(dir, entry.hash)).toBe(true);
+  });
+
+  it("an incomplete hash never writes the stamp", () => {
+    const fs = filesOf([["pkg/open.test.ts", "import { n } from \"./missing\";\n"]]);
+    const entry = contentKey({ file: "pkg/open.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(entry.complete).toBe(false);
+    expect(entry.hash).toBeNull();
+    const part = partitionFiles([entry], { enabled: true, isGreen: () => true });
+    expect(part.reused).toEqual([]);
+    expect(part.run.map((item) => item.file)).toEqual(["pkg/open.test.ts"]);
+    expect(mayStamp([{ ran: false, cacheHit: true, hashComplete: false }])).toBe(false);
+    expect(mayStamp([{ ran: false, cacheHit: false, hashComplete: false }])).toBe(false);
+    expect(mayStamp([])).toBe(false);
+  });
+
+  it("turns the cache off for one run", () => {
+    expect(contentCacheEnabled({ SAGAX_VERIFY_CONTENT_CACHE: "0" }, false)).toBe(false);
+    expect(contentCacheEnabled({}, true)).toBe(false);
+    expect(contentCacheEnabled({}, false)).toBe(true);
+    const fs = filesOf([["pkg/widget.test.ts", "export const n = 1;\n"]]);
+    const entry = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    const part = partitionFiles([entry], { enabled: false, isGreen: () => true });
+    expect(part.run.map((item) => item.file)).toEqual(["pkg/widget.test.ts"]);
+    expect(part.reused).toEqual([]);
+    expect(mayStamp([stageStep(part.run, part.reused)])).toBe(true);
+  });
+
+  it("includes the base and the lockfile configuration, and a whole-tree guard hashes the tree", () => {
+    const fs = filesOf([
+      ["pkg/widget.test.ts", "export const n = 1;\n"],
+      ["scripts/stability/portable-paths.test.ts", "git ls-files\n"],
+    ]);
+    const unit = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    const otherBase = contentKey({ file: "pkg/widget.test.ts", ...shared, base: "other-base", read: fs.read, exists: fs.exists });
+    const otherConfig = contentKey({ file: "pkg/widget.test.ts", ...shared, configHash: "other-config", read: fs.read, exists: fs.exists });
+    expect(otherBase.hash).not.toBe(unit.hash);
+    expect(otherConfig.hash).not.toBe(unit.hash);
+    const guard = contentKey({ file: "scripts/stability/portable-paths.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    const guardMoved = contentKey({ file: "scripts/stability/portable-paths.test.ts", ...shared, tree: "other-tree", read: fs.read, exists: fs.exists });
+    expect(guard.complete).toBe(true);
+    expect(guardMoved.hash).not.toBe(guard.hash);
+    fs.files.set("pkg/unrelated.ts", "export const x = 1;\n");
+    const unitAfter = contentKey({ file: "pkg/widget.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(unitAfter.hash).toBe(unit.hash);
+  });
+
+  it("keeps the green files of a failed batch and ignores a file that reads the clock", () => {
+    const report = { testResults: [{ name: "/repo/pkg/ok.test.ts", status: "passed" }, { name: "/repo/pkg/bad.test.ts", status: "failed" }] };
+    expect(passedFiles(report, ["pkg/ok.test.ts", "pkg/bad.test.ts"])).toEqual(["pkg/ok.test.ts"]);
+    const entries = [
+      { file: "pkg/ok.test.ts", complete: true, hash: "a".repeat(64), reasons: [] },
+      { file: "pkg/bad.test.ts", complete: true, hash: "b".repeat(64), reasons: [] },
+      { file: "pkg/clock.test.ts", complete: true, hash: "c".repeat(64), reasons: ["clock"] },
+    ];
+    expect(recordable(entries, { status: 1, report }).map((entry) => entry.file)).toEqual(["pkg/ok.test.ts"]);
+    const clock = contentKey({
+      file: "pkg/clock.test.ts",
+      ...shared,
+      read: () => "expect(Date.now()).toBeGreaterThan(0);\n",
+      exists: () => false,
+    });
+    expect(clock.reasons).toEqual(["clock"]);
+    expect(partitionFiles([clock], { enabled: true, isGreen: () => true }).reused).toEqual([]);
+    expect(externalReadReason("const n = Date.now();\nvi.useFakeTimers();\n")).toEqual([]);
+    expect(externalReadReason("await fetch(\"https://example.com/status\");\n")).toEqual(["network"]);
+    expect(externalReadReason("await fetch(\"http://127.0.0.1:9/status\");\n")).toEqual([]);
+    expect(externalReadReason("const docs = \"https://example.com/docs\";\n")).toEqual([]);
+  });
+
+  it("a guard that reads a file by path outside its imports stays stale unless the whole tree is hashed", () => {
+    // #6408: the import closure does not link a file read with new URL or
+    // join, so a guard doing that keeps a stale green hash; only a
+    // whole-tree key sees the change
+    const fs = filesOf([
+      ["pkg/guard.test.ts", "import { n } from \"./lib\";\nconst css = readFileSync(\"../styles.css\", \"utf8\");\n"],
+      ["pkg/lib.ts", "export const n = 1;\n"],
+      ["pkg/styles.css", "a { color: red; }\n"],
+    ]);
+    const closureKey = contentKey({ file: "pkg/guard.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(closureKey.complete).toBe(true);
+    fs.files.set("pkg/styles.css", "a { color: blue; }\n");
+    const closureAfter = contentKey({ file: "pkg/guard.test.ts", ...shared, read: fs.read, exists: fs.exists });
+    expect(closureAfter.hash).toBe(closureKey.hash);
+    expect(readsOutsideClosure("pkg/guard.test.ts", fs.read("pkg/guard.test.ts"), ["pkg/guard.test.ts", "pkg/lib.ts"])).toBe(true);
+    expect(readsOutsideClosure("pkg/guard.test.ts", "import { n } from \"./lib\";\n", ["pkg/guard.test.ts", "pkg/lib.ts"])).toBe(false);
+    // contentKey falls back to the whole-tree key by itself
+    const wholeKey = contentKey({ file: "pkg/guard.test.ts", ...shared, tree: "tree-one", read: fs.read, exists: fs.exists });
+    expect(wholeKey.complete).toBe(true);
+    fs.files.set("src/other.css", "b { color: red; }\n");
+    const wholeAfter = contentKey({ file: "pkg/guard.test.ts", ...shared, tree: "tree-two", read: fs.read, exists: fs.exists });
+    expect(wholeAfter.hash).not.toBe(wholeKey.hash);
+    fs.files.set("pkg/unrelated.ts", "export const x = 1;\n");
+    const wholeUnmoved = contentKey({ file: "pkg/guard.test.ts", ...shared, tree: "tree-two", read: fs.read, exists: fs.exists });
+    expect(wholeUnmoved.hash).toBe(wholeAfter.hash);
+  });
+
+  it("keeps the out-of-graph guards on the whole-tree hash", () => {
+    const repo = new URL("../../..", import.meta.url);
+    const readText = (path) => readFileSync(new URL(path, repo), "utf8");
+    for (const guard of [
+      "src/lib/view-transitions.test.ts",
+      "src/components/bot-settings/panel-tabs.guard.test.ts",
+      "scripts/testing/index-route-ratchet.test.ts",
+      "scripts/testing/agents-md.guard.test.ts",
+      "scripts/self-knowledge/knowledge.test.ts",
+    ]) {
+      expect(readsWholeTree(guard, readText(guard)), guard).toBe(true);
+    }
+  });
+
+  it("stamps only when every step ran or hit a complete hash", () => {
+    const source = readFileSync(new URL("./verify-merge.mjs", import.meta.url), "utf8");
+    expect(source).toContain("mayStamp(steps)");
+    expect(source.indexOf("const movedDuring")).toBeLessThan(source.indexOf("mayStamp(steps)"));
+    expect(source.indexOf("mayStamp(steps)")).toBeLessThan(source.indexOf("writeOkStamp(startSha, notes);"));
+    expect(source).toContain("SAGAX_VERIFY_CONTENT_CACHE");
   });
 });

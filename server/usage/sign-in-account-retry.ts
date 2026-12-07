@@ -52,7 +52,10 @@ export function createAccountRetries(deps: LimitFailoverHostDeps, settled: (botI
       const request = deps.request(threadId);
       if (request?.stopped || (request?.turnId && turnId && request.turnId !== turnId)) return;
       const reconnect = prepareReconnect(deps, threadId, turnId, dispatch.at);
-      if (request?.origin?.kind !== "user" || !request.messageId || dispatch.local) {
+      // The automatic failover switch cuts every move, including this silent
+      // one to another account of the same person (D-20261206-037). Off: the
+      // single reconnect line, and the turn stays. On: the silent move stays.
+      if (!deps.enabled() || request?.origin?.kind !== "user" || !request.messageId || dispatch.local) {
         reconnect();
         return;
       }

@@ -23,6 +23,9 @@ export const WORDS_LEAVE_TOOLS: ReadonlySet<string> = new Set([
   "ask_choice", "act", "join_meeting",
   // an engine or a vendor outside the app
   "run_with_engine", "launch_cloud_agent", "cloud_agent_follow_up", "make_image", "make_video", "sagax_web_search",
+  // a coding session of a person's own computer (#6347): its words go to the
+  // coding client that runs it, under that client's own permissions
+  "send_to_coding_session",
   // an outside API, a phone, a connector, the organization console
   "vault_http_request", "phone_tool", "health_read", "health_write", "place_phone_call", "call_connector", "flow", "flow_action", "api_plan", "api_upload",
   // a live call: who is called, what is said, where it goes
@@ -44,7 +47,9 @@ export const WORDS_KEEP_TOOLS: ReadonlySet<string> = new Set([
   "read_transcript_attachment", "read_transcript_cold", "read_transcript_page", "recall_topic", "resource_usage",
   "sagax_help", "send_status", "session_read", "session_search", "skills_find", "skills_list", "tool_result_read",
   "workspace_read", "workspace_search", "remote_session_snapshot", "remote_support_hosts", "remote_support_status",
-  "assignment_status", "check_delegation", "wait_delegation", "list_waits", "cancel_wait", "wait_until", "page_comments",
+  "assignment_status", "check_delegation", "wait_delegation", "list_waits", "cancel_wait", "wait_until", "page_comments", "page_records",
+  // #6347: the listing and the reply of a coding session, read here in the app
+  "list_coding_sessions", "read_coding_session_reply",
   // files, artifacts, skills, memory, docs, code
   "attach_file", "save_artifact", "update_artifact", "delete_artifact", "claude_artifact", "skill_manage",
   "memory_write", "memory_update", "memory_log", "memory_forget", "memory_feedback", "memory_propose",

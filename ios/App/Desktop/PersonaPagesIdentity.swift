@@ -247,6 +247,8 @@ struct PersonaInlineText: View {
     let muted: Bool
     let label: LocalizedStringKey
     let identifier: String
+    /// The pencil's size: the desktop's 10 pt mark, larger beside large type.
+    var pencilSize: CGFloat = 10
     let onSave: ((String) -> Void)?
 
     @State private var editing = false
@@ -292,7 +294,7 @@ struct PersonaInlineText: View {
                     HStack(spacing: 4) {
                         text
                         Image(systemName: "pencil")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: pencilSize, weight: .medium))
                             .foregroundStyle(theme.inkSecondary)
                     }
                     .padding(.horizontal, 6)

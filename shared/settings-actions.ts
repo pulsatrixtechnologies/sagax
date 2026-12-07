@@ -16,6 +16,7 @@ import { PERSONAL_PROVIDER_NAMES } from "./provider-accounts.ts";
 import { parseBotWorkplace } from "./bot-workplace.ts";
 import { pageRoutines } from "./routine-listing.ts";
 import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
+import { addRemoteAccessSettings } from "./remote-access-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
@@ -24,96 +25,11 @@ import { USER_PREFERENCE_KEYS } from "./user-preferences.ts";
 import { pageProactiveChoices } from "./proactive-choices-page.ts";
 import { contextUsagePercent } from "./context-usage.ts";
 
-/** `self`: the change targets the bot that is speaking. `shared` (#1545,
- * engines of an organization server): another person's bot, or the
- * organization's default model, uses the engine the change touches;
- * undefined when that cannot be told. */
-export type SettingClassContext = { organization: boolean; self?: boolean; shared?: boolean };
-
-export const SETTING_FAMILIES = [
-  "bot", "thread", "routine", "group", "section", "rules", "account", "appearance",
-  "notifications", "models", "connections", "credentials", "server", "organization", "computer", "device",
-] as const;
-export type SettingFamily = (typeof SETTING_FAMILIES)[number];
-
-/** What a setting belongs to: the id `target` names (bot, thread, routine,
- * group, a team name for a section, a rule id), the speaker (self), or
- * nothing. */
-export type SettingTarget = "bot" | "thread" | "routine" | "group" | "section" | "rule" | "credential" | "engine" | "self" | "none";
-
-/** `enum:a|b|c`, `string` (short), `text` (long), `boolean`, `number`,
- * `object`, `array`, `string?` (a string or null), `any`. */
-export type SettingValue = string;
-
-export type SettingRoute = {
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  path: string;
-  query?: Record<string, string>;
-  body?: unknown;
-};
-
-/** #1545: a card the bot posts in the conversation for a step the person
- * takes themselves (an OAuth sign-in), never the step itself. */
-export type SettingCard = { card: "engineSignIn"; input: { instanceId: string } };
-
-/** #1545 (2026-10-28): a setting kept in the person's open app (desktop or
- * iPhone), read and changed there through the device channel
- * (shared/device-settings.ts); `value` travels as text. */
-export type SettingDevice = { device: string; value: string };
-
-/** The ids a change resolved: the bot of a thread or routine included. */
-export type SettingIds = { target?: string; botId?: string };
-
-export type SettingRead = {
-  path: string;
-  query?: Record<string, string>;
-  /** The list in the answer the item sits in (`bots`, `routines`, ...), or
-   * none when the answer is the item. */
-  list?: string;
-  /** The item's id field in that list. */
-  match?: string;
-  /** The value inside the item (dot path); none: the whole item. */
-  field?: string;
-  /** #1545: a preference kept for the person (`path` is then ignored): read
-   * from their own synced preferences on an organization server
-   * (/api/me/preferences), from this computer's look on a personal server
-   * when it is one of the look's keys (/api/me/appearance). Its stored
-   * string is decoded (JSON when it is JSON). */
-  preference?: string;
-  /** Shapes the value read for the bot (a default filled in, a list made
-   * short). */
-  shape?: (value: unknown, arg?: unknown) => unknown;
-  /** 2026-10-29: a read longer than the default 8,000 characters (a memory
-   * file), up to this many. */
-  maxChars?: number;
-  /** A read the screen makes with POST (the vault's listing), never a change. */
-  method?: "POST";
-  /** #1545: a setting kept only in the person's open app, read there through
-   * the device channel (`path` is then ignored). */
-  device?: string;
-};
-
-export interface SettingSpec {
-  key: string;
-  family: SettingFamily;
-  target: SettingTarget;
-  label: string;
-  /** Where a person finds it, English (docs/settings-actions.md has French). */
-  where: string;
-  value: SettingValue;
-  /** `arg` (2026-10-29): get's value, what narrows the read (a page of
-   * routines, a memory file's path). */
-  read?: (ids: SettingIds, arg?: unknown) => SettingRead;
-  /** The route the screen calls, or the screen command for a preference
-   * kept on the person's device, or a card the bot posts for a step only the
-   * person takes (#1545: an engine's sign-in), or a setting kept only in the
-   * person's open app (`device`). A string is a refusal to relay. */
-  write: (ids: SettingIds, value: unknown) => SettingRoute | { ui: string; input: Record<string, unknown> } | SettingCard | SettingDevice | string;
-  /** What makes the change more than a simple application. Default: own. */
-  classes?: (value: unknown, ctx: SettingClassContext) => SettingClass[];
-  /** The approval level a change sets, for "up to the bot's own level". */
-  approvalTo?: (value: unknown) => string | undefined;
-}
+// The row's shape and its parts live in shared/settings-spec.ts, so the files
+// that add rows here do not import this table back.
+export { SETTING_FAMILIES } from "./settings-spec.ts";
+export type { SettingCard, SettingClassContext, SettingDevice, SettingFamily, SettingIds, SettingRead, SettingRoute, SettingSpec, SettingTarget, SettingValue } from "./settings-spec.ts";
+import type { SettingClassContext, SettingFamily, SettingIds, SettingRead, SettingSpec, SettingTarget, SettingValue } from "./settings-spec.ts";
 
 const always = (...classes: SettingClass[]) => () => classes;
 /** A server setting: the person's own on a personal server; the
@@ -1358,28 +1274,28 @@ add({
 // ── #1545 (2026-10-28): what lives only in the person's open app ──────
 // Read and changed in the app itself through the device channel
 // (shared/device-settings.ts, server/device-settings.ts): the server asks the
-// person's open Sagax apps and the one that keeps the setting answers. No app
-// open: the bot is told so, nothing waits for later.
+// person's open Sagax apps and the one that keeps the setting answers.
 const asText = (v: unknown): string => typeof v === "string" ? v : JSON.stringify(v);
-function deviceSetting(key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"]): void {
-  add({
-    key, family: "device", target: "none", label, where, value,
-    ...(classes ? { classes } : {}),
-    read: () => ({ path: "/api/me/device-settings/apply", device: key }),
-    write: (_ids, v) => ({ device: key, value: asText(v) }),
-  });
-}
-deviceSetting("device.openAtLogin", "enum:on|off", "Open Sagax when the person signs in to this computer (desktop app)", "Settings > General > Open at login");
-deviceSetting("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > Updates > Channel");
-deviceSetting("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");
-deviceSetting("device.appIcon", "string", "App icon of the desktop app (an icon's id: sagax for the default, sagax-owl, owl:<skin>, primary...; get gives the one shown)", "Settings > General > Appearance > More appearance > App icon");
-deviceSetting("device.microphone", "string", "Microphone used for voice on this device (get lists them; set an id, a name, or default)", "Settings > Providers > Voice > Microphone");
-deviceSetting("device.keepAwake", "boolean", "Keep this computer awake for scheduled routines (desktop app)", "Settings > Routines > Keep awake");
-deviceSetting("device.remoteAccess", "boolean", "Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices)", "Settings > Phone > This computer");
-deviceSetting("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Phone > Pair a phone");
-deviceSetting("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Phone > paired device > Remove", always("own", "delete"));
-deviceSetting("device.computerSharing", "object", "Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen", "Settings > Servers > server > Computer access");
-deviceSetting("device.serverMode", "enum:leave", "Server mode of the desktop app (get: the server it is locked to; leave signs out of it and returns to the launch screen)", "Settings > General > Server > Change");
+const device = (key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"]) => add({
+  key, family: "device", target: "none", label, where, value, ...(classes ? { classes } : {}),
+  read: () => ({ path: "/api/me/device-settings/apply", device: key }), write: (_ids, v) => ({ device: key, value: asText(v) }),
+});
+// #6385: the Remote access switches keep their rows in shared/remote-access-settings.ts
+addRemoteAccessSettings(add);
+  device("device.openAtLogin", "enum:on|off", "Open Sagax when the person signs in to this computer (desktop app)", "Settings > General > Open at login");
+  device("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > Updates > Channel");
+  device("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");
+  device("device.appIcon", "string", "App icon of the desktop app (an icon's id: sagax for the default, sagax-owl, owl:<skin>, primary...; get gives the one shown)", "Settings > General > Appearance > More appearance > App icon");
+  device("device.microphone", "string", "Microphone used for voice on this device (get lists them; set an id, a name, or default)", "Settings > Providers > Voice > Microphone");
+  device("device.keepAwake", "boolean", "Keep this computer awake for scheduled routines (desktop app)", "Settings > Routines > Keep awake");
+  device("device.remoteAccess", "boolean", "Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices)", "Settings > Computer > Devices > Remote access");
+  device("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Phone > Pair a phone");
+  device("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Phone > paired device > Remove", always("own", "delete"));
+  device("device.computerSharing", "object", "Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen", "Settings > Servers > server > Computer access");
+  device("device.codingSessions", "boolean", "Let your bots find and message coding sessions on this computer (desktop app)", "Settings > Computer > Coding sessions");
+  device("device.serverMode", "enum:leave", "Server mode of the desktop app (get: the server it is locked to; leave signs out of it and returns to the launch screen)", "Settings > General > Server > Change");
+  device("device.haptics", "boolean", "Haptic feedback (iPhone app)", "iPhone: Settings > General > Appearance > More appearance > Haptics");
+  device("device.nudgeHaptic", "boolean", "Vibrate on a nudge (iPhone app)", "iPhone: Settings > General > Notifications > Nudges");
 // #1545: secrets, done in the person's own open app so no value reaches a
 // bot: the export file is saved on their device; a security key's
 // ceremony runs on their screen (the touch is theirs)
@@ -1390,8 +1306,6 @@ deviceAction("device.vaultExport", "enum:chrome-csv|bitwarden-csv|bitwarden-json
 deviceAction("device.securityKeyAdd", "string", "Add a security key (its name): the ceremony opens on the person's screen, they touch the key", "Settings > Permissions > Add a key", always("secret"));
 deviceAction("device.securityKeyRemove", "string", "Remove a security key (its id, from security.keys): confirmed with a key on the person's screen", "Settings > Permissions > key > Remove", always("secret", "delete"));
 deviceAction("device.securityKeyClasses", "array", "Which approvals ask for a security key (the full list; removing one is confirmed with the key on the person's screen)", "Settings > Permissions > Ask for my key", always("secret"));
-deviceSetting("device.haptics", "boolean", "Haptic feedback (iPhone app)", "iPhone: Settings > General > Appearance > More appearance > Haptics");
-deviceSetting("device.nudgeHaptic", "boolean", "Vibrate on a nudge (iPhone app)", "iPhone: Settings > General > Notifications > Nudges");
 
 // ── #1545 (2026-10-28): security keys, wallets, purchases, 1Password,
 // webhook secrets: managed for the person, never a value to the bot ─────

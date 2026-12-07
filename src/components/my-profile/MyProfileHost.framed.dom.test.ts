@@ -48,7 +48,7 @@ let root: Root | null = null;
 let container: HTMLDivElement;
 const routinesBack = vi.fn();
 
-function mount(view: ProfileViewName) {
+function mount(view: ProfileViewName, organization = true) {
   state = reducer({ ...initialState, connected: true, hydrated: true, config }, { type: "showProfile", view });
   source = createStoreSource<AppState, Action>(state, (action) => {
     state = reducer(state, action);
@@ -60,7 +60,7 @@ function mount(view: ProfileViewName) {
   root = createRoot(container);
   act(() => {
     root!.render(createElement(StoreSourceContext.Provider, { value: source as unknown as StoreSource<unknown, never> },
-      createElement(MyProfileHost, { organization: true, onRoutinesBack: routinesBack, onOpenRoom: () => {} })));
+      createElement(MyProfileHost, { organization, onRoutinesBack: routinesBack, onOpenRoom: () => {} })));
   });
 }
 const shown = () => container.querySelector("[data-my-profile]")?.getAttribute("data-my-profile-view");
@@ -104,23 +104,17 @@ describe("My profile's host and a framed view", () => {
     expect(document.activeElement).toBe(container.querySelector("[data-profile-frame]"));
   });
 
-  it("a view that waits for its lot keeps the host's bar and today's page", () => {
-    mount("routines-calendar");
-    expect(container.querySelector("[data-profile-frame]")).toBeNull();
-    expect(container.querySelector("[data-my-profile-bar]")).not.toBeNull();
-    expect(container.querySelector('[data-page="routines"]')).not.toBeNull();
-  });
-
-  it("moves focus from the host to the profile frame so Escape works immediately", () => {
-    mount("routines-calendar");
-    expect(document.activeElement).toBe(container.querySelector("[data-my-profile]"));
+  it("keeps focus on the frame from one view to the next so Escape works immediately", () => {
+    mount("routines");
     act(() => { source.dispatch({ type: "showProfile" }); });
-    expect(document.activeElement).toBe(container.querySelector("[data-profile-frame]"));
+    const profileFrame = container.querySelector("[data-profile-frame]");
+    expect(profileFrame?.getAttribute("data-profile-view")).toBe("profile");
+    expect(document.activeElement).toBe(profileFrame);
     press(document.activeElement!, { key: "Escape" });
     expect(state.activeView).toBe("chat");
   });
 
-  it("the frame's back goes to the profile and names it, its pill opens it, and the List and the Run logs keep one page", () => {
+  it("the frame's back goes to the profile and names it, its pill opens it, and the Routines family keeps one page", () => {
     mount("routines-logs");
     const page = container.querySelector('[data-page="routines"]');
     const frame = container.querySelector("[data-profile-frame]");
@@ -128,6 +122,10 @@ describe("My profile's host and a framed view", () => {
     expect(container.querySelector('[data-page="routines"]')).toBe(page);
     expect(container.querySelector("[data-profile-frame]")).toBe(frame);
     expect(frame?.getAttribute("data-profile-view")).toBe("routines");
+    act(() => { source.dispatch({ type: "showProfile", view: "routines-calendar" }); });
+    expect(container.querySelector('[data-page="routines"]')).toBe(page);
+    expect(container.querySelector("[data-profile-frame]")).toBe(frame);
+    expect(frame?.getAttribute("data-profile-view")).toBe("routines-calendar");
     const back = container.querySelector<HTMLElement>("[data-profile-frame-back]")!;
     expect(back.getAttribute("aria-label")).toBe("My profile");
     act(() => { back.click(); });

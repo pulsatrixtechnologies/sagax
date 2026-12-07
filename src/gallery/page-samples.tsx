@@ -117,6 +117,20 @@ if (managed) {
   }, 100);
 }
 
+if (params.get("appearance") === "own") {
+  const wearOwn = () => {
+    for (const frame of document.querySelectorAll("iframe")) {
+      if (!frame.src.includes("/pages/preview/sample-")) continue;
+      const url = new URL(frame.src, location.href);
+      if (url.searchParams.get("appearance") === "own") continue;
+      url.searchParams.set("appearance", "own");
+      frame.src = `${url.pathname}${url.search}`;
+    }
+  };
+  wearOwn();
+  new MutationObserver(wearOwn).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["src"] });
+}
+
 const wanted = params.get("open");
 if (wanted) {
   const timer = window.setInterval(() => {

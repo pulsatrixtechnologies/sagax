@@ -42,8 +42,11 @@ export interface LimitLineStore {
 /** Writes `line` in place of the turn's failure row (`turnId`, else the last
  * one written since `since`), or after the conversation's last message. */
 export function writeLimitLine(store: LimitLineStore, threadId: string, turnId: string | undefined, line: LimitFailoverLine, since: number,
-  words: { row: (line: LimitFailoverLine) => Tool }): void {
-  const tool = words.row(line);
+  options: {
+    row: (line: LimitFailoverLine) => Tool;
+    request?: { messageId?: string; delegatedMessageId?: string; turnId: string | null; stopped?: boolean };
+  }): void {
+  const tool = options.row(line);
   // #1942: exhausted failover is a failed turn (readers must not treat empty as done).
   const failed = line.kind === "exhausted";
   const messages = store.messagesFor(threadId);
@@ -62,6 +65,14 @@ export function writeLimitLine(store: LimitLineStore, threadId: string, turnId: 
   }
   for (const repeat of repeats) {
     store.patchMessage(threadId, repeat.id, { kind: "activity", text: undefined, tool: { name: limitLineRetiredName(repeat.text ?? ""), ok: true } });
+  }
+  if (line.kind === "exhausted" && line.cause === "signed_out") {
+    const request = options.request;
+    const promptId = request?.delegatedMessageId ?? request?.messageId;
+    if (promptId && !request?.stopped && turnId && request?.turnId === turnId) {
+      // A later limit line can retire this row while the original handle still resolves.
+      store.patchMessage(threadId, promptId, { requestSignInFailure: limitLinePlainWords(tool.name) });
+    }
   }
   if (failure) store.patchMessage(threadId, failure.id, { tool, ...(failed ? { turnSucceeded: false } : {}) });
   else store.appendMessage(threadId, { role: "bot", kind: "activity", tool, ...(failed ? { turnSucceeded: false } : {}) });

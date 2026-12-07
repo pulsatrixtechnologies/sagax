@@ -35,7 +35,7 @@
 //   POST   /api/pages/:id/publish           { version, access, expiresAt|null }
 //          the person's approval: the only way a version is published
 //   POST   /api/pages/:id/decline           { version }
-//   PATCH  /api/pages/:id                   { title?, editors? } any time; { access?, expiresAt? } while published
+//   PATCH  /api/pages/:id                   { title?, editors?, slug? } any time; { access?, expiresAt? } while published
 //   POST   /api/pages/:id/revoke            stop serving now; the link is gone
 //   DELETE /api/pages/:id
 // Lot R8 (the reference design parity: edit, comments, annotation, Presentation):
@@ -95,6 +95,8 @@
 //          makes one key read-only, or writable again
 //   GET    /api/pages/:id/live             (2026-10-28) an event stream: who has
 //          the page open (presence) and "threads changed" (server/pages/page-live.ts)
+import { openReading, parseSlugField, patchSlug } from "../pages/page-slug.ts";
+import { readForm } from "./published-page-read-form.ts";
 import { pageAppSamples, SAMPLE_COPY } from "./page-app-samples.ts";
 import { samplePreview } from "../pages/page-sample-preview.ts";
 import { pageExtras, type ExtrasContext, type Extra } from "./published-page-extras.ts";
@@ -113,10 +115,11 @@ import { anonymousBy, anonymousName, READER_ID, READER_ID_HEADER, STATE_LIMITS, 
 import { applySuggestion, parsePageQuote, parseSuggestion, parseThreadText, suggestable, type PageThread, type PageThreadsAnswer } from "../../shared/page-threads.ts";
 import { geistFace } from "../geist-face.ts";
 import { decodeSkinTokens, encodeSkinTokens } from "../../src/lib/page-theme.ts";
+import { previewLook, query, type PreviewLook } from "./published-page-preview-look.ts";
+export { previewLook, type PreviewLook } from "./published-page-preview-look.ts";
 import { lookContentTokens } from "../../src/lib/page-look.ts";
 import { readerBotColor } from "../../shared/page-reader.ts";
 import { MASCOT_COLOR_HEX, type MascotColorName } from "../../shared/mascot-colors.ts";
-import type { WidgetThemeTokens } from "../../src/lib/widget-kit.ts";
 import { requestSource, type RequestAuth } from "../auth/request-auth.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import {
@@ -135,6 +138,7 @@ import {
   parsePageTitle,
   validExpiry,
   type PageAccess,
+  type PageAppearance,
   type PagesPolicy,
   type PageTheme,
 } from "../../shared/published-pages.ts";
@@ -342,14 +346,6 @@ function tokenAfter(path: string, prefix: string): string {
   }
 }
 
-function query(req: IncomingMessage, name: string): string {
-  try {
-    return new URL(req.url ?? "/", "http://x").searchParams.get(name) ?? "";
-  } catch {
-    return "";
-  }
-}
-
 const ownerActive = (options: PublicPageOptions, page: PageRecord) => options.ownerActive?.(page) ?? true;
 
 /** A preview address: `<pageId>/<n>`. */
@@ -409,7 +405,8 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
     frameUrl: `${separate ? separate.pagesOrigin.origin : ""}${input.framePath}?t=${encodeURIComponent(input.ticket)}${input.annotate ? "&a=1" : ""}`
       + (input.preview && input.look?.keep !== undefined ? `&k=${input.look.keep}` : "")
       + (input.preview && input.look?.theme ? `&c=${input.look.theme}` : "")
-      + (input.preview && input.look?.theme && input.look.skin ? `&s=${encodeSkinTokens(input.look.skin)}` : ""),
+      + (input.preview && input.look?.theme && input.look.skin ? `&s=${encodeSkinTokens(input.look.skin)}` : "")
+      + (input.preview && (input.look?.appearance === "application" || input.look?.appearance === "own") ? `&p=${input.look.appearance}` : ""),
     lang,
     openNonce,
     preview: input.preview,
@@ -430,9 +427,8 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
 }
 
 function serveWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): true {
-  const token = tokenAfter(path, PAGE_VIEW_PREFIX);
-  const opened = token && options.pages ? options.pages.open(token) : null;
   const viewer = options.viewer(req);
+  const { opened, token } = openReading(options, tokenAfter(path, PAGE_VIEW_PREFIX));
   // nobody signed in: the same 404 for every reason, with a way to sign in
   // and come back to this very link (#1486); never a hint the page exists
   if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer)) return notFound(req, res, method, viewer ? undefined : options.signInPath?.(path));
@@ -454,53 +450,10 @@ function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, r
   return sendWrapper(options, req, res, method, { ...target, framePath: `${PAGE_PREVIEW_FRAME_PREFIX}${rest}`, ticket: options.pages!.frameTicket(subject, viewerKey(viewer)), preview: true, annotate, look: previewLook(req) });
 }
 
-/** How the app draws its own preview (2026-10-28), from the wrapper's query:
- * `bare=1` no banner (inside the app, which names the page itself),
- * `theme=light|dark` the app's theme, `skin=<tokens>` the person's skin
- * tokens with it (src/lib/page-theme.ts encodeSkinTokens: known names and
- * safe values only), `y=<n>` keep the place (the frame runs the small script
- * that scrolls there and reports the place back). The page's person only: a
- * reading link never takes them. */
-export interface PreviewLook { bare?: boolean; theme?: PageTheme; skin?: WidgetThemeTokens; keep?: number }
-export function previewLook(req: IncomingMessage): PreviewLook {
-  const theme = query(req, "theme");
-  const skin = theme === "light" || theme === "dark" ? decodeSkinTokens(query(req, "skin")) : undefined;
-  const y = query(req, "y");
-  const keep = /^\d{1,8}$/.test(y) ? Number(y) : undefined;
-  return {
-    ...(query(req, "bare") === "1" ? { bare: true } : {}),
-    ...(theme === "light" || theme === "dark" ? { theme } : {}),
-    ...(skin ? { skin } : {}),
-    ...(keep !== undefined && keep <= PAGE_SCROLL_MAX ? { keep } : {}),
-  };
-}
-
 /** Whether a published page takes and shows reader comments: its person
  * turned them on and the organization allows them. */
 function readerCommentsOpen(options: PublicPageOptions, page: PageRecord): boolean {
   return page.readerComments === true && options.pages!.policy().readerComments;
-}
-
-const READER_BODY_MAX = 16 * 1024;
-
-function readForm(req: IncomingMessage): Promise<URLSearchParams | null> {
-  return new Promise((resolve) => {
-    const type = String(req.headers["content-type"] ?? "");
-    if (!/^application\/x-www-form-urlencoded\b/i.test(type)) return resolve(null);
-    let size = 0;
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > READER_BODY_MAX) {
-        resolve(null);
-        req.destroy();
-        return;
-      }
-      chunks.push(Buffer.from(chunk));
-    });
-    req.on("end", () => resolve(new URLSearchParams(Buffer.concat(chunks).toString("utf8"))));
-    req.on("error", () => resolve(null));
-  });
 }
 
 /** A reader's comment (2026-10-21): only on a published page its reader
@@ -512,12 +465,11 @@ function readForm(req: IncomingMessage): Promise<URLSearchParams | null> {
 function serveReaderComment(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string): true {
   const lang = language(req);
   const token = tokenAfter(path, PAGE_COMMENT_PREFIX);
-  const back = `${PAGE_VIEW_PREFIX}${token}`;
   const reply = (status: number, ok: boolean, message?: string) => {
     res.writeHead(status, { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'", "x-frame-options": "DENY" });
     res.end(commentAnswerDocument({ lang, back, ok, ...(message ? { message } : {}) }));
   };
-  const opened = token && options.pages ? options.pages.open(token) : null;
+  const { opened, back } = openReading(options, token);
   const viewer = options.viewer(req);
   if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer) || !readerCommentsOpen(options, opened.page)) {
     req.resume();
@@ -594,7 +546,7 @@ const STATE_HEADERS = { "content-type": "application/json", "cache-control": "no
  * and the same 404 as the wrapper; with who may write what (2026-10-29). */
 function serveState(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): true {
   const token = tokenAfter(path, STATE_PREFIX);
-  const opened = token && options.pages ? options.pages.open(token) : null;
+  const opened = openReading(options, token).opened;
   const viewer = options.viewer(req);
   if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer)) {
     res.writeHead(404, STATE_HEADERS);
@@ -685,7 +637,7 @@ function serveStateWrite(options: PublicPageOptions, req: IncomingMessage, res: 
     res.end(JSON.stringify(body));
   };
   const token = tokenAfter(path, STATE_PREFIX);
-  const opened = token && options.pages ? options.pages.open(token) : null;
+  const opened = openReading(options, token).opened;
   if (!opened || !ownerActive(options, opened.page) || !publicLinkPage(opened.page, options.pages!.policy())) {
     req.resume();
     reply(404, { error: "This page does not exist.", code: "not_found" });
@@ -754,6 +706,8 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
   const themeRaw = preview ? query(req, "c") : "";
   const theme: PageTheme | undefined = themeRaw === "light" || themeRaw === "dark" ? themeRaw : undefined;
   const skin = theme ? decodeSkinTokens(query(req, "s")) : undefined;
+  const asked = preview ? query(req, "p") : "";
+  const appearance: PageAppearance = asked === "own" || asked === "application" ? asked : target.page.appearance === "own" ? "own" : "application";
   // a reading link's frame reports its size to the wrapper (Download PDF)
   const reportSize = !preview;
   // and is drawn in its person's look, light and dark by the reader's system
@@ -777,6 +731,7 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
     ...(theme ? { theme } : {}),
     ...(skin ? { skin } : {}),
     ...(schemes ? { schemes } : {}),
+    appearance,
     font: geistFace(),
   }));
   return true;
@@ -909,7 +864,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
   };
   // An admin's view of a page: never its link or path (they carry the token).
   const adminWire = (page: PageRecord, req: IncomingMessage) => {
-    const { url: _url, path: _path, reachable: _reachable, ...rest } = wire(page, req);
+    const { url: _url, path: _path, tokenPath: _tokenPath, reachable: _reachable, ...rest } = wire(page, req);
     return { ...rest, ownerId: page.ownerId ?? null };
   };
   return async ({ req, res, path, method, auth, json, readBody }) => {
@@ -934,12 +889,12 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         return json(res, 200, after);
       }
       if (path === "/api/admin/pages" && method === "GET") {
-        return json(res, 200, { pages: deps.pages.list(undefined).map((page) => adminWire(page, req)) });
+        return json(res, 200, { pages: deps.pages.list(undefined).filter((page) => !page.conversationOnly).map((page) => adminWire(page, req)) });
       }
       const revoke = /^\/api\/admin\/pages\/([\w-]+)\/revoke$/.exec(path);
       if (revoke && method === "POST") {
         const page = deps.pages.get(revoke[1]!);
-        if (!page) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+        if (!page || page.conversationOnly) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
         if (deps.mayActOn && !deps.mayActOn(auth, page.ownerId ?? "")) return json(res, 403, { error: "Only an organization admin can revoke an admin's page.", code: "target_is_admin" });
         const result = deps.pages.revoke(page.id, deps.owner(auth) ?? "admin");
         if (failed(result)) return json(res, result.status, pageErrorBody(result));
@@ -957,7 +912,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       const shared = owner && deps.mayUseBot ? deps.pages.sharedFor(owner, (botId) => deps.mayUseBot!(owner, botId)) : [];
       return json(res, 200, {
         pages: [
-          ...deps.pages.list(owner).map((page) => wire(page, req)),
+          ...deps.pages.list(owner).filter((page) => !page.conversationOnly || deps.ownerActive?.(page) !== false).map((page) => wire(page, req)),
           ...shared.map((page) => ({ ...wire(page, req), ...sharedFields(auth, page) })),
         ],
       });
@@ -1020,21 +975,23 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     const match = /^\/api\/pages\/([\w-]+)(?:\/(publish|decline|revoke)|\/versions\/(\d+))?$/.exec(path);
     if (!match) return PASS;
     const page = deps.pages.get(match[1]!);
-    // Another person's page reads exactly like a missing one.
-    const shared = Boolean(page) && !mine(auth, page!) && sharedWith(auth, page!);
-    if (!page || (!mine(auth, page) && !shared)) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
-    // #3128: a member of the share reads it; its creator and the bot's owner
-    // remove it; nothing else of another person's page is theirs to change
-    if (shared) {
-      if (method === "GET" && !match[2] && match[3] === undefined) return json(res, 200, { page: { ...wire(page, req), ...sharedFields(auth, page) } });
-      if (method === "DELETE" && !match[2] && match[3] === undefined && deps.mayRemoveShared?.(auth, page)) {
-        deps.pages.remove(page.id);
-        return json(res, 200, { ok: true });
-      }
-      return json(res, 403, { error: "This page is shared by someone else: you can read it and ask its bot to refresh it.", code: "shared_page" });
-    }
+    const owned = page ? mine(auth, page) : false;
+    const shared = page ? sharedWith(auth, page) : false;
     const action = match[2];
     const versionPath = match[3];
+    const deleting = method === "DELETE" && !action && versionPath === undefined;
+    if (!page || (!owned && !shared) || (page.conversationOnly && !(owned && deleting) && deps.ownerActive?.(page) === false)) {
+      return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+    }
+    if (deleting && (owned || deps.mayRemoveShared?.(auth, page))) {
+      deps.pages.remove(page.id);
+      return json(res, 200, { ok: true });
+    }
+    // #3128: recipients can read a shared page.
+    if (shared) {
+      if (method === "GET" && !action && versionPath === undefined) return json(res, 200, { page: { ...wire(page, req), ...sharedFields(auth, page) } });
+      return json(res, 403, { error: "This page is shared by someone else: you can read it and ask its bot to refresh it.", code: "shared_page" });
+    }
     const answer = (result: PageRecord | PageError) => failed(result)
       ? json(res, result.status, { error: result.error, code: result.code })
       : json(res, 200, { page: wire(result, req) });
@@ -1047,14 +1004,10 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return json(res, 200, { version: { n: version.n, kind: version.kind, title: version.title, state: version.state, previewPath: `${PAGE_PREVIEW_PREFIX}${page.id}/${version.n}` } });
     }
     if (!action && method === "GET") return json(res, 200, { page: wire(page, req) });
-    if (!action && method === "DELETE") {
-      deps.pages.remove(page.id);
-      return json(res, 200, { ok: true });
-    }
     const by = deps.owner(auth);
     if (!action && method === "PATCH") {
       const body = await readBody(req) as Record<string, unknown> | null;
-      if (!body || typeof body !== "object") return json(res, 400, { error: "Send { title?, access?, expiresAt?, readerComments?, pinned?, keepUpdated?, botShared?, editors? }.", code: "bad_body" });
+      if (!body || typeof body !== "object") return json(res, 400, { error: "Send { title?, access?, expiresAt?, readerComments?, pinned?, keepUpdated?, botShared?, editors?, appearance?, slug? }.", code: "bad_body" });
       // every field is checked before anything changes: a refused request
       // changes nothing, and nothing a person asked is ever dropped quietly
       let title: string | undefined;
@@ -1083,6 +1036,11 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (typeof body.keepUpdated !== "boolean") return json(res, 400, { error: "keepUpdated: true or false.", code: "bad_keep" });
         keepUpdated = body.keepUpdated;
       }
+      let appearance: PageAppearance | undefined;
+      if ("appearance" in body) {
+        if (body.appearance !== "application" && body.appearance !== "own") return json(res, 400, { error: "appearance: application or own.", code: "bad_appearance" });
+        appearance = body.appearance;
+      }
       let botShared: boolean | undefined;
       if ("botShared" in body) {
         if (typeof body.botShared !== "boolean") return json(res, 400, { error: "botShared: true or false.", code: "bad_bot_shared" });
@@ -1094,17 +1052,22 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (!parsed) return json(res, 400, { error: `editors: up to ${PAGE_LIMITS.editors} principal ids, not the page's person.`, code: "bad_editors" });
         editors = parsed;
       }
+      const slug = parseSlugField(body);
+      if (!slug.ok) return json(res, 400, { error: slug.error, code: "bad_slug" });
+      if (page.conversationOnly && (botShared || editors?.length)) return json(res, 409, { error: "This page stays in its conversation.", code: "conversation_only" });
       if ((access !== undefined || expiresAt !== undefined) && page.status !== "published") return json(res, 409, { error: "Publish this page first.", code: "not_published" });
       if (access === "link" && page.access !== "link" && !deps.pages.policy().linkSharing) return json(res, 403, LINK_SHARING_OFF);
       if (readerComments === true && !deps.pages.policy().readerComments) return json(res, 403, READER_COMMENTS_OFF);
-      let result: PageRecord | PageError = page;
-      if (title !== undefined) result = deps.pages.rename(page.id, title, by);
+      // the slug first: its refusals (a taken address) come before any write
+      let result: PageRecord | PageError = patchSlug(slug.value, deps.pages, page, by);
+      if (!failed(result) && title !== undefined) result = deps.pages.rename(page.id, title, by);
       if (!failed(result) && (access !== undefined || expiresAt !== undefined)) {
         result = deps.pages.update(page.id, { ...(access !== undefined ? { access: access as PageAccess } : {}), ...(expiresAt !== undefined ? { expiresAt } : {}), ...(by ? { by } : {}) });
       }
       if (!failed(result) && readerComments !== undefined) result = deps.pages.setReaderComments(page.id, readerComments, by);
       if (!failed(result) && pinned !== undefined) result = deps.pages.setPinned(page.id, pinned, by);
       if (!failed(result) && keepUpdated !== undefined) result = deps.pages.setKeepUpdated(page.id, keepUpdated, by);
+      if (!failed(result) && appearance !== undefined) result = deps.pages.setAppearance(page.id, appearance, by);
       if (!failed(result) && botShared !== undefined) result = deps.pages.setBotShared(page.id, botShared, by);
       if (!failed(result) && editors !== undefined) result = deps.pages.setEditors(page.id, editors, by);
       return answer(result);

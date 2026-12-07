@@ -424,7 +424,7 @@
   "server/video/video-generation.e2e.test.ts": 11,
   "server/voice-call-concurrency.e2e.test.ts": 11,
   "server/voice-call-latency.e2e.test.ts": 48,
-  "server/voice-call-redirect-parity.test.ts": 15,
+  "business/server/outbound/outbound-voice-call-parity.test.ts": 15,
   "server/voice-call.e2e.test.ts": 2,
   "server/voice-notes.e2e.test.ts": 69,
   "server/voice/live-call.e2e.test.ts": 28,

@@ -25,6 +25,7 @@ import { createMediaSourcesFor } from "../media/provider-sources.ts";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
 import { DesktopLocalModels } from "../desktop/desktop-local-models.ts";
 import type { VoiceUsage } from "./voice-mode.ts";
+import type { LocalModelStream } from "../../shared/local-model-engines.ts";
 
 const ORG_XAI_KEY = "xai-ORGfake4Kd8Zr2Lp6Wc0Je";
 const OPENAI_KEY = "sk-FAKElisten1Zx2Cv3Bn8Qq";
@@ -104,6 +105,9 @@ let people = 0;
 let hasOpenAiKey = true;
 let preference: Record<string, unknown> | undefined;
 let desktop: DesktopLocalModels | undefined;
+/** the person's own model server, when a test gives them one: its API and
+ * what its hearing model announces beside a recording per request */
+let studio: { api: string; streams?: readonly LocalModelStream[] } | undefined;
 const usage: VoiceUsage[] = [];
 const notices: string[] = [];
 const pages = new Set<WebSocket>();
@@ -144,7 +148,9 @@ beforeAll(async () => {
       ? [{ key: OPENAI_KEY, via: "speaker-key", source: "perspicax-key", last4: OPENAI_KEY.slice(-4), payerPrincipalId: person }]
       : []),
     mediaSourcesFor: createMediaSourcesFor({
-      organization: true, orgMeansForMembers: () => true, instances: () => [], server: () => null,
+      organization: true, orgMeansForMembers: () => true,
+      instances: () => (studio ? [{ instanceId: "studio", displayName: "Studio", driverKind: "openai-compat", snapshot: { state: "available" }, ownAddress: true, models: { options: [], uses: { transcription: ["speech-1"] } } }] : []),
+      server: () => (studio ? { mediaEndpoint: () => ({ baseUrl: studio!.api, model: "speech-1", ...(studio!.streams ? { streams: studio!.streams } : {}) }) } : null),
       computer: (principal) => desktop?.mediaEndpoints(principal) ?? [],
     }),
     preference: () => preference,
@@ -177,6 +183,7 @@ beforeEach(() => {
   person = `p-ada-${++people}`;
   hasOpenAiKey = true;
   preference = undefined;
+  studio = undefined;
   xai.stt.refuse = null;
   xai.stt.failOnAudio = false;
   xai.stt.closeOnAudio = false;
@@ -290,6 +297,39 @@ describe("who transcribes a Listening session (#5377)", () => {
       desktop.close();
       desktop = undefined;
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a call on the person's own model server hears through the stream its model announces, and uploads to one that announces none", async () => {
+    // a compatible speech server: the streaming shape on WS /v1/stt
+    const speech = await startFakeXaiVoice({ transcript: "heard by the model server", sttFinalizeMs: 10, sttPartials: { msPerWord: 50, latencyMs: 5 } });
+    try {
+      const path = "/api/bots/b-quasar/voice/listen?language=fr&threadId=t-1&stt=server%3Astudio&localCall=1";
+      const hosted = () => xai.requests.length + openai.sockets + openai.uploads;
+      const before = hosted();
+      // its model only takes a recording: the socket is refused, the page uploads each phrase
+      studio = { api: `${speech.url}/v1` };
+      expect(await listen(path)).toMatchObject({ refused: 426 });
+      // its model announces the stream: the same listen socket as a hosted provider
+      studio = { api: `${speech.url}/v1`, streams: ["stt.stream"] };
+      const opened = await listen(path);
+      if ("refused" in opened) throw new Error(`refused ${opened.refused}: ${JSON.stringify(opened.body)}`);
+      expect(await until("ready", () => opened.frames.find((f) => f.type === "ready"))).toMatchObject({ key: { provider: "server:studio" } });
+      opened.ws.send(Buffer.alloc(3200));
+      // words while the person speaks
+      expect(await until("interim words", () => opened.frames.find((f) => f.type === "transcript" && !f.final))).toMatchObject({ text: "heard by", speechFinal: false });
+      opened.ws.send(JSON.stringify({ type: "finalize", requestId: "stt-1" }));
+      expect(await until("the final words", () => opened.frames.find((f) => f.type === "transcript" && f.final))).toMatchObject({ text: "heard by the model server", speechFinal: true });
+      const socket = speech.requests.find((r) => r.websocket && r.path === "/v1/stt")!;
+      // its own model, and no Authorization header for a server saved without a key
+      expect(socket.query).toMatchObject({ model: "speech-1", sample_rate: "16000", interim_results: "true", language: "fr" });
+      expect(socket.authorization).toBeUndefined();
+      // no hosted provider heard a word of it
+      expect(hosted()).toBe(before);
+      opened.ws.close();
+      await until("the hearing is booked", () => usage.some((row) => row.model === "server-stt"));
+    } finally {
+      await speech.close();
     }
   });
 

@@ -426,7 +426,7 @@ bot's approval level is the only barrier (no "a human must click" case).
   cancelled before it bills, daily), `unused-subscriptions` (weekly) and
   `renewal-prices` (weekly). The bot cancels once the person says so.
 - Tests: `shared/widget.test.ts` (products), `shared/order-tracking.test.ts`,
-  `server/order-follow-ups.test.ts`, `server/vault/credential-vault.orders.test.ts`,
+  `server/order-follow-ups.test.ts`, `business/server/outbound/credential-vault.orders.test.ts`,
   iOS `ChatWidgetTests` (fixtures). Gallery: `src/gallery/chat-widgets.html?only=shopping`,
   `src/gallery/outbound-cards.html?only=purchase`.
 

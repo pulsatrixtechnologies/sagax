@@ -69,7 +69,8 @@ const RESTART_KEYS: Record<NonNullable<ReturnType<typeof restartSentenceKey>>["k
 const ASKED_BY = /^Asked by (.+)$/;
 
 /** `text`, a line the server stored in English, in the reader's language:
- * a restart line, the Workspace line, a teammate's ask, a turn that failed on a
+ * a restart line, the Workspace line, a teammate's ask, the reconnect line
+ * stored when every account is exhausted, a turn that failed on a
  * model server on the person's own network, and the connector's
  * refusal of its sign-in (in any language, English too: its stored words
  * are too long to read whole, and the step to take must survive;
@@ -89,6 +90,8 @@ export function serverLineIn(language: string | undefined, text: string): string
   if (asked) return `${asked[1]} ${say("chat.askLine.incoming")}`;
   const signIn = engineSignInKey(words);
   if (signIn) return say(signIn);
+  // Stored in English on the limit row (limitFailoverText); the catalog key is the reader's words.
+  if (words === en["limitFailover.reconnect"]) return say("limitFailover.reconnect");
   const turnCause = turnCauseSentenceKey(words);
   if (turnCause) return turnCauseIn(turnCause, say);
   const localModel = localModelFailureSentenceKey(words);

@@ -88,6 +88,8 @@ export type { LiveClient, LiveCallStatus, LiveEndReason, LiveCallState, LiveCall
 import type { WireAttachment } from "./wire-attachments.ts";
 import type { OutboundCard } from "./wire-outbound.ts";
 export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscriptLine, OutboundCard } from "./wire-outbound.ts";
+import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
+export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 
 /** A role fact as a banner row (visible roles, 2026-11-05). */
 /** #4451: "organization": an organization approval in an admin's chat. */
@@ -476,19 +478,11 @@ export interface WireBotConversation {
 export const helperModelAllowed = (bot: { helperModel?: unknown }): boolean =>
   bot.helperModel === undefined || bot.helperModel === true;
 
-/** An open card a bot waits on (WireBot.waitingOn). */
-export interface WaitingOnCard {
-  threadId: string;
-  messageId: string;
-  /** One line: the question, or the approval in plain words. */
-  text: string;
-}
-
 export interface WireBot {
   waitingForTeammates?: boolean;
-  /** 2026-11-09: the teammates this bot's conversation waits on, by name.
-   * Absent: none, or a server before this field. */
-  waitingOnTeammates?: string[];
+  /** 2026-11-09: the teammates this bot's conversation waits on, named, with
+   * what each of them still owes. Absent: none, or a server before this field. */
+  waitingOnTeammates?: WireTeammateWait[];
   /** 2026-11-09: the open card a bot that waits on the person waits on:
    * where the chat draws it and one line of what it asks. Absent: no open
    * card (the bot does not wait on anyone), or an older server. */
@@ -1275,9 +1269,9 @@ export interface WireMessage extends WaitLineField {
   status?: "failed";
   /** An exact request was stopped; a restart must not revive an old result. */
   requestCancelled?: boolean;
-  /** Set before execution and cleared only after the request's verified
-   * final turn and dependencies settle. A restart never clears it. */
+  /** Cleared only after verified settlement of the request and its dependencies, including across restarts. */
   requestPending?: boolean;
+  requestSignInFailure?: string; // Terminal sign-in refusal reported by the composer for this prompt.
   /** The last assistant text item from a settled provider turn. */
   turnTerminal?: boolean;
   /** Set on the reply of a request whose computer steps were saved (`learned`)
@@ -1371,7 +1365,7 @@ export interface WireMessage extends WaitLineField {
   artifactCard?: { artifactId: string; title: string; rev: number };
   /** An outward action that costs money or reaches a real person, on its
    * approval card (parité the reference design V4, 59, 83): a phone call
-   * (server/outbound/outbound-calls.ts) or a purchase (server/vault/credential-vault.ts).
+   * (business/server/outbound/outbound-calls.ts) or a purchase (server/vault/credential-vault.ts).
    * `text` is the fallback line. */
   outbound?: OutboundCard;
   /** A published Data result, linked to its bot's main viewer. */
@@ -1952,7 +1946,6 @@ export interface ThreadReadsResponse {
   reads: Record<string, ThreadReadPosition>;
   self: string | null;
 }
-
 export type ServerFrame =
   | { kind: "sections"; sections: string[] }
   | { kind: "bot.queued"; queues: BotQueuedMessages }
@@ -2005,6 +1998,7 @@ export type ServerFrame =
    * table loaded). Whole sheet each time: see shared/data-surface.ts. */
   | DataBroadcast
   | { kind: "bot.deleted"; botId: string }
+  | { kind: "bot.erased"; botId: string }
   /** A person's own unlocks (server/achievements/achievements.ts), to their streams only. */
   | { kind: "achievements"; audience: string; unlocked: Array<{ id: string; points: number; unlockedAt: number }> }
   /** A person's preferences after a save on any of their devices

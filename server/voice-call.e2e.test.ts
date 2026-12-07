@@ -19,6 +19,7 @@ import { PASS, type RouteContext } from "./routes/table.ts";
 import type { SessionRecord } from "./auth/sessions.ts";
 import { startFakeXaiVoice, XAI_VOICE_PATHS, type FakeXaiVoice } from "./testing/fake-xai-voice.ts";
 import type { VoiceUsage } from "./voice/voice-mode.ts";
+import type { LocalModelStream } from "../shared/local-model-engines.ts";
 
 const KEY = "xai-CALLfake8Hq2Zr5Lp7Wd3";
 const ada: RequestAuth = {
@@ -36,6 +37,26 @@ let server: Server;
 let origin = "";
 const usage: VoiceUsage[] = [];
 const speechLog: string[] = [];
+const OPENAI_KEY = "sk-OpenAIfake5Rt8Yb1Zd4Vn";
+const ELEVEN_KEY = "el-ElevenLabsfake2Qw6Xs9Kc3Hp";
+/** the words each hosted provider was asked to speak (#6331) */
+const spoken: Record<string, string[]> = { openai: [], elevenlabs: [] };
+/** the one test that picks a hosted provider turns its keys on */
+let hostedVoices = false;
+/** the person's own model server, when a test gives them one: its API and
+ * what its speaking model announces beside one sentence per request */
+let studio: { api: string; streams?: readonly LocalModelStream[] } | undefined;
+/** OpenAI's and ElevenLabs' text to speech as a provider adapter (no socket). */
+const providerAdapter = (provider: "openai" | "elevenlabs") => ({
+  listVoices: async () => [{ id: provider === "openai" ? "cedar" : "call-voice", label: "Call voice" }],
+  synthesizeStream: async (text: string) => {
+    spoken[provider]!.push(text);
+    return {
+      body: new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new Uint8Array(24_000 * 2)); controller.close(); } }),
+      sampleRate: 24_000,
+    };
+  },
+});
 
 beforeAll(async () => {
   xai = await startFakeXaiVoice({ transcripts: ["first turn", "second turn"], sttFinalizeMs: 30, ttsFirstChunkMs: 40, ttsSeconds: 0.3, sttConfidence: 0.92 });
@@ -84,6 +105,21 @@ beforeAll(async () => {
       openTranscription: (key, options, handlers) => grok.openTranscriptionStream(key, options, handlers),
       openSpeech: (key, options, handlers) => grok.openSpeechStream(key, options, handlers),
     },
+    // #6331 (D-20261130-012): OpenAI and ElevenLabs are the person's voice
+    // keys, present only while a test turns hosted voices on: xAI stays the
+    // one voice of every other call of this file
+    openai: providerAdapter("openai"),
+    elevenlabs: providerAdapter("elevenlabs"),
+    providerKeys: (provider) => hostedVoices
+      ? provider === "openai"
+        ? [{ key: OPENAI_KEY, via: "speaker-key", source: "voice-key", last4: "g7Pq", provider }]
+        : provider === "elevenlabs"
+          ? [{ key: ELEVEN_KEY, via: "speaker-key", source: "voice-key", last4: "e9K2", provider }]
+          : []
+      : [],
+    mediaSourcesFor: async (_person, use) => (studio && use === "speech"
+      ? [{ id: "server:studio", label: "Studio", baseUrl: studio.api, model: "speech-1", payer: "me" as const, ...(studio.streams ? { streams: studio.streams } : {}) }]
+      : []),
     log: (line) => speechLog.push(line),
     upgrade: (req) => viewer.upgradeOf(req),
     utterances: (text) => (text.startsWith("```") ? [] : [text.replace(/\*\*/g, "")]),
@@ -272,6 +308,37 @@ describe("voice mode live call (streaming)", () => {
     expect(JSON.stringify(frames)).not.toContain(KEY.slice(6, 14));
   });
 
+  it("streaming voice on the person's own model server: the socket its model announces takes the answer as it is written, and no hosted voice speaks", async () => {
+    // a compatible speech server: the streaming shape on WS /v1/tts
+    const speech = await startFakeXaiVoice({ ttsFirstChunkMs: 20, ttsSeconds: 0.2 });
+    studio = { api: `${speech.url}/v1`, streams: ["tts.stream"] };
+    try {
+      const hosted = () => xai.requests.filter((r) => r.path === "/v1/tts").length;
+      const before = hosted();
+      const { ws, frames, audio } = await open("/api/bots/b-quasar/voice/speech?language=en&speed=2&tts=server%3Astudio&localCall=1");
+      const ready = await until("ready", () => frames.find((f) => f.type === "ready"));
+      expect(ready).toMatchObject({ key: { provider: "server:studio" } });
+      // the answer's one utterance: opened on its first words, grown, then ended
+      ws.send(JSON.stringify({ type: "say", id: "c1", text: "Sure,", more: true }));
+      ws.send(JSON.stringify({ type: "append", id: "c1", text: " it is sunny today." }));
+      ws.send(JSON.stringify({ type: "finish", id: "c1" }));
+      await until("done", () => frames.find((f) => f.type === "done" && f.id === "c1"));
+      expect(audio.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+      const socket = speech.requests.find((r) => r.websocket && r.path === "/v1/tts")!;
+      // its own model and default voice, the speed as asked, no Authorization header for a server saved without a key
+      expect(socket.query).toMatchObject({ model: "speech-1", codec: "pcm", sample_rate: "24000", speed: "2" });
+      expect(socket.query).not.toHaveProperty("voice");
+      expect(socket.authorization).toBeUndefined();
+      expect(socket.utterances).toEqual(["Sure, it is sunny today."]);
+      expect(hosted()).toBe(before);
+      expect(usage.at(-1)).toMatchObject({ model: "server-tts" });
+      ws.close();
+    } finally {
+      studio = undefined;
+      await speech.close();
+    }
+  });
+
   it("streaming voice barge-in: the clause speaking is cleared at xAI (text.clear), the socket carries on", async () => {
     const { ws, frames, audio } = await open("/api/bots/b-quasar/voice/speech?language=en");
     await until("ready", () => frames.find((f) => f.type === "ready"));
@@ -326,5 +393,26 @@ describe("voice mode live call (streaming)", () => {
     const other = xai.requests.filter((r) => !XAI_VOICE_PATHS.has(r.path));
     expect(other).toEqual([]);
     expect(xai.requests.some((r) => /chat|responses|realtime|completions/.test(r.path))).toBe(false);
+  });
+
+  // #6331 (D-20261130-012): a call's speech follows the chosen provider
+  it("streams a call's speech through the selected OpenAI or ElevenLabs voice on its own key", async () => {
+    hostedVoices = true;
+    try {
+      for (const [tts, voice] of [["openai", "cedar"], ["elevenlabs", "call-voice"]] as const) {
+        const query = `?tts=${tts}&voices=${encodeURIComponent(`${tts}:${voice}`)}&language=fr`;
+        const { ws, frames, audio } = await open(`/api/bots/b-quasar/voice/speech${query}`);
+        await until("ready", () => frames.find((f) => f.type === "ready"));
+        expect(frames[0]).toMatchObject({ type: "ready", sampleRate: 24_000, key: { source: "voice-key", last4: tts === "openai" ? "g7Pq" : "e9K2", provider: tts } });
+        ws.send(JSON.stringify({ type: "say", id: "c1", text: "Bonjour Ada." }));
+        await until("the answer is spoken", () => frames.some((f) => f.type === "done" && f.id === "c1"));
+        expect(spoken[tts]!.at(-1)).toBe("Bonjour Ada.");
+        expect(audio.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+        ws.close();
+      }
+      expect(usage.filter((u) => u.model === "openai-tts" || u.model === "elevenlabs-tts").map((u) => u.model)).toEqual(["openai-tts", "elevenlabs-tts"]);
+    } finally {
+      hostedVoices = false;
+    }
   });
 });

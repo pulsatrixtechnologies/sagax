@@ -534,23 +534,27 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 
 | Réglage | Où dans l'UI | Outil du bot | Classe |
 |---|---|---|---|
+| Keep this computer awake while Remote access is on (desktop app) | Settings > Computer > Devices > Remote access > Keep this computer awake | `sagax_settings` get, set `device.remoteKeepAwake` | simple |
+| One direct way in for phones: {route: wifi/tailscale, on}. get returns both switches ({wifi, tailscale}) | Settings > Computer > Devices > Remote access > Same Wi-Fi / Private network | `sagax_settings` get, set `device.remoteRoute` | simple |
+| Both direct ways in for phones at once ({wifi, tailscale}; read only: device.remoteRoute changes them) | Settings > Computer > Devices > Remote access | `sagax_settings` get, set `device.remoteRoutes` | simple |
 | Open Sagax when the person signs in to this computer (desktop app) | Settings > General > Open at login | `sagax_settings` get, set `device.openAtLogin` | simple |
 | Update channel of the desktop app (stable, or nightly: versions still in testing) | Settings > Updates > Channel | `sagax_settings` get, set `device.updateChannel` | simple |
 | Install a downloaded update while the person is away and no bot works (desktop app) | Settings > Updates | `sagax_settings` get, set `device.updateWhenAway` | simple |
 | App icon of the desktop app (an icon's id: sagax for the default, sagax-owl, owl:<skin>, primary...; get gives the one shown) | Settings > General > Appearance > More appearance > App icon | `sagax_settings` get, set `device.appIcon` | simple |
 | Microphone used for voice on this device (get lists them; set an id, a name, or default) | Settings > Providers > Voice > Microphone | `sagax_settings` get, set `device.microphone` | simple |
 | Keep this computer awake for scheduled routines (desktop app) | Settings > Routines > Keep awake | `sagax_settings` get, set `device.keepAwake` | simple |
-| Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices) | Settings > Phone > This computer | `sagax_settings` get, set `device.remoteAccess` | simple |
+| Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices) | Settings > Computer > Devices > Remote access | `sagax_settings` get, set `device.remoteAccess` | simple |
 | Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open) | Settings > Phone > Pair a phone | `sagax_settings` get, set `device.pairing` | simple |
 | Remove a paired phone (its id, from device.remoteAccess) | Settings > Phone > paired device > Remove | `sagax_settings` get, set `device.pairedDeviceRemove` | simple + suppression |
 | Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen | Settings > Servers > server > Computer access | `sagax_settings` get, set `device.computerSharing` | simple |
+| Let your bots find and message coding sessions on this computer (desktop app) | Settings > Computer > Coding sessions | `sagax_settings` get, set `device.codingSessions` | simple |
 | Server mode of the desktop app (get: the server it is locked to; leave signs out of it and returns to the launch screen) | Settings > General > Server > Change | `sagax_settings` get, set `device.serverMode` | simple |
+| Haptic feedback (iPhone app) | iPhone: Settings > General > Appearance > More appearance > Haptics | `sagax_settings` get, set `device.haptics` | simple |
+| Vibrate on a nudge (iPhone app) | iPhone: Settings > General > Notifications > Nudges | `sagax_settings` get, set `device.nudgeHaptic` | simple |
 | Export the vault to a file saved on the person's device (chrome-csv, bitwarden-csv, bitwarden-json; the values never reach the bot; their security key or a fresh sign-in is asked on their screen) | Settings > Vault > Export | `sagax_settings` set `device.vaultExport` | secret |
 | Add a security key (its name): the ceremony opens on the person's screen, they touch the key | Settings > Permissions > Add a key | `sagax_settings` set `device.securityKeyAdd` | secret |
 | Remove a security key (its id, from security.keys): confirmed with a key on the person's screen | Settings > Permissions > key > Remove | `sagax_settings` set `device.securityKeyRemove` | secret + suppression |
 | Which approvals ask for a security key (the full list; removing one is confirmed with the key on the person's screen) | Settings > Permissions > Ask for my key | `sagax_settings` set `device.securityKeyClasses` | secret |
-| Haptic feedback (iPhone app) | iPhone: Settings > General > Appearance > More appearance > Haptics | `sagax_settings` get, set `device.haptics` | simple |
-| Vibrate on a nudge (iPhone app) | iPhone: Settings > General > Notifications > Nudges | `sagax_settings` get, set `device.nudgeHaptic` | simple |
 
 ## Hors de sagax_settings
 

@@ -573,9 +573,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const shown = page?.versions.find((entry) => entry.n === version);
   // the place is read once per drawing: scrolling never reloads the frame
   const src = useMemo(
-    () => (previewPath ? previewSrc(previewPath, { annotate: annotating, bare: true, theme, skin, y: pagePlace(pageId) }) : null),
+    () => (previewPath ? previewSrc(previewPath, { annotate: annotating, bare: true, theme, skin, y: pagePlace(pageId), appearance: page?.appearance === "own" ? "own" : "application" }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [previewPath, annotating, theme, skin, pageId, reloads],
+    [previewPath, annotating, theme, skin, pageId, reloads, page?.appearance],
   );
   const title = page?.title ?? initialTitle;
   // Top-bar pin (#5463): separate from Library page.pinned.
@@ -715,10 +715,10 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           >
             {fullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
           </button>
-          <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" disabled={!page || version === null} className={cn(PILL, "@max-[34rem]/pagehead:px-2.5")} onClick={() => setSharing((open) => !open)}>
+          {!page?.conversationOnly && <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" disabled={!page || version === null} className={cn(PILL, "@max-[34rem]/pagehead:px-2.5")} onClick={() => setSharing((open) => !open)}>
             <Share size={14} /><span className="@max-[34rem]/pagehead:sr-only">{t("pages.share")}</span>
-          </button>
-          {sharing && page && version !== null && (
+          </button>}
+          {sharing && page && !page.conversationOnly && version !== null && (
             <PageSharePopover page={page} version={version} linkOff={!policy.linkSharing} onChange={update} onClose={() => setSharing(false)}
               className="absolute right-3 top-[52px]" />
           )}

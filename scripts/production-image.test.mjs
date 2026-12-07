@@ -58,6 +58,18 @@ describe("production image sources", () => {
     }
   });
 
+  // #6343: a new image answers app sagax. A health check written before the
+  // image rolls still has to accept an older server, so every probe matches both.
+  it("health checks accept the sagax identity and an older server (#6343)", () => {
+    expect(read("compose.yaml")).toContain("t.includes('sagax') || t.includes('openmausbot')");
+    expect(read("deploy/docker-compose.yml")).toContain('grep -qE \\"sagax|openmausbot\\"');
+    expect(read("deploy/podman/compose.yaml")).toContain('grep -qE "sagax|openmausbot"');
+    expect(read("Dockerfile")).toContain('grep -qE "sagax|openmausbot"');
+    const installer = read("install.sh");
+    expect(installer.match(/grep -qE 'sagax\|openmausbot'/g)).toHaveLength(3);
+    expect(installer).not.toMatch(/grep -q openmausbot(?:\s|"|\])/);
+  });
+
   // `tailcat ssh` and `tailcat cp` exec the system ssh client with tailcat as
   // its ProxyCommand: without openssh-client in the runtime image every remote
   // session shell, inventory, screenshot and file transfer fails on the server.

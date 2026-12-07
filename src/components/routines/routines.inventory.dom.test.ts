@@ -5,8 +5,7 @@
 // "+ New routine", the toolbar (List, Calendar, Run logs with its badge; the
 // search; the "⋯"), the List (away notice, figures, groups, rows and their
 // "⋯", scheduled calls) and the Run logs (a run opens in place with its views
-// and actions). The Calendar, Webhooks and a routine's own page are other lots:
-// here their way in opens their view of the profile. The page is the real one,
+// and actions), and Calendar. Webhooks and a routine's own page use their existing entry points. The page is the real one,
 // in the real frame, on the real reducer.
 import { act, createElement, useMemo, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -104,11 +103,11 @@ function Harness({ first }: { first: AppState }) {
 }
 
 const settle = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 0)); }); };
-async function mount(view: "routines" | "routines-logs" | "routines-calendar" | "routines-webhooks" = "routines", extra: Partial<AppState> = {}) {
+async function mount(view: "routines" | "routines-logs" | "routines-calendar" | "routines-webhooks" | "routine-detail" = "routines", extra: Partial<AppState> = {}) {
   const first = start(extra);
   served = { routines: first.routines, runs: first.routineRuns };
   // a fresh page each time: a second mount in one test starts over
-  const action: Action = first.config?.features?.profilePage ? { type: "showProfile", view } : { type: "showRoutines", view: "calendar" };
+  const action: Action = first.config?.features?.profilePage ? { type: "showProfile", view, ...(view === "routine-detail" ? { routineId: "r1" } : {}) } : { type: "showRoutines", view: "calendar" };
   await act(async () => { root.render(createElement(Harness, { key: ++mounts, first: reducer(first, action) })); });
   await settle();
   await settle();
@@ -225,12 +224,12 @@ describe("Routines in My profile: the toolbar", () => {
     expect(view()).toBe("routines-calendar");
   });
 
-  it.each(["routines-calendar", "routines-webhooks"] as const)("omits the Webhooks segment in %s and routes back to List", async (source) => {
-    await mount(source);
-    expect(view()).toBe(source);
-    expect(all("[data-routines-tabs] [data-page-tab]").map((tab) => tab.getAttribute("data-page-tab"))).toEqual(["overview", "calendar", "logs"]);
+  it("omits the Webhooks segment in the calendar and routes back to List", async () => {
+    await mount("routines-calendar");
+    expect(view()).toBe("routines-calendar");
+    expect(all("[data-routines-tabs] [data-page-tab]").map((tab) => tab.getAttribute("data-page-tab"))).toEqual(["list", "calendar", "logs"]);
 
-    await click('[data-page-tab="overview"]');
+    await click('[data-page-tab="list"]');
     expect(view()).toBe("routines");
     expect(find("[data-profile-frame]")?.getAttribute("data-profile-view")).toBe("routines");
   });
@@ -252,8 +251,8 @@ describe("Routines in My profile: the toolbar", () => {
     expect(find<HTMLSelectElement>("[data-logs-status]")?.value).toBe("problems");
   });
 
-  it.each(["routines-calendar", "routines-webhooks"] as const)("opens only problem runs from the badge in %s", async (source) => {
-    await mount(source);
+  it("opens only problem runs from the badge in the calendar", async () => {
+    await mount("routines-calendar");
     expect(find('[data-page-tab="logs"] [data-page-tab-badge]')?.textContent).toBe("1");
     const actionsBeforePress = sent.length;
     await click('[data-page-tab="logs"] [data-page-tab-badge]');
@@ -427,7 +426,7 @@ describe("Routines in My profile: the List", () => {
   it("a click on the name opens the routine, F2 renames, a right click opens the same menu, a trend mark opens its run in the chat", async () => {
     await mount();
     await click('[data-routine-id="r1"] [data-card-row-open]');
-    expect(find("[data-routine-panel-page]")).not.toBeNull();
+    expect(find("[data-routine-profile-detail]")).not.toBeNull();
     await mount();
     await act(async () => { find('[data-routine-id="r1"] [data-card-row-open]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true })); });
     expect(find('[data-routine-id="r1"] [data-routine-name-input]')).not.toBeNull();
@@ -439,12 +438,12 @@ describe("Routines in My profile: the List", () => {
     expect(sent.some((action) => action.type === "openRoutineRunWindow")).toBe(true);
   });
 
-  it("Escape closes a routine open beside the List before it leaves the view", async () => {
+  it("Escape returns from a routine to Routines, then My profile", async () => {
     await mount();
     await click('[data-routine-id="r1"] [data-card-row-open]');
-    expect(find("[data-routine-panel-page]")).not.toBeNull();
+    expect(find("[data-routine-profile-detail]")).not.toBeNull();
     await press({ key: "Escape" });
-    expect(find("[data-routine-panel-page]")).toBeNull();
+    expect(find("[data-routine-profile-detail]")).toBeNull();
     expect(view()).toBe("routines");
     await press({ key: "Escape" });
     expect(view()).toBe("profile");
@@ -483,6 +482,71 @@ describe("Routines in My profile: the List", () => {
     await mount("routines", { routines: [], routineRuns: [] });
     expect(find("[data-page-empty]")?.textContent).toContain("No schedules yet.");
     expect(find("[data-page-empty] [data-routines-empty-new]")?.textContent).toBe("New routine");
+  });
+});
+
+describe("Routines in My profile: the Calendar", () => {
+  it("shows the date controls, time zone and reset in the grid; the mini month changes the range", async () => {
+    await mount("routines-calendar");
+    expect(find('[data-page-tab="calendar"]')?.getAttribute("aria-pressed")).toBe("true");
+    const range = () => find("[data-automations-range]")?.textContent;
+    const initial = range();
+    expect(find("[data-calendar-zone]")?.textContent).toContain("GMT");
+    expect(find("[role=grid] [data-limit-marker]")).not.toBeNull();
+    await click('button[aria-label="Previous dates"]');
+    expect(range()).not.toBe(initial);
+    await click('button[aria-label="Next dates"]');
+    expect(range()).toBe(initial);
+    await click('[data-calendar-upcoming] button[aria-pressed="false"]');
+    expect(range()).not.toBe(initial);
+    const today = all("[data-routines-toolbar] button").find((button) => button.textContent === "Today")!;
+    await act(async () => today.click());
+    expect(range()).toBe(initial);
+  });
+
+  it("keeps Show, Bot, whose routines, Clear filters, Upcoming, limit moves and keep awake in the menu", async () => {
+    await mount("routines-calendar");
+    expect(options("[data-calendar-range]")).toEqual(["7", "3", "1"]);
+    expect(find("[data-routine-filter=bot]")).not.toBeNull();
+    expect(find("[data-routine-scope-select]")).not.toBeNull();
+    await choose("[data-calendar-range]", "3");
+    expect(all("[role=gridcell]")).toHaveLength(3);
+    await choose("[data-calendar-range]", "1");
+    expect(all("[role=gridcell]")).toHaveLength(1);
+    await choose("[data-routine-filter=bot]", "nimbus");
+    await click("[data-routine-filter-reset]");
+    expect(find<HTMLSelectElement>("[data-routine-filter=bot]")?.value).toBe("all");
+    expect(find("[data-routine-wake] [role=switch]")).not.toBeNull();
+    expect(find("[data-automations-menu]")?.textContent).toContain("Move to after reset");
+    await click("[data-calendar-toggle-upcoming]");
+    expect(find("[data-calendar-upcoming]")).toBeNull();
+    await click("[data-calendar-toggle-upcoming]");
+    expect(find("[data-calendar-upcoming] [data-calendar-drag-hint]")).not.toBeNull();
+  });
+
+  it("names another person's routine in ink on a profile day card (#6358)", async () => {
+    const owned = routine("r-other", "Lee's digest", { owner: { id: "pr_other", name: "Lee Park" }, durationMinutes: 60, nextRunAt: NOW + H });
+    await mount("routines-calendar", { routines: [...routines, owned] });
+    await choose("[data-calendar-range]", "1");
+    const badge = find("[data-routine-owner='pr_other']");
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toContain("Lee Park");
+    expect(badge?.className).toContain("text-ink-secondary");
+    expect(badge?.className).not.toContain("text-white");
+  });
+
+  it("opens calls from the grid and the day list and closes the details before leaving the frame", async () => {
+    await mount("routines-calendar");
+    for (const selector of ["[role=grid] [data-event-card]", "[data-calendar-agenda] [data-card-row-open]"]) {
+      const call = all(selector).find((entry) => entry.textContent?.includes("Team stand-up"))!;
+      await act(async () => call.click());
+      expect(find('[data-event-details="call"]')?.textContent).toContain("Join group");
+      await press({ key: "Escape" });
+      expect(find('[data-event-details="call"]')).toBeNull();
+      expect(view()).toBe("routines-calendar");
+    }
+    await click("[data-routine-new=task]");
+    expect(find("[data-quick-create]")).not.toBeNull();
   });
 });
 
@@ -530,7 +594,9 @@ describe("Routines in My profile: the Run logs", () => {
     await click(`${detail} [data-run-view="configuration"]`);
     expect(find(`${detail} [data-run-view-panel="configuration"]`)).not.toBeNull();
     await click(`${detail} [data-run-open-routine]`);
-    expect(find("[data-routine-panel-page]")).not.toBeNull();
+    expect(find("[data-routine-profile-detail]")).not.toBeNull();
+    await mount("routines-logs");
+    await click('[data-run-log-row="x1"] [data-card-row-open]');
     await click(`${detail} [data-run-continue]`);
     expect(state.activeView).toBe("chat");
     expect(state.selectedId).toBe("ada");
@@ -613,4 +679,143 @@ describe("Routines in My profile: the Run logs", () => {
     await mount("routines-logs", { routineRuns: [] });
     expect(find("[data-page-empty]")?.textContent).toContain("No runs recorded yet.");
   });
+});
+
+describe("One routine in My profile", () => {
+  it("puts Run now, facts, instructions, run history and management in their profile controls", async () => {
+    await mount("routine-detail");
+    expect(find("[data-page-actions] [data-run-now]")?.textContent).toBe("Run now");
+    expect(find("[data-routine-trigger]")?.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(find("[data-routine-active] [role=switch]")?.getAttribute("aria-checked")).toBe("true");
+    expect(find("[data-routine-next]")?.textContent).toBeTruthy();
+    expect(find("[data-routine-week-runs]")?.textContent).toBeTruthy();
+    expect(find('[data-settings-group="routine-instructions"]')?.textContent).toContain("Summarize.");
+    expect(all("[data-routine-history] [data-run-row]")).toHaveLength(2);
+    await click('[data-routine-tab="runs"]');
+    expect(find('[data-routine-tab="runs"]')?.getAttribute("aria-pressed")).toBe("true");
+
+    await click("[data-routine-detail-menu] summary");
+    const items = () => all("[data-routine-detail-menu] [role=menuitem]").map((node) => node.textContent);
+    expect(items()).toEqual(expect.arrayContaining(["Edit", "Disable", "Duplicate", "Move to folder", "Clear run logs", "Delete"]));
+    expect(items()).not.toContain("Open group");
+    await act(async () => { all("[data-routine-detail-menu] [role=menuitem]").find((node) => node.textContent === "Move to folder")!.click(); });
+    expect(items()).toContain("Move to Clients");
+    await act(async () => { all("[data-routine-detail-menu] [role=menuitem]").find((node) => node.textContent === "Edit")!.click(); });
+    expect(find('[data-calendar-editor-panel] [data-routine-editor-section="what"]')).not.toBeNull();
+    await press({ key: "[", code: "BracketLeft", ctrlKey: true });
+    expect(view()).toBe("routine-detail");
+    expect(find("[data-calendar-editor-panel]")).toBeNull();
+  });
+
+  it("hides actions on a read-only routine and keeps its runs, schedule and read-only notice", async () => {
+    await mount("routine-detail", { routines: routines.map((item) => item.id === "r1" ? { ...item, canEdit: false, canRun: true } : item) });
+    expect(find("[data-routine-profile-detail]")?.textContent).toContain("Read only");
+    expect(find("[data-run-now], [data-routine-detail-menu], [data-routine-active] [role=switch]")).toBeNull();
+    expect(find("[data-routine-trigger]")?.tagName).toBe("SPAN");
+    expect(find("[data-routine-history] [data-run-row]")).not.toBeNull();
+  });
+});
+
+describe("Webhooks in My profile", () => {
+  it("keeps the builder, row switch, actions, token hint and recent deliveries", async () => {
+    await mount("routines-webhooks", {
+      webhooks: [{
+        id: "w1", endpointId: "demo-hook", name: "Support ticket", botId: "ada", prompt: "Summarize.", runOn: "maus",
+        enabled: true, deliveryCount: 1, lastReceivedAt: NOW, tokenLast4: "4f2a", createdAt: NOW, updatedAt: NOW,
+      }],
+      webhookIngress: { available: true, baseUrl: "https://hooks.example.com" },
+      webhookAttempts: [{ id: "attempt", webhookId: "w1", receivedAt: NOW, statusCode: 200, outcome: "accepted", preview: "Demo delivery" }],
+    });
+    expect(find("[data-routines-tabs]")).toBeNull();
+    expect(find("[data-trigger-builder]")?.textContent).toContain("Create trigger");
+    await click("[data-new-webhook]");
+    expect(find("[data-webhook-editor-panel]")).not.toBeNull();
+    await click("[data-webhook-editor-panel] [data-detail-panel-close]");
+    expect(find("[data-webhook-editor-panel]")).toBeNull();
+    expect(find("[data-trigger-row] [role=switch]")?.getAttribute("aria-checked")).toBe("true");
+    await click("[data-trigger-more]");
+    expect(all("[data-anchored-menu] [role=menuitem]").map((node) => node.textContent))
+      .toEqual(expect.arrayContaining(["Advanced options", "Edit settings", "Copy URL", "Regenerate token", "Open chat", "Delete"]));
+    await act(async () => { all("[data-anchored-menu] [role=menuitem]").find((node) => node.textContent === "Advanced options")!.click(); });
+    expect(find("[data-trigger-row]")?.textContent).toContain("4f2a");
+    expect(find("[data-trigger-row]")?.textContent).toContain("Demo delivery");
+    await press({ key: "Escape" });
+    expect(find("[data-trigger-row]")?.textContent).not.toContain("Demo delivery");
+    expect(view()).toBe("routines-webhooks");
+    await click("[data-profile-frame-back]");
+    expect(view()).toBe("routines");
+  });
+
+  it("Escape closes a webhook row opened from its name before it leaves Webhooks", async () => {
+    await mount("routines-webhooks", {
+      webhooks: [{
+        id: "w1", endpointId: "demo-hook", name: "Support ticket", botId: "ada", prompt: "Summarize.", runOn: "maus",
+        enabled: true, deliveryCount: 1, lastReceivedAt: NOW, tokenLast4: "4f2a", createdAt: NOW, updatedAt: NOW,
+      }],
+      webhookIngress: { available: true, baseUrl: "https://hooks.example.com" },
+      webhookAttempts: [{ id: "attempt", webhookId: "w1", receivedAt: NOW, statusCode: 200, outcome: "accepted", preview: "Demo delivery" }],
+    });
+    await click("[data-card-row-open]");
+    expect(find("[data-card-row-open]")?.getAttribute("aria-expanded")).toBe("true");
+    expect(find("[data-trigger-row]")?.textContent).toContain("Demo delivery");
+    await press({ key: "Escape" });
+    expect(find("[data-trigger-row]")?.textContent).not.toContain("Demo delivery");
+    expect(find("[data-card-row-open]")?.getAttribute("aria-expanded")).toBe("false");
+    expect(view()).toBe("routines-webhooks");
+    await press({ key: "Escape" });
+    expect(view()).toBe("routines");
+  });
+
+  it("Advanced options closes a webhook row that is already open", async () => {
+    await mount("routines-webhooks", {
+      webhooks: [{
+        id: "w1", endpointId: "demo-hook", name: "Support ticket", botId: "ada", prompt: "Summarize.", runOn: "maus",
+        enabled: true, deliveryCount: 1, lastReceivedAt: NOW, tokenLast4: "4f2a", createdAt: NOW, updatedAt: NOW,
+      }],
+      webhookIngress: { available: true, baseUrl: "https://hooks.example.com" },
+      webhookAttempts: [{ id: "attempt", webhookId: "w1", receivedAt: NOW, statusCode: 200, outcome: "accepted", preview: "Demo delivery" }],
+    });
+    await click("[data-card-row-open]");
+    expect(find("[data-trigger-row]")?.textContent).toContain("Demo delivery");
+    await click("[data-trigger-more]");
+    await act(async () => { all("[data-anchored-menu] [role=menuitem]").find((node) => node.textContent === "Advanced options")!.click(); });
+    expect(find("[data-trigger-row]")?.textContent).not.toContain("Demo delivery");
+    expect(find("[data-card-row-open]")?.getAttribute("aria-expanded")).toBe("false");
+    expect(view()).toBe("routines-webhooks");
+  });
+
+  it("shows the no-bot and no-trigger states without inapplicable create controls", async () => {
+    await mount("routines-webhooks", { bots: [] });
+    expect(find("[data-trigger-builder], [data-new-webhook]")).toBeNull();
+    expect(all("[data-page-empty]").map((node) => node.textContent)).toEqual([
+      "Create a bot first, then come back here.", "No triggers yet. Build one above.",
+    ]);
+  });
+});
+
+it("the calendar's New routine menu opens the profile webhook builder", async () => {
+  await mount("routines-calendar");
+  await click('[aria-label="Create a webhook"]');
+  expect(view()).toBe("routines-webhooks");
+  expect(find("[data-trigger-builder]")).not.toBeNull();
+});
+
+it("a signed webhook keeps setup, filter and test actions while its record identifiers stay out of its row", async () => {
+  const endpointId = "85466e22-9c25-47a9-9eea-2c81664efd83";
+  await mount("routines-webhooks", {
+    webhooks: [{
+      id: "a1ea9979-902b-4513-8a81-a97459f46997", endpointId, name: "Issue updates", botId: "ada", prompt: "Summarize.",
+      runOn: "maus", enabled: false, deliveryCount: 0, createdAt: NOW, updatedAt: NOW,
+      source: { type: "github", events: [], filters: {} },
+    }],
+    webhookIngress: { available: true, baseUrl: "https://hooks.example.com" },
+  });
+  expect(find("[data-trigger-row]")?.textContent).toContain("Issue updates");
+  expect(find("[data-trigger-row]")?.textContent).not.toContain(endpointId);
+  await click("[data-trigger-more]");
+  expect(all("[data-anchored-menu] [role=menuitem]").map((node) => node.textContent))
+    .toEqual(expect.arrayContaining(["Advanced options", "Edit settings", "Copy URL", "Send a test event", "Open chat", "Delete"]));
+  await click("[data-card-row-open]");
+  expect(find("[data-typed-setup]")).not.toBeNull();
+  expect(find("[data-trigger-row]")?.textContent).toContain(`https://hooks.example.com/sources/${endpointId}`);
 });

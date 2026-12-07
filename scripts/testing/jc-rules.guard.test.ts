@@ -332,7 +332,7 @@ const RULE_ON_CARD = /\bownerRule\b|"always_allow"|"Always allow"|\browtineReque
  * window carries. */
 const NO_ALWAYS_BY_DECISION: ReadonlyArray<{ file: string; marker: RegExp; why: string }> = [
   {
-    file: "server/outbound/outbound-wiring.ts", marker: /phoneCallConsent/,
+    file: "business/server/outbound/outbound-wiring.ts", marker: /phoneCallConsent/,
     why: "a one-time consent that turns phone calls on: a setting, never an approval of one call (full-access: exempt)",
   },
   {
@@ -345,14 +345,18 @@ interface CardHit { file: string; line: number; text: string; window: string }
 
 function cardEmitters(): CardHit[] {
   const hits: CardHit[] = [];
-  for (const file of walkSources(join(ROOT, "server"), /\.ts$/)) {
-    const lines = readText(file).split("\n");
-    lines.forEach((text, index) => {
-      if (/^\s*(?:\/\/|\*)/.test(text) || !CARD_OPTIONS.test(text)) return;
-      // the card's object literal: the lines around the options line
-      const window = lines.slice(Math.max(0, index - 14), index + 22).join("\n");
-      hits.push({ file: rel(file), line: index + 1, text: text.trim(), window });
-    });
+  // the outbound call cards live in business/ (#6270): their consent card is
+  // the operator's own decision below, so the scan covers both trees
+  for (const dir of ["server", "business"]) {
+    for (const file of walkSources(join(ROOT, dir), /\.ts$/)) {
+      const lines = readText(file).split("\n");
+      lines.forEach((text, index) => {
+        if (/^\s*(?:\/\/|\*)/.test(text) || !CARD_OPTIONS.test(text)) return;
+        // the card's object literal: the lines around the options line
+        const window = lines.slice(Math.max(0, index - 14), index + 22).join("\n");
+        hits.push({ file: rel(file), line: index + 1, text: text.trim(), window });
+      });
+    }
   }
   return hits;
 }
@@ -366,7 +370,7 @@ describe("every approval card offers Always allow, which keeps a rule (#2091)", 
     expect(cards.length).toBeGreaterThanOrEqual(15);
     // #1388: approval card emitters left server/index.ts for index-leaves/
     expect(cards.some((hit) => hit.file.startsWith("server/index-leaves/"))).toBe(true);
-    expect(cards.some((hit) => hit.file === "server/outbound/outbound-wiring.ts")).toBe(true);
+    expect(cards.some((hit) => hit.file === "business/server/outbound/outbound-wiring.ts")).toBe(true);
   });
 
   it("each card carries its rule, or is on the operator's own list of cards without one", () => {
@@ -428,10 +432,10 @@ describe("every approval card offers Always allow, which keeps a rule (#2091)", 
     const vault = readRoot("server/vault/credential-vault.ts");
     expect(vault).toMatch(/decision !== "deny" && decision !== "once" && decision !== "always"/);
     expect(vault).toContain("standingPurchaseGrant(");
-    const calls = readRoot("server/outbound/outbound-calls.ts");
+    const calls = readRoot("business/server/outbound/outbound-calls.ts");
     expect(calls).toMatch(/decision !== "call" && decision !== "always" && decision !== "deny"/);
     expect(calls).toContain("STANDING_CALL_VIA");
-    const wiring = readRoot("server/outbound/outbound-wiring.ts");
+    const wiring = readRoot("business/server/outbound/outbound-wiring.ts");
     // #2471: the Primary Bot answers a call card like a purchase card, once or always
     expect(wiring).toMatch(/const always = body\.always === true \|\| body\.rule === "allow";/);
     expect(wiring).toMatch(/if \(kind === "purchase"\) return \{ decision: always \? "always" : "once" \}/);

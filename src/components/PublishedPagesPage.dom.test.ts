@@ -138,7 +138,7 @@ describe("the published pages page", () => {
     // a card: the page's latest version drawn live and inert, its name, one line (its bot and its day), a "⋯"
     const card = first.querySelector('[data-page-app="draftPage1"]')!;
     const thumb = card.querySelector("iframe[data-page-thumb-frame]") as HTMLIFrameElement;
-    expect(thumb.getAttribute("src")).toBe("/pages/preview/draftPage1/3?bare=1&theme=light");
+    expect(thumb.getAttribute("src")).toBe("/pages/preview/draftPage1/3?bare=1&theme=light&appearance=application");
     expect(thumb.tabIndex).toBe(-1);
     expect(card.querySelector("[data-page-tile-title]")!.textContent).toBe("Page draftPage1");
     expect(card.querySelector("[data-page-tile-line]")!.textContent).toBe(`Atlas · ${new Date(Date.UTC(2026, 10, 20, 15)).toLocaleDateString("en", { dateStyle: "medium" })}`);
@@ -161,6 +161,28 @@ describe("the published pages page", () => {
     expect(section("published").querySelector("[data-page-tiles]")).toBeNull();
     expect(section("published").textContent).toMatch(/Nothing is online yet/);
     expect(section("published").querySelector("svg")).not.toBeNull();
+  });
+
+  it("says so in Not published yet when no sample ships and nothing is drafted, and shows the drafts alone when there are some", async () => {
+    samples = [];
+    await mount();
+    expect(section("unpublished").querySelector("[data-page-tiles]")).toBeNull();
+    expect(section("unpublished").querySelector("[data-page-sample]")).toBeNull();
+    expect(section("unpublished").textContent).toMatch(/Nothing here yet/);
+    act(() => root?.unmount());
+    root = createRoot(host);
+    myPages = [draft()];
+    await mount();
+    expect([...section("unpublished").querySelectorAll("[data-page-tiles] > li")].map((card) => card.getAttribute("data-page-app"))).toEqual(["draftPage1"]);
+    expect(section("unpublished").textContent).not.toMatch(/Nothing here yet/);
+  });
+
+  it("says what a sample declares in its open window, under the data note", async () => {
+    samples = [{ id: "sample-later", title: "A later sample", summary: "Its own words.", kind: "html", bytes: 10, previewPath: "/pages/preview/sample-later/1", capabilities: { data: [], viewer: true, open: false, files: [] }, state: {} }];
+    await mount();
+    await click(host.querySelector('[data-page-sample="sample-later"] [data-page-tile-open]'));
+    const caps = document.querySelector('[data-page-sample-window="sample-later"] [data-page-sample-note] [data-page-sample-caps]')!;
+    expect(caps.textContent!.trim().length).toBeGreaterThan(0);
   });
 
   it("marks each sample Sample, drawn live from its own preview, with Open and Use as a start under its \"⋯\"", async () => {
@@ -301,6 +323,18 @@ describe("the published pages page", () => {
     expect(calls.find((call) => call.init?.method === "DELETE")!.path).toBe("/api/pages/draftPage1");
     expect(host.querySelector('[data-page-app="draftPage1"]')).toBeNull();
     expect(document.querySelector("[data-page-manage]")).toBeNull();
+  });
+
+  it("offers no sharing, audience or bot switch for a page kept to its conversation", async () => {
+    myPages = [page("draftPage1", { status: "draft", currentVersion: null, conversationOnly: true })];
+    await mount();
+    const menu = await more(host.querySelector('[data-page-app="draftPage1"]')!);
+    expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Manage", "Delete"]);
+    await click(menu.querySelector('[data-page-tile-action="manage"]'));
+    const dialog = document.querySelector('[role=dialog][data-page-manage="draftPage1"]') as HTMLElement;
+    expect(dialog.querySelector("[data-page-share], [role=switch]")).toBeNull();
+    expect(dialog.querySelector("[data-page-manage-versions]")).not.toBeNull();
+    expect(dialog.querySelector("[data-page-manage-delete]")).not.toBeNull();
   });
 });
 

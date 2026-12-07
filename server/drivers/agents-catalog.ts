@@ -44,6 +44,7 @@ export { GROK_BRIDGE_TOOLS, GROK_BRIDGE_TOOL_NAMES } from "./agents-tools/grok-b
 import * as agentApiTools from "./agents-tools/agent-api.ts";
 import * as cloudAgentsTools from "./agents-tools/cloud-agents.ts";
 import * as computersTools from "./agents-tools/computers.ts";
+import { AGENT_SESSION_TOOLS } from "./agents-tools/agent-sessions.ts";
 import * as coreTools from "./agents-tools/core.ts";
 import * as extrasTools from "./agents-tools/extras.ts";
 import * as phoneFamilyTools from "./agents-tools/phone.ts";
@@ -215,6 +216,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   coreTools.DEF_CHECK_DELEGATION(externalRuntime),
   coreTools.DEF_WAIT_DELEGATION(externalRuntime),
   coreTools.DEF_SELECT_COMPUTER,
+  ...(!externalRuntime ? AGENT_SESSION_TOOLS : []),
   transcriptsTools.DEF_LIST_THREADS,
   transcriptsTools.DEF_CLOSE_THREAD,
   teamTools.DEF_START_THREAD,
@@ -365,7 +367,7 @@ const ROOM_REPLACED_TOOLS = new Set(["ask_bot", "delegate_bot", "check_delegatio
 // (startTurn: the bot is already working in that room).
 // Waits are one-to-one only (routes/waits.ts): a room holds no wait.
 // #4100: listening is never started in a room, so a room has none to read (listening_read)
-const ROOM_ABSENT_TOOLS = new Set(["propose_page", "page_comments", "choose_page_target", "show_widget", "update_widget", "show_html", "update_html", "run_with_engine", "listening_read", ...WAIT_TOOL_NAMES]);
+const ROOM_ABSENT_TOOLS = new Set(["propose_page", "page_comments", "page_records", "choose_page_target", "show_widget", "update_widget", "show_html", "update_html", "run_with_engine", "listening_read", ...WAIT_TOOL_NAMES]);
 // 2026-10-28: what a teammate's turn one hop away (profile.peerHop) is not
 // shown: every tool that would start another bot's turn, a job of its own,
 // or an agent-API prompt. The routes refuse these past one hop
@@ -401,12 +403,13 @@ export const DEFERRED_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   // a routine can check or run it without a ToolSearch step that may miss them.
   "propose_routine", "propose_routine_action", "event_subscriptions",
   "propose_team_setup", "list_team_setup", "propose_profile", "propose_model", "propose_rule", "propose_bot_deletion", "import_plugin_team", "archive_bot",
-  "save_team_memory", "propose_page", "page_comments", "create_room", "manage_room", "create_bot",
+  "save_team_memory", "propose_page", "page_comments", "page_records", "create_room", "manage_room", "create_bot",
   "add_mcp_server", "skill_manage", "skills_find", "rules_update", "docs_update",
   "launch_cloud_agent", "list_cloud_agents", "get_cloud_agent", "cancel_cloud_agent", "archive_cloud_agent",
   "cloud_agent_follow_up", "cloud_agent_transcript", "find_cloud_agent_by_pr", "list_cloud_agent_artifacts",
   "save_artifact", "update_artifact", "delete_artifact", "list_artifacts", "claude_artifact", "choose_page_target",
   "manage_settings", "sagax_settings", "manage_pairing", "offer_shell_terminal", "list_terminal_resources", "resource_usage", "vm_exec",
+  "list_coding_sessions", "send_to_coding_session", "read_coding_session_reply",
   "shared_computer", "list_shared_computers", "nudge_person", "remove_reaction", "retry_thread",
   "read_transcript", "read_transcript_cold", "read_transcript_page", "read_latest_page", "read_latest_page_with_threads", "read_transcript_attachment",
   "find_agents", "get_agent", "list_agents", "send_prompt", "await_turn", "create_agent", "delete_agent",
@@ -630,9 +633,9 @@ function catalogTools(profile: CatalogProfile) {
     videoToolDefinition(),
     ...(profile.perspicax && !profile.externalRuntime ? PERSPICAX_TOOLS : []),
     // a call through the speaker's Twilio profile on Perspicax, on a card
-    // (server/outbound/outbound-calls.ts); never in a room. A person's direct chat
+    // (business/server/outbound/outbound-calls.ts); never in a room. A person's direct chat
     // coordinates too, so this reads room, never coordinating (the route
-    // refuses a room only, server/outbound/outbound-wiring.ts placeCall).
+    // refuses a room only, business/server/outbound/outbound-wiring.ts placeCall).
     ...(profile.perspicax && !profile.externalRuntime && profile.room !== true
       ? [PLACE_PHONE_CALL_TOOL_SPEC, PHONE_CALL_OWNER_TOOL_SPEC, PHONE_LINE_CONTACT_TOOL_SPEC, PLACE_CALL_TOOL_SPEC, SEND_DTMF_TOOL_SPEC, TRANSFER_CALL_TOOL_SPEC, HANG_UP_TOOL_SPEC]
       : []),

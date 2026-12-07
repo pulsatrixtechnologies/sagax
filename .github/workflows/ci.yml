@@ -104,6 +104,10 @@ jobs:
     name: vitest (${{ matrix.os }}, shard ${{ matrix.shard }}/20)
     strategy:
       fail-fast: false
+      # The account runs 20 hosted jobs at once. Twenty shards took them all, and the seconds-long checks of
+      # the pull requests (scan, file size) waited 10 to 25 minutes behind each push to main. Twelve at a
+      # time leaves room for them.
+      max-parallel: 12
       matrix:
         # The harness and pure desktop capabilities stay portable across all
         # supported host platforms. POSIX-only process tests self-skip.

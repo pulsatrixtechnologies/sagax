@@ -20,6 +20,7 @@
 import { encodeWav, TARGET_RATE, toPcm16 } from "./audio";
 import { LocalVoiceUnavailable, noteVoiceKeyFrame, transcribeVoiceMode, VoiceModeRefused, voiceModeListenUrl } from "./api";
 import { normalizedWords } from "./latency";
+import type { VoiceSttChoice } from "../../../shared/voice-providers";
 
 /** Confident silence before one `finalize` probe. Four 32 ms frames. */
 export const PROBE_AFTER_MS = 128;
@@ -39,8 +40,10 @@ export interface LiveTranscriberOptions {
   /** injected in tests */
   socket?: (url: string) => WebSocket;
   transcribe?: typeof transcribeVoiceMode;
-  /** HTTP-only sources accept completed utterances. */
-  uploadOnly?: boolean;
+  /** The transcription provider the call resolved (default: the person's
+   * setting). It hears the socket and the uploads alike. A source that only
+   * takes a recording refuses the socket: each turn is then uploaded. */
+  provider?: Exclude<VoiceSttChoice, "auto">;
   /** how long to wait for xAI's final words after finalize */
   finalTimeoutMs?: number;
   /** override the reconnect waits (tests) */
@@ -144,7 +147,6 @@ export class LiveTranscriber {
   /** Open the socket; false means turns will be uploaded whole (and the
    * socket is tried again in the background). */
   connect(timeoutMs = 6000): Promise<boolean> {
-    if (this.options.uploadOnly) return Promise.resolve(false);
     return new Promise((resolve) => {
       let settled = false;
       const done = (ok: boolean) => {
@@ -159,7 +161,7 @@ export class LiveTranscriber {
       let socket: WebSocket;
       try {
         this.language = this.options.language();
-        const listenUrl = voiceModeListenUrl(this.options.botId, this.language, this.options.threadId());
+        const listenUrl = voiceModeListenUrl(this.options.botId, this.language, this.options.threadId(), undefined, undefined, this.options.provider);
         // #4100: a listening session's channel is booked under listening
         const url = this.options.purpose ? `${listenUrl}&purpose=${this.options.purpose}` : listenUrl;
         socket = this.options.socket?.(url) ?? new WebSocket(url);
@@ -540,7 +542,7 @@ export class LiveTranscriber {
     const transcribe = this.options.transcribe ?? transcribeVoiceMode;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        utterance.text = await transcribe(this.options.botId, new Blob([new Uint8Array(wav)], { type: "audio/wav" }), this.options.language(), this.options.threadId());
+        utterance.text = await transcribe(this.options.botId, new Blob([new Uint8Array(wav)], { type: "audio/wav" }), this.options.language(), this.options.threadId(), undefined, undefined, this.options.provider);
         utterance.failed = false;
         this.uploadError = null;
         break;

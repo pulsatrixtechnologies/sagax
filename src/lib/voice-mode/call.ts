@@ -10,7 +10,7 @@ import { bargeInEffects, thinkingCueMs } from "./duplex-policy";
 import { EchoGuard } from "./echo";
 import { loadOrt } from "./onnx";
 import { DUCK_LEVEL, DUCK_SOFT, PcmPlayer, type PlaybackCut, type Sentence } from "./player";
-import { SentenceStream, STREAMING_CLAUSES } from "./sentences";
+import { SentenceStream, STREAMING_CLAUSES, utteranceGroups } from "./sentences";
 import { SpeechSocket } from "./speech-stream";
 import { estimatePitch } from "./prosody";
 import { spokenAnswer } from "./answer-budget";
@@ -22,8 +22,9 @@ import { BARGE_IN_CONFIRM_MS, completeClause, EARLY_CUT_CONTINUATION_MS, FRAME_M
 import { formatTimeline, materiallyDifferent, normalizedWords, type TurnMetrics } from "./latency";
 import { discardSpeculation, holdSpeculativePlayback, mayReviseSpeculation, maySpeculate } from "./speculative";
 import { NO_LEAD, ttsLeadStep, type TtsLeadAction, type TtsLeadState } from "./tts-lead";
+import { resampler } from "./resample";
 import { LevelVad, VAD_FRAME, type VoiceProbability } from "./vad";
-import { stripFillers, VOICE_MODE_MAX_TEXT, type VoiceModeSettings } from "../../../shared/voice-mode";
+import { stripFillers, type VoiceModeSettings } from "../../../shared/voice-mode";
 
 const RATE = 16_000;
 /** After the bot's turn ends, how long its answer's replyDone may take
@@ -258,11 +259,11 @@ export class VoiceCall {
    * second time; cleared when a new turn starts (2026-10-22: voice
    * repeated the same answer twice). */
   private answered: string | null = null;
-  /** the last utterance sent, and whether the bot has spoken since */
-  /** the last utterance sent; `earlyCut`: its turn ended early (contour,
-   * meaning or punctuation on the short window), so words within
+  /** the last utterance sent, when the person stopped (`stoppedAt`) and
+   * whether the bot has spoken since; `earlyCut`: its turn ended early
+   * (contour, meaning or punctuation on the short window), so words within
    * EARLY_CUT_CONTINUATION_MS rejoin it even over the bot's first words */
-  private lastSent: { text: string; endedAt: number; botSpoke: boolean; earlyCut?: boolean } | null = null;
+  private lastSent: { text: string; endedAt: number; stoppedAt?: number; botSpoke: boolean; earlyCut?: boolean } | null = null;
   /** the turn being heard rejoins an early cut (not a barge-in of its own) */
   private rejoining = false;
   /** a voiceprint check of an unconfirmed barge-in is running */
@@ -947,9 +948,13 @@ export class VoiceCall {
     if (this.closed || this.state.muted || this.state.phase === "held") return;
     const settings = this.o.settings();
     const pause = settings.pause ?? "normal";
-    this.turns.setPause(pause);
-    // "Faster end of turn": how the voice ends counts (never in Patient)
-    this.turns.setProsody(settings.fasterEndOfTurn !== false && pause !== "patient" && settings.input !== "push");
+    // A source that only takes a recording gives no words while the person
+    // speaks: one steady silence ends the phrase (STEADY_ENDPOINT). Words
+    // that stream in, from any source, follow the person's pause preference.
+    const uploads = this.o.localSpeech === true && !this.transcriber.streaming;
+    if (uploads) this.turns.setSteady(pause); else this.turns.setPause(pause);
+    // "Faster end of turn": how the voice ends counts (never in Patient, never on a call that uploads each phrase)
+    this.turns.setProsody(!uploads && settings.fasterEndOfTurn !== false && pause !== "patient" && settings.input !== "push");
     const level = rms(frame);
     const probability = await this.vad.probability(frame);
     const pitch = this.turns.prosody && probability >= 0.3 ? estimatePitch(frame) : null;
@@ -1184,6 +1189,9 @@ export class VoiceCall {
     if (event.type === "speech-start" && this.lastSent && (wrongCut || (!this.state.botAudible && !this.lastSent.botSpoke &&
       this.now() - this.lastSent.endedAt <= CONTINUATION_MS))) {
       this.continuing = true;
+      // the silence that ended that turn was a pause inside the phrase: the
+      // person's next pause of that length does not end the turn
+      if (!wrongCut && this.lastSent.stoppedAt !== undefined) this.turns.learnPause(this.candidateAt - this.lastSent.stoppedAt);
       // over the bot's voice the barge-in itself stops its turn. A pause
       // continuation of the same utterance still replaces the fragment.
       if (this.state.botBusy && !this.state.botAudible && bargeInEffects(this.state) !== "cancel-and-interrupt") this.emit("interrupt-bot");
@@ -1199,7 +1207,7 @@ export class VoiceCall {
     if (((event.type === "barge-in-confirm" || event.type === "utterance") && cut && !this.rejoining) ||
       (event.type === "interrupt" && cut)) this.cutBot = true;
     for (const effect of effects) this.run(effect);
-    // a soft duck becomes the barge-in's 12% once the voice is confirmed
+    // a soft duck becomes silence once the sound over the bot is taken for speech
     if (state.bargePending && state.ducked && this.player.duckLevel !== DUCK_LEVEL) this.player.duck(DUCK_LEVEL);
     if (changed) this.emit("state", state);
   }
@@ -1208,7 +1216,7 @@ export class VoiceCall {
     switch (effect.type) {
       case "duck":
         // a first voiced frame may still be a cough: about -6 dB; a voice
-        // over the bot (a barge-in being checked): 12%
+        // over the bot (a barge-in being checked): silent
         this.player.duck(this.state.bargePending ? DUCK_LEVEL : DUCK_SOFT);
         if (this.bargeIn) this.bargeIn.duckedAt = this.now();
         return;
@@ -1259,7 +1267,7 @@ export class VoiceCall {
         const text = continues ? continuedTurn(this.lastSent!.text, said) : said;
         this.continuing = false;
         this.rejoining = false;
-        this.lastSent = { text, endedAt: this.turn?.endedAt ?? this.now(), botSpoke: false, ...(this.turn?.earlyEnd ? { earlyCut: true } : {}) };
+        this.lastSent = { text, endedAt: this.turn?.endedAt ?? this.now(), ...(this.turn ? { stoppedAt: this.turn.stoppedAt } : {}), botSpoke: false, ...(this.turn?.earlyEnd ? { earlyCut: true } : {}) };
         this.emit("utterance", text, this.turn ?? { stoppedAt: this.now(), endedAt: this.now(), utteranceId }, {
           interrupted: this.cutBot,
           ...(this.cutBot && this.lastCut ? { cut: this.lastCut } : {}),
@@ -1335,7 +1343,9 @@ export class VoiceCall {
     }
     if (this.o.earlyStart !== false && turn && stablePartial(partial, this.partialAt, turn.stoppedAt) && !isNoiseFragment(partial) && stripFillers(partial) &&
       (!this.state.bargePending || bargeInWords(partial))) {
-      const verdict = await this.verify(audio);
+      // the final words are there already when a probe closed this audio:
+      // the bot reads them as the recognizer wrote them, question mark included
+      const [verdict, written] = await Promise.all([this.verify(audio), Promise.race([final, null])]);
       if (this.closed) return;
       if (!verdict) {
         if (this.turn) this.turn.transcribedAt = this.now();
@@ -1348,11 +1358,12 @@ export class VoiceCall {
         turn.transcribedAt = this.now();
         turn.earlyStart = true;
         this.learnLevel(speechLevel);
-        this.dispatch({ type: "utterance", text: partial });
+        const sent = written && stripFillers(written.text) && !isNoiseFragment(written.text, written.confidence) ? written.text : partial;
+        this.dispatch({ type: "utterance", text: sent });
         const heard = await final;
         if (this.closed) return;
         turn.finalAt = this.now();
-        if (stripFillers(heard.text) && !isNoiseFragment(heard.text, heard.confidence) && materiallyDifferent(stripFillers(partial), stripFillers(heard.text))) this.reissue(turn, heard.text);
+        if (stripFillers(heard.text) && !isNoiseFragment(heard.text, heard.confidence) && materiallyDifferent(stripFillers(sent), stripFillers(heard.text))) this.reissue(turn, heard.text);
         return;
       }
     }
@@ -1551,84 +1562,6 @@ function concat(frames: Float32Array[]): Float32Array {
   return out;
 }
 
-/** Half the taps of the anti-alias filter, in output samples: 16 output
- * samples each side (at 48 kHz, 97 taps). */
-const SINC_HALF_OUTPUT = 16;
-/** Fractional positions the filter is tabulated at (1/256 of an input sample). */
-const SINC_PHASES = 256;
-
-/** Streaming resampler to 16 kHz in 512-sample frames: a windowed-sinc
- * (Blackman) low-pass at 0.9 of the 8 kHz Nyquist, evaluated at each output
- * position, so a fallback capture at 44.1 or 48 kHz keeps the voice band at
- * full level and folds nothing above 8 kHz back into it (the old 3-sample
- * average let a third of a 12 kHz hiss through as 4 kHz). Its delay is
- * SINC_HALF_OUTPUT output samples (1 ms). 16 kHz passes through. */
-export function resampler(fromRate: number): (input: Float32Array) => Float32Array[] {
-  const ratio = fromRate / RATE;
-  let pending: number[] = [];
-  const frame = (out: Float32Array[], value: number) => {
-    pending.push(value);
-    if (pending.length === VAD_FRAME) {
-      out.push(Float32Array.from(pending));
-      pending = [];
-    }
-  };
-  if (ratio === 1) {
-    return (input) => {
-      const out: Float32Array[] = [];
-      for (let i = 0; i < input.length; i++) frame(out, input[i]!);
-      return out;
-    };
-  }
-  // cutoff in cycles per input sample; under it on downsampling
-  const cutoff = 0.5 * Math.min(1, 1 / ratio) * 0.9;
-  const half = Math.ceil(SINC_HALF_OUTPUT * Math.max(1, ratio));
-  const taps = 2 * half;
-  // weights[phase][j] for the input sample at floor(p) - half + 1 + j
-  const weights = Array.from({ length: SINC_PHASES + 1 }, (_, phase) => {
-    const frac = phase / SINC_PHASES;
-    const row = new Float32Array(taps);
-    let sum = 0;
-    for (let j = 0; j < taps; j++) {
-      const t = frac + half - 1 - j;
-      const x = 2 * cutoff * t;
-      const sinc = x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
-      const w = Math.abs(t) >= half ? 0 : 0.42 + 0.5 * Math.cos((Math.PI * t) / half) + 0.08 * Math.cos((2 * Math.PI * t) / half);
-      row[j] = sinc * w;
-      sum += row[j]!;
-    }
-    // unity gain at DC
-    for (let j = 0; j < taps; j++) row[j]! /= sum;
-    return row;
-  });
-  // input history: buffer[0] is the input sample at index `base`; the
-  // stream starts with `half` samples of silence before it
-  let buffer = new Float32Array(half);
-  let base = -half;
-  let position = 0;
-  return (input) => {
-    const joined = new Float32Array(buffer.length + input.length);
-    joined.set(buffer, 0);
-    joined.set(input, buffer.length);
-    const out: Float32Array[] = [];
-    for (;;) {
-      const whole = Math.floor(position);
-      const first = whole - half + 1 - base;
-      if (first + taps > joined.length) break;
-      const row = weights[Math.round((position - whole) * SINC_PHASES)]!;
-      let acc = 0;
-      for (let j = 0; j < taps; j++) acc += joined[first + j]! * row[j]!;
-      frame(out, acc);
-      position += ratio;
-    }
-    // keep what the next output still needs
-    const keepFrom = Math.max(0, Math.floor(position) - half + 1 - base);
-    buffer = joined.slice(keepFrom);
-    base += keepFrom;
-    return out;
-  };
-}
-
 async function readPcm(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
@@ -1657,20 +1590,4 @@ function pcmStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
       controller.close();
     },
   });
-}
-
-/** Sentences said together on the streaming voice: as few utterances as
- * fit the server's length cap, each with its sentences as captions. */
-function utteranceGroups(sentences: string[], max = VOICE_MODE_MAX_TEXT - 20): Array<{ text: string; captions: Array<{ text: string; at: number }> }> {
-  const groups: Array<{ text: string; captions: Array<{ text: string; at: number }> }> = [];
-  for (const sentence of sentences) {
-    const last = groups.at(-1);
-    if (last && last.text.length + 1 + sentence.length <= max) {
-      last.captions.push({ text: sentence, at: last.text.length + 1 });
-      last.text += ` ${sentence}`;
-    } else {
-      groups.push({ text: sentence, captions: [{ text: sentence, at: 0 }] });
-    }
-  }
-  return groups;
 }

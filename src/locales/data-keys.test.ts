@@ -17,6 +17,11 @@ const sharedRoot = fileURLToPath(new URL("../../shared", import.meta.url));
 const serverRoot = fileURLToPath(new URL("../../server", import.meta.url));
 // The iPad shell's labels name the desktop keys they copy.
 const iosWordingMap = fileURLToPath(new URL("../../ios/parity/desktop-wording.json", import.meta.url));
+
+// business/ reads its own labels too (its keys are its own, #6270)
+// built from parts so the boundary scan (which reads quoted specifiers) never
+// sees an import into business/: the test reads the folder, it does not import it
+const businessRoot = join(fileURLToPath(new URL("../..", import.meta.url)), "business");
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -35,7 +40,7 @@ const read = (() => {
     if (cached) return cached;
     const literals = new Set<string>();
     const prefixes = new Set<string>();
-    for (const code of [...sources(root), ...sources(sharedRoot), ...sources(serverRoot)]) {
+    for (const code of [...sources(root), ...sources(sharedRoot), ...sources(serverRoot), ...sources(businessRoot)]) {
       for (const match of code.matchAll(/["'`](?=([\w][\w.-]{0,199})["'`])/g)) literals.add(match[1]!);
       for (const match of code.matchAll(/`([\w.-]+\.)\$\{/g)) prefixes.add(match[1]!);
     }

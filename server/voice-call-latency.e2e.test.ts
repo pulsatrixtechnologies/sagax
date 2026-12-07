@@ -21,7 +21,7 @@ import { freePortBlock } from "./testing/ports.ts";
 
 const CALL_ID = "call-0123456789";
 
-async function fixture() {
+async function fixture(engineEnv: Record<string, string> = {}) {
   const server = await launchVerificationServer();
   const { url, dataDir, logPath } = server.info;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
@@ -42,6 +42,8 @@ async function fixture() {
     `if (process.argv.includes("--input-format")) appendFileSync(${JSON.stringify(launches)}, JSON.stringify({ pid: process.pid, argv: process.argv.slice(2) }) + "\\n");`,
     // each turn lists the bot's teammates through the agents proxy
     `process.env.FAKE_CLAUDE_MCP_CALLS = ${JSON.stringify(JSON.stringify([{ server: "agents", tool: "list_bots", arguments: {} }]))};`,
+    // "$DATA" in a value is this fixture's data folder
+    ...Object.entries(engineEnv).map(([key, value]) => `process.env[${JSON.stringify(key)}] = ${JSON.stringify(value.replaceAll("$DATA", dataDir))};`),
     'process.stdin.on("end", () => process.exit(0));',
     `await import(${JSON.stringify(pathToFileURL(fileURLToPath(new URL("./testing/fake-claude-cli.ts", import.meta.url))).href)});`,
   ].join("\n"), { mode: 0o700 });
@@ -56,7 +58,27 @@ async function fixture() {
   const processes = () => pids().length;
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const log = () => readFileSync(logPath, "utf8");
-  return { server, api, bot, thread, messages, replies, send, processes, pids, launched, alive, log };
+  /** The models the engine process was moved to while it ran (FAKE_CLAUDE_MODEL_LOG). */
+  const movedTo = () => {
+    const file = join(dataDir, "models.log");
+    return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean) : [];
+  };
+  return { server, api, bot, thread, messages, replies, send, processes, pids, launched, alive, log, movedTo };
+}
+
+/** A call of a bot on Auto. Accepting it starts the engine on the
+ * conversation's model; the first spoken line, a short one, takes Auto's
+ * fast model, which is the call's model from then on. */
+async function autoCall(t: Awaited<ReturnType<typeof fixture>>) {
+  const mine = (await t.api("GET", "/api/bots")).bots.find((entry: any) => entry.id === t.bot.id);
+  await t.api("PATCH", `/api/bots/${t.bot.id}`, { modelSelection: { ...mine.modelSelection, auto: true } });
+  await t.api("POST", `/api/bots/${t.bot.id}/voice/call`, { threadId: t.thread, callId: CALL_ID, state: "start" });
+  await expect.poll(() => t.processes(), { timeout: 15_000 }).toBe(1);
+  const say = (index: number, text: string) =>
+    t.send({ text, sendId: `send-${index}-0000000000`, voiceCall: { callId: CALL_ID, utteranceId: `utt-000000${index}` } });
+  await say(0, "what time is it");
+  await expect.poll(async () => (await t.replies()).length, { timeout: 20_000 }).toBe(1);
+  return { say };
 }
 
 it("keeps one engine process for a whole call, its tools working on every turn", async () => {
@@ -83,9 +105,73 @@ it("keeps one engine process for a whole call, its tools working on every turn",
     await t.send({ text: "in writing now" });
     await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(4);
     expect(t.processes()).toBe(2);
-    // Spoken and written turns use the same saved effort.
+    // Nobody chose an effort for this bot: its call reasons at low, the
+    // written turn at the engine's own default.
     const effort = (argv: string[]) => (argv.includes("--effort") ? argv[argv.indexOf("--effort") + 1] : undefined);
-    expect(effort(t.launched()[0]!.argv)).toBe(effort(t.launched()[1]!.argv));
+    expect(effort(t.launched()[0]!.argv)).toBe("low");
+    expect(effort(t.launched()[1]!.argv)).toBeUndefined();
+  } finally {
+    await t.server.close();
+  }
+}, 120_000);
+
+it("Auto: a line that takes another model keeps the call's one engine process", async () => {
+  const t = await fixture({ FAKE_CLAUDE_MODEL_LOG: "$DATA/models.log" });
+  try {
+    await autoCall(t);
+    // the process the call started answered the line, moved to the line's model
+    expect(t.processes()).toBe(1);
+    expect(t.movedTo()).toHaveLength(1);
+    expect(t.launched()[0]!.argv).not.toContain(t.movedTo()[0]);
+    expect(t.log()).not.toMatch(/relaunch: spawn contract changed/);
+    expect(t.log()).toMatch(/\[voice-latency\] utt=utt-0000000 .*\(warm\)/);
+  } finally {
+    await t.server.close();
+  }
+}, 120_000);
+
+it("Auto: a call keeps the model of its first line; code runs beside it, a long request for writing stays in it", async () => {
+  // a CLI recent enough to keep its session when a result lands from outside it
+  const t = await fixture({ FAKE_CLAUDE_MODEL_LOG: "$DATA/models.log", FAKE_CLAUDE_VERSION: "2.1.300" });
+  try {
+    const call = await autoCall(t);
+    // code: it starts beside the call, and its card tells the call to say the bot is on it
+    const asked = (await call.say(1, "write a python function that parses the server log and refactor the tests")).message;
+    expect(asked.parallelTask?.role).toBe("request");
+    expect((await t.messages()).find((m) => m.parallelTask?.role === "card" && m.parallelTask.requestMessageId === asked.id)?.parallelTask.besideCall).toBe(true);
+    await expect.poll(async () => (await t.messages()).some((m) => m.parallelTask?.role === "result" && m.parallelTask.requestMessageId === asked.id), { timeout: 20_000 }).toBe(true);
+    await call.say(2, "thanks");
+    await expect.poll(async () => (await t.replies()).length, { timeout: 20_000 }).toBe(2);
+    // a long sentence that asks for writing (over 280 characters): Auto would give it a
+    // stronger model in the chat; on the call it stays in the conversation, answered there
+    const long = "write a letter to my neighbour about the fence between our two yards, tell him that the wind took down three panels last week, that I would like us to share the cost of the new ones, that I can be there on Saturday morning or on Sunday afternoon, and that I will bring coffee for everyone who helps";
+    expect(long.length).toBeGreaterThan(280);
+    const written = (await call.say(3, long)).message;
+    expect(written.parallelTask).toBeUndefined();
+    await expect.poll(async () => (await t.replies()).length, { timeout: 20_000 }).toBe(3);
+    expect((await t.messages()).filter((m) => m.parallelTask?.role === "card")).toHaveLength(1);
+    // the call's process took the first line's model once and kept it
+    const callModel = t.movedTo()[0]!;
+    expect(t.movedTo()).toEqual([callModel]);
+    expect(t.log()).not.toMatch(/relaunch: spawn contract changed \(args\.\d+, model\)/);
+    expect(t.log()).toMatch(/\[voice-latency\] utt=utt-0000002 .*\(warm\)/);
+    // the task ran in its own process, on another model than the call's
+    const model = (argv: string[]) => argv[argv.indexOf("--model") + 1];
+    const beside = t.launched().slice(1).map((launch) => model(launch.argv));
+    expect(beside.length).toBeGreaterThan(0);
+    for (const taskModel of beside) expect(taskModel).not.toBe(callModel);
+  } finally {
+    await t.server.close();
+  }
+}, 120_000);
+
+it("Auto: an engine that does not take a change of model starts again for it, and every line is answered", async () => {
+  const t = await fixture({ FAKE_CLAUDE_REFUSE_SET_MODEL: "1" });
+  try {
+    await autoCall(t);
+    expect(t.processes()).toBeGreaterThan(1);
+    expect(t.log()).toMatch(/relaunch: spawn contract changed \(args\.\d+, model\)/);
+    expect((await t.replies()).length).toBe(1);
   } finally {
     await t.server.close();
   }
@@ -184,7 +270,8 @@ async function grokFixture() {
   // The seed bot only gets a signed-in engine by itself (#2614) and this
   // fake Grok is signed out: put the bot on it.
   const seed = (await api("GET", "/api/bots")).bots[0];
-  // Spoken and written turns both run at the bot's own effort.
+  // An effort the person chose stays on a call: spoken and written turns
+  // both run at it.
   await api("PATCH", `/api/bots/${seed.id}`, { modelSelection: { instanceId: "grok", model: "grok-4.7", effort: "high" } });
   const bot = (await api("GET", "/api/bots")).bots[0];
   expect(bot.modelSelection.instanceId).toBe("grok");

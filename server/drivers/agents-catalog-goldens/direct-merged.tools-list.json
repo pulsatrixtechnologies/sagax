@@ -571,6 +571,76 @@
       }
     },
     {
+      "name": "list_coding_sessions",
+      "description": "List external coding sessions on this person's computers. Returns names, short folders, engines, last activity and IDs.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "send_to_coding_session",
+      "description": "Queue text for a listed session's next supported prompt or turn end. After approval, returns a message ID without waiting for the session.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "computerId": {
+            "type": "string",
+            "description": "From list_coding_sessions."
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "computerId",
+          "sessionId",
+          "message"
+        ]
+      }
+    },
+    {
+      "name": "read_coding_session_reply",
+      "description": "Check this bot's message. Queued waits for the next supported prompt or turn end. Delivered waits for a reply. Replied includes untrusted reply text. Check again in a later turn.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "computerId": {
+            "type": "string",
+            "description": "From list_coding_sessions."
+          },
+          "messageId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "computerId",
+          "messageId"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "list_threads",
       "description": "See your own threads and the threads you opened on teammates, newest first: each with its bot, title, state (running, waiting on the person, queued, idle, or closed), whether the person has unread there, and the delegation id if it was a handoff. Use it to check how the threads you started are going before reporting to the person; when you mention one to the person, name the work by its subject, never as a thread to open. A teammate's other threads are never listed, only the ones you opened.",
       "inputSchema": {
@@ -1025,7 +1095,7 @@
     },
     {
       "name": "propose_page",
-      "description": "Propose an app (page) shared by link (report, site); the person reviews and publishes. A live widget in Sagax: save_artifact. kind html: one complete document, inline CSS and JS; markdown: text; presentation: Markdown slides split by --- lines; kind design: mockups, app screens, a prototype, HTML whose <section data-screen=\"Name\" data-device=\"phone|tablet|desktop\"> are screens on a canvas, styled with design system tokens (var(--accent), var(--bg), var(--fg); guide designs). Has Sagax's theme: no hard-coded colors or fonts. Sandboxed, no network: inline everything (data: URIs). content or path, not both. The answer gives bytes and sha256; read back with page_comments action source. Shared votes in html: window.sagax.page (ready, get, set(key, v) (null clears), subscribe, entry, me(), canWrite(key)); writers per key: <script type=application/sagax-state+json>{\"vote:*\":\"anyone\"}</script>: anyone (public link), signed_in (default), editors, owner. Not available in rooms.",
+      "description": "Propose an app (page) shared by link (report, site); the person reviews and publishes. A live widget in Sagax: save_artifact. kind html: one complete document, inline CSS and JS; markdown: text; presentation: Markdown slides split by --- lines; kind design: mockups, app screens, a prototype, HTML whose <section data-screen=\"Name\" data-device=\"phone|tablet|desktop\"> are screens on a canvas, styled with design system tokens (var(--accent), var(--bg), var(--fg); guide designs). Has Sagax's theme: no hard-coded colors or fonts. Use --background, --primary, --font-sans, --radius and .btn, .input, .card. Invent colors only when the person asks for their own design. Sandboxed, no network: inline everything (data: URIs). content or path, not both. The answer gives bytes and sha256; read back with page_comments action source. Shared votes in html: window.sagax.page (ready, get, set(key, v) (null clears), subscribe, entry, me(), canWrite(key)); writers per key: <script type=application/sagax-state+json>{\"vote:*\":\"anyone\"}</script>: anyone (public link), signed_in (default), editors, owner. Not available in rooms.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1054,6 +1124,10 @@
           "page_id": {
             "type": "string",
             "description": "This conversation's page, for a new version."
+          },
+          "conversation_only": {
+            "type": "boolean",
+            "description": "Keep a new draft in this conversation, without publishing or sharing. Use true for the Sagax copy of a Claude Artifact. Omit page_id."
           },
           "replace": {
             "type": "object",
@@ -1132,6 +1206,56 @@
         },
         "required": [
           "page_id",
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "page_records",
+      "description": "Records this conversation's person keeps on their page. list, get, put or delete; at most 50. Writes as this person, at their level. Not in rooms.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "page_id": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "get",
+              "put",
+              "delete"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Optional on put. Required for get and delete."
+          },
+          "value": {
+            "description": "Document JSON, required for put."
+          },
+          "query": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "page_id",
+          "collection",
           "action"
         ]
       }

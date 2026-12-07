@@ -24,12 +24,12 @@ const settings = {
   share: which === "org",
   shareWith: which === "none" ? { people: [], teams: [] } : { people: ["pr_ada", "pr_grace"], teams: ["team_support"] },
   endpoints: [
-    { id: "deskua8e1b19b", label: "Splash", baseUrl: "http://127.0.0.1:8100/v1" },
-    { id: "desk11434", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" },
-    { id: "desk1234", label: "LM Studio", baseUrl: "http://127.0.0.1:1234/v1" },
+    { id: "deskdemo", label: "Demo server", baseUrl: "http://127.0.0.1:4100/v1" },
+    { id: "deskoffline", label: "Demo backup", baseUrl: "http://127.0.0.1:4102/v1" },
+    { id: "deskstudio", label: "Demo studio", baseUrl: "http://127.0.0.1:4101/v1" },
   ],
-  published: [{ id: "deskua8e1b19b", label: "Splash", models: ["local/flash", "flash"] }],
-  probes: [{ id: "deskua8e1b19b", status: "answered" }, { id: "desk11434", status: "offline" }, { id: "desk1234", status: "needs_key" }],
+  published: [{ id: "deskdemo", label: "Demo server", models: ["example/demo-chat", "demo-flash"] }],
+  probes: [{ id: "deskdemo", status: "answered" }, { id: "deskoffline", status: "offline" }, { id: "deskstudio", status: "needs_key" }],
   connected: true,
 };
 const directory = {

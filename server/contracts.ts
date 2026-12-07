@@ -14,7 +14,7 @@ import type {
 } from "../shared/runtime-events.ts";
 import type { ProviderIcon } from "../shared/provider-icon.ts";
 import type { ModelListIssue } from "../shared/azure-openai.ts";
-import type { AnnouncedModels } from "../shared/local-model-engines.ts";
+import type { AnnouncedModels, LocalModelStream } from "../shared/local-model-engines.ts";
 import type { PiModelServer } from "./drivers/pi-model-servers.ts";
 import type { PiKitIdentity } from "./drivers/pi-kit.ts";
 
@@ -694,6 +694,8 @@ export interface ProviderSnapshot {
     title: string;
     message: string;
     command: string;
+    /** False when the app installer cannot supply this version; offer the terminal command instead. */
+    serverInstall?: false;
   };
   /** How this instance is paid for, when the driver can tell: a reported
    * cost on a subscription is notional and the UI labels it as such. */
@@ -916,7 +918,7 @@ export interface ProviderInstance {
    * limit, so a refusal there is a busy queue, never a limit (#5933). */
   readonly localModel?: boolean;
   /** Internal transport of an address that announced this media model. */
-  mediaEndpoint?(use: "images" | "speech" | "transcription"): { baseUrl: string; model: string; key?: string } | undefined;
+  mediaEndpoint?(use: "images" | "speech" | "transcription"): { baseUrl: string; model: string; key?: string; streams?: readonly LocalModelStream[] } | undefined;
   /** Refresh a live catalog without recreating the provider instance. */
   readonly refreshModels?: () => Promise<void>;
   /** #4416: the models the account an access signs in with offers (an

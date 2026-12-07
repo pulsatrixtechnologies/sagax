@@ -7,11 +7,14 @@
 // its own, and nobody else's session; "Pairing code" only where a code can be
 // made; the shared segmented control for the choice; every word in the page's
 // language.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
+import { settingSpec } from "../../../shared/settings-actions";
 import type { CompanionAccountState } from "@/types/ogb";
 import type { CompanionState } from "../PhoneSetupFlow";
 
@@ -148,6 +151,24 @@ afterEach(() => {
 });
 
 describe("remote access keeps every control of the former screen", () => {
+  // #6385: every switch of this group is a registered settings action, so a
+  // bot that asks for it changes it instead of hearing "Unknown setting key"
+  it("each switch of the Remote access group has a sagax_settings key", () => {
+    const screen = readFileSync(join(__dirname, "RemoteAccessGroup.tsx"), "utf8");
+    const switches: Array<[string, string]> = [
+      // the screen's row id, the registered key
+      ["remoteAccess", "device.remoteAccess"],
+      ["remoteKeepAwake", "device.remoteKeepAwake"],
+      ["remoteWifiRoute", "device.remoteRoute"],
+      ["remoteTailnetRoute", "device.remoteRoute"],
+    ];
+    for (const [rowId, key] of switches) {
+      // the row exists on the screen...
+      expect(screen, rowId).toContain(`rowId="${rowId}"`);
+      // ...and names a registered setting a bot can read and change
+      expect(settingSpec(key), key).toBeDefined();
+    }
+  });
   it.each(["phone", "code"])("reports a failed switch once with %s selected", async (method) => {
     companion.stop.mockRejectedValueOnce(new Error("internal failure"));
     await mount();

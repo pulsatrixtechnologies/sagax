@@ -185,7 +185,9 @@ The chat bar's usage pill (#5406) reads the same pool: `limitServingPool`
 pick, without the holds, and GET `/api/bots/<id>/auto-model` sends it as
 `serves` (`LimitFailoverHost.servingPool`). With the takeover off
 (`SAGAX_LIMIT_FAILOVER=0`) a model chosen by hand is served by its own engine
-alone; Auto keeps the pool, since its own pick skips a held engine (#5421).
+alone, and a sign-in refusal does not move it to another account of the
+same person: the turn shows the reconnect line (D-20261206-037). Auto keeps
+the pool, since its own pick skips a held engine (#5421).
 The app sums the windows of the accounts behind them and takes "blocked"
 from the limit report only (`src/lib/usage-pill.ts`); see
 `docs/model-modes.md`.
@@ -643,11 +645,12 @@ plain words (`noModelLeftMessage`). Tests:
 ## Reasoning effort per turn (2026-11-22)
 
 One function, `effortForTurn` (`server/turns/turn-effort.ts`), sets the
-effort of a turn. A call and a Grok HTTP background one-shot (a helper
-or a permission review) run at the lowest level the engine offers, "low"
-where it exists, and a bot already set below that keeps its own level.
-Codex with no saved effort stays unset, so the next turn of its thread
-does not inherit that level.
+effort of a turn. A call turn of a bot whose effort nobody chose runs at
+the lowest level the engine offers, "low" where it exists; an effort the
+person chose stays on a call. A Grok HTTP background one-shot (a helper
+or a permission review) runs at that lowest level, and a bot already set
+below it keeps its own level; there, Codex with no saved effort stays
+unset, so the next turn of its thread does not inherit that level.
 A chat, the warm that prepares that chat, and a routine run use the saved
 effort (a routine's own level wins). Grok's HTTP API is included: a chat,
 warm or routine that saved nothing runs at high, that API's own default,
@@ -1636,7 +1639,11 @@ the rule: no card, the turn continues at once.
   engine's reset (2026-11-02, "A refused run goes on elsewhere" above).
   A direct peer turn takes the same backup. Its requester waits for the
   replacement turn to answer and receives the refusal if no backup starts.
-- Auto threads are left to Auto. Off with `SAGAX_LIMIT_FAILOVER=0`. Tests:
+- Auto threads are left to Auto. Off with `SAGAX_LIMIT_FAILOVER=0`: no move
+  at all, including the silent move of a sign-in refusal onto another
+  account of the same person. That refusal shows the single reconnect line
+  and the turn stays (D-20261206-037). With the switch on, that silent move
+  stays (D-20261203-015). Tests:
   `server/usage/limit-reset-time.test.ts`, `server/usage/limit-failover.test.ts`,
   `server/usage/limit-failover-host.test.ts`, `src/lib/limit-failover.test.ts`,
   `server/usage/limit-failover.e2e.test.ts` (fake engines, the reset shortened by

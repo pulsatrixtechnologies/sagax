@@ -19,12 +19,16 @@ describe("voice mode call button on an organization server", () => {
     const settings = { voice: "", speed: 1, language: "auto", tts } as const;
     for (const realtime of [true, false]) {
       const check = ready({ available: true, realtime, providers: { tts: [tts], stt: [tts] } });
-      expect(callVoiceRoute(check.status, "quasar", settings)).toEqual({ kind: "local", tts, stt: tts, canFallback: realtime });
+      expect(callVoiceRoute(check.status, "quasar", settings)).toEqual({ kind: "local", tts, stt: tts, canFallback: realtime, duplex: false });
       expect(voiceUnavailableView(check, { botId: "quasar", settings })).toBeNull();
     }
     const status = ready({ available: true, realtime: true, providers: { tts: ["xai"], stt: ["xai"] } }).status;
-    expect(callVoiceRoute(status, "quasar", settings)).toEqual({ kind: "realtime", localUnavailable: true });
-    expect(callVoiceRoute(status, "quasar", { ...settings, tts: "xai" })).toEqual({ kind: "realtime", localUnavailable: false });
+    // nothing offered speaks the picked source: the call keeps the realtime
+    // voice, and the pill names the source that could not serve (#6331)
+    expect(callVoiceRoute(status, "quasar", settings)).toEqual({ kind: "realtime", localUnavailable: false });
+    expect(callVoiceRoute(status, "quasar", { ...settings, tts: "xai" })).toEqual({ kind: "local", tts: "xai", stt: "xai", canFallback: true, duplex: false });
+    // the server says it runs the full-duplex call path: the call may use it
+    expect(callVoiceRoute(Object.assign({}, status, { duplex: true }), "quasar", { ...settings, tts: "xai" })).toMatchObject({ kind: "local", duplex: true });
   });
 
   it("offers a single unreachable notice and retry if a local source has no realtime fallback", () => {
@@ -41,6 +45,31 @@ describe("voice mode call button on an organization server", () => {
     const settings = { voice: "", speed: 1, language: "auto", tts } as const;
     const status = ready({ available: true, realtime: true, stt: "openai", providers: { tts: [tts], stt: ["openai"] } }).status;
     expect(callVoiceRoute(status, "quasar", settings)).toMatchObject({ kind: "local", tts, stt: "openai" });
+  });
+
+  // #6331 (D-20261130-012): OpenAI and ElevenLabs speak the call's replies
+  it("routes a selected OpenAI or ElevenLabs voice through the call with its own voice and a transcription source", () => {
+    for (const [tts, voice] of [["openai", "cedar"], ["elevenlabs", "abby"]] as const) {
+      const settings = { voice: "", speed: 1, language: "auto", tts, voices: { [tts]: voice } } as const;
+      const status = ready({ available: true, realtime: true, stt: "openai", providers: { tts: ["xai", tts], stt: ["xai", "openai"] } }).status;
+      expect(callVoiceRoute(status, "quasar", settings)).toEqual({ kind: "local", tts, stt: "openai", canFallback: true, duplex: false });
+      expect(voiceUnavailableView(ready({ available: true, realtime: true, stt: "openai", providers: { tts: ["xai", tts], stt: ["xai", "openai"] } }), { botId: "quasar", settings })).toBeNull();
+    }
+  });
+
+  it("keeps the selected transcription provider when one was picked, else the resolved one", () => {
+    const settings = { voice: "", speed: 1, language: "auto", tts: "elevenlabs", stt: "openai" } as const;
+    const status = ready({ available: true, realtime: true, stt: "xai", providers: { tts: ["elevenlabs"], stt: ["xai", "openai"] } }).status;
+    expect(callVoiceRoute(status, "quasar", settings)).toMatchObject({ kind: "local", tts: "elevenlabs", stt: "openai" });
+    const auto = { voice: "", speed: 1, language: "auto", tts: "elevenlabs" } as const;
+    expect(callVoiceRoute(status, "quasar", auto)).toMatchObject({ kind: "local", tts: "elevenlabs", stt: "xai" });
+  });
+
+  it("shows the access card of the person's missing key when nothing serves them", () => {
+    const settings = { voice: "", speed: 1, language: "auto", tts: "elevenlabs" } as const;
+    const check = ready({ available: false, refusal: { cause: "no_credentials" } });
+    expect(callVoiceRoute(check.status, "quasar", settings)).toBeNull();
+    expect(voiceUnavailableView(check, { botId: "quasar", settings })).toMatchObject({ cause: "no_credentials" });
   });
 
   it("explains how to configure the realtime voice for a cloud call", () => {

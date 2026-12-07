@@ -162,14 +162,14 @@ describe("end of turn on intonation (Faster end of turn)", () => {
     const { event, silentMs } = speak(normal(), glide(12, 160, 161, 0.2, 0.18), { words: "je voudrais euh" });
     expect(event).toMatchObject({ type: "end", contour: "unfinished" });
     expect(event?.type === "end" && event.early).toBeFalsy();
-    expect(silentMs).toBeGreaterThanOrEqual(700 + PAUSE_PRESETS.normal.incompleteMs);
+    expect(silentMs).toBeGreaterThanOrEqual(PAUSE_PRESETS.normal.endpointMs + PAUSE_PRESETS.normal.incompleteMs);
   });
 
   it("a falling, fading euh never ends the turn early: the long delay holds", () => {
     const { event, silentMs } = speak(normal(), glide(12, 190, 130, 0.25, 0.05), { words: "peux-tu regarder le billet euh" });
     expect(event).toMatchObject({ type: "end", contour: "unfinished" });
     expect(event?.type === "end" && event.early).toBeFalsy();
-    expect(silentMs).toBeGreaterThanOrEqual(700 + PAUSE_PRESETS.normal.incompleteMs);
+    expect(silentMs).toBeGreaterThanOrEqual(PAUSE_PRESETS.normal.endpointMs + PAUSE_PRESETS.normal.incompleteMs);
   });
 
   it("never ends mid-word: a contour cut at full strength waits the normal endpoint", () => {
@@ -187,13 +187,13 @@ describe("end of turn on intonation (Faster end of turn)", () => {
   it("an unfinished clause in English is not shortened by its contour", () => {
     const { event, silentMs } = speak(normal(), glide(12, 190, 130, 0.25, 0.05), { words: "give me a good prompt to" });
     expect(event?.type === "end" && event.early).toBeFalsy();
-    expect(silentMs).toBeGreaterThanOrEqual(700 + PAUSE_PRESETS.normal.incompleteMs);
+    expect(silentMs).toBeGreaterThanOrEqual(PAUSE_PRESETS.normal.endpointMs + PAUSE_PRESETS.normal.incompleteMs);
   });
 
   it("a French linking word on a finished contour waits half the extra delay", () => {
     const { silentMs } = speak(normal(), glide(12, 190, 130, 0.25, 0.05), { words: "on se voit demain puis" });
-    expect(silentMs).toBeGreaterThanOrEqual(700 + PAUSE_PRESETS.normal.incompleteMs / 2);
-    expect(silentMs).toBeLessThan(700 + PAUSE_PRESETS.normal.incompleteMs);
+    expect(silentMs).toBeGreaterThanOrEqual(PAUSE_PRESETS.normal.endpointMs + PAUSE_PRESETS.normal.incompleteMs / 2);
+    expect(silentMs).toBeLessThan(PAUSE_PRESETS.normal.endpointMs + PAUSE_PRESETS.normal.incompleteMs);
   });
 
   it("off (the switch, or Patient): the contour changes nothing", () => {
@@ -201,7 +201,7 @@ describe("end of turn on intonation (Faster end of turn)", () => {
     const { event, silentMs } = speak(off, glide(12, 190, 130, 0.25, 0.05), { words: "I want the report for Montreal" });
     expect(event).toMatchObject({ type: "end" });
     expect(event?.type === "end" && (event.early || event.contour)).toBeFalsy();
-    expect(silentMs).toBe(704);
+    expect(silentMs).toBe(512); // Normal's endpoint, 500 ms [D-20261206-119], on the 32 ms frame
     const patient = new TurnDetector({ ...PAUSE_PRESETS.patient });
     const late = speak(patient, glide(12, 190, 130, 0.25, 0.05), { words: "I want the report for Montreal" });
     expect(late.silentMs).toBe(1024);

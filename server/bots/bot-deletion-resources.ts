@@ -3,21 +3,22 @@ import { forgetDataScopes } from "../data/scope.ts";
 import type { DataSheetRegistry } from "../data/sheet.ts";
 
 interface BotResources {
-  forgetTemporaryBrowser(id: string): Promise<void>;
+  forgetTemporaryBrowser(id: string, pendingSession?: string): Promise<boolean | void>;
   dataSheets: Pick<DataSheetRegistry, "delete">;
 }
 
 /** The same bot-owned resources go after a normal deletion or a restart. */
-export async function finishBotResourceDeletion(host: BotResources, botId: string): Promise<boolean> {
-  await host.forgetTemporaryBrowser(botId);
+export async function finishBotResourceDeletion(host: BotResources, botId: string, temporaryBrowser?: string): Promise<boolean | Error> {
+  const browser = temporaryBrowser === undefined
+    ? await host.forgetTemporaryBrowser(botId)
+    : await host.forgetTemporaryBrowser(botId, temporaryBrowser);
   host.dataSheets.delete(botId);
   forgetDataScopes(botId);
   try {
     // Removing files and closing already-open handles does not load the engine.
     await dataEngine.deleteBot(botId);
-    return true;
+    return browser === false ? new Error("the temporary browser could not be erased") : true;
   } catch (error) {
-    console.warn(`data: could not delete ${botId}'s database; the bot deletion will be retried`, error);
-    return false;
+    return error instanceof Error ? error : new Error(String(error));
   }
 }

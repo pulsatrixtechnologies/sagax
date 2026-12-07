@@ -61,6 +61,14 @@ files:
   - package.json
 
 asar: true
+# The coding session hooks run outside the app, as plain Node on the app's own
+# executable (an engine's hook starts hook-cli.mjs, the Windows uninstaller
+# starts uninstall-cli.mjs), so these files must also exist on disk: they are
+# unpacked beside app.asar, where main still imports them. Never list them
+# under extraResources: electron-builder leaves every extraResources source out
+# of app.asar, and the packaged app then fails to start (#6455).
+asarUnpack:
+  - electron/agent-sessions/**
 
 extraResources:
   # Ship the app's own license terms (the core's Apache-2.0, business/'s

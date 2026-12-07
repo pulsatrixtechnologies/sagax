@@ -273,6 +273,11 @@ export function itemCreator(item: CatalogItem): string {
   return item.kind === "bot" ? item.entry.owner.name : item.template.creator;
 }
 
+/** The role line under the name. Empty when the bot has no title yet. */
+export function itemTitle(item: CatalogItem): string {
+  return (item.kind === "bot" ? item.entry.title : item.template.title).trim();
+}
+
 export function itemDescription(item: CatalogItem): string {
   const value = item.kind === "bot" ? item.entry.description || item.entry.title : item.template.description || item.template.title;
   return value.trim();

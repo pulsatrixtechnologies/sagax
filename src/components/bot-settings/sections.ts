@@ -50,7 +50,7 @@ export const BOT_SECTIONS: Array<{
   // current engine as a fact, it is not where the person changes it.
   { id: "overview", label: "Identity", labelKey: "persona.page.identity", icon: LayoutDashboard, keywords: ["identity", "name", "label", "description", "owner", "status"] },
   { id: "summary", label: "What it does", labelKey: "persona.overview.summary", icon: Info, keywords: ["summary", "what it does", "won't", "reaches", "prompt", "what the model sees"] },
-  { id: "appearance", label: "Appearance", labelKey: "botSettings.nav.appearance", icon: Palette, keywords: ["appearance", "mascot", "avatar", "character", "skin", "color", "colour", "look", "picture", "image", "generate", "upload", "moves"] },
+  { id: "appearance", label: "Appearance", labelKey: "botSettings.nav.appearance", icon: Palette, keywords: ["appearance", "mascot", "avatar", "character", "skin", "color", "colour", "look", "picture", "image", "upload", "moves"] },
   { id: "slack", label: "Slack", icon: Slack, keywords: ["slack", "slack app", "admin", "message", "direct messages", "mentions"] },
   { id: "soul", label: "Personality", labelKey: "botSettings.nav.soul", icon: Sparkles, keywords: ["standing instructions", "instructions", "persona", "soul", "personality", "rules", "soul.md"] },
   { id: "rules", label: "Rules", labelKey: "botSettings.nav.rules", icon: ScrollText, keywords: ["rules", "rules.md", "constraints", "never", "always", "policy", "guardrails"] },

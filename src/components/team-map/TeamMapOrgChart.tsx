@@ -1,33 +1,33 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronDown, ChevronUp, Monitor } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRightLeft } from "lucide-react";
 
 import type { Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
+import { CIRCLE_LABEL_BUTTON } from "@/lib/circle-button";
 import { t } from "@/lib/i18n";
 import { fetchEnvironmentDescriptor } from "@/lib/environment-descriptor";
 import { loadPerspicaxOrg } from "@/lib/perspicax-org";
 import { readableError } from "@/lib/plain-error";
 import { MAUS_COLORS } from "@/lib/mascot";
-import type { TeamMapPair, TeamMapSection } from "@/lib/team-map";
-import { botMatches, columnsFor, layoutOrgChart, CARD_H, type OrgBot, type OrgLayout, type OrgSection, type Rect } from "@/lib/team-map-layout";
-import { lastHandoffOf, orgState, orgStateLabel, type OrgState } from "@/lib/team-map-format";
+import { botMatches, columnsFor, layoutOrgChart, orderTeamBots, type OrgBot, type OrgLayout, type OrgSection, type Rect } from "@/lib/team-map-layout";
+import { lastHandoffOf, orgState, type OrgState } from "@/lib/team-map-format";
 import { exportThemeOf, renderTeamMapPng } from "@/lib/team-map-export";
 import { loadTeamCanvasLayout, parseBotOrders, reorderBot, teamCanvasKeys, wheelCanvasDelta, zoomAt, type Point, type TeamCanvasKeys, type View } from "@/lib/team-canvas";
-import { OrgBotAvatar, OrgCard } from "./OrgCard";
+import { OrgBotAvatar } from "./OrgCard";
 import { POPOVER_W, TeamMapBotPopover } from "./TeamMapBotPopover";
 import { TeamMapDetail, type TeamMapDetailScope } from "./TeamMapDetail";
 import { TeamMapMiniMap } from "./TeamMapMiniMap";
 import { TeamMapMobile } from "./TeamMapMobile";
-import { TeamMapToolbar, useSearchShortcut, type StateFilter } from "./TeamMapToolbar";
-import { TeamMenu } from "./TeamMenu";
-
-const TOP_RESERVE = 56;
+import { ProfileTeamMapToolbar, TeamMapCornerControls, TeamMapToolbar, useSearchShortcut, type StateFilter } from "./TeamMapToolbar";
+import { TeamMapWorld } from "./TeamMapWorld";
+import { PageEmpty, useProfileLook } from "../content-page";
+import { useProfileInnerBack } from "../my-profile/ProfileViewFrame";
+import type { TeamMapOrgChartProps } from "./team-map-props";
+import { TEAM_MAP_TOP_RESERVE as TOP_RESERVE, teamMapGestures, type TeamMapGesture } from "./team-map-gestures";
 const MIN_FIT_SCALE = 0.75;
 const DETAIL_KEY = "sagax.teamMapDetail";
 const MINIMAP_KEY = "sagax.teamMapMinimap";
 const LARGE = 30;
-
-type Gesture = { id: number; start: Point; view: View; moved: boolean } & ({ kind: "pan" } | { kind: "bot"; bot: Bot });
 
 function readFlag(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -36,33 +36,55 @@ function writeFlag(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* storage refused: the choice lasts until the page closes */ }
 }
 
-export interface TeamMapOrgChartProps {
-  sections: TeamMapSection<Bot>[];
-  pairs: TeamMapPair[];
-  canManage: boolean;
-  leadId: string | null;
-  onMove: (bot: Bot, destination: string) => Promise<boolean | void>;
-  onInstructions: (key: string, label: string) => void;
-  onMemory?: (key: string, label: string) => void;
-  onEditTeam: (section: string, rename?: boolean) => void;
-  onDeleteTeam: (section: string) => void;
-  onComputer?: (bot: Bot) => void;
-  onTeamComputer?: (sectionKey: string) => void;
-  teamComputers?: Record<string, { name: string; state?: string }>;
-}
-
 const rectOf = <T extends OrgBot>(layout: OrgLayout<T>, id: string): Rect | null => {
   if (layout.lead?.bot.id === id) return layout.lead;
   for (const block of layout.blocks) { const found = block.bots.find((placed) => placed.bot.id === id); if (found) return found; }
   return layout.tray?.placed.find((placed) => placed.bot.id === id) ?? null;
 };
 
+function botPopoverPosition(layout: OrgLayout<Bot>, selectedBot: Bot, view: View, vs: { w: number; h: number }, profile: boolean) {
+  const rect = rectOf(layout, selectedBot.id);
+  if (!rect) return null;
+  const POP_H = profile ? 294 : 200;
+  const home = layout.blocks.find((block) => block.ordered.some((bot) => bot.id === selectedBot.id));
+  const cardRight = view.x + (rect.x + rect.w) * view.scale, cardLeft = view.x + rect.x * view.scale;
+  const width = profile ? Math.min(POPOVER_W, Math.max(220, Math.max(cardLeft, vs.w - cardRight) - 20)) : POPOVER_W;
+  const mid = view.y + (rect.y + rect.h / 2) * view.scale;
+  const top = Math.max(TOP_RESERVE + 4, Math.min(mid - 40, vs.h - POP_H - 12));
+  // What the popover would cover: the other teams, the lead and the tray, in screen px.
+  const others: Rect[] = [...layout.blocks.filter((block) => block !== home), ...(layout.lead ? [layout.lead] : []), ...(layout.tray ? [layout.tray] : [])]
+    .map((item) => ({ x: view.x + item.x * view.scale, y: view.y + item.y * view.scale, w: item.w * view.scale, h: item.h * view.scale }));
+  const covered = (left: number) => others.reduce((sum, item) => {
+    const w = Math.min(left + width, item.x + item.w) - Math.max(left, item.x), h = Math.min(top + POP_H, item.y + item.h) - Math.max(top, item.y);
+    return sum + (w > 0 && h > 0 ? w * h : 0);
+  }, 0);
+  const rightLeft = Math.min(cardRight + 12, vs.w - 8 - width), leftLeft = Math.max(8, cardLeft - 12 - width);
+  // The side with room: the one that covers less of another team, the right on a tie.
+  const side: "left" | "right" = covered(leftLeft) < covered(rightLeft) ? "left" : "right";
+  return { side, width, left: side === "right" ? rightLeft : leftLeft, top, arrowTop: Math.max(12, mid - top - 6) };
+}
+
+async function exportImage(element: HTMLElement, layout: OrgLayout<Bot>, teamName: (key: string) => string) {
+  const blob = await renderTeamMapPng(layout, {
+    theme: exportThemeOf(element), teamName, role: (bot) => bot.title || (bot.chiefOfStaff ? t("chat.chiefOfStaff") : t("canvas.bot")),
+    state: (bot) => orgState(bot), color: (bot) => (MAUS_COLORS as Record<string, string>)[bot.color] ?? "#777777",
+    fontFamily: getComputedStyle(element).fontFamily,
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = `${t("teamMap.org.exportName")}.png`;
+  document.body.append(link); link.click(); link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
 export function TeamMapOrgChart(props: TeamMapOrgChartProps) {
-  const { sections, pairs, canManage, leadId, onMove, onInstructions, onMemory, onEditTeam, onDeleteTeam, onComputer, onTeamComputer, teamComputers = {} } = props;
+  const { sections, pairs, canManage, leadId, onMove, onComputer } = props;
+  const profile = useProfileLook();
   useSearchShortcut();
   const outer = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
-  const gesture = useRef<Gesture | null>(null);
+  const mobileDetail = useRef<HTMLDivElement>(null);
+  const gesture = useRef<TeamMapGesture | null>(null);
   const suppressClick = useRef(false);
   const touched = useRef(false);
   const storageKeys = useRef<TeamCanvasKeys | null>(null);
@@ -76,8 +98,15 @@ export function TeamMapOrgChart(props: TeamMapOrgChartProps) {
   // One surface per bot: a click opens the popover; the column shows a bot only when it is asked for.
   const [detailBotId, setDetailBotId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const [trayOpen, setTrayOpen] = useState(false);
-  const [detailOpen, setDetailOpen] = useState(() => readFlag(DETAIL_KEY) !== "0");
+  const [trayOpen, setTrayOpen] = useState(profile);
+  const [detailOpen, setDetailOpen] = useState(() => !profile && readFlag(DETAIL_KEY) !== "0");
+  useEffect(() => {
+    if (profile && detailOpen && mobileDetail.current) {
+      mobileDetail.current.focus({ preventScroll: true });
+      mobileDetail.current.scrollIntoView({ block: "nearest" });
+    }
+  }, [profile, detailOpen]);
+  const [mobileHandoffs, setMobileHandoffs] = useState(true);
   const [minimapChoice, setMinimapChoice] = useState<"on" | "off" | null>(() => { const v = readFlag(MINIMAP_KEY); return v === "on" || v === "off" ? v : null; });
   const [botOrders, setBotOrders] = useState<Record<string, string[]>>({});
   const [layoutLoaded, setLayoutLoaded] = useState(false);
@@ -113,16 +142,17 @@ export function TeamMapOrgChart(props: TeamMapOrgChartProps) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
+  const mobile = size.w > 0 && size.w < (profile ? 560 : 640);
+  const profileList = profile && mobile;
   useEffect(() => {
     const element = outer.current;
     if (!element) return;
     const observer = new ResizeObserver(() => { const box = element.getBoundingClientRect(); setSize({ w: Math.round(box.width), h: Math.round(box.height) }); });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  const mobile = size.w > 0 && size.w < 640;
+  }, [profileList]);
   // The canvas is the area minus the detail column (248 plus its 12 px gutter).
-  const vs = { w: size.w - (!mobile && detailOpen ? 260 : 0), h: size.h };
+  const vs = { w: size.w - (!profile && !mobile && detailOpen ? 260 : 0), h: size.h };
 
   const allBots = useMemo(() => sections.flatMap((section) => [...section.chiefs, ...section.members]), [sections]);
   const botById = useMemo(() => new Map(allBots.map((bot) => [bot.id, bot])), [allBots]);
@@ -144,17 +174,16 @@ export function TeamMapOrgChart(props: TeamMapOrgChartProps) {
     .filter((section) => teamFilter === null || section.key === teamFilter)
     .map((section) => ({
       ...section,
-      chiefs: section.chiefs.filter((bot) => bot.id === leadId || matchesState(bot)),
+      chiefs: section.chiefs.filter((bot) => (!profile && bot.id === leadId) || matchesState(bot)),
       members: section.members.filter(matchesState),
     }))
-    .filter((section) => stateFilter === "all" || section.chiefs.length + section.members.length > 0), [sections, teamFilter, stateFilter, leadId, matchesState]);
-  const visiblePairs = useMemo(() => pairs, [pairs]);
+    .filter((section) => stateFilter === "all" || section.chiefs.length + section.members.length > 0), [sections, teamFilter, stateFilter, leadId, matchesState, profile]);
   const columns = columnsFor(vs.w || 900);
   const personalOrder = useCallback((key: string) => (Object.hasOwn(botOrders, key) ? botOrders[key] : []), [botOrders]);
   const compute = useCallback((open: ReadonlySet<string>, tray: boolean) => layoutOrgChart(shownSections, {
     columns, leadId: leadId && shownSections.some((section) => [...section.chiefs, ...section.members].some((bot) => bot.id === leadId)) ? leadId : null,
-    pairs: visiblePairs, personalOrder, expanded: open, trayOpen: tray,
-  }), [shownSections, columns, leadId, visiblePairs, personalOrder]);
+    pairs, personalOrder, expanded: open, trayOpen: tray, orderTray: profile,
+  }), [shownSections, columns, leadId, pairs, personalOrder, profile]);
   const layout = useMemo(() => {
     const first = compute(expanded, trayOpen);
     if (!query.trim()) return first;
@@ -208,183 +237,124 @@ export function TeamMapOrgChart(props: TeamMapOrgChartProps) {
     return () => element.removeEventListener("wheel", wheel);
   }, [mobile]);
 
-  const saveBotOrder = (block: OrgLayout<Bot>["blocks"][number], bot: Bot, index: number) => {
-    const next = { ...botOrders, [block.key]: reorderBot(block.ordered, bot.id, index) };
+  const saveBotOrder = (block: Pick<OrgLayout<Bot>["blocks"][number], "key" | "name" | "ordered">, bot: Bot, index: number) => {
+    let order = reorderBot(block.ordered, bot.id, index);
+    const team = profile && sections.find((item) => item.key === block.key);
+    if (team && stateFilter !== "all") {
+      const members = [...team.chiefs, ...team.members].filter((member) => member.id !== leadId);
+      const visible = new Set(order);
+      const rest = order.values();
+      order = orderTeamBots(members, pairs, new Set(botById.keys()), personalOrder(block.key))
+        .map((member) => visible.has(member.id) ? rest.next().value ?? member.id : member.id);
+    }
+    const next = { ...botOrders, [block.key]: order };
     setBotOrders(next);
     if (storageKeys.current) { try { localStorage.setItem(storageKeys.current.botOrder, JSON.stringify(next)); } catch { /* ordering stays usable without storage */ } }
     setAnnouncement(t("canvas.arrangedBot", { name: bot.name, team: block.key ? block.name : t("sidebar.section.general") }));
   };
   const arrangeBot = (bot: Bot, delta: number) => {
-    const block = layout.blocks.find((item) => item.ordered.some((other) => other.id === bot.id));
+    const block = layout.blocks.find((item) => item.ordered.some((other) => other.id === bot.id))
+      ?? (profile && layout.tray?.bots.some((item) => item.id === bot.id) ? { key: "", name: teamName(""), ordered: layout.tray.bots } : null);
     if (!block) return;
     saveBotOrder(block, bot, block.ordered.findIndex((other) => other.id === bot.id) + delta);
   };
 
-  const select = (bot: Bot) => { if (suppressClick.current) return; setSelectedBotId((was) => (was === bot.id ? null : bot.id)); setSelectedTeam(null); setDetailBotId(null); };
+  const requestTeamMove = (bot: Bot, destination: string) => {
+    if (!canManage || moving) return;
+    setMoving(bot.id);
+    setAnnouncement(t("canvas.reviewMove", { name: bot.name, team: teamName(destination) }));
+    void onMove(bot, destination).then((moved) => {
+      setAnnouncement(moved === false ? t("canvas.moveCancelled") : t("canvas.moved", { name: bot.name, team: teamName(destination) }));
+    }).catch((error: unknown) => setAnnouncement(readableError(error))).finally(() => setMoving(null));
+  };
+  const select = (bot: Bot) => {
+    if (suppressClick.current) return;
+    setSelectedBotId((was) => (was === bot.id ? null : bot.id));
+    setSelectedTeam(null);
+    setDetailBotId(null);
+    if (profile) setDetailOpen(false);
+  };
   const closeSelection = () => { setSelectedBotId(null); setSelectedTeam(null); setDetailBotId(null); };
 
-  // Pointer: a drag on a card arranges it or moves it to another team; a drag on empty space pans.
-  const destinationAt = (x: number, y: number) => {
-    const node = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-team-key]");
-    return node && viewport.current?.contains(node) ? node.dataset.teamKey ?? null : null;
-  };
-  const insertionAt = (bot: Bot, y: number) => {
-    const block = layout.blocks.find((item) => item.ordered.some((other) => other.id === bot.id));
-    if (!block) return null;
-    const remaining = block.bots.filter((placed) => placed.bot.id !== bot.id);
-    const index = remaining.findIndex((placed) => {
-      const node = viewport.current?.querySelector<HTMLElement>(`[data-bot-id="${placed.bot.id}"]`);
-      const box = node?.getBoundingClientRect();
-      return box ? y < box.top + box.height / 2 : false;
-    });
-    return { block, remaining, index: index < 0 ? remaining.length : index };
-  };
-  const startGesture = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!event.isPrimary || gesture.current || event.button !== 0) return;
-    const target = event.target as HTMLElement;
-    if (target.closest("button:not([data-org-card]), a, input, [data-team-map-popover], [data-team-map-minimap], [data-team-map-toolbar]")) return;
-    const card = target.closest<HTMLElement>("[data-org-card]");
-    const bot = card?.dataset.botId ? botById.get(card.dataset.botId) : undefined;
-    if (card && !bot) return;
-    if (bot && (moving || !layoutLoaded || bot.id === layout.lead?.bot.id)) return;
-    if (!bot) { event.preventDefault(); window.getSelection()?.removeAllRanges(); }
-    gesture.current = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, view, moved: false, ...(bot ? { kind: "bot" as const, bot } : { kind: "pan" as const }) } as Gesture;
-    suppressClick.current = false;
-  };
-  const finish = (event?: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
-    const active = gesture.current;
-    if (!active || (event && active.id !== event.pointerId)) return;
-    gesture.current = null;
-    suppressClick.current = active.moved;
-    window.setTimeout(() => { suppressClick.current = false; }, 0);
-    setDragged(null); setDropKey(null); setInsertion(null);
-    if (viewport.current?.hasPointerCapture(active.id)) viewport.current.releasePointerCapture(active.id);
-    if (cancelled) { setView(active.view); return; }
-    if (!active.moved) { if (active.kind === "pan") closeSelection(); return; }
-    if (active.kind === "bot" && event) {
-      const destination = destinationAt(event.clientX, event.clientY);
-      if (destination === null) return;
-      const home = teamOfBot(active.bot.id);
-      if (destination === home) {
-        const position = insertionAt(active.bot, event.clientY);
-        if (position) saveBotOrder(position.block, active.bot, position.index);
-        return;
-      }
-      if (!canManage) return;
-      setMoving(active.bot.id);
-      setAnnouncement(t("canvas.reviewMove", { name: active.bot.name, team: destination ? teamName(destination) : t("settings.section.general") }));
-      void onMove(active.bot, destination).then((moved) => {
-        setAnnouncement(moved === false ? t("canvas.moveCancelled") : t("canvas.moved", { name: active.bot.name, team: destination ? teamName(destination) : t("settings.section.general") }));
-      }).catch((error: unknown) => setAnnouncement(readableError(error))).finally(() => setMoving(null));
-    }
-  };
-  const moveGesture = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const active = gesture.current;
-    if (!active || active.id !== event.pointerId) return;
-    if (event.buttons === 0) { finish(event, true); return; }
-    const dx = event.clientX - active.start.x, dy = event.clientY - active.start.y;
-    if (!active.moved && Math.hypot(dx, dy) < 5) return;
-    if (!active.moved) { event.preventDefault(); window.getSelection()?.removeAllRanges(); }
-    active.moved = true;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    if (active.kind === "pan") { touched.current = true; setView({ ...active.view, x: active.view.x + dx, y: active.view.y + dy }); return; }
-    const bounds = event.currentTarget.getBoundingClientRect();
-    setDragged({ bot: active.bot, point: { x: event.clientX - bounds.left, y: event.clientY - bounds.top } });
-    const destination = destinationAt(event.clientX, event.clientY);
-    const same = destination === teamOfBot(active.bot.id);
-    setDropKey(same || canManage ? destination : null);
-    const position = same ? insertionAt(active.bot, event.clientY) : null;
-    const anchor = position?.remaining[position.index] ?? position?.remaining.at(-1);
-    setInsertion(position && anchor ? { botId: anchor.bot.id, after: position.index === position.remaining.length } : null);
-  };
-
-  // Keyboard: arrows walk the bots by where they are, Enter selects, Alt+arrows reorder.
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      finish(undefined, true);
-      const open = [...(viewport.current?.querySelectorAll("details[open]") ?? [])];
-      if (open.length) { open.forEach((element) => { element.querySelector("summary")?.focus({ preventScroll: true }); element.removeAttribute("open"); }); return; }
-      closeSelection(); setHelp(false); return;
-    }
-    const target = event.target as HTMLElement;
-    if (target.closest("input, [role=menu], [role=listbox]")) return;
-    const card = target.closest<HTMLElement>("[data-org-card]");
-    if (event.altKey && card && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
-      const bot = card.dataset.botId ? botById.get(card.dataset.botId) : undefined;
-      if (bot && layoutLoaded) { event.preventDefault(); arrangeBot(bot, event.key === "ArrowUp" ? -1 : 1); }
-      return;
-    }
-    const keys: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
-    const dir = keys[event.key];
-    if (dir && card) {
-      event.preventDefault();
-      const here = card.getBoundingClientRect();
-      const cards = [...((viewport.current ?? outer.current)?.querySelectorAll<HTMLElement>("[data-org-card]") ?? [])].filter((node) => node !== card);
-      let best: { node: HTMLElement; score: number } | null = null;
-      for (const node of cards) {
-        const box = node.getBoundingClientRect();
-        const dx = box.left + box.width / 2 - (here.left + here.width / 2), dy = box.top + box.height / 2 - (here.top + here.height / 2);
-        const along = dir.x * dx + dir.y * dy, across = Math.abs(dir.x * dy - dir.y * dx);
-        if (along <= 4) continue;
-        const score = along + across * 2.5;
-        if (!best || score < best.score) best = { node, score };
-      }
-      if (best) {
-        best.node.focus({ preventScroll: mobile ? false : true });
-        if (mobile || !viewport.current) return;
-        const box = best.node.getBoundingClientRect(), bounds = viewport.current.getBoundingClientRect();
-        const dx = box.left < bounds.left + 16 ? bounds.left + 16 - box.left : box.right > bounds.right - 16 ? bounds.right - 16 - box.right : 0;
-        const dy = box.top < bounds.top + TOP_RESERVE + 8 ? bounds.top + TOP_RESERVE + 8 - box.top : box.bottom > bounds.bottom - 16 ? bounds.bottom - 16 - box.bottom : 0;
-        if (dx || dy) { touched.current = true; setView((previous) => ({ ...previous, x: previous.x + dx, y: previous.y + dy })); }
-      }
-      return;
-    }
-    if (target !== event.currentTarget && !card) return;
-    if (event.key === "+" || event.key === "=") { event.preventDefault(); zoom(1.2); }
-    else if (event.key === "-") { event.preventDefault(); zoom(1 / 1.2); }
-    else if (event.key === "0") { event.preventDefault(); fitButton(); }
-    else if (dir && !card) { event.preventDefault(); touched.current = true; setView((previous) => ({ ...previous, x: previous.x - dir.x * 60, y: previous.y - dir.y * 60 })); }
-  };
-
-  const exportImage = async () => {
-    try {
-      const element = viewport.current;
-      if (!element) return;
-      const blob = await renderTeamMapPng(layout, {
-        theme: exportThemeOf(element), teamName, role: (bot) => bot.title || (bot.chiefOfStaff ? t("chat.chiefOfStaff") : t("canvas.bot")),
-        state: (bot) => orgState(bot), color: (bot) => (MAUS_COLORS as Record<string, string>)[bot.color] ?? "#777777",
-        fontFamily: getComputedStyle(element).fontFamily,
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url; link.download = `${t("teamMap.org.exportName")}.png`;
-      document.body.append(link); link.click(); link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-    } catch { setAnnouncement(t("teamMap.org.exportFailed")); }
-  };
+  const { startGesture, finish, moveGesture, onKeyDown } = teamMapGestures({
+    profile, mobile, canManage, layoutLoaded, moving, layout, view, viewport, outer, gesture, suppressClick,
+    touched, botById, teamOfBot, setView, setDragged, setDropKey, setInsertion, saveBotOrder,
+    arrangeBot, requestTeamMove, closeSelection, setHelp, zoom, fitButton,
+  });
 
   const toggleExpanded = (key: string) => setExpanded((previous) => { const next = new Set(previous); if (next.has(key)) next.delete(key); else next.add(key); return next; });
-  const openDetail = () => { setDetailOpen(true); writeFlag(DETAIL_KEY, "1"); };
+  const toggleTray = () => setTrayOpen((was) => !was);
+  const openDetail = () => {
+    setDetailOpen(true);
+    if (!profile) writeFlag(DETAIL_KEY, "1");
+  };
   const toggleDetail = () => {
-    if (detailOpen) { setDetailOpen(false); writeFlag(DETAIL_KEY, "0"); setDetailBotId(null); return; }
+    if (detailOpen) {
+      setDetailOpen(false);
+      setDetailBotId(null);
+      if (profile) {
+        setSelectedTeam(null);
+        (mobile ? outer.current : viewport.current)?.focus({ preventScroll: true });
+      } else writeFlag(DETAIL_KEY, "0");
+      return;
+    }
     openDetail();
     // Opened from the toolbar with a bot selected: the column takes the bot and the popover closes.
     if (selectedBotId) { setDetailBotId(selectedBotId); setSelectedBotId(null); }
   };
-  const showHandoffs = (id: string) => { setDetailBotId(id); setSelectedBotId(null); setSelectedTeam(null); openDetail(); };
+  const focusMap = () => (mobile ? outer.current : viewport.current)?.focus({ preventScroll: true });
+  const showHandoffs = (id: string) => {
+    setDetailBotId(id);
+    setSelectedBotId(null);
+    setSelectedTeam(null);
+    openDetail();
+    if (profile) focusMap();
+  };
+  const showTeamHandoffs = (key: string) => {
+    setSelectedTeam(key);
+    setSelectedBotId(null);
+    setDetailBotId(null);
+    openDetail();
+  };
+  useProfileInnerBack(() => {
+    if (gesture.current) { finish(undefined, true); return true; }
+    if (selectedBotId) {
+      const card = [...(outer.current?.querySelectorAll<HTMLButtonElement>("[data-org-card]") ?? [])]
+        .find((button) => button.dataset.botId === selectedBotId);
+      closeSelection();
+      card?.focus({ preventScroll: true });
+      return true;
+    }
+    if (detailOpen) { toggleDetail(); return true; }
+    if (help) { setHelp(false); focusMap(); return true; }
+    return false;
+  });
   const toggleMinimap = () => { const next = minimapOn ? "off" : "on"; setMinimapChoice(next); writeFlag(MINIMAP_KEY, next); };
   const panTo = (worldX: number, worldY: number) => { touched.current = true; setView((previous) => ({ ...previous, x: vs.w / 2 - worldX * previous.scale, y: (vs.h + TOP_RESERVE) / 2 - worldY * previous.scale })); };
 
   const detailBot = detailBotId ? botById.get(detailBotId) ?? null : null;
+  const scopedSection = profile && selectedTeam !== null ? sections.find((section) => section.key === selectedTeam) : null;
+  const scopedBots = scopedSection ? [...scopedSection.chiefs, ...scopedSection.members]
+    : layout.blocks.find((block) => block.key === selectedTeam)?.ordered ?? sections.find((section) => section.key === selectedTeam)?.members ?? [];
   const scope: TeamMapDetailScope = detailBot ? { kind: "bot", bot: detailBot }
-    : selectedTeam !== null ? { kind: "team", key: selectedTeam, name: teamName(selectedTeam), botIds: (layout.blocks.find((block) => block.key === selectedTeam)?.ordered ?? sections.find((section) => section.key === selectedTeam)?.members ?? []).map((bot) => bot.id) }
+    : selectedTeam !== null ? { kind: "team", key: selectedTeam, name: teamName(selectedTeam), botIds: scopedBots.map((bot) => bot.id) }
     : { kind: "busiest" };
+  const Toolbar = profile ? ProfileTeamMapToolbar : TeamMapToolbar;
+  const handoffsVisible = (profileList && mobileHandoffs) || detailOpen;
+  const toggleHandoffs = () => {
+    if (!profileList) { toggleDetail(); return; }
+    if (detailOpen) toggleDetail();
+    setMobileHandoffs(!handoffsVisible);
+  };
   const toolbar = (
-    <TeamMapToolbar query={query} onQuery={setQuery}
-      teams={sections.map((section) => ({ key: section.key, name: section.key ? section.name : t("sidebar.section.general"), count: section.chiefs.length + section.members.length })).filter((team) => team.key !== "")}
+    <Toolbar query={query} onQuery={setQuery}
+      teams={sections.map((section) => ({ key: section.key, name: section.key ? section.name : t("sidebar.section.general"), count: section.chiefs.length + section.members.length })).filter((team) => profile || team.key !== "")}
       teamFilter={teamFilter} onTeamFilter={setTeamFilter} stateFilter={stateFilter} onStateFilter={setStateFilter} counts={counts}
-      scale={view.scale} onFit={fitButton} onZoom={zoom} detailOpen={detailOpen} onToggleDetail={toggleDetail}
-      minimap={minimapOn} onMinimap={toggleMinimap} onExport={() => void exportImage()} onKeyboard={() => setHelp((was) => !was)} compact={mobile} />
+      scale={view.scale} onFit={fitButton} onZoom={zoom} detailOpen={handoffsVisible} onToggleDetail={toggleHandoffs}
+      minimap={minimapOn} onMinimap={toggleMinimap} onExport={() => {
+        const element = viewport.current ?? (profile ? outer.current : null);
+        if (element) void exportImage(element, layout, teamName).catch(() => setAnnouncement(t("teamMap.org.exportFailed")));
+      }} onKeyboard={() => setHelp((was) => !was)} compact={mobile} />
   );
 
   const stateOf = (bot: Bot): OrgState => orgState(bot);
@@ -396,165 +366,82 @@ export function TeamMapOrgChart(props: TeamMapOrgChartProps) {
     return !(home === link.fromKey || home === link.toKey || (link.kind === "lead" && layout.lead?.bot.id === focusId));
   };
 
-  const rect = selectedBotId ? rectOf(layout, selectedBotId) : null;
-  const popover = (() => {
-    if (!selectedBot || !rect || mobile) return null;
-    const POP_H = 200;
-    const home = layout.blocks.find((block) => block.ordered.some((bot) => bot.id === selectedBot.id));
-    const cardRight = view.x + (rect.x + rect.w) * view.scale, cardLeft = view.x + rect.x * view.scale;
-    const mid = view.y + (rect.y + rect.h / 2) * view.scale;
-    const top = Math.max(TOP_RESERVE + 4, Math.min(mid - 40, vs.h - POP_H - 12));
-    // What the popover would cover: the other teams, the lead and the tray, in screen px.
-    const others: Rect[] = [...layout.blocks.filter((block) => block !== home), ...(layout.lead ? [layout.lead] : []), ...(layout.tray ? [layout.tray] : [])]
-      .map((item) => ({ x: view.x + item.x * view.scale, y: view.y + item.y * view.scale, w: item.w * view.scale, h: item.h * view.scale }));
-    const covered = (left: number) => others.reduce((sum, item) => {
-      const w = Math.min(left + POPOVER_W, item.x + item.w) - Math.max(left, item.x), h = Math.min(top + POP_H, item.y + item.h) - Math.max(top, item.y);
-      return sum + (w > 0 && h > 0 ? w * h : 0);
-    }, 0);
-    const rightLeft = Math.min(cardRight + 12, vs.w - 8 - POPOVER_W), leftLeft = Math.max(8, cardLeft - 12 - POPOVER_W);
-    // The side with room: the one that covers less of another team, the right on a tie.
-    const side: "left" | "right" = covered(leftLeft) < covered(rightLeft) ? "left" : "right";
-    return { side, left: side === "right" ? rightLeft : leftLeft, top, arrowTop: Math.max(12, mid - top - 6) };
-  })();
+  const popover = selectedBot && !mobile ? botPopoverPosition(layout, selectedBot, view, vs, profile) : null;
+  const noBotMatches = searching && !allBots.some((bot) => {
+    return (teamFilter === null || teamOfBot(bot.id) === teamFilter) && (matchesState(bot) || (!profile && bot.id === leadId)) && botMatches(bot, query);
+  });
+  const detail = <TeamMapDetail scope={scope} pairs={pairs} bots={allBots} onSelect={(bot) => showHandoffs(bot.id)} onClose={toggleDetail} fluid={profile && mobile} />;
 
   if (mobile) {
     return (
-      <div ref={outer} role="region" aria-label={t("canvas.region")} data-team-canvas data-team-map-mobile="" className="relative flex min-h-0 flex-1 flex-col overflow-y-auto" onKeyDown={onKeyDown}>
+      <div ref={outer} role="region" aria-label={t("canvas.region")} data-team-canvas data-team-map-mobile="" tabIndex={profile ? -1 : undefined} className={cn("relative flex min-h-0 flex-1 flex-col", profile ? "gap-3" : "overflow-y-auto")} onKeyDown={onKeyDown}>
         {toolbar}
+        {profile && (noBotMatches || (layout.blocks.length === 0 && !layout.lead && !layout.tray)) && <PageEmpty>
+          {t(searching || stateFilter !== "all" ? "teamMap.org.noBotMatches" : "canvas.dropHere")}
+        </PageEmpty>}
         <TeamMapMobile layout={layout} pairs={pairs} bots={allBots} query={query} selectedBotId={selectedBotId} onSelect={select} stateOf={stateOf} lastOf={lastOf}
-          teamName={teamName} dim={dimmed} onComputer={onComputer} onClose={closeSelection} onToggleExpanded={toggleExpanded} onToggleTray={() => setTrayOpen((was) => !was)} />
-        {help && <p role="status" className="mx-4 mb-4 rounded-lg bg-panel px-3 py-2 text-[12px] text-ink-secondary">{t("teamMap.org.keyboardHelp")}</p>}
+          teamName={teamName} dim={dimmed} onComputer={onComputer} onClose={closeSelection} onToggleExpanded={toggleExpanded} onToggleTray={toggleTray}
+          showBusiest={mobileHandoffs && !detailOpen} onBotHandoffs={(bot) => showHandoffs(bot.id)}
+          onTeamHandoffs={showTeamHandoffs} teamOfBot={teamOfBot} onArrange={arrangeBot}
+          requestMove={requestTeamMove} layoutLoaded={layoutLoaded} chart={props} />
+        {profile && detailOpen && <div ref={mobileDetail} tabIndex={-1}>{detail}</div>}
+        {help && <p role="status" className="mx-4 mb-4 rounded-lg bg-panel px-3 py-2 text-[12px] text-ink-secondary">{t(profile ? "teamMap.org.keyboardList" : "teamMap.org.keyboardHelp")}</p>}
+        {profile && <p role="status" aria-live="polite" className="sr-only">{announcement}</p>}
       </div>
     );
   }
 
   return (
-    <div ref={outer} className="flex min-h-0 flex-1">
+    <>
+    {profile && toolbar}
+    <div ref={outer} className={cn("relative flex min-h-0 flex-1", profile && "isolate h-[clamp(420px,58dvh,560px)] flex-none rounded-2xl border border-hairline/50")}>
       <div ref={viewport} role="region" aria-label={t("canvas.region")} tabIndex={0} data-team-canvas data-virtual-root="both"
-        className={cn("relative min-h-0 min-w-0 flex-1 touch-none select-none overflow-clip outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40", gesture.current?.moved && gesture.current.kind === "pan" && "cursor-grabbing")}
-        style={{ backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--color-ink-secondary) 18%, transparent) 1px, transparent 1px)", backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
+        className={cn("relative min-h-0 min-w-0 flex-1 touch-none select-none overflow-clip outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40", gesture.current?.moved && gesture.current.kind === "pan" && "cursor-grabbing", profile && "rounded-2xl bg-panel")}
+        style={{ backgroundImage: `radial-gradient(circle, color-mix(in srgb, var(--color-ink-secondary) ${profile ? 12 : 18}%, transparent) 1px, transparent 1px)`, backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
         onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={(event) => finish(event)} onPointerCancel={(event) => finish(event, true)}
         onDragStart={(event) => event.preventDefault()} onKeyDown={onKeyDown}
         onPointerDownCapture={(event) => { if (!(event.target as HTMLElement).closest("details")) event.currentTarget.querySelectorAll("details[open]").forEach((element) => element.removeAttribute("open")); }}
         onClickCapture={(event) => { if (suppressClick.current) { suppressClick.current = false; event.preventDefault(); event.stopPropagation(); } }}
         onLostPointerCapture={() => { if (gesture.current) finish(undefined, true); }}>
-        <div className="absolute inset-x-4 top-3 z-40">{toolbar}</div>
-        <div data-canvas-world className="absolute left-0 top-0 origin-top-left" style={{ width: layout.width, height: layout.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
-          <svg width={layout.width} height={layout.height} className="pointer-events-none absolute left-0 top-0 z-10" aria-hidden="true" data-team-map-links="">
-            {layout.links.map((link) => {
-              const color = link.state === "running" ? "var(--color-success)" : link.state === "queued" ? "var(--color-warning)" : "color-mix(in srgb, var(--color-ink) 42%, transparent)";
-              return (
-                <g key={link.id} data-link={link.id} data-link-kind={link.kind} data-link-state={link.state} opacity={linkDim(link) ? 0.3 : 1}>
-                  <path d={link.path} fill="none" stroke={color} strokeWidth={link.state === "running" ? 2 : 1.5} strokeDasharray={link.reviews ? "5 4" : undefined} strokeLinecap="round" />
-                  {link.reviews
-                    ? <circle cx={link.end.x} cy={link.end.y} r={3.5} fill="var(--color-app)" stroke={color} strokeWidth={1.5} />
-                    : <polygon points="0,0 -8,-4 -8,4" fill={color} transform={`translate(${link.end.x} ${link.end.y}) rotate(${link.end.angle})`} />}
-                </g>
-              );
-            })}
-          </svg>
-          {layout.links.filter((link) => link.badge).map((link) => (
-            <span key={`b:${link.id}`} data-link-badge={link.id} title={t("teamMap.org.linkAria", { from: link.kind === "bot" ? botById.get(link.fromBot!)?.name ?? "" : teamName(link.fromKey), to: link.kind === "bot" ? botById.get(link.toBot!)?.name ?? "" : teamName(link.toKey), count: link.count })}
-              className={cn("pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 rounded-full border bg-app px-1.5 text-center text-[11px] font-medium leading-4 tabular-nums",
-                link.state === "running" ? "border-success text-success" : "border-hairline text-ink-secondary", linkDim(link) && "opacity-30")}
-              style={{ left: link.badge!.x, top: link.badge!.y }}>{link.badge!.text}</span>
-          ))}
-          {layout.lead && (
-            <div className="absolute z-20" style={{ left: layout.lead.x, top: layout.lead.y, width: layout.lead.w, height: layout.lead.h }}>
-              <OrgCard bot={layout.lead.bot} lead state={stateOf(layout.lead.bot)} selected={selectedBotId === layout.lead.bot.id} dim={dimmed(layout.lead.bot) && selectedBotId !== layout.lead.bot.id}
-                match={searching && botMatches(layout.lead.bot, query)} last={lastOf(layout.lead.bot.id)} onSelect={select} className="h-full w-full" />
-            </div>
-          )}
-          {layout.blocks.map((block) => {
-            const section = sections.find((item) => item.key === block.key);
-            const label = block.key ? block.name : t("sidebar.section.general");
-            const dropping = dragged !== null && dropKey === block.key && teamOfBot(dragged.bot.id) !== block.key;
-            const computer = Object.hasOwn(teamComputers, block.key) ? teamComputers[block.key] : undefined;
-            const members = block.ordered;
-            const summary = { working: members.filter((bot) => orgState(bot) === "working").length, waiting: members.filter((bot) => orgState(bot) === "waiting").length };
-            return (
-              <section key={block.key} data-team-key={block.key} data-team-depth={section?.depth ?? 0} aria-label={t("canvas.teamRegion", { name: label })}
-                className={cn("absolute rounded-2xl border bg-panel", dropping ? "border-accent ring-2 ring-accent/25" : "border-hairline/40", selectedTeam === block.key && "ring-1 ring-accent/40", section?.parent && "border-l-[3px] border-l-accent/40")}
-                style={{ left: block.x, top: block.y, width: block.w, height: block.h }}>
-                <header className="flex h-11 items-center gap-1.5 px-3">
-                  <button type="button" data-team-select={block.key} aria-label={t("teamMap.org.teamHandoffs", { name: label })} onClick={() => { setSelectedTeam(block.key); setSelectedBotId(null); setDetailBotId(null); openDetail(); }}
-                    className="flex min-w-0 flex-1 flex-col rounded-md py-0.5 text-left leading-[16px] focus-visible:outline-2 focus-visible:outline-accent">
-                    <span className="truncate text-[13px] font-medium text-ink">{label}</span>
-                    {section?.parent && <span data-sub-team-of={section.parent} className="truncate text-[11px] text-ink-secondary">{t("team.subTeamOf", { name: section.parent })}</span>}
-                  </button>
-                  {computer && <button type="button" aria-label={t("canvas.teamComputer", { team: label, name: computer.name })} title={`${computer.name}${computer.state ? ` · ${computer.state}` : ""}`} disabled={!onTeamComputer} onClick={() => onTeamComputer?.(block.key)}
-                    className="flex min-w-0 max-w-[70px] shrink items-center gap-1 rounded-md px-1 py-1 text-[11px] text-ink-secondary hover:bg-control hover:text-ink disabled:pointer-events-none"><Monitor size={12} className="shrink-0" /><span className="truncate">{computer.name}</span></button>}
-                  <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-ink-secondary" data-team-count={block.total}>
-                    {summary.working > 0 && <span className="flex items-center gap-1" title={t("teamMap.org.state.working")}><span className="size-1.5 rounded-full bg-success" />{summary.working}</span>}
-                    {summary.waiting > 0 && <span className="flex items-center gap-1" title={t("teamMap.org.state.waiting")}><span className="size-1.5 rounded-full bg-warning" />{summary.waiting}</span>}
-                    <span className="tabular-nums text-ink-tertiary">{block.total}</span>
-                  </span>
-                  {canManage && <TeamMenu sectionKey={block.key} label={label} onEditTeam={onEditTeam} onInstructions={onInstructions} onMemory={onMemory} onDeleteTeam={onDeleteTeam} />}
-                </header>
-                {dropping && <div className="pointer-events-none absolute -top-7 left-2 z-30 max-w-[calc(100%-16px)] truncate rounded-md bg-accent px-2 py-1 text-[10px] text-accent-ink shadow-sm">{t("canvas.moveBot", { name: dragged!.bot.name, team: label })}</div>}
-                {block.total === 0 && <p className="absolute flex items-center justify-center rounded-xl border border-dashed border-hairline/70 px-4 text-center text-[12px] leading-4 text-ink-secondary" style={{ left: 12, top: 44, width: block.w - 24, height: CARD_H }}>{t("canvas.dropHere")}</p>}
-                {block.bots.map((placed) => (
-                  <div key={placed.bot.id} className="absolute z-[15]" style={{ left: placed.x - block.x, top: placed.y - block.y, width: placed.w, height: placed.h }}>
-                    {insertion?.botId === placed.bot.id && <div className={cn("pointer-events-none absolute inset-x-1 h-0.5 rounded bg-accent", insertion.after ? "-bottom-[9px]" : "-top-[9px]")} />}
-                    <OrgCard bot={placed.bot} arrangeable state={stateOf(placed.bot)} selected={selectedBotId === placed.bot.id} dim={dimmed(placed.bot)} match={searching && botMatches(placed.bot, query)}
-                      connected={connectedIds.has(placed.bot.id)} moving={dragged?.bot.id === placed.bot.id || moving === placed.bot.id} last={lastOf(placed.bot.id)} onSelect={select} className="h-full w-full" />
-                  </div>
-                ))}
-                {block.total > 4 && (
-                  <button type="button" data-team-more={block.key} aria-expanded={block.expanded} onClick={() => toggleExpanded(block.key)}
-                    className="absolute flex items-center justify-center gap-1 rounded-lg text-[12px] text-ink-secondary hover:bg-control hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                    style={{ left: 12, width: block.w - 24, bottom: 12, height: 24 }}>
-                    {block.expanded ? <><ChevronUp size={13} />{t("teamMap.org.showLess")}</> : <>{block.hidden === 1 ? t("teamMap.org.moreBotsOne") : t("teamMap.org.moreBots", { count: block.hidden })}<ChevronDown size={13} /></>}
-                  </button>
-                )}
-              </section>
-            );
-          })}
-          {layout.tray && (
-            <section data-team-key="" aria-label={t("teamMap.org.unassignedAria")}
-              className={cn("absolute rounded-2xl border border-dashed bg-panel/50", dragged !== null && dropKey === "" && teamOfBot(dragged.bot.id) !== "" ? "border-accent ring-2 ring-accent/25" : "border-hairline")}
-              style={{ left: layout.tray.x, top: layout.tray.y, width: layout.tray.w, height: layout.tray.h }}>
-              <div className={cn("flex items-center gap-3 px-4 text-[13px]", layout.tray.open ? "h-11" : "h-full")}>
-                <button type="button" data-team-tray="" aria-expanded={layout.tray.open} onClick={() => setTrayOpen((was) => !was)} className="flex items-center gap-2 rounded-md py-1 text-left focus-visible:outline-2 focus-visible:outline-accent">
-                  <span className="font-medium text-ink">{t("sidebar.section.general")}</span><span className="text-[11px] text-ink-tertiary">{layout.tray.bots.length}</span>
-                  {layout.tray.open ? <ChevronUp size={14} className="text-ink-tertiary" /> : <ChevronDown size={14} className="text-ink-tertiary" />}
-                </button>
-                {!layout.tray.open && <div className="flex items-center gap-2">{layout.tray.bots.slice(0, 12).map((bot) => (
-                  <button key={bot.id} type="button" data-bot-id={bot.id} data-org-card="" title={`${bot.name} · ${orgStateLabel(stateOf(bot))}`} aria-label={t("canvas.editBot", { name: bot.name })}
-                    onClick={() => select(bot)}
-                    className={cn("rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent/60", searching && botMatches(bot, query) && "ring-2 ring-accent/50", selectedBotId === bot.id && "ring-2 ring-accent")}>
-                    <OrgBotAvatar bot={bot} size={28} state={stateOf(bot)} ring="var(--color-panel)" /></button>
-                ))}{layout.tray.bots.length > 12 && <span className="text-[11px] text-ink-tertiary">+{layout.tray.bots.length - 12}</span>}</div>}
-                {canManage && <span className="ml-auto"><TeamMenu sectionKey="" label={t("sidebar.section.general")} onEditTeam={onEditTeam} onInstructions={onInstructions} onMemory={onMemory} onDeleteTeam={onDeleteTeam} /></span>}
-              </div>
-              {layout.tray.placed.map((placed) => (
-                <div key={placed.bot.id} className="absolute z-[15]" style={{ left: placed.x - layout.tray!.x, top: placed.y - layout.tray!.y, width: placed.w, height: placed.h }}>
-                  <OrgCard bot={placed.bot} arrangeable state={stateOf(placed.bot)} selected={selectedBotId === placed.bot.id} dim={dimmed(placed.bot)} match={searching && botMatches(placed.bot, query)}
-                    moving={dragged?.bot.id === placed.bot.id || moving === placed.bot.id} last={lastOf(placed.bot.id)} onSelect={select} className="h-full w-full" />
-                </div>
-              ))}
-            </section>
-          )}
-        </div>
+        {profile ? <button type="button" data-team-map-busiest="" aria-pressed={detailOpen && scope.kind === "busiest"}
+          className={cn(CIRCLE_LABEL_BUTTON, "absolute right-3 top-3 z-30 h-8", detailOpen && "right-[272px]")}
+          onClick={() => {
+            if (detailOpen && scope.kind === "busiest") { toggleDetail(); return; }
+            closeSelection();
+            openDetail();
+          }}><ArrowRightLeft size={14} aria-hidden="true" />{t("teamMap.org.busiest")}</button>
+          : <div className="absolute inset-x-4 top-3 z-40">{toolbar}</div>}
+        <TeamMapWorld {...props} layout={layout} view={view} query={query} selectedBotId={selectedBotId}
+          selectedTeam={selectedTeam} botById={botById} teamName={teamName} teamOfBot={teamOfBot} linkDim={linkDim}
+          stateOf={stateOf} dimmed={dimmed} lastOf={lastOf} select={select} connectedIds={connectedIds}
+          dragged={dragged} dropKey={dropKey} insertion={insertion} moving={moving}
+          onTeamHandoffs={showTeamHandoffs} toggleExpanded={toggleExpanded} onToggleTray={toggleTray} />
         {selectedBot && popover && (
           <TeamMapBotPopover bot={selectedBot} state={stateOf(selectedBot)} last={lastOf(selectedBot.id)} teamName={teamName(teamOfBot(selectedBot.id))}
-            side={popover.side} left={popover.left} top={popover.top} arrowTop={popover.arrowTop} onClose={closeSelection} onComputer={onComputer} onShowHandoffs={() => showHandoffs(selectedBot.id)} />
+            side={popover.side} width={popover.width} left={popover.left} top={popover.top} arrowTop={popover.arrowTop} onClose={closeSelection} onComputer={onComputer} onShowHandoffs={() => showHandoffs(selectedBot.id)}
+            handoffCount={pairs.reduce((total, pair) => total + (pair.sourceBotId === selectedBot.id || pair.targetBotId === selectedBot.id ? pair.count : 0), 0)} />
         )}
         {minimapOn && <TeamMapMiniMap layout={layout} view={view} size={{ w: vs.w, h: vs.h }} onPan={panTo} />}
+        {profile && <TeamMapCornerControls scale={view.scale} onFit={fitButton} onZoom={zoom} />}
         {dragged && <div className="pointer-events-none absolute z-50 rounded-xl border border-accent/40 bg-card px-3 py-2 text-[13px] shadow-lg" style={{ left: dragged.point.x + 16, top: dragged.point.y + 16 }}>
           <span className="flex items-center gap-2"><OrgBotAvatar bot={dragged.bot} size={22} state={stateOf(dragged.bot)} />{dragged.bot.name}</span>
           {dropKey !== null && <p className="mt-1 text-[10px] text-ink-secondary">{dropKey === teamOfBot(dragged.bot.id) ? t("canvas.arrangeBot", { name: dragged.bot.name, team: teamName(dropKey) }) : t("canvas.moveBot", { name: dragged.bot.name, team: teamName(dropKey) })}</p>}</div>}
-        {help && <p role="status" data-team-map-keys="" className="absolute bottom-4 right-4 z-40 max-w-[320px] rounded-xl border border-hairline/60 bg-panel px-3 py-2 text-[12px] leading-4 text-ink-secondary shadow-sm">{t("teamMap.org.keyboardHelp")}</p>}
+        {help && <p role="status" data-team-map-keys="" className={cn("absolute right-4 z-40 max-w-[320px] rounded-xl border border-hairline/60 bg-panel px-3 py-2 text-[12px] leading-4 text-ink-secondary shadow-sm", profile ? "bottom-14" : "bottom-4")}>{t("teamMap.org.keyboardHelp")}</p>}
         <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
         {announcement && <p aria-hidden="true" className="pointer-events-none absolute bottom-4 left-1/2 z-40 max-w-[440px] -translate-x-1/2 rounded-lg bg-app/90 px-2 py-1.5 text-[11px] text-ink-secondary">{announcement}</p>}
-        {searching && !layout.blocks.some((block) => block.ordered.some((bot) => botMatches(bot, query))) && !layout.tray?.bots.some((bot) => botMatches(bot, query)) && !(layout.lead && botMatches(layout.lead.bot, query))
+        {profile && (noBotMatches || (layout.blocks.length === 0 && !layout.lead && !layout.tray)) &&
+          <div className="absolute inset-x-4 top-16">
+            <PageEmpty>{t(searching || stateFilter !== "all" ? "teamMap.org.noBotMatches" : "canvas.dropHere")}</PageEmpty>
+          </div>}
+        {!profile && searching && !layout.blocks.some((block) => block.ordered.some((bot) => botMatches(bot, query))) && !layout.tray?.bots.some((bot) => botMatches(bot, query)) && !(layout.lead && botMatches(layout.lead.bot, query))
           && <p className="absolute left-1/2 top-24 z-30 -translate-x-1/2 rounded-lg bg-panel px-3 py-2 text-[12px] text-ink-secondary">{t("teamMap.org.noBotMatches")}</p>}
       </div>
       {detailOpen && (
-        <div className="shrink-0 py-3 pr-3">
-          <TeamMapDetail scope={scope} pairs={pairs} bots={allBots} onSelect={(bot) => showHandoffs(bot.id)} onClose={toggleDetail} />
+        <div className={profile ? "absolute bottom-14 right-3 top-3 z-40" : "shrink-0 py-3 pr-3"}>
+          {detail}
         </div>
       )}
     </div>
+    </>
   );
 }

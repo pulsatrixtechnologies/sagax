@@ -218,6 +218,26 @@ describe("OpenAICompatDriver", () => {
     await inst.dispose();
   });
 
+  it("says the stream its hearing or speaking model announces, and none for a model that takes one request per recording or sentence", async () => {
+    let rows: unknown[] = [{ id: "demo-voice", capabilities: ["audio.speech", "audio.transcriptions", "realtime.transcription", "stt.stream", "some.later.word"] }];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: rows }), { status: 200 })));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "gateway", displayName: "Gateway", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://models.example.test/v1", apiKeyEnv: "TEST_KEY" }),
+      environment: { TEST_KEY: "fake-key" },
+    });
+    await vi.waitFor(() => expect(inst.models.uses).toEqual({ speech: ["demo-voice"], transcription: ["demo-voice"] }));
+    // the preferred shape first, whatever order the server lists them in; a word nobody knows is not one
+    expect(inst.mediaEndpoint?.("transcription")).toEqual({ baseUrl: "https://models.example.test/v1", key: "fake-key", model: "demo-voice", streams: ["stt.stream", "realtime.transcription"] });
+    expect(inst.mediaEndpoint?.("speech")).toEqual({ baseUrl: "https://models.example.test/v1", key: "fake-key", model: "demo-voice" });
+    rows = [{ id: "demo-voice", capabilities: ["audio.transcriptions"] }, { id: "demo-reader", capabilities: ["audio.speech", "tts.stream"] }];
+    await inst.refreshModels?.();
+    expect(inst.mediaEndpoint?.("transcription")).toEqual({ baseUrl: "https://models.example.test/v1", key: "fake-key", model: "demo-voice" });
+    // each use says the stream of its own model
+    expect(inst.mediaEndpoint?.("speech")).toEqual({ baseUrl: "https://models.example.test/v1", key: "fake-key", model: "demo-reader", streams: ["tts.stream"] });
+    await inst.dispose();
+  });
+
   it("says no use for a server that announces nothing, and its uses even with no chat model (#5742)", async () => {
     let rows: unknown[] = [{ id: "plain" }];
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: rows }), { status: 200 })));

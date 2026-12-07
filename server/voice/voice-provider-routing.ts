@@ -18,12 +18,16 @@ export function voiceAdapter(deps: VoiceModeDeps, candidate: VoiceCandidate): Vo
 
 /** Bind the HTTP adapter to the model and credential of this request and use.
  * Eligibility already verified the catalog capability. The computer has no
- * /models/:id check or realtime transcription socket. */
+ * /models/:id check and no socket. A model server whose model announces a
+ * stream (`source.streams`) hears or speaks through it, by the same listen
+ * and speech sockets as a hosted provider; the others take one recording,
+ * or say one sentence, per request. */
 function catalogVoiceCandidate(source: MediaProviderSource, use: "speech" | "transcription", speaker: VoiceSpeaker): VoiceCandidate | undefined {
   if (!isCatalogVoiceProvider(source.id)) return undefined;
+  const stream = source.streams?.[0];
   const adapter = use === "speech"
-    ? createOpenAiVoice({ api: source.baseUrl, ttsModel: source.model, catalog: true })
-    : createOpenAiStt({ api: source.baseUrl, fileModel: source.model, catalog: true });
+    ? createOpenAiVoice({ api: source.baseUrl, ttsModel: source.model, catalog: true, ...(stream ? { stream } : {}) })
+    : createOpenAiStt({ api: source.baseUrl, fileModel: source.model, catalog: true, ...(stream ? { stream, streamModel: source.model } : {}) });
   const { payer } = source;
   // the key is read when the candidate is tried: a computer's is issued then
   const candidate: VoiceCandidate = {
@@ -31,8 +35,8 @@ function catalogVoiceCandidate(source: MediaProviderSource, use: "speech" | "tra
     via: payer === "org" ? "org-key" : speaker.principalId ? "speaker-key" : "server",
     source: payer === "computer" ? "computer" : payer === "org" ? "org-key" : "server",
     ...(payer === "me" && speaker.principalId ? { payerPrincipalId: speaker.principalId } : {}),
-    adapter: "transcribe" in adapter ? { transcribe: adapter.transcribe }
-      : { listVoices: adapter.listVoices, synthesize: adapter.synthesize, synthesizeStream: adapter.synthesizeStream },
+    adapter: "transcribe" in adapter ? { transcribe: adapter.transcribe, ...(stream ? { openTranscription: adapter.openTranscription } : {}) }
+      : { listVoices: adapter.listVoices, synthesize: adapter.synthesize, synthesizeStream: adapter.synthesizeStream, ...(stream ? { openSpeech: adapter.openSpeech } : {}) },
   };
   return carryKey(candidate, source);
 }
@@ -87,6 +91,23 @@ export async function voiceProviderRoutes(
     role("transcription", choice.stt, vendorsForKeyUse("transcription")),
   ]);
   return { resolved, byProvider, speech, hearing, ttsKeys: speech.keys, sttKeys: hearing.keys };
+}
+
+/** A voice that needs no key of the person: an installed one, their computer or a model server. */
+export function isUnkeyedVoice(provider: "auto" | VoiceProviderId): boolean {
+  return provider === "system" || provider === "chatterbox" || isCatalogVoiceProvider(provider);
+}
+
+/** #6331 (D-20261130-012): a call's speech starts on the selected voice's
+ * keys; the other providers stay the silent fallback when its keys give way. */
+export function callSpeechKeys(
+  picked: "auto" | VoiceProviderId,
+  serving: ReadonlyMap<VoiceProviderId, readonly VoiceCandidate[]>,
+  keys: readonly VoiceCandidate[],
+): VoiceCandidate[] {
+  if (!keys.length || picked === "auto" || isCatalogVoiceProvider(picked)) return [...keys];
+  const own = serving.get(picked);
+  return own?.length ? [...own, ...keys.filter((candidate) => candidateProvider(candidate) !== picked)] : [...keys];
 }
 
 /** At the spending cap, voice from a local source keeps working through the

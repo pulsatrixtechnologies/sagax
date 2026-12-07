@@ -491,7 +491,18 @@ function allowedOrigins(state, localOrigin) {
   return new Set([localOrigin, ...state.environments.map((e) => e.origin).filter(Boolean)]);
 }
 
+/** Remote environment the desktop bridge should serve: server-mode org, or
+ * the active paired non-organization workspace (#4856). Never Local. */
+function bridgeEnvironment(environmentsState) {
+  const locked = serverModeEnvironment(environmentsState);
+  if (locked) return locked;
+  const active = activeEnvironment(environmentsState);
+  if (active && active.kind !== "local" && !active.org && active.origin) return active;
+  return null;
+}
+
 module.exports = {
+  bridgeEnvironment,
   LOCAL_ID,
   activeEnvironment,
   activeLocalDataDir,

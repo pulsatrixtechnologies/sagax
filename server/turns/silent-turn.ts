@@ -8,13 +8,12 @@
 // row with the best cause it holds: the existing error surface the app draws
 // and await_turn reads (status failed, error). Pure: the harness
 // (server/runtime-events/turn-completed.ts) gives it the facts.
-// Two answers live outside the turn's rows and are not silent: a reaction the
+// One answer lives outside the turn's rows and is not silent: a reaction the
 // bot placed with react_to_message (docs/messages-reactions.md: a plain
-// thanks gets 👍 and no text), and an engine sign-in the composer reports with
-// its Connect action (#2013: no red card in the chat for that refusal). Both
-// are read only when they belong to this turn: a chip from an earlier turn is
-// not this turn's answer, and the composer has no line to say when it cannot
-// answer at all (a bot on Auto, an engine that is off).
+// thanks gets a reaction and no text). It counts only when it belongs to this
+// turn: a chip from an earlier turn is not this turn's answer. A refused
+// sign-in is not a message-bar line. The chat's reconnect line, when one was
+// written, is that statement and already sits in the rows.
 import { isStoppedTurnName } from "../../shared/client-cancel.ts";
 import { engineExitedLine } from "../../shared/engine-exit-words.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
@@ -115,6 +114,8 @@ export interface SilentTurnInput {
   harnessCause?: string;
   /** The turn's last error, else the engine's stop token. */
   failureCause?: string;
+  /** A peer stopped at a usage limit after sending a partial reply. */
+  replyIncomplete?: boolean;
   /** The engine's name for a stop token that means it exited. */
   engine?: string;
   /** The bot this turn ran, so its own reaction on the person's message can
@@ -128,8 +129,9 @@ export interface SilentTurnInput {
    * message and the moment, which settles the case where an earlier reader's
    * chip holds the row's `at`. */
   placedReaction?: PlacedReaction | null;
-  /** The composer already says this turn's end with its own action: the
-   * advisory sign-in or refused-engine line (shared/send-state.ts, #2013). */
+  /** The composer already says this turn's end with its own action: a
+   * configuration conflict or an engine that was not ready
+   * (shared/send-state.ts, #2013). A refused sign-in is not one of those lines. */
   composerSays?: boolean;
 }
 
@@ -142,6 +144,6 @@ export function silentTurnCause(input: SilentTurnInput): string | null {
     if (own.length || reactedToPersonMessage(input.rows, input.botId, input.turnStartedAt, input.placedReaction)) return null;
     return NOTHING_ANSWERED_CAUSE;
   }
-  if (own.some(says) || input.composerSays) return null;
+  if (own.some((row) => (!input.replyIncomplete || row.kind !== "text") && says(row)) || input.composerSays) return null;
   return causeWords(input.failureCause, input.engine);
 }

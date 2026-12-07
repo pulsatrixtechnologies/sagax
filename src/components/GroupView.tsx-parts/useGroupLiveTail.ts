@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Bot, Group } from "@/state/store";
 import { useOnCall } from "@/lib/call";
 import { awaitedMemberId, showWorkingDots } from "@/lib/turn-tail";
+import { liveTurnIds } from "@/lib/tool-liveness";
 import { liveActivityPhrases } from "@/lib/live-activity";
 import { latestFailure, latestReply, type TranscriptSnapshot } from "@/lib/transcript-announcer";
 import { pendingApprovals } from "../PendingApproval";
@@ -23,13 +24,21 @@ export function useGroupLiveTail(group: Group, members: Bot[]) {
   // Mascot stays while a member works; the finished reply pops in above it.
   const lastGroupMessage = group.messages.at(-1);
   const activity = liveActivityPhrases(lastGroupMessage);
+  // A note the speaker wrote before the turn settled is not the reply: the
+  // room is still working, and its Stop stays (an interim flag, or a stream
+  // that has not ended).
+  const liveTurns = liveTurnIds(group.messages, { busy: threadWorking, turnStartedAt: group.turnStartedAt });
+  const interimNote = Boolean(
+    lastGroupMessage?.role === "bot" && lastGroupMessage.kind === "text" &&
+    !lastGroupMessage.turnTerminal && lastGroupMessage.turnId && liveTurns.has(lastGroupMessage.turnId),
+  );
   // A member busy elsewhere takes its turn when free; until then the room
   // works with no speaker, and the presence row names who it is waiting on.
   const awaited = members.find(
     (b) => b.id === awaitedMemberId(threadWorking, group.busyBotId, lastGroupMessage),
   );
   const waiting =
-    Boolean(speaker && showWorkingDots(true, group.messages.at(-1), speaker.id)) || awaited !== undefined;
+    Boolean(speaker && (interimNote || showWorkingDots(true, lastGroupMessage, speaker.id))) || awaited !== undefined;
   const wasWaiting = useRef(false);
   // the reply was drawn as it was written (LiveReply): it settles in place
   // On a call the words are spoken, not typed out (same as iOS ChatLiveTail).
@@ -51,6 +60,8 @@ export function useGroupLiveTail(group: Group, members: Bot[]) {
     if (waiting) wasWaiting.current = true;
   }, [waiting]);
   useLayoutEffect(() => {
+    // Popping hides Stop. An interim note is not the end of the wait.
+    if (interimNote) return;
     if (lastGroupMessage?.role !== "bot" || lastGroupMessage.kind !== "text" || !wasWaiting.current) return;
     wasWaiting.current = false;
     if (liveShown.current) {
@@ -68,6 +79,7 @@ export function useGroupLiveTail(group: Group, members: Bot[]) {
       setPopping((current) => current?.id === messageId ? null : current);
     }, 520);
   }, [
+    interimNote,
     lastGroupMessage?.id,
     lastGroupMessage?.role,
     lastGroupMessage?.kind,

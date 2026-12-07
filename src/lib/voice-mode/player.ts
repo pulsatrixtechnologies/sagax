@@ -98,8 +98,12 @@ interface LedgerEntry {
   complete: boolean;
 }
 
-/** A confirmed barge-in: the bot drops to 12%. */
-export const DUCK_LEVEL = 0.12;
+/** A voice over the bot that is taken for speech (128 ms of it): the bot
+ * falls silent while the call checks that it is the person talking. A cough
+ * or a "mm-hmm" gives it back at full level, a confirmed barge-in cuts it.
+ * It was 12%: the answer then went on under the person's voice for up to
+ * 400 ms, where the realtime voice is silent within a tenth of a second. */
+export const DUCK_LEVEL = 0;
 /** A first voiced frame that may still be a cough: about -6 dB. */
 export const DUCK_SOFT = 0.5;
 const DUCK_MS = 10;
@@ -299,8 +303,8 @@ export class PcmPlayer {
     return { heard: heard.join(" ").trim(), unheard: unheard.join(" ").trim() };
   }
 
-  /** Lower the bot within DUCK_MS: DUCK_LEVEL (12%, the default) once the
-   * person is talking over it, DUCK_SOFT (about -6 dB) on a first voiced
+  /** Lower the bot within DUCK_MS: DUCK_LEVEL (silent, the default) once
+   * the person is talking over it, DUCK_SOFT (about -6 dB) on a first voiced
    * frame that may still be a cough. A duck never raises the level: a soft
    * duck after a deep one changes nothing. */
   duck(level = DUCK_LEVEL): void {

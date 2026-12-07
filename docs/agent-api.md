@@ -234,8 +234,14 @@ Results: `await_turn` and a `blocking` send answer `{finished, reply,
 status}`. An empty `reply` with `finished: true` means the turn ended without
 text. A turn that ended on a failure (its engine stopped before replying, a
 provider refused) answers `status: "failed"` with `finished: true` and a plain
-`error` (#3008), never `finished` with an empty reply. A turn a server restart
-cut carries `interrupted: true` (#3217): `status: "interrupted"` with
+`error` (#3008), never `finished` with an empty reply. A refused sign-in
+ends the wait with `failed`, `reason: "signed_out"` and the sign-in cause
+only when no eligible account can answer (#6089, D-20261203-015). While
+automatic failover is on, if another of the person's accounts takes over,
+the same handle still waits for the reply. With the switch off
+(`SAGAX_LIMIT_FAILOVER=0`) there is no move, not even to another account of
+the same person: the wait ends at once on that reconnect line
+(D-20261206-037). A turn a server restart cut carries `interrupted: true` (#3217): `status: "interrupted"` with
 `finished: false` means it is being resumed, so keep waiting; `status:
 "finished"` with `resumed: true` is the resumed answer; `finished: true` with
 `resumed: false` (`status: "interrupted"`, `error` in the person's language)
@@ -350,7 +356,13 @@ reply text is never a substitute for a card.
   handle another session of the same caller was given, `await_turn` answers
   that turn anyway when the caller may read its conversation (one of their
   own): the same fields as a normal answer, `handle: null` and
-  `recovered_from` (`handle_expired` or `handle_session_mismatch`). Otherwise
+  `recovered_from` (`handle_expired` or `handle_session_mismatch`). A handle
+  names the prompt it waits (the stored line, a queued send's queue id, or a
+  `send_to_bot` delegation, #6089). An older bot handle that names none waits
+  the delegation its sender opened the conversation with; when that sender
+  also sent another prompt there, the server cannot tell which turn it waits
+  and answers it the same way, read from `thread_id`, with `recovered_from:
+  bad_handle` (as after a key rotation). Otherwise
   the refusal is a 400 with its own code and `details.reason`:
   - `bad_handle` (`signature`: altered or truncated; `format`: not a turn
     handle): nothing in it is trusted and nothing is read

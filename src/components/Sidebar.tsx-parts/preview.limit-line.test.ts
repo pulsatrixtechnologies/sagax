@@ -3,7 +3,7 @@
 // missing text to a helper that expects a string.
 import { afterEach, describe, expect, it } from "vitest";
 
-import { groupPreview } from "@/components/Sidebar";
+import { groupPreview } from "@/components/Sidebar.tsx-parts/preview";
 import { setLocale } from "@/lib/i18n";
 import type { Bot, Group, Message } from "@/state/store";
 import type { LimitFailoverLine } from "../../../shared/limit-failover";

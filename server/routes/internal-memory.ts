@@ -1,5 +1,5 @@
 // Internal harness routes for memory and context (#1388 slice I2):
-// hook, tool-result, widget-check, options-card, page-comments, group-memory,
+// hook, tool-result, widget-check, options-card, page-comments, page-records, group-memory,
 // reaction, memory, workspace, team-memory.
 //
 // Answers only behind the per-turn capability the internal block of
@@ -12,6 +12,7 @@ import type { MausColor } from "../../shared/wire.ts";
 import { sameAudience } from "../bots/bot-visibility.ts";
 import { PAGE_LIMITS, type PageReplace } from "../../shared/published-pages.ts";
 import { PAGE_SOURCE_READ_BYTES, botMayRevisePage, pageOwnerFor, pageSourceDigest, pageSourceRange, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "../pages/published-pages.ts";
+import type { PageRecordsCaller } from "../pages/page-records.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../memory/team-memory.ts";
 import { TOOL_RESULT_MAX_CHARS } from "../tools/tool-results.ts";
@@ -64,6 +65,7 @@ export interface InternalMemoryPage {
   threadId?: string;
   ownerId?: string;
   botShared?: boolean;
+  conversationOnly?: true;
   title?: string;
   botReadAt?: number;
   threads?: unknown[];
@@ -91,9 +93,9 @@ export interface InternalMemoryDeps {
     threadId: string;
     body: unknown;
     authored: (messageId: string) => void;
-    proposePage: (proposal: { pageId?: string; title: string; kind: string; content: string; path?: string; designSystem?: string; designTokens?: unknown; replace?: PageReplace }) =>
-      { ok: true; pageId: string; version: number; bytes: number; sha256: string; masked?: boolean; given?: PageSourceDigest; changedBy?: PageSourceChange[] } | { ok: false; status: 400 | 404 | 409; error: string };
-  }): { ok: true; messageId: string; masked?: boolean; pageId?: string; version?: number; bytes?: number; sha256?: string; given?: PageSourceDigest; changedBy?: PageSourceChange[]; answered?: { choice: string; question: string }; waitsForPerson?: true } | { ok: false; status: number; error: string };
+    proposePage: (proposal: { pageId?: string; title: string; kind: string; content: string; path?: string; conversationOnly?: true; designSystem?: string; designTokens?: unknown; replace?: PageReplace }) =>
+      { ok: true; pageId: string; version: number; bytes: number; sha256: string; conversationOnly?: true; masked?: boolean; given?: PageSourceDigest; changedBy?: PageSourceChange[] } | { ok: false; status: 400 | 404 | 409; error: string };
+  }): { ok: true; messageId: string; masked?: boolean; pageId?: string; version?: number; conversationOnly?: true; bytes?: number; sha256?: string; given?: PageSourceDigest; changedBy?: PageSourceChange[]; answered?: { choice: string; question: string }; waitsForPerson?: true } | { ok: false; status: number; error: string };
   authored(threadId: string, generation: string, messageId: string): void;
   proposePublishedPage(input: {
     pageId?: string;
@@ -103,10 +105,13 @@ export interface InternalMemoryDeps {
     botId: string;
     threadId: string;
     ownerId?: string;
+    conversationOnly?: true;
     designSystem?: string;
     designTokens?: unknown;
-  }): { ok: true; page: { id: string }; version: { n: number; bytes?: number; sha256?: string } } | { ok: false; status: 400 | 404 | 409; error: string };
+  }): { ok: true; page: { id: string; conversationOnly?: true }; version: { n: number; bytes?: number; sha256?: string } } | { ok: false; status: 400 | 404 | 409; error: string };
   getPage(id: string): InternalMemoryPage | null | undefined;
+  /** Records a page of this conversation's person keeps (#6437). */
+  pageRecords(body: unknown, caller: PageRecordsCaller): { status: number; body: Record<string, unknown> };
   /** #3488: one version's stored source, whole or one slice
    * (PublishedPages.source). Null: no such version. */
   pageSource(pageId: string, n: number, range?: { offset?: number; limit?: number }): PageSourceRead | null;
@@ -304,6 +309,7 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
           ];
           return {
             ok: true, pageId: proposed.page.id, version: proposed.version.n, ...stored,
+            ...(proposed.page.conversationOnly ? { conversationOnly: true as const } : {}),
             ...(stored.sha256 !== given.sha256 ? { given, changedBy } : {}),
           };
         },
@@ -313,6 +319,7 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
           messageId: result.messageId,
           ...("masked" in result && result.masked ? { masked: true } : {}),
           ...(result.pageId ? { pageId: result.pageId, version: result.version } : {}),
+          ...(result.conversationOnly ? { conversationOnly: true } : {}),
           // #3488: the stored source's size and hash, to compare with a file
           ...(result.pageId && result.sha256 ? { bytes: result.bytes, sha256: result.sha256 } : {}),
           ...(result.pageId && result.given ? { given: result.given, changedBy: result.changedBy ?? [] } : {}),
@@ -341,7 +348,7 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
       const owning = deps.botByThread(threadId) ?? sender;
       const person = deps.isPerspicax() ? pageOwnerFor(deps.taskByThread(owning.id, threadId), deps.botOwner(owning)) : undefined;
       const theirs = Boolean(page) && page!.botId === sender.id
-        && (page!.threadId === threadId || (page!.ownerId ?? "").toLowerCase() === (person ?? "").toLowerCase());
+        && (page!.threadId === threadId || (!page!.conversationOnly && (page!.ownerId ?? "").toLowerCase() === (person ?? "").toLowerCase()));
       if (!page || !theirs) return json(res, 404, { error: "page_id: no page of yours for this person has that id." });
       const action = body?.action;
       const by = `bot:${sender.id}`;
@@ -380,6 +387,23 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         return json(res, 200, list());
       }
       return json(res, 400, { error: "action: list, reply, resolve or source." });
+    }
+    if (method === "POST" && path === "/api/internal/page-records") {
+      const body = await readBody();
+      deps.requireActive(capability);
+      const threadId = capability.threadId;
+      const owning = deps.botByThread(threadId) ?? sender;
+      const personId = deps.isPerspicax()
+        ? pageOwnerFor(deps.taskByThread(owning.id, threadId), deps.botOwner(owning))
+        : undefined;
+      const answer = deps.pageRecords(body, {
+        botId: sender.id,
+        threadId,
+        personId,
+        room: Boolean(deps.groupByThread(threadId)),
+        confidential: deps.isConfidentialThread(threadId),
+      });
+      return json(res, answer.status, answer.body);
     }
     if (method === "POST" && path === "/api/internal/group-memory") {
       const room = deps.groupByThread(capability.threadId);

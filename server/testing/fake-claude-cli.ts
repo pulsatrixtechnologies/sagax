@@ -816,7 +816,8 @@ if (process.env.FAKE_CLAUDE_LAUNCH_LOG && argv.includes("--input-format")) {
 // and the reply so a test can steer into it.
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 const sessionId = argAfter("--resume") ?? argAfter("--session-id") ?? "fake-session";
-const model = argAfter("--model") ?? "claude-fake";
+// `let`: a set_model control request moves the running process to another model
+let model = argAfter("--model") ?? "claude-fake";
 // The mode init reports: what was asked for, unless auto is unavailable for
 // this model, in which case the real CLI silently runs Manual ("default").
 const requestedPermissionMode = argAfter("--permission-mode") ?? "default";
@@ -1886,6 +1887,21 @@ process.stdin.on("data", (c) => {
       out(process.env.FAKE_CLAUDE_REFUSE_PERMISSION_MODE === "1"
         ? { type: "control_response", response: { subtype: "error", request_id: control.request_id, error: "refused" } }
         : { type: "control_response", response: { subtype: "success", request_id: control.request_id, response: { mode: control.request.mode } } });
+      continue;
+    }
+    // A change of model on the running process. The real CLI (2.1.332)
+    // answers success with the model it now runs; one that does not know
+    // the request answers an error at once.
+    // FAKE_CLAUDE_MODEL_LOG: path to append each model to.
+    // FAKE_CLAUDE_REFUSE_SET_MODEL=1: answer as a CLI that does not know it.
+    if (control?.type === "control_request" && control.request?.subtype === "set_model") {
+      if (process.env.FAKE_CLAUDE_REFUSE_SET_MODEL === "1") {
+        out({ type: "control_response", response: { subtype: "error", request_id: control.request_id, error: "Unsupported control request subtype: set_model", error_code: "unsupported_request" } });
+      } else {
+        model = String(control.request.model);
+        if (process.env.FAKE_CLAUDE_MODEL_LOG) appendFileSync(process.env.FAKE_CLAUDE_MODEL_LOG, `${model}\n`);
+        out({ type: "control_response", response: { subtype: "success", request_id: control.request_id, response: { model } } });
+      }
       continue;
     }
     if (turnRunning || lateTurnWaiting) {

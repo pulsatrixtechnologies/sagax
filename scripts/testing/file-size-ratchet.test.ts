@@ -51,7 +51,7 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 39112,
+  "server/index.ts": 39076,
   "server/routines/routines.ts": 6087,
   "electron/main.mjs": 6217,
   "server/store.ts": 4534,
@@ -91,7 +91,7 @@ const LINES: Record<string, number> = {
   "server/proactive/proactive-wake.ts": 1240,
   "server/cli.ts": 1355,
   "server/pages/published-pages.ts": 1319,
-  "server/usage/limit-failover-host.ts": 1314,
+  "server/usage/limit-failover-host.ts": 1308,
   "server/drivers/acp/grok.ts": 1319,
   "server/runtime/runtime.ts": 1297,
   "server/bots/bot-plugins.ts": 1288,

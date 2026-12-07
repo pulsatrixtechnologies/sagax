@@ -51,4 +51,24 @@ export const PAGE_TOOL_DEFINITIONS = [
       required: ["page_id", "action"],
     },
   },
+  {
+    name: "page_records",
+    description:
+      "Records this conversation's person keeps on their page. list, get, put or delete; at most 50. Writes as this person, at their level. Not in rooms.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        page_id: { type: "string" },
+        collection: { type: "string" },
+        action: { type: "string", enum: ["list", "get", "put", "delete"] },
+        id: { type: "string", description: "Optional on put. Required for get and delete." },
+        value: { description: "Document JSON, required for put." },
+        query: { type: "object", additionalProperties: true },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+        offset: { type: "integer", minimum: 0 },
+      },
+      required: ["page_id", "collection", "action"],
+    },
+  },
 ];

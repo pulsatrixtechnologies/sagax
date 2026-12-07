@@ -69,15 +69,25 @@ async function ears(finalTimeoutMs = 300) {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-it("uploads local call audio without opening a cloud listening socket and returns an outage once", async () => {
+it("a local call listens on its own speech source, uploads to it when that socket is refused, and returns an outage once", async () => {
   const unavailable = new LocalVoiceUnavailable("The selected provider is not reachable. Check its connection.");
-  const socket = vi.fn(() => new Socket() as unknown as WebSocket);
+  const urls: string[] = [];
+  // a source that only takes a recording refuses the socket
+  const socket = vi.fn((url: string) => {
+    urls.push(url);
+    return new Socket(true) as unknown as WebSocket;
+  });
   const transcribe = vi.fn().mockResolvedValueOnce("Read this to me").mockRejectedValueOnce(unavailable);
   const hearing = new LiveTranscriber({
     botId: "quasar", threadId: () => "thread", language: () => "en",
-    uploadOnly: true, socket, transcribe,
+    provider: "server:speech-1", socket, transcribe, backoffMs: [],
   });
   expect(await hearing.connect()).toBe(false);
+  expect(hearing.streaming).toBe(false);
+  // the socket names the call's own source, and no other provider may take it over
+  const listen = new URL(urls[0]!);
+  expect(listen.searchParams.get("stt")).toBe("server:speech-1");
+  expect(listen.searchParams.get("localCall")).toBe("1");
   const finish = () => {
     hearing.begin([]);
     hearing.push(new Float32Array(VAD_FRAME).fill(0.05));
@@ -87,7 +97,34 @@ it("uploads local call audio without opening a cloud listening socket and return
   await expect(finish()).resolves.toEqual({ text: "", failed: true });
   expect(hearing.uploadError).toBe(unavailable);
   expect(transcribe).toHaveBeenCalledTimes(2);
-  expect(socket).not.toHaveBeenCalled();
+  // the uploads go to the same source
+  expect(transcribe.mock.calls[0]![6]).toBe("server:speech-1");
+  hearing.close();
+});
+
+it("a local call whose source serves a stream hears its words while the person speaks", async () => {
+  const sockets: Socket[] = [];
+  const transcribe = vi.fn();
+  const hearing = new LiveTranscriber({
+    botId: "quasar", threadId: () => "thread", language: () => "en", provider: "server:speech-1", transcribe,
+    socket: () => {
+      sockets.push(new Socket());
+      return sockets.at(-1) as unknown as WebSocket;
+    },
+  });
+  expect(await hearing.connect()).toBe(true);
+  expect(hearing.streaming).toBe(true);
+  const partials: string[] = [];
+  hearing.onPartial((text) => partials.push(text));
+  hearing.begin([]);
+  hearing.push(new Float32Array(VAD_FRAME).fill(0.05));
+  sockets[0]!.transcript("What is the capital", false, false);
+  expect(partials).toEqual(["What is the capital"]);
+  // the silence's probe brings the final words before the turn ends: no wait, no upload
+  expect(hearing.probe()).toBe(true);
+  sockets[0]!.transcript("What is the capital of Canada?", true, true);
+  await expect(hearing.finishHeard()).resolves.toMatchObject({ text: "What is the capital of Canada?" });
+  expect(transcribe).not.toHaveBeenCalled();
   hearing.close();
 });
 

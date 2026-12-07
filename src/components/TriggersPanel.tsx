@@ -11,11 +11,16 @@
 // 2026-11-01 (lot 2, no modals): this is the Automations > Webhooks view
 // (not a centred window). toggleTriggers opens this section; WebhookEditor
 // opens in the right DetailPanel.
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, ChevronDown, Copy, ExternalLink, Laptop, Cloud, Link2, Loader2, Pencil, RotateCw, Trash2, Webhook, Zap } from "lucide-react";
+import { Fragment, useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from "react";
+import { ArrowRight, Check, ChevronDown, Copy, ExternalLink, Plus, Laptop, Cloud, Link2, Loader2, Pencil, RotateCw, Trash2, Webhook, Zap } from "lucide-react";
 
 import { BotAvatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
+import { copyText } from "@/lib/copy-text";
+import { PageEmpty, PageHeader, PageMenuItem, PageMenuSeparator, PageSection, PAGE_PRIMARY_BUTTON, useProfileLook } from "./content-page";
+import { ProfileWebhookRow, type WebhookRowExpansion } from "./ProfileWebhookRow";
+import { PROFILE_CARD_ROWS } from "./profile-card";
+import { routineWebhookUrl } from "./routines/RoutineWebhookPanel";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { WEBHOOK_DEFAULT_MAX_PENDING_RUNS, webhookActivationDefaults, type WebhookTrigger, type WebhookTriggerInput } from "@/lib/webhooks";
@@ -83,13 +88,16 @@ export function TriggersPanel({
   bots: botsProp,
   createRequest = 0,
   onCreateHandled,
+  backRef,
 }: {
   bots?: Bot[];
   createRequest?: number;
   onCreateHandled?: () => void;
+  backRef?: Ref<() => boolean>;
 } = {}) {
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
+  const profile = useProfileLook();
   const bots = (botsProp ?? state.bots).filter((bot) => !bot.hidden);
   const actions = useWebhookActions();
   const { credentials, working, copiedId, copiedKind, error, setError, invoke, createAndCopyCommand, rememberCredential } = actions;
@@ -107,7 +115,23 @@ export function TriggersPanel({
   // organization never receives them, so they are not offered there (the
   // source already chosen stays listed).
   const linked = usePerspicaxOrg() !== null;
+  const [openTrigger, setOpenTrigger] = useState<string | null>(null);
+  useImperativeHandle(backRef, () => () => {
+    if (editing) { setEditing(null); return true; }
+    if (openTrigger) { setOpenTrigger(null); return true; }
+    return false;
+  }, [editing, openTrigger]);
+
+  const expansion = (id: string): WebhookRowExpansion | undefined => profile ? {
+    open: openTrigger === id,
+    onOpenChange: (open) => setOpenTrigger(open ? id : null),
+  } : undefined;
+  const rememberSetup = (id: string, setup: TriggerSourceSetup) => {
+    setSetups((current) => ({ ...current, [id]: setup }));
+    if (profile) setOpenTrigger(id);
+  };
   const relayOffered = (type: (typeof TRIGGER_SOURCE_TYPES)[number]) => linked || !isRelaySource(type) || source === type;
+  const TypedFields = profile ? "div" : Fragment;
   const ingress = state.webhookIngress;
   const chosenBot = bots.some((bot) => bot.id === botId) ? botId : bots[0]?.id ?? "";
 
@@ -129,7 +153,7 @@ export function TriggersPanel({
       });
       dispatch({ type: "webhookPatched", webhook: response.webhook });
       if (response.credential) rememberCredential(response.webhook.id, response.credential);
-      if (response.sourceSetup) setSetups((current) => ({ ...current, [response.webhook.id]: response.sourceSetup }));
+      if (response.sourceSetup) rememberSetup(response.webhook.id, response.sourceSetup);
       setPrompt("");
       setCustomName("");
       setTypedDraft(EMPTY_TYPED_DRAFT);
@@ -140,17 +164,23 @@ export function TriggersPanel({
     }
   };
 
-  const openChat = (webhook: WebhookTrigger, threadId: string) => {
+  const openChat = (webhook: WebhookTrigger, threadId?: string) => {
     const bot = state.bots.find((candidate) => candidate.id === webhook.botId);
-    if (bot) openBotThread(dispatch, bot, threadId, showThreads);
+    if (bot) openBotThread(dispatch, bot, threadId ?? webhook.resultsThreadId ?? bot.threadId, showThreads);
   };
 
   return (
-    <div data-triggers-view="" role="region" aria-label={t("triggers.title")} className="min-h-0 flex-1 overflow-y-auto px-6 py-6 max-sm:px-4">
-      <div className="flex w-full flex-col gap-4">
-        <form
+    <div data-triggers-view="" role="region" aria-label={t("triggers.title")} className={profile ? "min-w-0" : "min-h-0 flex-1 overflow-y-auto px-6 py-6 max-sm:px-4"}>
+      {profile && <PageHeader name="webhooks" icon={Webhook} title={t("routines.webhooks")} subtitle={t("triggers.subtitle")}
+        actions={bots.length > 0 && <button type="button" data-new-webhook="" className={PAGE_PRIMARY_BUTTON} onClick={() => setEditing("new")}>
+          <Plus size={15} aria-hidden="true" />{t("routines.newWebhook")}
+        </button>} />}
+      <div className={cn("flex w-full flex-col gap-4", profile && "mt-4")}>
+        {profile && bots.length === 0 ? <PageEmpty>{t("triggers.noBots")}</PageEmpty> : <form
           data-trigger-builder
-          className={cn(GROUP_CARD, "px-3.5 py-3")}
+          className={cn(profile
+            ? "flex flex-wrap items-center gap-2 rounded-2xl border border-hairline/50 bg-card"
+            : GROUP_CARD, "px-3.5 py-3")}
           onSubmit={(event) => {
             event.preventDefault();
             void create();
@@ -191,29 +221,34 @@ export function TriggersPanel({
             />
             <span>{t("triggers.should")}</span>
           </div>
-          {isTriggerSourceType(source) && <TypedSourceFields type={source} draft={typedDraft} onChange={setTypedDraft} creating botId={chosenBot} />}
+          {isTriggerSourceType(source) && <TypedFields {...(profile ? { className: "basis-full" } : {})}>
+            <TypedSourceFields type={source} draft={typedDraft} onChange={setTypedDraft} creating botId={chosenBot} />
+          </TypedFields>}
           <MarkdownEditor
             value={prompt}
             onChange={setPrompt}
-            minHeight={90}
+            minHeight={profile ? 34 : 90}
+            compact={profile}
+            expandable={profile}
+            toolbarOnFocus={profile}
             showCount={false}
             dataField="trigger-instructions"
             ariaLabel={t("triggers.instructionsAria")}
             placeholder={t("triggers.instructionsPlaceholder")}
-            className="mt-3"
+            className={profile ? "min-w-36 flex-1" : "mt-3"}
           />
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className={profile ? "ml-auto shrink-0" : "mt-3 flex flex-wrap items-center justify-between gap-3"}>
             {bots.length === 0 ? <p className="text-[12px] text-warning">{t("triggers.noBots")}</p> : <span />}
             <button
               type="submit"
               disabled={creating || !chosenBot}
-              className={cn(PRIMARY_PILL, "gap-2")}
+              className={cn(profile ? PAGE_PRIMARY_BUTTON : PRIMARY_PILL, "gap-2")}
             >
               {creating && <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
               {t("triggers.create")}
             </button>
           </div>
-        </form>
+        </form>}
 
         {error && <div role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-3 text-[12px] text-danger">{error}</div>}
         {ingress && !ingress.available && (
@@ -222,18 +257,11 @@ export function TriggersPanel({
           </div>
         )}
 
-        <section aria-labelledby="triggers-yours" className="flex flex-col gap-2">
-          <div className="flex items-center gap-1.5 px-1">
-            <h3 id="triggers-yours" className="text-[13px] leading-[18px] text-ink-secondary">{t("triggers.yours")}</h3>
-            <span className="text-[12px] tabular-nums text-ink-tertiary">{state.webhooks.length}</span>
-          </div>
-          {state.webhooks.length === 0 ? (
-            <div className={cn(GROUP_CARD, "px-3.5 py-6 text-center text-[13px] text-ink-secondary")}>{t("triggers.empty")}</div>
-          ) : (
-            <ul className={cn(GROUP_CARD, "divide-y divide-hairline/40 py-0")}>
-              {state.webhooks.map((webhook) => webhook.source ? (
+        <TriggerList profile={profile} count={state.webhooks.length}>
+          {state.webhooks.map((webhook) => webhook.source ? (
                 <TypedTriggerRow
                   key={webhook.id}
+                  expansion={expansion(webhook.id)}
                   webhook={webhook}
                   bot={state.bots.find((candidate) => candidate.id === webhook.botId)}
                   setup={setups[webhook.id]}
@@ -242,18 +270,23 @@ export function TriggersPanel({
                   onToggle={() => void invoke(webhook, "toggle")}
                   onDelete={() => void invoke(webhook, "delete")}
                   onEdit={() => setEditing(webhook)}
-                  onSetup={(setup) => setSetups((current) => ({ ...current, [webhook.id]: setup }))}
+                  onSetup={(setup) => rememberSetup(webhook.id, setup)}
                   onOpenChat={(threadId) => openChat(webhook, threadId)}
                 />
               ) : (
                 <TriggerRow
                   key={webhook.id}
+                  expansion={expansion(webhook.id)}
                   webhook={webhook}
                   bot={state.bots.find((candidate) => candidate.id === webhook.botId)}
                   hasCredential={Boolean(credentials[webhook.id])}
                   command={credentials[webhook.id] ? terminalCommand(credentials[webhook.id]!) : ""}
                   working={working}
                   copied={copiedId === webhook.id ? copiedKind : null}
+                  endpointUrl={ingress?.baseUrl && ingress.available ? routineWebhookUrl(ingress.baseUrl, webhook) : credentials[webhook.id]?.endpointUrl}
+                  onCopyUrl={async (url) => {
+                    if (await copyText(url) !== "copied") setError(t("common.copyFailed"));
+                  }}
                   ingressAvailable={ingress?.available !== false}
                   onToggle={() => void invoke(webhook, "toggle")}
                   onDelete={() => void invoke(webhook, "delete")}
@@ -262,9 +295,7 @@ export function TriggersPanel({
                   onOpenChat={(threadId) => openChat(webhook, threadId)}
                 />
               ))}
-            </ul>
-          )}
-        </section>
+        </TriggerList>
       </div>
       {editing && (
         <WebhookEditor
@@ -278,6 +309,20 @@ export function TriggersPanel({
   );
 }
 
+function TriggerList({ profile, count, children }: { profile: boolean; count: number; children: ReactNode }) {
+  if (profile) return <PageSection title={t("triggers.yours")} count={count}>
+    {count > 0 ? <ul className={PROFILE_CARD_ROWS}>{children}</ul> : <PageEmpty>{t("triggers.empty")}</PageEmpty>}
+  </PageSection>;
+  return <section aria-labelledby="triggers-yours" className="flex flex-col gap-2">
+    <div className="flex items-center gap-1.5 px-1">
+      <h3 id="triggers-yours" className="text-[13px] leading-[18px] text-ink-secondary">{t("triggers.yours")}</h3>
+      <span className="text-[12px] tabular-nums text-ink-tertiary">{count}</span>
+    </div>
+    {count === 0 ? <div className={cn(GROUP_CARD, "px-3.5 py-6 text-center text-[13px] text-ink-secondary")}>{t("triggers.empty")}</div>
+      : <ul className={cn(GROUP_CARD, "divide-y divide-hairline/40 py-0")}>{children}</ul>}
+  </section>;
+}
+
 function TriggerRow({
   webhook,
   bot,
@@ -286,6 +331,9 @@ function TriggerRow({
   working,
   copied,
   ingressAvailable,
+  endpointUrl,
+  onCopyUrl,
+  expansion,
   onToggle,
   onDelete,
   onCopy,
@@ -299,13 +347,17 @@ function TriggerRow({
   working: string | null;
   copied: "command" | "token" | null;
   ingressAvailable: boolean;
+  endpointUrl?: string;
+  expansion?: WebhookRowExpansion;
+  onCopyUrl: (url: string) => Promise<void>;
   onToggle: () => void;
   onDelete: () => void;
   onCopy: (copy: "command" | "token", replace: boolean) => void;
   onEdit: () => void;
-  onOpenChat: (threadId: string) => void;
+  onOpenChat: (threadId?: string) => void;
 }) {
   const { state } = useStore();
+  const profile = Boolean(expansion);
   const status = statusFor(webhook);
   const activity = useMemo(
     () => webhookActivity(webhook, state.webhookAttempts, state.routineRuns),
@@ -315,21 +367,7 @@ function TriggerRow({
   // Turning on before the first test request is refused by the server too.
   const waitingForTest = Boolean(webhook.verificationPending && !webhook.enabled);
   const botName = bot?.name ?? t("triggers.deletedBot");
-  return (
-    <li data-trigger-row={webhook.id}>
-      <div className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
-        {bot ? (
-          <BotAvatar bot={bot} state={webhook.enabled ? "idle" : "sleeping"} size={34} animated={false} label={bot.name} />
-        ) : (
-          <div className="flex size-[34px] shrink-0 items-center justify-center rounded-xl bg-raised text-ink-secondary"><Webhook size={16} /></div>
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink">
-            <span className="truncate">{webhook.name}</span>
-            <ArrowRight size={13} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
-            <span className="truncate">{botName}</span>
-          </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-4 text-ink-secondary">
+  const receipt = <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-4 text-ink-secondary">
             <span className={cn("size-1.5 rounded-full", status.dot)} />
             <span className={status.tone}>{status.label}</span>
             <span aria-hidden="true">·</span>
@@ -338,42 +376,15 @@ function TriggerRow({
                 ? t("triggers.received", { count: webhook.deliveryCount, when: relativeTime(webhook.lastReceivedAt) })
                 : t("triggers.neverReceived")}
             </span>
-          </div>
-        </div>
-        <button
-          type="button"
-          disabled={busy || (!hasCredential && !ingressAvailable)}
-          onClick={() => onCopy("command", !hasCredential && !webhook.tokenPending)}
-          className={cn(PILL, "gap-1.5")}
-        >
-          {copied === "command" ? <Check size={13} className="text-success" /> : working === `${webhook.id}:command` ? <Loader2 size={13} className="animate-spin" /> : hasCredential ? <Copy size={13} /> : <Link2 size={13} />}
-          {copied === "command" ? t("triggers.copied") : t(hasCredential ? "triggers.copyCommand" : webhook.tokenPending ? "triggers.showToken" : "triggers.regenerateToken")}
-        </button>
-        <Switch
+          </span>;
+  const toggle = <Switch
           checked={webhook.enabled}
           disabled={busy || waitingForTest}
           title={waitingForTest ? t("triggers.waitingTest") : undefined}
           aria-label={t("triggers.toggleAria", { name: webhook.name })}
           onClick={onToggle}
-        />
-      </div>
-      <details className="group/advanced px-3.5 pb-2.5">
-        <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-full px-1 text-[12px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 [&::-webkit-details-marker]:hidden">
-          {t("triggers.advanced")}
-          <ChevronDown size={13} aria-hidden="true" className="transition-transform group-open/advanced:rotate-180 motion-reduce:transition-none" />
-        </summary>
-        <div className="mt-3 space-y-3 pb-2 text-[12px] leading-relaxed text-ink-secondary">
-          <div className="rounded-xl border border-accent-border/30 bg-inset/60 px-3 py-2.5">
-            {t("triggers.requestTask")} <code className="text-ink">{JSON.stringify({ task: t("triggers.sampleTask") })}</code>. {t("triggers.keepsSetup")}
-          </div>
-          {webhook.prompt ? <p><span className="font-medium text-ink">{t("triggers.defaultInstruction")}</span> {webhook.prompt}</p> : <p>{t("triggers.requestInstruction")}</p>}
-          {webhook.eventTypes?.length ? <p><span className="font-medium text-ink">{t("triggers.acceptedEvents")}</span> {webhook.eventTypes.join(", ")}</p> : <p>{t("triggers.allEvents")}</p>}
-          <p className="flex items-center gap-1.5">
-            {webhook.runOn === "cloud" ? <Cloud size={12} /> : <Laptop size={12} />}
-            <span className="font-medium text-ink">{t("routines.drawer.runsOn")}:</span> {t(webhook.runOn === "cloud" ? "triggers.cloudVm" : "routines.runsOn.local")}
-          </p>
-          <p><span className="font-medium text-ink">{t("triggers.pendingTasks")}</span> {t("triggers.pendingTasksHelp", { count: webhook.maxPendingRuns ?? WEBHOOK_DEFAULT_MAX_PENDING_RUNS })}</p>
-          {hasCredential ? (
+        />;
+  const tokenHint = hasCredential ? (
             <>
               <pre className="overflow-x-auto rounded-xl bg-inset p-3 font-mono text-[11px] whitespace-pre-wrap break-all text-ink-secondary">{command}</pre>
               <p className="text-warning">{t("triggers.tokenOnce")}</p>
@@ -382,24 +393,8 @@ function TriggerRow({
             <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-ink">{t("triggers.tokenPendingBanner")}</p>
           ) : (
             <p>{t("triggers.tokenEnding", { last4: webhook.tokenLast4 ?? "" })}</p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {(hasCredential || webhook.tokenPending) && (
-              <button type="button" disabled={busy || (!hasCredential && !ingressAvailable)} onClick={() => onCopy("command", false)} className={cn(PILL, "gap-1.5")}>
-                {copied === "command" ? <Check size={12} className="text-success" /> : <Copy size={12} />}{t(copied === "command" ? "triggers.copied" : hasCredential ? "engineSetup.copyCommand" : "triggers.showToken")}
-              </button>
-            )}
-            <button type="button" disabled={busy || !ingressAvailable} onClick={() => onCopy("command", true)} className={cn(PILL, "gap-1.5")}>
-              <RotateCw size={12} />{t("triggers.regenerateToken")}
-            </button>
-            <button type="button" disabled={busy} onClick={onEdit} className={cn(PILL, "gap-1.5")}>
-              <Pencil size={12} />{t("triggers.editSettings")}
-            </button>
-            <button type="button" disabled={busy} onClick={onDelete} className={cn(DANGER_PILL, "gap-1.5")}>
-              <Trash2 size={12} />{t("common.delete")}
-            </button>
-          </div>
-          <div>
+          );
+  const deliveries = <div>
             <div className="mb-1 font-medium text-ink">{t("triggers.recentDeliveries")}</div>
             {activity.length === 0 ? (
               <p>{t("triggers.noRequests")}</p>
@@ -421,8 +416,84 @@ function TriggerRow({
                 ))}
               </ul>
             )}
+          </div>;
+  const details = <div className="mt-3 space-y-3 pb-2 text-[12px] leading-relaxed text-ink-secondary">
+          {profile && <>{tokenHint}{deliveries}</>}
+          <div className="rounded-xl border border-accent-border/30 bg-inset/60 px-3 py-2.5">
+            {t("triggers.requestTask")} <code className="text-ink">{JSON.stringify({ task: t("triggers.sampleTask") })}</code>. {t(profile ? "triggers.profileKeepsSetup" : "triggers.keepsSetup")}
           </div>
+          {webhook.prompt ? <p><span className="font-medium text-ink">{t("triggers.defaultInstruction")}</span> {webhook.prompt}</p> : <p>{t("triggers.requestInstruction")}</p>}
+          {webhook.eventTypes?.length ? <p><span className="font-medium text-ink">{t("triggers.acceptedEvents")}</span> {webhook.eventTypes.join(", ")}</p> : <p>{t("triggers.allEvents")}</p>}
+          <p className="flex items-center gap-1.5">
+            {webhook.runOn === "cloud" ? <Cloud size={12} /> : <Laptop size={12} />}
+            <span className="font-medium text-ink">{t("routines.drawer.runsOn")}:</span> {t(webhook.runOn === "cloud" ? "triggers.cloudVm" : "routines.runsOn.local")}
+          </p>
+          <p><span className="font-medium text-ink">{t("triggers.pendingTasks")}</span> {t("triggers.pendingTasksHelp", { count: webhook.maxPendingRuns ?? WEBHOOK_DEFAULT_MAX_PENDING_RUNS })}</p>
+          {!profile && tokenHint}
+          {!profile && <div className="flex flex-wrap gap-2">
+            {(hasCredential || webhook.tokenPending) && (
+              <button type="button" disabled={busy || (!hasCredential && !ingressAvailable)} onClick={() => onCopy("command", false)} className={cn(PILL, "gap-1.5")}>
+                {copied === "command" ? <Check size={12} className="text-success" /> : <Copy size={12} />}{t(copied === "command" ? "triggers.copied" : hasCredential ? "engineSetup.copyCommand" : "triggers.showToken")}
+              </button>
+            )}
+            <button type="button" disabled={busy || !ingressAvailable} onClick={() => onCopy("command", true)} className={cn(PILL, "gap-1.5")}>
+              <RotateCw size={12} />{t("triggers.regenerateToken")}
+            </button>
+            <button type="button" disabled={busy} onClick={onEdit} className={cn(PILL, "gap-1.5")}>
+              <Pencil size={12} />{t("triggers.editSettings")}
+            </button>
+            <button type="button" disabled={busy} onClick={onDelete} className={cn(DANGER_PILL, "gap-1.5")}>
+              <Trash2 size={12} />{t("common.delete")}
+            </button>
+          </div>}
+          {!profile && deliveries}
+        </div>;
+
+  if (expansion) return <ProfileWebhookRow expansion={expansion} id={webhook.id} name={webhook.name} label={`${webhook.name} → ${botName}`}
+    status={receipt} toggle={waitingForTest ? undefined : toggle} details={details}
+    items={(close, reveal) => <>
+      {!busy && <PageMenuItem icon={Pencil} onClick={() => { close(); onEdit(); }}>{t("triggers.editSettings")}</PageMenuItem>}
+      {!busy && endpointUrl && <PageMenuItem icon={Link2} onClick={() => { close(); void onCopyUrl(endpointUrl); }}>{t("triggers.typed.copyUrl")}</PageMenuItem>}
+      {!busy && (hasCredential || (ingressAvailable && webhook.tokenPending)) && <PageMenuItem icon={Copy} onClick={() => { close(); reveal(); onCopy("command", false); }}>
+        {t(hasCredential ? "triggers.copyCommand" : "triggers.showToken")}
+      </PageMenuItem>}
+      {!busy && ingressAvailable && <PageMenuItem icon={RotateCw} onClick={() => { close(); reveal(); onCopy("command", true); }}>{t("triggers.regenerateToken")}</PageMenuItem>}
+      {bot && <PageMenuItem icon={ExternalLink} onClick={() => { close(); onOpenChat(); }}>{t("canvas.openChat")}</PageMenuItem>}
+      {!busy && <><PageMenuSeparator /><PageMenuItem icon={Trash2} danger onClick={() => { close(); onDelete(); }}>{t("common.delete")}</PageMenuItem></>}
+    </>} />;
+  return (
+    <li data-trigger-row={webhook.id}>
+      <div className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
+        {bot ? (
+          <BotAvatar bot={bot} state={webhook.enabled ? "idle" : "sleeping"} size={34} animated={false} label={bot.name} />
+        ) : (
+          <div className="flex size-[34px] shrink-0 items-center justify-center rounded-xl bg-raised text-ink-secondary"><Webhook size={16} /></div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink">
+            <span className="truncate">{webhook.name}</span>
+            <ArrowRight size={13} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+            <span className="truncate">{botName}</span>
+          </div>
+          {receipt}
         </div>
+        <button
+          type="button"
+          disabled={busy || (!hasCredential && !ingressAvailable)}
+          onClick={() => onCopy("command", !hasCredential && !webhook.tokenPending)}
+          className={cn(PILL, "gap-1.5")}
+        >
+          {copied === "command" ? <Check size={13} className="text-success" /> : working === `${webhook.id}:command` ? <Loader2 size={13} className="animate-spin" /> : hasCredential ? <Copy size={13} /> : <Link2 size={13} />}
+          {copied === "command" ? t("triggers.copied") : t(hasCredential ? "triggers.copyCommand" : webhook.tokenPending ? "triggers.showToken" : "triggers.regenerateToken")}
+        </button>
+        {toggle}
+      </div>
+      <details className="group/advanced px-3.5 pb-2.5">
+        <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-full px-1 text-[12px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 [&::-webkit-details-marker]:hidden">
+          {t("triggers.advanced")}
+          <ChevronDown size={13} aria-hidden="true" className="transition-transform group-open/advanced:rotate-180 motion-reduce:transition-none" />
+        </summary>
+        {details}
       </details>
     </li>
   );

@@ -223,3 +223,17 @@ describe("page_comments (2026-10-28, Annotate)", () => {
     expect(answer).toMatchObject({ isError: true, text: "page_id: no page of yours for this person has that id." });
   });
 });
+
+describe("page_records (#6437)", () => {
+  it("reaches this person's page records and reports a refusal", async () => {
+    expect(availableTools(PROFILE).some((tool) => tool.name === "page_records")).toBe(true);
+    expect(availableTools({ ...PROFILE, room: true }).some((tool) => tool.name === "page_records")).toBe(false);
+    const { apiResponse, context } = harness({ ok: true, status: 200, body: { pageId: "page_12345678", docs: [] } });
+    const result = await callTool("page_records", { page_id: "page_12345678", collection: "rows", action: "list" }, context);
+    expect(apiResponse).toHaveBeenCalledWith("/api/internal/page-records", { method: "POST", body: JSON.stringify({ page_id: "page_12345678", collection: "rows", action: "list" }) });
+    expect(JSON.parse(result.text!)).toEqual({ pageId: "page_12345678", docs: [] });
+    const refused = harness({ ok: false, status: 404, body: { error: "page_id: no page of yours for this person has that id." } });
+    const answer = await callTool("page_records", { page_id: "x", collection: "rows", action: "list" }, refused.context);
+    expect(answer).toMatchObject({ isError: true, text: "page_id: no page of yours for this person has that id." });
+  });
+});

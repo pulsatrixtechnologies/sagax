@@ -1,0 +1,68 @@
+[
+  {
+    "scheme": "dark",
+    "before": {
+      "src": "/pages/preview/galleryPage0001/1?bare=1&theme=dark&skin=eyItLWNvZGUtY29sb3Itc2NoZW1lIjoiZGFyayIsIi0tY29sb3ItaW5rIjoiI2Y1ZjVmNSIsIi0tY29sb3ItaW5rLXNlY29uZGFyeSI6IiNmNWY1ZjVhOCIsIi0tY29sb3ItaW5rLXRlcnRpYXJ5IjoiI2Y1ZjVmNThhIiwiLS1jb2xvci1wYW5lbCI6IiMxNjE2MTYiLCItLWNvbG9yLWNhcmQiOiIjMWYxZjFmIiwiLS1jb2xvci1tZW51IjoiIzFmMWYxZiIsIi0tY29sb3ItcmFpc2VkIjoiIzFmMWYxZiIsIi0tY29sb3ItcmFpc2VkLWhvdmVyIjoiIzJjMmMyYyIsIi0tY29sb3ItaW5zZXQiOiIjMWIxYjFiIiwiLS1jb2xvci1oYWlybGluZSI6IiMzNTM1MzUiLCItLWNvbG9yLWFjY2VudCI6IiMzYzc2ZjQiLCItLWNvbG9yLWFjY2VudC1pbmsiOiIjMTIxMjEyIiwiLS1jb2xvci1hY2NlbnQtdGV4dCI6IiNjOGU0ZmYiLCItLWNvbG9yLWZvY3VzIjoiIzRmODZmNyIsIi0tY29sb3ItdW5yZWFkIjoiIzNjNzZmNCIsIi0tY29sb3Itc3VjY2VzcyI6IiMzOGQ1OTEiLCItLWNvbG9yLXdhcm5pbmciOiIjZmY5ODAwIiwiLS1jb2xvci1kYW5nZXIiOiIjZmI2MzY0IiwiLS1jb2xvci1kYW5nZXItaW5rIjoiIzEyMTIxMiIsIi0taWRlbnRpdHktcHVycGxlIjoiIzhkNjljZSIsIi0tZm9udC1zYW5zIjoiXCJHZWlzdCBWYXJpYWJsZVwiLCAtYXBwbGUtc3lzdGVtLCBCbGlua01hY1N5c3RlbUZvbnQsIFwiU0YgUHJvIFRleHRcIixcbiAgICBcIlNlZ29lIFVJXCIsIHN5c3RlbS11aSwgc2Fucy1zZXJpZiIsIi0tcmFkaXVzLWxnIjoiMC41cmVtIiwiLS1yYWRpdXMteGwiOiIwLjc1cmVtIn0&y=0&appearance=application",
+      "bar": [
+        "Retour à Mes apps",
+        "Renommer l'app",
+        "Télécharger",
+        "Épingler dans la barre du haut",
+        "Plus d'options",
+        "Plein écran",
+        "Partager"
+      ],
+      "refreshedLine": false
+    },
+    "after": {
+      "src": "/pages/preview/galleryPage0001/2?bare=1&theme=dark&skin=eyItLWNvZGUtY29sb3Itc2NoZW1lIjoiZGFyayIsIi0tY29sb3ItaW5rIjoiI2Y1ZjVmNSIsIi0tY29sb3ItaW5rLXNlY29uZGFyeSI6IiNmNWY1ZjVhOCIsIi0tY29sb3ItaW5rLXRlcnRpYXJ5IjoiI2Y1ZjVmNThhIiwiLS1jb2xvci1wYW5lbCI6IiMxNjE2MTYiLCItLWNvbG9yLWNhcmQiOiIjMWYxZjFmIiwiLS1jb2xvci1tZW51IjoiIzFmMWYxZiIsIi0tY29sb3ItcmFpc2VkIjoiIzFmMWYxZiIsIi0tY29sb3ItcmFpc2VkLWhvdmVyIjoiIzJjMmMyYyIsIi0tY29sb3ItaW5zZXQiOiIjMWIxYjFiIiwiLS1jb2xvci1oYWlybGluZSI6IiMzNTM1MzUiLCItLWNvbG9yLWFjY2VudCI6IiMzYzc2ZjQiLCItLWNvbG9yLWFjY2VudC1pbmsiOiIjMTIxMjEyIiwiLS1jb2xvci1hY2NlbnQtdGV4dCI6IiNjOGU0ZmYiLCItLWNvbG9yLWZvY3VzIjoiIzRmODZmNyIsIi0tY29sb3ItdW5yZWFkIjoiIzNjNzZmNCIsIi0tY29sb3Itc3VjY2VzcyI6IiMzOGQ1OTEiLCItLWNvbG9yLXdhcm5pbmciOiIjZmY5ODAwIiwiLS1jb2xvci1kYW5nZXIiOiIjZmI2MzY0IiwiLS1jb2xvci1kYW5nZXItaW5rIjoiIzEyMTIxMiIsIi0taWRlbnRpdHktcHVycGxlIjoiIzhkNjljZSIsIi0tZm9udC1zYW5zIjoiXCJHZWlzdCBWYXJpYWJsZVwiLCAtYXBwbGUtc3lzdGVtLCBCbGlua01hY1N5c3RlbUZvbnQsIFwiU0YgUHJvIFRleHRcIixcbiAgICBcIlNlZ29lIFVJXCIsIHN5c3RlbS11aSwgc2Fucy1zZXJpZiIsIi0tcmFkaXVzLWxnIjoiMC41cmVtIiwiLS1yYWRpdXMteGwiOiIwLjc1cmVtIn0&y=0&appearance=application",
+      "bar": [
+        "Retour à Mes apps",
+        "Renommer l'app",
+        "Télécharger",
+        "Épingler dans la barre du haut",
+        "Plus d'options",
+        "Plein écran",
+        "Partager"
+      ],
+      "refreshedLine": false,
+      "drawnAfterMs": 2121,
+      "stillOnMyApps": true,
+      "dialogs": 0
+    },
+    "sameBar": true
+  },
+  {
+    "scheme": "light",
+    "before": {
+      "src": "/pages/preview/galleryPage0001/1?bare=1&theme=light&skin=eyItLWNvZGUtY29sb3Itc2NoZW1lIjoibGlnaHQiLCItLWNvbG9yLWluayI6IiMxYzFjMWMiLCItLWNvbG9yLWluay1zZWNvbmRhcnkiOiIjMWMxYzFjYWQiLCItLWNvbG9yLWluay10ZXJ0aWFyeSI6IiMxYzFjMWNhZCIsIi0tY29sb3ItcGFuZWwiOiIjZjdmN2Y3IiwiLS1jb2xvci1jYXJkIjoiI2VlZWVlZSIsIi0tY29sb3ItbWVudSI6IiNmY2ZjZmMiLCItLWNvbG9yLXJhaXNlZCI6IiNlMWUxZTEiLCItLWNvbG9yLXJhaXNlZC1ob3ZlciI6IiNkN2Q3ZDciLCItLWNvbG9yLWluc2V0IjoiI2U2ZTZlNiIsIi0tY29sb3ItaGFpcmxpbmUiOiIjZDBkMGQwIiwiLS1jb2xvci1hY2NlbnQiOiIjMmEyYTJhIiwiLS1jb2xvci1hY2NlbnQtaW5rIjoiI2ZjZmNmYyIsIi0tY29sb3ItYWNjZW50LXRleHQiOiIjMmEyYTJhIiwiLS1jb2xvci1mb2N1cyI6IiMyYTJhMmEiLCItLWNvbG9yLXVucmVhZCI6IiMyYTJhMmEiLCItLWNvbG9yLXN1Y2Nlc3MiOiIjMWE2OTQzIiwiLS1jb2xvci13YXJuaW5nIjoiIzgyNTQwMCIsIi0tY29sb3ItZGFuZ2VyIjoiI2FmMjgzNCIsIi0tY29sb3ItZGFuZ2VyLWluayI6IiNmZmZmZmYiLCItLWlkZW50aXR5LXB1cnBsZSI6IiM4MDU3QzgiLCItLWZvbnQtc2FucyI6IlwiR2Vpc3QgVmFyaWFibGVcIiwgLWFwcGxlLXN5c3RlbSwgYmxpbmttYWNzeXN0ZW1mb250LCBcIlNGIFBybyBUZXh0XCIsXG4gICAgXCJTZWdvZSBVSVwiLCBzeXN0ZW0tdWksIHNhbnMtc2VyaWYiLCItLXJhZGl1cy1sZyI6IjhweCIsIi0tcmFkaXVzLXhsIjoiMTRweCJ9&y=0&appearance=application",
+      "bar": [
+        "Retour à Mes apps",
+        "Renommer l'app",
+        "Télécharger",
+        "Épingler dans la barre du haut",
+        "Plus d'options",
+        "Plein écran",
+        "Partager"
+      ],
+      "refreshedLine": false
+    },
+    "after": {
+      "src": "/pages/preview/galleryPage0001/2?bare=1&theme=light&skin=eyItLWNvZGUtY29sb3Itc2NoZW1lIjoibGlnaHQiLCItLWNvbG9yLWluayI6IiMxYzFjMWMiLCItLWNvbG9yLWluay1zZWNvbmRhcnkiOiIjMWMxYzFjYWQiLCItLWNvbG9yLWluay10ZXJ0aWFyeSI6IiMxYzFjMWNhZCIsIi0tY29sb3ItcGFuZWwiOiIjZjdmN2Y3IiwiLS1jb2xvci1jYXJkIjoiI2VlZWVlZSIsIi0tY29sb3ItbWVudSI6IiNmY2ZjZmMiLCItLWNvbG9yLXJhaXNlZCI6IiNlMWUxZTEiLCItLWNvbG9yLXJhaXNlZC1ob3ZlciI6IiNkN2Q3ZDciLCItLWNvbG9yLWluc2V0IjoiI2U2ZTZlNiIsIi0tY29sb3ItaGFpcmxpbmUiOiIjZDBkMGQwIiwiLS1jb2xvci1hY2NlbnQiOiIjMmEyYTJhIiwiLS1jb2xvci1hY2NlbnQtaW5rIjoiI2ZjZmNmYyIsIi0tY29sb3ItYWNjZW50LXRleHQiOiIjMmEyYTJhIiwiLS1jb2xvci1mb2N1cyI6IiMyYTJhMmEiLCItLWNvbG9yLXVucmVhZCI6IiMyYTJhMmEiLCItLWNvbG9yLXN1Y2Nlc3MiOiIjMWE2OTQzIiwiLS1jb2xvci13YXJuaW5nIjoiIzgyNTQwMCIsIi0tY29sb3ItZGFuZ2VyIjoiI2FmMjgzNCIsIi0tY29sb3ItZGFuZ2VyLWluayI6IiNmZmZmZmYiLCItLWlkZW50aXR5LXB1cnBsZSI6IiM4MDU3QzgiLCItLWZvbnQtc2FucyI6IlwiR2Vpc3QgVmFyaWFibGVcIiwgLWFwcGxlLXN5c3RlbSwgYmxpbmttYWNzeXN0ZW1mb250LCBcIlNGIFBybyBUZXh0XCIsXG4gICAgXCJTZWdvZSBVSVwiLCBzeXN0ZW0tdWksIHNhbnMtc2VyaWYiLCItLXJhZGl1cy1sZyI6IjhweCIsIi0tcmFkaXVzLXhsIjoiMTRweCJ9&y=0&appearance=application",
+      "bar": [
+        "Retour à Mes apps",
+        "Renommer l'app",
+        "Télécharger",
+        "Épingler dans la barre du haut",
+        "Plus d'options",
+        "Plein écran",
+        "Partager"
+      ],
+      "refreshedLine": false,
+      "drawnAfterMs": 2422,
+      "stillOnMyApps": true,
+      "dialogs": 0
+    },
+    "sameBar": true
+  }
+]

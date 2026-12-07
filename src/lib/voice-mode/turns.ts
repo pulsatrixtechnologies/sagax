@@ -48,10 +48,13 @@ export { looksFrench };
 
 export const FRAME_MS = 32;
 
-/** The endpoint range for each pause preference (the call's settings). */
+/** The endpoint range for each pause preference (the call's settings).
+ * Normal ends a turn on the half second of silence a realtime call waits
+ * (server/voice/realtime-call.ts TURN_SILENCE_MS), and that is its floor:
+ * a learned pause stretches it from there and clean turns bring it back. */
 export const PAUSE_PRESETS = {
   short: { minEndpointMs: 420, endpointMs: 520, maxEndpointMs: 800, incompleteMs: 500, completeMs: 224 },
-  normal: { minEndpointMs: 560, endpointMs: 700, maxEndpointMs: 1_100, incompleteMs: 750, completeMs: 256 },
+  normal: { minEndpointMs: 500, endpointMs: 500, maxEndpointMs: 1_100, incompleteMs: 750, completeMs: 256 },
   patient: { minEndpointMs: 800, endpointMs: 1_000, maxEndpointMs: 1_500, incompleteMs: 1_000, completeMs: 288 },
 } as const;
 
@@ -59,8 +62,10 @@ export const PAUSE_PRESETS = {
  * words to judge an ending by): one steady silence ends the turn, never an
  * early cut on the voice's contour. A quarter second of quiet inside a
  * phrase ("Hello, hello. This is a test.") made three turns and three
- * answers; a plain 850 ms made one. */
-export const STEADY_ENDPOINT = { minEndpointMs: 800, endpointMs: 850, maxEndpointMs: 900, incompleteMs: 0, completeMs: 0 } as const;
+ * answers; a plain steady silence made one. That silence is the half second
+ * a realtime call waits; a person who chose Patient keeps the longer one. */
+export const STEADY_ENDPOINT = { minEndpointMs: 500, endpointMs: 500, maxEndpointMs: 900, incompleteMs: 0, completeMs: 0 } as const;
+export const STEADY_PATIENT_ENDPOINT = { minEndpointMs: 800, endpointMs: 850, maxEndpointMs: 900, incompleteMs: 0, completeMs: 0 } as const;
 
 /** Under this voice probability a silent frame is a confident one. */
 export const QUIET_PROBABILITY = 0.15;
@@ -388,15 +393,17 @@ export class TurnDetector {
   }
 
   /** The steady endpoint of an upload-only call (STEADY_ENDPOINT). */
-  setSteady(): void {
-    this.setRange(STEADY_ENDPOINT);
+  setSteady(preset: PausePreset = "normal"): void {
+    this.setRange(preset === "patient" ? STEADY_PATIENT_ENDPOINT : STEADY_ENDPOINT);
   }
 
   private setRange(range: { minEndpointMs: number; endpointMs: number; maxEndpointMs: number; incompleteMs: number; completeMs: number }): void {
     if (this.o.minEndpointMs === range.minEndpointMs && this.o.maxEndpointMs === range.maxEndpointMs) return;
+    // nothing learned yet: the new range's own start, not a share of the old one
+    const fresh = this.endpoint === this.o.endpointMs;
     const share = (this.endpoint - this.o.minEndpointMs) / Math.max(1, this.o.maxEndpointMs - this.o.minEndpointMs);
     Object.assign(this.o, range);
-    this.endpoint = Math.round(range.minEndpointMs + Math.min(1, Math.max(0, share)) * (range.maxEndpointMs - range.minEndpointMs));
+    this.endpoint = fresh ? range.endpointMs : Math.round(range.minEndpointMs + Math.min(1, Math.max(0, share)) * (range.maxEndpointMs - range.minEndpointMs));
   }
 
   /** Smart Turn's confidence is under SMART_TURN_UNFINISHED. */

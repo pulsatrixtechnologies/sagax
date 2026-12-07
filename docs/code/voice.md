@@ -57,7 +57,8 @@ and "Faster end of turn", the unfinished-clause wait, the continuation of a
 phrase cut by a pause and the barge-in on words, as every streamed call
 does. When each phrase is uploaded there are no words to judge by: one
 steady silence ends it (`STEADY_ENDPOINT` in `src/lib/voice-mode/turns.ts`,
-about 850 ms) and the voice's contour never ends it early, because every
+the half second a realtime call waits; about 850 ms for a person who chose
+Patient) and the voice's contour never ends it early, because every
 ended turn is a whole answer from the bot, and a quarter second of quiet
 inside "Hello, hello. This is a test." used to make three turns and three
 answers. A turn whose final words are already there when it ends (the

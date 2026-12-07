@@ -952,7 +952,7 @@ export class VoiceCall {
     // speaks: one steady silence ends the phrase (STEADY_ENDPOINT). Words
     // that stream in, from any source, follow the person's pause preference.
     const uploads = this.o.localSpeech === true && !this.transcriber.streaming;
-    if (uploads) this.turns.setSteady(); else this.turns.setPause(pause);
+    if (uploads) this.turns.setSteady(pause); else this.turns.setPause(pause);
     // "Faster end of turn": how the voice ends counts (never in Patient, never on a call that uploads each phrase)
     this.turns.setProsody(!uploads && settings.fasterEndOfTurn !== false && pause !== "patient" && settings.input !== "push");
     const level = rms(frame);

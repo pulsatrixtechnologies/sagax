@@ -382,8 +382,9 @@ send carries `voiceCall`, the server knows the thread is on a call (so
 - **Turns.** Silero VAD v5 (on this computer, `models/silero-vad-v5.onnx`)
   gives a voice probability per 32 ms frame; `turns.ts` starts a turn after
   about 190 ms of voice and ends it after an adaptive silence. Settings >
-  End of turn picks the range: Short (420 to 800 ms), Normal (560 to
-  1100 ms, 700 to start) or Patient (800 to 1500 ms). The streaming words
+  End of turn picks the range: Short (420 to 800 ms), Normal (500 to
+  1100 ms, starting at 500: the half second of silence a realtime call
+  waits, which is also its floor) or Patient (800 to 1500 ms). The streaming words
   move it: an unfinished clause (no final punctuation and a trailing "and",
   "to", "the", "de", "pour"..., a trailing comma or filler, or one or two
   words) waits 500 to 1000 ms longer. The socket asks xAI to keep fillers

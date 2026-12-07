@@ -214,6 +214,8 @@ function feed(detector: TurnDetector, frames: Array<{ p: number; n: number; leve
 }
 
 const frames = (ms: number) => Math.round(ms / FRAME_MS);
+/** the silence a realtime call waits (server/voice/realtime-call.ts TURN_SILENCE_MS) */
+const REALTIME_SILENCE_MS = 500;
 
 describe("turn detection (endpointing)", () => {
   it("starts after about 200 ms of voice and ends after the endpoint of silence", () => {
@@ -288,8 +290,35 @@ describe("turn detection (endpointing)", () => {
     expect(detector.endpointMs).toBeGreaterThanOrEqual(PAUSE_PRESETS.patient.minEndpointMs);
     detector.setPause("short");
     expect(detector.endpointMs).toBeLessThanOrEqual(PAUSE_PRESETS.short.maxEndpointMs);
-    expect(PAUSE_PRESETS.short.endpointMs).toBeLessThan(PAUSE_PRESETS.normal.endpointMs);
+    // Normal starts on the realtime call's half second [D-20261206-119], so
+    // Short is no longer under it at the start: the ranges keep their order
+    expect(PAUSE_PRESETS.short.minEndpointMs).toBeLessThan(PAUSE_PRESETS.normal.minEndpointMs);
+    expect(PAUSE_PRESETS.short.maxEndpointMs).toBeLessThan(PAUSE_PRESETS.normal.maxEndpointMs);
     expect(PAUSE_PRESETS.normal.endpointMs).toBeLessThan(PAUSE_PRESETS.patient.endpointMs);
+  });
+
+  it("Normal ends a turn on the half second of silence a realtime call waits, and never under it", () => {
+    // [D-20261206-119]: 500 ms as the realtime call, 700 ms before
+    const detector = new TurnDetector();
+    detector.setPause("normal");
+    const end = feed(detector, [{ p: 0.9, n: frames(900) }, { p: 0.05, n: frames(1200), level: 0.001 }]).find((e) => e.type === "end")!;
+    const silence = end.at - frames(900) * FRAME_MS;
+    expect(silence).toBeGreaterThanOrEqual(REALTIME_SILENCE_MS);
+    expect(silence).toBeLessThanOrEqual(REALTIME_SILENCE_MS + FRAME_MS);
+    for (let i = 0; i < 8; i++) feed(detector, [{ p: 0.9, n: frames(900) }, { p: 0.05, n: frames(1200), level: 0.001 }]);
+    expect(detector.endpointMs).toBe(REALTIME_SILENCE_MS);
+  });
+
+  it("a learned pause stretches Normal from that half second, and clean turns bring it back to it", () => {
+    // [D-20261206-120] with [D-20261206-119]
+    const detector = new TurnDetector();
+    detector.setPause("normal");
+    detector.learnPause(800);
+    expect(detector.endpointMs).toBe(960);
+    for (let i = 0; i < 30; i++) feed(detector, [{ p: 0.9, n: frames(900) }, { p: 0.05, n: frames(1200), level: 0.001 }]);
+    expect(detector.endpointMs).toBe(PAUSE_PRESETS.normal.minEndpointMs);
+    detector.learnPause(1_000); // more than Normal can hold: nothing learned
+    expect(detector.endpointMs).toBe(REALTIME_SILENCE_MS);
   });
 
   it("far-field voice under the person's level is ignored once known", () => {
@@ -331,9 +360,18 @@ describe("Québec French end of speech", () => {
     feed(detector2, [{ p: 0.9, n: frames(900) }]);
     detector2.hint(turn16);
     const end = feed(detector2, [{ p: 0.05, n: frames(800) }]).find((event) => event.type === "end");
-    expect(end).toMatchObject({ type: "end", early: true, endpointMs: LONG_FRENCH_QUIET_MS });
+    // Normal's own endpoint (500 ms [D-20261206-119]) is now under the long
+    // French quiet: the turn ends at the same frame, as an ordinary end
+    expect(end).toMatchObject({ type: "end", endpointMs: PAUSE_PRESETS.normal.endpointMs });
     expect(end!.at).toBe(LONG_FRENCH_QUIET_MS);
     expect(end!.semantic).toBeUndefined();
+    // a longer endpoint (Patient) still ends it early on that quiet
+    const patient = new TurnDetector({ ...PAUSE_PRESETS.patient });
+    feed(patient, [{ p: 0.9, n: frames(900) }]);
+    patient.hint(turn16);
+    const early = feed(patient, [{ p: 0.05, n: frames(800) }]).find((event) => event.type === "end");
+    expect(early).toMatchObject({ type: "end", early: true, endpointMs: LONG_FRENCH_QUIET_MS });
+    expect(early!.at).toBe(LONG_FRENCH_QUIET_MS);
   });
 
   it("a long French prefix still ending on à finishes inside the bench tail", () => {
@@ -378,7 +416,8 @@ describe("Québec French end of speech", () => {
     feed(french, [{ p: 0.9, n: frames(900) }]);
     french.hint("quelle heure est il");
     const frenchEnd = feed(french, [{ p: 0.05, n: frames(800) }]).find((event) => event.type === "end");
-    expect(frenchEnd).toMatchObject({ type: "end", early: true, semantic: true, endpointMs: LONG_FRENCH_QUIET_MS });
+    // the same frame as Normal's own endpoint since [D-20261206-119]: an ordinary end, not an early one
+    expect(frenchEnd).toMatchObject({ type: "end", endpointMs: PAUSE_PRESETS.normal.endpointMs });
     expect(frenchEnd!.at).toBe(LONG_FRENCH_QUIET_MS);
 
     const patient = new TurnDetector({ ...PAUSE_PRESETS.normal });

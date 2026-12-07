@@ -38,10 +38,19 @@ describe("the steady endpoint of an upload-only call", () => {
     expect(turnsEnded(detector, phrase, "Hello, hello.")).toBe(1);
   });
 
-  it("the steady silence is about 850 ms and has no early end", () => {
+  it("the steady silence is the half second a realtime call waits, and has no early end", () => {
+    // [D-20261206-119]: 500 ms as the realtime call, about 850 ms before
     expect(STEADY_ENDPOINT.completeMs).toBe(0);
     const detector = new TurnDetector();
     detector.setSteady();
+    detector.setProsody(false);
+    expect(turnsEnded(detector, [700, 448])).toBe(0);
+    expect(turnsEnded(detector, [0, 64])).toBe(1);
+  });
+
+  it("a person who chose Patient keeps the longer steady silence", () => {
+    const detector = new TurnDetector();
+    detector.setSteady("patient");
     detector.setProsody(false);
     expect(turnsEnded(detector, [700, 700])).toBe(0);
     expect(turnsEnded(detector, [0, 300])).toBe(1);

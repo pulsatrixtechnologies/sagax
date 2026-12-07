@@ -67,6 +67,18 @@ export function ReaderCapabilities({ boot, broker }: { boot: ReaderBoot; broker:
             {Object.entries(caps.connectors ?? {}).map(([connector, tools]) => <li key={`c:${connector}`} className="sr-row" data-cap-connector><span className="sr-row-text"><span>{text("capConnector", { connector, tools: tools.join(", ") })}</span></span></li>)}
           </ul>
           <p className="sr-muted sr-cap-scope">{text(acts ? "capScopeDo" : "capScope")}</p>
+          {state.refresh && (
+            <div className="sr-muted sr-cap-scope" data-cap-refresh>
+              {state.refresh.error
+                ? <span title={state.refresh.error}>{text("capRefreshFailed")}</span>
+                : state.refresh.waiting
+                  ? <span>{text("capRefreshQueued")}</span>
+                  : state.refresh.at !== null
+                    ? <span>{text("capRefreshed", { when: new Date(state.refresh.at).toLocaleString(boot.lang === "fr" ? "fr-CA" : "en-CA") })}</span>
+                    : null}
+              <button type="button" className="sr-button sr-button-small" data-cap-refresh-now onClick={() => void broker.refreshNow()}>{text("capRefreshNow")}</button>
+            </div>
+          )}
           {state.approvals.map((entry) => (
             <div key={entry.id} className="sr-confirm sr-cap-card" role="alert" data-cap-approval={entry.name}>
               <span className="sr-cap-card-title"><ShieldQuestion size={14} aria-hidden="true" />{text(entry.by === "page" ? "capAct" : entry.by === "person" ? "capOwnAsk" : "capAsk")}</span>

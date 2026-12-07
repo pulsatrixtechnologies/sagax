@@ -20,6 +20,7 @@
 //   wrapper -> frame  { type: "sagax-cap-result", v: 1, id, ok: true, value }
 //                     { type: "sagax-cap-result", v: 1, id, ok: false, error, message? }
 //   wrapper -> frame  { type: "sagax-cap-event", v: 1, cap: "data", name }
+//                     { type: "sagax-cap-event", v: 1, cap: "connector", name }  (#6378)
 //   frame -> wrapper  { type: "sagax-cap-hello", v: 1 }   once, when its bridge starts
 //   wrapper -> frame  { type: "sagax-cap-ready", v: 1, taken: true }  when the broker listens
 //                                                        (on start, and in answer to each hello);
@@ -55,7 +56,10 @@
 // the wrapper's bar, as for a data read), `files.add()`, `files.list()`,
 // `files.get(id)`, `files.remove(id)` (lot 5, PageFileInfo), and on `page`
 // `propose({ content, title? })` (lot 6, PageProposal), and
-// `connector.call(connector, tool, args)` (lot 7, PageConnectorAnswer). `params` (#3449): `fresh: true`
+// `connector.call(connector, tool, args)` (lot 7, PageConnectorAnswer), and
+// `connector.subscribe(connector, tool, fn, args?)` (#6378: the same read
+// again on the wrapper's `connector` event, when the page's data schedule or
+// its person's Refresh now read it; a read only, never a change). `params` (#3449): `fresh: true`
 // skips the source's cache; other keys are the source's filter, string
 // values (PAGE_DATA_PARAMS). A `denied` refusal carries `reason`
 // (PageCapDenyReason) on the Error.
@@ -474,11 +478,13 @@ export type PageCapResult =
   | { type: typeof CAP_RESULT_MESSAGE; v: 1; id: number; ok: true; value: unknown }
   | { type: typeof CAP_RESULT_MESSAGE; v: 1; id: number; ok: false; error: PageCapError; message?: string; reason?: PageCapDenyReason };
 
-/** Something a page reads changed: a `data` source (its name), or a
- * `store` collection (lot 3, its name). */
+/** Something a page reads changed: a `data` source (its name), a
+ * `store` collection (lot 3, its name), or (#6378) a `connector` the page's
+ * data schedule or its person's Refresh now read again (its name). */
 export type PageCapEvent =
   | { type: typeof CAP_EVENT_MESSAGE; v: 1; cap: "data"; name: PageDataSource }
-  | { type: typeof CAP_EVENT_MESSAGE; v: 1; cap: "store"; name: string };
+  | { type: typeof CAP_EVENT_MESSAGE; v: 1; cap: "store"; name: string }
+  | { type: typeof CAP_EVENT_MESSAGE; v: 1; cap: "connector"; name: string };
 
 /** GET /api/pages/:id/data/<source>: the source's value for the reader, the
  * addresses the source names as exits (a link to one of them opens without a
@@ -521,6 +527,15 @@ export interface PageViewerInfo {
   handle: string;
   role: "owner" | "editor" | "signed_in" | "anonymous";
   lang: "fr" | "en";
+}
+
+/** #6378: the page's data schedule, as its person's bar reads it. */
+export interface PageDataSchedule {
+  enabled: boolean;
+  intervalSeconds: number;
+  at: number | null;
+  waiting: boolean;
+  error: string;
 }
 
 /** An opaque reference to something of the app a data answer names, for

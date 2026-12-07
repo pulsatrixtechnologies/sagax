@@ -4,15 +4,18 @@
 // M-20261206-024). Its header is a small live drawing of the page, its name
 // and its state; then who can see it (the audience, Share), then its updates
 // (the bot keeps it up to date, its versions), and at the bottom Delete on
-// its own, Pin and Open. Share is the one Share popover
+// its own, Pin and Open. Where the desktop app can install an app on this
+// computer (#6601), a group "This computer" holds Install on this computer or
+// Uninstall (src/lib/installed-apps.ts). Share is the one Share popover
 // (src/components/PageShare.tsx), over a dimmed layer of its own: from this
 // window, or straight from a card's "⋯".
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronRight, Maximize2, Pin, Share, Trash2 } from "lucide-react";
+import { ChevronRight, Maximize2, MonitorDown, MonitorX, Pin, Share, Trash2 } from "lucide-react";
 
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
 import { openPage } from "@/lib/open-page";
 import { api, useStore } from "@/state/store";
 import { shareAudienceBody } from "../../shared/page-audience";
@@ -20,7 +23,7 @@ import type { PublishedPageSummary } from "../../shared/published-pages";
 import { ACCESS_LABEL, pageErrorText, pageFrameAppearance, previewSrc, when } from "./page-controls";
 import { PageSharePopover } from "./PageShare";
 import { PageFrame, PageGlyph } from "./PageViewer";
-import { PagePreviewFrame } from "./PublishedPages";
+import { PageDataRefreshRow, PagePreviewFrame } from "./PublishedPages";
 import { DANGER_PILL, DialogFrame, DialogLayer, PILL, PillSelect, PRIMARY_PILL, SettingsGroup, SwitchRow } from "./SettingsPrimitives";
 
 export type PageLook = { theme: "light" | "dark"; skin: string };
@@ -144,6 +147,8 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
   const [confirmDelete, setConfirmDelete] = useState(initial === "delete");
   const [sharing, setSharing] = useState(false);
   const pendingAudience = useRef<{ audience: string; id?: string } | null>(null);
+  const installedApps = useInstalledApps();
+  const installedHere = installedApps?.has(page.id) === true;
   useModalDialog(dialogRef, onClose, { popoversOwnEscape: true });
   // the delete question takes the focus on its harmless answer
   useEffect(() => { if (confirmDelete) cancelRef.current?.focus({ preventScroll: true }); }, [confirmDelete]);
@@ -167,6 +172,13 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
   const path = usePagePreviewPath(page.id, shownVersion(page));
   const src = path ? previewSrc(path, { bare: true, ...look, appearance }) : null;
   const invited = (page.invites?.people.length ?? 0) + (page.invites?.teams.length ?? 0) > 0;
+  const install = async (on: boolean) => {
+    setBusy(true);
+    setError("");
+    const failed = await setAppInstalled({ appId: page.id, title: page.title }, on);
+    if (failed) setError(t("pages.installFailed"));
+    setBusy(false);
+  };
   const open = () => {
     void openPage({ pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title }, "window");
     onClose();
@@ -261,6 +273,9 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
                 <SwitchRow label={t("pages.keepUpdated")} description={t("pages.keepUpdatedHint")} checked={page.keepUpdated === true} disabled={busy}
                   onChange={(next) => void call("", { method: "PATCH", body: JSON.stringify({ keepUpdated: next }) })} />
               </div>
+              <div className={ROW}>
+                <PageDataRefreshRow page={page} busy={busy} onRefresh={(seconds) => void call("", { method: "PATCH", body: JSON.stringify({ dataRefresh: seconds === null ? null : { intervalSeconds: seconds } }) })} />
+              </div>
             </>}
             <details data-page-manage-versions className={cn(ROW, "group text-[13px] leading-[18px]")}>
               <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 [&::-webkit-details-marker]:hidden">
@@ -293,6 +308,14 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
               </ul>
             </details>
           </SettingsGroup>
+          {installedApps !== null && <SettingsGroup title={t("pages.thisComputer")} groupId="pages.manage.computer">
+            <div data-page-manage-install className={cn(ROW, "flex min-w-0 flex-wrap items-center gap-2 text-[13px] leading-[18px]")}>
+              <p className="min-w-0 flex-1 basis-56 text-[12px] leading-[17px] text-ink-secondary">{t(installedHere ? "pages.installedHintMac" : "pages.installHintMac")}</p>
+              <button type="button" data-page-manage-install-toggle={installedHere ? "uninstall" : "install"} disabled={busy} onClick={() => void install(!installedHere)} className={cn(PILL, "ml-auto shrink-0")}>
+                {installedHere ? <MonitorX size={13} aria-hidden="true" /> : <MonitorDown size={13} aria-hidden="true" />}{t(installedHere ? "pages.uninstall" : "pages.install")}
+              </button>
+            </div>
+          </SettingsGroup>}
           {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         </DialogFrame>
       </DialogLayer>

@@ -15,6 +15,7 @@ import {
   legacyClaudeAutoMemoryDir,
   parseLocalPromptMode,
   usesCompactPrompt,
+  localModelPrompt,
   usesStablePrompt,
 } from "./compact-prompt.ts";
 import { availableTools, catalogProfileFromEnv, compactListed, compactToolsFromEnv } from "../drivers/agents-catalog.ts";
@@ -189,11 +190,33 @@ describe("usesCompactPrompt on a model server of this network (#5927)", () => {
   });
 });
 
+describe("localModelPrompt (#6572)", () => {
+  it("is a compact turn on a local model, never Claude Code on a cloud model nor a turn with the whole list", () => {
+    expect(localModelPrompt({ compact: true, driverKind: "openai-compat", model: "small-local" })).toBe(true);
+    expect(localModelPrompt({ compact: true, driverKind: "piAgent", model: "omlx/Some-Model" })).toBe(true);
+    expect(localModelPrompt({ compact: true, driverKind: "claudeAgent", model: "claude-opus-4" })).toBe(false);
+    expect(localModelPrompt({ compact: true, driverKind: "claudeAgent", model: "omlx::local-35b" })).toBe(true);
+    expect(localModelPrompt({ compact: false, driverKind: "openai-compat", model: "small-local" })).toBe(false);
+  });
+
+  it("#6571: pi on the person's own server of this network leaves the guides out too, through the same compact answer", () => {
+    const model = "px-own-sx-0123456789/m";
+    expect(localModelPrompt({ compact: usesCompactPrompt({ driverKind: "piAgent", model, localModel: true }), driverKind: "piAgent", model })).toBe(true);
+    expect(localModelPrompt({ compact: usesCompactPrompt({ driverKind: "piAgent", model }), driverKind: "piAgent", model })).toBe(false);
+  });
+});
+
 describe("usesCompactPrompt on pi (#1276)", () => {
   it("is on for a pi model of a local host only", () => {
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "omlx/Some-Model" })).toBe(true);
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "anthropic/claude-sonnet-5" })).toBe(false);
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "omlx/Some-Model", bot: "full" })).toBe(false);
+  });
+
+  it("#6571: is on for a pi model of the person's own server on this network, off for the same provider in the cloud", () => {
+    expect(usesCompactPrompt({ driverKind: "piAgent", model: "px-own-sx-0123456789/m", localModel: true })).toBe(true);
+    expect(usesCompactPrompt({ driverKind: "piAgent", model: "px-own-sx-0123456789/m" })).toBe(false);
+    expect(usesCompactPrompt({ driverKind: "piAgent", model: "px-own-sx-0123456789/m", localModel: true, engine: "full" })).toBe(false);
   });
 });
 

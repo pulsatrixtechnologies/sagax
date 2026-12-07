@@ -138,6 +138,37 @@ describe("page share, pin and keep up to date", () => {
     expect(held.page.access).toBe("private");
   });
 
+  it("#6378: the person sets an interval for their declared data, and turns it off", async () => {
+    const pages = store();
+    const page = proposed(pages);
+    const handler = routes(pages);
+    const alice = session("pr_alice");
+    expect(pages.get(page.id)?.dataRefresh).toBeUndefined();
+
+    const on = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { dataRefresh: { intervalSeconds: 300 } });
+    expect(on.status).toBe(200);
+    expect((on.body as { page: Record<string, unknown> }).page.dataRefresh).toMatchObject({ enabled: true, intervalSeconds: 300, at: null, error: "" });
+    expect(pages.get(page.id)?.dataRefresh).toMatchObject({ enabled: true, intervalSeconds: 300, at: 0, waiting: false, error: "" });
+
+    now += 60_000;
+    pages.setDataRefresh(page.id, { enabled: true, intervalSeconds: 300, at: now, waiting: false, error: "GitHub is down" });
+    const changed = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { dataRefresh: { intervalSeconds: 600 } });
+    expect(changed.status).toBe(200);
+    expect((changed.body as { page: Record<string, unknown> }).page.dataRefresh).toMatchObject({ enabled: true, intervalSeconds: 600, at: now, error: "GitHub is down" });
+    expect(pages.get(page.id)?.dataRefresh).toMatchObject({ enabled: true, intervalSeconds: 600, at: now, error: "GitHub is down" });
+
+    const off = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { dataRefresh: null });
+    expect(off.status).toBe(200);
+    expect((off.body as { page: Record<string, unknown> }).page.dataRefresh).toMatchObject({ enabled: false, intervalSeconds: 600 });
+
+    for (const bad of [{ dataRefresh: { intervalSeconds: 5 } }, { dataRefresh: { intervalSeconds: 90_000 } }, { dataRefresh: { intervalSeconds: "60" } }, { dataRefresh: 300 }]) {
+      const refused = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, bad);
+      expect(refused.status).toBe(400);
+      expect((refused.body as Record<string, unknown>).code).toBe("bad_data_refresh");
+    }
+    expect((await call(handler, session("pr_bob"), "PATCH", `/api/pages/${page.id}`, { dataRefresh: { intervalSeconds: 60 } })).status).toBe(404);
+  });
+
   it("a person's edit of a page the bot keeps up to date replaces the published version and not the audience", () => {
     const pages = store();
     const page = proposed(pages);

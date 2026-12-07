@@ -12,7 +12,7 @@ import { PageCapabilityStrip } from "./PageCapabilityStrip";
 const CAPS: PageCapabilities = { data: [], viewer: false, open: false, files: [], connectors: { GitHub: ["create_issue"] } };
 const card = (over: Partial<PendingApproval>): PendingApproval => ({ id: 1, name: "connector:GitHub__create_issue", label: "GitHub: create_issue (acc)", at: 0, by: "page", always: true, ...over });
 function render(approvals: PendingApproval[]): string {
-  const state: CapabilityState = { loaded: true, caps: CAPS, reads: [], approvals, links: [] };
+  const state: CapabilityState = { loaded: true, caps: CAPS, reads: [], approvals, links: [], refresh: null };
   const broker = { getState: () => state, subscribe: () => () => undefined } as unknown as CapabilityBroker;
   return renderToStaticMarkup(createElement(PageCapabilityStrip, { broker }));
 }

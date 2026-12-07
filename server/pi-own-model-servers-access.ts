@@ -3,7 +3,7 @@
 import type { TurnAccessInput } from "./contracts.ts";
 import { DATA_DIR } from "./config.ts";
 import { modelServerAccess, type ModelServer } from "./drivers/pi-model-servers.ts";
-import { ownModelServers, PiOwnModelServersStore, type OwnModelServer, type OwnServerScope } from "./pi-own-model-servers.ts";
+import { ownModelServers, ownServerOnThisNetwork, PiOwnModelServersStore, type OwnModelServer, type OwnServerScope } from "./pi-own-model-servers.ts";
 
 let shared: PiOwnModelServersStore | null = null;
 
@@ -28,6 +28,15 @@ export function ownModelServerConnections(organization: boolean, person: string 
   } catch {
     return [];
   }
+}
+
+/** Whether an engine answers a model server of this machine or network for
+ * this model and person: the chat engine's own flag (`localModel`, #5927),
+ * or pi on one of the person's own servers there (#6571). The one answer the
+ * compact prompt reads (context/compact-prompt.ts usesCompactPrompt). */
+export function engineOnLocalModel(instance: { driverKind?: string; localModel?: boolean } | undefined, model: string | null | undefined, organization: boolean, person: string | null | undefined): boolean {
+  if (instance?.localModel === true) return true;
+  return instance?.driverKind === "piAgent" && ownServerOnThisNetwork(ownModelServerConnections(organization, person), model);
 }
 
 /** A person's own servers as pi model servers. */

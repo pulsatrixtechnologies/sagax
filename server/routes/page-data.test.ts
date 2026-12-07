@@ -21,7 +21,7 @@ function page(over: Partial<PageRecord> = {}): PageRecord {
   return { id: "page-1", ownerId: "person-a", botId: "lead-bot", threadId: "t", access: "org", status: "published", currentVersion: 1, expiresAt: null, versions: [{ n: 1, kind: "html", title: "Board" }, { n: 2, kind: "html", title: "Board v2" }], ...over } as unknown as PageRecord;
 }
 
-function world(options: { caps?: PageCapabilities | null; capsOf?: (n?: number) => PageCapabilities | null; record?: PageRecord; orgRule?: PageDataRouteDeps["orgRule"] } = {}) {
+function world(options: { caps?: PageCapabilities | null; capsOf?: (n?: number) => PageCapabilities | null; record?: PageRecord; orgRule?: PageDataRouteDeps["orgRule"]; refresh?: PageDataRouteDeps["refresh"] } = {}) {
   const record = options.record ?? page();
   const read = vi.fn(async (auth: RequestAuth, _input: { fresh?: boolean; page?: { id: string; botId: string } }) => {
     const who = (auth as { session: { principalId: string } }).session.principalId;
@@ -53,6 +53,7 @@ function world(options: { caps?: PageCapabilities | null; capsOf?: (n?: number) 
     approvals,
     watch,
     ...(options.orgRule ? { orgRule: options.orgRule } : {}),
+    ...(options.refresh ? { refresh: options.refresh } : {}),
     now: () => NOW,
   };
   return { routes: createPageDataRoutes(deps), read, approvals, live, watch };
@@ -104,6 +105,44 @@ describe("page data: the reader's own data, never another's", () => {
     expect(answer.status).toBe(403);
     expect(answer.body.code).toBe("not_declared");
     expect(none.read).not.toHaveBeenCalled();
+  });
+
+  it("#6378: the page's person refreshes declared data now, and another reader sees no schedule", async () => {
+    const stored = { enabled: true, intervalSeconds: 600, at: NOW, waiting: false, error: "" };
+    const refresh = {
+      refreshNow: vi.fn(async () => ({ ...stored, at: NOW + 5, error: "" })),
+      noteConnectorRead: vi.fn(),
+    };
+    const { routes } = world({ refresh, record: page({ dataRefresh: stored }) });
+    // the schedule comes with the capabilities, to the page's person only
+    const other = await call(routes, as("person-b"), "/api/pages/page-1/capabilities");
+    expect(other.status).toBe(200);
+    expect(other.body.refresh).toBeUndefined();
+    const mine = await call(routes, as("person-a"), "/api/pages/page-1/capabilities");
+    expect(mine.body.refresh).toEqual({ enabled: true, intervalSeconds: 600, at: NOW, waiting: false, error: "" });
+
+    // one refresh path: Refresh now. The schedule is set on the page (PATCH), never here.
+    const ran = await call(routes, as("person-a"), "/api/pages/page-1/data-refresh", "POST", {});
+    expect(ran.status).toBe(200);
+    expect(refresh.refreshNow).toHaveBeenCalledWith("page-1");
+    expect(ran.body).toEqual({ refresh: { ...stored, at: NOW + 5 } });
+    expect((await call(routes, as("person-a"), "/api/pages/page-1/refresh")).result).toBe(PASS);
+    expect((await call(routes, as("person-a"), "/api/pages/page-1/data-refresh")).status).toBe(404);
+
+    expect((await call(routes, as("person-b"), "/api/pages/page-1/data-refresh", "POST", {})).status).toBe(403);
+    expect((await call(routes, as("person-a", true), "/api/pages/page-1/data-refresh", "POST", {})).status).toBe(403);
+    expect(refresh.refreshNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("#6378: answers not_found to Refresh now on a page the schedule may not read", async () => {
+    const refresh = {
+      refreshNow: vi.fn(async () => { throw Object.assign(new Error("This page does not exist."), { code: "not_found" }); }),
+      noteConnectorRead: vi.fn(),
+    };
+    const { routes } = world({ refresh });
+    const answer = await call(routes, as("person-a"), "/api/pages/page-1/data-refresh", "POST", {});
+    expect(answer.status).toBe(404);
+    expect(answer.body.code).toBe("not_found");
   });
 
   it("answers 404 to a reader who may not read the page, as for a missing one", async () => {

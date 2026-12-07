@@ -65,7 +65,10 @@ export class PageDataApprovals {
     }
   }
 
-  private keptAlways(ask: Pick<PageDataAsk, "person" | "pageId" | "source">): boolean {
+  /** The reader kept "Always allow" for this read (and the organization
+   * still offers it). An "Allow once" does not count here: a page's data
+   * schedule, with nobody there, reads only on this (#6378). */
+  keptAlways(ask: Pick<PageDataAsk, "person" | "pageId" | "source">): boolean {
     return this.alwaysOffered() && this.alwaysMap().has(alwaysKey(ask));
   }
 

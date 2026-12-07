@@ -2,7 +2,7 @@
 // other endpoints that speak the OpenAI chat-completions contract.
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
 import { isLoopback } from "../engines/provider-key-check.ts";
-import { publishedContextWindow } from "../pages/published-context-window.ts";
+import { publishedContextWindow, serverPropsContextWindow } from "../pages/published-context-window.ts";
 import { refusedModelsStore } from "../models/refused-models.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
 import { anthropicTransport } from "./anthropic-compat.ts";
@@ -390,6 +390,11 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             // a mode's pick). A provider's own cloud catalog stays official.
             ...(localNetwork ? localRow : config.catalog === "openai" || config.personal ? {} : { custom: true }),
           }));
+        }
+        // #6574: a llama.cpp build that lists no window for its one model says it in its properties.
+        if (localNetwork && options.length === 1 && !options[0]!.contextWindow) {
+          const window = await serverPropsContextWindow(config.url, modelsHeaders());
+          if (window) options[0] = { ...options[0]!, contextWindow: window };
         }
         // A successful image-only or speech-only catalog also recovers from an outage.
         issue = undefined;

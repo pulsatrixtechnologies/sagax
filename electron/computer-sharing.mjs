@@ -258,7 +258,7 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, cu
                 jobSignal.throwIfAborted();
               }
               result = job.operation.action === "agent_sessions"
-                ? agentSessions?.(job.operation.arguments, env.origin)
+                ? await agentSessions?.(job.operation.arguments, env.origin)
                 : await executeSharedOperation(effectiveGrant, job.operation, jobSignal, async () => {
                 if (!live.cua) {
                   const connection = await cuaConnection();

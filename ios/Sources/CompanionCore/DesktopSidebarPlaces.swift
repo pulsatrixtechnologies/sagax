@@ -3,7 +3,7 @@
 // iPad's `DesktopSidebarFooter` reads and the tests pin.
 //
 // - Team map and Automations are not sidebar places on iOS. They live in
-//   the avatar popup, under Settings (`NavigationMenus.accountShortcuts`).
+//   My profile, which the avatar popup opens (#6476).
 // - Templates is experimental: it shows only once Settings > Experimental
 //   features switches it on (`templatesEnabled` in src/lib/feature-flags.ts),
 //   and only for a pairing allowed to open it.

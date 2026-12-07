@@ -1,7 +1,12 @@
 type SessionEndpoint = { port: number; token: string };
-export function startSessionChannel(): Promise<{
+type RunningSession = { engine: string; native: string; cwd: string; name?: string; startedAt?: number };
+export function startSessionChannel(options?: {
+  known?: { has(id: string): boolean; add(id: string): void };
+  running?: () => Promise<RunningSession[]>;
+}): Promise<{
   hook: SessionEndpoint;
   app: SessionEndpoint;
+  refresh(): Promise<void>;
   operate(args: unknown, scope: string): unknown;
   close(): void;
 }>;

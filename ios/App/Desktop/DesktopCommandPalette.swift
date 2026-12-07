@@ -298,12 +298,12 @@ struct DesktopCommandPalette: View {
         if gate.allows(.createBot) {
             out.append(Item(id: "cmd:newBot", group: .navigation, label: String(localized: "New bot"), detail: hintSidebar, words: [nav], action: .newBot))
         }
-        let shortcuts = NavigationMenus.accountShortcuts(gate: gate, connected: session.connection != nil)
-        if shortcuts.contains(.automations) {
+        // Routines and Team map, once a server is paired, as the desktop's palette lists them
+        if session.connection != nil {
             out.append(Item(id: "cmd:routines", group: .navigation, label: String(localized: "Routines"), detail: hintSidebar, words: [nav, "automations"], action: .routines))
-        }
-        if shortcuts.contains(.teamMap) {
-            out.append(Item(id: "cmd:teamMap", group: .navigation, label: String(localized: "Team map"), detail: hintSidebar, words: [nav], action: .teamMap))
+            if gate.allows(.teamMap) {
+                out.append(Item(id: "cmd:teamMap", group: .navigation, label: String(localized: "Team map"), detail: hintSidebar, words: [nav], action: .teamMap))
+            }
         }
         out.append(Item(id: "cmd:connectApps", group: .navigation, label: String(localized: "Connections"), detail: hintConnect, words: [nav, "plugins", "apps"], action: .capabilities))
         let settingsWord = Self.label(.settings)

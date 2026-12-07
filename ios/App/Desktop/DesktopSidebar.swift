@@ -613,7 +613,7 @@ final class DesktopSidebarFlags: ObservableObject {
 
     func apply(_ config: DesktopSettingsConfig?) {
         guard let features = config?.features else { return }
-        self.features = ServerFeatures(browser: features.browser, templates: features.templates, profilePage: features.profilePage)
+        self.features = ServerFeatures(browser: features.browser, templates: features.templates)
     }
 }
 

@@ -66,7 +66,7 @@ function ProfileFixture() {
 }
 
 function mount(action: Action = { type: "showAchievements" }) {
-  const config = { features: { skillAuthoring: true, profilePage: true }, profile: { name: "Sam Rivera" } } as AppState["config"];
+  const config = { features: { skillAuthoring: true }, profile: { name: "Sam Rivera" } } as AppState["config"];
   let state = reducer({ ...initialState, connected: true, hydrated: true, config }, action);
   source = createStoreSource<AppState, Action>(state, (next) => {
     state = reducer(state, next);

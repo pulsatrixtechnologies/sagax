@@ -193,13 +193,16 @@ final class SettingsAppearanceUITests: XCTestCase {
         let wasPublic = (before["settings"] as? [String: Any])?["public"] as? Bool ?? false
         let app = launch()
         // #220: Achievements left Settings for their own window, opened
-        // from the account menu
+        // from My profile (#6476), which the account menu's header opens
         XCTAssertFalse(app.element("settings-achievements").exists)
         app.element("settings-close").tap()
         let account = app.element("home-apps")
         XCTAssertTrue(account.waitForExistence(timeout: 10))
         account.tap()
-        let entry = app.element("account-menu.achievements")
+        let header = app.element("account-menu.header")
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        header.tap()
+        let entry = app.element("my-profile-entry.achievements")
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
         entry.tap()
         XCTAssertTrue(app.element("achievements-points").waitForExistence(timeout: 15))
@@ -297,11 +300,14 @@ final class SettingsAppearanceUITests: XCTestCase {
     @MainActor
     private func quickCreate(_ name: String, in app: XCUIApplication) {
         if !app.segmentedControls["routines-section"].exists {
-            // Automations opens from the account menu, under Settings
+            // Routines opens from My profile, which the account menu's header opens (#6476)
             XCTAssertTrue(app.buttons["home-apps"].waitForExistence(timeout: 30))
             app.buttons["home-apps"].tap()
-            let automations = app.buttons["account-menu.automations"]
-            XCTAssertTrue(automations.waitForExistence(timeout: 5))
+            let header = app.buttons["account-menu.header"]
+            XCTAssertTrue(header.waitForExistence(timeout: 5))
+            header.tap()
+            let automations = app.buttons["my-profile-entry.routines"]
+            XCTAssertTrue(automations.waitForExistence(timeout: 10))
             automations.tap()
             XCTAssertTrue(app.segmentedControls["routines-section"].waitForExistence(timeout: 15))
             app.element("automations-next").tap()

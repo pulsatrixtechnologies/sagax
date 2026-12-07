@@ -466,6 +466,10 @@ export async function startFakeServer({ log = () => {} } = {}) {
       SAGAX_PORT: String(port),
       SAGAX_TEST_CONNECTOR_HOST: callsFile,
       SAGAX_TEST_INTERNAL_CAPABILITY_KEY: "connectors-live-fake-capability-key-0123456789",
+      // The "Live API engine" stub stands for a cloud provider on a loopback
+      // address, which since #5927 gets the compact tool list (call_connector
+      // behind search_tools); a live run reads a cloud engine's whole list.
+      SAGAX_LOCAL_PROMPT: "full",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

@@ -44,6 +44,13 @@ it("delivers plugin skills on an API turn with tools, preserves bytes across swi
     }
     let body = "";
     for await (const chunk of req) body += chunk;
+    // A loopback URL is a model server of this machine (#5927), which Sagax
+    // also asks what it announces: this fake answers chat requests only.
+    if (!body.trim()) {
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end("{}");
+      return;
+    }
     const request = JSON.parse(body) as ChatRequest;
     requests.push(request);
     const frame = (delta: unknown, finish_reason: string | null) => `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
@@ -76,8 +83,11 @@ it("delivers plugin skills on an API turn with tools, preserves bytes across swi
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("fixture provider address missing");
 
+  // The API engine is a loopback fake that stands for a cloud provider: since
+  // #5927 a model server of this machine gets the compact tool list, so the
+  // suite keeps the whole list with the product's own switch.
   const fixture = await launchVerificationServer(
-    { ...process.env, SAGAX_LIMIT_FAILOVER: "0" },
+    { ...process.env, SAGAX_LIMIT_FAILOVER: "0", SAGAX_LOCAL_PROMPT: "full" },
     undefined, undefined, undefined, undefined, undefined, [], undefined, undefined,
     {
       prepareDataDir(dataDir) {

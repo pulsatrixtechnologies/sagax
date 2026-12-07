@@ -135,6 +135,8 @@ async function start() {
       // C1's broken engine answers 429. Limit failover would resend that
       // message on a working engine, so the console would never see a failure.
       SAGAX_LIMIT_FAILOVER: "0",
+      // The written Claude list: the fixture key is never read live (#6256).
+      SAGAX_DISABLE_LIVE_MODEL_LISTS: "1",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

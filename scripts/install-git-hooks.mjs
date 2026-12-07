@@ -21,7 +21,7 @@ try {
 }
 try {
   execFileSync("git", ["config", "core.hooksPath", "scripts/git-hooks"], { cwd: root, stdio: "ignore" });
-  console.log("git hooks: core.hooksPath -> scripts/git-hooks (pre-push runs pnpm verify:merge through a queue on the machine that pushes, 2 at a time when memory allows (SAGAX_GATE_LANES), git env sanitized; SAGAX_SKIP_HOOKS=1 or --no-verify to skip)");
+  console.log("git hooks: core.hooksPath -> scripts/git-hooks (pre-push runs the light gate on a working push, and pnpm verify:merge on a push to main or release/*, through a queue on the machine that pushes, 2 at a time when memory allows (SAGAX_GATE_LANES), git env sanitized; SAGAX_SKIP_HOOKS=1 or --no-verify to skip)");
 } catch {
   // a checkout we cannot configure: the hook is a convenience, not a gate
 }

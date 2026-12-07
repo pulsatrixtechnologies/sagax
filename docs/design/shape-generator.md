@@ -1,11 +1,12 @@
 # Générateur de formes de mascotte
 
-Le « + » du sélecteur de mascotte (desktop, onglet Formes) offre Generate et
-Import [D-20261127-005] (#5450, suite de #5369) : la personne décrit une forme,
-le modèle Auto du bot renvoie une définition open-bot-avatar, l'aperçu s'affiche
-dans le panneau, puis Garder / Réessayer / Annuler. La définition passe par
-`parseEngineAvatar` (la même vérification que l'import) avant d'être ajoutée.
-Par personne (propriétaire du bot), sans administrateur.
+Le sélecteur de mascotte du bureau n'offre plus Generate ni Upload (#6416).
+Le téléphone les garde : son volet d'apparence génère une définition et en
+importe une, et il peut aussi générer une image ou poser une photo. La
+personne décrit une forme, le modèle Auto du bot renvoie une définition,
+l'aperçu s'affiche, puis Garder / Réessayer / Annuler. La définition passe
+par `parseEngineAvatar` (la même vérification que l'import) avant d'être
+ajoutée. Par personne (propriétaire du bot), sans administrateur.
 
 Le format portable plus ancien (`schemaVersion`) et le script
 `scripts/generate-shape.mjs` restent pour produire une forme hors de l'app.
@@ -15,8 +16,8 @@ Le format portable plus ancien (`schemaVersion`) et le script
 - Desktop et web : la carte « Objects » de l'ancien éditeur de mascotte
   (`MascotLookEditor.tsx`) avec JSON, SVG, Share link, Import JSON et Generate
   shape. L'ancien `ShapeAvatarPanel.tsx` est supprimé (voir l'historique git
-  avant le commit `feat/hide-shape-generator`). Generate et Import revivent
-  dans le panneau « + » du sélecteur ancré (`MascotPicker` / `AddShapePanel`).
+  avant le commit `feat/hide-shape-generator`). Generate et Import ont vécu
+  dans le sélecteur ancré, puis en sont sortis (#6416). Le téléphone les garde.
 - iOS : `ShapeAvatarEditorPanel` retiré de `CharacterEditor` (téléphone et
   tablette : un autre lot). Les huit objets restent choisissables dans la grille.
 - Outil bot `generate_shape_avatar` : retiré du catalogue agents, de la
@@ -31,10 +32,10 @@ Le format portable plus ancien (`schemaVersion`) et le script
 | Format portable (schéma v1, validation, compile, partage) | `shared/shape-avatar-def.ts` |
 | Presets d'objets (pad, cup, bulb, say, sprout, tin, tome, ship), SVG fixe | `shared/shape-avatar-presets.ts` |
 | Génération portable (mots-clés, prompt, parse, repli) | `shared/shape-avatar-generate.ts` |
-| Génération moteur open-bot-avatar (picker Generate) | `shared/engine-avatar-generate.ts` |
+| Génération d'une définition de forme (le téléphone) | `shared/engine-avatar-generate.ts` |
 | Module serveur (re-exporte la génération portable, définition d'outil) | `server/media/shape-avatar.ts` |
 | Route publique et interne (répond en format moteur) | `POST /api/bots/:id/shape-avatar/generate`, `/api/internal/shape-avatar/generate` |
-| Client picker | `src/lib/shape-avatar-generate-client.ts`, `MascotPicker` `AddShapePanel` |
+| Client du téléphone | `ios/Sources/CompanionCore/Client+ShapeAvatar.swift` |
 | Contour vivant à partir d'une définition | `shared/shape-avatar-outline.ts` |
 | Géométrie partagée (64 rayons par corps, ancres de visage, yeux, peaux) | `shared/mascot-geometry.json` |
 | Dessin desktop (moteur open-bot-avatar, #4145) | `src/components/shape-avatar.ts`, `ShapeMascot.tsx`, `shared/shape-avatars.json` |

@@ -1,4 +1,4 @@
-import { SESSION_TEXT_LIMIT } from "../../../shared/agent-sessions.mjs";
+import { SESSION_TEXT_LIMIT } from "../../../electron/agent-sessions/operation-rules.mjs";
 import type { ToolCallContext, ToolCallResult } from "../agents-call-types.ts";
 import type { Json } from "../agents-client.ts";
 

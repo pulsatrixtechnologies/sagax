@@ -88,7 +88,7 @@ export function desktopAgentSessions(app, server) {
     dir: join(app.getPath("userData"), "agent-sessions"),
     home: app.getPath("home"),
     executable: process.execPath,
-    script: app.isPackaged ? join(process.resourcesPath, "agent-session-runtime", "electron", "agent-sessions", "hook-cli.mjs")
+    script: app.isPackaged ? join(process.resourcesPath, "app.asar.unpacked", "electron", "agent-sessions", "hook-cli.mjs")
       : fileURLToPath(new URL("./hook-cli.mjs", import.meta.url)),
     changed: endpoint => server()?.postMessage({ type: "sagax:agent-sessions", endpoint }),
   });

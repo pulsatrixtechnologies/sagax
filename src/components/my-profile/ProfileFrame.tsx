@@ -58,6 +58,9 @@ export function ProfileFrame({ view, label, backToProfile = false, onBack, onPro
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    // A confirmation rendered through a portal still bubbles through this
+    // React tree. Let the focused dialog cancel before applying page shortcuts.
+    if (event.target instanceof Element && event.target.closest('[aria-modal="true"]')) return;
     if (event.key !== "Escape" && !isBackShortcut(event.nativeEvent)) return;
     const popover = framePopoverOpen(rootRef.current);
     if (popover) {

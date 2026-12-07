@@ -1,14 +1,16 @@
 // The starter apps' routes (#6381), out of server/routes/published-pages.ts
 // so that file stays under its size pin:
 //   GET  /api/pages/samples            { samples } the samples, with the
-//          declarations the server reads in each sample's own content
+//          declarations the server reads in each sample's own content and
+//          the address of each one's live preview (#6419)
 //   POST /api/pages/samples/:id/copy   { page } a copy becomes the person's
 //          own page: a draft, private, no reading link, published only by
 //          their own Publish
 // A sample is a page like any other; no sample is ever stored as one of the
 // person's pages, and its botId and threadId name the sample, so a sample is
 // never one of their bot's pages and a second copy is another page.
-import { pageAppSample, pageAppSampleFacts, PAGE_APP_SAMPLES, sampleCopyTitle } from "../../src/lib/page-app-samples.ts";
+import { pageAppSample, pageAppSampleFacts, PAGE_APP_SAMPLES, sampleCopyTitle, type PageAppSampleCard } from "../../src/lib/page-app-samples.ts";
+import { samplePreviewPath } from "../pages/page-sample-preview.ts";
 import { failed } from "../pages/published-pages-answers.ts";
 import type { PageRecord, PublishedPages } from "../pages/published-pages.ts";
 import type { PublishedPageSummary } from "../../shared/published-pages.ts";
@@ -26,7 +28,11 @@ export async function pageAppSamples(ctx: RouteContext, deps: {
 }, wire: (page: PageRecord, req: RouteContext["req"]) => PublishedPageSummary): Promise<typeof PASS | void> {
   const { req, res, path, method, auth, json } = ctx;
   if (path === "/api/pages/samples" && method === "GET") {
-    return json(res, 200, { samples: PAGE_APP_SAMPLES.map(pageAppSampleFacts) });
+    // the card's facts and the preview address; the document stays here
+    return json(res, 200, { samples: PAGE_APP_SAMPLES.map((sample): PageAppSampleCard => {
+      const { content, ...facts } = pageAppSampleFacts(sample);
+      return { ...facts, bytes: Buffer.byteLength(content), previewPath: samplePreviewPath(sample.id) };
+    }) });
   }
   const match = method === "POST" ? SAMPLE_COPY.exec(path) : null;
   if (!match) return PASS;

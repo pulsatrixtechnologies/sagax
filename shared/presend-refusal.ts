@@ -1,10 +1,12 @@
 // A turn the engine refused before any prompt reached the model (#2013): the
 // engine was not ready, its configuration conflicts with the bot's, its
 // sign-in expired, or its account is at its limit or out of credit. The maintainer,
-// 2026-11-05: none of these is a red card in the chat. The composer says it
-// in one line with the one thing to do (shared/send-state.ts), and rows of
-// these kinds already stored are not drawn. One copy for the server, which
-// writes no card for them, and the clients, which hide the old ones.
+// 2026-11-05: none of these is a red card in the chat. A configuration conflict
+// or an engine that was not ready is one line on the message bar
+// (shared/send-state.ts). A refused sign-in is not: the chat's reconnect line
+// is that statement. A limit is the conversation's one line. Rows of these
+// kinds already stored are not drawn. One copy for the server, which writes
+// no card for them, and the clients, which hide the old ones.
 import { isEngineLimitWords } from "./engine-limit-words.ts";
 
 /** The Codex selection refusal's words (server/drivers/codex/finish.ts). */

@@ -10,8 +10,10 @@ export function createSettleDirectFollowup(getHost: () => Host): any {
 const INTERRUPTED: DirectTurnOutcome = { ok: false, text: "The coordinated turn was interrupted" };
 
 /** `turnEnded`: the turn itself completed with `given` (the runtime's
- * turn.completed, or its completion read before the dispatch answered). */
-function settleDirectFollowup(generation: string | undefined, given?: DirectTurnOutcome, turnEnded = false) {
+ * turn.completed, or its completion read before the dispatch answered).
+ * `relayed`: a backup engine accepted the same peer request, so the
+ * coordination is no longer this generation's to end. */
+function settleDirectFollowup(generation: string | undefined, given?: DirectTurnOutcome, turnEnded = false, relayed = false) {
   const host = getHost();
 
   if (!generation) return;
@@ -22,7 +24,7 @@ function settleDirectFollowup(generation: string | undefined, given?: DirectTurn
         host.directCoordinationSettlers.delete(generation);
         host.directFollowupSettlers.delete(generation);
       } else {
-        settleDirectFollowup(generation, failed, turnEnded);
+        settleDirectFollowup(generation, failed, turnEnded, relayed);
       }
     }).catch(host.reportBackgroundError);
     return;
@@ -32,9 +34,9 @@ function settleDirectFollowup(generation: string | undefined, given?: DirectTurn
   // continued (the same request sent again after a usage limit,
   // coordinator.continueRoot): without it that root stays open and its
   // teammates' results never resume the requester (#6365 folded the two).
-  if (!turnEnded) {
-    if (given) host.settleDirectCoordination(generation, given);
-    else host.settleDirectCoordination(generation, INTERRUPTED);
+  if (!relayed) {
+    if (given && turnEnded) host.settleDirectCoordination(generation, given);
+    host.settleDirectCoordination(generation, given && !turnEnded ? given : INTERRUPTED);
   }
   const pending = host.directFollowupSettlers.get(generation);
   if (!pending) return;
@@ -69,18 +71,18 @@ export type DirectFollowupCompletion = {
 
 export function settleDirectFollowupCompletion(host: Host, generation: string, { outcome, resend }: DirectFollowupCompletion): void {
   if (!resend) {
-    host.settleDirectFollowup(generation, outcome);
+    host.settleDirectFollowup(generation, outcome, true);
     return;
   }
   void resend.then((sent) => {
     if (!host.directFollowupSettlers.has(generation)) return;
     if (!sent) {
-      host.settleDirectFollowup(generation, outcome);
+      host.settleDirectFollowup(generation, outcome, true);
       return;
     }
     // The backup owns the coordinated node or has started a new root.
     if (!host.directCoordinationSettlers.delete(generation)) host.coordinator.dropTurn(generation, "Retried on another engine");
-    host.settleDirectFollowup(generation, outcome, true);
+    host.settleDirectFollowup(generation, outcome, true, true);
   }).catch(reportBackgroundError);
 }
 

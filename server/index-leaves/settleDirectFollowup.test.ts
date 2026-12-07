@@ -62,6 +62,13 @@ function retryFixture(coordinated: boolean) {
   return { host, root, dropTurn, settle, settleDirectCoordination, resend, resolveResend, complete, ack };
 }
 
+// The turn's own end first, then the plain end of the generation: the second
+// pass is what ends a root this turn only continued.
+const BOTH_PASSES = [
+  [generation, expect.objectContaining({ ok: false, text: "usage limit" })],
+  [generation, { ok: false, text: "The coordinated turn was interrupted" }],
+];
+
 describe("peer retry follow-up settlement", () => {
   it.each([false, true])("retires only the replaced root after a bound retry (coordinated: %s)", async (coordinated) => {
     const fixture = retryFixture(coordinated);
@@ -87,9 +94,27 @@ describe("peer retry follow-up settlement", () => {
     fixture.resolveResend(accepted);
     await vi.waitFor(() => expect(fixture.settle).toHaveBeenCalledOnce());
     if (accepted) expect(fixture.settleDirectCoordination).not.toHaveBeenCalled();
-    else expect(fixture.settleDirectCoordination.mock.calls).toEqual([[
-      generation, expect.objectContaining({ ok: false, text: "usage limit" }),
-    ]]);
+    else expect(fixture.settleDirectCoordination.mock.calls).toEqual(BOTH_PASSES);
+  });
+
+  it("settles a completed turn twice when no peer resend is eligible", async () => {
+    const fixture = retryFixture(true);
+    fixture.host.limitFailover.dispatchOf = () => ({ peerRetry: false });
+    await fixture.ack();
+    fixture.complete();
+
+    expect(fixture.settle).toHaveBeenCalledOnce();
+    expect(fixture.settleDirectCoordination.mock.calls).toEqual(BOTH_PASSES);
+  });
+
+  it("settles a completed turn twice when the backup refuses it after the ACK", async () => {
+    const fixture = retryFixture(true);
+    await fixture.ack();
+    fixture.complete();
+    fixture.resolveResend(false);
+
+    await vi.waitFor(() => expect(fixture.settle).toHaveBeenCalledOnce());
+    expect(fixture.settleDirectCoordination.mock.calls).toEqual(BOTH_PASSES);
   });
 
   it("retains the resend decision even if it resolves before the ACK", async () => {

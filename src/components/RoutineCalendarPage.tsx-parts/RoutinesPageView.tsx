@@ -1,4 +1,4 @@
-import { useRef, type ComponentType } from "react";
+import type { ComponentType } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -37,8 +37,6 @@ import { RoutineScopeBar } from "@/components/routines/RoutineScopeBar";
 import { RoutineAwayBanner } from "@/components/routines/RoutineAwayBanner";
 import { TriggersPanel } from "@/components/TriggersPanel";
 import { cn } from "@/lib/cn";
-import { profilePageEnabled } from "@/lib/feature-flags";
-import type { ProfileViewName } from "@/lib/profile-views";
 import { addDays, atLocalTime, calendarRangeLabel } from "@/lib/routine-calendar";
 import { scheduleLabel } from "@/lib/schedule-label";
 import { PillSelect } from "../SettingsPrimitives";
@@ -48,9 +46,6 @@ import { LimitMoveMenu } from "@/components/automations/LimitMoveMenu";
 import type { Routine } from "@/lib/routines";
 import { RoutinesPagePanels, type RoutinesPanelsChrome } from "./RoutinesPagePanels";
 import type { RoutinesPageModel } from "./useRoutinesPage";
-
-/** The view of My profile each tab of the page is. */
-const PROFILE_TAB_VIEW: Record<"overview" | "calendar" | "logs" | "webhooks", ProfileViewName> = { overview: "routines", calendar: "routines-calendar", logs: "routines-logs", webhooks: "routines-webhooks" };
 
 /** Sibling calendar chrome still declared in the parent module; passed in so
  * this part never imports the parent. */
@@ -113,13 +108,8 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
         {activeFilters > 0 && <button type="button" data-routine-filter-reset onClick={clearFilters} className={PAGE_FILTER_RESET}>{t("routines.scope.reset")}</button>}
     </PageFilters>
   );
-  const framedNavigation = fill && profilePageEnabled(state.config);
   const openWebhookEditor = () => {
     newMenuRef.current?.removeAttribute("open");
-    if (framedNavigation) {
-      dispatch({ type: "showProfile", view: "routines-webhooks" });
-      return;
-    }
     setSection("webhooks");
     setWebhookCreateRequest((request) => request + 1);
   };
@@ -137,7 +127,7 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
                 <Video size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
                 <span><span className="block text-[13px] font-medium text-ink">{t("routineCalendar.scheduledCall")}</span><span className="mt-0.5 block text-[11px] leading-relaxed text-ink-secondary">{t("routineCalendar.scheduledCallHelp")}</span></span>
               </button>}
-              {!routinesOnly && (!framedNavigation || visibleBots.length > 0) && <button type="button" aria-label={t("routineCalendar.createWebhookAria")} disabled={visibleBots.length === 0} onClick={openWebhookEditor} className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40">
+              {!routinesOnly && <button type="button" aria-label={t("routineCalendar.createWebhookAria")} disabled={visibleBots.length === 0} onClick={openWebhookEditor} className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40">
                 <Webhook size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
                 <span><span className="block text-[13px] font-medium text-ink">{t("routines.trigger.webhook")}</span><span className="mt-0.5 block text-[11px] leading-relaxed text-ink-secondary">{t("routineCalendar.webhookHelp")}</span></span>
               </button>}
@@ -154,29 +144,14 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
     </>
   );
   // The tabs under the title: the Overview (list view), the Calendar, the Run
-  // log, plus Webhooks in the legacy navigation. My profile opens Webhooks
-  // from the List menu.
+  // log and Webhooks. Inside My profile the page is RoutinesProfileView, whose
+  // segments are the profile's views.
   // Row menu: "View runs" opens the run log on that routine; a team goal's room opens from its row too.
   const viewRuns = (routine: Routine) => { setStatusFilter("all"); setRoutineFilter(routine.id); setSection("logs"); };
   const tab = section === "logs" ? "logs" : section === "webhooks" ? "webhooks" : scheduleView === "calendar" ? "calendar" : "overview";
-  const badgePressed = useRef(false);
-  const openProblemLogs = () => {
-    if (framedNavigation) {
-      badgePressed.current = true;
-      dispatch({ type: "showRoutines", section: "logs", runStatus: "problems" });
-      return;
-    }
-    setStatusFilter("problems");
-  };
+  // The badge press also bubbles up to its segment, which opens the log.
+  const openProblemLogs = () => setStatusFilter("problems");
   const selectTab = (next: "overview" | "calendar" | "logs" | "webhooks") => {
-    // In My profile (its switch on) each tab is a view of the profile: the store opens it, and a view whose lot has
-    // landed draws its own page there (the List and the Run logs, #6181).
-    // The badge press also bubbles up to its segment.
-    if (next === "logs" && badgePressed.current) {
-      badgePressed.current = false;
-      return;
-    }
-    if (framedNavigation) { dispatch({ type: "showProfile", view: PROFILE_TAB_VIEW[next] }); return; }
     if (next === "logs") { setRoutineFilter(undefined); setSection("logs"); return; }
     if (next === "webhooks") { setSection("webhooks"); return; }
     setSection("calendar");
@@ -204,7 +179,7 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
                 { value: "overview", label: t("routinesOverview.tab.overview"), icon: LayoutList, data: { "data-page-tab": "overview" } },
                 { value: "calendar", label: t("connectApps.capabilities.calendar"), icon: CalendarDays, data: { "data-page-tab": "calendar" } },
                 { value: "logs", label: t("routines.logs"), title: t("routines.logsHint"), icon: ScrollText, data: { "data-page-tab": "logs" }, badge: unseenFailures, badgeLabel: t("routineCalendar.openProblemLogs"), onBadge: openProblemLogs },
-                ...(routinesOnly || framedNavigation ? [] : [{ value: "webhooks" as const, label: t("routines.webhooks"), title: t("triggers.subtitle"), icon: Webhook, data: { "data-page-tab": "webhooks" } }]),
+                ...(routinesOnly ? [] : [{ value: "webhooks" as const, label: t("routines.webhooks"), title: t("triggers.subtitle"), icon: Webhook, data: { "data-page-tab": "webhooks" } }]),
               ]} />
             </div>}
         actions={<>

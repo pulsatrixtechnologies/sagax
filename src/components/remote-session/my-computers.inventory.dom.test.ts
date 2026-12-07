@@ -57,7 +57,7 @@ async function choose(selector: string, value: string) {
 }
 
 async function mount(view: ProfileViewName = "remote") {
-  const config = { features: { profilePage: true }, profile: { name: "Ada" } } as AppState["config"];
+  const config = { profile: { name: "Ada" } } as AppState["config"];
   const start = reducer({ ...initialState, hydrated: true, connected: true, config,
     bots: [{ id: "nimbus", name: "Nimbus", chiefOfStaff: true, modelSelection: { instanceId: "test", model: "test" } }] as Bot[] }, { type: "showProfile", view });
   await act(async () => { root.render(createElement(Harness, { start })); });

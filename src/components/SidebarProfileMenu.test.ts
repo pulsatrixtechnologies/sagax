@@ -178,7 +178,7 @@ describe("outward links", () => {
 describe("profileMenuItems (the reference design's account menu, 2026-10-16)", () => {
   const noop = () => {};
   const handlers = {
-    onAutomations: noop, onMemory: noop, onTeamMap: noop, onRemoteSessions: noop, onSettings: noop, onAchievements: noop, onShortcuts: noop, onReleaseNotes: noop, onAbout: noop,
+    onSettings: noop, onShortcuts: noop, onReleaseNotes: noop, onAbout: noop,
     onViewUsage: noop, onPages: noop, onSwitch: noop, onRename: noop, onAddOrganization: noop, onSignOut: noop, onMobile: noop,
   };
   const items = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
@@ -186,26 +186,22 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     usageRows: [planRow({ weekly: openWindow(42) })],
     monthCost: "$3.10",
     mobile: false,
-    achievementsLabel: "Achievements",
-    automationsActive: false,
-    remoteSessionsActive: false,
     updateItem: null,
     switchTargets: [],
     canAddOrganization: false,
     signOut: false,
     handlers,
+    myProfile: { active: false, onOpen: noop },
     ...patch,
   });
 
-  const toolsOf = (menu: ReturnType<typeof items>) => menu.find((entry) => entry.key === "tools")!;
-
-  it("is Usage, Published pages, Help, Settings, then Tools, in that order", () => {
+  it("is Usage, Published pages, Help, Settings, then My profile, in that order", () => {
     // M-20261129-029: Customize left the account menu for the right-click entry.
-    expect(items().map((entry) => entry.key)).toEqual(["usage", "pages", "help", "settings", "tools"]);
+    expect(items().map((entry) => entry.key)).toEqual(["usage", "pages", "help", "settings", "my-profile"]);
   });
 
   it("hides the Usage row when hideAccountUsage is set (#5443)", () => {
-    expect(items({ hideAccountUsage: true }).map((entry) => entry.key)).toEqual(["pages", "help", "settings", "tools"]);
+    expect(items({ hideAccountUsage: true }).map((entry) => entry.key)).toEqual(["pages", "help", "settings", "my-profile"]);
   });
 
   it("has an entry of its own for Published pages, with an icon, just above Help, that opens the page", () => {
@@ -224,27 +220,6 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     expect(items({ pagesActive: true }).find((item) => item.key === "pages")!.active).toBe(true);
   });
 
-  it("puts Automations, Memory, Team map, Remote sessions and Achievements under Tools, in that order", () => {
-    const tools = toolsOf(items());
-    expect(tools.label).toBe("Tools");
-    expect(tools.submenu!.map((entry) => entry.key)).toEqual(["routines", "memory", "team-map", "remote-sessions", "achievements"]);
-    expect(toolsOf(items({ achievementsLabel: null })).submenu!.map((entry) => entry.key)).toEqual(["routines", "memory", "team-map", "remote-sessions"]);
-  });
-
-  it("shows Remote sessions only on an organization server", () => {
-    const keys = (remoteSessions: boolean) => toolsOf(items({ remoteSessions })).submenu!.map((entry) => entry.key);
-    expect(keys(false)).toEqual(["routines", "memory", "team-map", "achievements"]);
-    expect(keys(true)).toEqual(["routines", "memory", "team-map", "remote-sessions", "achievements"]);
-  });
-
-  it("opens the Remote sessions page from Tools", () => {
-    let opened = 0;
-    const entry = toolsOf(items({ handlers: { ...handlers, onRemoteSessions: () => { opened += 1; } } })).submenu!.find((item) => item.key === "remote-sessions")!;
-    expect(entry).toBeTruthy();
-    entry.onSelect!();
-    expect(opened).toBe(1);
-  });
-
   it("lists neither Approvals nor Code: both open from their address (#approvals, #code)", () => {
     const labels = items().flatMap((entry) => [entry.key, entry.label]);
     for (const gone of ["approvals", "code", "Approvals", "Code"]) expect(labels).not.toContain(gone);
@@ -253,42 +228,9 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     expect(SOURCE.match(/showApprovals/g)).toHaveLength(1);
   });
 
-  it("opens Team map from Tools (Owner, 2026-10-27; Memory sits between Automations and Team map)", () => {
-    let opened = 0;
-    const tools = toolsOf(items({ teamMapActive: true, handlers: { ...handlers, onTeamMap: () => { opened += 1; } } }));
-    const entry = tools.submenu!.find((item) => item.key === "team-map")!;
-    expect(entry.label).toBe("Team map");
-    expect(entry.active).toBe(true);
-    expect(tools.active).toBe(true);
-    entry.onSelect!();
-    expect(opened).toBe(1);
-    // one place in the menu: Tools only, never the top level
-    expect(items().some((item) => item.key === "team-map")).toBe(false);
-  });
-
-  it("leaves Team map out of Tools in the remote client", () => {
-    expect(toolsOf(items({ teamMap: false })).submenu!.some((entry) => entry.key === "team-map")).toBe(false);
-  });
-
-  it("opens Routines from Tools and keeps the tour anchor, with no dot (Owner, 2026-10-18)", () => {
-    let opened = 0;
-    const tools = toolsOf(items({
-      automationsActive: true,
-      handlers: { ...handlers, onAutomations: () => { opened += 1; } },
-    }));
-    const entry = tools.submenu!.find((item) => item.key === "routines")!;
-    expect(entry.label).toBe("Routines");
-    expect(entry.tourId).toBe("nav-automations");
-    expect(entry.active).toBe(true);
-    expect(tools.active).toBe(true);
-    expect(tools.attention).toBeFalsy();
-    expect(tools.attentionTone).toBeUndefined();
-    entry.onSelect!();
-    expect(opened).toBe(1);
-  });
-
-  // My profile (#6129): one row in Tools' place while its switch is on
-  it("shows one My profile row in Tools' place while My profile is on, with the tour's anchor", () => {
+  // My profile (#6129, #6476): one row where Tools › was, for everyone; the
+  // pages that were under Tools are its views
+  it("shows one My profile row in Tools' place, with the tour's anchor and no submenu", () => {
     let opened = 0;
     const menu = items({ myProfile: { active: true, onOpen: () => { opened += 1; } } });
     expect(menu.map((entry) => entry.key)).toEqual(["usage", "pages", "help", "settings", "my-profile"]);
@@ -298,20 +240,9 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     row.onSelect();
     expect(opened).toBe(1);
     expect(items({ myProfile: { active: false, onOpen: noop } }).find((entry) => entry.key === "my-profile")!.active).toBe(false);
-    // off (null or absent): Tools as before
-    expect(items({ myProfile: null }).map((entry) => entry.key)).toEqual(["usage", "pages", "help", "settings", "tools"]);
     setLocale("fr");
     try {
       expect(items({ myProfile: { active: false, onOpen: noop } }).find((entry) => entry.key === "my-profile")!.label).toBe("Mon profil");
-    } finally {
-      setLocale("en");
-    }
-  });
-
-  it("names Tools Outils in French", () => {
-    setLocale("fr");
-    try {
-      expect(toolsOf(items()).label).toBe("Outils");
     } finally {
       setLocale("en");
     }

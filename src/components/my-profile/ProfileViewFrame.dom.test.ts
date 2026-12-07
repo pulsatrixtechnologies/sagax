@@ -15,7 +15,7 @@ import { ProfileHostContext, ProfileViewFrame, useProfileInnerBack } from "./Pro
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const config = { features: { skillAuthoring: true, profilePage: true }, profile: { name: "Sam Rivera" } } as unknown as AppState["config"];
+const config = { profile: { name: "Sam Rivera" } } as unknown as AppState["config"];
 let state: AppState;
 let root: Root;
 let container: HTMLDivElement;

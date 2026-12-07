@@ -117,17 +117,15 @@ describe("buildPaletteSections", () => {
     expect(settings.items[0]!.shortcut).toBeUndefined();
   });
 
-  it("keeps Routines and Team map and adds My profile only while My profile is on (#6129)", () => {
-    const ids = (profilePage?: boolean) => buildPaletteSections(context(profilePage === undefined ? {} : { profilePage }))
+  it("keeps Routines and Team map beside My profile (#6129, #6476)", () => {
+    const ids = buildPaletteSections(context({}))
       .flatMap((section) => section.items.map((item) => item.id));
-    expect(ids()).not.toContain("cmd:myProfile");
-    expect(ids(false)).not.toContain("cmd:myProfile");
-    expect(ids(true)).toEqual(expect.arrayContaining(["cmd:routines", "cmd:teamMap", "cmd:myProfile"]));
-    const nav = buildPaletteSections(context({ profilePage: true })).find((section) => section.group === "navigation")!;
+    expect(ids).toEqual(expect.arrayContaining(["cmd:routines", "cmd:teamMap", "cmd:myProfile"]));
+    const nav = buildPaletteSections(context({})).find((section) => section.group === "navigation")!;
     expect(nav.items.find((item) => item.id === "cmd:myProfile")).toMatchObject({ label: "My profile", detail: "Sidebar", action: { kind: "myProfile" } });
     setLocale("fr");
     try {
-      expect(buildPaletteSections(context({ profilePage: true, query: "profil" })).flatMap((section) => section.items).find((item) => item.id === "cmd:myProfile")?.label).toBe("Mon profil");
+      expect(buildPaletteSections(context({ query: "profil" })).flatMap((section) => section.items).find((item) => item.id === "cmd:myProfile")?.label).toBe("Mon profil");
     } finally {
       setLocale("en");
     }

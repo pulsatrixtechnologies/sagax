@@ -71,7 +71,7 @@ const calls = [{ id: "c1", name: "Team stand-up", description: "", botIds: ["ada
 const start = (extra: Partial<AppState> = {}): AppState => ({
   ...initialState, connected: true, hydrated: true, bots, routines, routineRuns: runs, routineFolders: { ada: ["Reports", "Clients"] }, routinesLoadState: "ready",
   groups: [{ id: "room1", name: "Research room", botIds: ["ada", "nimbus"] }] as unknown as AppState["groups"],
-  config: { ...initialState.config, features: { skillAuthoring: true, profilePage: true }, profile: { name: "Sam Rivera" }, viewer: { principalId: "pr_viewer", profileManagedBy: "perspicax", role: "admin" } } as unknown as AppState["config"],
+  config: { ...initialState.config, features: { skillAuthoring: true }, profile: { name: "Sam Rivera" }, viewer: { principalId: "pr_viewer", profileManagedBy: "perspicax", role: "admin" } } as unknown as AppState["config"],
   ...extra,
 });
 
@@ -96,9 +96,7 @@ function Harness({ first }: { first: AppState }) {
   const onOpenRoom = (id: string) => { rooms.push(id); };
   return createElement(BotEditorStore, {
     value: value as never,
-    children: createElement(ConfirmProvider, null, current.config?.features?.profilePage
-      ? createElement(MyProfileHost, { organization: true, onRoutinesBack: closed, onOpenRoom })
-      : createElement(RoutinesPage, { fill: true, onBack: closed, onOpenRoom })),
+    children: createElement(ConfirmProvider, null, createElement(MyProfileHost, { organization: true, onRoutinesBack: closed, onOpenRoom })),
   });
 }
 
@@ -107,7 +105,7 @@ async function mount(view: "routines" | "routines-logs" | "routines-calendar" | 
   const first = start(extra);
   served = { routines: first.routines, runs: first.routineRuns };
   // a fresh page each time: a second mount in one test starts over
-  const action: Action = first.config?.features?.profilePage ? { type: "showProfile", view, ...(view === "routine-detail" ? { routineId: "r1" } : {}) } : { type: "showRoutines", view: "calendar" };
+  const action: Action = { type: "showProfile", view, ...(view === "routine-detail" ? { routineId: "r1" } : {}) };
   await act(async () => { root.render(createElement(Harness, { key: ++mounts, first: reducer(first, action) })); });
   await settle();
   await settle();
@@ -232,15 +230,6 @@ describe("Routines in My profile: the toolbar", () => {
     await click('[data-page-tab="list"]');
     expect(view()).toBe("routines");
     expect(find("[data-profile-frame]")?.getAttribute("data-profile-view")).toBe("routines");
-  });
-
-  it("keeps the Webhooks segment when the profile switch is off", async () => {
-    const config = start().config!;
-    await mount("routines-calendar", { config: { ...config, features: { skillAuthoring: true, profilePage: false } } });
-    expect(all("[data-routines-tabs] [data-page-tab]").map((tab) => tab.getAttribute("data-page-tab"))).toEqual(["overview", "calendar", "logs", "webhooks"]);
-
-    await click('[data-page-tab="webhooks"]');
-    expect(find('[data-page-tab="webhooks"]')?.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("the problem runs badge sits on Run logs and opens them on the problems", async () => {

@@ -697,42 +697,17 @@ struct DesktopSidebarMenus {
         out.append(DesktopMenuEntry(id: "settings", title: String(localized: "Settings"), icon: .settings, kind: .action {
             model.modal = .settings
         }))
-        var tools: [DesktopMenuEntry] = []
-        let shortcuts = NavigationMenus.accountShortcuts(gate: gate, connected: session.connection != nil)
-        if shortcuts.contains(.automations) {
-            tools.append(DesktopMenuEntry(id: "automations", title: String(localized: "Routines"), icon: .calendarDays, tourAnchor: "nav-automations", kind: .action {
-                model.show(.automations)
-            }))
-        }
-        if shortcuts.contains(.memory) {
-            tools.append(DesktopMenuEntry(id: "memory", title: String(localized: "Memory"), icon: .brain, kind: .action {
-                model.show(.memory)
-            }))
-        }
-        if shortcuts.contains(.teamMap) {
-            tools.append(DesktopMenuEntry(id: "teamMap", title: String(localized: "Team map"), icon: .network, kind: .action {
-                model.show(.teamMap)
-            }))
-        }
-        if AchievementStore.shared.status == .ready {
-            tools.append(DesktopMenuEntry(id: "achievements", title: String(localized: "Achievements"), icon: .trophy, kind: .action {
-                model.modal = .achievements
-            }))
-        }
-        // Browse Bots (Templates, Experimental features)
+        // My profile (#6129, #6476) where Tools was: Routines, Memory, Team map,
+        // Achievements and My computers are its views. It keeps the tour's
+        // anchor that Routines had, as on the desktop.
+        out.append(DesktopMenuEntry(id: "my-profile", title: String(localized: "My profile"), icon: .user, tourAnchor: "nav-automations", kind: .action {
+            model.show(.profile)
+        }))
+        // Browse Bots (Templates, Experimental features), until L15 moves it to Connect apps
         if DesktopSidebarFlags.shared.features?.templates == true, gate.allows(.browseBots) {
-            tools.append(DesktopMenuEntry(id: "templates", title: String(localized: "Browse Bots"), icon: .library, kind: .action {
+            out.append(DesktopMenuEntry(id: "templates", title: String(localized: "Browse Bots"), icon: .library, kind: .action {
                 model.modal = .templates
             }))
-        }
-        if DesktopSidebarFlags.shared.features?.profilePage == true {
-            out.append(DesktopMenuEntry(id: "my-profile", title: String(localized: "My profile"), icon: .user, kind: .action {
-                model.show(.profile)
-            }))
-            // Until L15 moves Browse Bots to Connect apps, preserve its access here.
-            out.append(contentsOf: tools.filter { $0.id == "templates" })
-        } else if !tools.isEmpty {
-            out.append(DesktopMenuEntry(id: "tools", title: String(localized: "Tools"), icon: .wrench, kind: .submenu(tools)))
         }
         // an admin restores every archived bot, a member their own (2026-10-26)
         let archived = DesktopBotArchive.archived(session.state.bots).filter { gate.allows(.botOwnerExtras, bot: $0) }

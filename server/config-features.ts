@@ -80,8 +80,6 @@ export const featureConfigSchema = z.object({
   /** Connected apps (Composio-style triggers and actions). Off until
    * explicitly enabled in Settings > Developer > Experimental. */
   connectedApps: z.boolean().optional(),
-  /** My profile in place of the Tools pages; no Settings row (profilePageEnabled). */
-  profilePage: z.boolean().optional(),
 });
 
 export type FeatureConfig = z.infer<typeof featureConfigSchema>;
@@ -134,12 +132,4 @@ export function routineGroupSettingsEnabled(cfg: ConfigWithFeatures): boolean {
 
 export function templatesEnabled(cfg: ConfigWithFeatures): boolean {
   return cfg.features?.templates === true;
-}
-
-/** My profile (#6129): the Tools menu pages drawn as one profile page in
- * every app. Off unless an explicit `true`, with no Settings row, while the
- * redesign lands in lots; tests and galleries turn it on through the config
- * (PATCH /api/config `{"features": {"profilePage": true}}`). */
-export function profilePageEnabled(cfg: ConfigWithFeatures): boolean {
-  return cfg.features?.profilePage === true;
 }

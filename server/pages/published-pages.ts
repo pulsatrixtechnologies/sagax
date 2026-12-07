@@ -28,7 +28,7 @@
 // folders) and is cached in memory once read (a version never changes).
 // Caps: per person, per bot, per server, versions per page, total bytes.
 import { withoutRecordLinks } from "../../shared/record-cards.ts";
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -36,7 +36,8 @@ import { writeFileAtomic } from "../atomic.ts";
 import { sanitizePageLook, type PageLook } from "../../src/lib/page-look.ts";
 import { applyDesignSystem, BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM, DESIGN_SYSTEM_LIMITS, findDesignSystem, ownDesignSystemId, parseDesignTokens, type DesignSystem } from "../../src/lib/design-systems.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
-import { utf8Slice } from "../../shared/utf8-slice.ts";
+import { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceSlice, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
+export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
 import { pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
@@ -64,53 +65,6 @@ const TOKEN = /^([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{32})$/;
 const TICKET = /^(\d{10,16})\.([A-Za-z0-9_-]{1,200})\.([A-Za-z0-9_-]{32})$/;
 const PAGE_ID = /^[A-Za-z0-9_-]{8,40}$/;
 const CONTENT_CACHE_BYTES = 16 * 1024 * 1024;
-
-/** #3488: the size in bytes and the SHA-256 (hex) of a stored source, the
- * one place both are computed (a proposal's answer, the version listing,
- * a read of the source). Pure. */
-export interface PageSourceDigest { bytes: number; sha256: string }
-
-/** #3488: why a stored source differs from what the bot gave (its file or
- * its text): secret-shaped text masked, a design system applied. */
-export type PageSourceChange = "secret_masked" | "design_system_applied";
-
-export function pageSourceDigest(content: string): PageSourceDigest {
-  const buffer = Buffer.from(content, "utf8");
-  return { bytes: buffer.length, sha256: createHash("sha256").update(buffer).digest("hex") };
-}
-
-/** Default and ceiling of one paged read of a source, in bytes. */
-export const PAGE_SOURCE_READ_BYTES = { default: 32_000, max: 64_000 } as const;
-
-/** #3488: one slice of a source by UTF-8 byte offset (utf8Slice: never
- * cuts a character). Following nextOffset gives slices that concatenate to
- * the source exactly. Pure. */
-export function pageSourceSlice(content: string, offset: number, limit: number): { text: string; offset: number; nextOffset: number | null } {
-  const buffer = Buffer.from(content, "utf8");
-  const slice = utf8Slice(buffer, offset, limit);
-  return { text: buffer.subarray(slice.start, slice.end).toString("utf8"), offset: slice.start, nextOffset: slice.end < buffer.length ? slice.end : null };
-}
-
-/** #3488: the offset and limit of a paged source read (query text or
- * numbers), "whole" when neither is given, null when either is invalid. */
-export function pageSourceRange(offset: unknown, limit: unknown): { offset?: number; limit?: number } | "whole" | null {
-  const given = (value: unknown) => value !== undefined && value !== null && value !== "";
-  if (!given(offset) && !given(limit)) return "whole";
-  const number = (value: unknown) => typeof value === "number" ? value : typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value.trim()) : Number.NaN;
-  const at = given(offset) ? number(offset) : 0;
-  const size = given(limit) ? number(limit) : PAGE_SOURCE_READ_BYTES.default;
-  if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(size) || size < 1 || size > PAGE_SOURCE_READ_BYTES.max) return null;
-  return { offset: at, limit: size };
-}
-
-/** What a read of one version's source answers (the person's editor route
- * and the bot's page_comments action source). */
-export interface PageSourceRead {
-  version: { n: number; kind: PageKind; title: string; bytes: number; sha256: string };
-  content: string;
-  offset: number;
-  nextOffset: number | null;
-}
 
 /** The person a page proposed in this conversation belongs to. Pure. */
 export function pageOwnerFor(task: { ownerPrincipalId?: string } | null | undefined, botOwnerPrincipalId: string): string {
@@ -181,6 +135,8 @@ export interface PageRecord {
    * may use the bot reads it and asks the bot to refresh it. Absent means
    * personal, the default. */
   botShared?: boolean;
+  /** A draft scoped to its conversation, with no reading link or audience. */
+  conversationOnly?: true;
   /** The people and teams the person invited to read it (Share). */
   invites?: PageInvites;
   /** People who may edit this page besides its person (#1704). */
@@ -213,16 +169,21 @@ function sameOwner(a: string | undefined, b: string | undefined): boolean {
  * pages for the same person, or (#3128) one this bot shares in its Library.
  * Never another bot's page, never another person's. */
 export function botMayRevisePage(
-  page: { botId: string; threadId?: string; ownerId?: string; botShared?: boolean },
+  page: { botId: string; threadId?: string; ownerId?: string; botShared?: boolean; conversationOnly?: true },
   by: { botId: string; threadId: string; ownerId?: string },
 ): boolean {
   if (page.threadId === by.threadId) return true;
+  if (page.conversationOnly) return false;
   if (page.botShared === true && page.botId === by.botId) return true;
   return page.botId === by.botId && sameOwner(page.ownerId, by.ownerId);
 }
 
 function refuse(status: 400 | 404 | 409, code: string, error: string): PageError {
   return { ok: false, status, error, code };
+}
+
+function conversationOnlyPage(): PageError {
+  return refuse(409, "conversation_only", "This page stays in its conversation.");
 }
 
 export class PublishedPages {
@@ -614,7 +575,7 @@ export class PublishedPages {
   /** A bot's proposal: a new page, or a new version of one of this
    * conversation's pages (or of this bot's page for the same person). Never
    * published here. */
-  propose(input: { pageId?: string; ownerId?: string; botId: string; threadId: string; title: string; kind: PageKind; content: string; author?: "person"; by?: string; designSystem?: string; designTokens?: unknown }):
+  propose(input: { pageId?: string; ownerId?: string; botId: string; threadId: string; title: string; kind: PageKind; content: string; author?: "person"; by?: string; conversationOnly?: true; designSystem?: string; designTokens?: unknown }):
     { ok: true; page: PageRecord; version: PageVersionRecord } | PageError {
     if (input.kind === "design" && !input.author) {
       const owner = input.pageId ? this.get(input.pageId)?.ownerId ?? input.ownerId : input.ownerId;
@@ -658,6 +619,7 @@ export class PublishedPages {
         ...(input.ownerId ? { ownerId: input.ownerId } : {}),
         botId: input.botId,
         threadId: input.threadId,
+        ...(input.conversationOnly ? { conversationOnly: true } : {}),
         createdAt: now,
         updatedAt: now,
         status: "draft",
@@ -1093,6 +1055,7 @@ export class PublishedPages {
    * they name it here. This does not put the page into that place by itself. */
   share(id: string, audience: PageAudience, by?: string): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
+      if (page.conversationOnly) return conversationOnlyPage();
       const next = pageAudienceOf(audience);
       if (!samePageAudience(pageAudienceOf(page.audience), next)) {
         page.audience = next;
@@ -1115,6 +1078,7 @@ export class PublishedPages {
   /** #3128: share this page in the bot's Library, or keep it personal. */
   setBotShared(id: string, shared: boolean, by?: string): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
+      if (page.conversationOnly && shared) return conversationOnlyPage();
       if ((page.botShared === true) !== shared) {
         if (shared) page.botShared = true;
         else delete page.botShared;
@@ -1145,6 +1109,7 @@ export class PublishedPages {
    * while it is shared with "People you invite". Replaces both lists. */
   setInvites(id: string, invites: PageInvites, by?: string): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
+      if (page.conversationOnly && (invites.people.length > 0 || invites.teams.length > 0)) return conversationOnlyPage();
       const before = JSON.stringify(page.invites ?? { people: [], teams: [] });
       if (before !== JSON.stringify(invites)) {
         page.invites = { people: [...invites.people], teams: [...invites.teams] };
@@ -1157,6 +1122,7 @@ export class PublishedPages {
   /** The person's list of who else may edit this page (#1704). Replaces it. */
   setEditors(id: string, editors: string[], by?: string): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
+      if (page.conversationOnly && editors.length > 0) return conversationOnlyPage();
       const before = JSON.stringify(page.editors ?? []);
       if (before !== JSON.stringify(editors)) {
         if (editors.length) page.editors = [...editors];
@@ -1182,6 +1148,7 @@ export class PublishedPages {
    * see it and until when. Mints a reading link when there is none. */
   publish(id: string, input: { version: number; access: PageAccess; expiresAt: number | null; by?: string }): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
+      if (page.conversationOnly) return conversationOnlyPage();
       const version = page.versions.find((entry) => entry.n === input.version);
       if (!version) return refuse(404, "no_version", "This version does not exist.");
       if (version.state === "declined") return refuse(409, "declined", "This version was declined.");
@@ -1276,6 +1243,13 @@ export class PublishedPages {
     return true;
   }
 
+  removeConversationDrafts(threadIds: readonly string[]): void {
+    const deleted = new Set(threadIds);
+    for (const page of this.load()) {
+      if (page.conversationOnly && deleted.has(page.threadId)) this.remove(page.id);
+    }
+  }
+
   /** The page and version a reading token opens, or null: bad signature,
    * revoked, never published, or past its expiry. */
   open(token: string): { page: PageRecord; version: PageVersionRecord } | null {
@@ -1319,6 +1293,7 @@ export class PublishedPages {
       pinned: page.pinned === true,
       keepUpdated: page.keepUpdated === true,
       botShared: page.botShared === true,
+      ...(page.conversationOnly ? { conversationOnly: true } : {}),
       invites: { people: [...(page.invites?.people ?? [])], teams: [...(page.invites?.teams ?? [])] },
       editors: [...(page.editors ?? [])],
       versions,

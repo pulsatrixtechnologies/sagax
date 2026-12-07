@@ -2,11 +2,11 @@
 //
 //   Usage · N% used ›      (the person's own plan; no percent without one)
 //   Get Sagax on mobile    (only once there is a public link to send)
+//   Published pages        (the person's pages and the samples, a full page)
 //   Help ›                 (Keyboard shortcuts, Release notes, Check for updates, About)
 //   Settings
-//   Tools ›                (Automations, Memory, Team map, Remote sessions, Achievements);
-//                          My profile, one row in its place, while that switch
-//                          is on (#6129, src/components/tools-menu.tsx)
+//   My profile             (where Tools › was: every page that was under it,
+//                           #6129, #6476)
 //   ──────────
 //   Switch organization ›  (this computer and the saved organization servers)
 //   Switch account ›       (a business session: the account in use, then any

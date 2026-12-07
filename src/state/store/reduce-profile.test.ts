@@ -1,5 +1,5 @@
-// My profile's view state (#6129, lot L1): showProfile and profileBack, and
-// every Tools page action naming the view it opened, switch on and off.
+// My profile's view state (#6129, lot L1; #6476): showProfile and
+// profileBack, and every Tools page action naming the view it opened.
 import { describe, expect, it } from "vitest";
 
 import { PROFILE_VIEWS, profileViewPage, profileViewParent, type ProfileViewName } from "@/lib/profile-views";
@@ -7,18 +7,15 @@ import { initialState, type Action, type AppState } from "./model";
 import { reducer } from "./reducer";
 import { currentProfileView } from "./reduce-profile";
 
-const config = (profilePage: boolean | undefined) =>
-  ({ features: { skillAuthoring: true, ...(profilePage === undefined ? {} : { profilePage }) } }) as AppState["config"];
-const on: AppState = { ...initialState, connected: true, hydrated: true, selectedId: "ada", config: config(true) };
-const off: AppState = { ...on, config: config(undefined) };
+const on: AppState = { ...initialState, connected: true, hydrated: true, selectedId: "ada" };
 const run = (state: AppState, ...actions: Action[]) => actions.reduce(reducer, state);
 
 describe("showProfile", () => {
-  it("does nothing while the switch is off, or before the config is known", () => {
-    expect(reducer(off, { type: "showProfile" })).toBe(off);
-    expect(reducer(off, { type: "showProfile", view: "routines" })).toBe(off);
-    const unknown = { ...on, config: null };
-    expect(reducer(unknown, { type: "showProfile" })).toBe(unknown);
+  it("opens the profile whatever the config says, an older `profilePage: false` included (#6476)", () => {
+    expect(reducer({ ...on, config: null }, { type: "showProfile" }).activeView).toBe("profile");
+    const stale = { ...on, config: { features: { skillAuthoring: true, profilePage: false } } as unknown as AppState["config"] };
+    expect(reducer(stale, { type: "showProfile", view: "routines" }).activeView).toBe("routines");
+    expect(currentProfileView(reducer(stale, { type: "showProfile", view: "routines" }))).toBe("routines");
   });
 
   it("opens the profile as a full page: every right panel and window over the chat closes", () => {
@@ -112,15 +109,13 @@ describe("a Tools page's own action names its view (every caller lands in the fr
     // `#achievements/settings` and every older link to the card settings: Edit profile (D-20261202-019)
     [{ type: "showAchievements", category: "settings" }, "achievements", "profile-edit"],
   ];
-  for (const [state, label] of [[on, "switch on"], [off, "switch off"]] as const) {
-    for (const [action, page, view] of cases) {
-      it(`${label}: ${JSON.stringify(action)} opens ${page}, view ${view}`, () => {
-        const next = reducer(state, action);
-        expect(next.activeView).toBe(page);
-        expect(next.profileView.view).toBe(view);
-        expect(currentProfileView(next)).toBe(view);
-      });
-    }
+  for (const [action, page, view] of cases) {
+    it(`${JSON.stringify(action)} opens ${page}, view ${view}`, () => {
+      const next = reducer(on, action);
+      expect(next.activeView).toBe(page);
+      expect(next.profileView.view).toBe(view);
+      expect(currentProfileView(next)).toBe(view);
+    });
   }
 
   it("keeps the routine a routine's page was opened on", () => {
@@ -137,11 +132,11 @@ describe("a Tools page's own action names its view (every caller lands in the fr
     expect(currentProfileView(chat)).toBeNull();
   });
 
-  it("switch off: a Tools page opens exactly as before (its page, its focus), only the view is named", () => {
-    const next = reducer(off, { type: "showRoutines", section: "logs", routineId: "r1" });
+  it("a Tools page opens on its page and its focus, and the view is named beside it", () => {
+    const next = reducer(on, { type: "showRoutines", section: "logs", routineId: "r1" });
     expect(next.activeView).toBe("routines");
     expect(next.routinesFocus).toMatchObject({ section: "logs", routineId: "r1", nonce: 1 });
-    const settings = reducer(off, { type: "showAchievements", category: "settings" });
+    const settings = reducer(on, { type: "showAchievements", category: "settings" });
     expect(settings.activeView).toBe("achievements");
     expect(settings.achievementsFocus).toMatchObject({ category: "settings" });
   });

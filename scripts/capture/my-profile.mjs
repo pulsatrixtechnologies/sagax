@@ -110,8 +110,6 @@ const GALLERIES = {
     ready: "[data-page-header]",
     fixedTime: "2026-11-27T10:54:00Z",
     shots: [
-      { name: "computers-legacy", query: "profile=0", wait: "[data-unattended-host]" },
-      { name: "sessions-legacy", query: "profile=0", click: '[data-remote-tab="sessions"]', wait: "[data-remote-admin-row]" },
       { name: "computers", query: "", wait: "[data-unattended-host]" },
       { name: "computers-more", query: "", click: "[data-page-menu] > summary", menu: "[data-page-menu] > [role=menu]" },
       { name: "computers-add", query: "", click: "[data-profile-add-computer] > summary", menu: "[data-profile-add-computer] > [role=menu]" },
@@ -129,15 +127,13 @@ const GALLERIES = {
     page: "my-profile-routines.html",
     ready: "[data-page-header]",
     shots: [
-      { name: "routine-detail-legacy", query: "view=routine-detail&profile=0", wait: "[data-routine-panel-page]" },
-      { name: "webhooks-legacy", query: "view=routines-webhooks&profile=0", wait: "[data-trigger-builder]" },
-      { name: "routine-detail", query: "view=routine-detail&profile=1", wait: "[data-routine-profile-detail]" },
-      { name: "routine-detail-menu", query: "view=routine-detail&profile=1", click: "[data-routine-detail-menu] > summary", menu: "[data-routine-detail-menu] > [role=menu]" },
-      { name: "webhooks", query: "view=routines-webhooks&profile=1", click: "[data-trigger-row] [data-card-row-open]", wait: "[data-trigger-row] [aria-expanded=true]" },
-      { name: "webhooks-menu", query: "view=routines-webhooks&profile=1", click: "[data-trigger-more]", menu: "[data-anchored-menu]" },
+      { name: "routine-detail", query: "view=routine-detail", wait: "[data-routine-profile-detail]" },
+      { name: "routine-detail-menu", query: "view=routine-detail", click: "[data-routine-detail-menu] > summary", menu: "[data-routine-detail-menu] > [role=menu]" },
+      { name: "webhooks", query: "view=routines-webhooks", click: "[data-trigger-row] [data-card-row-open]", wait: "[data-trigger-row] [aria-expanded=true]" },
+      { name: "webhooks-menu", query: "view=routines-webhooks", click: "[data-trigger-more]", menu: "[data-anchored-menu]" },
     ],
   },
-  // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery with the switch on.
+  // Memory in the profile (#6183): the Notes list and one note's page, on Tools > Memory's gallery inside the frame.
   memory: {
     page: "memory-manager.html",
     ready: '[data-gallery-ready="1"]',
@@ -289,10 +285,6 @@ try {
               const height = await page.evaluate(() => document.querySelector("[data-profile-frame-scroll]")?.scrollHeight ?? 0);
               if (height > viewport.height) await page.setViewportSize({ width: viewport.width, height });
               await page.waitForTimeout(150);
-            }
-            if (shot.name === "sessions-legacy") {
-              await page.locator('[data-remote-tab="sessions"]').evaluate((element) => element.blur());
-              await page.mouse.move(0, 0);
             }
             await page.screenshot({ path: join(outDir, `${name}.png`), ...(id === "routine-and-webhooks" ? { animations: "disabled", caret: "hide" } : {}) });
             if (shot.full) await page.setViewportSize(viewport);

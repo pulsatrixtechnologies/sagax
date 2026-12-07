@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-// My profile's frame (#6129, lot L1): with the switch on, every view and every
-// Tools page action lands in the frame; its round back follows the view's
-// parent, the pill opens the profile, the round close goes back to the chat,
-// and Escape and Cmd+[ follow pageKeyAction. The views' own pages come with
-// their lots, so each slot is a stand-in here.
+// My profile's frame (#6129, lot L1; #6476: for everyone, no switch): every
+// view and every Tools page action lands in the frame; its round back follows
+// the view's parent, the pill opens the profile, the round close goes back to
+// the chat, and Escape and Cmd+[ follow pageKeyAction. The views' own pages
+// come with their lots, so each slot is a stand-in here.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +21,7 @@ vi.mock("./profile-view-slots", async () => {
 
 const { MyProfileHost } = await import("./MyProfileHost");
 
-const config = { features: { skillAuthoring: true, profilePage: true }, profile: { name: "Ada Lovelace", email: "ada@example.test" } } as unknown as AppState["config"];
+const config = { profile: { name: "Ada Lovelace", email: "ada@example.test" } } as unknown as AppState["config"];
 let state: AppState;
 let source: ReturnType<typeof createStoreSource<AppState, Action>>;
 let root: Root | null = null;

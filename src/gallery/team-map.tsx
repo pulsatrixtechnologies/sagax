@@ -6,7 +6,6 @@ import { StrictMode, useEffect, useReducer } from "react";
 import { createRoot } from "react-dom/client";
 
 import { TeamMapPage } from "../components/TeamMapPage";
-import { profilePageEnabled } from "../lib/feature-flags";
 import { loadLocale } from "../lib/i18n";
 import { isProfilePage } from "../lib/profile-views";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -120,12 +119,12 @@ function ProfileGallery() {
   const Host = host!;
   const [current, dispatch] = useReducer(reducer, state, (initial) => reducer({
     ...initial,
-    config: { features: { profilePage: true }, profile: { name: "Avery" } } as AppState["config"],
+    config: { profile: { name: "Avery" } } as AppState["config"],
   }, { type: "showTeamMap" }));
   return (
     <BotEditorStore value={{ ...value, state: current, dispatch }}>
       <div className="app-content-frame relative flex h-dvh min-w-0 flex-col">
-        {profilePageEnabled(current.config) && isProfilePage(current.activeView)
+        {isProfilePage(current.activeView)
           ? <Host organization={false} onRoutinesBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />
           : <div data-gallery-chat="" />}
       </div>

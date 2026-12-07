@@ -49,11 +49,12 @@ public enum MyProfileSections {
     }
 
     // The computers section has an organization and a solo variant. Both
-    // occupy the same place in the section list.
+    // occupy the same place in the section list. My profile is for everyone
+    // (#6476): only a paired server fills it.
     public static func visible(
-        gate: SurfaceGate, features: ServerFeatures?, organization _: Bool, connected: Bool, achievementsReady: Bool
+        gate: SurfaceGate, organization _: Bool, connected: Bool, achievementsReady: Bool
     ) -> [Section] {
-        guard features?.profilePage == true, connected else { return [] }
+        guard connected else { return [] }
         return Section.allCases.filter { section in
             switch section {
             case .achievements: achievementsReady && gate.allows(.achievements)

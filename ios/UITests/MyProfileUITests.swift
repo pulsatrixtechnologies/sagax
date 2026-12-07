@@ -1,16 +1,14 @@
 import XCTest
 
-/// Run against the solo parity fixture, with PARITY_CONFIG_ENDPOINT pointing
-/// at its loopback server (the endpoint in session.json may be a proxy).
+/// Run against the solo parity fixture. My profile is for everyone (#6476):
+/// no server setting turns it on.
 final class MyProfileUITests: XCTestCase {
     @MainActor
-    func testServerSwitchAndProfileNavigation() async throws {
+    func testProfileNavigation() async throws {
         continueAfterFailure = false
         let env = ProcessInfo.processInfo.environment
-        guard let endpoint = env["PARITY_ENDPOINT"], let token = env["PARITY_TOKEN"],
-              let configEndpoint = env["PARITY_CONFIG_ENDPOINT"],
-              let url = URL(string: configEndpoint + "/api/config") else {
-            throw XCTSkip("Run with the isolated parity fixture and its config endpoint.")
+        guard let endpoint = env["PARITY_ENDPOINT"], let token = env["PARITY_TOKEN"] else {
+            throw XCTSkip("Run with the isolated parity fixture.")
         }
 
         let app = XCUIApplication()
@@ -23,24 +21,9 @@ final class MyProfileUITests: XCTestCase {
             app.launchArguments += ["-parityEnvironment", environment]
         }
 
-        try await setProfileSwitch(false, url: url)
         app.launch()
         let sidebar = app.buttons["desktop-sidebar-account"]
         let phone = UIDevice.current.userInterfaceIdiom == .phone
-        if phone {
-            XCTAssertTrue(app.buttons["account-menu.automations"].waitForExistence(timeout: 20))
-            XCTAssertTrue(app.buttons["account-menu.memory"].exists)
-            XCTAssertFalse(app.buttons["account-menu.header"].exists)
-        } else {
-            XCTAssertTrue(sidebar.waitForExistence(timeout: 20))
-            sidebar.tap()
-            XCTAssertTrue(app.buttons["desktop-menu.tools"].waitForExistence(timeout: 5))
-            XCTAssertFalse(app.buttons["desktop-menu.my-profile"].exists)
-        }
-        app.terminate()
-
-        try await setProfileSwitch(true, url: url)
-        app.launch()
         if phone {
             let header = app.buttons["account-menu.header"]
             XCTAssertTrue(header.waitForExistence(timeout: 20))
@@ -69,14 +52,5 @@ final class MyProfileUITests: XCTestCase {
         XCTAssertTrue(memory.exists)
         app.buttons["my-profile-close"].tap()
         XCTAssertFalse(memory.waitForExistence(timeout: 3))
-    }
-
-    private func setProfileSwitch(_ enabled: Bool, url: URL) async throws {
-        var request = URLRequest(url: url)
-        request.httpMethod = "PUT"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(["features": ["profilePage": enabled]])
-        let (_, response) = try await URLSession.shared.data(for: request)
-        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
     }
 }

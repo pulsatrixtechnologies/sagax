@@ -1474,7 +1474,7 @@ sur l'app au prochain audit.
 Ajouté le 2026-11-02 (correction de JC : Mémoire n'est pas une entrée du panneau de
 droite ; c'est une page comme Automations et la carte d'équipe).
 
-- **Où ça vit.** Menu Outils › Mémoire. Page qui remplit la colonne principale : en-tête
+- **Où ça vit.** Menu du compte › Mon profil › Mémoire (#6476). Page qui remplit la colonne principale : en-tête
   avec titre, sous-titre gris, bascule Liste / Carte, recherche, Nouveau. Pas de panneau
   de droite pour cette surface.
 - **Liste.** Colonne gauche : sources (bots, équipe, Perspicax), dossiers et corbeille.
@@ -1486,9 +1486,9 @@ droite ; c'est une page comme Automations et la carte d'équipe).
   Outils si besoin.
 - Code : `src/components/memory-manager/MemoryManagerPanel.tsx`,
   `MemoryMapCanvas.tsx`, `src/lib/memory-map.ts`.
-- **Dans Mon profil (#6183, maquette version 12, D-20261202-016).** Quand l'interrupteur
-  de Mon profil est allumé, Mémoire est une vue du profil, dessinée dans son cadre avec les
-  blocs partagés (section 8.15) ; éteint, la page ci-dessus ne change pas.
+- **Dans Mon profil (#6183, maquette version 12, D-20261202-016).** Mémoire est une vue du
+  profil (#6476 : Mon profil est pour tout le monde, l'interrupteur a disparu), dessinée
+  dans son cadre avec les blocs partagés (section 8.15).
   - **Rangée de titre.** « Mémoire », le nombre de notes dans la ligne grise, et UNE action
     principale, « + Nouvelle note », dont le menu réunit : Nouvelle note, Nouvelle note dans
     le dossier affiché, À partir d'un modèle, Nouveau dossier, Nouvelle collection. Une
@@ -1526,7 +1526,7 @@ droite ; c'est une page comme Automations et la carte d'équipe).
   - Captures de référence pour les parcours de collection et de recherche (#6183) :
     création depuis une collection ouverte ([sombre](../screenshots/my-profile/memory-review-6328/new-collection-dark.png), [clair](../screenshots/my-profile/memory-review-6328/new-collection-light.png)),
     resélection d'une étiquette ([sombre](../screenshots/my-profile/memory-review-6328/repeat-tag-dark.png), [clair](../screenshots/my-profile/memory-review-6328/repeat-tag-light.png))
-    et vue Outils avec l'interrupteur fermé ([sombre](../screenshots/my-profile/memory-review-6328/tools-notes-dark.png), [clair](../screenshots/my-profile/memory-review-6328/tools-notes-light.png)).
+    et la page Outils > Mémoire d'avant #6476 ([sombre](../screenshots/my-profile/memory-review-6328/tools-notes-dark.png), [clair](../screenshots/my-profile/memory-review-6328/tools-notes-light.png)).
 
 ### 2.22 Messages d'un autre bot (boîte d'entrée du bot)
 
@@ -2552,26 +2552,26 @@ as in the bot panel's Routines section) and the count of the viewer's active
 routines (`src/lib/active-routines.ts`: the Active switch on, not suspended,
 a next run still due, on a bot the viewer owns). The count opens Automations
 and follows routine frames live. At zero the badge is gone. A
-failed automation no longer dots the row: it tints the count red and keeps
-its dot on the Automations item in the menu; a place in the menu that asks
-for attention still dots the closed row. The guided tour's
+failed automation no longer dots the row: it tints the count red; a place in
+the menu that asks for attention still dots the closed row. The guided tour's
 `tools` anchor sits on the places stack, or on the foot when that stack is
 empty. Tests: `SidebarProfileMenu.test.ts`, `SidebarProfileMenu.footer.test.ts`,
 `src/lib/active-routines.test.ts`, `Sidebar.header.test.ts`.
 
-My profile (#6129, D-20261130-047, D-20261202-007) lands in lots behind
-`features.profilePage`, off by default with no Settings row until its last lot
-(D-20261202-009). While it is on, Tools › becomes one My profile row in the same
-place (`src/components/tools-menu.tsx`), carrying the tour's `nav-automations`
-anchor and lit while any of its views is on screen; the palette adds My profile
-beside Routines and Team map. Every Tools page then opens inside the profile's
-frame in the main column (`src/components/my-profile/MyProfileHost.tsx`),
-whichever button, link or palette row opened it: the round back follows the
-view table of `src/lib/profile-views.ts` (the mock-up's `data-back`), the
-centred pill (the person's photo and name only) opens the profile, the round
-close goes back to the chat, and Escape and Cmd+[ follow `pageKeyAction`.
-`#profile` and `#profile/<view>` open it; `#achievements/settings` opens Edit
-profile (D-20261202-019). Off, nothing changes. Tests: `SidebarProfileMenu.test.ts`,
+My profile (#6129, D-20261130-047, D-20261202-007) is for everyone (#6476,
+D-20261206-110): no switch, and the account menu has one My profile row where
+Tools › was (`src/components/SidebarProfileMenu.tsx`), on desktop, web,
+iPhone (the photo and name that head the menu) and iPad. It carries the tour's
+`nav-automations` anchor that Routines had under Tools and is lit while any of
+its views is on screen; the palette holds My profile beside Routines and Team
+map. Every Tools page opens inside the profile's frame in the main column
+(`src/components/my-profile/MyProfileHost.tsx`), whichever button, link or
+palette row opened it: the round back follows the view table of
+`src/lib/profile-views.ts` (the mock-up's `data-back`), the centred pill (the
+person's photo and name only) opens the profile, the round close goes back to
+the chat, and Escape and Cmd+[ follow `pageKeyAction`. `#profile` and
+`#profile/<view>` open it; `#achievements/settings` opens Edit profile
+(D-20261202-019). Tests: `SidebarProfileMenu.test.ts`,
 `MyProfileHost.dom.test.ts`, `reduce-profile.test.ts`, `view-hash.dom.test.ts`.
 
 The guided tour (`GuidedTour.tsx`) never starts by itself: not after the
@@ -4432,9 +4432,10 @@ Les pages partagent la rangée de titre, l’action principale, la recherche
 et les menus avec les composants du thème Desktop. La galerie
 `my-profile-blocks` les expose aux captures de parité à 402x874, 1366x1024
 et 834x1194. Les vues inscrites pour les lots suivants entrent dans la
-capture quand leur page native est prête. Les deux entrées continuent
-d’afficher les menus actuels tant que le serveur n’active pas
-`features.profilePage`.
+capture quand leur page native est prête. Mon profil est pour tout le monde
+(#6476, D-20261206-110) : aucun réglage du serveur ne le cache, et le menu du
+compte n'a plus Équipe, Routines, Mémoire ni Succès comme rangées à part :
+ce sont des sections de Mon profil.
 
 ### 8.18 Page et panneau d'un bot sur iPhone (#6323)
 

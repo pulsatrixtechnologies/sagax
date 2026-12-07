@@ -1,6 +1,5 @@
-// My profile (#6129): while its switch is on (src/lib/feature-flags.ts
-// profilePageEnabled), every view of the profile shows here, in the main
-// column beside the unchanged sidebar (src/App.tsx-parts/ShellLayout.tsx),
+// My profile (#6129, #6476): every view of the profile shows here, in the
+// main column beside the unchanged sidebar (src/App.tsx-parts/ShellLayout.tsx),
 // whichever way it was opened: the My profile row, the palette, an address,
 // or a Tools page's own action from any caller.
 //

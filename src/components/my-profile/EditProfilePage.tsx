@@ -69,7 +69,7 @@ export function EditProfilePage() {
         <PageBody data-my-profile-edit-body="">
           <CardPreview />
           <div data-achievements-settings-page="">
-            <AchievementSettingsPage heading={false} />
+            <AchievementSettingsPage />
           </div>
         </PageBody>
       </div>

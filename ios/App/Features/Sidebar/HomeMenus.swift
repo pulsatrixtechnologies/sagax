@@ -331,31 +331,25 @@ struct BotMoveToMenu: View {
 
 // MARK: - Account menu
 
-/// The photo's menu (`SidebarProfileMenu`): Archived bots, Settings,
-/// Team map, Automations, Memory, Achievements, About, Help Center.
+/// The photo's menu (`SidebarProfileMenu`): My profile (the photo and the
+/// name, #6476), Archived bots, Settings, Release notes, About, Help Center.
 struct HomeAccountMenuItems: View {
     let select: (AccountMenuItem) -> Void
     var openProfile: (() -> Void)? = nil
-    @ObservedObject private var flags = DesktopSidebarFlags.shared
     @EnvironmentObject private var session: Session
-    @ObservedObject private var achievements = AchievementStore.shared
-    @ObservedObject private var routines = AccountRowModel.shared
 
     /// The account menu's groups, for this menu and the apps menu (`HomeAppsMenu`).
     @MainActor
-    static func groups(session: Session, achievements: AchievementStore, features: ServerFeatures?) -> [[AccountMenuItem]] {
+    static func groups(session: Session) -> [[AccountMenuItem]] {
         NavigationMenus.account(
             gate: session.surfaceGate,
-            hasArchivedBots: !session.surfaceGate.restorableArchivedBots(session.state.bots).isEmpty,
-            achievementsReady: session.connection != nil && achievements.status != .unavailable,
-            connected: session.connection != nil,
-            features: features
+            hasArchivedBots: !session.surfaceGate.restorableArchivedBots(session.state.bots).isEmpty
         )
     }
 
     var body: some View {
-        let groups = Self.groups(session: session, achievements: achievements, features: flags.features)
-        if flags.features?.profilePage == true, let openProfile {
+        let groups = Self.groups(session: session)
+        if let openProfile {
             AccountMenuHeader(openProfile: openProfile)
         } else {
             Section { } header: { AccountMenuHeader() }
@@ -364,12 +358,7 @@ struct HomeAccountMenuItems: View {
             if index > 0 { Divider() }
             ForEach(group, id: \.self) { item in
                 Button { select(item) } label: {
-                    if item == .automations, routines.activeRoutines > 0 {
-                        // the routines badge's count, where the menu opens them
-                        Label(Self.title(item) + " (\(routines.activeRoutines))", systemImage: Self.symbol(item))
-                    } else {
-                        Label(Self.title(item), systemImage: Self.symbol(item))
-                    }
+                    Label(Self.title(item), systemImage: Self.symbol(item))
                 }
                 .accessibilityIdentifier("account-menu.\(item.rawValue)")
             }
@@ -380,10 +369,6 @@ struct HomeAccountMenuItems: View {
         switch item {
         case .archivedBots: String(localized: "Archived bots")
         case .settings: String(localized: "Settings")
-        case .teamMap: String(localized: "Team map")
-        case .automations: String(localized: "Routines")
-        case .memory: String(localized: "Memory")
-        case .achievements: String(localized: "Achievements")
         case .releaseNotes: String(localized: "Release notes")
         case .about: String(localized: "About")
         case .help: String(localized: "Help Center")
@@ -394,10 +379,6 @@ struct HomeAccountMenuItems: View {
         switch item {
         case .archivedBots: "archivebox"
         case .settings: "gearshape"
-        case .teamMap: "point.3.connected.trianglepath.dotted"
-        case .automations: "calendar"
-        case .memory: "text.book.closed"
-        case .achievements: "trophy"
         case .releaseNotes: "scroll"
         case .about: "info.circle"
         case .help: "questionmark.circle"

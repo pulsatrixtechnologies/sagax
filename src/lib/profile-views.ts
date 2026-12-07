@@ -11,9 +11,8 @@
 // `page` is the store's activeView while the view shows: the page family the
 // view grew from. A Tools page keeps its own action (showRoutines,
 // showTeamMap, toggleMemoryManager, showRemoteSessions, showAchievements), and
-// while the switch is on (src/lib/feature-flags.ts profilePageEnabled) each of
-// those lands on its view inside the profile's frame. Pure, so the rules are
-// tested without a store.
+// each of those lands on its view inside the profile's frame (#6476). Pure, so
+// the rules are tested without a store.
 
 /** The views, in the mock-up's order. */
 export const PROFILE_VIEWS = [

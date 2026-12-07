@@ -17,6 +17,14 @@ speech-only source uses the available transcription provider. The call
 settings save the voice for the selected provider, effective on the next
 reply.
 
+This path has no streaming partials, so nothing tells a finished sentence
+from a breath. One steady silence ends the phrase (`STEADY_ENDPOINT` in
+`src/lib/voice-mode/turns.ts`, about 850 ms) and the voice's contour never
+ends it early: every ended turn is a whole answer from the bot, and a
+quarter second of quiet inside "Hello, hello. This is a test." used to make
+three turns and three answers. The pause preference and "Faster end of
+turn" apply to the realtime call only.
+
 The realtime voice uses `GET /voice/realtime` to bridge the call to xAI's
 Voice Agent API. Every completed utterance enters the bot's conversation
 through `server/voice/realtime-call-host.ts`. The voice provider speaks the

@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe("the known-flaky list", () => {
   it("names an existing test, an owner and a reason for every entry, once", () => {
-    expect(list.length).toBeGreaterThan(0);
+    // An empty list is valid: a flake leaves the list once it passes on the first run.
     for (const entry of list) {
       expect(Object.keys(entry).sort()).toEqual(["file", "owner", "reason", "since", "test"]);
       for (const value of Object.values(entry)) expect(value.trim()).not.toBe("");
@@ -46,22 +46,25 @@ describe("the known-flaky list", () => {
     const task = (name: string, parent: object = suite) => ({ name, file, suite: parent as never });
     const listed = testIdentity(ROOT, task("forgets a server error once a later resume is accepted"));
     expect(listed).toEqual({ file: "server/computer/boat-included.test.ts", test: "waking a sleeping computer > forgets a server error once a later resume is accepted" });
-    expect(findRetryEntry(list, listed)?.owner).toBeTruthy();
-    expect(findRetryEntry(list, testIdentity(ROOT, task("reports the last server error, not a bare timeout, when the wait runs out on it")))).toBeUndefined();
+    // Match against a sample. The live list no longer retries this test.
+    const sample = [{ ...listed, owner: "o", reason: "r", since: "2026-10-08" }];
+    expect(findRetryEntry(sample, listed)?.owner).toBe("o");
+    expect(list.some((entry) => entry.file === listed.file && entry.test === listed.test)).toBe(false);
+    expect(findRetryEntry(sample, testIdentity(ROOT, task("reports the last server error, not a bare timeout, when the wait runs out on it")))).toBeUndefined();
     // the same title outside its describe block is another test
-    expect(findRetryEntry(list, testIdentity(ROOT, task("forgets a server error once a later resume is accepted", file)))).toBeUndefined();
+    expect(findRetryEntry(sample, testIdentity(ROOT, task("forgets a server error once a later resume is accepted", file)))).toBeUndefined();
   });
 });
 
 describe("the job summary", () => {
   it("lists each retried test with its owner, and warns about it", () => {
-    const entry = list[0]!;
+    const entry = { file: "server/computer/boat-included.test.ts", test: "waking a sleeping computer > forgets a server error once a later resume is accepted", owner: "o", reason: "r", since: "2026-10-08" };
     const log = [
       JSON.stringify({ file: entry.file, test: entry.test, retries: 1, state: "pass", platform: "win32" }),
       JSON.stringify({ file: "server/x.test.ts", test: "a > b", retries: 2, state: "fail", platform: "linux" }),
       "not json",
     ].join("\n");
-    const { markdown, annotations } = retrySummary(log, list);
+    const { markdown, annotations } = retrySummary(log, [entry]);
     expect(markdown).toContain("### Flaky tests that needed a retry");
     expect(markdown).toContain(`| \`${entry.file}\` > ${entry.test.replace(/\\/g, "\\\\").replace(/\|/g, "\\|")} | 1 | passed on a retry | ${entry.owner} |`);
     expect(markdown).toContain("| `server/x.test.ts` > a > b | 2 | failed every attempt | unlisted |");

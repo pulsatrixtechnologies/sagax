@@ -18,6 +18,8 @@ let base = "";
 let state = "ready";
 /** Whether an accepted resume wakes the computer at once. */
 let wakeOnResume = true;
+/** Delay before the next resume reply, so a poll can use up most of a short budget. */
+let resumeDelayMs = 0;
 /** When set, every request is refused as an invalid credential. */
 let rejectCredentials = false;
 /** Replies to POST /resume in order; the last one repeats. A 2xx wakes the computer. */
@@ -37,23 +39,30 @@ beforeAll(async () => {
     const url = new URL(req.url ?? "/", "http://boat.test");
     req.resume();
     req.on("end", () => {
-      requests.push({ method: req.method ?? "GET", path: url.pathname, auth: String(req.headers.authorization ?? "") });
-      const send = (status: number, body: unknown) => {
-        res.writeHead(status, { "content-type": "application/json" });
-        res.end(JSON.stringify(body));
-      };
-      if (rejectCredentials) return send(401, { ok: false, code: "unauthorized", message: "This cloud computer key is not valid." });
-      const path = url.pathname.replace(/^\/(boat|relay)\/api\/box\/v1/, "");
-      if (path === "/boxes") return send(200, { boxes: [{ id: boxId, name: machineName, state }] });
-      if (path === `/boxes/${boxId}` && req.method === "GET") return send(200, { ok: true, box: { id: boxId, name: machineName, state } });
-      if (path === `/boxes/${boxId}/resume`) {
-        const reply = resumeReplies.length > 1 ? resumeReplies.shift()! : resumeReplies[0] ?? { status: 202, body: { ok: true } };
-        if (reply.status < 300 && wakeOnResume) state = "idle";
-        return send(reply.status, reply.body);
-      }
-      if (path === `/boxes/${boxId}/desktop`) return send(200, { desktopUrl: "https://desktop.example.test/session" });
-      if (path.endsWith("/commands")) return send(200, { exitCode: 0, stdout: "", stderr: "" });
-      send(200, { ok: true });
+      void (async () => {
+        requests.push({ method: req.method ?? "GET", path: url.pathname, auth: String(req.headers.authorization ?? "") });
+        const send = (status: number, body: unknown) => {
+          res.writeHead(status, { "content-type": "application/json" });
+          res.end(JSON.stringify(body));
+        };
+        if (rejectCredentials) return send(401, { ok: false, code: "unauthorized", message: "This cloud computer key is not valid." });
+        const path = url.pathname.replace(/^\/(boat|relay)\/api\/box\/v1/, "");
+        if (path === "/boxes") return send(200, { boxes: [{ id: boxId, name: machineName, state }] });
+        if (path === `/boxes/${boxId}` && req.method === "GET") return send(200, { ok: true, box: { id: boxId, name: machineName, state } });
+        if (path === `/boxes/${boxId}/resume`) {
+          if (resumeDelayMs > 0) {
+            const delay = resumeDelayMs;
+            resumeDelayMs = 0;
+            await new Promise<void>((resolve) => setTimeout(resolve, delay));
+          }
+          const reply = resumeReplies.length > 1 ? resumeReplies.shift()! : resumeReplies[0] ?? { status: 202, body: { ok: true } };
+          if (reply.status < 300 && wakeOnResume) state = "idle";
+          return send(reply.status, reply.body);
+        }
+        if (path === `/boxes/${boxId}/desktop`) return send(200, { desktopUrl: "https://desktop.example.test/session" });
+        if (path.endsWith("/commands")) return send(200, { exitCode: 0, stdout: "", stderr: "" });
+        send(200, { ok: true });
+      })();
     });
   });
   await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
@@ -70,6 +79,7 @@ beforeEach(async () => {
   resumeReplies = [];
   rejectCredentials = false;
   wakeOnResume = true;
+  resumeDelayMs = 0;
   vi.stubEnv("BOX_TOKEN", undefined);
   vi.stubEnv("SAGAX_BOX_API", `${base}/boat/api/box/v1`);
   vi.stubEnv("SAGAX_CLOUD_BOAT_URL", `${base}/relay/api/box/v1`);
@@ -195,6 +205,21 @@ describe("waking a sleeping computer", () => {
     await expect(boat.readyBoat({ box: { token: "box_own" } }, botId, 4_000)).resolves.toBeNull();
     // A third poll can start when a timer fires a hair before the deadline;
     // what matters is that the 503 came first and was then forgotten.
+    expect(requests.filter((request) => request.path.endsWith("/resume")).length).toBeGreaterThanOrEqual(2);
+  }, 15_000);
+
+  it("forgets a server error when the accepting resume arrives after a slow first poll", async () => {
+    state = "archived";
+    wakeOnResume = false;
+    resumeDelayMs = 1_800;
+    resumeReplies = [
+      { status: 503, body: { ok: false, code: "unavailable", message: "Boat is busy" } },
+      { status: 202, body: { ok: true } },
+    ];
+    // 1.8 s of this 3 s budget is the first resume. Sleeping the usual poll
+    // pause afterwards runs the clock out and reports the 503, even though
+    // the next resume would have been accepted.
+    await expect(boat.readyBoat({ box: { token: "box_own" } }, botId, 3_000)).resolves.toBeNull();
     expect(requests.filter((request) => request.path.endsWith("/resume")).length).toBeGreaterThanOrEqual(2);
   }, 15_000);
 

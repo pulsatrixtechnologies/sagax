@@ -10,6 +10,8 @@ import { request } from "../mcp-server.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
 import { jsLiteral } from "./js-literal.mjs";
+import { openProfileView, openTeamMenuJs } from "./ui-click.ts";
+import { NEW_BOT_ROOT_JS } from "./compose-flow.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -56,31 +58,37 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
       await ui("click", "--ref", ref);
       // The browser's type action focuses again and collapses selections.
       // Clear through the native input event first, including on rename.
-      await ui("eval", "--js", "(() => { const input = document.activeElement; if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) throw new Error('Expected focused input'); input.select(); return true; })()");
+      // Shared instructions are a code editor (a contenteditable) once its
+      // lazy chunk has loaded, a plain textarea before: select either.
+      await ui("eval", "--js", "(() => { const input = document.activeElement; if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) { input.select(); return true; } if (input?.isContentEditable) { getSelection().selectAllChildren(input); return true; } throw new Error('Expected focused input'); })()");
       await ui("press", "--keys", "Backspace");
       return ui("type", "--ref", ref, "--text", text);
     };
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const evaluate = async (source: string) => (await ui("eval", "--js", source)).result;
     const focused = () => evaluate("document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim()");
+    // Inside My profile a team's "..." is a button with an anchored menu, no
+    // longer a native details (#6476): open it as the other team smokes do.
     const manage = async (name: string) => {
-      // Native summary nodes have no refs in the pinned browser snapshot.
-      const selector = `[data-team-key=${JSON.stringify(name)}] summary`;
-      await expect.poll(async () => (await ui("eval", "--js", `Boolean(document.querySelector(${jsLiteral(selector)}))`)).result,
-        { timeout: 10_000 }).toBe(true);
-      await ui("eval", "--js", `(() => { const summary = document.querySelector(${jsLiteral(selector)}); if (!summary.parentElement.open) summary.click(); return summary.parentElement.open; })()`);
+      await expect.poll(() => evaluate(openTeamMenuJs(name)), { timeout: 10_000 }).toBe(true);
     };
+    const openMap = () => openProfileView({ click, snapshot, evaluate }, "team-map");
     const api = (path: string, method = "GET", body?: unknown) => request(path, { method,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, info.url);
     const control = (...args: string[]) => runControlOmb([...args, "--url", info.url]);
     const a = (await control("new-bot", "--name", "Researcher", "--section", "Research") as any).bot;
     const b = (await control("new-bot", "--name", "Engineer", "--section", "Engineering") as any).bot;
 
-    // Team map opens from the Automations header (left the avatar menu 2026-10-18)
-    await click("You");
-    await click("Automations");
-    await click("Team map");
-    await click("Add to team map");
+    // Team map opens from My profile, which stands where the account menu's
+    // Tools submenu was (#6476, #6552). Its Add menu is a native details: the
+    // pinned browser gives its summary no ref.
+    await openMap();
+    await expect.poll(() => evaluate(`(() => {
+      const menu = document.querySelector("[data-team-map-add]");
+      if (!menu) return false;
+      if (!menu.open) menu.querySelector("summary").click();
+      return menu.open;
+    })()`), { timeout: 10_000 }).toBe(true);
     await click("Create team");
     await type("Team name", "Delivery");
     await click("Create team");
@@ -89,7 +97,9 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
     const teamMenu = async (name: string) => ui("eval", "--js", `(() => {
       const header = [...document.querySelectorAll('[data-section]')].find(node => node.dataset.section === ${jsLiteral(name)});
       if (!header) throw new Error('Missing team header');
-      header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 120, clientY: 250 })); return true;
+      // A real right click is cancelable: the team's menu prevents it, so the
+      // Interface menu (#5765) stays out of the way, as it does for a person.
+      header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 250 })); return true;
     })()`);
     await ui("eval", "--js", `localStorage.setItem('openmausbot.sidebarCollapsedSections.v1', JSON.stringify(['section:Delivery'])); localStorage.setItem('openmausbot.sidebarSectionOrder.v1', JSON.stringify(['section:Research','section:Delivery','section:Engineering'])); location.reload(); true`);
     await expect.poll(snapshot, { timeout: 15_000 }).toContain('button "Delivery"');
@@ -115,8 +125,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
     await type("Team name", "Delivery");
     await click("Save name");
     await expect.poll(snapshot).toContain('button "Delivery"');
-    await click("Tools");
-    await click("Team map");
+    await openMap();
     await manage("Delivery");
     await click("Move bots to Delivery");
     await click("Researcher");
@@ -141,14 +150,19 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
       return true;
     })()`);
     await click("New Bot");
-    await expect.poll(async () => (await ui("eval", "--js", "[...document.querySelectorAll('[role=dialog] button')].find(button => button.textContent.trim() === 'Create bot')?.disabled")).result).toBe(false);
+    // The New bot form is its own panel (data-new-bot-form), not inside a
+    // role=dialog: read its Create bot where compose-flow reads it.
+    await expect.poll(async () => (await ui("eval", "--js", `[...(${NEW_BOT_ROOT_JS}?.querySelectorAll('button') ?? [])].find(button => button.textContent.trim() === 'Create bot')?.disabled`)).result).toBe(false);
     await click("Create bot");
     let created: { id: string; name: string };
     await expect.poll(async () => {
       created = (await ui("eval", "--js", "window.createdTeamMember ?? null")).result;
       return Boolean(created?.id);
     }, { timeout: 10_000 }).toBe(true);
-    await click("Close");
+    // The New bot form opens in the team's panel (data-new-bot-form) and is
+    // dismissed by its own Cancel; a bare "Close" is My profile's frame, which
+    // would leave the page.
+    await ui("eval", "--js", `[...(${NEW_BOT_ROOT_JS}?.querySelectorAll('button') ?? [])].find(button => button.textContent.trim() === 'Cancel').click(); true`);
     await ui("eval", "--js", "window.releaseTeamMember(); true");
     const checked = async (name: string) => (await ui("eval", "--js",
       `document.querySelector(${jsLiteral(`[role="checkbox"][aria-label=${JSON.stringify(name)}]`)})?.getAttribute('aria-checked')`)).result;
@@ -165,8 +179,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
 
     await ui("eval", "--js", "location.reload(); true");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain('button "Delivery"');
-    await click("Tools");
-    await click("Team map");
+    await openMap();
     await manage("Delivery");
     expect(await snapshot()).toContain("Edit Delivery shared instructions");
     // A second fixture client moves the bots out. SSE must keep the empty
@@ -221,7 +234,16 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
     // requiring the team map. Cancel and Escape must leave its brief intact.
     await api("/api/sidebar-sections", "POST", { name: "Sidebar empty" });
     await api("/api/section-context?section=Sidebar%20empty", "PUT", { text: "Keep this until deletion is confirmed." });
-    await click("Delete Sidebar empty section");
+    // The delete icon beside a section's heading left the sidebar: Delete team
+    // is in the section's own menu (its right click), as Rename team is above.
+    // Focus comes back to the section, as it does after Rename's Cancel.
+    const deleteFromSection = async (name: string) => {
+      await expect.poll(() => evaluate(`Boolean([...document.querySelectorAll('[data-section]')].find(node => node.dataset.section === ${jsLiteral(name)}))`)).toBe(true);
+      await teamMenu(name);
+      await click("Delete team");
+    };
+    const focusedSection = () => evaluate("document.activeElement?.closest('[data-section]')?.dataset.section ?? null");
+    await deleteFromSection("Sidebar empty");
     await expect.poll(snapshot).toContain('alertdialog "Delete Sidebar empty team?"');
     expect(await focused()).toBe("Cancel");
     await ui("press", "--keys", "Shift+Tab");
@@ -229,14 +251,14 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
     await ui("press", "--keys", "Tab");
     expect(await focused()).toBe("Cancel");
     await ui("press", "--keys", "Escape");
-    await expect.poll(focused).toBe("Delete Sidebar empty section");
+    await expect.poll(focusedSection).toBe("Sidebar empty");
     expect((await api("/api/sidebar-sections")).sections).toContain("Sidebar empty");
     expect((await api("/api/section-context?section=Sidebar%20empty")).text).toBe("Keep this until deletion is confirmed.");
-    await click("Delete Sidebar empty section");
+    await deleteFromSection("Sidebar empty");
     await click("Cancel");
-    await expect.poll(focused).toBe("Delete Sidebar empty section");
+    await expect.poll(focusedSection).toBe("Sidebar empty");
     expect((await api("/api/sidebar-sections")).sections).toContain("Sidebar empty");
-    await click("Delete Sidebar empty section");
+    await deleteFromSection("Sidebar empty");
     await click("Delete team");
     await expect.poll(async () => (await api("/api/sidebar-sections")).sections.includes("Sidebar empty")).toBe(false);
     await expect.poll(() => evaluate('Boolean(document.querySelector("[data-sidebar-section-id=\\"section:Sidebar empty\\"]"))')).toBe(false);
@@ -249,7 +271,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
     const transcript = (await control("messages", "--bot", a.id, "--limit", "10") as any).messages;
     expect(transcript.length).toBeGreaterThan(0);
     const deleteSectionByIcon = async (name: string) => {
-      await click(`Delete ${name} section`);
+      await deleteFromSection(name);
       await expect.poll(snapshot).toContain(`alertdialog "Delete ${name} team?"`);
       expect(await focused()).toBe("Cancel");
       expect(await evaluate("document.querySelector('[role=alertdialog]')?.textContent")).toContain(
@@ -270,7 +292,9 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
       const sectionRow = `[data-sidebar-section-id="section:${member.name}"] [data-sidebar-bot-row="${a.id}"]`;
       await expect.poll(() => evaluate(`Boolean(document.querySelector(${jsLiteral(sectionRow)}))`)).toBe(!member.pinned && !member.hidden);
       if (member.pinned) {
-        await expect.poll(() => evaluate(`Boolean(document.querySelector(${jsLiteral(`[data-sidebar-section-id="builtin:pinned"] [data-sidebar-bot-row="${a.id}"]`)}))`)).toBe(true);
+        // Pinned bots are tiles at the top of the sidebar (SidebarPinnedGrid),
+        // no longer rows of a built-in Pinned section.
+        await expect.poll(() => evaluate(`[...document.querySelectorAll('[data-sidebar-tile-labels]')].some(tile => tile.textContent.includes(${jsLiteral(a.name)}))`)).toBe(true);
       }
       if (member.hidden) {
         await expect.poll(() => evaluate(`Boolean(document.querySelector(${jsLiteral(`[data-sidebar-bot-row="${a.id}"]`)}))`)).toBe(false);
@@ -283,7 +307,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
     }
     await api(`/api/bots/${a.id}`, "PATCH", { hidden: false });
     const group = (await api("/api/groups", "POST", { name: "Sidebar room", memberIds: [a.id, b.id], section: "Sidebar group" })).group;
-    await api(`/api/groups/${group.id}/setup`, "PATCH", { action: "complete", bulletin: "", defaultResponder: { kind: "member", botId: a.id } });
+    // A new room is ready to use with no setup step (the setup route is gone, server/index.test.ts).
     await control("send-channel", "--channel", group.id, "--text", "Keep this group conversation when its section is deleted.");
     expect(await control("wait", "--channel", group.id, "--timeout", "30")).toMatchObject({ status: "settled" });
     const roomTranscript = (await control("messages", "--channel", group.id, "--limit", "10") as any).messages;

@@ -30,6 +30,11 @@ describe("routineRunToExchange", () => {
     expect(exchange.messages[0]?.from?.botId).toBeUndefined();
   });
 
+  it("opens with the instruction the run was given, not the routine's newer one", () => {
+    const exchange = routineRunToExchange({ run: { ...run, prompt: "Summarise overnight alerts." }, routine: { ...routine, prompt: "A newer instruction." }, bot });
+    expect(exchange.messages[0]?.text).toBe("Summarise overnight alerts.");
+  });
+
   // #3581: Details opens the whole report, never the record's 2,000 characters
   it("ends with the whole report when the single-run read gave it", () => {
     const whole = `${"Line. ".repeat(500)}Closing line.`;

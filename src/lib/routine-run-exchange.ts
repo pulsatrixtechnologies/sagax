@@ -82,7 +82,10 @@ export function routineRunExchangeMessages(args: {
   const messages: Message[] = [];
 
   // Message ids stay opaque (no raw run / routine ids in the DOM).
-  const prompt = (routine?.prompt ?? run.prompt ?? "").trim();
+  // The instruction this run was given (the server copies it onto the run when
+  // the run starts), not the routine's newest one: a routine edited since must
+  // not rewrite what an earlier run was told (MOCA-114).
+  const prompt = (run.prompt ?? routine?.prompt ?? "").trim();
   if (prompt) {
     messages.push({
       id: "routine-prompt",

@@ -26,7 +26,7 @@ const GROUP_KEY: Record<SearchGroupId, LocaleKey> = {
   mcp: "connectApps.filter.mcp",
   bots: "connectApps.manage.tab.bots",
   templates: "botCatalog.section.templates",
-  pages: "settings.section.pages",
+  pages: "connectApps.manage.tab.pages",
   sources: "connectApps.manage.tab.sources",
 };
 

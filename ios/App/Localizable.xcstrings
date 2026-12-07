@@ -61783,6 +61783,16 @@
         }
       }
     },
+    "Pages": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages"
+          }
+        }
+      }
+    },
     "Pages a bot proposed and you published": {
       "localizations": {
         "fr": {

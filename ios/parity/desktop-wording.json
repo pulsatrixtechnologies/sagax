@@ -130,6 +130,7 @@
   "Always deny": "approval.action.alwaysDeny",
   "All bots": "usage.allBots",
   "This bot": "connectApps.scope.bot",
+  "Pages": "connectApps.manage.tab.pages",
   "Discover": "connectApps.manage.tab.discover",
   "Installed": "connectApps.manage.tab.installed",
   "Sources": "connectApps.manage.tab.sources",

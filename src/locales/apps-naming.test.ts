@@ -51,6 +51,8 @@ const OTHER_KEYS = new Set([
   "settings.signals.channels.urgent.description", "outbound.purchase.declared", "botWizard.mode.manual.body",
   "templateTools.readBotPage", "botProfile.memoryPage", "botProfile.skills.addImportDescription", "connectApps.vendor.pluginPage",
   "teamMap.org.openPage", "ui.customize.zone.botPage", "capabilities.reason.oauthOnComputer", "signIn.private",
+  // the tab of Connections that lists the apps keeps its name (#6464: its tabs keep their names)
+  "connectApps.manage.tab.pages",
   // the one place that says both: this window is a page, it holds the apps
   "pages.apps.moved",
 ]);

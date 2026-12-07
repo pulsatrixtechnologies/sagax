@@ -133,7 +133,7 @@ const TAB_KEY = {
   installed: "connectApps.view.yours",
   discover: "connectApps.manage.tab.discover",
   bots: "connectApps.manage.tab.bots",
-  pages: "settings.section.pages",
+  pages: "connectApps.manage.tab.pages",
   sources: "connectApps.manage.tab.sources",
 } as const satisfies Record<ConnectAppsTab, LocaleKey>;
 

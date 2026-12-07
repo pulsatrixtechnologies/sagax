@@ -1,35 +1,71 @@
-// My profile's own page (#6179; the approved mock-up version 12, D-20261202-016): one scrolling page with a section
-// per Tools page, in this order: Achievements, Routines, My team, Memory, My computers (five sections: Browse Bots
-// stays in Connect apps, D-20261202-021). Each section shows two or three useful lines and opens its whole view. The
-// rules here are pure, so they are tested without a store, and the native apps follow the same ones.
+// My profile's own page (#6179; My profile v2, lot 1 [M-20261207-034, M-20261207-037, M-20261207-056]): the head, then
+// tabs like a bot page: General (the level card, My team, My computers), Achievements (the Achievements screen), Routines
+// (the week's digest) and Knowledge (what the person's bots know and follow: Memory first). A tab is a parameter of the
+// `profile` view, never a view of its own (the view table is shared with the iPhone, src/lib/profile-views.ts); the
+// `achievements` view is the Achievements tab. Each section shows two or three useful lines and opens its whole view.
+// The rules here are pure, so they are tested without a store, and the native apps follow the same ones.
 import { latestRoutineRun, upcomingRoutines } from "@/lib/routine-display";
 import { runFigures, runsInPeriod, type RunFigures } from "@/lib/routine-figures";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
+import type { ProfileViewName } from "@/lib/profile-views";
 import type { TeamMapBot } from "@/lib/team-map";
 import { orgState, type OrgState } from "@/lib/team-map-format";
 import type { AchievementSnapshot } from "../../shared/achievements";
 
-/** The sections, in the mock-up's order. */
-export const PROFILE_SECTIONS = ["achievements", "routines", "team", "memory", "computers"] as const;
-export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
+/** The tabs, in the mock-up's order. Analytics comes with its own lot, never as an empty tab before it works. */
+export const PROFILE_TABS = ["general", "achievements", "routines", "knowledge"] as const;
+export type ProfileTab = (typeof PROFILE_TABS)[number];
+
+/** What a tab holds, in order: the level card, then the sections. */
+export type ProfileSection = "level" | "team" | "computers" | "achievements" | "routines" | "memory";
+
+export const PROFILE_TAB_SECTIONS = {
+  general: ["level", "team", "computers"],
+  achievements: ["achievements"],
+  routines: ["routines"],
+  knowledge: ["memory"],
+} as const satisfies Record<ProfileTab, readonly ProfileSection[]>;
 
 /** How many records a section names before its "N more" line. */
 export const PROFILE_SECTION_ROWS = 2;
-/** How many recent unlocks the Achievements section shows. */
-export const PROFILE_RECENT_UNLOCKS = 3;
+
+export function isProfileTab(value: unknown): value is ProfileTab {
+  return typeof value === "string" && (PROFILE_TABS as readonly string[]).includes(value);
+}
 
 /**
- * The sections the profile draws. Achievements shows once the server's achievements are read (a server that keeps
- * none has no section, as it has no Tools entry). My team is hidden on a remote client, which has no Team map. My
- * computers always shows: reduced to the person's own devices on a server without an organization (D-20261202-017).
+ * The tabs the profile offers. Achievements shows unless the server keeps none (it has no screen there, as it has no
+ * Tools entry); a tab on screen always stays offered, so the bar never loses the tab it shows.
  */
-export function profileSections(input: { remoteClient: boolean; achievementsReady: boolean }): ProfileSection[] {
-  return PROFILE_SECTIONS.filter((section) => {
-    if (section === "achievements") return input.achievementsReady;
+export function profileTabs(input: { achievements: boolean; current?: ProfileTab }): ProfileTab[] {
+  return PROFILE_TABS.filter((tab) => tab !== "achievements" || input.achievements || input.current === "achievements");
+}
+
+/**
+ * What a tab draws. The level card shows once the server's achievements are read. My team is hidden on a remote
+ * client, which has no Team map. My computers always shows: reduced to the person's own devices on a server without an
+ * organization (D-20261202-017).
+ */
+export function profileTabSections(tab: ProfileTab, input: { remoteClient: boolean; achievementsReady: boolean }): ProfileSection[] {
+  return PROFILE_TAB_SECTIONS[tab].filter((section) => {
+    if (section === "level") return input.achievementsReady;
     if (section === "team") return !input.remoteClient;
     return true;
   });
+}
+
+/** The tab a view of the profile shows: the `achievements` view is the Achievements tab; the profile itself and its
+ * settings window show the tab the store names, General when none. */
+export function profileTabShown(view: ProfileViewName, tab: ProfileTab | undefined): ProfileTab {
+  if (view === "achievements") return "achievements";
+  return tab ?? "general";
+}
+
+/** The person's chosen title beside their name, only while "Show my title" is on (M-20261207-041). The catalog's
+ * name for it is read by the caller. */
+export function shownTitleId(settings: Pick<AchievementSnapshot["settings"], "title" | "showTitle">): string | null {
+  return settings.title && settings.showTitle !== false ? settings.title : null;
 }
 
 /** Routines: the week's figures (the Routines page's own rule), and the routine that runs next with its last run. */

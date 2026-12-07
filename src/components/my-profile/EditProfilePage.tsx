@@ -1,18 +1,17 @@
-// Edit profile (#6179; the approved mock-up version 12, D-20261202-019): what colleagues see on the person's card and
-// how unlocks reach them. It is the Achievements page's Settings, moved to the profile because they set the profile's
-// card: a preview of the card as a colleague sees it, then "Your card" (Title and three switches) and "When you
-// unlock one" (two switches), in CardSettings.tsx. Done, the view's one primary action, goes back to the profile.
-// Opened by the profile's pencil, by the Achievements view's "Card settings" button (D-20261202-020) and by
-// `#achievements/settings` (the view table sends that address here).
-import { Pencil, Trophy } from "lucide-react";
+// The profile settings' body (#6179, D-20261202-019; My profile v2, lot 1, M-20261207-041): what colleagues see on the
+// person's card and how unlocks reach them. It is the Achievements page's Settings, moved to the profile because they
+// set the profile's card: a preview of the card as a colleague sees it, then "Your card" (Title and three switches)
+// and "When you unlock one" (two switches), in CardSettings.tsx. It is the body of the profile settings window
+// (MyProfilePage.tsx-parts/ProfileSettingsWindow.tsx), the `profile-edit` view: opened by the profile's gear, by the
+// Achievements view's "Card settings" button (D-20261202-020) and by `#achievements/settings`.
+import { Trophy } from "lucide-react";
 
 import { useAchievements } from "@/lib/achievements";
 import { t } from "@/lib/i18n";
 import { publicCardView } from "@/lib/my-profile";
-import { useStoreDispatch } from "@/state/store-selector";
 import { formatPoints } from "../achievements/AchievementsPage";
 import { achievementTitleName } from "../achievements/MemberCard";
-import { PageBody, PageHeader, usePageActionButton } from "../content-page";
+import { PageBody } from "../content-page";
 import { PersonAvatar } from "../MessageAuthor";
 import { ProfileCard } from "../profile-card";
 import { AchievementSettingsPage } from "./CardSettings";
@@ -54,25 +53,14 @@ function CardPreview() {
   );
 }
 
-/** Done: the view's one primary action (filled in the frame), back to the profile. */
-function DoneButton() {
-  const dispatch = useStoreDispatch();
-  return <button type="button" data-my-profile-edit-done="" onClick={() => dispatch({ type: "profileBack" })} className={usePageActionButton()}>{t("myProfile.edit.done")}</button>;
-}
-
-export function EditProfilePage() {
+/** The window's body: the preview, then the card and unlock settings, each saving as it changes. */
+export function EditProfileBody() {
   return (
-    <>
-      <PageHeader name="profile-edit" icon={Pencil} title={t("myProfile.edit.title")} subtitle={t("achievements.settings.subtitle")} actions={<DoneButton />} />
-      {/* 24px between the title row and the first card, as between two cards */}
-      <div className="mt-3">
-        <PageBody data-my-profile-edit-body="">
-          <CardPreview />
-          <div data-achievements-settings-page="">
-            <AchievementSettingsPage />
-          </div>
-        </PageBody>
+    <PageBody data-my-profile-edit-body="">
+      <CardPreview />
+      <div data-achievements-settings-page="">
+        <AchievementSettingsPage />
       </div>
-    </>
+    </PageBody>
   );
 }

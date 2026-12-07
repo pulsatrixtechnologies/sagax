@@ -173,23 +173,37 @@ const GALLERIES = {
       { name: "memory-quality", query: "profile=1&view=quality" },
     ],
   },
-  // The profile's own page and Edit profile (#6179)
+  // The profile's own page, its tabs and its settings window (#6179; My profile v2, lot 1)
   page: {
     page: "my-profile-page.html",
     ready: "[data-gallery-my-profile]",
     shots: [
       { name: "profile", query: "view=profile", wait: '[data-my-profile-section="computers"] [data-bot-profile-row="more"]', full: true },
+      { name: "profile-title-off", query: "view=profile&title=off", wait: '[data-my-profile-section="computers"] [data-bot-profile-row="more"]' },
+      { name: "profile-achievements", query: "view=profile&tab=achievements", wait: "[data-achievements-header]" },
+      { name: "profile-routines", query: "view=profile&tab=routines", wait: '[data-bot-profile-row="next"]', full: true },
+      { name: "profile-knowledge", query: "view=profile&tab=knowledge", wait: '[data-bot-profile-row="pinned"]', full: true },
       { name: "profile-own-computers", query: "view=profile&org=0", wait: '[data-my-profile-section="computers"] [data-bot-profile-row]', full: true },
       { name: "profile-remote-client", query: "view=profile&remote=1", wait: '[data-my-profile-section="computers"] [data-bot-profile-row]', full: true },
       { name: "profile-empty", query: "view=profile&data=empty", wait: '[data-my-profile-section="computers"] [data-page-empty]', full: true },
+      { name: "profile-empty-knowledge", query: "view=profile&data=empty&tab=knowledge", wait: '[data-bot-profile-row="memory"]' },
       { name: "profile-older-server", query: "view=profile&data=none", wait: '[data-my-profile-section="computers"]', full: true },
-      { name: "achievements-header", query: "view=achievements", wait: "[data-achievements-settings-open]" },
-      { name: "achievements-header-settings", query: "view=achievements", click: "[data-achievements-settings-open]", wait: "[data-my-profile-edit-body]" },
-      { name: "achievements-menu-settings", query: "view=achievements", click: ["[data-achievements-menu] summary", "[data-achievements-menu-settings]"], wait: "[data-my-profile-edit-body]" },
-      { name: "profile-pinned-note", query: "view=profile", click: '[data-bot-profile-row="pinned"] [data-card-row-open]', wait: '[data-memory-note-key="bot:ada|memory/release-checklist.md"]' },
-      { name: "profile-edit", query: "view=edit", wait: '[data-settings-group="achievements.notifications"]', full: true },
-      { name: "profile-edit-title", query: "view=edit", wait: '[data-settings-row="achievements.title"]', click: '[data-settings-row="achievements.title"] button' },
-      { name: "profile-edit-older-server", query: "view=edit&data=none", wait: "[data-achievements-unavailable]" },
+      { name: "settings", query: "view=edit", wait: '[data-bot-page-modal="my-profile-settings"] [data-settings-group="achievements.notifications"]' },
+      { name: "settings-from-gear", query: "view=profile&tab=routines", click: "[data-my-profile-settings]", wait: '[data-bot-page-modal="my-profile-settings"] [data-settings-group="achievements.notifications"]' },
+      { name: "settings-title", query: "view=edit", wait: '[data-settings-row="achievements.title"]', click: '[data-settings-row="achievements.title"] button' },
+      { name: "settings-title-off", query: "view=edit&title=off", wait: '[data-bot-page-modal="my-profile-settings"] [data-settings-group="achievements.notifications"]' },
+      { name: "settings-older-server", query: "view=edit&data=none", wait: "[data-achievements-unavailable]" },
+      { name: "achievements-card-settings", query: "view=achievements", click: "[data-achievements-settings-open]", wait: '[data-bot-page-modal="my-profile-settings"] [data-achievements-settings-page]' },
+      { name: "achievements-menu-settings", query: "view=achievements", click: ["[data-achievements-menu] summary", "[data-achievements-menu-settings]"], wait: '[data-bot-page-modal="my-profile-settings"] [data-achievements-settings-page]' },
+      { name: "profile-pinned-note", query: "view=profile&tab=knowledge", click: '[data-bot-profile-row="pinned"] [data-card-row-open]', wait: '[data-memory-note-key="bot:ada|memory/release-checklist.md"]' },
+    ],
+  },
+  // The bot page, the profile's conforming neighbour: its tabs under its head, at the same widths, skins and languages
+  "bot-page": {
+    page: "bot-profile.html",
+    ready: "[data-bot-profile-tab]",
+    shots: [
+      { name: "bot-page", query: "", wait: "[data-bot-profile-panel]" },
     ],
   },
 };

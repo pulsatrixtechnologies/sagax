@@ -35,7 +35,7 @@ import { InitialsAvatar } from "../Avatar";
 import { useDesktopWorkspace } from "../DesktopWorkspaceSwitcher";
 import type { ServerModeState } from "../ServerModeSettings";
 import { profileInitials, profileLabel } from "../SidebarProfileMenu";
-import { OwnAvatarField, OwnAvatarStatusLine, setOwnAvatarNotice, useOwnAvatarNotice } from "./OwnAvatarField";
+import { OwnAvatarField, OwnAvatarStatusLine, ownPhotoControl, setOwnAvatarNotice, useOwnAvatarNotice } from "./OwnAvatarField";
 import { AnchoredPopover, useAnchoredDismissRoot } from "@/components/AnchoredPopover";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 
@@ -64,12 +64,13 @@ export function AccountCard({ lockedServer }: { lockedServer: LockedServer | nul
   const { state } = useStore();
   const viewer = state.config?.viewer;
   const managed = managedProfile(viewer);
-  const operator = !managed && !(viewer && !viewer.operator);
+  const photo = ownPhotoControl(viewer);
+  const operator = photo?.kind === "server";
   const [signOutFailed, setSignOutFailed] = useState(false);
   const photoStatus = useOwnAvatarNotice();
   // 2026-10-16: on an organization server the signed-in person changes their
   // own photo here; it is written to Perspicax as them (OwnAvatarField).
-  const ownPhotoPrincipal = managed && viewer && !viewer.operator ? viewer.principalId?.trim() || null : null;
+  const ownPhotoPrincipal = photo?.kind === "perspicax" ? photo.principalId : null;
   const workspace = useDesktopWorkspace();
 
   const action = lockedServer || workspace.available

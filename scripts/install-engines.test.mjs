@@ -44,7 +44,7 @@ describe("selectEngines", () => {
   it("keeps an exact locked ENGINES override and refuses an unknown package or a changed version", () => {
     const legacy = selectEngines(lock, {
       engineSet: "none",
-      engines: "@anthropic-ai/claude-code@2.1.318 @openai/codex@0.174.0",
+      engines: "@anthropic-ai/claude-code@2.1.337 @openai/codex@0.174.0",
       nativeEngines: "grok",
       arch: "arm64",
     });

@@ -111,6 +111,27 @@ describe("decide", () => {
     }
   });
 
+  // #6442: the coding-session tools (#6434) were shown by the catalog but
+  // absent from the registry, so enforce refused them to everyone as unknown.
+  // They are now registered like the cloud agent tools: the listing and the
+  // reply read, the message dispatches.
+  it("registers the coding-session tools at the cloud agent tiers, so a viewer reads and only a dispatch role sends", () => {
+    expect(permissionForTool("list_coding_sessions")?.tier).toBe("read");
+    expect(permissionForTool("read_coding_session_reply")?.tier).toBe("read");
+    expect(permissionForTool("send_to_coding_session")?.tier).toBe("dispatch");
+    // every role reads a session and its reply, at the org scope
+    for (const [tool, key] of [["list_coding_sessions", "codingsessions:list"], ["read_coding_session_reply", "codingsessions:reply"]] as const) {
+      for (const role of ["viewer", "member", "operator", "service", "admin"]) {
+        expect(decide({ id: "p", role }, tool, "org"), `${role} ${tool}`).toMatchObject({ allowed: true, permission: key });
+      }
+    }
+    // sending queues work on a computer: a viewer holds reads only
+    for (const role of ["member", "operator", "service", "admin"]) {
+      expect(decide({ id: "p", role }, "send_to_coding_session", "self"), role).toMatchObject({ allowed: true, permission: "codingsessions:send" });
+    }
+    expect(decide({ id: "p", role: "viewer" }, "send_to_coding_session", "self").reason).toBe("not_granted");
+  });
+
   // 2026-10-28: add_mcp_server adds to the member's own servers on an
   // organization server; a service turn and a viewer still cannot
   it("lets a member add a server to their own list, at their own scope only", () => {

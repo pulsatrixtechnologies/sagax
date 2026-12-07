@@ -9,7 +9,6 @@ import { fetchEnvironmentDescriptor } from "@/lib/environment-descriptor";
 import { loadPerspicaxOrg } from "@/lib/perspicax-org";
 import { readableError } from "@/lib/plain-error";
 import { MAUS_COLORS } from "@/lib/mascot";
-import type { TeamMapPair, TeamMapSection } from "@/lib/team-map";
 import { botMatches, columnsFor, layoutOrgChart, orderTeamBots, type OrgBot, type OrgLayout, type OrgSection, type Rect } from "@/lib/team-map-layout";
 import { lastHandoffOf, orgState, type OrgState } from "@/lib/team-map-format";
 import { exportThemeOf, renderTeamMapPng } from "@/lib/team-map-export";
@@ -23,7 +22,7 @@ import { ProfileTeamMapToolbar, TeamMapCornerControls, TeamMapToolbar, useSearch
 import { TeamMapWorld } from "./TeamMapWorld";
 import { PageEmpty, useProfileLook } from "../content-page";
 import { useProfileInnerBack } from "../my-profile/ProfileViewFrame";
-
+import type { TeamMapOrgChartProps } from "./team-map-props";
 import { TEAM_MAP_TOP_RESERVE as TOP_RESERVE, teamMapGestures, type TeamMapGesture } from "./team-map-gestures";
 const MIN_FIT_SCALE = 0.75;
 const DETAIL_KEY = "sagax.teamMapDetail";
@@ -35,21 +34,6 @@ function readFlag(key: string): string | null {
 }
 function writeFlag(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* storage refused: the choice lasts until the page closes */ }
-}
-
-export interface TeamMapOrgChartProps {
-  sections: TeamMapSection<Bot>[];
-  pairs: TeamMapPair[];
-  canManage: boolean;
-  leadId: string | null;
-  onMove: (bot: Bot, destination: string) => Promise<boolean | void>;
-  onInstructions: (key: string, label: string) => void;
-  onMemory?: (key: string, label: string) => void;
-  onEditTeam: (section: string, rename?: boolean) => void;
-  onDeleteTeam: (section: string) => void;
-  onComputer?: (bot: Bot) => void;
-  onTeamComputer?: (sectionKey: string) => void;
-  teamComputers?: Record<string, { name: string; state?: string }>;
 }
 
 const rectOf = <T extends OrgBot>(layout: OrgLayout<T>, id: string): Rect | null => {

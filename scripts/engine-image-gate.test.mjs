@@ -158,11 +158,14 @@ describe("assessStartupLog", () => {
 });
 
 describe("assessHealthz", () => {
-  it("requires ok and the app name", () => {
-    expect(assessHealthz('{"ok":true,"app":"openmausbot","product":"sagax"}').ok).toBe(true);
-    expect(assessHealthz({ ok: true, app: "openmausbot" }).ok).toBe(true);
-    expect(assessHealthz('{"app":"openmausbot"}').errors).toContain("healthz not ok");
-    expect(assessHealthz('{"ok":true}').errors).toContain("healthz missing openmausbot");
+  it("requires ok and the app name (#6343)", () => {
+    expect(assessHealthz('{"ok":true,"app":"sagax","product":"sagax"}').ok).toBe(true);
+    expect(assessHealthz({ ok: true, app: "sagax" }).ok).toBe(true);
+    expect(assessHealthz('{"app":"sagax"}').errors).toContain("healthz not ok");
+    expect(assessHealthz('{"ok":true}').errors).toContain("healthz missing sagax");
+    // A server that still answers the historical name fails the gate: the
+    // deploy smoke must tell the new image from an old one still running.
+    expect(assessHealthz('{"ok":true,"app":"openmausbot","product":"sagax"}').errors).toContain("healthz missing sagax");
     expect(assessHealthz("nope").ok).toBe(false);
   });
 });

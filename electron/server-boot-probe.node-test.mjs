@@ -247,7 +247,7 @@ test("a child that exits, or cannot receive its credential, fails closed", async
   assert.match(bootFailureMessage(8799, { outcome: "owner-auth-unavailable" }), /could not confirm desktop authorization/);
 });
 
-const OUR_BODY = () => ({ app: "openmausbot", pid: 4242, static: true });
+const OUR_BODY = () => ({ app: "sagax", pid: 4242, static: true });
 
 function okFetch({ body = OUR_BODY(), status = 200 } = {}) {
   return async () => ({
@@ -263,6 +263,18 @@ test("returns ready when our own child answers with its identity", async () => {
     pid: () => 4242,
     bootTimeoutMs: 5_000,
     fetchImpl: okFetch(),
+  });
+  assert.equal(outcome.outcome, "ready");
+});
+
+test("still returns ready for a server that answers the legacy name (#6343)", async () => {
+  // The desktop launches and probes in one upgrade step; an older child that
+  // answers the historical app identifier must not be reaped as a foreign owner.
+  const outcome = await pollServerIdentity({
+    port: 8799,
+    pid: () => 4242,
+    bootTimeoutMs: 5_000,
+    fetchImpl: okFetch({ body: { app: "openmausbot", pid: 4242, static: true } }),
   });
   assert.equal(outcome.outcome, "ready");
 });
@@ -337,7 +349,7 @@ test("an identity mismatch (same payload shape, wrong pid) stays foreign", async
     port: 8799,
     pid: () => 4242,
     bootTimeoutMs: 5_000,
-    fetchImpl: okFetch({ body: { app: "openmausbot", pid: 999, static: true } }),
+    fetchImpl: okFetch({ body: { app: "sagax", pid: 999, static: true } }),
   });
   assert.equal(outcome.outcome, "foreign-owner");
 });
@@ -403,7 +415,7 @@ test("regression: a pid read before the spawn event must not doom our own child"
   const fetchImpl = async () => {
     calls += 1;
     if (calls === 1) throw new Error("ECONNREFUSED");
-    return { ok: true, status: 200, json: async () => ({ app: "openmausbot", pid: 4242, static: true }) };
+    return { ok: true, status: 200, json: async () => ({ app: "sagax", pid: 4242, static: true }) };
   };
   const outcome = await pollServerIdentity({
     port: 8799,

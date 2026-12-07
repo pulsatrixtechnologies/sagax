@@ -14,7 +14,7 @@ import { TeamMapDetail } from "./TeamMapDetail";
 import { PAGE_ACTION_BUTTON, PageEmpty, PageMenuItem, PageMenuSeparator, RowMenu, useProfileLook } from "../content-page";
 import { ProfileCard } from "../profile-card";
 import { TeamMenu } from "./TeamMenu";
-import type { TeamMapOrgChartProps } from "./TeamMapOrgChart";
+import type { TeamMapOrgChartProps } from "./team-map-props";
 
 const tone = (state: OrgLink["state"]) => state === "running" ? "var(--color-success)" : state === "queued" ? "var(--color-warning)" : "color-mix(in srgb, var(--color-ink) 42%, transparent)";
 

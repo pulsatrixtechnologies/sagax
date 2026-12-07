@@ -98,8 +98,9 @@ export function createBrowserEngineRoutes(deps: BrowserEngineRouteDeps): RouteHa
           return { instanceId, driver, installed, ...(version ? { version } : {}), ...(notAvailable ? { notAvailable } : {}) };
         })
         .sort((a, b) => a.instanceId.localeCompare(b.instanceId));
-      // app: "openmausbot" stays one release beside product: "sagax" (deployed
-      // health checks grep the body for it; legacy-names.mjs HEALTH_IDENTITY).
+      // The identity names the product: app: "sagax" (legacy-names.mjs
+      // HEALTH_IDENTITY). Clients that compared the old name are accepted by
+      // isOwnHealth, which still reads both spellings.
       return json(res, 200, { ...identity, pid: process.pid, static: Boolean(deps.staticDir()), capabilities, engines, warmResources: warmResources.stats() });
     }
 

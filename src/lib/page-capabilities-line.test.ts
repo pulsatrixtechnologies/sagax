@@ -11,10 +11,10 @@ describe("capabilityLine", () => {
   it("says what the page reads, in words", () => {
     expect(capabilityLine({ data: ["team-board"], viewer: true, open: true, files: [] })).toBe("Reads: the work of your coding teams, your name and role, opens links and chats");
     expect(capabilityParts(BOARD)).toEqual(["the work of your coding teams"]);
-    expect(capabilityParts({ data: ["bot"], viewer: false, open: false, files: [] })).toEqual(["this page's bot"]);
+    expect(capabilityParts({ data: ["bot"], viewer: false, open: false, files: [] })).toEqual(["this app's bot"]);
     setLocale("fr");
     try {
-      expect(capabilityParts({ data: ["bot"], viewer: false, open: false, files: [] })).toEqual(["le bot de cette page"]);
+      expect(capabilityParts({ data: ["bot"], viewer: false, open: false, files: [] })).toEqual(["le bot de cette app"]);
     } finally {
       setLocale("en");
     }
@@ -61,9 +61,9 @@ describe("a file the page hands you", () => {
       expect(capabilityParts(capabilitiesAdded(filesOnly, none))).toEqual(["a file it hands you"]);
       expect(capabilityLine(filesOnly, none)).toBe("New in this version: a file it hands you");
       setLocale("fr");
-      expect(capabilityParts(filesOnly)).toEqual(["un fichier que cette page te remet"]);
-      expect(capabilityLine(filesOnly)).toBe("Lit : un fichier que cette page te remet");
-      expect(capabilityLine(filesOnly, none)).toBe("Nouveau dans cette version : un fichier que cette page te remet");
+      expect(capabilityParts(filesOnly)).toEqual(["un fichier que cette app te remet"]);
+      expect(capabilityLine(filesOnly)).toBe("Lit : un fichier que cette app te remet");
+      expect(capabilityLine(filesOnly, none)).toBe("Nouveau dans cette version : un fichier que cette app te remet");
     } finally {
       setLocale("en");
     }

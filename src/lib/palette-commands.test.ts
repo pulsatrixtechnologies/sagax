@@ -139,7 +139,7 @@ describe("buildPaletteSections", () => {
   it("puts a second-line hint on action rows (#5986)", () => {
     const items = buildPaletteSections(context({ currentBotId: "b1" })).flatMap((section) => section.items);
     expect(items.find((item) => item.id === "cmd:newConversation")).toMatchObject({ detail: "Sidebar" });
-    expect(items.find((item) => item.id === "cmd:connectApps")).toMatchObject({ detail: "Search across apps and skills" });
+    expect(items.find((item) => item.id === "cmd:connectApps")).toMatchObject({ detail: "Search across plugins and skills" });
     expect(items.find((item) => item.id === "help:shortcuts")).toMatchObject({ detail: "Help" });
     expect(items.find((item) => item.id === "cmd:botSettings")).toMatchObject({ detail: "Current Bot" });
     expect(items.find((item) => item.id === "cmd:settings")).toMatchObject({ detail: "Settings" });

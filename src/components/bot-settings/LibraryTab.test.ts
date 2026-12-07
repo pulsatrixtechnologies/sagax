@@ -252,7 +252,7 @@ describe("Library tab: an artifact and a Page never look alike (#1922)", () => {
     for (const id of ["pageAAAA1111", "pageBBBB2222"]) {
       const row = rowAt(html, `data-library-page="${id}"`);
       expect(glyphOf(row)).toBe("page");
-      expect(row).toMatch(/title="Page: [^"]+"/);
+      expect(row).toMatch(/title="App: [^"]+"/);
       expect(svgOf(row)).toContain("lucide-globe");
     }
   });
@@ -273,8 +273,8 @@ describe("Library tab: an artifact and a Page never look alike (#1922)", () => {
       .toEqual(["draft", "private", "org", "link", "revoked", "expired"]);
     const draft = rowAt(html, 'data-library-page="pageDRAFT001"');
     const live = rowAt(html, 'data-library-page="pageLINK0001"');
-    expect(draft).toContain('title="Page: draft"');
-    expect(live).toContain('title="Page: published for anyone with the link"');
+    expect(draft).toContain('title="App: draft"');
+    expect(live).toContain('title="App: published for anyone with the link"');
     expect(draft).toContain("opacity-60");
     expect(live).not.toContain("opacity-60");
     expect(draft).toContain("lucide-pencil-line");

@@ -344,9 +344,10 @@ describe("achievements page, a sister of Automations", () => {
     // the Team map standard: a grey count and a one-line subtitle
     expect(header).toMatch(/data-page-count=""[^>]*>[^<]*of[^<]*unlocked/);
     expect(header).toMatch(/data-page-subtitle=""[^>]*>Milestones your bots and you unlock/);
-    // no way back button; the settings open from a square icon button (a modal)
+    // no way back button; the settings open from a named primary button (Edit profile)
     expect(header).not.toContain('aria-label="Back"');
-    expect(header).toMatch(/data-achievements-settings-open=""[^>]*aria-haspopup="dialog"/);
+    expect(header).toMatch(/data-achievements-settings-open=""[^>]*>Card settings</);
+    expect(header).not.toContain("aria-haspopup");
     expect(html).not.toContain("rounded-full text-ink-tertiary");
     // the toolbar row under the title: All, Unlocked, Locked, the search, then Filters
     const primary = header.slice(header.indexOf("data-achievements-primary"));
@@ -423,21 +424,12 @@ describe("achievements page, a sister of Automations", () => {
     expect(item(menu, "settings")).toContain('role="menuitem"');
     expect(item(menu, "settings")).not.toContain("aria-current");
     expect(menu).toMatch(/data-achievements-menu-settings=""[^>]*>.*Settings/);
-    // settings: a modal of the Sagax settings family over the page, no sub-page
-    const settings = renderToStaticMarkup(createElement(AchievementsScreen, { initialCategory: "settings" }));
-    const header = headerOf(settings);
-    expect(header).not.toContain("data-achievements-section");
-    expect(header).toContain("data-achievements-filters");
-    expect(settings).toContain("data-achievements-page");
-    expect(settings).toMatch(/data-achievements-settings-dialog=""[^>]*role="dialog"|role="dialog"[^>]*data-achievements-settings-dialog=""/);
-    expect(settings).toMatch(/aria-modal="true"/);
-    expect(settings).toContain("data-achievements-settings-page");
-    expect(settings).toMatch(/<h2[^>]*id="achievement-settings-title"[^>]*>Settings<\/h2>/);
-    expect(settings).toMatch(/data-settings-row="achievements.title"/);
-    for (const label of ["Show my points", "Show my title", "Show my points to colleagues", "Unlock banners", "System notification in the background"]) {
-      expect(settings, label).toContain(`aria-label="${label}"`);
-    }
+    // #6476: the settings open Edit profile inside My profile, not a dialog;
+    // the page stays where it is (the store's hand-off is covered by
+    // AchievementsScreen.filter.test.ts and my-profile's host tests)
+    expect(renderToStaticMarkup(createElement(AchievementsScreen, { initialCategory: "all" }))).toContain("data-achievements-page");
     // the points and the streak stay in the header
+    const header = headerOf(renderToStaticMarkup(createElement(AchievementsScreen)));
     expect(header).toContain("data-achievement-points");
     expect(header).toContain("data-achievement-streak");
   });
@@ -526,9 +518,9 @@ describe("Automations and Achievements share their pieces", () => {
     expect(automationsHook).toContain("useDismissMenus(");
     expect(achievements).toContain("useDismissMenus(");
     expect(readFileSync(join(process.cwd(), "src/components/routines/RoutinesOverview.tsx"), "utf8")).toContain("<PageHeading");
-    // the card settings moved to Edit profile (my-profile/CardSettings.tsx, D-20261202-019); the dialog still draws them
+    // the card settings moved to Edit profile (my-profile/CardSettings.tsx, D-20261202-019): the profile's cards
     expect(body).toContain('export { AchievementSettingsPage } from "../my-profile/CardSettings"');
-    expect(readFileSync(join(process.cwd(), "src/components/my-profile/CardSettings.tsx"), "utf8")).toContain("<PageHeading");
+    expect(readFileSync(join(process.cwd(), "src/components/my-profile/CardSettings.tsx"), "utf8")).toContain("<ProfileCard ");
     expect(achievements).toContain("<PageBody");
     // no header styles of their own: the shared constants only
     expect(automations).not.toContain('const HEADER_BUTTON = "');

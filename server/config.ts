@@ -1283,7 +1283,7 @@ export function newRoutinesPaused(cfg: AppConfig): boolean {
   return cfg.routines?.newPaused ?? DEFAULT_NEW_ROUTINES_PAUSED;
 }
 
-export { showToolCallsEnabled, routinesInConversationEnabled, vpsComputerEnabled, boatComputerEnabled, decisionModelEnabled, meetingNotetakerEnabled, dataWindowEnabled, routineGroupSettingsEnabled, templatesEnabled, profilePageEnabled } from "./config-features.ts";
+export { showToolCallsEnabled, routinesInConversationEnabled, vpsComputerEnabled, boatComputerEnabled, decisionModelEnabled, meetingNotetakerEnabled, dataWindowEnabled, routineGroupSettingsEnabled, templatesEnabled } from "./config-features.ts";
 
 /** Workspace-level gate for the experimental built-in browser. A bot's own
  * switch sits under it, so either can withhold the browser. Off until the

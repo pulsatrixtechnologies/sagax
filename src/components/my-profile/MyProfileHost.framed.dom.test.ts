@@ -41,7 +41,7 @@ vi.mock("./EditProfilePage", () => ({ EditProfilePage: () => null }));
 const { MyProfileHost } = await import("./MyProfileHost");
 const { PROFILE_VIEW_SLOTS } = await import("./profile-view-slots");
 
-const config = { features: { skillAuthoring: true, profilePage: true }, profile: { name: "Ada Lovelace", email: "ada@example.test" } } as unknown as AppState["config"];
+const config = { features: { skillAuthoring: true }, profile: { name: "Ada Lovelace", email: "ada@example.test" } } as unknown as AppState["config"];
 let state: AppState;
 let source: ReturnType<typeof createStoreSource<AppState, Action>>;
 let root: Root | null = null;

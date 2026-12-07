@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { startSessionChannel } from "./channel.mjs";
 import { atomicHookFile, launcherPath, updateAgentHooks } from "./hook-install.mjs";
 import { updateEngineExtensions, updateKimiHooks } from "./engine-extensions.mjs";
+import { runningClaudeSessions } from "./running-sessions.mjs";
 
 export async function configureAgentSessionHooks(options) {
   const { home, dir, platform, enabled } = options;
@@ -16,9 +17,45 @@ export async function configureAgentSessionHooks(options) {
   return [...failures, ...extensionFailures, ...kimiFailures];
 }
 
-export function createAgentSessions({ dir, home, executable, script, env = process.env, platform = process.platform, changed }) {
+const MAX_KNOWN = 500;
+
+/** The opaque IDs of the sessions whose hooks spoke on this computer, kept
+ * across restarts so a running one is listed again (#6550). */
+export function knownSessions(file) {
+  const ids = new Set();
+  let saving = Promise.resolve();
+  let queued = false;
+  return {
+    async load() {
+      const saved = await readFile(file, "utf8").then(JSON.parse, () => []);
+      for (const id of Array.isArray(saved) ? saved.slice(-MAX_KNOWN) : []) if (/^[a-f0-9]{32}$/.test(id)) ids.add(id);
+    },
+    has: (id) => ids.has(id),
+    add(id) {
+      if (ids.has(id)) return;
+      ids.add(id);
+      if (ids.size > MAX_KNOWN) ids.delete(ids.values().next().value);
+      if (queued) return;
+      queued = true;
+      saving = saving.then(() => {
+        queued = false;
+        return atomicHookFile(file, JSON.stringify([...ids]));
+      }).catch(() => {});
+    },
+    async clear() {
+      ids.clear();
+      await saving;
+      await rm(file, { force: true });
+    },
+    saved: () => saving,
+  };
+}
+
+export function createAgentSessions({ dir, home, executable, script, env = process.env, platform = process.platform, changed, running }) {
   const endpointFile = join(dir, "hook-endpoint.json");
   const preference = join(dir, "preference.json");
+  const known = knownSessions(join(dir, "known-sessions.json"));
+  const listRunning = running ?? runningClaudeSessions({ home, env, platform });
   let status = { enabled: true, failures: [] };
   let channel = null;
   let pending = Promise.resolve();
@@ -26,7 +63,8 @@ export function createAgentSessions({ dir, home, executable, script, env = proce
 
   async function apply(enabled) {
     if (enabled && !channel) {
-      channel = await startSessionChannel();
+      await known.load();
+      channel = await startSessionChannel({ known, running: listRunning });
       try {
         await atomicHookFile(endpointFile, JSON.stringify(channel.hook));
       } catch (error) {
@@ -38,6 +76,7 @@ export function createAgentSessions({ dir, home, executable, script, env = proce
       channel?.close();
       channel = null;
       await rm(endpointFile, { force: true });
+      await known.clear();
     }
     changed?.(channel?.app ?? null);
     const failures = await configureAgentSessionHooks({ home, env, dir, executable, script, endpointFile, platform, enabled });
@@ -71,10 +110,13 @@ export function createAgentSessions({ dir, home, executable, script, env = proce
       return status;
     }),
     endpoint: () => channel?.app ?? null,
-    operate(args, scope) {
-      if (!channel) throw new Error("Coding sessions are off on this computer.");
-      return channel.operate(args, scope);
+    async operate(args, scope) {
+      const live = channel;
+      if (!live) throw new Error("Coding sessions are off on this computer.");
+      if (args?.kind === "list") await live.refresh();
+      return live.operate(args, scope);
     },
+    known,
     close() {
       channel?.close();
       channel = null;

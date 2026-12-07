@@ -16,7 +16,7 @@
  * own-preview / own-move (#4460): a server several people use: the viewer's
  * own memory, an entry moved out of a former shared memory in the preview
  * (where it came from), then its Move to a team of the console.
- * ?profile=1 (#6183): Memory inside My profile's frame, the switch on (features.profilePage), for the captures beside
+ * ?profile=1 (#6183): Memory inside My profile's frame, for the captures beside
  * the approved mock-up (scripts/capture/my-profile.mjs). Its views: notes; bulk (a row ticked); sources, more, new,
  * row-menu (that menu open); folder (a folder shown, the chip's menu open on what it allows); review (the proposals);
  * note (a row pressed: the note's page), note-more (its "⋯"), note-edit, proposal (a proposal's page); trash,
@@ -486,7 +486,7 @@ function Shell() {
 
 const profileStart: AppState = {
   ...initialState,
-  config: { features: { profilePage: true }, profile: { name: "Sam Rivera", email: "sam@example.com" } } as unknown as AppState["config"],
+  config: { profile: { name: "Sam Rivera", email: "sam@example.com" } } as unknown as AppState["config"],
   activeView: "memory",
   memoryManagerOpen: true,
   profileView: { view: "memory", nonce: 1 },

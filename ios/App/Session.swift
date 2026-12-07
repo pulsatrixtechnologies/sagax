@@ -1995,10 +1995,6 @@ final class Session: ObservableObject {
                     if case let .unknown(kind) = frame.frame, kind == "device-settings" {
                         Task { await self.answerDeviceSettings() }
                     }
-                    // a routine changed or ran: the account's routines badge
-                    if case let .unknown(kind) = frame.frame, kind.hasPrefix("routine") {
-                        Task { await AccountRowModel.shared.refresh(self) }
-                    }
                     // #2013: a planned restart is coming; the Perspicax connector's reach
                     if case .serverRestarting = frame.frame {
                         ConnectionNoticeCenter.shared.restartAnnounced()

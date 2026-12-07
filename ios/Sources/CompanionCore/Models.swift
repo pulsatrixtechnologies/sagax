@@ -2178,17 +2178,15 @@ public struct ServerFeatures: Codable, Hashable, Sendable {
     public var templates: Bool?
     public var vpsComputer: Bool?
     public var boatComputer: Bool?
-    public var profilePage: Bool?
 
-    public init(browser: Bool? = nil, templates: Bool? = nil, vpsComputer: Bool? = nil, boatComputer: Bool? = nil, profilePage: Bool? = nil) {
+    public init(browser: Bool? = nil, templates: Bool? = nil, vpsComputer: Bool? = nil, boatComputer: Bool? = nil) {
         self.browser = browser
         self.templates = templates
         self.vpsComputer = vpsComputer
         self.boatComputer = boatComputer
-        self.profilePage = profilePage
     }
 
-    private enum CodingKeys: String, CodingKey { case browser, templates, vpsComputer, boatComputer, profilePage }
+    private enum CodingKeys: String, CodingKey { case browser, templates, vpsComputer, boatComputer }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -2196,7 +2194,6 @@ public struct ServerFeatures: Codable, Hashable, Sendable {
         templates = try? c.decodeIfPresent(Bool.self, forKey: .templates)
         vpsComputer = try? c.decodeIfPresent(Bool.self, forKey: .vpsComputer)
         boatComputer = try? c.decodeIfPresent(Bool.self, forKey: .boatComputer)
-        profilePage = try? c.decodeIfPresent(Bool.self, forKey: .profilePage)
     }
 }
 

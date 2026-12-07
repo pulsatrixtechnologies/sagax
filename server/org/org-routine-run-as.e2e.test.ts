@@ -285,9 +285,14 @@ posixOnly("routine modal: Runs as", () => {
     const run = await runNow(alice, bobRoutine);
     expect(run.status, run.error).toBe("completed");
     expect(run.runAs).toBe(ids.bob);
-    const subs = idp.exchanges.slice(exchangesBefore).map((exchange) => exchange.sub);
-    // Readiness and execution each use this person's account exchange.
-    expect(subs.filter((sub) => sub === BOB.sub)).toEqual([BOB.sub, BOB.sub]);
+    const exchanges = idp.exchanges.slice(exchangesBefore);
+    const subs = exchanges.map((exchange) => exchange.sub);
+    // Bob's exchanges: the run's own, the readiness probe's, and, since #4877,
+    // the one of the turn that goes on once when a run's turn ended with tool
+    // steps and no final message (the test bot's last turn does). Each granted.
+    const bobs = exchanges.filter((exchange) => exchange.sub === BOB.sub);
+    expect(bobs.every((exchange) => exchange.ok), JSON.stringify(bobs)).toBe(true);
+    expect(bobs.length).toBeGreaterThanOrEqual(2);
     // #2726 (0.8.65, #2789): a routine works in its bot owner's environment
     // (sandboxPrincipalForTurn), so the turn's host computer note refreshes
     // Alice's own host list with her own exchange; never anyone else's.

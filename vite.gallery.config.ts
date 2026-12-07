@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
 import path from "node:path";
 import type { Plugin } from "vite";
+import { pageAppSample } from "./src/lib/page-app-samples.ts";
 
 // The gallery has no Sagax server: a page card's preview frame
 // (/pages/preview/<id>/<n>) fell through to the app's index.html, which booted
@@ -20,6 +21,14 @@ ${Array.from({ length: 3 }, (_, i) => `<h2>Section ${i + 1}</h2><p>${(fr ? "Chif
       server.middlewares.use((req, res, next) => {
         if (!req.url?.startsWith("/pages/preview/")) return next();
         const theme = new URL(req.url, "http://gallery").searchParams.get("theme");
+        // a sample of the pages gallery (#6419) is drawn as itself, in the
+        // colour scheme the app's preview would give its frame
+        const sample = pageAppSample(/^\/pages\/preview\/(sample-[a-z0-9-]+)\/1(?:\?|$)/.exec(req.url)?.[1] ?? "");
+        if (sample) {
+          res.setHeader("content-type", "text/html; charset=utf-8");
+          res.end(sample.content.replace("<!doctype html>", `<!doctype html><meta name="color-scheme" content="${theme === "light" || theme === "dark" ? theme : "light dark"}">`));
+          return;
+        }
         // the frame's own URL has no lang and the app sends it with no
         // referrer: the gallery page sets a cookie (src/gallery/page-chat-real.tsx)
         const cookie = /(?:^|;\s*)sagax-gallery-lang=(\w+)/.exec(req.headers.cookie ?? "")?.[1];

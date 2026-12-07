@@ -1,0 +1,14 @@
+{"installedLauncher":["Rapport mensuel.app"]}
+{"capture":"light-signed-out-sign-in"}
+{"step":"signed out (light): the link brings the sign-in forward at once and is kept","ok":true,"detail":{"mainWindowShownAfterMs":27,"kept":"sagax://page/fyEuPziDTbUVokrI","appWindowOpen":false}}
+{"capture":"dark-signed-out-sign-in"}
+{"step":"signed out (dark): the same","ok":true,"detail":{"shown":1}}
+{"capture":"light-after-sign-in-app-window"}
+{"step":"after the sign-in the app opens in its own window","ok":true,"detail":{"path":"/","window":"<server>/artifact-window#bot=77fb16f0-837c-404e-92ee-7e992f7db383&artifact=page%3AfyEuPziDTbUVokrI","keptLeft":null}}
+{"appStatusBeforeDelete":200}
+{"capture":"light-deleted-app-window"}
+{"step":"app deleted (light): its window says so and offers Uninstall; the main window is untouched","ok":true,"detail":{"appStatusAfterDelete":404,"words":"This app no longer exists.\n\nUninstall\nClose","mainWindowShownByTheLink":0,"launchers":["Rapport mensuel.app"]}}
+{"capture":"dark-deleted-app-window"}
+{"step":"app deleted (dark)","ok":true,"detail":{"mainWindowShownByTheLink":0}}
+{"step":"Uninstall removes the entry only, and the window closes","ok":true,"detail":{"launchersLeft":[],"windowClosed":true}}
+{"done":true,"failed":0}

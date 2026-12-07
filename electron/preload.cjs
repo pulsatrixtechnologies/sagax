@@ -425,6 +425,15 @@ const bridge = {
   /** The person's custom app icon (Settings > Appearance): the page sends
    * the PNGs it drew through the system template; main keeps and shows
    * them on the Dock (macOS) or the windows and taskbar (Windows). */
+  /** Apps installed on this computer (#6601, electron/app-launchers.mjs):
+   * macOS only, the local page only (not in BUNDLED_EXTRA). */
+  ...(process.platform === "darwin" ? {
+    installedApps: {
+      list: () => ipcRenderer.invoke("installed-apps:list"),
+      install: (request) => ipcRenderer.invoke("installed-apps:install", { appId: String(request?.appId ?? ""), title: String(request?.title ?? "") }),
+      uninstall: (request) => ipcRenderer.invoke("installed-apps:uninstall", { appId: String(request?.appId ?? "") }),
+    },
+  } : {}),
   appIcon: {
     get: () => ipcRenderer.invoke("app-icon:get"),
     set: (request) => ipcRenderer.invoke("app-icon:set", request),
@@ -462,7 +471,8 @@ const bridge = {
   },
   /** A chat link (sagax://thread/… or sagax://bot/…) opened from
    * outside the app; main hands it over in the lowercase form. In server
-   * mode main sends it to the bundled organization page (BUNDLED_EXTRA). */
+   * mode main sends it to the bundled organization page (BUNDLED_EXTRA).
+   * An installed app's sagax://page/<id> (#6601) comes the same way. */
   onChatLink: (cb) => {
     chatLinkListeners.add(cb);
     if (pendingChatLink) {

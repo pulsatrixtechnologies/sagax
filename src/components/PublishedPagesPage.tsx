@@ -8,13 +8,16 @@
 // A card of the person's own page opens it; its "⋯" holds Open, Share,
 // Manage and Delete. Manage and Delete open the page's Manage window, Share
 // the Share popover (src/components/PageManageDialog.tsx): every control a
-// page had in Connect apps > Pages, once.
+// page had in Connect apps > Pages, once. Where the desktop app can install
+// an app on this computer (#6601), the "⋯" also holds Install on this
+// computer or Uninstall, and the card's line says it is installed here.
 // The samples and their copy are src/components/PageSamplesGallery.tsx.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppWindow, CopyPlus, Loader2, Maximize2, Settings2, Share, Trash2 } from "lucide-react";
+import { AppWindow, CopyPlus, Loader2, Maximize2, MonitorDown, MonitorX, Settings2, Share, Trash2 } from "lucide-react";
 
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { activeLocale, t } from "@/lib/i18n";
+import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
 import { openPage } from "@/lib/open-page";
 import { encodeSkinTokens } from "@/lib/page-theme";
 import { api, useStore } from "@/state/store";
@@ -41,9 +44,9 @@ export function pageDay(at: number): string {
 /** The one line under a page's name: who made it (the person who shared it,
  * else its bot), what its link became when that is not plain, and its day.
  * Pure. */
-export function pageTileLine(page: Pick<PublishedPageSummary, "sharedBy" | "status" | "expired" | "updatedAt">, bot: string | null): string {
+export function pageTileLine(page: Pick<PublishedPageSummary, "sharedBy" | "status" | "expired" | "updatedAt">, bot: string | null, installed = false): string {
   const state = page.status === "published" && page.expired ? t("pages.status.expired") : page.status === "revoked" ? t("pages.status.revoked") : null;
-  return [page.sharedBy ?? bot, state, pageDay(page.updatedAt)].filter(Boolean).join(" · ");
+  return [page.sharedBy ?? bot, state, installed ? t("pages.installed") : null, pageDay(page.updatedAt)].filter(Boolean).join(" · ");
 }
 
 /** One large card: the drawing, the name, one line, the "⋯". The drawing is
@@ -86,7 +89,7 @@ function PageTile({ id, sample, title, hint, line, src, look, openLabel, onOpen,
 }
 
 /** A page of the person as a card: its latest version drawn live. */
-function OwnTile({ page, bot, look, onManage }: { page: PublishedPageSummary; bot: string | null; look: Look; onManage(intent: Managed["intent"]): void }) {
+function OwnTile({ page, bot, look, installed, onManage, onInstall }: { page: PublishedPageSummary; bot: string | null; look: Look; installed: boolean | null; onManage(intent: Managed["intent"]): void; onInstall(on: boolean): void }) {
   const path = usePagePreviewPath(page.id, shownVersion(page));
   const open = () => void openPage({ pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title }, "window");
   return (
@@ -94,7 +97,7 @@ function OwnTile({ page, bot, look, onManage }: { page: PublishedPageSummary; bo
       id={page.id}
       sample={false}
       title={page.title}
-      line={pageTileLine(page, bot)}
+      line={pageTileLine(page, bot, installed === true)}
       src={path ? previewSrc(path, { bare: true, ...look, appearance: page.appearance === "own" ? "own" : "application" }) : path}
       look={look}
       openLabel={t("pages.cardOpen", { title: page.title })}
@@ -105,6 +108,10 @@ function OwnTile({ page, bot, look, onManage }: { page: PublishedPageSummary; bo
           <PageMenuItem icon={Maximize2} data-page-tile-action="open" onClick={pick(open)}>{t("pages.apps.open")}</PageMenuItem>
           {!page.conversationOnly && <PageMenuItem icon={Share} data-page-tile-action="share" onClick={pick(() => onManage("share"))}>{t("pages.shareMenu")}</PageMenuItem>}
           <PageMenuItem icon={Settings2} data-page-tile-action="manage" onClick={pick(() => onManage("manage"))}>{t("pages.apps.manage")}</PageMenuItem>
+          {installed !== null && <PageMenuItem icon={installed ? MonitorX : MonitorDown} data-page-tile-action={installed ? "uninstall" : "install"}
+            onClick={pick(() => onInstall(!installed))}>
+            {t(installed ? "pages.uninstall" : "pages.install")}
+          </PageMenuItem>}
           <PageMenuItem icon={Trash2} danger data-page-tile-action="delete" onClick={pick(() => onManage("delete"))}>{t("pages.delete")}</PageMenuItem>
         </>;
       }}
@@ -119,6 +126,7 @@ export function PublishedPagesPage() {
   const [pages, setPages] = useState<PublishedPageSummary[] | null>(null);
   const [error, setError] = useState("");
   const [managed, setManaged] = useState<Managed | null>(null);
+  const installed = useInstalledApps();
   const gallery = useSamples((page) => setPages((current) => [...(current ?? []), page]));
   const mainRef = useRef<HTMLElement>(null);
   const widget = useWidgetTheme(mainRef);
@@ -154,8 +162,9 @@ export function PublishedPagesPage() {
   const openedSrc = gallery.opened ? sampleSrc(gallery.opened.previewPath ?? "") : null;
 
   const tile = (page: PublishedPageSummary) => (
-    <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look}
-      onManage={(intent) => setManaged({ id: page.id, intent })} />
+    <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look} installed={installed ? installed.has(page.id) : null}
+      onManage={(intent) => setManaged({ id: page.id, intent })}
+      onInstall={(on) => { setError(""); void setAppInstalled({ appId: page.id, title: page.title }, on).then((failed) => { if (failed) setError(t("pages.installFailed")); }); }} />
   );
   const managedPage = managed ? (pages ?? []).find((entry) => entry.id === managed.id) : undefined;
   const closeManaged = () => setManaged(null);

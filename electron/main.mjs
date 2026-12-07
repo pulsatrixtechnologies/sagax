@@ -47,7 +47,9 @@ import { createUiSnapshotStore } from "./ui-snapshot.mjs";
 import { serverChildLaunch } from "./server-child-launch.mjs";
 import { packageUrlFromCommandLine, packageUrlFromDeepLink } from "./package-link.mjs";
 import { createOrganizationEntry, ORGANIZATION_DEEP_LINK, isOrganizationDeepLink, takeOrganizationDeepLink, organizationRestartIntent, withOrganizationRestartIntent, withoutOrganizationRestartIntent } from "./organization-entry.mjs";
-import { chatLinkFrom } from "./chat-link.mjs";
+import { chatLinkFrom, chatLinkFromCommandLine as chatLinkInArgv } from "./chat-link.mjs";
+import { pageLinkFrom, pageLinkFromCommandLine, watchPageLinkOpened } from "./page-link.mjs";
+import { appLauncherDirectory, createAppLaunchers, registerAppLauncherIpc } from "./app-launchers.mjs";
 import { createRotatingLog } from "./log-file.mjs";
 import { createOrgJoin, forgetDetail } from "./org-join.mjs";
 import { createOwnerIdentitySync, organizationOrigins } from "./owner-identity.mjs";
@@ -62,7 +64,7 @@ import { createPageContexts } from "./page-contexts.mjs";
 import { APP_ICON, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
 import { confirmLanguage } from "./update-confirm.mjs";
 import { normalizeBotHotkeyConfig, normalizeRoster, slotAccelerator } from "./bot-roster.mjs";
-import { collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
+import { collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, revealDownloadWhenDone, revealInFolder, withSavableFile, writePrivateFile } from "./save-file.mjs";
 import { openPdfInDefaultApp } from "./open-pdf.mjs";
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
 import { appPermissionHandlers, connectorSetupUrl, externalOpenUrl, externalWebUrl } from "./app-permissions.mjs";
@@ -214,6 +216,9 @@ let desktopWorkspaceOwner = null;
 let pendingOrganizationEntry = takeOrganizationDeepLink(process.argv);
 let pendingPackageInstallUrl = pendingOrganizationEntry ? null : packageUrlFromCommandLine(process.argv);
 let pendingChatLink = pendingOrganizationEntry ? null : chatLinkInArgv(process.argv);
+// An installed app's link (#6601), and whether the main window it starts stays hidden (macOS).
+let pendingPageLink = pendingOrganizationEntry ? null : pageLinkFromCommandLine(process.argv);
+let mainHiddenForPageLink = false;
 let organizationEntryReady = false;
 let mainWindow = null;
 // The main window's pages, one per account (electron/page-contexts.mjs):
@@ -417,14 +422,6 @@ function deliverPackageInstall(win = mainWindow) {
   if (pendingPackageInstallUrl && sendToLocalPage(win, "package:install", pendingPackageInstallUrl)) pendingPackageInstallUrl = null;
 }
 
-function chatLinkInArgv(argv) {
-  for (const value of Array.isArray(argv) ? argv : []) {
-    const link = chatLinkFrom(value);
-    if (link) return link;
-  }
-  return null;
-}
-
 /** Server mode's own page: the organization server drawn with this app's
  * bundle (bundled-ui.cjs). Its chats are that server's, so a chat link goes
  * there, and the window shows that server when Personal was on screen. */
@@ -446,6 +443,11 @@ function sendToServerModePage(_win, channel, value) {
 // A chat link names a chat on this computer, or in server mode on the
 // organization server.
 function deliverChatLink(win = mainWindow) {
+  // An installed app's link goes to this computer's page, which opens the app in its own window.
+  if (pendingPageLink && sendToLocalPage(win, "chat:open", pendingPageLink)) {
+    watchPageLinkOpened({ link: pendingPageLink, isOpen: (id) => artifactWindows.list().includes(`page:${id}`), reveal: revealForLink });
+    pendingPageLink = null;
+  }
   if (!pendingChatLink) return;
   const sent = serverModeEnvironment(environmentsState)
     ? sendToServerModePage(win, "chat:open", pendingChatLink)
@@ -473,6 +475,18 @@ function queuePackageInstall(rawLink) {
   pendingPackageInstallUrl = packageUrl;
   revealForLink();
   deliverPackageInstall();
+  return true;
+}
+
+// An installed app's launcher (#6601): only the app's window comes forward.
+// macOS keeps the main window as it is; with none yet, it is made hidden.
+function queuePageLink(rawLink) {
+  const link = pageLinkFrom(rawLink);
+  if (!link) return false;
+  pendingPageLink = link;
+  if (process.platform !== "darwin") revealForLink();
+  else if (!mainWindow || mainWindow.isDestroyed()) { mainHiddenForPageLink = true; openWindowForLink?.(); }
+  deliverChatLink();
   return true;
 }
 
@@ -739,7 +753,7 @@ app.on("open-url", (event, url) => {
     event.preventDefault();
     return;
   }
-  if (!queueOrganizationEntry(url) && !queuePackageInstall(url) && !queueChatLink(url)) return;
+  if (!queueOrganizationEntry(url) && !queuePackageInstall(url) && !queueChatLink(url) && !queuePageLink(url)) return;
   event.preventDefault();
 });
 
@@ -754,6 +768,7 @@ app.on("second-instance", (_event, commandLine) => {
   if (packageUrl) pendingPackageInstallUrl = packageUrl;
   const chatLink = chatLinkInArgv(commandLine);
   if (chatLink) pendingChatLink = chatLink;
+  if (queuePageLink(pageLinkFromCommandLine(commandLine))) return;
   revealForLink();
   // The app window, not whichever window is listed first: the loading
   // screen or a desktop viewer can be, and neither is the chat page.
@@ -3865,6 +3880,8 @@ function mainPageWebPreferences() {
  */
 function createWindow({ deferNavigation = false } = {}) {
   const waitsForSkinSync = process.platform === "win32";
+  const hiddenForPageLink = mainHiddenForPageLink;
+  mainHiddenForPageLink = false;
   const primary = screen.getPrimaryDisplay();
   const displays = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)];
   const restored = resolveWindowState(readWindowState(), displays.map((display) => display.workArea));
@@ -3933,7 +3950,7 @@ function createWindow({ deferNavigation = false } = {}) {
     // is ready (backgroundColor above avoids a white flash). Some Wayland
     // compositors never paint a hidden window, so a loaded page shows it too.
     const showWindow = () => {
-      if (win.isDestroyed() || win.isVisible() || desktopShutdownStarted) return;
+      if (win.isDestroyed() || win.isVisible() || desktopShutdownStarted || hiddenForPageLink) return;
       win.show();
     };
     win.once("ready-to-show", showWindow);
@@ -4320,18 +4337,7 @@ ipcMain.handle("desktop:export-diagnostics", localOnly("desktop:export-diagnosti
     filters: [{ name: "Text", extensions: ["txt"] }],
   });
   if (result.canceled || !result.filePath) return null;
-  if (process.platform === "win32") {
-    fs.writeFileSync(result.filePath, report, { mode: 0o600 });
-  } else {
-    const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW;
-    const handle = fs.openSync(result.filePath, flags, 0o600);
-    try {
-      fs.fchmodSync(handle, 0o600);
-      fs.writeFileSync(handle, report, "utf8");
-    } finally {
-      fs.closeSync(handle);
-    }
-  }
+  writePrivateFile(result.filePath, report);
   return result.filePath;
 }));
 
@@ -4340,20 +4346,6 @@ ipcMain.handle("desktop:export-diagnostics", localOnly("desktop:export-diagnosti
 // its own console lines (already redacted); main reads the server's log
 // window and tails here, and log-bundle.mjs redacts every line again.
 // null means the person cancelled the save dialog.
-function writePrivateFile(filePath, text) {
-  if (process.platform === "win32") {
-    fs.writeFileSync(filePath, text, { mode: 0o600 });
-    return;
-  }
-  const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW;
-  const handle = fs.openSync(filePath, flags, 0o600);
-  try {
-    fs.fchmodSync(handle, 0o600);
-    fs.writeFileSync(handle, text, "utf8");
-  } finally {
-    fs.closeSync(handle);
-  }
-}
 ipcMain.handle("desktop:export-logs", localOnly("desktop:export-logs", async (event, rendererLines) => {
   const owner = BrowserWindow.fromWebContents(event.sender) ?? undefined;
   const ringDir = path.join(desktopDataDir(), "server-log");
@@ -4599,6 +4591,8 @@ ipcMain.handle("app-icon:set", desktopUiOnly("app-icon:set", (_event, request) =
   showAppIcon(saved);
   return { platform: process.platform, id: saved?.id ?? null, updatedAt: saved?.updatedAt ?? null };
 }));
+// Install an app on this computer (#6601): a macOS launcher (electron/app-launchers.mjs).
+if (process.platform === "darwin") registerAppLauncherIpc({ ipcMain, guard: localOnly, launchers: createAppLaunchers({ dir: appLauncherDirectory(), iconPngs: () => [512, 1024].map((size) => ({ size, png: nativeImage.createFromPath(APP_ICON).resize({ width: size, height: size }).toPNG() })) }) });
 ipcMain.handle("app-icon:reset", desktopUiOnly("app-icon:reset", () => {
   appIconStore().clear();
   showAppIcon(null);

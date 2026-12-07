@@ -5,7 +5,6 @@ import SwiftUI
 struct MyProfileRouter: View {
     @EnvironmentObject private var session: Session
     @Environment(\.desktopTheme) private var theme
-    @ObservedObject private var flags = DesktopSidebarFlags.shared
     @ObservedObject private var achievements = AchievementStore.shared
     @StateObject private var memory = MemoryManagerModel()
     @State private var summary: MyProfileSummary?
@@ -68,7 +67,7 @@ struct MyProfileRouter: View {
     }
 
     private var sections: [MyProfileSections.Section] {
-        MyProfileSections.visible(gate: session.surfaceGate, features: flags.features, organization: session.surfaceGate.organization,
+        MyProfileSections.visible(gate: session.surfaceGate, organization: session.surfaceGate.organization,
                                   connected: session.connection != nil, achievementsReady: achievements.status == .ready)
     }
 

@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 // The Achievements page, a sister of Automations (2026-10-28): the
 // categories are in Filters (as Automations' bot), the status is the
-// header's segment, the settings a section of the ☰ menu. Picking a
-// category narrows the rows to it, the counts stay on every option, the
-// menu swaps the rows for the settings and back, and the page takes focus
-// so Escape works at once.
+// header's segment, the settings (Edit profile, #6476) an entry of the ☰
+// menu. Picking a category narrows the rows to it, the counts stay on every
+// option, and the page takes focus so Escape works at once.
 import { createElement, useReducer } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -67,7 +66,7 @@ afterEach(() => {
 function ProfileAchievements() {
   const [state, dispatch] = useReducer(reducer, {
     ...initialState,
-    config: { features: { profilePage: true } } as AppState["config"],
+    config: {} as AppState["config"],
   }, (start) => reducer(start, { type: "showAchievements" }));
   return createElement(BotEditorStore, {
     value: { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} },
@@ -75,14 +74,13 @@ function ProfileAchievements() {
   });
 }
 
-describe("Achievements with the profile switch on", () => {
+describe("Achievements open Edit profile through the store", () => {
   it.each(["[data-achievements-settings-open]", "[data-achievements-menu-settings]"])(
     "%s opens Edit profile through the store",
     (selector) => {
       flushSync(() => root.render(createElement(ProfileAchievements)));
       click(host.querySelector<HTMLButtonElement>(selector)!);
       expect(host.querySelector("[data-test-profile-view]")?.getAttribute("data-test-profile-view")).toBe("profile-edit");
-      expect(document.querySelector("[data-achievements-settings-dialog]")).toBeNull();
     },
   );
 
@@ -133,33 +131,5 @@ describe("the Achievements page", () => {
     });
     expect(cards()).toEqual([]);
     expect(host.querySelector("[data-achievements-empty]")!.textContent).toBe("No achievement matches these filters.");
-  });
-
-  it("the ☰ menu and the header gear open the settings modal over the same category; Escape closes it first", () => {
-    choose("streaks");
-    click(host.querySelector<HTMLButtonElement>("[data-achievements-menu-settings]")!);
-    const dialog = document.querySelector("[data-achievements-settings-dialog]");
-    expect(dialog).not.toBeNull();
-    expect(dialog!.getAttribute("role")).toBe("dialog");
-    // a modal over the page: the grid stays, no "› Settings" sub-page in the header
-    expect(host.querySelector("[data-achievement-grid]")).not.toBeNull();
-    expect(host.querySelector("[data-achievements-section]")).toBeNull();
-    // the six settings are there: the title, then five switches
-    const settings = dialog!.querySelector("[data-achievements-settings-page]")!;
-    expect(settings.querySelector('[data-settings-row="achievements.title"]')).not.toBeNull();
-    for (const label of ["Show my points", "Show my title", "Show my points to colleagues", "Unlock banners", "System notification in the background"]) {
-      expect(settings.querySelector(`[aria-label="${label}"]`), label).not.toBeNull();
-    }
-    // Escape closes the modal first, the category stays
-    flushSync(() => { dialog!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-    expect(document.querySelector("[data-achievements-settings-dialog]")).toBeNull();
-    expect(cards()).toEqual(ACHIEVEMENTS.filter((item) => item.category === "streaks").map((item) => item.id));
-    // the header gear opens the same modal; its close button closes it
-    click(host.querySelector<HTMLButtonElement>("[data-achievements-settings-open]")!);
-    expect(document.querySelector("[data-achievements-settings-dialog]")).not.toBeNull();
-    click(document.querySelector<HTMLButtonElement>("[data-achievements-settings-dialog] button[aria-label]")!);
-    expect(document.querySelector("[data-achievements-settings-dialog]")).toBeNull();
-    click(host.querySelector<HTMLButtonElement>("[data-achievements-menu-list]")!);
-    expect(select().value).toBe("streaks");
   });
 });

@@ -141,9 +141,13 @@ final class DemoReviewUITests: XCTestCase {
         let account = app.buttons["home-apps"]
         XCTAssertTrue(account.waitForExistence(timeout: 10))
         account.tap()
-        let automations = app.buttons["account-menu.automations"]
-        if !automations.waitForExistence(timeout: 3) { account.tap() }
-        XCTAssertTrue(automations.waitForExistence(timeout: 5))
+        // Routines lives in My profile, which the account menu's header opens (#6476)
+        let header = app.buttons["account-menu.header"]
+        if !header.waitForExistence(timeout: 3) { account.tap() }
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        header.tap()
+        let automations = app.buttons["my-profile-entry.routines"]
+        XCTAssertTrue(automations.waitForExistence(timeout: 10))
         automations.tap()
         XCTAssertTrue(app.segmentedControls["routines-section"].waitForExistence(timeout: 15))
     }

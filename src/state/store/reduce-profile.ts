@@ -5,13 +5,9 @@
 // (showRoutines, showTeamMap, toggleMemoryManager, showRemoteSessions,
 // showAchievements), and those actions, from any caller, name the view they
 // opened (followToolsPageView): one state, whichever way the person came.
-// That view is kept whether the switch is on or off, and only the drawing
-// reads it (src/lib/feature-flags.ts profilePageEnabled); showProfile itself
-// does nothing while the switch is off. With it off nothing on screen changes.
 import {
   isProfilePage, legacyProfileView, profileViewPage, profileViewParent, type ProfileViewName,
 } from "@/lib/profile-views";
-import { profilePageEnabled } from "@/lib/feature-flags";
 import type { Action, AppState } from "./model";
 import type { ProfileViewParams } from "./profile-view";
 import { closedRightPanels, type ReduceFn } from "./reduce-views";
@@ -70,8 +66,6 @@ export function currentProfileView(state: Pick<AppState, "activeView" | "profile
 export function reduceProfile(state: AppState, action: Action, reduce: ReduceFn): AppState | undefined {
   switch (action.type) {
     case "showProfile": {
-      // Off, nothing opens: no row, link or command offers it then.
-      if (!profilePageEnabled(state.config)) return state;
       const view = action.view ?? "profile";
       const through = toolsPageAction(view, action);
       const opened = through ? reduce(state, through) : { ...state, ...pageOpened, activeView: profileViewPage(view) };

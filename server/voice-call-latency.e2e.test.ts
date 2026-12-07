@@ -66,19 +66,19 @@ async function fixture(engineEnv: Record<string, string> = {}) {
   return { server, api, bot, thread, messages, replies, send, processes, pids, launched, alive, log, movedTo };
 }
 
-/** A call of a bot on Auto: a short line, a request for code, a short line.
- * Auto takes its fast model for the short lines and a stronger one for the
- * request. Resolves the model each line's process was launched with. */
+/** A call of a bot on Auto. Accepting it starts the engine on the
+ * conversation's model; the first spoken line, a short one, takes Auto's
+ * fast model, which is the call's model from then on. */
 async function autoCall(t: Awaited<ReturnType<typeof fixture>>) {
   const mine = (await t.api("GET", "/api/bots")).bots.find((entry: any) => entry.id === t.bot.id);
   await t.api("PATCH", `/api/bots/${t.bot.id}`, { modelSelection: { ...mine.modelSelection, auto: true } });
   await t.api("POST", `/api/bots/${t.bot.id}/voice/call`, { threadId: t.thread, callId: CALL_ID, state: "start" });
   await expect.poll(() => t.processes(), { timeout: 15_000 }).toBe(1);
-  const lines = ["what time is it", "write a python function that parses the server log and refactor the tests", "thanks"];
-  for (const [index, text] of lines.entries()) {
-    await t.send({ text, sendId: `send-${index}-0000000000`, voiceCall: { callId: CALL_ID, utteranceId: `utt-000000${index}` } });
-    await expect.poll(async () => (await t.replies()).length, { timeout: 20_000 }).toBe(index + 1);
-  }
+  const say = (index: number, text: string) =>
+    t.send({ text, sendId: `send-${index}-0000000000`, voiceCall: { callId: CALL_ID, utteranceId: `utt-000000${index}` } });
+  await say(0, "what time is it");
+  await expect.poll(async () => (await t.replies()).length, { timeout: 20_000 }).toBe(1);
+  return { say };
 }
 
 it("keeps one engine process for a whole call, its tools working on every turn", async () => {
@@ -117,12 +117,38 @@ it("Auto: a line that takes another model keeps the call's one engine process", 
   const t = await fixture({ FAKE_CLAUDE_MODEL_LOG: "$DATA/models.log" });
   try {
     await autoCall(t);
-    // the process the call started answered every line, moved to each line's model
+    // the process the call started answered the line, moved to the line's model
     expect(t.processes()).toBe(1);
-    expect(t.movedTo().length).toBeGreaterThanOrEqual(2);
-    expect(new Set(t.movedTo()).size).toBeGreaterThanOrEqual(2);
+    expect(t.movedTo()).toHaveLength(1);
+    expect(t.launched()[0]!.argv).not.toContain(t.movedTo()[0]);
     expect(t.log()).not.toMatch(/relaunch: spawn contract changed/);
-    for (const index of [0, 1, 2]) expect(t.log()).toMatch(new RegExp(`\\[voice-latency\\] utt=utt-000000${index} .*\\(warm\\)`));
+    expect(t.log()).toMatch(/\[voice-latency\] utt=utt-0000000 .*\(warm\)/);
+  } finally {
+    await t.server.close();
+  }
+}, 120_000);
+
+it("Auto: a call keeps the model of its first line, and a request for a stronger one runs beside it", async () => {
+  // a CLI recent enough to keep its session when a result lands from outside it
+  const t = await fixture({ FAKE_CLAUDE_MODEL_LOG: "$DATA/models.log", FAKE_CLAUDE_VERSION: "2.1.300" });
+  try {
+    const call = await autoCall(t);
+    // a request Auto would give a stronger model: it starts beside the call
+    const asked = (await call.say(1, "write a python function that parses the server log and refactor the tests")).message;
+    expect(asked.parallelTask?.role).toBe("request");
+    await expect.poll(async () => (await t.messages()).some((m) => m.parallelTask?.role === "result" && m.parallelTask.requestMessageId === asked.id), { timeout: 20_000 }).toBe(true);
+    await call.say(2, "thanks");
+    await expect.poll(async () => (await t.replies()).length, { timeout: 20_000 }).toBe(2);
+    // the call's process took the first line's model once and kept it
+    const callModel = t.movedTo()[0]!;
+    expect(t.movedTo()).toEqual([callModel]);
+    expect(t.log()).not.toMatch(/relaunch: spawn contract changed \(args\.\d+, model\)/);
+    expect(t.log()).toMatch(/\[voice-latency\] utt=utt-0000002 .*\(warm\)/);
+    // the task ran in its own process, on another model than the call's
+    const model = (argv: string[]) => argv[argv.indexOf("--model") + 1];
+    const beside = t.launched().slice(1).map((launch) => model(launch.argv));
+    expect(beside.length).toBeGreaterThan(0);
+    for (const taskModel of beside) expect(taskModel).not.toBe(callModel);
   } finally {
     await t.server.close();
   }
@@ -134,7 +160,7 @@ it("Auto: an engine that does not take a change of model starts again for it, an
     await autoCall(t);
     expect(t.processes()).toBeGreaterThan(1);
     expect(t.log()).toMatch(/relaunch: spawn contract changed \(args\.\d+, model\)/);
-    expect((await t.replies()).length).toBe(3);
+    expect((await t.replies()).length).toBe(1);
   } finally {
     await t.server.close();
   }

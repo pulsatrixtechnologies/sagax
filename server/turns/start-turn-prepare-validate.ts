@@ -9,6 +9,8 @@ import { pluginKey, pluginsNamedIn, type AccountCreditState } from "../../shared
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { TURN_NOT_RESUMED } from "../../shared/restart-words.ts";
 import { unknownPerson } from "./thread-speakers.ts";
+import { autoModelRecord } from "../models/model-auto.ts";
+import { callLineIsHeavy } from "../voice/voice-call-auto-model.ts";
 
 export function createPrepareValidateStartTurn(
   host: StartTurnHost,
@@ -234,14 +236,37 @@ export function createPrepareValidateStartTurn(
     const freshAutoHop = Boolean(state.opts?.coordination && !state.opts.coordination.resumed);
     state.autoContinuing = !freshAutoHop && Boolean(state.opts?.cardContinuation || state.opts?.computerSelectionContinuation || state.opts?.compactOnly || state.opts?.warmOnly);
     const worker = Boolean(autoPeerAsk) || (state.opts?.commsDepth ?? 0) > 0 || state.opts?.automationSource !== undefined || state.opts?.autoWorker === true;
-    state.autoTurn = autoPickForTurn({
-      bot: state.bot, threadId: state.threadId, speaker: autoSpeaker, text: state.text,
-      role: state.autoContinuing && !state.opts?.autoSkip?.length ? "continue" : worker ? "worker" : "orchestration",
+    const autoPick = (role: "orchestration" | "worker" | "continue", held?: unknown) => autoPickForTurn({
+      bot: state.bot, threadId: state.threadId, speaker: autoSpeaker, text: state.text, role,
       fallback: worker ? "worker" : "orchestration",
       // A guest's turn on a Cloud home only goes to an engine that confines it.
       guestConfined: cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId),
-      ...(state.opts?.autoSkip ? { skip: state.opts.autoSkip } : {})
+      ...(state.opts?.autoSkip ? { skip: state.opts.autoSkip } : {}),
+      ...(held ? { held } : {})
     });
+    state.autoTurn = autoPick(state.autoContinuing && !state.opts?.autoSkip?.length ? "continue" : worker ? "worker" : "orchestration");
+    // A live call keeps one model (server/voice/voice-call-auto-model.ts):
+    // the one Auto took for its first spoken line. A later line Auto would
+    // move to a stronger model starts beside the call as a parallel task,
+    // where Auto gives it that model; every other line, and a warm of the
+    // call, runs on the call's model.
+    const callAuto = !worker && !state.opts?.autoSkip?.length && !state.opts?.accountRetry && voiceCalls.active(state.threadId)
+      ? voiceCalls.heldAuto(state.threadId) : undefined;
+    const spokenLine = state.autoTurn && !worker && !state.autoContinuing && Boolean(voiceCalls.active(state.threadId));
+    if (state.autoTurn && callAuto && (spokenLine || state.opts?.warmOnly)) {
+      const ownLine = spokenLine && !state.opts?.userMessage && !state.opts?.editedMessageId && state.opts?.voiceCall?.speculative !== true;
+      if (ownLine && callLineIsHeavy(callAuto, state.autoTurn.pick)) {
+        // past the bot's parallel limit, or no task can start: the call's model takes the line
+        const beside = await host.startParallelTask({
+          botId: state.bot.id, threadId: state.threadId, text: state.text, replyTo: state.opts?.replyTo, sendId: state.opts?.sendId,
+          sender: state.opts?.sender, trigger: state.opts?.trigger, speaker: state.opts?.speaker, voiceCall: state.opts?.voiceCall,
+          via: state.opts?.via, callId: state.opts?.callId, ...(state.person ? { principalId: state.person } : {})
+        }).catch(() => null);
+        if (beside) return { kind: "return", value: beside.message };
+      }
+      state.autoTurn = autoPick("continue", callAuto);
+    }
+    if (state.autoTurn && spokenLine && !state.opts?.warmOnly) voiceCalls.holdAuto(state.threadId, autoModelRecord(state.autoTurn.pick, Date.now()));
     // Recorded on the task once the turn is admitted (below), never before.
     if (state.autoTurn) state.bot = { ...state.bot, modelSelection: state.autoTurn.pick.selection };
     // #5014: the account the person's strategy took for Auto's pick, said once

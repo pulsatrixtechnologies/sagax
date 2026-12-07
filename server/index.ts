@@ -38213,7 +38213,7 @@ const startTurnRunner = createStartTurn({
   get registeredWorkers() { return registeredWorkers; },
   registry,
   accountManagedPlugins,
-  noteAccountPick,
+  noteAccountPick, startParallelTask,
   releaseBootEngineSlot,
   releaseLocalVmThread,
   releasePlain,

@@ -509,9 +509,24 @@ What keeps it short:
   API drivers are not warmed (a Codex warm would need its handshake and
   `session/new`, not done here; API drivers cannot start without a prompt,
   and no hidden prompt is sent).
-- **A change of model keeps the process.** Under Auto a short line runs on
-  the fast model and a request on a stronger one, and the call's warm may
-  start on another model than its first line takes. The model is part of
+- **A call on Auto keeps one model.** In the chat, Auto reads every
+  message and takes the model that fits it, which may be another engine:
+  on a call that is a start of that engine while the person waits. The
+  model Auto takes for the call's first spoken line is the call's model
+  until the hang-up (`VoiceCallSessions.holdAuto`). A later line Auto would
+  have moved from that fast model to a stronger one, or given its Heavy
+  team, does not move the call: it starts beside it as a parallel task
+  (`startParallelTask`, the path a request said while the bot works takes),
+  where Auto gives it that stronger model, and its result is said when it
+  lands (`callLineIsHeavy`, `server/voice/voice-call-auto-model.ts`;
+  `server/turns/start-turn-prepare-validate.ts`). A call whose first line
+  already took a strong model keeps every line. Past the bot's parallel
+  limit the call's model takes the line. A model that can no longer run (a
+  usage limit, a refusal) is replaced by Auto's next pick, which becomes
+  the call's model. A bot with a pinned model is unchanged.
+- **A change of model keeps the process.** Under Auto the call's warm may
+  start on another model than its first line takes, and a written turn may
+  take another model than the one before. The model is part of
   the Claude spawn contract, so each such line relaunched the CLI. When the
   model is all that differs from the live process's contract
   (`modelOnlyChange`, `server/drivers/spawn-contract.ts`), the driver moves

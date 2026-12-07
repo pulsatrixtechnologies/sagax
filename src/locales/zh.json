@@ -2425,7 +2425,6 @@
   "routineEditor.copy": "创建副本",
   "routineEditor.hint.duplicate": "使用这些设置的新例程。",
   "botPanel.library.kind.artifact": "工件",
-  "botPanel.library.pageTitle": "页面：{state}",
   "botPanel.library.pageState.draft": "草稿",
   "botPanel.library.pageState.private": "已发布给我",
   "botPanel.library.pageState.org": "已发布给我的组织",

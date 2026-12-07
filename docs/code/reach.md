@@ -453,9 +453,9 @@ at most 1.5 MB (`server/imessage/imessage-db.ts`). A file is sent only from the
 bot's own folder, by iMessage, and the card shows the file's name, not
 its path.
 
-### Connect apps > Mac > Messages setup (2026-11-02)
+### Connections > Mac > Messages setup (2026-11-02)
 
-Setup lives under Connect apps > Mac > Messages (Installed shows a "This Mac"
+Setup lives under Connections > Mac > Messages (Installed shows a "This Mac"
 section). Structure matches the reference design Mac Messages surface; Sagax words and
 branding only (`docs/design/ux-reference-grokbot-cursor.md` §2.8bis).
 

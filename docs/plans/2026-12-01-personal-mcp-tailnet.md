@@ -36,7 +36,7 @@ seeing that network.
   SOCKS5 at `localhost:1055`, both inside the sandbox) and
   `server/bots/bot-tailscale-control.ts` (ephemeral tagged keys, `tag:sagax`).
   Public state: `shared/bot-tailscale.ts` (phases, a device with its tailnet
-  addresses). UI: Connect apps > Tailscale (`src/components/CompanionSection.tsx`).
+  addresses). UI: Connections > Tailscale (`src/components/CompanionSection.tsx`).
 - Nothing on the host uses those sandbox proxies yet: the tailnet today serves
   the person's own shell and commands inside their environment, not their MCP
   connections.

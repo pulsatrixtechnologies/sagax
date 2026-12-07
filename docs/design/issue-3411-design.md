@@ -144,7 +144,7 @@ Set by the person on the row, nothing else asks:
 When the first platform ships: `TEAM_CHAT_CHANNELS_OFFERED`, the Slack
 sub-page (`SlackSection.tsx`, `useSlackManagement.ts`), "Add to Slack" on a
 bot and on a group as separate doors (the Channels card is the one door),
-and the phone's Slack entry in Connect apps, which opens the same row.
+and the phone's Slack entry in Connections, which opens the same row.
 
 ## Lots
 

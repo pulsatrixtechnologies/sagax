@@ -144,7 +144,7 @@ const goneCard = card("gone", { routineName: say("Evening dispatch", "Répartiti
 const STATES: Message[] = [
   reportCard,
   card("problems", { routineName: say("New mail triage", "Tri du courriel"), status: "completed",
-    summary: say("The mailbox refused the sign-in, so 4 messages were not sorted. Sign in again from Connect apps.", "La boîte a refusé la connexion, donc 4 messages n'ont pas été triés. Reconnecte-toi depuis Connecter des apps."),
+    summary: say("The mailbox refused the sign-in, so 4 messages were not sorted. Sign in again from Connections.", "La boîte a refusé la connexion, donc 4 messages n'ont pas été triés. Reconnecte-toi depuis Connexions."),
     problems: "sign-in refused", repeat: { firstRunId: "run-p0", count: 4, since: NOW - 2 * 24 * 60 * M, lastAt: NOW - 8 * M } }, NOW - 8 * M),
   card("recovered", { routineName: say("Backup check", "Vérification des sauvegardes"), status: "completed",
     summary: say("All 12 backups completed; the largest took 41 minutes.", "Les 12 sauvegardes sont faites; la plus longue a pris 41 minutes."),
@@ -187,7 +187,7 @@ const STACK: Message[] = Array.from({ length: 17 }, (_, index) => {
   return card(`stack-${index}`, {
     routineName: name, routineId: `r-stack-${index}`, status: "completed",
     summary: problem
-      ? say("The service refused the sign-in, so the pass stopped halfway. Sign in again from Connect apps.", "Le service a refusé la connexion, donc la passe s'est arrêtée à mi-chemin. Reconnecte-toi depuis Connecter des apps.")
+      ? say("The service refused the sign-in, so the pass stopped halfway. Sign in again from Connections.", "Le service a refusé la connexion, donc la passe s'est arrêtée à mi-chemin. Reconnecte-toi depuis Connexions.")
       : `${LONG_REPORT.split("\n\n").slice(0, 3).join("\n\n")}\n\n${STACK_BRIEFS[index % 3]!}`,
     ...(problem ? { problems: "sign-in refused", repeat: { firstRunId: `run-s${index}`, count: 2, since: NOW - 3 * 60 * M, lastAt: at } } : {}),
   } as CardRun, at);

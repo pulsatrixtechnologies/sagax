@@ -2,7 +2,7 @@
 // (the desktop's Appearance rows at their desktop widths widened the
 // whole column, cut on both sides), the home's rows scrolled sharp under
 // the avatar and the +, and the apps menu was the system's glass menu
-// with the list reading through it and "Connect apps" where the desktop
+// with the list reading through it and "Connections" where the desktop
 // says "Plugins". The views live in the app target, so these checks read
 // its sources, as the other source checks of this package do.
 import Foundation
@@ -62,9 +62,9 @@ final class PhoneLayoutTests: XCTestCase {
         let menu = try declaration(home, from: "struct HomeAppsMenu: View {")
         // #4103: the desktop's Plugins window is Connect Apps (#4153), and
         // the phone takes the same name
-        XCTAssertTrue(menu.contains("String(localized: \"Connect apps\")"))
+        XCTAssertTrue(menu.contains("String(localized: \"Connections\")"))
         XCTAssertFalse(menu.contains("String(localized: \"Plugins\")"))
-        XCTAssertFalse(home.contains("Label(String(localized: \"Connect apps\")"))
+        XCTAssertFalse(home.contains("Label(String(localized: \"Connections\")"))
         // a dimmed home under an opaque card: the one card both menus share
         XCTAssertTrue(menu.contains("HomeMenuCard("))
         let card = try declaration(home, from: "struct HomeMenuCard<Content: View>: View {")

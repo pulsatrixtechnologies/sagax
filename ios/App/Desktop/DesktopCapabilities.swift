@@ -46,7 +46,7 @@ struct DesktopCapabilitiesModal: View {
                 // (#2104: no subtitle under the title)
                 if scope == .bot {
                     VStack(alignment: .leading, spacing: 8) {
-                        DesktopText(Text("Connect apps"), size: 17, weight: .semibold, line: 24, tracking: -0.136)
+                        DesktopText(Text("Connections"), size: 17, weight: .semibold, line: 24, tracking: -0.136)
                             .accessibilityAddTraits(.isHeader)
                         scopeControl
                     }

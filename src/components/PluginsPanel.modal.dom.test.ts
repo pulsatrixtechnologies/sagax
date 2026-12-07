@@ -145,7 +145,7 @@ describe("PluginsPanel modal", () => {
     if (yours) await act(async () => { yours.click(); });
   };
 
-  it("opens Connect Apps as a centred modal dialog", async () => {
+  it("opens Connections as a centred modal dialog", async () => {
     await act(async () => {
       root.render(createElement(PluginsPanel));
     });
@@ -158,7 +158,7 @@ describe("PluginsPanel modal", () => {
     expect(host.querySelector("[data-tour=\"apps-close\"]")).not.toBeNull();
     expect(host.querySelector("[data-apps-back]")).toBeNull();
     // the window's name since #4169 (owner request #4153); sentence case #5988
-    expect(host.textContent).toMatch(/Connect apps/);
+    expect(host.textContent).toMatch(/Connections/);
   });
 
   it.each(["en", "fr"])("a member removes only the obsolete bot copy in one click (%s)", async (lang) => {

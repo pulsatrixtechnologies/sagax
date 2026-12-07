@@ -80,6 +80,21 @@ unreachable, the desktop call shows the existing unreachable notice and
 switches to realtime if available. Audio of a cut realtime response is
 dropped by response ID.
 
+`scripts/voice-parity-bench.ts` plays the same phrases through the local call
+and through the realtime bridge, with no microphone, and times each stage:
+the end of the turn, the words, the first token, the first sound, silences
+inside the answer, the cut of an interrupted answer, and how many turns and
+answers one phrase made. Alone it runs on loopback stand-ins with fixed
+timings (`scripts/voice-parity-stand-ins.ts`: the same run gives the same
+numbers); with `BENCH_SPEECH_API` it uses a real compatible speech server.
+The speech stand-in announces `stt.stream` and `tts.stream` and serves
+both sockets (`BENCH_STT_STREAMS`, `BENCH_TTS_STREAMS`; empty, it only takes
+a recording, or says one request at a time), so a call that streams and one
+that does not are timed alike. The call's voice is wired by the tree's own
+`src/lib/voice-mode/local-call.ts` when it has one, so the bench times what
+the page runs. `BENCH_RUNS` plays each phrase several times: the table then
+gives the median, and the worst trial in brackets.
+
 ## iOS composer dictation streams over /voice/listen (2026-10-31, #1695)
 
 The iOS grey mic used to record the whole clip and upload it after the stop
@@ -407,7 +422,10 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   works or speaks cancels that turn, discards the steer queue, and starts
   only the latest utterance (`voiceCall.duplex`, issue #292). Off, the
   page's duplex and speculative marks are dropped and words said while it
-  works join that turn. No canned
+  works join that turn. The voice status says `duplex: true` when the server
+  runs that path; elsewhere the call runs with the setting off
+  (`callSettingsOn`), so the page never sends a turn on the words heard so
+  far that the server would take as a message of its own. No canned
   tool filler and no tool-chip narration on a call: while the bot works in
   silence the call says a short progress line built from the turn's real
   tool events (`src/lib/voice-mode/progress.ts`, the iPhone's
@@ -490,8 +508,8 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   A hangup closes the idle process
   (`releaseWarmSession`). Codex and the API drivers are not warmed (no
   hidden prompt is sent). A call turn and its warm run at the engine's low
-  effort (`server/voice/voice-call-effort.ts`: "low", never "none", a bot set
-  lower keeps its level, a Codex bot with no effort is left alone); the
+  effort when nobody chose an effort for the bot (`server/turns/turn-effort.ts`,
+  kind `call`: "low", never "none"; an effort the person chose stays); the
   model is unchanged (the call's model tier belongs to Auto, PR #153). The
   call's start and each heartbeat mark the person's server environment
   used (`UserSandboxManager.markUsed`, sandboxd `POST .../used`, starts

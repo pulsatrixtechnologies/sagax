@@ -545,9 +545,10 @@ describe("bot profile page: General cards in place (#3398)", () => {
     expect(panel2, "the picker's panel").not.toBeNull();
     expect(panel2!.getAttribute("role")).toBe("dialog");
     expect(panel2!.getAttribute("aria-label")).toBe(t("botProfile.tab.appearance"));
-    // the picker in place of the old tab's editor: Bot / Characters / Generate / Upload, its grid, its colours, Reset [D-20261130-044]
-    expect(panel2!.querySelectorAll("[data-mascot-picker-tab]").length, "four tabs with Generate wired").toBe(4);
-    expect([...panel2!.querySelectorAll("[data-mascot-picker-tab]")].map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters", "generate", "upload"]);
+    // the picker in place of the old tab's editor: Bot / Characters, its grid, its colours, Reset. Generate and Upload are gone (#6416).
+    expect(panel2!.querySelectorAll("[data-mascot-picker-tab]").length, "Bot and Characters only").toBe(2);
+    expect([...panel2!.querySelectorAll("[data-mascot-picker-tab]")].map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters"]);
+    expect(panel2!.querySelector('[data-mascot-picker-tab="generate"], [data-mascot-picker-tab="upload"], [data-mascot-add]')).toBeNull();
     expect(panel2!.querySelector("[data-mascot-cell]"), "the grid").not.toBeNull();
     expect(panel2!.querySelector("[data-mascot-picker-colors]"), "the colours").not.toBeNull();
     expect(panel2!.querySelector("[data-mascot-picker-reset]"), "Reset").not.toBeNull();

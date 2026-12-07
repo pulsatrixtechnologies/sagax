@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { Archive, ExternalLink, FileUp, FolderOpen, GitBranch, LayoutGrid, Link, RefreshCw, Share2, Star, Users } from "lucide-react";
 
-import { catalogCategoryLabel, itemCreator, itemDescription, itemName, SECTION_LABEL, type CatalogSection, type CatalogSectionId } from "@/lib/bot-catalog";
+import { catalogCategoryLabel, itemCreator, itemName, itemTitle, SECTION_LABEL, type CatalogSection, type CatalogSectionId } from "@/lib/bot-catalog";
 import { t } from "@/lib/i18n";
 import { XAI_MARKETPLACE_URL } from "../../../shared/xai-marketplace";
 import {
@@ -88,6 +88,7 @@ function CatalogToolbar({ props, menuRef }: { props: ProfileCatalogProps; menuRe
 }
 
 function CatalogCard({ item, creatorAvatar, onOpen, action, menu }: CatalogCardProps & { menu: RowMenuSpec }) {
+  const title = itemTitle(item);
   return (
     <article className="flex min-w-0 flex-col gap-3 rounded-2xl border border-hairline/50 bg-card p-3.5" data-catalog-card={item.key}>
       <div className="flex items-start gap-2">
@@ -96,12 +97,12 @@ function CatalogCard({ item, creatorAvatar, onOpen, action, menu }: CatalogCardP
           <CatalogMascot item={item} size={40} creatorAvatar={creatorAvatar} />
           <span className="min-w-0">
             <span className="block break-words text-[14px] font-medium leading-5 text-ink group-hover:underline">{itemName(item)}</span>
-            <span className="block break-words text-[13px] leading-5 text-ink-secondary">{t("botCatalog.by", { name: itemCreator(item) })}</span>
+            {title && <span className="block break-words text-[13px] leading-5 text-ink-secondary" data-catalog-title="">{title}</span>}
+            <span className="block break-words text-[13px] leading-5 text-ink-secondary" data-catalog-by="">{t("botCatalog.by", { name: itemCreator(item) })}</span>
           </span>
         </button>
         <RowMenu kind="catalog-card" menu={menu} />
       </div>
-      {itemDescription(item) && <p className="break-words text-[13px] leading-5 text-ink-secondary">{itemDescription(item)}</p>}
       {item.kind === "template" && item.template.apps.length > 0 && <TemplateAppChips apps={item.template.apps} />}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1"><CatalogBadges item={item} /></div>

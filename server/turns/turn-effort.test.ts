@@ -5,10 +5,18 @@ const grok = ["low", "medium", "high", "xhigh"] as const;
 const claude = ["low", "medium", "high", "xhigh", "max", "ultracode"] as const;
 
 describe("effort for one turn", () => {
-  it("runs a call and a background one-shot at low, and keeps a lower bot setting", () => {
-    expect(effortForTurn({ kind: "call", driverKind: "grok", levels: grok, effort: "high" })).toBe("low");
-    expect(effortForTurn({ kind: "background", driverKind: "grok", levels: grok })).toBe("low");
+  it("runs a call at low unless the person chose an effort, which stays", () => {
+    expect(effortForTurn({ kind: "call", driverKind: "grok", levels: grok })).toBe("low");
+    expect(effortForTurn({ kind: "call", driverKind: "claudeAgent", levels: claude })).toBe("low");
+    expect(effortForTurn({ kind: "call", driverKind: "codex", levels: ["low", "medium", "high"] })).toBe("low");
+    expect(effortForTurn({ kind: "call", driverKind: "pi", levels: ["none", "medium", "high"] })).toBe("medium");
+    expect(effortForTurn({ kind: "call", driverKind: "grok", levels: grok, effort: "high" })).toBe("high");
     expect(effortForTurn({ kind: "call", driverKind: "claudeAgent", levels: claude, effort: "none" })).toBe("none");
+    expect(effortForTurn({ kind: "call", driverKind: "openaiChat" })).toBeUndefined();
+  });
+
+  it("runs a background one-shot at low, and keeps a lower bot setting", () => {
+    expect(effortForTurn({ kind: "background", driverKind: "grok", levels: grok })).toBe("low");
     // Codex keeps an omitted effort from the previous turn of its thread.
     expect(effortForTurn({ kind: "background", driverKind: "codex", levels: ["low", "medium", "high"] })).toBeUndefined();
     expect(effortForTurn({ kind: "background", driverKind: "codex", levels: ["low", "medium", "high"], effort: "high" })).toBe("low");

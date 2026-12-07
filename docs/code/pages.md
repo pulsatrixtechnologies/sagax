@@ -264,7 +264,11 @@ annotations in `<page-context>` (`comments`, data never instructions, `new`
 since the bot last read them); the `page_comments` tool (list, reply,
 resolve) reaches only the calling bot's own page for this conversation's
 person (`/api/internal/page-comments`), never in a room or a confidential
-thread. Suggested edits (Markdown and presentation pages, not live
+thread. The `page_records` tool lists, gets, puts and deletes documents in a
+collection that page declares (`/api/internal/page-records`), for this
+conversation's person and this bot, at that person's write level, 50
+documents at a time. A room or a confidential thread is refused, and nothing
+is read. Suggested edits (Markdown and presentation pages, not live
 co-editing): an annotation may carry the words that replace its quote;
 only the page's person accepts it (`/threads/:tid/accept`: a new version,
 published with the same access if the page is) or declines it; words no

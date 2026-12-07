@@ -325,8 +325,9 @@ A call turn is never left unanswered (`server/voice/voice-call-watchdog.ts`):
 2.5 s after a direct turn settles on a thread on a call, the person's
 newest call words with no written answer after them (nothing running or
 queued, no open question, not words they cut on purpose) run once more,
-told to answer briefly or ask. Words sent while a turn is being stopped
-wait for the next turn; words whose steer raced the turn's end start the
+told to answer briefly or ask. Words that started a parallel task are left
+to that task, whose result is said when it lands: they are never run again.
+Words sent while a turn is being stopped wait for the next turn; words whose steer raced the turn's end start the
 next one. A send that fails is retried once with the same utterance, then
 the call says it did not get through.
 
@@ -512,17 +513,36 @@ What keeps it short:
   API drivers are not warmed (a Codex warm would need its handshake and
   `session/new`, not done here; API drivers cannot start without a prompt,
   and no hidden prompt is sent).
+- **A change of model keeps the process.** Under Auto a short line runs on
+  the fast model and a request on a stronger one, and the call's warm may
+  start on another model than its first line takes. The model is part of
+  the Claude spawn contract, so each such line relaunched the CLI. When the
+  model is all that differs from the live process's contract
+  (`modelOnlyChange`, `server/drivers/spawn-contract.ts`), the driver moves
+  that process to the turn's model with a `set_model` control request on
+  its stdin (`server/drivers/claude/turn-reuse.ts`), and the turn reuses
+  it. A CLI that refuses the request relaunches as before; one that leaves
+  it unanswered for 2 s relaunches and is not asked again for ten minutes.
+  A process still starting is not asked. Any other difference in the
+  contract still relaunches. It holds for written turns that reuse a live
+  process too.
 - **Low reasoning effort on a call.** A call turn, and the warm that starts
   its process (so both share one spawn contract), runs at the engine's low
   effort: Grok `--reasoning-effort low`, Claude `--effort low`, Codex
-  `effort: low` (`server/voice/voice-call-effort.ts`). The rule: "low" where the
-  engine offers it, else its lowest level but "none" (which turns reasoning
-  off: another answer, not a faster one); a bot already set lower keeps its
-  level; a Codex bot with no effort is left alone, since Codex would keep
-  the call's level for the turns after the call. Written turns keep the
-  bot's own effort, so the first written turn after a call starts a new
-  Grok or Claude process. The model changes too: see "A call turn runs
-  fast" below.
+  `effort: low` (`server/turns/turn-effort.ts`, kind `call`), unless the
+  person chose an effort for the bot: a chosen effort (or the one the mode
+  they picked sets) stays as it is on a call. "Low" where the engine offers
+  it, else its lowest level but "none" (which turns reasoning off: another
+  answer, not a faster one); a model that does not take the level runs at
+  its own default. Written turns of a bot with no chosen effort run at the
+  engine's default, so the first written turn after its call starts a new
+  Grok or Claude process, and a Codex thread that held the call's level is
+  rebuilt from the transcript rather than resumed on it.
+- **A Local VM never holds a call turn.** On a computer that has a Local
+  VM, a bot on Auto mounts the desktop's tools on every turn. That mount
+  walks the desktop once per boot, keeps the call's one engine process while
+  the desktop stays up, and never waits for a desktop that still has to
+  start (`docs/code/computers.md`, `server/voice-call-local-vm.e2e.test.ts`).
 - **The server environment stays up.** sandboxd stops a person's
   environment after 10 minutes without use. The call's start and each
   heartbeat (about every 5 minutes) count as use of the environment the

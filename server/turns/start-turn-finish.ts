@@ -92,7 +92,10 @@ let e: any = cause;
         retireProviderTurn(e.turnId);
         // #3315: the engine refused a sign-in: new turns skip it for this payer.
         if (e instanceof TurnAuthenticationRefusedError) host.noteSignedOutTurn?.(state.bot, state.speaker ?? state.opts?.speaker ?? { origin: "person" }, state.instanceId);
-        if (!mayRecover) e = new DirectTurnSetupCancelled("turn stopped during provider setup");
+        // Auto has no composer line for a signed-out end. A stale busy claim
+        // must not turn that refusal into a silent setup cancel.
+        const autoSignedOut = e instanceof TurnAuthenticationRefusedError && state.autoBaseSelection?.auto === true;
+        if (!mayRecover && !autoSignedOut) e = new DirectTurnSetupCancelled("turn stopped during provider setup");
       }
       // #2632: a mint refused because this turn's generation was revoked
       // mid-setup is a stop or a reload, never an error step in the thread.

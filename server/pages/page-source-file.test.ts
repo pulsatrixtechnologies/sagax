@@ -267,7 +267,7 @@ describe("the bot's internal routes", () => {
 
   function harness(pages: PublishedPages, plugins: Array<{ name: string; dir: string; scope: string }> = [], asked: Array<[string, string]> = []) {
     bot.id = BOT;
-    let proposal: ((input: { title: string; kind: string; content: string; path?: string; pageId?: string }) => unknown) | undefined;
+    let proposal: ((input: { title: string; kind: string; content: string; path?: string; pageId?: string; conversationOnly?: true }) => unknown) | undefined;
     const deps = {
       bot: (id: string) => (id === BOT ? bot : null),
       botByThread: () => bot,
@@ -309,7 +309,7 @@ describe("the bot's internal routes", () => {
       await route(ctx);
       return sent[0]!;
     };
-    const propose = async (input: { title: string; kind: string; content: string; path?: string; pageId?: string }) => {
+    const propose = async (input: { title: string; kind: string; content: string; path?: string; pageId?: string; conversationOnly?: true }) => {
       await call("/api/internal/options-card", { tool: "propose_page" });
       return proposal!(input) as { ok: boolean; pageId?: string; bytes?: number; sha256?: string; status?: number; error?: string };
     };
@@ -385,10 +385,11 @@ describe("the bot's internal routes", () => {
     writeFileSync(join(workspaceDir(BOT), "docs", "design.html"), "<section data-screen=\"Home\" data-device=\"phone\"><h1>Hi</h1></section>\n");
     const pages = store();
     const { propose } = harness(pages);
-    const masked = await propose({ title: "R", kind: "html", content: "", path: "docs/secret.html" }) as Record<string, any>;
+    const masked = await propose({ title: "R", kind: "html", content: "", path: "docs/secret.html", conversationOnly: true }) as Record<string, any>;
     const file = readFileSync(join(workspaceDir(BOT), "docs", "secret.html"));
-    expect(masked).toMatchObject({ ok: true, given: { bytes: file.length, sha256: sha(file) }, changedBy: ["secret_masked"] });
+    expect(masked).toMatchObject({ ok: true, conversationOnly: true, given: { bytes: file.length, sha256: sha(file) }, changedBy: ["secret_masked"] });
     expect(masked.sha256).toBe(sha(pages.content(masked.pageId, 1)!));
+    expect(pages.content(masked.pageId, 1)).not.toContain(secret);
     const design = await propose({ title: "D", kind: "design", content: "", path: "docs/design.html" }) as Record<string, any>;
     const designFile = readFileSync(join(workspaceDir(BOT), "docs", "design.html"));
     expect(design).toMatchObject({ ok: true, given: { sha256: sha(designFile) }, changedBy: ["design_system_applied"] });

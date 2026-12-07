@@ -247,7 +247,6 @@ struct UILayoutEditor: View {
         case "share": "Share"
         case "close": "Close"
         case "plus": "Plus button"
-        case "stop": "Stop button"
         case "model": "Model choice"
         case "usage": "Usage pill"
         case "voice": "Voice button"
@@ -259,7 +258,6 @@ struct UILayoutEditor: View {
         switch id {
         case "taskList": "What the bot is doing and has done"
         case "coding": "The agents at work for the bot"
-        case "stop": "Even hidden, Escape in an empty message box stops a running reply."
         case "close": "Even hidden, Escape or the panel button at the top of the conversation closes the panel."
         default: nil
         }
@@ -305,23 +303,5 @@ struct UILayoutSettingsRow: View {
                     }
             }
         }
-    }
-}
-
-struct ComposerStopControl: View {
-    @Environment(\.themePalette) private var themePalette
-    let stop: () -> Void
-
-    var body: some View {
-        Button(action: stop) {
-            Image(systemName: "stop.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.textPrimary)
-                .frame(width: Theme.Metric.glassLarge, height: Theme.Metric.glassLarge)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("Stop"))
-        .accessibilityIdentifier("composer-stop")
     }
 }

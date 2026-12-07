@@ -6,6 +6,7 @@ import { keyVia } from "../engines/engine-credentials.ts";
 import { isModelRefusal } from "../models/model-auto.ts";
 import { deliverableNotification } from "../notify.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { limitKindOf } from "../usage/limit-reset-time.ts";
 export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
   const {
     bot, group, speaker, pushMessage, pushStoppedTurn,
@@ -94,8 +95,11 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
           resetsAt: verdict.resetsAt, at: Date.now() });
         signInRefused = Boolean(instance) && !group && !host.routines?.runForThread(event.threadId) &&
           verdict.kind === "owner" && verdict.cause === "signed_out";
-        engineLimited = Boolean(instance) && verdict.kind === "owner" && (verdict.cause === "credits"
+        const accountLimited = Boolean(instance) && verdict.kind === "owner" && (verdict.cause === "credits"
           || (verdict.cause === "usage_limit" && host.limitFailover.refusalHoldsEngine(event.threadId, event.limitScope === "model" ? "model" : undefined)));
+        const dispatch = host.limitFailover.dispatchOf?.(event.threadId);
+        const peerMayResend = dispatch?.peerRetry && !dispatch.local && limitKindOf(event.message);
+        engineLimited = accountLimited || Boolean(peerMayResend);
       }
 
       // A stop the person asked for is not a row in the chat.
@@ -191,13 +195,17 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
         if (held) host.signInRefusalHeld.add(event.threadId);
       } else {
         const tool = host.failedTurnTool(event.message, event);
-        // #2013 (the maintainer, 2026-11-05): a refusal before any prompt went out (the
-        // engine not ready, its own configuration in conflict, its sign-in
-        // expired) is no red card in a bot's chat: the composer says it with
-        // its action (sendStateFor, shared/send-state.ts engine_refused).
+        // #2013 (the maintainer, 2026-11-05): a refusal before any prompt went out
+        // (the engine not ready, or its own configuration in conflict) is no
+        // red card in a bot's chat: the composer says it with its action
+        // (sendStateFor, shared/send-state.ts engine_refused). A refused
+        // sign-in is not that line.
         const preSend = bot && !group && !tool.place ? host.preSendRefusalKind(event.message, event) : null;
         const refusedOn = bot ? host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId) : null;
-        if (preSend && preSend !== "engine_limit" && bot && refusedOn) {
+        // A refused sign-in is not a message-bar block (#6406). A direct turn
+        // already left above for the chat's one reconnect line. What still
+        // reaches here (a routine's thread) keeps an ordinary row.
+        if (preSend && preSend !== "engine_limit" && preSend !== "signed_out" && bot && refusedOn) {
           const fix = preSend === "config_conflict" && host.isCodexAmbientMcpRefusal(event.message) && host.ambientRefusalFor(event.threadId) ? "codex_native_mcp" as const : undefined;
           host.preSendRefusals.note(event.threadId, { kind: preSend, cause: host.redactSecretsInText(event.message).slice(0, 600), instanceId: refusedOn.instanceId, ...(fix ? { fix } : {}), at: Date.now() });
         } else if (!engineLimited && !host.repeatsShownFailure(host.store.messagesFor(event.threadId), { role: "bot", kind: "activity", tool, from: failureFrom }, bot?.id ?? "")) {

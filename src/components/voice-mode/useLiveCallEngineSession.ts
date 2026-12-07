@@ -7,7 +7,7 @@ import { getUserMediaWithFallback, preferredAudioInputId } from "@/lib/audio-inp
 import { currentCall, endCall } from "@/lib/call";
 import { spokenDecision } from "@/lib/voice-mode/answers";
 import { VoiceCall, type BargeInMetrics, type TurnMetrics } from "@/lib/voice-mode/call";
-import { readCallSettings } from "@/lib/voice-mode/call-settings";
+import { callSettingsOn, readCallSettings } from "@/lib/voice-mode/call-settings";
 import {
   cancelSpeech,
   interruptBot,
@@ -96,7 +96,7 @@ export function useLiveCallEngineSession(args: {
         // the call's own ears: streamed when that provider serves a stream, else an upload per phrase
         provider: route.stt,
       }),
-      settings: readCallSettings,
+      settings: () => callSettingsOn(readCallSettings(), route.duplex),
       // the microphone chosen in Settings; gone, the call opens the default
       deviceId: preferredAudioInputId,
       getUserMedia: (constraints) => getUserMediaWithFallback(constraints),
@@ -327,7 +327,7 @@ export function useLiveCallEngineSession(args: {
           // a barge-in says how much of the cut answer the person heard
           ...(interrupted ? { interrupted: true, ...(cut ? { heard: cut.heard, unheard: cut.unheard } : {}) } : {}),
           ...(language && language !== "auto" ? { language } : {}),
-          ...(readCallSettings().fullDuplex ? { duplex: true } : {}),
+          ...(callSettingsOn(readCallSettings(), route.duplex).fullDuplex ? { duplex: true } : {}),
           ...(speculative ? { speculative: true } : {}),
           // where this turn's seconds went on the page (Events lens)
           ...(metrics ? { timing: clientTurnTiming(metrics, performance.now()) } : {}),

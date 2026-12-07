@@ -17,6 +17,7 @@ export const PAGE_TOOL_DEFINITIONS = [
         content: { type: "string", description: "The whole page, max 512 KB." },
         path: { type: "string", description: "A file written or reviewed, never retyped: in your workspace or plugins/<name>/, relative. Missing: retyping won't do; say so, stop." },
         page_id: { type: "string", description: "This conversation's page, for a new version." },
+        conversation_only: { type: "boolean", description: "Keep a new draft in this conversation, without publishing or sharing. Use true for the Sagax copy of a Claude Artifact. Omit page_id." },
         replace: {
           type: "object",
           additionalProperties: false,
@@ -48,6 +49,26 @@ export const PAGE_TOOL_DEFINITIONS = [
         limit: { type: "integer", maximum: 64000 },
       },
       required: ["page_id", "action"],
+    },
+  },
+  {
+    name: "page_records",
+    description:
+      "Records this conversation's person keeps on their page. list, get, put or delete; at most 50. Writes as this person, at their level. Not in rooms.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        page_id: { type: "string" },
+        collection: { type: "string" },
+        action: { type: "string", enum: ["list", "get", "put", "delete"] },
+        id: { type: "string", description: "Optional on put. Required for get and delete." },
+        value: { description: "Document JSON, required for put." },
+        query: { type: "object", additionalProperties: true },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+        offset: { type: "integer", minimum: 0 },
+      },
+      required: ["page_id", "collection", "action"],
     },
   },
 ];

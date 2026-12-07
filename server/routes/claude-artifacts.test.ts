@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { onArtifactPublished } from "../claude-artifacts/events.ts";
 import { ArtifactSummaryCache, type PersonArtifactCall } from "../claude-artifacts/service.ts";
-import { claudeArtifactCopyPrompt } from "../../shared/claude-chat-blocks.ts";
+import { claudeArtifactCopyPrompt, claudeArtifactSagaxCopyPrompt } from "../../shared/claude-chat-blocks.ts";
 import type { InternalRouteContext } from "./internal-route.ts";
 import { createClaudeArtifactInternalRoutes, createClaudeArtifactRoutes } from "./claude-artifacts.ts";
 import type { RouteContext } from "./table.ts";
@@ -102,6 +102,33 @@ describe("/api/claude-artifacts (the person's routes)", () => {
     expect(copy).toHaveBeenCalledOnce();
     expect(await call("POST", "/api/claude-artifacts/copy", { url: "https://example.com/x", botId: "bot-1" }))
       .toMatchObject({ status: 400 });
+  });
+
+  it("asks for a Sagax draft in its source conversation without calling Claude", async () => {
+    const copy = vi.fn(async () => ({ ok: true as const }));
+    const log: string[] = [];
+    const call = client({ principal: "p-1", call: readerCall(log), copy });
+    const path = "/api/claude-artifacts/copy";
+    const body = { url: URL_A, botId: "bot-1", destination: "sagax" };
+
+    expect(await call("POST", path, body)).toMatchObject({ status: 400 });
+    expect(await call("POST", path, { ...body, threadId: "t-main", destination: "public" })).toMatchObject({ status: 400 });
+    expect(await call("POST", path, { ...body, threadId: "t-main" })).toEqual({ status: 200, body: { ok: true } });
+    expect(copy).toHaveBeenCalledExactlyOnceWith(expect.anything(), "bot-1", "t-main", URL_A, "sagax");
+    expect(log).toEqual([]);
+  });
+
+  it("asks for the original HTML and a new private draft in English and Quebec French", () => {
+    const en = claudeArtifactSagaxCopyPrompt(URL_A, "en");
+    expect(en).toContain(`a new Sagax copy of ${URL_A} in this conversation with conversation_only: true and no page_id`);
+    expect(en).toContain("exact HTML you published");
+    expect(en).toContain("private draft");
+    expect(en).toContain("Do not read the online Artifact");
+    const fr = claudeArtifactSagaxCopyPrompt(URL_A, "fr-CA");
+    expect(fr).toContain(`une nouvelle copie Sagax de ${URL_A} dans cette conversation avec propose_page`);
+    expect(fr).toContain("le HTML que tu as publié");
+    expect(fr).toContain("brouillon privé");
+    expect(fr).toContain("Ne lis pas l’Artifact en ligne");
   });
 
   it("answers 404 for /copy when the host did not wire a copy handler", async () => {

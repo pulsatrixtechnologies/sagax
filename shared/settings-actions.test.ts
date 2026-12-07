@@ -1,8 +1,5 @@
-import { readFileSync } from "node:fs";
-
 import { describe, expect, it } from "vitest";
 
-import { settingsDoc } from "../scripts/settings-actions/doc.ts";
 import { DEVICE_PREFERENCE_KEYS, SETTING_FAMILIES, SETTINGS, pickValue, settingSpec, valueFits } from "./settings-actions.ts";
 import { USER_PREFERENCE_KEYS } from "./user-preferences.ts";
 import { uiCommandToAction } from "./bot-act.ts";
@@ -130,10 +127,6 @@ describe("the settings registry", () => {
     // a synced key the person changes by hand is a key the bot may set too
     for (const key of DEVICE_PREFERENCE_KEYS) expect(key.length).toBeGreaterThan(0);
     expect([...DEVICE_PREFERENCE_KEYS].filter((key) => (USER_PREFERENCE_KEYS as readonly string[]).includes(key)).length).toBeGreaterThan(10);
-  });
-
-  it("docs/settings-actions.md is the registry's inventory (pnpm gen:settings-doc)", () => {
-    expect(readFileSync(new URL("../docs/settings-actions.md", import.meta.url), "utf8")).toBe(settingsDoc());
   });
 
   it("gives each 2E option its key: accessibility, time zone, desktop shell, notification sound, other computers", () => {

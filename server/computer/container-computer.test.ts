@@ -458,6 +458,57 @@ describe("containerComputerStatus", () => {
     expect(status.viewer_url).toContain("http://127.0.0.1:49152/vnc.html");
   });
 
+  it("walks a desktop once per boot for a caller that only mounts its tools", async () => {
+    const target = perBotLocalVmTarget("bot-boot");
+    const exec =
+      `docker exec -u cua -e HOME=/home/cua -e DISPLAY=:1 -e CUA_DRIVER_INSTALL_CHANNEL=python_package ` +
+      `-e CUA_DRIVER_RS_TELEMETRY_ENABLED=0 ${target.containerName} ${CUA_EXECUTABLE}`;
+    const health = `${exec} call health_report {} --socket ${CUA_SOCKET}`;
+    const screenshot = `${exec} call get_desktop_state {} --socket ${CUA_SOCKET} --screenshot-out-file /tmp/openmausbot-readiness.png`;
+    const inspect = `docker inspect ${target.containerName}`;
+    const bootedAt = (startedAt: string) => {
+      const detail = JSON.parse(perBotReadyInspect("bot-boot", 49153))[0];
+      detail.State = { Running: true, StartedAt: startedAt };
+      return JSON.stringify([detail]);
+    };
+    const healthy = JSON.stringify({ schema_version: "1", overall: "ok", checks: [] });
+    const responses: Record<string, string | Error> = {
+      "/usr/bin/which docker": "docker\n",
+      "/usr/bin/which podman": new Error("missing"),
+      "docker info --format {{.ServerVersion}}": "29\n",
+      [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
+      [inspect]: bootedAt("2026-01-01T10:00:00Z"),
+      [`${exec} --version`]: `cua-driver ${CUA_DRIVER_VERSION}\n`,
+      [`${exec} status --socket ${CUA_SOCKET}`]: "running\n",
+      [health]: healthy,
+      [screenshot]: "{}\n",
+      [`docker exec ${target.containerName} base64 -w0 /tmp/openmausbot-readiness.png`]: validPng.toString("base64"),
+    };
+    const fake = runner(responses);
+    const walks = () => fake.calls.filter((call) => call === screenshot).length;
+    const mount = () => containerComputerStatus(fake.run, "linux", target, { sameBootDesktop: true });
+
+    // the first sight of a boot walks its desktop
+    expect(await mount()).toMatchObject({ ready: true, started_at: "2026-01-01T10:00:00Z" });
+    expect(walks()).toBe(1);
+    // the same boot again: ready, not walked
+    expect((await mount()).ready).toBe(true);
+    expect(walks()).toBe(1);
+    // a caller that did not ask (the walk before a screen call) still walks it
+    expect((await containerComputerStatus(fake.run, "linux", target)).ready).toBe(true);
+    expect(walks()).toBe(2);
+    // stopped and started again: another boot, walked again
+    responses[inspect] = bootedAt("2026-01-01T11:00:00Z");
+    expect((await mount()).ready).toBe(true);
+    expect(walks()).toBe(3);
+    // a walk that fails on this boot is forgotten: the next mount walks it again
+    responses[health] = new Error("the desktop stopped answering");
+    expect((await containerComputerStatus(fake.run, "linux", target)).ready).toBe(false);
+    responses[health] = healthy;
+    expect((await mount()).ready).toBe(true);
+    expect(walks()).toBe(4);
+  });
+
   it("refuses a per-bot container carrying another target's label", async () => {
     const target = perBotLocalVmTarget("bot-a");
     const other = perBotLocalVmTarget("bot-b");

@@ -167,10 +167,10 @@ final class OwnerAutonomyGateTests: XCTestCase {
         let gate = member()
         let archived = [try bot("old", owner: alice, hidden: true), try bot("gone", owner: bob, hidden: true), try mine()]
         XCTAssertEqual(gate.restorableArchivedBots(archived).map(\.id), ["old"])
-        XCTAssertTrue(NavigationMenus.account(gate: gate, hasArchivedBots: true, achievementsReady: false, connected: true)
+        XCTAssertTrue(NavigationMenus.account(gate: gate, hasArchivedBots: true)
             .flatMap { $0 }.contains(.archivedBots))
         XCTAssertEqual(admin.restorableArchivedBots(archived).map(\.id), ["old", "gone"], "an admin restores every one")
-        XCTAssertFalse(NavigationMenus.account(gate: soloClient, hasArchivedBots: true, achievementsReady: false, connected: true)
+        XCTAssertFalse(NavigationMenus.account(gate: soloClient, hasArchivedBots: true)
             .flatMap { $0 }.contains(.archivedBots))
     }
 

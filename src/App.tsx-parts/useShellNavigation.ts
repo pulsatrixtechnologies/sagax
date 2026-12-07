@@ -92,7 +92,6 @@ export function useShellNavigation() {
   }, shallowEqual);
   const bot = conversation.botId ? { id: conversation.botId, threadId: conversation.threadId } : undefined;
   const group = conversation.groupId ? { id: conversation.groupId, threadId: conversation.threadId } : undefined;
-  const calendarOpen = state.activeView === "routines";
   // Advanced is the default for everyone (2026-10-16). The choice itself
   // is written only on the switch.
   const advanced = useAdvancedMode();
@@ -205,15 +204,10 @@ export function useShellNavigation() {
   const panelBotId = useStoreSelector((current) => current.panelOwner ? current.panelOwner.botId : bot?.id);
   const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
   const botPanelOpen = !remoteClient && (state.settingsOpen || state.computerOpen) && panelBotId !== undefined;
-  const mainIsTeamMap = state.activeView === "team-map";
-  const mainIsMemory = state.activeView === "memory" || state.memoryManagerOpen;
   const mainIsCode = state.activeView === "code";
   const mainIsApprovals = state.activeView === "approvals";
-  const mainIsRemoteSessions = state.activeView === "remote-sessions";
-  const mainIsAchievements = state.activeView === "achievements";
   const mainIsApps = state.activeView === "apps" || state.pluginsOpen;
   const archivedBots = useStoreSelector((current) => current.archivedBotsOpen ? current.bots.filter((bot) => bot.hidden) : [], shallowEqual);
-  const calendarFillsMain = calendarOpen;
 
   const openLocalVmWorkspace = (botId: string) => {
     dispatch({ type: "toggleComputer", open: false });
@@ -273,7 +267,6 @@ export function useShellNavigation() {
     setLocalVmWorkspaceBotId,
     bot,
     group,
-    calendarOpen,
     advanced,
     org,
     noEngines,
@@ -281,15 +274,10 @@ export function useShellNavigation() {
     panelSlot,
     setPanelSlot,
     botPanelOpen,
-    mainIsTeamMap,
-    mainIsMemory,
     mainIsCode,
     mainIsApprovals,
-    mainIsRemoteSessions,
-    mainIsAchievements,
     mainIsApps,
     archivedBots,
-    calendarFillsMain,
     openLocalVmWorkspace,
     openComputerFromWorkspace,
     closeCalendar,

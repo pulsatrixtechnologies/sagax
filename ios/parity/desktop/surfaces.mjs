@@ -33,7 +33,6 @@ export const PHASES = [
   { id: "welcome", config: null } /* the fixture's fresh state */,
   { id: "tour", config: { onboarding: { ...DONE, hintsSeen: ALL_SPOTS } } },
   { id: "main", config: { onboarding: { ...DONE, hintsSeen: [...ALL_SPOTS, ...ALL_TOUR] } } },
-  { id: "my-profile", config: { onboarding: { ...DONE, hintsSeen: [...ALL_SPOTS, ...ALL_TOUR] }, features: { profilePage: true } } },
 ];
 
 // ── helpers ─────────────────────────────────────────────────────────────
@@ -710,7 +709,7 @@ async function openProfileBlocks(ctx) {
 }
 
 for (const [id, pending, open] of PROFILE_SURFACES) {
-  add({ id, phase: "my-profile", pending, noShell: id === "my-profile-blocks", open });
+  add({ id, phase: "main", pending, noShell: id === "my-profile-blocks", open });
 }
 
 export const NOT_CAPTURED = [

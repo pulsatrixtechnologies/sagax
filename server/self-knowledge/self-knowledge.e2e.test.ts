@@ -46,7 +46,7 @@ it("answers sagax_help from the generated base in a real turn", async () => {
     expect(answer.isError).toBeFalsy();
     const text = answer.content[0].text as string;
     expect(text).toContain("a person's own Sagax (solo, no organization)");
-    expect(text).toContain("> Routines opens the routines calendar");
+    expect(text).toContain("> My profile (Mon profil) > Routines opens the routines");
     expect(text.length).toBeLessThan(4000);
     // Reserved prompt-reference queries use this same authenticated MCP path,
     // returning complete shipped text, including examples and output contracts.

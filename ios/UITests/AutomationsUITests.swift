@@ -109,11 +109,14 @@ final class AutomationsUITests: XCTestCase {
         if let environment = fixture.environmentId { arguments += ["-parityEnvironment", environment] }
         app.launchArguments = arguments
         app.launch()
-        // Automations: the account menu, under Settings
+        // Routines: My profile, which the account menu's header opens (#6476)
         XCTAssertTrue(app.buttons["home-apps"].waitForExistence(timeout: 30))
         app.buttons["home-apps"].tap()
-        let automations = app.buttons["account-menu.automations"]
-        XCTAssertTrue(automations.waitForExistence(timeout: 5))
+        let header = app.buttons["account-menu.header"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        header.tap()
+        let automations = app.buttons["my-profile-entry.routines"]
+        XCTAssertTrue(automations.waitForExistence(timeout: 10))
         automations.tap()
         XCTAssertTrue(app.segmentedControls["routines-section"].waitForExistence(timeout: 15))
         return app

@@ -980,7 +980,7 @@ export interface ConfigStatus {
   /** UI language override; "" (or absent) follows the system language. */
   language?: string;
   /** Opt-in flags. Absent means off. */
-  features?: { skillAuthoring: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; routinesInConversation?: boolean; connectedApps?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; shareBotFiles?: boolean; skillsLibrary?: boolean; savedSteps?: boolean; autoRecall?: boolean; profilePage?: boolean };
+  features?: { skillAuthoring: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; routinesInConversation?: boolean; connectedApps?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; shareBotFiles?: boolean; skillsLibrary?: boolean; savedSteps?: boolean; autoRecall?: boolean };
   /** Loop guard: on by default; workspace can turn it off. */
   loopGuard?: { enabled: boolean; steerAt: number; stopAt?: number; correctiveRounds: number };
   /** First-run progress: whether the welcome tour was finished and which
@@ -1301,7 +1301,7 @@ export interface AppState {
    * restored or fallback selection never lands on one of them. */
   sidebarHiddenKeys: ReadonlySet<string>;
   activeView: "chat" | "team-map" | "routines" | "code" | "approvals" | "remote-sessions" | "achievements" | "apps" | "memory" | "profile" | "browse-bots";
-  /** My profile's view (#6129, src/lib/profile-views.ts): kept by every Tools page action, drawn only while the switch is on. */
+  /** My profile's view (#6129, #6476, src/lib/profile-views.ts): kept by every Tools page action, drawn in the profile's frame. */
   profileView: ProfileViewState;
   /** Staged solo-Sagax copy for the org-import window. */
   orgImportStaged: OrgImportDocument | null;

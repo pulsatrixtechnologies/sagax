@@ -257,7 +257,7 @@ final class DesktopSidebarUITests: XCTestCase {
         try api("PUT", "/api/config", ["features": ["connectedApps": false, "templates": false]])
         var app = launch()
         // The foot (2026-10-27): the account row and the round Capabilities
-        // button, no places; Team map and Automations are under Tools ›.
+        // button, no places; Team map and Routines are in My profile (#6476).
         XCTAssertTrue(app.buttons["desktop-sidebar-capabilities"].waitForExistence(timeout: 10), "the round Capabilities button")
         XCTAssertFalse(app.buttons["desktop-sidebar-team-map"].exists)
         XCTAssertFalse(app.buttons["desktop-sidebar-automations"].exists)
@@ -265,20 +265,14 @@ final class DesktopSidebarUITests: XCTestCase {
         let points = app.buttons["desktop-sidebar-points"].firstMatch
         XCTAssertTrue(points.waitForExistence(timeout: 10), "the gamertag")
         app.buttons["desktop-sidebar-account"].tap()
-        let tools = app.buttons["desktop-menu.tools"]
-        XCTAssertTrue(tools.waitForExistence(timeout: 10), "Tools in the account menu")
-        tools.tap()
-        XCTAssertTrue(app.buttons["Team map"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Routines"].firstMatch.exists)
-        XCTAssertFalse(app.buttons["Browse Bots"].firstMatch.exists, "Templates is experimental")
+        XCTAssertTrue(app.buttons["desktop-menu.my-profile"].waitForExistence(timeout: 10), "My profile in the account menu")
+        XCTAssertFalse(app.buttons["desktop-menu.tools"].exists, "no Tools ›: its pages are My profile's")
+        XCTAssertFalse(app.buttons["desktop-menu.templates"].exists, "Templates is experimental")
 
         try api("PUT", "/api/config", ["features": ["connectedApps": true, "templates": true]])
         app = launch()
         app.buttons["desktop-sidebar-account"].tap()
-        let toolsOn = app.buttons["desktop-menu.tools"]
-        XCTAssertTrue(toolsOn.waitForExistence(timeout: 10))
-        toolsOn.tap()
-        XCTAssertTrue(app.buttons["Browse Bots"].firstMatch.waitForExistence(timeout: 5), "switched on (the parity pairing is an administrator's)")
+        XCTAssertTrue(app.buttons["desktop-menu.templates"].waitForExistence(timeout: 5), "switched on (the parity pairing is an administrator's)")
     }
 
     /// The desktop's two row layouts: with a pointer a row's "⋯" shows on

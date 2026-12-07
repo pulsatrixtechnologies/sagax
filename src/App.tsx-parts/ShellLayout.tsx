@@ -11,8 +11,8 @@ import { useScreenPanelOpen } from "@/lib/screen-panel";
 import { ScreenPanelWindowHost } from "@/components/ScreenPanelWindowHost";
 import { ComposeToPicker } from "@/components/ComposeToPicker";
 import {
-  AchievementsScreen, ActivityPanel, ApprovalsPage, ArtifactsHost, ArtifactSidePanel, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
-  MemoryManagerPanel, MyProfileHost, OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, RemoteAgentSettingsPanel, RemoteDesktopPanel, RemoteSessionsAdminPage, RoutinesPage, ScreenPanel, SettingsModal, StagedOrgImport, TeamMapPage,
+  ActivityPanel, ApprovalsPage, ArtifactsHost, ArtifactSidePanel, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  MyProfileHost, OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, RemoteAgentSettingsPanel, RemoteDesktopPanel, ScreenPanel, SettingsModal, StagedOrgImport,
 } from "@/components/lazy-screens";
 import { ArchivedBotsPanel } from "@/components/Sidebar";
 import { AboutPrompt } from "@/components/AboutDialog";
@@ -36,7 +36,6 @@ import { UsageTrayDetailHost } from "@/components/UsageTrayDetail";
 import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { viewerBotsReadOnly, viewerCanCreateBots } from "@/lib/viewer";
-import { profilePageEnabled } from "@/lib/feature-flags";
 import { isProfilePage } from "@/lib/profile-views";
 import { botsReadOnlyText } from "@/lib/permissions";
 import { ModelWindowHost } from "@/components/ModelWindowHost";
@@ -83,15 +82,10 @@ export function ShellLayout(shell: ShellNavigation) {
     panelSlot,
     setPanelSlot,
     botPanelOpen,
-    mainIsTeamMap,
-    mainIsMemory,
     mainIsCode,
     mainIsApprovals,
-    mainIsRemoteSessions,
-    mainIsAchievements,
     mainIsApps,
     archivedBots,
-    calendarFillsMain,
     openLocalVmWorkspace,
     openComputerFromWorkspace,
     closeCalendar,
@@ -99,9 +93,9 @@ export function ShellLayout(shell: ShellNavigation) {
     nativeViewOverlayOpen,
   } = shell;
   const profileFillsMain = !remoteClient && state.personaEditor !== null;
-  // My profile (#6129): while its switch is on, every Tools page (and the
-  // profile's own views) shows inside its frame; off, nothing here changes.
-  const myProfileFillsMain = profilePageEnabled(state.config) && isProfilePage(state.activeView);
+  // My profile (#6129, #6476): every Tools page and every view of the
+  // profile shows inside its frame.
+  const myProfileFillsMain = isProfilePage(state.activeView);
   // Cmd+Shift+B (#4452): the selected bot's live screen beside its chat.
   const screenPanelOpen = useScreenPanelOpen();
 
@@ -135,7 +129,7 @@ export function ShellLayout(shell: ShellNavigation) {
       <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
       {/* nothing answers this person on an organization server: say so above
           the conversation, with the way back to the first-run step */}
-      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !calendarFillsMain && !mainIsTeamMap && !mainIsMemory && !mainIsCode && !mainIsApprovals && !mainIsRemoteSessions && !mainIsAchievements && !mainIsApps && <OrgEngineNotice />}
+      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsApprovals && !mainIsApps && <OrgEngineNotice />}
       {/* The split view (#1504): the main view below is one section; others
           show more conversations beside it (src/lib/split-view.ts). */}
       <SplitWorkspace panelSlot={panelSlot} main={profileFillsMain ? (
@@ -146,20 +140,10 @@ export function ShellLayout(shell: ShellNavigation) {
         group ? <GroupSurface key={`${group.id}:${uiLocale}`} id={group.id}>{(current) => <GroupView group={current} />}</GroupSurface> : bot ? <BotSurface key={uiLocale} id={bot.id}>{(current) => <ChatView bot={current} />}</BotSurface> : null
       ) : myProfileFillsMain ? (
         <MyProfileHost organization={org !== null} onRoutinesBack={closeCalendar} onOpenRoom={openCalendarRoom} />
-      ) : calendarFillsMain ? (
-        <RoutinesPage fill onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
-      ) : mainIsTeamMap ? (
-        <TeamMapPage />
-      ) : mainIsMemory ? (
-        <MemoryManagerPanel />
       ) : mainIsCode ? (
         <CodePage />
       ) : mainIsApprovals ? (
         <ApprovalsPage />
-      ) : mainIsRemoteSessions && org ? (
-        <RemoteSessionsAdminPage />
-      ) : mainIsAchievements ? (
-        <AchievementsScreen />
       ) : mainIsApps ? (
         /* Capabilities centred modal (decided exception like Settings).
            Over the wizard when Tools opens it: botWizard stays set. */

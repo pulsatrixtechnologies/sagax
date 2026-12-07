@@ -1,5 +1,8 @@
 // Routing to the 'user-sandbox' target, the tools that run there, the stdio
 // proxy, and the settings routes.
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 
 import { toolExecutionTarget, USER_SANDBOX_SERVER } from "../../shared/execution-target.ts";
@@ -9,6 +12,7 @@ import type { SandboxExecOutput } from "./sandboxd-core.ts";
 import type { UserSandboxManager } from "./user-sandbox-manager.ts";
 import { restorePrefixedEnvironment, userSandboxProxyRequest } from "../user-sandbox-proxy.ts";
 import { createUserSandboxRoutes } from "./user-sandbox-routes.ts";
+import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { remoteComputerForTurn, resolveExecutionTarget, sandboxPrincipalForTurn, screenVisibleToPrincipal, USER_SANDBOX_MCP_NAME } from "./user-sandbox-routing.ts";
 import { browsableUrl, BROWSE_PAGE_TIMEOUT_MS, BROWSE_SCRIPT, callUserSandboxTool, handleUserSandboxMcp, type ToolExec } from "./user-sandbox-tools.ts";
 
@@ -223,6 +227,40 @@ describe("user-sandbox stdio proxy", () => {
     restorePrefixedEnvironment(plain);
     expect(plain).toEqual({ SAGAX_SANDBOX_TOKEN: "direct" });
   });
+
+  it("#6554: the proxy program sends its own capability when Codex gives it only prefixed names", async () => {
+    const seen: { url?: string; auth?: string }[] = [];
+    const harness = createServer((req, res) => {
+      seen.push({ url: req.url, auth: req.headers.authorization });
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ result: { tools: [{ name: "computer_select" }] } }));
+    });
+    await new Promise<void>((resolve) => harness.listen(0, "127.0.0.1", resolve));
+    const stem = "SAGAX_MCP_ENV_SAGAX_COMPUTER__";
+    // what Codex hands this mount: PATH, its prefix and its prefixed variables, nothing plain
+    const child = spawn(process.execPath, [SPAWNED_PROXIES.userSandbox], { stdio: ["pipe", "pipe", "ignore"], env: {
+      PATH: process.env.PATH ?? "", SAGAX_PROXY_ENV_PREFIX: stem, ELECTRON_RUN_AS_NODE: "1",
+      [`${stem}SAGAX_SANDBOX_TOKEN`]: "turn-capability", [`${stem}SAGAX_TOOL_SERVER`]: "sagax-computer",
+      [`${stem}SAGAX_HARNESS_URL`]: `http://127.0.0.1:${(harness.address() as AddressInfo).port}`,
+    } });
+    try {
+      const listed = await new Promise<{ result?: { tools?: { name: string }[] }; error?: unknown }>((resolve) => {
+        let out = "";
+        child.stdout.on("data", (chunk) => {
+          out += chunk;
+          const line = out.split("\n").find((entry) => entry.includes('"id":2'));
+          if (line) resolve(JSON.parse(line));
+        });
+        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })}\n`);
+      });
+      expect(listed.error).toBeUndefined();
+      expect(listed.result?.tools?.map((tool) => tool.name)).toEqual(["computer_select"]);
+      expect(seen).toEqual([{ url: "/api/internal/workplace/mcp", auth: "Bearer turn-capability" }]);
+    } finally {
+      child.kill();
+      await new Promise<void>((resolve) => harness.close(() => resolve()));
+    }
+  }, 20_000);
 
   it("answers initialize locally and forwards tools calls to the internal endpoint only", async () => {
     const seen: { url: string; auth: string | null }[] = [];

@@ -6,7 +6,7 @@
 //   GET  /api/claude-artifacts/comments?url=    {threads}
 //   POST /api/claude-artifacts/comments/reply   {url,threadId,text} -> {ok:true}
 //   POST /api/claude-artifacts/comments/resolve {url,threadId}      -> {ok:true}
-//   POST /api/claude-artifacts/copy             {url,botId,threadId?} -> {ok:true}
+//   POST /api/claude-artifacts/copy             {url,botId,threadId?,destination?} -> {ok:true}
 //   409 {error:"claude_not_signed_in"} when the person has no Claude login.
 //
 // The bot's tool claude_artifact (server/drivers/agents-call-claude-artifact.ts):
@@ -35,13 +35,18 @@ export interface ClaudeArtifactRouteDeps {
   principalId(auth: RequestAuth): string | undefined;
   call: PersonArtifactCall;
   cache: ArtifactSummaryCache;
-  /** Ask the person's bot to publish a copy from its own account. */
-  copy?(auth: RequestAuth, botId: string, threadId: string | undefined, url: string): Promise<{ ok: true } | { status: number; error: string }>;
+  /** Ask the person's bot to make a copy from its original source. */
+  copy?(auth: RequestAuth, botId: string, threadId: string | undefined, url: string, destination?: "sagax"): Promise<{ ok: true } | { status: number; error: string }>;
 }
 
 const replyBody = z.object({ url: z.string().max(300), threadId: z.string().min(1).max(200), text: z.string().min(1).max(4_000) }).strict();
 const resolveBody = z.object({ url: z.string().max(300), threadId: z.string().min(1).max(200) }).strict();
-const copyBody = z.object({ url: z.string().max(300), botId: z.string().min(1).max(100), threadId: z.string().min(1).max(200).optional() }).strict();
+const copyBody = z.object({
+  url: z.string().max(300),
+  botId: z.string().min(1).max(100),
+  threadId: z.string().min(1).max(200).optional(),
+  destination: z.literal("sagax").optional(),
+}).strict();
 
 function failureStatus(error: unknown): { status: number; body: { error: string } } {
   if (error instanceof ArtifactCallError && error.unavailable) {
@@ -84,10 +89,12 @@ export function createClaudeArtifactRoutes(deps: ClaudeArtifactRouteDeps): Route
       if (path === "/api/claude-artifacts/copy") {
         if (!deps.copy) return json(res, 404, { error: "not found" });
         const parsed = copyBody.safeParse(await readBody(req));
-        if (!parsed.success) return json(res, 400, { error: "send { url, botId, threadId? }" });
+        if (!parsed.success) return json(res, 400, { error: "send { url, botId, threadId?, destination? }" });
         const target = claudeArtifactUrl(parsed.data.url);
         if (!target) return json(res, 400, { error: "url: a claude.ai artifact link" });
-        const result = await deps.copy(auth, parsed.data.botId, parsed.data.threadId, target);
+        const { botId, threadId, destination } = parsed.data;
+        if (destination === "sagax" && !threadId) return json(res, 400, { error: "The Sagax copy needs its source conversation." });
+        const result = await deps.copy(auth, botId, threadId, target, destination);
         return "ok" in result ? json(res, 200, { ok: true }) : json(res, result.status, { error: result.error });
       }
       return json(res, 404, { error: "not found" });

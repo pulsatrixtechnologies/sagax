@@ -41,6 +41,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const hit = SUMMARIES[url.searchParams.get("url") ?? ""];
     return hit ? json(hit.body, hit.status) : json({ error: "not_found" }, 404);
   }
+  if (url.pathname === "/api/claude-artifacts/copy") return json({ ok: true });
   if (url.pathname === "/api/claude-artifacts/comments") return json({ threads: THREADS });
   if (url.pathname.startsWith("/api/claude-artifacts/comments/")) return json({ ok: true });
   return json({}, 404);
@@ -53,10 +54,10 @@ createRoot(document.getElementById("root")!).render(
     <StoreProvider>
       <main className="min-h-screen bg-canvas p-6 text-ink" data-gallery-panel>
         {section("page", <ArtifactCard page={{ title: "Rapport hebdomadaire", url: "https://pages.example.com/rapport" }} />)}
-        {section("owned", <ClaudeArtifactCard url={OWNED} />)}
+        {section("owned", <ClaudeArtifactCard url={OWNED} copyConversation={{ botId: "nimbus", threadId: "quarter-plan" }} />)}
         {section("other", <ClaudeArtifactCard url={OTHER} />)}
         {section("consent", <ClaudeArtifactConsentCard url="https://claude.ai/artifact/OtherAcct0004" account="moteur@example.com" onSendToBot={() => undefined} />)}
-        {section("signed-out", <ClaudeArtifactCard url={SIGNED_OUT} title="Notes de réunion" />)}
+        {section("signed-out", <ClaudeArtifactCard url={SIGNED_OUT} title="Notes de réunion" copyConversation={{ botId: "nimbus", threadId: "meeting-notes" }} />)}
       </main>
     </StoreProvider>
   </StrictMode>,

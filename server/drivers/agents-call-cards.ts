@@ -223,8 +223,11 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
     const differs = given && typeof given.sha256 === "string"
       ? ` It differs from what you gave (${Number(given.bytes ?? 0)} bytes, sha256 ${given.sha256}) because ${why || "Sagax changed it before storing"}.`
       : "";
+    const access = body.conversationOnly === true
+      ? "The private draft is ready to view on its card in this conversation."
+      : "It is NOT published: the person reviews it on its card and decides whether to publish it and who can see it. Do not say it is online.";
     return {
-      text: `Proposed page ${pageId}, version ${Number(body.version ?? 1)}.${stored}${differs} It is NOT published: the person reviews it on its card and decides whether to publish it and who can see it. Do not say it is online. To revise it, call propose_page again with page_id "${pageId}".`,
+      text: `Proposed page ${pageId}, version ${Number(body.version ?? 1)}.${stored}${differs} ${access} To revise it, call propose_page again with page_id "${pageId}".`,
     };
   }
 

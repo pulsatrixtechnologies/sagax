@@ -344,6 +344,10 @@ export interface VoiceModeStatus {
   /** Available statuses explicitly say whether the person can start an xAI
    * realtime call. An older server may omit the field. */
   realtime?: boolean;
+  /** The server runs the full-duplex call path (it admits a turn sent on
+   * the words heard so far and replaces it when they change). Absent when
+   * it does not, and on an older server: the page then never sends one. */
+  duplex?: boolean;
   /** An organization server: voice mode is the only call there (no
    * dictation helper, no "This computer"), so the client never falls back
    * on the legacy call gate. */

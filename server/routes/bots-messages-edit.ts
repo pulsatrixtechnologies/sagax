@@ -98,7 +98,7 @@ async function handleEdit(deps: BotsMessagesRouteDeps, ctx: RouteContext): Promi
     // Regenerate resends the same words: the rerun gets the Data context
     // the message was sent with, so the model sees what it saw. Changed
     // words take the context the client sends now, if any.
-    const dataContext = ownPageContext(parseDataContext(body.dataContext), bot.id, auth) ?? (text === source.text ? source.dataContext : undefined);
+    const dataContext = ownPageContext(parseDataContext(body.dataContext), bot.id, auth, bot.threadId) ?? (text === source.text ? source.dataContext : undefined);
     devPodsThreads.note(bot.threadId, parseDevPods(body.devPods));
     if (typeof body.singleStream === "boolean") noteStreamSend(bot.id, bot.threadId, body.singleStream);
     // On a Cloud home an edit is its author's line, so the owner's own edit

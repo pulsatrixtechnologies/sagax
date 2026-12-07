@@ -4460,3 +4460,4 @@ ce sont des sections de Mon profil.
   rangée devient une capsule). Mesures prises sur Réglages et sur une liste
   SwiftUI native en simulateur iOS 27, le 2026-12-04 ; la hauteur de 44 pt
   suit la consigne, Réglages d'iOS 26 et 27 dessinant 52 pt.
+Empty branch: the work of #6476 reached main through PR #6552 (batch #6568). This branch exists only to close #6476 through the queue.

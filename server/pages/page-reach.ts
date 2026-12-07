@@ -1,6 +1,6 @@
 // Who a published page reaches and whose page a bot may revise. Pure, out of
 // server/pages/published-pages.ts so that file stays under its size pin.
-import type { PageRecord } from "./published-pages.ts";
+import type { PageRecord } from "./page-record-types.ts";
 
 export function sameOwner(a: string | undefined, b: string | undefined): boolean {
   return (a ?? "").toLowerCase() === (b ?? "").toLowerCase();

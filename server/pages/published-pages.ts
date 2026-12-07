@@ -44,7 +44,9 @@ export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSl
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
 import { openAddress, pageSummaryLinks, pageVersions, setPageSlug, type PageAddressStore } from "./page-slug.ts";
 import { pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
-import { pageDataSchedule, type PageDataRefreshRecord } from "./page-data-refresh.ts";
+import { pageDataSchedule } from "./page-data-refresh.ts";
+import type { PageDataRefreshRecord, PageError, PageRecord, PageVersionRecord } from "./page-record-types.ts";
+export type { PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
 import {
@@ -59,8 +61,6 @@ import {
   type PageComment,
   type PageInvites,
   type PageKind,
-  type PageStatus,
-  type PageVersionState,
   type PageVersionSummary,
   type PagesPolicy,
   type PublishedPageSummary,
@@ -77,95 +77,6 @@ export function pageOwnerFor(task: { ownerPrincipalId?: string } | null | undefi
   return threadOwner(task, botOwnerPrincipalId);
 }
 
-export interface PageVersionRecord {
-  n: number;
-  kind: PageKind;
-  title: string;
-  bytes: number;
-  createdAt: number;
-  state: PageVersionState;
-  botId: string;
-  /** "person": the page's person wrote this version (their edit). */
-  author?: "person";
-  /** #3488: SHA-256 (hex) of the stored source. Absent on a version stored
-   * before it was recorded until its first source read (recordDigest). */
-  sha256?: string;
-}
-
-export interface PageHistoryEntry {
-  at: number;
-  action: "propose" | "publish" | "decline" | "access" | "expiry" | "revoke" | "rename" | "edit" | "reader-comments" | "reader-comment" | "reader-comment-approve" | "reader-comment-remove" | "audience" | "pin" | "live" | "keep" | "invite" | "editors" | "bot-share" | "appearance" | "slug";
-  version?: number;
-  by?: string;
-}
-
-export interface PageRecord {
-  id: string;
-  /** Whose page it is: the conversation's person on an organization server;
-   * absent on a one-person server (its owner). */
-  ownerId?: string;
-  botId: string;
-  threadId: string;
-  createdAt: number;
-  updatedAt: number;
-  status: PageStatus;
-  access: PageAccess;
-  expiresAt: number | null;
-  currentVersion: number | null;
-  /** The live reading link's id; absent while not published. */
-  linkId?: string;
-  /** The page's readable slug (#6380). */
-  slug?: string;
-  versions: PageVersionRecord[];
-  history: PageHistoryEntry[];
-  /** The person's own name for the page (Rename); else the version's title. */
-  title?: string;
-  /** The person's review notes. Never served to readers. */
-  comments?: PageComment[];
-  /** The person lets readers comment (off unless they turn it on). */
-  readerComments?: boolean;
-  /** Readers' comments: pending until the person approves one. */
-  readerNotes?: ReaderComment[];
-  /** Who may see this page inside Sagax. Absent means the person only. */
-  audience?: PageAudience;
-  /** The person's pin in their page list. */
-  pinned?: boolean;
-  /** The person allows the bot (and their own later edit) to replace the
-   * published version. Never set by the bot. Off unless they turn it on. */
-  keepUpdated?: boolean;
-  /** "own": the look the page was written with. Absent: the application style. */
-  appearance?: "own";
-  /** #3413: a version that declares a personal data capability was current
-   * at some point. Never removed, revoke included (versions are trimmed, so
-   * their contents cannot tell it later, and a reader's frame may outlive a
-   * revoke): while it is set and the page is shared with anyone but its
-   * person, its shared state is read only. */
-  personalData?: true;
-  /** #3128: the person shares this page in the bot's Library. Everyone who
-   * may use the bot reads it and asks the bot to refresh it. Absent means
-   * personal, the default. */
-  botShared?: boolean;
-  dataRefresh?: PageDataRefreshRecord;
-  /** A draft scoped to its conversation, with no reading link or audience. */
-  conversationOnly?: true;
-  /** The people and teams the person invited to read it (Share). */
-  invites?: PageInvites;
-  /** People who may edit this page besides its person (#1704). */
-  editors?: string[];
-  /** Annotations of the people who read it (2026-10-28): threads anchored
-   * on the page, with replies; seen by everyone who may read it. */
-  threads?: PageThread[];
-  /** When the page's bot last read its annotations (page context or
-   * page_comments): what came after is new to it. */
-  botReadAt?: number;
-  /** The page's shared state (#1544, shared/page-state.ts): what its
-   * script set through window.sagax.page, by key. Erased on revoke. */
-  state?: Record<string, PageStateEntry>;
-  /** Keys its person made read-only (2026-10-29): nobody writes them. */
-  stateLocks?: string[];
-}
-
-export type PageError = { ok: false; status: 400 | 404 | 409; error: string; code: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);

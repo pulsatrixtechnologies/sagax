@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, expect, it } from "vitest";
 import { runControlOmb } from "../control-omb.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
+import { openProfileView } from "./ui-click.ts";
 
 let child: ChildProcess | undefined;
 afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
@@ -19,20 +20,31 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   const ui = (verb: string, ...args: string[]) => runControlOmb(["ui", verb, "--ui", fixture.ui, ...args]) as Promise<any>;
   const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
   const click = (name: string) => ui("click", "--name", name);
+  const snapshot = async () => (await ui("snapshot")).snapshot as string;
   const response = await fetch(`${fixture!.url}/api/routines`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Feedback fixture", prompt: "Reply with the fixture response.", botId: fixture!.botId, enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } }) });
   expect(response.ok).toBe(true);
   const { routine } = await response.json();
-  await click("Tools"); await click("Automations"); await click("List");
-  await expect.poll(() => evaluate('!!document.querySelector(\'article[aria-label="Feedback fixture"] button\')')).toBe(true);
-  await evaluate('document.querySelector(\'article[aria-label="Feedback fixture"] button\').click()');
+  // The Routines list sat under the account menu's Tools > Automations; My
+  // profile stands where Tools was (#6476, #6552) and opens the same list. Run
+  // now is on the routine's own page there.
+  const openRoutine = async () => {
+    await openProfileView({ click, snapshot, evaluate }, "routines");
+    await expect.poll(() => evaluate(`(() => { const open = document.querySelector('[data-routine-id="${routine.id}"] [data-card-row-open]'); open?.click(); return Boolean(open); })()`), { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => evaluate("Boolean(document.querySelector('[data-run-now]'))"), { timeout: 10_000 }).toBe(true);
+  };
+  await openRoutine();
   // Delay only this fixture's run POST; two queued clicks must still send once.
-  await evaluate(`window.fixtureFetch = window.fetch; window.runPosts = 0; window.fetch = async (...args) => { if (String(args[0]).endsWith('/${routine.id}/run')) { window.runPosts++; await new Promise(resolve => window.releaseRun = resolve); } return window.fixtureFetch(...args); }; const button = [...document.querySelectorAll('[role=dialog] button')].find(b => b.textContent.trim() === 'Run now'); button.click(); button.click();`);
+  await evaluate(`window.fixtureFetch = window.fetch; window.runPosts = 0; window.fetch = async (...args) => { if (String(args[0]).endsWith('/${routine.id}/run')) { window.runPosts++; await new Promise(resolve => window.releaseRun = resolve); } return window.fixtureFetch(...args); }; const button = document.querySelector('[data-run-now]'); button.click(); button.click();`);
+  // The run opens in its own window (#2272), the dialog read below; until the
+  // POST answers, the pending state is on the Run now button itself.
   const dialog = () => evaluate('document.querySelector("[role=dialog]")?.innerText ?? ""');
-  await expect.poll(dialog).toContain("Starting…");
+  await expect.poll(() => evaluate('document.querySelector("[data-run-now]")?.innerText ?? ""')).toContain("Starting…");
   await expect.poll(() => evaluate('window.runPosts')).toBe(1);
   await evaluate('window.releaseRun()');
   await expect.poll(dialog, { timeout: 30_000 }).toContain("Completed");
-  expect(await dialog()).toContain("Open thread");
+  // A run is one conversation (#2081): its window ends on Continue in the
+  // conversation, where it used to offer Open thread.
+  expect(await dialog()).toContain("Continue in the conversation");
   const { runs } = await fetch(`${fixture!.url}/api/routines`).then(r => r.json());
   expect(runs.filter((run: any) => run.routineId === routine.id)).toHaveLength(1);
   expect(await dialog()).toContain("hello from fake claude");
@@ -49,9 +61,15 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   expect(await dialog()).toContain("Reply with the fixture response.");
   expect(await dialog()).not.toContain("A different competing run.");
   // An unsuccessful new attempt must show its error, not the previous success.
+  // Run now is on the routine's page, not in the run's window: close the
+  // window and go back to it. A refused start shows its error on that page and
+  // opens no run window.
+  await click("Close Chat");
+  await expect.poll(dialog).toBe("");
+  await openRoutine();
   await evaluate(`window.fetch = (...args) => String(args[0]).endsWith('/${routine.id}/run') ? Promise.resolve(new Response(JSON.stringify({error:'Fixture run rejected'}), {status:409, headers:{'Content-Type':'application/json'}})) : window.fixtureFetch(...args)`);
   await click("Run now");
-  await expect.poll(dialog).toContain("Fixture run rejected");
+  await expect.poll(() => evaluate('document.querySelector("[data-routine-profile-detail] [role=alert]")?.innerText ?? ""')).toContain("Fixture run rejected");
   expect(await dialog()).not.toContain("Completed");
   await evaluate('window.fetch = window.fixtureFetch');
   await click("Run now");

@@ -24,7 +24,6 @@ import { AFTER_RESET_MS } from "../../shared/limit-failover.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { classifyRoutineFailure } from "../routines/routine-recovery.ts";
-import type { AccountRetry } from "./sign-in-account-retry.ts";
 
 // What a limit refusal means and how long the host waits: the credit
 // verdict, the one error a person reads when no backup could run, and the
@@ -92,6 +91,14 @@ export function billsEachUse(config?: { environment?: Record<string, string>; ac
  * pickLimitBackup) for a refusal bound only to one model (D-20261130-040). */
 export function limitBackupAllowed(from: LimitEngine, to: LimitEngine, _toConfig?: { environment?: Record<string, string>; access?: string }): boolean {
   return to.instanceId !== from.instanceId;
+}
+
+/** A sign-in account retry under way: the model it moved to and the accounts
+ * already tried. Here, beside the dispatch that carries it, so that
+ * sign-in-account-retry.ts, which reads this module, is not read back. */
+export interface AccountRetry {
+  selection: ModelSelection;
+  tried: string[];
 }
 
 /** What a turn ran on, noted when it was dispatched. */

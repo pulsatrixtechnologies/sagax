@@ -12,11 +12,11 @@ import { isEngineExhaustedRefusal } from "../drivers/openai-chat.ts";
 import { ENGINE_REFUSAL_TTL_MS, type EngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineUsageLimit } from "../routines/routine-limit-words.ts";
 import { pickAccountByRule } from "./account-strategy.ts";
-import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, modelsRefusedOnMessage, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, type LimitCandidate, type LimitDispatch, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
+import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, modelsRefusedOnMessage, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, type AccountRetry, type LimitCandidate, type LimitDispatch, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
 import { limitKindOf, limitResetFromText, limitResetOrEstimate, type LimitKind } from "./limit-reset-time.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { createAccountRetries, personalProviderAccounts, reportUndispatchedRefusal, shouldRetrySignInAccount, spentPlanUntil, type AccountRetry } from "./sign-in-account-retry.ts";
-export type { AccountRetry } from "./sign-in-account-retry.ts";
+import { createAccountRetries, personalProviderAccounts, reportUndispatchedRefusal, shouldRetrySignInAccount, spentPlanUntil } from "./sign-in-account-retry.ts";
+export type { AccountRetry } from "./limit-failover.ts";
 import { createPeerLimitResends, remoteLimitCandidates } from "./peer-limit-resends.ts";
 export type { LimitDispatch } from "./limit-failover.ts";
 

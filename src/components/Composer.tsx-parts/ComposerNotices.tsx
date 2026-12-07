@@ -32,7 +32,9 @@ export function ComposerNotices({
           className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12.5px] text-danger"
         >
           <span className="min-w-0 flex-1 truncate">
-            {failed.offline
+            {failed.offline && failed.serverDown
+              ? t("composer.failed.waitingServer", { text: failed.text.trim() || t("composer.failed.attachment") })
+              : failed.offline
               ? t("composer.failed.offline", { text: failed.text.trim() || t("composer.failed.attachment") })
               : t("composer.failed.notSent", {
                   text: failed.text.trim() || t("composer.failed.attachment"),

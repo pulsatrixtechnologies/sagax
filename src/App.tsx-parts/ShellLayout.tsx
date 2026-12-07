@@ -25,7 +25,7 @@ import { NoEngines } from "@/components/NoEngines";
 import { OrgEngineNotice } from "@/components/OrgEngineSetup";
 import { RetroAssistantHost } from "@/components/RetroAssistantHost";
 import { AchievementToaster } from "@/components/achievements/AchievementToaster";
-import { ConnectionNotice } from "@/components/ConnectionNotice";
+import { canOpenPersonalHere, ConnectionNotice, LaunchOpenPersonal } from "@/components/ConnectionNotice";
 import { MyChromeIndicator } from "@/components/MyChromeIndicator";
 import { HostControlIndicator } from "@/components/HostControlIndicator";
 import { FloatingBotsHost } from "@/components/FloatingBotsHost";
@@ -193,11 +193,11 @@ export function ShellLayout(shell: ShellNavigation) {
           <div className="text-[14px]">
             {state.everConnected ? t("chat.reconnecting") : t("app.connecting")}
           </div>
-          {!state.everConnected && (
+          {!state.everConnected && (canOpenPersonalHere() ? <LaunchOpenPersonal /> : (
             <div className="text-[12px]">
               Start it with <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
             </div>
-          )}
+          ))}
         </main>
         )
       )} />

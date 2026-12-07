@@ -12,6 +12,10 @@
 //            her card, which reaches her phones (an approval notification,
 //            not kept quiet); her yes runs the command, nothing ran before
 //   never    her Mac set to Never allow: refused, nothing runs
+//   codex    the same request to a bot on the Codex engine (#6554): Codex starts
+//            its tool servers from one shared environment, so the turn's computer
+//            and Mac tools must still list and answer there, under the same
+//            Ask every time and Never allow rules
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -33,6 +37,7 @@ import { sandboxdConfigFromEnv } from "../sandbox/user-sandbox-spec.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = join(SERVER_DIR, "..", "testing", "fake-claude-cli.ts");
+const FAKE_CODEX = join(SERVER_DIR, "..", "testing", "fake-codex-app-server.ts");
 const posixOnly = describe.skipIf(process.platform === "win32");
 const ORG_KEY = "sk-ant-test-org-key-000000";
 const SANDBOXD_KEY = "a".repeat(64);
@@ -47,6 +52,7 @@ let BASE = "";
 let child: ChildProcess;
 let home: string;
 let mcpDump = "";
+let codexDump = "";
 let prompts = "";
 let log = "";
 let idp: FakeOidcProvider;
@@ -122,11 +128,12 @@ const member = (method: string, path: string, user: FakeOidcUser, body?: unknown
     }),
   }, body);
 
-async function createBot(auth: Auth, name: string): Promise<{ id: string; threadId: string }> {
+async function createBot(auth: Auth, name: string, modelSelection = { instanceId: "claude", model: "fake-model" }): Promise<{ id: string; threadId: string }> {
   const created = await api("POST", "/api/bots", auth, { name });
   expect(created.status, created.text).toBe(201);
   const bot = { id: created.body.bot.id as string, threadId: created.body.bot.threadId as string };
-  expect((await api("PATCH", `/api/bots/${bot.id}`, auth, { modelSelection: { instanceId: "claude", model: "fake-model" } })).status).toBe(200);
+  const engine = await api("PATCH", `/api/bots/${bot.id}`, auth, { modelSelection });
+  expect(engine.status, engine.text).toBe(200);
   // Auto: the bot picks the place per step, as a bot made in the app does
   expect((await api("PATCH", `/api/bots/${bot.id}`, auth, { computer: null })).status).toBe(200);
   return bot;
@@ -148,8 +155,10 @@ posixOnly("lot 5: a connector turn has the same computers and device tools as an
   let alice: Auth;
   let mac: FakeDesktop;
   let bot: { id: string; threadId: string };
+  let codexBot: { id: string; threadId: string };
   beforeAll(async () => {
     chmodSync(FAKE_CLAUDE, 0o755);
+    chmodSync(FAKE_CODEX, 0o755);
     const service = new SandboxService(docker, sandboxdConfigFromEnv({ SAGAX_SANDBOX_IMAGE: "sagax-sandbox:test", SAGAX_SANDBOX_INSTANCE: INSTANCE }));
     await service.installEgressPolicy();
     provisioner = createServer(createSandboxdHandler(service, new SandboxdVerifier(SANDBOXD_KEY)));
@@ -168,6 +177,7 @@ posixOnly("lot 5: a connector turn has the same computers and device tools as an
     writeFileSync(join(home, "sandboxd-key"), `${SANDBOXD_KEY}\n`, { mode: 0o400 });
     mcpDump = join(home, "mcp-dump.json");
     prompts = join(home, "prompts.jsonl");
+    codexDump = join(home, "codex-dump.json");
     writeFileSync(join(data, "config.json"), JSON.stringify({
       organization: { memberBotsUseOrgKey: true },
       instances: {
@@ -185,6 +195,21 @@ posixOnly("lot 5: a connector turn has the same computers and device tools as an
             FAKE_CLAUDE_PROMPTS: prompts,
           },
           config: { cli: FAKE_CLAUDE, fullAuto: true, requireApiKey: true },
+        },
+        // The same model steps on Codex: its MCP client starts each mount with
+        // only that mount's variables (fake-codex-app-server.ts mcpChildEnv)
+        codex: {
+          driver: "codex",
+          environment: {
+            FAKE_CODEX_MCP_START: "1",
+            FAKE_CODEX_MCP_CALLS: JSON.stringify([
+              { server: "sagax-computer", tool: "computer_select", arguments: { target: "this_computer", computer: MAC, reason: "the person asked for their Mac" }, when: ASKED },
+              { server: "sagax-desktop", tool: "run_command", arguments: { command: "uname -s" }, when: ASKED },
+            ]),
+            FAKE_CODEX_DUMP: codexDump,
+            FAKE_CODEX_DUMP_TURNS_ONLY: "1",
+          },
+          config: { cli: FAKE_CODEX },
         },
       },
     }));
@@ -245,6 +270,35 @@ posixOnly("lot 5: a connector turn has the same computers and device tools as an
     expect(answer.reply).toContain("mcp:run_command:ok");
   }, 90_000);
 
+  it("codex: the same spoken send_prompt to a bot on Codex lists the computer and Mac tools and runs the command on her Mac (#6554)", async () => {
+    // her own Codex sign-in, where the login flow leaves it
+    const people = (await api("GET", "/api/org/directory", alice)).body.people as Array<{ principalId: string; login: string }>;
+    const signIn = join(home, ".sagax", "principals", people.find((person) => person.login === ALICE.preferred_username)!.principalId, "codex");
+    mkdirSync(signIn, { recursive: true, mode: 0o700 });
+    const token = `h.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.s`;
+    writeFileSync(join(signIn, ".pulsabot-login.json"), JSON.stringify({ at: Date.now() }), { mode: 0o600 });
+    writeFileSync(join(signIn, "auth.json"), JSON.stringify({ tokens: { access_token: token, refresh_token: "alice-refresh" } }), { mode: 0o600 });
+    codexBot = await createBot(alice, "Voice helper on Codex", { instanceId: "codex", model: "gpt-fake-default" });
+    const before = mac.operations.length;
+    if (existsSync(codexDump)) rmSync(codexDump);
+    const sent = await member("POST", "agents/send_prompt", ALICE, { agent_id: codexBot.id, prompt: ASKED, mode: "blocking", timeout_ms: 40_000, spoken: true });
+    expect(sent.status, sent.text).toBe(200);
+    expect(sent.body.finished, `${sent.text}\n${log.slice(-3000)}`).toBe(true);
+    expect(existsSync(codexDump), `${sent.text}\n${log.slice(-3000)}`).toBe(true);
+    const codex = JSON.parse(readFileSync(codexDump, "utf8")) as {
+      mcpStartup?: Record<string, { status: string; tools?: string[]; error?: string }>;
+      mcpCalls?: { server: string; tool: string; listed: boolean; ok: boolean; text: string }[];
+    };
+    // Codex started both of the turn's computer mounts, and their tools are listed to the model
+    expect(codex.mcpStartup?.["sagax-computer"], JSON.stringify(codex.mcpStartup)).toMatchObject({ status: "ready", tools: expect.arrayContaining(["computer_select"]) });
+    expect(codex.mcpStartup?.["sagax-desktop"], JSON.stringify(codex.mcpStartup)).toMatchObject({ status: "ready", tools: expect.arrayContaining(["run_command"]) });
+    const [select, run] = codex.mcpCalls ?? [];
+    expect(select, JSON.stringify(codex.mcpCalls)).toMatchObject({ server: "sagax-computer", tool: "computer_select", listed: true, ok: true });
+    expect(run, JSON.stringify(codex.mcpCalls)).toMatchObject({ server: "sagax-desktop", tool: "run_command", listed: true, ok: true, text: "Darwin" });
+    expect(mac.operations.slice(before)).toEqual([expect.objectContaining({ action: "run_command", command: "uname -s" })]);
+    expect(sent.body.reply).toContain("mcp:run_command:ok");
+  }, 90_000);
+
   it("ask: her Mac at Ask every time waits on her card, which reaches her phones; her yes runs the command", async () => {
     expect((await api("POST", "/api/me/desktop-bridge/computers/access", alice, { computer: MAC, access: "ask" })).status).toBe(200);
     const stream = await openStream(alice);
@@ -282,4 +336,31 @@ posixOnly("lot 5: a connector turn has the same computers and device tools as an
     expect(calls.find((call) => call.tool === "run_command")?.ok).not.toBe(true);
     expect(mac.operations.length).toBe(before);
   }, 90_000);
+  it("codex: the same rules hold on Codex: Ask every time waits on her card and her yes runs it; Never allow runs nothing (#6554)", async () => {
+    expect((await api("POST", "/api/me/desktop-bridge/computers/access", alice, { computer: MAC, access: "ask" })).status).toBe(200);
+    const before = mac.operations.length;
+    const sent = await member("POST", "agents/send_prompt", ALICE, { agent_id: codexBot.id, prompt: ASKED, mode: "async", spoken: true });
+    expect(sent.status, sent.text).toBe(200);
+    const waiting = await waitFor(async () => {
+      const read = await member("POST", "agents/await_turn", ALICE, { agent_id: codexBot.id, handle: sent.body.handle, timeout_ms: 2_000 });
+      return read.body.status === "waiting_for_approval" ? read.body : null;
+    }, 40_000);
+    expect(mac.operations.length).toBe(before);
+    const answered = await api("POST", `/api/threads/${sent.body.thread_id}/respond`, alice, { requestId: String(waiting.approval.id), behavior: "allow" });
+    expect(answered.status, answered.text).toBe(200);
+    const done = await member("POST", "agents/await_turn", ALICE, { agent_id: codexBot.id, handle: sent.body.handle, timeout_ms: 40_000 });
+    expect(done.body.finished, done.text).toBe(true);
+    expect(mac.operations.slice(before)).toEqual([expect.objectContaining({ action: "run_command", command: "uname -s" })]);
+
+    expect((await api("POST", "/api/me/desktop-bridge/computers/access", alice, { computer: MAC, access: "never" })).status).toBe(200);
+    const refusedFrom = mac.operations.length;
+    if (existsSync(codexDump)) rmSync(codexDump);
+    const refused = await member("POST", "agents/send_prompt", ALICE, { agent_id: codexBot.id, prompt: ASKED, mode: "blocking", timeout_ms: 40_000, spoken: true });
+    expect(refused.body.finished, refused.text).toBe(true);
+    const calls = (JSON.parse(readFileSync(codexDump, "utf8")) as { mcpCalls?: { tool: string; ok: boolean; text: string }[] }).mcpCalls ?? [];
+    // the model did ask for her Mac, and her rule refused it
+    expect(calls.find((call) => call.tool === "computer_select"), JSON.stringify(calls)).toMatchObject({ ok: false, text: expect.stringContaining("Never allow") });
+    expect(calls.find((call) => call.tool === "run_command")?.ok, JSON.stringify(calls)).not.toBe(true);
+    expect(mac.operations.length).toBe(refusedFrom);
+  }, 150_000);
 });

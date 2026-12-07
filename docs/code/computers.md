@@ -320,6 +320,23 @@ lui-même." On every server (solo and organization):
   `server/host-lazy-claim.e2e.test.ts`, `server/group-local-vm.e2e.test.ts`,
   `server/place-view.e2e.test.ts`, `server/desktop/desktop-bridge.e2e.test.ts`.
 
+## A connector turn is an app turn (2026-12-06, M-20261129-037, #6559)
+
+A turn an AI client launches for the person (the member API `send_prompt`,
+for example a voice assistant in a car) and a turn their linked Grok starts
+(`bridgeTurnOptions`, `server/grok-bridge/bridge-turn.ts`) are the person's
+own turns: the same computers, the same computer choice (`select_computer`,
+`computer_select`) and the same device tools as a turn typed in the app, under
+the same per-device rules (D-20261129-009). The linked Grok's turn used to start
+`unattended`, which removed `select_computer` and read the person as someone
+else for their own approvals; its words stay fenced as information, never a GO.
+A device at Ask every time raises the card in the turn's conversation; an
+approval notification is never kept quiet, even for an AI client's hidden
+conversation, so it reaches the person's phone and watch. `send_prompt` takes
+`spoken: true` when the reply is read aloud: the prompt ends with
+`SPOKEN_REPLY_NOTE` (one to three short sentences). Acceptance test:
+`server/desktop/connector-turn-device.e2e.test.ts`.
+
 ## Which of the person's computers a turn works on (2026-11-29, M-20261129-036)
 
 Decision: "having sagax installed on a device should provide the exact same,

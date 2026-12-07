@@ -162,6 +162,17 @@ export const AGENT_TOOL_POLICY: Record<AgentToolName, AgentToolPolicy> = {
 // Limits, the reference's where it names one.
 export const FIND_LIMIT_MAX = 64;
 export const FIND_LIMIT_DEFAULT = 8;
+/** The line a spoken send adds to its prompt (send_prompt `spoken`, lot 5 of
+ * the device-access plan, #6559): the person hears the answer read aloud by
+ * their voice client. The card of an approval still goes to the person's
+ * phone and watch, as for any of their turns. */
+export const SPOKEN_REPLY_NOTE = "[Spoken reply: the person hears your answer read aloud by their voice assistant. Answer in one to three short sentences, in plain words, with no list, table, link or code. When you wait for their OK, say it is on their phone.]";
+
+/** The prompt of a spoken send: the person's words, then the spoken note. */
+export function withSpokenReply(prompt: string): string {
+  return `${prompt}\n\n${SPOKEN_REPLY_NOTE}`;
+}
+
 export const PROMPT_MAX_CHARS = 32_000;
 export const SEND_FILES_MAX = 8;
 export const SEND_FILE_MAX_BYTES = 25 * 1024 * 1024;
@@ -1529,8 +1540,15 @@ function createAgentApiHandlers(env: {
     },
 
     async send_prompt(caller, args, signal) {
-      const bad = onlyKeys(args, ["agent_id", "prompt", "mode", "timeout_ms", "on_busy", "files", "priority", "thread_id", "bridge_thread_id", "idempotency_key"]);
+      const bad = onlyKeys(args, ["agent_id", "prompt", "mode", "timeout_ms", "on_busy", "files", "priority", "thread_id", "bridge_thread_id", "idempotency_key", "spoken"]);
       if (bad) return bad;
+      // M-20261129-037 (lot 5, #6559): the person hears the reply read aloud
+      // by their voice client, so the agent answers short. Nothing else
+      // changes: the same computers, tools and approval cards as any turn.
+      if (args.spoken !== undefined && typeof args.spoken !== "boolean") {
+        return refuse(400, "bad_request", "spoken is true or false.", { retryable: false, details: { reason: "invalid_spoken" } });
+      }
+      const spoken = args.spoken === true;
       const agentId = agentIdArg(args);
       if (isRefusal(agentId)) return agentId;
       const idemKey = args.idempotency_key === undefined || args.idempotency_key === null || args.idempotency_key === "" ? null : args.idempotency_key;
@@ -1742,7 +1760,7 @@ function createAgentApiHandlers(env: {
       }
       let posted: Awaited<ReturnType<typeof deps.post>>;
       try {
-        posted = await deps.post(caller, agentId, threadId, prompt, fileInputs, wake);
+        posted = await deps.post(caller, agentId, threadId, spoken ? withSpokenReply(prompt) : prompt, fileInputs, wake);
       } catch (error) {
         if (receiptKey !== null) sendReceipts.delete(receiptKey);
         throw error;
@@ -2613,6 +2631,7 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
           detail.files = Array.isArray(args.files) ? args.files.length : 0;
           if (typeof shaped.body.thread_id === "string") detail.threadId = shaped.body.thread_id;
           if (typeof args.priority === "string") detail.priority = args.priority;
+          if (args.spoken === true) detail.spoken = true;
         }
         if (tool === "create_agent" && shaped.status < 400) {
           detail.created = (shaped.body.agent as { id?: string } | undefined)?.id ?? null;

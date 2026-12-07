@@ -46,9 +46,31 @@ export function boundedContextText(text: string, limit: number): string {
   return head + notice + bytes.subarray(start).toString("utf8");
 }
 
+/** #6573: where a replay that no longer holds every entry may start,
+ * counted from the first entry so the points stay put as the conversation
+ * grows: a new one each time half the room (bytes or messages) has gone by. */
+function stableStarts(entries: readonly ReplayEntry[], room: number, maxMessages: number): number[] {
+  const starts = [0];
+  let bytes = 0;
+  let count = 0;
+  for (let i = 0; i < entries.length; i++) {
+    bytes += Buffer.byteLength(entries[i]!.text) + 16;
+    count++;
+    if (bytes < room / 2 && count < maxMessages / 2) continue;
+    starts.push(i + 1);
+    bytes = 0;
+    count = 0;
+  }
+  return starts;
+}
+
 export function selectReplay(
   history: readonly ReplayEntry[],
-  options: { budgetBytes?: number; maxMessages?: number; excludedIds?: ReadonlySet<string>; compaction?: CompactionRecord & { id: string } } = {},
+  options: {
+    budgetBytes?: number; maxMessages?: number; excludedIds?: ReadonlySet<string>; compaction?: CompactionRecord & { id: string };
+    /** Trim by blocks that keep the replay's head for several turns (#6573). */
+    stableStart?: boolean;
+  } = {},
 ): { transcript: ReplayEntry[]; representedIds: string[]; dropped: number; compacted: number; shortened: string[] } {
   const budget = options.budgetBytes ?? DEFAULT_REBUILD_BYTES;
   const maxMessages = options.maxMessages ?? 40;
@@ -79,6 +101,7 @@ export function selectReplay(
   }
   const kept: ReplayEntry[] = [];
   const shortened: string[] = [];
+  const room = available;
   for (let i = entries.length - 1; i >= 0 && kept.length < maxMessages; i--) {
     const entry = entries[i]!;
     if (available <= 16) break;
@@ -87,9 +110,19 @@ export function selectReplay(
     const text = size > available ? boundedContextText(entry.text, available - 16) : entry.text;
     if (text !== entry.text) shortened.push(entry.id);
     kept.unshift({ ...entry, text });
-    representedIds.push(entry.id);
     available -= Buffer.byteLength(text) + 16;
   }
+  // #6573: a model server that caches the previous request reads again
+  // everything after its first change. Starting at the first stable point
+  // that fits, not at the oldest entry that fits, drops a block at once
+  // (about half the room) and keeps the same head for the turns that fill
+  // it again, instead of moving it by one exchange on every turn.
+  if (options.stableStart && kept.length < entries.length) {
+    const fits = entries.length - kept.length;
+    const start = stableStarts(entries, room, maxMessages).find((point) => point >= fits && point < entries.length);
+    if (start !== undefined) kept.splice(0, start - fits);
+  }
+  representedIds.push(...kept.map((entry) => entry.id));
   const dropped = entries.length - kept.length;
   if (dropped) transcript.push({ id: "", role: "assistant", text: `[${dropped} earlier messages omitted from this context; full history remains in the app.]` });
   transcript.push(...kept);

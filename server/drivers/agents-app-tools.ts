@@ -12,9 +12,9 @@ export const APP_TOOL_DEFINITIONS = [
       type: "object",
       additionalProperties: false,
       properties: {
-        html: { type: "string", description: "The app's complete HTML fragment, with optional <style> and <script>. Self-contained: no network requests, no secrets." },
+        html: { type: "string", description: "The app's complete HTML fragment. No secrets in it." },
         title: { type: "string", description: "Optional short human title for the app's header (plain words, no id)." },
-        uses: { type: "array", items: { type: "string" }, description: "bot, state, or connector:tool." },
+        uses: { type: "array", items: { type: "string" } },
       },
       required: ["html"],
     },
@@ -22,7 +22,7 @@ export const APP_TOOL_DEFINITIONS = [
   {
     name: "update_html",
     description:
-      "Replace a live app in place. `app_id` is the id show_html returned. Send the whole page again, including application/sagax-capabilities+json when it calls connectors. Calls use the viewer's connection and the same approvals as the bot.",
+      "Replace a live app in place. Send the whole page again, including application/sagax-capabilities+json when it calls connectors. Calls use the viewer's connection and the same approvals as the bot.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

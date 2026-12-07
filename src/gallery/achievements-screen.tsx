@@ -11,7 +11,6 @@ import { ACHIEVEMENTS } from "../../shared/achievements-catalog";
 import { levelFor, type AchievementSnapshot } from "../../shared/achievements";
 import { AchievementsScreen, type AchievementsScreenCategory } from "../components/achievements/AchievementsScreen";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
-import { profilePageEnabled } from "../lib/feature-flags";
 import { SettingsModal } from "../components/SettingsModal";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -87,7 +86,7 @@ function Gallery() {
 }
 
 const profileConfig = {
-  features: { skillAuthoring: true, profilePage: true },
+  features: { skillAuthoring: true },
   profile: { name: "Sam Rivera" },
 } as AppState["config"];
 const profileStart = reducer({ ...initialState, connected: true, hydrated: true, config: profileConfig }, {
@@ -104,7 +103,7 @@ function ProfileGallery() {
   return (
     <BotEditorStore value={value}>
       <div className="app-content-frame relative flex h-screen min-w-0 bg-app text-ink">
-        {profilePageEnabled(state.config) && <MyProfileHost organization={false} onRoutinesBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />}
+        <MyProfileHost organization={false} onRoutinesBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />
       </div>
     </BotEditorStore>
   );

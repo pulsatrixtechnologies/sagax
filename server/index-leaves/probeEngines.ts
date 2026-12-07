@@ -2,10 +2,13 @@
 /** probeEngines (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
-/** The pause between two engines' checks: longer than one process start
- * holds the main thread (2 to 12 ms measured), so no two starts follow each
- * other without the loop running in between. */
-const CHECK_START_GAP_MS = 10;
+/** Between two engines' checks the loop turns once (setImmediate): the
+ * timers and the I/O that waited run before the next process starts. No
+ * fixed pause: 10 ms before each of twenty checks made the first read last
+ * about 0.4 s instead of its slowest check, and a limit refusal read in that
+ * window (routineLimit reads the cache without waiting) found no engine
+ * signed in and moved nothing to the backup engine. */
+const nextLoopTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export function createProbeEngines(getHost: () => Host): any {
 function probeEngines() {
@@ -38,7 +41,7 @@ function probeEngines() {
       const ready = snapshot.state === "available" && snapshot.authenticated !== false;
       next.set(live.instanceId, { instanceId: live.instanceId, driver: live.driverKind, installed, ready, ...(snapshot.version ? { version: snapshot.version } : {}), at });
     };
-    // The checks start one after the other, a few milliseconds apart
+    // The checks start one after the other, one turn of the loop apart
     // (#3598). Started all at once, every CLI was launched in one
     // synchronous stretch of the main thread: twenty process starts, 38 to
     // 252 ms during which the server did nothing else, often the moment a
@@ -47,7 +50,7 @@ function probeEngines() {
     // are spread, each with the loop given back before the next.
     const checks: Promise<void>[] = [];
     for (const entry of host.registry.entries()) {
-      if (checks.length && entry.live && !host.selfCheckedEngine(entry.instanceId)) await new Promise<void>((resolve) => setTimeout(resolve, CHECK_START_GAP_MS));
+      if (checks.length && entry.live && !host.selfCheckedEngine(entry.instanceId)) await nextLoopTurn();
       const started = check(entry);
       // a failure is the flight's to report (Promise.all below), never an
       // unhandled rejection while the later starts are still being spread

@@ -145,37 +145,6 @@ final class PeoplePresenceTests: XCTestCase {
 }
 
 final class AccountRowTests: XCTestCase {
-    private func routine(_ id: String, bot: String, enabled: Bool = true, next: Double? = 10, suspended: Bool = false) throws -> Routine {
-        var json: [String: Any] = [
-            "id": id, "botId": bot, "name": id, "prompt": "p", "runOn": "maus", "enabled": enabled,
-            "schedule": ["type": "daily", "time": "09:00"], "durationMinutes": 30, "createdAt": 1, "updatedAt": 1,
-        ]
-        if let next { json["nextRunAt"] = next }
-        if suspended { json["suspended"] = ["reason": "person_out", "at": 1] }
-        return try JSONDecoder().decode(Routine.self, from: JSONSerialization.data(withJSONObject: json))
-    }
-
-    private func bot(_ id: String, owner: String?) throws -> Bot {
-        var json: [String: Any] = [
-            "id": id, "threadId": "t-\(id)", "name": id, "title": "", "description": "", "notifications": true,
-            "color": "green", "unread": false, "modelSelection": ["instanceId": "claude", "model": "m"], "createdAt": 1,
-        ]
-        if let owner { json["ownerUserId"] = owner }
-        return try JSONDecoder().decode(Bot.self, from: JSONSerialization.data(withJSONObject: json))
-    }
-
-    func testTheBadgeCountsTheViewersActiveRoutinesOnly() throws {
-        let bots = [try bot("mine", owner: "pr_me"), try bot("theirs", owner: "pr_other")]
-        let routines = [
-            try routine("a", bot: "mine"),
-            try routine("off", bot: "mine", enabled: false),
-            try routine("done", bot: "mine", next: nil),
-            try routine("paused", bot: "mine", suspended: true),
-            try routine("shared", bot: "theirs"),
-        ]
-        XCTAssertEqual(AccountRow.activeRoutines(routines, bots: bots, viewerId: "PR_ME"), 1)
-    }
-
     func testTitleAndPointsFollowTheirSwitches() throws {
         let titleId = try XCTUnwrap(AchievementDefinition.catalog.flatMap(\.rewards).compactMap { reward -> String? in
             if case let .title(id, _) = reward { return id }

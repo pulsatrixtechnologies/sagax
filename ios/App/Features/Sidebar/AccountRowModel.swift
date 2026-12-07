@@ -1,30 +1,9 @@
 // The desktop sidebar's account row on the phone (#194, #215; matrix DC14,
-// DC15). The phone has no account row. The active routines count rides on
-// the account menu's Automations entry, not on the photo (owner, 2026-10-18),
-// and the menu opens on a line with the person's own title and points, each
-// while its switch is on.
+// DC15). The phone has no account row: the account menu opens on a line with
+// the person's own title and points, each while its switch is on, and that
+// line opens My profile (#6476), where the routines are.
 import CompanionCore
 import SwiftUI
-
-@MainActor
-final class AccountRowModel: ObservableObject {
-    static let shared = AccountRowModel()
-
-    @Published private(set) var activeRoutines = 0
-    @Published private(set) var routineAttention = false
-    private var loading = false
-
-    /// `GET /api/routines`, counted the desktop's way.
-    func refresh(_ session: Session) async {
-        guard !loading, let client = session.settingsClient else { return }
-        loading = true
-        defer { loading = false }
-        guard let (routines, runs) = try? await client.routines() else { return }
-        let viewer = SidebarPrefsModel.shared.viewerID(session)
-        activeRoutines = AccountRow.activeRoutines(routines, bots: session.state.bots, viewerId: viewer)
-        routineAttention = AccountRow.routineAttention(runs)
-    }
-}
 
 /// The account menu's first line: the person's name, their title and their
 /// points (each while its switch is on), as on the desktop's own row.

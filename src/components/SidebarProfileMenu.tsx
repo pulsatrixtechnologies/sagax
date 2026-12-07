@@ -9,10 +9,9 @@
 // routines) sits at the right edge of the row and opens Automations. Other
 // people's rows never show title or points: those live in a person's detail
 // and on Settings > Achievements. The menu leads with Usage, Published pages
-// (the person's pages and the samples, a full page; tools-menu.tsx), Help and
-// Settings, then Tools (Automations, Team map, Remote sessions, Achievements),
-// then a hairline. Team map left the Automations header for Tools (owner,
-// 2026-10-27); the command palette opens it too. Archived bots, when there are
+// (the person's pages and the samples, a full page), Help and Settings, then
+// My profile (#6476: Routines, Memory, Team map, My computers and
+// Achievements are its views), then a hairline. Archived bots, when there are
 // any, sit above that pair with their own hairline. Your phone and Help Center
 // are not in this menu: the phone stays in Settings and on the collapsed rail,
 // and docs stay on About. Connected apps and Browse Bots stay rows above this
@@ -32,6 +31,7 @@
 // a dot on the run in Logs) and in the routines count's label.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
+  AppWindow,
   ArrowDownToLine,
   ArrowLeftRight,
   BookOpen,
@@ -51,6 +51,7 @@ import {
   ShieldCheck,
   Smartphone,
   Trophy,
+  UserRound,
 } from "lucide-react";
 import { useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -60,8 +61,6 @@ import { waitingOnPersonCount } from "@/lib/bot-unread";
 
 import { InitialsAvatar } from "./Avatar";
 import { SidebarPopoverMenu, type SidebarMenuItem, type SidebarSubmenuEntry } from "./SidebarPopoverMenu";
-import { pagesMenuItem, toolsMenuItem, type ToolsHandlers, type ToolsInput } from "./tools-menu";
-import { profilePageEnabled } from "@/lib/feature-flags";
 import { isProfilePage } from "@/lib/profile-views";
 import { useServerMode } from "./ServerModeSettings";
 import { api } from "@/state/store";
@@ -264,8 +263,10 @@ export function footerMenuItems(places: SidebarMenuItem[], profileItems: Sidebar
   return [...profileItems.slice(0, at), ...places, ...profileItems.slice(at)];
 }
 
-export interface ProfileMenuHandlers extends ToolsHandlers {
+export interface ProfileMenuHandlers {
   onSettings: () => void;
+  /** Published pages: the person's pages and the samples, a full page */
+  onPages: () => void;
   onShortcuts: () => void;
   onReleaseNotes: () => void;
   onAbout: () => void;
@@ -279,11 +280,10 @@ export interface ProfileMenuHandlers extends ToolsHandlers {
 }
 
 /** The reference design's account menu (2026-10-16; src/lib/account-menu.ts):
- * Usage ›, Get Sagax on mobile, Published pages, Help ›, Settings, Tools ›
- * (Automations, Team map, Remote sessions, Achievements), a hairline, Switch
- * organization › (a business session: Switch account ›), Sign out. Tools and
- * Published pages are built in src/components/tools-menu.tsx; while My
- * profile is on (#6129), one My profile row stands in Tools' place. */
+ * Usage ›, Get Sagax on mobile, Published pages, Help ›, Settings, My
+ * profile, a hairline, Switch organization › (a business session: Switch
+ * account ›), Sign out. My profile (#6129, #6476) stands where Tools › was
+ * and opens every page that was under it. */
 export function profileMenuItems(input: {
   /** null: no plan reports a window, so Usage carries no percent */
   usagePercent: number | null;
@@ -319,7 +319,11 @@ export function profileMenuItems(input: {
   onRenameSave?: () => void;
   onRenameCancel?: () => void;
   handlers: ProfileMenuHandlers;
-} & Omit<ToolsInput, "handlers">): SidebarMenuItem[] {
+  /** Published pages is the page on screen */
+  pagesActive?: boolean;
+  /** My profile's row; `active` while one of its views is on screen. */
+  myProfile: { active: boolean; onOpen: () => void };
+}): SidebarMenuItem[] {
   const usage: SidebarSubmenuEntry[] = [
     // M-20261125-084, #5406: the chat bar's own usage detail, one row per
     // account (its provider and address, its two windows side by side, its
@@ -412,7 +416,6 @@ export function profileMenuItems(input: {
     }] : []),
   ];
   if (lower[0]) lower[0] = { ...lower[0], separatorBefore: true };
-  const tools = toolsMenuItem(input);
   return [
     ...(input.hideAccountUsage ? [] : [{
       key: "usage",
@@ -439,7 +442,8 @@ export function profileMenuItems(input: {
       icon: <Smartphone size={18} />,
       onSelect: input.handlers.onMobile,
     }] : []),
-    pagesMenuItem(input),
+    // Published pages (activeView "pages", PublishedPagesPage.tsx), named as Connect apps names it
+    { key: "pages", label: t("settings.section.pages"), icon: <AppWindow size={18} />, active: input.pagesActive === true, onSelect: input.handlers.onPages },
     {
       key: "help",
       label: t("sidebar.account.help"),
@@ -453,7 +457,8 @@ export function profileMenuItems(input: {
       icon: <SettingsIcon size={18} />,
       onSelect: input.handlers.onSettings,
     },
-    ...(tools ? [tools] : []),
+    // My profile, where Tools › was; it keeps the tour's anchor that Routines had there
+    { key: "my-profile", tourId: "nav-automations", label: t("myProfile.title"), icon: <UserRound size={18} />, active: input.myProfile.active, onSelect: input.myProfile.onOpen },
     ...lower,
   ];
 }
@@ -690,16 +695,9 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     usageFavorite: { id: usageFavorite, onToggle: toggleUsageFavorite },
     monthCost: account.monthCost,
     mobile: SAGAX_MOBILE_URL !== null,
-    achievementsLabel: achievements.status === "ready" ? t("achievements.menu") : null,
-    automationsActive: state.activeView === "routines",
-    memoryActive: state.activeView === "memory" || state.memoryManagerOpen,
-    teamMapActive: state.activeView === "team-map",
     pagesActive: state.activeView === "pages",
-    teamMap: window.ogb?.remoteClient?.active !== true,
-    remoteSessionsActive: state.activeView === "remote-sessions",
-    remoteSessions: perspicaxOrg !== null,
-    // My profile (#6129): one row in Tools' place while the switch is on
-    myProfile: profilePageEnabled(state.config) ? { active: isProfilePage(state.activeView), onOpen: () => dispatch({ type: "showProfile" }) } : null,
+    // My profile (#6129, #6476): the one row in Tools' place, for everyone
+    myProfile: { active: isProfilePage(state.activeView), onOpen: () => dispatch({ type: "showProfile" }) },
     shortcutsTrailing: <ShortcutHint id="shortcuts-cheat-sheet" />,
     // #4093: a downloaded update is offered at the top of the menu (the
     // banner below), so Help does not tell it a second time.
@@ -718,12 +716,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     },
     onRenameCancel: () => setRenaming(null),
     handlers: {
-      onAutomations: () => dispatch({ type: "showRoutines" }),
-      onMemory: () => dispatch({ type: "toggleMemoryManager", open: true }),
-      onTeamMap: () => dispatch({ type: "showTeamMap" }),
-      onRemoteSessions: () => dispatch({ type: "showRemoteSessions" }),
       onSettings: () => dispatch({ type: "toggleAppSettings" }),
-      onAchievements: openAchievements,
       onShortcuts: () => {
         // The menu item unmounts; let the dialog restore the profile button.
         triggerRef.current?.closest("button")?.focus();

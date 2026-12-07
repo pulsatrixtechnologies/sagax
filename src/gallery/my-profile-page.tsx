@@ -131,7 +131,6 @@ const start: AppState = reducer({
     ...initialState.config,
     profile: { name: "Sam Rivera", email: "sam@example.com" },
     viewer: { principalId: "pr_viewer", name: "Sam Rivera" },
-    features: { skillAuthoring: true, profilePage: true },
   } as unknown as AppState["config"],
 }, { type: "showProfile", view });
 

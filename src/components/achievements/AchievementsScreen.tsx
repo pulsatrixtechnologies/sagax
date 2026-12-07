@@ -7,21 +7,18 @@
 // row under it: the status segment (All, Unlocked, Locked), the search and
 // Filters (the category with each one's unlocked count, the reward).
 // Under it, AchievementsPage in the centred column. The settings open
-// Edit profile with the profile switch on, or a dialog over the page.
+// Edit profile (#6129, #6476).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Flame, RotateCcw, Settings, Trophy } from "lucide-react";
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { t } from "@/lib/i18n";
-import { profilePageEnabled } from "@/lib/feature-flags";
 import { cn } from "@/lib/cn";
 import { unlocksFromSnapshot, useAchievements } from "@/lib/achievements";
 import type { AchievementsCategory } from "@/state/store";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useCaptionChrome } from "../DesktopCapabilities";
-import { useCategoryModalKeyboard } from "../category-modal";
-import { DIALOG, DialogCloseButton, DialogLayer } from "../SettingsPrimitives";
 import {
-  PAGE_FIELD_LABEL, PAGE_FILTER_RESET, PAGE_HEADER_BUTTON, PAGE_INDICATOR, PAGE_PRIMARY_BUTTON, PAGE_SELECT,
+  PAGE_FIELD_LABEL, PAGE_FILTER_RESET, PAGE_INDICATOR, PAGE_PRIMARY_BUTTON, PAGE_SELECT,
   PageBody, PageFilters, PageHeader, PageMenu, PageMenuField, PageMenuItem, PageMenuSeparator, PageSearch, PageSection, PageSegment, PageTopStrip, useDismissMenus,
 } from "../content-page";
 import { profileInitials, profileLabel } from "../SidebarProfileMenu";
@@ -44,12 +41,9 @@ export function AchievementsScreen({ initialCategory, profileView }: {
   const dispatch = useStoreDispatch();
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const { snapshot, status: availability } = useAchievements();
-  const profilePage = useStoreSelector((state) => profilePageEnabled(state.config));
   const focus = useStoreSelector((state) => state.achievementsFocus);
   const start = initialCategory ?? focus.category;
   const [category, setCategory] = useState<AchievementsNavCategory>(start === "settings" ? "all" : start);
-  const [settingsOpen, setSettingsOpen] = useState(start === "settings");
-  const showSettingsDialog = !profilePage && settingsOpen;
   const [status, setStatus] = useState<AchievementStatusFilter>("all");
   const [reward, setReward] = useState<AchievementRewardFilter>("all");
   const [search, setSearch] = useState("");
@@ -71,16 +65,14 @@ export function AchievementsScreen({ initialCategory, profileView }: {
       if (wasEditing.current || (returning && focus.category === "all" && !focus.achievementId)) return;
       setOpenId(focus.achievementId ?? null);
     }
-    if (focus.category === "settings") setSettingsOpen(true);
-    else {
-      setCategory(focus.category);
-      setSettingsOpen(false);
-      if (focus.achievementId) {
-        setStatus("all");
-        setReward("all");
-        setSearch("");
-        setOpenId(focus.achievementId);
-      }
+    // the settings are Edit profile, a view of its own (the store opens it)
+    if (focus.category === "settings") return;
+    setCategory(focus.category);
+    if (focus.achievementId) {
+      setStatus("all");
+      setReward("all");
+      setSearch("");
+      setOpenId(focus.achievementId);
     }
   }, [focus, profileView]);
 
@@ -96,11 +88,8 @@ export function AchievementsScreen({ initialCategory, profileView }: {
 
   const back = () => dispatch({ type: "showChat" });
   const closeMenus = () => { for (const menu of [filtersRef.current, menuRef.current]) menu?.removeAttribute("open"); };
-  const openSettings = () => {
-    if (profilePage) dispatch({ type: "showAchievements", category: "settings" });
-    else setSettingsOpen(true);
-  };
-  const settingsLabel = t(profilePage ? "achievements.settings.cardSettings" : "achievements.settings.title");
+  const openSettings = () => dispatch({ type: "showAchievements", category: "settings" });
+  const settingsLabel = t("achievements.settings.cardSettings");
 
   const counts = achievementCategoryCounts(new Set((snapshot?.items ?? []).filter((item) => item.unlockedAt).map((item) => item.id)));
   const activeFilters = (category !== "all" ? 1 : 0) + (reward !== "all" ? 1 : 0);
@@ -177,7 +166,6 @@ export function AchievementsScreen({ initialCategory, profileView }: {
         // menu, then leaves the settings, then goes back; Cmd/Ctrl+[ goes back.
         if (event.defaultPrevented) return;
         if (event.key === "Escape" && (filtersRef.current?.open || menuRef.current?.open)) { event.preventDefault(); closeMenus(); return; }
-        if (event.key === "Escape" && showSettingsDialog) { event.preventDefault(); setSettingsOpen(false); return; }
         if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); back(); }
       }}
     >
@@ -215,15 +203,13 @@ export function AchievementsScreen({ initialCategory, profileView }: {
             data-achievements-settings-open=""
             aria-label={settingsLabel}
             title={settingsLabel}
-            aria-haspopup={profilePage ? undefined : "dialog"}
-            aria-expanded={profilePage ? undefined : showSettingsDialog}
             onClick={openSettings}
-            className={profilePage ? PAGE_PRIMARY_BUTTON : PAGE_HEADER_BUTTON}
+            className={PAGE_PRIMARY_BUTTON}
           >
-            {profilePage ? settingsLabel : <Settings size={16} aria-hidden="true" />}
+            {settingsLabel}
           </button>
           <PageMenu name="achievements" menuRef={menuRef} label={t("achievements.pageMenu")}>
-            <PageMenuItem icon={Trophy} current data-achievements-menu-list="" onClick={() => { closeMenus(); setSettingsOpen(false); }}>{t("achievements.panel.all")}</PageMenuItem>
+            <PageMenuItem icon={Trophy} current data-achievements-menu-list="" onClick={closeMenus}>{t("achievements.panel.all")}</PageMenuItem>
             <PageMenuSeparator />
             <PageMenuItem icon={Settings} data-achievements-menu-settings="" onClick={() => { closeMenus(); openSettings(); }}>{t("achievements.settings.title")}</PageMenuItem>
           </PageMenu>
@@ -232,7 +218,6 @@ export function AchievementsScreen({ initialCategory, profileView }: {
       <PageBody data-achievements-pane="">
         <AchievementsPage {...list} />
       </PageBody>
-      {showSettingsDialog && <AchievementSettingsDialog onClose={() => { setSettingsOpen(false); mainRef.current?.focus({ preventScroll: true }); }} />}
     </main>
   );
 }
@@ -256,7 +241,7 @@ function ProfileCardSettings() {
             level={snapshot.level.level} rows={[]} variant="panel" />
         </PageSection>
       )}
-      <div className="mt-5" data-achievements-settings-page=""><AchievementSettingsPage heading={false} /></div>
+      <div className="mt-5" data-achievements-settings-page=""><AchievementSettingsPage /></div>
     </>
   );
 }
@@ -265,31 +250,3 @@ function FilterField({ label, children }: { label: string; children: ReactNode }
   return <label className="block"><span className={PAGE_FIELD_LABEL}>{label}</span>{children}</label>;
 }
 
-/** The achievement settings (Your card, When you unlock one) in a dialog
- * drawn like Settings, opened from the header's settings button. */
-export function AchievementSettingsDialog({ onClose }: { onClose: () => void }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useCategoryModalKeyboard(dialogRef, "[data-dialog-close]", onClose);
-  return (
-    <DialogLayer onBackdropMouseDown={onClose}>
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="achievement-settings-title"
-        tabIndex={-1}
-        data-achievements-settings-dialog=""
-        className={cn(DIALOG.frame, DIALOG.width.lg)}
-      >
-        <DialogCloseButton label={t("common.close")} onClick={onClose} />
-        <div className={DIALOG.header}>
-          <h2 id="achievement-settings-title" className={DIALOG.title}>{t("achievements.settings.title")}</h2>
-          <p className={DIALOG.subtitle}>{t("achievements.settings.subtitle")}</p>
-        </div>
-        <div className={DIALOG.body}>
-          <AchievementSettingsPage heading={false} />
-        </div>
-      </div>
-    </DialogLayer>
-  );
-}

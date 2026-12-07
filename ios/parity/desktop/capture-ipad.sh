@@ -249,7 +249,6 @@ wanted() { # file stem -> 0 when selected
 LIST="$(node "$HERE/capture-desktop.mjs" --list-ready | awk '/^[0-9]+-/ {print $1}')"
 SKIN_IDS="$(node "$HERE/capture-desktop.mjs" --list | sed -nE 's/^skins \(main screen\): //p' | tr -d ',')"
 
-PROFILE_FLAG=false
 for row in "${PLAN[@]}"; do
   read -r VIEWPORT NAME TYPE ORIENTATION <<< "$row"
   if [ ${#VIEWPORTS[@]} -gt 0 ] && ! printf '%s\n' "${VIEWPORTS[@]}" | grep -qx "$VIEWPORT"; then continue; fi
@@ -266,24 +265,6 @@ for row in "${PLAN[@]}"; do
     for variant in "${VARIANTS[@]}"; do
       FILE_STEM="${variant%%:*}"; SKIN="${variant#*:}"
       wanted "$FILE_STEM" || continue
-      if [ -n "$SERVER_PID" ]; then
-        if [[ "$ID" == my-profile* ]]; then flag=true; else flag=false; fi
-        if [ "$PROFILE_FLAG" != "$flag" ]; then
-          # The isolated solo fixture accepts this through the server loopback.
-          # A caller-supplied PARITY_SESSION is configured by its owner.
-          python3 - "$SESSION" "$flag" <<'CONFIG'
-import json, sys, urllib.request
-with open(sys.argv[1]) as file:
-    server = json.load(file)["server"]
-body = json.dumps({"features": {"profilePage": sys.argv[2] == "true"}}).encode()
-request = urllib.request.Request(server + "/api/config", data=body, method="PUT",
-                                 headers={"Content-Type": "application/json"})
-with urllib.request.urlopen(request, timeout=10):
-    pass
-CONFIG
-          PROFILE_FLAG="$flag"
-        fi
-      fi
       xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
       ARGS=(-parityEndpoint "$ENDPOINT" -parityToken "$TOKEN" -parityIPadScreen "$ID" -parityOrientation "$ORIENTATION")
       [ -n "$ENVIRONMENT" ] && ARGS+=(-parityEnvironment "$ENVIRONMENT")

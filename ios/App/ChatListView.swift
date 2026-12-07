@@ -51,8 +51,6 @@ struct ChatListView: View {
     @State private var openedWidgetRoutine: Routine?
     /// WP15: the Team map (TM1), from a long press on "+".
     @State private var showingTeamMap = false
-    /// Tools > Memory manager (desktop MemoryManagerPanel, 2026-11-02).
-    @State private var showingMemory = false
     /// Connect apps and Templates as sheets (the iPhone list shows no places: they live in the avatar menu).
     @State private var showingConnectedApps = false
     /// The tab Connect apps opens on (Bots from the old Browse Bots link).
@@ -184,10 +182,6 @@ struct ChatListView: View {
                     showingTeamMap = false
                     path.append(chat)
                 }
-            }
-            .sheet(isPresented: $showingMemory) {
-                MemoryManagerSheet()
-                    .environmentObject(session)
             }
             .sheet(isPresented: $showingConnectedApps) {
                 // the desktop's Connect apps panel (#203, #218)
@@ -822,7 +816,7 @@ struct ChatListView: View {
     private var rosterSignature: [String] { session.rosterSignature }
 
     private func openMyProfile() {
-        guard flags.features?.profilePage == true, session.connection != nil else { return }
+        guard session.connection != nil else { return }
         Haptics.selection()
         showingMyProfile = true
     }
@@ -851,11 +845,7 @@ struct ChatListView: View {
         Haptics.selection()
         switch item {
         case .settings: showingSettings = true
-        case .teamMap: showingTeamMap = true
-        case .automations: showingAutomations = true
-        case .memory: showingMemory = true
         case .archivedBots: accountSheet = .archivedBots
-        case .achievements: accountSheet = .achievements
         case .releaseNotes: accountSheet = .releaseNotes
         case .about: accountSheet = .about
         case .help: UIApplication.shared.open(SettingsLinks.helpCenter(french: false))
@@ -1376,7 +1366,6 @@ extension ChatListView {
             await sidebarPrefs.load(session)
             await ToolCallsSetting.shared.load(session)
             await people.load(session)
-            await AccountRowModel.shared.refresh(session)
             await flags.reload(session)
             await botActions.load(session)
         }
@@ -1396,10 +1385,7 @@ extension ChatListView {
             // capture only (#4066): the "+" card without the parity server
             if ProcessInfo.processInfo.arguments.contains("-home-plus-menu-preview") { showingPlusMenu = true }
             if ProcessInfo.processInfo.arguments.contains("-home-apps-menu-preview") { showingAppsMenu = true }
-            if ParityLaunch.current?.iPadScreen == .myProfileBlocks {
-                await flags.reload(session)
-                showingMyProfile = flags.features?.profilePage == true
-            }
+            if ParityLaunch.current?.iPadScreen == .myProfileBlocks { showingMyProfile = true }
             switch ParityLaunch.current?.screen {
             case .homePlusMenu?: showingPlusMenu = true
             case .search?: showingSearch = true
@@ -1504,7 +1490,6 @@ extension ChatListView {
             .refreshable {
                 await session.refresh()
                 await sidebarPrefs.load(session)
-                await AccountRowModel.shared.refresh(session)
             }
             .accessibilityIdentifier("roster-list")
             .coordinateSpace(name: Self.rosterSpace)
@@ -1570,7 +1555,7 @@ extension ChatListView {
         if showingSettings {
             Color.clear.frame(width: Theme.Metric.glassLarge, height: Theme.Metric.glassLarge)
         } else {
-            HomeAccountButton(select: selectAccount)
+            HomeAccountButton(select: selectAccount, openProfile: openMyProfile)
         }
     }
 

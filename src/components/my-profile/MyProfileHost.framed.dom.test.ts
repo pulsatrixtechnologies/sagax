@@ -104,6 +104,16 @@ describe("My profile's host and a framed view", () => {
     expect(document.activeElement).toBe(container.querySelector("[data-profile-frame]"));
   });
 
+  it("keeps focus on the frame from one view to the next so Escape works immediately", () => {
+    mount("routines");
+    act(() => { source.dispatch({ type: "showProfile" }); });
+    const profileFrame = container.querySelector("[data-profile-frame]");
+    expect(profileFrame?.getAttribute("data-profile-view")).toBe("profile");
+    expect(document.activeElement).toBe(profileFrame);
+    press(document.activeElement!, { key: "Escape" });
+    expect(state.activeView).toBe("chat");
+  });
+
   it("the frame's back goes to the profile and names it, its pill opens it, and the Routines family keeps one page", () => {
     mount("routines-logs");
     const page = container.querySelector('[data-page="routines"]');

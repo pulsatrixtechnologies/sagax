@@ -352,6 +352,8 @@ describe("record card contract", () => {
     expect(parseRecordCardAnswer({ card: { id: "x" } })).toEqual({ state: "unavailable" });
     expect(parseRecordCardAnswer({ state: "busy", code: "vendor_busy", retryAfter: 12.2 })).toEqual({ state: "busy", code: "vendor_busy", retryAfter: 13 });
     expect(parseRecordCardAnswer({ state: "org_refused", rule: { id: "r1", text: "Ne pas lire Nimbus Desk" } })).toEqual({ state: "org_refused", rule: { id: "r1", text: "Ne pas lire Nimbus Desk" } });
+    expect(parseRecordCardAnswer({ state: "no_access", code: "record_forbidden", by: "vendor" })).toEqual({ state: "no_access", code: "record_forbidden", by: "vendor" });
+    expect(parseRecordCardAnswer({ state: "no_access", by: "anyone" })).toEqual({ state: "no_access" });
     // there is no "ask" state any more: an answer that names one reads as unavailable
     expect(parseRecordCardAnswer({ state: "org_ask" })).toEqual({ state: "unavailable" });
     expect(parseRecordCardAnswer({ state: "weird" })).toEqual({ state: "unavailable" });

@@ -151,6 +151,9 @@ describe("record card route", () => {
       [{ ok: false, status: 404, body: { code: "kind_unknown", message: "m" } }, { state: "unknown", code: "kind_unknown" }],
       [{ ok: false, status: 404, body: { code: "record_unknown", message: "m" } }, { state: "unknown", code: "record_unknown" }],
       [{ ok: false, status: 403, body: { code: "record_forbidden", message: "m" } }, { state: "no_access", code: "record_forbidden" }],
+      // the vendor refused this read to the person's account: their key works
+      [{ ok: false, status: 403, body: { code: "record_forbidden", message: "m", details: { by: "vendor" } } }, { state: "no_access", code: "record_forbidden", by: "vendor" }],
+      [{ ok: false, status: 403, body: { code: "record_forbidden", message: "m", details: { by: "someone" } } }, { state: "no_access", code: "record_forbidden" }],
       [{ ok: false, status: 409, body: { code: "product_not_connected", message: "m", details: { state: "key_expired" } } }, { state: "not_connected", code: "product_not_connected", productState: "key_expired" }],
       [{ ok: false, status: 429, body: { code: "vendor_busy", message: "m", details: { retry_after: 12 } } }, { state: "busy", code: "vendor_busy", retryAfter: 12 }],
       [{ ok: false, status: 502, body: { code: "vendor_down", message: "m", details: {} } }, { state: "down", code: "vendor_down" }],

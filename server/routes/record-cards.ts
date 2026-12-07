@@ -2,7 +2,7 @@
 // read as the signed-in person:
 //
 //   GET /api/me/records/:product/:kind/:id[?lang=fr|en][&fresh=1]
-//     -> 200 { card } | 200 { state, code?, retryAfter?, productState?, rule? }
+//     -> 200 { card } | 200 { state, code?, retryAfter?, productState?, by?, rule? }
 //
 // The read is the session's own person's, with their own sign-in token
 // (server/perspicax/record-cards.ts): nothing in the request names a person,

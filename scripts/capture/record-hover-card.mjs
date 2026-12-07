@@ -36,7 +36,7 @@ const skins = [{ id: "pulsatrix", label: "dark" }, { id: "daylight", label: "lig
 const langs = ["fr", "en"];
 const widths = arg("--busy") || arg("--kinds") ? [] : [1280, 600, 544, 390];
 const variantScenes = ["longtitle", "fields12", "nonotes", "longnames"];
-const cardScenes = ["overview", "ticket", "company", "project", "guid", "pinned", "loading", "noaccess", "unknown", "notconnected", "signin", "busy", "down", "orgrefused", "neighbour"];
+const cardScenes = ["overview", "ticket", "company", "project", "guid", "pinned", "loading", "noaccess", "vendorrefused", "unknown", "notconnected", "signin", "busy", "down", "orgrefused", "neighbour"];
 // the card over a busy chat (#4572): hovered and pinned, in the app's own
 // skins (dark: pulsatrix, graphite; light: daylight, linen), 1280 and 390 only
 const busySkins = [{ id: "pulsatrix", label: "dark" }, { id: "daylight", label: "light" }, { id: "graphite", label: "graphite" }, { id: "linen", label: "linen" }];

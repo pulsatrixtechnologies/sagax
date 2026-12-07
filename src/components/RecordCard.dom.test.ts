@@ -126,6 +126,14 @@ describe("RecordCard", () => {
     expect(host.querySelectorAll("[data-record-head] .animate-pulse")).toHaveLength(0);
   });
 
+  it("says the vendor refused the read when it did, with no Connecter: the product stays connected", () => {
+    show({ miss: { state: "no_access", code: "record_forbidden", by: "vendor" }, onConnect: () => {}, onSignIn: () => {} });
+    expect(host.querySelector("[role=status]")!.textContent).toBe("Nimbus Desk a refusé cette lecture pour ton compte.");
+    const buttons = [...host.querySelectorAll("button")].map((button) => button.textContent);
+    expect(buttons).not.toContain("Connecter");
+    expect(buttons).toContain("Copier le numéro");
+  });
+
   it("retries on 'Réessayer' and has no 'Lire la fiche' button in any state (#4566)", () => {
     for (const state of ["no_access", "unknown", "not_connected", "busy", "down", "org_refused", "sign_in", "unavailable"] as const) {
       show({ miss: { state }, onConnect: () => {}, onSignIn: () => {} });

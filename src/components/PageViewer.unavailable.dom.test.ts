@@ -5,7 +5,8 @@
 // spinner; × and Escape close it in every state (loading, error, gone),
 // without any request; the page's surface is never a window drag region; and
 // the card says "App deleted", frames nothing but the page's own preview
-// address, and says "Preview unavailable" otherwise, never the app.
+// address, and says "Preview unavailable" otherwise, never the app. A deleted
+// app still installed on this computer offers Uninstall (#6602).
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -85,6 +86,34 @@ describe("the open page that cannot be drawn", () => {
     act(() => (host.querySelector("[data-page-unavailable-close]") as HTMLButtonElement).click());
     act(() => (host.querySelector("[data-page-close]") as HTMLButtonElement).click());
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("a deleted app installed on this computer offers Uninstall, which removes its entry only and closes (#6602)", async () => {
+    mode = "gone";
+    const uninstall = vi.fn(async () => true);
+    window.ogb = { installedApps: { list: async () => [{ appId: "abcdefgh12345678", title: "Demo" }], install: async () => ({ error: "no" }), uninstall } } as never;
+    try {
+      const onClose = surface();
+      await flush();
+      expect(host.querySelector("[data-page-unavailable='gone']")?.textContent).toContain("This app no longer exists.");
+      const button = host.querySelector("[data-page-unavailable-uninstall]") as HTMLButtonElement;
+      expect(button.textContent).toBe("Uninstall");
+      act(() => button.click());
+      await flush();
+      expect(uninstall).toHaveBeenCalledWith({ appId: "abcdefgh12345678" });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(calls.some((path) => /delete|remove/i.test(path))).toBe(false);
+    } finally {
+      delete (window as { ogb?: unknown }).ogb;
+    }
+  });
+
+  it("a deleted app not installed here offers no Uninstall", async () => {
+    mode = "gone";
+    surface();
+    await flush();
+    expect(host.querySelector("[data-page-unavailable='gone']")).not.toBeNull();
+    expect(host.querySelector("[data-page-unavailable-uninstall]")).toBeNull();
   });
 
   it("an error or a preview address that is not the page's ends on Preview unavailable, never a spinner or the app", async () => {

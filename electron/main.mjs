@@ -48,7 +48,7 @@ import { serverChildLaunch } from "./server-child-launch.mjs";
 import { packageUrlFromCommandLine, packageUrlFromDeepLink } from "./package-link.mjs";
 import { createOrganizationEntry, ORGANIZATION_DEEP_LINK, isOrganizationDeepLink, takeOrganizationDeepLink, organizationRestartIntent, withOrganizationRestartIntent, withoutOrganizationRestartIntent } from "./organization-entry.mjs";
 import { chatLinkFrom, chatLinkFromCommandLine as chatLinkInArgv } from "./chat-link.mjs";
-import { pageLinkFrom, pageLinkFromCommandLine, watchPageLinkOpened } from "./page-link.mjs";
+import { mainWindowForPageLink, pageLinkFrom, pageLinkFromCommandLine, watchPageLinkOpened } from "./page-link.mjs";
 import { appLauncherDirectory, createAppLaunchers, registerAppLauncherIpc } from "./app-launchers.mjs";
 import { createRotatingLog } from "./log-file.mjs";
 import { createOrgJoin, forgetDetail } from "./org-join.mjs";
@@ -484,8 +484,9 @@ function queuePageLink(rawLink) {
   const link = pageLinkFrom(rawLink);
   if (!link) return false;
   pendingPageLink = link;
-  if (process.platform !== "darwin") revealForLink();
-  else if (!mainWindow || mainWindow.isDestroyed()) { mainHiddenForPageLink = true; openWindowForLink?.(); }
+  const way = mainWindowForPageLink({ platform: process.platform, hasMainWindow: Boolean(mainWindow && !mainWindow.isDestroyed()) });
+  if (way === "reveal") revealForLink();
+  else if (way === "open-hidden") { mainHiddenForPageLink = true; openWindowForLink?.(); }
   deliverChatLink();
   return true;
 }
@@ -4592,7 +4593,7 @@ ipcMain.handle("app-icon:set", desktopUiOnly("app-icon:set", (_event, request) =
   return { platform: process.platform, id: saved?.id ?? null, updatedAt: saved?.updatedAt ?? null };
 }));
 // Install an app on this computer (#6601): a macOS launcher (electron/app-launchers.mjs).
-if (process.platform === "darwin") registerAppLauncherIpc({ ipcMain, guard: localOnly, launchers: createAppLaunchers({ dir: appLauncherDirectory(), iconPngs: () => [512, 1024].map((size) => ({ size, png: nativeImage.createFromPath(APP_ICON).resize({ width: size, height: size }).toPNG() })) }) });
+if (process.platform === "darwin") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createAppLaunchers({ dir: appLauncherDirectory(), iconPngs: () => [512, 1024].map((size) => ({ size, png: nativeImage.createFromPath(APP_ICON).resize({ width: size, height: size }).toPNG() })) }) });
 ipcMain.handle("app-icon:reset", desktopUiOnly("app-icon:reset", () => {
   appIconStore().clear();
   showAppIcon(null);

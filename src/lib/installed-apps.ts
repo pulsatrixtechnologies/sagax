@@ -12,7 +12,14 @@
 // themselves, never from the server, so another computer of the same person
 // does not show it. Where the desktop app has no launcher yet (Windows,
 // Linux, the web, iPhone) the bridge is absent and the option is not shown.
+//
+// Opened while the person is signed out (#6602): the sign-in screen comes
+// forward at once (keepAppLinkThroughSignIn), the link waits in this window's
+// session through the sign-in, and the app opens once signed in
+// (takeRememberedAppLink). Opened after the app was deleted: its window says
+// so with the page's own "gone" text and offers Uninstall (PageViewer.tsx).
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { OPEN_THREAD_MAX_AGE_MS } from "./open-thread-hash";
 
 export interface InstalledApp {
   appId: string;
@@ -26,6 +33,54 @@ const APP_LINK = /^sagax:\/\/page\/([A-Za-z0-9_-]{8,40})\/?$/i;
 export function appIdOfLink(link: string): string | null {
   const match = APP_LINK.exec(link.trim());
   return match ? match[1] : null;
+}
+
+const LINK_STORAGE_KEY = "sagax.appLink";
+
+function sessionStore(): Pick<Storage, "getItem" | "setItem" | "removeItem"> | null {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keep an installed app's link through a sign-in. Never throws. */
+export function rememberAppLink(link: string, now = Date.now()): void {
+  if (!appIdOfLink(link)) return;
+  try {
+    sessionStore()?.setItem(LINK_STORAGE_KEY, JSON.stringify({ link: link.trim(), at: now }));
+  } catch {
+    /* storage blocked: the app opens from its entry once signed in */
+  }
+}
+
+/** The link a sign-in kept, read once; null when none, stale or not an app's. */
+export function takeRememberedAppLink(now = Date.now()): string | null {
+  const storage = sessionStore();
+  try {
+    const raw = storage?.getItem(LINK_STORAGE_KEY);
+    storage?.removeItem(LINK_STORAGE_KEY);
+    const kept = raw ? JSON.parse(raw) as { link?: unknown; at?: unknown } : null;
+    if (!kept || typeof kept.link !== "string" || typeof kept.at !== "number") return null;
+    const age = now - kept.at;
+    return age >= 0 && age <= OPEN_THREAD_MAX_AGE_MS && appIdOfLink(kept.link) ? kept.link : null;
+  } catch {
+    return null;
+  }
+}
+
+/** While the sign-in screen shows: an installed app's link is kept for after
+ * the sign-in, and the window with the sign-in comes forward at once, so the
+ * person sees why the app is not open yet. Returns the unsubscribe. */
+export function keepAppLinkThroughSignIn(): () => void {
+  const desktop = typeof window !== "undefined" ? window.ogb : undefined;
+  const stop = desktop?.onChatLink?.((link) => {
+    if (!appIdOfLink(link)) return;
+    rememberAppLink(link);
+    void desktop.installedApps?.showMain?.().catch(() => {});
+  });
+  return stop ?? (() => {});
 }
 
 type Bridge = NonNullable<NonNullable<Window["ogb"]>["installedApps"]>;

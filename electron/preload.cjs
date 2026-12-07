@@ -432,6 +432,8 @@ const bridge = {
       list: () => ipcRenderer.invoke("installed-apps:list"),
       install: (request) => ipcRenderer.invoke("installed-apps:install", { appId: String(request?.appId ?? ""), title: String(request?.title ?? "") }),
       uninstall: (request) => ipcRenderer.invoke("installed-apps:uninstall", { appId: String(request?.appId ?? "") }),
+      // an app's link that waits for a sign-in (#6602): the main window comes forward
+      showMain: () => ipcRenderer.invoke("installed-apps:show-main"),
     },
   } : {}),
   appIcon: {

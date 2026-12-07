@@ -5,7 +5,10 @@ import { initialState, type Action, type AppState, type Bot } from "@/state/stor
 const fixture = vi.hoisted(() => ({ effects: [] as EffectCallback[], link: null as string | null, showThreads: true }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
-  useState: () => [fixture.link, (next: string | null) => { fixture.link = next; }],
+  useState: (initial: unknown) => {
+    fixture.link ??= typeof initial === "function" ? (initial as () => string | null)() : null;
+    return [fixture.link, (next: string | null) => { fixture.link = next; }];
+  },
   useEffect: (effect: EffectCallback) => { fixture.effects.push(effect); },
 }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => fixture.showThreads }));
@@ -56,11 +59,24 @@ describe("useExternalChatLinks", () => {
     expect(fixture.link).toBeNull();
   });
 
-  it("opens nothing for an app that is gone; the desktop app then shows its main window", async () => {
+  it("opens the window of an app that is gone, where the page's own words say so (#6602)", async () => {
     const { openInstalledApp } = await import("./use-external-chat-links");
     opened.calls.length = 0;
-    expect(await openInstalledApp("GoneApp123")).toBe(false);
-    expect(opened.calls).toEqual([]);
+    expect(await openInstalledApp("GoneApp123")).toBe(true);
+    expect(opened.calls).toEqual([[{ pageId: "GoneApp123", botId: "GoneApp123", threadId: "", title: "" }, "window"]]);
+  });
+
+  it("opens an app whose link waited through the sign-in, once signed in (#6602)", async () => {
+    const kept = new Map([["sagax.appLink", JSON.stringify({ link: "sagax://page/Rk3_x-9QpZ", at: Date.now() })]]);
+    vi.stubGlobal("sessionStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) });
+    vi.stubGlobal("window", { ogb: { onChatLink: () => () => {} } });
+    opened.calls.length = 0;
+    const dispatch = vi.fn();
+    render(loaded, dispatch);
+    await vi.waitFor(() => expect(opened.calls).toHaveLength(1));
+    expect(opened.calls[0]).toEqual([{ pageId: "Rk3_x-9QpZ", botId: "scout", threadId: "scout-main", title: "Sales report" }, "window"]);
+    expect(kept.size).toBe(0);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it("holds a link that arrives at launch until the bots have loaded, then opens it once", () => {

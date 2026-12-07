@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { APP_ID_KEY, appLauncherDirectory, createAppLaunchers, launcherAppId, launcherBundleId, launcherName } from "./app-launchers.mjs";
+import { APP_ID_KEY, appLauncherDirectory, createAppLaunchers, launcherAppId, launcherBundleId, launcherName, registerAppLauncherIpc } from "./app-launchers.mjs";
 
 const APP_ID = "Rk3_x-9QpZ";
 /** This application's own icon, 1024 px. */
@@ -163,4 +163,19 @@ test("macOS: the real launcher opens the app's link, is marked, kept out of the 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the sign-in screen can bring the main window forward, through the same guard (#6602)", async () => {
+  const handlers = new Map();
+  const guarded = [];
+  let shown = 0;
+  registerAppLauncherIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    guard: (channel, handler) => { guarded.push(channel); return handler; },
+    launchers: { list: async () => [], install: async () => ({}), uninstall: async () => true },
+    showMain: () => { shown += 1; },
+  });
+  assert.deepEqual([...handlers.keys()], guarded);
+  assert.equal(await handlers.get("installed-apps:show-main")({}), true);
+  assert.equal(shown, 1);
 });

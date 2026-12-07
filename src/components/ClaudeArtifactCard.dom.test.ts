@@ -167,6 +167,36 @@ describe("ChatMarkdown with claude.ai artifacts", () => {
     const host = await mount(createElement(ChatMarkdown, { text: `See ${URL_A}/ here` }));
     expect(host.querySelector("[data-claude-artifact]")).not.toBeNull();
     expect(host.textContent).toContain("Quarter plan");
+    expect(host.textContent).not.toContain("Request a Sagax copy");
+  });
+
+  it("requests a copy in the source conversation beside Open and allows retry after failure", async () => {
+    routes["GET /api/claude-artifacts/summary"] = () => ({ status: 409, body: { error: "claude_not_signed_in" } });
+    routes["POST /api/claude-artifacts/copy"] = () => ({ status: 502, body: { error: "unavailable" } });
+    const fence = ["```artifact", JSON.stringify({ title: "Quarter plan", url: URL_A }), "```"].join("\n");
+    const host = await mount(createElement(ChatMarkdown, {
+      text: fence,
+      botId: "nimbus",
+      message: { threadId: "t-plan", messageId: "m-plan" },
+      offerSagaxCopy: true,
+    }));
+
+    const copy = [...host.querySelectorAll("button")].find((button) => button.textContent === "Request a Sagax copy")!;
+    expect(host.querySelector("a")?.href).toBe(URL_A);
+    await act(async () => copy.click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Try again");
+    expect(copy.disabled).toBe(false);
+    routes["POST /api/claude-artifacts/copy"] = () => ({ body: { ok: true } });
+    await act(async () => copy.click());
+    expect(copy.textContent).toBe("Asked the bot");
+    expect(copy.disabled).toBe(true);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+
+    const requests = calls("POST", "/api/claude-artifacts/copy");
+    expect(requests).toHaveLength(2);
+    expect(JSON.parse(requests[1]?.[1]?.body as string)).toEqual({
+      url: URL_A, botId: "nimbus", threadId: "t-plan", destination: "sagax",
+    });
   });
 
   it("the consent fence is read before the page fence", async () => {

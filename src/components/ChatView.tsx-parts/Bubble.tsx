@@ -426,6 +426,7 @@ export const Bubble = memo(function Bubble({
                     emailDrafts={bots.find((candidate) => candidate.id === botId)?.emailDrafts !== false}
                     mentionPeers={mentionPeers}
                     message={{ threadId, messageId: message.id }}
+                    offerSagaxCopy={message.role === "bot" && !peer}
                     youtubeSendToBot={(body) => dispatch({ type: "send", botId, threadId, text: body })}
                     delivered={group?.delivered}
                   />

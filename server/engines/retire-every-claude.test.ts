@@ -120,6 +120,8 @@ it("boots the migrated custom account and runs its first turn with the same paid
       PATH: dirname(process.execPath), HOME: home, USERPROFILE: home, SAGAX_DATA_DIR: DATA_DIR,
       SAGAX_PORT: String(port), SAGAX_WEBHOOK_PORT: String(port + 1), SAGAX_STATIC_DIR: join(home, "static"),
       SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+      // The written Claude list: the fixture key is never read live (#6256).
+      SAGAX_DISABLE_LIVE_MODEL_LISTS: "1",
     }, stdio: ["ignore", "ignore", "pipe"],
   });
   let log = "";

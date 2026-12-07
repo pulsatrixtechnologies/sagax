@@ -107,9 +107,10 @@ export function smallerResend(
   return { messages: kept, before: { ...before, bytes: refusedBytes }, after: requestSize(kept, overhead) };
 }
 
-/** #6574: a request past the fold point of the window the model announces (compactBudget; tokens read as bytes / 4,
- * as the fold reads them), cut before it is sent by the same steps as a refused one, so the server takes the first
- * request instead of refusing it. Null when the window is unknown, the request fits, or nothing could shrink. */
+/** #6574: a request the window the model announces cannot take (tokens read as bytes / 4, as the fold reads them) is
+ * cut before it is sent, by the steps of a refused one, down to the fold point of that window (compactBudget): room for
+ * the answer and for the next turns to grow before another cut. A request that fits goes whole. Null when the window is
+ * unknown, the request fits, or nothing could shrink. */
 export function fittedToWindow(
   messages: readonly OpenAIChatMessage[],
   request: OpenAIChatMessage,
@@ -117,9 +118,8 @@ export function fittedToWindow(
   window: number | undefined,
 ): ReturnType<typeof smallerResend> {
   if (!window || !Number.isFinite(window) || window <= 0) return null;
-  const budgetBytes = compactBudget(window) * 4;
   const bytes = requestSize(messages, overheadBytes).bytes;
-  return bytes > budgetBytes ? smallerResend(messages, request, bytes, budgetBytes) : null;
+  return bytes > window * 4 ? smallerResend(messages, request, bytes, compactBudget(window) * 4) : null;
 }
 
 export function sizeChange(before: RequestSize, after: RequestSize): string {

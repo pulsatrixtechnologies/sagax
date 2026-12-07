@@ -246,12 +246,14 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
     ]);
   });
 
-  it("sends a request that fits the announced window whole", async () => {
+  it.each([[4, 1_000], [10, 3_300]])("sends a request that fits the announced window whole (%i messages of %i bytes)", async (count, bytes) => {
     const f = await provider(pastWindow, { row: { max_model_len: windowTokens } });
-    const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(4, 1_000) });
+    const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(count, bytes) });
     expect(done).toMatchObject({ ok: true });
     expect(f.requests).toHaveLength(1);
-    expect(f.requests[0]!.messages).toHaveLength(6);
+    expect(f.requests[0]!.messages).toHaveLength(count + 2);
+    expect(f.requests[0]!.bytes).toBeLessThanOrEqual(windowTokens * 4);
+    if (count === 10) expect(f.requests[0]!.bytes).toBeGreaterThan(windowTokens * 4 * 0.8);
   });
 
   it("fails with one plain message when the smaller resend is still too large", async () => {

@@ -71,12 +71,11 @@ import { createPiSendTurn } from "./pi-send-turn.ts";
 import { MODEL_SERVER_DEFAULT_CONTEXT, MODEL_SERVER_DEFAULT_MAX_TOKENS, MODEL_SERVER_KEY_ENV_PREFIX, writePiModelServers } from "./pi-model-servers.ts";
 import { canUseMcpServer, parseToolScope } from "../../shared/tool-scope.ts";
 import { customServerGate, gateServer, mcpStdioServer } from "../mcp/mcp-gate-config.ts";
-import { compactGateSearch, connectorKeptGate, gateMaySearch } from "../mcp/mcp-gate-search.ts";
+import { connectorKeptGate, gateMaySearch } from "../mcp/mcp-gate-search.ts";
 import { facadeNetworkEnv } from "./network-proxy.ts";
 import { agentsPreferredToolNames, withholdForConnector } from "../mcp/agents-tool-priority.ts";
-import { isPerspicaxBridge } from "./acp/grok-read-only-tools.ts";
 import { remoteMcpSpec } from "../mcp/mcp-http.ts";
-import { compactToolsEnv } from "./agents-catalog.ts";
+import { compactAgentsMount, compactConnectorSearch } from "./compact-mounts.ts";
 
 const DRIVER_KIND = "piAgent";
 const PI_ARGS = ["--mode", "rpc", "--no-session"];
@@ -614,9 +613,7 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
   if (turn.integrations?.agents) {
     // #1276: a compact prompt (a local model) lists the heart of a chat turn
     // and the bot's own most used Sagax tools; the rest are searched.
-    servers.agents = turn.compactPrompt
-      ? { ...turn.integrations.agents, env: { ...turn.integrations.agents.env, SAGAX_COMPACT_TOOLS: compactToolsEnv(turn.compactPrompt.agents) } }
-      : { ...turn.integrations.agents };
+    servers.agents = turn.compactPrompt ? compactAgentsMount(turn.integrations.agents, turn.compactPrompt) : { ...turn.integrations.agents };
   }
   if (turn.integrations?.phone) servers.phone = { ...turn.integrations.phone };
   if (turn.integrations?.messages) servers.messages = { ...turn.integrations.messages };
@@ -649,9 +646,7 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
     // #4527 lot D, a cloud model: the gate lists every tool but the ones the
     // bot's session leaves out, and notes what the server offered
     const kept = botOwned ? connectorKeptGate(turn.integrations?.connectorsKept, name) : {};
-    const search = turn.compactPrompt && botOwned && !directory
-      ? compactGateSearch(Object.hasOwn(turn.compactPrompt.pinned, name) ? turn.compactPrompt.pinned[name]! : [], isPerspicaxBridge(turn.integrations!.custom![name]))
-      : turn.compactPrompt ? undefined : kept.search;
+    const search = turn.compactPrompt ? (botOwned ? compactConnectorSearch(turn.compactPrompt, name, turn.integrations!.custom![name], directory) : undefined) : kept.search;
     const withhold = withholdForConnector(name, agentsPreferred);
     const gated = gateServer({ name, server, toolScope: parsed.scope, threadId: turn.threadId, nodeEnv: NODE_ENV_FLAG, sourceEnv: facadeNetworkEnv(turn, server), directory, ...(search ? { search } : {}), ...(withhold.length ? { withhold } : {}), ...(kept.offered ? { offered: kept.offered } : {}), ...customServerGate(name, botOwned, turn.integrations?.customResultBudgets) });
     const stdio = gated ?? mcpStdioServer(server, { nodeEnv: NODE_ENV_FLAG, sourceEnv: facadeNetworkEnv(turn, server), ...(directory ? { directory: { name } } : {}) });

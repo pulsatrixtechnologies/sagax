@@ -118,8 +118,8 @@ the bot's own pins once its use is known) and `search_tools`,
 `describe_tool`, `call_tool`; a big catalog of the bot's own servers lists
 only the tools its person's bots use, behind its gate's search
 (`compactGateSearch`). Pi mounts it in `buildMcpServers`, the chat engines in
-`chatMcpServers` (`server/drivers/chat-mcp-tools.ts`), with the same
-`compactToolsEnv` and gate search; a call through `call_tool` is read as the
+`chatMcpServers` (`server/drivers/chat-mcp-servers.ts`), both through
+`server/drivers/compact-mounts.ts`; a call through `call_tool` is read as the
 tool it runs on both. A bot or server set to `localPrompt: "full"` keeps the
 whole list. Measured on a one-word turn (#5927): 128 tools and 44,218 prompt
 tokens before, 42 tools and 18,863 after.

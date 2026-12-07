@@ -47,7 +47,7 @@ export function withWarmTokens(turn: SendTurnInput, threadId: string): SendTurnI
  * tokens masked when their files were written. */
 export function chatToolsFingerprint(
   integrations: SendTurnInput["integrations"],
-  opts: { computerUse: boolean; toolScope?: unknown; toolLimit: number; callTimeoutMs?: number; schemaProfile?: string },
+  opts: { computerUse: boolean; toolScope?: unknown; toolLimit: number; callTimeoutMs?: number; schemaProfile?: string; compact?: SendTurnInput["compactPrompt"] },
 ): string {
   const servers: Record<string, unknown> = {};
   if (integrations?.localComputer) servers.computer = integrations.localComputer;
@@ -65,6 +65,8 @@ export function chatToolsFingerprint(
     schemaProfile: opts.schemaProfile ?? null,
     // #4527 lot D: a new session's kept listing mounts its connectors again
     connectorsKept: integrations?.connectorsKept ?? null,
+    // #5927: a compact prompt's pins change what the mount lists
+    ...(opts.compact ? { compact: { agents: opts.compact.agents, pinned: opts.compact.pinned } } : {}),
   };
   return createHash("sha256").update(JSON.stringify(body)).digest("hex");
 }
@@ -242,6 +244,7 @@ export function createWarmToolSessions(options?: { maxPerPerson?: number; budget
         toolScope: turn.toolScope,
         toolLimit: limit.toolLimit,
         callTimeoutMs: turn.mcpCallTimeoutMs,
+        ...(turn.compactPrompt ? { compact: turn.compactPrompt } : {}),
       });
       const person = turn.principalId ?? opts.person ?? warmResourcePerson(turn);
       if (this.get(turn.threadId, fingerprint, person)) {
@@ -275,6 +278,9 @@ export function createWarmToolSessions(options?: { maxPerPerson?: number; budget
           turn.mcpCallTimeoutMs,
           limit.toolLimit,
           turn.cwd ?? turn.toolResultFolder,
+          undefined,
+          undefined,
+          turn.compactPrompt,
         );
         if (opts.signal?.aborted) {
           await session.close().catch(reportBackgroundError);

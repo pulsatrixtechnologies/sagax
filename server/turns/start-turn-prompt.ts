@@ -139,14 +139,15 @@ export function createPromptStartTurn(host: StartTurnHost) {
     state.streamPart = streamTurn(state.bot, state.threadId, { person: state.commsDepth === 0 && !state.coordinationNode && !state.opts?.automationSource && !state.opts?.unattended && !state.warmOnly && !state.userMessage.peerAsk })
       ? streamDigestPrompt(state.bot, state.threadId) : null;
     if (state.streamPart?.text) refreshStreamDigests(state.bot.id, state.threadId);
-    // Stable prefix on every engine. Compact tool list on Claude Code only,
-    // local or cloud: Grok, Codex and Pi discover tools from the full list.
+    // Stable prefix on every engine. Compact tool list on Claude Code, local
+    // or cloud, and on a local model (pi on a local host, #5927 a chat engine
+    // on a model server of this network): the others list every tool.
     const promptMode = {
       bot: parseLocalPromptMode((state.liveBot ?? state.bot).localPrompt),
       engine: parseLocalPromptMode(process.env.SAGAX_LOCAL_PROMPT)
     };
     state.stablePrompt = usesStablePrompt(promptMode);
-    const wantsCompact = usesCompactPrompt({ ...promptMode, driverKind: state.instance.driverKind, model: state.model });
+    const wantsCompact = usesCompactPrompt({ ...promptMode, driverKind: state.instance.driverKind, model: state.model, localModel: state.instance.localModel === true });
     // #2037: Claude with localPrompt full still needs the bot's agents use
     // so native tool search can defer everything outside the core and pins.
     const needsAgentsUse = wantsCompact || state.instance.driverKind === "claudeAgent";

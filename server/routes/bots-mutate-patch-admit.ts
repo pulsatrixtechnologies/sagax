@@ -35,7 +35,7 @@ export async function admitBotPatch(env: BotsMutateEnv, state: BotPatchState): P
       env.json(env.res, 403, { error: "toolKeep changes the signed-in person's own list." });
       return true;
     }
-    const engine = toolKeepEngine(target, env.registry?.get(target.modelSelection?.instanceId)?.driverKind);
+    const engine = toolKeepEngine(target, env.registry?.get(target.modelSelection?.instanceId));
     env.json(env.res, 200, { toolKeep: applyToolKeepChange(target.id, person, change, engine) });
     return true;
   }

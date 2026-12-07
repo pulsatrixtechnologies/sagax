@@ -137,16 +137,28 @@ export function loadClips(names: Iterable<string>, dir: string, read: (path: str
  * `BENCH_STT_STREAMS` (default `stt.stream`) is what its model announces
  * beside `audio.speech` and `audio.transcriptions`; empty, it only takes a
  * recording. With `stt.stream` it serves `WS /v1/stt`: the words of the
- * audio so far every BENCH_STT_PARTIAL_MS of new audio (each written down in
+ * audio so far every BENCH_STT_PARTIAL_MS of new audio once
+ * BENCH_STT_FIRST_MS of speech were heard (each written down in
  * BENCH_STT_MS), and the whole utterance BENCH_STT_FINAL_MS after a
- * `finalize`, with an estimate that the speaker is done. */
+ * `finalize`, with an estimate that the speaker is done.
+ *
+ * `BENCH_TTS_STREAMS` (default `tts.stream`) is the same for its voice;
+ * empty, it says one request at a time over HTTP only. With `tts.stream`
+ * it serves `WS /v1/tts`: text as it is written (`text.delta`), spoken in
+ * pieces, each one generation with the HTTP route's timings: the first
+ * piece at a clause (a comma after 12 characters) or a sentence, then
+ * everything written while the last piece was spoken, up to its last
+ * sentence end; `text.done` says the rest and answers `audio.done`,
+ * `text.clear` cuts at once and answers `audio.clear`. */
 export async function startSpeechStandIn(clips: Map<string, Clip>) {
   const sttMs = knob("BENCH_STT_MS", 100);
   const ttsFirstMs = knob("BENCH_TTS_FIRST_MS", 450);
   const rtf = knob("BENCH_TTS_RTF", 0.7);
   const partialMs = knob("BENCH_STT_PARTIAL_MS", 300);
   const finalMs = knob("BENCH_STT_FINAL_MS", 60);
-  const streams = (process.env.BENCH_STT_STREAMS ?? "stt.stream").split(",").map((word) => word.trim()).filter(Boolean);
+  const firstMs = knob("BENCH_STT_FIRST_MS", 400);
+  const words = (list: string) => list.split(",").map((word) => word.trim()).filter(Boolean);
+  const streams = [...words(process.env.BENCH_STT_STREAMS ?? "stt.stream"), ...words(process.env.BENCH_TTS_STREAMS ?? "tts.stream")];
   const state = { transcriptions: 0, speeches: 0, listens: 0 };
   const clipMs = new Map([...clips].map(([name, clip]) => [name, toneMs(clip.mic, MIC_RATE).get(name) ?? 1]));
   /** The words of `samples`. A listen socket hears a phrase in pieces (one
@@ -232,6 +244,9 @@ export async function startSpeechStandIn(clips: Map<string, Clip>) {
         if (bytes - passed < (rate * 2 * partialMs) / 1000) return;
         passed = bytes;
         const mine = serial;
+        // the first words wait for some speech: less is a guess, not a word
+        const spoken = [...toneMs(pcm16(Buffer.concat(heard)), rate).values()].reduce((sum, ms) => sum + ms, 0);
+        if (spoken < firstMs) return;
         const text = words();
         setTimeout(() => {
           if (mine !== serial || !text || text === last) return;
@@ -258,10 +273,92 @@ export async function startSpeechStandIn(clips: Map<string, Clip>) {
       }
     });
   };
+  // WS /v1/tts: the streaming voice (text.delta, text.done and text.clear
+  // in; audio.delta, audio.done and audio.clear out)
+  const speak = (peer: WebSocket) => {
+    state.speeches += 1;
+    const send = (frame: Record<string, unknown>) => { if (peer.readyState === 1) peer.send(JSON.stringify(frame)); };
+    /** written and not yet given to the voice */
+    let text = "";
+    /** text.done came for the utterance being written */
+    let done = false;
+    /** nothing of that utterance was spoken yet */
+    let first = true;
+    let speaking = false;
+    let generation = 0;
+    let idle: ReturnType<typeof setTimeout> | null = null;
+    /** What the voice may say now. `settled`: nothing more came for a
+     * moment, so a mark at the very end ends a sentence too. */
+    const piece = (settled: boolean): string => {
+      let cut = done ? text.length : -1;
+      if (cut < 0) for (const match of text.matchAll(/[.!?…]["')\]]*(?=\s)/g)) cut = match.index + match[0].length;
+      if (cut < 0 && settled && /[.!?…]["')\]]*\s*$/.test(text)) cut = text.length;
+      if (cut < 0 && first) {
+        const comma = /[,;:](?=\s)/.exec(text.slice(12));
+        if (comma) cut = 12 + comma.index + 1;
+      }
+      if (cut <= 0) return "";
+      const out = text.slice(0, cut);
+      text = text.slice(cut);
+      return out.trim();
+    };
+    const pump = (settled = false) => {
+      if (speaking) return;
+      const say = piece(settled);
+      if (!say) {
+        if (done && !text.trim()) {
+          text = "";
+          done = false;
+          first = true;
+          send({ type: "audio.done" });
+        }
+        return;
+      }
+      speaking = true;
+      first = false;
+      const mine = generation;
+      const total = Math.max(4, Math.round(say.length / 1.5));
+      voice = voice.then(async () => {
+        if (mine !== generation) return;
+        await sleep(ttsFirstMs);
+        for (let i = 0; i < total && mine === generation && peer.readyState === 1; i++) {
+          send({ type: "audio.delta", delta: Buffer.alloc(RT_RATE / 10 * 2, 3).toString("base64") });
+          await sleep(100 * rtf);
+        }
+      }).then(() => {
+        if (mine !== generation) return;
+        speaking = false;
+        pump();
+      });
+    };
+    peer.on("message", (data: Buffer) => {
+      let message: { type?: unknown; delta?: unknown };
+      try { message = JSON.parse(String(data)) as { type?: unknown; delta?: unknown }; } catch { return; }
+      if (idle) clearTimeout(idle);
+      idle = null;
+      if (message.type === "text.delta") {
+        text += String(message.delta ?? "");
+        idle = setTimeout(() => pump(true), 250);
+        pump();
+      } else if (message.type === "text.done") {
+        done = true;
+        pump();
+      } else if (message.type === "text.clear") {
+        generation += 1;
+        text = "";
+        done = false;
+        first = true;
+        speaking = false;
+        send({ type: "audio.clear" });
+      }
+    });
+    peer.on("close", () => { generation += 1; if (idle) clearTimeout(idle); });
+  };
   server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url ?? "/", "http://stand-in");
-    if (url.pathname !== "/v1/stt" || !streams.includes("stt.stream")) { socket.destroy(); return; }
-    listeners.handleUpgrade(req, socket, head, (peer) => listen(peer, Number(url.searchParams.get("sample_rate")) || MIC_RATE));
+    if (url.pathname === "/v1/stt" && streams.includes("stt.stream")) listeners.handleUpgrade(req, socket, head, (peer) => listen(peer, Number(url.searchParams.get("sample_rate")) || MIC_RATE));
+    else if (url.pathname === "/v1/tts" && streams.includes("tts.stream")) listeners.handleUpgrade(req, socket, head, speak);
+    else socket.destroy();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {

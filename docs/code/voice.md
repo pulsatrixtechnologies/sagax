@@ -40,11 +40,13 @@ inside the answer, the cut of an interrupted answer, and how many turns and
 answers one phrase made. Alone it runs on loopback stand-ins with fixed
 timings (`scripts/voice-parity-stand-ins.ts`: the same run gives the same
 numbers); with `BENCH_SPEECH_API` it uses a real compatible speech server.
-The speech stand-in announces `stt.stream` and serves that socket
-(`BENCH_STT_STREAMS`; empty, it only takes a recording), so a call that
-hears as a stream and one that uploads each phrase are timed alike.
-`BENCH_RUNS` plays each phrase several times: the table then gives the
-median, and the worst trial in brackets.
+The speech stand-in announces `stt.stream` and `tts.stream` and serves
+both sockets (`BENCH_STT_STREAMS`, `BENCH_TTS_STREAMS`; empty, it only takes
+a recording, or says one request at a time), so a call that streams and one
+that does not are timed alike. The call's voice is wired by the tree's own
+`src/lib/voice-mode/local-call.ts` when it has one, so the bench times what
+the page runs. `BENCH_RUNS` plays each phrase several times: the table then
+gives the median, and the worst trial in brackets.
 
 ## iOS composer dictation streams over /voice/listen (2026-10-31, #1695)
 

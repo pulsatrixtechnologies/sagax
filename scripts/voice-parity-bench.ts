@@ -29,15 +29,19 @@
 // announces what BENCH_STT_STREAMS says (default `stt.stream`: the words
 // while the person speaks, every BENCH_STT_PARTIAL_MS of audio, and the
 // whole utterance BENCH_STT_FINAL_MS after a finalize; empty: it only takes
-// a recording). With BENCH_SPEECH_API=http://127.0.0.1:<port>/v1 the bench
-// uses a real compatible local speech server, and BENCH_WAV_DIR then holds
-// the phrases recorded as 16-bit mono WAV files (any rate): short.wav,
-// question.wav, long.wav, pause_a.wav, pause_b.wav, interrupt.wav.
+// a recording) and what BENCH_TTS_STREAMS says (default `tts.stream`: the
+// voice from the first clause of a text still being written). With
+// BENCH_SPEECH_API=http://127.0.0.1:<port>/v1 the bench uses a real
+// compatible local speech server, and BENCH_WAV_DIR then holds the phrases
+// recorded as 16-bit mono WAV files (any rate): short.wav, question.wav,
+// long.wav, pause_a.wav, pause_b.wav, interrupt.wav.
 // BENCH_PATHS (local,realtime), BENCH_UPLOAD_ONLY (1: the listen socket is
 // refused, so the local call uploads each finished phrase; 0: it opens the
 // listen socket, and hears as a stream when the server serves one),
-// BENCH_DUPLEX (0), BENCH_RUNS (1: how many times each phrase is played),
-// BENCH_OUT (a JSON file).
+// BENCH_DUPLEX (0), BENCH_STREAMING_VOICE (1: the page's "Streaming voice"
+// setting), BENCH_SCENARIOS (all: short,question,long,pause,interrupt),
+// BENCH_RUNS (1: how many times each phrase is played), BENCH_OUT (a JSON
+// file).
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -82,9 +86,11 @@ export const PARITY_SCENARIOS: ParityScenario[] = [
   { name: "interrupt", phrases: 2, steps: [{ clip: "question" }, { clip: "interrupt", overAnswerMs: knob("BENCH_INTERRUPT_AFTER_MS", 1_200) }] },
 ];
 
-/** The scenarios, in order, BENCH_RUNS times (default once). */
+/** The scenarios BENCH_SCENARIOS names (default all), in order, BENCH_RUNS times (default once). */
 function scenarioRuns(): ParityScenario[] {
-  return Array.from({ length: Math.max(1, Math.round(knob("BENCH_RUNS", 1))) }, () => PARITY_SCENARIOS).flat();
+  const only = (process.env.BENCH_SCENARIOS ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+  const chosen = PARITY_SCENARIOS.filter((scenario) => !only.length || only.includes(scenario.name));
+  return Array.from({ length: Math.max(1, Math.round(knob("BENCH_RUNS", 1))) }, () => chosen).flat();
 }
 
 /** One scenario as it was measured (ms from the real end of the phrase's speech). */
@@ -108,7 +114,10 @@ export interface ParityRow {
   heard: string[];
   /** silences of 150 ms or more inside the answer, once it had started */
   gaps?: number[];
-  /** interrupt scenario: from the first voiced frame over the answer */
+  /** interrupt scenario, from the first voiced frame over the answer: the
+   * answer could no longer be heard (lowered to nothing, or cut) */
+  silentMs?: number;
+  /** interrupt scenario: the answer was cut (dropped for good) */
   cutMs?: number;
   /** interrupt scenario: the second answer's first sound, from the end of the interrupting phrase */
   secondFirstAudio?: number;
@@ -190,8 +199,16 @@ class TimelinePlayer {
     this.queue.push(sentence);
     if (!this.pumping) void this.pump();
   }
-  duck(level = 0.12) { this.duckLevel = level; }
-  unduck() { this.duckLevel = 1; }
+  /** each time the answer was lowered, and to what share of its level */
+  lowered: Array<{ level: number; at: number }> = [];
+  duck(level = 0.12) {
+    this.duckLevel = level;
+    this.lowered.push({ level, at: performance.now() });
+  }
+  unduck() {
+    this.duckLevel = 1;
+    this.lowered = [];
+  }
   extend(text: string, _caption?: unknown, sentence?: Sentence) { if (sentence) sentence.text += text; }
   async cancel() {
     this.generation += 1;
@@ -389,14 +406,25 @@ async function runLocal(origin: string, api: Api, bot: { id: string; threadId: s
     return { body: response.body, sampleRate: Number(response.headers.get("x-voice-sample-rate")) || 24_000 };
   };
   const player = new TimelinePlayer();
+  const voiceSettings = () => ({ voice, speed: 1, language: "en", tts: provider, stt: provider, voices: { [provider]: voice } }) as never;
+  // The call speaks as this tree's page wires it: through
+  // src/lib/voice-mode/local-call.ts when the tree has it (the speech socket,
+  // unless BENCH_STREAMING_VOICE=0), one request a sentence before it did.
+  const wired = await import("../src/lib/voice-mode/local-call.ts").then((module: { localCallVoice?: (options: Record<string, unknown>) => Record<string, unknown> }) => module.localCallVoice?.({
+    botId: bot.id, threadId: () => threadId, voice: voiceSettings, post: speech,
+    streamingVoice: process.env.BENCH_STREAMING_VOICE !== "0",
+    socket: (url: string) => new WebSocket(hostOf(url), { headers: { origin } }),
+  }), () => undefined);
+  setup.localSpeaksOnSocket = Boolean(wired?.speechSocket);
   const call = new VoiceCall({
     botId: bot.id,
     threadId: () => threadId,
-    voice: () => ({ voice, speed: 1, language: "en", tts: provider, stt: provider, voices: { [provider]: voice } }) as never,
+    voice: voiceSettings,
     // the page's defaults, minus what needs a sound card or an enrolled voice
     settings: () => ({ ...DEFAULT_CALL_SETTINGS, onlyMyVoice: false, earcons: false, thinkingCue: false, fullDuplex: duplex }),
     localSpeech: true,
     speech: speech as never,
+    ...wired,
     player: player as unknown as PcmPlayer,
     transcriber,
     models: async () => ({ vad: scriptedVad, embedder: null }),
@@ -489,6 +517,7 @@ async function runLocal(origin: string, api: Api, bot: { id: string; threadId: s
           await sleep(step.overAnswerMs);
           seen.speechCutAt = 0;
           duckMs = undefined;
+          player.lowered = [];
           await line.say(clip.mic);
           overAt = line.firstVoicedAt;
           secondEnd = line.lastVoicedAt;
@@ -516,6 +545,11 @@ async function runLocal(origin: string, api: Api, bot: { id: string; threadId: s
       row.heard = seen.utterances.map((utterance) => `${utterance.continues ? "(continues) " : ""}${utterance.text}`);
       if (overAt) {
         row.cutMs = since(overAt, seen.speechCutAt || undefined);
+        // unheard from the moment it is lowered to nothing, at the latest when it is cut
+        const muted = player.lowered.find((entry) => entry.level < 0.02)?.at;
+        row.silentMs = since(overAt, Math.min(muted ?? Infinity, seen.speechCutAt || Infinity));
+        if (!Number.isFinite(row.silentMs)) row.silentMs = undefined;
+        for (const entry of player.lowered) row.notes.push(`lowered to ${Math.round(entry.level * 100)} % at ${Math.round(entry.at - overAt)} ms`);
         if (duckMs !== undefined) row.notes.push(`ducked ${duckMs} ms after the first voiced frame the detector kept`);
         row.secondFirstAudio = since(secondEnd, seen.audioStarts.find((at) => at > secondEnd));
       }
@@ -614,6 +648,7 @@ async function runRealtime(origin: string, bot: { id: string; threadId: string }
           overAt = line.firstVoicedAt;
           secondEnd = line.lastVoicedAt;
           row.cutMs = since(overAt, seen.clearAt[clearsBefore]);
+          row.silentMs = row.cutMs;
           continue;
         }
         await line.say(clip.mic);
@@ -736,10 +771,10 @@ export function parityTable(rows: readonly ParityRow[]): string {
     const [low, high] = [Math.min(...values), Math.max(...values)];
     return low === high ? String(low) : `${low} to ${high}`;
   };
-  const lines = ["| path | phrase | trials | turn ended | words back | first token | first sound | sound ends | turns sent | bot turns | answers | silences in the answer | cut | 2nd first sound |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"];
+  const lines = ["| path | phrase | trials | turn ended | words back | first token | first sound | sound ends | turns sent | bot turns | answers | silences in the answer | answer silent | cut | 2nd first sound |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"];
   for (const trials of groups.values()) {
     const gaps = trials.flatMap((row) => row.gaps ?? []);
-    lines.push(`| ${trials[0]!.path} | ${trials[0]!.scenario} | ${trials.length} | ${time(trials, (row) => row.turnEnded)} | ${time(trials, (row) => row.transcribed)} | ${time(trials, (row) => row.firstToken)} | ${time(trials, (row) => row.firstAudio)} | ${time(trials, (row) => row.audioEnd)} | ${count(trials, (row) => row.turns)} | ${count(trials, (row) => row.botTurns)} | ${count(trials, (row) => row.answers)} | ${gaps.length ? (trials.length > 1 ? `${gaps.length} (longest ${Math.max(...gaps)})` : gaps.join(", ")) : "none"} | ${time(trials, (row) => row.cutMs)} | ${time(trials, (row) => row.secondFirstAudio)} |`);
+    lines.push(`| ${trials[0]!.path} | ${trials[0]!.scenario} | ${trials.length} | ${time(trials, (row) => row.turnEnded)} | ${time(trials, (row) => row.transcribed)} | ${time(trials, (row) => row.firstToken)} | ${time(trials, (row) => row.firstAudio)} | ${time(trials, (row) => row.audioEnd)} | ${count(trials, (row) => row.turns)} | ${count(trials, (row) => row.botTurns)} | ${count(trials, (row) => row.answers)} | ${gaps.length ? (trials.length > 1 ? `${gaps.length} (longest ${Math.max(...gaps)})` : gaps.join(", ")) : "none"} | ${time(trials, (row) => row.silentMs)} | ${time(trials, (row) => row.cutMs)} | ${time(trials, (row) => row.secondFirstAudio)} |`);
   }
   return lines.join("\n");
 }

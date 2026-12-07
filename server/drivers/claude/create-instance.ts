@@ -45,6 +45,9 @@ import { createClaudeSessionRuntime } from "./create-instance-session.ts";
 import { createSendTurn } from "./turn-send.ts";
 import { buildClaudeInstanceApi } from "./instance-api.ts";
 
+/** #6256: no row from the cloud account (its list was never read). */
+const NO_CLOUD_LIST: ModelCatalog = { default: "", options: [] };
+
 /** Module-level helpers from claude.ts (avoids leaf → parent import cycle). */
 export type ClaudeCreateSupport = Record<string, any>;
 
@@ -128,6 +131,15 @@ export async function createClaudeInstance(
   const accountStore: AccountModelStore = { read: readAccountModelCache, write: writeAccountModelCache };
   // #6256: a read was attempted and failed, and this account has no list on disk.
   let readFailed = false;
+  /** #6256: the cloud list could not be read and none was kept. An empty
+   * provider list removes only the provider's own rows: local models and
+   * the rows written in settings are not that account's, so they stay,
+   * without the cloud's issue (an `unreachable` list would take the engine
+   * out of the picker). Nothing else either: no rows, and the reason. */
+  const withoutCloudList = async (env: Record<string, string | undefined>): Promise<ModelCatalog> => {
+    const rest = await mergeLocalInject(readClaudeModelCatalog(env, NO_CLOUD_LIST), env).catch(() => null);
+    return rest?.options.length ? rest : { default: "", options: [], issue: "unreachable" };
+  };
   const readLiveOfficial = async () => {
     if (!liveModelListsEnabled()) return;
     readFailed = false;
@@ -151,8 +163,8 @@ export async function createClaudeInstance(
       await readLiveOfficial().catch(() => undefined);
       try {
         if (readFailed && !liveOfficial) {
-          // #6256: nothing has been read. The picker stays empty; the status says why.
-          models = { default: "", options: [], issue: "unreachable" };
+          // #6256: nothing has been read. No cloud row; the status says why.
+          models = await withoutCloudList(catalogEnv);
         } else {
           const resolved = await mergeLocalInject(readClaudeModelCatalog(catalogEnv, liveOfficial ?? STATIC_CLAUDE_MODELS), catalogEnv);
           if (resolved.options.length) {
@@ -195,6 +207,9 @@ export async function createClaudeInstance(
     emptyWhenUnread: true,
     issueFor: () => "unreachable",
   });
+  /** A person's account never read: the same rule as the instance's own. */
+  const listedOrLocal = async (env: Record<string, string | undefined>, listed: ModelCatalog) =>
+    listed.options.length ? listed : withoutCloudList(env);
   const modelsForAccess = async (access: TurnAccessInput): Promise<ModelCatalog> => {
     if (config.managed || !liveModelListsEnabled()) return models;
     const env = environment(null, access);
@@ -209,19 +224,19 @@ export async function createClaudeInstance(
       const login = await claudeLoginAuth(loginDir, env).catch(() => null);
       if (login && await sameAsInstance(login)) return models;
       const accountKey = claudeLoginAccountKey(loginDir);
-      return perAccount.forKey(accountKey, async () => {
+      return listedOrLocal(env, await perAccount.forKey(accountKey, async () => {
         const auth = login ?? await claudeLoginAuth(loginDir, env).catch(() => null);
         if (!auth) return null;
         const live = await readClaudeAccountModels(auth, STATIC_CLAUDE_MODELS, { baseUrl: ANTHROPIC_API_BASE }).catch(() => null);
         return live ? mergeLocalInject(readClaudeModelCatalog(env, live), env) : null;
-      });
+      }));
     }
     const own = await claudeEnvironmentAuth(env, undefined);
     if (!own || await sameAsInstance(own.auth)) return models;
-    return perAccount.forKey(claudeAuthKey(own.auth), async () => {
+    return listedOrLocal(env, await perAccount.forKey(claudeAuthKey(own.auth), async () => {
       const live = await readClaudeAccountModels(own.auth, STATIC_CLAUDE_MODELS, { baseUrl: own.baseUrl }).catch(() => null);
       return live ? mergeLocalInject(readClaudeModelCatalog(env, live), env) : null;
-    });
+    }));
   };
   // A later start serves the saved list and refreshes behind listen.
   // The first run still waits so the seeded default model does not change.

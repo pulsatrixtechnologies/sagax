@@ -2,12 +2,12 @@
 // fake is a stubbed globalThis.fetch that scripts HTTP failures and SSE
 // bodies. Covers the auto-retry policy: transient (429/5xx) retried with
 // backoff, terminal (401/400) never, partial streamed output never.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { ensureDirs, NATIVE_DIR } from "../config.ts";
+import { DATA_DIR, ensureDirs, NATIVE_DIR } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { GrokDriver, grokHttpReasoningEffort, xaiModelLabel } from "./grok.ts";
@@ -472,6 +472,30 @@ describe("GrokDriver live model list (#4416)", () => {
     expect(ids(restarted)).toEqual(["grok-4.6"]);
     expect(restarted.models.kept).toBe("last");
     expect(restarted.models.issue).toBe("unreachable");
+  });
+
+  it("never serves one account's kept list to a changed key or endpoint (#6256)", async () => {
+    accounts = { "key-old": { language: { models: [{ id: "grok-4.6", output_modalities: ["text"] }] } } };
+    expect(ids(await create("key-old", "grok-same"))).toEqual(["grok-4.6"]);
+    // Same instance, a new key whose read fails: the written list, not key-old's.
+    accounts = { "key-new": { status: 503 } };
+    const rekeyed = await create("key-new", "grok-same");
+    expect(ids(rekeyed)).toEqual(["grok-4.7", "grok-4", "grok-4-fast", "grok-3-mini"]);
+    expect(rekeyed.models.kept).toBeUndefined();
+    // Same instance and key on another endpoint: not the list that endpoint never gave.
+    accounts = { "key-old": { status: 503 } };
+    const moved = await GrokDriver.create({
+      instanceId: "grok-same", displayName: "Grok", enabled: true,
+      environment: { XAI_API_KEY: "key-old" },
+      config: { url: "https://other.xai.invalid/v1", apiKeyEnv: "XAI_API_KEY" },
+    });
+    instances.push(moved);
+    await moved.refreshModels?.();
+    expect(ids(moved)).toEqual(["grok-4.7", "grok-4", "grok-4-fast", "grok-3-mini"]);
+    expect(moved.models.kept).toBeUndefined();
+    // The kept file is named by a hash: the key is not in its name.
+    const kept = readdirSync(join(DATA_DIR, "providers", "engine-models", "accounts"));
+    expect(kept.some((name) => name.includes("key-old") || name.includes("key-new"))).toBe(false);
   });
 
   it("gives two accounts their own lists", async () => {

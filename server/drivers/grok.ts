@@ -4,7 +4,7 @@ import { titleCaseModelId, type ModelCatalog, type ProviderDriver } from "../con
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { createKeyModelCatalogs } from "../models/key-model-catalogs.ts";
+import { createKeyModelCatalogs, keyFingerprint } from "../models/key-model-catalogs.ts";
 import { readAccountModelCache, writeAccountModelCache } from "../models/startup-model-catalog.ts";
 import { imageTransportAllowed } from "./chat-images.ts";
 import { currentEnvName, readEnvName } from "../../electron/legacy-names.mjs";
@@ -162,6 +162,14 @@ function unmarkedCatalog(catalog: ModelCatalog): ModelCatalog {
   return next;
 }
 
+/** #6256: the kept list follows the account, never the instance alone: the
+ * endpoint and a one-way fingerprint of the key. A changed key or endpoint
+ * never gets the list another account gave. The key itself is never stored
+ * or logged; the cache file is named by a further hash of this name. */
+function grokListCacheKey(url: string, key: string): string {
+  return `grok:${url}#${keyFingerprint(key)}`;
+}
+
 /** A good read replaces the list and is the one kept on disk. A later failed
  * read marks that list. Before any good read, the written list stays: a
  * turn still has its default, and the engine is not reported down (#5935). */
@@ -186,8 +194,8 @@ export const GrokDriver: ProviderDriver<GrokConfig> = {
     // next one fails. Until a read answers, the written list stays. What a
     // model takes in is the model's, not the account's: one map for every
     // key read here.
-    const accountKey = `grok-instance:${input.instanceId}`;
-    const stored = readAccountModelCache(accountKey);
+    const accountKey = grokListCacheKey(config.url, apiKey);
+    const stored = apiKey ? readAccountModelCache(accountKey) : null;
     let catalog: ModelCatalog = stored?.options.length ? stored : MODELS;
     let liveList = Boolean(stored?.options.length);
     const images = new Map<string, boolean>();
@@ -204,7 +212,10 @@ export const GrokDriver: ProviderDriver<GrokConfig> = {
       fallback: () => MODELS,
       emptyWhenUnread: true,
       issueFor: () => "unreachable",
-      store: { read: readAccountModelCache, write: writeAccountModelCache },
+      store: {
+        read: (key) => readAccountModelCache(grokListCacheKey(config.url, key)),
+        write: (key, listed) => writeAccountModelCache(grokListCacheKey(config.url, key), listed),
+      },
     });
     const modelsForKey = (key: string) => perKey.forKey(key, () => readXaiCatalog(config.url, key, images));
     if (apiKey) void refreshModels().catch(reportBackgroundError);

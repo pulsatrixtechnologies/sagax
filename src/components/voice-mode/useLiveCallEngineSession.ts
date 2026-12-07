@@ -22,7 +22,8 @@ import { readVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/set
 import type { LiveCallMetrics } from "@/lib/voice-mode/live-call-store";
 import { CallProgress } from "@/lib/voice-mode/progress";
 import { voiceErrorNote, voiceKeyFallbackNote } from "@/lib/voice-mode/failure";
-import { LocalVoiceUnavailable, onVoiceKeyEvent, streamVoiceModeSpeech, voiceCallHeard, VoiceModeRefused, voiceFailureKind, type CallVoiceRoute } from "@/lib/voice-mode/api";
+import { LocalVoiceUnavailable, onVoiceKeyEvent, voiceCallHeard, VoiceModeRefused, voiceFailureKind, type CallVoiceRoute } from "@/lib/voice-mode/api";
+import { localCallVoice } from "@/lib/voice-mode/local-call";
 import { LiveTranscriber } from "@/lib/voice-mode/stt-stream";
 import { callTimers } from "@/lib/voice-mode/call-alive";
 import { callHasBackgroundWork, callSendWaitsForSlot } from "@/lib/voice-mode/voice-topics";
@@ -86,8 +87,8 @@ export function useLiveCallEngineSession(args: {
       botId: bot.id,
       threadId,
       voice,
-      localSpeech: true,
-      speech: (id, text, settings, thread, signal) => streamVoiceModeSpeech(id, text, settings, thread, signal, undefined, undefined, true),
+      // its voice: the call's speech socket ("Streaming voice"), else one request a sentence
+      ...localCallVoice({ botId: bot.id, threadId, voice, streamingVoice: readCallSettings().streamingVoice !== false }),
       transcriber: new LiveTranscriber({
         botId: bot.id,
         threadId,

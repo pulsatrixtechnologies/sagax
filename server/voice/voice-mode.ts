@@ -1215,7 +1215,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const roleOf = action === "transcribe" || action === "listen" ? "stt" : "tts";
   const picked = choice[roleOf];
   const localCall = url.searchParams.get("localCall") === "1"
-    && (action === "stream" || action === "transcribe" || action === "listen") && isCatalogVoiceProvider(picked);
+    && (action === "stream" || action === "speech" || action === "transcribe" || action === "listen") && isCatalogVoiceProvider(picked);
   if (localCall) {
     if (roleOf === "tts") ttsKeys = ttsKeys.filter((candidate) => candidateProvider(candidate) === picked);
     else sttKeys = sttKeys.filter((candidate) => candidateProvider(candidate) === picked);

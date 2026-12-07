@@ -509,6 +509,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         const words = use === "images" ? undefined : streams[use];
         return { baseUrl: apiUrl, model, ...(apiKey ? { key: apiKey } : {}), ...(words?.length ? { streams: words } : {}) };
       };
+      // D-20261207-027: a call's brain asks a server on this network directly
+      if (localNetwork) runtime.localChatEndpoint = () => (issue ? undefined : { baseUrl: apiUrl, ...(apiKey ? { key: apiKey } : {}) });
     }
     return runtime;
   },

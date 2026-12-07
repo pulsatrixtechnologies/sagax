@@ -1,0 +1,380 @@
+// The call's brain (D-20261207-027, docs/voice-mode-xai.md "The call's brain").
+//
+// During a call, a bot on Auto answers with the person's own local model,
+// as the voice test page does: a short call instruction, the bot's card, the
+// person's first name and language and the conversation's last eight text
+// lines (a few kilobytes, never the bot's whole prompt), sent in one
+// streamed request straight to the model server, with no harness and no
+// tool, and no reasoning (D-20261207-035). Code, scripts and big work never
+// reach it: Auto's own keyword reading (classifyTask, heavyWorthy,
+// callLineIsHeavy) sends such a line beside the call, where the bot's usual
+// model does it (startParallelTask), as before (D-20261207-037). A line whose
+// answer needs the person's real data is never answered from the model
+// itself: it says in one short sentence that it is looking, behind
+// CALL_BRAIN_LOOK_MARK, and the bot's usual model reads the data with its
+// tools and gives the answer (D-20261207-036, callBrainSaid).
+// The model is picked when the call's first line needs it and held until
+// the hang-up (VoiceCallSessions.holdBrain, D-20261206-112). A model that
+// gives no first word in CALL_BRAIN_FIRST_WORD_MS, or cannot be reached,
+// hands the line to the bot's usual model, said nowhere.
+//
+// This file holds the pure parts: which row, its address, the request, the
+// call instruction, which lines end the call, and the answers in flight per
+// conversation. The turn itself is server/index-leaves/startCallBrainTurn.ts.
+import type { Message } from "../store.ts";
+import type { AutoEngine } from "../models/model-auto.ts";
+import type { OpenAIChatMessage } from "../drivers/openai-chat-message.ts";
+import type { RuntimeOptions, Usage } from "../drivers/openai-chat-types.ts";
+import { createChatCompletions } from "../drivers/openai-chat-completion.ts";
+import { decodeInjectId, hostApiKey, isDesktopInjectModel, localHost } from "../drivers/local-inject.ts";
+import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
+import type { EffortLevel } from "../../shared/model-selection.ts";
+import { effortForEngine } from "../../shared/ultracode-effort.ts";
+import { VOICE_MODE_LANGUAGES } from "../../shared/voice-mode.ts";
+import { liveHistoryFrom, liveInitialInput } from "./live-call.ts";
+import { VOICE_CALL_CONTINUES_NOTE, voiceCallInterruptedNote, type VoiceCallMeta } from "./voice-call-prompt.ts";
+
+/** The first word must come this soon, or the bot's usual model takes the line. */
+export const CALL_BRAIN_FIRST_WORD_MS = 1_200;
+/** Room for two short spoken sentences, and for the thinking a server counts in the same budget at an effort the person chose. */
+export const CALL_BRAIN_MAX_TOKENS = 400;
+/** The bot's description, as the live call's own instructions bound it. */
+export const CALL_BRAIN_DESCRIPTION_CHARS = 400;
+/** The conversation's lines a request carries, the person's newest included. */
+const CALL_BRAIN_HISTORY_LINES = 8;
+/** The person's newest words go whole; a longer line is the usual model's. */
+export const CALL_BRAIN_LINE_CHARS = 2_000;
+/** A stream that stops sending for this long is over. */
+const CALL_BRAIN_IDLE_MS = 15_000;
+/** The levels a model server takes as `reasoning_effort` (Sagax's own ultracode is not one). */
+const SERVER_EFFORT_LEVELS: readonly EffortLevel[] = ["none", "low", "medium", "high", "xhigh"];
+
+/** The local model a call holds: an engine and one of its rows. */
+export interface CallBrainHold {
+  instanceId: string;
+  model: string;
+  label: string;
+}
+
+/** Where the brain's request goes. `bridge`: a model of the person's computer
+ * reached through the desktop app (the organization server's next lot). */
+export interface CallBrainEndpoint {
+  baseUrl: string;
+  key: string;
+  model: string;
+  via: "direct" | "bridge";
+}
+
+/** The local model for a call, among the rows Auto lists for this person
+ * and never picks on its own (AutoEngine.unranked: a model of this computer
+ * or a server on this network, already filtered by the organization's
+ * rules). The held one while it is still listed; else, in order: a model
+ * this computer has loaded, the default model of a model server on this
+ * network, then the rest in the order listed. Another computer's model (a
+ * desktop row) is never taken here. */
+export function pickCallBrain(engines: readonly AutoEngine[], held?: CallBrainHold): CallBrainHold | undefined {
+  const rows = engines.flatMap((engine) => (engine.unranked ?? [])
+    .filter((row) => (row.local || row.localNetwork) && !isDesktopInjectModel(row.id))
+    .map((row) => ({
+      hold: { instanceId: engine.instanceId, model: row.id, label: row.label || row.id },
+      rank: row.local && row.loaded ? 0 : row.localNetwork && row.id === engine.models.default ? 1 : row.localNetwork ? 2 : 3,
+    })));
+  if (held && rows.some((row) => row.hold.instanceId === held.instanceId && row.hold.model === held.model)) return held;
+  return rows.sort((a, b) => a.rank - b.rank)[0]?.hold;
+}
+
+/** The address, key and model of a held row: a `host::model` row through its
+ * host (this server's loopback, or the desktop bridge's proxy and its
+ * token), any other row through its own engine's model server. Undefined
+ * when neither is known right now. Never logged. */
+export function resolveCallBrainEndpoint(
+  hold: CallBrainHold,
+  engine: { localChatEndpoint?(): { baseUrl: string; key?: string } | undefined } | undefined,
+): CallBrainEndpoint | undefined {
+  const inject = decodeInjectId(hold.model);
+  if (inject) {
+    const host = localHost(inject.host);
+    if (!host) return undefined;
+    return { baseUrl: host.baseUrl, key: hostApiKey(host), model: inject.model, via: isDesktopHostId(host.id) ? "bridge" : "direct" };
+  }
+  const own = engine?.localChatEndpoint?.();
+  return own ? { baseUrl: own.baseUrl, key: own.key ?? "", model: hold.model, via: "direct" } : undefined;
+}
+
+/** The brain's reasoning effort: the person's own choice for the bot when
+ * there is one, as on any call turn (D-20261206-113), else none: the local
+ * model answers a call line without reasoning first (D-20261207-035). */
+export function callBrainEffort(chosen: EffortLevel | undefined): EffortLevel {
+  return effortForEngine(chosen, SERVER_EFFORT_LEVELS) ?? "none";
+}
+
+export interface CallBrainBot {
+  name: string;
+  title?: string;
+  description?: string;
+}
+
+function oneLine(value: string | undefined): string {
+  return (value ?? "").replace(/\s+/g, " ").trim();
+}
+
+/** The name a person is called by: the first word of their name, an
+ * account email's name part. */
+export function firstName(name: string | undefined): string {
+  const trimmed = oneLine(name);
+  const base = trimmed.includes("@") ? trimmed.split("@")[0]! : trimmed;
+  return base.split(" ")[0] || "the person";
+}
+
+function languageName(code: string | undefined): string | undefined {
+  if (!code || code === "auto") return undefined;
+  return VOICE_MODE_LANGUAGES.find((entry) => entry.code === code)?.label;
+}
+
+/** What the brain writes before its one sentence when the answer needs the
+ * person's real data or an action (D-20261207-036). Never said: the server
+ * takes it out and hands the line to the bot's usual model. */
+export const CALL_BRAIN_LOOK_MARK = "[look]";
+/** The mark as the model may write it: spaced, cased or closed. */
+const LOOK_MARK = /\[\s*\/?\s*look\s*\]/gi;
+/** The end of a sentence: its stop, then a space or the end. */
+const SENTENCE_END = /[.!?\u2026](?=\s|$)/;
+
+/** The brain's call instruction: the speaking style of the voice test page
+ * (D-20261207-028: two sentences, a small reaction first, the tone of a
+ * conversation; D-20261207-029: never a follow-up at the end), and never an
+ * answer it would have to read or do: the look mark, then one sentence
+ * (D-20261207-036). */
+export function callBrainInstruction(input: { bot: CallBrainBot; person?: string; language?: string }): string {
+  const name = oneLine(input.bot.name) || "the assistant";
+  const title = oneLine(input.bot.title);
+  const description = oneLine(input.bot.description).slice(0, CALL_BRAIN_DESCRIPTION_CHARS);
+  const language = languageName(input.language);
+  return [
+    `You are ${name}${title ? `, ${title}` : ""}.${description ? ` ${description}` : ""}`,
+    `You are on a live phone call with ${firstName(input.person)}. Their words reach you through speech recognition, and everything you write is read aloud to them.`,
+    "- Talk the way a person talks on the phone: a small natural reaction first, a word or two, then the answer. Two short sentences at most, in an easy conversational tone.",
+    "- Never end with a follow-up question, an offer of more help or a check-in. Stop once the answer is said. Ask a question only when you cannot answer without it.",
+    `- Never answer from yourself what you would have to read or do: their calendar, email, messages, tickets, files, accounts, the weather or the web, your memory, or any action for them. For such a line write ${CALL_BRAIN_LOOK_MARK} first, then one short sentence saying you are looking ("${CALL_BRAIN_LOOK_MARK} Let me look at your calendar."), and stop there: you get the real data right after. Never say you are looking, checking or reading anything without ${CALL_BRAIN_LOOK_MARK} first, and never claim a result you did not get. Advice, facts, ideas and opinions are yours: answer them.`,
+    "- No markdown, lists, emojis, links, ids or code: none of it can be heard. Say numbers, times and dates the way a person says them aloud.",
+    "- Their words may hold transcription mistakes: take the obvious meaning and never comment on it.",
+    `- Speak the language of their last message${language ? ` (their call is set to ${language})` : ""}.`,
+  ].join("\n");
+}
+
+export interface CallBrainRequest {
+  messages: OpenAIChatMessage[];
+  /** bytes of context sent with the person's words (instruction and history) */
+  bytes: number;
+}
+
+/** The request for one call line: the instruction, a note when the line cut
+ * the bot off or completes the line before it, and the conversation's last
+ * text lines, the person's newest last. The earlier lines are bounded as the
+ * live call's history is; the person's newest words (the lines after the
+ * last reply) go whole. Lines of one speaker in a row are joined, so a line
+ * said while the brain was still thinking is answered together with the one
+ * before it (D-20261207-030). */
+export function callBrainRequest(input: {
+  bot: CallBrainBot;
+  person?: string;
+  language?: string;
+  meta?: VoiceCallMeta;
+  rows: ReadonlyArray<Pick<Message, "role" | "kind" | "text">>;
+}): CallBrainRequest {
+  const notes = input.meta ? [voiceCallInterruptedNote(input.meta), input.meta.continues ? VOICE_CALL_CONTINUES_NOTE : ""].filter(Boolean) : [];
+  const system = [callBrainInstruction(input), ...notes].join("\n");
+  const lines = liveHistoryFrom(input.rows);
+  // the person's words are what it answers: a reply after them is not
+  while (lines.length && lines.at(-1)!.role !== "user") lines.pop();
+  let newest = lines.length;
+  while (newest > 0 && lines[newest - 1]!.role === "user") newest--;
+  const history: Array<{ role: "user" | "assistant"; content: string }> = [];
+  const add = (role: "user" | "assistant", text: string) => {
+    const last = history.at(-1);
+    if (last?.role === role) last.content = `${last.content}\n${text}`;
+    else history.push({ role, content: text });
+  };
+  // eight lines in all, as the live call's history (its own budget per line)
+  const earlier = liveInitialInput(lines.slice(0, newest));
+  for (const item of earlier.slice(Math.max(0, earlier.length - Math.max(0, CALL_BRAIN_HISTORY_LINES - (lines.length - newest))))) {
+    add(item.role, item.content[0]!.text);
+  }
+  for (const line of lines.slice(newest)) if (line.text.trim()) add("user", line.text.trim());
+  const messages: OpenAIChatMessage[] = [{ role: "system", content: system }, ...history];
+  const bytes = messages.reduce((total, message) => total + Buffer.byteLength(String(message.content ?? "")), 0);
+  return { messages, bytes };
+}
+
+/** What may be said of the brain's answer so far (`done`: the answer is
+ * over), and whether it hands the line to the bot's usual model
+ * (D-20261207-036). The look mark is never said. With the mark, only one
+ * sentence is: the words before the mark when there are any, else the first
+ * sentence after it; `complete` says that sentence is whole, so the model
+ * is stopped there and nothing it writes next (an invented result) is said
+ * or kept. While the answer runs, the words from an opening bracket on wait,
+ * since they may be the start of the mark. */
+export function callBrainSaid(raw: string, done: boolean): { text: string; handOff: boolean; complete: boolean } {
+  const hold = (text: string) => {
+    if (done) return text;
+    const open = text.lastIndexOf("[");
+    return open > text.lastIndexOf("]") ? text.slice(0, open) : text;
+  };
+  const mark = new RegExp(LOOK_MARK.source, "i").exec(raw);
+  if (!mark) return { text: hold(raw), handOff: false, complete: false };
+  const before = raw.slice(0, mark.index).trim();
+  if (before) return { text: before, handOff: true, complete: true };
+  const after = hold(raw.slice(mark.index + mark[0].length).replace(LOOK_MARK, "").trimStart());
+  const end = SENTENCE_END.exec(after);
+  return end ? { text: after.slice(0, end.index + 1), handOff: true, complete: true } : { text: after, handOff: true, complete: done };
+}
+
+const END_OF_CALL = [
+  "bye", "goodbye", "good bye", "bye bye", "see you", "see ya", "talk later", "talk to you later", "talk soon",
+  "hang up", "end the call", "end this call", "that's all", "that is all", "i'm done", "we're done",
+  "have a good day", "have a good night", "have a good one", "good night",
+  "au revoir", "bonne journee", "bonne soiree", "bonne nuit", "a plus tard", "a la prochaine", "a tantot", "a bientot",
+  "raccroche", "raccrocher", "raccrochons", "termine l'appel", "fin de l'appel", "c'est tout", "ciao", "tchao",
+];
+
+/** Whether a line may end the call. Such a line is never the brain's: the
+ * bot's usual model answers it and can hang up (end_call). A line read
+ * this way by mistake only takes the usual path. */
+export function endsTheCall(text: string): boolean {
+  const words = ` ${text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[‘’]/g, "'")
+    .replace(/[^a-z0-9']+/g, " ").trim()} `;
+  return END_OF_CALL.some((phrase) => words.includes(` ${phrase} `));
+}
+
+/** Servers that refused `reasoning_effort` (a strict server answers 400 on
+ * a field it does not know): the brain asks them without it. */
+const effortRefused = new Set<string>();
+
+function refusesEffort(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /HTTP 4(?:00|22)\b/.test(message) && /reasoning/i.test(message);
+}
+
+/** One streamed answer from the local model, through the same chat
+ * completions code the API drivers use (special tokens, stop markers,
+ * usage), with no tool. `onText` gets the answer's text as it is written;
+ * thinking is never part of it. */
+export async function streamCallBrain(input: {
+  endpoint: CallBrainEndpoint;
+  messages: OpenAIChatMessage[];
+  effort?: EffortLevel;
+  maxTokens?: number;
+  signal: AbortSignal;
+  onText: (delta: string) => void;
+}): Promise<{ text: string; usage: Usage | null; effort?: EffortLevel }> {
+  const { endpoint } = input;
+  const options = {
+    apiUrl: endpoint.baseUrl.replace(/\/+$/, ""),
+    localModel: true,
+    timeoutMs: CALL_BRAIN_IDLE_MS,
+    localFirstByteTimeoutMs: CALL_BRAIN_IDLE_MS,
+    httpErrorLabel: "local model",
+    reasoning: false,
+    requestBody: (model: string, messages: OpenAIChatMessage[], stream: boolean) => ({ model, messages, stream, ...(stream ? { stream_options: { include_usage: true } } : {}) }),
+    chatEffortBody: (_model: string, effort: EffortLevel | undefined) => (effort ? { reasoning_effort: effort } : {}),
+  } as unknown as RuntimeOptions<unknown>;
+  const chat = createChatCompletions(options, (key): Record<string, string> => (key ? { authorization: `Bearer ${key}` } : {}));
+  let streamed = false;
+  const ask = async (effort: EffortLevel | undefined) => {
+    const completion = await chat.complete(input.messages, endpoint.model, true, input.signal, (delta, kind) => {
+      if (kind !== "assistant_text" || !delta) return;
+      streamed = true;
+      input.onText(delta);
+    }, [], undefined, input.maxTokens ?? CALL_BRAIN_MAX_TOKENS, endpoint.key, effort);
+    return { text: completion.text, usage: completion.usage, ...(effort ? { effort } : {}) };
+  };
+  const effort = input.effort && !effortRefused.has(endpoint.baseUrl) ? input.effort : undefined;
+  try {
+    return await ask(effort);
+  } catch (error) {
+    if (!effort || streamed || input.signal.aborted || !refusesEffort(error)) throw error;
+    effortRefused.add(endpoint.baseUrl);
+    return ask(undefined);
+  }
+}
+
+/** Where one answer of the brain is: waiting for its first word, saying it,
+ * finished, cut by the person's next words or a Stop, or given back to the
+ * bot's usual model. */
+export type CallBrainState = "waiting" | "speaking" | "done" | "cut" | "fallback";
+
+export interface CallBrainFlight {
+  readonly id: string;
+  readonly threadId: string;
+  readonly abort: AbortController;
+  state: CallBrainState;
+  /** the answer's text so far */
+  written: string;
+  /** keeps what a cut answer already said (set by the turn) */
+  onCut?: (written: string) => void;
+  /** resolves once the answer is over (a fallback: once the usual model took the line) */
+  readonly settled: Promise<void>;
+  /** the answer is over: it leaves the conversation's record */
+  end(): void;
+}
+
+/** What a cut did: nothing in flight, an answer that had not started
+ * (D-20261207-030: the next answer covers both lines), an answer stopped
+ * with what it said kept, or a line the usual model is taking (it cannot be cut). */
+export type CallBrainCut = "none" | "merged" | "cut" | "busy";
+
+/** The brain's answers in flight, one per conversation. The conversation
+ * reads busy while one runs, as for any turn (the call's page waits for that
+ * to end); the brain itself never takes that for another turn, and any other
+ * send waits for the answer to land, or cuts it. */
+export class CallBrainTurns {
+  private readonly flights = new Map<string, CallBrainFlight>();
+  private next = 0;
+
+  begin(threadId: string): CallBrainFlight {
+    let end!: () => void;
+    const settled = new Promise<void>((resolve) => { end = resolve; });
+    const flight: CallBrainFlight = {
+      id: `call-brain-${Date.now().toString(36)}-${(this.next++).toString(36)}`,
+      threadId,
+      abort: new AbortController(),
+      state: "waiting",
+      written: "",
+      settled,
+      end: () => {
+        if (this.flights.get(threadId) === flight) this.flights.delete(threadId);
+        end();
+      },
+    };
+    this.flights.set(threadId, flight);
+    return flight;
+  }
+
+  current(threadId: string): CallBrainFlight | undefined {
+    return this.flights.get(threadId);
+  }
+
+  /** The person's next words, or a Stop: the answer in flight ends now. */
+  cut(threadId: string): CallBrainCut {
+    const flight = this.flights.get(threadId);
+    if (!flight) return "none";
+    if (flight.state === "fallback") return "busy";
+    const said = flight.state === "speaking";
+    flight.state = "cut";
+    flight.abort.abort();
+    if (said) flight.onCut?.(flight.written);
+    flight.end();
+    return said ? "cut" : "merged";
+  }
+
+  /** Another send to this conversation waits for the answer in flight, at
+   * most `ms`; an answer still running then is cut (what the cut did). */
+  async settle(threadId: string, ms: number): Promise<CallBrainCut> {
+    const flight = this.flights.get(threadId);
+    if (!flight) return "none";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([flight.settled, new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); })]);
+    clearTimeout(timer);
+    return this.flights.get(threadId) === flight && flight.state !== "fallback" ? this.cut(threadId) : "none";
+  }
+}

@@ -1612,6 +1612,7 @@ import { createStartGroupTurn } from "./index-leaves/startGroupTurn.ts";
 import { createRunGroupGoalOperation } from "./index-leaves/runGroupGoalOperation.ts";
 import { createDeleteBotWithLifecycle } from "./index-leaves/deleteBotWithLifecycle.ts";
 import { createStartParallelTask } from "./index-leaves/startParallelTask.ts";
+import { createStartCallBrainTurn } from "./index-leaves/startCallBrainTurn.ts";
 import { createUpdateChannel } from "./index-leaves/updateChannel.ts";
 import { createAgentsIntegration } from "./index-leaves/agentsIntegration.ts";
 import { createFinalizeDelegationWatch } from "./index-leaves/finalizeDelegationWatch.ts";
@@ -8121,6 +8122,7 @@ const startDuplexCallTurn = createStartDuplexCallTurn(getLeafHost);
 const startOrQueueDirectMessageNow = createStartOrQueueDirectMessageNow(getLeafHost);
 const callHandoffHistory = createCallHandoffHistory(getLeafHost);
 const startParallelTask = createStartParallelTask(getLeafHost);
+const startCallBrainTurn = createStartCallBrainTurn(getLeafHost);
 const busyClassifyEngine = createBusyClassifyEngine(getLeafHost);
 const routeSteeredMessage = createRouteSteeredMessage(getLeafHost);
 const settleParallelTask = createSettleParallelTask(getLeafHost);
@@ -9508,8 +9510,6 @@ const REACTION_ROUTE = /^\/api\/threads\/[\w-]+\/messages\/[\w-]+\/reactions$/;
 
 /** Reactions one bot turn may add (react_to_message), across messages. */
 const MAX_BOT_REACTIONS_PER_TURN = 3;
-
-
 
 /** A bot's reaction from its turn (react_to_message, remove_reaction). The
  * message is one of the turn's own thread: `messageId`, or when none is
@@ -36311,6 +36311,7 @@ ROUTES.push(createBotsMessagesRoutes({
   settleConfidentialMemoryCard,
   soloGoalReceipts,
   soloGoals,
+  startCallBrainTurn,
   startDuplexCallTurn,
   startOrQueueDirectMessage,
   startParallelTask,

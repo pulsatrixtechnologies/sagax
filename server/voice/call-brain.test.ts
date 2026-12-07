@@ -1,0 +1,280 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { AutoEngine } from "../models/model-auto.ts";
+import { removeDesktopInjectHost, upsertDesktopInjectHost } from "../drivers/local-inject.ts";
+import { startFakeLocalChat, type FakeLocalChat } from "../testing/fake-local-chat.ts";
+import {
+  CALL_BRAIN_DESCRIPTION_CHARS,
+  CALL_BRAIN_LOOK_MARK,
+  CallBrainTurns,
+  callBrainEffort,
+  callBrainInstruction,
+  callBrainRequest,
+  callBrainSaid,
+  endsTheCall,
+  firstName,
+  pickCallBrain,
+  resolveCallBrainEndpoint,
+  streamCallBrain,
+} from "./call-brain.ts";
+
+function engine(over: Partial<AutoEngine> & Pick<AutoEngine, "instanceId">): AutoEngine {
+  return { driverKind: "openai-compat", displayName: over.instanceId, models: { default: "", options: [] }, ...over };
+}
+
+describe("pickCallBrain", () => {
+  const cloud = engine({ instanceId: "cloud", models: { default: "big", options: [{ id: "big", label: "Big" }] } });
+  const server = engine({
+    instanceId: "compat-nimbus",
+    models: { default: "nimbus-large", options: [] },
+    unranked: [
+      { id: "nimbus-small", label: "Nimbus Small", localNetwork: true },
+      { id: "nimbus-large", label: "Nimbus Large", localNetwork: true },
+    ],
+  });
+  const harness = engine({
+    instanceId: "pi",
+    driverKind: "piAgent",
+    unranked: [
+      { id: "ollama::acme-7b", label: "Acme 7B", local: true },
+      { id: "ollama::acme-3b", label: "Acme 3B", local: true, loaded: true },
+    ],
+  });
+
+  it("takes nothing when the person has no local model", () => {
+    expect(pickCallBrain([cloud])).toBeUndefined();
+  });
+
+  it("takes a model this computer has loaded first, then a server's own default", () => {
+    expect(pickCallBrain([cloud, server, harness])).toEqual({ instanceId: "pi", model: "ollama::acme-3b", label: "Acme 3B" });
+    expect(pickCallBrain([cloud, server])).toEqual({ instanceId: "compat-nimbus", model: "nimbus-large", label: "Nimbus Large" });
+  });
+
+  it("keeps the call's model while it is listed, and picks again once it is gone", () => {
+    const held = { instanceId: "compat-nimbus", model: "nimbus-small", label: "Nimbus Small" };
+    expect(pickCallBrain([server, harness], held)).toBe(held);
+    expect(pickCallBrain([harness], held)?.model).toBe("ollama::acme-3b");
+  });
+
+  it("never takes another computer's model (the desktop bridge is the next lot)", () => {
+    const desk = engine({ instanceId: "pi", unranked: [{ id: "deskabc123::acme-3b", label: "Acme 3B", local: true, loaded: true }] });
+    expect(pickCallBrain([desk])).toBeUndefined();
+  });
+});
+
+describe("resolveCallBrainEndpoint", () => {
+  afterEach(() => removeDesktopInjectHost("deskabc123"));
+
+  it("reaches a host::model row through its host on this computer", () => {
+    expect(resolveCallBrainEndpoint({ instanceId: "pi", model: "ollama::acme-3b", label: "Acme 3B" }, undefined))
+      .toEqual({ baseUrl: "http://127.0.0.1:11434/v1", key: "ollama", model: "acme-3b", via: "direct" });
+  });
+
+  it("says a desktop row goes through the bridge", () => {
+    upsertDesktopInjectHost({ id: "deskabc123", label: "Desk", baseUrl: "http://127.0.0.1:4100/d/deskabc123/v1" });
+    expect(resolveCallBrainEndpoint({ instanceId: "pi", model: "deskabc123::acme-3b", label: "Acme 3B" }, undefined)?.via).toBe("bridge");
+  });
+
+  it("reaches a server's own row through its engine, and nothing when it is down", () => {
+    const hold = { instanceId: "compat-nimbus", model: "nimbus-large", label: "Nimbus Large" };
+    expect(resolveCallBrainEndpoint(hold, { localChatEndpoint: () => ({ baseUrl: "http://127.0.0.1:9/v1" }) }))
+      .toEqual({ baseUrl: "http://127.0.0.1:9/v1", key: "", model: "nimbus-large", via: "direct" });
+    expect(resolveCallBrainEndpoint(hold, { localChatEndpoint: () => undefined })).toBeUndefined();
+    expect(resolveCallBrainEndpoint(hold, {})).toBeUndefined();
+  });
+});
+
+describe("callBrainEffort (D-20261207-035)", () => {
+  it("answers without reasoning unless the person chose an effort, which stays as on any call turn (D-20261206-113)", () => {
+    expect(callBrainEffort(undefined)).toBe("none");
+    expect(callBrainEffort("none")).toBe("none");
+    expect(callBrainEffort("low")).toBe("low");
+    expect(callBrainEffort("high")).toBe("high");
+    expect(callBrainEffort("ultracode")).toBe("xhigh");
+  });
+});
+
+describe("the call instruction", () => {
+  it("speaks as the bot, to the person by first name, in two sentences, never guessing, never asking back", () => {
+    const text = callBrainInstruction({
+      bot: { name: "Ada", title: "Chief of staff", description: `Runs the week. ${"x".repeat(900)}` },
+      person: "Grace Hopper",
+      language: "fr",
+    });
+    expect(text).toContain("You are Ada, Chief of staff. Runs the week.");
+    expect(text).toContain("live phone call with Grace.");
+    expect(text).toContain("Two short sentences at most");
+    expect(text).toContain("a small natural reaction first");
+    expect(text).toContain("Never end with a follow-up question");
+    // D-20261207-036: never an answer it would have to read; the mark, then one sentence
+    expect(text).toContain("Never answer from yourself what you would have to read or do: their calendar, email");
+    expect(text).toContain(`write ${CALL_BRAIN_LOOK_MARK} first, then one short sentence saying you are looking`);
+    expect(text).toContain("never claim a result you did not get");
+    expect(text).toContain("(their call is set to French)");
+    expect(text).not.toContain("x".repeat(CALL_BRAIN_DESCRIPTION_CHARS));
+  });
+
+  it("calls a person by their first name, an email by its name part", () => {
+    expect(firstName("Ada Lovelace")).toBe("Ada");
+    expect(firstName("ada@acme.example")).toBe("ada");
+    expect(firstName(undefined)).toBe("the person");
+  });
+});
+
+describe("callBrainRequest", () => {
+  const bot = { name: "Ada", title: "Helper", description: "" };
+  const row = (role: "user" | "bot", text: string, kind: "text" | "options" = "text") => ({ role, kind, text });
+
+  it("sends the last eight text lines, the newest line last, under 8 KB", () => {
+    const rows = Array.from({ length: 30 }, (_, index) => row(index % 2 ? "bot" : "user", `line ${index} ${"y".repeat(900)}`));
+    rows.push(row("bot", "a card", "options"), row("user", "what about tomorrow"));
+    const request = callBrainRequest({ bot, person: "Grace", rows });
+    expect(request.messages[0]!.role).toBe("system");
+    expect(request.messages.length).toBeLessThanOrEqual(9);
+    expect(request.messages.at(-1)).toEqual({ role: "user", content: "what about tomorrow" });
+    expect(request.bytes).toBeLessThan(8 * 1024);
+    expect(JSON.stringify(request.messages)).not.toContain("a card");
+  });
+
+  it("answers a line said while it still thought together with the line before (D-20261207-030)", () => {
+    const request = callBrainRequest({ bot, rows: [row("bot", "Hi."), row("user", "what's the weather"), row("user", "in Montreal I mean")] });
+    expect(request.messages.slice(1)).toEqual([
+      { role: "assistant", content: "Hi." },
+      { role: "user", content: "what's the weather\nin Montreal I mean" },
+    ]);
+  });
+
+  it("keeps the person's newest words whole, however long the earlier lines are cut", () => {
+    const long = `so here is the whole story ${"z".repeat(900)} and my question is: which one?`;
+    const request = callBrainRequest({ bot, rows: [row("bot", `old ${"q".repeat(900)}`), row("user", long)] });
+    expect(request.messages.at(-1)).toEqual({ role: "user", content: long });
+    expect(String(request.messages[1]!.content).length).toBeLessThan(700);
+  });
+
+  it("drops an answer after the person's words and adds the call notes of the line", () => {
+    const request = callBrainRequest({
+      bot, rows: [row("user", "and Paris"), row("bot", "Half of an old answer")],
+      meta: { callId: "call-0123456789", interrupted: true, continues: true },
+    });
+    expect(request.messages.at(-1)).toEqual({ role: "user", content: "and Paris" });
+    expect(String(request.messages[0]!.content)).toContain("They interrupted your previous answer");
+    expect(String(request.messages[0]!.content)).toContain("this message is the complete version of it");
+  });
+});
+
+describe("callBrainSaid (D-20261207-036)", () => {
+  it("says an ordinary answer as it is, holding a bracket that may open the mark", () => {
+    expect(callBrainSaid("Oh, nice. It went well.", false)).toEqual({ text: "Oh, nice. It went well.", handOff: false, complete: false });
+    expect(callBrainSaid("Oh, nice. [lo", false)).toEqual({ text: "Oh, nice. ", handOff: false, complete: false });
+    expect(callBrainSaid("Oh, nice. [sic]", false).text).toBe("Oh, nice. [sic]");
+    expect(callBrainSaid("Oh, nice. [lo", true).text).toBe("Oh, nice. [lo");
+  });
+
+  it("hands the line over behind the mark, saying its one sentence and nothing it made up after it", () => {
+    expect(callBrainSaid("[look] Je regarde ton agenda.", false)).toEqual({ text: "Je regarde ton agenda.", handOff: true, complete: true });
+    expect(callBrainSaid("[look] Je regarde ton agenda. Tu as une réunion à deux heures.", false)).toEqual({ text: "Je regarde ton agenda.", handOff: true, complete: true });
+    expect(callBrainSaid("[look] Je consulte ton calendrier.\n\nTon prochain rendez-vous est le vingt-quatre.", true).text).toBe("Je consulte ton calendrier.");
+    expect(callBrainSaid("[look] Let me check", false)).toEqual({ text: "Let me check", handOff: true, complete: false });
+    expect(callBrainSaid("[look] Let me check", true)).toEqual({ text: "Let me check", handOff: true, complete: true });
+    expect(callBrainSaid("[look]", true)).toEqual({ text: "", handOff: true, complete: true });
+  });
+
+  it("reads the mark spaced, cased, closed or after the sentence, and never says it", () => {
+    expect(callBrainSaid("[ LOOK ]Let me open your budget file. [/look]", true)).toEqual({ text: "Let me open your budget file.", handOff: true, complete: true });
+    expect(callBrainSaid("Je regarde ta boîte de réception. [look] Tu as deux courriels.", false)).toEqual({ text: "Je regarde ta boîte de réception.", handOff: true, complete: true });
+  });
+});
+
+describe("endsTheCall", () => {
+  it.each(["Okay, bye!", "goodbye", "Merci, au revoir.", "bonne journée", "tu peux raccrocher", "That's all, thanks", "c’est tout pour moi", "hang up please"])(
+    "reads %j as the end of the call", (text) => expect(endsTheCall(text)).toBe(true));
+  it.each(["what's on my calendar", "rappelle-moi demain", "byte order", "toutes les notes", "tell me about Bayonne"])(
+    "reads %j as an ordinary line", (text) => expect(endsTheCall(text)).toBe(false));
+});
+
+describe("streamCallBrain", () => {
+  let fake: FakeLocalChat | undefined;
+  afterEach(async () => { await fake?.close(); fake = undefined; });
+  const messages = [{ role: "system" as const, content: "Be brief." }, { role: "user" as const, content: "hello" }];
+
+  it("streams the answer, never the thinking, with the effort asked for", async () => {
+    fake = await startFakeLocalChat({ thinking: "hmm, a greeting", reply: () => "Oh, hi. Good to hear you." });
+    const pieces: string[] = [];
+    const result = await streamCallBrain({
+      endpoint: { baseUrl: fake.url, key: "", model: "nimbus-mini", via: "direct" },
+      messages, effort: "low", signal: new AbortController().signal, onText: (delta) => pieces.push(delta),
+    });
+    expect(pieces.join("")).toBe("Oh, hi. Good to hear you.");
+    expect(result.text).toBe("Oh, hi. Good to hear you.");
+    expect(result.effort).toBe("low");
+    expect(result.usage?.input).toBe(120);
+    expect(fake.requests[0]).toMatchObject({ model: "nimbus-mini", stream: true, reasoning_effort: "low", max_tokens: 400, messages });
+  });
+
+  it("asks a server that refuses reasoning_effort again without it, and remembers", async () => {
+    fake = await startFakeLocalChat({ refuseEffort: true });
+    const endpoint = { baseUrl: fake.url, key: "", model: "nimbus-mini", via: "direct" as const };
+    const result = await streamCallBrain({ endpoint, messages, effort: "low", signal: new AbortController().signal, onText: () => {} });
+    expect(result.text).toContain("It went well");
+    expect(result.effort).toBeUndefined();
+    await streamCallBrain({ endpoint, messages, effort: "low", signal: new AbortController().signal, onText: () => {} });
+    expect(fake.requests.map((body) => body.reasoning_effort)).toEqual(["low", undefined, undefined]);
+  });
+
+  it("stops at once when aborted", async () => {
+    fake = await startFakeLocalChat({ firstPieceMs: 5_000 });
+    const abort = new AbortController();
+    const started = Date.now();
+    setTimeout(() => abort.abort(), 50);
+    await expect(streamCallBrain({ endpoint: { baseUrl: fake.url, key: "", model: "nimbus-mini", via: "direct" }, messages, signal: abort.signal, onText: () => {} }))
+      .rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+});
+
+describe("CallBrainTurns", () => {
+  it("merges an answer that had not started, and keeps what a started one said", () => {
+    const turns = new CallBrainTurns();
+    const first = turns.begin("t1");
+    const kept = vi.fn();
+    first.onCut = kept;
+    expect(turns.cut("t1")).toBe("merged");
+    expect(first.abort.signal.aborted).toBe(true);
+    expect(kept).not.toHaveBeenCalled();
+    expect(turns.current("t1")).toBeUndefined();
+
+    const second = turns.begin("t1");
+    second.onCut = kept;
+    second.state = "speaking";
+    second.written = "Sure, the";
+    expect(turns.cut("t1")).toBe("cut");
+    expect(kept).toHaveBeenCalledWith("Sure, the");
+    expect(turns.cut("t1")).toBe("none");
+  });
+
+  it("never cuts a line the usual model is taking", async () => {
+    const turns = new CallBrainTurns();
+    const flight = turns.begin("t1");
+    flight.state = "fallback";
+    expect(turns.cut("t1")).toBe("busy");
+    setTimeout(() => flight.end(), 20);
+    await turns.settle("t1", 2_000);
+    expect(turns.current("t1")).toBeUndefined();
+  });
+
+  it("lets another send wait for the answer, then cuts one that runs too long", async () => {
+    const turns = new CallBrainTurns();
+    const quick = turns.begin("t1");
+    quick.state = "speaking";
+    setTimeout(() => { quick.state = "done"; quick.end(); }, 20);
+    await turns.settle("t1", 2_000);
+    expect(quick.abort.signal.aborted).toBe(false);
+
+    const slow = turns.begin("t1");
+    slow.state = "speaking";
+    slow.onCut = vi.fn();
+    expect(await turns.settle("t1", 20)).toBe("cut");
+    expect(slow.abort.signal.aborted).toBe(true);
+    expect(slow.onCut).toHaveBeenCalled();
+  });
+});

@@ -140,7 +140,13 @@ Tests: `src/lib/voice-mode/stt-stream.e2e.test.ts`, `server/tts/openai-stt.test.
 ## Voice turns share the chat engine (M-20261204-046)
 
 A spoken turn runs on the conversation's model and uses its session,
-SOUL, rules, memory recall, and file and tool permissions. The engine
+SOUL, rules, memory recall, and file and tool permissions. On the person's
+computer, a bot on Auto answers a spoken line with their local model
+instead (no reasoning first unless the person chose an effort,
+D-20261207-035), and gives it back to this path when that model is late,
+the line is not its, or its answer needs the person's data, after one short
+sentence (D-20261207-027, D-20261207-036; `docs/voice-mode-xai.md`, "The
+call's brain"). The engine
 receives the usual voice formatting instructions for the spoken reply.
 Speech recognition supplies the person's message. The conversation
 stores that message and the engine's answer, so the next turn can use

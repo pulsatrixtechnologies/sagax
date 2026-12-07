@@ -923,6 +923,8 @@ export interface ProviderInstance {
   readonly localModel?: boolean;
   /** Internal transport of an address that announced this media model. */
   mediaEndpoint?(use: "images" | "speech" | "transcription"): { baseUrl: string; model: string; key?: string; streams?: readonly LocalModelStream[] } | undefined;
+  /** A model server on this network: its chat address and key, for a call's brain (server/voice/call-brain.ts). */
+  localChatEndpoint?(): { baseUrl: string; key?: string } | undefined;
   /** Refresh a live catalog without recreating the provider instance. */
   readonly refreshModels?: () => Promise<void>;
   /** #4416: the models the account an access signs in with offers (an

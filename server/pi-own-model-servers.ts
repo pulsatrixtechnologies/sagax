@@ -15,6 +15,7 @@ import { writeFileAtomic } from "./atomic.ts";
 import { resolveVaultKey, type VaultKeySource } from "./mcp/mcp-oauth.ts";
 import { chatCapable, LOCAL_MODELS_REFRESH_FRESH_MS, localModelLabels, localModelModalities } from "../shared/local-model-engines.ts";
 import { modelFactsFromPayload } from "./drivers/local-inject.ts";
+import { onThisNetwork } from "./drivers/openai-compat.ts";
 import {
   MODEL_SERVER_DEFAULT_MAX_TOKENS,
   modelServerProvider,
@@ -198,6 +199,17 @@ export class PiOwnModelServersStore {
 
 export function ownServerProvider(id: string): string {
   return modelServerProvider({ instanceId: id, scope: "personal" });
+}
+
+/** #6571: whether a pi model is on one of these servers
+ * (`px-own-<id>/<model>`) at an address on this machine or network, by the
+ * rule the chat engine reads for "Another server" (onThisNetwork): its turn
+ * reads the whole request before its first token, as a local host's does. */
+export function ownServerOnThisNetwork(servers: readonly Pick<OwnModelServer, "id" | "url">[], model: string | null | undefined): boolean {
+  const slash = typeof model === "string" ? model.indexOf("/") : -1;
+  if (slash <= 0) return false;
+  const provider = model!.slice(0, slash);
+  return servers.some((server) => ownServerProvider(server.id) === provider && onThisNetwork(server.url));
 }
 
 export function ownServerView(server: OwnModelServer): OwnModelServerView {

@@ -10,6 +10,7 @@ import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { roomPeopleLine } from "../rooms/room-ask-cards.ts";
+import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
 
 export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
@@ -68,6 +69,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     modelPrompt,
     myChromePromptFor,
     parseLocalPromptMode,
+    piTurnPerson,
     peerContactPrompt,
     peerHopTurn,
     peerReviewRequired,
@@ -262,7 +264,10 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     engine: parseLocalPromptMode(process.env.SAGAX_LOCAL_PROMPT)
   };
   const roomStable = usesStablePrompt(roomPromptMode);
-  const roomWantsCompact = usesCompactPrompt({ ...roomPromptMode, driverKind: instance.driverKind, model: roomModel, localModel: instance.localModel === true });
+  // #6571: pi on the person's own server of this network, read for the
+  // person whose servers this room turn's pi home names (piTurnPerson)
+  const roomLocalModel = engineOnLocalModel(instance, roomModel, IDENTITY.kind === "perspicax", IDENTITY.kind === "perspicax" ? piTurnPerson(readyBot, ctx.roomAccessSpeaker) : null);
+  const roomWantsCompact = usesCompactPrompt({ ...roomPromptMode, driverKind: instance.driverKind, model: roomModel, localModel: roomLocalModel });
   // #2037: Claude with localPrompt full still needs agents use for deferral.
   const roomNeedsAgentsUse = roomWantsCompact || instance.driverKind === "claudeAgent";
   const roomPromptLevel = roomTurnApprovalMode(readyBot, threadId, orchestration);

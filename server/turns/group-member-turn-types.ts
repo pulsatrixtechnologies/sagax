@@ -172,6 +172,7 @@ export type GroupMemberTurnHost = {
   notifyAccess: any,
   orgEngineRefusal: any,
   orgSpeakerPrincipal: any,
+  piTurnPerson: any,
   orgTurnAccess: any,
   ownerModelOfflineRefusal: any,
   parseLocalPromptMode: any,

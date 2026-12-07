@@ -128,17 +128,26 @@ it("Auto: a line that takes another model keeps the call's one engine process", 
   }
 }, 120_000);
 
-it("Auto: a call keeps the model of its first line, and a request for a stronger one runs beside it", async () => {
+it("Auto: a call keeps the model of its first line; code runs beside it, a long request for writing stays in it", async () => {
   // a CLI recent enough to keep its session when a result lands from outside it
   const t = await fixture({ FAKE_CLAUDE_MODEL_LOG: "$DATA/models.log", FAKE_CLAUDE_VERSION: "2.1.300" });
   try {
     const call = await autoCall(t);
-    // a request Auto would give a stronger model: it starts beside the call
+    // code: it starts beside the call, and its card tells the call to say the bot is on it
     const asked = (await call.say(1, "write a python function that parses the server log and refactor the tests")).message;
     expect(asked.parallelTask?.role).toBe("request");
+    expect((await t.messages()).find((m) => m.parallelTask?.role === "card" && m.parallelTask.requestMessageId === asked.id)?.parallelTask.besideCall).toBe(true);
     await expect.poll(async () => (await t.messages()).some((m) => m.parallelTask?.role === "result" && m.parallelTask.requestMessageId === asked.id), { timeout: 20_000 }).toBe(true);
     await call.say(2, "thanks");
     await expect.poll(async () => (await t.replies()).length, { timeout: 20_000 }).toBe(2);
+    // a long sentence that asks for writing (over 280 characters): Auto would give it a
+    // stronger model in the chat; on the call it stays in the conversation, answered there
+    const long = "write a letter to my neighbour about the fence between our two yards, tell him that the wind took down three panels last week, that I would like us to share the cost of the new ones, that I can be there on Saturday morning or on Sunday afternoon, and that I will bring coffee for everyone who helps";
+    expect(long.length).toBeGreaterThan(280);
+    const written = (await call.say(3, long)).message;
+    expect(written.parallelTask).toBeUndefined();
+    await expect.poll(async () => (await t.replies()).length, { timeout: 20_000 }).toBe(3);
+    expect((await t.messages()).filter((m) => m.parallelTask?.role === "card")).toHaveLength(1);
     // the call's process took the first line's model once and kept it
     const callModel = t.movedTo()[0]!;
     expect(t.movedTo()).toEqual([callModel]);

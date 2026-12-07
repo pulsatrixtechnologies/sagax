@@ -5840,6 +5840,7 @@
   "voiceMode.call.fullDuplex": "Conversation en duplex",
   "voiceMode.call.fullDuplexHelp": "Parle par-dessus le bot à tout moment. La parole arrête la réponse en cours. Un nouveau sujet pendant qu'il réfléchit laisse ce travail continuer. Désactivé par défaut. Le commutateur n'a aucun effet tant que le serveur n'a pas SAGAX_VOICE_FULL_DUPLEX=1. Active pour interrompre; laisse éteint pour que les mots dits pendant qu'il travaille rejoignent ce tour.",
   "voiceMode.call.taskQueued": "Celui-là attend qu'une place se libère.",
+  "voiceMode.call.taskBeside": "Je m'en occupe, je te reviens.",
   "voiceMode.call.handsFree": "Mains libres",
   "voiceMode.call.input": "Micro",
   "voiceMode.call.latency": "Dernière réponse : première parole {total} ms après la fin de ta phrase",

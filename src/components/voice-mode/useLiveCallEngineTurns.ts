@@ -15,7 +15,7 @@ import { activeLocale, t, tIn } from "@/lib/i18n";
 import { CallProgress, progressLocale, progressText, turnTools } from "@/lib/voice-mode/progress";
 import { CallFailure, callFailureKey } from "@/lib/voice-mode/failure";
 import { looksFrench } from "@/lib/voice-mode/turns";
-import { announceTopic, howToSpeakTopicResult, sourceUserId, topicLabel } from "@/lib/voice-mode/voice-topics";
+import { announceTopic, callTaskNotice, howToSpeakTopicResult, sourceUserId, topicLabel } from "@/lib/voice-mode/voice-topics";
 import { nextSpeakSlot, type SpeakItem, type SpeakPriority } from "@/lib/voice-mode/voice-speak-queue";
 import type { VoiceOpenerOwner } from "@/lib/voice-mode/voice-opener";
 import { isRoutineApproval, isSkillApproval, spokenApprovalPrompt, type Pending } from "../PendingApproval";
@@ -173,24 +173,26 @@ export function useLiveCallEngineTurns(args: {
       }
     }
     for (const m of fresh) {
-      if (m.parallelTask?.role === "card" && m.parallelTask.state === "queued") {
-        const id = `queued-${m.id}`;
-        if (!pendingSpeak.current.some((item) => item.id === id)) {
-          pendingSpeak.current.push({
-            id,
-            text: t("voiceMode.call.taskQueued"),
-            priority: "queued-notice",
-            at: Date.now(),
-            kind: "say",
-          });
-        }
-      }
+      const notice = callTaskNotice(m);
+      if (!notice) continue;
+      const id = `${notice}-${m.id}`;
+      if (pendingSpeak.current.some((item) => item.id === id)) continue;
+      // heavy work left the call for a task: the bot says at once that it is
+      // on it, in the person's language, and the conversation goes on
+      const key = notice === "beside" ? "voiceMode.call.taskBeside" : "voiceMode.call.taskQueued";
+      pendingSpeak.current.push({
+        id,
+        text: notice === "beside" ? tIn(localeForCallLines(), key) ?? t(key) : t(key),
+        priority: notice === "beside" ? "user-reply" : "queued-notice",
+        at: Date.now(),
+        kind: "say",
+      });
     }
     drainSpeak();
     // No canned filler and no tool-chip narration here: while the bot works
     // in silence, the progress tick below says a short line built from this
     // turn's real tool events, rate-limited (progress.ts).
-  }, [call, messages, approval, question, bot.name, drainSpeak, askedApproval, askedQuestion, spokenIds, fence, lastCut, pendingSpeak, setInterrupted, setUnheard]);
+  }, [call, messages, approval, question, bot.name, drainSpeak, localeForCallLines, askedApproval, askedQuestion, spokenIds, fence, lastCut, pendingSpeak, setInterrupted, setUnheard]);
 
   // ── progress while the bot works in silence (progress.ts) ─────────────
   useEffect(() => {

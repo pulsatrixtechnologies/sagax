@@ -246,10 +246,10 @@ export function createPrepareValidateStartTurn(
     });
     state.autoTurn = autoPick(state.autoContinuing && !state.opts?.autoSkip?.length ? "continue" : worker ? "worker" : "orchestration");
     // A live call keeps one model (server/voice/voice-call-auto-model.ts):
-    // the one Auto took for its first spoken line. A later line Auto would
-    // move to a stronger model starts beside the call as a parallel task,
-    // where Auto gives it that model; every other line, and a warm of the
-    // call, runs on the call's model.
+    // the one Auto took for its first spoken line. Later code, or work Auto
+    // gives its Heavy team, starts beside the call as a parallel task, where
+    // Auto gives it the strong model, and the call says the bot is on it;
+    // every other line, and a warm of the call, runs on the call's model.
     const callAuto = !worker && !state.opts?.autoSkip?.length && !state.opts?.accountRetry && voiceCalls.active(state.threadId)
       ? voiceCalls.heldAuto(state.threadId) : undefined;
     const spokenLine = state.autoTurn && !worker && !state.autoContinuing && Boolean(voiceCalls.active(state.threadId));
@@ -260,7 +260,7 @@ export function createPrepareValidateStartTurn(
         const beside = await host.startParallelTask({
           botId: state.bot.id, threadId: state.threadId, text: state.text, replyTo: state.opts?.replyTo, sendId: state.opts?.sendId,
           sender: state.opts?.sender, trigger: state.opts?.trigger, speaker: state.opts?.speaker, voiceCall: state.opts?.voiceCall,
-          via: state.opts?.via, callId: state.opts?.callId, ...(state.person ? { principalId: state.person } : {})
+          via: state.opts?.via, callId: state.opts?.callId, besideCall: true, ...(state.person ? { principalId: state.person } : {})
         }).catch(() => null);
         if (beside) return { kind: "return", value: beside.message };
       }

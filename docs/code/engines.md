@@ -1204,7 +1204,13 @@ they share no stem) and `context_length` becomes `contextWindow`.
   (`server/desktop/desktop-chat-stream.ts`), so Claude Code and the
   OpenAI-format engines see tokens as they are made. The final result names
   the bytes sent; a torn stream is closed as a transport error. An older
-  desktop, or a server that answers JSON, still returns one body.
+  desktop, or a server that answers JSON, still returns one body. A spoken
+  answer (`/audio/speech`, #6652) streams the same way when the computer's
+  server answers an audio type: each block names that type
+  (`speechStreamType`) and the proxy answers in the first block's type, so a
+  call's `POST /voice/stream` plays the first block at once. When the call
+  stops listening, the next block is refused and the desktop cancels the
+  computer's request.
   Which computer serves: the person's newest online computer that publishes
   this server; one that sleeps or is set to Never gives way to another
   online computer of theirs only if that one publishes the model asked for

@@ -206,6 +206,7 @@ export function useShellNavigation() {
   const botPanelOpen = !remoteClient && (state.settingsOpen || state.computerOpen) && panelBotId !== undefined;
   const mainIsCode = state.activeView === "code";
   const mainIsApprovals = state.activeView === "approvals";
+  const mainIsPages = state.activeView === "pages";
   const mainIsApps = state.activeView === "apps" || state.pluginsOpen;
   const archivedBots = useStoreSelector((current) => current.archivedBotsOpen ? current.bots.filter((bot) => bot.hidden) : [], shallowEqual);
 
@@ -276,6 +277,7 @@ export function useShellNavigation() {
     botPanelOpen,
     mainIsCode,
     mainIsApprovals,
+    mainIsPages,
     mainIsApps,
     archivedBots,
     openLocalVmWorkspace,

@@ -149,4 +149,18 @@ describe("VoiceCallSessions", () => {
     expect(calls.noteMcp("t1", ["a", "b"])).toEqual({ added: [], removed: [] });
     expect(calls.noteMcp("t1", ["a", "c"])).toEqual({ added: ["c"], removed: ["b"] });
   });
+
+  it("holds the model a bot on Auto took for the call, until the hang-up", () => {
+    const calls = new VoiceCallSessions(() => 1_000);
+    const pick = { instanceId: "one", model: "fast-model", engineLabel: "One", modelLabel: "Fast", role: "orchestration" as const, tier: "fast" as const, reason: "fast" as const, at: 1 };
+    calls.holdAuto("t1", pick);
+    expect(calls.heldAuto("t1")).toBeUndefined();
+    calls.start("t1", "call-1");
+    expect(calls.heldAuto("t1")).toBeUndefined();
+    calls.holdAuto("t1", pick);
+    expect(calls.heldAuto("t1")).toEqual(pick);
+    calls.end("t1", "call-1");
+    calls.start("t1", "call-2");
+    expect(calls.heldAuto("t1")).toBeUndefined();
+  });
 });

@@ -12,7 +12,7 @@ import { ScreenPanelWindowHost } from "@/components/ScreenPanelWindowHost";
 import { ComposeToPicker } from "@/components/ComposeToPicker";
 import {
   ActivityPanel, ApprovalsPage, ArtifactsHost, ArtifactSidePanel, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
-  MyProfileHost, OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, RemoteAgentSettingsPanel, RemoteDesktopPanel, ScreenPanel, SettingsModal, StagedOrgImport,
+  MyProfileHost, OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, ScreenPanel, SettingsModal, StagedOrgImport,
 } from "@/components/lazy-screens";
 import { ArchivedBotsPanel } from "@/components/Sidebar";
 import { AboutPrompt } from "@/components/AboutDialog";
@@ -84,6 +84,7 @@ export function ShellLayout(shell: ShellNavigation) {
     botPanelOpen,
     mainIsCode,
     mainIsApprovals,
+    mainIsPages,
     mainIsApps,
     archivedBots,
     openLocalVmWorkspace,
@@ -129,7 +130,7 @@ export function ShellLayout(shell: ShellNavigation) {
       <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
       {/* nothing answers this person on an organization server: say so above
           the conversation, with the way back to the first-run step */}
-      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsApprovals && !mainIsApps && <OrgEngineNotice />}
+      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsApprovals && !mainIsPages && !mainIsApps && <OrgEngineNotice />}
       {/* The split view (#1504): the main view below is one section; others
           show more conversations beside it (src/lib/split-view.ts). */}
       <SplitWorkspace panelSlot={panelSlot} main={profileFillsMain ? (
@@ -144,6 +145,8 @@ export function ShellLayout(shell: ShellNavigation) {
         <CodePage />
       ) : mainIsApprovals ? (
         <ApprovalsPage />
+      ) : mainIsPages && !mainIsApps ? (
+        <PublishedPagesPage />
       ) : mainIsApps ? (
         /* Capabilities centred modal (decided exception like Settings).
            Over the wizard when Tools opens it: botWizard stays set. */

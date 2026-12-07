@@ -165,6 +165,18 @@ export function callSendWaitsForSlot(receipt: unknown): boolean {
   return body?.queued === true && body.reason === "capacity";
 }
 
+/** What a call says once when a task card lands: the bot is on it (a heavy
+ * line under Auto left the conversation for the task; its result is said
+ * when it lands), or it waits for a free slot. Nothing for any other row. */
+export function callTaskNotice(message: {
+  parallelTask?: { role?: string; state?: string; besideCall?: boolean };
+}): "beside" | "queued" | null {
+  const card = message.parallelTask;
+  if (card?.role !== "card") return null;
+  if (card.besideCall) return "beside";
+  return card.state === "queued" ? "queued" : null;
+}
+
 export function callHasBackgroundWork(messages: Array<{
   kind?: string;
   tool?: { name?: string; ok?: boolean };

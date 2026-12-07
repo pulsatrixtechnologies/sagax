@@ -25,8 +25,6 @@ export const PAGE_LOOK_TOKENS = [
   "--color-control",
   "--color-popover-border",
   "--color-accent-border",
-  "--radius-lg",
-  "--radius-xl",
 ] as const;
 
 export type PageLookToken = (typeof PAGE_LOOK_TOKENS)[number];

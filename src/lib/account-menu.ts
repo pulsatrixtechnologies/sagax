@@ -2,6 +2,7 @@
 //
 //   Usage · N% used ›      (the person's own plan; no percent without one)
 //   Get Sagax on mobile    (only once there is a public link to send)
+//   Published pages        (the person's pages and the samples, a full page)
 //   Help ›                 (Keyboard shortcuts, Release notes, Check for updates, About)
 //   Settings
 //   My profile             (where Tools › was: every page that was under it,

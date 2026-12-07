@@ -12,7 +12,7 @@
 // with a permanent banner that embeds the page in a frame sandboxed to
 // scripts only, whose navigation the wrapper's `frame-src` limits to the
 // page's own frame path.
-import { pageThemeStyle } from "../../src/lib/page-theme.ts";
+import { PAGE_APPLICATION_BRIDGE_CSS, pageThemeStyle } from "../../src/lib/page-theme.ts";
 import type { WidgetThemeTokens } from "../../src/lib/widget-kit.ts";
 import { READER_ACTIONS_ID, READER_BOOT_ID, READER_MASCOT_ID, readerByline, type ReaderBoot } from "../../shared/page-reader.ts";
 import { readerBarThemeCss, type PageLook } from "../../src/lib/page-look.ts";
@@ -20,7 +20,7 @@ import { STATE_ASK_MESSAGE, STATE_MESSAGE, STATE_RESULT_MESSAGE, STATE_SET_MESSA
 import { CAP_EVENT_MESSAGE, CAP_HELLO_MESSAGE, CAP_MESSAGE, CAP_READY_MESSAGE, CAP_RESULT_MESSAGE, CAP_TAKEN_MESSAGE, CAP_WAIT_MS, PAGE_CAP_LEGACY_CARD_CALLS, pageCapabilitiesAny, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { PAGE_SELECTION_MESSAGE } from "../../shared/page-selection.ts";
 import { ANNOTATE_FOCUS_MESSAGE, ANNOTATE_FOUND_MESSAGE, ANNOTATE_MARKS_MESSAGE, ANNOTATE_MODE_MESSAGE, ANNOTATE_SELECT_MESSAGE, THREAD_LIMITS } from "../../shared/page-threads.ts";
-import { PAGE_ANNOTATION_MESSAGE, PAGE_BANNER_NAME_MAX, PAGE_HEIGHT_MAX, PAGE_LIMITS, PAGE_OPEN_MESSAGE, PAGE_SCROLL_MAX, PAGE_SCROLL_MESSAGE, PAGE_SIZE_ASK, PAGE_SIZE_MESSAGE, pageCsp, pageFrameSandbox, pageIsHtml, type PageKind, type PageTheme, type ReaderComment } from "../../shared/published-pages.ts";
+import { PAGE_ANNOTATION_MESSAGE, PAGE_BANNER_NAME_MAX, PAGE_HEIGHT_MAX, PAGE_LIMITS, PAGE_OPEN_MESSAGE, PAGE_SCROLL_MAX, PAGE_SCROLL_MESSAGE, PAGE_SIZE_ASK, PAGE_SIZE_MESSAGE, pageCsp, pageFrameSandbox, pageIsHtml, type PageAppearance, type PageKind, type PageTheme, type ReaderComment } from "../../shared/published-pages.ts";
 
 /** Server side, before every HTML version is served: no element that can
  * reach the network outside CSP. `<link>` (hints such as prerender, which
@@ -585,7 +585,21 @@ export function markdownToHtml(markdown: string): string {
  * the page's person's own look when the server has it, `schemes`), and
  * the Geist face (`font`, an @font-face rule). An HTML page's own styles win
  * over it; a Markdown page or a presentation follows it entirely. Pure. */
-export function pageDocument(input: { kind: PageKind; title: string; content: string; lang?: string }, options: { meta?: boolean; annotateNonce?: string; keepScroll?: number; nonce?: string; theme?: PageTheme; skin?: WidgetThemeTokens; schemes?: Partial<Record<PageTheme, WidgetThemeTokens>>; font?: string; reportSize?: boolean; selection?: boolean; capabilities?: PageCapabilities | null } = {}): string {
+/** Stamp the frame's appearance (and a forced scheme) on the first `<html>`.
+ * A document with no `<html>` is left as it is. */
+function stampHtmlRoot(html: string, attrs: Readonly<Record<string, string>>): string {
+  return html.replace(/<html\b([^>]*)>/i, (_full, rest: string) => {
+    let next = rest;
+    for (const [name, value] of Object.entries(attrs)) {
+      const found = new RegExp(`\\s${name}\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)`, "i");
+      if (found.test(next)) next = next.replace(found, ` ${name}="${value}"`);
+      else next += ` ${name}="${value}"`;
+    }
+    return `<html${next}>`;
+  });
+}
+
+export function pageDocument(input: { kind: PageKind; title: string; content: string; lang?: string }, options: { meta?: boolean; annotateNonce?: string; keepScroll?: number; nonce?: string; theme?: PageTheme; skin?: WidgetThemeTokens; schemes?: Partial<Record<PageTheme, WidgetThemeTokens>>; font?: string; reportSize?: boolean; selection?: boolean; capabilities?: PageCapabilities | null; appearance?: PageAppearance } = {}): string {
   const meta = options.meta ? `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(pageCsp(input.kind, { meta: true }))}">` : "";
   // Our own scripts: open-link bridge on every served frame (#1799);
   // annotation and place-keeping on the app's preview only. Markdown and
@@ -599,15 +613,20 @@ export function pageDocument(input: { kind: PageKind; title: string; content: st
     + (options.reportSize ? own(REPORT_SIZE_SOURCE) + own(ANNOTATE_BRIDGE_SOURCE) : "")
     // where the person's selection is, for the app's own preview (#4099)
     + (options.selection ? own(SELECTION_BRIDGE_SOURCE) : "");
+  const appearance: PageAppearance = options.appearance === "own" ? "own" : "application";
+  const applicationStyle = appearance === "application" ? `<style id="sagax-page-application">${PAGE_APPLICATION_BRIDGE_CSS}</style>` : "";
+  const rootAttrs: Record<string, string> = { "data-appearance": appearance };
+  if (options.theme) rootAttrs["data-scheme"] = options.theme;
   const scheme = `<meta name="color-scheme" content="${options.theme ?? "light dark"}">`;
   const theme = pageThemeStyle({ kind: input.kind, ...(options.theme ? { scheme: options.theme } : {}), ...(options.theme && options.skin ? { tokens: options.skin } : {}), ...(!options.theme && options.schemes ? { schemes: options.schemes } : {}), font: options.font ?? "",
     ...(input.kind === "presentation" ? { extra: `@media print{html{scroll-snap-type:none}.slide{height:${SLIDE_PRINT_MM}mm;border:0;break-after:page}.nav{display:none}}` } : {}) });
   if (input.kind === "markdown" || input.kind === "presentation") {
     const presentation = input.kind === "presentation";
-    return `<!doctype html><html lang="${escapeHtml(input.lang ?? "fr")}"><head><meta charset="utf-8">${meta}${scheme}`
+    const root = Object.entries(rootAttrs).map(([name, value]) => ` ${name}="${value}"`).join("");
+    return `<!doctype html><html lang="${escapeHtml(input.lang ?? "fr")}"${root}><head><meta charset="utf-8">${meta}${scheme}`
       + `<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(input.title)}</title>`
       + `${theme}</head>`
-      + `<body>${presentation ? presentationToHtml(input.content) : markdownToHtml(input.content)}${openBridge}${annotate}${keep}</body></html>`;
+      + `<body>${presentation ? presentationToHtml(input.content) : markdownToHtml(input.content)}${applicationStyle}${openBridge}${annotate}${keep}</body></html>`;
   }
   // the theme first, so the page's own <style> and <link> come after it
   // (and win anyway: the theme sits in its cascade layer)
@@ -618,12 +637,12 @@ export function pageDocument(input: { kind: PageKind; title: string; content: st
   const caps = pageCapabilitiesAny(options.capabilities) ? options.capabilities : null;
   const bridge = options.reportSize ? `<script>${stateBridgeSource(caps)}</script>` : caps ? `<script>${capabilityBridgeSource(caps)}</script>` : "";
   const head = `${meta}${FRAME_PRELUDE}${openBridge}${bridge}${scheme}${theme}`;
-  const content = neuterPageHtml(input.content);
+  const content = stampHtmlRoot(neuterPageHtml(input.content), rootAttrs);
   const doctype = /^\s*<!doctype[^>]*>/i.exec(content);
   const page = doctype
     ? `${doctype[0]}${head}${content.slice(doctype[0].length)}`
     : `${head}${content}`;
-  return `${page}${annotate}${keep}`;
+  return `${page}${applicationStyle}${annotate}${keep}`;
 }
 
 export interface WrapperInput {

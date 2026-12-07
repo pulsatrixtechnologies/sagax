@@ -22,6 +22,7 @@
 // again. A call id that ended (hung up by the person or the bot) never comes
 // back that way, so a late heartbeat cannot reopen it; only an explicit
 // start of that call id does.
+import type { AutoModelRecord } from "../../shared/auto-model.ts";
 import type { VoiceCallMeta } from "./voice-call-prompt.ts";
 
 /** How a call turn settled for a hang-up the bot already asked for. */
@@ -55,6 +56,9 @@ interface CallRecord {
    * so the goodbye is still a call turn. A newer start() replaces the
    * record and drops this flag: an old turn cannot end the new call. */
   ending?: boolean;
+  /** Auto's pick for the call's first spoken line: the call's model until
+   * the hang-up (server/voice/voice-call-auto-model.ts). */
+  auto?: AutoModelRecord;
 }
 
 export class VoiceCallSessions {
@@ -152,6 +156,19 @@ export class VoiceCallSessions {
   active(threadId: string): { callId: string; language?: string } | undefined {
     const record = this.live(threadId);
     return record ? { callId: record.callId, ...(record.language ? { language: record.language } : {}) } : undefined;
+  }
+
+  /** The model a bot on Auto keeps for this call, once its first spoken
+   * line took one. A new call starts without one. */
+  heldAuto(threadId: string): AutoModelRecord | undefined {
+    return this.live(threadId)?.auto;
+  }
+
+  /** Auto's pick for a spoken line becomes (or replaces, when the held
+   * model can no longer run) the call's model. */
+  holdAuto(threadId: string, pick: AutoModelRecord): void {
+    const record = this.live(threadId);
+    if (record) record.auto = pick;
   }
 
   /** The mark a send to this thread carries: the page's own mark (refreshing

@@ -1,4 +1,4 @@
-import { announcedModels } from "../../shared/local-model-engines.ts";
+import { announcedModels, localModelStreams, type LocalModelStream } from "../../shared/local-model-engines.ts";
 import { isProviderVoiceId } from "../../shared/voice-providers.ts";
 import type { Voice } from "./elevenlabs.ts";
 
@@ -26,9 +26,8 @@ export function speechCatalogRequest(key?: string, signal?: AbortSignal): Reques
   };
 }
 
-export async function readLocalSpeechModels(
-  api: string, key?: string, doFetch = fetch, signal?: AbortSignal,
-): Promise<string[]> {
+/** The ready records of a server's model list (none when it does not answer). */
+async function readyModelRows(api: string, key?: string, doFetch = fetch, signal?: AbortSignal): Promise<unknown[]> {
   try {
     const response = await doFetch(`${api}/models`, speechCatalogRequest(key, signal));
     if (!response.ok) {
@@ -37,11 +36,27 @@ export async function readLocalSpeechModels(
     }
     const body: unknown = await response.json();
     const rows = Array.isArray(body) ? body : record(body)?.data;
-    return Array.isArray(rows) ? announcedModels(rows.filter((row) => record(row)?.ready !== false)).speech ?? [] : [];
+    return Array.isArray(rows) ? rows.filter((row) => record(row)?.ready !== false) : [];
   } catch {
     signal?.throwIfAborted();
     return [];
   }
+}
+
+export async function readLocalSpeechModels(
+  api: string, key?: string, doFetch = fetch, signal?: AbortSignal,
+): Promise<string[]> {
+  return announcedModels(await readyModelRows(api, key, doFetch, signal)).speech ?? [];
+}
+
+/** A server's speaking model and the stream it announces for it, if any
+ * (shared/local-model-engines.ts LOCAL_MODEL_STREAMS). */
+export async function readLocalSpeech(api: string, key?: string, doFetch = fetch): Promise<{ model: string; streams?: LocalModelStream[] } | undefined> {
+  const rows = await readyModelRows(api, key, doFetch);
+  const model = announcedModels(rows).speech?.[0];
+  if (!model) return undefined;
+  const streams = localModelStreams(rows.find((row) => record(row)?.id === model), "speech");
+  return { model, ...(streams.length ? { streams } : {}) };
 }
 
 function voiceRows(body: unknown): Voice[] | undefined {

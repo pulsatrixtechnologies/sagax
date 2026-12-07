@@ -18,15 +18,15 @@ export function voiceAdapter(deps: VoiceModeDeps, candidate: VoiceCandidate): Vo
 
 /** Bind the HTTP adapter to the model and credential of this request and use.
  * Eligibility already verified the catalog capability. The computer has no
- * /models/:id check or transcription socket. A model server whose hearing
- * model announces a stream (`source.streams`) is heard through it, by the
- * same listen socket as a hosted provider; the others take one recording per
- * request. */
+ * /models/:id check and no socket. A model server whose model announces a
+ * stream (`source.streams`) hears or speaks through it, by the same listen
+ * and speech sockets as a hosted provider; the others take one recording,
+ * or say one sentence, per request. */
 function catalogVoiceCandidate(source: MediaProviderSource, use: "speech" | "transcription", speaker: VoiceSpeaker): VoiceCandidate | undefined {
   if (!isCatalogVoiceProvider(source.id)) return undefined;
-  const stream = use === "transcription" ? source.streams?.[0] : undefined;
+  const stream = source.streams?.[0];
   const adapter = use === "speech"
-    ? createOpenAiVoice({ api: source.baseUrl, ttsModel: source.model, catalog: true })
+    ? createOpenAiVoice({ api: source.baseUrl, ttsModel: source.model, catalog: true, ...(stream ? { stream } : {}) })
     : createOpenAiStt({ api: source.baseUrl, fileModel: source.model, catalog: true, ...(stream ? { stream, streamModel: source.model } : {}) });
   const { payer } = source;
   // the key is read when the candidate is tried: a computer's is issued then
@@ -36,7 +36,7 @@ function catalogVoiceCandidate(source: MediaProviderSource, use: "speech" | "tra
     source: payer === "computer" ? "computer" : payer === "org" ? "org-key" : "server",
     ...(payer === "me" && speaker.principalId ? { payerPrincipalId: speaker.principalId } : {}),
     adapter: "transcribe" in adapter ? { transcribe: adapter.transcribe, ...(stream ? { openTranscription: adapter.openTranscription } : {}) }
-      : { listVoices: adapter.listVoices, synthesize: adapter.synthesize, synthesizeStream: adapter.synthesizeStream },
+      : { listVoices: adapter.listVoices, synthesize: adapter.synthesize, synthesizeStream: adapter.synthesizeStream, ...(stream ? { openSpeech: adapter.openSpeech } : {}) },
   };
   return carryKey(candidate, source);
 }

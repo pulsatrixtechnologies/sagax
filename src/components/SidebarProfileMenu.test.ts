@@ -179,7 +179,7 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
   const noop = () => {};
   const handlers = {
     onSettings: noop, onShortcuts: noop, onReleaseNotes: noop, onAbout: noop,
-    onViewUsage: noop, onSwitch: noop, onRename: noop, onAddOrganization: noop, onSignOut: noop, onMobile: noop,
+    onViewUsage: noop, onPages: noop, onSwitch: noop, onRename: noop, onAddOrganization: noop, onSignOut: noop, onMobile: noop,
   };
   const items = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
     usagePercent: 42,
@@ -195,13 +195,29 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     ...patch,
   });
 
-  it("is Usage, Help, Settings, then My profile, in that order", () => {
+  it("is Usage, Published pages, Help, Settings, then My profile, in that order", () => {
     // M-20261129-029: Customize left the account menu for the right-click entry.
-    expect(items().map((entry) => entry.key)).toEqual(["usage", "help", "settings", "my-profile"]);
+    expect(items().map((entry) => entry.key)).toEqual(["usage", "pages", "help", "settings", "my-profile"]);
   });
 
   it("hides the Usage row when hideAccountUsage is set (#5443)", () => {
-    expect(items({ hideAccountUsage: true }).map((entry) => entry.key)).toEqual(["help", "settings", "my-profile"]);
+    expect(items({ hideAccountUsage: true }).map((entry) => entry.key)).toEqual(["pages", "help", "settings", "my-profile"]);
+  });
+
+  it("has an entry of its own for Published pages, with an icon, just above Help, that opens the page", () => {
+    let opened = 0;
+    const menu = items({ mobile: true, handlers: { ...handlers, onPages: () => { opened += 1; } } });
+    const entry = menu.find((item) => item.key === "pages")!;
+    // the name the product already gives this surface (Connect apps > Published pages)
+    expect(entry.label).toBe("Published pages");
+    expect(entry.icon).toBeTruthy();
+    expect(entry.submenu).toBeUndefined();
+    expect(menu.map((item) => item.key).slice(0, 4)).toEqual(["usage", "mobile", "pages", "help"]);
+    entry.onSelect!();
+    expect(opened).toBe(1);
+    // lit while its page is the one on screen
+    expect(entry.active).toBe(false);
+    expect(items({ pagesActive: true }).find((item) => item.key === "pages")!.active).toBe(true);
   });
 
   it("lists neither Approvals nor Code: both open from their address (#approvals, #code)", () => {
@@ -217,7 +233,7 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
   it("shows one My profile row in Tools' place, with the tour's anchor and no submenu", () => {
     let opened = 0;
     const menu = items({ myProfile: { active: true, onOpen: () => { opened += 1; } } });
-    expect(menu.map((entry) => entry.key)).toEqual(["usage", "help", "settings", "my-profile"]);
+    expect(menu.map((entry) => entry.key)).toEqual(["usage", "pages", "help", "settings", "my-profile"]);
     const row = menu.find((entry) => entry.key === "my-profile")!;
     expect(row).toMatchObject({ label: "My profile", tourId: "nav-automations", active: true });
     expect(row.submenu).toBeUndefined();

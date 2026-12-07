@@ -1,7 +1,6 @@
 // A page with no capabilities block gets exactly today's frame document
-// (#3413): the hashes below were taken on origin/main before the bridge
-// existed. A page that declares capabilities gets them on window.sagax, and
-// still only talks to its parent.
+// (#3413), including the application style. A page that declares
+// capabilities gets them on window.sagax, and still only talks to its parent.
 import { createHash } from "node:crypto";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
@@ -18,8 +17,8 @@ describe("page capabilities in the frame", () => {
     expect(caps).toBeNull();
     const reading = pageDocument({ kind: "html", title: "T", content: HTML, lang: "en" }, { nonce: "n0nce", reportSize: true, font: "", capabilities: caps });
     const preview = pageDocument({ kind: "html", title: "T", content: HTML, lang: "en" }, { nonce: "n0nce", font: "", capabilities: caps });
-    expect(sha(reading)).toBe("3626be6a38b7ced2609ae097f64541cbe505df9274588710e3227f6ea268aa61");
-    expect(sha(preview)).toBe("d4d986cf109715594313d65e476e273ebb95b2a37da818ee4415d99a3770bee5");
+    expect(sha(reading)).toBe("302e67eb599a88503027bc78e0c66a1cafc9d218afe5ad97f09ad941cf11193b");
+    expect(sha(preview)).toBe("70be427469e0bcea11d696fe56629ec4064b281834b1d97a4ba81597e70ad6f0");
     expect(stateBridgeSource(null)).toBe(STATE_BRIDGE_SOURCE);
   });
 

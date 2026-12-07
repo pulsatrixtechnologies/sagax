@@ -581,6 +581,8 @@ export function forgetVoiceModeStatus(): void {
 export function voiceModeSpeechUrl(botId: string, settings: VoiceModeSettings, threadId?: string, origin = typeof location === "undefined" ? "http://localhost" : location.origin, locale = voiceLocale()): string {
   const view = voiceSettingsForBot(settings, botId);
   const query = new URLSearchParams({ language: view.language, speed: String(view.speed), ...(view.voice ? { voice: view.voice } : {}), ...(view.language === "auto" && locale ? { locale } : {}), ...(threadId ? { threadId } : {}), ...voiceQuery(botId, view) });
+  // a computer or a model server speaks its own call: no other provider takes it over
+  if (isCatalogVoiceProvider(view.tts)) query.set("localCall", "1");
   return `${origin.replace(/^http/, "ws")}${base(botId)}/speech?${query}`;
 }
 

@@ -5,19 +5,18 @@
 // with both off the name sits centred beside the avatar. While the sidebar
 // shortcuts (Connected apps, Browse Bots) sit above the row, the line is gone
 // for lack of room (`memberLine` false); Settings > Achievements and the
-// person panel still show both. The routines badge
-// (icon and count of active routines) sits at the right edge of the row and
-// opens Automations. Other people's rows never show title or points: those
-// live in a person's detail and on Settings > Achievements. The menu leads with
-// Usage, Help and Settings, then Tools (Automations, Team map, Remote
-// sessions, Achievements), then a hairline. Team map left the Automations
-// header for Tools (owner, 2026-10-27); the command palette opens it too.
-// Archived bots, when there
-// are any, sit above that pair with their own hairline. Your phone and
-// Help Center are not in this menu: the phone stays in Settings and on
-// the collapsed rail, and docs stay on About. Connected apps and Browse Bots
-// stay rows above this one while Sidebar shortcuts is on (SidebarPlaces). It opens on
-// click. The collapsed rail keeps its own avatar button.
+// person panel still show both. The routines badge (icon and count of active
+// routines) sits at the right edge of the row and opens Automations. Other
+// people's rows never show title or points: those live in a person's detail
+// and on Settings > Achievements. The menu leads with Usage, Published pages
+// (the person's pages and the samples, a full page), Help and Settings, then
+// My profile (#6476: Routines, Memory, Team map, My computers and
+// Achievements are its views), then a hairline. Archived bots, when there are
+// any, sit above that pair with their own hairline. Your phone and Help Center
+// are not in this menu: the phone stays in Settings and on the collapsed rail,
+// and docs stay on About. Connected apps and Browse Bots stay rows above this
+// one while Sidebar shortcuts is on (SidebarPlaces). It opens on click. The
+// collapsed rail keeps its own avatar button.
 //
 // The update entry is the one item that reports progress in place, so it
 // keeps the menu open and re-labels itself as it works. Once an update has
@@ -32,6 +31,7 @@
 // a dot on the run in Logs) and in the routines count's label.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
+  AppWindow,
   ArrowDownToLine,
   ArrowLeftRight,
   BookOpen,
@@ -265,6 +265,8 @@ export function footerMenuItems(places: SidebarMenuItem[], profileItems: Sidebar
 
 export interface ProfileMenuHandlers {
   onSettings: () => void;
+  /** Published pages: the person's pages and the samples, a full page */
+  onPages: () => void;
   onShortcuts: () => void;
   onReleaseNotes: () => void;
   onAbout: () => void;
@@ -278,10 +280,10 @@ export interface ProfileMenuHandlers {
 }
 
 /** The reference design's account menu (2026-10-16; src/lib/account-menu.ts):
- * Usage ›, Get Sagax on mobile, Help ›, Settings, My profile, a hairline,
- * Switch organization › (a business session: Switch account ›), Sign out.
- * My profile (#6129, #6476) stands where Tools › was and opens every page
- * that was under it. */
+ * Usage ›, Get Sagax on mobile, Published pages, Help ›, Settings, My
+ * profile, a hairline, Switch organization › (a business session: Switch
+ * account ›), Sign out. My profile (#6129, #6476) stands where Tools › was
+ * and opens every page that was under it. */
 export function profileMenuItems(input: {
   /** null: no plan reports a window, so Usage carries no percent */
   usagePercent: number | null;
@@ -317,6 +319,8 @@ export function profileMenuItems(input: {
   onRenameSave?: () => void;
   onRenameCancel?: () => void;
   handlers: ProfileMenuHandlers;
+  /** Published pages is the page on screen */
+  pagesActive?: boolean;
   /** My profile's row; `active` while one of its views is on screen. */
   myProfile: { active: boolean; onOpen: () => void };
 }): SidebarMenuItem[] {
@@ -438,6 +442,8 @@ export function profileMenuItems(input: {
       icon: <Smartphone size={18} />,
       onSelect: input.handlers.onMobile,
     }] : []),
+    // Published pages (activeView "pages", PublishedPagesPage.tsx), named as Connect apps names it
+    { key: "pages", label: t("settings.section.pages"), icon: <AppWindow size={18} />, active: input.pagesActive === true, onSelect: input.handlers.onPages },
     {
       key: "help",
       label: t("sidebar.account.help"),
@@ -451,15 +457,8 @@ export function profileMenuItems(input: {
       icon: <SettingsIcon size={18} />,
       onSelect: input.handlers.onSettings,
     },
-    // it keeps the tour's anchor that Routines had under Tools
-    {
-      key: "my-profile",
-      tourId: "nav-automations",
-      label: t("myProfile.title"),
-      icon: <UserRound size={18} />,
-      active: input.myProfile.active,
-      onSelect: input.myProfile.onOpen,
-    },
+    // My profile, where Tools › was; it keeps the tour's anchor that Routines had there
+    { key: "my-profile", tourId: "nav-automations", label: t("myProfile.title"), icon: <UserRound size={18} />, active: input.myProfile.active, onSelect: input.myProfile.onOpen },
     ...lower,
   ];
 }
@@ -696,6 +695,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     usageFavorite: { id: usageFavorite, onToggle: toggleUsageFavorite },
     monthCost: account.monthCost,
     mobile: SAGAX_MOBILE_URL !== null,
+    pagesActive: state.activeView === "pages",
     // My profile (#6129, #6476): the one row in Tools' place, for everyone
     myProfile: { active: isProfilePage(state.activeView), onOpen: () => dispatch({ type: "showProfile" }) },
     shortcutsTrailing: <ShortcutHint id="shortcuts-cheat-sheet" />,
@@ -725,6 +725,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
       onReleaseNotes: () => requestReleaseNotes("browse"),
       onAbout: () => requestAbout(),
       onViewUsage: () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }),
+      onPages: () => dispatch({ type: "showPublishedPages" }),
       // Switching never signs out: from an organization server's page,
       // Personal opens through the desktop and the server stays signed in.
       onSwitch: (id) => { void switchAccount(id, window.ogb).catch(() => {}); },

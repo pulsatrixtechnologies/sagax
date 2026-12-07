@@ -17,6 +17,7 @@ import {
   contentThemeVars,
   cssDeclarations,
   fallbackWidgetTokens,
+  safeTokenValue,
   sanitizeWidgetTokens,
   type WidgetThemeTokens,
 } from "./widget-kit.ts";
@@ -66,13 +67,32 @@ const PRESENTATION_CSS = "html{scroll-snap-type:y mandatory;scroll-behavior:smoo
   + "footer{position:absolute;inset-inline-end:3vw;bottom:2.5vh;display:flex;align-items:center;gap:.6em;font-size:14px;line-height:20px;color:var(--muted-foreground)}"
   + ".nav{display:inline-block;min-width:32px;height:32px;border:1px solid var(--border);border-radius:16px;text-align:center;line-height:30px;font-size:22px;text-decoration:none;color:inherit}.nav:hover{background:var(--accent)}";
 
+/** Spacing on a 4px grid, and the skin's corners. Pages only: a widget keeps
+ * the kit's own `--radius` (contentThemeVars). The skin's `--radius-lg` and
+ * `--radius-xl` are the same tokens the app paints with. */
+function pageFrameVars(from: WidgetThemeTokens): string {
+  const lg = safeTokenValue(from["--radius-lg"]) ?? "0.5rem";
+  const xl = safeTokenValue(from["--radius-xl"]) ?? "0.75rem";
+  return `--radius:${lg};--radius-lg:${lg};--radius-xl:${xl};--radius-sm:${lg};--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px`;
+}
+
+/** Unlayered, and only while the page wears the application style: the
+ * ground, the type and the control corners follow the app. A page's own
+ * style leaves this out, so its CSS wins as before. */
+export const PAGE_APPLICATION_BRIDGE_CSS = [
+  "html[data-appearance=\"application\"] body{background:var(--background);color:var(--foreground);font-family:var(--font-sans)}",
+  "html[data-appearance=\"application\"] :is(h1,h2,h3,h4){font-family:var(--font-sans);color:var(--foreground);letter-spacing:-0.01em;text-transform:none}",
+  "html[data-appearance=\"application\"] :is(button,input,select,textarea,table){font-family:var(--font-sans)}",
+  "html[data-appearance=\"application\"] :is(button,input,select,textarea){border-radius:var(--radius)}",
+].join("");
+
 /** The `:root` rules of the theme. With a scheme: that scheme only, from
  * the person's skin tokens when the app sent them, else from the fallback
  * skin of that scheme. Without one (a reading link): light, and dark when
  * the reader's system is dark, from the page's person's own look when the
  * server has it (`schemes`, src/lib/page-look.ts, 2026-10-29). */
 export function pageThemeVars(scheme?: PageScheme, tokens?: WidgetThemeTokens, schemes?: Partial<Record<PageScheme, WidgetThemeTokens>>): string {
-  const rule = (from: WidgetThemeTokens) => `:root{${cssDeclarations(contentThemeVars(from, "page").vars)}}`;
+  const rule = (from: WidgetThemeTokens) => `:root{${cssDeclarations(contentThemeVars(from, "page").vars)};${pageFrameVars(from)}}`;
   // printed (Download PDF), a page is always on white, whatever the screen
   const print = `@media print{${rule(fallbackWidgetTokens("light"))}}`;
   if (scheme) {

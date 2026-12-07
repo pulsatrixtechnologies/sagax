@@ -328,7 +328,7 @@ made the same Mac a new row in My devices, back at Always allow, and "mon Mac"
 could point at the copy asleep while the Mac was open. A turn launched by a
 voice assistant in a car then never reached it.
 
-- The app (`computerIdentity` in `electron/desktop-bridge.mjs`) registers a Mac
+- The app (`computerIdentity` in `electron/computer-identity.mjs`) registers a Mac
   under the name the person gave it (`scutil --get ComputerName`, read at each
   registration) and sends its network names as `aliases` (`os.hostname()`, and
   `LocalHostName.local`). Windows and Linux keep their host name. A server that

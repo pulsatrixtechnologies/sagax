@@ -19,12 +19,12 @@ import { constants } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { promisify } from "node:util";
 
 import { assertOutsideProtected, createSharedCua, personalSecretPaths, protectedIdentities, sharedComputerError } from "./shared-computer-access.mjs";
 import { createLendingActivity, describeBridgeOperation } from "./lending-activity.mjs";
+import { computerIdentity, registerComputer } from "./computer-identity.mjs";
 import { openDesktopTunnel } from "./desktop-tunnel.mjs";
 import { loginShellArgv, openBridgeTerminal } from "./desktop-terminal.mjs";
 import { createLocalVm } from "./local-vm.mjs";
@@ -656,34 +656,6 @@ export async function executeBridgeOperation(operation, deps, signal) {
   }
 }
 
-const execFileAsync = promisify(execFile);
-// oxlint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f]/g;
-const cleanName = value => String(value ?? "").replace(CONTROL, "").trim().slice(0, 120);
-
-/** The name this computer registers under, and the other names it had
- * (2026-12-06). macOS names a computer on the network after the network it is
- * on ("name.localdomain" from a router, "name.local" with none), and
- * os.hostname() follows it: each network made the same Mac a new computer for
- * the server, back at Always allow, and the person's "mon Mac" could point at
- * the copy asleep. A Mac registers under the name the person gave it
- * (System Settings > General > About, `scutil --get ComputerName`) and says
- * its network names, so the server folds their rows into this one
- * (server/desktop/desktop-bridge.ts `register`). Windows and Linux keep their
- * host name, which does not change with the network. */
-export async function computerIdentity({ platform = process.platform, hostname = os.hostname(), run = execFileAsync } = {}) {
-  const host = cleanName(hostname);
-  if (platform !== "darwin") return { name: host || "Computer", aliases: [] };
-  const scutil = async (key) => {
-    try { return cleanName((await run("/usr/sbin/scutil", ["--get", key], { timeout: 3000 })).stdout); } catch { return ""; }
-  };
-  const [computerName, localHost] = await Promise.all([scutil("ComputerName"), scutil("LocalHostName")]);
-  const name = computerName || host || "Computer";
-  const aliases = [...new Set([host, localHost ? `${localHost}.local` : ""].filter(Boolean))]
-    .filter(alias => alias.toLowerCase() !== name.toLowerCase()).slice(0, 4);
-  return { name, aliases };
-}
-
 /** The connector: keeps this desktop registered with its organization
  * server (server mode) or a paired non-organization workspace (#4856)
  * while signed in. */
@@ -691,7 +663,7 @@ export function createDesktopBridge({
   environment, fetch: fetchImpl, cookieHeader, home = os.homedir(), attachmentsDir, protectedPaths = [], activityFile,
   fetchUrl = globalThis.fetch, browse, cuaConnection, hostControl, resolveProxy, proxyCredentials, lookup, tunnelConnect, appPorts, WebSocketImpl = globalThis.WebSocket,
   // `hostname`: a fixed name (tests); else the name is read at each
-  // registration (computerIdentity), so a renamed Mac is seen on reconnect.
+  // registration (electron/computer-identity.mjs), so a renamed Mac is seen on reconnect.
   platform = process.platform, hostname = undefined, identity = () => computerIdentity({ platform }), onChange = () => {}, localVm = createLocalVm(), retryMs = 5000,
   localModelFreshMs = LOCAL_MODEL_FRESH_MS,
   // The per-loopback-server API key the person set on THIS computer, by base
@@ -755,9 +727,8 @@ export function createDesktopBridge({
           // Organization: Pulsatrix identity. Paired solo workspace: any live session (#4856).
           if (session?.kind !== "session") throw Object.assign(new Error("Sign in to this server first"), { quiet: true });
           if (env.org && session?.identity !== "perspicax") throw Object.assign(new Error("Sign in to this server first"), { quiet: true });
-          const names = hostname === undefined ? await identity() : { name: cleanName(hostname) || "Computer", aliases: [] };
           const registration = {
-            id, name: names.name, platform: ["darwin", "win32", "linux"].includes(platform) ? platform : "linux", attachmentsDir,
+            id, platform: ["darwin", "win32", "linux"].includes(platform) ? platform : "linux", attachmentsDir,
             capabilities: { shell: true, files: true, fetch: true, browser: Boolean(browse), computer: Boolean(cuaConnection), localVm: true },
           };
           // Newest first: a server that predates a capability rejects it (400), so step back.
@@ -772,20 +743,7 @@ export function createDesktopBridge({
             { ...registration.capabilities, localModels: true },
             registration.capabilities,
           ];
-          // The other names first: a server that predates them refuses the
-          // field (400), and the next offer goes without it.
-          const bodies = [
-            ...(names.aliases.length ? [{ ...registration, capabilities: offers[0], aliases: names.aliases }] : []),
-            ...offers.map(capabilities => ({ ...registration, capabilities })),
-          ];
-          for (let index = 0; ; index += 1) {
-            try {
-              await request(env, "/api/desktop-bridge/connect", bodies[index], signal, secret);
-              break;
-            } catch (error) {
-              if (error?.status !== 400 || index === bodies.length - 1) throw error;
-            }
-          }
+          await registerComputer({ hostname, identity, registration, offers, send: body => request(env, "/api/desktop-bridge/connect", body, signal, secret) });
           registered = { id, secret };
           backoff.reset();
           set({ connected: true, error: undefined });

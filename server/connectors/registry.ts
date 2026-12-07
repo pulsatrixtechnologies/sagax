@@ -21,7 +21,7 @@ import { join } from "node:path";
 
 import { writeFileAtomicIfChanged } from "../atomic.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import type { ConnectorAccountChange } from "../engines/principal-engine-logins.ts";
+import type { ConnectorAccountChange } from "../engines/login-types.ts";
 import {
   CONNECTOR_PROVIDERS,
   PROVIDER_DRIVER,

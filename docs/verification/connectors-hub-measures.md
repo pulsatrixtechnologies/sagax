@@ -9,7 +9,7 @@ the shapes are kept. `server/testing/connector-fixtures.test.ts` replays each
 one through the fakes (`fake-claude-cli.ts`, `fake-acp-cli.ts`,
 `fake-codex-app-server.ts`) and checks the scrub.
 
-CLIs measured: Claude Code 2.1.322, grok 1.0.77, codex-cli 0.174.0.
+CLIs measured: Claude Code 2.1.337, grok 1.0.77, codex-cli 0.174.0.
 
 The captures below were read by hand on 2026-11-10, on Claude Code 2.1.322,
 grok 1.0.77 and codex-cli 0.166.0. The launch contract checks each host

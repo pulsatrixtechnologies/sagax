@@ -26,6 +26,7 @@ import { useWidgetTheme } from "./WidgetFrame";
 import { encodeSkinTokens } from "@/lib/page-theme";
 import { openPage } from "@/lib/open-page";
 import { capabilityLine, versionCapabilities } from "@/lib/page-capabilities-line";
+import { SamplesGroup } from "./PageSamplesGallery";
 import type { PageCapabilities } from "../../shared/page-capabilities";
 import { pageCardOpenVersion, pageCardStatusWithThreadLatest } from "@/lib/page-chat-layout";
 import { readableError } from "@/lib/plain-error";
@@ -435,22 +436,33 @@ export function PublishedPagesSettings({ personal = false }: {
       .then((answer) => setPages(answer.pages))
       .catch((cause) => { setPages([]); setError(pageErrorText(cause)); });
   }, []);
+  // the three kinds of work stay apart (#6381): what is online, the samples
+  // to copy, and what is not published yet
+  const live = (pages ?? []).filter((page) => page.status === "published" && !page.expired);
+  const unpublished = (pages ?? []).filter((page) => page.status !== "published" || page.expired);
+  const row = (page: PublishedPageSummary) => (
+    <PageRow key={page.id} page={page} linkOff={!policy.linkSharing}
+      onChange={(next) => setPages((current) => (current ?? []).map((entry) => (entry.id === next.id ? next : entry)))}
+      onRemoved={(id) => setPages((current) => (current ?? []).filter((entry) => entry.id !== id))} />
+  );
+  const list = (items: PublishedPageSummary[]) => (
+    <ul className="flex flex-col">{items.map(row)}</ul>
+  );
   return (
     <section data-settings-card="pages" className="flex min-w-0 flex-col gap-3">
-      <SettingsIntro>{t("pages.settingsIntro")}</SettingsIntro>
+      <SettingsIntro>{t("pages.apps.intro")}</SettingsIntro>
       {error && <SettingsNotice tone="danger">{error}</SettingsNotice>}
-      <SettingsGroup title={t("pages.yours")} groupId="pages.yours">
+      <SettingsGroup title={t("pages.apps.published")} groupId="pages.apps.published">
+        <SettingsTextRow>{t("pages.apps.publishedHint")}</SettingsTextRow>
         {pages === null && <div className="px-3.5 py-2.5"><Loader2 size={14} className="animate-spin text-ink-secondary" /></div>}
-        {pages?.length === 0 && !error && <SettingsTextRow>{t("pages.empty")}</SettingsTextRow>}
-        {pages && pages.length > 0 && (
-          <ul className="flex flex-col">
-            {pages.map((page) => (
-              <PageRow key={page.id} page={page} linkOff={!policy.linkSharing}
-                onChange={(next) => setPages((current) => (current ?? []).map((entry) => (entry.id === next.id ? next : entry)))}
-                onRemoved={(id) => setPages((current) => (current ?? []).filter((entry) => entry.id !== id))} />
-            ))}
-          </ul>
-        )}
+        {pages !== null && live.length === 0 && !error && <SettingsTextRow>{t("pages.apps.none")}</SettingsTextRow>}
+        {live.length > 0 && list(live)}
+      </SettingsGroup>
+      <SamplesGroup onCopied={(page) => setPages((current) => [...(current ?? []), page])} />
+      <SettingsGroup title={t("pages.apps.unpublished")} groupId="pages.apps.unpublished">
+        <SettingsTextRow>{t("pages.apps.unpublishedHint")}</SettingsTextRow>
+        {pages !== null && unpublished.length === 0 && <SettingsTextRow>{t("pages.apps.emptyUnpublished")}</SettingsTextRow>}
+        {unpublished.length > 0 && list(unpublished)}
       </SettingsGroup>
       {admin && <OrganizationPages />}
     </section>

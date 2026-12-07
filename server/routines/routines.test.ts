@@ -5761,6 +5761,29 @@ describe("truthful run endings and stranded waits (2026-11-01)", () => {
     expect(runOf(h).status).toBe("completed");
   });
 
+  it("the continuation of a run's turn is marked on the run and never taken twice (#4877)", async () => {
+    // #6384: the run acts as the chosen person through one account exchange
+    // per turn of the run; the continuation's turn is one of them.
+    const h = harness(start);
+    const routine = h.manager.create(input());
+    h.manager.runNow(routine.id); await h.manager.tick();
+    tool(h, "thread-1", "a", "mail_search", true);
+    send(h, { threadId: "thread-1", itemId: "b", type: "item.started", itemType: "tool", title: "mail_move" });
+    done(h, "thread-1");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // the run is still running, on its second turn: the continuation is on it
+    expect(runOf(h).status).toBe("running");
+    expect(runOf(h).finalMessageContinued).toBe(true);
+    // the continuation's turn ends the same way: tool steps, no final message
+    send(h, { threadId: "thread-1", itemId: "c", type: "item.started", itemType: "tool", title: "mail_move" });
+    done(h, "thread-1");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // the second ending without a final message fails the run, never a third turn
+    expect(h.started).toHaveLength(2);
+    expect(runOf(h).status).toBe("failed");
+    expect(runOf(h).error).toContain(ROUTINE_FINAL_MESSAGE_LOST.slice(0, 60));
+  });
+
   it("a tool started before the final message whose failure lands after it leaves the run green", async () => {
     const h = harness(start);
     const routine = h.manager.create(input());

@@ -7,11 +7,6 @@ import type { LimitDispatch, LimitFailoverHostDeps } from "./limit-failover-host
 import { creditRefusal, personOwnAccount, type LimitCandidate, type LimitEngine } from "./limit-failover.ts";
 import { limitKindOf, type LimitKind } from "./limit-reset-time.ts";
 
-export interface AccountRetry {
-  selection: ModelSelection;
-  tried: string[];
-}
-
 type Refusal = { message: string; resetsAt?: number; scope?: "model" };
 type ResetOf = (kind: LimitKind, cause: string | undefined, error: Refusal | undefined) => { resetsAt: number };
 

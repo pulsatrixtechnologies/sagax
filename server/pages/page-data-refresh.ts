@@ -32,6 +32,8 @@
 // open (their open page reads it again), never for a page nobody has open.
 import type { PageDataSchedule } from "../../shared/page-capabilities.ts";
 import { redactSecretsInText } from "../redact.ts";
+import type { PageDataRefreshRecord, PageError, PageRecord } from "./page-record-types.ts";
+export type { PageDataRefreshRecord } from "./page-record-types.ts";
 
 /** Seconds between two refreshes of a page: the artifacts' bounds
  * (ARTIFACT_LIMITS.minInterval, maxInterval). */
@@ -42,19 +44,6 @@ export const PAGE_DATA_REFRESH_DEFAULT_SECONDS = 600;
 /** How long one read may take before it is refused as unavailable. */
 export const PAGE_DATA_REFRESH_TIMEOUT_MS = 30_000;
 
-export interface PageDataRefreshRecord {
-  /** Whether the person set a schedule. */
-  enabled: boolean;
-  /** Seconds between two refreshes. */
-  intervalSeconds: number;
-  /** When the declared data last refreshed, or 0 before the first run. */
-  at: number;
-  /** The person's last data read needs their answer (an Ask first with no
-   * answer yet): the schedule stays, nothing more is read until they answer. */
-  waiting: boolean;
-  /** The last error, masked and cut; "" when the last run went well. */
-  error: string;
-}
 
 /** A read of the person's own connector that their page made (#6378): run
  * again on the interval and by Refresh now. `by` is how the page knew that
@@ -196,7 +185,13 @@ export function parsePageDataRefresh(value: unknown): { ok: true; value: PageDat
 /** The person's schedule on their page: the record the refresher keeps
  * (when it ran, the last error) stays; null turns the schedule off. Pure
  * of side effects beyond the page store's own write. */
-export function setPageDataRefresh(pages: Pick<import("./published-pages.ts").PublishedPages, "dataRefresh" | "setDataRefresh">, page: { id: string }, change: PageDataRefreshChange): import("./published-pages.ts").PageRecord | import("./published-pages.ts").PageError {
+/** The two methods of the page store (PublishedPages) this reads and writes. */
+type PageDataRefreshStore = {
+  dataRefresh(id: string): PageDataRefreshRecord | null;
+  setDataRefresh(id: string, record: PageDataRefreshRecord | null): PageRecord | PageError;
+};
+
+export function setPageDataRefresh(pages: PageDataRefreshStore, page: { id: string }, change: PageDataRefreshChange): PageRecord | PageError {
   const record = pageDataRefreshRecord(pages.dataRefresh(page.id)) ?? off();
   return pages.setDataRefresh(page.id, change === null ? { ...record, enabled: false } : { ...record, enabled: true, intervalSeconds: change.intervalSeconds });
 }

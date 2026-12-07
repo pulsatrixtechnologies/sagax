@@ -3,7 +3,23 @@
 // Flag off keeps today's steer-while-thinking behavior.
 import { describe, expect, it } from "vitest";
 
+import { callSettingsOn, DEFAULT_CALL_SETTINGS } from "./call-settings";
 import { bargeInEffects, thinkingCueMs } from "./duplex-policy";
+
+describe("Full duplex and the server", () => {
+  const on = { ...DEFAULT_CALL_SETTINGS, fullDuplex: true };
+
+  it("a call runs without it where the server does not run that path: no turn is sent before the phrase ends", () => {
+    expect(callSettingsOn(on, false).fullDuplex).toBe(false);
+    // the person's choice is kept for a server that does
+    expect(on.fullDuplex).toBe(true);
+    expect(callSettingsOn(on, true).fullDuplex).toBe(true);
+  });
+
+  it("stays off when the person left it off, whatever the server runs", () => {
+    expect(callSettingsOn({ ...on, fullDuplex: false }, true).fullDuplex).toBe(false);
+  });
+});
 
 describe("duplex barge-in policy", () => {
   it("duplex talking while the bot is thinking does not interrupt: the send forks or stops", () => {

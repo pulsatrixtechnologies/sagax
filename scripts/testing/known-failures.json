@@ -26,18 +26,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "src/components/markdown/MarkdownEditor.surfaces.test.ts",
-      "test": "markdown fields > About me: mounts with the saved text and saves on blur",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/boot-host-order.test.ts",
       "test": "binds every name a leaf reads through host in that table",
       "platforms": [
@@ -164,34 +152,10 @@
       "since": "2026-11-11"
     },
     {
-      "file": "src/components/BotSettingsDialog.simple.test.ts",
-      "test": "bot panel in Simple mode > shows Activity and Library, no Computer card and no More tab",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/provider-key-flow.test.ts",
       "test": "switching the workspace endpoint moves discovery and existing chats without changing a private connection",
       "platforms": [
         "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "src/lib/composer-placeholder.test.ts",
-      "test": "composerPlaceholder > invites an answer to a waiting question, and says it stays open",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
       ],
       "owner": "unassigned",
       "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
@@ -204,16 +168,6 @@
         "macos-latest",
         "ubuntu-latest",
         "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/voice/voice-fast-turn.e2e.test.ts",
-      "test": "runs a call on the fast model from a short context in one warm session, and the conversation keeps its own",
-      "platforms": [
-        "macos-latest"
       ],
       "owner": "unassigned",
       "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
@@ -409,16 +363,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "src/components/skin-fx/skin-fx.test.ts",
-      "test": "the Appearance gallery's layout > sets the preview band full width above the tabs, one grid under them, stacked in a narrow pane",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/long-running-chief.e2e.test.ts",
       "test": "carries a consult-and-implement job over several teammate turns, through a step cap, to one final answer",
       "platforms": [
@@ -461,18 +405,6 @@
     {
       "file": "server/team-setup.e2e.test.ts",
       "test": "Clive reviews multi-provider teams once, continues after each decision, and preserves existing threads through setup and deletion",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "src/components/ChatView.messaged-receipt.test.ts",
-      "test": "team note row > draws nothing, neither a bubble nor its fallback text",
       "platforms": [
         "macos-latest",
         "ubuntu-latest",
@@ -639,28 +571,6 @@
       "test": "(whole file)",
       "platforms": [
         "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "src/components/ios-mascot-export.test.ts",
-      "test": "the phone's copy of the mascot looks > carries the Shapes engine's numbers and frames it draws, every face and every move",
-      "platforms": [
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "src/components/ios-mascot-export.test.ts",
-      "test": "the phone's copy of the mascot looks > carries the Shapes volume and motion: the slices, the bend, the eyes, the inks, the ground and the moves over time",
-      "platforms": [
-        "ubuntu-latest",
-        "windows-latest"
       ],
       "owner": "unassigned",
       "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
@@ -1287,16 +1197,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/imessage/imessage.test.ts",
-      "test": "Messages send > sends a file from the bot folder by iMessage and refuses one outside it",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/remote-support/remote-support-local.test.ts",
       "test": "remote support on this computer > creates a key for one session only, mode 0600 in 0700 folders, under pending",
       "platforms": [
@@ -1488,27 +1388,7 @@
     },
     {
       "file": "server/server-writes.test.ts",
-      "test": "bots.json saves > land once per batch, and the file holds every change when the batch returns",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/server-writes.test.ts",
       "test": "bots.json saves > write a permission change at once, even inside a batch",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/server-writes.test.ts",
-      "test": "bots.json saves > keep a change whose batched save failed, and the next save writes it",
       "platforms": [
         "windows-latest"
       ],
@@ -1529,16 +1409,6 @@
     {
       "file": "server/tailcat-bin.test.ts",
       "test": "resolveTailcatBinary > uses a staged checkout copy before PATH, and an absolute override before either",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "scripts/testing/known-failures.test.ts",
-      "test": "the command line > keeps a listed test that passed in a run on Linux only, since it may still fail on Windows or macOS",
       "platforms": [
         "windows-latest"
       ],
@@ -1899,16 +1769,6 @@
     {
       "file": "server/terminal-resources/adapters/tailcat.test.ts",
       "test": "tailcat terminal adapter > opens the shell with the shipped binary and does not return the address",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "shared/settings-actions.test.ts",
-      "test": "the settings registry > docs/settings-actions.md is the registry's inventory (pnpm gen:settings-doc)",
       "platforms": [
         "windows-latest"
       ],

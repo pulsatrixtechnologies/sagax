@@ -19,12 +19,17 @@ function scheduleVoiceCallWatchdog(botId: string, threadId: string) {
       host.voiceCallRetried.add(words.id);
       if (host.voiceCallRetried.size > 5_000) host.voiceCallRetried.delete(host.voiceCallRetried.values().next().value!);
       console.warn(`[voice-call] thread ${threadId}: no answer to the words said on the call; running the turn again`);
+      // The turn runs as the person whose words it answers, as every other
+      // automatic re-entry does (#2191): another speaker is another engine
+      // process, a cold start in the middle of the call.
+      const speaker = host.threadContinuationSpeaker(threadId);
       void host.startTurn(botId, host.voiceCallRecoveryPrompt(words.text ?? ""), {
         threadId,
         userMessage: words,
         // the words ride in the prompt: not twice through the replay
         excludeMessageIds: [words.id],
-        ...(words.sender ? { sender: words.sender } : {})
+        ...(words.sender ? { sender: words.sender } : {}),
+        ...(speaker ? { speaker } : {})
       }).catch((error) => console.warn(`[voice-call] thread ${threadId}: the retry could not start: ${error instanceof Error ? error.message : String(error)}`));
     } catch (error) {
       console.warn("[voice-call] watchdog failed", error);

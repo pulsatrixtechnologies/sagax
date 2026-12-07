@@ -537,6 +537,20 @@ describe("voice mode routes", () => {
     expect(realtime.openUpstream).not.toHaveBeenCalled();
   });
 
+  it("says it runs the full-duplex call path only when it does, so a page sends no early turn elsewhere", async () => {
+    const { call } = harness({ ownKeys: { "sub-ada": OWN_KEY } } as Options);
+    const before = process.env.SAGAX_VOICE_FULL_DUPLEX;
+    try {
+      delete process.env.SAGAX_VOICE_FULL_DUPLEX;
+      expect((await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" })).body).not.toHaveProperty("duplex");
+      process.env.SAGAX_VOICE_FULL_DUPLEX = "1";
+      expect((await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" })).body).toMatchObject({ duplex: true });
+    } finally {
+      if (before === undefined) delete process.env.SAGAX_VOICE_FULL_DUPLEX;
+      else process.env.SAGAX_VOICE_FULL_DUPLEX = before;
+    }
+  });
+
   it("reports who pays without the key", async () => {
     const { call } = harness({ ownKeys: { "sub-ada": OWN_KEY } });
     const out = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });

@@ -27,7 +27,7 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { GroupView } = await import("./GroupView");
 
-const orla = { id: "mel", name: "Orla", color: "blue", threadId: "mel-thread", messages: [] } as unknown as Bot;
+const orla = { id: "mel", name: "Orla", color: "blue", threadId: "mel-thread", messages: [], modelSelection: { instanceId: "claude", model: "opus" } } as unknown as Bot;
 fixture.bots = [orla];
 const ask: Message = { id: "ask", role: "user", kind: "text", at: 1_000, text: "Can you check the board?" };
 const wait = (ok?: boolean): Message => ({
@@ -80,6 +80,20 @@ describe("a member busy in another conversation", () => {
   it("holds the room's Stop on the line, the composer's own interrupt", () => {
     render(room([ask, wait()], true));
     expect(host.querySelector("[data-composer-stop]")).toBeNull();
+    const stop = host.querySelector<HTMLButtonElement>("[data-turn-presence-slot] [data-turn-stop]")!;
+    expect(stop).not.toBeNull();
+    fixture.dispatch.mockClear();
+    flushSync(() => stop.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "interruptGroup", groupId: "room", threadId: "room-thread" });
+  });
+
+  it("keeps Stop after a non-terminal note while the thread still works", () => {
+    const note: Message = {
+      id: "note", role: "bot", kind: "text", at: 2_500, text: "Checking the board.",
+      turnId: "turn-1", turnTerminal: false,
+      from: { botId: "mel", name: "Orla", color: "blue" },
+    };
+    render({ ...room([ask, note], true), busyBotId: "mel", turnStartedAt: 1_500 });
     const stop = host.querySelector<HTMLButtonElement>("[data-turn-presence-slot] [data-turn-stop]")!;
     expect(stop).not.toBeNull();
     fixture.dispatch.mockClear();

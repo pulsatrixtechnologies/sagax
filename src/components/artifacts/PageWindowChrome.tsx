@@ -10,18 +10,22 @@
 //   - PageWindowFrame wraps everything the window draws (main.tsx), from the
 //     first frame: a drag strip across the top first (WindowDragStrip), so
 //     the window moves while the app loads, on the sign-in screen, on an
-//     error, before the page shows; the caption buttons last, so their
-//     no-drag cuts into every drag region above them (Blink resolves
+//     error, before the page shows; every control drawn after it is cut out
+//     of it (styles.css, data-page-window-strip); the caption buttons last,
+//     so their no-drag cuts into every drag region above them (Blink resolves
 //     -webkit-app-region in DOM order).
-//   - the page's header (PageSurface) keeps clear of the system's buttons
-//     (usePageWindowInset) and is the drag handle once the page shows
-//     (its strip, #6379), every control in it cut out.
-//   - the header hides until the pointer is over the window (#2336,
-//     useHoverChrome); the system's buttons and the drag strip stay.
+//   - the page's bar (PageSurface) is a row of its own above the app
+//     (usePageBar): the app's frame starts under it, so the drag region
+//     never covers the app and the whole app stays clickable; the whole row
+//     moves the window (its strip, #6379), every control in it cut out, and
+//     it keeps clear of the system's buttons.
+//   - the bar's controls hide until the pointer is over the window (#2336,
+//     useHoverChrome); the row, the system's buttons and the strip stay.
 import { useEffect, useState, type ReactNode } from "react";
 
 import { useCaptionChrome, useDesktopCapabilities, WindowDragStrip } from "../DesktopCapabilities";
 import { WindowCaptionButtons } from "../WindowCaptionButtons";
+import { cn } from "@/lib/cn";
 import { pageIdOfWindow } from "@/lib/page-windows";
 
 /** Whether this document is a page's own window (`/artifact-window` with a
@@ -39,22 +43,41 @@ export function PageWindowFrame({ children }: { children?: ReactNode }) {
   const { windowsCaption } = useCaptionChrome();
   return (
     <>
-      <WindowDragStrip />
+      <WindowDragStrip pageWindow />
       {children}
       <WindowCaptionButtons visible={windowsCaption && Boolean(window.ogb?.windowControls)} />
     </>
   );
 }
 
-/** The room a page window's header keeps for the system's window buttons:
+/** The room a page window's bar keeps for the system's window buttons:
  * left of the macOS traffic lights (16px in, three lights), right of the
  * Windows caption buttons (three 44px buttons, WindowCaptionButtons, and a
  * gap). Nothing where the chrome is native. */
-export function usePageWindowInset(): string | undefined {
+function usePageWindowInset(): string | undefined {
   const { capabilities } = useDesktopCapabilities();
   if (capabilities.windowChrome === "mac-inset") return "ps-20";
   if (capabilities.windowChrome === "win-caption") return "pe-[140px]";
   return undefined;
+}
+
+/** Where a page's bar sits, as classes for PageSurface: the bar itself
+ * (`header`), what is drawn right under it in the page's column (`under`)
+ * and the side panel (`side`). Over its conversation and in a browser tab
+ * the bar floats over the page, as it always has. In the page's own window
+ * (`own`) it is a row above the app, the height of the main window's bars
+ * (h-14, --app-topbar-height), on the window's ground with a hairline under
+ * it as the main window's docked bars have: the app's frame starts under it
+ * and nothing in the page's column has to keep clear of it. `shown` is the
+ * hover state (#2336): only the bar's controls fade, the row stays. */
+export function usePageBar(own: boolean, shown: boolean) {
+  const inset = usePageWindowInset();
+  if (!own) return { header: "absolute inset-x-0 top-0", under: "mt-14", side: "pt-16" };
+  return {
+    header: cn("relative shrink-0 border-b border-hairline/40 bg-app [&>*]:transition-opacity [&>*]:duration-150 motion-reduce:[&>*]:transition-none", !shown && "[&>*]:opacity-0", inset),
+    under: undefined,
+    side: undefined,
+  };
 }
 
 const menuIsOpen = () => typeof document !== "undefined" && document.querySelector("[role=menu]") !== null;

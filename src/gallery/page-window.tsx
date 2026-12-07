@@ -4,13 +4,15 @@
  * keeping clear of the system's buttons, in each state of the window. Not
  * shipped in the app. The frame of the page is the gallery's synthetic page.
  * ?platform=darwin|win32|linux&lang=<code>&skin=<id>
- * &state=page|loading|gone|boot (the page; the app loading; the app deleted;
- * the very first frame, before the app draws) */
+ * &state=page|loading|gone|boot|error (the page; the app loading; the app
+ * deleted; the very first frame, before the app draws; the error screen)
+ * &appearance=own (an app drawn in its own style, not the app's) */
 import "./page-window-bridge";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { PageWindowFrame } from "../components/artifacts/PageWindowChrome";
+import { PageBoundary } from "../components/PageBoundary";
 import { PageSurface } from "../components/PageViewer";
 import { loadLocale, t } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -30,6 +32,7 @@ const page: PublishedPageSummary = {
   botId: "bot-gallery", threadId: "thread-gallery", createdAt: now - 86_400_000, updatedAt: now, expired: false, comments: 0,
   versions: [{ n: 1, kind: "html", title: "Monthly report", createdAt: now - 3_600_000, state: "published", bytes: 1400, botId: "bot-gallery" }],
   url: `https://sagax.example.com/pages/view/${"x".repeat(22)}.${"y".repeat(32)}`, path: "/pages/view/x", reachable: true,
+  ...(params.get("appearance") === "own" ? { appearance: "own" as const } : {}),
 };
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -49,8 +52,14 @@ window.fetch = async (input, init) => {
 
 const store = { state: {}, dispatch: () => {}, flushBotPatches: async () => null } as unknown as ReturnType<typeof useStore>;
 
+function Broken(): never {
+  throw new Error("Synthetic error for the gallery");
+}
+
 function Body() {
   if (state === "boot") return null;
+  // the window's error screen (main.tsx wraps the window in PageBoundary)
+  if (state === "error") return <PageBoundary><Broken /></PageBoundary>;
   // the window's "loading" screen (ArtifactStandaloneWindow), as it draws it
   if (state === "loading") {
     return (

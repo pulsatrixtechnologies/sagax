@@ -146,7 +146,7 @@ that kind. Each installed CLI must answer `--version` or the build fails.
 
 | Engine | Driver | Installed as | Pinned | Licence |
 |---|---|---|---|---|
-| Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.318 | Anthropic Commercial Terms |
+| Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.337 | Anthropic Commercial Terms |
 | Codex (and the ChatGPT plan instance) | `codex` | npm `@openai/codex` | 0.174.0 | Apache-2.0 |
 | pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.8.0 | MIT |
 | Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.72.0 | Apache-2.0 |

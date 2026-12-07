@@ -61,7 +61,7 @@ services:
       OMB_TWILIO_API_KEY_SID: ${OMB_TWILIO_API_KEY_SID:-}
       OMB_TWILIO_API_KEY_SECRET: ${OMB_TWILIO_API_KEY_SECRET:-}
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q openmausbot"]
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -qE \"sagax|openmausbot\""]
       interval: 30s
       timeout: 5s
       retries: 3

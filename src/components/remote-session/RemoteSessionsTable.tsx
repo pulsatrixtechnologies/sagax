@@ -10,9 +10,12 @@
 // then one muted line with the same facts.
 import { FileText, KeyRound, Monitor, ShieldOff, Square } from "lucide-react";
 
+import { readableOr } from "../../../shared/human-id";
 import { formatEndLabel, type RemoteSessionView } from "../../../shared/remote-session";
 import type { RemoteSessionAdminRow } from "../../../shared/remote-session-admin";
-import { PageMenuItem, RowMenu } from "@/components/content-page";
+import { PAGE_PRIMARY_SMALL_BUTTON, PageMenuItem, RowMenu } from "@/components/content-page";
+import { CardRow } from "@/components/profile-card";
+import { InlineRemoteSessionLogs } from "./RemoteSessionLogs";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { durationLabel, startedLabel } from "./remote-session-format";
@@ -32,6 +35,15 @@ export function viewFromRow(row: RemoteSessionAdminRow): RemoteSessionView {
     ...(row.host ? { hostname: row.host } : {}),
     ...(row.user ? { user: row.user } : {}),
     suggestions: [],
+  };
+}
+
+/** Older servers can fall back to internal identifiers when a name is absent. */
+export function profileSessionLabels(row: RemoteSessionAdminRow) {
+  return {
+    host: readableOr(row.host, t("myDevices.computer")),
+    bot: readableOr(row.botLabel, t("remoteSessions.col.bot")),
+    user: readableOr(row.user, ""),
   };
 }
 
@@ -73,7 +85,7 @@ function consentLine(row: RemoteSessionAdminRow): string {
   ].filter(Boolean).join(" · ");
 }
 
-export function RemoteSessionRowView({ row, admin, now, onControl, onLogs, onEnd, onRevoke }: {
+export function RemoteSessionRowView({ row, admin, now, onControl, onLogs, onEnd, onRevoke, profile, logsOpen }: {
   row: RemoteSessionAdminRow;
   admin: boolean;
   now: number;
@@ -81,6 +93,8 @@ export function RemoteSessionRowView({ row, admin, now, onControl, onLogs, onEnd
   onLogs: () => void;
   onEnd: () => void;
   onRevoke: (row: RemoteSessionAdminRow) => void;
+  profile?: boolean;
+  logsOpen?: boolean;
 }) {
   const live = row.status === "connected";
   const canControl = live && row.reachable && remoteControllable(viewFromRow(row));
@@ -92,6 +106,35 @@ export function RemoteSessionRowView({ row, admin, now, onControl, onLogs, onEnd
   const endsTip = t("remoteSessionsAdmin.col.ends") + ": " + formatEndLabel(row.endAt);
   const os = `${t(`remoteSessionsAdmin.os.${row.os}`)}${row.osKnown ? "" : " ?"}`;
   const folded = [row.unattended ? t("remoteSessionsAdmin.unattended.yes") : "", row.botLabel, row.user ?? "-", started, duration, mode].filter(Boolean).join(" · ");
+  if (profile) {
+    const labels = profileSessionLabels(row);
+    const facts = [statusLabel(row.status), mode, os, labels.user, started, duration].filter(Boolean).join(" · ");
+    return (
+      <div role="listitem" data-remote-admin-row="" data-session-id={row.id} data-status={row.status}>
+        <CardRow rowId={row.id}
+          icon={<span className={cn("size-2 rounded-full", STATUS_DOT[row.status])} />}
+          label={`${labels.host} · ${labels.bot}`}
+          state={<span className="block whitespace-normal break-words">
+            {facts} · {endsTip}
+            {row.unattended && <span className="block" data-remote-admin-unattended="">
+              {consentLine(row)}{row.signed === false && <span className="text-warning"> · {t("remoteSessionsAdmin.unattended.unsigned")}</span>}
+            </span>}
+          </span>}
+          meta={<div className="flex flex-wrap items-center gap-2">
+            {canControl && <button type="button" className={PAGE_PRIMARY_SMALL_BUTTON} data-remote-admin-control="" onClick={onControl}>{t("remoteSessionsAdmin.action.control")}</button>}
+            {live && <button type="button" className={cn(ROW_BUTTON, "text-danger")} data-remote-admin-end="" onClick={onEnd}>{t("remoteSessions.end")}</button>}
+            {canRevoke && <button type="button" className={cn(ROW_BUTTON, "text-danger")} data-remote-admin-revoke="" onClick={() => onRevoke(row)}>{t("remoteSessionsAdmin.unattended.revoke")}</button>}
+            <button type="button" className={ROW_BUTTON} data-remote-admin-logs-open="" aria-expanded={logsOpen} onClick={onLogs}>{t("remoteSessionsAdmin.action.logs")}</button>
+          </div>}>
+          {logsOpen && (
+            <div className="space-y-2 pl-11">
+              <InlineRemoteSessionLogs id={row.id} />
+            </div>
+          )}
+        </CardRow>
+      </div>
+    );
+  }
   const menuItems = (close: () => void) => <>
     {live && <PageMenuItem icon={Square} data-remote-admin-end="" onClick={() => { close(); onEnd(); }}>{t("remoteSessions.end")}</PageMenuItem>}
     {canRevoke && <PageMenuItem icon={ShieldOff} data-remote-admin-revoke="" onClick={() => { close(); onRevoke(row); }}>{t("remoteSessionsAdmin.unattended.revoke")}</PageMenuItem>}

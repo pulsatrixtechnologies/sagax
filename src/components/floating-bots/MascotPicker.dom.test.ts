@@ -76,17 +76,18 @@ describe("the mascot picker's panel", () => {
 
   it("regression #4076: no source bar and no strip under the mascot's name", async () => {
     await mountPicker(makeBot());
-    // the old source bar (Avatar source / search / tools): gone; Upload is a real tab [D-20261130-044]
+    // the old source bar (Avatar source / search / tools) is gone, and so are Generate and Upload (#6416)
     expect(host.querySelector("[data-appearance-modes], [data-appearance-mode], [data-mascot-search], [data-mascot-tools], [data-avatar-upload]")).toBeNull();
     expect(host.querySelector('[role="tablist"][aria-label="Avatar source"]')).toBeNull();
     expect(host.textContent).not.toMatch(/Search \d+ mascots/);
     expect(host.textContent).not.toMatch(/\bGenerate\b/);
+    expect(host.textContent).not.toMatch(/\bUpload\b/);
     // the strip: no family line, no In use pill, no moves menu, no Play a move
     expect(host.querySelector("[data-mascot-summary], [data-mascot-action], [data-mascot-moves], [data-mascot-move-list], [data-mascot-play], [data-mascot-controls]")).toBeNull();
     expect(host.textContent).not.toMatch(/In use|\d+ moves|Play a move/);
-    // [D-20261130-044] Bot / Characters / Upload (Generate only when wired); Randomize stays gone
-    expect(host.querySelectorAll('[data-mascot-picker-tabs] [role="tab"]').length).toBe(3);
-    expect([...host.querySelectorAll('[data-mascot-picker-tabs] [role="tab"]')].map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters", "upload"]);
+    // [D-20261130-044] Bot / Characters; Generate and Upload left (#6416); Randomize stays gone
+    expect(host.querySelectorAll('[data-mascot-picker-tabs] [role="tab"]').length).toBe(2);
+    expect([...host.querySelectorAll('[data-mascot-picker-tabs] [role="tab"]')].map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters"]);
     expect(host.querySelector("[data-character-option]")).not.toBeNull();
     expect(host.querySelector("[data-mascot-filter], [data-mascot-randomize]")).toBeNull();
     expect(host.querySelector("[data-mascot-picker-reset]")).not.toBeNull();
@@ -171,7 +172,7 @@ describe("the mascot picker's panel", () => {
     resetMaterialSupport(null);
   });
 
-  it("the four tabs and Reset sit on ONE measured row in English and French when Generate is present [D-20261130-044]", async () => {
+  it("Bot, Characters and Reset sit on ONE measured row in English and French [D-20261130-044] (#6416)", async () => {
     // happy-dom has no CSS layout: stub boxes from the labels' measured widths
     // (same estimate as tabsChromeFits) packed left-to-right on one row.
     const glyph = 7.2;
@@ -195,12 +196,12 @@ describe("the mascot picker's panel", () => {
     };
     for (const lang of ["en", "fr"] as const) {
       setLocale(lang);
-      await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }), { onGenerate: async () => "" });
+      await mountPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "cup" }) }));
       const picker = host.querySelector<HTMLElement>("[data-mascot-picker]")!;
       expect(picker.className).toContain("w-[400px]");
       const tablist = host.querySelector("[data-mascot-picker-tabs]")!;
       const tabs = [...tablist.querySelectorAll<HTMLElement>("[data-mascot-picker-tab]")];
-      expect(tabs.map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters", "generate", "upload"]);
+      expect(tabs.map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters"]);
       for (const tab of tabs) {
         expect([...tab.classList]).toEqual(expect.arrayContaining(["text-[13px]", "leading-[18px]", "px-1.5", "py-1"]));
       }
@@ -211,10 +212,10 @@ describe("the mascot picker's panel", () => {
       sameRow([...tabs, reset]);
       expect(tabs.at(-1)!.getBoundingClientRect().right).toBeLessThanOrEqual(reset.getBoundingClientRect().left + 0.5);
       if (lang === "en") {
-        expect(tabs.map((tab) => tab.textContent)).toEqual(["Bot", "Characters", "Generate", "Upload"]);
+        expect(tabs.map((tab) => tab.textContent)).toEqual(["Bot", "Characters"]);
         expect(host.querySelector("[data-mascot-picker-gear]")!.getAttribute("aria-label")).toBe("Settings");
       } else {
-        expect(tabs.map((tab) => tab.textContent)).toEqual(["Bot", "Personnages", "Générer", "Importer"]);
+        expect(tabs.map((tab) => tab.textContent)).toEqual(["Bot", "Personnages"]);
         expect(reset.textContent).toBe("Remettre");
       }
       await act(async () => root.render(createElement("div")));
@@ -282,9 +283,11 @@ describe("the picker's grid and colours", () => {
   });
 
   it("shows the Bot and Characters tabs, one grid at a time", () => {
-    // [D-20261130-044] Bot / Characters / Upload (Generate when wired)
+    // [D-20261130-044] Bot / Characters; Generate and Upload are gone (#6416)
     const html = renderPicker(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "pumpkin" }) }));
-    expect([...html.matchAll(/data-mascot-picker-tab="(\w+)"/g)].map((match) => match[1])).toEqual(["bot", "characters", "upload"]);
+    expect([...html.matchAll(/data-mascot-picker-tab="(\w+)"/g)].map((match) => match[1])).toEqual(["bot", "characters"]);
+    expect(html).not.toContain('data-mascot-picker-tab="generate"');
+    expect(html).not.toContain('data-mascot-picker-tab="upload"');
     expect(html).toMatch(/data-mascot-picker-tab="bot"[^>]*aria-selected="true"/);
     expect(html).not.toContain("data-appearance-tab");
     expect(html).toMatch(/data-character-shape="pumpkin"[^>]*aria-pressed="true"[^>]*aria-label="Pumpkin"/);
@@ -397,68 +400,16 @@ describe("picking in the grid", () => {
     expect(patches).toEqual([{ mascotLook: expect.objectContaining({ character: "shape", shape: "cup" }) }]);
   });
 
-  it("the Upload tab imports a definition: accepted becomes the bot's own shape, refused says why and saves nothing", async () => {
+  it("keeps a shape the bot already wears, and never offers Generate or Upload (#6416)", async () => {
     const kite = { version: 1, id: "kite", name: "Kite", body: { path: "M50 10L86 50L50 90L14 50Z" }, eyes: { x: 50, y: 48, spacing: 14, scale: 1 } };
-    await mount(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "star" }) }));
-    const type = async (value: string) => {
-      const field = document.querySelector<HTMLTextAreaElement>("[data-mascot-add-import] textarea")!;
-      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
-      await act(async () => field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
-      await act(async () => document.querySelector<HTMLButtonElement>("[data-mascot-import]")!.click());
-    };
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="upload"]')!.click());
-    expect(document.querySelector('[data-mascot-picker-form="upload"]')).not.toBeNull();
-    expect(document.querySelector("[data-mascot-add-generate]")).toBeNull();
-    await type(JSON.stringify({ ...kite, eyes: { ...kite.eyes, scale: 9 } }));
-    expect(patches).toEqual([]);
-    expect(document.querySelector('[data-mascot-import-reasons] [data-reason="eyesSize"]')?.textContent).toContain("eyes");
-    await type("Here it is:\n```json\n" + JSON.stringify(kite) + "\n```");
-    expect(patches).toHaveLength(1);
-    expect(patches[0]!.mascotLook).toMatchObject({ character: "shape", shape: "star", avatarDef: { id: "kite", name: "Kite" } });
-    // added: back on Bot, the shape is the bot's own tile, worn
-    expect(host.querySelector("[data-mascot-picker-grid]")?.getAttribute("data-mascot-picker-grid")).toBe("bot");
+    await mount(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "star", avatarDef: kite }) }));
+    expect([...host.querySelectorAll("[data-mascot-picker-tab]")].map((tab) => tab.getAttribute("data-mascot-picker-tab"))).toEqual(["bot", "characters"]);
+    expect(host.querySelector("[data-mascot-picker-form], [data-mascot-add], [data-mascot-generate], [data-mascot-import]")).toBeNull();
     expect(host.querySelector("[data-own-shape]")?.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelector('[data-character-shape="star"]')?.getAttribute("aria-pressed")).toBe("false");
-  });
-
-  it("Generate shows a preview: Keep adds after the same check as Import, Retry asks again, Cancel drops the draft (#5450)", async () => {
-    const kite = { version: 1, id: "kite", name: "Kite", body: { path: "M50 10L86 50L50 90L14 50Z" }, eyes: { x: 50, y: 48, spacing: 14, scale: 1 } };
-    const onGenerate = vi.fn(async () => JSON.stringify(kite));
-    await mount(makeBot({ mascotLook: botMascotLook({ character: "shape", shape: "star" }) }), { onGenerate });
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="generate"]')!.click());
-    expect(document.querySelector("[data-mascot-add-generate]")).not.toBeNull();
-    const field = document.querySelector<HTMLTextAreaElement>("[data-mascot-add-generate] textarea")!;
-    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, "a paper kite");
-    await act(async () => field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
-    await act(async () => document.querySelector<HTMLButtonElement>("[data-mascot-generate]")!.click());
-    await act(async () => { await Promise.resolve(); });
-    expect(onGenerate).toHaveBeenCalledWith("a paper kite");
-    expect(patches).toEqual([]);
-    expect(document.querySelector("[data-mascot-generate-preview]")).not.toBeNull();
-    expect(document.querySelector("[data-mascot-generate-name]")?.textContent).toBe("Kite");
-    expect(document.querySelector("[data-mascot-generate-keep]")).not.toBeNull();
-    expect(document.querySelector("[data-mascot-generate-retry]")).not.toBeNull();
-    expect(document.querySelector("[data-mascot-generate-cancel]")).not.toBeNull();
-    // preview replaces the Generate form [M-20261127-191]
-    expect(document.querySelector("[data-mascot-add-import]")).toBeNull();
-    expect(document.querySelector("[data-mascot-add-generate]")).toBeNull();
-    await act(async () => document.querySelector<HTMLButtonElement>("[data-mascot-generate-cancel]")!.click());
-    expect(document.querySelector("[data-mascot-generate-preview]")).toBeNull();
-    expect(document.querySelector("[data-mascot-add-generate]")).not.toBeNull();
-    expect(patches).toEqual([]);
-    await act(async () => document.querySelector<HTMLButtonElement>("[data-mascot-generate]")!.click());
-    await act(async () => { await Promise.resolve(); });
-    expect(document.querySelector("[data-mascot-add-import]")).toBeNull();
-    await act(async () => document.querySelector<HTMLButtonElement>("[data-mascot-generate-retry]")!.click());
-    await act(async () => { await Promise.resolve(); });
-    expect(onGenerate).toHaveBeenCalledTimes(3);
-    expect(patches).toEqual([]);
-    expect(document.querySelector("[data-mascot-generate-preview]")).not.toBeNull();
-    expect(document.querySelector("[data-mascot-add-import]")).toBeNull();
-    await act(async () => document.querySelector<HTMLButtonElement>("[data-mascot-generate-keep]")!.click());
-    expect(patches).toHaveLength(1);
-    expect(patches[0]!.mascotLook).toMatchObject({ character: "shape", avatarDef: { id: "kite", name: "Kite" } });
-    expect(host.querySelector("[data-mascot-picker-grid]")?.getAttribute("data-mascot-picker-grid")).toBe("bot");
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-mascot-picker-tab="characters"]')!.click());
+    expect(host.querySelector("[data-mascot-picker-form], [data-mascot-add]")).toBeNull();
+    expect(host.querySelector("[data-character-option]")).not.toBeNull();
   });
 
   it("lists every skin, a locked one with its padlock and how to unlock it, never selectable", async () => {

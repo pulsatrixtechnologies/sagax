@@ -70,10 +70,10 @@ describe("rendered references", () => {
     expect(html).toContain(">the drag fix</a>");
     expect(html).not.toContain("data-github-ref");
     expect(html).toContain("<code");
-    // 2318f1736 adds zero-width wrap points after inline path separators.
+    // A slash can wrap, and the break is not a character a copy would keep.
     const code = /<code[^>]*>([\s\S]*?)<\/code>/.exec(html)?.[1];
-    expect(code).toBe("a/\u200Bapp#8");
-    expect(code?.replace(/\u200B/g, "")).toBe("a/app#8");
+    expect(code).toMatch(/^a\/<wbr\s*\/?>app#8$/);
+    expect(code).not.toMatch(/\u200B/);
   });
 
   it("leaves other links plain", () => {

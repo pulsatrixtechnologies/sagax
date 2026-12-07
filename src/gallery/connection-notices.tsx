@@ -1,7 +1,7 @@
 /** Isolated gallery for headless screenshots of #2013: the connection notice
  * pills (server updating, server unreachable, Perspicax unreachable,
  * Reconnected) and the composer line for a pre-send refusal (configuration
- * conflict with Fix, engine not ready with Try again, sign-in expired).
+ * conflict with Fix, engine not ready with Try again).
  * Not shipped in the app. ?lang=<code>&skin=<id> */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,7 +23,6 @@ const base = { auto: false, engine, accessRefused: false, ownerComputerOffline: 
 const blocks = [
   sendBlockFor({ ...base, refused: { kind: "config_conflict", cause: `${CODEX_AMBIENT_MCP_REFUSAL} No prompt was sent.`, fix: "codex_native_mcp" } })!,
   sendBlockFor({ ...base, refused: { kind: "engine_not_ready", cause: "Codex could not confirm its shell environment policy. No prompt was sent." } })!,
-  sendBlockFor({ ...base, refused: { kind: "signed_out", cause: "Codex sign-in expired. Sign in again." } })!,
 ];
 const noop = () => {};
 

@@ -6,10 +6,10 @@
 //
 // Retries are bounded per file: once a listed test in a file fails all its
 // attempts, that is a real failure, not a flake, and the file's later listed
-// tests get no retry. A regression that breaks a whole fixture (six listed
-// tests in delta-context) then costs one test's extra attempts, not six
-// tests' tripled wall time, which pushed the Linux shard past its job cap
-// and lost the failures' names and annotations with it.
+// tests get no retry. A regression that breaks a whole fixture, with several
+// listed tests in one file, then costs one test's extra attempts, not every
+// listed test's tripled wall time, which pushed the Linux shard past its job
+// cap and lost the failures' names and annotations with it.
 import { appendFileSync } from "node:fs";
 import type { RunnerTask, RunnerTestCase } from "vitest";
 // vitest 5 exports its runner class from the package root (vitest 4: "vitest/runners").

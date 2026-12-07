@@ -89,6 +89,11 @@ export async function voiceProviderRoutes(
   return { resolved, byProvider, speech, hearing, ttsKeys: speech.keys, sttKeys: hearing.keys };
 }
 
+/** A voice that needs no key of the person: an installed one, their computer or a model server. */
+export function isUnkeyedVoice(provider: "auto" | VoiceProviderId): boolean {
+  return provider === "system" || provider === "chatterbox" || isCatalogVoiceProvider(provider);
+}
+
 /** #6331 (D-20261130-012): a call's speech starts on the selected voice's
  * keys; the other providers stay the silent fallback when its keys give way. */
 export function callSpeechKeys(

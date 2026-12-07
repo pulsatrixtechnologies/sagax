@@ -124,4 +124,28 @@ describe("runHeavyTeam closes hidden engines when the turn ends (#5425)", () => 
     expect(released).toHaveLength(3);
   });
 
+  it("a live call answers with the leader alone", async () => {
+    const { host } = heavyHost();
+    const appendMessage = vi.spyOn(host.store, "appendMessage");
+    const run = createRunHeavyTeam(() => host);
+    const pick = {
+      mode: "heavy",
+      engineLabel: "Claude",
+      modelLabel: "Opus",
+      selection: { instanceId: "acct-1", model: "opus" },
+      team: [{ instanceId: "acct-1", model: "opus", engineLabel: "Claude", modelLabel: "Opus" }],
+    };
+    await run({
+      threadId: "t-main", botId: "bot-1", text: "Hello",
+      userMessage: { id: "m1", text: "Hello" }, onCall: true,
+      autoTurn: { pick },
+    });
+    await run({
+      threadId: "t-main", botId: "bot-1", text: "Hello",
+      userMessage: { id: "m1", text: "Hello" }, voiceCallTurn: true,
+      autoTurn: { pick },
+    });
+    expect(appendMessage).not.toHaveBeenCalled();
+    expect(host.askBotAndWait).not.toHaveBeenCalled();
   });
+});

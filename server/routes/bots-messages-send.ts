@@ -630,7 +630,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     }
     // A Data context is put in front of the words the model gets, and a
     // press is read by its first line (server/messages/replies.ts): it carries none.
-    const dataContext = press ? undefined : ownPageContext(parseDataContext(body.dataContext), bot.id, auth);
+    const dataContext = press ? undefined : ownPageContext(parseDataContext(body.dataContext), bot.id, auth, threadId);
     // the coding view is on for the device that sent this (server/dev-pods-prompt.ts)
     devPodsThreads.note(threadId, parseDevPods(body.devPods));
     // Single stream (server/streams/single-stream.ts): a client showing one

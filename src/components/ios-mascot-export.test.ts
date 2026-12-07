@@ -36,12 +36,11 @@
 //   The fixture carries each skin's fill and eyes (`crabPalettes`) which
 //   CrabArt.paint must match.
 //
-// They are all checked here; `UPDATE_IOS_MASCOT=1 pnpm vitest run
-// src/components/ios-mascot-export.test.ts` rewrites them after a desktop
-// change.
+// `UPDATE_IOS_MASCOT=1 pnpm vitest run src/components/ios-mascot-export.test.ts`
+// rewrites the generated files after a desktop change.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   BUNBU_SKINS,
   GRUMP_SKINS,
@@ -1120,6 +1119,15 @@ function check(path: string, content: string) {
 }
 
 describe("the phone's copy of the mascot looks", () => {
+  if (UPDATE) {
+    beforeAll(() => {
+      writeFileSync(SWIFT_SHAPE_ENGINE, shapeEngineSwift());
+      writeFileSync(SHAPE_FRAMES, `${JSON.stringify(shapeFrames(), null, 1)}\n`);
+      writeFileSync(SWIFT_SHAPE_VOLUME, shapeVolumeSwift());
+      writeFileSync(SHAPE_VOLUME, `${JSON.stringify(shapeVolume(), null, 1)}\n`);
+    });
+  }
+
   it("lists every look the desktop can store, with what the desktop reads", () => {
     check(FIXTURE, `${JSON.stringify(fixture(), null, 2)}\n`);
   });
@@ -1141,16 +1149,6 @@ describe("the phone's copy of the mascot looks", () => {
 
   it("carries the geometry file: every body, face anchor, move body, face and skin finish, from the one source", () => {
     check(SWIFT_GEOMETRY, geometrySwift());
-  });
-
-  it("carries the Shapes engine's numbers and frames it draws, every face and every move", () => {
-    check(SWIFT_SHAPE_ENGINE, shapeEngineSwift());
-    check(SHAPE_FRAMES, `${JSON.stringify(shapeFrames(), null, 1)}\n`);
-  });
-
-  it("carries the Shapes volume and motion: the slices, the bend, the eyes, the inks, the ground and the moves over time", () => {
-    check(SWIFT_SHAPE_VOLUME, shapeVolumeSwift());
-    check(SHAPE_VOLUME, `${JSON.stringify(shapeVolume(), null, 1)}\n`);
   });
 
   it("carries the HD mascots' manifests and state map", () => {

@@ -5,7 +5,7 @@
 // (shared/settings-actions.ts calls addRemoteAccessSettings).
 import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
 import type { DeviceAnswer } from "./device-settings.ts";
-import type { SettingSpec, SettingValue } from "./settings-actions.ts";
+import type { SettingSpec, SettingValue } from "./settings-spec.ts";
 
 /** The companion IPC the screen (RemoteAccessGroup) uses for these switches,
  * narrowed to what a bot may ask for. */

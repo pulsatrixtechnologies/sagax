@@ -3,7 +3,8 @@
  * shipped in the app. ?lang=<code>&skin=<id>&open=<sample id> (the sample
  * opened full size)&published=0 (nothing online: the empty state)
  * &manage=<page id> (that page's Manage window; &ask=delete opens it on the
- * delete question).
+ * delete question); &app=<page id> (that app opened in place of the list,
+ * M-20261207-004).
  * The samples are the real ones; the gallery's dev server answers each
  * sample's preview address with its own document (vite.gallery.config.ts).
  * Every write lands in window.__writes. */
@@ -75,6 +76,7 @@ window.fetch = async (input, init) => {
   }
   const one = /^\/api\/pages\/(gallery[A-Za-z0-9]+)$/.exec(url.pathname);
   const target = one ? mine.find((page) => page.id === one[1]) : undefined;
+  if (target && method === "GET") return reply({ page: { ...target } });
   if (target && method === "PATCH") {
     window.__writes.push({ method, path: url.pathname, body: init?.body });
     Object.assign(target, JSON.parse(String(init?.body ?? "{}")));
@@ -129,6 +131,16 @@ if (params.get("appearance") === "own") {
   };
   wearOwn();
   new MutationObserver(wearOwn).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["src"] });
+}
+
+const app = params.get("app");
+if (app) {
+  const timer = window.setInterval(() => {
+    const button = document.querySelector<HTMLButtonElement>(`[data-page-app="${CSS.escape(app)}"] [data-page-tile-open]`);
+    if (!button) return;
+    window.clearInterval(timer);
+    button.click();
+  }, 100);
 }
 
 const wanted = params.get("open");

@@ -54,7 +54,7 @@ import {
   type PublishedPageSummary,
   type ReaderComment,
 } from "../../shared/published-pages";
-import { ACCESS_LABEL, needsLinkConfirm, pageErrorText, pageGone, previewSrc, usePagesPolicy, when } from "./page-controls";
+import { ACCESS_LABEL, needsLinkConfirm, pageErrorText, pageGone, previewSrc, saveFile, usePagesPolicy, when } from "./page-controls";
 import { PageSharePopover } from "./PageShare";
 import { SwitchRow } from "./SettingsPrimitives";
 import { useWidgetTheme } from "./WidgetFrame";
@@ -135,16 +135,6 @@ export interface DesignSystemEntry { id: string; name: string; summary?: string;
 /** The few colors a design system's row shows: its ground, text, accent. */
 export function designSwatches(tokens: Record<string, string>): string[] {
   return ["--bg", "--surface", "--fg", "--accent"].map((name) => tokens[name]).filter((value): value is string => typeof value === "string");
-}
-
-/** Save a text file in the person's Downloads, by the browser. */
-function saveFile(name: string, text: string, type = "text/html") {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 const BUTTON = "inline-flex items-center gap-1.5 rounded-lg border border-hairline/60 px-2.5 py-1 text-[12.5px] text-ink hover:bg-raised disabled:opacity-40";
@@ -280,6 +270,8 @@ export interface PageSurfaceProps {
    * proposes a new one, the page is drawn again with it, at the same place. */
   latestVersion?: number;
   onClose(): void;
+  /** The X's name: where it goes back to (Back to chat unless said). */
+  closeLabel?: string;
   onChange?(page: PublishedPageSummary): void;
   /** Extra entries of « ⋯ » (Open in a window). */
   moreItems?(close: () => void): ReactNode;
@@ -331,7 +323,7 @@ export function narrowBar(header: HTMLElement | null): boolean {
   return width > 0 && width < 34 * rem;
 }
 
-export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, onChange, moreItems, chat, footer, ask, follow = false, className }: PageSurfaceProps) {
+export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, onChange, moreItems, chat, footer, ask, follow = false, className }: PageSurfaceProps) {
   const { dispatch } = useStore();
   const policy = usePagesPolicy();
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
@@ -596,7 +588,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
         {/* #2336/#6379: no native title bar. The strip is always there, hidden header or not: a page window moves by grabbing anywhere along its top. */}
         {hideChrome && <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />}
         <div className="flex min-w-0 items-center gap-2 justify-self-start">
-          <button type="button" data-page-close aria-label={t("pages.backToChat")} title={t("pages.backToChat")} onClick={onClose} className={cn(ROUND, "window-no-drag")}>
+          <button type="button" data-page-close aria-label={closeLabel ?? t("pages.backToChat")} title={closeLabel ?? t("pages.backToChat")} onClick={onClose} className={cn(ROUND, "window-no-drag")}>
             <X size={17} />
           </button>
           {follow && refreshedAt !== null && <PageRefreshed at={refreshedAt} />}

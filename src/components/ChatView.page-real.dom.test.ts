@@ -227,6 +227,23 @@ describe("a page opened from its card in the real ChatView (stage default)", () 
     expect(opener && document.activeElement).toBe(opener);
   });
 
+  it("its X goes back to the conversation it was opened from, never to another view (M-20261207-006)", async () => {
+    await openTheCard();
+    const close = container.querySelector<HTMLButtonElement>("[data-page-close]")!;
+    expect(close.getAttribute("aria-label")).toBe(t("pages.backToChat"));
+    // the same « ⋯ » entry My apps shows: Open in a window
+    expect(container.querySelector("[data-page-more]")).not.toBeNull();
+    dispatched = [];
+    await act(async () => { close.click(); });
+    await frames();
+    expect(panel()).toBeNull();
+    // this bot's conversation is on screen again, with the card that opened the page
+    expect(container.querySelector(`[data-page-card="${pageId}"]`)).not.toBeNull();
+    expect(chatColumn().hasAttribute("inert")).toBe(false);
+    // nothing switched the view (no My apps, no other bot or topic)
+    expect(dispatched.filter((action) => /^(show|select|switch|newTask)/.test(action.type))).toEqual([]);
+  });
+
   it("Escape in the empty docked composer goes back to the chat; a draft keeps the page", async () => {
     await openTheCard();
     const field = input();

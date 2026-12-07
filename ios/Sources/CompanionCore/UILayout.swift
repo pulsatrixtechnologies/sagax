@@ -18,7 +18,11 @@ public struct UILayout {
             case .botPanelSections: ["routines", "suggestions", "computer", "voiceChat", "taskList",
                                      "coding", "remoteSessions", "permissions", "provenance"]
             case .botPanelButtons: ["gear", "share", "close"]
-            case .composerBar: ["plus", "stop", "model", "usage", "voice"]
+            // Stop left the message bar (D-20261204-015): it stays beside a
+            // working line, so the native zone never lists it. A saved order
+            // that still holds it loses it on read and on write, the same way
+            // src/lib/ui-layout/preference.ts drops it on the web.
+            case .composerBar: ["plus", "model", "usage", "voice"]
             }
         }
 
@@ -81,6 +85,8 @@ public struct UILayout {
     }
 
     public mutating func toggle(_ zone: Zone, _ id: String) {
+        // The Stop is not listed in the message bar, so it is never hidden or
+        // shown here; the bar's other buttons hide and come back like the web.
         guard zone.items.contains(id), !["suggestions", "permissions"].contains(id) else { return }
         var current = state(zone)
         if let offset = current.hidden.firstIndex(of: id) {
@@ -138,13 +144,25 @@ public struct UILayout {
         hidden = hidden.filter(zone.items.contains)
         order = order.filter(zone.items.contains)
         let storedLeft = Self.number(fields["left"]) ?? 1
-        var left = Int(max(0, min(Double(order.count), storedLeft)))
-        if !order.isEmpty, !order.contains("stop"), !hidden.contains("stop") {
-            order.insert("stop", at: left)
-        }
+        // The saved split less the Stop the bar no longer has
+        // (`leftWithoutDropped` on the web): the buttons that stay on the
+        // left side of the field do not cross it because a saved document
+        // still lists its Stop.
+        let savedOrder = Self.ids(fields["order"])
+        let droppedLeft = savedOrder.prefix(max(0, Int(storedLeft))).filter { !zone.items.contains($0) }.count
+        let leftRaw = storedLeft - Double(droppedLeft)
+        // Then the split stays on the same button once the order is filled
+        // (`composerLeftAfterFill` on the web): the anchor is the last button
+        // left of the field in the order the bar still knows (`order`: known
+        // ids, not hidden), never an index into the raw saved order.
         let filled = Self.filled(order, hidden: hidden, defaults: zone.defaults)
-        if order.isEmpty { left = Int(max(0, min(Double(filled.count), storedLeft))) }
-        else if left > 0, let last = filled.firstIndex(of: order[left - 1]) { left = last + 1 }
+        let left: Int
+        if order.isEmpty {
+            left = Int(max(0, min(Double(filled.count), leftRaw)))
+        } else {
+            let anchor = Int(max(0, min(Double(order.count), leftRaw)))
+            left = anchor == 0 ? 0 : (filled.firstIndex(of: order[anchor - 1]) ?? anchor - 1) + 1
+        }
         return State(fields: fields, order: filled, hidden: hidden, left: left)
     }
 

@@ -645,11 +645,12 @@ plain words (`noModelLeftMessage`). Tests:
 ## Reasoning effort per turn (2026-11-22)
 
 One function, `effortForTurn` (`server/turns/turn-effort.ts`), sets the
-effort of a turn. A call and a Grok HTTP background one-shot (a helper
-or a permission review) run at the lowest level the engine offers, "low"
-where it exists, and a bot already set below that keeps its own level.
-Codex with no saved effort stays unset, so the next turn of its thread
-does not inherit that level.
+effort of a turn. A call turn of a bot whose effort nobody chose runs at
+the lowest level the engine offers, "low" where it exists; an effort the
+person chose stays on a call. A Grok HTTP background one-shot (a helper
+or a permission review) runs at that lowest level, and a bot already set
+below it keeps its own level; there, Codex with no saved effort stays
+unset, so the next turn of its thread does not inherit that level.
 A chat, the warm that prepares that chat, and a routine run use the saved
 effort (a routine's own level wins). Grok's HTTP API is included: a chat,
 warm or routine that saved nothing runs at high, that API's own default,

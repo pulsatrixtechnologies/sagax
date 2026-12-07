@@ -114,6 +114,8 @@ export interface SilentTurnInput {
   harnessCause?: string;
   /** The turn's last error, else the engine's stop token. */
   failureCause?: string;
+  /** A peer stopped at a usage limit after sending a partial reply. */
+  replyIncomplete?: boolean;
   /** The engine's name for a stop token that means it exited. */
   engine?: string;
   /** The bot this turn ran, so its own reaction on the person's message can
@@ -142,6 +144,6 @@ export function silentTurnCause(input: SilentTurnInput): string | null {
     if (own.length || reactedToPersonMessage(input.rows, input.botId, input.turnStartedAt, input.placedReaction)) return null;
     return NOTHING_ANSWERED_CAUSE;
   }
-  if (own.some(says) || input.composerSays) return null;
+  if (own.some((row) => (!input.replyIncomplete || row.kind !== "text") && says(row)) || input.composerSays) return null;
   return causeWords(input.failureCause, input.engine);
 }

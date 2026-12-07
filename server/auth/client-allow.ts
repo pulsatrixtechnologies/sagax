@@ -438,8 +438,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/pages\/[\w-]+$/ },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
-  // The person's own share and the check that a person-marked page does not
-  // enter a room or a group (server/routes/published-pages.ts). Not an admin route.
+  { methods: ["POST"], path: /^\/api\/pages\/samples\/[a-z0-9-]+\/copy$/ }, // #6381: a starter app copied as the person's own private draft
+  // The person's own share, and a person-marked page stays out of rooms and groups (published-pages.ts). Not an admin route.
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:share|place)$/ },
   // #3413: a page's capability bridge, called by its wrapper with the
   // reader's own session (server/routes/page-data.ts): what the version

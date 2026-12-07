@@ -16,6 +16,17 @@ const enabled = forced || Boolean(binary);
 const launchTimeout = forced && !binary ? 600_000 : 180_000;
 if (!enabled) console.log("skipping template UI e2e: set SAGAX_UI_E2E=1 to install the pinned browser");
 
+type ReadMarked = { unread?: unknown; lastReadMessageId?: unknown; threads?: ReadMarked[] };
+/** A bot as /api/bots lists it, without its read marks. The open renderer
+ * marks the reply read on its own time, before or after the first listing is
+ * taken: that is the person reading, not an import changing a chat. Every
+ * other field, and the transcript, must come back exactly as they were. */
+function withoutReadMarks<T extends ReadMarked | undefined>(bot: T): T {
+  if (!bot) return bot;
+  const { unread: _unread, lastReadMessageId: _lastRead, ...rest } = bot;
+  return { ...rest, ...(bot.threads ? { threads: bot.threads.map(withoutReadMarks) } : {}) } as T;
+}
+
 describe("additive template imports in the real renderer", () => {
   let child: ChildProcess | undefined;
   afterAll(async () => { await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }); });
@@ -84,7 +95,7 @@ describe("additive template imports in the real renderer", () => {
       await expect.poll(snapshot, { timeout: 10_000 }).toContain(`button "${section}"`);
       const current = await api("/api/bots");
       expect(current.bots.filter((bot: { section?: string }) => bot.section === section)).toHaveLength(2);
-      for (const bot of original.bots) expect(current.bots.find((value: { id: string }) => value.id === bot.id)).toEqual(bot);
+      for (const bot of original.bots) expect(withoutReadMarks(current.bots.find((value: { id: string }) => value.id === bot.id))).toEqual(withoutReadMarks(bot));
       expect(await control("messages", "--bot", info!.botId, "--limit", "10")).toEqual(transcript);
       expect(await snapshot()).toContain('button "Existing work"');
       expect(await snapshot()).toContain('button "Personal"');

@@ -96,7 +96,6 @@ import { createUserComputerRouter } from "./computer/user-computers.ts";
 import { SharedComputerControl } from "./computer/shared-computer-control.ts";
 import {
   createCoordinator,
-  handoffReply,
   type ComposedTurn,
   type Coordinator,
   type HandoffView,
@@ -1252,6 +1251,7 @@ import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts"
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
+import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
 import { PageDataWatch, PageSources } from "./pages/page-sources.ts";
 import { pageActVerdict } from "./pages/page-act-verdict.ts";
@@ -2136,7 +2136,7 @@ import { createStreamDigestEngine } from "./index-leaves/streamDigestEngine.ts";
 import { createStepUpGate } from "./index-leaves/stepUpGate.ts";
 import { createSlimMessage } from "./index-leaves/slimMessage.ts";
 import { createSettleInputRequests } from "./index-leaves/settleInputRequests.ts";
-import { createSettleDirectFollowup } from "./index-leaves/settleDirectFollowup.ts";
+import { completeDirectFollowup, createSettleDirectFollowup, type DirectFollowupCompletion, type DirectTurnOutcome } from "./index-leaves/settleDirectFollowup.ts";
 import { createSessionBearer } from "./index-leaves/sessionBearer.ts";
 import { createSecretMessage } from "./index-leaves/secretMessage.ts";
 import { createScheduleThreadEventLogRetentionSweep } from "./index-leaves/scheduleThreadEventLogRetentionSweep.ts";
@@ -2152,6 +2152,7 @@ import { createReleaseDataDirLeaseAtExit } from "./index-leaves/releaseDataDirLe
 import { createPrincipalMayRunRoutine } from "./index-leaves/principalMayRunRoutine.ts";
 import { createPrewakeComputerWhileTyping } from "./index-leaves/prewakeComputerWhileTyping.ts";
 import { createOwnPageContext } from "./index-leaves/ownPageContext.ts";
+import { createPageOwnerActive } from "./index-leaves/pageOwnerActive.ts";
 import { createOwnEnvironmentOrigin } from "./index-leaves/ownEnvironmentOrigin.ts";
 import { createOrgRefusalOf } from "./index-leaves/orgRefusalOf.ts";
 import { createOrgBotReach } from "./index-leaves/orgBotReach.ts";
@@ -7856,6 +7857,7 @@ const personalStdioIntegration = createPersonalStdioIntegration(getLeafHost);
 const mountPersonalMcp = createMountPersonalMcp(getLeafHost);
 const mountPluginMcp = createMountPluginMcp(getLeafHost);
 const ownPageContext = createOwnPageContext(getLeafHost);
+const pageOwnerActive = createPageOwnerActive(getLeafHost);
 const publishedPageViewer = createPublishedPageViewer(getLeafHost);
 const pagesSeparation = createPagesSeparation(getLeafHost);
 const publishedPageOptions = createPublishedPageOptions(getLeafHost);
@@ -10582,22 +10584,8 @@ const directRequestOwners = new Map<string, {
 }>();
 // Stop revokes credentials before completion, but the receipt must retain its
 // exact provider-turn owner until that completion or explicit failure cleanup.
-/** `stalled`: the stall watchdog stopped the turn, so its work fails as
- * stalled, not as a provider error. */
-type DirectTurnOutcome = {
-  ok: boolean;
-  text: string;
-  /** The `NEEDS INPUT:` line, read off the reply before it was clipped (server/coordinator.ts handoffReply). */
-  question?: string | null;
-  stalled?: boolean;
-  evidence?: { toolCalls?: number; tools?: string[]; commands?: number; summary?: string; okToolCalls?: number };
-  cap?: { note: string; handoffPath?: string };
-  cards?: { question: string; ids: string[] };
-  limitTakeover?: Promise<boolean>;
-};
-
 /** Tools the harness saw on this thread since `sinceAt` (coordinated turn evidence for done_when). */
-const directFollowupTurns = new ProviderTurnGenerationRegistry<DirectTurnOutcome>();
+const directFollowupTurns = new ProviderTurnGenerationRegistry<DirectFollowupCompletion>();
 const directFollowupSettlers = new Map<string, { threadId: string; settle?: () => void }>();
 /** A turn the runtime dispatched (a teammate's, or a root's rerun, answered
  * or continued execution): which node it runs, and how its result gets back
@@ -10615,7 +10603,6 @@ const parkedSeats = new Map<string, string>();
 /** Today's lane prompts, verbatim: what a root's next execution opens with
  * after the person acted, the seat freed or the step cap stopped the turn. */
 const COMPUTER_FREE_NOTE = "Sagax computer update: the computer this conversation waited for is free again. Continue the task that parked waiting for it.";
-const STEP_CAP_NOTE = "Your previous turn stopped at the step limit; continue from where it stopped.";
 const teamSetupDecisionText = (request: TeamSetupRequest): string => {
   const notNow = request.suggestion && request.result?.state === "denied"
     ? " The user chose Not now for this suggested specialist. Do not suggest another specialist in this conversation unless they ask for one." : "";
@@ -13096,16 +13083,6 @@ ROUTES.push(createPublishedPageRoutes({
   },
   ownerActive: pageOwnerActive
 }));
-
-function pageOwnerActive(page: { ownerId?: string; botId: string; threadId: string; conversationOnly?: true }): boolean {
-  const bot = page.conversationOnly ? store.bot(page.botId) : undefined;
-  if (page.conversationOnly && (!bot || !store.taskByThread(bot.id, page.threadId))) return false;
-  if (IDENTITY.kind !== "perspicax") return true;
-  if (!page.ownerId) return !page.conversationOnly;
-  const person = principals.byId(page.ownerId);
-  if (!person || person.disabledAt !== undefined || person.consoleDisabled) return false;
-  return !bot || botThreadReadable(bot, page.threadId, page.ownerId);
-}
 
 /** The signed-in reader behind an API call (annotations on a page): a person
  * of the organization who is not disabled, or this computer's owner on a
@@ -17912,6 +17889,7 @@ const idleThreads = createIdleThreads({
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   turnStops.note(event);
+  limitFailover.observePeer(event);
   if (event.type === "request.opened") watchdog.setWaitingOnHuman(event.threadId, true);
   else if (event.type === "request.resolved") watchdog.setWaitingOnHuman(event.threadId, false);
   else if (event.type === "turn.wait_started") watchdog.setWaitingOnComputer(event.threadId, true);
@@ -17919,28 +17897,7 @@ bus.subscribe((event: RuntimeEvent) => {
   else if (event.type === "turn.completed") {
     watchdog.settle(event.threadId);
     revokeInternalCapabilityForProviderEvent(event);
-    if (event.turnId && store.botByThread(event.threadId)) {
-      // A turn that failed tells its requester why, and what it did first;
-      // either one carries the note on approvals nobody answered.
-      const reply = event.ok ? store.messagesFor(event.threadId).findLast(message =>
-        message.role === "bot" && message.kind === "text" && message.turnId === event.turnId)?.text : undefined;
-      const text = event.ok ? reply || event.stopReason || "The bot finished without a text reply"
-        : stoppedTurnText(event.threadId, event.turnId, undefined, event.stopReason);
-      // A step cap continues the same turn in place (decision 11): the
-      // handoff the driver wrote rides the outcome, and the runtime runs the
-      // node again with it, root or teammate alike.
-      const handoffPath = event.ok ? undefined : turnStops.read(event.threadId, event.turnId)?.handoffPath;
-      // Read the question off the whole reply before clipping the report.
-      const summary = handoffReply(text);
-      // The runtime subscriber decides whether to retry later in this event.
-      const peer = !event.ok ? limitFailover.dispatchOf(event.threadId)?.peer : undefined;
-      const outcome: DirectTurnOutcome = { ok: event.ok, ...summary,
-        text: unansweredApprovals.annotate(event.threadId, event.turnId, summary.text, event.ok),
-        ...(handoffPath ? { cap: { note: STEP_CAP_NOTE, handoffPath } } : {}),
-        ...(peer ? { limitTakeover: Promise.resolve().then(() => peer.takeover ?? false) } : {}) };
-      const owner = directFollowupTurns.complete(event.threadId, event.turnId, outcome);
-      if (owner) settleDirectFollowup(owner.generation, outcome, true);
-    }
+    completeDirectFollowup(event, getLeafHost());
   } else if (event.type !== "session.exited") {
     watchdog.observe(event);
     coordinator.progress(event.threadId);
@@ -24756,6 +24713,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       kind: input.kind as Parameters<typeof publishedPages.propose>[0]["kind"]
     }),
     getPage: (id) => publishedPages.get(id),
+    pageRecords: (body, caller) => pageRecordHost(publishedPages, pageStore, pageLive)(body, caller),
     pageSource: (pageId, n, range) => publishedPages.source(pageId, n, range),
     replyPage: (pageId, threadId, input) => publishedPages.reply(pageId, threadId, input),
     resolvePageThread: (pageId, threadId, input) => publishedPages.resolveThread(pageId, threadId, input),

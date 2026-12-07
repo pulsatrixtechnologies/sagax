@@ -147,7 +147,7 @@ export function createPrepareValidateStartTurn(
   // A usage limit (server/usage/limit-failover-host.ts): back on the thread's own
   // engine once it reset, or onto a backup while it is known to refuse.
   // Never for a warm-up or a card's continuation of a running turn.
-  if (!state.opts?.warmOnly && !state.opts?.cardContinuation && !state.opts?.accountRetry) {
+  if (!state.opts?.warmOnly && !state.opts?.cardContinuation && !state.opts?.accountRetry && !state.opts?.peerLimitBackup) {
     const limitSpeaker = resolveTurnSpeaker({
       speaker: state.opts?.speaker,
       sender: state.opts?.sender ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.sender),
@@ -170,6 +170,9 @@ export function createPrepareValidateStartTurn(
   if (!state.opts?.warmOnly && directMachinePlan({ host: state.bot.host, workers: host.registeredWorkers }).kind === "hold") {
     return { kind: "return", value: holdDirectMachineTurn(state.bot, state.threadId, state.text, state.opts) };
   }
+  if (state.opts?.peerLimitBackup) {
+    state.bot = { ...state.bot, modelSelection: state.opts.peerLimitBackup };
+  }
   // A person who does not own this bot runs on their own model and effort
   // when they set one. The stored bot and the thread stay the owner's.
   if (IDENTITY.kind === "perspicax") {
@@ -184,7 +187,7 @@ export function createPrepareValidateStartTurn(
     // #1137: when the owner pays, the bot answers on the owner's model, not
     // on a model of the viewer's own.
     const ownerPays = speakerPayerMode(state.bot, earlySpeaker) === "owner";
-    if (state.person && !ownerPays && sharedBotForViewer(recordedBotOwner(state.bot), state.person)) {
+    if (!state.opts?.peerLimitBackup && state.person && !ownerPays && sharedBotForViewer(recordedBotOwner(state.bot), state.person)) {
       state.selection = applyViewerModelOverride(
         state.bot.modelSelection,
         viewerBotOverrideStore.getOne(state.person, state.bot.id),
@@ -199,7 +202,7 @@ export function createPrepareValidateStartTurn(
     // credentials of theirs for its engine, or their session does not offer
     // it), so it answers with a model they can run, for this turn only.
     if (!state.opts?.warmOnly && !state.opts?.cardContinuation) warmPayerAccountModels(state.bot, earlySpeaker);
-    const switched = speakerTurnSelection(state.bot, earlySpeaker);
+    const switched = state.opts?.peerLimitBackup ? null : speakerTurnSelection(state.bot, earlySpeaker);
     if (switched && !state.opts?.warmOnly) {
       state.bot = { ...state.bot, modelSelection: switched.selection };
       turnModelSwitches.set(state.threadId, { botId: state.bot.id, requested: switched.requested, actual: switched.selection, ...(state.person ? { principalId: state.person } : {}) });

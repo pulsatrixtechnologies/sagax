@@ -50,8 +50,9 @@ it("answers call lines with the person's local model, code beside, a late model 
     const answerTo = async (id: string) => (await messages()).find((row) => row.role === "bot" && row.kind === "text" && row.requestMessageId === id);
     await expect.poll(async () => (await answerTo(first.message.id))?.text, { timeout: 10_000 }).toBe("Oh, sure. Monday is clear.");
     const reply = await answerTo(first.message.id);
-    expect(reply).toMatchObject({ requestMessageId: first.message.id, turnRun: { instanceId: serverId, model: "nimbus-mini", effort: "low" } });
+    expect(reply).toMatchObject({ requestMessageId: first.message.id, turnRun: { instanceId: serverId, model: "nimbus-mini", effort: "none" } });
     expect(model.requests).toHaveLength(1);
+    expect(model.requests[0]).toMatchObject({ reasoning_effort: "none" });
     expect(model.requests[0]!.messages!.at(-1)).toEqual({ role: "user", content: "is Monday free" });
     // the conversation read busy while it answered, and is free again (the call's page waits for that)
     await expect.poll(async () => (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id)?.busy, { timeout: 5_000 }).toBe(false);

@@ -31,7 +31,7 @@ import { VOICE_CALL_CONTINUES_NOTE, voiceCallInterruptedNote, type VoiceCallMeta
 
 /** The first word must come this soon, or the bot's usual model takes the line. */
 export const CALL_BRAIN_FIRST_WORD_MS = 1_200;
-/** Room for two short spoken sentences, and for the thinking a server counts in the same budget at low effort. */
+/** Room for two short spoken sentences, and for the thinking a server counts in the same budget at an effort the person chose. */
 export const CALL_BRAIN_MAX_TOKENS = 400;
 /** The bot's description, as the live call's own instructions bound it. */
 export const CALL_BRAIN_DESCRIPTION_CHARS = 400;
@@ -96,10 +96,11 @@ export function resolveCallBrainEndpoint(
   return own ? { baseUrl: own.baseUrl, key: own.key ?? "", model: hold.model, via: "direct" } : undefined;
 }
 
-/** The brain's reasoning effort (D-20261206-113): the person's own choice
- * for the bot when there is one, else low. "none" is never taken on its own. */
+/** The brain's reasoning effort: the person's own choice for the bot when
+ * there is one, as on any call turn (D-20261206-113), else none: the local
+ * model answers a call line without reasoning first (D-20261207-035). */
 export function callBrainEffort(chosen: EffortLevel | undefined): EffortLevel {
-  return effortForEngine(chosen, SERVER_EFFORT_LEVELS) ?? "low";
+  return effortForEngine(chosen, SERVER_EFFORT_LEVELS) ?? "none";
 }
 
 export interface CallBrainBot {

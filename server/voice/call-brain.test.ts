@@ -82,10 +82,11 @@ describe("resolveCallBrainEndpoint", () => {
   });
 });
 
-describe("callBrainEffort (D-20261206-113)", () => {
-  it("is low unless the person chose one, and never none on its own", () => {
-    expect(callBrainEffort(undefined)).toBe("low");
+describe("callBrainEffort (D-20261207-035)", () => {
+  it("answers without reasoning unless the person chose an effort, which stays as on any call turn (D-20261206-113)", () => {
+    expect(callBrainEffort(undefined)).toBe("none");
     expect(callBrainEffort("none")).toBe("none");
+    expect(callBrainEffort("low")).toBe("low");
     expect(callBrainEffort("high")).toBe("high");
     expect(callBrainEffort("ultracode")).toBe("xhigh");
   });

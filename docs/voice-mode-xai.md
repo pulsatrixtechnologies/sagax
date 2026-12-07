@@ -795,8 +795,9 @@ what aims at two seconds or less from the end of speech to the first sound.
   name and the call's language, and the conversation's last eight text lines
   (`liveHistoryFrom`, `liveInitialInput`; the person's newest words whole, a
   line over 2,000 characters takes the usual path): about 2 KB, never the
-  bot's whole prompt. Effort: the person's own choice for the bot, else low
-  (D-20261206-113).
+  bot's whole prompt. Effort: the person's own choice for the bot, kept as
+  on any call turn (D-20261206-113), else `none`: no reasoning before the
+  first word (D-20261207-035).
 - **One request, streamed.** The chat completions code of the API drivers
   (`createChatCompletions`), with no tool; a server that refuses
   `reasoning_effort` is asked again without it. The answer streams in the

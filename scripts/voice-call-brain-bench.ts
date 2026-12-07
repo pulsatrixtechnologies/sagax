@@ -16,8 +16,8 @@
 // Alone, it runs against a fake model server on this machine
 // (server/testing/fake-local-chat.ts). BENCH_CHAT_API (a base URL ending in
 // /v1) and BENCH_CHAT_MODEL name a real one; BENCH_CHAT_KEY its key when it
-// asks for one. BENCH_TURNS (32), BENCH_EFFORT (low, the call's effort,
-// D-20261206-113; "none" to compare; "omit" sends none), BENCH_SHOW (1: print
+// asks for one. BENCH_TURNS (32), BENCH_EFFORT (none, the call's effort,
+// D-20261207-035; "low" to compare; "omit" sends none), BENCH_SHOW (1: print
 // each answer, and the brain's answer to each line that needs a lookup),
 // BENCH_OUT (a JSON file).
 import { writeFileSync } from "node:fs";
@@ -28,6 +28,7 @@ import { heavyWorthy } from "../server/models/model-mode.ts";
 import { startFakeLocalChat } from "../server/testing/fake-local-chat.ts";
 import {
   CALL_BRAIN_FIRST_WORD_MS,
+  callBrainEffort,
   callBrainRequest,
   endsTheCall,
   streamCallBrain,
@@ -226,7 +227,7 @@ async function main(): Promise<void> {
     model: process.env.BENCH_CHAT_MODEL?.trim() || "nimbus-mini",
     via: "direct",
   };
-  const asked = process.env.BENCH_EFFORT?.trim() || "low";
+  const asked = process.env.BENCH_EFFORT?.trim() || callBrainEffort(undefined);
   const effort = asked === "omit" ? undefined : asked as EffortLevel;
   try {
     const result = await runCallBrainBench({ endpoint, turns: Number(process.env.BENCH_TURNS) || 32, effort, withLookups: process.env.BENCH_SHOW === "1" });

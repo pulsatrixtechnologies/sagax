@@ -108,12 +108,13 @@ describe("startCallBrainTurn", () => {
     expect(t.busy()).toBe(false);
     expect(t.activity).toEqual(["working", "idle"]);
     const reply = t.replies()[0]!;
-    expect(reply).toMatchObject({ kind: "text", text: "Oh, nice. It went well, thanks.", requestMessageId: receipt!.message.id, turnRun: { instanceId: "compat-nimbus", model: "nimbus-mini", effort: "low" } });
+    expect(reply).toMatchObject({ kind: "text", text: "Oh, nice. It went well, thanks.", requestMessageId: receipt!.message.id, turnRun: { instanceId: "compat-nimbus", model: "nimbus-mini", effort: "none" } });
     expect(t.streamed()).toBe("Oh, nice. It went well, thanks.");
     expect((t.host.broadcast as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ kind: "runtime", event: { type: "content.delta", streamKind: "assistant_text", threadId: t.threadId } });
-    // the request: short instruction, the card, the recent lines, the newest last
+    // the request: short instruction, the card, the recent lines, the newest last,
+    // and no reasoning first (D-20261207-035)
     const sent = fake.requests[0]!;
-    expect(sent).toMatchObject({ model: "nimbus-mini", stream: true, reasoning_effort: "low" });
+    expect(sent).toMatchObject({ model: "nimbus-mini", stream: true, reasoning_effort: "none" });
     expect(sent.messages![0]!.content).toContain("You are Ada, Chief of staff. Keeps the week in order.");
     expect(sent.messages![0]!.content).toContain("live phone call with Grace.");
     expect(sent.messages!.slice(1).map((message) => message.content)).toEqual(["Morning Ada", "Morning! What can I do?", "how's the week looking"]);
@@ -125,6 +126,14 @@ describe("startCallBrainTurn", () => {
     expect(t.voiceCalls.heldBrain(t.threadId)).toEqual({ instanceId: "compat-nimbus", model: "nimbus-mini", label: "Nimbus Mini" });
     expect(t.host.startTurn).not.toHaveBeenCalled();
     expect(t.errors).toEqual([]);
+  });
+
+  it("keeps the effort the person chose for the bot (D-20261206-113)", async () => {
+    const t = setup({}, { modelSelection: { instanceId: "claude", model: "big", auto: true, effort: "medium" } });
+    await t.say("how's the week looking");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    expect(fake.requests[0]).toMatchObject({ reasoning_effort: "medium" });
+    expect(t.replies()[0]).toMatchObject({ turnRun: { effort: "medium" } });
   });
 
   it("never streams a secret the model repeats, even split across pieces, and stores the reply redacted", async () => {

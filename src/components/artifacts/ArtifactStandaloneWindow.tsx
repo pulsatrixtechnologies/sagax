@@ -179,21 +179,24 @@ function ArtifactStandaloneBody() {
 }
 
 /** A page in its own desktop window: measure the content and ask Electron to
- * size the BrowserWindow to it (#2051). In a browser tab the bridge is absent
- * and the page fills the viewport as before. */
+ * size the BrowserWindow to it (#2051), its bar (a row above the app,
+ * M-20261207-027) included. In a browser tab the bridge is absent and the
+ * page fills the viewport as before. */
 function PageStandaloneFit({ pageId }: { pageId: string }) {
   const rootRef = useRef<HTMLElement>(null);
-  const [contentHeight, setContentHeight] = useState<number | null>(null);
+  const [fitHeight, setFitHeight] = useState<number | null>(null);
 
   useEffect(() => {
     const root = rootRef.current;
     const bridge = readPageWindowFitBridge();
     if (!root || !bridge) return;
+    const bar = () => root.querySelector<HTMLElement>("[data-page-header]")?.offsetHeight ?? 0;
     return startPageWindowFit({
       root,
       getFrame: () => root.querySelector<HTMLIFrameElement>("[data-page-viewer-frame]"),
       bridge,
-      onContentHeight: setContentHeight,
+      chromeHeight: bar,
+      onContentHeight: (height) => setFitHeight(height + bar()),
     });
   }, [pageId]);
 
@@ -201,8 +204,8 @@ function PageStandaloneFit({ pageId }: { pageId: string }) {
     <main
       ref={rootRef}
       data-page-standalone={pageId}
-      className={cn("flex min-h-0 flex-col bg-app text-ink", contentHeight == null && "h-dvh")}
-      style={contentHeight != null ? { height: contentHeight } : undefined}
+      className={cn("flex min-h-0 flex-col bg-app text-ink", fitHeight == null && "h-dvh")}
+      style={fitHeight != null ? { height: fitHeight } : undefined}
     >
       <PageSurface
         pageId={pageId}

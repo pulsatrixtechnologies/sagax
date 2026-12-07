@@ -87,13 +87,16 @@ export async function settlePageWindowFonts(
 /**
  * Observe the page root and its preview frame; report outer sizes to the
  * desktop bridge until stopped. Sets the frame's height from sagax-page-size
- * so the root can shrink-wrap the content.
+ * so the root can shrink-wrap the content. `chromeHeight`: what the window
+ * draws above the frame (a page window's bar, a row above the app since
+ * M-20261207-027), added to the window's height so none of the app is cut.
  */
 export function startPageWindowFit(options: {
   root: HTMLElement;
   getFrame: () => HTMLIFrameElement | null;
   bridge: PageWindowFitBridge;
   width?: number;
+  chromeHeight?: () => number;
   onContentHeight?: (height: number) => void;
 }): () => void {
   const { root, getFrame, bridge, onContentHeight } = options;
@@ -104,7 +107,7 @@ export function startPageWindowFit(options: {
 
   const report = () => {
     if (stopped || contentHeight == null) return;
-    const size = pageWindowOuterSize({ contentHeight, width });
+    const size = pageWindowOuterSize({ contentHeight, width, chromeHeight: options.chromeHeight?.() ?? 0 });
     void Promise.resolve(bridge.fitContent(size)).catch(() => {});
   };
   const reportSoon = () => {

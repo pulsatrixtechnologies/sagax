@@ -5057,9 +5057,13 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* A header marked by useCaptionChrome().dragProps (data-window-drag) opts
    its controls out the same way, and so do menus and dialogs, which may
    overlap a header from a portal later in the DOM (Blink resolves regions
-   in DOM order, so a later no-drag cuts into an earlier drag). */
+   in DOM order, so a later no-drag cuts into an earlier drag). A page's own
+   window draws its drag strip first, over whatever screen it shows (the app
+   loading, the sign-in screen, an error): every control drawn after that
+   strip is cut out of it (PageWindowFrame, M-20261207-027). */
 [data-window-drag] :has(> :is(select, input)),
 [data-window-drag] :is(button, a[href], input, select, textarea, label, summary, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], [role="slider"], [role="separator"], [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])),
+[data-page-window-strip] ~ * :is(button, a[href], input, select, textarea, label, summary, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], [role="slider"], [contenteditable]:not([contenteditable="false"])),
 :is([role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"]),
 .fixed:has(> :is([role="dialog"], [role="alertdialog"], [aria-modal="true"])) {
   -webkit-app-region: no-drag;

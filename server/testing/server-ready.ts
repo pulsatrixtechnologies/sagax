@@ -9,7 +9,7 @@ export async function waitForServerReady(
   child: ChildProcess,
   base: string,
   output: () => string,
-  accepts: (health: ServerHealth) => boolean = health => health.app === "openmausbot",
+  accepts: (health: ServerHealth) => boolean = health => health.app === "sagax",
   timeoutMs = 60_000,
 ): Promise<void> {
   const deadline = Date.now() + hostTimeout(timeoutMs);

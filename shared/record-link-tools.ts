@@ -18,11 +18,14 @@ import { isOutboundTool } from "./outbound.ts";
  * a phone, an outside API. */
 export const WORDS_LEAVE_TOOLS: ReadonlySet<string> = new Set([
   // another bot, a room, an agent conversation, a person
-  "send_to_bot", "send_to_coding_session", "coordinate_bots", "post_to_room", "ask_bot", "delegate_bot", "route_message", "send_prompt",
+  "send_to_bot", "coordinate_bots", "post_to_room", "ask_bot", "delegate_bot", "route_message", "send_prompt",
   "message_user", "message_person", "nudge_person", "send_meme", "send_voice_note", "start_thread", "create_agent",
   "ask_choice", "act", "join_meeting",
   // an engine or a vendor outside the app
   "run_with_engine", "launch_cloud_agent", "cloud_agent_follow_up", "make_image", "make_video", "sagax_web_search",
+  // a coding session of a person's own computer (#6347): its words go to the
+  // coding client that runs it, under that client's own permissions
+  "send_to_coding_session",
   // an outside API, a phone, a connector, the organization console
   "vault_http_request", "phone_tool", "health_read", "health_write", "place_phone_call", "call_connector", "flow", "flow_action", "api_plan", "api_upload",
   // a live call: who is called, what is said, where it goes
@@ -38,13 +41,15 @@ export const WORDS_KEEP_TOOLS: ReadonlySet<string> = new Set([
   "api_describe", "api_list", "api_lookup", "api_reload", "api_result_query", "api_search",
   "await_turn", "check_widget", "claim_list", "cloud_agent_transcript", "connectors", "event_subscriptions",
   "find_agents", "find_cloud_agent_by_pr", "get_agent", "get_cloud_agent", "identity", "list_agent_models", "list_agents",
-  "list_artifacts", "list_bots", "list_cloud_agent_artifacts", "list_cloud_agents", "list_coding_sessions", "list_room_targets", "list_rooms",
+  "list_artifacts", "list_bots", "list_cloud_agent_artifacts", "list_cloud_agents", "list_room_targets", "list_rooms",
   "list_routines", "listening_read", "list_shared_computers", "list_team_setup", "list_terminal_resources", "list_threads",
   "memory_recall", "memory_search", "read_latest_page", "read_latest_page_with_threads", "read_transcript",
-  "read_coding_session_reply", "read_transcript_attachment", "read_transcript_cold", "read_transcript_page", "recall_topic", "resource_usage",
+  "read_transcript_attachment", "read_transcript_cold", "read_transcript_page", "recall_topic", "resource_usage",
   "sagax_help", "send_status", "session_read", "session_search", "skills_find", "skills_list", "tool_result_read",
   "workspace_read", "workspace_search", "remote_session_snapshot", "remote_support_hosts", "remote_support_status",
   "assignment_status", "check_delegation", "wait_delegation", "list_waits", "cancel_wait", "wait_until", "page_comments", "page_records",
+  // #6347: the listing and the reply of a coding session, read here in the app
+  "list_coding_sessions", "read_coding_session_reply",
   // files, artifacts, skills, memory, docs, code
   "attach_file", "save_artifact", "update_artifact", "delete_artifact", "claude_artifact", "skill_manage",
   "memory_write", "memory_update", "memory_log", "memory_forget", "memory_feedback", "memory_propose",

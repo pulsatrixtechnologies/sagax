@@ -236,9 +236,12 @@ text. A turn that ended on a failure (its engine stopped before replying, a
 provider refused) answers `status: "failed"` with `finished: true` and a plain
 `error` (#3008), never `finished` with an empty reply. A refused sign-in
 ends the wait with `failed`, `reason: "signed_out"` and the sign-in cause
-only when no eligible account can answer (#6089, D-20261203-015). If another
-of the person's accounts takes over, the same handle still waits for the
-reply. A turn a server restart cut carries `interrupted: true` (#3217): `status: "interrupted"` with
+only when no eligible account can answer (#6089, D-20261203-015). While
+automatic failover is on, if another of the person's accounts takes over,
+the same handle still waits for the reply. With the switch off
+(`SAGAX_LIMIT_FAILOVER=0`) there is no move, not even to another account of
+the same person: the wait ends at once on that reconnect line
+(D-20261206-037). A turn a server restart cut carries `interrupted: true` (#3217): `status: "interrupted"` with
 `finished: false` means it is being resumed, so keep waiting; `status:
 "finished"` with `resumed: true` is the resumed answer; `finished: true` with
 `resumed: false` (`status: "interrupted"`, `error` in the person's language)

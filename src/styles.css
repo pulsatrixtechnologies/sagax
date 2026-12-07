@@ -2982,7 +2982,7 @@ body {
   /* Inline code inside prose (and table cells). Sized off the surrounding
      text so it reads at the same optical size in a 15px bubble or a 13px
      note. It stays an inline box, not inline-flex, so a long path can still
-     wrap mid-line at separators (zero-width spaces from code-wrap.ts);
+     wrap mid-line at separators (<wbr> from code-wrap.ts);
      an inline background already centers on the glyphs, and `clone` keeps
      the padding on every wrapped piece. Never break one glyph per line. */
   .ui-code-chip {

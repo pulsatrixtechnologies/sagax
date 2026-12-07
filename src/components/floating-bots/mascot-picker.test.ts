@@ -5,25 +5,24 @@ import { describe, expect, it } from "vitest";
 
 import { MAUS_COLORS } from "@/lib/mascot";
 import { completeMascotLook, type MascotLook } from "../../../shared/mascot-look";
-import { appearanceChanged, appearanceSnapshot, bodyColorOf, characterPatch, colorPatch, definitionJson, materialPatch, nearestColorName, pickerColor, pickerControls, pickerTabs, PICKER_GRID_COLS, PICKER_PANEL_WIDTH, PICKER_TABS, QUICK_COLORS, resetPatch, shapePatch, skinPatch, tabOf, tabsChromeFits } from "./mascot-picker";
+import { appearanceChanged, appearanceSnapshot, bodyColorOf, characterPatch, colorPatch, materialPatch, nearestColorName, pickerColor, pickerControls, PICKER_GRID_COLS, PICKER_PANEL_WIDTH, PICKER_TABS, QUICK_COLORS, resetPatch, shapePatch, skinPatch, tabOf, tabsChromeFits } from "./mascot-picker";
 
 const shape = (extra: Partial<MascotLook> = {}) => completeMascotLook({ character: "shape", shape: "cup", skins: { shape: "gold" }, ...extra });
 
 describe("the picker's tabs", () => {
-  it("are Bot, Characters, Generate and Upload; Generate hides without a generator [D-20261130-044]", () => {
-    expect(PICKER_TABS).toEqual(["bot", "characters", "generate", "upload"]);
-    expect(pickerTabs({ generate: true })).toEqual(["bot", "characters", "generate", "upload"]);
-    expect(pickerTabs({ generate: false })).toEqual(["bot", "characters", "upload"]);
+  it("are Bot and Characters; Generate and Upload are not tabs (#6416)", () => {
+    expect(PICKER_TABS).toEqual(["bot", "characters"]);
+    expect(PICKER_TABS).not.toContain("generate");
+    expect(PICKER_TABS).not.toContain("upload");
     expect(tabOf("shape")).toBe("bot");
     for (const id of ["owl", "trombi", "bunbu", "shiba", "grump", "ogre", "frog", "crab"] as const) expect(tabOf(id)).toBe("characters");
   });
 
-  it("fits four tabs and Reset on one row in English and French at the panel width [D-20261130-044]", () => {
+  it("fits Bot, Characters and Reset on one row in English and French at the panel width [D-20261130-044]", () => {
     expect(PICKER_PANEL_WIDTH).toBe(400);
-    expect(tabsChromeFits(["Bot", "Characters", "Generate", "Upload"], "Reset")).toBe(true);
-    expect(tabsChromeFits(["Bot", "Personnages", "Générer", "Importer"], "Remettre")).toBe(true);
-    // the old 360px panel with the long French Reset wrapped
-    expect(tabsChromeFits(["Bot", "Personnages", "Générer", "Importer"], "Réinitialiser", 360)).toBe(false);
+    expect(tabsChromeFits(["Bot", "Characters"], "Reset")).toBe(true);
+    expect(tabsChromeFits(["Bot", "Personnages"], "Remettre")).toBe(true);
+    expect(tabsChromeFits(["Bot", "Personnages"], "Remettre", 80)).toBe(false);
   });
 });
 
@@ -147,11 +146,3 @@ describe("what a pick saves", () => {
   });
 });
 
-describe("a definition out of a pasted text or a model's reply", () => {
-  it("reads the inside of a code fence, or the object inside the words around it", () => {
-    expect(definitionJson('Here it is:\n```json\n{ "version": 1 }\n```\nEnjoy.')).toBe('{ "version": 1 }');
-    expect(definitionJson('Sure! { "version": 1, "body": { "path": "M0 0Z" } } Let me know.')).toBe('{ "version": 1, "body": { "path": "M0 0Z" } }');
-    expect(definitionJson('  { "version": 1 }  ')).toBe('{ "version": 1 }');
-    expect(definitionJson("not json")).toBe("not json");
-  });
-});

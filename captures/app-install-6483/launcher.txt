@@ -1,0 +1,19 @@
+entries: ["Rapport mensuel.app"]
+files:
+Rapport mensuel.app/Contents/Info.plist
+Rapport mensuel.app/Contents/MacOS/applet
+Rapport mensuel.app/Contents/PkgInfo
+Rapport mensuel.app/Contents/Resources/Scripts/main.scpt
+Rapport mensuel.app/Contents/Resources/applet.icns
+Rapport mensuel.app/Contents/Resources/applet.rsrc
+Rapport mensuel.app/Contents/_CodeSignature/CodeResources
+Info.plist (ours):
+"CFBundleExecutable" => "applet"
+"CFBundleIconFile" => "applet"
+"CFBundleIdentifier" => "com.openmausbot.app.installed.PqXBn-lICkMuTa3e"
+"CFBundleName" => "Rapport mensuel"
+"LSUIElement" => true
+"SagaxAppId" => "PqXBn-lICkMuTa3e"
+script: open location "sagax://page/PqXBn-lICkMuTa3e"
+icon: Mac OS X icon, 127912 bytes, "ic09" type
+codesign --verify --strict: ok

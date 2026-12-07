@@ -1,0 +1,15 @@
+{"launcherDir":"<temporary folder passed in SAGAX_APP_LAUNCHERS_DIR>"}
+{"capture":"light-menu-install"}
+{"step":"light: the card's menu offers Install on this computer","ok":true,"detail":["Open","Share…","Manage","Install on this computer","Delete"]}
+{"launcher":{"entries":["Rapport mensuel.app"],"tree":["Rapport mensuel.app/Contents/Info.plist","Rapport mensuel.app/Contents/MacOS/applet","Rapport mensuel.app/Contents/PkgInfo","Rapport mensuel.app/Contents/Resources/Scripts/main.scpt","Rapport mensuel.app/Contents/Resources/applet.icns","Rapport mensuel.app/Contents/Resources/applet.rsrc","Rapport mensuel.app/Contents/_CodeSignature/CodeResources"],"keep":["\"CFBundleExecutable\" => \"applet\"","\"CFBundleIconFile\" => \"applet\"","\"CFBundleIdentifier\" => \"com.openmausbot.app.installed.PqXBn-lICkMuTa3e\"","\"CFBundleName\" => \"Rapport mensuel\"","\"LSUIElement\" => true","\"SagaxAppId\" => \"PqXBn-lICkMuTa3e\""],"script":"open location \"sagax://page/PqXBn-lICkMuTa3e\"","icon":"Mac OS X icon, 127912 bytes, \"ic09\" type"}}
+{"step":"install from the menu writes the launcher","ok":true,"detail":"open location \"sagax://page/PqXBn-lICkMuTa3e\""}
+{"capture":"light-manage-installed"}
+{"step":"light: the Manage window shows Uninstall","ok":true,"detail":"In Applications and Launchpad. Uninstall removes only that entry: the app stays.Uninstall"}
+{"capture":"light-app-window"}
+{"step":"the launcher's link opens the right app in its own window, the main window untouched","ok":true,"detail":{"link":"sagax://page/PqXBn-lICkMuTa3e","window":"<server>/artifact-window#bot=22d51ab6-a85b-42fc-bc00-3b01145788a1&artifact=page%3APqXBn-lICkMuTa3e","title":"Rapport mensuel","mainWindowShownByTheLink":0,"entries":[{"artifactId":"page:PqXBn-lICkMuTa3e","title":"Rapport mensuel"}]}}
+{"step":"uninstall from the Manage window removes the launcher and nothing else","ok":true,"detail":{"launchersLeft":[],"appStillThere":{"id":"PqXBn-lICkMuTa3e","title":"Rapport mensuel","status":"published","versions":1}}}
+{"capture":"dark-menu-install"}
+{"capture":"dark-manage-installed"}
+{"capture":"dark-menu-uninstall"}
+{"step":"dark: menu and Manage window","ok":true,"detail":{"items":["Open","Share…","Manage","Uninstall","Delete"],"launchersLeft":[]}}
+{"done":true,"failed":0}

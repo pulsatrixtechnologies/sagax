@@ -14,6 +14,8 @@ import {
   forgetFailedComposerSend,
   useNetworkOnline,
   rememberFailedComposerSend,
+  sendFailedUnanswered,
+  isNetworkOffline,
   restoredSendId,
   restoredRequestText,
   type FailedComposerSend,
@@ -43,6 +45,7 @@ import { goalSubcommandBlock, goalSubcommandFromComposer, type GoalSubcommand } 
 import { parseLoopCommand, type LoopCommand } from "@/lib/composer-loop";
 import { useRetroSkin } from "../RetroChromeHost";
 import type { ComposerDraftSnapshot } from "./types";
+import { useStoreSelector } from "@/state/store-selector";
 
 export function useComposerSend({
   draftId,
@@ -116,7 +119,7 @@ export function useComposerSend({
   replyTo?: Message | null;
   onConsumeReply?: () => void;
   onRestoreReply?: (message: Message, threadId: string) => void;
-  restoreDraft: (sent: ComposerDraftSnapshot) => void;
+  restoreDraft: (sent: ComposerDraftSnapshot, options?: { serverDown?: boolean }) => void;
   addAttachments: (next: Attachment[]) => void;
   dispatch: Dispatch<Action>;
   getState: () => AppState;
@@ -187,6 +190,11 @@ export function useComposerSend({
       : reason);
     return true;
   };
+  // #6578: the app's live connection to the server dropped (it had one).
+  const streamDown = () => {
+    const current = getState();
+    return current.everConnected && !current.connected;
+  };
   const retryFailedSend = (failed: FailedComposerSend) => {
     const failedMode = failed.channelMode ?? "chat";
     if (failed.requestText.includes("<attached-image ") && !imageTargetsSupport(failed.requestText, failedMode)) {
@@ -202,7 +210,10 @@ export function useComposerSend({
       threadId: failed.threadId,
       onSent: () => forgetAttachmentUploads(failed.attachmentIds ?? []),
       onError: (reason: string, failure?: unknown) => {
+        // Still no server: back in the outbox, sent again on its return.
+        const serverDown = sendFailedUnanswered(failure, streamDown()) && !isNetworkOffline();
         rememberFailedComposerSend(draftId, {
+          ...(serverDown ? { offline: true, serverDown: true as const } : {}),
           sendId: failed.sendId,
           text: failed.text,
           requestText: failed.requestText,
@@ -211,7 +222,7 @@ export function useComposerSend({
           channelMode: failed.channelMode,
           attachmentIds: failed.attachmentIds,
         });
-        return showSendRefusal(reason, failure);
+        return serverDown || showSendRefusal(reason, failure);
       },
     };
     if (group) {
@@ -220,19 +231,23 @@ export function useComposerSend({
       dispatch({ type: "send", botId: bot.id, ...retry });
     }
   };
-  // A message queued with no network goes out by itself on reconnect.
+  // A message queued with no network, or while the server did not answer
+  // (#6578), goes out by itself once the network and the app's live
+  // connection to the server are both back. The send id rides along, so a
+  // send the server had already taken is not doubled.
   const online = useNetworkOnline();
+  const serverConnected = useStoreSelector((current) => current.connected);
   const retryFailedSendRef = useRef(retryFailedSend);
   retryFailedSendRef.current = retryFailedSend;
   useEffect(() => {
-    if (!online) return;
+    if (!online || !serverConnected) return;
     for (const queued of failedComposerSends(draftId)) {
       if (!queued.offline) continue;
       // Hand it to the manual retry first, so a refusal never loops on reconnect.
       queued.offline = false;
       retryFailedSendRef.current(queued);
     }
-  }, [online, draftId]);
+  }, [online, serverConnected, draftId]);
   const sendFeedback = useSendFeedback();
   const send = () => {
     // The Hibou 98 easter egg: the secret command toggles the retro owl and
@@ -371,8 +386,11 @@ export function useComposerSend({
     // gone in six seconds, while the person was looking at the composer).
     const onError = (reason: string, failure?: unknown) => {
       takenCite?.restore();
-      restoreDraft(sentDraft);
-      return showSendRefusal(reason, failure);
+      // #6578: no server answered: the words wait for it in the outbox,
+      // whose line says so (no second line), and go out on its return.
+      const serverDown = sendFailedUnanswered(failure, streamDown());
+      restoreDraft(sentDraft, { serverDown });
+      return serverDown || showSendRefusal(reason, failure);
     };
     setAttachmentNotice(null);
     if (group) {

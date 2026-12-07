@@ -10,8 +10,8 @@ Back to the [README](../README.md).
 - [The chat and its cards](#the-chat-and-its-cards)
 - [Bots, their page and their mascot](#bots-their-page-and-their-mascot)
 - [Routines and their runs](#routines-and-their-runs)
-- [Models, providers and Connect apps](#models-providers-and-connect-apps)
-- [Pages and the Library](#pages-and-the-library)
+- [Models, providers and Connections](#models-providers-and-connections)
+- [Apps and the Library](#apps-and-the-library)
 - [Skills and memory](#skills-and-memory)
 - [Voice and phone calls](#voice-and-phone-calls)
 - [The computer and unattended access](#the-computer-and-unattended-access)
@@ -112,7 +112,7 @@ Every run is on the calendar of My profile > Routines.
   </picture>
 </p>
 
-## Models, providers and Connect apps
+## Models, providers and Connections
 
 The model menu in the chat bar offers the modes **Auto** (the best model per
 task), Fast, Expert and Heavy, then **Custom**: the bot's own model, or a
@@ -120,7 +120,7 @@ provider and its models; **Effort** sets how hard the model thinks
 ([composer modes](model-modes.md)). Settings >
 Providers shows the accounts your bots use, what is signed in and what needs
 setup; an engine signs in from the app. The Models page (Custom > Manage
-models in the model menu) sets the model of every bot in one table. **Connect Apps** brings your Claude and Grok
+models in the model menu) sets the model of every bot in one table. **Connections** brings your Claude and Grok
 connectors, MCP servers, plugins and skills to your bots, for everyone or
 for one bot. Other AI clients can send work to your bots through Sagax's own
 MCP server. Models on your own computer work too: see
@@ -147,19 +147,19 @@ MCP server. Models on your own computer work too: see
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="readme/connect-apps-light.png">
-  <img src="readme/connect-apps.png" alt="Connect Apps: apps recommended for you, then the connectors of your Claude account and of your Grok account" width="100%">
+  <img src="readme/connect-apps.png" alt="Connections: apps recommended for you, then the connectors of your Claude account and of your Grok account" width="100%">
 </picture>
-<p align="center"><sub>Connect Apps: connectors, MCP servers, plugins and skills.</sub></p>
+<p align="center"><sub>Connections: connectors, MCP servers, plugins and skills.</sub></p>
 </td>
 </tr>
 </table>
 
-## Pages and the Library
+## Apps and the Library
 
-A bot proposes a page in the conversation; you publish it or decline. A
-published page opens with a reading bar, Share and Download PDF, and a public
-link that needs no sign-in. Readers comment right in the page, and the bot
-reads the comments and answers them. Files, images, archives and pages live
+A bot proposes an app in the conversation; you publish it or decline. A
+published app opens with a reading bar, Share and Download PDF, and a public
+link that needs no sign-in. Readers comment right in the app, and the bot
+reads the comments and answers them. Files, images, archives and apps live
 in each bot's Library, sorted by date, with earlier versions kept.
 
 <table>
@@ -167,7 +167,7 @@ in each bot's Library, sorted by date, with earlier versions kept.
 <td width="72%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="readme/page-light.png">
-  <img src="readme/page.png" alt="A published page, a monthly report, with its reading bar: download, more, full screen and Share" width="100%">
+  <img src="readme/page.png" alt="A published app, a monthly report, with its reading bar: download, more, full screen and Share" width="100%">
 </picture>
 </td>
 <td width="28%" valign="top">

@@ -98,6 +98,11 @@
 //                         (FAKE_CODEX_MCP_HANDSHAKE JSON overrides it), list the
 //                         tools, and dump each result as mcpStartup[name]:
 //                         {status: "ready", tools} | {status: "failed", error}
+//   FAKE_CODEX_MCP_CALLS  JSON array of {server, tool, arguments, when}: a turn whose text holds
+//                         `when` (or every turn, without it) starts the `-c mcp_servers.<server>`
+//                         command mount as Codex does (above), lists its tools and calls the tool,
+//                         in order; the reply carries mcp:<tool>:ok|error (mcp:absent: not mounted)
+//                         and the dump records this turn's mcpCalls [{server, tool, listed, ok, text}]
 //   FAKE_CODEX_MCP_READY_MS  each `-c mcp_servers.*` mount is reported starting after the thread/start or
 //                         thread/resume reply and ready at once, as codex-cli 0.166.0 does; with this, ready only this many ms
 //                         later, and the dump records mcpReadyAtTurnStart
@@ -348,12 +353,16 @@ const mcpMounts = (): Record<string, Record<string, unknown>> => {
 };
 const mcpError = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 500);
 /** initialize, notifications/initialized, tools/list over stdio. */
-const startStdioMcp = (mount: Record<string, unknown>, handshake: unknown): Promise<McpStartup> => new Promise((resolve) => {
+/** A command mount's environment as Codex gives it: PATH, HOME, its env_vars, its env table. */
+const mcpChildEnv = (mount: Record<string, unknown>): Record<string, string> => {
   const env: Record<string, string> = {};
   for (const name of ["PATH", "HOME"]) if (process.env[name]) env[name] = process.env[name]!;
   for (const name of (mount.env_vars ?? []) as string[]) if (process.env[name] !== undefined) env[name] = process.env[name]!;
   Object.assign(env, mount.env ?? {});
-  const child = spawn(mount.command as string, (mount.args ?? []) as string[], { env, stdio: ["pipe", "pipe", "ignore"] });
+  return env;
+};
+const startStdioMcp = (mount: Record<string, unknown>, handshake: unknown): Promise<McpStartup> => new Promise((resolve) => {
+  const child = spawn(mount.command as string, (mount.args ?? []) as string[], { env: mcpChildEnv(mount), stdio: ["pipe", "pipe", "ignore"] });
   const done = (result: McpStartup) => { clearTimeout(timer); child.kill(); resolve(result); };
   const timer = setTimeout(() => done({ status: "failed", error: "startup timed out" }), 20_000);
   child.on("error", (error) => done({ status: "failed", error: mcpError(error) }));
@@ -400,6 +409,56 @@ const startMcpServers = async (): Promise<Record<string, McpStartup>> => {
   const entries = await Promise.all(Object.entries(mcpMounts()).filter(([, mount]) => mount.enabled !== false).map(async ([name, mount]) =>
     [name, typeof mount.url === "string" ? await startUrlMcp(mount, handshake) : await startStdioMcp(mount, handshake)] as const));
   return Object.fromEntries(entries);
+};
+
+// ── FAKE_CODEX_MCP_CALLS: the model calls a tool of a started mount ──
+type McpCall = { server: string; tool: string; arguments?: Record<string, unknown>; when?: string };
+const mcpCallResults: Array<{ server: string; tool: string; listed: boolean; ok: boolean; text: string }> = [];
+/** One stdio session with a command mount, started as Codex starts it (mcpChildEnv). */
+const mcpSession = (mount: Record<string, unknown>) => {
+  const child = spawn(mount.command as string, (mount.args ?? []) as string[], { env: mcpChildEnv(mount), stdio: ["pipe", "pipe", "ignore"] });
+  const waiting = new Map<unknown, (frame: any) => void>();
+  let pending = "";
+  child.stdout.on("data", (chunk) => {
+    pending += chunk;
+    for (let nl = pending.indexOf("\n"); nl !== -1; nl = pending.indexOf("\n")) {
+      const line = pending.slice(0, nl);
+      pending = pending.slice(nl + 1);
+      try { const frame = JSON.parse(line); waiting.get(frame.id)?.(frame); waiting.delete(frame.id); } catch { /* not a frame */ }
+    }
+  });
+  let next = 0;
+  const request = (method: string, params: unknown) => new Promise<any>((resolve) => {
+    const id = ++next;
+    const timer = setTimeout(() => { waiting.delete(id); resolve({ id, error: { message: "timeout" } }); }, 30_000);
+    waiting.set(id, (frame) => { clearTimeout(timer); resolve(frame); });
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+  });
+  const notifyServer = (method: string) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method })}\n`);
+  return { request, notify: notifyServer, close: () => child.kill() };
+};
+/** The calls whose `when` the turn's text holds, in order; mcp:<tool>:ok|error, or mcp:absent for a server not mounted. */
+const runMcpCalls = async (text: string): Promise<string> => {
+  const calls = JSON.parse(process.env.FAKE_CODEX_MCP_CALLS ?? "[]") as McpCall[];
+  const mounts = mcpMounts();
+  mcpCallResults.length = 0;
+  const notes: string[] = [];
+  for (const call of calls.filter((entry) => !entry.when || text.includes(entry.when))) {
+    const mount = mounts[call.server];
+    if (!mount || typeof mount.command !== "string" || mount.enabled === false) { notes.push("mcp:absent"); continue; }
+    const session = mcpSession(mount);
+    try {
+      await session.request("initialize", CODEX_MCP_HANDSHAKE);
+      session.notify("notifications/initialized");
+      const listed = await session.request("tools/list", {});
+      const answer = await session.request("tools/call", { name: call.tool, arguments: call.arguments ?? {} });
+      const ok = Boolean(answer.result) && answer.result.isError !== true && !answer.error;
+      const said = answer.error ? String(answer.error.message ?? "error") : (answer.result?.content ?? []).map((part: { text?: string }) => part.text ?? "").join(" ");
+      mcpCallResults.push({ server: call.server, tool: call.tool, listed: (listed.result?.tools ?? []).some((tool: { name: string }) => tool.name === call.tool), ok, text: said.slice(0, 500) });
+      notes.push(`mcp:${call.tool}:${ok ? "ok" : "error"}`);
+    } finally { session.close(); }
+  }
+  return notes.join(" ");
 };
 
 let mcpPending: string[] = [];
@@ -481,6 +540,7 @@ const dump = () => {
     writeDumpAtomic(
       process.env.FAKE_CODEX_DUMP,
       JSON.stringify({ pid: process.pid, argv: process.argv.slice(2), env: process.env, calls, decision, ...(mcpStartup ? { mcpStartup } : {}),
+        ...(mcpCallResults.length ? { mcpCalls: mcpCallResults } : {}),
         ...(mcpReadyAtTurnStart !== undefined ? { mcpReadyAtTurnStart } : {}) }, null, 2),
     );
   }
@@ -1095,6 +1155,16 @@ process.stdin.on("data", (chunk) => {
         }
         if (process.env.FAKE_CODEX_ROOM_PLAN) {
           playRoomPlanTurn(msg, process.env.FAKE_CODEX_ROOM_PLAN);
+          break;
+        }
+        if (process.env.FAKE_CODEX_MCP_CALLS) {
+          out({ jsonrpc: "2.0", id: msg.id, result: { turn: { id: nativeTurnId } } });
+          const text = (msg.params?.input ?? []).filter((item: any) => item?.type === "text").map((item: any) => item.text).join("\n");
+          void runMcpCalls(text).then((notes) => {
+            notify("item/completed", { item: { id: "m1", type: "agentMessage", text: notes ? `done from fake codex\n${notes}` : "done from fake codex" } });
+            dump();
+            notify("turn/completed", { turn: { status: "completed" } });
+          });
           break;
         }
         if (mode === "early-turn-events") finishTurn();

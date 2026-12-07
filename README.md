@@ -112,7 +112,7 @@ chat.
 </table>
 
 Every surface, with its captures: the [feature tour](docs/features.md) (the
-chat and its cards, bots and their page, routines, models and Connect apps,
+chat and its cards, bots and their page, routines, models and Connections,
 pages and the Library, skills and memory, voice and phone calls, the
 computer, groups and team rooms, the vault and purchases, iPhone and iPad).
 

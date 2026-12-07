@@ -232,7 +232,7 @@ export function createPageDataRoutes(deps: PageDataRouteDeps): RouteHandler {
     // copy): the same run as the schedule's, which also says when it ran
     if (match![2] === "data-refresh") {
       if (method !== "POST" || !deps.refresh) return refuse(404, "not_found");
-      if (!who.owner) return json(res, 403, { error: lang === "fr" ? "Seule la personne de cette page gère son actualisation." : "Only this page's person manages its refresh.", code: "person_only" });
+      if (!who.owner) return json(res, 403, { error: lang === "fr" ? "Seule la personne de cette app gère son actualisation." : "Only this app's person manages its refresh.", code: "person_only" });
       if (deps.botAct(auth)) return json(res, 403, { error: lang === "fr" ? "Seule la personne répond à cette carte, jamais un bot." : "Only the person answers this card, never a bot.", code: "person_only" });
       try {
         return json(res, 200, { refresh: pageDataSchedule(await deps.refresh.refreshNow(page.id)) });

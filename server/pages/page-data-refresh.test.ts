@@ -209,7 +209,7 @@ describe("connector reads and Refresh now (#6378, review)", () => {
     outcome = "deny";
     now += 61_000;
     await refresh.tick();
-    expect(saved.get("page-1")).toMatchObject({ waiting: false, error: "Your organization refuses this page's data read." });
+    expect(saved.get("page-1")).toMatchObject({ waiting: false, error: "Your organization refuses this app's data read." });
   });
 
   it("says whose rule refuses a connector read: the person's own, or the organization's", async () => {
@@ -220,11 +220,11 @@ describe("connector reads and Refresh now (#6378, review)", () => {
     });
     refresh.noteConnectorRead("page-1", cw);
     await refresh.tick();
-    expect(saved.get("page-1")).toMatchObject({ error: "Your own rule refuses this page's data read." });
+    expect(saved.get("page-1")).toMatchObject({ error: "Your own rule refuses this app's data read." });
     reason = "org_rule";
     now += 61_000;
     await refresh.tick();
-    expect(saved.get("page-1")).toMatchObject({ error: "Your organization refuses this page's data read." });
+    expect(saved.get("page-1")).toMatchObject({ error: "Your organization refuses this app's data read." });
   });
 
   it("reads a connector only while the person who made that read has the page open: its answer is kept nowhere else", async () => {

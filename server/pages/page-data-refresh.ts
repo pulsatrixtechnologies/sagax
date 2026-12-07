@@ -239,7 +239,7 @@ export function createPageDataRefresh(options: PageDataRefreshDeps): PageDataRef
     // a Deny says whose rule it is: the person's own, or the organization's
     const refused = (cause: unknown) => (cause as { code?: unknown })?.code !== "denied"
       ? pageDataRefreshErrorText(cause instanceof Error ? cause.message : "This data could not be read now.")
-      : (cause as { reason?: unknown }).reason === "person_rule" ? "Your own rule refuses this page's data read." : "Your organization refuses this page's data read.";
+      : (cause as { reason?: unknown }).reason === "person_rule" ? "Your own rule refuses this app's data read." : "Your organization refuses this app's data read.";
     if (!target.auth || (!names.length && !reads.length)) {
       // nothing declared, or nobody to read as: the schedule stays, idle
     } else {
@@ -247,7 +247,7 @@ export function createPageDataRefresh(options: PageDataRefreshDeps): PageDataRef
       for (const name of names) {
         try {
           const rule = options.orgRule(target.auth, name);
-          if (rule === "deny") throw Object.assign(new Error("Your organization refuses this page's data read."), { code: "denied" });
+          if (rule === "deny") throw Object.assign(new Error("Your organization refuses this app's data read."), { code: "denied" });
           if (rule === "ask" && !options.allowed({ person: target.person, pageId, version: target.version, source: name })) {
             // Ask first with no answer: no card is opened for a person who
             // is not there; the read waits for their answer.
@@ -312,7 +312,7 @@ export function createPageDataRefresh(options: PageDataRefreshDeps): PageDataRef
     async refreshNow(pageId) {
       const target = targetOf(pageId);
       // an unpublished, expired or orphaned page is not read, by a click either
-      if (!target?.active) throw Object.assign(new Error("This page does not exist."), { code: "not_found" });
+      if (!target?.active) throw Object.assign(new Error("This app does not exist."), { code: "not_found" });
       // a run already going (the interval's, or another click) is the read:
       // wait for it and answer what it recorded, never a second read
       const going = running.get(pageId);

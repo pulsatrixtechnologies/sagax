@@ -1694,7 +1694,6 @@
   "routines.group.botMenu": "Más para {name}",
   "routines.group.newFor": "Nueva rutina para {name}",
   "botPanel.library.kind.artifact": "Artefacto",
-  "botPanel.library.pageTitle": "Página: {state}",
   "botPanel.library.pageState.draft": "borrador",
   "botPanel.library.pageState.private": "publicada para mí",
   "botPanel.library.pageState.org": "publicada para mi organización",

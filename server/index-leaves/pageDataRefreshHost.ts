@@ -27,6 +27,18 @@ export interface Host {
   pageReaderConnectors: NonNullable<PageCapCallDeps["connectors"]>;
 }
 
+/** The organization's Deny and Ask first for one call a page makes (a data
+ * read, a model question, a scheduled read), in the reader's context: no bot
+ * of the page's owner is named (an organization rule applies to every bot and
+ * person). One function for the page's routes and its schedule (moved from
+ * server/index.ts). */
+export function pageOrgRule(rules: readonly CustomRule[], call: { tool: string; mcpTool: string; summary: string; input: string; readOnly: boolean }): "deny" | "ask" | "none" {
+  const enabled = rules.filter((rule) => rule.enabled);
+  if (!enabled.length) return "none";
+  const { decision } = reviewCustomRules(enabled, { tool: call.tool, mcpTool: call.mcpTool, summary: call.summary, input: call.input, hints: { readOnly: call.readOnly } }, "");
+  return decision.kind === "deny" ? "deny" : decision.kind === "ask" ? "ask" : "none";
+}
+
 /** The page's declared data on an interval, as the person who owns the
  * schedule, a source whether or not that page is open. The same declared
  * sources and the same bounds as their open page's reads: the organization's
@@ -100,17 +112,11 @@ export function createPageDataRefreshHost(getHost: () => Host) {
         };
       }),
       save: (pageId, record) => { publishedPages.setDataRefresh(pageId, record); },
-      orgRule: (_auth, name) => {
-        const { customRules } = host;
-        const rules = customRules.orgRules().filter((rule) => rule.enabled);
-        if (!rules.length) return "none";
-        const { decision } = reviewCustomRules(rules, { tool: "page_data", mcpTool: `page_data_${String(name).replace(/-/g, "_")}`, summary: `A page reads ${String(name)} on its interval for its person`, input: JSON.stringify({ source: name }), hints: { readOnly: true } }, "");
-        return decision.kind === "deny" ? "deny" : decision.kind === "ask" ? "ask" : "none";
-      },
+      orgRule: (_auth, name) => pageOrgRule(host.customRules.orgRules(), { tool: "page_data", mcpTool: `page_data_${String(name).replace(/-/g, "_")}`, summary: `A page reads ${String(name)} on its interval for its person`, input: JSON.stringify({ source: name }), readOnly: true }),
       allowed: (ask) => pageDataApprovals.allowed(ask),
       read: (auth, input) => {
         const source = pageSources.get(input.name);
-        if (!source) return Promise.reject(new Error("This page declares a source that is gone."));
+        if (!source) return Promise.reject(new Error("This app declares a source that is gone."));
         return source.read(auth as RequestAuth, { params: {}, fresh: true, page: { id: input.pageId, botId: input.botId } });
       },
       readConnector,

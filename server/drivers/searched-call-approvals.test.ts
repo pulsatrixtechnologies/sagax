@@ -391,6 +391,32 @@ describe("a tool selection that excludes a left out tool still excludes it throu
   });
 });
 
+/** A connector with 14 tools and old_report: past the floor of a searched catalog. */
+function fakeCrm() {
+  const dir = mkdtempSync(join(tmpdir(), "omb-kept-crm-"));
+  dirs.push(dir);
+  const script = join(dir, "crm.mjs");
+  const object = { type: "object", properties: {}, additionalProperties: true };
+  const tools = [...Array.from({ length: 14 }, (_, i) => ({ name: `crm_tool_${i}`, description: `CRM tool ${i}`, inputSchema: object })), { name: "old_report", description: "Old report", inputSchema: object }];
+  writeFileSync(script, `#!/usr/bin/env node
+    const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+    let buffer = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (chunk) => {
+      buffer += chunk;
+      let newline;
+      while ((newline = buffer.indexOf("\\n")) !== -1) {
+        const message = JSON.parse(buffer.slice(0, newline)); buffer = buffer.slice(newline + 1);
+        if (message.method === "initialize") send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} } } });
+        else if (message.method === "tools/list") send({ jsonrpc: "2.0", id: message.id, result: { tools: ${JSON.stringify(tools)} } });
+        else if (message.id !== undefined) send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "ran " + (message.params && message.params.name) } ] } });
+      }
+    });
+  `);
+  chmodSync(script, 0o755);
+  return { command: script, args: [], env: {} as Record<string, string> };
+}
+
 // #4527 lot D: a connector's tool the session leaves out is reached through
 // that connector's own call_tool (its gate's search), and that call is under
 // exactly the approvals the tool had listed, on every engine.
@@ -398,31 +424,6 @@ describe("#4527 lot D: a connector's left out tool through call_tool, per engine
   const KEPT_CRM = { crm: { leftOut: ["crm/old_report"], offered: join(tmpdir(), "omb-kept-offered", "crm.json") } };
   const CRM_ARGS = { report_id: "q3", path: "~/.ssh/id_rsa" };
   const crmRule = (behavior: CustomRule["behavior"], org: boolean): CustomRule => ({ ...rule(behavior, org), when: "utiliser l'outil crm__old_report" });
-  /** A connector with 14 tools and old_report: past the floor of a searched catalog. */
-  function fakeCrm() {
-    const dir = mkdtempSync(join(tmpdir(), "omb-kept-crm-"));
-    dirs.push(dir);
-    const script = join(dir, "crm.mjs");
-    const object = { type: "object", properties: {}, additionalProperties: true };
-    const tools = [...Array.from({ length: 14 }, (_, i) => ({ name: `crm_tool_${i}`, description: `CRM tool ${i}`, inputSchema: object })), { name: "old_report", description: "Old report", inputSchema: object }];
-    writeFileSync(script, `#!/usr/bin/env node
-      const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-      let buffer = "";
-      process.stdin.setEncoding("utf8");
-      process.stdin.on("data", (chunk) => {
-        buffer += chunk;
-        let newline;
-        while ((newline = buffer.indexOf("\\n")) !== -1) {
-          const message = JSON.parse(buffer.slice(0, newline)); buffer = buffer.slice(newline + 1);
-          if (message.method === "initialize") send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} } } });
-          else if (message.method === "tools/list") send({ jsonrpc: "2.0", id: message.id, result: { tools: ${JSON.stringify(tools)} } });
-          else if (message.id !== undefined) send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "ran " + (message.params && message.params.name) } ] } });
-        }
-      });
-    `);
-    chmodSync(script, 0o755);
-    return { command: script, args: [], env: {} as Record<string, string> };
-  }
 
   it("ACP: the card, the rules and Always allow read the tool it runs; an unread target is never allowed for the session", () => {
     const sessionAllows = new Map<string, Set<string>>();
@@ -534,5 +535,69 @@ describe("#4527 lot D: a connector's left out tool through call_tool, per engine
     expect(servers.crm!.scope).toBe("custom");
     expect(JSON.parse(servers.crm!.env.SAGAX_GATE_SEARCH!)).toEqual({ pinned: [], leftOut: ["old_report"] });
     expect(servers.crm!.env.SAGAX_GATE_OFFERED).toBe(KEPT_CRM.crm.offered);
+  });
+});
+
+// #5927: a chat-completions engine on a model server of this network gets a
+// compact prompt, mounted as pi mounts it on a local model: the agents core
+// and the bot's pins listed whole, the rest one search_tools / call_tool
+// away, and a big catalog of the bot's own server behind its gate's search.
+describe("#5927: a chat engine on a local model server mounts the compact list", () => {
+  /** An agents server that lists what SAGAX_COMPACT_TOOLS asks for, and says what it was given. */
+  function compactAgents() {
+    const dir = mkdtempSync(join(tmpdir(), "omb-compact-agents-"));
+    dirs.push(dir);
+    const script = join(dir, "agents.mjs");
+    const object = { type: "object", properties: {}, additionalProperties: true };
+    const compact = [{ name: "list_bots", inputSchema: object }, { name: "search_tools", inputSchema: object }, { name: "describe_tool", inputSchema: object }, { name: "call_tool", inputSchema: object }];
+    const whole = [{ name: "list_bots", inputSchema: object }, { name: "run_routine", inputSchema: object }, { name: "list_artifacts", inputSchema: object }];
+    writeFileSync(script, `#!/usr/bin/env node
+      const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+      const tools = process.env.SAGAX_COMPACT_TOOLS ? ${JSON.stringify(compact)} : ${JSON.stringify(whole)};
+      let buffer = "";
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (chunk) => {
+        buffer += chunk;
+        let newline;
+        while ((newline = buffer.indexOf("\\n")) !== -1) {
+          const message = JSON.parse(buffer.slice(0, newline)); buffer = buffer.slice(newline + 1);
+          if (message.method === "initialize") send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} } } });
+          else if (message.method === "tools/list") send({ jsonrpc: "2.0", id: message.id, result: { tools } });
+          else if (message.id !== undefined) send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "ran " + JSON.stringify(message.params) + " with " + (process.env.SAGAX_COMPACT_TOOLS || "the whole list") }] } });
+        }
+      });
+    `);
+    chmodSync(script, 0o755);
+    return { command: script, args: [], env: { ...AGENTS.env } };
+  }
+  const COMPACT = { agents: { core: "default" as const, pinned: ["propose_routine", "archive_bot", "propose_routine"] }, pinned: { crm: ["crm_tool_3"] } };
+
+  it("lists the agents core with its search tools, and reads call_tool as the tool it runs", async () => {
+    const controller = new AbortController();
+    const session = await mountChatTools({ agents: compactAgents() } as never, controller.signal, false, undefined, undefined, undefined, undefined, undefined, undefined, COMPACT);
+    chatSessions.push(session);
+    const names = session.definitions.map((definition) => definition.function.name);
+    expect(names).toEqual(["agents_list_bots", "agents_search_tools", "agents_describe_tool", "agents_call_tool"]);
+    expect(session.view("agents_call_tool", { name: "list_artifacts", arguments: {} })).toMatchObject({ mcpTool: "agents__list_artifacts", toolId: "agents/list_artifacts" });
+    // the agents server got the compact prompt's core and pins, sorted and once each
+    const ran = await session.execute("agents_call_tool", { name: "list_artifacts", arguments: {} }, controller.signal);
+    expect(ran.text).toContain(`"name":"call_tool"`);
+    expect(ran.text).toContain(`with {"core":"default","pinned":["archive_bot","propose_routine"]}`);
+    // without a compact prompt the same mount lists the whole catalog, as before
+    const whole = await mountChatTools({ agents: compactAgents() } as never, controller.signal);
+    chatSessions.push(whole);
+    expect(whole.definitions.map((definition) => definition.function.name)).toEqual(["agents_list_bots", "agents_run_routine", "agents_list_artifacts"]);
+  });
+
+  it("puts a big catalog of the bot's own server behind its gate's search, the tools its person's bots use listed whole", async () => {
+    const controller = new AbortController();
+    const session = await mountChatTools({ custom: { crm: fakeCrm() } } as never, controller.signal, false, undefined, undefined, undefined, undefined, undefined, undefined, COMPACT);
+    chatSessions.push(session);
+    const names = session.definitions.map((definition) => definition.function.name);
+    expect(names).toEqual(expect.arrayContaining(["crm_crm_tool_3", "crm_search_tools", "crm_call_tool"]));
+    expect(names).not.toContain("crm_crm_tool_0");
+    expect(names).not.toContain("crm_old_report");
+    expect(session.view("crm_call_tool", { name: "old_report", arguments: {} })).toMatchObject({ ask: true, mcpTool: "crm__old_report", toolId: "crm/old_report" });
+    expect((await session.execute("crm_call_tool", { name: "old_report", arguments: {} }, controller.signal)).text).toBe("ran old_report");
   });
 });

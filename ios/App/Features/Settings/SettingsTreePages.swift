@@ -94,12 +94,12 @@ struct SettingsTreeRow: View {
             SettingsRow(title: "Permissions", subtitle: permissionsLine, accessory: .chevron,
                         identifier: "settings-bots") { navigator.push(.bots) }
         case .connectApps:
-            // The reference app's "Connect apps" (2026-11-01): plugins, with the tools
+            // The reference app's "Connections" (2026-11-01): plugins, with the tools
             // and skills they resolve to
-            SettingsRow(title: "Connect apps", subtitle: "Search plugins", accessory: .chevron,
+            SettingsRow(title: "Connections", subtitle: "Search plugins", accessory: .chevron,
                         identifier: "settings-plugins") { navigator.push(.plugins) }
         case .publishedPages:
-            SettingsRow(title: "Published pages", accessory: .chevron, identifier: "settings-pages") { navigator.push(.pages) }
+            SettingsRow(title: "My apps", accessory: .chevron, identifier: "settings-pages") { navigator.push(.pages) }
         case .notifications:
             SettingsRow(title: "Notifications", accessory: .valueChevron(SystemNotificationsRow.isOn(session) ? String(localized: "On") : String(localized: "Off")), identifier: "settings-notifications") { navigator.push(.notifications) }
         case .appearance:

@@ -1251,7 +1251,7 @@ import { teamWorkClearSteps } from "../shared/team-work.ts";
 import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts";
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
-import { startPageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
+import { pageOrgRule, startPageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
@@ -12981,12 +12981,7 @@ ROUTES.push(createPageDataRoutes({
   // the organization's Deny and Ask first for one call a page makes (a data
   // read, a model question), in the reader's context: no bot of the page's
   // owner is named (an organization rule applies to every bot and person)
-  orgRule: ({ tool, mcpTool, summary, input, readOnly }) => {
-    const rules = customRules.orgRules().filter((rule) => rule.enabled);
-    if (!rules.length) return "none";
-    const { decision } = reviewCustomRules(rules, { tool, mcpTool, summary, input, hints: { readOnly } }, "");
-    return decision.kind === "deny" ? "deny" : decision.kind === "ask" ? "ask" : "none";
-  },
+  orgRule: (call) => pageOrgRule(customRules.orgRules(), call),
   approvals: pageDataApprovals,
   links: pageLinkApprovals,
   watch: pageDataWatch,

@@ -162,12 +162,16 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
   const warmTurn = options.tools === false ? turn : withWarmTokens(turn, turn.threadId);
   const mountIntegrations = options.tools === false ? undefined : warmTurn.integrations;
   const schemaProfile = toolSchemaProfileFor({ url: options.apiUrl, model: ctx.model });
+  // #5927: a model server of this network gets the compact list a local
+  // model gets on pi (start-turn-prompt.ts usesCompactPrompt)
+  const compact = options.tools === false ? undefined : turn.compactPrompt;
   const toolsFp = chatToolsFingerprint(mountIntegrations, {
     computerUse: Boolean(options.computerUse),
     toolScope: turn.toolScope,
     toolLimit,
     callTimeoutMs: turn.mcpCallTimeoutMs,
     schemaProfile: schemaProfile?.id,
+    ...(compact ? { compact } : {}),
   });
   let tools: ChatToolSession;
   let toolsReused = false;
@@ -182,7 +186,7 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     warmToolSessions.claim(turn.threadId);
     turnTrace(turn.threadId, "tools-reused");
   } else {
-    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile);
+    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact);
     if (mountIntegrations) {
       warmToolSessions.set(turn.threadId, toolsFp, tools, { person: warmResourcePerson(turn), active: true });
       toolsReused = true; // The cache owns cleanup for new mounts too.

@@ -232,7 +232,7 @@ const offApi = (view: BotProductsView, api: unknown): string | undefined => {
 /** The sentence a bot reads for a call of a product that is off for it. */
 export function productOffText(view: BotProductsView, id: string): string {
   const name = view.name?.(id) ?? id;
-  return `${name} is off for this bot: the person turned it off in Connect Apps (Manage, This bot), so nothing was run. Tell the person, and offer to turn it on for this bot: ask them with a card (ask_choice), and on yes call sagax_settings set bot.products with {"${id}": true}.`;
+  return `${name} is off for this bot: the person turned it off in Connections (Manage, This bot), so nothing was run. Tell the person, and offer to turn it on for this bot: ask them with a card (ask_choice), and on yes call sagax_settings set bot.products with {"${id}": true}.`;
 }
 
 /** The off product a tools/call names, through the tool itself or, for the
@@ -339,7 +339,7 @@ export function filterNamingValue(view: BotProductsView, tool: string, value: un
       marked = true;
       return { ...api, off_for_this_bot: true };
     });
-    return marked ? { ...value, apis, off_for_this_bot_note: "An API marked off_for_this_bot is a product the person turned off for this bot (Connect Apps, This bot): its tools are not available to you. Offer to turn it on when the work needs it." } : value;
+    return marked ? { ...value, apis, off_for_this_bot_note: "An API marked off_for_this_bot is a product the person turned off for this bot (Connections, This bot): its tools are not available to you. Offer to turn it on when the work needs it." } : value;
   }
   return value;
 }

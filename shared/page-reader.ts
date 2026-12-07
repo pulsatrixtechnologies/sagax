@@ -220,7 +220,7 @@ const STRINGS = {
     capRefreshNow: "Refresh now",
     capRefreshed: "Data refreshed {when}",
     capRefreshFailed: "Last refresh failed",
-    capRefreshQueued: "Waiting for your answer to read this page's data",
+    capRefreshQueued: "Waiting for your answer to read this app's data",
   },
   fr: {
     share: "Partager",
@@ -310,7 +310,7 @@ const STRINGS = {
     capRefreshNow: "Actualiser maintenant",
     capRefreshed: "Données actualisées {when}",
     capRefreshFailed: "Dernier rafraîchissement en échec",
-    capRefreshQueued: "En attente de ta réponse pour lire les données de cette page",
+    capRefreshQueued: "En attente de ta réponse pour lire les données de cette app",
     resolved: "Résolu",
     showResolved: "Afficher les résolus ({count})",
     hideResolved: "Masquer les résolus",

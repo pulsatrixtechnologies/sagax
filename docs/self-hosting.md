@@ -550,7 +550,7 @@ page cannot remove them), or a WebSocket handshake with an `Origin`, needs a
 session. A web page is not the person who owns the server, even when it runs
 on the same machine, and neither is the Chrome a bot drives. Programs are
 unaffected: the CLI, scripts, `curl` and the companion send neither header.
-Published pages follow the same rule: a browser reads a private page only
+Published apps follow the same rule: a browser reads a private app only
 signed in.
 
 The first time you open the web UI in a browser on the server's own machine,
@@ -1423,11 +1423,11 @@ server after a change; a running bot takes the new rules at its next launch.
 
 On an organization server, plugins and skills do not go through a bot's
 shell at all: the bot's owner adds a marketplace and installs plugins in
-Connect apps, in that bot's scope ("For <bot>", `server/bots/bot-plugins.ts`; the
+Connections, in that bot's scope ("For <bot>", `server/bots/bot-plugins.ts`; the
 marketplace list is the workspace's own, one list for both scopes); Sagax
 fetches the marketplace itself and loads each plugin with `--plugin-dir`, without its
 hooks or MCP servers. The organization's admin may keep a list of allowed
-marketplaces (Connect apps > Sources > Organization sources and access; any by default).
+marketplaces (Connections > Sources > Organization sources and access; any by default).
 `SAGAX_CLAUDE_ALLOW` rules for `claude plugin ...` are therefore not needed
 there.
 

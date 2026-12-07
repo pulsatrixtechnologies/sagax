@@ -87,6 +87,40 @@ describe("context replay", () => {
     expect(new Set(result.representedIds)).toEqual(new Set(["0", "1", "2", "3", "4"]));
   });
 
+  it("trims a growing conversation by blocks that keep the replay's head for several turns (#6573)", () => {
+    const texts: string[] = [];
+    const heads = { stable: [] as string[], oldest: [] as string[] };
+    let previous: ReplayEntry[] | undefined;
+    for (let turn = 0; turn < 60; turn++) {
+      texts.push(`question ${turn} ${"words ".repeat(40)}`, `answer ${turn} ${"more words ".repeat(60)}`);
+      const history = entries(texts);
+      const oldest = selectReplay(history, { budgetBytes: 4_096 });
+      const stable = selectReplay(history, { budgetBytes: 4_096, stableStart: true });
+      heads.oldest.push(JSON.stringify(oldest.transcript.slice(0, 2)));
+      heads.stable.push(JSON.stringify(stable.transcript.slice(0, 2)));
+      expect(size(stable)).toBeLessThanOrEqual(4_096);
+      expect(stable.transcript.at(-1)!.id).toBe(String(texts.length - 1));
+      expect(stable.dropped > 0).toBe(oldest.dropped > 0);
+      expect(stable.representedIds).toEqual(stable.transcript.filter(entry => entry.id).map(entry => entry.id));
+      // Kept: at least about half the room, whatever was cut.
+      expect(size(stable)).toBeGreaterThan(4_096 / 2 - 1_200);
+      // Between two cuts, the previous replay is the head of this one.
+      if (previous && heads.stable.at(-1) === heads.stable.at(-2)) expect(stable.transcript.slice(0, previous.length)).toEqual(previous);
+      previous = stable.transcript;
+    }
+    const changes = (list: string[]) => list.filter((head, index) => index > 0 && head !== list[index - 1]).length;
+    expect(changes(heads.oldest)).toBeGreaterThan(50);
+    expect(changes(heads.stable)).toBeLessThan(changes(heads.oldest) / 2);
+  });
+
+  it("keeps a short history and a compaction summary as they were with stable starts", () => {
+    const history = entries(["one", "reply", "two"]);
+    expect(selectReplay(history, { stableStart: true })).toEqual(selectReplay(history));
+    const folded = entries(["old", "old reply", "retained", "reply", ""]);
+    const compaction = { id: "4", firstKeptId: "2", foldedThroughId: "1", summary: "summary", by: "harness" as const, tokensBefore: 100 };
+    expect(selectReplay(folded, { compaction, stableStart: true })).toEqual(selectReplay(folded, { compaction }));
+  });
+
   it("bounds UTF-8 text at every possible split", () => {
     const text = "start 你好🐭".repeat(100);
     for (let limit = 0; limit < 300; limit++) {

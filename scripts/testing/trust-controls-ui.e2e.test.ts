@@ -6,7 +6,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.t
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
 import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
-import { openAccountMenu, clickAccessible, openBotMenuJs } from "./ui-click.ts";
+import { openProfileView, openTeamMenuJs, clickAccessible, openBotMenuJs } from "./ui-click.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.SAGAX_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -75,7 +75,7 @@ describe("trust controls in the real renderer", () => {
       .find(([, entry]) => entry.role === "button" && entry.name === "Open Pepper's panel");
     expect(profile).toBeDefined();
     await clickAccessible({ click, evaluate }, profile![1].name);
-    await expect.poll(() => evaluate(openBotMenuJs())).toBe(true);
+    await expect.poll(() => evaluate(openBotMenuJs()), { timeout: 10_000 }).toBe(true);
     await click("Edit bot");
     await expect.poll(() => evaluate("Boolean(document.querySelector('[data-bot-profile-subpage-open=advanced]'))")).toBe(true);
     await evaluate("document.querySelector('[data-bot-profile-subpage-open=advanced]').click(); true");
@@ -113,17 +113,9 @@ describe("trust controls in the real renderer", () => {
     await evaluate("document.querySelector('[data-bot-profile-topbar] [data-window-close]').click(); true");
 
     await evaluate(`(() => { localStorage.setItem('sagax.interfaceMode.v1','advanced'); window.dispatchEvent(new StorageEvent('storage', {key:'sagax.interfaceMode.v1'})); return true; })()`);
-    await openAccountMenu({ click, snapshot });
-    await click("Tools");
-    await click("Team map");
+    await openProfileView({ click, snapshot, evaluate }, "team-map");
     const openMemory = async () => {
-      await expect.poll(() => evaluate(`(() => {
-        const menu = document.querySelector('[data-team-key=""] details');
-        const summary = menu?.querySelector('summary');
-        if (!summary) return false;
-        if (!menu.open) summary.click();
-        return menu.open;
-      })()`), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => evaluate(openTeamMenuJs("")), { timeout: 10_000 }).toBe(true);
       await click("Unassigned team memory");
     };
     await openMemory();

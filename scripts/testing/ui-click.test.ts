@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { clickByAccessibleNameJs, closePluginsJs, openAccountMenu, openPanelAria, overlaysOpenJs } from "./ui-click.ts";
+import { clickByAccessibleNameJs, closePluginsJs, openAccountMenu, openPanelAria, openProfileView, openProfileViewJs, openTeamMenuJs, overlaysOpenJs } from "./ui-click.ts";
 
 describe("renderer e2e click helpers", () => {
   it("opens the account menu only when it is collapsed", async () => {
@@ -56,5 +56,28 @@ describe("openNewBotDialog reuse", () => {
     expect(src).toContain('trim() === "Create bot"');
     expect(src).toContain("createBotReady");
     expect(src).toContain('snap.includes("Create bot")');
+  });
+});
+
+describe("former Tools pages through My profile (#6476)", () => {
+  it("opens the account menu, then My profile, then the view's pill until it is drawn", async () => {
+    const click = vi.fn().mockResolvedValue(undefined);
+    const evaluate = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await openProfileView({ click, evaluate, snapshot: async () => 'button "You" [expanded=false]' }, "team-map");
+    expect(click.mock.calls).toEqual([["You"], ["My profile"]]);
+    expect(evaluate).toHaveBeenCalledTimes(2);
+    expect(evaluate).toHaveBeenCalledWith(openProfileViewJs("team-map"));
+  });
+
+  it("names marks the app still draws, and no renderer smoke looks for Tools", () => {
+    expect(openProfileViewJs("team-map")).toContain("[data-my-profile-open=");
+    expect(openTeamMenuJs("")).toContain("[data-team-map-team-more]");
+    const sections = readFileSync(new URL("../../src/components/my-profile/profile-sections.tsx", import.meta.url), "utf8");
+    expect(sections).toContain("data-my-profile-open={view}");
+    const teamMenu = readFileSync(new URL("../../src/components/team-map/TeamMenu.tsx", import.meta.url), "utf8");
+    expect(teamMenu).toContain('kind="team-map-team"');
+    for (const smoke of ["./compose-flow.ts", "./team-computers-ui.e2e.test.ts", "./trust-controls-ui.e2e.test.ts"]) {
+      expect(readFileSync(new URL(smoke, import.meta.url), "utf8")).not.toMatch(/click\(\s*["']Tools["']\s*\)/);
+    }
   });
 });

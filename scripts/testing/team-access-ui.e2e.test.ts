@@ -60,7 +60,8 @@ const enabled = process.env.SAGAX_UI_E2E === "1" || Boolean(resolveAgentBrowserB
     await ui("eval", "--js", "location.reload(); true");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain("Open Clive's panel");
     await click("Open Clive's panel");
-    await expect.poll(async () => (await ui("eval", "--js", openBotMenuJs())).result).toBe(true);
+    // The panel paints after the click; give it the 10 s the other smokes give it, not vitest's default 1 s.
+    await expect.poll(async () => (await ui("eval", "--js", openBotMenuJs())).result, { timeout: 10_000 }).toBe(true);
     await expect.poll(snapshot, { timeout: 10_000 }).toContain('menuitem "Edit bot"');
     await click("Edit bot");
     await ui("eval", "--js", "document.querySelector('[data-bot-profile-subpage-open=advanced]').click(); true");

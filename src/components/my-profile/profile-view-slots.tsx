@@ -15,6 +15,10 @@ import type { ProfileViewName } from "@/lib/profile-views";
 import { lazyScreen } from "../lazy-screen";
 import { AchievementsScreen, RoutinesPage, TeamMapPage } from "../lazy-profile-screens";
 import { BotCatalogPane } from "../lazy-bot-catalog";
+import { viewerActorId } from "@/lib/viewer";
+import { profilePersonId } from "@/state/store/reduce-profile";
+import { useStoreSelector } from "@/state/store-selector";
+import { ColleagueProfileView } from "./ColleagueProfilePage";
 import { EditProfilePage } from "./EditProfilePage";
 import { MyProfileBanner, MyProfilePage } from "./MyProfilePage";
 import { ProfileViewFrame } from "./ProfileViewFrame";
@@ -58,13 +62,20 @@ const computersView = (view: ProfileViewName): ProfileViewSlot => framedSlot((co
   </ProfileViewFrame>
 ));
 
-export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
-  // L5: the profile page (MyProfilePage).
-  profile: framedSlot((context) => (
+/** The viewer's own profile, or the colleague the view names (ColleagueProfilePage.tsx). */
+function ProfileSlot({ context }: { context: ProfileViewContext }) {
+  const colleague = useStoreSelector((state) => profilePersonId(state, viewerActorId(state.config)));
+  if (colleague) return <ColleagueProfileView key={colleague} personId={colleague} onClose={context.close} />;
+  return (
     <ProfileViewFrame view="profile" label={t("myProfile.title")} banner={<MyProfileBanner onClose={context.close} />}>
       <MyProfilePage organization={context.organization} />
     </ProfileViewFrame>
-  )),
+  );
+}
+
+export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
+  // L5: the profile page (MyProfilePage); a colleague's, read-only, when the view names one (D-20261207-003).
+  profile: framedSlot((context) => <ProfileSlot context={context} />),
 
   // L5: Edit profile (EditProfilePage): the card and unlock settings.
   "profile-edit": framedSlot(() => (

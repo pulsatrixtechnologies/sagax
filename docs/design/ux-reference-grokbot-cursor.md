@@ -2519,6 +2519,25 @@ the bot-wide action. Tests: `src/lib/sidebar-hidden*.test.ts`,
 `PersonConnectionsSection.test.ts`,
 `src/state/person-panel.reducer.test.ts`.
 
+Since M-20261207-002 the person panel is drawn as the bot panel, from the
+bot panel's own parts: the colour band (`PersonBanner`, My profile's wash in
+the skin's colour), the round head buttons (`BotPanelHeadButtons`: the gear,
+then Close), the photo over the band's lower edge, "Name · Label" on one line
+(`NameTitleRow`), the round tabs (`PanelTabList`) that move into the top bar
+once the body scrolls (`useCompactPanelHead`), the head alignment of Settings
+> Appearance, and grey section labels over flat cards (`PANEL_LABEL`,
+`PANEL_CARD`). The gear opens the person's profile page, or the viewer's own
+My profile on their own panel. A colleague's profile page
+(`src/components/my-profile/ColleagueProfilePage.tsx`, D-20261207-003) is My
+profile's page and frame (`showProfile` with `personId`), reduced to four
+blocks: who they are, their level and achievements (the public card), the
+files the viewer shares with them, and their bots the viewer sees; their
+memory, routines, webhooks, computers, settings, usage and private bots are
+absent, and nothing on it edits. It reads only the panel's own routes
+(`server/people/colleague-profile.surface.test.ts` holds each answer's
+fields). Tests: `src/components/my-profile/ColleagueProfilePage.dom.test.ts`,
+`src/state/store/reduce-profile.test.ts`.
+
 #### Compact sidebar (the reference design parity, 2026-10-16)
 
 - No side thread: a thread never opens in a column beside the main chat,

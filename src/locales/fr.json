@@ -4187,6 +4187,8 @@
   "personPanel.teamManager": "{name} (gestionnaire)",
   "personPanel.teams": "Équipes",
   "personPanel.view": "Voir le profil",
+  "personProfile.title": "Profil de {name}",
+  "personProfile.bots.empty": "Aucun de ses bots n'est partagé avec toi.",
   "persona.action.rename": "Renommer",
   "persona.categories": "Réglages du bot",
   "persona.edit": "Modifier le bot",

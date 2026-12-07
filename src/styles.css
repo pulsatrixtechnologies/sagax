@@ -2592,7 +2592,8 @@
   margin-left: var(--app-frame-gap);
 }
 
-/* The bot banner starts at the panel edge, under the overlaid controls. */
+/* The bot banner (and a person's, M-20261207-002) starts at the panel edge, under the overlaid controls. */
+[data-skin="pulsatrix-light"] [data-person-panel] > .content-card-body,
 [data-skin="pulsatrix-light"] [data-panel-bot] > .content-card-body {
   margin-top: 0;
   border-top: 0;
@@ -5718,12 +5719,14 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 
 /* The bot panel (#2125, reference design): its own surface and flat cards.
    The dark Pulsatrix skin takes the reference tones; every other skin keeps
-   its app and card colors. */
+   its app and card colors. A person's panel is drawn the same (M-20261207-002). */
+[data-person-panel],
 [data-panel-bot] {
   --bot-panel-bg: var(--color-app);
   --bot-panel-card: var(--color-card);
   --bot-panel-pill-border: var(--color-hairline);
 }
+[data-skin="pulsatrix"] [data-person-panel],
 [data-skin="pulsatrix"] [data-panel-bot] {
   --bot-panel-bg: #161616;
   --bot-panel-card: #1f1f1f;

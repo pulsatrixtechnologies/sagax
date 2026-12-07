@@ -79,33 +79,45 @@ function Section({ id, title, link, view, onOpen, plain = false, children }: {
 
 /* ------------------------------------------------------------------ Achievements */
 
-/** The last unlocks as a strip of small cards (the Achievements page's own badge, name and points); each opens the
- * page on that achievement. With nothing unlocked yet, how to earn the first one. */
+/** Unlocked achievements as a strip of small cards (the Achievements page's own badge, name and points). With
+ * `onOpenAchievement`, each opens the page on that achievement; without it (a colleague's, whose record is theirs
+ * alone) a card only shows. */
+export function UnlockedStrip({ ids, limit, onOpenAchievement }: { ids: readonly string[]; limit?: number; onOpenAchievement?: (id: string) => void }) {
+  const items = ids.map((id) => achievementById(id)).filter((item): item is AchievementDefinition => Boolean(item)).slice(0, limit);
+  if (items.length === 0) return null;
+  const inner = "group/row flex w-full min-w-0 items-center gap-2.5 rounded-2xl px-3.5 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+  return (
+    <ul data-my-profile-recent="" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-2.5">
+      {items.map((item) => {
+        const Icon = achievementIcon(item.icon);
+        const name = localized(item.name);
+        const body = <>
+          <span className="achievement-row-badge" aria-hidden="true"><Icon size={16} /></span>
+          <span className={cn("achievement-row-name line-clamp-2 min-w-0 flex-1 text-[14px] leading-5", onOpenAchievement && "group-hover/row:underline")} title={name}>{name}</span>
+          <span className="achievement-row-points shrink-0" title={t("achievements.panel.points", { points: item.points })}>+{item.points}</span>
+        </>;
+        return (
+          <li key={item.id} className={cn("achievement-row min-w-0", PROFILE_CARD_BOX)} data-tier={rarityForPoints(item.points)} data-unlocked="" data-recent-achievement={item.id}>
+            {onOpenAchievement
+              ? <button type="button" onClick={() => onOpenAchievement(item.id)} className={inner}>{body}</button>
+              : <div className={inner}>{body}</div>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The last unlocks (UnlockedStrip); each opens the page on that achievement. With nothing unlocked yet, how to
+ * earn the first one. */
 export function AchievementsSection({ snapshot, counts, onOpenAchievement, onOpen }: { snapshot: AchievementSnapshot; counts: AchievementCategoryCounts["all"]; onOpenAchievement: (id: string) => void; onOpen: OpenProfileView }) {
-  const recent = snapshot.recent.map((id) => achievementById(id)).filter((item): item is AchievementDefinition => Boolean(item)).slice(0, PROFILE_RECENT_UNLOCKS);
   const first = achievementById("first-words");
   return (
     <Section id="achievements" title={t("achievements.menu")} view="achievements" onOpen={onOpen} plain
       link={pill(t("myProfile.achievements.count", { count: counts.unlocked, total: counts.total }), t("myProfile.achievements.seeAll"))}>
       {counts.unlocked === 0 ? (
         <PageEmpty title={t("myProfile.achievements.empty")}>{first ? t("myProfile.achievements.emptyHint", { name: localized(first.name) }) : ""}</PageEmpty>
-      ) : recent.length > 0 && (
-        <ul data-my-profile-recent="" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-2.5">
-          {recent.map((item) => {
-            const Icon = achievementIcon(item.icon);
-            const name = localized(item.name);
-            return (
-              <li key={item.id} className={cn("achievement-row min-w-0", PROFILE_CARD_BOX)} data-tier={rarityForPoints(item.points)} data-unlocked="" data-recent-achievement={item.id}>
-                <button type="button" onClick={() => onOpenAchievement(item.id)} className="group/row flex w-full min-w-0 items-center gap-2.5 rounded-2xl px-3.5 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
-                  <span className="achievement-row-badge" aria-hidden="true"><Icon size={16} /></span>
-                  <span className="achievement-row-name line-clamp-2 min-w-0 flex-1 text-[14px] leading-5 group-hover/row:underline" title={name}>{name}</span>
-                  <span className="achievement-row-points shrink-0" title={t("achievements.panel.points", { points: item.points })}>+{item.points}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      ) : <UnlockedStrip ids={snapshot.recent} limit={PROFILE_RECENT_UNLOCKS} onOpenAchievement={onOpenAchievement} />}
     </Section>
   );
 }

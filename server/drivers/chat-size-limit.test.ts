@@ -28,6 +28,15 @@ describe("refusesRequestSize", () => {
     // upstream #4548: the structured context length code on HTTP 400
     [400, '{"error":{"code":"context_length_exceeded","message":"This model\'s maximum context length is 262142 tokens. Your messages resulted in 555619 tokens."}}'],
     [400, '{"error":{"type":"context_length_exceeded","message":"prompt is too long: 300000 tokens > 262144 maximum"}}'],
+    // llama.cpp's server (tools/server: format_error_response, server_task_result_error::to_json)
+    [400, '{"error":{"code":400,"message":"request (40123 tokens) exceeds the available context size (32768 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":40123,"n_ctx":32768}}'],
+    [400, '{"error":{"code":400,"message":"input (40123 tokens) is larger than the max context size (32768 tokens). skipping","type":"exceed_context_size_error","n_prompt_tokens":40123,"n_ctx":32768}}'],
+    // llama.cpp's server, older builds (b6000: no type of its own yet)
+    [400, '{"error":{"code":400,"message":"the request exceeds the available context size. try increasing the context size or enable context shift","type":"invalid_request_error"}}'],
+    // vLLM 0.10.1 and later (ErrorResponse wraps ErrorInfo; renderers/params.py words)
+    [400, '{"error":{"message":"This model\'s maximum context length is 32768 tokens. However, your prompt contains 40123 input tokens, which exceeds this limit even without any output tokens. Please reduce the length of the input prompt.","type":"BadRequestError","param":"input_tokens","code":400}}'],
+    // vLLM up to 0.9 (ErrorResponse at the top level, serving_engine.py words)
+    [400, '{"object":"error","message":"This model\'s maximum context length is 32768 tokens. However, you requested 41147 tokens (40123 in the messages, 1024 in the completion). Please reduce the length of the messages or completion.","type":"BadRequestError","param":null,"code":400}'],
   ])("reads HTTP %i %j as a size refusal", (status, body) => {
     expect(refusesRequestSize(status, body)).toBe(true);
   });
@@ -39,6 +48,11 @@ describe("refusesRequestSize", () => {
     [400, '{"code":"context_length_exceeded"}'],
     [400, '{"error":[{"code":"context_length_exceeded"}]}'],
     [400, '{"error":{"code":"context_length_exceeded_extra"}}'],
+    [400, '{"error":{"code":400,"message":"tools param requires --jinja flag","type":"invalid_request_error"}}'],
+    [400, '{"error":{"message":"The model `small` does not exist.","type":"NotFoundError","param":null,"code":404}}'],
+    [400, '{"object":"error","message":"\\"auto\\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set","type":"BadRequestError","param":null,"code":400}'],
+    [400, '{"message":"This model\'s maximum context length is 32768 tokens."}'],
+    [500, '{"error":{"code":500,"message":"request (40123 tokens) exceeds the available context size (32768 tokens), try increasing it","type":"exceed_context_size_error"}}'],
     [400, "null"],
     [400, '{"error":'],
     [401, '{"error":{"code":"context_length_exceeded"}}'],

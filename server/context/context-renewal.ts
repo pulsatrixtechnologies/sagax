@@ -16,8 +16,10 @@
 
 /** An engine saying its context is full, in any of the shapes seen: Claude
  * Code's thrashing breaker and its API's 400, Codex's context-window error
- * (codexErrorInfo contextWindowExceeded), an OpenAI-style context_length. */
-const CONTEXT_FULL = /\bautocompact is thrashing\b|\bautocompact_thrashing\b|\brapid_refill_breaker\b|\bprompt is too long\b|\bcontext_length_exceeded\b|\bcontextWindowExceeded\b|\bran out of room in the model'?s context window\b|\bexceeds? the (?:model'?s? )?context window\b|\bmaximum context length\b/i;
+ * (codexErrorInfo contextWindowExceeded), an OpenAI-style context_length,
+ * vLLM's "maximum context length", llama.cpp's server (its type
+ * exceed_context_size_error, its words in older builds). */
+const CONTEXT_FULL = /\bautocompact is thrashing\b|\bautocompact_thrashing\b|\brapid_refill_breaker\b|\bprompt is too long\b|\bcontext_length_exceeded\b|\bcontextWindowExceeded\b|\bran out of room in the model'?s context window\b|\bexceeds? the (?:model'?s? )?context window\b|\bmaximum context length\b|\bexceed_context_size_error\b|\bexceeds the available context size\b/i;
 
 export function isContextFullText(text: string | null | undefined): boolean {
   return typeof text === "string" && CONTEXT_FULL.test(text);

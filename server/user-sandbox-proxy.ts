@@ -137,14 +137,13 @@ export function sandboxTurnToken(launchToken: string, tokenFile: string, readFil
   }
 }
 
-const LAUNCH_TOKEN = process.env.SAGAX_SANDBOX_TOKEN ?? "";
-const TOKEN_FILE = process.env.SAGAX_SANDBOX_TOKEN_FILE ?? "";
-function turnToken(): string {
-  return sandboxTurnToken(LAUNCH_TOKEN, TOKEN_FILE);
-}
-
 function run(): void {
   restorePrefixedEnvironment(process.env);
+  // Read only after the restore: under Codex the capability arrives under the
+  // mount's prefix, and read before it the proxy had none, so every tools/list
+  // failed and the turn had no computer tools at all (#6554).
+  const launchToken = process.env.SAGAX_SANDBOX_TOKEN ?? "";
+  const tokenFile = process.env.SAGAX_SANDBOX_TOKEN_FILE ?? "";
   const named = process.env.SAGAX_TOOL_SERVER;
   const personal = named === PERSONAL_STDIO_TOOL_SERVER;
   const harnessUrl = process.env.SAGAX_HARNESS_URL ?? "";
@@ -174,7 +173,7 @@ function run(): void {
         continue;
       }
       pending++;
-      const connection = { url: harnessUrl, token: turnToken(), server };
+      const connection = { url: harnessUrl, token: sandboxTurnToken(launchToken, tokenFile), server };
       const relayed = personal ? personalStdioRelayRequest(frame, connection) : userSandboxProxyRequest(frame, connection);
       void relayed.then(output).finally(() => { pending--; }).catch(reportBackgroundError);
     }

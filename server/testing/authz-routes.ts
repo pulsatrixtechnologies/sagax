@@ -155,6 +155,8 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   // an event subscription, a model server, a page annotation)
   // an item the organization offers: shared by everyone, the person only reads it or sets their own switch
   "org-capabilities/": "fake",
+  // a starter app of the product (#6381): shared by everyone, its copy is the caller's own draft
+  "samples/": "fake",
   "remote-sessions/": "fake",
   "host-computers/h_": "unattendedHost",
   "saved-steps/": "fake",

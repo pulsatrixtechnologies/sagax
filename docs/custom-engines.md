@@ -149,7 +149,7 @@ that kind. Each installed CLI must answer `--version` or the build fails.
 | Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.337 | Anthropic Commercial Terms |
 | Codex (and the ChatGPT plan instance) | `codex` | npm `@openai/codex` | 0.174.0 | Apache-2.0 |
 | pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.8.0 | MIT |
-| Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.72.0 | Apache-2.0 |
+| Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.72.1 | Apache-2.0 |
 | Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.9.0 | MIT |
 | Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.29.3 | Apache-2.0 |
 | OpenCode | `opencodeGo` | npm `opencode-ai` | 1.19.6 | MIT |

@@ -83,8 +83,8 @@
       ]
     },
     "gemini": {
-      "version": "0.72.0",
-      "captured": "2026-12-04",
+      "version": "0.72.1",
+      "captured": "2026-12-07",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "activate_skill",

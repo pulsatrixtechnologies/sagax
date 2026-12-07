@@ -8,6 +8,12 @@
 //   label         GET /api/people/labels           { <principalId>: label }
 //   achievements  GET /api/achievements/public     points, level, title, unlocked [{ id, points, unlockedAt }]
 //                                                  (no record, no streak, no settings; a private card: absent)
+//                                                  card { banner, showcase, avatar }: the person's banner (the
+//                                                  bot's banner fields), their showcase (unlocked achievement
+//                                                  ids, a bot and an app only when this colleague already sees
+//                                                  them) and their animated avatar while their switch is on
+//                                                  (my profile v2: D-20261207-032, M-20261207-034,
+//                                                  D-20261207-033); never the mascot look, the switch or sound
 //   library       GET /api/people/:id/library      files of the rooms both are in and the viewer reads
 //   bots          GET /api/bots (the app's list)   a colleague's bot only when the member may use it, without its
 //                                                  audience (visibility)
@@ -19,6 +25,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createAchievementStore } from "../achievements/achievements.ts";
+import type { ProfileCardAccess } from "../achievements/profile-card.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { memberBot } from "../bots/bot-visibility.ts";
 import { createPerspicaxOrgRoutes } from "../perspicax/perspicax-org-routes.ts";
@@ -133,6 +140,35 @@ describe("a colleague's profile page reads nothing a member does not already rec
     expect(Object.keys(body.points[ADA]).sort()).toEqual(["level", "points", "title", "unlocked"]);
     expect(keysOf(body.points[ADA].unlocked)).toEqual(["id", "points", "unlockedAt"]);
     expect(JSON.stringify(body)).not.toMatch(/streak|settings|items|recent|rewards/);
+  });
+
+  it("achievements: a person's card adds its banner, showcase and animated avatar, narrowed to what the colleague already sees (D-20261207-032, M-20261207-034, D-20261207-033)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-colleague-card-"));
+    dirs.push(dir);
+    const store = createAchievementStore({ dataDir: dir, persistDelayMs: 0 });
+    store.record(ADA, [{ type: "message.sent" }], "server");
+    store.updateCard(ADA, {
+      banner: { bannerUrl: "/api/attachments/wide.png", bannerPreset: "dots", bannerZoom: 2, bannerFocusX: 0.3, bannerFocusY: 0.6, bannerEffects: { grain: true } },
+      showcase: { achievements: ["first-words"], botId: "nimbus", pageId: "page_app01" },
+      avatar: { animatedUrl: "/api/attachments/moves.gif", mascotLook: { character: "owl" } },
+    });
+    store.updateSettings(ADA, { sound: false });
+    // Sam sees Ada's app, not her bot
+    const card: ProfileCardAccess = {
+      ownsBot: () => true, ownsPage: () => true,
+      seesBot: (viewer) => viewer === ADA,
+      seesPage: (viewer) => viewer === ADA || viewer === SAM,
+      images: { stored: () => true, reads: () => true },
+    };
+    const routes = createAchievementRoutes({ store, person: principalOf as (auth: RequestAuth) => string | null, unlocked: () => {}, card });
+    const { body } = await call(routes, `/api/achievements/public?ids=${ADA}`);
+    expect(Object.keys(body.points[ADA]).sort()).toEqual(["card", "level", "points", "unlocked"]);
+    const shown = body.points[ADA].card;
+    expect(Object.keys(shown).sort()).toEqual(["avatar", "banner", "showcase"]);
+    expect(Object.keys(shown.banner).sort()).toEqual(["bannerEffects", "bannerFocusX", "bannerFocusY", "bannerPreset", "bannerUrl", "bannerZoom"]);
+    expect(shown.showcase).toEqual({ achievements: ["first-words"], pageId: "page_app01" });
+    expect(shown.avatar).toEqual({ animatedUrl: "/api/attachments/moves.gif" });
+    expect(JSON.stringify(body)).not.toMatch(/mascotLook|"animate"|sound|nimbus|streak|settings|items|recent|rewards/);
   });
 
   it("library: only the files of the rooms both people are in, each with its room", async () => {

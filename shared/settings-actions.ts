@@ -17,6 +17,7 @@ import { parseBotWorkplace } from "./bot-workplace.ts";
 import { pageRoutines } from "./routine-listing.ts";
 import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
 import { addRemoteAccessSettings } from "./remote-access-settings.ts";
+import { addProfileCardSettings } from "./profile-card-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
@@ -744,10 +745,8 @@ add({
   read: (ids) => ({ path: "/api/people/labels", field: `labels.${ids.target!}` }),
   write: (ids, v) => ({ method: "PUT", path: `/api/people/${enc(ids.target!)}/label`, body: { label: v } }),
 });
-add({
-  key: "account.avatar", family: "account", target: "none", value: "string?", label: "Your photo (a data URL, null removes)", where: "Settings > General",
-  write: (_ids, v) => v === null ? { method: "DELETE", path: "/api/me/avatar" } : { method: "PUT", path: "/api/me/avatar", body: { avatarUrl: v } },
-});
+// the photo and the card on My profile (shared/profile-card-settings.ts)
+addProfileCardSettings(add);
 add({
   key: "account.aboutMe", family: "account", target: "none", value: "text", label: "What the person's bots know about them (text, every bot of theirs reads it)", where: "None: their bots keep it (this setting)",
   // #3424: the person's own on an organization server (the operator's is the

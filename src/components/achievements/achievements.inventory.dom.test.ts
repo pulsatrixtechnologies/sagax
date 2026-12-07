@@ -192,7 +192,7 @@ describe("My profile Achievements inventory", () => {
     expect(settings.querySelector("[data-settings-row='achievements.title']")).not.toBeNull();
     click("[data-settings-row='achievements.title'] button");
     expect(document.body.querySelector("[role=listbox]")?.textContent).toContain("No title");
-    for (const label of ["Show my points", "Show my title", "Show my points to colleagues", "Unlock banners", "System notification in the background"]) {
+    for (const label of ["Show my points", "Show my title", "Show my points to colleagues", "Unlock banners", "Sound when you earn an achievement", "System notification in the background"]) {
       expect(settings.querySelector(`[aria-label="${label}"]`), label).not.toBeNull();
     }
     act(() => source.dispatch({ type: "showAchievements" }));

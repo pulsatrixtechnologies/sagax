@@ -170,6 +170,18 @@ describe("unlock toast", () => {
     expect(fr).toContain("Personnage débloqué : Trombi");
   });
 
+  it("is the one banner, centred at three quarters of the window", () => {
+    const html = renderToStaticMarkup(createElement(AchievementToast, { id: "first-words", leaving: false, onDismiss: () => {} }));
+    expect(html.match(/data-achievement-toast=/g)).toHaveLength(1);
+    expect(html).toContain('data-achievement-toast="first-words"');
+    expect(html).toContain('data-tier="common"');
+    const css = readFileSync(join(process.cwd(), "src/components/achievements/achievements.css"), "utf8");
+    const block = css.slice(css.indexOf(".achievement-toaster {"), css.indexOf("}", css.indexOf(".achievement-toaster {")));
+    expect(block).toContain("top: min(75%, calc(100% - 11rem))");
+    const shell = readFileSync(join(process.cwd(), "src/App.tsx-parts/ShellLayout.tsx"), "utf8");
+    expect(shell.match(/<AchievementToaster \/>/g)).toHaveLength(1);
+  });
+
   it("reveals the crab on the claude-linked toast", () => {
     resetAchievementsForTests({ status: "ready", snapshot: snapshot() });
     const html = renderToStaticMarkup(createElement(AchievementToast, { id: "claude-linked", leaving: false, onDismiss: () => {} }));

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The profile settings window (#6179, D-20261202-019; My profile v2, lot 1, M-20261207-041): the `profile-edit` view
 // draws the profile with the window over it, in the bot page's dialog shell: the card preview as a colleague sees it,
-// then the six settings that were the Achievements page's Settings, each saving as it did, the head's title following
+// then the settings that were the Achievements page's Settings, plus the fanfare switch, each saving as it did, the head's title following
 // "Show my title" at once; its close, Escape and a press outside go back to the profile on the tab it was opened from;
 // `#achievements/settings` and the Achievements settings action land here.
 import { createElement } from "react";
@@ -50,13 +50,13 @@ describe("the profile settings window", () => {
     expect(window.querySelector("[data-dialog-close]")).not.toBeNull();
   });
 
-  it("holds the preview card, Your card (Title and three switches) and When you unlock one (two switches)", async () => {
+  it("holds the preview card, Your card (Title and three switches) and When you unlock one (banner, fanfare, system notification)", async () => {
     await open();
     const window = settingsWindow()!;
     expect(groups(window)).toEqual([["my-profile.preview", "How colleagues see you"], ["achievements.settings", "Your card"], ["achievements.notifications", "When you unlock one"]]);
     expect(settingNames(window, "achievements.settings")).toEqual(["Title", "Show my points", "Show my title", "Show my points to colleagues"]);
-    expect(settingNames(window, "achievements.notifications")).toEqual(["Unlock banners", "System notification in the background"]);
-    expect(window.querySelectorAll('[role="switch"]')).toHaveLength(5);
+    expect(settingNames(window, "achievements.notifications")).toEqual(["Unlock banners", "Sound when you earn an achievement", "System notification in the background"]);
+    expect(window.querySelectorAll('[role="switch"]')).toHaveLength(6);
     // each setting says what it does under its name (no info button to open)
     expect(window.querySelector('[data-settings-row="achievements.title"]')?.textContent).toContain("Shown under your name. Titles come from achievements.");
     expect(window.querySelector('[data-settings-group="achievements.notifications"]')?.textContent).toContain("When the app is not in front, your computer shows the unlock.");
@@ -64,8 +64,8 @@ describe("the profile settings window", () => {
 
   it("saves each switch as the Achievements settings did", async () => {
     const mounted = await open();
-    for (const name of ["Show my points", "Show my title", "Show my points to colleagues", "Unlock banners"]) await mounted.click(toggle(name));
-    expect(mounted.saved).toEqual([{ showPoints: false }, { showTitle: false }, { public: false }, { toasts: false }]);
+    for (const name of ["Show my points", "Show my title", "Show my points to colleagues", "Unlock banners", "Sound when you earn an achievement"]) await mounted.click(toggle(name));
+    expect(mounted.saved).toEqual([{ showPoints: false }, { showTitle: false }, { public: false }, { toasts: false }, { sound: false }]);
     expect(document.body.querySelector(toggle("Show my points"))?.getAttribute("aria-checked")).toBe("false");
   });
 

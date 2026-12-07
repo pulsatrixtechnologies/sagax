@@ -106,7 +106,13 @@ beforeAll(async () => {
     if (req.url === "/v1/models") return res.end(JSON.stringify({ data: [{ id: "fixture-model" }] }));
     let raw = "";
     for await (const chunk of req) raw += chunk;
-    const request = JSON.parse(raw || "{}") as ChatRequest;
+    // A loopback URL is a model server of this machine (#5927), which Sagax
+    // also asks what it announces (GET /props, #6597): this fake records chat requests only.
+    if (!raw.trim()) {
+      res.writeHead(404);
+      return res.end("{}");
+    }
+    const request = JSON.parse(raw) as ChatRequest;
     requests.push(request);
     const toolResult = request.messages?.some(message => message.role === "tool");
     res.writeHead(200, { "content-type": "text/event-stream" });

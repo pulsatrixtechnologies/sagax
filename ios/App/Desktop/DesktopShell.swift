@@ -443,14 +443,12 @@ struct DesktopShell: View {
     /// Connect apps on its Bots tab, from the old link to Browse Bots.
     @State private var connectAppsBots = false
     #if DEBUG
-    @ObservedObject private var parityFlags = DesktopSidebarFlags.shared
     @State private var profileGalleryClosed = false
     #endif
 
     @ViewBuilder private func content(width: CGFloat, theme: DesktopTheme) -> some View {
         #if DEBUG
-        if ParityLaunch.current?.iPadScreen == .myProfileBlocks,
-           parityFlags.features?.profilePage == true, !profileGalleryClosed {
+        if ParityLaunch.current?.iPadScreen == .myProfileBlocks, !profileGalleryClosed {
             MyProfileParityGallery(phone: false, close: { profileGalleryClosed = true })
         } else {
             columns(width: width, theme: theme)

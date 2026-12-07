@@ -75,7 +75,7 @@ export interface MountedProfile {
   unmount: () => void;
 }
 
-/** Mounts the profile's host on `view`, with the switch on, and waits for what the page reads. */
+/** Mounts the profile's host on `view` and waits for what the page reads. */
 export async function mountProfile(MyProfileHost: (props: { organization: boolean; onRoutinesBack: () => void; onOpenRoom: (id: string) => void }) => unknown, view: "profile" | "profile-edit", fixture: ProfileFixture = {}): Promise<MountedProfile> {
   const options = { organization: fixture.organization ?? true, data: fixture.data ?? "full" };
   const asked: string[] = [];
@@ -108,7 +108,7 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
   let state: AppState = reducer({
     ...initialState, connected: true, hydrated: true,
     bots: full ? BOTS : [], routines: full ? ROUTINES : [], routineRuns: full ? RUNS : [],
-    config: { features: { skillAuthoring: true, profilePage: true }, profile: { name: "Sam Rivera", email: "sam@example.test" } } as unknown as AppState["config"],
+    config: { profile: { name: "Sam Rivera", email: "sam@example.test" } } as unknown as AppState["config"],
   }, { type: "showProfile", view });
   const container = document.createElement("div");
   document.body.append(container);

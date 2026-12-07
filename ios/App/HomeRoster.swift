@@ -117,6 +117,7 @@ struct CollapsedSections {
 struct HomeAccountButton: View {
     @Environment(\.themePalette) var themePalette
     let select: (AccountMenuItem) -> Void
+    let openProfile: () -> Void
     @EnvironmentObject private var session: Session
     @ObservedObject private var people = PeopleDirectory.shared
     @ObservedObject private var approvals = OrgApprovalsCenter.shared
@@ -146,7 +147,7 @@ struct HomeAccountButton: View {
         }
         .buttonStyle(.plain)
         .themeGlass(Circle())
-        .contextMenu { HomeAccountMenuItems(select: select) }
+        .contextMenu { HomeAccountMenuItems(select: select, openProfile: openProfile) }
         .accessibilityLabel(Text("Account"))
         .accessibilityIdentifier("home-account")
         // "photo" once the person's own picture shows (UI tests wait on it).
@@ -179,8 +180,7 @@ struct HomeAccountButton: View {
             }
         }
         // No routines badge on the photo (owner, 2026-10-18: the reference design puts
-        // nothing there). The account menu's Automations entry keeps the
-        // count (HomeAccountMenuItems).
+        // nothing there). The routines are in My profile (#6476).
     }
 
     /// Without a photo or a name, the paired computer's own mascot: its
@@ -640,16 +640,14 @@ struct HomeAppsButton: View {
 
 /// What the apps button opens (#4041): an opaque card over a dimmed home,
 /// growing up from the button, so nothing of the list reads through it and
-/// the bottom bar stays whole under the dim. The account menu's groups
-/// above, then Templates, Connect apps (the desktop's Connect Apps, #4103) and
-/// Updates nearest the button. A long list scrolls inside the card.
+/// the bottom bar stays whole under the dim. My profile and the account
+/// menu's groups above, then Templates, Connect apps (the desktop's Connect
+/// Apps, #4103) and Updates nearest the button. A long list scrolls inside
+/// the card.
 struct HomeAppsMenu: View {
-    @ObservedObject private var flags = DesktopSidebarFlags.shared
     let openProfile: () -> Void
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
-    @ObservedObject private var achievements = AchievementStore.shared
-    @ObservedObject private var routines = AccountRowModel.shared
     let select: (AccountMenuItem) -> Void
     let openApp: (HomeApp) -> Void
     let dismiss: () -> Void
@@ -677,26 +675,22 @@ struct HomeAppsMenu: View {
 
     private var entries: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if flags.features?.profilePage == true {
-                AccountMenuHeader {
-                    dismiss()
-                    openProfile()
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(HomeMenuStyle.ink)
-                .padding(.horizontal, 14)
-                HomeMenuDivider()
+            // My profile (#6129, #6476): the photo and the name open it
+            AccountMenuHeader {
+                dismiss()
+                openProfile()
             }
+            .buttonStyle(.plain)
+            .foregroundStyle(HomeMenuStyle.ink)
+            .padding(.horizontal, 14)
+            HomeMenuDivider()
             // the order the system menu showed from this button: the first
             // entry nearest the button, so the groups read bottom up
-            let groups = HomeAccountMenuItems.groups(session: session, achievements: achievements, features: flags.features).reversed().map { Array($0.reversed()) }
+            let groups = HomeAccountMenuItems.groups(session: session).reversed().map { Array($0.reversed()) }
             ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
                 if index > 0 { HomeMenuDivider() }
                 ForEach(group, id: \.self) { item in
-                    let title = item == .automations && routines.activeRoutines > 0
-                        ? HomeAccountMenuItems.title(item) + " (\(routines.activeRoutines))"
-                        : HomeAccountMenuItems.title(item)
-                    row(title, symbol: HomeAccountMenuItems.symbol(item), id: "account-menu.\(item.rawValue)") { select(item) }
+                    row(HomeAccountMenuItems.title(item), symbol: HomeAccountMenuItems.symbol(item), id: "account-menu.\(item.rawValue)") { select(item) }
                 }
             }
             if !groups.isEmpty { HomeMenuDivider() }

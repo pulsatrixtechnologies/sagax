@@ -91,10 +91,13 @@ final class TeamMapPeopleUITests: XCTestCase {
 
     @MainActor
     private func openTeamMap(_ app: XCUIApplication) {
-        // Team map: the account menu, under Settings
+        // Team map: My profile, which the account menu's header opens (#6476)
         app.buttons["home-apps"].tap()
-        let item = app.buttons["account-menu.teamMap"]
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "the account menu offers the Team map")
+        let header = app.buttons["account-menu.header"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5), "the account menu offers My profile")
+        header.tap()
+        let item = app.buttons["my-profile-entry.team-map"]
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "My profile offers the Team map")
         item.tap()
         XCTAssertTrue(app.descendants(matching: .any)["team-map"].waitForExistence(timeout: 10))
     }

@@ -10,8 +10,8 @@
 // people to say so) and what it unlocks. A click opens the full rule, the
 // progress, the reward and the date earned (#5073). A secret stays masked until found. The header's segment
 // (All, Unlocked, Locked), search and Filters (category, reward) narrow the
-// rows together. The settings that hide the points or the toasts open from
-// the settings button of the header (AchievementSettingsPage, in a dialog).
+// rows together. The settings that hide the points or the toasts are Edit
+// profile, opened from the settings button of the header.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Flame, Lock, Trophy } from "lucide-react";
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
@@ -28,8 +28,7 @@ import "./achievements.css";
 
 const RewardPreview = lazy(() => import("./RewardPreview"));
 
-// The card and unlock settings moved to Edit profile (my-profile/CardSettings.tsx, D-20261202-019); the settings
-// dialog of this page still draws them while My profile's switch is off.
+// The card and unlock settings moved to Edit profile (my-profile/CardSettings.tsx, D-20261202-019).
 export { AchievementSettingsPage } from "../my-profile/CardSettings";
 
 export const CATEGORY_LABEL: Record<AchievementCategory, LocaleKey> = {

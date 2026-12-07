@@ -5,8 +5,6 @@ import { createRoot } from "react-dom/client";
 
 import { ConfirmProvider } from "../components/ConfirmProvider";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
-import { RemoteSessionsAdminPage } from "../components/remote-session/RemoteSessionsAdminPage";
-import { profilePageEnabled } from "../lib/feature-flags";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type AppState, type Bot } from "../state/store";
@@ -15,7 +13,6 @@ import "../styles.css";
 
 const params = new URLSearchParams(location.search);
 const skin = params.get("skin") as SkinId | null;
-const enabled = params.get("profile") !== "0";
 const organization = params.get("personal") !== "1";
 const empty = params.get("empty") === "1";
 const available = params.get("unavailable") !== "1";
@@ -33,7 +30,7 @@ if (params.get("desktop") === "1") {
   };
   (window as unknown as { ogb: { companion: typeof bridge } }).ogb = { companion: bridge };
 }
-const config = { profile: { name: "Ada" }, features: { profilePage: enabled } } as AppState["config"];
+const config = { profile: { name: "Ada" } } as AppState["config"];
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
@@ -57,9 +54,7 @@ const start: AppState = {
   ...initialState, config, connected: true, hydrated: true,
   bots: [{ id: "nimbus", name: "Nimbus", chiefOfStaff: true }, { id: "ada", name: "Ada" }] as Bot[],
 };
-const opened = reducer(start, enabled
-  ? { type: "showProfile", view: params.get("tab") === "sessions" ? "remote-sessions" : "remote" }
-  : { type: "showRemoteSessions" });
+const opened = reducer(start, { type: "showProfile", view: params.get("tab") === "sessions" ? "remote-sessions" : "remote" });
 const commands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 
 function Gallery() {
@@ -69,9 +64,7 @@ function Gallery() {
       <ConfirmProvider>
         <div className="flex h-screen bg-app text-ink">
           <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
-            {profilePageEnabled(state.config)
-              ? <MyProfileHost organization={organization} onRoutinesBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />
-              : <RemoteSessionsAdminPage />}
+            <MyProfileHost organization={organization} onRoutinesBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />
           </div>
         </div>
       </ConfirmProvider>

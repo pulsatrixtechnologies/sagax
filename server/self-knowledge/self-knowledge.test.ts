@@ -21,13 +21,13 @@ describe("sagax_help", () => {
     expect(wanted.some((id) => ids.includes(id)), `${q}: ${ids.join(", ")}`).toBe(true);
   });
 
-  it("points to Routines in the routines and webhook guides", () => {
+  it("points to Routines in My profile in the routines and webhook guides", () => {
     const routines = index.base.sections.find((section) => section.id === "guide:routines-where");
-    expect(routines?.where).toContain("> Routines");
-    expect(routines?.text).toContain("> Routines opens the routines calendar");
+    expect(routines?.where).toContain("> My profile > Routines");
+    expect(routines?.text).toContain("> My profile (Mon profil) > Routines opens the routines");
     const triggers = index.base.sections.find((section) => section.id === "guide:triggers");
     expect(triggers?.where).toContain("> Routines > Webhooks");
-    expect(triggers?.text).toContain("Routines (account menu) > Webhooks");
+    expect(triggers?.text).toContain("My profile > Routines (account menu) > Webhooks");
   });
 
   it("finds generated sections for questions no guide was written for", () => {

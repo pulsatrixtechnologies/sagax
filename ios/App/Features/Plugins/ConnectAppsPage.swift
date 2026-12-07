@@ -1294,7 +1294,7 @@ enum ConnectAppsTab: Hashable, Identifiable {
         case .discover: String(localized: "Discover")
         case .bots: String(localized: "Bots")
         case .sources: String(localized: "Sources")
-        case .pages: String(localized: "Pages")
+        case .pages: String(localized: "My apps")
         }
     }
 

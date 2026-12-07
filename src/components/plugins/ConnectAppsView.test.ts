@@ -540,18 +540,18 @@ describe("Engine accounts and Sources: one list, GitHub nowhere in the accounts"
 
 });
 
-describe("Connections (once Capabilities, then Plugins), the engine accounts (once Providers) and Pages: names and old links", () => {
-  it("the window is Connections, in both languages; Pages keeps its name (#4153)", () => {
+describe("Connections (once Capabilities, then Plugins), the engine accounts (once Providers) and My apps (once Pages): names and old links", () => {
+  it("the window is Connections, in both languages; its apps tab is My apps, the account menu's name for the same view (#6464)", () => {
     expect(CONNECT_APPS_TABS).toEqual(["installed", "discover", "bots", "pages", "sources"]);
     expect(SCOPELESS_TABS).toEqual(["bots", "pages"]);
     expect(t("connectApps.title")).toBe("Connections");
     expect(t("connectApps.search.short")).toBe("Search");
-    expect(connectAppsTabLabel("pages")).toBe("Pages");
+    expect(connectAppsTabLabel("pages")).toBe("My apps");
     setLocale("fr");
     try {
       expect(t("connectApps.title")).toBe("Connexions");
       expect(t("connectApps.search.short")).toBe("Rechercher");
-      expect(connectAppsTabLabel("pages")).toBe("Pages");
+      expect(connectAppsTabLabel("pages")).toBe("Mes apps");
     } finally {
       setLocale("en");
     }

@@ -49,6 +49,49 @@ export async function openAccountMenu(flow: {
   if (!(await flow.snapshot()).includes('menu "You"')) await flow.click("You");
 }
 
+/** My profile's "N · Open" pill for one of its views (profile-sections.tsx,
+ * `data-my-profile-open`): "team-map", "routines", "memory", "remote",
+ * "achievements". Its accessible name carries a count, so it is found by its
+ * view. False until My profile paints that section. */
+export function openProfileViewJs(view: string): string {
+  return `(() => {
+    const pill = document.querySelector('[data-my-profile-open="' + ${jsLiteral(view)} + '"]');
+    pill?.click();
+    return Boolean(pill);
+  })()`;
+}
+
+/** A team's "..." menu on the Team map (TeamMenu.tsx; "" is Unassigned).
+ * Inside My profile it is a button that opens an anchored menu, no longer a
+ * native details. Poll it: it clicks the button once, then is true once the
+ * menu is open. */
+export function openTeamMenuJs(teamKey: string): string {
+  return `(() => {
+    const button = document.querySelector('[data-team-key="' + ${jsLiteral(teamKey)} + '"] [data-team-map-team-more]');
+    if (!button) return false;
+    if (button.getAttribute("aria-expanded") !== "true") button.click();
+    return button.getAttribute("aria-expanded") === "true";
+  })()`;
+}
+
+/** A page that sat under the account menu's Tools › (Team map, Routines,
+ * Memory, My computers, Achievements). Since #6476 (#6552) My profile stands
+ * where Tools was and opens each of them from its page: the account menu,
+ * My profile, then that view's pill. */
+export async function openProfileView(flow: {
+  snapshot: () => Promise<string>;
+  click: (name: string) => Promise<unknown>;
+  evaluate: (js: string) => Promise<unknown>;
+}, view: string): Promise<void> {
+  await openAccountMenu(flow);
+  await flow.click("My profile");
+  const deadline = Date.now() + 12_000;
+  while (!(await flow.evaluate(openProfileViewJs(view)))) {
+    if (Date.now() > deadline) throw new Error(`My profile's ${view} pill did not show within 12000ms`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 /** Settings > a page, by its entry in the left nav. A page name can also be a
  * section heading elsewhere (General has an Appearance section), so a click
  * by accessible name is ambiguous. False until the lazy Settings chunk paints. */

@@ -229,7 +229,7 @@ services:
     ports:
 $ports
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q openmausbot"]
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -qE 'sagax|openmausbot'"]
       interval: 15s
       timeout: 5s
       start_period: 30s
@@ -328,7 +328,7 @@ set_env_value() {
 
 wait_healthy() {
   for _ in $(seq 1 90); do
-    if "${dc[@]}" exec -T omb curl -sf http://127.0.0.1:8799/api/health 2>/dev/null | grep -q openmausbot; then return 0; fi
+    if "${dc[@]}" exec -T omb curl -sf http://127.0.0.1:8799/api/health 2>/dev/null | grep -qE 'sagax|openmausbot'; then return 0; fi
     sleep 2
   done
   return 1
@@ -468,7 +468,7 @@ cd "$dir"
 say "Waiting for the server to answer..."
 healthy=0
 for _ in $(seq 1 90); do
-  if "${compose[@]}" exec -T omb curl -sf http://127.0.0.1:8799/api/health 2>/dev/null | grep -q openmausbot; then healthy=1; break; fi
+  if "${compose[@]}" exec -T omb curl -sf http://127.0.0.1:8799/api/health 2>/dev/null | grep -qE 'sagax|openmausbot'; then healthy=1; break; fi
   sleep 2
 done
 if [ "$healthy" = 0 ]; then

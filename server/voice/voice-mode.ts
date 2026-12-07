@@ -55,6 +55,7 @@ import { RealtimeCallBridge, REALTIME_SAMPLE_RATE } from "./realtime-call.ts";
 import type { RealtimeVoiceMode } from "./realtime-call-host.ts";
 import { firstAudioNotice, parseVoiceAudioTiming, providerFallbackNotice, streamedTranscriptNotice, uploadedTranscriptNotice, type VoiceAudioTiming } from "./voice-timing.ts";
 import { openHttpSpeechStream } from "../tts/http-speech-stream.ts";
+import { voiceFullDuplexEnabled } from "./voice-call-duplex.ts";
 import {
   cleanSttChoice,
   cleanTtsChoice,
@@ -69,13 +70,12 @@ import {
   type VoiceProviderId,
   type VoiceSttChoice,
   type VoiceSttProvider,
-  type VoiceTtsChoice,
   type VoiceTtsProvider,
 } from "../../shared/voice-providers.ts";
 import { issuedKey, type MediaProviderSource, type MediaSourceOptions } from "../media/provider-sources.ts";
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import { catalogVoiceIn, catalogVoiceSentence } from "../tts/catalog-voice-words.ts";
-import { callSpeechKeys, voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
+import { callSpeechKeys, isUnkeyedVoice, voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
 import { cleanVoiceModeSettings } from "../../shared/voice-mode.ts";
 import {
   candidateProvider,
@@ -1071,10 +1071,6 @@ async function voiceKeysFor(
   return voiceProviderRoutes(deps, speaker, choice, resolved, options);
 }
 
-function isUnkeyedVoice(provider: VoiceTtsChoice): boolean {
-  return provider === "system" || provider === "chatterbox" || isCatalogVoiceProvider(provider);
-}
-
 /** Why voice mode cannot run for this person with these keys, or null. */
 function refusedCauseOf(resolved: VoiceKeys, ttsKeys: VoiceKeyCandidate[], sttKeys: VoiceKeyCandidate[]): VoiceModeRefusalCause | null {
   return ttsKeys.length && sttKeys.length
@@ -1202,6 +1198,8 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     if (tts.length || stt.length || status.available) {
       status.providers = { tts, stt, ...(Object.keys(labels).length ? { labels } : {}) };
     }
+    // a turn sent before the person stopped is taken here (voice-call-duplex.ts): the page only sends one then
+    if (voiceFullDuplexEnabled()) status.duplex = true;
     return json(res, 200, status);
   }
   if (action === "realtime") {

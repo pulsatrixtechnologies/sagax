@@ -71,9 +71,11 @@ it after an upstream merge instead of renaming by hand.
   installs, suggests or publishes them, and `fleet upgrade` installs an
   exact `@pulsatrixtechnologies/sagax@X.Y.Z`, never a floating tag. Until the first
   publish, the checkout (`pnpm omb`) is the way to run the CLI.
-- Links: both `/.well-known/sagax/` and `/.well-known/openmausbot/`, and the
-  health body's
-  `app: "openmausbot"` beside `product: "sagax"`.
+- Links: both `/.well-known/sagax/` and `/.well-known/openmausbot/`. The
+  health body's `app` is `"sagax"` (#6343); clients that compared the old
+  `"openmausbot"` value still read it during a rolling upgrade
+  (`electron/legacy-names.mjs` `isOwnHealth`), and the container health
+  checks accept either name.
 - Tokens: `sgx_` is issued and `omb_` still accepted; pairing codes stay
   `omb_pair_` (released phone apps check it); other `omb_*` prefixes (cookies,
   relay tokens) are wire values.

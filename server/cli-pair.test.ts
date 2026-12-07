@@ -53,7 +53,7 @@ beforeEach(() => {
   fetchMock.mockImplementation(async (input, init) => {
     const url = String(input);
     const local = `http://127.0.0.1:${options.port}`;
-    if (url === `${local}/api/health`) return Response.json({ app: "openmausbot", pid: 12345 });
+    if (url === `${local}/api/health`) return Response.json({ app: "sagax", pid: 12345 });
     if (url === `${local}/api/auth/pairing`) {
       if (init?.method === "POST") return Response.json({ code, expiresAt: Date.now() + 300_000, url: `${advertisedOrigin}/pair#code=${code}` });
       return Response.json({ pairings: [], publicUrl });
@@ -169,7 +169,7 @@ describe("the phone-app link `openmausbot pair` prints", () => {
   const serverName = "Miguel's computer";
   const pairingResponse = (fields: Record<string, unknown>) => {
     fetchMock.mockImplementation(async (input, init) => {
-      if (String(input) === `http://127.0.0.1:${options.port}/api/health`) return Response.json({ app: "openmausbot", pid: 12345 });
+      if (String(input) === `http://127.0.0.1:${options.port}/api/health`) return Response.json({ app: "sagax", pid: 12345 });
       if (String(input) === `http://127.0.0.1:${options.port}/api/auth/pairing` && init?.method === "POST") {
         return Response.json({ code, expiresAt: Date.now() + 300_000, credential, serverName, ...fields });
       }

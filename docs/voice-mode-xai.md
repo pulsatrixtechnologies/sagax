@@ -325,8 +325,9 @@ A call turn is never left unanswered (`server/voice/voice-call-watchdog.ts`):
 2.5 s after a direct turn settles on a thread on a call, the person's
 newest call words with no written answer after them (nothing running or
 queued, no open question, not words they cut on purpose) run once more,
-told to answer briefly or ask. Words sent while a turn is being stopped
-wait for the next turn; words whose steer raced the turn's end start the
+told to answer briefly or ask. Words that started a parallel task are left
+to that task, whose result is said when it lands: they are never run again.
+Words sent while a turn is being stopped wait for the next turn; words whose steer raced the turn's end start the
 next one. A send that fails is retried once with the same utterance, then
 the call says it did not get through.
 
@@ -521,6 +522,11 @@ What keeps it short:
   first written turn after its call starts a new Grok or Claude process,
   and a Codex thread that held the call's level is rebuilt from the
   transcript rather than resumed on it.
+- **A Local VM never holds a call turn.** On a computer that has a Local
+  VM, a bot on Auto mounts the desktop's tools on every turn. That mount
+  walks the desktop once per boot, keeps the call's one engine process while
+  the desktop stays up, and never waits for a desktop that still has to
+  start (`docs/code/computers.md`, `server/voice-call-local-vm.e2e.test.ts`).
 - **The server environment stays up.** sandboxd stops a person's
   environment after 10 minutes without use. The call's start and each
   heartbeat (about every 5 minutes) count as use of the environment the

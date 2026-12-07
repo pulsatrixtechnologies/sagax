@@ -357,7 +357,7 @@ A device at Ask every time raises the card in the turn's conversation; an
 approval notification is never kept quiet, even for an AI client's hidden
 conversation, so it reaches the person's phone and watch. `send_prompt` takes
 `spoken: true` when the reply is read aloud: the prompt ends with
-`SPOKEN_REPLY_NOTE` (one to three short sentences). Acceptance test:
+`SPOKEN_REPLY_NOTE` (`server/agent-api-send-prompt.ts`, one to three short sentences). Acceptance test:
 `server/desktop/connector-turn-device.e2e.test.ts`.
 
 ## Which of the person's computers a turn works on (2026-11-29, M-20261129-036)

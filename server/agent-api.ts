@@ -1,6 +1,7 @@
 import { ENGINE_EXITED_SENTENCE, isEngineExitedBeforeReply } from "../shared/engine-exit-words.ts";
 import type { ModelHealth } from "./agent-model-health.ts";
 import { FILES_NOTE, PRIVATE_FILES_NOTE } from "./messages/staged-file-refs.ts";
+import { sendPromptAuditDetail, withSpokenReply } from "./agent-api-send-prompt.ts";
 import { failedTurnCause, failedTurnRepeatsReply, failedTurnTool } from "../shared/failed-turn.ts";
 import { isStoppedTurnName } from "../shared/client-cancel.ts";
 import { TURN_NOT_RESUMED } from "../shared/restart-words.ts";
@@ -162,17 +163,6 @@ export const AGENT_TOOL_POLICY: Record<AgentToolName, AgentToolPolicy> = {
 // Limits, the reference's where it names one.
 export const FIND_LIMIT_MAX = 64;
 export const FIND_LIMIT_DEFAULT = 8;
-/** The line a spoken send adds to its prompt (send_prompt `spoken`, lot 5 of
- * the device-access plan, #6559): the person hears the answer read aloud by
- * their voice client. The card of an approval still goes to the person's
- * phone and watch, as for any of their turns. */
-export const SPOKEN_REPLY_NOTE = "[Spoken reply: the person hears your answer read aloud by their voice assistant. Answer in one to three short sentences, in plain words, with no list, table, link or code. When you wait for their OK, say it is on their phone.]";
-
-/** The prompt of a spoken send: the person's words, then the spoken note. */
-export function withSpokenReply(prompt: string): string {
-  return `${prompt}\n\n${SPOKEN_REPLY_NOTE}`;
-}
-
 export const PROMPT_MAX_CHARS = 32_000;
 export const SEND_FILES_MAX = 8;
 export const SEND_FILE_MAX_BYTES = 25 * 1024 * 1024;
@@ -1542,12 +1532,7 @@ function createAgentApiHandlers(env: {
     async send_prompt(caller, args, signal) {
       const bad = onlyKeys(args, ["agent_id", "prompt", "mode", "timeout_ms", "on_busy", "files", "priority", "thread_id", "bridge_thread_id", "idempotency_key", "spoken"]);
       if (bad) return bad;
-      // M-20261129-037 (lot 5, #6559): the person hears the reply read aloud
-      // by their voice client, so the agent answers short. Nothing else
-      // changes: the same computers, tools and approval cards as any turn.
-      if (args.spoken !== undefined && typeof args.spoken !== "boolean") {
-        return refuse(400, "bad_request", "spoken is true or false.", { retryable: false, details: { reason: "invalid_spoken" } });
-      }
+      if (args.spoken !== undefined && typeof args.spoken !== "boolean") return refuse(400, "bad_request", "spoken is true or false.", { retryable: false, details: { reason: "invalid_spoken" } });
       const spoken = args.spoken === true;
       const agentId = agentIdArg(args);
       if (isRefusal(agentId)) return agentId;
@@ -2624,15 +2609,7 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
       try {
         const answer = await handlers[tool](caller, args, signal);
         const shaped = isRefusal(answer) ? asAnswer(answer) : answer;
-        const detail: Record<string, unknown> = {};
-        if (tool === "send_prompt") {
-          detail.mode = args.mode ?? "fire_and_forget";
-          detail.onBusy = args.on_busy ?? "queue";
-          detail.files = Array.isArray(args.files) ? args.files.length : 0;
-          if (typeof shaped.body.thread_id === "string") detail.threadId = shaped.body.thread_id;
-          if (typeof args.priority === "string") detail.priority = args.priority;
-          if (args.spoken === true) detail.spoken = true;
-        }
+        const detail: Record<string, unknown> = tool === "send_prompt" ? sendPromptAuditDetail(args, shaped.body) : {};
         if (tool === "create_agent" && shaped.status < 400) {
           detail.created = (shaped.body.agent as { id?: string } | undefined)?.id ?? null;
           detail.temporary = args.kind !== "lasting";

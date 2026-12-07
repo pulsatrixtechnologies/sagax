@@ -11,7 +11,13 @@
 // A failed row whose cause is only the bot's own reply (a turn the engine
 // flagged after it answered, stored before the server kept such a reply as
 // the answer) is no failure at all: it is never drawn, the reply above it is.
+//
+// Nor is a failed row whose cause is a route refusal of the runtime
+// (shared/route-refusals.ts): servers before M-20261207-060 wrote one when they
+// refused a bot's own turn, such as "Destination room includes another
+// person's bot" in a group two people made together. It is never drawn.
 import { failedTurnCause, failedTurnRepeatsReply } from "./failed-turn.ts";
+import { isRouteRefusal } from "./route-refusals.ts";
 
 /** The parts of a stored message this reads. */
 export interface DedupMessage {
@@ -60,7 +66,8 @@ export function repeatedFailureIds(messages: readonly DedupMessage[], threadBotI
     }
     const key = failureKey(message, threadBotId);
     if (key === null) continue;
-    if (key.startsWith("error\u0000") && failedTurnRepeatsReply(failedTurnCause(message.tool!.name)!, replies)) {
+    const cause = key.startsWith("error\u0000") ? failedTurnCause(message.tool!.name)! : null;
+    if (cause !== null && (isRouteRefusal(cause) || failedTurnRepeatsReply(cause, replies))) {
       hidden.add(message.id);
       continue;
     }

@@ -11,7 +11,7 @@ import type { HandoffView } from "../coordinator.ts";
 import type { SteerOutcome } from "../contracts.ts";
 import { findDelegationReceipt, summarizeDelegatedActivity } from "../peers/delegation-receipts.ts";
 import { peerApprovalFailure, requestPeerApproval, type ApprovalBus } from "../peers/peer-approval.ts";
-import { peerDeliveryReceipt, receiptName, type PeerDeliveryReceipt } from "../peers/peer-delivery.ts";
+import { ownPlaceRefusal, peerDeliveryReceipt, receiptName, type PeerDeliveryReceipt } from "../peers/peer-delivery.ts";
 import { threadRefUrl } from "../../src/lib/thread-refs.ts";
 import {
   PEER_ACCESS_HELP,
@@ -597,7 +597,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
   }
   const address = { groupId: source?.id, threadId: internalCapability.threadId, botId: internalSender.id };
   const problem = roomHandoffProblem(address);
-  if (problem) return json(res, 403, { error: problem });
+  if (problem) return json(res, 403, { error: ownPlaceRefusal(problem) });
   if (method === "GET" && path === "/api/internal/room-targets") {
     // roomHandoffProblem drops every member of a room the sender is
     // not in unless all of them are in its owner's scope, and a room

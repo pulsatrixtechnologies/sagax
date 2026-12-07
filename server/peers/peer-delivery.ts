@@ -87,3 +87,11 @@ export function renderPeerDeliveryReceipts(receipts: readonly PeerDeliveryReceip
   if (receipts.length === 1) return `Delivery to ${line(receipts[0]!)}`;
   return ["Delivery receipts:", ...receipts.map(receipt => `- ${line(receipt)}`)].join("\n");
 }
+
+/** The sender's own place refused its work (roomHandoffProblem on the room or
+ * thread its turn runs in: the address check of coordinate_bots,
+ * list_room_targets and delegate_bot). The bot reads why in its tool result,
+ * with what it may do instead; the person reads nothing of it (M-20261207-060). */
+export function ownPlaceRefusal(problem: string): string {
+  return `${problem}: nothing was sent. Answer the person here yourself, or tell them in one plain sentence what you could not do.`;
+}

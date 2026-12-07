@@ -1691,7 +1691,7 @@ import { createDispatchComputerResume } from "./index-leaves/dispatchComputerRes
 import { createDrainQueuedSends } from "./index-leaves/drainQueuedSends.ts";
 import { createRouteSteeredMessage } from "./index-leaves/routeSteeredMessage.ts";
 import { openerForHandoff } from "./index-leaves/handoffOpener.ts";
-import { createRoomHandoffProblem } from "./index-leaves/roomHandoffProblem.ts";
+import { createRoomHandoffProblem, createRoomRootProblem } from "./index-leaves/roomHandoffProblem.ts";
 import { createAutoRecallPrompt } from "./index-leaves/autoRecallPrompt.ts";
 import { createResolveImessageCard } from "./index-leaves/resolveImessageCard.ts";
 import { createMoveOffComputerEngine } from "./index-leaves/moveOffComputerEngine.ts";
@@ -7908,6 +7908,7 @@ const maySetBotHost = createMaySetBotHost(getLeafHost);
 const holdDirectMachineTurn = createHoldDirectMachineTurn(getLeafHost);
 const failWorkerTurns = createFailWorkerTurns(getLeafHost);
 const roomHandoffProblem = createRoomHandoffProblem(getLeafHost);
+const roomRootProblem = createRoomRootProblem(getLeafHost);
 const outstandingAssignmentsPrompt = createOutstandingAssignmentsPrompt(getLeafHost);
 const queuedBehindPerson = createQueuedBehindPerson(getLeafHost);
 const noteQueuedBehindPerson = createNoteQueuedBehindPerson(getLeafHost);
@@ -8544,10 +8545,6 @@ function grokBridgeAllowed(): boolean {
 function memeScopeForThread(threadId: string) {
   const organization = IDENTITY.kind === "perspicax";
   return memeScope(organization, organization ? vaultPrincipalForThread(threadId) : null);
-}
-
-function roomRootProblem(node: Pick<HandoffView, "groupId" | "threadId" | "botId">): string | undefined {
-  return roomHandoffProblem(node);
 }
 
 function saveOrgAllowGrokBridge(allowed: boolean, actor: AdminActor): void {
@@ -14279,7 +14276,9 @@ const coordinator: Coordinator = createCoordinator({
         const followupEnded = followupEndedRoots.has(child.id);
         const followupLine = followupEndedRoots.get(child.id);
         followupEndedRoots.delete(child.id);
-        if (child.outcome === "stopped" || (followupEnded && !followupLine)) return;
+        // A route refusal (validate) is the runtime's, never a failure of the
+        // turn: nothing internal is drawn in the person's chat (M-20261207-060).
+        if (child.outcome === "stopped" || child.outcome === "refused" || (followupEnded && !followupLine)) return;
         // A goal run accounts for its own steps (its card and its lines): a
         // step's root the runtime ended says nothing more in the room.
         if (child.goalRunId) return;

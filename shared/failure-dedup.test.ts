@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { failedTurnTool } from "./failed-turn.ts";
 import { repeatedFailureIds, repeatsShownFailure, type DedupMessage } from "./failure-dedup.ts";
+import { ROUTE_REFUSAL } from "./route-refusals.ts";
 
 const user = (id: string): DedupMessage => ({ id, role: "user", kind: "text" });
 const reply = (id: string, botId?: string): DedupMessage => ({ id, role: "bot", kind: "text", ...(botId ? { from: { botId } } : {}) });
@@ -68,5 +69,28 @@ describe("a failed row that only repeats the bot's reply", () => {
   it("keeps a real failure with no reply as its card", () => {
     const thread = [user("u1"), said("r1", table), user("u2"), error("e2", "Claude is overloaded right now. Try again in a few minutes.")];
     expect(repeatedFailureIds(thread, "bot").size).toBe(0);
+  });
+});
+
+// M-20261207-060: a server refused a bot's own turn in a group two people made
+// together and stored the runtime's reason as a failed row under the bot's
+// name. It is the bot's to read, never the person's.
+describe("a failed row that is only a route refusal of the runtime", () => {
+  it("is never drawn; a real failure beside it keeps its card", () => {
+    const thread = [
+      user("u1"),
+      error("e1", ROUTE_REFUSAL.otherPersonRoom, "nimbus"),
+      reply("r1", "nimbus"),
+      error("e2", `${ROUTE_REFUSAL.seatGone}\n`, "nimbus"),
+      error("e3", "Claude is overloaded right now. Try again in a few minutes.", "nimbus"),
+    ];
+    expect([...repeatedFailureIds(thread)].sort()).toEqual(["e1", "e2"]);
+  });
+
+  it("hides every reason the runtime refuses a route with, and nothing that only starts like one", () => {
+    for (const reason of Object.values(ROUTE_REFUSAL)) {
+      expect([...repeatedFailureIds([error("e1", reason, "nimbus")])], reason).toEqual(["e1"]);
+    }
+    expect(repeatedFailureIds([error("e1", `${ROUTE_REFUSAL.otherPersonRoom}, and the engine stopped`, "nimbus")]).size).toBe(0);
   });
 });

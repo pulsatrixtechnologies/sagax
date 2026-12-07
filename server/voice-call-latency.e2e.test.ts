@@ -115,6 +115,56 @@ it("keeps one engine process for a whole call, its tools working on every turn",
   }
 }, 120_000);
 
+// M-20261207-025: a call's first spoken turn waited 102 s. The call's warm
+// waited for an `init` the real CLI prints only once it has a prompt (this
+// fake, like the real one, prints none without a prompt), and the turn
+// waited for the warm with no cap of its own (D-20261206-112: a call turn
+// starts at once).
+it("starts a line said 10 s into a call at once, on the process the call warmed", async () => {
+  const t = await fixture();
+  try {
+    await t.api("POST", `/api/bots/${t.bot.id}/voice/call`, { threadId: t.thread, callId: CALL_ID, state: "start" });
+    await expect.poll(() => t.processes(), { timeout: 15_000 }).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    // bounded: before the repair this send was still open when its 10 s
+    // request timeout fired, and would have been until the warm's 120 s cap
+    await t.send({ text: "hello", sendId: "send-1-0000000001", voiceCall: { callId: CALL_ID, utteranceId: "utt-0000001" } });
+    await expect.poll(async () => (await t.replies()).length, { timeout: 8_000 }).toBe(1);
+    await expect.poll(() => /\[voice-latency\] utt=utt-0000001 /.test(t.log()), { timeout: 5_000 }).toBe(true);
+    const [, dispatchMs, rest] = t.log().match(/\[voice-latency\] utt=utt-0000001 received->dispatch (\d+)ms(.*)/)!;
+    expect(Number(dispatchMs)).toBeLessThan(2_000);
+    // the warm was up long before: no wait for it, and the turn took its process
+    expect(rest).not.toContain("warm-up");
+    expect(rest).toContain("(warm)");
+    expect(t.log()).toMatch(/\[turn-latency\] claude thread=\S+ path=reused /);
+    expect(t.processes()).toBe(1);
+  } finally {
+    await t.server.close();
+  }
+}, 120_000);
+
+it("starts the first line at the cap while the call's engine is still starting, on that same process", async () => {
+  // an engine that answers nothing for 6 s after its launch
+  const t = await fixture({ FAKE_CLAUDE_MODE: "voice", FAKE_CLAUDE_COLD_MS: "6000" });
+  try {
+    await t.api("POST", `/api/bots/${t.bot.id}/voice/call`, { threadId: t.thread, callId: CALL_ID, state: "start" });
+    await expect.poll(() => t.processes(), { timeout: 15_000 }).toBe(1);
+    await t.send({ text: "hello", sendId: "send-1-0000000001", voiceCall: { callId: CALL_ID, utteranceId: "utt-0000001" } });
+    await expect.poll(async () => (await t.replies()).length, { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => /\[voice-latency\] utt=utt-0000001 /.test(t.log()), { timeout: 5_000 }).toBe(true);
+    const [, dispatchMs, rest] = t.log().match(/\[voice-latency\] utt=utt-0000001 received->dispatch (\d+)ms(.*)/)!;
+    expect(Number(dispatchMs)).toBeLessThan(2_000);
+    expect(rest).toMatch(/^ \(warm-up 1\d{3}ms, cap\) /);
+    expect(rest).toContain("(warm)");
+    // one process: the turn took the one the call started, none was left behind
+    expect(t.processes()).toBe(1);
+    await t.api("POST", `/api/bots/${t.bot.id}/voice/call`, { threadId: t.thread, callId: CALL_ID, state: "end" });
+    await expect.poll(() => t.alive(t.pids()[0]!), { timeout: 10_000 }).toBe(false);
+  } finally {
+    await t.server.close();
+  }
+}, 120_000);
+
 it("Auto: a line that takes another model keeps the call's one engine process", async () => {
   const t = await fixture({ FAKE_CLAUDE_MODEL_LOG: "$DATA/models.log" });
   try {

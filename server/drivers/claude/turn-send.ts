@@ -10,7 +10,7 @@ import { tryReuseClaudeSession } from "./turn-reuse.ts";
 import { spawnClaudeSession } from "./turn-spawn.ts";
 import type { ClaudeTurnCtx, ClaudeTurnEarly } from "./turn-ctx.ts";
 import type { SendTurnDeps } from "./turn-deps.ts";
-import { waitClaudePrewarmed } from "./warm-ready.ts";
+import { askClaudeBooted, waitClaudePrewarmed } from "./warm-ready.ts";
 import { attachClaudeWire } from "./wire.ts";
 import { claudeUserMessage, volatileTurnMessage, withVolatileNote } from "./messages.ts";
 
@@ -73,7 +73,7 @@ export function createSendTurn(deps: SendTurnDeps & { authRecovery: any }) {
     const {
       session, threadId, turnId, broker, retry, retryAbort, active, emit, base,
       closeSession, stopSession, holdWarm, writeUser, settle, promptMsg,
-      held, launchVolatile,
+      held, launchVolatile, controlRequest,
     } = ctx as ClaudeTurnCtx & { held?: { sessionId: string; volatile: string; sections?: Record<string, string> }; launchVolatile?: string };
 
     const stop = () => {
@@ -85,8 +85,10 @@ export function createSendTurn(deps: SendTurnDeps & { authRecovery: any }) {
     };
     if (turn.warmOnly === true) {
       holdWarm(threadId, session, turnId, turn.warmSignal);
-      // Pay cold boot (init) before the warm returns, so the first real turn
-      // is a bare prompt on a ready process (#1971 / #2055 pattern).
+      // Pay the process start before the warm returns, so the first real
+      // turn is a bare prompt on a running process (#1971 / #2055 pattern).
+      // The real CLI says it is up only when asked (warm-ready.ts).
+      askClaudeBooted(session, threadId, controlRequest);
       return {
         after: async () => {
           await waitClaudePrewarmed(session, turn.warmSignal);

@@ -43,8 +43,10 @@ const switches = turnSwitches(mcpServers);
 // unanswered or closed meanwhile: the relaunch below, as before.
 const idle = () => Boolean(live && sessions.get(threadId) === live && !live.turn && !live.closing && live.child.exitCode === null);
 // Only a process that finished starting is asked: one still booting answers
-// when it is up, later than the wait allows.
-const model = live && !turn.sessionReset && idle() && live.sawInit && live.argsKey !== argsKey && (modelChangeUnanswered.get(instanceId) ?? 0) <= Date.now()
+// when it is up, later than the wait allows. A warm's process has no init
+// before its first prompt (the real CLI prints none without one): its answer
+// to the boot request says it is up (warm-ready.ts).
+const model = live && !turn.sessionReset && idle() && (live.sawInit || live.booted === true) && live.argsKey !== argsKey && (modelChangeUnanswered.get(instanceId) ?? 0) <= Date.now()
   && switchesCover(live.switches, switches) && (!sessionId || sessionId === live.sessionId) && (live.budget?.active() ?? true)
   ? modelOnlyChange(live.contract, contract) : null;
 if (live && model) {

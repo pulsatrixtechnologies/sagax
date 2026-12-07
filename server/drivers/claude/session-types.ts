@@ -126,6 +126,9 @@ export type ClaudeSession = {
    * began the turn. The acceptance boundary for --resume: before it,
    * nothing was submitted and the turn has caused nothing. */
   sawInit: boolean;
+  /** A warm's process answered its boot request (warm-ready.ts): it is up
+   * and reads stdin. Not `sawInit`: nothing was submitted. */
+  booted?: boolean;
   /** Why the CLI refused `--resume` with an error result, for the log line. */
   resumeRefusal?: string;
   /** Configured (`custom`) MCP servers the CLI could not connect when this

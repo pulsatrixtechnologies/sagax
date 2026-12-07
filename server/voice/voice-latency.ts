@@ -6,11 +6,16 @@
 //
 //   [voice-latency] utt=<id> received->dispatch 12ms dispatch->engine 3ms (warm) engine->first-token 640ms total 655ms
 //
+// A turn that found the call's engine warm still starting says how long it
+// waited for it and why it went on: `received->dispatch 1650ms (warm-up
+// 1500ms, cap)`, or `(warm-up 230ms, done)` (server/voice/voice-call-warmup.ts).
+//
 // received: the send route accepted the utterance; dispatch: the turn's
 // context is built and handed to the engine; engine: the engine took it (a
 // warm process, or a cold start); first-token: the first streamed text of the
 // answer. Ids and milliseconds only: never the words.
 
+import type { WarmJoin } from "./voice-call-warmup.ts";
 import { audioTurnNotice, callTurnNotice, type VoiceAudioTiming, type VoiceClientTiming } from "./voice-timing.ts";
 
 export type VoiceLatencyStage = "dispatch" | "engine" | "firstToken";
@@ -21,6 +26,8 @@ interface Timeline {
   marks: Partial<Record<VoiceLatencyStage, number>>;
   /** the engine reused a running process */
   warm?: boolean;
+  /** the turn's wait for the call's warm, when one was still starting */
+  warmJoin?: WarmJoin;
   /** the page's own stages of the turn (voiceCall.timing) */
   client?: VoiceClientTiming;
   /** what the turn ran on and from (server/voice/voice-turn.ts) */
@@ -81,6 +88,12 @@ export class VoiceLatencyLog {
     }
   }
 
+  /** The thread's current call turn waited for the call's warm. */
+  warmJoined(threadId: string, joined: WarmJoin): void {
+    const turn = this.turns.get(threadId);
+    if (turn && joined.outcome !== "none") turn.warmJoin = joined;
+  }
+
   /** The page heard the answer's first words (POST /voice/call "heard"):
    * its own audio stages, after the server's line of the same turn. */
   heard(threadId: string, audio: VoiceAudioTiming): void {
@@ -108,5 +121,6 @@ export function voiceLatencyLine(turn: Timeline): string {
   const ms = (from: number | undefined, to: number | undefined) => (from === undefined || to === undefined ? "?" : `${Math.round(to - from)}ms`);
   const { dispatch, engine, firstToken } = turn.marks;
   const warmth = turn.warm === undefined ? "" : turn.warm ? " (warm)" : " (cold start)";
-  return `[voice-latency] utt=${turn.utteranceId} received->dispatch ${ms(turn.receivedAt, dispatch)} dispatch->engine ${ms(dispatch, engine)}${warmth} engine->first-token ${ms(engine, firstToken)} total ${ms(turn.receivedAt, firstToken)}`;
+  const joined = turn.warmJoin ? ` (warm-up ${Math.round(turn.warmJoin.waitedMs)}ms, ${turn.warmJoin.outcome})` : "";
+  return `[voice-latency] utt=${turn.utteranceId} received->dispatch ${ms(turn.receivedAt, dispatch)}${joined} dispatch->engine ${ms(dispatch, engine)}${warmth} engine->first-token ${ms(engine, firstToken)} total ${ms(turn.receivedAt, firstToken)}`;
 }

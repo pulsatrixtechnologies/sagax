@@ -11,6 +11,7 @@ import { TURN_NOT_RESUMED } from "../../shared/restart-words.ts";
 import { unknownPerson } from "./thread-speakers.ts";
 import { autoModelRecord } from "../models/model-auto.ts";
 import { callLineIsHeavy } from "../voice/voice-call-auto-model.ts";
+import { VOICE_TURN_WARM_JOIN_MS } from "../voice/voice-call-warmup.ts";
 
 export function createPrepareValidateStartTurn(
   host: StartTurnHost,
@@ -79,6 +80,7 @@ export function createPrepareValidateStartTurn(
     viewerBotOverrideStore,
     voicePickForTurn,
     voiceCalls,
+    voiceLatency,
     voiceWarmup,
     warmPayerAccountModels,
     workspaceMaintenance,
@@ -334,8 +336,12 @@ export function createPrepareValidateStartTurn(
   state.warmOnly = state.opts?.warmOnly === true;
   if (!state.warmOnly) turnTrace(state.threadId, state.opts?.automationSource ? `start:${state.opts.automationSource}` : state.opts?.cardContinuation ? "start:continuation" : "start", !state.opts?.automationSource);
   // The engine for a live call is already starting. This turn waits for it
-  // and reuses the process. The warm itself must not wait.
-  if (!state.warmOnly && voiceCalls.active(state.threadId)) await voiceWarmup.join(state.threadId);
+  // at most VOICE_TURN_WARM_JOIN_MS, then goes on and takes its process once
+  // it is up (D-20261206-112; the 0.8.191 call's first turn waited 102 s).
+  // The warm itself must not wait.
+  if (!state.warmOnly && voiceCalls.active(state.threadId)) {
+    voiceLatency.warmJoined(state.threadId, await voiceWarmup.joinWithin(state.threadId, VOICE_TURN_WARM_JOIN_MS));
+  }
   // A pre-warm (opened conversation, composer, routine) still starting: this
   // turn waits for it and takes its process over.
   if (!state.warmOnly && threadPrewarm.has(state.threadId)) await joinPrewarm(state.threadId);

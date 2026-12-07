@@ -7,6 +7,16 @@ import { isMentionBoundary, isMentionNameContinuation } from "../../shared/menti
 export type MentionPeer = { name: string; hidden?: boolean; color?: MausColor; person?: boolean; me?: boolean };
 export type MentionRange = { start: number; end: number; color?: string; person?: boolean; me?: boolean };
 
+/** Compare the roster by the fields that change how mentions render. */
+export function samePeers(previous: readonly MentionPeer[], next: readonly MentionPeer[]): boolean {
+  if (previous === next) return true;
+  if (previous.length !== next.length) return false;
+  return previous.every((peer, index) => {
+    const other = next[index]!;
+    return peer.name === other.name && peer.hidden === other.hidden && peer.color === other.color && peer.person === other.person && peer.me === other.me;
+  });
+}
+
 /** The class list of one decorated mention. */
 export function mentionClassName(range: Pick<MentionRange, "person" | "me">): string {
   return range.person ? `mention-highlight mention-person${range.me ? " mention-me" : ""}` : "mention-highlight";

@@ -32,6 +32,10 @@ export function unansweredCallMessage(path: readonly Message[], options: { stopp
   if (index < 0) return null;
   const words = path[index]!;
   if (!words.voiceCall || options.retried.has(words.id)) return null;
+  // Words that started a task beside the running work (server/busy-routing.ts
+  // callBusyMode) are being worked on: the task's result is said when it
+  // lands. Running the turn again for them answered the same line twice.
+  if (words.parallelTask?.role === "request") return null;
   const spared = options.stoppedUtteranceId !== undefined && words.voiceCall.utteranceId !== undefined && words.voiceCall.utteranceId !== options.stoppedUtteranceId;
   if (options.stoppedAt !== undefined && words.at <= options.stoppedAt && !spared) return null;
   const after = path.slice(index + 1);

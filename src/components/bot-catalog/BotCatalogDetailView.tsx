@@ -12,7 +12,7 @@ import { useProfileLook } from "../content-page";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { itemCreator, itemDescription, itemName, type BotCatalogDetail, type CatalogItem } from "@/lib/bot-catalog";
+import { itemCreator, itemDescription, itemName, itemTitle, type BotCatalogDetail, type CatalogItem } from "@/lib/bot-catalog";
 import { scheduleLabel } from "@/lib/schedule-label";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { Breadcrumb, type Crumb } from "../Breadcrumb";
@@ -129,6 +129,8 @@ export function BotCatalogDetailView({ item, content, loading, tab, onTab, onBac
   const profile = useProfileLook();
   const inside = (trail?.length ?? 0) > 0 || rootLabel !== undefined;
   const name = itemName(item);
+  const title = itemTitle(item);
+  const description = itemDescription(item);
   const template = item.kind === "template" ? item.template : null;
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", !profile && "overflow-y-auto overscroll-contain")} data-bot-catalog-detail={item.key}>
@@ -149,8 +151,9 @@ export function BotCatalogDetailView({ item, content, loading, tab, onTab, onBac
         <div className="mt-4 flex flex-col items-center text-center">
           <CatalogMascot item={item} size={96} creatorAvatar={creatorAvatar} />
           <h2 id="bot-catalog-title" className="mt-3 text-[22px] font-semibold leading-7 tracking-[-0.01em]" style={{ color: nameColor(itemLook(item)) }}>{name}</h2>
-          <p className="mt-0.5 text-[13px] text-ink-tertiary">{t("botCatalog.byDetail", { name: itemCreator(item) })}</p>
-          {itemDescription(item) && <p className="mt-2 max-w-[520px] text-[13.5px] leading-[20px] text-ink-secondary">{itemDescription(item)}</p>}
+          {title && <p className="mt-0.5 text-[13px] text-ink-secondary" data-catalog-title="">{title}</p>}
+          <p className="mt-0.5 text-[13px] text-ink-tertiary" data-catalog-by="">{t("botCatalog.byDetail", { name: itemCreator(item) })}</p>
+          {description && description !== title && <p className="mt-2 max-w-[520px] text-[13.5px] leading-[20px] text-ink-secondary">{description}</p>}
           {template && template.apps.length > 0 && (
             <div className="mt-2 flex flex-col items-center gap-1">
               <span className="text-[11.5px] text-ink-tertiary">{t("botCatalog.template.uses")}</span>

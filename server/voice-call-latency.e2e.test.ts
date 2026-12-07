@@ -21,7 +21,7 @@ import { freePortBlock } from "./testing/ports.ts";
 
 const CALL_ID = "call-0123456789";
 
-async function fixture() {
+async function fixture(engineEnv: Record<string, string> = {}) {
   const server = await launchVerificationServer();
   const { url, dataDir, logPath } = server.info;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
@@ -42,6 +42,8 @@ async function fixture() {
     `if (process.argv.includes("--input-format")) appendFileSync(${JSON.stringify(launches)}, JSON.stringify({ pid: process.pid, argv: process.argv.slice(2) }) + "\\n");`,
     // each turn lists the bot's teammates through the agents proxy
     `process.env.FAKE_CLAUDE_MCP_CALLS = ${JSON.stringify(JSON.stringify([{ server: "agents", tool: "list_bots", arguments: {} }]))};`,
+    // "$DATA" in a value is this fixture's data folder
+    ...Object.entries(engineEnv).map(([key, value]) => `process.env[${JSON.stringify(key)}] = ${JSON.stringify(value.replaceAll("$DATA", dataDir))};`),
     'process.stdin.on("end", () => process.exit(0));',
     `await import(${JSON.stringify(pathToFileURL(fileURLToPath(new URL("./testing/fake-claude-cli.ts", import.meta.url))).href)});`,
   ].join("\n"), { mode: 0o700 });
@@ -56,7 +58,27 @@ async function fixture() {
   const processes = () => pids().length;
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const log = () => readFileSync(logPath, "utf8");
-  return { server, api, bot, thread, messages, replies, send, processes, pids, launched, alive, log };
+  /** The models the engine process was moved to while it ran (FAKE_CLAUDE_MODEL_LOG). */
+  const movedTo = () => {
+    const file = join(dataDir, "models.log");
+    return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean) : [];
+  };
+  return { server, api, bot, thread, messages, replies, send, processes, pids, launched, alive, log, movedTo };
+}
+
+/** A call of a bot on Auto: a short line, a request for code, a short line.
+ * Auto takes its fast model for the short lines and a stronger one for the
+ * request. Resolves the model each line's process was launched with. */
+async function autoCall(t: Awaited<ReturnType<typeof fixture>>) {
+  const mine = (await t.api("GET", "/api/bots")).bots.find((entry: any) => entry.id === t.bot.id);
+  await t.api("PATCH", `/api/bots/${t.bot.id}`, { modelSelection: { ...mine.modelSelection, auto: true } });
+  await t.api("POST", `/api/bots/${t.bot.id}/voice/call`, { threadId: t.thread, callId: CALL_ID, state: "start" });
+  await expect.poll(() => t.processes(), { timeout: 15_000 }).toBe(1);
+  const lines = ["what time is it", "write a python function that parses the server log and refactor the tests", "thanks"];
+  for (const [index, text] of lines.entries()) {
+    await t.send({ text, sendId: `send-${index}-0000000000`, voiceCall: { callId: CALL_ID, utteranceId: `utt-000000${index}` } });
+    await expect.poll(async () => (await t.replies()).length, { timeout: 20_000 }).toBe(index + 1);
+  }
 }
 
 it("keeps one engine process for a whole call, its tools working on every turn", async () => {
@@ -86,6 +108,33 @@ it("keeps one engine process for a whole call, its tools working on every turn",
     // Spoken and written turns use the same saved effort.
     const effort = (argv: string[]) => (argv.includes("--effort") ? argv[argv.indexOf("--effort") + 1] : undefined);
     expect(effort(t.launched()[0]!.argv)).toBe(effort(t.launched()[1]!.argv));
+  } finally {
+    await t.server.close();
+  }
+}, 120_000);
+
+it("Auto: a line that takes another model keeps the call's one engine process", async () => {
+  const t = await fixture({ FAKE_CLAUDE_MODEL_LOG: "$DATA/models.log" });
+  try {
+    await autoCall(t);
+    // the process the call started answered every line, moved to each line's model
+    expect(t.processes()).toBe(1);
+    expect(t.movedTo().length).toBeGreaterThanOrEqual(2);
+    expect(new Set(t.movedTo()).size).toBeGreaterThanOrEqual(2);
+    expect(t.log()).not.toMatch(/relaunch: spawn contract changed/);
+    for (const index of [0, 1, 2]) expect(t.log()).toMatch(new RegExp(`\\[voice-latency\\] utt=utt-000000${index} .*\\(warm\\)`));
+  } finally {
+    await t.server.close();
+  }
+}, 120_000);
+
+it("Auto: an engine that does not take a change of model starts again for it, and every line is answered", async () => {
+  const t = await fixture({ FAKE_CLAUDE_REFUSE_SET_MODEL: "1" });
+  try {
+    await autoCall(t);
+    expect(t.processes()).toBeGreaterThan(1);
+    expect(t.log()).toMatch(/relaunch: spawn contract changed \(args\.\d+, model\)/);
+    expect((await t.replies()).length).toBe(3);
   } finally {
     await t.server.close();
   }

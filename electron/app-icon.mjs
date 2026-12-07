@@ -78,6 +78,24 @@ export function buildIco(images) {
   return Buffer.concat([header, directory, ...entries.map((entry) => entry.png)]);
 }
 
+/** macOS .icns element types that hold a PNG, by pixel size. */
+const ICNS_TYPES = new Map([[16, "icp4"], [32, "icp5"], [64, "icp6"], [128, "ic07"], [256, "ic08"], [512, "ic09"], [1024, "ic10"]]);
+
+/** A macOS .icns of PNG entries (an installed app's launcher, #6601). Sizes
+ * the format has no slot for are left out. */
+export function buildIcns(images) {
+  const entries = [...images].filter(({ size }) => ICNS_TYPES.has(size)).sort((a, b) => a.size - b.size).map(({ size, png }) => {
+    const head = Buffer.alloc(8);
+    head.write(ICNS_TYPES.get(size), 0, "latin1");
+    head.writeUInt32BE(png.length + 8, 4);
+    return Buffer.concat([head, png]);
+  });
+  const header = Buffer.alloc(8);
+  header.write("icns", 0, "latin1");
+  header.writeUInt32BE(8 + entries.reduce((total, entry) => total + entry.length, 0), 4);
+  return Buffer.concat([header, ...entries]);
+}
+
 /** Where the icon lives: `<userData>/app-icon/`. */
 export function createAppIconStore(userData, { fsImpl = fs, now = () => Date.now() } = {}) {
   const dir = path.join(userData, APP_ICON_DIRECTORY);

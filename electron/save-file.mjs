@@ -223,3 +223,20 @@ export function collisionFreeDownloadPath(dir, sourcePath, { existsSync = fs.exi
     if (!existsSync(candidate)) return candidate;
   }
 }
+
+/** Write a file only its owner can read (a report the person saves): never
+ * through a symbolic link on POSIX. */
+export function writePrivateFile(filePath, text, { platform = process.platform } = {}) {
+  if (platform === "win32") {
+    fs.writeFileSync(filePath, text, { mode: 0o600 });
+    return;
+  }
+  const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW;
+  const handle = fs.openSync(filePath, flags, 0o600);
+  try {
+    fs.fchmodSync(handle, 0o600);
+    fs.writeFileSync(handle, text, "utf8");
+  } finally {
+    fs.closeSync(handle);
+  }
+}

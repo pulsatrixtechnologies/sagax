@@ -729,6 +729,94 @@ test("a slow desktop link groups available bytes and keeps each POST bounded", a
   assert.equal(result.localModel.streamBytes, first.length + total * part.length);
 });
 
+/** A loopback speech server that makes its audio in blocks, one every
+ * `everyMs`, and notes when the desktop closed its request before the end. */
+async function slowSpeech({ blocks = 4, everyMs = 40, type = "audio/pcm", status = 200 } = {}) {
+  const made = { written: 0, closedEarly: false };
+  const server = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      res.on("close", () => { if (!res.writableFinished) made.closedEarly = true; });
+      res.writeHead(status, { "content-type": type });
+      if (status !== 200) return res.end('{"error":{"message":"no such voice"}}');
+      const next = () => {
+        if (res.destroyed) return;
+        made.written += 1;
+        const block = Buffer.alloc(960, made.written);
+        if (made.written < blocks) { res.write(block); setTimeout(next, everyMs); } else res.end(block);
+      };
+      next();
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { made, server, base: `http://127.0.0.1:${server.address().port}/v1` };
+}
+
+// M-20261207-025: a call's voice made on the person's computer reaches the
+// call as it is made, not as one file once the whole sentence is done.
+test("a spoken answer the server asked to stream crosses the desktop link block by block, its audio type on each", async () => {
+  const { made, server, base } = await slowSpeech({ blocks: 4, everyMs: 60 });
+  try {
+    const sent = [];
+    const spoken = { ...media("/audio/speech", { json: '{"input":"Bonjour","voice":"warm","response_format":"pcm"}' }), arguments: { streamResponse: true } };
+    const result = await executeLocalModel(spoken, () => base, undefined, undefined, undefined, undefined, async (chunk) => { sent.push({ ...chunk, written: made.written }); });
+    assert.equal(sent[0].written, 1, "the first block left before the server made the second");
+    assert.ok(sent.every((chunk) => chunk.contentType === "audio/pcm" && chunk.status === 200));
+    const bytes = Buffer.concat(sent.map((chunk) => Buffer.from(chunk.data, "base64")));
+    assert.equal(bytes.length, 4 * 960);
+    assert.deepEqual(sent.map((chunk) => chunk.offset), sent.map((_, index) => sent.slice(0, index).reduce((sum, chunk) => sum + Buffer.from(chunk.data, "base64").length, 0)));
+    assert.deepEqual(result, { localModel: { streamBytes: 4 * 960 } });
+  } finally {
+    server.close();
+  }
+});
+
+test("a spoken answer stays one body for a server that did not ask, for a refusal and for an answer that is not audio", async () => {
+  const relayed = [];
+  const postChunk = async (chunk) => { relayed.push(chunk); };
+  const ask = (extra = {}) => ({ ...media("/audio/speech", { json: '{"input":"Bonjour"}' }), ...extra });
+  // a server from before the relay never asks: the whole answer, as before
+  let fake = await slowSpeech();
+  try {
+    const whole = await executeLocalModel(ask(), () => fake.base, undefined, undefined, undefined, undefined, postChunk);
+    assert.equal(whole.localModel.contentType, "audio/pcm");
+    assert.equal(Buffer.from(whole.localModel.bodyBase64, "base64").length, 4 * 960);
+  } finally { fake.server.close(); }
+  // a refused voice comes back whole with its status, for the server to sort
+  fake = await slowSpeech({ status: 400, type: "application/json" });
+  try {
+    const refused = await executeLocalModel(ask({ arguments: { streamResponse: true } }), () => fake.base, undefined, undefined, undefined, undefined, postChunk);
+    assert.equal(refused.localModel.status, 400);
+    assert.match(refused.localModel.body, /no such voice/);
+  } finally { fake.server.close(); }
+  // an answer that names no audio type is read whole, and an image never streams
+  fake = await slowSpeech({ type: "text/plain" });
+  try {
+    const text = await executeLocalModel(ask({ arguments: { streamResponse: true } }), () => fake.base, undefined, undefined, undefined, undefined, postChunk);
+    assert.equal(text.localModel.contentType, "text/plain");
+    const image = await executeLocalModel({ ...media("/images/generations", { json: "{}" }), arguments: { streamResponse: true } }, () => fake.base, undefined, undefined, undefined, undefined, postChunk);
+    assert.equal(typeof image.localModel.body, "string");
+  } finally { fake.server.close(); }
+  assert.equal(relayed.length, 0);
+});
+
+test("a call that stops listening stops the relay and closes the computer's request", async () => {
+  const { made, server, base } = await slowSpeech({ blocks: 20, everyMs: 30 });
+  try {
+    let posts = 0;
+    const spoken = { ...media("/audio/speech", { json: '{"input":"A long answer"}' }), arguments: { streamResponse: true } };
+    // the server's chunk route answers "no longer active" once the person spoke over the voice
+    await assert.rejects(executeLocalModel(spoken, () => base, undefined, undefined, undefined, undefined, async () => {
+      if (++posts > 1) throw new Error("The local chat stream is no longer active.");
+    }), /no longer active/);
+    for (const started = Date.now(); !made.closedEarly && Date.now() - started < 2000;) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(made.closedEarly, true, "the speech server saw its request closed");
+    assert.ok(made.written < 20, `the speech server stopped after ${made.written} of 20 blocks`);
+  } finally {
+    server.close();
+  }
+});
+
 test("the first loopback suggestion uses the generic local server label", () => {
   assert.equal(SEED_ENDPOINTS[0].label, SEED_ENDPOINTS.find((row) => row.id === "desk8002").label);
 });

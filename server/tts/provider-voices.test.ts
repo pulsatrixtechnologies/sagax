@@ -184,6 +184,29 @@ describe("OpenAI voice (server/tts/openai-voice.ts)", () => {
     expect(JSON.parse(seen.at(-1)!.body)).toMatchObject({ voice: "Ada", response_format: format });
   });
 
+  // M-20261207-025: a call's sentences check the voice on the list once,
+  // not before each one; a voice the list did not have is looked up again.
+  it("checks a compatible server's voice list once for a call's sentences, and again for a voice it lacked", async () => {
+    let voices = ["warm"];
+    const { api, seen } = await fake((req, res) => {
+      if (req.url === "/v1/voices") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ voices }));
+      res.writeHead(200, { "content-type": "audio/pcm" }).end(Buffer.from([1, 0]));
+    });
+    const lookups = () => seen.filter(({ url }) => url === "/v1/voices").length;
+    for (let sentence = 0; sentence < 3; sentence++) {
+      // each sentence makes its adapter afresh, as voice-provider-routing.ts does
+      const voice = createOpenAiVoice({ api, ttsModel: "nimbus-reader", catalog: true });
+      await readAll((await voice.synthesizeStream("Bonjour", "warm", "")).body);
+    }
+    await createOpenAiVoice({ api, ttsModel: "nimbus-reader", catalog: true }).synthesize("Bonjour", "warm", "");
+    expect(lookups()).toBe(1);
+    voices = ["warm", "bright"];
+    await readAll((await createOpenAiVoice({ api, ttsModel: "nimbus-reader", catalog: true }).synthesizeStream("Bonjour", "bright", "")).body);
+    expect(lookups()).toBe(2);
+    await expect(createOpenAiVoice({ api, ttsModel: "nimbus-reader", catalog: true }).synthesizeStream("Bonjour", "missing", "")).rejects.toThrow();
+    expect(lookups()).toBe(3);
+  });
+
   it("normalizes a compatible server's WAV to mono 24 kHz and refuses MP3 on the PCM route", async () => {
     const wav = Buffer.alloc(48);
     wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);

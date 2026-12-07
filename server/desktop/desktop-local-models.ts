@@ -778,8 +778,9 @@ export class DesktopLocalModels {
       }
       json = fitted.json;
     } else if (raw) json = raw.toString("utf8");
-    // Older desktops return their buffered answer. Media keeps its own transport.
-    const stream = chat ? new DesktopChatStream(res, carried.cap) : null;
+    // A chat's answer, and a spoken one (a call's voice, M-20261207-025), come
+    // back in blocks as the computer makes them; an older desktop answers in one body.
+    const stream = chat || httpPath === "/audio/speech" ? new DesktopChatStream(res, carried.cap, !chat) : null;
     let result: unknown;
     const ceiling = httpPath === "/models" ? 30 : COMPLETION_SECONDS;
     const started = this.now();

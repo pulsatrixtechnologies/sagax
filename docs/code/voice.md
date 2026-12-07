@@ -49,7 +49,10 @@ answer the listen socket with 426: the page then uploads each finished
 phrase to `POST /voice/transcribe`. A speaking model that announces none is
 spoken over HTTP behind the same speech socket
 (`server/tts/http-speech-stream.ts`): a sentence a request, the first one as
-soon as it ends.
+soon as it ends. A computer reached through the desktop bridge sends each
+request's audio back as its speech server makes it (docs/code/engines.md),
+and a call checks its voice on a compatible server's list once, not before
+each sentence (#6652).
 
 The end of a turn follows what the call hears. While words stream in
 (`LiveTranscriber.streaming`), the call uses the person's pause preference

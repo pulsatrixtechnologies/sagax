@@ -241,6 +241,8 @@ describe("catalog speech routes", () => {
       const request = { model: model.id, input: "Bonjour", response_format: "wav" };
       expect(bodies).toEqual([{ ...request, voice: "ada" }]);
       listedVoices = ["sage"];
+      // a call keeps the list it read (M-20261207-025): the change is seen once that memory lapses
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
       for (let i = 0; i < 2; i++) {
         const next = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "Bonjour" } });
         expect(next.status).toBe(200);
@@ -249,6 +251,7 @@ describe("catalog speech routes", () => {
       expect(notice.mock.calls).toEqual([["t-ada", personWord("en", "voiceProviders.defaulted")]]);
       expect(await mediaSourcesFor("p-sage", "speech", undefined, { list: true })).toEqual([]);
     } finally {
+      vi.useRealTimers();
       gateway.closeAllConnections();
       await new Promise<void>((done) => gateway.close(() => done()));
     }

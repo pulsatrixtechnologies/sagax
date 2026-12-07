@@ -1217,6 +1217,18 @@ statistiques (grand chiffre, libellé, une ligne de couleur seulement pour un é
 cartes de graphiques sans ombre. Voir `docs/code/pages.md` « Page view » et « Bot content has a
 default theme ».
 
+**Depuis « Mes apps » (M-20261207-004, D-20261207-004, D-20261207-005,
+M-20261207-006).** Un clic sur la carte d'une app (ou Ouvrir sous son « … ») ouvre
+l'app dans la zone principale, à la place de la liste, par la même surface et la même
+barre qu'au-dessus d'une conversation : rien d'ajouté, rien de retiré. Ce qui dépend
+de la conversation d'où la page a été ouverte (le bouton de conversation, le
+compositeur posé, demander au bot sur un passage) n'est pas dessiné, jamais grisé. La
+liste reste montée dessous : le × (« Retour à Mes apps ») et Échap ramènent à la liste,
+au même défilement, le focus sur la carte ; depuis une conversation, le × ramène à
+cette conversation. Aucun fil d'Ariane ni autre bouton de retour. La fenêtre Gérer
+(style, audience, mises à jour, versions) reste une fenêtre ; un exemple reste dans sa
+fenêtre d'aperçu.
+
 **Barre du haut, bouton de conversation et Télécharger (#4099, 2026-11-13).** La
 version installée de la référence (relevée en lecture seule, valeurs seulement) n'a
 pas encore ces deux boutons sur sa page : ses barres d'en-tête dessinent chaque action

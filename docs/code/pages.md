@@ -64,7 +64,21 @@ drawing of the page, its name, one line, a "⋯"):
 - "Published": the pages that are online, or an empty state.
 
 A card of the person's own page says who made it (the person who shared it,
-else its bot) and its day; a press opens the page. Its "⋯" holds Open,
+else its bot) and its day; a press, or Open under its "⋯", opens the app in
+place of the list, in the main area (M-20261207-004, D-20261207-004): the
+same `PageSurface` and bar as over a conversation (D-20261207-005), drawn
+over the list as the page covers a conversation (`data-my-apps-open-app`,
+the list `inert` under it, so its scroll is kept). What needs the
+conversation it was opened from is not given (`chat`, `footer`, `ask`): no
+chat toggle, no docked composer, no ask about a passage. « ⋯ » ends with the
+conversation's Open in a window (`PageOpenWindowItem`, one entry for both).
+It follows the bot's new versions as the app's own window did
+(`follow="quiet"`: the page asked every `PAGE_FOLLOW_MS`, a new version drawn
+in place, at the same place), without the own window's last-refresh line, so
+the bar stays the conversation's.
+The X ("Back to My apps", `closeLabel`) and Escape come back to the list,
+the focus on the card; Cmd/Ctrl+[ does nothing there, as over a
+conversation (M-20261207-006). Its "⋯" holds Open,
 Share, Manage and Delete: the last three show the page's row (`PageRow`,
 src/components/PublishedPages.tsx: pin, who sees it, Share, versions, Delete)
 under its grid, so every control exists once. Connections > Pages

@@ -6,7 +6,10 @@
 // as a start sends its copy and the new page lands beside the drafts; a page
 // of the person keeps every control it had, under its card's "⋯" (Manage is
 // a centred window, never a row under the grid). Connect
-// apps > Pages only leads here (#6381, #6419).
+// apps > Pages only leads here (#6381, #6419). A press on a card of the
+// person's own app opens it in place of the list, through the conversation's
+// page surface and bar, and its X comes back to the list where it was left
+// (M-20261207-004, M-20261207-006, D-20261207-004, D-20261207-005).
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -35,6 +38,8 @@ vi.mock("@/state/store", () => ({
     if (path === "/api/pages/policy") return { linkSharing: true, readerComments: true };
     if (path === "/api/pages/samples") return { samples };
     if (path === "/api/pages") return { pages: myPages };
+    const one = /^\/api\/pages\/([\w-]+)$/.exec(path);
+    if (one && !init?.method) return { page: (myPages as Array<{ id: string }>).find((entry) => entry.id === one[1]) };
     const version = /^\/api\/pages\/([\w-]+)\/versions\/(\d+)$/.exec(path);
     if (version) return { version: { previewPath: `/pages/preview/${version[1]}/${version[2]}` } };
     if (init?.method === "DELETE") return {};
@@ -49,7 +54,7 @@ vi.mock("@/state/store", () => ({
 }));
 
 vi.mock("./WidgetFrame", () => ({ useWidgetTheme: () => ({ scheme: "light", css: "", tokens: {} }) }));
-vi.mock("@/lib/open-page", () => ({ openPage: vi.fn() }));
+vi.mock("@/lib/open-page", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/open-page")>(), openPage: vi.fn() }));
 
 vi.mock("@/lib/perspicax-org", () => ({ usePerspicaxOrg: () => null }));
 
@@ -57,6 +62,7 @@ import { openPage } from "@/lib/open-page";
 import { PublishedPagesSettings } from "./PublishedPages";
 import { resetInstalledApps } from "@/lib/installed-apps";
 import { pageTileLine, PublishedPagesPage } from "./PublishedPagesPage";
+import { PAGE_FOLLOW_MS } from "./PageViewer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -248,11 +254,12 @@ describe("the published pages page", () => {
     const card = host.querySelector('[data-page-app="draftPage1"]')!;
     const menu = await more(card);
     expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Delete"]);
+    // Open, like a press on the card, opens the app in place of the list
     await click(menu.querySelector('[data-page-tile-action="open"]'));
-    expect(openPage).toHaveBeenCalledWith({ pageId: "draftPage1", botId: "bot1", threadId: "t1", title: "Page draftPage1" }, "window");
-    // the card itself opens the page too
-    await click(card.querySelector("[data-page-tile-open]"));
-    expect(openPage).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[data-my-apps-open-app="draftPage1"] [data-page-surface="draftPage1"]')).not.toBeNull();
+    await click(host.querySelector("[data-page-close]"));
+    expect(host.querySelector("[data-my-apps-open-app]")).toBeNull();
+    expect(openPage).not.toHaveBeenCalled();
 
     // Manage opens the page's window, centred over the app: its name and its
     // state, who sees it, the bot's switch, its versions, Delete. No row
@@ -301,10 +308,12 @@ describe("the published pages page", () => {
     act(() => { document.querySelector("[data-dialog-layer]")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
     await flush();
     expect(document.querySelector("[data-page-manage]")).toBeNull();
-    // Open, the window's main action, opens the page and closes the window
+    // Open, the window's main action, still opens the page in a window of
+    // its own (the Manage window is unchanged, D-20261207-004) and closes
     await click((await more(card)).querySelector('[data-page-tile-action="manage"]'));
     await click(document.querySelector("[data-page-manage] [data-page-open]"));
-    expect(openPage).toHaveBeenCalledTimes(3);
+    expect(openPage).toHaveBeenCalledWith({ pageId: "draftPage1", botId: "bot1", threadId: "t1", title: "Page draftPage1" }, "window");
+    expect(openPage).toHaveBeenCalledTimes(1);
     expect(document.querySelector("[data-page-manage]")).toBeNull();
 
     // Share, from the card, is the Share popover alone
@@ -324,6 +333,101 @@ describe("the published pages page", () => {
     expect(calls.find((call) => call.init?.method === "DELETE")!.path).toBe("/api/pages/draftPage1");
     expect(host.querySelector('[data-page-app="draftPage1"]')).toBeNull();
     expect(document.querySelector("[data-page-manage]")).toBeNull();
+  });
+
+  it("opens an app in place of the list, with the conversation's page bar, and its X comes back to the list where it was left", async () => {
+    myPages = [draft(), live()];
+    await mount();
+    const body = host.querySelector<HTMLElement>("[data-published-pages-body]")!;
+    body.scrollTop = 180;
+    const opener = host.querySelector<HTMLButtonElement>('[data-page-app="livePage01"] [data-page-tile-open]')!;
+    await click(opener);
+    // the main area, not a window: the same surface the conversation draws
+    const opened = host.querySelector<HTMLElement>('[data-my-apps-open-app="livePage01"]')!;
+    expect(opened.querySelector('[data-page-surface="livePage01"]')).not.toBeNull();
+    expect(openPage).not.toHaveBeenCalled();
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    // the list stays mounted under it, out of reach
+    expect(host.querySelector("[data-my-apps-list]")!.hasAttribute("inert")).toBe(true);
+    expect(body.isConnected).toBe(true);
+    // the conversation's bar: X, the title, Download, ⋯, Full screen, Share;
+    // what needs the conversation it was opened from is not drawn (hidden, not greyed)
+    expect(opened.querySelector("[data-page-title]")!.textContent).toBe("Page livePage01");
+    for (const control of ["[data-page-close]", "[data-page-download]", "[data-page-pin-bar]", "[data-page-more]", "[data-page-fullscreen]", "[data-page-share]"]) {
+      expect(opened.querySelector(control), control).not.toBeNull();
+    }
+    expect(opened.querySelector("[data-page-chat-toggle], [data-composer-dock], [data-page-stage-chat]")).toBeNull();
+    // the X says where it goes
+    expect(opened.querySelector("[data-page-close]")!.getAttribute("aria-label")).toBe("Back to My apps");
+    // ⋯ holds the conversation's entries, Open in a window included
+    await click(opened.querySelector("[data-page-more] button, button[data-page-more]"));
+    const items = [...document.querySelectorAll("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]")].map((item) => item.textContent);
+    expect(items).toEqual(["Annotate the app", "Present", "Edit", "Pin to top bar", "Comments", "Open in a window"]);
+    await click(document.querySelector("[data-page-open-window]"));
+    expect(openPage).toHaveBeenCalledWith({ pageId: "livePage01", botId: "bot1", threadId: "t1", title: "Page livePage01" }, "window");
+    expect(host.querySelector('[data-my-apps-open-app="livePage01"]')).not.toBeNull();
+
+    // X: back to the list, at the same place, the focus on the card; never to the chat
+    await click(opened.querySelector("[data-page-close]"));
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); });
+    expect(host.querySelector("[data-my-apps-open-app]")).toBeNull();
+    expect(host.querySelector("[data-my-apps-list]")!.hasAttribute("inert")).toBe(false);
+    expect(host.querySelector("[data-published-pages-body]")).toBe(body);
+    expect(body.scrollTop).toBe(180);
+    expect(document.activeElement).toBe(opener);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("Escape over an open app comes back to the list, as over a conversation; Cmd+[ does nothing there", async () => {
+    myPages = [live()];
+    await mount();
+    await click(host.querySelector('[data-page-app="livePage01"] [data-page-tile-open]'));
+    expect(host.querySelector("[data-my-apps-open-app]")).not.toBeNull();
+    // Cmd/Ctrl+[ over the page does what it does over a conversation's page: nothing
+    act(() => { host.querySelector("[data-page-close]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "[", code: "BracketLeft", metaKey: true, ctrlKey: true, bubbles: true, cancelable: true })); });
+    await flush();
+    expect(host.querySelector("[data-my-apps-open-app]")).not.toBeNull();
+    expect(dispatch).not.toHaveBeenCalled();
+    // Escape closes the app only
+    act(() => { host.querySelector("[data-page-close]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await flush();
+    expect(host.querySelector("[data-my-apps-open-app]")).toBeNull();
+    expect(dispatch).not.toHaveBeenCalled();
+    // then Escape leaves the page, as before
+    act(() => { host.querySelector("main")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(dispatch).toHaveBeenCalledWith({ type: "showChat" });
+  });
+
+  it("an app open from My apps draws the bot's next version when it arrives, as its own window did, with the conversation's bar", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const version = (n: number) => ({ n, kind: "html", title: "Report", createdAt: n, state: "published", bytes: 10, botId: "bot1" });
+      myPages = [page("livePage01", { versions: [version(1)] })];
+      await mount();
+      await click(host.querySelector('[data-page-app="livePage01"] [data-page-tile-open]'));
+      const frame = () => host.querySelector('[data-my-apps-open-app="livePage01"] [data-page-viewer-frame]')!.getAttribute("src");
+      expect(frame()).toContain("/pages/preview/livePage01/1");
+      // the bot writes version 2 while the app is open: drawn in place at the next ask
+      myPages = [page("livePage01", { currentVersion: 2, versions: [version(1), version(2)] })];
+      await act(async () => { vi.advanceTimersByTime(PAGE_FOLLOW_MS); });
+      await flush();
+      expect(frame()).toContain("/pages/preview/livePage01/2");
+      // no last-refresh line: the bar is the conversation's (D-20261207-005)
+      expect(host.querySelector("[data-page-refreshed]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens a draft the same way, and a sample still in its own window over the page", async () => {
+    myPages = [draft()];
+    await mount();
+    await click(host.querySelector('[data-page-app="draftPage1"] [data-page-tile-open]'));
+    expect(host.querySelector('[data-my-apps-open-app="draftPage1"] [data-page-surface="draftPage1"]')).not.toBeNull();
+    await click(host.querySelector("[data-page-close]"));
+    await click(host.querySelector('[data-page-sample="sample-service-desk"] [data-page-tile-open]'));
+    expect(document.querySelector('[data-page-sample-window="sample-service-desk"]')).not.toBeNull();
+    expect(host.querySelector("[data-my-apps-open-app]")).toBeNull();
   });
 
   it("installs an app on this computer from its \"⋯\" and its Manage window where the desktop app can, and says so on its card (#6601)", async () => {

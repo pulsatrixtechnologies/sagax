@@ -1,4 +1,6 @@
+import { compactBudget } from "../context/context-budget.ts";
 import { prefixBytes } from "../context/context-rebuild.ts";
+import { isContextFullText } from "../context/context-renewal.ts";
 import type { ChatContentPart } from "./chat-images.ts";
 import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import { object } from "./openai-chat-protocol.ts";
@@ -9,11 +11,15 @@ const TOO_LARGE = /\b(?:request entity|payload|request) too large\b/i;
 
 export function refusesRequestSize(status: number, body: string): boolean {
   if (status === 413 || TOO_LARGE.test(body)) return true;
-  // An HTTP 400 with the structured context length code or type (upstream #4548).
+  // An HTTP 400 for a prompt past the model's window: its error's code, type or message in the words isContextFullText
+  // reads. OpenAI's code context_length_exceeded (upstream #4548), llama.cpp's server type exceed_context_size_error
+  // (older builds: invalid_request_error, "the request exceeds the available context size"), vLLM's BadRequestError
+  // "This model's maximum context length is N tokens. However, ...", whose fields vLLM up to 0.9 sent at the top level.
   if (status !== 400) return false;
   try {
-    const error = object(object(JSON.parse(body))?.error);
-    return error?.code === "context_length_exceeded" || error?.type === "context_length_exceeded";
+    const answer = object(JSON.parse(body));
+    const error = object(answer?.error) ?? (answer?.object === "error" ? answer : undefined);
+    return [error?.code, error?.type, error?.message].some((said) => typeof said === "string" && isContextFullText(said));
   } catch {
     return false;
   }
@@ -65,17 +71,19 @@ function shortenedToolOutput(message: OpenAIChatMessage): OpenAIChatMessage {
   return { ...message, content: typeof envelope?.result === "string" ? JSON.stringify({ ...envelope, result: shorten(envelope.result) }) : shorten(content) };
 }
 
-/** Aims at half of `refusedBytes`; null when nothing but the system prompt and `request` could shrink. */
+/** Aims at half of `refusedBytes`, or at `targetBytes` for the whole request; null when nothing but the system prompt
+ * and `request` could shrink. */
 export function smallerResend(
   messages: readonly OpenAIChatMessage[],
   request: OpenAIChatMessage,
   refusedBytes: number,
+  targetBytes = Math.floor(refusedBytes / 2),
 ): { messages: OpenAIChatMessage[]; before: RequestSize; after: RequestSize } | null {
   const requestAt = messages.indexOf(request);
   if (requestAt < 0) throw new Error("the turn's request is not among the messages to resend");
   const before = requestSize(messages);
   const overhead = Math.max(0, refusedBytes - before.bytes);
-  const target = Math.floor(refusedBytes / 2) - overhead;
+  const target = targetBytes - overhead;
   const out: Array<OpenAIChatMessage | null> = [...messages];
   const sizes = out.map(bytesOf);
   let total = sizes.reduce((sum, size) => sum + size, 0);
@@ -102,6 +110,21 @@ export function smallerResend(
     ...(message ? [message] : []),
   ]);
   return { messages: kept, before: { ...before, bytes: refusedBytes }, after: requestSize(kept, overhead) };
+}
+
+/** #6574: a request the window the model announces cannot take (tokens read as bytes / 4, as the fold reads them) is
+ * cut before it is sent, by the steps of a refused one, down to the fold point of that window (compactBudget): room for
+ * the answer and for the next turns to grow before another cut. A request that fits goes whole. Null when the window is
+ * unknown, the request fits, or nothing could shrink. */
+export function fittedToWindow(
+  messages: readonly OpenAIChatMessage[],
+  request: OpenAIChatMessage,
+  overheadBytes: number,
+  window: number | undefined,
+): ReturnType<typeof smallerResend> {
+  if (!window || !Number.isFinite(window) || window <= 0) return null;
+  const bytes = requestSize(messages, overheadBytes).bytes;
+  return bytes > window * 4 ? smallerResend(messages, request, bytes, compactBudget(window) * 4) : null;
 }
 
 export function sizeChange(before: RequestSize, after: RequestSize): string {

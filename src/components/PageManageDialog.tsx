@@ -20,7 +20,7 @@ import type { PublishedPageSummary } from "../../shared/published-pages";
 import { ACCESS_LABEL, pageErrorText, pageFrameAppearance, previewSrc, when } from "./page-controls";
 import { PageSharePopover } from "./PageShare";
 import { PageFrame, PageGlyph } from "./PageViewer";
-import { PagePreviewFrame } from "./PublishedPages";
+import { PageDataRefreshRow, PagePreviewFrame } from "./PublishedPages";
 import { DANGER_PILL, DialogFrame, DialogLayer, PILL, PillSelect, PRIMARY_PILL, SettingsGroup, SwitchRow } from "./SettingsPrimitives";
 
 export type PageLook = { theme: "light" | "dark"; skin: string };
@@ -260,6 +260,9 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
               <div className={ROW}>
                 <SwitchRow label={t("pages.keepUpdated")} description={t("pages.keepUpdatedHint")} checked={page.keepUpdated === true} disabled={busy}
                   onChange={(next) => void call("", { method: "PATCH", body: JSON.stringify({ keepUpdated: next }) })} />
+              </div>
+              <div className={ROW}>
+                <PageDataRefreshRow page={page} busy={busy} onRefresh={(seconds) => void call("", { method: "PATCH", body: JSON.stringify({ dataRefresh: seconds === null ? null : { intervalSeconds: seconds } }) })} />
               </div>
             </>}
             <details data-page-manage-versions className={cn(ROW, "group text-[13px] leading-[18px]")}>

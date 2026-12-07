@@ -299,7 +299,9 @@ try{P.postMessage({type:"${STATE_ASK_MESSAGE}",v:1},"*")}catch(x){}
  * `store.collection(name)` (lot 3: get, list, put, delete, and subscribe,
  * read again on the wrapper's `store` event), `model.ask` (lot 4), and
  * `files.add` (from a click), `files.list`, `files.get`, `files.remove` (lot 5),
- * `page.propose` (lot 6, on `page`), `connector.call` (lot 7), and, when the
+ * `page.propose` (lot 6, on `page`), `connector.call` (lot 7) and
+ * `connector.subscribe(connector, tool, fn, args?)` (#6378: the same read
+ * again on the wrapper's `connector` event), and, when the
  * page declares `bot`, `page.bot()` / `page.bot.subscribe` (the same
  * data.read / data.subscribe("bot")). Every call is one message to the parent, the wrapper, which
  * asks the server with the reader's own session; the server checks it
@@ -317,7 +319,7 @@ function capabilityParts(caps: PageCapabilities): string {
   // "unavailable". A ready without taken (a released app) keeps the unbounded
   // wait once sent only for the calls that may wait on a card there (CL);
   // any other call stays bounded. No periodic timer.
-  const body = String.raw`var C=${granted},CL=${JSON.stringify(PAGE_CAP_LEGACY_CARD_CALLS)},cpend={},cseq=0,dsubs={},ssubs={},CP=window.parent,cready=false,ctk=false,cqueue=[];
+  const body = String.raw`var C=${granted},CL=${JSON.stringify(PAGE_CAP_LEGACY_CARD_CALLS)},cpend={},cseq=0,dsubs={},ssubs={},csubs={},CP=window.parent,cready=false,ctk=false,cqueue=[];
 function capPost(m){try{CP.postMessage(m,{targetOrigin:"*",includeUserActivation:true})}catch(x){var p=cpend[m.id];if(p){delete cpend[m.id];clearTimeout(p.t);p.no(x)}}}
 function capWait(id,sent){var p=cpend[id];if(!p)return;clearTimeout(p.t);p.t=0;if(sent&&!ctk&&CL.indexOf(p.c)>=0)return;p.t=setTimeout(function(){if(cpend[id]!==p)return;delete cpend[id];cqueue=cqueue.filter(function(q){return q.id!==id});var er=new Error(sent?"The page's wrapper did not answer. Update the app to use this.":"The page's wrapper did not answer.");er.code="unavailable";p.no(er)},${CAP_WAIT_MS})}
 function capCall(c,a,g){return new Promise(function(ok,no){var id=++cseq,m={type:"${CAP_MESSAGE}",v:1,id:id,cap:c,args:a||{}};if(typeof g==="boolean")m.gesture=g;cpend[id]={ok:ok,no:no,t:0,c:c};
@@ -327,9 +329,11 @@ if(d.type==="${CAP_READY_MESSAGE}"){if(cready)return;cready=true;ctk=d.taken===t
 else if(d.type==="${CAP_TAKEN_MESSAGE}"&&typeof d.id==="number"&&cpend[d.id]){clearTimeout(cpend[d.id].t);cpend[d.id].t=0}
 else if(d.type==="${CAP_RESULT_MESSAGE}"&&typeof d.id==="number"&&cpend[d.id]){var p=cpend[d.id];delete cpend[d.id];clearTimeout(p.t);if(d.ok===true)p.ok(d.value);else{var er=new Error(String(d.message||d.error||"refused"));er.code=String(d.error||"");if(typeof d.reason==="string")er.reason=d.reason;p.no(er)}}
 else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="data"&&typeof d.name==="string"&&dsubs[d.name]){var n=d.name,gs={};(dsubs[n]||[]).forEach(function(s){var k=JSON.stringify(s.q);(gs[k]=gs[k]||{q:s.q,l:[]}).l.push(s.f)});Object.keys(gs).forEach(function(k){var g=gs[k];capCall("data.read",{name:n,params:g.q}).then(function(v){g.l.forEach(function(f){try{f(v)}catch(x){}})},function(){})})}
-else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="store"&&typeof d.name==="string"&&ssubs[d.name]){var sn=d.name,sg={};(ssubs[sn]||[]).forEach(function(s){var k=JSON.stringify(s.q);(sg[k]=sg[k]||{q:s.q,l:[]}).l.push(s.f)});Object.keys(sg).forEach(function(k){var g=sg[k];capCall("store.list",{collection:sn,query:g.q}).then(function(v){g.l.forEach(function(f){try{f(v)}catch(x){}})},function(){})})}});
+else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="store"&&typeof d.name==="string"&&ssubs[d.name]){var sn=d.name,sg={};(ssubs[sn]||[]).forEach(function(s){var k=JSON.stringify(s.q);(sg[k]=sg[k]||{q:s.q,l:[]}).l.push(s.f)});Object.keys(sg).forEach(function(k){var g=sg[k];capCall("store.list",{collection:sn,query:g.q}).then(function(v){g.l.forEach(function(f){try{f(v)}catch(x){}})},function(){})})}
+else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="connector"&&typeof d.name==="string"&&csubs[d.name]){var cn=d.name;(csubs[cn]||[]).forEach(function(s){capCall("connector.call",{connector:cn,tool:s.t,arguments:s.a},false).then(function(v){try{s.f(v)}catch(x){}},function(){})})}});
 try{CP.postMessage({type:"${CAP_HELLO_MESSAGE}",v:1},"*")}catch(x){}
-var cconn=Object.freeze({call:function(c,t,a){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}return capCall("connector.call",{connector:String(c),tool:String(t),arguments:a&&typeof a==="object"?a:{}},g)}});
+var cconn=Object.freeze({call:function(c,t,a){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}return capCall("connector.call",{connector:String(c),tool:String(t),arguments:a&&typeof a==="object"?a:{}},g)},
+subscribe:function(c,t,f,a){c=String(c);if(typeof f!=="function")return function(){};var s={t:String(t),f:f,a:a&&typeof a==="object"?a:{}};(csubs[c]=csubs[c]||[]).push(s);return function(){csubs[c]=(csubs[c]||[]).filter(function(g){return g!==s})}}});
 function scol(n){n=String(n);return Object.freeze({get:function(i){return capCall("store.get",{collection:n,id:String(i)})},
 list:function(q){return capCall("store.list",{collection:n,query:q&&typeof q==="object"?q:{}})},
 put:function(i,v){return capCall("store.put",{collection:n,id:i===null||i===undefined?null:String(i),value:v===undefined?null:v})},

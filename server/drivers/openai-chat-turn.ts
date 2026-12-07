@@ -16,7 +16,7 @@ import { appendNative } from "./native.ts";
 import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY_MAX_ATTEMPTS } from "./retry.ts";
 import { localModelFailureLine, outOfCreditsMessage } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
-import { RequestTooLargeError, sizeChange, smallerResend } from "./chat-size-limit.ts";
+import { fittedToWindow, RequestTooLargeError, sizeChange, smallerResend } from "./chat-size-limit.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { providerReplyCutMessage, providerReplyCutReason } from "../../shared/provider-reply-cut.ts";
 import { classifyContinuable, writeTurnHandoff } from "../turns/turn-continuation.ts";
@@ -341,6 +341,14 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       // the harness queues it as the next turn instead of losing it
       // under "Stopped after N steps".
       turnEntry.ending = round === MAX_CHAT_ROUNDS - 1;
+      // #6574: the window a local server announces sizes the request before it leaves, by the steps of a refused one.
+      const window = options.localModel ? turn.contextWindow ?? options.models().options.find((option) => option.id === model)?.contextWindow : undefined;
+      const fitted = fittedToWindow(messages, request, Buffer.byteLength(JSON.stringify(tools.definitions)), window);
+      if (fitted) {
+        native("out", { fitted: "context_window", window, before: fitted.before, after: fitted.after });
+        console.info(`${options.driverKind}: ${model} announces a ${window}-token window; sending smaller (${sizeChange(fitted.before, fitted.after)})`);
+        messages.splice(0, messages.length, ...fitted.messages);
+      }
       native("out", options.nativeLog.outgoing(turn, messages, model, tools.definitions));
       let attempt = 0;
       let resized = false;

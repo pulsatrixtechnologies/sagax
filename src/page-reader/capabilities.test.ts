@@ -388,6 +388,31 @@ describe("refresh without polling", () => {
     expect(sent).toEqual([{ v: 1, type: CAP_EVENT_MESSAGE, cap: "data", name: "team-board" }]);
   });
 
+  it("#6378: Refresh now reads data and connectors again, and a connector event reaches only a declared connector", async () => {
+    const schedule = { enabled: true, intervalSeconds: 600, at: null, waiting: false, error: "" };
+    const { broker, sent, calls, call } = setup({}, {
+      ...ROUTES,
+      "/api/pages/page_12345678/capabilities": { ...CAPS, capabilities: { ...CAPS.capabilities, connectors: { ConnectWise: ["find_invoices"] } }, refresh: schedule },
+      "/api/pages/page_12345678/data-refresh": { refresh: { ...schedule, at: 5 } },
+    });
+    await call("viewer.get");
+    // the schedule came with the capabilities: no other read
+    expect(broker.getState().refresh).toEqual(schedule);
+    expect(calls.filter((path) => path.includes("refresh"))).toEqual([]);
+    sent.length = 0;
+    await broker.refreshNow();
+    expect(calls.at(-1)).toBe("/api/pages/page_12345678/data-refresh?lang=en");
+    expect(broker.getState().refresh).toMatchObject({ at: 5 });
+    expect(sent).toEqual([
+      { v: 1, type: CAP_EVENT_MESSAGE, cap: "data", name: "team-board" },
+      { v: 1, type: CAP_EVENT_MESSAGE, cap: "connector", name: "ConnectWise" },
+    ]);
+    sent.length = 0;
+    broker.connectorChanged("ConnectWise");
+    broker.connectorChanged("GitHub");
+    expect(sent).toEqual([{ v: 1, type: CAP_EVENT_MESSAGE, cap: "connector", name: "ConnectWise" }]);
+  });
+
   it("coming back to focus makes the page read again what it had read, at most once a second", async () => {
     let at = 10_000;
     const { broker, sent, call } = setup({ now: () => at }, ROUTES);

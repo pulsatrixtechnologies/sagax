@@ -28,6 +28,15 @@ describe("refusesRequestSize", () => {
     // upstream #4548: the structured context length code on HTTP 400
     [400, '{"error":{"code":"context_length_exceeded","message":"This model\'s maximum context length is 262142 tokens. Your messages resulted in 555619 tokens."}}'],
     [400, '{"error":{"type":"context_length_exceeded","message":"prompt is too long: 300000 tokens > 262144 maximum"}}'],
+    // llama.cpp's server (tools/server: format_error_response, server_task_result_error::to_json)
+    [400, '{"error":{"code":400,"message":"request (40123 tokens) exceeds the available context size (32768 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":40123,"n_ctx":32768}}'],
+    [400, '{"error":{"code":400,"message":"input (40123 tokens) is larger than the max context size (32768 tokens). skipping","type":"exceed_context_size_error","n_prompt_tokens":40123,"n_ctx":32768}}'],
+    // llama.cpp's server, older builds (b6000: no type of its own yet)
+    [400, '{"error":{"code":400,"message":"the request exceeds the available context size. try increasing the context size or enable context shift","type":"invalid_request_error"}}'],
+    // vLLM 0.10.1 and later (ErrorResponse wraps ErrorInfo; renderers/params.py words)
+    [400, '{"error":{"message":"This model\'s maximum context length is 32768 tokens. However, your prompt contains 40123 input tokens, which exceeds this limit even without any output tokens. Please reduce the length of the input prompt.","type":"BadRequestError","param":"input_tokens","code":400}}'],
+    // vLLM up to 0.9 (ErrorResponse at the top level, serving_engine.py words)
+    [400, '{"object":"error","message":"This model\'s maximum context length is 32768 tokens. However, you requested 41147 tokens (40123 in the messages, 1024 in the completion). Please reduce the length of the messages or completion.","type":"BadRequestError","param":null,"code":400}'],
   ])("reads HTTP %i %j as a size refusal", (status, body) => {
     expect(refusesRequestSize(status, body)).toBe(true);
   });
@@ -39,6 +48,11 @@ describe("refusesRequestSize", () => {
     [400, '{"code":"context_length_exceeded"}'],
     [400, '{"error":[{"code":"context_length_exceeded"}]}'],
     [400, '{"error":{"code":"context_length_exceeded_extra"}}'],
+    [400, '{"error":{"code":400,"message":"tools param requires --jinja flag","type":"invalid_request_error"}}'],
+    [400, '{"error":{"message":"The model `small` does not exist.","type":"NotFoundError","param":null,"code":404}}'],
+    [400, '{"object":"error","message":"\\"auto\\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set","type":"BadRequestError","param":null,"code":400}'],
+    [400, '{"message":"This model\'s maximum context length is 32768 tokens."}'],
+    [500, '{"error":{"code":500,"message":"request (40123 tokens) exceeds the available context size (32768 tokens), try increasing it","type":"exceed_context_size_error"}}'],
     [400, "null"],
     [400, '{"error":'],
     [401, '{"error":{"code":"context_length_exceeded"}}'],
@@ -100,6 +114,14 @@ describe("smallerResend", () => {
     expect(resend.after.bytes).toBeLessThanOrEqual(refused / 2);
   });
 
+  it("aims at a target of its caller instead of half of the refused size", () => {
+    const { request, messages, refused } = turn(history(8, 5_000));
+    const resend = smallerResend(messages, request, refused, refused - 12_000);
+    expect(resend).not.toBeNull();
+    expect(resend!.after.bytes).toBeLessThanOrEqual(refused - 12_000);
+    expect(resend!.after.bytes).toBeGreaterThan(refused / 2);
+  });
+
   it("offers nothing to resend when only the system prompt and the request are left", () => {
     const { request, messages, refused } = turn([]);
     expect(smallerResend(messages, request, refused)).toBeNull();
@@ -113,12 +135,17 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
     vi.restoreAllMocks();
   });
 
-  async function provider(refuse: (bytes: number) => { status: number; body: string } | null) {
+  async function provider(refuse: (bytes: number) => { status: number; body: string } | null, announce: { row?: object; props?: object } = {}) {
     const requests: Array<{ bytes: number; messages: Array<{ role: string; content: unknown }> }> = [];
     const server = createServer(async (req, res) => {
       if (req.url === "/v1/models") {
         res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify({ data: [{ id: "fixture/flash", name: "Fixture Flash" }] }));
+        res.end(JSON.stringify({ data: [{ id: "fixture/flash", name: "Fixture Flash", ...announce.row }] }));
+        return;
+      }
+      if (req.url === "/props") {
+        res.writeHead(announce.props ? 200 : 404, { "content-type": "application/json" });
+        res.end(JSON.stringify(announce.props ?? { error: { code: 404, message: "File Not Found", type: "not_found_error" } }));
         return;
       }
       const chunks: Buffer[] = [];
@@ -207,6 +234,40 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
     expect(logged).toEqual([expect.stringContaining(`refused a ${refused!.bytes}-byte request`)]);
     expect(logged[0]).toContain(`→ ${resent!.bytes} bytes, 22 → `);
     expect(logged[0]).not.toMatch(/earlier \d|Summarize|Fixture system/);
+  });
+
+  // #6574: a local server that announces its window (vLLM's max_model_len on its model row, llama.cpp's meta.n_ctx or
+  // its /props) and refuses past it: the first request is cut to the window's fold point, so it is taken at once.
+  const windowTokens = 10_000;
+  const pastWindow = (bytes: number) => bytes > windowTokens * 4 ? { status: 400, body: '{"error":{"code":"context_length_exceeded","message":"past the window"}}' } : null;
+  it.each([
+    ["its model row", { row: { max_model_len: windowTokens } }],
+    ["llama.cpp's model row", { row: { meta: { n_ctx: windowTokens, n_ctx_train: 262_144 } } }],
+    ["llama.cpp's properties", { row: { meta: { n_ctx_train: 262_144 } }, props: { default_generation_settings: { n_ctx: windowTokens }, total_slots: 1 } }],
+  ])("sizes the first request to the window %s announces", async (_where, announce) => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const f = await provider(pastWindow, announce);
+    const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(20, 3_000) });
+    expect(done).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(1);
+    expect(f.requests[0]!.bytes).toBeLessThanOrEqual(windowTokens * 4);
+    expect(f.requests[0]!.messages[1]).toMatchObject({ role: "assistant", content: expect.stringContaining("omitted to fit the provider's size limit") });
+    expect(f.requests[0]!.messages.at(-1)).toMatchObject({ role: "user", content: [{ type: "text" }, { type: "image_url" }] });
+    expect(f.retries()).toEqual([]);
+    expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("window"))).toEqual([
+      expect.stringContaining(`announces a ${windowTokens}-token window; sending smaller`),
+    ]);
+  });
+
+  it.each([[4, 1_000], [10, 3_300]])("sends a request that fits the announced window whole (%i messages of %i bytes)", async (count, bytes) => {
+    const f = await provider(pastWindow, { row: { max_model_len: windowTokens } });
+    const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(count, bytes) });
+    expect(done).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(1);
+    expect(f.requests[0]!.messages).toHaveLength(count + 2);
+    expect(f.requests[0]!.bytes).toBeLessThanOrEqual(windowTokens * 4);
+    if (count === 10) expect(f.requests[0]!.bytes).toBeGreaterThan(windowTokens * 4 * 0.8);
   });
 
   it("fails with one plain message when the smaller resend is still too large", async () => {

@@ -4,11 +4,12 @@ import { allowsTool } from "../../shared/tool-scope.ts";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "../browser/browser-engine.ts";
 import { BUILT_IN_DATA_SYSTEM_PROMPT } from "../data/instructions.ts";
 import { peerRosterSystemPrompt } from "../peers/peer-roster.ts";
-import { SESSION_SEARCH_SYSTEM_PROMPT } from "../workspace/workspace.ts";
+import { SELECT_COMPUTER_PROMPT } from "../surface.ts";
+import { MEMORY_ROUTING_GUIDANCE, SESSION_SEARCH_SYSTEM_PROMPT } from "../workspace/workspace.ts";
 import {
   computerPrompt, longCommandsPrompt, richOutputPrompt, SIGN_IN_PROMPT,
   REACTION_PROMPT, MEME_PROMPT, THREADS_PROMPT, ROUTINE_PROMPT, PROFILE_PROMPT,
-  PROFILE_CREATOR_PROMPT, LEARN_PROMPT, type PromptPart,
+  PROFILE_CREATOR_PROMPT, LEARN_PROMPT, BUILTIN_PROMPT, type PromptPart,
   ROUTINE_EXECUTION_PROMPT, CREDENTIAL_PROMPT, WIDGET_PROMPT, WIDGET_APPROVAL_PROMPT,
 } from "../system-prompt.ts";
 import { OUTPUT_STYLE_RULE_SHORT } from "../../shared/output-style.ts";
@@ -90,6 +91,26 @@ function references(): Array<{ id: string; full: string; brief: string }> {
 
 const REFERENCE_ROWS = references();
 
+/** #6572: on a local model, which reads every byte of the prompt before its
+ * first token, three more guides a one-word turn never uses are named by
+ * route the same way: how to pick a computer (read before screen work),
+ * what goes in memory (read before writing it) and how to use REA, whose
+ * tools a local model already finds by search (read before using it; the
+ * paragraph still says what it is for). sagax_help answers them on every
+ * engine; only a local model's prompt swaps them (onDemandPromptParts
+ * `local`), so a cloud engine keeps them inline. */
+const MEMORY_GUIDE = MEMORY_ROUTING_GUIDANCE.replace("<topicDir>", JSON.stringify("memory/"));
+const LOCAL_REFERENCE_ROWS: ReadonlyArray<{ id: string; section: string; full: string; brief: string }> = [
+  { id: "select-computer", section: "plan", full: SELECT_COMPUTER_PROMPT,
+    brief: " For a screen task, call select_computer and pick the place from its result yourself; never ask the person to switch it." + read("select-computer") },
+  { id: "rea", section: "mcp", full: ` ${BUILTIN_PROMPT.rea}`,
+    brief: " Sagax gives you REA (MCP server \"rea\"): reverse engineering of programs and files (native binaries, .NET assemblies, APKs, JS/Electron apps) and runtime observation; use it to learn what a program really does instead of guessing." + read("rea") },
+  { id: "memory", section: "memory", full: MEMORY_GUIDE,
+    brief: " MEMORY.md holds facts true in every session, each written as a plain fact, never an instruction to yourself; longer notes go in <topicDir>. Before writing either," + read("memory").replace(" Before acting,", "") },
+];
+// MEMORY_ROUTING_GUIDANCE with any topic folder: the turn's own one is kept in the brief
+const MEMORY_GUIDE_ANY_DIR = new RegExp(MEMORY_ROUTING_GUIDANCE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("<topicDir>", "(\"[^\"\\n]{1,1024}\")"));
+
 /** A reference with a question after it ("prompt:shell How do I ..."), as an
  * engine sometimes asks (#2725): the id and the question, so sagax_help answers
  * both instead of refusing the whole call. Null for an exact reference or a
@@ -105,7 +126,7 @@ export function systemPromptReference(question: string): string | null {
   if (!question.startsWith("prompt:")) return null;
   // Ids said before 0.1.107 (peers-bounded, peers-direct-creator...) still answer.
   const asked = question.replace(/^prompt:peers-(?:bounded|direct)(-creator)?$/, "prompt:peers$1");
-  const row = REFERENCE_ROWS.find(row => asked === `prompt:${row.id}`);
+  const row = [...REFERENCE_ROWS, ...LOCAL_REFERENCE_ROWS].find(row => asked === `prompt:${row.id}`);
   return row ? row.full : "Unknown prompt reference. Use the exact prompt: query from your instructions.";
 }
 
@@ -127,10 +148,26 @@ export function onDemandPromptText(text: string, available: boolean): string {
   return out + text;
 }
 
+/** The guides a local model's turn names by route (LOCAL_REFERENCE_ROWS):
+ * exact replacements of the shipped text in its own section, the memory
+ * guidance only ahead of the person's MEMORY.md lines, never inside them. */
+function onDemandLocalText(part: PromptPart): PromptPart {
+  const row = LOCAL_REFERENCE_ROWS.find((candidate) => candidate.section === part.id);
+  if (!row) return part;
+  if (row.id !== "memory") return part.text.includes(row.full) ? { ...part, text: part.text.replace(row.full, () => row.brief) } : part;
+  const mark = part.text.indexOf("\n\nYour memory (MEMORY.md):");
+  const head = mark < 0 ? part.text : part.text.slice(0, mark);
+  const replaced = head.replace(MEMORY_GUIDE_ANY_DIR, (_, dir: string) => row.brief.replace("<topicDir>", dir));
+  return replaced === head ? part : { ...part, text: replaced + part.text.slice(head.length) };
+}
+
 const REFERENCE_SECTIONS = new Set(["shell", "computer", "browser", "data", "coordination", "credential", "reactions", "memes", "recall", "routine", "routine-execution", "profile", "learn", "rich-output"]);
-export function onDemandPromptParts(parts: readonly PromptPart[], available: boolean): PromptPart[] {
+/** `local`: the turn runs on a local model (compact-prompt.ts
+ * localModelPrompt), which also names LOCAL_REFERENCE_ROWS by route. */
+export function onDemandPromptParts(parts: readonly PromptPart[], available: boolean, options: { local?: boolean } = {}): PromptPart[] {
   let signInSaid = false;
   return parts.map(part => {
+    if (available && options.local) part = onDemandLocalText(part);
     if (!available || !REFERENCE_SECTIONS.has(part.id)) return part;
     let text = onDemandPromptText(part.text, true);
     // Same policy, once, intact. Do this before cold caps, where two copies

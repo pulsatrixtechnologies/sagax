@@ -6,7 +6,7 @@ import { turnTracePayloadHash } from "./turn-trace.ts";
 import { FEEDBACK_PROMPT, IMAGE_PROMPT, routineExecutionPromptFor } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
-import { compactBotLast } from "../context/compact-prompt.ts";
+import { compactBotLast, localModelPrompt } from "../context/compact-prompt.ts";
 import { memoryExcerptBytes } from "../workspace/workspace.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
@@ -260,7 +260,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       state.promptParts = hidden.sections;
     }
     if (!state.warmOnly) turnTrace(state.threadId, "prompt-sections");
-    state.promptParts = onDemandPromptParts(state.promptParts, promptReferencesAvailable(Boolean(state.integrations.agents), state.toolScope));
+    state.promptParts = onDemandPromptParts(state.promptParts, promptReferencesAvailable(Boolean(state.integrations.agents), state.toolScope), { local: localModelPrompt({ compact: wantsCompact, driverKind: state.instance.driverKind, model: state.model }) });
     state.builtPrompt = buildSystemPrompt(state.persona, state.liveBot?.soul ?? state.bot.soul ?? "", state.coldPrompt ? lightenColdPrompt(state.promptParts) : state.promptParts, state.stablePrompt || state.instance.driverKind === "claudeAgent"
       ? new Set([
         ...(state.instance.driverKind === "claudeAgent" ? CLAUDE_REUSE_VOLATILE_SECTIONS : []),

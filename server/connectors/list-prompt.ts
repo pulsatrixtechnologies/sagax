@@ -158,8 +158,11 @@ export function connectorListPrompt(input: ConnectorListPromptInput): string {
     .filter((mount) => !input.accounts.some((account) => mountedNatively(account, [mount])))
     .map((mount) => accountLine(PROVIDER_LABEL[mount.provider], mount.provider, true, true, input));
   rows.push(...accountRows, ...unmatched);
+  // #6572: two sign-ins whose lines read the same (two ChatGPT sign-ins,
+  // neither read yet) are one line: the second says nothing new
+  const lines = [...new Set(rows)];
   const setup = ` To add a connector, or when the person asks to connect one, call ${SETUP} once: it posts the card for their own account, or says why there is none; then answer in one short sentence.`;
-  if (!rows.length) {
+  if (!lines.length) {
     return `\nThis person has no connector on any account of theirs in Sagax yet.${foreign} If asked for mail, calendar, Microsoft Teams, files or another connector, say so plainly and do not claim anything was read or sent.${setup}`;
   }
   const how = input.callTool
@@ -167,7 +170,7 @@ export function connectorListPrompt(input: ConnectorListPromptInput): string {
     : "";
   return [
     `\nThis person's connectors, on every account of theirs in Sagax, whatever engine this bot runs on. They act as this person, with this person's access: use them for this person's own mail, calendar, messages, files and work when asked, never for anyone else.${foreign}`,
-    ...rows,
+    ...lines,
     `${how}${CONNECTOR_ME_RULE}${outward}${setup}`.trimStart(),
   ].join("\n");
 }

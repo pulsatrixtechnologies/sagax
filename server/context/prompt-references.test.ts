@@ -4,6 +4,9 @@ import { richOutputPrompt, ROUTINE_EXECUTION_PROMPT, ROUTINE_PROMPT, PROFILE_PRO
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "../browser/browser-engine.ts";
 import { peerRosterSystemPrompt } from "../peers/peer-roster.ts";
 import { lightenColdPrompt } from "./cold-prompt-budget.ts";
+import { SELECT_COMPUTER_PROMPT, surfacePrompt } from "../surface.ts";
+import { MEMORY_ROUTING_GUIDANCE } from "../workspace/workspace.ts";
+import { BUILTIN_PROMPT } from "../system-prompt.ts";
 
 describe("on-demand system references (#1997)", () => {
   it("returns the original complete instructions, not a search excerpt", () => {
@@ -78,5 +81,39 @@ describe("on-demand system references (#1997)", () => {
       expect(text).toContain("no other host folder is mounted");
     }
     expect(onDemandPromptParts(parts, false)).toEqual(parts);
+  });
+});
+
+describe("a local model's turn names three more guides by route (#6572)", () => {
+  const plan = surfacePrompt({ computer: null, browser: false }, { canSelect: true });
+  const guide = MEMORY_ROUTING_GUIDANCE.replace("<topicDir>", JSON.stringify("/data/bots/b1/memory"));
+  const memory = ` Your private long-term memory file is "MEMORY.md".${guide} Change MEMORY.md only with memory_update.\n\nYour memory (MEMORY.md):\n- Prefers short answers.${guide}`;
+  const mcp = ` The user also added an MCP server for you: "crm". ${BUILTIN_PROMPT.rea}`;
+  const parts: PromptPart[] = [{ id: "plan", label: "Surface", text: plan }, { id: "memory", label: "Memory", text: memory }, { id: "mcp", label: "MCP servers", text: mcp }];
+
+  it("swaps the computer, memory and REA guides for their route, keeping the rest of each section", () => {
+    const [onPlan, onMemory, onMcp] = onDemandPromptParts(parts, true, { local: true });
+    expect(plan).toContain(SELECT_COMPUTER_PROMPT);
+    expect(onPlan!.text).not.toContain(SELECT_COMPUTER_PROMPT);
+    expect(onPlan!.text).toContain('question "prompt:select-computer"');
+    expect(onPlan!.text).toContain("No computer or browser tools are mounted yet");
+    // the guidance ahead of the person's lines leaves, the topic folder is kept, the person's lines stay as written
+    expect(onMemory!.text.split("Your memory (MEMORY.md):")[0]).not.toContain(guide);
+    expect(onMemory!.text).toContain('longer notes go in "/data/bots/b1/memory"');
+    expect(onMemory!.text).toContain('question "prompt:memory"');
+    expect(onMemory!.text).toContain("Change MEMORY.md only with memory_update.");
+    expect(onMemory!.text.split("Your memory (MEMORY.md):")[1]).toBe(memory.split("Your memory (MEMORY.md):")[1]);
+    expect(onMcp!.text).not.toContain(BUILTIN_PROMPT.rea);
+    expect(onMcp!.text).toContain('The user also added an MCP server for you: "crm".');
+    expect(onMcp!.text).toContain('question "prompt:rea"');
+    for (const part of [onPlan, onMemory, onMcp]) expect(part!.text.length).toBeLessThan(parts.find((row) => row.id === part!.id)!.text.length);
+  });
+
+  it("answers each route with the whole guide, and keeps them inline off a local model or without the help tool", () => {
+    expect(systemPromptReference("prompt:select-computer")).toBe(SELECT_COMPUTER_PROMPT);
+    expect(systemPromptReference("prompt:memory")).toBe(MEMORY_ROUTING_GUIDANCE.replace("<topicDir>", JSON.stringify("memory/")));
+    expect(systemPromptReference("prompt:rea")).toBe(` ${BUILTIN_PROMPT.rea}`);
+    expect(onDemandPromptParts(parts, true)).toEqual(parts);
+    expect(onDemandPromptParts(parts, false, { local: true })).toEqual(parts);
   });
 });

@@ -188,6 +188,16 @@ describe("the one connector list (#3351)", () => {
     expect(connectorListPrompt({ principal: A, accounts: [readEmpty], callable: () => false, callTool: true })).toContain("no connector on any account of theirs");
   });
 
+  it("#6572: two sign-ins whose lines read the same are one line", () => {
+    const cold = (instanceId: string): ConnectorAccount => ({
+      provider: "chatgpt-apps", driver: "codex", instanceId, slot: "primary",
+      key: connectorAccountKey({ provider: "chatgpt-apps", instanceId, slot: "primary" }),
+      label: "ChatGPT", auth: "unknown", connectors: [], at: 0,
+    });
+    const text = connectorListPrompt({ principal: A, accounts: [cold("codex"), cold("chatgpt")], callable: () => true, callTool: true });
+    expect(text.split("\n").filter((row) => row.startsWith("- ChatGPT: connectors not read yet."))).toHaveLength(1);
+  });
+
   it("no dash, and the same bytes for an unchanged registry", () => {
     const promptFor = leaf();
     for (const driver of ENGINES) {

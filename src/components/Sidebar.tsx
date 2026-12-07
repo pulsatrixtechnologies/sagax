@@ -172,7 +172,8 @@ import {
   roomDeleteCopy,
   type BotConfirmKind,
 } from "./Sidebar.tsx-parts/helpers";
-import { groupPreview, preview, teammateWaitLine, teammateWaitTarget, waitingLine } from "./Sidebar.tsx-parts/preview";
+import { groupPreview, preview, teammateWaitLine, waitingLine } from "./Sidebar.tsx-parts/preview";
+import { TeammateWaitStatus } from "./Sidebar.tsx-parts/TeammateWaitStatus";
 import { sidebarListedBots } from "./Sidebar.tsx-parts/sidebarListedBots";
 import { TeamMenuItems } from "./Sidebar.tsx-parts/TeamMenuItems";
 import type { MenuState } from "./Sidebar.tsx-parts/types";
@@ -1741,18 +1742,6 @@ export function BotListItem({
     && !activityTasks.some((task) => task.busy || task.activity === "working");
   const lineWorking = working && !routineOnlyWork;
   const teammateWait = !waiting && !working && (Boolean(bot.waitingForTeammates) || activityTasks.some((task) => Boolean(task.waitingForTeammates)));
-  // #6031: a bot that waits on exactly one teammate: the teammate's own record,
-  // so a click on the row can open the conversation that holds the awaited
-  // work. Read bot by bot, never the whole list, or every waiting row would
-  // redraw on every other bot's wire update.
-  const awaitedTeammate = useStoreSelector((current) => {
-    const target = teammateWaitTarget(bot);
-    if (!target) return null;
-    // a room member known by name only has no conversation to open
-    const other = current.bots.find((candidate) => candidate.id === target.botId && candidate.publicProfile !== true);
-    // a server that names no conversation still has the teammate's own one
-    return other ? { botId: target.botId, threadId: target.threadId ?? other.threadId, other } : null;
-  }, shallowEqual);
   const queued = activityTasks.some((task) => task.queued);
   const { unread, noticing } = useBotUnread(bot);
   // quiet rows drop the last-message preview but keep a line that reports
@@ -1845,7 +1834,9 @@ export function BotListItem({
                   <span className="sr-only">{t("sidebar.preview.working")}</span>
                 </span>
               ) : (
-                <span dir="auto" className="truncate">{waiting ? waitingLine(bot) : teammateWait ? teammateWaitLine(bot) : queued ? t("task.queued") : preview(routineOnlyWork ? { ...bot, busy: false } : bot, visible, instances)}</span>
+                // #6031: "Waiting on Geo" is itself the way to Geo's conversation
+                teammateWait ? <TeammateWaitStatus bot={bot} showThreads={showThreads} onOpen={onConversationOpen} />
+                  : <span dir="auto" className="truncate">{waiting ? waitingLine(bot) : queued ? t("task.queued") : preview(routineOnlyWork ? { ...bot, busy: false } : bot, visible, instances)}</span>
               )}
             </span>
           )}
@@ -1862,11 +1853,8 @@ export function BotListItem({
     // 2026-11-09: a bot that waits on the person opens on the card it waits
     // on, wherever in the conversation it sits (openNotificationTarget, #2909)
     if (waiting && bot.waitingOn) openNotificationTarget(dispatch, { botId: bot.id, threadId: bot.waitingOn.threadId, cardId: bot.waitingOn.messageId }, { bots: [bot], groups: [] }, showThreads, { runDetail: false });
-    // #6031: a bot waiting on one teammate opens on that teammate's conversation,
-    // where the awaited work runs: the row says "Waiting on Geo: …", and the
-    // click lands where Geo's work is. Several awaited teammates name no single
-    // one, so the row opens its own bot, as any other row does.
-    else if (teammateWait && awaitedTeammate) openNotificationTarget(dispatch, { botId: awaitedTeammate.botId, threadId: awaitedTeammate.threadId }, { bots: [awaitedTeammate.other, bot], groups: [] }, showThreads, { runDetail: false });
+    // M-20261207-029: a bot waiting on a teammate opens itself, as any row
+    // does; its "Waiting on Geo" line is the way to Geo (TeammateWaitStatus)
     else if (showThreads || bot.mainThreadId) openBot(dispatch, bot, showThreads);
     else for (const action of openBotConversationActions(bot, showThreads)) dispatch(action);
     onConversationOpen?.();

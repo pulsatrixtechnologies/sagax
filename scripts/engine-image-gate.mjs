@@ -108,7 +108,13 @@ export function assessStartupLog(log, requiredIds) {
   return { ok: errors.length === 0, errors, alerts };
 }
 
-/** `GET /healthz` body: ok, and this app's name. */
+/**
+ * `GET /healthz` body: ok, and this product's identity. `app` is the wire
+ * value released phone apps compare ("openmausbot", electron/legacy-names.mjs
+ * HEALTH_APP); 0.8.190 answered "sagax", so either spelling is read here. The
+ * body is the same on every release: deploy-server.mjs tells the candidate
+ * from an older image by the running container's image id.
+ */
 export function assessHealthz(body) {
   const errors = [];
   let parsed = body;
@@ -120,7 +126,9 @@ export function assessHealthz(body) {
     }
   }
   if (!parsed || parsed.ok !== true) errors.push("healthz not ok");
-  if (!parsed || parsed.app !== "sagax") errors.push("healthz missing sagax");
+  if (!parsed || parsed.product !== "sagax" || (parsed.app !== "openmausbot" && parsed.app !== "sagax")) {
+    errors.push("healthz missing the sagax identity");
+  }
   return { ok: errors.length === 0, errors };
 }
 

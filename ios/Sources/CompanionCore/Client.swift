@@ -949,10 +949,24 @@ public struct CompanionClient: Sendable {
     }
 
     struct HealthIdentity: Codable {
-        /// The health body's `app` value every server answers with (a wire
-        /// identifier, see ios/README.md "Legacy wire identifiers").
+        /// The health body's `app` value every released server answers with (a
+        /// wire identifier, see ios/README.md "Legacy wire identifiers").
         static let expectedApp = "openmausbot"
-        let app: String
+        /// The product name. A server may answer it as `app` (0.8.190 did) or
+        /// as `product` (beside `app` since the rename), so this build keeps
+        /// pairing when the server's `app` value changes.
+        static let productName = "sagax"
+        var app: String?
+        var product: String?
+
+        init(app: String? = nil, product: String? = nil) {
+            self.app = app
+            self.product = product
+        }
+
+        var isSagax: Bool {
+            app == Self.expectedApp || app == Self.productName || product == Self.productName
+        }
     }
 
     private static func healthy(_ connection: Connection, session: URLSession) async -> Bool {
@@ -964,7 +978,7 @@ public struct CompanionClient: Sendable {
             guard !Task.isCancelled,
                   let http = response as? HTTPURLResponse,
                   (200...299).contains(http.statusCode),
-                  try JSONDecoder().decode(HealthIdentity.self, from: data).app == HealthIdentity.expectedApp
+                  try JSONDecoder().decode(HealthIdentity.self, from: data).isSagax
             else { return false }
             return true
         } catch {

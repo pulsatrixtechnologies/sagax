@@ -467,6 +467,37 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(body["credential"] as? String, Self.credential)
     }
 
+    // Every released server answers `app: "openmausbot"` beside `product: "sagax"`;
+    // 0.8.190 answered `app: "sagax"`; a later server may name only the product.
+    func testPairsWhenHealthAnswersAppOpenmausbot() async throws {
+        try await assertPairs(withHealth: #"{"app":"openmausbot","product":"sagax","version":"0.8.189"}"#)
+    }
+
+    func testPairsWhenHealthAnswersAppSagax() async throws {
+        try await assertPairs(withHealth: #"{"app":"sagax","product":"sagax","version":"0.8.190"}"#)
+    }
+
+    func testPairsWhenHealthAnswersOnlyProductSagax() async throws {
+        try await assertPairs(withHealth: #"{"product":"sagax"}"#)
+    }
+
+    private func assertPairs(withHealth body: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        PairingRequestStub.reset { request in
+            request.url?.path == "/api/health"
+                ? .response(200, Data(body.utf8))
+                : .response(201, Self.paired)
+        }
+        let connection = Connection(name: "Mac", host: "192.168.1.42", port: 8810)
+        let outcome = try await CompanionClient.pairFirstReachable(
+            connection: connection,
+            credential: Self.credential,
+            deviceName: "iPhone",
+            session: session
+        )
+        XCTAssertEqual(outcome.response.token, "omb_device", file: file, line: line)
+        XCTAssertEqual(PairingRequestStub.captured().filter { $0.url?.path == "/api/pair" }.count, 1, file: file, line: line)
+    }
+
     private static let credential = "omb_pair_" + String(repeating: "a", count: 43)
     private static let health = Data(#"{"app":"openmausbot","pid":42,"static":true}"#.utf8)
     private static let paired = Data(

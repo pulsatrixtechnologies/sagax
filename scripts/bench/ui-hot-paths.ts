@@ -22,6 +22,7 @@ import {
   verificationServerEnvironment,
   type VerificationServer,
 } from "../control-omb.ts";
+import { isOwnHealth } from "../../electron/legacy-names.mjs";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { freePortBlock } from "../../server/testing/ports.ts";
 import { ensureUiBrowser } from "../testing/control-omb-ui.ts";
@@ -114,7 +115,7 @@ async function relaunchWithStatic(
       const response = await fetch(`${url}/api/health`, { headers: { origin: url } });
       if (response.ok) {
         const body = await response.json() as { app?: string };
-        if (body.app === "sagax") break;
+        if (isOwnHealth(body)) break;
       }
     } catch { /* not ready */ }
     if (Date.now() >= deadline) throw new Error(`relaunch not ready; see ${logPath}`);

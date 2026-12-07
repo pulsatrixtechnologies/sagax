@@ -1,6 +1,7 @@
 // A fixture is ready when its health endpoint answers, not after a fixed
 // delay. Strip-types cold boots can take over 20 seconds under four-file load.
 import type { ChildProcess } from "node:child_process";
+import { isOwnHealth } from "../../electron/legacy-names.mjs";
 import { hostTimeout } from "./host-timeout.ts";
 
 interface ServerHealth { app?: unknown; pid?: unknown; static?: unknown }
@@ -9,7 +10,7 @@ export async function waitForServerReady(
   child: ChildProcess,
   base: string,
   output: () => string,
-  accepts: (health: ServerHealth) => boolean = health => health.app === "sagax",
+  accepts: (health: ServerHealth) => boolean = isOwnHealth,
   timeoutMs = 60_000,
 ): Promise<void> {
   const deadline = Date.now() + hostTimeout(timeoutMs);

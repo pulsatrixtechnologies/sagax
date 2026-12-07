@@ -339,17 +339,18 @@ export function hasTokenPrefix(value, kind) {
 
 // ── health ───────────────────────────────────────────────────────────────
 //
-// The health endpoints answer the product's current name, `sagax`. The old
-// name is still accepted by clients that compare it exactly, so a rolling
-// upgrade keeps working: `isOwnHealth` accepts either spelling of `app` or
-// `product`.
+// /api/health and /healthz answer `app: "openmausbot"` beside `product: "sagax"`.
+// Every released iPhone and iPad app compares `app` to "openmausbot" exactly
+// while pairing, and deployed container health checks grep the body for that
+// word: answering "sagax" there broke both in 0.8.190 (#6630). The value can change
+// only once mobile apps that accept both spellings are in service everywhere.
+// Readers in this repository accept either spelling (`isOwnHealth`).
 
-export const HEALTH_APP = "sagax";
-export const LEGACY_HEALTH_APP = "openmausbot";
+export const HEALTH_APP = "openmausbot";
 export const HEALTH_PRODUCT = "sagax";
 export const HEALTH_IDENTITY = Object.freeze({ app: HEALTH_APP, product: HEALTH_PRODUCT });
 
-/** Whether a /api/health body is this app's (either name, old or new). */
+/** Whether a /api/health body is this app's: `app` in either spelling, or `product`. */
 export function isOwnHealth(body) {
-  return Boolean(body) && typeof body === "object" && (body.app === HEALTH_APP || body.app === LEGACY_HEALTH_APP || body.product === HEALTH_PRODUCT);
+  return Boolean(body) && typeof body === "object" && (body.app === HEALTH_APP || body.app === HEALTH_PRODUCT || body.product === HEALTH_PRODUCT);
 }

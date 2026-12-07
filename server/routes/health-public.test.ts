@@ -11,11 +11,11 @@ import { PASS, type PreAuthRouteContext } from "./table.ts";
 
 const auth = { kind: "loopback", trust: "owner", scopes: ["admin"] } as unknown as RequestAuth;
 
-const healthzOk = { ok: true, app: "sagax", product: "sagax" };
-const healthzUnready = { ok: false, shuttingDown: true, app: "sagax", product: "sagax" };
+const healthzOk = { ok: true, app: "openmausbot", product: "sagax" };
+const healthzUnready = { ok: false, shuttingDown: true, app: "openmausbot", product: "sagax" };
 const environment = { environmentId: "env-1", label: "test" };
 const brand = { brand: { name: "Sagax" }, source: "default", file: "/tmp/brand.json" };
-const identity = { app: "sagax", product: "sagax", version: "0.8.45-test" } as const;
+const identity = { app: "openmausbot", product: "sagax", version: "0.8.45-test" } as const;
 
 function publicDeps(over: Partial<HealthPublicRouteDeps> = {}): HealthPublicRouteDeps {
   return {

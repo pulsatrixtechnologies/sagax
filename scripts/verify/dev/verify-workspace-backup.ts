@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isOwnHealth } from "../../../electron/legacy-names.mjs";
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../../control-omb.ts";
 import { waitForExit } from "../../../server/testing/cleanup.ts";
 import { escapeAttribute } from "../../../src/lib/composer-attachments.ts";
@@ -49,7 +50,7 @@ async function restartFixture(fixture: VerificationServer): Promise<ChildProcess
       try {
         const response = await fetch(`${fixture.info.url}/api/health`, { signal: AbortSignal.timeout(1_000) });
         const health = await response.json() as { app?: string; pid?: number };
-        if (response.ok && health.app === "sagax" && health.pid === child.pid) return child;
+        if (response.ok && isOwnHealth(health) && health.pid === child.pid) return child;
       } catch { /* Only this owned child can satisfy the PID handshake. */ }
       if (Date.now() >= deadline) throw new Error(`Restored fixture did not start; see ${fixture.info.logPath}`);
       await new Promise((done) => setTimeout(done, 100));

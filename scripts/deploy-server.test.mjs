@@ -33,6 +33,8 @@ function startupLog() {
   ].join("\n");
 }
 
+const HEALTHZ = '{"ok":true,"app":"openmausbot","product":"sagax"}';
+
 function io(overrides = {}) {
   const calls = [];
   const state = { previous: overrides.previous ?? "", running: overrides.running ?? previous };
@@ -57,9 +59,13 @@ function io(overrides = {}) {
       calls.push(["deploy", image]);
       state.running = image;
     },
+    async imageId(image) {
+      calls.push(["imageId", image]);
+      return overrides.candidateId;
+    },
     async smoke() {
       calls.push("smoke");
-      return overrides.smoke ?? { ok: true, healthz: '{"ok":true,"app":"sagax"}', log: startupLog(), imageId: "sha256:running" };
+      return overrides.smoke ?? { ok: true, healthz: HEALTHZ, log: startupLog(), imageId: "sha256:running" };
     },
     async recreateCaddy() {
       calls.push(["caddy", [...CADDY_RECREATE_ARGV]]);
@@ -106,7 +112,7 @@ describe("deployImage", () => {
     const fake = io({
       smoke: {
         ok: true,
-        healthz: '{"ok":true,"app":"sagax"}',
+        healthz: HEALTHZ,
         log: `${startupLog()}\n[engines] engine_missing engineSet=all missing=grok`,
         imageId: "sha256:bad",
       },
@@ -136,10 +142,26 @@ describe("deployImage", () => {
   });
 
   it("rolls back when healthz is not ok", async () => {
-    const fake = io({ smoke: { ok: true, healthz: '{"app":"sagax"}', log: startupLog(), imageId: "sha256:x" } });
+    const fake = io({ smoke: { ok: true, healthz: '{"app":"openmausbot","product":"sagax"}', log: startupLog(), imageId: "sha256:x" } });
     const result = await deployImage({ image: candidate, lock }, fake);
     expect(result.rolledBack).toBe(true);
     expect(result.errors).toContain("healthz not ok");
+  });
+
+  // The health body is the same on every release, so an older image still
+  // running is told from the candidate by its image id, not by the app name.
+  it("rolls back when the container still runs another image than the candidate", async () => {
+    const fake = io({ running: previous, candidateId: "sha256:candidate" });
+    const result = await deployImage({ image: candidate, lock }, fake);
+    expect(result.rolledBack).toBe(true);
+    expect(result.errors).toContain("the container runs sha256:running, not the candidate sha256:candidate");
+  });
+
+  it("keeps the candidate when the container runs its image id", async () => {
+    const fake = io({ running: previous, candidateId: "sha256:running" });
+    const result = await deployImage({ image: candidate, lock }, fake);
+    expect(result.ok).toBe(true);
+    expect(fake.calls).toContainEqual(["imageId", candidate]);
   });
 });
 

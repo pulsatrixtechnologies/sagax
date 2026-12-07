@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isOwnHealth } from "../../electron/legacy-names.mjs";
 import { verificationServerArgs, verificationServerEnvironment } from "../control-omb.ts";
 import { removeTempDir, stopGracefully, waitForExit } from "../../server/testing/cleanup.ts";
 import { freePortBlock } from "../../server/testing/ports.ts";
@@ -125,7 +126,7 @@ export class QualServer {
       try {
         const response = await fetch(`${this.url}/api/health`, { signal: AbortSignal.timeout(1_000) });
         const body = response.ok ? await response.json() as { app?: string } : null;
-        if (body?.app === "sagax") return;
+        if (isOwnHealth(body)) return;
       } catch { /* still starting */ }
       if (Date.now() > deadline) throw new Error("the qualification server did not become ready in 30 seconds");
       await sleep(100);

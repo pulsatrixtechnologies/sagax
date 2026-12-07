@@ -606,8 +606,8 @@ export function createProxyHandler(options: ProxyOptions) {
             // SAFETY: identity came from untrusted JSON, and this assertion
             // grants no domain behavior; it permits one optional property
             // read whose value must equal a fixed literal before success.
-            // Both spellings the product has carried are accepted, so a
-            // rolling upgrade keeps working (legacy-names.mjs isOwnHealth).
+            // Both spellings the harness has answered are accepted
+            // (legacy-names.mjs isOwnHealth).
             const answer = (identity as { app?: unknown } | null)?.app;
             if (
               (harness.statusCode ?? 500) < 200 ||
@@ -618,7 +618,10 @@ export function createProxyHandler(options: ProxyOptions) {
               return;
             }
             finished = true;
-            sendJson(res, 200, { app: "sagax" });
+            // Released iPhone and iPad apps compare this exact value while
+            // pairing; it can change only once apps that accept both
+            // spellings are in service everywhere (legacy-names.mjs HEALTH_APP).
+            sendJson(res, 200, { app: "openmausbot" });
           });
           return;
         }

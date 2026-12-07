@@ -3,6 +3,7 @@
 // Standard JSON-RPC 2.0 stdio transport for external agent orchestration (Hermes, Claude Desktop, Cursor, etc.).
 // Old names set in an MCP client config (OPENMAUSBOT_URL) become SAGAX_* first.
 import "../electron/legacy-env-boot.mjs";
+import { HEALTH_APP, isOwnHealth } from "../electron/legacy-names.mjs";
 import readline from "node:readline";
 
 export function validateBaseUrl(url: string): string {
@@ -93,11 +94,8 @@ export async function probeBaseUrls(candidates: string[]): Promise<string> {
       const health = await fetchJson(`${candidate}/api/health`, {
         signal: AbortSignal.timeout(Math.min(requestTimeoutMs(), 2_000)),
       });
-      if (health?.app !== "sagax") {
-        failures.push(`${candidate} answered, but it was not Sagax`);
-        continue;
-      }
-      return candidate;
+      if (isOwnHealth(health)) return candidate;
+      failures.push(`${candidate} answered, but it was not Sagax`);
     } catch (error) {
       failures.push(`${candidate}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -836,11 +834,11 @@ export async function handleToolCall(
   switch (name) {
     case "get_system_health": {
       const res = await fetcher("/api/health");
-      if (res?.app !== "sagax") throw new Error("The configured endpoint is not a Sagax server");
+      if (!isOwnHealth(res)) throw new Error("The configured endpoint is not a Sagax server");
       return {
         status: "connected",
         endpoint: discoveredBaseUrl ?? SAGAX_BASE_URL,
-        app: "sagax",
+        app: HEALTH_APP,
         packaged: Boolean(res.static),
       };
     }

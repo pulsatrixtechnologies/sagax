@@ -66,15 +66,15 @@ function harness(overrides: Partial<BrowserEngineRouteDeps> = {}) {
 }
 
 describe("GET /api/health", () => {
-  it("identifies itself as sagax on the health probe (#6343)", async () => {
+  it("answers app openmausbot beside product sagax, ready or shutting down", async () => {
     const { sent } = await harness().call("/api/health", {
       auth: { kind: "loopback", scopes: ["client"], trust: "service" } as RequestAuth,
     });
     expect(sent?.status).toBe(200);
-    expect((sent!.body as { app: string }).app).toBe("sagax");
+    expect(sent!.body).toMatchObject({ app: "openmausbot", product: "sagax" });
     const shuttingDown = harness({ isShuttingDown: () => true });
     const { sent: unready } = await shuttingDown.call("/api/health");
-    expect((unready.body as { app: string }).app).toBe("sagax");
+    expect(unready.body).toMatchObject({ app: "openmausbot", product: "sagax" });
   });
 
   it("exposes aggregate warm-resource usage, caps and evictions to a signed-in reader", async () => {

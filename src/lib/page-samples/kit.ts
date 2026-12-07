@@ -11,16 +11,19 @@
 // The scripts are plain strings (String.raw): no backtick and no dollar-brace
 // inside them.
 
-/** The base rules every sample starts from. Each page sets its own tokens
- * (--bg, --panel, --ink, --muted, --line, --accent, --focus) and its faces. */
+/** The base rules every sample starts from. By default the names a sample
+ * paints with (--bg, --panel, --ink, --quiet, --line, --brand) point at the
+ * application's tokens. `html[data-appearance="own"]` in the sample puts its
+ * own palette back. */
 export const KIT_CSS = String.raw`
+:root{--bg:var(--background);--panel:var(--card);--ink:var(--foreground);--quiet:var(--muted-foreground);--line:var(--border);--brand:var(--primary);--on-brand:var(--primary-foreground);--bad:var(--destructive);--red:var(--destructive);--late:var(--destructive);--warn:var(--warning);--gold:var(--warning);--sun:var(--warning);--wait:var(--warning);--good:var(--success);--ok:var(--success);--sage:var(--success);--bar:var(--chart-1);--cell:var(--secondary);--soft:var(--secondary);--shade:color-mix(in srgb,var(--background) 60%,transparent);--focus:var(--ring);--cond:var(--font-sans);--mono:var(--font-mono);--serif:var(--font-sans);--plum:var(--chart-4);--fail:var(--chart-4);--silent:var(--muted-foreground);--dim:var(--muted);--grid:color-mix(in srgb,var(--foreground) 8%,transparent);--shadow:color-mix(in srgb,var(--foreground) 12%,transparent)}
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+body{margin:0;padding:0;max-width:none;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus{outline:none}
-:focus-visible{outline:2px solid var(--focus,var(--accent));outline-offset:2px}
+:focus-visible{outline:2px solid var(--focus,var(--brand));outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .sample-mark{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .sample-mark::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
@@ -83,7 +86,9 @@ export function sampleDocument(input: { title: string; css: string; body: string
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>${input.title}</title>
-<style>${KIT_CSS}${input.css}</style>
+<style>${KIT_CSS}${input.css}
+html:not([data-appearance="own"]) :is(.panel,.kpi,.card){border-radius:var(--radius)}
+</style>
 </head>
 <body>
 ${input.body}

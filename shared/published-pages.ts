@@ -31,6 +31,8 @@ export function pageIsHtml(kind: PageKind): boolean {
   return kind === "html" || kind === "design";
 }
 export type PageAccess = "private" | "org" | "link";
+/** How a published app is drawn. Absent on a stored page means application. */
+export type PageAppearance = "application" | "own";
 export type PageStatus = "draft" | "published" | "revoked";
 export type PageVersionState = "proposed" | "published" | "declined";
 
@@ -42,6 +44,8 @@ export const PAGE_LIMITS = {
   contentBytes: 512 * 1024,
   /** Versions kept per page (a published one is never dropped). */
   versions: 20,
+  /** The longest slug a person can choose for a page's address (#6380). */
+  slug: 80,
   /** Pages per person, per bot, and on the whole server. */
   pagesPerOwner: 50,
   pagesPerBot: 50,
@@ -398,9 +402,14 @@ export interface PublishedPageSummary {
   threadId: string;
   createdAt: number;
   updatedAt: number;
-  /** The reading link while published; absent otherwise. */
+  /** The reading link while published (the readable address when the page
+   * has a slug, #6380). Absent otherwise. */
   url?: string;
   path?: string;
+  /** The token link, always (#6380): the fallback, absent while unpublished. */
+  tokenPath?: string;
+  /** The person's slug for the page's address (#6380). */
+  slug?: string;
   /** False when that address is this computer only. */
   reachable?: boolean;
   expired: boolean;
@@ -416,6 +425,8 @@ export interface PublishedPageSummary {
   pinned?: boolean;
   /** The person allowed the bot to replace the published version. */
   keepUpdated?: boolean;
+  /** Application style, or the look the app was written with. */
+  appearance?: PageAppearance;
   /** This draft is available only in its originating conversation. */
   conversationOnly?: true;
   /** #3128: shared in the bot's Library (everyone who uses the bot reads it

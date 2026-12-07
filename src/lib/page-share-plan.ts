@@ -5,6 +5,7 @@
 import type { OrgDirectory } from "@/lib/perspicax-org";
 import { showPrivateConversationHint } from "@/lib/private-threads";
 import type { PageAccess, PageInvites, PublishedPageSummary } from "../../shared/published-pages";
+import { parsePageSlug } from "../../shared/page-slug";
 
 export interface ShareStep {
   method: "POST" | "PATCH";
@@ -15,6 +16,7 @@ export interface ShareStep {
 
 export type ShareChange =
   | { kind: "access"; access: PageAccess }
+  | { kind: "slug"; slug: string | null }
   | { kind: "invites"; invites: PageInvites }
   | { kind: "link" }
   | { kind: "expiry"; hours: number }
@@ -33,15 +35,20 @@ export function needsLinkConfirm(current: PageAccess, next: PageAccess): boolean
   return next === "link" && current !== "link";
 }
 
-/** A page's reading link (the server's `url`: <origin>/pages/view/<token>),
- * or null for anything else. Open in browser and Copy link take only this:
- * never the app's own address. Pure. */
+/** A page's reading link (the server's `url`: <origin>/pages/view/<token>,
+ * or the page's readable address with its slug, #6380), or null for
+ * anything else. Open in browser and Copy link take only this: never the
+ * app's own address. Pure. */
 export function pageReadingUrl(url: unknown): string | null {
   if (typeof url !== "string") return null;
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    return /^\/pages\/view\/[^/]+$/.test(parsed.pathname) ? parsed.href : null;
+    // one segment, decoded: a token link, or a slug as the server reads it
+    // (accents included; the address bar writes them percent-encoded)
+    const address = decodeURIComponent(/^\/pages\/view\/([^/]+)$/.exec(parsed.pathname)?.[1] ?? "");
+    const slug = parsePageSlug(address || null);
+    return /^[A-Za-z0-9._-]+$/.test(address) || (slug.ok && slug.value !== null) ? parsed.href : null;
   } catch {
     return null;
   }
@@ -69,6 +76,10 @@ export function sharePlan(page: Pick<PublishedPageSummary, "status" | "access" |
       // #3128: shared in the bot's Library, members read the published
       // version: sharing a page not published yet publishes it first
       return [...(change.shared && !shared ? [publish(page.access)] : []), { method: "PATCH", path: "", body: { botShared: change.shared } }];
+    case "slug":
+      // the page's readable address (#6380): a draft has none until it is
+      // shared, so its slug waits for its first publish; null clears it
+      return [...(shared ? [] : [publish(page.access)]), { method: "PATCH", path: "", body: { slug: change.slug } }];
     case "stop":
       return shared ? [{ method: "POST", path: "/revoke", body: {} }] : [];
   }

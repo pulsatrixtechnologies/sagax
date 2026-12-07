@@ -5,6 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Plugin } from "vite";
 import { pageAppSample } from "./src/lib/page-app-samples.ts";
+import { decodeSkinTokens } from "./src/lib/page-theme.ts";
+import { geistFace } from "./server/geist-face.ts";
+import { pageDocument } from "./server/pages/published-pages-render.ts";
 
 // The gallery has no Sagax server: a page card's preview frame
 // (/pages/preview/<id>/<n>) fell through to the app's index.html, which booted
@@ -25,8 +28,17 @@ ${Array.from({ length: 3 }, (_, i) => `<h2>Section ${i + 1}</h2><p>${(fr ? "Chif
         // colour scheme the app's preview would give its frame
         const sample = pageAppSample(/^\/pages\/preview\/(sample-[a-z0-9-]+)\/1(?:\?|$)/.exec(req.url)?.[1] ?? "");
         if (sample) {
+          const asked = new URL(req.url, "http://gallery").searchParams;
+          const scheme = theme === "light" || theme === "dark" ? theme : undefined;
+          const appearance = asked.get("appearance") === "own" ? "own" : "application";
+          const skin = scheme ? decodeSkinTokens(asked.get("skin")) : undefined;
           res.setHeader("content-type", "text/html; charset=utf-8");
-          res.end(sample.content.replace("<!doctype html>", `<!doctype html><meta name="color-scheme" content="${theme === "light" || theme === "dark" ? theme : "light dark"}">`));
+          res.end(pageDocument({ kind: sample.kind, title: sample.title, content: sample.content }, {
+            ...(scheme ? { theme: scheme } : {}),
+            appearance,
+            ...(skin ? { skin } : {}),
+            font: geistFace(),
+          }));
           return;
         }
         // the frame's own URL has no lang and the app sends it with no

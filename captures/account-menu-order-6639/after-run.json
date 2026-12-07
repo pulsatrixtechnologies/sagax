@@ -1,0 +1,110 @@
+[
+  {
+    "file": "after-wide-dark.png",
+    "theme": "dark",
+    "surface": "wide",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "---",
+      "my-profile:My profile",
+      "pages:My apps",
+      "---",
+      "settings:Settings",
+      "help:Help",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  },
+  {
+    "file": "after-rail-dark.png",
+    "theme": "dark",
+    "surface": "rail",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "---",
+      "my-profile:My profile",
+      "pages:My apps",
+      "---",
+      "settings:Settings",
+      "help:Help",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  },
+  {
+    "file": "after-phone-dark.png",
+    "theme": "dark",
+    "surface": "phone",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "---",
+      "my-profile:My profile",
+      "pages:My apps",
+      "---",
+      "settings:Settings",
+      "help:Help",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  },
+  {
+    "file": "after-wide-light.png",
+    "theme": "light",
+    "surface": "wide",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "---",
+      "my-profile:My profile",
+      "pages:My apps",
+      "---",
+      "settings:Settings",
+      "help:Help",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  },
+  {
+    "file": "after-rail-light.png",
+    "theme": "light",
+    "surface": "rail",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "---",
+      "my-profile:My profile",
+      "pages:My apps",
+      "---",
+      "settings:Settings",
+      "help:Help",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  },
+  {
+    "file": "after-phone-light.png",
+    "theme": "light",
+    "surface": "phone",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "---",
+      "my-profile:My profile",
+      "pages:My apps",
+      "---",
+      "settings:Settings",
+      "help:Help",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  }
+]

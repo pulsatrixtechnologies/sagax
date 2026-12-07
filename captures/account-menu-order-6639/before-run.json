@@ -1,0 +1,98 @@
+[
+  {
+    "file": "before-wide-dark.png",
+    "theme": "dark",
+    "surface": "wide",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "pages:My apps",
+      "help:Help",
+      "settings:Settings",
+      "my-profile:My profile",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  },
+  {
+    "file": "before-rail-dark.png",
+    "theme": "dark",
+    "surface": "rail",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "pages:My apps",
+      "help:Help",
+      "settings:Settings",
+      "my-profile:My profile",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  },
+  {
+    "file": "before-phone-dark.png",
+    "theme": "dark",
+    "surface": "phone",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "pages:My apps",
+      "help:Help",
+      "settings:Settings",
+      "my-profile:My profile",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  },
+  {
+    "file": "before-wide-light.png",
+    "theme": "light",
+    "surface": "wide",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "pages:My apps",
+      "help:Help",
+      "settings:Settings",
+      "my-profile:My profile",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  },
+  {
+    "file": "before-rail-light.png",
+    "theme": "light",
+    "surface": "rail",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "pages:My apps",
+      "help:Help",
+      "settings:Settings",
+      "my-profile:My profile",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  },
+  {
+    "file": "before-phone-light.png",
+    "theme": "light",
+    "surface": "phone",
+    "drawn": [
+      "usage:Usagewk 64%",
+      "pages:My apps",
+      "help:Help",
+      "settings:Settings",
+      "my-profile:My profile",
+      "---",
+      "switch-account:Switch account",
+      "sign-out:Sign out"
+    ],
+    "errors": []
+  }
+]

@@ -448,8 +448,14 @@ function sttQuery(language: string, threadId: string | undefined, locale: string
   return new URLSearchParams({ language, ...(language === "auto" && locale ? { locale } : {}), ...(threadId ? { threadId } : {}), stt });
 }
 
-export function voiceModeListenUrl(botId: string, language: string, threadId?: string, origin = typeof location === "undefined" ? "http://localhost" : location.origin, locale = voiceLocale()): string {
-  return `${origin.replace(/^http/, "ws")}${base(botId)}/listen?${sttQuery(language, threadId, locale, botId)}`;
+/** `provider`: the transcription provider a call resolved. A computer or a
+ * model server hears its own call, and no other provider takes it over
+ * (`localCall`, as its uploads say). */
+export function voiceModeListenUrl(botId: string, language: string, threadId?: string, origin = typeof location === "undefined" ? "http://localhost" : location.origin, locale = voiceLocale(), provider?: Exclude<VoiceSttChoice, "auto">): string {
+  const query = sttQuery(language, threadId, locale, botId);
+  if (provider) query.set("stt", provider);
+  if (isCatalogVoiceProvider(provider)) query.set("localCall", "1");
+  return `${origin.replace(/^http/, "ws")}${base(botId)}/listen?${query}`;
 }
 
 /** A whole-turn upload that has not answered in this long is given up (the

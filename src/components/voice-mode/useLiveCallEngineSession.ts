@@ -22,7 +22,7 @@ import { readVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/set
 import type { LiveCallMetrics } from "@/lib/voice-mode/live-call-store";
 import { CallProgress } from "@/lib/voice-mode/progress";
 import { voiceErrorNote, voiceKeyFallbackNote } from "@/lib/voice-mode/failure";
-import { LocalVoiceUnavailable, onVoiceKeyEvent, streamVoiceModeSpeech, transcribeVoiceMode, voiceCallHeard, VoiceModeRefused, voiceFailureKind, type CallVoiceRoute } from "@/lib/voice-mode/api";
+import { LocalVoiceUnavailable, onVoiceKeyEvent, streamVoiceModeSpeech, voiceCallHeard, VoiceModeRefused, voiceFailureKind, type CallVoiceRoute } from "@/lib/voice-mode/api";
 import { LiveTranscriber } from "@/lib/voice-mode/stt-stream";
 import { callTimers } from "@/lib/voice-mode/call-alive";
 import { callHasBackgroundWork, callSendWaitsForSlot } from "@/lib/voice-mode/voice-topics";
@@ -92,8 +92,8 @@ export function useLiveCallEngineSession(args: {
         botId: bot.id,
         threadId,
         language: () => voice().language,
-        uploadOnly: true,
-        transcribe: (id, audio, language, thread) => transcribeVoiceMode(id, audio, language, thread, undefined, undefined, route.stt),
+        // the call's own ears: streamed when that provider serves a stream, else an upload per phrase
+        provider: route.stt,
       }),
       settings: () => callSettingsOn(readCallSettings(), route.duplex),
       // the microphone chosen in Settings; gone, the call opens the default

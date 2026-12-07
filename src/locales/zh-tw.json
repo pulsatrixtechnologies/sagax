@@ -3368,7 +3368,6 @@
   "routineEditor.copy": "建立副本",
   "routineEditor.hint.duplicate": "使用這些設定的新例行工作。",
   "botPanel.library.kind.artifact": "成品",
-  "botPanel.library.pageTitle": "頁面：{state}",
   "botPanel.library.pageState.draft": "草稿",
   "botPanel.library.pageState.private": "已發布給我",
   "botPanel.library.pageState.org": "已發布給我的組織",

@@ -293,7 +293,7 @@ export function cloudHomePrompt(sharedComputerTools: boolean): string {
  * reasons their own row words (`capabilities.reason.*`). */
 export const MCP_LEFT_OUT_WHY: Record<PersonalMcpLeftOutReason, string> = {
   private_address: "its address is private to the Sagax server's network, which a personal server may not use (it needs a public https address, or one on their own Tailscale network or their own computer)",
-  tailnet_off: "it is on their Tailscale network, which is not connected for their bots (they connect it under Connect apps > Tailscale)",
+  tailnet_off: "it is on their Tailscale network, which is not connected for their bots (they connect it under Connections > Tailscale)",
   route_not_ready: "it is on their Tailscale network, and this Sagax server has no path into that network yet",
   computer_off: "it runs on their own computer, which is not connected to Sagax right now (they start Sagax on that computer)",
   computer_network_off: "it runs on their own computer, where their option \"Route traffic through this computer\" is off (they turn it on in their computer's settings in Sagax)",
@@ -361,7 +361,7 @@ const X_CARDS_PROMPT =
 
 /** #2048: pick the publish surface before propose_page / save_artifact / claude_artifact. */
 export const PAGE_TARGET_PROMPT =
-  " When the person asks you to create a page or an artifact and has not already named which surface to use, call choose_page_target first (intent page, artifact, or any). It returns the target id and tool to call, or shows a choice card when several targets are available and this bot has no remembered default. One available target, or a remembered default that still works, skips the card. After their pick (the next message is the target id: sagax_page, sagax_artifact, claude_artifact, or another registered id), call that target's tool (propose_page, save_artifact, or claude_artifact). Do not invent a surface and do not call those publish tools for a new page until choose_page_target or the person has named the target. A design (screens, a mockup, an app or site prototype, a Claude Design) is not that choice: call propose_page with kind design at once, never the engine's own Artifact tool or its Design type, which publish to a claude.ai account outside Sagax, unless the person names that surface (#2717).";
+  " When the person asks you to create an app or an artifact and has not already named which surface to use, call choose_page_target first (intent page, artifact, or any). It returns the target id and tool to call, or shows a choice card when several targets are available and this bot has no remembered default. One available target, or a remembered default that still works, skips the card. After their pick (the next message is the target id: sagax_page, sagax_artifact, claude_artifact, or another registered id), call that target's tool (propose_page, save_artifact, or claude_artifact). Do not invent a surface and do not call those publish tools for a new page until choose_page_target or the person has named the target. A design (screens, a mockup, an app or site prototype, a Claude Design) is not that choice: call propose_page with kind design at once, never the engine's own Artifact tool or its Design type, which publish to a claude.ai account outside Sagax, unless the person names that surface (#2717).";
 
 /** How the chat renders rich output (src/components/ChatMarkdown.tsx and
  * src/lib/rich-blocks.ts own the other side of each convention). Sent to

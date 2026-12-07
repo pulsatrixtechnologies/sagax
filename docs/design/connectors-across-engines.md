@@ -199,7 +199,7 @@ No provider-managed connector is known in the code (docs/TODO.md:86), and their 
 
 ### 3.5 Other routes, for any provider
 
-- The person adds the service as their own MCP server in Sagax (Connect apps). Sagax already mounts it on every engine the same way. The token is then in Sagax's own vault. It is the fallback where a provider offers no route, and the fastest route for a service that publishes its own remote MCP server. Sagax does not build it for mail or calendar (decision of 2026-10-21, AGENTS.md:8059-8062).
+- The person adds the service as their own MCP server in Sagax (Connections). Sagax already mounts it on every engine the same way. The token is then in Sagax's own vault. It is the fallback where a provider offers no route, and the fastest route for a service that publishes its own remote MCP server. Sagax does not build it for mail or calendar (decision of 2026-10-21, AGENTS.md:8059-8062).
 - The whole turn on another engine (the switch) and a teammate bot exist. They are what this design replaces.
 
 ### 3.6 Summary
@@ -299,7 +299,7 @@ P8. What is retired, once the matrix is green.
 
 ### 4.6 Scope
 
-The hub serves provider-managed connectors of the person's accounts. A server the person configured locally in one CLI is not an account connector: the person adds it in Connect apps and Sagax mounts it on every engine, as today.
+The hub serves provider-managed connectors of the person's accounts. A server the person configured locally in one CLI is not an account connector: the person adds it in Connections and Sagax mounts it on every engine, as today.
 
 ### 4.7 Risks, one line each
 

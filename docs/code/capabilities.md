@@ -247,7 +247,7 @@ Lot 2 evidence: [`docs/plans/grok-convergence-engines-evidence.md`](docs/plans/g
 The owner chose one notion for everything a bot receives on top of its
 engine: a **capability** (fr « capacité »): a plugin, a skill, an MCP server,
 a connector of an engine account, a Perspicax Role, Pulsatrix Flow. The page
-that was Connect apps / Connecter des applications / Connected apps / Apps is
+that was Connections / Connecter des applications / Connected apps / Apps is
 **Capabilities** (fr « Capacités ») everywhere: sidebar pill, palette, title,
 iOS, server errors, the bot's prompt lines, sagax_help and the docs site
 (`apps/docs/content/docs/connected-apps/`, path kept). Words, shared with
@@ -264,7 +264,7 @@ Perspicax (`docs/design/lexique.md` there):
 - Never « plugiciel »: a plugin is a plugin in both languages.
 
 Rules kept by `src/locales/words.test.ts` ("names the Capabilities page and
-no retired tab"): no English string says Connect apps, Connected apps,
+no retired tab"): no English string says Connections, Connected apps,
 Plugins →, Manage > Advanced, > Manage or Managed on Grok; no French string
 says Connecter des applications, Applications connectées, plugiciel, Gérer >
 Avancé or Géré dans Grok. A text that sends the person somewhere names a tab
@@ -636,19 +636,19 @@ aliases with `Deprecation` / `Link` / `Warning` headers
 `server/capabilities/capability-route-deprecation.test.ts`. Bot package store shape:
 `docs/bot-package.md`.
 
-## Connect Apps: a Bots tab and one search (2026-10-29)
+## Connections: a Bots tab and one search (2026-10-29)
 
-Browse Bots is Connect Apps' Bots tab, right after Discover (Discover · Bots
+Browse Bots is Connections' Bots tab, right after Discover (Discover · Bots
 · Installed · Providers · Pages · Sources, `CONNECT_APPS_TABS`). The tab is
 `BotCatalogPane` with `tabLabel` (its pages' back row says Bots; its home has
 no back row and no search). Everything stays: categories, Featured, Shared
 with me, My Bots, Organization, Templates and their tools, the xAI Bot
 Marketplace, View all, a bot's page, Open. Discover's Browse Bots link opens
 the tab. Every link to Browse Bots (`openBotCatalog`, New bot's and the
-wizard's Browse templates, an install link) opens Connect apps on that tab
+wizard's Browse templates, an install link) opens Connections on that tab
 (`pluginsPage: "bots"`, Templates through `botCatalogTarget`); the
 standalone window (`BotCatalogModal`, `botCatalogOpen`) keeps its content.
-Browse Bots' lists are read once by Connect Apps
+Browse Bots' lists are read once by Connections
 (`useBotCatalogSources`) for the tab and the search.
 
 One search sits under the title and the scope, on every tab
@@ -668,7 +668,7 @@ captures `scripts/capture/bots-tab.mjs`.
 `sagax_settings`: `bot.plugin` installs, updates, turns off or removes a
 plugin of a configured marketplace for one bot (`/api/bots/:id/plugins`) or
 for every bot (`everyone: true`, `/api/marketplaces/:m/plugins/:p`, the
-organization's card on an organization server), as Connect apps does.
+organization's card on an organization server), as Connections does.
 `bot.mcpServer` {name, attached} attaches or detaches one server (the handler
 reads the bot's list; none means every server). `routine.webhook` reads a
 webhook routine's address (no key in it: the key is a Bearer header) and,
@@ -1017,7 +1017,7 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
 - Plugins (`server/bots/bot-plugins.ts`, `/api/bots/:id/plugins/*`): per bot, the
   owner or a person with manage changes them, use reads. One marketplace
   list (`server/plugins/plugin-marketplaces.ts`, 2026-10-09) serves both install
-  scopes of Connect apps: everyone (a plugin's MCP servers and skills,
+  scopes of Connections: everyone (a plugin's MCP servers and skills,
   `/api/marketplaces`, `apps.marketplaces`) and one bot (the whole plugin,
   the scope toggle "For <bot>", `src/lib/plugin-scope.ts`). A member adds a
   marketplace through the bot route and it joins that list (the
@@ -1053,7 +1053,7 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   on an organization server: use reads, owner or manage changes; an import
   from a private repository reads with the person's GitHub connection.
 - Library tab: Files | Skills (`bot-settings/LibraryTab.tsx`) and a link that
-  opens Connect apps on that bot (`togglePlugins` with `botId`); there is no
+  opens Connections on that bot (`togglePlugins` with `botId`); there is no
   Plugins tab any more (`src/components/plugins/BotPluginCard.test.ts`).
 - Who manages them: the person, with no admin. The Sagax permission
   `apps.ownIntegrations` is the only rule (`ownIntegrationsRefusal` in
@@ -1091,10 +1091,10 @@ A change under `server/` needs the server image redeployed (sandboxd is the
 same image); `deploy/sandbox/Dockerfile` (gh, node, npm) needs the sandbox
 image rebuilt.
 
-## Connect apps: one page, one place per subject (2026-10-27)
+## Connections: one page, one place per subject (2026-10-27)
 
 Owner's redesign (after #1153 and #1194): "Manage plugins and skills" moved up
-into Connect apps, which is now one page (`src/components/plugins/ConnectAppsView.tsx`,
+into Connections, which is now one page (`src/components/plugins/ConnectAppsView.tsx`,
 wired in `PluginsPanel.tsx`; iOS `ConnectAppsPage.swift`): the title with
 "N connected", the install scope, then five tabs (since 2026-10-28:
 Discover, Installed, Providers, Pages, Sources). No sub-page repeats a tab
@@ -1171,7 +1171,7 @@ connectors and My MCP servers only.
   reach), the private marketplaces' "Open the GitHub plugin", the MCP
   server page of a server that reads the account. Texts (UI, server errors,
   the bot's prompt line when a GitHub server is withheld) say "the GitHub
-  plugin's page (Connect apps > Sources > GitHub connection)". iOS never
+  plugin's page (Connections > Sources > GitHub connection)". iOS never
   listed GitHub under Providers (its GitHub is in Sources).
 
 - The GitHub plugin (claude-plugins-official) ships its server with
@@ -1277,7 +1277,7 @@ list says, and is never switched on again under that name. It is not silent:
 - the start and the first mount log `MCP server "<name>" is not mounted:
   its name is reserved by Sagax...` once per name (`warnReservedMcpServers`);
 - `GET /api/mcp/servers` lists it apart (`reserved: [{ name,
-  suggestedName }]`), and Connect apps > Installed shows a warning on it
+  suggestedName }]`), and Connections > Installed shows a warning on it
   with a rename field (a free name offered) and Remove
   (`McpReservedServers`);
 - `POST /api/mcp/servers/:name/rename {to}` (`server/routes/mcp-server-rename.ts`,
@@ -1455,7 +1455,7 @@ took 13 tool calls and ended in "I can't". Now one call posts a card.
   `server/drivers/agents-connector-setup.test.ts`,
   `src/components/connector-setup/ConnectorSetupCard.test.ts`,
   `src/lib/app-links.test.ts`. Not yet: a native iOS card, the card in rooms
-  (GroupView), Grok rows in iOS Connect apps.
+  (GroupView), Grok rows in iOS Connections.
 
 ## Plugins parity 2F: configuration, data centers, link (2026-10-21)
 
@@ -1479,9 +1479,9 @@ took 13 tool calls and ended in "I can't". Now one call posts a card.
   plugin's repository, a reviewed server's documentation, else its https
   address; nothing for a connected app or a local server.
 
-## Connect Apps: three kinds (#4453)
+## Connections: three kinds (#4453)
 
-Connect Apps opens on one control row under its title (the title line keeps the title, "..." with Refresh first, and the close button): the three kinds **Skills**, **Connectors** and **Plugins** as pill tabs (the shared `PillTabs`, no counts), a separator, **Yours** | **Discover** as a segmented control (the shared `SEGMENT_GROUP`), then, right-aligned, the search with the filter (Discover only) and the sort inside it at its right end, and **+ Add** with a caret. The search shrinks first, then is an icon button that opens over the row; below about 640 px the row may take a second line rather than cut a control. There is no scope control: the scope is chosen on each item.
+Connections opens on one control row under its title (the title line keeps the title, "..." with Refresh first, and the close button): the three kinds **Skills**, **Connectors** and **Plugins** as pill tabs (the shared `PillTabs`, no counts), a separator, **Yours** | **Discover** as a segmented control (the shared `SEGMENT_GROUP`), then, right-aligned, the search with the filter (Discover only) and the sort inside it at its right end, and **+ Add** with a caret. The search shrinks first, then is an icon button that opens over the row; below about 640 px the row may take a second line rather than cut a control. There is no scope control: the scope is chosen on each item.
 
 A row of Yours is a list row (an icon tile, the name, a category chip, a second line "how it got there, then what it does") with, at its right in fixed columns: a state as one icon (a green check, an orange warning that opens what fixes it, a grey info; its sentence is the tooltip and the accessible name), a scope chip only when it is narrower than "All your bots", the switch (all of the person's bots, or the one bot the window was opened from, whose name the title carries) and "...". A right click opens the same menu: the first line says where it is on, then Turn on for all my bots, Choose the bots..., Turn off everywhere, See the detail, Uninstall. A row the organization requires has no switch. A person with none of their own of a kind sees "Add your first ..." first.
 
@@ -1503,7 +1503,7 @@ What comes from the organization console has its own section at the top of each 
 
 **Reference measures and the page's rhythm** (read-only, `/Applications/Grok Bot.app/Contents/Resources/app.asar`, `dist/renderer/assets/chunk-plugin-detail-view-*.js` with the StyleX classes resolved in `index-*.css`, 2026-11-16): the detail surface stacks its sections 8 px apart (a column with `gap: 8px`); a card is 12 px by 14 px of padding with a 10 px gap inside, radius 12 px; a row is 10 px by 14 px of padding with 8 px between its parts, tiles 32 px (28 px for a small one), the header's icon and text 10 px apart; text 13 px on an 18 px line, grey lines 12 px on 16 px, a name and its grey line 1 px apart. Ours follows it: the back bar is 40 px (`h-10`), the header starts at 4 px under it, and the header, the tabs and the content sit 16 px apart (`space-y-4`); a card keeps 14 px. No band of empty space under the back link.
 
-**No orphan rows.** What a plugin page holds is drawn as labelled sections (where it is installed, what it brings, the conversion notes) and never behind a lone disclosure row; Details is always visible: a compact list of pairs (the label, then its value, two columns at the window's width, a long value on a full row), monospace only for an id. The grey line under the name never carries the raw id (it is a row of Details). The update waiting is the header's button; the "..." has no dot. An item with no mark of its own (a connector a plugin declares, an MCP server) is the one neutral letter tile, never the same generic glyph on each. French says "Skills" for the kind everywhere in Connect Apps.
+**No orphan rows.** What a plugin page holds is drawn as labelled sections (where it is installed, what it brings, the conversion notes) and never behind a lone disclosure row; Details is always visible: a compact list of pairs (the label, then its value, two columns at the window's width, a long value on a full row), monospace only for an id. The grey line under the name never carries the raw id (it is a row of Details). The update waiting is the header's button; the "..." has no dot. An item with no mark of its own (a connector a plugin declares, an MCP server) is the one neutral letter tile, never the same generic glyph on each. French says "Skills" for the kind everywhere in Connections.
 
 **One menu, one tooltip, one neutral tile** (review of e3cfa533bd): a detail page's "..." is `ItemTrailer`'s menu (the header carries `columns={false}`), the same one a row has; the state icon, the nudge button and a skill row's "shared" mark share `TipBubble`/`TipHost`; an item with no mark of its own is `NeutralTile`, one quiet tile with a generic glyph per kind (connector, skill, plugin, vendor), never a letter. The tree of Contents has the tree keys (Up, Down, Left, Right, Home, End, roving tab stop); the featured set has a pause control, 24 px dot targets and reads the reduced-motion setting live; closing a page returns focus to the row that opened it (`usePluginsPanelState`). A README loads an https image only (an http one is a link, a relative or local one its words).
 

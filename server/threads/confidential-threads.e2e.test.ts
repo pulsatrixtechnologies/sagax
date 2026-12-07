@@ -211,6 +211,8 @@ async function start() {
       SAGAX_ORG_NAME: "Acme",
       // no clone from the network while a test reads its files
       SAGAX_NO_OFFICIAL_CATALOGS: "1",
+      // The written Claude list: the fixture key is never read live (#6256).
+      SAGAX_DISABLE_LIVE_MODEL_LISTS: "1",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

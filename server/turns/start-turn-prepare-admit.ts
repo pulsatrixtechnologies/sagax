@@ -22,7 +22,6 @@ export function createPrepareAdmitStartTurn(
     SMALL_TALK_TURN_NOTE,
     accessCardFor,
     activeRoutineRunForThread,
-    assertModelVariantSupported,
     assertTurnAdmission,
     autoComputerStateFor,
     languageOfPerson,
@@ -42,9 +41,6 @@ export function createPrepareAdmitStartTurn(
     desktopBridges,
     drainQueuedSends,
     effectiveBotOwner,
-    effortAcceptedByEngine,
-    effortForModel,
-    turnContextWindow,
     engineAccessNotice,
     engineDisplayName,
     explainPick,
@@ -77,9 +73,6 @@ export function createPrepareAdmitStartTurn(
     remoteComputerForTurn,
     repeatsShownFailure,
     resolveTurnSpeaker,
-    routineModelForTurn,
-    routineSubagentModelForTurn,
-    routineEffortForTurn,
     routineLineage,
     sandboxPrincipalForTurn,
     settleInputRequests,
@@ -90,9 +83,6 @@ export function createPrepareAdmitStartTurn(
     supportsWorkspaceFiles,
     turnClockEnabled,
     turnHolder,
-    turnModelRequested,
-    turnRunByThread,
-    turnRunFor,
     turnStartLogLine,
     turnWorksOn,
     turnZoneFor,
@@ -197,51 +187,7 @@ export function createPrepareAdmitStartTurn(
     threadId: state.threadId, conversation: conversationKind(store.taskByThread(state.botId, state.threadId)),
   }));
   state.instanceId = state.instance.instanceId;
-  // A turn always runs on the bot's own engine, model, effort and variant,
-  // wherever it works: a cloud computer is a tool it mounts, never a reason
-  // to swap the engine (the provider_not_configured incident).
-  state.model = state.bot.modelSelection.model;
-  // 2026-11-04: a routine run uses its routine's model on the bot's own
-  // engine (a limit takeover wins). Chat on the bot keeps the bot's model.
-  const routineModel = state.warmOnly ? null : routineModelForTurn?.(state.bot.id, state.threadId, state.instance);
-  if (routineModel?.model) {
-    state.model = routineModel.model;
-    state.routineModel = routineModel.model;
-  }
-  // #2038: per-routine Claude sub-agent override (does not change the main model).
-  const routineSubagent = state.warmOnly ? null : routineSubagentModelForTurn?.(state.bot.id, state.threadId, state.instance);
-  if (routineSubagent && "model" in routineSubagent) state.routineSubagentModel = routineSubagent.model;
-  const routineEffort = state.warmOnly ? null : routineEffortForTurn?.(state.bot.id, state.threadId, state.instance, state.model);
-  state.routineEffort = routineEffort?.effort;
-  const askedEffort = effortForEngine(state.routineEffort ?? state.bot.modelSelection.effort, state.instance.adapter.capabilities.effortLevels);
-  state.variant = state.routineModel || state.routineEffort ? undefined : state.bot.modelSelection.variant;
-  // What this turn runs on, kept for the bot text it writes (a quiet line
-  // under the reply shows it). A warm-up writes no reply.
-  if (!state.warmOnly) turnRunByThread.set(state.threadId, turnRunFor({ ...state.bot.modelSelection, model: state.model, effort: askedEffort, variant: state.variant }, turnModelRequested.get(state.threadId)));
-  assertModelVariantSupported({ variant: state.variant, effort: askedEffort }, state.instance.adapter.capabilities);
-  // A selection can be persisted while its engine is offline. Re-check when
-  // the engine returns so an old or unsupported value never reaches a CLI.
-  if (askedEffort && !effortAcceptedByEngine(askedEffort, state.instance.adapter.capabilities.effortLevels ?? [])) {
-    throw Object.assign(
-      new Error(`effort "${askedEffort}" is not offered by this bot's engine — choose another level in settings`),
-      { status: 409 },
-    );
-  }
-  // The engine takes it but this model may not (shared/model-capabilities.ts):
-  // then nothing is sent and the model runs at its own default.
-  // On a live call a bot whose effort nobody chose reasons at the engine's
-  // low level, the warm that prepares the call's process included (one
-  // launch for both); a chosen effort stays (server/turns/turn-effort.ts).
-  const callTurn = Boolean(voiceCalls.active(state.threadId)) && !state.opts?.automationSource && !state.opts?.commsDepth &&
-    !(state.opts?.peerAsk ?? state.opts?.userMessage?.peerAsk);
-  const turnEffortAsked = askedEffort ?? (callTurn
-    ? effortForTurn({ kind: "call", driverKind: state.instance.driverKind, levels: state.instance.adapter.capabilities.effortLevels })
-    : undefined);
-  state.effort = effortForModel(turnEffortAsked, state.instance.models.options.find((option: any) => option.id === state.model),
-    state.instance.adapter.capabilities.effortLevels);
-  // #4417: the context size this turn runs at (shared/context-size.ts),
-  // read each turn so a change applies to the bot's next one
-  state.contextWindow = turnContextWindow?.(state.bot, state.instance, state.model);
+  chooseTurnModelAndEffort(host, state);
 
   // an edit hands us its already-branched user message; a plain send appends
   state.userMessage= state.opts?.userMessage;
@@ -508,6 +454,69 @@ export function createPrepareAdmitStartTurn(
   } else autoTurnsByThread.delete(state.threadId);
   return claim(state);
   };
+}
+
+/** The model, effort, variant and context size this turn runs at, and the
+ * receipt of what it runs on: the bot's own selection, or its routine's. */
+function chooseTurnModelAndEffort(host: StartTurnHost, state: TurnState): void {
+  const {
+    assertModelVariantSupported,
+    effortAcceptedByEngine,
+    effortForModel,
+    routineEffortForTurn,
+    routineModelForTurn,
+    routineSubagentModelForTurn,
+    turnContextWindow,
+    turnModelRequested,
+    turnRunByThread,
+    turnRunFor,
+    voiceCalls,
+  } = host;
+  // A turn always runs on the bot's own engine, model, effort and variant,
+  // wherever it works: a cloud computer is a tool it mounts, never a reason
+  // to swap the engine (the provider_not_configured incident).
+  state.model = state.bot.modelSelection.model;
+  // 2026-11-04: a routine run uses its routine's model on the bot's own
+  // engine (a limit takeover wins). Chat on the bot keeps the bot's model.
+  const routineModel = state.warmOnly ? null : routineModelForTurn?.(state.bot.id, state.threadId, state.instance);
+  if (routineModel?.model) {
+    state.model = routineModel.model;
+    state.routineModel = routineModel.model;
+  }
+  // #2038: per-routine Claude sub-agent override (does not change the main model).
+  const routineSubagent = state.warmOnly ? null : routineSubagentModelForTurn?.(state.bot.id, state.threadId, state.instance);
+  if (routineSubagent && "model" in routineSubagent) state.routineSubagentModel = routineSubagent.model;
+  const routineEffort = state.warmOnly ? null : routineEffortForTurn?.(state.bot.id, state.threadId, state.instance, state.model);
+  state.routineEffort = routineEffort?.effort;
+  const askedEffort = effortForEngine(state.routineEffort ?? state.bot.modelSelection.effort, state.instance.adapter.capabilities.effortLevels);
+  state.variant = state.routineModel || state.routineEffort ? undefined : state.bot.modelSelection.variant;
+  // What this turn runs on, kept for the bot text it writes (a quiet line
+  // under the reply shows it). A warm-up writes no reply.
+  if (!state.warmOnly) turnRunByThread.set(state.threadId, turnRunFor({ ...state.bot.modelSelection, model: state.model, effort: askedEffort, variant: state.variant }, turnModelRequested.get(state.threadId)));
+  assertModelVariantSupported({ variant: state.variant, effort: askedEffort }, state.instance.adapter.capabilities);
+  // A selection can be persisted while its engine is offline. Re-check when
+  // the engine returns so an old or unsupported value never reaches a CLI.
+  if (askedEffort && !effortAcceptedByEngine(askedEffort, state.instance.adapter.capabilities.effortLevels ?? [])) {
+    throw Object.assign(
+      new Error(`effort "${askedEffort}" is not offered by this bot's engine — choose another level in settings`),
+      { status: 409 },
+    );
+  }
+  // The engine takes it but this model may not (shared/model-capabilities.ts):
+  // then nothing is sent and the model runs at its own default.
+  // On a live call a bot whose effort nobody chose reasons at the engine's
+  // low level, the warm that prepares the call's process included (one
+  // launch for both); a chosen effort stays (server/turns/turn-effort.ts).
+  const callTurn = Boolean(voiceCalls.active(state.threadId)) && !state.opts?.automationSource && !state.opts?.commsDepth &&
+    !(state.opts?.peerAsk ?? state.opts?.userMessage?.peerAsk);
+  const turnEffortAsked = askedEffort ?? (callTurn
+    ? effortForTurn({ kind: "call", driverKind: state.instance.driverKind, levels: state.instance.adapter.capabilities.effortLevels })
+    : undefined);
+  state.effort = effortForModel(turnEffortAsked, state.instance.models.options.find((option: any) => option.id === state.model),
+    state.instance.adapter.capabilities.effortLevels);
+  // #4417: the context size this turn runs at (shared/context-size.ts),
+  // read each turn so a change applies to the bot's next one
+  state.contextWindow = turnContextWindow?.(state.bot, state.instance, state.model);
 }
 
 /** The person's own line: not a continuation, a wake, a routine, a peer hop,

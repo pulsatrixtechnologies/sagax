@@ -78,6 +78,18 @@ describe("managed engine setup errors", () => {
     expect(engineStatus(engine)).toBe("Setup required");
   });
 
+  it("names an unread or kept model list in the engine status (#6256)", () => {
+    const ready = instance({ state: "available", authenticated: true, version: "1.2.3" });
+    const unread = { ...ready, models: { default: "", issue: "unreachable" as const, options: [] } };
+    expect(engineStatus(unread)).toBe("The provider could not be reached to list its models. Try again in a moment.");
+    const kept = {
+      ...ready,
+      models: { default: "demo", kept: "last" as const, issue: "key-refused" as const, options: [{ id: "demo", label: "Demo" }] },
+    };
+    expect(engineStatus(kept)).toBe("Key refused: the provider did not accept this key. Check it in Settings → API keys.");
+    expect(engineStatus(ready)).toBe("1.2.3");
+  });
+
   it("preserves the installed engine's sign-in flow", () => {
     const engine = managed({ state: "available", authenticated: false, version: "1.1.1" });
     const markup = render(engine);

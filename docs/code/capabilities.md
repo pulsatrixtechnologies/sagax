@@ -1129,9 +1129,9 @@ gallery `connect-apps.html?view=manage|org-settings`).
   (2026-10-29): no pill, no card; see "GitHub: on the GitHub plugin's
   page" below.
 - Pages (`PublishedPagesSettings personal`, 2026-10-28, owner: pages get
-  their own tab, nothing about pages stays in Providers): "Your pages" with
-  Audience, Share, versions and Delete, and the empty line when there are
-  none. A link to `togglePlugins` page `pages` (Settings search, old
+  their own tab, nothing about pages stays in Providers): "Published" with
+  each page's Audience, Share, versions and Delete, then "Samples" and "Not
+  published yet" (#6381). A link to `togglePlugins` page `pages` (Settings search, old
   Settings > Pages links) opens it. iOS keeps the pages in Settings >
   Published pages.
 - Sources (`SourcesView`): a GitHub connection row first (a link to the

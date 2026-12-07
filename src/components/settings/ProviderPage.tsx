@@ -63,7 +63,7 @@ import { RunsWith, runsWithShown, useProviderRunsWith } from "../RunsWith";
 import { ContextSize, contextSizeShown, useProviderContextSizes } from "../ContextSize";
 import { accountAddress, accountName, accountRows, modelsAndUses, usesWords } from "./provider-summary";
 import { AccountSwitchRows } from "./AccountSwitchRows";
-import { SignInState, SignInSteps, signInWay, useAccountSignIn } from "./AccountSignIn";
+import { AccountSignIn, SignInState, SignInSteps, signInWay, useAccountSignIn } from "./AccountSignIn";
 import {
   PI_SERVER_PREFIX,
   focusProviderLine,
@@ -590,9 +590,9 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const [error, setError] = useState<string | null>(null);
   const instance = rowInstances(row, list.instances)[0];
   const mine = mineOfRow(row, list);
-  const name = accountName(row, group, list.instances, index, total);
-  // the second sign-in of an engine is told apart by its name only
-  const address = row.slot ? null : accountAddress(row, list.instances);
+  // M-20261207-032: the second sign-in (Grok) is named as such, with its own address
+  const name = row.slot ? t("engineConnect.account.second") : accountName(row, group, list.instances, index, total);
+  const address = row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
   const state = row.state === "connected" ? t("providers.state.connected") : t(STATE_KEY[row.state]);
   const tone = row.state === "connected" ? "success" : row.state === "reconnect" ? "warning" : "neutral";
   const action = lineAction(row, list);
@@ -607,7 +607,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const flow = useAccountSignIn(way, refresh);
   // a member removes their own account from their list; who manages the
   // server's accounts removes it from the server (the same people as Add).
-  // An engine's second sign-in (Grok) goes with Sign out, never alone.
+  // M-20261207-032: the person's second sign-in (Grok) is theirs, connected or not.
   // who removes from the server (not from their own list) on an organization server
   const orgServer = usePerspicaxOrg() !== null && !list.member;
   const account = accountLead(row, list);
@@ -619,7 +619,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
     .map((other) => other!.instanceId)
     // an account a person added on an organization server is theirs, not the provider's account for everyone (the server leaves it out of its count too)
     .filter((id) => !(orgServer && addedAccount(id, driver)));
-  const removable = Boolean(lead) && !row.slot && (addedAccount(lead!, driver) || removableAccount(lead!, others)) && (list.organization || !list.member);
+  const removable = row.slot ? Boolean(mine) : Boolean(lead) && (addedAccount(lead!, driver) || removableAccount(lead!, others)) && (list.organization || !list.member);
   const run = (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
@@ -645,6 +645,11 @@ function AccountLine({ row, group, list, index, total, open, show }: {
     if (instances) dispatch({ type: "instances", instances });
   });
   const remove = () => run(async () => {
+    // a second sign-in is never what a bot names: nothing moves, it goes with its sign-out
+    if (row.slot && mine) {
+      if (await confirm(accountMovesRequest({ moves: [], noEngine: false }, "remove", name))) await signOutMyEngine(mine.instanceId, row.slot);
+      return;
+    }
     const plan = await movesOf(lead!);
     // what a Claude account's removal keeps (its folder and login on disk), said as before
     const hint = !list.organization && driver === "claudeAgent" ? t("engines.account.removeHint") : undefined;
@@ -706,6 +711,19 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   );
 }
 
+/** M-20261207-032: a person's second Grok sign-in is added here once the
+ * first one is there, in the one sign-in flow; its row comes with it. */
+function AddSecondSignIn({ group, list }: { group: ProviderGroup; list: ProviderList }) {
+  const { refreshInstances } = useStore();
+  const engine = list.organization ? list.mine?.find((candidate) => candidate.subscription.signedIn
+    && candidate.accounts?.some((account) => account.slot === "second" && !account.signedIn)
+    && accountRows(group).some((row) => !row.slot && row.instanceIds.includes(candidate.instanceId))) : undefined;
+  const way = engine ? signInWay(undefined, engine, "second") : null;
+  if (!way) return null;
+  return <AccountSignIn way={way} label={t("engineConnect.account.connectSecond")} name={t("engineConnect.account.second")} data-provider-add-second="" className="px-3.5 pb-2"
+    onSignedIn={() => Promise.all([reloadMyEngines().catch(() => null), Promise.resolve(refreshInstances()).catch(() => null)])} />;
+}
+
 /** The account rows (#4376): the name, the address and state under it, one button. */
 function AccountsSection({ group, list, open, show }: { group: ProviderGroup; list: ProviderList; open: string | null; show: (rowId: string | null) => void }) {
   const accounts = accountRows(group);
@@ -719,6 +737,7 @@ function AccountsSection({ group, list, open, show }: { group: ProviderGroup; li
         {accounts.map((row, index) => <AccountLine key={row.id} row={row} group={group} list={list} index={index} total={accounts.length} open={open === row.id} show={show} />)}
       </ul>
       {adders.map((instance) => <div key={instance.instanceId} data-provider-add-account="" className="px-3.5 pb-2"><AddAnotherAccount instance={instance} /></div>)}
+      <AddSecondSignIn group={group} list={list} />
       {/* #5014: which account runs a turn when several offer the model (two accounts or more) */}
       {accounts.length > 1 && <AccountSwitchRows providerId={group.id} />}
     </SettingsGroup>

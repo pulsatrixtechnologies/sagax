@@ -67,6 +67,8 @@ export const PAGE_FRAME_ORIGIN = "null";
 export const DATA_LIVE_EVENT = "sagax-live-data";
 /** Window event the live stream raises for a `store` event (lot 3). */
 export const STORE_LIVE_EVENT = "sagax-live-store";
+/** Window event the live stream raises for a `connector` event (#6378). */
+export const CONNECTOR_LIVE_EVENT = "sagax-live-connector";
 
 const KNOWN_ERRORS: readonly PageCapError[] = ["sign_in", "not_declared", "denied", "ask_first", "rate_limited", "too_large", "unavailable", "not_found", "bad_request", "shared_write_after_data", "not_allowed"];
 const SOURCE_NAME = /^[\w-]{1,80}$/;
@@ -84,6 +86,13 @@ export function parseDataEvent(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
   const name = (data as { name?: unknown }).name;
   return typeof name === "string" && SOURCE_NAME.test(name) ? name : null;
+}
+
+/** The connector a live `connector` event names (#6378): a declared
+ * connector's name as written (no control character). Pure. */
+export function parseConnectorEvent(data: unknown): string | null {
+  const name = data && typeof data === "object" ? (data as { name?: unknown }).name : undefined;
+  return typeof name === "string" && name.length > 0 && name.length <= 200 && ![...name].some((char) => char.charCodeAt(0) < 32) ? name : null;
 }
 
 /** What a failed call tells the page: the server's own code when it is one
@@ -201,6 +210,8 @@ export interface CapabilityBroker {
   dataChanged(name: string): void;
   /** The live stream says a store collection changed (lot 3). */
   storeChanged(name: string): void;
+  /** The live stream says the page's schedule read this connector again (#6378). */
+  connectorChanged(name: string): void;
   /** The window came back to focus. */
   refocused(): void;
   /** Answers a card; Allow and Always allow are ignored for CARD_GUARD_MS after it appeared (returns false). */
@@ -337,30 +348,29 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
   const load = async () => {
     if (!deps.pageId) return set({ loaded: true });
     try {
-      const body = await deps.api<{ capabilities?: unknown; reads?: unknown }>(route("capabilities"));
+      const body = await deps.api<{ capabilities?: unknown; reads?: unknown; refresh?: PageDataSchedule }>(route("capabilities"));
       const caps = parsePageCapabilities(body.capabilities);
       const reads = Array.isArray(body.reads)
         ? body.reads.filter((entry): entry is { name: string; label: string } => Boolean(entry) && typeof (entry as { name?: unknown }).name === "string" && typeof (entry as { label?: unknown }).label === "string")
           .slice(0, 20).map((entry) => ({ name: entry.name, label: entry.label.slice(0, 120) }))
         : [];
-      set({ loaded: true, caps, reads });
-      if (caps?.data.length) {
-        deps.api<{ refresh?: PageDataSchedule | null }>(route("refresh")).then((body) => {
-          if (body.refresh) set({ refresh: body.refresh });
-        }).catch(() => { /* the bar stays as it was */ });
-      }
+      // #6378: the page's person gets their schedule in the same answer
+      set({ loaded: true, caps, reads, refresh: body.refresh ?? null });
     } catch {
       set({ loaded: true, caps: null, reads: [] });
     }
   };
 
+  // #6378: the person's click reads the declared data and connector reads
+  // again on the server (the same run as the schedule's), then this page
+  // reads them again: its data sources and its connector subscriptions
   const refreshNow = async () => {
     if (!deps.pageId) return;
-    const body = await deps.api<{ record?: PageDataSchedule & { at: number } }>(route("data-refresh"), { method: "POST" });
-    const record = body.record;
-    if (!record) return;
-    set({ refresh: { enabled: record.enabled, intervalSeconds: record.intervalSeconds, at: record.at > 0 ? record.at : null, waiting: record.waiting, error: record.error } });
-    for (const name of state.reads.map((entry) => entry.name)) post({ type: CAP_EVENT_MESSAGE, v: 1, cap: "data", name });
+    const body = await deps.api<{ refresh?: PageDataSchedule }>(route("data-refresh"), { method: "POST" });
+    if (!body.refresh) return;
+    set({ refresh: body.refresh });
+    for (const name of state.reads.map((entry) => entry.name)) post({ type: CAP_EVENT_MESSAGE, cap: "data", name });
+    for (const name of Object.keys(state.caps?.connectors ?? {})) post({ type: CAP_EVENT_MESSAGE, cap: "connector", name });
   };
 
   const askFirst = (name: string, shown?: string, how: Pick<PendingApproval, "by" | "always"> = { by: "org", always: true }): Promise<ApprovalChoice> => {
@@ -663,6 +673,10 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
       if (!state.caps || !pageCapGranted(state.caps, "store.list", name)) return;
       post({ type: CAP_EVENT_MESSAGE, cap: "store", name });
     },
+    connectorChanged(name) {
+      if (!state.caps?.connectors || !Object.prototype.hasOwnProperty.call(state.caps.connectors, name)) return;
+      post({ type: CAP_EVENT_MESSAGE, cap: "connector", name });
+    },
     refocused() {
       const at = now();
       for (const name of readNames) {
@@ -731,12 +745,17 @@ export function watchPageCapabilities(frame: HTMLIFrameElement | null, input: { 
     const name = parseDataEvent((event as CustomEvent).detail);
     if (name) broker.storeChanged(name);
   };
+  const onConnector = (event: Event) => {
+    const name = parseConnectorEvent((event as CustomEvent).detail);
+    if (name) broker.connectorChanged(name);
+  };
   const onFocus = () => broker.refocused();
   const onVisible = () => { if (document.visibilityState === "visible") broker.refocused(); };
   window.addEventListener("message", onMessage);
   window.addEventListener("message", onGuard, true);
   window.addEventListener(DATA_LIVE_EVENT, onData);
   window.addEventListener(STORE_LIVE_EVENT, onStore);
+  window.addEventListener(CONNECTOR_LIVE_EVENT, onConnector);
   window.addEventListener("focus", onFocus);
   document.addEventListener("visibilitychange", onVisible);
   void broker.start();
@@ -747,6 +766,7 @@ export function watchPageCapabilities(frame: HTMLIFrameElement | null, input: { 
       window.removeEventListener("message", onGuard, true);
       window.removeEventListener(DATA_LIVE_EVENT, onData);
       window.removeEventListener(STORE_LIVE_EVENT, onStore);
+      window.removeEventListener(CONNECTOR_LIVE_EVENT, onConnector);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     },

@@ -6014,7 +6014,7 @@ bindLeafHost({
   get STATIC_DIR() { return STATIC_DIR; },
   get templateLinks() { return templateLinks; },
   get publishedPages() { return publishedPages; },
-  get pageLive() { return pageLive; }, get pageSources() { return pageSources; }, get pageDataApprovals() { return pageDataApprovals; },
+  get pageLive() { return pageLive; }, get pageSources() { return pageSources; }, get pageDataApprovals() { return pageDataApprovals; }, get pageReaderConnectors() { return pageReaderConnectors; },
   get workspaceRestore() { return workspaceRestore; },
   get workspaceMaintenance() { return workspaceMaintenance; },
   get ENVIRONMENT_ID() { return ENVIRONMENT_ID; },
@@ -12989,7 +12989,7 @@ ROUTES.push(createPageDataRoutes({
   approvals: pageDataApprovals,
   links: pageLinkApprovals,
   watch: pageDataWatch,
-  refresh: { get: (id) => publishedPages.dataRefresh(id) ?? undefined, runNow: (id) => pageDataRefresh.refreshNow(id), set: (id, seconds) => pageDataRefresh.set(id, seconds) },
+  refresh: pageDataRefresh,
   store: pageStore,
   files: pageFiles,
   // #3413 lot 6: a version the page proposes is its reader's own edit

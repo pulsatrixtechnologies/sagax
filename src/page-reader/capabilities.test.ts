@@ -125,7 +125,7 @@ describe("data and viewer", () => {
     const { call, result, calls } = setup({}, ROUTES);
     await call("data.read", { name: "team-board", params: {} });
     expect(result()).toEqual({ v: 1, type: CAP_RESULT_MESSAGE, id: 1, ok: true, value: { lanes: [] } });
-    expect(calls).toEqual(["/api/pages/page_12345678/capabilities?lang=en", "/api/pages/page_12345678/refresh?lang=en", "/api/pages/page_12345678/data/team-board?lang=en"]);
+    expect(calls).toEqual(["/api/pages/page_12345678/capabilities?lang=en", "/api/pages/page_12345678/data/team-board?lang=en"]);
     await call("viewer.get", {}, 2);
     expect(result(2)).toMatchObject({ ok: true, value: { name: "Ada", role: "owner" } });
     expect(calls.at(-1)).toBe("/api/pages/page_12345678/viewer?lang=en");
@@ -298,7 +298,7 @@ describe("the app's preview", () => {
     expect(await send("null", wrapper)).toBe(false);
     expect(await send("http://127.0.0.1:3000", inner)).toBe(false);
     expect(await send("http://127.0.0.1:3000", wrapper)).toBe(true);
-    expect(calls).toEqual(["/api/pages/page_12345678/capabilities?version=4&lang=fr", "/api/pages/page_12345678/refresh?version=4&lang=fr", "/api/pages/page_12345678/data/team-board?version=4&lang=fr"]);
+    expect(calls).toEqual(["/api/pages/page_12345678/capabilities?version=4&lang=fr", "/api/pages/page_12345678/data/team-board?version=4&lang=fr"]);
     expect(sent).toEqual([]);
     expect((wrapper.postMessage as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0]).toMatchObject({ type: CAP_RESULT_MESSAGE, id: 1, ok: true });
     // links the page opens come from its own frame
@@ -386,6 +386,31 @@ describe("refresh without polling", () => {
     broker.dataChanged("team-board");
     broker.dataChanged("other");
     expect(sent).toEqual([{ v: 1, type: CAP_EVENT_MESSAGE, cap: "data", name: "team-board" }]);
+  });
+
+  it("#6378: Refresh now reads data and connectors again, and a connector event reaches only a declared connector", async () => {
+    const schedule = { enabled: true, intervalSeconds: 600, at: null, waiting: false, error: "" };
+    const { broker, sent, calls, call } = setup({}, {
+      ...ROUTES,
+      "/api/pages/page_12345678/capabilities": { ...CAPS, capabilities: { ...CAPS.capabilities, connectors: { ConnectWise: ["find_invoices"] } }, refresh: schedule },
+      "/api/pages/page_12345678/data-refresh": { refresh: { ...schedule, at: 5 } },
+    });
+    await call("viewer.get");
+    // the schedule came with the capabilities: no other read
+    expect(broker.getState().refresh).toEqual(schedule);
+    expect(calls.filter((path) => path.includes("refresh"))).toEqual([]);
+    sent.length = 0;
+    await broker.refreshNow();
+    expect(calls.at(-1)).toBe("/api/pages/page_12345678/data-refresh?lang=en");
+    expect(broker.getState().refresh).toMatchObject({ at: 5 });
+    expect(sent).toEqual([
+      { v: 1, type: CAP_EVENT_MESSAGE, cap: "data", name: "team-board" },
+      { v: 1, type: CAP_EVENT_MESSAGE, cap: "connector", name: "ConnectWise" },
+    ]);
+    sent.length = 0;
+    broker.connectorChanged("ConnectWise");
+    broker.connectorChanged("GitHub");
+    expect(sent).toEqual([{ v: 1, type: CAP_EVENT_MESSAGE, cap: "connector", name: "ConnectWise" }]);
   });
 
   it("coming back to focus makes the page read again what it had read, at most once a second", async () => {

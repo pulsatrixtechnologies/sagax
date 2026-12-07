@@ -18,6 +18,7 @@ import { PageFiles } from "../pages/page-files.ts";
 import { PageStore } from "../pages/page-store.ts";
 import type { PageRecord } from "../pages/published-pages.ts";
 import { createPageDataRoutes, type PageDataRouteDeps } from "./page-data.ts";
+import { runPageConnectorCall } from "./page-cap-calls.ts";
 import type { RouteContext } from "./table.ts";
 
 const NOW = 1_800_000_000_000;
@@ -368,7 +369,7 @@ describe("connector.call (lot 7): the reader's own connectors", () => {
   // the bot's own approval path, as server/index.ts wires it: the reader's
   // rules and the organization's (rulesOf), their bot's level, and the
   // organization's Always allow policy on every page card
-  function withConnectors(options: { full?: boolean; rule?: "deny" | "ask"; own?: { who: string; behavior: "deny" | "ask" | "allow" }; alwaysAllow?: boolean; keyed?: boolean; caps?: Partial<PageCapabilities>; who?: string[] } = {}) {
+  function withConnectors(options: { full?: boolean; rule?: "deny" | "ask"; own?: { who: string; behavior: "deny" | "ask" | "allow" }; alwaysAllow?: boolean; keyed?: boolean; caps?: Partial<PageCapabilities>; who?: string[]; noted?: (pageId: string, read: unknown) => void } = {}) {
     const hubCall = vi.fn(async (input: { principalId: string; account: ConnectorAccount; tool: string; arguments: Record<string, unknown> }) => ({ text: `${input.tool} for ${input.principalId} on ${input.account.label}` }));
     const hub = { callable: () => true, ruleTool: (_p: unknown, entry: { name: string }, tool: string) => `${entry.name}__${tool}`, outbound: (id: string) => id.endsWith("create_issue"), call: hubCall } as unknown as ConnectorHub;
     const journal = vi.fn();
@@ -398,6 +399,7 @@ describe("connector.call (lot 7): the reader's own connectors", () => {
           }),
           journal,
         },
+        ...(options.noted ? { refresh: { refreshNow: vi.fn(), noteConnectorRead: options.noted } } : {}),
       },
     });
     return { ...made, hubCall, journal, rules };
@@ -452,6 +454,29 @@ describe("connector.call (lot 7): the reader's own connectors", () => {
     const caps = parsePageCapabilities({ connectors });
     expect(Object.keys(caps?.connectors ?? {})).toHaveLength(30);
     expect(caps?.connectors?.C29).toHaveLength(70);
+  });
+
+  it("#6378: keeps the page's own person's read for their schedule, never another reader's, never a change", async () => {
+    const noted = vi.fn();
+    const { routes } = withConnectors({ full: true, noted });
+    expect((await call(routes, A, "/api/pages/page-1/connector", "POST", read)).status).toBe(200);
+    expect(noted).toHaveBeenCalledWith("page-1", { ...read, by: "person-a" });
+    expect((await call(routes, B, "/api/pages/page-1/connector", "POST", read)).status).toBe(200);
+    expect((await call(routes, A, "/api/pages/page-1/connector", "POST", { ...change, click: true })).status).toBe(200);
+    expect(noted).toHaveBeenCalledTimes(1);
+  });
+
+  it("#6378: a schedule's read opens no card: an organization's Ask first with no answer waits", async () => {
+    const { deps, hubCall } = withConnectors({ rule: "ask", full: true });
+    const open = vi.spyOn(deps.approvals, "open");
+    const env = { caps: { ...BASE, ...CONNECTORS }, version: 1, scopeId: "page-1", person: "person-a", viewer: { principalId: "person-a", computerOwner: false }, lang: "en" as const, unattended: true };
+    expect(await runPageConnectorCall(deps, env, { ...read, click: false })).toMatchObject({ kind: "refuse", code: "ask_first" });
+    expect(open).not.toHaveBeenCalled();
+    expect(hubCall).not.toHaveBeenCalled();
+    // a change never runs from the schedule: it needs the reader's click
+    const full = withConnectors({ full: true });
+    expect(await runPageConnectorCall(full.deps, env, { ...change, click: false })).toMatchObject({ kind: "refuse", code: "bad_request" });
+    expect(full.hubCall).not.toHaveBeenCalled();
   });
 
   it("runs a change only from a click, and through the reader's card: Allow once is one call", async () => {

@@ -44,7 +44,7 @@ export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSl
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
 import { openAddress, pageSummaryLinks, pageVersions, setPageSlug, type PageAddressStore } from "./page-slug.ts";
 import { pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
-import type { PageDataRefreshRecord } from "./page-data-refresh.ts";
+import { pageDataSchedule, type PageDataRefreshRecord } from "./page-data-refresh.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
 import {
@@ -1298,7 +1298,7 @@ export class PublishedPages {
       audience: pageAudienceOf(page.audience),
       pinned: page.pinned === true,
       keepUpdated: page.keepUpdated === true,
-      ...(page.dataRefresh ? { dataRefresh: { enabled: page.dataRefresh.enabled, intervalSeconds: page.dataRefresh.intervalSeconds, at: page.dataRefresh.at > 0 ? page.dataRefresh.at : null, waiting: page.dataRefresh.waiting, error: page.dataRefresh.error } } : {}),
+      ...(page.dataRefresh ? { dataRefresh: pageDataSchedule(page.dataRefresh) } : {}),
       appearance: page.appearance === "own" ? "own" : "application",
       botShared: page.botShared === true,
       ...(page.conversationOnly ? { conversationOnly: true } : {}),

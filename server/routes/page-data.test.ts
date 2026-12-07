@@ -110,34 +110,39 @@ describe("page data: the reader's own data, never another's", () => {
   it("#6378: the page's person refreshes declared data now, and another reader sees no schedule", async () => {
     const stored = { enabled: true, intervalSeconds: 600, at: NOW, waiting: false, error: "" };
     const refresh = {
-      get: vi.fn(() => stored),
-      runNow: vi.fn(async () => ({ ...stored, at: NOW + 5, error: "" })),
-      set: vi.fn((_pageId: string, seconds: number | null) => seconds === null ? { ...stored, enabled: false } : { ...stored, intervalSeconds: seconds }),
+      refreshNow: vi.fn(async () => ({ ...stored, at: NOW + 5, error: "" })),
+      noteConnectorRead: vi.fn(),
     };
-    const { routes } = world({ refresh });
-    const other = await call(routes, as("person-b"), "/api/pages/page-1/refresh");
+    const { routes } = world({ refresh, record: page({ dataRefresh: stored }) });
+    // the schedule comes with the capabilities, to the page's person only
+    const other = await call(routes, as("person-b"), "/api/pages/page-1/capabilities");
     expect(other.status).toBe(200);
-    expect(other.body).toEqual({ refresh: null });
-    expect(refresh.get).not.toHaveBeenCalled();
+    expect(other.body.refresh).toBeUndefined();
+    const mine = await call(routes, as("person-a"), "/api/pages/page-1/capabilities");
+    expect(mine.body.refresh).toEqual({ enabled: true, intervalSeconds: 600, at: NOW, waiting: false, error: "" });
 
-    const mine = await call(routes, as("person-a"), "/api/pages/page-1/refresh");
-    expect(mine.body).toEqual({ refresh: { enabled: true, intervalSeconds: 600, at: NOW, waiting: false, error: "" } });
-
+    // one refresh path: Refresh now. The schedule is set on the page (PATCH), never here.
     const ran = await call(routes, as("person-a"), "/api/pages/page-1/data-refresh", "POST", {});
     expect(ran.status).toBe(200);
-    expect(refresh.runNow).toHaveBeenCalledWith("page-1");
-    expect(ran.body).toMatchObject({ record: { at: NOW + 5, error: "" } });
-
-    const bad = await call(routes, as("person-a"), "/api/pages/page-1/data-refresh", "POST", { intervalSeconds: 5 });
-    expect(bad.status).toBe(400);
-    expect(bad.body.code).toBe("bad_data_refresh");
-
-    const off = await call(routes, as("person-a"), "/api/pages/page-1/data-refresh", "POST", { intervalSeconds: null });
-    expect(off.status).toBe(200);
-    expect(refresh.set).toHaveBeenCalledWith("page-1", null);
+    expect(refresh.refreshNow).toHaveBeenCalledWith("page-1");
+    expect(ran.body).toEqual({ refresh: { ...stored, at: NOW + 5 } });
+    expect((await call(routes, as("person-a"), "/api/pages/page-1/refresh")).result).toBe(PASS);
+    expect((await call(routes, as("person-a"), "/api/pages/page-1/data-refresh")).status).toBe(404);
 
     expect((await call(routes, as("person-b"), "/api/pages/page-1/data-refresh", "POST", {})).status).toBe(403);
     expect((await call(routes, as("person-a", true), "/api/pages/page-1/data-refresh", "POST", {})).status).toBe(403);
+    expect(refresh.refreshNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("#6378: answers not_found to Refresh now on a page the schedule may not read", async () => {
+    const refresh = {
+      refreshNow: vi.fn(async () => { throw Object.assign(new Error("This page does not exist."), { code: "not_found" }); }),
+      noteConnectorRead: vi.fn(),
+    };
+    const { routes } = world({ refresh });
+    const answer = await call(routes, as("person-a"), "/api/pages/page-1/data-refresh", "POST", {});
+    expect(answer.status).toBe(404);
+    expect(answer.body.code).toBe("not_found");
   });
 
   it("answers 404 to a reader who may not read the page, as for a missing one", async () => {

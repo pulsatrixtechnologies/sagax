@@ -2,7 +2,9 @@
 // shared/page-capabilities.ts). The wrapper calls these with the reader's
 // own session; the page itself never reaches them (no network in its frame).
 //
-//   GET  /api/pages/:id/capabilities?version=n      { version, capabilities, reads: [{ name, label }] }
+//   GET  /api/pages/:id/capabilities?version=n      { version, capabilities, reads: [{ name, label }], refresh? }
+//        `refresh` (#6378): the page's data schedule (PageDataSchedule), for
+//        its person only, on a page that reads data or their connectors
 //   GET  /api/pages/:id/data/:source?fresh=1&version=n&<params>   PageDataAnswer
 //        <params>: what the page passed to data.read (pageDataParams: string
 //        values, shape checked here, meaning checked by the source; 400
@@ -10,8 +12,9 @@
 //        Deny answers 403 `denied` with `reason: "org_rule"`; the reader's own
 //        refusal on the Ask first card is told by the wrapper (`declined`).
 //   GET  /api/pages/:id/viewer?version=n             PageViewerInfo
-//   GET  /api/pages/:id/refresh                      the person's data schedule, or { refresh: null }
-//   POST /api/pages/:id/data-refresh                 Refresh now, or { intervalSeconds } / null
+//   POST /api/pages/:id/data-refresh                 Refresh now (#6378): { refresh }, the page's person
+//        only; the same run as the schedule's. The schedule itself is set on
+//        the page: PATCH /api/pages/:id { dataRefresh } (published-pages.ts).
 //   POST /api/pages/:id/data-approvals/:approvalId   PageDataApprovalAnswer -> { ok, answer }
 //   GET    /api/pages/:id/link-approvals?origin=<origin>  PageLinkApprovalState
 //   POST   /api/pages/:id/link-approvals  { origin, answer: "always" } -> { ok: true }
@@ -43,6 +46,7 @@ import type { IncomingMessage } from "node:http";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import {
   PAGE_CAP_LIMITS,
+  pageCapabilitiesPersonal,
   pageCapGranted,
   pageDataParams,
   type PageCapabilities,
@@ -56,7 +60,7 @@ import {
 } from "../../shared/page-capabilities.ts";
 import type { PagesPolicy } from "../../shared/published-pages.ts";
 import type { PageDataApprovals } from "../pages/page-data-approvals.ts";
-import { PAGE_DATA_REFRESH_DEFAULT_SECONDS, PAGE_DATA_REFRESH_MAX_SECONDS, PAGE_DATA_REFRESH_MIN_SECONDS, type PageDataRefreshRecord } from "../pages/page-data-refresh.ts";
+import { pageDataSchedule, type PageDataRefresh } from "../pages/page-data-refresh.ts";
 import type { PageLinkApprovals } from "../pages/page-link-approvals.ts";
 import { PageSourceError, type PageDataWatch, type PageSources } from "../pages/page-sources.ts";
 import type { PageRecord } from "../pages/published-pages.ts";
@@ -82,16 +86,13 @@ export interface PageDataRouteDeps extends Omit<PageCapCallDeps, "pages" | "name
   /** "Always allow this site" answers of the link card. */
   links?: PageLinkApprovals;
   watch?: PageDataWatch;
-  /** #6378: the page's data schedule, for its person. */
-  refresh?: {
-    get(pageId: string): PageDataRefreshRecord | undefined;
-    runNow(pageId: string): Promise<PageDataRefreshRecord>;
-    set(pageId: string, seconds: number | null): PageDataRefreshRecord | null;
-  };
+  /** #6378: the page's data schedule: Refresh now, and the connector reads
+   * the page's person makes, which it runs again. */
+  refresh?: Pick<PageDataRefresh, "refreshNow" | "noteConnectorRead">;
   now?(): number;
 }
 
-const ROUTE = /^\/api\/pages\/([\w-]+)\/(capabilities|viewer|refresh|data\/([\w-]+)|data-refresh)$/;
+const ROUTE = /^\/api\/pages\/([\w-]+)\/(capabilities|viewer|data\/([\w-]+)|data-refresh)$/;
 const APPROVAL_ROUTE = /^\/api\/pages\/([\w-]+)\/data-approvals\/([\w-]+)$/;
 const LINK_ROUTE = /^\/api\/pages\/([\w-]+)\/link-approvals$/;
 
@@ -120,7 +121,7 @@ function langOf(url: URL, req: IncomingMessage): Lang {
 
 export function createPageDataRoutes(deps: PageDataRouteDeps): RouteHandler {
   const now = () => deps.now?.() ?? Date.now();
-  const calls = createPageCapCalls(deps);
+  const calls = createPageCapCalls({ ...deps, ...(deps.refresh ? { connectorRead: (pageId, read) => deps.refresh!.noteConnectorRead(pageId, read) } : {}) });
   const reads = new Map<string, number[]>();
   const allowRead = (key: string): boolean => {
     const at = now();
@@ -211,6 +212,8 @@ export function createPageDataRoutes(deps: PageDataRouteDeps): RouteHandler {
         version: version ?? null,
         capabilities: caps ?? { data: [], viewer: false, open: false },
         reads: (caps?.data ?? []).map((name) => ({ name, label: deps.sources.label(name) ?? name })),
+        // #6378: the page's person sees their schedule in the bar, and Refresh now
+        ...(deps.refresh && who.owner && pageCapabilitiesPersonal(caps) ? { refresh: pageDataSchedule(page.dataRefresh) } : {}),
       });
     }
 
@@ -225,36 +228,17 @@ export function createPageDataRoutes(deps: PageDataRouteDeps): RouteHandler {
       return json(res, 200, info);
     }
 
-    // #6378: the page's person reads their schedule from the bar. Anyone else
-    // gets nothing. A page with no stored schedule still offers Refresh now.
-    if (match![2] === "refresh") {
-      if (!deps.refresh || !who.owner) return json(res, 200, { refresh: null });
-      const record = deps.refresh.get(page.id);
-      const refresh = record
-        ? { enabled: record.enabled, intervalSeconds: record.intervalSeconds, at: record.at > 0 ? record.at : null, waiting: record.waiting, error: record.error }
-        : { enabled: false, intervalSeconds: PAGE_DATA_REFRESH_DEFAULT_SECONDS, at: null, waiting: false, error: "" };
-      return json(res, 200, { refresh });
-    }
-
-    // Refresh now (POST with no interval), or set or turn off the schedule.
-    // A null interval is "turn it off", never a run. A bot's act copy cannot.
+    // #6378: Refresh now, from the bar of the page's person (never a bot's act
+    // copy): the same run as the schedule's, which also says when it ran
     if (match![2] === "data-refresh") {
-      if (!deps.refresh) return refuse(404, "not_found");
+      if (method !== "POST" || !deps.refresh) return refuse(404, "not_found");
       if (!who.owner) return json(res, 403, { error: lang === "fr" ? "Seule la personne de cette page gère son actualisation." : "Only this page's person manages its refresh.", code: "person_only" });
       if (deps.botAct(auth)) return json(res, 403, { error: lang === "fr" ? "Seule la personne répond à cette carte, jamais un bot." : "Only the person answers this card, never a bot.", code: "person_only" });
-      if (method === "GET") {
-        const record = deps.refresh.get(page.id) ?? { enabled: false, intervalSeconds: PAGE_DATA_REFRESH_DEFAULT_SECONDS, at: 0, waiting: false, error: "" };
-        return json(res, 200, { record });
-      }
-      if (method === "POST") {
-        const body = await readBody(req) as Record<string, unknown> | null;
-        const asked = body && typeof body === "object" && "intervalSeconds" in body ? body.intervalSeconds : undefined;
-        if (asked !== null && asked !== undefined && (typeof asked !== "number" || !Number.isSafeInteger(asked) || asked < PAGE_DATA_REFRESH_MIN_SECONDS || asked > PAGE_DATA_REFRESH_MAX_SECONDS)) {
-          return json(res, 400, { error: lang === "fr" ? `dataRefresh: intervalSeconds de ${PAGE_DATA_REFRESH_MIN_SECONDS} à ${PAGE_DATA_REFRESH_MAX_SECONDS} secondes, ou null.` : `dataRefresh: intervalSeconds from ${PAGE_DATA_REFRESH_MIN_SECONDS} to ${PAGE_DATA_REFRESH_MAX_SECONDS} seconds, or null.`, code: "bad_data_refresh" });
-        }
-        const record = asked === undefined ? await deps.refresh.runNow(page.id) : deps.refresh.set(page.id, asked);
-        if (!record) return json(res, 400, { error: lang === "fr" ? `dataRefresh: intervalSeconds de ${PAGE_DATA_REFRESH_MIN_SECONDS} à ${PAGE_DATA_REFRESH_MAX_SECONDS} secondes, ou null.` : `dataRefresh: intervalSeconds from ${PAGE_DATA_REFRESH_MIN_SECONDS} to ${PAGE_DATA_REFRESH_MAX_SECONDS} seconds, or null.`, code: "bad_data_refresh" });
-        return json(res, 200, { record });
+      try {
+        return json(res, 200, { refresh: pageDataSchedule(await deps.refresh.refreshNow(page.id)) });
+      } catch (cause) {
+        if ((cause as { code?: unknown })?.code === "not_found") return refuse(404, "not_found");
+        throw cause;
       }
     }
 

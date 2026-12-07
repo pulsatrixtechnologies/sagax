@@ -76,7 +76,7 @@ Rules, none optional:
   joins the installation's one marketplace list (the same source is reused,
   a name taken by another source gets a suffix, one the organization does
   not allow is left out with its plugins). Update fetches them again, with
-  a token added in Connect apps for that bot (Manage > Marketplaces) when
+  a token added in Connections for that bot (Manage > Marketplaces) when
   the manifest says `needsToken`.
 - An engine this server does not have (or the organization does not
   allow) falls back to the default model; a working folder or browser
@@ -106,8 +106,8 @@ under the new bot's own folders.
 
 A bot's marketplace, and a skill imported from GitHub, is read with, in
 order: the token saved for that marketplace on that bot, the acting
-person's GitHub connection (Connect apps > Sources), then the
-organization's GitHub tokens (Connect apps > Sources > Organization sources and access).
+person's GitHub connection (Connections > Sources), then the
+organization's GitHub tokens (Connections > Sources > Organization sources and access).
 GitHub's API says first which one reads the repository; the clone then
 sends that token as a basic auth header through git's environment, never
 the URL, the argv, a file or a log. When none reads it, the answer names
@@ -122,7 +122,7 @@ the cause (`code`) and the fix (`fix`):
 | `rate_limited` | 403 or 429 with `x-ratelimit-remaining: 0` | wait for the reset |
 | `forbidden` | 403 | a token with Contents: read (or the repo scope) |
 
-A private marketplace reads with the person's GitHub account (Connect apps >
+A private marketplace reads with the person's GitHub account (Connections >
 the GitHub plugin's page) by default. Another credential (another GitHub
 organization, another git host such as GitLab or Gitea) is added beside the
 account, in the one list (`github-credentials.enc`, AES-256-GCM with the vault

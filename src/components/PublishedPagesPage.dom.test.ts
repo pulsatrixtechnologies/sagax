@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Published pages, the full page the account menu opens: a back arrow and
+// My apps, the full page the account menu opens: a back arrow and
 // the title, then two sections of large cards. Not published yet holds the
 // person's drafts and the samples (each marked "Sample"); Published holds what
 // is online, or an empty state. A sample opens full size without a copy, Use
@@ -111,7 +111,7 @@ describe("the published pages page", () => {
   it("is a full page: a back arrow that returns to the conversation, the title, then its two sections", async () => {
     await mount();
     const header = host.querySelector("[data-published-pages-header]")!;
-    expect(header.querySelector("h1")!.textContent).toBe("Published pages");
+    expect(header.querySelector("h1")!.textContent).toBe("My apps");
     const back = header.querySelector("[data-page-back]") as HTMLButtonElement;
     expect(back.getAttribute("aria-label")).toBe("Back");
     expect([...host.querySelectorAll("[data-pages-section]")].map((entry) => [entry.getAttribute("data-pages-section"), entry.querySelector("h2")!.textContent]))
@@ -263,7 +263,7 @@ describe("the published pages page", () => {
     expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)!.textContent).toBe("Page draftPage1");
     expect(dialog.querySelector("[data-page-manage-status]")!.textContent).toBe("Not published");
     expect(dialog.querySelector("[role=switch]")!.getAttribute("aria-checked")).toBe("false");
-    expect(dialog.textContent).toMatch(/The bot keeps this page up to date/);
+    expect(dialog.textContent).toMatch(/The bot keeps this app up to date/);
     expect(dialog.textContent).toMatch(/Versions \(1\)/);
     expect(dialog.querySelector("[data-page-manage-pin]")!.textContent).toBe("Pin");
     expect(dialog.querySelector("[data-page-manage-delete]")!.textContent).toBe("Delete");
@@ -317,7 +317,7 @@ describe("the published pages page", () => {
     // Delete asks first, in the window, and the card leaves with the page
     await click((await more(card)).querySelector('[data-page-tile-action="delete"]'));
     const asked = document.querySelector('[data-page-manage="draftPage1"] [data-page-manage-confirm]')!;
-    expect(asked.textContent).toMatch(/Delete this page and all its versions\?/);
+    expect(asked.textContent).toMatch(/Delete this app and all its versions\?/);
     expect(calls.every((call) => call.init?.method !== "DELETE")).toBe(true);
     await click(asked.querySelector("[data-page-manage-delete-confirm]"));
     expect(calls.find((call) => call.init?.method === "DELETE")!.path).toBe("/api/pages/draftPage1");
@@ -338,7 +338,7 @@ describe("the published pages page", () => {
   });
 });
 
-describe("Connect apps > Pages", () => {
+describe("Connections > Pages", () => {
   it("lists no page and no sample any more: one line and the way to the page", async () => {
     myPages = [live()];
     act(() => root!.render(createElement(PublishedPagesSettings, { personal: true })));

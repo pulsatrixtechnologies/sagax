@@ -1712,7 +1712,6 @@
   "routines.group.botMenu": "Mehr für {name}",
   "routines.group.newFor": "Neue Routine für {name}",
   "botPanel.library.kind.artifact": "Artefakt",
-  "botPanel.library.pageTitle": "Seite: {state}",
   "botPanel.library.pageState.draft": "Entwurf",
   "botPanel.library.pageState.private": "für mich veröffentlicht",
   "botPanel.library.pageState.org": "für meine Organisation veröffentlicht",

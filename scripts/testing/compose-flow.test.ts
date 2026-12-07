@@ -30,7 +30,7 @@ function flow(pages: string[]): { flow: CatalogFlow; clicks: string[] } {
 }
 
 describe("openTemplatesCatalog", () => {
-  it("treats the hosted home as ready even though its Back returns to Connect Apps", () => {
+  it("treats the hosted home as ready even though its Back returns to Connections", () => {
     expect(catalogTemplateTools(HOME)).toBe(true);
     expect(nestedTemplatesCatalog(HOME)).toBe(false);
   });
@@ -43,13 +43,13 @@ describe("openTemplatesCatalog", () => {
   });
 
   it("clicks the sidebar foot's button by the name the app shows, connectApps.title", () => {
-    // #4169 renamed the window from Plugins to Connect Apps; the smokes kept
+    // #4169 renamed the window from Plugins to Connections; the smokes kept
     // clicking "Plugins", which names nothing any more (#3568).
     expect(CONNECT_APPS_BUTTON).toBe(EN["connectApps.title"]);
-    expect(CONNECT_APPS_BUTTON).toBe("Connect apps");
+    expect(CONNECT_APPS_BUTTON).toBe("Connections");
   });
 
-  it("opens Connect Apps and its Bot templates button, then waits for Import and Share a team", async () => {
+  it("opens Connections and its Bot templates button, then waits for Import and Share a team", async () => {
     expect(BOT_TEMPLATES_BUTTON).toBe(EN["connectApps.botTemplates"]);
     const { flow: catalog, clicks } = flow([
       `button "${CONNECT_APPS_BUTTON}"`,

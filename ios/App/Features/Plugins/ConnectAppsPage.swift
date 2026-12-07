@@ -316,7 +316,7 @@ struct ConnectAppsPage: View {
             ConnectAppsMain(model: model, bots: bots, botsShown: botsShown, initialTab: initialTab, scopeControl: scopeControl, openBot: openBot, close: close, push: open)
                 // the desktop window's body: the plugins frame is inset, not the stack's black
                 .background { if embedded { desktopTheme.inset.ignoresSafeArea() } }
-                .navigationTitle(String(localized: "Connect apps"))
+                .navigationTitle(String(localized: "Connections"))
                 .navigationBarTitleDisplayMode(.inline)
                 // the window has its title; the phone draws the reference's bar
                 .toolbar(.hidden, for: .navigationBar)
@@ -364,7 +364,7 @@ struct ConnectAppsPage: View {
         .onValueChange(of: scenePhase) { phase in
             if phase == .active { Task { await model.load(session) } }
         }
-        .alert(String(localized: "Connect apps"), isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
+        .alert(String(localized: "Connections"), isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button(String(localized: "OK"), role: .cancel) {}
         } message: {
             Text(verbatim: model.message ?? "")
@@ -744,7 +744,7 @@ struct ConnectAppsMain: View {
                 // PluginsPanelView.tsx `data-plugins-scope-empty`
                 // (`mt-2 rounded-lg bg-inset px-3 py-2 text-[12px]`), over the list
                 Section {
-                    Text("No marketplace yet. Add one in Connect Apps > Sources.")
+                    Text("No marketplace yet. Add one in Connections > Sources.")
                         .font(theme.font(12))
                         .foregroundStyle(theme.inkSecondary)
                         .frame(minHeight: 18)
@@ -1009,7 +1009,7 @@ struct ConnectAppsMain: View {
                 GlassCircleButton(systemImage: "xmark", size: .large, accessibilityLabel: "Close", action: close)
                     .accessibilityIdentifier("connect-apps-done")
             }
-            Text("Connect apps").font(.headline).lineLimit(2)
+            Text("Connections").font(.headline).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
             Button { model.query = ""; tab = .installed } label: {
                 HStack(spacing: 4) {
@@ -1028,7 +1028,7 @@ struct ConnectAppsMain: View {
                 Button { Task { await model.load(session) } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .accessibilityIdentifier("connect-apps-refresh")
                 if shownTabs.contains(.pages) {
-                    Button { model.query = ""; tab = .pages } label: { Label("Published pages", systemImage: "doc.text") }
+                    Button { model.query = ""; tab = .pages } label: { Label("My apps", systemImage: "doc.text") }
                         .accessibilityIdentifier("connect-apps-view.pages")
                 }
                 if shownTabs.contains(.sources) {
@@ -1059,7 +1059,7 @@ struct ConnectAppsMain: View {
     }
 
     private var searchField: some View {
-        SettingsSearchField(prompt: "Search across apps and skills", text: $model.query, identifier: "connect-apps-search",
+        SettingsSearchField(prompt: "Search across plugins and skills", text: $model.query, identifier: "connect-apps-search",
                             height: CGFloat(PhoneSheetMetrics.searchHeight), textSize: CGFloat(PhoneSheetMetrics.searchTextSize),
                             trailing: current == .discover || current == .installed ? AnyView(sortMenu) : nil)
     }

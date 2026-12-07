@@ -242,7 +242,7 @@ struct DesktopSecuritySettings: View {
         case .money: Text("Money")
         case .externalSend: Text("Sending outside")
         case .alwaysGrant: Text("Always allow")
-        case .publishPage: Text("Publishing a page")
+        case .publishPage: Text("Publishing an app")
         case .ruleChange: Text("Changing approval rules")
         }
     }
@@ -254,7 +254,7 @@ struct DesktopSecuritySettings: View {
         case .money: Text("Paying, charging, refunding or transferring.")
         case .externalSend: Text("An email, a message or a post that reaches someone else.")
         case .alwaysGrant: Text("Remembering an approval so the bot no longer asks.")
-        case .publishPage: Text("Putting a page or a site online.")
+        case .publishPage: Text("Putting an app or a site online.")
         case .ruleChange: Text("A rule that allows, or a looser permission mode for a bot.")
         }
     }

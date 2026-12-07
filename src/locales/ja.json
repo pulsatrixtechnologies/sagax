@@ -3484,7 +3484,6 @@
   "routineEditor.copy": "コピーを作成",
   "routineEditor.hint.duplicate": "この設定で新しいルーティンを作成します。",
   "botPanel.library.kind.artifact": "アーティファクト",
-  "botPanel.library.pageTitle": "ページ: {state}",
   "botPanel.library.pageState.draft": "下書き",
   "botPanel.library.pageState.private": "自分に公開",
   "botPanel.library.pageState.org": "組織に公開",

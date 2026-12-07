@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 
-import { annotateAppleEventsFailure, attachmentName, botTmpDir, botTmpName, bridgeOperationError, commandEnvironment, commandNeedsAppleEvents, commandSetIdProgram, createDesktopBridge, commandNamesAppData, createLocalVm, executeBridgeOperation, localPath, removeClosedTree, sandboxedCommandArgv, sweepBotTmpRoot, validBridgeOperation, vmCommandWithBotTmp } from "./desktop-bridge.mjs";
+import { annotateAppleEventsFailure, attachmentName, botTmpDir, botTmpName, bridgeOperationError, commandEnvironment, computerIdentity, commandNeedsAppleEvents, commandSetIdProgram, createDesktopBridge, commandNamesAppData, createLocalVm, executeBridgeOperation, localPath, removeClosedTree, sandboxedCommandArgv, sweepBotTmpRoot, validBridgeOperation, vmCommandWithBotTmp } from "./desktop-bridge.mjs";
 import net from "node:net";
 import { zipArchive } from "../server/testing/archive-fixtures.mjs";
 
@@ -1186,4 +1186,64 @@ test("the Local VM command gets the bot's own TMPDIR; the person's other bots' f
   assert.equal(seen.at(-1), vmCommandWithBotTmp("ls", adaName));
   await executeBridgeOperation({ action: "vm_run_command", command: `cat /tmp/sagax-bots/${adaName}/x`, tmp_scope: bob }, { ...deps(home), localVm, botTmpKey: key }, signal());
   assert.equal(seen.at(-1), vmCommandWithBotTmp(`cat /tmp/sagax-bots/${adaName}/x`, botTmpName(bob, key)));
+});
+
+test("2026-12-06: a Mac registers under the name the person gave it, with the network names it had", async () => {
+  const calls = [];
+  const run = async (file, args) => {
+    calls.push([file, ...args]);
+    if (args[1] === "ComputerName") return { stdout: "Ada's MacBook Pro\n" };
+    if (args[1] === "LocalHostName") return { stdout: "Adas-MacBook-Pro\n" };
+    throw new Error("unexpected");
+  };
+  assert.deepEqual(await computerIdentity({ platform: "darwin", hostname: "ADA-MBP.localdomain", run }), {
+    name: "Ada's MacBook Pro", aliases: ["ADA-MBP.localdomain", "Adas-MacBook-Pro.local"],
+  });
+  assert.deepEqual(calls.map(call => call.slice(0, 3)), [["/usr/sbin/scutil", "--get", "ComputerName"], ["/usr/sbin/scutil", "--get", "LocalHostName"]]);
+  // no scutil answer: the host name, as before
+  assert.deepEqual(await computerIdentity({ platform: "darwin", hostname: "Adas-MacBook-Pro.local", run: async () => { throw new Error("no"); } }), { name: "Adas-MacBook-Pro.local", aliases: [] });
+  // a name that is already the host name is not an alias of itself
+  assert.deepEqual(await computerIdentity({ platform: "darwin", hostname: "studio", run: async (_file, args) => ({ stdout: args[1] === "ComputerName" ? "Studio" : "" }) }), { name: "Studio", aliases: [] });
+  // Windows and Linux keep their host name, which the network does not change
+  assert.deepEqual(await computerIdentity({ platform: "win32", hostname: "NIMBUS-PC", run }), { name: "NIMBUS-PC", aliases: [] });
+  assert.equal(calls.length, 2);
+});
+
+test("2026-12-06: the connect carries the other names, and an older server that refuses them still gets the computer", async () => {
+  const bodies = [];
+  const server = http.createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const send = value => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(value)); };
+    if (req.url === "/api/auth/session") return send({ kind: "session", identity: "perspicax" });
+    if (req.url === "/api/me/preferences") return send({ preferences: {} });
+    if (req.url === "/api/desktop-bridge/connect") {
+      const parsed = JSON.parse(body);
+      bodies.push(parsed);
+      // an older server: the field is unknown
+      if (parsed.aliases) { res.statusCode = 400; return send({ error: "Invalid desktop registration" }); }
+      return send({ ok: true });
+    }
+    if (req.url.endsWith("/poll")) { await new Promise(resolve => setTimeout(resolve, 200)); return send({ job: null }); }
+    res.statusCode = 404; send({});
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const home = sandboxHome();
+  const bridge = createDesktopBridge({
+    environment: () => ({ id: "org", name: "Example", origin }), fetch: globalThis.fetch, cookieHeader: async () => "",
+    home, attachmentsDir: path.join(home, "tmp"), protectedPaths: [path.join(home, "app-data")], activityFile: path.join(home, "app-data", "bridge-activity.jsonl"),
+    WebSocketImpl: null, platform: "darwin", retryMs: 50,
+    identity: async () => ({ name: "Ada's MacBook Pro", aliases: ["ADA-MBP.localdomain"] }),
+  });
+  bridge.sync();
+  for (let tries = 0; tries < 100 && bodies.length < 2; tries++) await new Promise(resolve => setTimeout(resolve, 30));
+  bridge.close();
+  server.close();
+  assert.equal(bodies[0].name, "Ada's MacBook Pro");
+  assert.deepEqual(bodies[0].aliases, ["ADA-MBP.localdomain"]);
+  assert.equal(bodies[1].name, "Ada's MacBook Pro");
+  assert.equal(bodies[1].aliases, undefined);
+  assert.deepEqual(bodies[1].capabilities, bodies[0].capabilities);
+  fs.rmSync(home, { recursive: true, force: true });
 });

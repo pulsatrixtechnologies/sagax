@@ -93,6 +93,7 @@ import { Layers, LogOut, PanelLeft, UserRound } from "lucide-react";
 import { backgroundThreads, isListedBotThread, listedRows, personThreads, type ThreadListChoice } from "../../shared/background-threads";
 import { hideFromSidebar } from "@/lib/sidebar-hidden";
 import { PersonAvatar } from "./MessageAuthor";
+import { useGroupPicture } from "@/hooks/use-group-picture";
 import { SidebarSharerBadge } from "./SidebarSharerBadge";
 import { botSharer } from "@/lib/bot-sharer";
 import { botShareState, sameBotShareState } from "@/lib/bot-share-state";
@@ -256,8 +257,10 @@ function openBotContextMenu(onMenu: (menu: MenuState) => void, botId: string, ev
   onMenu({ botId, x: event.clientX, y: event.clientY });
 }
 
-/** A small member stack identifies a group without turning it into a card. */
-export function StackedMauses({ members, density, viewerId }: { members: Bot[]; density: SidebarDensity; viewerId: string }) {
+/** A small member stack identifies a group without turning it into a card;
+ * the group's own picture replaces it once it has one (M-20261207-033). */
+export function StackedMauses({ members, density, viewerId, picture }: { members: Bot[]; density: SidebarDensity; viewerId: string; picture?: string | null }) {
+  const own = useGroupPicture(picture);
   // the faces of the stack share one of the page's live seats (shape-alive.ts)
   const stackId = useId();
   const stackSeat = useMemo(() => ({ share: `stack-${stackId}` }), [stackId]);
@@ -266,11 +269,11 @@ export function StackedMauses({ members, density, viewerId }: { members: Bot[]; 
   // comfortable, Grok Bot's) so group and bot names share one left edge.
   const slotSize = iconOnly ? "size-12" : density === "compact" ? "size-7" : "size-9";
   const singleSize = iconOnly ? 44 : density === "compact" ? 28 : 36;
-  if (members.length <= 1) {
+  if (own.url || members.length <= 1) {
     const b = members[0];
     return (
       <div className={cn("flex shrink-0 items-center justify-center", slotSize)}>
-        {b ? <SidebarMascotAvatar botId={b.id} bot={b} primary={isViewersPrimaryBot(b, viewerId)} primaryRingClassName="ring-sidebar" state="happy" size={singleSize} animated={false} /> : <Users size={24} className="text-sidebar-ink-secondary" />}
+        {own.url ? <PersonAvatar avatarUrl={own.url} initials="" size={singleSize} onError={own.failed} /> : b ? <SidebarMascotAvatar botId={b.id} bot={b} primary={isViewersPrimaryBot(b, viewerId)} primaryRingClassName="ring-sidebar" state="happy" size={singleSize} animated={false} /> : <Users size={24} className="text-sidebar-ink-secondary" />}
       </div>
     );
   }
@@ -394,7 +397,7 @@ export function GroupListItem({
     >
       {peer
         ? <span data-sidebar-row-avatar className={cn("flex shrink-0 items-center justify-center", density === "icons" ? "size-12" : density === "compact" ? "size-7" : "size-9")}><PersonAvatar avatarUrl={peer.avatarUrl} initials={peer.initials} size={density === "icons" ? 44 : density === "compact" ? 28 : 36} presenceId={peer.id} presenceRing="border-sidebar" /></span>
-        : <span data-sidebar-row-avatar className="flex shrink-0"><StackedMauses members={members} density={density} viewerId={viewerActorId(state.config)} /></span>}
+        : <span data-sidebar-row-avatar className="flex shrink-0"><StackedMauses members={members} density={density} viewerId={viewerActorId(state.config)} picture={group.avatarUrl} /></span>}
       <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", density === "icons" && "hidden")}>
         <div className="flex items-baseline justify-between gap-2">
           <span className={cn("flex min-w-0 grow items-center gap-1.5 text-[14px] leading-5 text-sidebar-ink", (selected && !expanded) || group.unread ? "font-semibold" : "font-medium")}>

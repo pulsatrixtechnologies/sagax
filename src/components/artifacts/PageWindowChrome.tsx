@@ -62,21 +62,27 @@ function usePageWindowInset(): string | undefined {
 }
 
 /** Where a page's bar sits, as classes for PageSurface: the bar itself
- * (`header`), what is drawn right under it in the page's column (`under`)
- * and the side panel (`side`). Over its conversation and in a browser tab
- * the bar floats over the page, as it always has. In the page's own window
- * (`own`) it is a row above the app, the height of the main window's bars
- * (h-14, --app-topbar-height), on the window's ground with a hairline under
- * it as the main window's docked bars have: the app's frame starts under it
- * and nothing in the page's column has to keep clear of it. `shown` is the
- * hover state (#2336): only the bar's controls fade, the row stays. */
+ * (`header`), the page's column (`column`), the side panel (`side`), and
+ * whether the bar and the page's foot carry a bot chat's fades (`fade`).
+ * Over its conversation, from My apps and in a browser tab the bar floats as
+ * a bot chat's header does, with that chat's fades (ChatEdgeFade,
+ * M-20261207-049): its band is the page's ground, so the app's column starts
+ * under the bar and only the fade's short reach falls over the app's first
+ * row; the side panel's first line starts past that reach. In the page's own
+ * window (`own`) it is a row above the app, the height of the main window's
+ * bars (h-14, --app-topbar-height), on the window's ground with a hairline
+ * under it as a chat's own window has (no fade there): the app's frame
+ * starts under it and nothing in the page's column has to keep clear of it.
+ * `shown` is the hover state (#2336): only the bar's controls fade, the row
+ * stays. */
 export function usePageBar(own: boolean, shown: boolean) {
   const inset = usePageWindowInset();
-  if (!own) return { header: "absolute inset-x-0 top-0", under: "mt-14", side: "pt-16" };
+  if (!own) return { header: "absolute inset-x-0 top-0", column: "pt-14", side: "pt-20", fade: true };
   return {
     header: cn("relative shrink-0 border-b border-hairline/40 bg-app [&>*]:transition-opacity [&>*]:duration-150 motion-reduce:[&>*]:transition-none", !shown && "[&>*]:opacity-0", inset),
-    under: undefined,
+    column: undefined,
     side: undefined,
+    fade: false,
   };
 }
 

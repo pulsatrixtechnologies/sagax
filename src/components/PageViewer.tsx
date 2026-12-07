@@ -36,6 +36,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
+import { ChatEdgeFade } from "./ChatEdgeFade";
+import { ChatBottomEdge } from "./ChatHeaderBar";
 import { useHoverChrome, usePageBar } from "./artifacts/PageWindowChrome";
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
 import { pagePlace, rememberPagePlace } from "@/lib/open-page";
@@ -551,15 +553,19 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     // there, the bar is a row above the app and its strip drags the window
     // (M-20261207-027); the app's column below it is no-drag (the body).
     <div ref={rootRef} data-page-surface={pageId} data-page-chrome={hideChrome ? (chrome.shown ? "shown" : "hidden") : undefined} {...chrome.rootProps} className={cn(!hideChrome && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
-      {/* floats over the page, as the reference design draws it: the page
-          runs to the top edge; only the round buttons and the pill catch
-          the pointer. In the page's own window, a row above it (usePageBar). */}
+      {/* floats over the page as a bot chat's header does, with its fade
+          (M-20261207-049): the band is the page's ground, the app's column
+          starts under it, and only the fade's short reach falls over the
+          app's first row; only the round buttons and the pill catch the
+          pointer, never the fade. In the page's own window, a row above it
+          (usePageBar). */}
       {/* @container: on a narrow page (a phone, a split pane) Share keeps only
           its icon. Three columns: the side ones never shrink under their
           buttons and share what is left, so the title pill stays centred
           while it can and is cut short before it runs under a button (390 px,
           lot 5; the chat toggle and Download joined the right, #4099). */}
-      <header ref={headerRef} data-page-header className={cn("@container/pagehead pointer-events-none z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>*]:pointer-events-auto", bar.header)}>
+      <header ref={headerRef} data-page-header className={cn("@container/pagehead pointer-events-none z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>:not([data-chat-edge-fade])]:pointer-events-auto", bar.header)}>
+        {bar.fade && <ChatEdgeFade edge="top" />}
         {/* #2336/#6379: no native title bar. The strip is always there, hidden header or not: a page window moves by grabbing anywhere along its top; every control after it is no-drag (M-20261207-027). */}
         {hideChrome && <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />}
         <div className="flex min-w-0 items-center gap-2 justify-self-start">
@@ -684,9 +690,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
       {/* the app's column: never a drag region, so nothing drawn before it
           in the document (a window's drag strip) can take its clicks */}
       <div data-page-body className="window-no-drag flex min-h-0 flex-1">
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", bar.column)}>
           {(annotating || error || capsShown) && !gone && !(failed && !src) && (
-            <div className={bar.under}>
+            <div>
               <PageCapabilityStrip broker={broker} />
               {annotating && <p role="status" className="border-y border-hairline/30 bg-accent/10 px-3 py-1.5 text-[12px] text-ink">{t("pages.annotate.hint")}</p>}
               {error && <p role="alert" className="px-3 py-1.5 text-[12px] text-danger">{error}</p>}
@@ -723,7 +729,10 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
             />
           )}
           {ask && edited && !gone && <PageEditUndo botName={ask.botName} busy={busy} onUndo={() => void undoEdit()} onClose={() => setEdited(null)} />}
-          {footer}
+          {/* the page's foot as a bot chat's (M-20261207-049): the docked
+              composer sits on the ground under the app, never over it, and
+              the fade rises above it, or above the bottom edge without one */}
+          {bar.fade ? <ChatBottomEdge className="z-[3]">{footer}</ChatBottomEdge> : footer}
         </div>
         {page && panel && (
           <aside data-page-side={panel} className={cn("flex w-[min(380px,40vw)] shrink-0 flex-col gap-3 overflow-y-auto border-l border-hairline/40 bg-panel p-3 text-[12.5px]", bar.side)}>

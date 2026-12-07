@@ -4,17 +4,20 @@
 // with neither has no person behind it (made by the server itself or its
 // operator): its organization admins act as its owner.
 //
-// Only the owner changes the name, instructions, working folder, default
-// responder and members, and deletes the group. Anyone else listed may
+// Only the owner changes the name, picture, instructions, working folder,
+// default responder and members, and deletes the group. Anyone else listed may
 // still leave it (remove only themselves from its people) and bring their
 // own bots in or take them out, never another person's. An organization
 // admin gets no override on content; deleting stays open to them for
 // moderation (channel.moderate on a room, server/auth/authz.ts).
 
+import { changesGroupPicture } from "./group-picture.ts";
+
 type OwnedGroup = {
   createdBy?: string;
   humanIds?: readonly string[];
   name?: string;
+  avatarUrl?: string | null;
   bulletin?: string;
   cwd?: string;
   defaultResponder?: unknown;
@@ -95,13 +98,14 @@ export function pairChannelOwnedBy(
 }
 
 /** The fields only the owner may change. */
-export const OWNER_ONLY_GROUP_FIELDS = ["name", "bulletin", "cwd", "defaultResponder", "memberIds", "humanIds", "mentionAll"] as const;
+export const OWNER_ONLY_GROUP_FIELDS = ["name", "avatarUrl", "bulletin", "cwd", "defaultResponder", "memberIds", "humanIds", "mentionAll"] as const;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 function changes(group: OwnedGroup, field: (typeof OWNER_ONLY_GROUP_FIELDS)[number], value: unknown): boolean {
   switch (field) {
     case "name": return typeof value !== "string" || value.trim() !== (group.name ?? "");
+    case "avatarUrl": return changesGroupPicture(group, value);
     case "bulletin": return value !== (group.bulletin ?? "");
     case "cwd": return (typeof value === "string" ? value.trim() || null : value ?? null) !== (group.cwd ?? null);
     case "defaultResponder": return !same(value, group.defaultResponder);

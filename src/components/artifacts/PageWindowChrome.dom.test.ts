@@ -162,8 +162,9 @@ const after = (first: Element, second: Element) => Boolean(first.compareDocument
 
 // Geometry. happy-dom lays nothing out, so the vertical box each element
 // takes in the window is read off its layout classes (Tailwind: h-14 is
-// 56px, h-[52px] 52px, size-9 36px, mt-14 a 56px margin): an absolute box at
-// top-0 sits at its parent's top; an in-flow box stacks under the in-flow
+// 56px, h-[52px] 52px, size-9 36px, mt-14 a 56px margin, pt-14 a 56px
+// padding): an absolute box at top-0 sits at its parent's top (its padding
+// box); an in-flow box starts under its parent's padding and stacks under the in-flow
 // boxes before it in a column (a block, a flex-col or a grid), beside them
 // in a row (flex); a row is as tall as its tallest child; an unknown height
 // runs to the bottom of the window; a box never runs out of its parent's.
@@ -181,6 +182,7 @@ const height = (element: Element): number => {
   return row && element.children.length ? Math.max(...[...element.children].map(height)) : Infinity;
 };
 const marginTop = (element: Element) => (element.classList.contains("mt-14") ? 56 : 0);
+const paddingTop = (element: Element) => (element.classList.contains("pt-14") ? 56 : 0);
 const outOfFlow = (element: Element) => element.classList.contains("absolute") || element.classList.contains("fixed");
 function span(element: Element): Span {
   const parent = element.parentElement!;
@@ -188,9 +190,12 @@ function span(element: Element): Span {
   let top = box.top;
   if (outOfFlow(element)) {
     expect(element.classList.contains("top-0"), `an absolute box the model does not place: ${element.outerHTML.slice(0, 80)}`).toBe(true);
-  } else if (!parent.classList.contains("flex") || parent.classList.contains("flex-col")) {
-    for (let before = element.previousElementSibling; before; before = before.previousElementSibling) {
-      if (!outOfFlow(before)) top += marginTop(before) + height(before);
+  } else {
+    top += paddingTop(parent);
+    if (!parent.classList.contains("flex") || parent.classList.contains("flex-col")) {
+      for (let before = element.previousElementSibling; before; before = before.previousElementSibling) {
+        if (!outOfFlow(before)) top += marginTop(before) + height(before);
+      }
     }
   }
   top += marginTop(element);
@@ -367,7 +372,7 @@ describe("a page's own window: its header keeps clear of the system's buttons an
     }
   });
 
-  it("a page over its conversation (the main window) is unchanged: the bar floats over the page, no room, no strip, no drawn buttons", async () => {
+  it("a page over its conversation (the main window): the bar floats over the page with a bot chat's top fade, the app's column under it, no room, no strip, no drawn buttons", async () => {
     delete window.artifactWindowSelf;
     const { PageSurface } = await load("win32");
     draw(createElement(PageSurface, { pageId: "abcdefgh12345678", onClose: () => {} } as never));
@@ -378,10 +383,14 @@ describe("a page's own window: its header keeps clear of the system's buttons an
     expect(host.querySelector("[data-page-drag]")).toBeNull();
     expect(host.querySelector("button[aria-label='Close']")).toBeNull();
     expect((host.querySelector("[data-page-surface]") as HTMLElement).className).toContain("window-no-drag");
-    // the page runs to the top edge, under the floating bar, as before
+    // the bar floats, as before; M-20261207-049: it carries a bot chat's top
+    // fade, whose band is the page's ground, so the app's column starts
+    // under the bar instead of at the top edge (the band would hide the app's
+    // first row); only the fade's short reach falls over the app
     for (const name of ["absolute", "inset-x-0", "top-0"]) expect(header.classList.contains(name), name).toBe(true);
     for (const name of ["relative", "bg-app", "border-b"]) expect(header.classList.contains(name), name).toBe(false);
-    expect(span(host.querySelector("[data-page-viewer-frame]")!).top).toBe(0);
+    expect(header.querySelector(':scope > [data-chat-edge-fade="top"]')).not.toBeNull();
+    expect(span(host.querySelector("[data-page-viewer-frame]")!).top).toBe(56);
     expect(span(header)).toEqual({ top: 0, bottom: 56 });
   });
 });

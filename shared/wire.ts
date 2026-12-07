@@ -37,7 +37,7 @@ import type { OrgEngineMove } from "./offered-engines.ts";
 import type { EmailSendRequestCard } from "./email-draft-send.ts";
 import type { XPostRequest } from "./x-post.ts";
 import type { TurnDigest } from "./digest.ts";
-import type { BotAvatarCrop } from "./bot-avatar.ts";
+import type { BotAvatarCrop, GroupPicture } from "./bot-avatar.ts";
 import type { MascotBodyId } from "./mascot-bodies.ts";
 import type { MascotColorName } from "./mascot-colors.ts";
 import type { MascotSkinId } from "./mascot-skins.ts";
@@ -1777,7 +1777,7 @@ export interface GroupTask {
 
 /** A room as a client may see it: the record plus the computed working
  * flag (publicGroupState). */
-export interface WireGroup {
+export interface WireGroup extends GroupPicture {
   /** Computed from the usage ledger, not stored in groups.json. */
   usage?: GroupThreadUsage | null;
   /** transient: each member's context in the active thread, from its last

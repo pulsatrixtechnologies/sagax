@@ -191,6 +191,22 @@ describe("a page opened from its card in the real ChatView (stage default)", () 
     expect(container.querySelector("[data-page-close]")?.getAttribute("aria-label")).toBe(t("pages.backToChat"));
   });
 
+  it("docks the composer at the page's foot with a bot chat's fades, never over the app (M-20261207-049)", async () => {
+    await openTheCard();
+    const surface = container.querySelector<HTMLElement>(`[data-page-surface="${pageId}"]`)!;
+    const frame = surface.querySelector("iframe[data-page-viewer-frame]")!;
+    const foot = dock()!.closest<HTMLElement>("[data-chat-bottom-edge]");
+    // the dock is in the page column's flow, after the app: the app ends above it
+    expect(foot).not.toBeNull();
+    expect(foot!.parentElement).toBe(frame.parentElement);
+    expect(frame.compareDocumentPosition(foot!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dock()!.classList.contains("absolute")).toBe(false);
+    expect(foot!.classList.contains("absolute")).toBe(false);
+    // the chat's own fades: under the bar and above the composer, as in the chat
+    expect(foot!.querySelector(':scope > [data-chat-edge-fade="bottom"]')).not.toBeNull();
+    expect(surface.querySelector('[data-page-header] > [data-chat-edge-fade="top"]')).not.toBeNull();
+  });
+
   it("sends the open page as the message's context", async () => {
     await openTheCard();
     const field = input();

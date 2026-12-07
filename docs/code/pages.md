@@ -210,6 +210,27 @@ scrolls to `y` and posts `sagax-page-scroll` with a number to the app, so a
 new version the bot proposes is drawn in place at the same place. A reading
 link never takes these. Sandbox, CSP and isolation are unchanged.
 
+The open page has a bot chat's edge fades (M-20261207-049, #6671), the same
+`ChatEdgeFade` as the chat's header and composer dock, never a second one.
+Over its conversation, from My apps and in a browser tab (`usePageBar`,
+src/components/artifacts/PageWindowChrome.tsx, `fade`), the floating bar
+carries the top fade: its band is the page's ground and its 24 px reach falls
+over the app. An app's frame cannot scroll under something outside it, and
+an app often has its tabs or its own header at its very top, so the app's
+column starts under the bar (`pt-14`): the band never hides the app's first
+row, only the fade's short reach is over it. A side panel's first line
+starts past that reach (`pt-20`). The page's foot is `ChatBottomEdge`, after
+the app in its column: with no composer it is a 0 px edge whose 16 px fade
+rises over the app's last row; in stage the docked composer is inside it, in
+the column's flow, so the app ends above the composer's ground, as a
+transcript ends above the chat's dock. The fades never take a click: the
+bar's `[&>…]:pointer-events-auto` leaves `[data-chat-edge-fade]` out. A page
+in a window of its own keeps its row with a hairline (M-20261207-027), as a
+chat in its own window does: no fade there. Tests:
+`PageViewer.edge-fade.dom.test.ts`; captures:
+`scripts/capture/page-edge-fade.mjs` (a synthetic app with its tabs at the
+top, beside the real chat, light and dark).
+
 Share is one popover (src/components/PageShare.tsx), the only place a page's
 sharing is chosen (open page, Settings > Published pages, the Library):
 Add people or groups (directory people and teams, `POST /api/pages/:id/invite`

@@ -31,6 +31,8 @@ function publicGroupState(record: GroupRecord): WireGroup {
   const owner = host.IDENTITY.kind === "perspicax" && !group.dm ? { ownerId: groupOwnerId(group) } : {};
   return {
     ...group, ...owner,
+    // M-20261207-033: always named, so a picture removed here leaves every client
+    avatarUrl: record.avatarUrl ?? null,
     tasks: record.dm ? undefined : tasks,
     // Always present so a client can tell "back to the group default"
     // apart from a partial patch that did not mention the field.

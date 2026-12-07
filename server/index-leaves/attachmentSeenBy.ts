@@ -7,11 +7,14 @@
  *   - a bot whose picture it is: the people who see that bot (its owner and
  *     those it is shared with), the members of a room it is in, and the
  *     organization when the bot is published to its catalogue;
+ *   - a group's own picture: whoever sees that group (M-20261207-033);
  *   - the new-bot template's picture: every member, who opens New bot on it;
  *   - a routine's attached file: whoever sees that routine whole.
  * Nobody else, an administrator included: a file no such object uses is
  * its uploader's only. */
 import { basename } from "node:path";
+
+import { groupPictureUse } from "../groups/group-picture.ts";
 
 export type Host = Record<string, any>;
 
@@ -29,6 +32,8 @@ function attachmentSeenBy(name: string, viewerId: string) {
     if (bot.catalog?.published && !bot.archived && !bot.archivedAt) return true;
     if (host.store.groups.some((group) => group.memberIds?.includes(bot.id) && host.groupVisible(group, viewerId))) return true;
   }
+  // a group's own picture: whoever sees that group
+  if (groupPictureUse(host.store.groups, url, (group) => host.groupVisible(group, viewerId)).seen) return true;
   // the new-bot template's picture: every member opens New bot on it
   if (host.cfg?.newBotDefaults?.profile?.avatarUrl === url) return true;
   // a routine's attached file: whoever sees the routine with its attachments

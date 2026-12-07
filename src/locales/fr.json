@@ -3082,6 +3082,8 @@
   "room.leave.last": "Tu es la dernière personne du groupe : tu ne peux pas le quitter. Supprime-le plutôt.",
   "room.roster.left": "{name} a quitté le groupe",
   "groupPanel.ownerOnly": "Seul le propriétaire du groupe peut modifier ces réglages.",
+  "groupPanel.picture.add": "Ajouter une photo de groupe",
+  "groupPanel.picture.change": "Changer la photo du groupe",
   "groupPanel.people": "Gens",
   "groupPanel.tab.instructions": "Instructions",
   "groupPanel.tab.memory": "Mémoire",

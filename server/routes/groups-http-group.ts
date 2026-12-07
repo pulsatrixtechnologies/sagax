@@ -4,6 +4,7 @@ import { clientGroupPatchViolation } from "../auth/request-auth.ts";
 import { validateBotCwd } from "../bots/bot-cwd.ts";
 import { cloudThreadRefusal } from "../cloud-thread-refusal.ts";
 import { groupLeftLine, planGroupLeave } from "../groups/group-leave.ts";
+import { changesGroupPicture } from "../groups/group-picture.ts";
 import { groupPatchOwnerRefusal, mayDeleteGroup } from "../groups/group-ownership.ts";
 import { deleteGroupMemory } from "../memory/group-memory.ts";
 import { peopleDmForViewer, peopleDmPatchRefusal, peopleDmThreadUnreadPatch, peopleDmUnreadPatch } from "../people/people-dms.ts";
@@ -98,10 +99,10 @@ export async function patchGroup(deps: GroupsHttpDeps, ctx: RouteContext, _scrat
     if (refusal) return json(res, 403, { error: refusal, code: "not_allowed" });
   }
   const fromSection = sectionKey(existingGroup?.section);
-  // On a Cloud home a room's name and bulletin are its opener's (or the owner's).
+  // On a Cloud home a room's name, picture and bulletin are its opener's (or the owner's).
   const renamed = store.group(m[1]);
   if (renamed && body && typeof body === "object" &&
-    ((body.name !== undefined && body.name !== renamed.name) || (body.bulletin !== undefined && body.bulletin !== (renamed.bulletin ?? "")))) {
+    ((body.name !== undefined && body.name !== renamed.name) || (body.avatarUrl !== undefined && changesGroupPicture(renamed, body.avatarUrl)) || (body.bulletin !== undefined && body.bulletin !== (renamed.bulletin ?? "")))) {
     const notYours = cloudThreadRefusal(auth, renamed.threadId);
     if (notYours) return json(res, 403, { error: notYours });
   }

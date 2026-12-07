@@ -339,6 +339,32 @@ working folder (empty means each bot's own folder). Keep these rules:
   `setup` (`bulletin`, `defaultResponder`) to create a group in one call.
 - A remote client sees no Advanced tab and the instructions read-only.
 
+### Group picture (M-20261207-033, #6664)
+
+A group may wear its own picture instead of its member faces
+(`server/groups/group-picture.ts`; covered by its test,
+`server/index-leaves/updateChannel.picture.test.ts`,
+`server/index-leaves/publicGroupState.picture.test.ts`,
+`src/components/group-panel/GroupPictureButton.dom.test.ts`):
+
+- Stored as a bot's picture is: the image goes to the attachment store
+  (`storeAvatarImage` in `src/components/appearance/AvatarSources.tsx`, the
+  bot's upload) and the group keeps its `/api/attachments/<name>` URL in
+  `avatarUrl`, checked by `botAvatarUrlSchema` and the stored-file test.
+  `PATCH /api/groups/:id { avatarUrl: url | null }` sets or removes it; the
+  wire always names it (null without one), so a removal reaches every client.
+- Whoever may rename the group sets it: `avatarUrl` sits beside `name` in
+  `OWNER_ONLY_GROUP_FIELDS`, `CLIENT_GROUP_PATCH_FIELDS` and a Cloud home's
+  opener rule. A bot pair and a conversation between two people take none.
+- Whoever sees the group reads the image (`attachmentSeenBy`,
+  `VisibleSet.attachment`), nobody else.
+- Set from the group panel's avatar (`GroupPictureButton`): a click opens the
+  file picker, or Change photo / Remove photo once there is one; a drop or a
+  paste on it works as on a bot's avatar. Drawn by `GroupAvatarStack` (the
+  panel, the header pill, the palette) and the sidebar row (`StackedMauses`),
+  round, through `PersonAvatar`; the faces come back if it fails to load.
+- The iPhone and iPad apps do not read it yet.
+
 ### Group owner (organization server)
 
 On an organization server (`SAGAX_IDENTITY=perspicax`) only a group's owner
@@ -349,7 +375,7 @@ PT-4 in `server/org/org-private-threads.e2e.test.ts`):
 - The owner is `createdBy`, else the first person in `humanIds`, else
   nobody, and then the organization admins act as owner. The wire group
   carries it as `ownerId` (absent on a solo server, where nothing changes).
-- Only the owner changes the name, instructions, working folder, default
+- Only the owner changes the name, picture, instructions, working folder, default
   responder, bots and people (`PATCH /api/groups/:id` answers 403
   `not_group_owner`). Anyone listed may remove only themselves (leave),
   and add or remove their own bots (never another person's, never a

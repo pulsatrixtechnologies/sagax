@@ -374,6 +374,18 @@ les deux personnes partagent (`GET /api/people/:id/library`), même allure que
 la Bibliothèque d'un bot. **Succès** : carte publique (niveau, titre, barre,
 déblocages récents, grille) ; si la personne ne partage rien, une note privée.
 
+### 2.3c Photo d'un groupe
+
+**Bureau et web (M-20261207-033, #6664).** L'avatar en tête du panneau du groupe
+(144 px, à la place de la mascotte du bot) est la photo du groupe quand il en a
+une, ronde ; sinon les visages de ses bots, ou le glyphe des personnes de la barre
+latérale s'il n'a aucun bot. Qui peut renommer le groupe clique dessus : sans
+photo, le choix du fichier s'ouvre ; avec une photo, un petit menu (Changer la
+photo, Retirer la photo). Glisser-déposer ou coller une image marche comme sur
+l'avatar d'un bot. Une pastille caméra paraît au survol et au focus clavier
+seulement. Les autres voient la photo, rien à cliquer. La même photo remplace
+les visages dans la rangée de la barre latérale, la pilule d'en-tête et la palette.
+
 ### 2.4 Pages d'édition du bot
 
 - Décision de JC du 2026-11-04 : aucun réglage de profil Perspicax par bot,
@@ -1229,6 +1241,16 @@ cette conversation. Aucun fil d'Ariane ni autre bouton de retour. La fenêtre G�
 (style, audience, mises à jour, versions) reste une fenêtre ; un exemple reste dans sa
 fenêtre d'aperçu.
 
+**Les fondus d'un chat de bot (M-20261207-049, #6671).** Une app ouverte en page (depuis
+« Mes apps » ou sa conversation) a les mêmes fondus qu'un chat de bot, par le même
+composant (`ChatEdgeFade`) : sous la barre du haut, une bande du fond de la page puis
+un fondu de 24 px sur l'app ; en bas, un fondu de 16 px au-dessus du bord, ou au-dessus
+du compositeur posé, qui repose sur le fond sous l'app comme dans le chat. L'app
+commence sous la barre : la bande ne cache jamais sa première rangée (ses onglets, son
+en-tête), seul le fondu passe dessus, et aucun fondu ne prend un clic. La fenêtre
+propre d'une page garde sa rangée avec un filet (M-20261207-027), comme la fenêtre
+propre d'un chat : pas de fondu.
+
 **Barre du haut, bouton de conversation et Télécharger (#4099, 2026-11-13).** La
 version installée de la référence (relevée en lecture seule, valeurs seulement) n'a
 pas encore ces deux boutons sur sa page : ses barres d'en-tête dessinent chaque action
@@ -2071,7 +2093,8 @@ and `sidebar-logo-preferences.test.ts`:
   first question, #4093). Compact density (quiet rows) is this app's own
   choice and keeps only the name and what happens now. Group and people rows
   share the inset and the 36px box (a room's stacked mascots fit inside
-  it), so every row's avatar and name start at one x in every density;
+  it; a room with its own picture shows it there, round, in place of the
+  stack, M-20261207-033), so every row's avatar and name start at one x in every density;
   people rows keep their custom label (a Sagax feature upstream does not
   have). A room is one conversation like a bot: no thread list under its
   row and no thread picker in its header (unified chat: see "One conversation: THE rule"; the owner's rule of 2026-11-05, #2098). The row actions show on

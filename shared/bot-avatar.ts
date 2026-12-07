@@ -75,3 +75,18 @@ export function botAvatarProfile(value: BotAvatarProfileInput): BotAvatarProfile
   if (url.success) profile.avatarUrl = url.data;
   return profile;
 }
+
+/** A group's own picture (M-20261207-033): the same stored image a bot's
+ * picture is (`botAvatarUrlSchema`), set and removed by whoever may rename the
+ * group (PATCH /api/groups/:id { avatarUrl }, server/groups/group-picture.ts).
+ * The wire always names it, null when the group has none, so a removal reaches
+ * every client. Without one the group draws its member faces. */
+export interface GroupPicture {
+  avatarUrl?: string | null;
+}
+
+/** The picture a group wears: its stored image, or null. Pure. */
+export function groupPictureUrl(group: GroupPicture | null | undefined): string | null {
+  const url = botAvatarUrlSchema.safeParse(group?.avatarUrl);
+  return url.success ? url.data : null;
+}

@@ -183,6 +183,15 @@ describe("VisibleSet", () => {
     expect(new VisibleSet(bots, groups, ADA).attachment("in-hr.png", lookup)).toBe(true);
   });
 
+  it("serves a group's own picture to whoever sees the group, nobody else (M-20261207-033)", () => {
+    const pictured = groups.map((group) => ({ ...group, avatarUrl: group.id === "room-pub" ? "/api/attachments/pub-room.png" : group.id === "room-mixed" ? "/api/attachments/mixed-room.png" : null }));
+    const lookup = () => [];
+    const bob = new VisibleSet(bots, pictured, BOB);
+    expect(bob.attachment("pub-room.png", lookup)).toBe(true);
+    expect(bob.attachment("mixed-room.png", lookup)).toBe(false);
+    expect(new VisibleSet(bots, pictured, ADA).attachment("mixed-room.png", lookup)).toBe(true);
+  });
+
   it("routes each path to the entity it names", () => {
     expect(pathSubject("/api/bots/hr/messages")).toEqual({ kind: "bot", id: "hr" });
     expect(pathSubject("/api/bots/hr")).toEqual({ kind: "bot", id: "hr" });

@@ -95,8 +95,9 @@ export function usesStablePrompt(input: { bot?: LocalPromptMode; engine?: LocalP
 /** Compact tool list: Claude Code, local or cloud; pi on a local host's
  * model; and (#5927) any engine that answers a model server on this machine
  * or network (`ProviderInstance.localModel`, the "Another server" chat
- * engine; #6571 pi on the person's own server there, engineOnLocalModel): a local model reads the whole request before its first token, so
- * a one-word turn sent every tool's schema and took minutes cold, and a
+ * engine; #6571 pi on the person's own server there, engineOnLocalModel):
+ * a local model reads the whole request before its first token, so a
+ * one-word turn sent every tool's schema and took minutes cold, and a
  * model with a small window could not answer at all. Other engines find
  * tools from the full tools/list, so they stay on that list. */
 export function usesCompactPrompt(input: {

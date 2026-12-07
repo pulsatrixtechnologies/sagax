@@ -31,6 +31,8 @@ export const WIDGET_THEME_TOKENS = [
   "--color-danger-ink",
   "--identity-purple",
   "--font-sans",
+  "--radius-lg",
+  "--radius-xl",
 ] as const;
 
 export type WidgetThemeToken = (typeof WIDGET_THEME_TOKENS)[number];
@@ -60,6 +62,8 @@ const FALLBACK: Record<"light" | "dark", Record<Exclude<WidgetThemeToken, "--cod
     "--color-danger": "#ff6463",
     "--color-danger-ink": "#121212",
     "--font-sans": "\"Geist Variable\", -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif",
+    "--radius-lg": "0.5rem",
+    "--radius-xl": "0.75rem",
   },
   light: {
     "--color-ink": "#161616",
@@ -82,6 +86,8 @@ const FALLBACK: Record<"light" | "dark", Record<Exclude<WidgetThemeToken, "--cod
     "--color-danger": "#d12c3a",
     "--color-danger-ink": "#ffffff",
     "--font-sans": "\"Geist Variable\", -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif",
+    "--radius-lg": "0.5rem",
+    "--radius-xl": "0.75rem",
   },
 };
 

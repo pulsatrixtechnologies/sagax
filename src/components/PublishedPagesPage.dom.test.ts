@@ -1,0 +1,351 @@
+// @vitest-environment happy-dom
+// Published pages, the full page the account menu opens: a back arrow and
+// the title, then two sections of large cards. Not published yet holds the
+// person's drafts and the samples (each marked "Sample"); Published holds what
+// is online, or an empty state. A sample opens full size without a copy, Use
+// as a start sends its copy and the new page lands beside the drafts; a page
+// of the person keeps every control it had, under its card's "⋯" (Manage is
+// a centred window, never a row under the grid). Connect
+// apps > Pages only leads here (#6381, #6419).
+import { createElement } from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { ApiError } = vi.hoisted(() => ({
+  ApiError: class ApiError extends Error {
+    status: number;
+    body?: Record<string, unknown>;
+    constructor(message: string, status: number, body?: Record<string, unknown>) {
+      super(message);
+      this.status = status;
+      this.body = body;
+    }
+  },
+}));
+
+const calls: Array<{ path: string; init?: RequestInit }> = [];
+const dispatch = vi.fn();
+let myPages: unknown[] = [];
+let samples: unknown[] = [];
+
+vi.mock("@/state/store", () => ({
+  api: vi.fn(async (path: string, init?: RequestInit) => {
+    calls.push({ path, init });
+    if (path === "/api/pages/policy") return { linkSharing: true, readerComments: true };
+    if (path === "/api/pages/samples") return { samples };
+    if (path === "/api/pages") return { pages: myPages };
+    const version = /^\/api\/pages\/([\w-]+)\/versions\/(\d+)$/.exec(path);
+    if (version) return { version: { previewPath: `/pages/preview/${version[1]}/${version[2]}` } };
+    if (init?.method === "DELETE") return {};
+    const patched = /^\/api\/pages\/([\w-]+)$/.exec(path);
+    if (patched && init?.method === "PATCH") return { page: { ...(myPages as Array<{ id: string }>).find((entry) => entry.id === patched[1]), ...JSON.parse(String(init.body)) } };
+    const copy = /^\/api\/pages\/samples\/([a-z0-9-]+)\/copy$/.exec(path);
+    if (copy) return { page: { ...page(copy[1]!), status: "draft", currentVersion: null, versions: [{ n: 1, kind: "html", title: "Service desk (copy)", createdAt: 1, state: "proposed", bytes: 10, botId: "sample-service-desk", author: "person" }] } };
+    throw new ApiError("unexpected", 500);
+  }),
+  useStore: () => ({ state: { groups: [], config: null, bots: [{ id: "bot1", name: "Atlas" }] }, dispatch }),
+  ApiError,
+}));
+
+vi.mock("./WidgetFrame", () => ({ useWidgetTheme: () => ({ scheme: "light", css: "", tokens: {} }) }));
+vi.mock("@/lib/open-page", () => ({ openPage: vi.fn() }));
+
+vi.mock("@/lib/perspicax-org", () => ({ usePerspicaxOrg: () => null }));
+
+import { openPage } from "@/lib/open-page";
+import { PublishedPagesSettings } from "./PublishedPages";
+import { pageTileLine, PublishedPagesPage } from "./PublishedPagesPage";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const page = (id: string, extra: Record<string, unknown> = {}) => ({
+  id, title: `Page ${id}`, status: "published", access: "private", expiresAt: null, currentVersion: 1,
+  botId: "bot1", threadId: "t1", createdAt: 1, updatedAt: 2, expired: false, versions: [], ...extra,
+});
+
+let root: Root | null = null;
+let host: HTMLElement;
+
+beforeEach(() => {
+  calls.length = 0;
+  dispatch.mockClear();
+  vi.mocked(openPage).mockClear();
+  myPages = [];
+  samples = [
+    { id: "sample-service-desk", title: "Service desk", summary: "A year of tickets.", kind: "html", bytes: 32000, previewPath: "/pages/preview/sample-service-desk/1", capabilities: null, state: {} },
+    { id: "sample-later", title: "A later sample", summary: "Its own words, until the catalog has them.", kind: "html", bytes: 10, previewPath: "/somewhere/else", capabilities: { data: [], viewer: true, open: false, files: [] }, state: {} },
+  ];
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+});
+
+const flush = async () => {
+  for (let i = 0; i < 10; i += 1) await act(async () => { await Promise.resolve(); });
+};
+
+const mount = async () => {
+  act(() => root!.render(createElement(PublishedPagesPage)));
+  await flush();
+};
+const section = (name: "unpublished" | "published") => host.querySelector(`[data-pages-section="${name}"]`)!;
+const click = async (target: Element | null) => {
+  act(() => (target as HTMLButtonElement).click());
+  await flush();
+};
+/** Opens a card's "⋯" and returns its menu. */
+const more = async (card: Element) => {
+  await click(card.querySelector("[data-page-tile-more]"));
+  return card.querySelector("[role=menu]")!;
+};
+const live = () => page("livePage01");
+const draft = () => page("draftPage1", { status: "draft", currentVersion: null, updatedAt: Date.UTC(2026, 10, 20, 15), versions: [{ n: 3, kind: "html", title: "Draft", createdAt: 1, state: "proposed", bytes: 10, botId: "bot1" }] });
+
+describe("the published pages page", () => {
+  it("is a full page: a back arrow that returns to the conversation, the title, then its two sections", async () => {
+    await mount();
+    const header = host.querySelector("[data-published-pages-header]")!;
+    expect(header.querySelector("h1")!.textContent).toBe("Published pages");
+    const back = header.querySelector("[data-page-back]") as HTMLButtonElement;
+    expect(back.getAttribute("aria-label")).toBe("Back");
+    expect([...host.querySelectorAll("[data-pages-section]")].map((entry) => [entry.getAttribute("data-pages-section"), entry.querySelector("h2")!.textContent]))
+      .toEqual([["unpublished", "Not published yet"], ["published", "Published"]]);
+    await click(back);
+    expect(dispatch).toHaveBeenCalledWith({ type: "showChat" });
+  });
+
+  it("goes back on Escape", async () => {
+    await mount();
+    act(() => { host.querySelector("main")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(dispatch).toHaveBeenCalledWith({ type: "showChat" });
+  });
+
+  it("draws the drafts and the samples as cards of one grid, and what is online in Published", async () => {
+    myPages = [live(), draft()];
+    await mount();
+    const first = section("unpublished");
+    // the person's own work first, then the samples, in the same grid
+    expect([...first.querySelectorAll("[data-page-tiles] > li")].map((card) => card.getAttribute("data-page-app") ?? card.getAttribute("data-page-sample")))
+      .toEqual(["draftPage1", "sample-service-desk", "sample-later"]);
+    expect(section("published").querySelector('[data-page-app="livePage01"]')).not.toBeNull();
+    expect(first.querySelector('[data-page-app="livePage01"]')).toBeNull();
+    // a card: the page's latest version drawn live and inert, its name, one line (its bot and its day), a "⋯"
+    const card = first.querySelector('[data-page-app="draftPage1"]')!;
+    const thumb = card.querySelector("iframe[data-page-thumb-frame]") as HTMLIFrameElement;
+    expect(thumb.getAttribute("src")).toBe("/pages/preview/draftPage1/3?bare=1&theme=light&appearance=application");
+    expect(thumb.tabIndex).toBe(-1);
+    expect(card.querySelector("[data-page-tile-title]")!.textContent).toBe("Page draftPage1");
+    expect(card.querySelector("[data-page-tile-line]")!.textContent).toBe(`Atlas · ${new Date(Date.UTC(2026, 10, 20, 15)).toLocaleDateString("en", { dateStyle: "medium" })}`);
+    expect(card.querySelector("[data-page-tile-more]")!.getAttribute("aria-haspopup")).toBe("menu");
+    // nothing is listed twice
+    expect(host.querySelectorAll('[data-page-app="draftPage1"]')).toHaveLength(1);
+  });
+
+  it("says who shared a page and what became of its link on the card's line", () => {
+    const at = Date.UTC(2026, 10, 20, 15);
+    const day = new Date(at).toLocaleDateString("en", { dateStyle: "medium" });
+    expect(pageTileLine({ status: "draft", expired: false, updatedAt: at }, null)).toBe(day);
+    expect(pageTileLine({ status: "published", expired: true, updatedAt: at, sharedBy: "Dana" }, "Atlas")).toBe(`Dana · Expired · ${day}`);
+    expect(pageTileLine({ status: "revoked", expired: false, updatedAt: at }, "Atlas")).toBe(`Atlas · Revoked · ${day}`);
+  });
+
+  it("says so in Published while nothing is online", async () => {
+    myPages = [draft()];
+    await mount();
+    expect(section("published").querySelector("[data-page-tiles]")).toBeNull();
+    expect(section("published").textContent).toMatch(/Nothing is online yet/);
+    expect(section("published").querySelector("svg")).not.toBeNull();
+  });
+
+  it("says so in Not published yet when no sample ships and nothing is drafted, and shows the drafts alone when there are some", async () => {
+    samples = [];
+    await mount();
+    expect(section("unpublished").querySelector("[data-page-tiles]")).toBeNull();
+    expect(section("unpublished").querySelector("[data-page-sample]")).toBeNull();
+    expect(section("unpublished").textContent).toMatch(/Nothing here yet/);
+    act(() => root?.unmount());
+    root = createRoot(host);
+    myPages = [draft()];
+    await mount();
+    expect([...section("unpublished").querySelectorAll("[data-page-tiles] > li")].map((card) => card.getAttribute("data-page-app"))).toEqual(["draftPage1"]);
+    expect(section("unpublished").textContent).not.toMatch(/Nothing here yet/);
+  });
+
+  it("says what a sample declares in its open window, under the data note", async () => {
+    samples = [{ id: "sample-later", title: "A later sample", summary: "Its own words.", kind: "html", bytes: 10, previewPath: "/pages/preview/sample-later/1", capabilities: { data: [], viewer: true, open: false, files: [] }, state: {} }];
+    await mount();
+    await click(host.querySelector('[data-page-sample="sample-later"] [data-page-tile-open]'));
+    const caps = document.querySelector('[data-page-sample-window="sample-later"] [data-page-sample-note] [data-page-sample-caps]')!;
+    expect(caps.textContent!.trim().length).toBeGreaterThan(0);
+  });
+
+  it("marks each sample Sample, drawn live from its own preview, with Open and Use as a start under its \"⋯\"", async () => {
+    await mount();
+    const card = host.querySelector('[data-page-sample="sample-service-desk"]')!;
+    expect(card.querySelector("[data-page-tile-title]")!.textContent).toBe("Service desk");
+    expect(card.querySelector("[data-page-tile-line] [data-page-sample-mark]")!.textContent).toBe("Sample");
+    // a sample has no day: its line is the mark alone, no separator left over
+    expect(card.querySelector("[data-page-tile-line]")!.textContent).toBe("Sample");
+    const thumb = card.querySelector("iframe[data-page-thumb-frame]") as HTMLIFrameElement;
+    expect(thumb.getAttribute("src")).toBe("/pages/preview/sample-service-desk/1?bare=1&theme=light");
+    const menu = await more(card);
+    expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Use as a start"]);
+    // nothing is copied or published by looking at the page
+    expect(calls.every((call) => call.init?.method !== "POST")).toBe(true);
+    // an address that is not a preview address is never framed; a sample the
+    // catalog does not know reads in its own words
+    const later = host.querySelector('[data-page-sample="sample-later"]')!;
+    expect(later.querySelector("iframe")).toBeNull();
+    expect(later.querySelector("[data-page-thumb-unavailable]")).not.toBeNull();
+    expect(later.textContent).toContain("A later sample");
+    expect((later.querySelector("[data-page-tile-open]") as HTMLButtonElement).disabled).toBe(true);
+    expect(((await more(later)).querySelector("[data-page-sample-open]") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("opens a sample full size without a copy, with what it is and its data note, and Escape closes it without leaving the page", async () => {
+    await mount();
+    await click(host.querySelector('[data-page-sample="sample-service-desk"] [data-page-tile-open]'));
+    const opened = document.querySelector('[data-page-sample-window="sample-service-desk"]')!;
+    expect(opened.getAttribute("role")).toBe("dialog");
+    const frame = opened.querySelector("iframe[data-page-viewer-frame]") as HTMLIFrameElement;
+    expect(frame.getAttribute("src")).toBe("/pages/preview/sample-service-desk/1?bare=1&theme=light");
+    expect(opened.textContent).toContain("A year of tickets");
+    expect(opened.querySelector("[data-page-sample-note]")!.textContent).toMatch(/Sample data/);
+    expect(opened.querySelector("[data-page-sample-start]")!.textContent).toBe("Use as a start");
+    expect(calls.every((call) => call.init?.method !== "POST")).toBe(true);
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); });
+    await flush();
+    expect(document.querySelector("[data-page-sample-window]")).toBeNull();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("Use as a start sends the sample's copy, which lands beside the drafts, from the card or from the open sample", async () => {
+    await mount();
+    const card = host.querySelector('[data-page-sample="sample-service-desk"]')!;
+    await click((await more(card)).querySelector("[data-page-sample-copy]"));
+    const copy = calls.find((call) => call.init?.method === "POST");
+    expect(copy!.path).toBe("/api/pages/samples/sample-service-desk/copy");
+    expect(section("unpublished").querySelector('[data-page-app="sample-service-desk"]')).not.toBeNull();
+    expect(section("unpublished").querySelector("[data-page-sample-done]")!.textContent).toMatch(/Your copy is in Not published yet/);
+
+    await click(card.querySelector("[data-page-tile-open]"));
+    await click(document.querySelector("[data-page-sample-start]"));
+    expect(calls.filter((call) => call.init?.method === "POST")).toHaveLength(2);
+    // the open sample closes on the copy: the person is back on their pages
+    expect(document.querySelector("[data-page-sample-window]")).toBeNull();
+  });
+
+  it("keeps every control of a person's page under its \"⋯\": Open, Share, Manage, Delete", async () => {
+    myPages = [live(), draft()];
+    await mount();
+    const card = host.querySelector('[data-page-app="draftPage1"]')!;
+    const menu = await more(card);
+    expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Delete"]);
+    await click(menu.querySelector('[data-page-tile-action="open"]'));
+    expect(openPage).toHaveBeenCalledWith({ pageId: "draftPage1", botId: "bot1", threadId: "t1", title: "Page draftPage1" }, "window");
+    // the card itself opens the page too
+    await click(card.querySelector("[data-page-tile-open]"));
+    expect(openPage).toHaveBeenCalledTimes(2);
+
+    // Manage opens the page's window, centred over the app: its name and its
+    // state, who sees it, the bot's switch, its versions, Delete. No row
+    // under a grid any more.
+    const moreButton = card.querySelector("[data-page-tile-more]") as HTMLButtonElement;
+    await click((await more(card)).querySelector('[data-page-tile-action="manage"]'));
+    const dialog = document.querySelector('[role=dialog][data-page-manage="draftPage1"]') as HTMLElement;
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)!.textContent).toBe("Page draftPage1");
+    expect(dialog.querySelector("[data-page-manage-status]")!.textContent).toBe("Not published");
+    expect(dialog.querySelector("[role=switch]")!.getAttribute("aria-checked")).toBe("false");
+    expect(dialog.textContent).toMatch(/The bot keeps this page up to date/);
+    expect(dialog.textContent).toMatch(/Versions \(1\)/);
+    expect(dialog.querySelector("[data-page-manage-pin]")!.textContent).toBe("Pin");
+    expect(dialog.querySelector("[data-page-manage-delete]")!.textContent).toBe("Delete");
+    expect(dialog.querySelector("[data-page-share]")).not.toBeNull();
+    // no repeats: one Share button, and the state said once, in the header badge
+    expect([...dialog.querySelectorAll("button")].filter((button) => (button.textContent ?? "").startsWith("Share"))).toHaveLength(1);
+    expect(dialog.textContent!.split("Not published").length - 1).toBe(1);
+    expect(dialog.querySelector("[data-dialog-close]")).not.toBeNull();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(host.querySelector("[data-page-manage], [data-published-page]")).toBeNull();
+    expect(document.querySelectorAll("[data-page-manage]")).toHaveLength(1);
+    // the switch writes the page
+    await click(dialog.querySelector("[role=switch]"));
+    expect(calls.find((call) => call.init?.method === "PATCH")).toEqual({ path: "/api/pages/draftPage1", init: { method: "PATCH", body: JSON.stringify({ keepUpdated: true }) } });
+    expect(document.querySelector("[data-page-manage] [role=switch]")!.getAttribute("aria-checked")).toBe("true");
+    // Share, from the window, is the one Share popover over it; Escape closes it alone
+    await click(document.querySelector("[data-page-manage] [data-page-share]"));
+    expect(document.querySelector('[data-page-share-layer="draftPage1"] [data-page-share-popover="draftPage1"]')).not.toBeNull();
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await flush();
+    expect(document.querySelector("[data-page-share-layer]")).toBeNull();
+    expect(document.querySelector("[data-page-manage]")).not.toBeNull();
+    // Escape closes the window without leaving the page, and the focus is back on the card's "⋯"
+    act(() => { document.querySelector("[data-page-manage]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await flush();
+    expect(document.querySelector("[data-page-manage]")).toBeNull();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(moreButton);
+    // a press on the dimmed layer closes it too; a press in the window does not
+    await click((await more(card)).querySelector('[data-page-tile-action="manage"]'));
+    act(() => { document.querySelector("[data-page-manage]")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+    await flush();
+    expect(document.querySelector("[data-page-manage]")).not.toBeNull();
+    act(() => { document.querySelector("[data-dialog-layer]")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+    await flush();
+    expect(document.querySelector("[data-page-manage]")).toBeNull();
+    // Open, the window's main action, opens the page and closes the window
+    await click((await more(card)).querySelector('[data-page-tile-action="manage"]'));
+    await click(document.querySelector("[data-page-manage] [data-page-open]"));
+    expect(openPage).toHaveBeenCalledTimes(3);
+    expect(document.querySelector("[data-page-manage]")).toBeNull();
+
+    // Share, from the card, is the Share popover alone
+    await click((await more(card)).querySelector('[data-page-tile-action="share"]'));
+    expect(document.querySelector('[data-page-share-layer="draftPage1"]')).not.toBeNull();
+    expect(document.querySelector("[data-page-manage]")).toBeNull();
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await flush();
+    expect(document.querySelector("[data-page-share-layer]")).toBeNull();
+
+    // Delete asks first, in the window, and the card leaves with the page
+    await click((await more(card)).querySelector('[data-page-tile-action="delete"]'));
+    const asked = document.querySelector('[data-page-manage="draftPage1"] [data-page-manage-confirm]')!;
+    expect(asked.textContent).toMatch(/Delete this page and all its versions\?/);
+    expect(calls.every((call) => call.init?.method !== "DELETE")).toBe(true);
+    await click(asked.querySelector("[data-page-manage-delete-confirm]"));
+    expect(calls.find((call) => call.init?.method === "DELETE")!.path).toBe("/api/pages/draftPage1");
+    expect(host.querySelector('[data-page-app="draftPage1"]')).toBeNull();
+    expect(document.querySelector("[data-page-manage]")).toBeNull();
+  });
+
+  it("offers no sharing, audience or bot switch for a page kept to its conversation", async () => {
+    myPages = [page("draftPage1", { status: "draft", currentVersion: null, conversationOnly: true })];
+    await mount();
+    const menu = await more(host.querySelector('[data-page-app="draftPage1"]')!);
+    expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Manage", "Delete"]);
+    await click(menu.querySelector('[data-page-tile-action="manage"]'));
+    const dialog = document.querySelector('[role=dialog][data-page-manage="draftPage1"]') as HTMLElement;
+    expect(dialog.querySelector("[data-page-share], [role=switch]")).toBeNull();
+    expect(dialog.querySelector("[data-page-manage-versions]")).not.toBeNull();
+    expect(dialog.querySelector("[data-page-manage-delete]")).not.toBeNull();
+  });
+});
+
+describe("Connect apps > Pages", () => {
+  it("lists no page and no sample any more: one line and the way to the page", async () => {
+    myPages = [live()];
+    act(() => root!.render(createElement(PublishedPagesSettings, { personal: true })));
+    await flush();
+    expect(host.querySelector("[data-page-sample], [data-page-app], [data-published-page]")).toBeNull();
+    expect(calls).toEqual([]);
+    await click(host.querySelector("[data-pages-open-page]"));
+    expect(dispatch).toHaveBeenCalledWith({ type: "showPublishedPages" });
+  });
+});

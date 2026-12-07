@@ -10,7 +10,14 @@ now means the section of that title in one of the files of `docs/code/`.
 
 A desktop or web call follows the bot's effective speech choice for the
 person. A selected computer or compatible speech server speaks the bot's
-own reply through `POST /voice/stream`. The call hears with the
+own reply on the call's speech socket (`GET /voice/speech`, "Streaming
+voice", on by default): the answer is one utterance, begun on its first
+words and grown clause by clause while the bot writes it, as on a hosted
+voice. `POST /voice/stream` says one sentence a request when the setting is
+off, when the socket gives up, and for the call's own short lines
+(`src/lib/voice-mode/local-call.ts` wires both for the page and for the
+parity bench). Both carry `localCall=1` on a computer or model server, so no
+other provider takes its call over. The call hears with the
 transcription provider it resolved, through the listen socket
 (`GET /voice/listen`, with `localCall=1` on a computer or model server so no
 other provider takes its call over), and sends the words as an ordinary bot
@@ -19,23 +26,30 @@ speech-only source uses the available transcription provider. The call
 settings save the voice for the selected provider, effective on the next
 reply.
 
-A model server says how its hearing model can be heard in the same
-`capabilities` list as its uses (`LOCAL_MODEL_STREAMS` in
+A model server says how its hearing and its speaking model can stream in
+the same `capabilities` list as its uses (`LOCAL_MODEL_STREAMS` in
 `shared/local-model-engines.ts`): `stt.stream` is the streaming shape of
 xAI's socket (`WS <api>/stt`: interim words with an estimate that the
 speaker is done, the final words on `finalize`), `realtime.transcription`
-the Realtime transcription session (`WS <api>/realtime?intent=transcription`).
-The driver keeps those words with the model's media endpoint
-(`server/drivers/openai-compat.ts`), the source carries them
-(`MediaProviderSource.streams`), and its adapter opens the first one with
-the same client a hosted provider uses (`server/tts/openai-stt.ts`:
-`openTranscriptionStream` of `server/tts/grok.ts` or its own Realtime
-session, with the server's model, its key when it has one, and the catalog's
-words for a failure). The listen route, its session and the page's
-transcriber are the hosted providers' own: nothing is written twice for a
-local source. A server that announces neither, and a computer reached
-through the desktop bridge, answer the socket with 426: the page then
-uploads each finished phrase to `POST /voice/transcribe`.
+the Realtime transcription session (`WS <api>/realtime?intent=transcription`),
+`tts.stream` the streaming voice (`WS <api>/tts`: the text as it is written,
+the voice from its first words, `text.clear` to cut it). The driver keeps
+those words with each model's media endpoint
+(`server/drivers/openai-compat.ts`; a person's own speech server is read by
+`readLocalSpeech`), the source carries them (`MediaProviderSource.streams`),
+and its adapter opens the first one with the same client a hosted provider
+uses (`server/tts/openai-stt.ts` and `server/tts/openai-voice.ts`:
+`openTranscriptionStream` and `openSpeechStream` of `server/tts/grok.ts`, or
+the Realtime session, with the server's model, its key when it has one, and
+the catalog's words for a failure). The listen and speech routes, their
+sessions and the page's transcriber and speech socket are the hosted
+providers' own: nothing is written twice for a local source. A hearing model
+that announces no stream, and a computer reached through the desktop bridge,
+answer the listen socket with 426: the page then uploads each finished
+phrase to `POST /voice/transcribe`. A speaking model that announces none is
+spoken over HTTP behind the same speech socket
+(`server/tts/http-speech-stream.ts`): a sentence a request, the first one as
+soon as it ends.
 
 The end of a turn follows what the call hears. While words stream in
 (`LiveTranscriber.streaming`), the call uses the person's pause preference
@@ -43,12 +57,20 @@ and "Faster end of turn", the unfinished-clause wait, the continuation of a
 phrase cut by a pause and the barge-in on words, as every streamed call
 does. When each phrase is uploaded there are no words to judge by: one
 steady silence ends it (`STEADY_ENDPOINT` in `src/lib/voice-mode/turns.ts`,
-about 850 ms) and the voice's contour never ends it early, because every
+the half second a realtime call waits; about 850 ms for a person who chose
+Patient) and the voice's contour never ends it early, because every
 ended turn is a whole answer from the bot, and a quarter second of quiet
 inside "Hello, hello. This is a test." used to make three turns and three
 answers. A turn whose final words are already there when it ends (the
 silence's probe brought them) is sent with those words as the recognizer
 wrote them, question mark included.
+
+A person who goes on after a turn has ended is joined back to it
+(`CONTINUATION_MS`): the fragment's turn is stopped and the whole phrase is
+sent. That pause is also learned (`TurnDetector.learnPause`): when the
+range of the pause preference can hold it, the person's next pause of that
+length stays inside the phrase, so the bot is started once, not twice.
+Turns that end cleanly bring the wait back down.
 
 The realtime voice uses `GET /voice/realtime` to bridge the call to xAI's
 Voice Agent API. Every completed utterance enters the bot's conversation
@@ -391,7 +413,10 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   backoff) switch the call to POST for good, logged once; a clause failed
   before any audio is spoken over POST, one cut mid-way is never said twice.
   Barge-in ducks then cancels the bot's voice and interrupts its running
-  turn. "Full-duplex conversation" (Advanced, off by default on every
+  turn: about -6 dB on the first voiced frame, silent once the sound is
+  taken for speech (128 ms, `DUCK_LEVEL` in `player.ts`), cut once the
+  person's words confirm it or after 400 ms of speech; a cough or a
+  "mm-hmm" gives the answer back. "Full-duplex conversation" (Advanced, off by default on every
   channel, `CallSettings.fullDuplex`, rev 3): when the person turns it on
   and the server has `SAGAX_VOICE_FULL_DUPLEX=1`, talking while the bot
   works or speaks cancels that turn, discards the steer queue, and starts

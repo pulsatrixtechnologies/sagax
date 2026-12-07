@@ -5,7 +5,7 @@ import type {Action, AppState} from "./model";
 export type ReduceFn = (state: AppState, action: Action) => AppState;
 
 /** 2026-11-02 (JC): a full page (Automations, Code, Approvals, Remote
- * sessions, Achievements, Team map) never keeps a bot's or a person's right
+ * sessions, Achievements, Published pages, Team map) never keeps a bot's or a person's right
  * panel open: every right-slot panel closes when the page opens. */
 export const closedRightPanels = {
   settingsOpen: false,
@@ -75,6 +75,20 @@ export function reduceViews(state: AppState, action: Action, _reduce: ReduceFn):
       return {
         ...state,
         activeView: "remote-sessions",
+        ...closedRightPanels,
+        settingsOpen: false,
+        computerOpen: false,
+        inspectorOpen: false,
+        activityOpen: false,
+        appSettingsOpen: false,
+        pluginsOpen: false,
+        triggersOpen: false,
+        memoryManagerOpen: false,
+      };
+    case "showPublishedPages":
+      return {
+        ...state,
+        activeView: "pages",
         ...closedRightPanels,
         settingsOpen: false,
         computerOpen: false,

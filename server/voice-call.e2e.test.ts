@@ -19,6 +19,7 @@ import { PASS, type RouteContext } from "./routes/table.ts";
 import type { SessionRecord } from "./auth/sessions.ts";
 import { startFakeXaiVoice, XAI_VOICE_PATHS, type FakeXaiVoice } from "./testing/fake-xai-voice.ts";
 import type { VoiceUsage } from "./voice/voice-mode.ts";
+import type { LocalModelStream } from "../shared/local-model-engines.ts";
 
 const KEY = "xai-CALLfake8Hq2Zr5Lp7Wd3";
 const ada: RequestAuth = {
@@ -42,6 +43,9 @@ const ELEVEN_KEY = "el-ElevenLabsfake2Qw6Xs9Kc3Hp";
 const spoken: Record<string, string[]> = { openai: [], elevenlabs: [] };
 /** the one test that picks a hosted provider turns its keys on */
 let hostedVoices = false;
+/** the person's own model server, when a test gives them one: its API and
+ * what its speaking model announces beside one sentence per request */
+let studio: { api: string; streams?: readonly LocalModelStream[] } | undefined;
 /** OpenAI's and ElevenLabs' text to speech as a provider adapter (no socket). */
 const providerAdapter = (provider: "openai" | "elevenlabs") => ({
   listVoices: async () => [{ id: provider === "openai" ? "cedar" : "call-voice", label: "Call voice" }],
@@ -113,6 +117,9 @@ beforeAll(async () => {
           ? [{ key: ELEVEN_KEY, via: "speaker-key", source: "voice-key", last4: "e9K2", provider }]
           : []
       : [],
+    mediaSourcesFor: async (_person, use) => (studio && use === "speech"
+      ? [{ id: "server:studio", label: "Studio", baseUrl: studio.api, model: "speech-1", payer: "me" as const, ...(studio.streams ? { streams: studio.streams } : {}) }]
+      : []),
     log: (line) => speechLog.push(line),
     upgrade: (req) => viewer.upgradeOf(req),
     utterances: (text) => (text.startsWith("```") ? [] : [text.replace(/\*\*/g, "")]),
@@ -299,6 +306,37 @@ describe("voice mode live call (streaming)", () => {
     expect(usage.filter((u) => u.model === "grok-tts").slice(-2).map((u) => u.input)).toEqual([12, 15]);
     ws.close();
     expect(JSON.stringify(frames)).not.toContain(KEY.slice(6, 14));
+  });
+
+  it("streaming voice on the person's own model server: the socket its model announces takes the answer as it is written, and no hosted voice speaks", async () => {
+    // a compatible speech server: the streaming shape on WS /v1/tts
+    const speech = await startFakeXaiVoice({ ttsFirstChunkMs: 20, ttsSeconds: 0.2 });
+    studio = { api: `${speech.url}/v1`, streams: ["tts.stream"] };
+    try {
+      const hosted = () => xai.requests.filter((r) => r.path === "/v1/tts").length;
+      const before = hosted();
+      const { ws, frames, audio } = await open("/api/bots/b-quasar/voice/speech?language=en&speed=2&tts=server%3Astudio&localCall=1");
+      const ready = await until("ready", () => frames.find((f) => f.type === "ready"));
+      expect(ready).toMatchObject({ key: { provider: "server:studio" } });
+      // the answer's one utterance: opened on its first words, grown, then ended
+      ws.send(JSON.stringify({ type: "say", id: "c1", text: "Sure,", more: true }));
+      ws.send(JSON.stringify({ type: "append", id: "c1", text: " it is sunny today." }));
+      ws.send(JSON.stringify({ type: "finish", id: "c1" }));
+      await until("done", () => frames.find((f) => f.type === "done" && f.id === "c1"));
+      expect(audio.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+      const socket = speech.requests.find((r) => r.websocket && r.path === "/v1/tts")!;
+      // its own model and default voice, the speed as asked, no Authorization header for a server saved without a key
+      expect(socket.query).toMatchObject({ model: "speech-1", codec: "pcm", sample_rate: "24000", speed: "2" });
+      expect(socket.query).not.toHaveProperty("voice");
+      expect(socket.authorization).toBeUndefined();
+      expect(socket.utterances).toEqual(["Sure, it is sunny today."]);
+      expect(hosted()).toBe(before);
+      expect(usage.at(-1)).toMatchObject({ model: "server-tts" });
+      ws.close();
+    } finally {
+      studio = undefined;
+      await speech.close();
+    }
   });
 
   it("streaming voice barge-in: the clause speaking is cleared at xAI (text.clear), the socket carries on", async () => {

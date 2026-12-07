@@ -64,3 +64,39 @@ test("on macOS a page window lists and uninstalls installed apps, and installs n
   await installed.uninstall({ appId: "Rk3_x-9QpZ", extra: "dropped" });
   assert.deepEqual(invoked, [["installed-apps:list"], ["installed-apps:uninstall", { appId: "Rk3_x-9QpZ" }]]);
 });
+
+test("a page window gets the platform and its own caption controls; other windows do not (M-20261207-027)", async () => {
+  const { PAGE_WINDOW_ARG } = await import("./artifact-window.mjs");
+  // the window loaded above had no page window argument: nothing of the chrome
+  assert.equal(exposed.get("ogb").platform, undefined);
+  assert.equal(exposed.get("ogb").windowControls, undefined);
+
+  const preloadPath = require.resolve("./artifact-window-preload.cjs");
+  delete require.cache[preloadPath];
+  process.argv.push(PAGE_WINDOW_ARG);
+  try {
+    require("./artifact-window-preload.cjs");
+  } finally {
+    process.argv.splice(process.argv.indexOf(PAGE_WINDOW_ARG), 1);
+  }
+  const ogb = exposed.get("ogb");
+  assert.equal(ogb.platform, process.platform);
+  const controls = ogb.windowControls;
+  assert.deepEqual(Object.keys(controls).sort(), ["close", "minimize", "onMaximizedChanged", "state", "toggleMaximize"]);
+  invoked.length = 0;
+  await controls.minimize();
+  await controls.toggleMaximize();
+  await controls.close();
+  await controls.state();
+  // the main page's own channels: main acts on the sender's window only
+  assert.deepEqual(invoked, [["window:minimize"], ["window:toggle-maximize"], ["window:close"], ["window:state"]]);
+  const seen = [];
+  const stop = controls.onMaximizedChanged((maximized) => { seen.push(maximized); });
+  for (const handler of listeners.get("window:maximized-changed") ?? []) handler({}, true);
+  stop();
+  for (const handler of listeners.get("window:maximized-changed") ?? []) handler({}, false);
+  assert.deepEqual(seen, [true]);
+  // the rest of the surface is the same as any artifact window's
+  assert.deepEqual(Object.keys(exposed.get("artifactWindowSelf")).sort(), ["fitContent", "isAlwaysOnTop", "onPointer", "setAlwaysOnTop"]);
+  assert.deepEqual(Object.keys(ogb.windowFullscreen).sort(), ["onChanged", "set", "state"]);
+});

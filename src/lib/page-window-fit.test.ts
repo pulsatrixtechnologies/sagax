@@ -95,4 +95,22 @@ describe("startPageWindowFit (#2051)", () => {
     expect(fitContent).toHaveBeenCalledWith({ width: PAGE_WINDOW_FIT_DEFAULT_WIDTH, height: 420 });
     stop();
   });
+
+  it("adds the bar drawn above the frame to the window's height, so none of the app is cut (M-20261207-027)", () => {
+    const root = document.createElement("main");
+    const frame = document.createElement("iframe");
+    const source = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(frame, "contentWindow", { configurable: true, value: source });
+    root.append(frame);
+    const fitContent = vi.fn(() => null);
+    const stop = startPageWindowFit({ root, getFrame: () => frame, bridge: { fitContent }, chromeHeight: () => 56 });
+    window.dispatchEvent(Object.assign(new Event("message"), {
+      data: { type: "sagax-page-size", v: 1, h: 420, vh: 800 },
+      source,
+    }));
+    // the frame keeps the app's whole height; the window is the bar taller
+    expect(frame.style.height).toBe("420px");
+    expect(fitContent).toHaveBeenCalledWith({ width: PAGE_WINDOW_FIT_DEFAULT_WIDTH, height: 476 });
+    stop();
+  });
 });

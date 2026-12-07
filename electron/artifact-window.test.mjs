@@ -19,12 +19,14 @@ import {
   claudeAiPermissionAllowed,
   createArtifactWindows,
   MAX_REMEMBERED_PLACES,
+  PAGE_WINDOW_ARG,
   pageWindowChromeOptions,
   watchWindowPointer,
   parseArtifactWindowPlaces,
   resolveArtifactWindowBounds,
   sanitizeArtifactWindowRequest,
 } from "./artifact-window.mjs";
+import { windowChromeOptions } from "./window-chrome.mjs";
 
 const ORIGIN = "http://127.0.0.1:48996";
 const PRIMARY = { id: 1, workArea: { x: 0, y: 25, width: 1440, height: 875 } };
@@ -43,6 +45,8 @@ function fakeElectron() {
       this.calls = [];
       const contentHandlers = new Map();
       this.webContents = {
+        sent: [],
+        send: (...args) => this.webContents.sent.push(args),
         handlers: contentHandlers,
         setWindowOpenHandler: (fn) => { this.openHandler = fn; },
         on: (name, fn) => contentHandlers.set(name, [...(contentHandlers.get(name) ?? []), fn]),
@@ -62,12 +66,17 @@ function fakeElectron() {
     setAlwaysOnTop(flag, level) { this.onTop = flag === true; this.calls.push(["setAlwaysOnTop", flag, level]); }
     isAlwaysOnTop() { return this.onTop === true; }
     isMinimized() { return false; }
-    isMaximized() { return false; }
+    isMaximized() { return this.maximized === true; }
     isFullScreen() { return this.fullscreen === true; }
     setFullScreen(on) { this.fullscreen = on === true; this.calls.push(["setFullScreen", on === true]); }
     maximize() { this.calls.push(["maximize"]); }
     getBounds() { return { ...this.bounds }; }
     getNormalBounds() { return { ...this.bounds }; }
+    // a native frame (Linux) sits around the content: FakeWindow.frame is its size
+    getContentBounds() {
+      const frame = FakeWindow.frame ?? { width: 0, height: 0 };
+      return { x: this.bounds.x, y: this.bounds.y + frame.height, width: this.bounds.width - frame.width, height: this.bounds.height - frame.height };
+    }
     setBounds(bounds) { this.bounds = { ...bounds }; this.fire("resize"); this.fire("move"); }
     show() { this.calls.push(["show"]); }
     showInactive() { this.calls.push(["showInactive"]); }
@@ -101,7 +110,7 @@ function memoryStore(initial = null) {
   return { read: () => value, write: vi.fn((next) => { value = JSON.parse(JSON.stringify(next)); }), get: () => value };
 }
 
-function setup({ displays = [PRIMARY, SECOND], store = memoryStore(), trusted = true, session, openExternal, preload = "/app/electron/artifact-window-preload.cjs" } = {}) {
+function setup({ displays = [PRIMARY, SECOND], store = memoryStore(), trusted = true, session, openExternal, preload = "/app/electron/artifact-window-preload.cjs", platform } = {}) {
   const fake = fakeElectron();
   const onChange = vi.fn();
   const screen = {
@@ -124,6 +133,7 @@ function setup({ displays = [PRIMARY, SECOND], store = memoryStore(), trusted = 
     boundsStore: store,
     onChange,
     preload,
+    ...(platform ? { platform } : {}),
     ...(session ? { session } : {}),
     ...(openExternal ? { openExternal } : {}),
   });
@@ -225,10 +235,48 @@ describe("artifact windows", () => {
     expect(store.get().windows["page:pageAAAA1111"].alwaysOnTop).toBe(true);
   });
 
-  it("a page window has no native title bar; an artifact window keeps its own (#2336)", async () => {
-    expect(pageWindowChromeOptions("darwin")).toEqual({ titleBarStyle: "customButtonsOnHover" });
-    expect(pageWindowChromeOptions("win32")).toEqual({ frame: false });
-    expect(pageWindowChromeOptions("linux")).toEqual({ frame: false });
+  it("a page window has the main window's chrome on every platform: the system's buttons show (M-20261207-027)", async () => {
+    // macOS: the traffic lights always there, where the main window has them
+    expect(pageWindowChromeOptions("darwin")).toEqual({ titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 } });
+    // Windows: no native title bar, the page draws the caption buttons
+    expect(pageWindowChromeOptions("win32")).toEqual({ titleBarStyle: "hidden" });
+    // Linux: the native frame and its buttons
+    expect(pageWindowChromeOptions("linux")).toEqual({});
+    for (const platform of ["darwin", "win32", "linux"]) expect(pageWindowChromeOptions(platform)).toEqual(windowChromeOptions(platform));
+  });
+
+  it("creates a page window with that chrome and tells its preload it draws it; chats and artifacts keep theirs (M-20261207-027)", async () => {
+    for (const platform of ["darwin", "win32", "linux"]) {
+      const { fake, open } = setup({ platform });
+      expect(await open({ artifactId: "page:pageAAAA1111", title: "Rapport" })).toBe("created");
+      expect(await open({ artifactId: "chat:dumpling", title: "Dumpling" })).toBe("created");
+      expect(await open({ artifactId: "art_1" })).toBe("created");
+      const [page, chat, artifact] = fake.windows;
+      expect(page.options).toMatchObject({ ...windowChromeOptions(platform), minimizable: true, maximizable: true, movable: true });
+      if (platform !== "darwin") expect(page.options).not.toHaveProperty("trafficLightPosition");
+      expect(page.options).not.toHaveProperty("frame");
+      expect(page.options.titleBarStyle).not.toBe("customButtonsOnHover");
+      expect(page.options.webPreferences.additionalArguments).toEqual([PAGE_WINDOW_ARG]);
+      // a chat's window and an artifact's window are unchanged
+      expect(chat.options.titleBarStyle).toBe(platform === "darwin" ? "hiddenInset" : undefined);
+      expect(chat.options.webPreferences.additionalArguments).toBeUndefined();
+      expect(artifact.options.titleBarStyle).toBeUndefined();
+      expect(artifact.options.webPreferences.additionalArguments).toBeUndefined();
+    }
+  });
+
+  it("tells a page window's page when it is maximized or restored, for its caption buttons (M-20261207-027)", async () => {
+    const { fake, open } = setup({ platform: "win32" });
+    expect(await open({ artifactId: "page:pageAAAA1111" })).toBe("created");
+    expect(await open({ artifactId: "art_1" })).toBe("created");
+    const [page, artifact] = fake.windows;
+    page.maximized = true;
+    page.fire("maximize");
+    page.maximized = false;
+    page.fire("unmaximize");
+    expect(page.webContents.sent).toEqual([["window:maximized-changed", true], ["window:maximized-changed", false]]);
+    artifact.fire("maximize");
+    expect(artifact.webContents.sent).toEqual([]);
   });
 
   it("tells the page when the cursor enters or leaves its window (#2336)", () => {
@@ -434,6 +482,17 @@ describe("page window fit-to-content (#2051)", () => {
     expect(win.bounds).toMatchObject({ width: 640, height: 360 });
     expect(win.calls.map(([name]) => name)).toContain("show");
     vi.useRealTimers();
+  });
+
+  it("fits the content inside a native frame: its title bar is added (Linux, M-20261207-027)", async () => {
+    const { fake, open } = setup({ preload: PRELOAD, platform: "linux" });
+    expect(await open({ artifactId: PAGE_ID, title: "KPI" })).toBe("created");
+    const win = fake.windows[0];
+    // this fake's windows have a 37px native title bar
+    fake.BrowserWindow.frame = { width: 0, height: 37 };
+    const fitted = await fake.handlers.get("artifact-window:fit-content")({ sender: win.webContents }, { width: 640, height: 360 });
+    expect(fitted).toMatchObject({ width: 640, height: 397 });
+    expect(win.getContentBounds()).toMatchObject({ width: 640, height: 360 });
   });
 
   it("clamps a fit to the work area and refuses a non-page window", async () => {

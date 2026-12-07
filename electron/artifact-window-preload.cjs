@@ -7,7 +7,15 @@
 // On macOS a page window also lists and uninstalls the apps installed on this
 // computer (#6602): a deleted app's window offers to remove its entry; the
 // same local-only channels as the main page (electron/app-launchers.mjs).
+// A page window draws its window's chrome as the main window's page does
+// (M-20261207-027): main says so with PAGE_WINDOW_ARG (artifact-window.mjs),
+// and only then the page gets the platform (macOS keeps the traffic lights
+// clear, Windows draws the caption buttons) and the caption controls, the
+// same channels as the main page's: they act on this window only.
 const { contextBridge, ipcRenderer } = require("electron");
+
+const PAGE_WINDOW_ARG = "--sagax-page-window=1";
+const pageWindow = Array.isArray(process.argv) && process.argv.includes(PAGE_WINDOW_ARG);
 
 const finite = (value) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 
@@ -28,6 +36,20 @@ contextBridge.exposeInMainWorld("artifactWindowSelf", {
 });
 
 contextBridge.exposeInMainWorld("ogb", {
+  ...(pageWindow ? {
+    platform: process.platform,
+    windowControls: {
+      minimize: () => ipcRenderer.invoke("window:minimize"),
+      toggleMaximize: () => ipcRenderer.invoke("window:toggle-maximize"),
+      close: () => ipcRenderer.invoke("window:close"),
+      state: () => ipcRenderer.invoke("window:state"),
+      onMaximizedChanged: (cb) => {
+        const handler = (_event, maximized) => cb(maximized === true);
+        ipcRenderer.on("window:maximized-changed", handler);
+        return () => ipcRenderer.removeListener("window:maximized-changed", handler);
+      },
+    },
+  } : {}),
   ...(process.platform === "darwin" ? {
     installedApps: {
       list: () => ipcRenderer.invoke("installed-apps:list"),

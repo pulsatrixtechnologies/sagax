@@ -30,6 +30,7 @@ import { trackInputModality } from "./lib/input-modality";
 import { syncDesktopAppearance } from "./lib/desktop-appearance-sync";
 import { JoinPage, takeInviteTokenFromLocation } from "./pair/JoinPage";
 import { PageBoundary } from "./components/PageBoundary";
+import { isPageWindowLocation, PageWindowFrame } from "./components/artifacts/PageWindowChrome";
 import "./styles.css";
 
 // Before the first paint, not inside a component: stamping the skin during
@@ -219,10 +220,15 @@ async function launch(): Promise<void> {
     }
     return;
   }
+  // A page's own window has its window buttons and drag strip from the first
+  // frame, through the sign-in screen and an error (M-20261207-027).
+  const pageWindowRoot = isPageWindowLocation(location) ? createRoot(container) : null;
+  pageWindowRoot?.render(<StrictMode><PageWindowFrame /></StrictMode>);
   const [, chosen] = await Promise.all([floatingBot ? undefined : bootstrapBrand(), chooseRoot()]);
   // A restored /pair address went back to "/" in chooseRoot (2026-11-20): this
   // launch is the owner's workspace all the same, so it may store the next one.
   allowUiSnapshot((workspacePage || location.pathname === "/") && appForOwnerHere);
-  createRoot(container).render(<StrictMode><PageBoundary>{chosen}</PageBoundary></StrictMode>);
+  if (pageWindowRoot) pageWindowRoot.render(<StrictMode><PageWindowFrame><PageBoundary>{chosen}</PageBoundary></PageWindowFrame></StrictMode>);
+  else createRoot(container).render(<StrictMode><PageBoundary>{chosen}</PageBoundary></StrictMode>);
 }
 void launch();

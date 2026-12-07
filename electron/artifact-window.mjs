@@ -18,8 +18,10 @@
  * gets a narrow preload (`artifact-window-preload.cjs`) that exposes
  * always-on-top (`window.artifactWindowSelf`, #2046), OS fullscreen
  * (`window.ogb.windowFullscreen`, #2043), and fit-to-content for page
- * windows (`artifactWindowSelf.fitContent`, #2051): no file, no network,
- * no other window. contextIsolation, a sandbox and no Node stay on. It may
+ * windows (`artifactWindowSelf.fitContent`, #2051); a page window also gets
+ * the platform and the caption buttons' controls of its own window, as the
+ * main window's page has them (M-20261207-027): no file, no network, no
+ * other window. contextIsolation, a sandbox and no Node stay on. It may
  * only navigate within its own route; any other link goes to the system
  * browser. Only the main window's own page may ask for one (open/close);
  * the window itself may toggle always-on-top and OS fullscreen, and a page
@@ -37,6 +39,7 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
+import { attachMaximizedPush, windowChromeOptions } from "./window-chrome.mjs";
 import { attachFullscreenPush } from "./window-fullscreen.mjs";
 
 const require = createRequire(import.meta.url);
@@ -90,12 +93,21 @@ const clampSize = (value, fallback, min) =>
 const screenCoordinate = (value) =>
   Number.isFinite(value) && Math.abs(value) <= SCREEN_LIMIT ? Math.round(value) : null;
 
-/** BrowserWindow options of a page's own window with no permanent chrome
- * (#2336). macOS: frameless with the traffic lights shown on hover only;
- * elsewhere: frameless, resizable by its edges, moved by the page's header. */
+/** BrowserWindow options of a page's own window: the main window's own
+ * chrome on every platform (M-20261207-027), so the system's window buttons
+ * are always there. macOS: hidden inset title bar, the traffic lights at the
+ * main window's place; Windows: hidden title bar, the page draws the caption
+ * buttons (WindowCaptionButtons) as the main window's page does; Linux: the
+ * native frame. The page's header is the drag handle where there is no
+ * native title bar. (#2336 had frameless windows with the traffic lights
+ * shown on hover only, and no buttons at all off macOS.) */
 export function pageWindowChromeOptions(platform) {
-  return platform === "darwin" ? { titleBarStyle: "customButtonsOnHover" } : { frame: false };
+  return windowChromeOptions(platform);
 }
+/** Tells a page window's preload that its page draws the window's chrome:
+ * the platform and the caption controls are exposed only then
+ * (artifact-window-preload.cjs reads the same literal). */
+export const PAGE_WINDOW_ARG = "--sagax-page-window=1";
 
 export const POINTER_WATCH_MS = 120;
 /** Tell a window's page when the cursor enters or leaves the window (#2336),
@@ -341,9 +353,11 @@ function pageOrigin(event) {
  * @param {() => void} [deps.onChange] the open windows or their titles changed (the Window menu)
  * @param {Pick<typeof import("electron").session, "fromPartition">} [deps.session] the claude.ai window's persistent session
  * @param {string} [deps.preload] absolute path of artifact-window-preload.cjs (#2046, #2043, #2051)
+ * @param {NodeJS.Platform} [deps.platform] the host platform (tests); process.platform by default
  */
 export function createArtifactWindows(deps) {
   const { BrowserWindow, ipcMain, getMainWindow, isTrustedMain } = deps;
+  const platform = deps.platform ?? process.platform;
   const preload = typeof deps.preload === "string" && deps.preload ? deps.preload : ARTIFACT_WINDOW_PRELOAD;
   const log = deps.log ?? (() => {});
   const changed = () => {
@@ -511,11 +525,11 @@ export function createArtifactWindows(deps) {
       show: false,
       title: request.title,
       alwaysOnTop: onTop,
-      // A page in its own window shows only its content until hover (#2336):
-      // no native title bar. The page draws its own header on hover (a drag
-      // region, close, full screen); macOS keeps its buttons on hover too.
-      ...(pageWindow ? pageWindowChromeOptions(process.platform) : {}),
-      ...(chatWindow ? chatWindowChromeOptions(process.platform) : {}),
+      // A page in its own window has the main window's chrome (M-20261207-027):
+      // the system's buttons always show; its header shows on hover (#2336)
+      // and its top is the drag handle.
+      ...(pageWindow ? pageWindowChromeOptions(platform) : {}),
+      ...(chatWindow ? chatWindowChromeOptions(platform) : {}),
       ...(deps.icon ? { icon: deps.icon() } : {}),
       backgroundColor: "#070707",
       autoHideMenuBar: true,
@@ -525,6 +539,8 @@ export function createArtifactWindows(deps) {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        // its page draws the window's chrome: platform and caption controls
+        ...(pageWindow ? { additionalArguments: [PAGE_WINDOW_ARG] } : {}),
       },
     });
     const entry = {
@@ -560,6 +576,8 @@ export function createArtifactWindows(deps) {
     if (onTop) applyArtifactWindowOnTop(win, true);
     if (placed.maximized) win.maximize?.();
     attachFullscreenPush(win);
+    // Windows: the page's caption buttons flip maximize / restore
+    if (pageWindow) attachMaximizedPush(win);
 
     win.once("ready-to-show", () => {
       if (win.isDestroyed()) return;
@@ -836,7 +854,13 @@ export function createArtifactWindows(deps) {
       return areas[0];
     })();
     if (!integerRect(area) || !integerRect(bounds)) return null;
-    const next = fitPageWindowBounds(bounds, { width: raw.width, height: raw.height }, area);
+    // The page measured its content: a native frame (Linux) adds its title
+    // bar and borders around it; with no native title bar both are the same.
+    const content = entry.win.getContentBounds?.();
+    const frame = integerRect(content)
+      ? { width: Math.max(0, bounds.width - content.width), height: Math.max(0, bounds.height - content.height) }
+      : { width: 0, height: 0 };
+    const next = fitPageWindowBounds(bounds, { width: raw.width + frame.width, height: raw.height + frame.height }, area);
     if (!next) return null;
     const same =
       next.width === bounds.width && next.height === bounds.height && next.x === bounds.x && next.y === bounds.y;

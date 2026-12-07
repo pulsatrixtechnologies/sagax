@@ -36,6 +36,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
+import { useHoverChrome, usePageBar } from "./artifacts/PageWindowChrome";
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
 import { pagePlace, rememberPagePlace } from "@/lib/open-page";
 import { acceptPageOpen } from "@/lib/sandboxed-open";
@@ -214,36 +215,6 @@ export function PageFrame({ src, title = "", theme, thumbnail = false, frameRef,
   );
 }
 
-const menuIsOpen = () => typeof document !== "undefined" && document.querySelector("[role=menu]") !== null;
-
-/** A page in a window of its own shows only its content until the pointer is
- * over the window or the keyboard focus is inside it (#2336). `pinned` keeps
- * the chrome while a menu, the share popover or a side panel is open. */
-export function useHoverChrome(enabled: boolean, pinned: boolean, onPointer?: (cb: (inside: boolean) => void) => () => void) {
-  const [hover, setHover] = useState(false);
-  const [focus, setFocus] = useState(false);
-  // The desktop window's content is a frame that swallows pointer events, so
-  // main tells whether the cursor is over the window (preload onPointer).
-  useEffect(() => {
-    if (!enabled || !onPointer) return;
-    return onPointer((inside) => setHover(inside || menuIsOpen()));
-  }, [enabled, onPointer]);
-  const shown = !enabled || hover || focus || pinned;
-  return {
-    shown,
-    rootProps: enabled ? {
-      onPointerEnter: () => setHover(true),
-      // an open menu is drawn outside the page (a popover): its pointer and
-      // focus are the header's too, so the header stays while it is open
-      onPointerLeave: () => setHover(menuIsOpen()),
-      onFocus: () => setFocus(true),
-      onBlur: (event: { currentTarget: Element; relatedTarget: EventTarget | null }) => {
-        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFocus(menuIsOpen());
-      },
-    } : {},
-  };
-}
-
 /** The last refresh, left of the hover header: relative, exact in the tooltip. */
 function PageRefreshed({ at }: { at: number }) {
   const [now, setNow] = useState(() => Date.now());
@@ -254,7 +225,7 @@ function PageRefreshed({ at }: { at: number }) {
   const exact = new Date(at).toLocaleString();
   return (
     <span data-page-refreshed title={t("pages.lastRefreshAt", { at: exact })}
-      className="pointer-events-auto hidden min-w-0 shrink-0 truncate rounded-full border border-hairline/50 bg-raised px-3 py-2 text-[12px] text-ink-secondary shadow-sm @min-[48rem]/pagehead:block">
+      className="window-no-drag pointer-events-auto hidden min-w-0 shrink-0 truncate rounded-full border border-hairline/50 bg-raised px-3 py-2 text-[12px] text-ink-secondary shadow-sm @min-[48rem]/pagehead:block">
       {t("pages.lastRefresh", { when: relativeTime(at, now) })}
     </span>
   );
@@ -466,11 +437,12 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   }, [pageId, version, reloads]);
 
   const annotating = panel === "annotate";
-  const isMac = typeof window !== "undefined" && window.ogb?.platform === "darwin";
   // Hidden only in the desktop window (it has no native title bar there); in a
   // browser tab the browser's own chrome stays and so does the header.
   const hideChrome = follow && Boolean(windowSelf);
   const chrome = useHoverChrome(hideChrome, sharing || panel !== null, windowSelf?.onPointer);
+  // in its own window the bar is a row above the app, never over it (M-20261207-027)
+  const bar = usePageBar(hideChrome, chrome.shown);
   const innerFrame = useCallback(() => {
     // the page's own frame, inside this viewer's wrapper, and nothing else
     try {
@@ -575,19 +547,20 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     // drag region in the desktop app (styles.css). Without it the drag region
     // under the page took every click on × and the round buttons (0.8.11:
     // no way out of a page). The page runs to the top edge, so none of it
-    // drags the window.
-    <div ref={rootRef} data-page-surface={pageId} data-page-chrome={hideChrome ? (chrome.shown ? "shown" : "hidden") : undefined} {...chrome.rootProps} className={cn("window-no-drag relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
+    // drags the window. Not in a window of its own: no header is under it
+    // there, the bar is a row above the app and its strip drags the window
+    // (M-20261207-027); the app's column below it is no-drag (the body).
+    <div ref={rootRef} data-page-surface={pageId} data-page-chrome={hideChrome ? (chrome.shown ? "shown" : "hidden") : undefined} {...chrome.rootProps} className={cn(!hideChrome && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
       {/* floats over the page, as the reference design draws it: the page
           runs to the top edge; only the round buttons and the pill catch
-          the pointer */}
+          the pointer. In the page's own window, a row above it (usePageBar). */}
       {/* @container: on a narrow page (a phone, a split pane) Share keeps only
           its icon. Three columns: the side ones never shrink under their
           buttons and share what is left, so the title pill stays centred
           while it can and is cut short before it runs under a button (390 px,
           lot 5; the chat toggle and Download joined the right, #4099). */}
-      <header ref={headerRef} data-page-header className={cn("@container/pagehead pointer-events-none absolute inset-x-0 top-0 z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>*]:pointer-events-auto",
-        hideChrome && "transition-opacity duration-150 motion-reduce:transition-none", hideChrome && !chrome.shown && "opacity-0", hideChrome && isMac && "ps-20")}>
-        {/* #2336/#6379: no native title bar. The strip is always there, hidden header or not: a page window moves by grabbing anywhere along its top. */}
+      <header ref={headerRef} data-page-header className={cn("@container/pagehead pointer-events-none z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>*]:pointer-events-auto", bar.header)}>
+        {/* #2336/#6379: no native title bar. The strip is always there, hidden header or not: a page window moves by grabbing anywhere along its top; every control after it is no-drag (M-20261207-027). */}
         {hideChrome && <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />}
         <div className="flex min-w-0 items-center gap-2 justify-self-start">
           <button type="button" data-page-close aria-label={closeLabel ?? t("pages.backToChat")} title={closeLabel ?? t("pages.backToChat")} onClick={onClose} className={cn(ROUND, "window-no-drag")}>
@@ -647,7 +620,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
             </button>
           )}
           {page && (
-            <PopoverMenu label={t("pages.more")} menuLabel={t("pages.more")} icon={<Ellipsis size={17} />} buttonClass={ROUND} data-page-more="">
+            <PopoverMenu label={t("pages.more")} menuLabel={t("pages.more")} icon={<Ellipsis size={17} />} buttonClass={cn(ROUND, "window-no-drag")} data-page-more="">
               {(close) => (
                 <>
                   {page.versions.length > 1 && <MenuItem icon={<History size={14} />} label={t("pages.versions", { count: String(page.versions.length) })} onClick={() => { close(); toggle("versions"); }} />}
@@ -699,7 +672,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           >
             {fullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
           </button>
-          {!page?.conversationOnly && <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" disabled={!page || version === null} className={cn(PILL, "@max-[34rem]/pagehead:px-2.5")} onClick={() => setSharing((open) => !open)}>
+          {!page?.conversationOnly && <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" disabled={!page || version === null} className={cn(PILL, "window-no-drag @max-[34rem]/pagehead:px-2.5")} onClick={() => setSharing((open) => !open)}>
             <Share size={14} /><span className="@max-[34rem]/pagehead:sr-only">{t("pages.share")}</span>
           </button>}
           {sharing && page && !page.conversationOnly && version !== null && (
@@ -708,10 +681,12 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           )}
         </div>
       </header>
-      <div className="flex min-h-0 flex-1">
+      {/* the app's column: never a drag region, so nothing drawn before it
+          in the document (a window's drag strip) can take its clicks */}
+      <div data-page-body className="window-no-drag flex min-h-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {(annotating || error || capsShown) && !gone && !(failed && !src) && (
-            <div className="mt-14">
+            <div className={bar.under}>
               <PageCapabilityStrip broker={broker} />
               {annotating && <p role="status" className="border-y border-hairline/30 bg-accent/10 px-3 py-1.5 text-[12px] text-ink">{t("pages.annotate.hint")}</p>}
               {error && <p role="alert" className="px-3 py-1.5 text-[12px] text-danger">{error}</p>}
@@ -751,7 +726,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           {footer}
         </div>
         {page && panel && (
-          <aside data-page-side={panel} className="flex w-[min(380px,40vw)] shrink-0 flex-col gap-3 overflow-y-auto border-l border-hairline/40 bg-panel p-3 pt-16 text-[12.5px]">
+          <aside data-page-side={panel} className={cn("flex w-[min(380px,40vw)] shrink-0 flex-col gap-3 overflow-y-auto border-l border-hairline/40 bg-panel p-3 text-[12.5px]", bar.side)}>
             {panel === "annotate" && (
               <AnnotationPanel annotations={annotations} setAnnotations={setAnnotations} sent={sent} busy={busy}
                 message={annotationPrompt({ title, version: version ?? 0, items: annotations, lang: document.documentElement.lang.startsWith("en") ? "en" : "fr" })}

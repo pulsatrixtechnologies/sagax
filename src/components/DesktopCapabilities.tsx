@@ -118,10 +118,12 @@ export function captionChrome(windowChrome: DesktopCapabilities["windowChrome"] 
  * A view with no header of its own (the empty and loading states) still
  * needs a top bar to move the window by. Put this first inside a `relative`
  * container: it is the window drag handle across the top 52px, the height
- * of the chat header, and paints nothing.
+ * of the chat header, and paints nothing. `pageWindow`: the strip of a
+ * page's own window (PageWindowFrame), which every control drawn after it
+ * is cut out of (styles.css), whatever screen the window shows.
  */
-export function WindowDragStrip() {
+export function WindowDragStrip({ pageWindow = false }: { pageWindow?: boolean } = {}) {
   const { dragProps } = useCaptionChrome();
   if (!dragProps.style) return null;
-  return <div aria-hidden data-window-drag-strip {...dragProps} className="pointer-events-none absolute inset-x-0 top-0 h-[52px]" />;
+  return <div aria-hidden data-window-drag-strip data-page-window-strip={pageWindow ? "" : undefined} {...dragProps} className="pointer-events-none absolute inset-x-0 top-0 h-[52px]" />;
 }

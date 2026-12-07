@@ -23,3 +23,20 @@ export function trafficLightsForSkin(platform, skin) {
   if (platform !== "darwin") return null;
   return { ...(skin === "retro98" ? RETRO_TRAFFIC_LIGHTS : TRAFFIC_LIGHTS) };
 }
+
+/** The renderer-drawn caption buttons flip their maximize / restore glyph
+ * from the window's real state: tell the window's page each time it changes
+ * (the main window does the same for each of its account pages, main.mjs). */
+export function attachMaximizedPush(win) {
+  if (!win || typeof win.on !== "function") return;
+  const push = () => {
+    try {
+      if (win.isDestroyed?.()) return;
+      win.webContents?.send?.("window:maximized-changed", win.isMaximized?.() === true);
+    } catch {
+      // the page is gone: nothing to push
+    }
+  };
+  win.on("maximize", push);
+  win.on("unmaximize", push);
+}

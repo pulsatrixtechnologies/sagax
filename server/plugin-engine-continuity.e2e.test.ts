@@ -23,6 +23,12 @@ import { waitForExit } from "./testing/cleanup.ts";
 const CAPABILITY_KEY = "isolated-plugin-engine-continuity-20261101";
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 const SKILL = "---\nname: plugin-ship\ndescription: Verify the synthetic parcel.\n---\nRead the checklist for plugin-ship.\nUnique bytes 7f3c plugin-ship.\n";
+// The two API engines stand for a cloud provider on a loopback fake. Since
+// #5927 the product gives a model server of this machine the compact tool
+// list (workspace_read and the plugin's tools behind search_tools); this
+// suite checks the bytes and the dependency on the whole list, as a cloud
+// API turn has it, so it uses the product's own switch for that list.
+const FIXTURE_ENV = { SAGAX_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY, SAGAX_LOCAL_PROMPT: "full" };
 const PRIMARY = { instanceId: "apiPrimary", model: "fixture-model" };
 const BACKUP = { instanceId: "apiBackup", model: "fixture-model" };
 
@@ -95,7 +101,7 @@ it("keeps the same plugin skill bytes and executes its MCP dependency across an 
   const base = `http://127.0.0.1:${address.port}`;
 
   const fixture = await launchVerificationServer(
-    { ...process.env, SAGAX_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY },
+    { ...process.env, ...FIXTURE_ENV },
     undefined, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined,
     {
       prepareDataDir(dataDir) {
@@ -151,7 +157,7 @@ it("keeps the same plugin skill bytes and executes its MCP dependency across an 
     config.instances = { ...config.instances, apiPrimary: apiInstance("API primary", "primary"), apiBackup: apiInstance("API backup", "backup") };
     config.automaticRecovery = { enabled: true, backup: BACKUP };
     writeFileSync(configPath, JSON.stringify(config));
-    const env = verificationServerEnvironment({ ...process.env, SAGAX_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY }, dataDir, Number(new URL(url).port));
+    const env = verificationServerEnvironment({ ...process.env, ...FIXTURE_ENV }, dataDir, Number(new URL(url).port));
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, verificationServerArgs(env), { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });
     closeSync(log);

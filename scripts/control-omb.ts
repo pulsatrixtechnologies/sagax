@@ -451,6 +451,10 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   // provider, and since #6256 a key whose list was never read has no cloud
   // rows, which left a fixture's bots with no engine. Only "1" crosses.
   if (parentEnv.SAGAX_DISABLE_LIVE_MODEL_LISTS === "1") childEnv.SAGAX_DISABLE_LIVE_MODEL_LISTS = "1";
+  // A suite whose HTTP engine stands for a cloud API on a loopback fake keeps
+  // the whole tool list: since #5927 a model server of this machine gets the
+  // compact one. The product's own switch (compact-prompt.ts); "full" only.
+  if (parentEnv.SAGAX_LOCAL_PROMPT === "full") childEnv.SAGAX_LOCAL_PROMPT = "full";
   // A Vitest run owns this namespace and removes exactly its containers.
   if (parentEnv.SAGAX_LOCAL_VM_TEST_NAMESPACE) childEnv.SAGAX_LOCAL_VM_TEST_NAMESPACE = parentEnv.SAGAX_LOCAL_VM_TEST_NAMESPACE;
   // A suite that checks how a failed turn reads (a rate limit, a refused key)

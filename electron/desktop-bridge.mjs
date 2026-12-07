@@ -721,6 +721,14 @@ export function createDesktopBridge({
         // One registration: its tunnel and preference refresh end with it.
         const connection = new AbortController();
         const live = AbortSignal.any([signal, connection.signal]);
+        // What ends with the registration. A stop that lands while a request
+        // without a signal is out (the preferences read) has already fired
+        // "abort": the cleanup then runs at once, or the timers below would
+        // keep calling the server it left for as long as the app runs.
+        const onEnd = cleanup => {
+          if (live.aborted) cleanup();
+          else live.addEventListener("abort", cleanup, { once: true });
+        };
         let localTasks = null;
         try {
           const session = await request(env, "/api/auth/session");
@@ -750,13 +758,15 @@ export function createDesktopBridge({
           const preferences = async () => {
             try {
               const record = await request(env, "/api/me/preferences");
+              // A read that returns after the stop never sets the next server's network.
+              if (live.aborted) return;
               const value = JSON.parse(record?.preferences?.["sagax.botWorkplace.v1"] ?? "{}");
               network = value?.network === "lan" || value?.network === "off" ? value.network : "all";
             } catch { /* keep the last one */ }
           };
           await preferences();
           const refresh = setInterval(() => void preferences(), 60_000);
-          live.addEventListener("abort", () => clearInterval(refresh), { once: true });
+          onEnd(() => clearInterval(refresh));
           // Coarse system facts for the person's Computer tab. An older
           // server answers 404: nothing else depends on it.
           let cpuSample = null;
@@ -780,11 +790,11 @@ export function createDesktopBridge({
             } catch { /* optional */ }
           };
           pushMacApps = reportMacApps;
-          live.addEventListener("abort", () => { if (pushMacApps === reportMacApps) pushMacApps = null; }, { once: true });
+          onEnd(() => { if (pushMacApps === reportMacApps) pushMacApps = null; });
           void reportMacApps();
           void system();
           const systemTimer = setInterval(() => { void system(); void reportMacApps(); }, SYSTEM_REFRESH_MS);
-          live.addEventListener("abort", () => clearInterval(systemTimer), { once: true });
+          onEnd(() => clearInterval(systemTimer));
           // Loopback models this desktop has published. The server never receives the URL.
           // A failed probe is not remembered: the next tick, or the picker
           // opening (refreshLocalModels below), looks again.
@@ -850,19 +860,22 @@ export function createDesktopBridge({
             return probing;
           };
           refreshNow = (options) => refreshLocalModels({ freshMs: options?.force ? 0 : localModelFreshMs });
-          live.addEventListener("abort", () => { refreshNow = null; }, { once: true });
+          onEnd(() => { refreshNow = null; });
           void refreshLocalModels();
           const modelTimer = setInterval(() => void refreshLocalModels(), LOCAL_MODEL_PROBE_MS);
-          live.addEventListener("abort", () => clearInterval(modelTimer), { once: true });
+          onEnd(() => clearInterval(modelTimer));
           // The tunnel: the cookie and the secret ride its handshake only.
           // One listener for the registration, including every reconnect.
-          live.addEventListener("abort", () => tunnel?.close(), { once: true });
+          onEnd(() => tunnel?.close());
           const startTunnel = async () => {
             if (!WebSocketImpl || live.aborted) return;
             try {
+              const cookie = await cookieHeader(env.origin);
+              // Stopped while the cookie was read: no tunnel opens after the stop.
+              if (live.aborted) return;
               tunnel = openDesktopTunnel({
                 url: `${env.origin.replace(/^http/, "ws")}/api/desktop-bridge/${id}/tunnel`,
-                headers: { cookie: await cookieHeader(env.origin), origin: env.origin, "x-sagax-bridge-secret": secret },
+                headers: { cookie, origin: env.origin, "x-sagax-bridge-secret": secret },
                 network: () => network, resolveProxy, proxyCredentials, lookup, WebSocketImpl, ...(tunnelConnect ? { connect: tunnelConnect } : {}), ...(appPorts ? { appPorts } : {}),
                 record: ({ host, port, ok, error, via }) => activity.record({ env, action: "network", detail: `${host}:${port}${via && via !== "direct" ? ` via ${via}` : ""}`, ok, error }),
               });
@@ -876,7 +889,7 @@ export function createDesktopBridge({
           void startTunnel();
           // In-chat terminals the person opened here; they end with this registration.
           const terminals = new Set();
-          live.addEventListener("abort", () => { for (const entry of terminals) entry.close(); terminals.clear(); }, { once: true });
+          onEnd(() => { for (const entry of terminals) entry.close(); terminals.clear(); });
           const openTerminal = async (operation) => {
             const vm = operation.action === "vm_terminal_open";
             let held = null;

@@ -245,7 +245,9 @@ posixOnly("a connector turn reaches the person's own Mac (M-20261129-037, M-2026
     expect(servers, JSON.stringify(calls)).toEqual(expect.arrayContaining(["sagax-computer", "sagax-desktop"]));
     const [select, run] = calls;
     expect(select).toMatchObject({ server: "sagax-computer", tool: "computer_select", ok: true });
-    expect(select!.text).toContain("Now working on their own computer");
+    // M-20261207-063: the turn already starts on her connected Mac; the select names it
+    expect(select!.text).toContain("You already work on their own computer");
+    expect(select!.text).toContain("Alice's MacBook Pro");
     expect(select!.text).not.toContain("not connected");
     expect(run).toMatchObject({ server: "sagax-desktop", tool: "run_command", ok: true, text: "Darwin" });
     const ran = mac.operations.slice(before);

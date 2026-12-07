@@ -24,10 +24,8 @@ function threadWarmRequest(auth: RequestAuth, botId: string, body: Record<string
   } catch {
     return { status: 200, body: { warm: "skipped" } };
   }
-  // 2026-10-26: the person is typing: wake their cloud computer now, so the
-  // bot's first command does not wait for the cluster or a node
-  // (server/sandbox/sandbox-typing-prewake.ts). Opening the conversation never does.
-  if (body.typing === true) host.prewakeComputerWhileTyping(bot.id, host.actorPrincipalId(auth));
+  // M-20261207-063: typing or opening a conversation wakes no computer; the
+  // person's cloud computer starts at the first call of a bot that needs it.
   // files sealed at rest start opening for the coming turn (server/encryption/content-at-rest.ts)
   host.openForComingTurn(bot.id, threadId);
   return { status: 200, body: { warm: host.prewarmThread(bot.id, threadId, host.actorPrincipalId(auth) || "local", { speaker: host.speakerFor(auth), ...(body.typing === true ? { primeCache: true } : {}) }) } };

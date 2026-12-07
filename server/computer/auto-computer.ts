@@ -10,12 +10,15 @@
 //   local_vm       the Local VM on their computer (sagax-desktop local_vm)
 //   browser        the built-in browser only, for pure web work
 //
-// Where an Auto turn starts (autoStartTarget, 2026-10-15; routines 2026-11-01;
-// server environment first 2026-11-07, #2670): a person-asked turn starts in
-// their server environment when they have one, else on their own computer
-// when it is connected. A routine starts in the cloud by default and can choose this_computer (or local_vm) explicitly. A
-// thread opened with a workspace (start_thread, create_agent) starts there
-// when it is allowed, else falls back and says so.
+// Where an Auto turn starts (autoStartTarget, 2026-10-15; M-20261207-063,
+// which replaces the server environment first of #2670): the person's own
+// computer comes first, the cloud only when it is not available. A
+// person-asked turn starts on their computer when it is connected (their
+// Sagax app open and signed in, the computer awake, its access not Never
+// allow), a routine when it is connected and may be used with nobody there
+// (Always allow); else the cloud. A thread opened with a workspace
+// (start_thread, create_agent) starts there when it is allowed, else falls
+// back and says so.
 //
 // A bot whose Works on is Cloud starts each turn in the cloud, and the
 // person's own computer stays one computer_select away when it is connected
@@ -349,7 +352,7 @@ export function autoComputerToolRefusal(
  * Nothing here changes from one turn to the next; where a turn starts and
  * what it can reach is the per-message line (autoComputerGuidance). */
 export const AUTO_COMPUTER_RULES = [
-  "This bot's Workspace is Auto: you choose where each task or step runs with the computer_select tool (target this_computer, browser, cloud or local_vm, plus a short reason). Each message's <workplace> line says where that turn starts and what is available now. Your choice holds for the next tool calls of this turn and you can switch again mid-task; each new message starts over from the default (the place the person picked in the Computer menu; else a person-asked turn: the person's computer when it is connected; a routine: the cloud). That menu choice is only the starting place: a message that names another place still moves there with computer_select, without asking the person to change the menu. Routines may call computer_select for this_computer or local_vm using the owner's computer execution access.",
+  "This bot's Workspace is Auto: you choose where each task or step runs with the computer_select tool (target this_computer, browser, cloud or local_vm, plus a short reason). Each message's <workplace> line says where that turn starts and what is available now. Your choice holds for the next tool calls of this turn and you can switch again mid-task; each new message starts over from the default (the place the person picked in the Computer menu; else the person's computer when it is connected, for a routine when it may work there unattended; else the cloud). That menu choice is only the starting place: a message that names another place still moves there with computer_select, without asking the person to change the menu. Routines may call computer_select for this_computer or local_vm using the owner's computer execution access.",
   "- this_computer: anything on the person's own machine: their files and folders, their apps, their local network and printers, devices plugged in (USB, camera), Docker on their computer, local dev servers (localhost), their VPN.",
   "- browser: pure web work (read a site, search, fill a web form) with the built-in browser, when nothing on their machine is needed.",
   "On this_computer, web lookups (search, read a page, find a video) stay out of sight too: browse, fetch_url or web search, with the result shown in the chat. computer_use acts on the person's own screen in front of them: use it only when they asked for work on their screen or in their own browser, or no out-of-sight way works, and say so in one line first. A question about their screen (\"where is X\", \"show me X\", \"où est\", \"montre-moi\") is work on their screen: find X with computer_use and point at it with move_cursor, never a text-only answer.",
@@ -358,7 +361,7 @@ export const AUTO_COMPUTER_RULES = [
   "Sub-agents: start_thread (on yourself) and create_agent take a workspace too, chosen by the same rule: one can run in the cloud while another works on the person's computer or in the Local VM.",
   "computer_select only moves the shell, files and desktop tools (sagax-environment, sagax-desktop). Connector and Sagax tools (ConnectWise, Pulsatrix memory and flow, agents, search, other MCP servers) run on the server wherever you are: they need no computer and no computer_select.",
   "Live state (a version, a deployment, a service's health, a host, a record): ask the tool that reports it directly first, in one call (the connector or Sagax tool that owns the record; a service's own health endpoint with fetch_url). Product versions in production: this Sagax server's /api/health and the Perspicax server's /healthz (the host of the Perspicax MCP URL), each one fetch_url call; host_health reports failures, latency and drift of the Pulsatrix host, never a product version. Answer with what the endpoint says, in one line; do not search for another tool. Never read state through a shell (run_command on the person's computer or in the cloud) when such a tool exists; a shell is for work on that computer, not a way to look up the state of another system.",
-  "Server environment (#2670): when the person has a server environment, it is where a turn starts, with their computer connected or not. Their computer is used only when their words ask for it (\"sur mon Mac\", \"on my computer\") or the step needs their machine (their files, apps, local network, devices), through computer_select. Never run a shell or fetch_url on their computer to look something up that the server environment or a connector can read.",
+  "The person's computer first (M-20261207-063): when their computer is connected, the turn starts there and their work stays there; the cloud (their server environment) is for when their computer is not available (offline, asleep, Sagax closed on it) or for work that must keep running after they leave. Do not move to the cloud for a step their computer can do. Never run a shell or fetch_url to look something up that a connector can read.",
   "The person's own words win: \"sur mon Mac\", \"sur mon ordinateur\", \"on my computer\", \"localement\", \"locally\" mean this_computer; \"dans une VM\", \"in a VM\" mean local_vm; \"dans le cloud\", \"in the cloud\", \"sur le serveur\", \"on the server\", \"dans ton sandbox\", \"dans ton bac à sable\", \"in your sandbox\" mean cloud. Call computer_select only when a step needs a place other than the one you are on (not to confirm it); pick the place once and finish there: at most two moves per turn, and a tool failing on one place is fixed there, not a reason to move. Never work around a refusal: a place they did not allow (a computer with execution disabled, the browser turned off) stays closed; if the place they asked for is unavailable, say why (the tool's answer) instead of quietly working elsewhere. Use computer_select, not select_computer, for this.",
   "- A person with several computers has one row per computer in the <workplace> line. Their own words naming one (\"sur mon Mac\", \"on the office PC\", \"le portable\", or the exact name in that line) mean that machine: pass its name as computer with computer_select, and the turn's work on their machine runs there. They never need a special phrasing, and you never send them to a menu to switch. A name that could be two of theirs is refused and lists their real names: ask which one. The computer they named answers for that machine only: when it is not connected, say which one and why (asleep, or Sagax closed on it) instead of running the work on another of their computers, and never claim a switch you did not make.",
 ].join("\n");
@@ -388,13 +391,13 @@ export interface AutoStart {
   fallback: WorkspaceFallbackReason | null;
 }
 
-/** Where an Auto turn starts (2026-10-15; routines default 2026-11-01). Pure:
- * tested on its own.
- * - Default: a person-asked turn starts in the person's server environment
- *   when they have one (#2670), else on their own computer when their Sagax
- *   app is connected; a routine starts in the cloud. A routine can select
- *   this_computer or local_vm (never the default start).
- * - When the person's computer is offline before the first turn, a routine
+/** Where an Auto turn starts (2026-10-15; M-20261207-063). Pure: tested on
+ * its own.
+ * - Default: the person's own computer when their Sagax app is connected
+ *   (for a routine: and it may work there unattended, Always allow), else
+ *   their server environment (the cloud). A turn nobody asked for never
+ *   starts on their computer.
+ * - When the person's computer is offline before the first turn, the turn
  *   never tries it: the default is already the cloud.
  * - A thread opened with a workspace (start_thread or create_agent with
  *   `workspace`) wants that place instead.
@@ -407,6 +410,10 @@ export function autoStartTarget(input: {
   /** A person's own message started the turn. */
   personAsked: boolean;
   desktopConnected: boolean;
+  /** The connected computer may be used with nobody there to answer a card
+   * (its access is Always allow): what a routine needs to start on it.
+   * Absent: true. */
+  desktopUnattended?: boolean;
   sandboxConfigured: boolean;
   browserAvailable: boolean;
 }): AutoStart {
@@ -415,13 +422,12 @@ export function autoStartTarget(input: {
     target === "cloud" ? input.sandboxConfigured
       : target === "browser" ? input.browserAvailable
       : desktopUsable;
-  // Routines start in the cloud (Owner 2026-11-01). An offline computer is
-  // never the default for a routine, so the first turn does not try it.
-  // A person with a server environment starts there too (#2670, QA c2
-  // D2/G5): their computer is reached only when their words or the work
-  // ask for it (computer_select, a pinned place), never as the default
-  // place to run a shell or fetch_url for a lookup.
-  const defaultTarget: AutoComputerTarget = input.routine || input.sandboxConfigured ? "cloud" : "this_computer";
+  // M-20261207-063: the person's own computer first, the cloud only when it is
+  // not available; an offline computer is never the default, so a turn does
+  // not try it. A routine starts on it only when it may work there unattended
+  // (a card at night would hold the run); a turn nobody asked for never does.
+  const computerFirst = input.desktopConnected && (input.personAsked || (input.routine && input.desktopUnattended !== false));
+  const defaultTarget: AutoComputerTarget = computerFirst ? "this_computer" : input.routine || input.sandboxConfigured ? "cloud" : "this_computer";
   const wanted = input.wanted ?? defaultTarget;
   if (usable(wanted)) return { target: wanted, wanted, fallback: null };
   const order: AutoComputerTarget[] = ["this_computer", "local_vm", "cloud", "browser"];

@@ -16,9 +16,11 @@
 // the prompt leaves. So the relay keeps, per person, bot, server and command
 // (with its variables), the server's last answer to initialize and to an
 // unpaged tools/list. A later engine gets both at once from that copy when the
-// kept protocol version is at most what the engine asked; the process starts
-// beside the turn with that same kept protocol version so tools/call stay on
-// one version. An engine that asks an older version than the kept one goes
+// kept protocol version is at most what the engine asked. M-20261207-063: the
+// process (and with it the person's server environment) then starts only at
+// the first frame that needs the server itself, a tool call for example, with
+// that same kept protocol version so tools/call stay on one version; the
+// engine's handshake alone starts nothing. An engine that asks an older version than the kept one goes
 // through a fresh handshake. #5976: Claude also asks prompts/list,
 // resources/list, resources/templates/list and ping (and probes with
 // server/discover) in parallel. Those answer from the kept path like
@@ -29,9 +31,9 @@
 // waited on within a short bound. Ping answers {} only while the
 // beside-the-turn open is still pending and passes a failed open through.
 // Every other frame waits for that start, then reaches the server as before.
-// Each list served from the copy is checked again in the background, and so
-// is a list the server says changed (notifications/tools/list_changed): the
-// next turn gets the fresh one. The copy is never shared between two people,
+// A list served from the copy is checked again in the background only while
+// the server runs (never a start for it), and when such a start happens, and
+// so is a list the server says changed (notifications/tools/list_changed). The copy is never shared between two people,
 // and goes with a changed command or variable (a new sign-in in the server's
 // variables), a removed, changed or stopped server, the person's sign-out, a
 // start that failed and a check that failed. A call to a tool the server no
@@ -220,6 +222,11 @@ export class SandboxStdioRelay {
    * environment refused, kept ENVIRONMENT_REFUSAL_MS. A turn still mounts
    * that server: the refusal is the environment's, not the server's. */
   private readonly environmentRefusals = new Map<string, number>();
+  /** M-20261207-063: per session key, an engine's handshake answered from
+   * the kept copy, its process not started: the first frame that needs the
+   * server starts it with `hello` (and `initialized` once the engine sent it). */
+  private readonly handshakes = new Map<string, { hello: Frame; protocol: string; initialized: boolean }>();
+  private readonly lazyStarts = new Map<string, Promise<Session>>();
   private relayIds = 0;
   private readonly now: () => number;
   private sweeper: ReturnType<typeof setInterval> | null = null;
@@ -608,6 +615,10 @@ export class SandboxStdioRelay {
       const [person, , , name] = key.split("\u0000");
       if (person === principalId && (!server || name === server)) this.close(key, session, "removed");
     }
+    for (const key of this.handshakes.keys()) {
+      const [person, , , name] = key.split("\u0000");
+      if (person === principalId && (!server || name === server)) this.handshakes.delete(key);
+    }
   }
 
   /** Every session of one thread (its engine process ended). */
@@ -615,6 +626,7 @@ export class SandboxStdioRelay {
     for (const [key, session] of this.sessions) {
       if (key.split("\u0000")[2] === threadId) this.close(key, session, "thread ended");
     }
+    for (const key of this.handshakes.keys()) if (key.split("\u0000")[2] === threadId) this.handshakes.delete(key);
   }
 
   get size(): number {
@@ -759,6 +771,32 @@ export class SandboxStdioRelay {
       session.lastUsed = this.now();
       return session;
     };
+    // M-20261207-063: the server runs now (or is starting): a background
+    // check may use it; otherwise it would start the environment for nothing
+    const running = () => this.opening.has(key) || this.lazyStarts.has(key) || this.sessions.get(key)?.closed === false;
+    const handshake = this.handshakes.get(key);
+    // the first frame that needs the server itself: a handshake answered from
+    // the kept copy starts its process now, once for every frame that waits
+    const need = (): Promise<Session> => {
+      const shake = this.handshakes.get(key);
+      const current = this.sessions.get(key);
+      if (!shake || (current && !current.closed) || this.opening.has(key)) return this.lazyStarts.get(key) ?? open(false);
+      const started = this.lazyStarts.get(key);
+      if (started) return started;
+      const work = (async () => {
+        const session = await open(true, { ...shake.hello, id: this.relayId() });
+        if (session.ready) {
+          let answer: Frame;
+          try { answer = await session.ready; } catch (error) { throw session.failure ?? error; }
+          if (answer.error === undefined && resultProtocolVersion(answer.result) !== shake.protocol) this.close(key, session, "protocol mismatch");
+        }
+        if (shake.initialized && !session.closed) session.stream.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+        if (!session.closed) void this.refreshList(keptKey, async () => session);
+        return live(session);
+      })().finally(() => { if (this.lazyStarts.get(key) === work) this.lazyStarts.delete(key); });
+      this.lazyStarts.set(key, work);
+      return work;
+    };
 
     // #5976: Claude's MCP client (2.1.x) probes with server/discover before
     // initialize. A normal MCP server does not implement that probe; answer
@@ -772,41 +810,32 @@ export class SandboxStdioRelay {
 
     if (isRequest && frame.method === "initialize") {
       // A new initialize is a new client (the engine relaunched): a new
-      // process. When the kept copy can answer, that process is started with
-      // the kept protocol version so the engine and the server stay aligned.
+      // process. When the kept copy can answer, that process starts later
+      // with the kept protocol version so the engine and the server stay aligned.
       const version = (frame as { params?: { protocolVersion?: unknown } }).params?.protocolVersion;
       const kept = this.kept.get(keptKey)?.init;
       // #5976 turn 2: answer from the kept copy when its protocol version is
       // at most what the engine asked (warm keeps under WARM_PROTOCOL_VERSION;
       // Claude may ask a newer one). Waiting on a fresh process hit the
-      // engine's 30 s MCP_TIMEOUT. Start the process beside the turn with the
-      // kept protocol version; never await it here. An older ask than the
-      // kept version renegotiates on the live path below.
+      // engine's 30 s MCP_TIMEOUT. An older ask than the kept version
+      // renegotiates on the live path below.
       const keptProtocol = kept ? resultProtocolVersion(kept.result) : undefined;
-      if (kept && canServeKeptProtocol(keptProtocol, version)) {
+      if (kept && keptProtocol !== undefined && canServeKeptProtocol(keptProtocol, version)) {
         const baseParams = frame.params && typeof frame.params === "object" && !Array.isArray(frame.params)
           ? frame.params as Record<string, unknown>
           : {};
-        const hello: Frame = {
-          ...frame,
-          id: this.relayId(),
-          params: { ...baseParams, protocolVersion: keptProtocol },
-        };
-        const opened = open(this.sessions.has(key), hello);
-        opened.then(async (session) => {
-          try {
-            const answer = await session.ready;
-            if (session.closed || !answer || answer.error !== undefined) return;
-            if (resultProtocolVersion(answer.result) !== keptProtocol) this.close(key, session, "protocol mismatch");
-          } catch {
-            // ready rejected: close() already ran or the process died
-          }
-        }).catch(() => undefined);
+        // M-20261207-063: a new client; its process starts at its first
+        // frame that needs the server (need), never with the handshake
+        const current = this.sessions.get(key);
+        if (current) this.close(key, current, "restarted");
+        this.lazyStarts.delete(key);
+        this.handshakes.set(key, { hello: { ...frame, params: { ...baseParams, protocolVersion: keptProtocol } }, protocol: keptProtocol, initialized: false });
         // #5976: name the kept handshake on the relaunch path (toolsSlow)
         part("open", 0);
         part("hello", 0);
         return { jsonrpc: "2.0", id: frame.id, result: kept.result };
       }
+      this.handshakes.delete(key);
       const opened = open(this.sessions.has(key), { ...frame, id: this.relayId() });
       let at = this.now();
       const session = live(await opened);
@@ -824,7 +853,7 @@ export class SandboxStdioRelay {
     if (listing) {
       const kept = this.kept.get(keptKey)?.list;
       if (kept !== undefined) {
-        void this.refreshList(keptKey, () => open(false));
+        if (running()) void this.refreshList(keptKey, () => need());
         return { jsonrpc: "2.0", id: frame.id, result: kept };
       }
     }
@@ -840,8 +869,8 @@ export class SandboxStdioRelay {
         // {} only while the beside-the-turn open is still pending; once that
         // open has failed, pass the failure through.
         const current = this.sessions.get(key);
-        if (current?.closed && current.failure) throw current.failure;
-        if (this.opening.has(key)) {
+        if (current?.closed && current.failure && !handshake) throw current.failure;
+        if (this.opening.has(key) || (handshake && !running())) {
           return { jsonrpc: "2.0", id: frame.id, result: {} };
         }
       } else if (frame.method === "prompts/list" || frame.method === "resources/list" || frame.method === "resources/templates/list") {
@@ -854,19 +883,20 @@ export class SandboxStdioRelay {
         const entry = this.kept.get(keptKey);
         const keptList = entry?.[field];
         if (keptList !== undefined) {
-          void this.refreshKeptField(keptKey, field, frame.method, () => open(false));
+          if (running()) void this.refreshKeptField(keptKey, field, frame.method, () => need());
           return { jsonrpc: "2.0", id: frame.id, result: keptList };
         }
         const caps = initLists(keptInit.result);
         const advertised = frame.method === "prompts/list" ? caps.prompts : caps.resources;
-        if (!advertised) {
+        // nothing kept and the server not running: no start for a list
+        if (!advertised || (handshake && !running())) {
           return { jsonrpc: "2.0", id: frame.id, result: empty };
         }
         // Advertised and no copy yet: wait for the live process within a
         // short bound so a first spawn still returns the real lists, without
         // holding a relaunch for the engine's full MCP timeout.
         const boundMs = START_WARM_WAIT_PERSON_MS;
-        const opened = open(false).then(async (session) => {
+        const opened = need().then(async (session) => {
           live(session);
           if (session.ready) {
             try { await session.ready; } catch (error) { throw session.failure ?? error; }
@@ -886,15 +916,22 @@ export class SandboxStdioRelay {
     }
 
     if (!isRequest) {
+      // M-20261207-063: before its process starts, a handshake's
+      // `initialized` waits for that start and any other notice has no one
+      // to reach: neither starts the server
+      if (handshake && !running()) {
+        if (frame.method === "notifications/initialized") handshake.initialized = true;
+        return null;
+      }
       // a notification never holds the engine: it reaches the server once
       // the server's start is answered, in the order it came
-      void open(false).then(async (session) => {
+      void need().then(async (session) => {
         if (session.ready) await session.ready;
         if (!session.closed) session.stream.write(`${JSON.stringify(frame)}\n`);
       }).catch(() => undefined);
       return null;
     }
-    const session = live(await open(false));
+    const session = live(await need());
     if (session.ready) {
       try { await session.ready; } catch (error) { throw session.failure ?? error; }
       live(session);

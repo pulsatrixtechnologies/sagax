@@ -292,12 +292,11 @@ export function createPrepareAdmitStartTurn(
     speakerPrincipalId: orgSpeakerPrincipal(state.bot, state.speaker)
   });
   const turnPersonAsked = !routineLineage(state.speaker) && Boolean(orgSpeakerPrincipal(state.bot, state.speaker));
-  // Auto (2026-10-15; routines 2026-11-01; #2670): a person-asked turn
-  // starts in the person's server environment when they have one, else on
-  // their computer when connected, else the cloud. A routine starts
-  // in the cloud and may use computer_select to move
-  // to this_computer. A thread opened with a workspace starts there when
-  // allowed (server/computer/auto-computer.ts).
+  // Auto (2026-10-15; routines 2026-11-01; M-20261207-063, which replaces
+  // #2670's server environment first): the person's own computer when it is
+  // connected, for a routine only when it may work there unattended; else
+  // the cloud. A thread opened with a workspace starts there when allowed
+  // (server/computer/auto-computer.ts).
   // Which of the person's own computers their own words name (M-20261129-036):
   // "sur mon Mac", "the office PC", a name from their device rows. A name
   // settles which machine, never which kind of place: Auto still starts where
@@ -323,6 +322,7 @@ export function createPrepareAdmitStartTurn(
     routine: routineLineage(state.speaker),
     personAsked: turnPersonAsked,
     desktopConnected: desktopBridges.connected(state.turnPrincipal.trim().toLowerCase()),
+    desktopUnattended: desktopBridges.unattended?.(state.turnPrincipal.trim().toLowerCase()) ?? true,
     sandboxConfigured: Boolean(userSandbox),
     browserAvailable: state.plan.browser
   }) : null;

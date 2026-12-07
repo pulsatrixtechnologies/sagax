@@ -424,8 +424,9 @@ describe("SandboxStdioRelay", () => {
   // #5976 turn 2: warm keeps initialize under its own protocol version; the
   // engine (Claude) asks a newer one. Waiting on a fresh process hit the
   // engine's 30 s MCP_TIMEOUT (ttfa ~31 s). Kept answers when its version is
-  // at most the asked one, without awaiting a second process; the beside
-  // hello uses the kept protocol version.
+  // at most the asked one, without awaiting a second process; the process's
+  // hello uses the kept protocol version. M-20261207-063: that process starts
+  // at the first call, not beside the handshake.
   it("a relaunch with a newer protocol version still gets kept initialize and tools/list at once (#5976)", async () => {
     let opens = 0;
     let blockLater = false;
@@ -473,10 +474,12 @@ describe("SandboxStdioRelay", () => {
     expect(Date.now() - started).toBeLessThan(500);
     expect(hello).toMatchObject({ id: 0, result: { protocolVersion: "2025-06-18", serverInfo: { name: "fake" } } });
     expect(list).toMatchObject({ id: 1, result: { tools: [{ name: "whoami" }] } });
-    // handshake must not wait on the blocked open
-    expect(opens).toBeGreaterThanOrEqual(warmOpens);
+    // the handshake started no process (M-20261207-063)
+    expect(opens).toBe(warmOpens);
     releaseOpen();
-    await expect.poll(() => besideHellos.length).toBeGreaterThan(0);
+    const called = await relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "whoami" } } });
+    expect(called).toMatchObject({ id: 2, result: { content: [{ text: "called whoami" }] } });
+    expect(opens).toBe(warmOpens + 1);
     expect(besideHellos[0]).toMatchObject({ method: "initialize", params: { protocolVersion: "2025-06-18" } });
     relay.stop();
   });
@@ -610,8 +613,9 @@ describe("SandboxStdioRelay", () => {
     relay.stop();
   });
 
-  // #5976: ping answers {} while the beside-the-turn open is pending, and
-  // passes the failure once that open has failed.
+  // #5976: ping answers {} while the server's open is pending, and passes the
+  // failure once that open has failed. M-20261207-063: the open is the first
+  // call's, not one beside the handshake.
   it("ping passes a failed beside-the-turn open through (#5976)", async () => {
     let blockLater = false;
     let failOpen = false;
@@ -643,10 +647,12 @@ describe("SandboxStdioRelay", () => {
         params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "engine", version: "1" } },
       },
     });
-    // while open is still pending, ping answers at once
+    // the first call opens the server; while that open is pending, ping answers at once
+    const call = relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "whoami" } } }).catch((error: unknown) => error);
     const pendingPing = relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 1, method: "ping", params: {} } });
     await expect(pendingPing).resolves.toMatchObject({ id: 1, result: {} });
     releaseOpen();
+    await call;
     // after the beside open fails, a later ping must not keep answering {}
     await expect.poll(async () => {
       try {

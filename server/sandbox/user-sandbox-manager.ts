@@ -88,10 +88,6 @@ export interface ClusterWaitEvent {
 
 export class UserSandboxManager {
   private readonly pending = new Map<string, number>();
-  /** person + bot -> last call that could wake the cluster (a bot's real
-   * use), for prewake. Kept in the state file (QA 0.8.66 F1: after a roll the
-   * first turn waited 458 s on a cold environment), so a start prewarms. */
-  private readonly recentUse = new Map<string, number>();
   /** One desktop open at a time per person (two at once raced on the VNC
    * password file and one failed), and the passwords of the live views
    * still open: a second view must not change them under the first. */
@@ -219,7 +215,6 @@ export class UserSandboxManager {
       };
       const attempt = async (): Promise<T> => {
         await readyNow();
-        if (mode === "wake") this.noteUse(useKey(who.principalId, who.botId));
         const startedAt = this.now();
         let resent = false;
         for (;;) {
@@ -272,12 +267,11 @@ export class UserSandboxManager {
   private load(): void {
     if (!existsSync(this.options.stateFile)) return;
     try {
-      const parsed = JSON.parse(readFileSync(this.options.stateFile, "utf8")) as { version?: number; pending?: Record<string, number>; recentUse?: Record<string, number> };
+      // M-20261207-063: a `recentUse` an older build wrote is ignored; nothing
+      // starts an environment ahead of a bot's need any more
+      const parsed = JSON.parse(readFileSync(this.options.stateFile, "utf8")) as { version?: number; pending?: Record<string, number> };
       for (const [principalId, dueAt] of Object.entries(parsed.pending ?? {})) {
         if (typeof dueAt === "number" && Number.isFinite(dueAt)) this.pending.set(principalId, dueAt);
-      }
-      for (const [key, usedAt] of Object.entries(parsed.recentUse ?? {})) {
-        if (typeof usedAt === "number" && Number.isFinite(usedAt) && key.includes("\n")) this.recentUse.set(key, usedAt);
       }
     } catch (error) {
       console.error(`user-sandbox: ${this.options.stateFile} is unreadable: ${error instanceof Error ? error.message : String(error)}`);
@@ -285,49 +279,7 @@ export class UserSandboxManager {
   }
 
   private persist(): void {
-    const since = this.now() - PREWAKE_RECENT_USE_MS;
-    const recentUse = Object.fromEntries([...this.recentUse].filter(([, usedAt]) => usedAt >= since));
-    writeFileAtomic(this.options.stateFile, `${JSON.stringify({ version: 1, pending: Object.fromEntries(this.pending), recentUse }, null, 2)}\n`);
-  }
-
-  /** A bot's real use of the environment. Written to the state file at most
-   * once per USE_PERSIST_MS per person and bot, not on every command. */
-  private noteUse(key: string): void {
-    const before = this.recentUse.get(key);
-    const at = this.now();
-    this.recentUse.set(key, at);
-    if (before !== undefined && at - before < USE_PERSIST_MS) return;
-    try { this.persist(); } catch (error) {
-      console.warn(`user-sandbox: could not save recent use: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  /** At the server start (a roll included): prewake the environment of every
-   * person whose bot used it within PREWAKE_RECENT_USE_MS, one person at a
-   * time, so their first turn does not wait minutes on a cold cluster and pod.
-   * Same bounds as prewake (Kubernetes with the wake only, never a person
-   * signed out). Best effort; the count of people asked. */
-  async prewarmRecent(): Promise<number> {
-    if (!this.options.kubernetes || !this.options.kubernetesWaker) return 0;
-    const people = new Map<string, string | undefined>();
-    for (const key of this.recentUse.keys()) {
-      const [principalId, botId] = key.split("\n");
-      if (principalId && !people.has(principalId)) people.set(principalId, botId || undefined);
-    }
-    let asked = 0;
-    for (const [principalId, botId] of people) {
-      if (await this.prewake(principalId, botId)) asked += 1;
-    }
-    return asked;
-  }
-
-  /** #3296: start the cluster of the Kubernetes provisioner at the server
-   * start, when that provisioner and its wake are configured. The turns that
-   * come meanwhile join the same wake (and say they wait). False when there
-   * is nothing to wake or it did not start. */
-  async wakeClusterAtStart(): Promise<boolean> {
-    if (!this.options.kubernetes || !this.options.kubernetesWaker) return false;
-    return this.options.kubernetesWaker.wakeAtStart();
+    writeFileAtomic(this.options.stateFile, `${JSON.stringify({ version: 1, pending: Object.fromEntries(this.pending) }, null, 2)}\n`);
   }
 
   pendingDeletionAt(principalId: string): number | null {
@@ -537,29 +489,6 @@ export class UserSandboxManager {
     } catch {
       return false;
     }
-  }
-
-  /** Before a scheduled routine of this person (server/routines/routines.ts
-   * prewake): on Kubernetes with the cluster wake, start the cluster and the
-   * person's environment now, so the run finds them up instead of spending
-   * its first ten minutes waking them. Never for Docker, never for a person
-   * signed out; best effort, never throws. True when it was asked. */
-  async prewake(principalId: string, botId?: string): Promise<boolean> {
-    if (!this.options.kubernetes || !this.options.kubernetesWaker || this.pending.has(principalId)) return false;
-    // Only for a bot that used this environment lately: a routine that never
-    // touches it must not keep the cluster up or create an environment.
-    const usedAt = this.recentUse.get(useKey(principalId, botId));
-    if (usedAt === undefined || this.now() - usedAt > PREWAKE_RECENT_USE_MS) return false;
-    try {
-      if ((this.options.backendFor?.(principalId, botId) ?? "docker") !== "kubernetes") return false;
-      await this.clientFor(principalId, botId, "wake").ensure(this.keyFor(principalId));
-    } catch (error) {
-      console.warn(`user-sandbox: prewake failed: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      // a prewake is not a use: it must not keep itself going
-      this.recentUse.set(useKey(principalId, botId), usedAt);
-    }
-    return true;
   }
 
   private async call<T>(work: () => Promise<T>): Promise<T> {
@@ -791,12 +720,8 @@ export class UserSandboxManager {
     this.timer = setInterval(() => { void this.sweepDeletions().catch(reportBackgroundError); }, intervalMs);
     this.timer.unref?.();
     void this.sweepDeletions().catch(reportBackgroundError);
-    // #3296: with a Kubernetes provisioner and its wake, the cluster starts
-    // with the server, whoever used it last: the first turn of the first
-    // person no longer starts it (2 to 8 minutes of silence after a roll).
-    void this.wakeClusterAtStart().catch(reportBackgroundError);
-    // QA 0.8.66 F1: warm the environments in use before the first turn needs them
-    void this.prewarmRecent().catch(reportBackgroundError);
+    // M-20261207-063: the server's start (a roll included) wakes neither the
+    // cluster nor anyone's environment; the first call that needs one does
   }
 
   stopTimers(): void {
@@ -820,20 +745,11 @@ function refusedBusy(error: unknown): boolean {
   return error instanceof SandboxdRequestError && error.status === 429 && error.code === "busy";
 }
 
-/** prewake only for a bot that used the environment this recently. */
-export const PREWAKE_RECENT_USE_MS = 7 * 24 * 3600_000;
-/** How often a use is written to the state file for the same person and bot. */
-export const USE_PERSIST_MS = 60 * 60_000;
-
 /** The wait ended because the environment did not start in time (the
  * cluster's wake timed out, or the Pod was still starting past its bound). */
 function wakeGaveUp(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
   return code === "cluster_start_timeout" || code === SANDBOX_STARTING_CODE || code === "sandbox_starting_cut";
-}
-
-function useKey(principalId: string, botId?: string): string {
-  return `${principalId}\n${botId ?? ""}`;
 }
 
 const VNC_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";

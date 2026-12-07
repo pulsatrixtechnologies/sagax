@@ -428,9 +428,10 @@ posixOnly("organization server: the desktop bridge", () => {
     expect(desktop.operations.length).toBe(before);
   }, 120_000);
 
-  it("Auto starts in her server environment even with the Sagax app connected, her computer one switch away, with one line in the thread", async () => {
-    // #2670 (ba15d16513): a person with a server environment starts there;
-    // her computer is reached only through computer_select or a pinned place.
+  it("Auto starts on her computer when the Sagax app is connected, the cloud one switch away, with one line in the thread (M-20261207-063)", async () => {
+    // M-20261207-063 (replaces #2670's server environment first): her own
+    // computer comes first; her server environment is one computer_select
+    // away, and is not started for this turn.
     // 7f57263ac8 says the place once, then only when it changes. The
     // shared bot's setup ping already announced her computer, so exercise
     // the first notice and the following dedupe on a fresh conversation.
@@ -442,17 +443,20 @@ posixOnly("organization server: the desktop bridge", () => {
     const already = (await lines()).length;
     const file = await upload(alice, "auto.md", "auto side notes\n");
     const before = desktop.operations.length;
+    const execsBefore = docker.execs.length;
     const reply = await turn(alice, autoBot, `read the attachment\n\n<attached-file path="${file.path}" name="auto.md" />`);
     expect(reply).toContain("mcp:read_file:ok");
     // Auto may leave her computer mid-turn: the engine's traffic stays here
     expect(reply).toContain("proxy:none");
     expect(dump().servers).toEqual(expect.arrayContaining(["sagax-desktop", "sagax-environment", "sagax-computer"]));
-    expect(dump().calls.find((call) => call.tool === "read_file" && call.server === "sagax-environment")).toMatchObject({ ok: true });
-    expect(dump().calls.find((call) => call.tool === "read_file" && call.server === "sagax-desktop")).toMatchObject({ ok: false });
-    expect(desktop.operations.slice(before).map((operation) => operation.action)).not.toContain("read_file");
-    expect(lastPrompt()).toContain("This turn starts on the cloud (their server environment)");
+    expect(dump().calls.find((call) => call.tool === "read_file" && call.server === "sagax-desktop")).toMatchObject({ ok: true });
+    expect(dump().calls.find((call) => call.tool === "read_file" && call.server === "sagax-environment")).toMatchObject({ ok: false });
+    expect(desktop.operations.slice(before).map((operation) => operation.action)).toContain("read_file");
+    // nothing ran in her server environment
+    expect(docker.execs.length).toBe(execsBefore);
+    expect(lastPrompt()).toContain("This turn starts on their own computer");
     // one discreet line, said once while the place stays the same
-    expect((await lines()).slice(already)).toEqual(["notice: Workspace: In the cloud"]);
+    expect((await lines()).slice(already)).toEqual(["notice: Workspace: On your computer"]);
     await turn(alice, autoBot, "run it");
     expect((await lines()).length).toBe(already + 1);
   }, 120_000);
@@ -527,16 +531,16 @@ posixOnly("organization server: the desktop bridge", () => {
     expect((await api("PATCH", `/api/bots/${aliceBot.id}`, alice, { computer: null })).status).toBe(200);
   }, 120_000);
 
-  it("Auto: the bot switches to her computer and back to the cloud mid-turn, each switch audited", async () => {
+  it("Auto: the turn starts on her connected computer and the bot moves to the cloud mid-turn, the switch audited (M-20261207-063)", async () => {
     expect((await api("PATCH", `/api/bots/${aliceBot.id}`, alice, { computer: null })).status).toBe(200);
     const before = desktop.operations.length;
     await turn(alice, aliceBot, "liste mes fichiers sur mon mac puis continue dans le cloud");
     const { servers, calls } = dump();
     expect(servers).toEqual(expect.arrayContaining(["sagax-computer", "sagax-environment", "sagax-desktop"]));
     const [toMac, envWhileMac, desktopRun, toCloud, desktopWhileCloud, envList] = calls;
-    // #2670: Auto starts in her server environment; her Mac is one switch away
+    // M-20261207-063: Auto starts on her connected Mac; the cloud is one switch away
     expect(toMac).toMatchObject({ server: "sagax-computer", tool: "computer_select", ok: true });
-    expect(toMac!.text).toContain("Now working on their own computer");
+    expect(toMac!.text).toContain("You already work on their own computer");
     expect(envWhileMac).toMatchObject({ server: "sagax-environment", ok: false });
     expect(envWhileMac!.text).toContain("computer_select with target cloud");
     expect(desktopRun).toMatchObject({ server: "sagax-desktop", ok: true, text: "desktop:run_command" });
@@ -549,7 +553,6 @@ posixOnly("organization server: the desktop bridge", () => {
     const activity = (await api("GET", "/api/admin-activity?what=computer", alice)).body.entries as Array<{ action: string; after: Record<string, unknown>; before: Record<string, unknown>; who: string; target: { id: string } }>;
     const switches = activity.filter((entry) => entry.action === "computer.switch" && entry.target.id === aliceBot.id).reverse();
     expect(switches.map((entry) => [entry.before.computer, entry.after.computer, entry.after.reason])).toEqual([
-      ["cloud", "this_computer", "her files are on her Mac"],
       ["this_computer", "cloud", "scraping"],
     ]);
     expect(switches[0]!.who).toBe("Alice");

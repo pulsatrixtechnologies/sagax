@@ -267,7 +267,9 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
     }
     if (state.instance.adapter.capabilities.hooks === true && hooksEnabled()) {
       state.integrations.hooks = hooksIntegration(state.bot.id, state.threadId, state.dispatchClaimId);
-      void runLifecycleEvent(state.bot.id, state.threadId, "before_submit_prompt", {}).catch(() => {});
+      // M-20261207-063: a warm has no prompt to submit and must not start a
+      // computer (a hook whose place is the person's environment would).
+      if (!state.warmOnly) void runLifecycleEvent(state.bot.id, state.threadId, "before_submit_prompt", {}).catch(() => {});
     }
     // @mentions in the user's message (the composer's tagging UI) become
     // an explicit coordination nudge. The agent still chooses the matching

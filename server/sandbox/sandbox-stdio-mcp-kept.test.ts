@@ -128,10 +128,11 @@ describe("SandboxStdioRelay kept tool list (#3623)", () => {
       expect(turn.list.id).toBe(1);
       expect(turn.list.result.tools).toHaveLength(120);
       expect(again).toEqual([["open", 0], ["hello", 0]]);
-      // the server still starts with the engine's own initialize, then the
-      // list is checked once, in the background
+      // M-20261207-063: the handshake alone starts nothing in the person's
+      // environment, in the background either
+      const opens = state.opens;
       await settle();
-      expect({ initializes: state.initializes, lists: state.lists }).toEqual({ initializes: before.initializes + 1, lists: before.lists + 1 });
+      expect({ opens: state.opens, initializes: state.initializes, lists: state.lists }).toEqual({ opens, ...before });
     }
     relay.stop();
   });
@@ -155,20 +156,26 @@ describe("SandboxStdioRelay kept tool list (#3623)", () => {
     fresh.stop();
   });
 
-  it("serves a list changed on the server fresh at the next turn at the latest", async () => {
+  it("serves a list changed on the server fresh at the next turn after the server ran", async () => {
     const { state, open } = upstream();
     const relay = new SandboxStdioRelay({ open: (principalId) => open(principalId) });
     await engineTurn(relay, { principalId: "pr_a", threadId: "t-1" });
-    // the server's tools change; the next turn's background check sees it
+    // the server's tools change; M-20261207-063: a turn that only lists
+    // starts nothing, so it keeps the copy; the server's next start checks it
     state.tools.set("pr_a", connectorTools("renamed", 3));
     const second = await engineTurn(relay, { principalId: "pr_a", threadId: "t-1" });
     expect(second.list.result.tools).toHaveLength(120);
+    await settle();
+    expect((await engineTurn(relay, { principalId: "pr_a", threadId: "t-1" })).list.result.tools).toHaveLength(120);
+    await relay.relay({ ...second.input, frame: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "renamed_tool_0" } } });
     await settle();
     const third = await engineTurn(relay, { principalId: "pr_a", threadId: "t-1" });
     expect(third.list.result.tools.map((tool) => tool.name)).toEqual(["renamed_tool_0", "renamed_tool_1", "renamed_tool_2"]);
     await settle();
 
-    // the server says its list changed: the very next turn has the new one
+    // the server says its list changed while it runs: the very next turn has the new one
+    await relay.relay({ ...third.input, frame: { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "renamed_tool_1" } } });
+    await settle();
     state.tools.set("pr_a", connectorTools("again", 2));
     const stream = state.streams.at(-1)!;
     stream.push(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })}\n`);
@@ -265,13 +272,13 @@ describe("SandboxStdioRelay kept answers and what a start needs first (#4394)", 
     const list = await relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} } }) as { result: { tools: unknown[] } };
     expect(hello).toMatchObject({ id: 0, result: { serverInfo: { name: "connector" } } });
     expect(list.result.tools).toHaveLength(120);
-    // the server was not started while its need runs
-    const opensWhileCopying = state.opens;
-    expect(copies).toBe(1);
-    expect(opensWhileCopying).toBe(1);
+    // M-20261207-063: the handshake asked for no start, so nothing of it ran
+    expect(copies).toBe(0);
+    expect(state.opens).toBe(1);
     // a call waits for the copy and the start, then reaches the server
     const call = relay.relay({ ...input, frame: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "pr_a_tool_3" } } });
     await later(20);
+    expect(copies).toBe(1);
     expect(state.opens).toBe(1);
     release();
     expect(await call).toMatchObject({ id: 2, result: { content: [{ text: "called pr_a_tool_3" }] } });

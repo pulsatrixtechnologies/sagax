@@ -32,30 +32,30 @@ function workspaceState(driverKind = "grokAgent") {
 
 describe("turn plugin preparation", () => {
   // #4456: every turn of a hosted server waited 24 to 283 ms (up to a second)
-  // for the plugin copy; what needs the plugins waits for the copy itself
-  it.each(["codex", "grokAgent", "grok", "claudeAgent"])("starts the plugin copy and goes on to dispatch without waiting for it on %s (#4456)", async (driverKind) => {
-    const order: string[] = [];
-    let finish!: () => void;
-    const copied = new Promise<void>((resolve) => { finish = resolve; });
-    const syncPluginsForTurn = vi.fn(async () => { order.push("copy"); await copied; order.push("ready"); });
+  // for the plugin copy, then the copy went on beside the turn. M-20261207-063:
+  // that copy started the person's server environment for a turn that may
+  // never use it; the turn's start no longer copies at all (its first tool
+  // call there copies first, routes/internal-environments-handlers.ts).
+  it.each(["codex", "grokAgent", "grok", "claudeAgent"])("starts no plugin copy into the person's environment and goes on to dispatch on %s (M-20261207-063)", async (driverKind) => {
+    const syncPluginsForTurn = vi.fn(async () => {});
     const startedAt = Date.now();
-    await createComputerWorkspaceStartTurn(workspaceHost(syncPluginsForTurn))(workspaceState(driverKind)).then(() => { order.push("dispatch"); });
-    // no wait at all: before #4456 the turn waited up to a second here
+    await createComputerWorkspaceStartTurn(workspaceHost(syncPluginsForTurn))(workspaceState(driverKind));
     expect(Date.now() - startedAt).toBeLessThan(300);
-    expect(syncPluginsForTurn).toHaveBeenCalledWith("person", "backup-turn", "bot");
-    expect(order).toEqual(["copy", "dispatch"]);
-    finish();
-    await vi.waitFor(() => expect(order).toEqual(["copy", "dispatch", "ready"]));
+    expect(syncPluginsForTurn).not.toHaveBeenCalled();
   });
 
-  // #4394: a turn waited 5 min 20 s behind a plugin copy into an environment
-  // still starting (queueBy plugins:310873), and the copy failed anyway
-  it("never holds the turn while a copy waits on an environment that takes minutes, and a failed copy stays beside it (#4394)", async () => {
-    const order: string[] = [];
-    const syncPluginsForTurn = vi.fn(async () => { order.push("copy"); await new Promise((resolve) => setTimeout(resolve, 20)); throw new Error("environment still starting"); });
-    await createComputerWorkspaceStartTurn(workspaceHost(syncPluginsForTurn))(workspaceState()).then(() => { order.push("dispatch"); });
-    expect(order).toEqual(["copy", "dispatch"]);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+  it("tells the mounts whether the turn is only a warm, which starts nothing in the person's environment (M-20261207-063)", async () => {
+    const seen: Array<boolean | undefined> = [];
+    const host = workspaceHost(async () => {});
+    host.mountPersonalMcp = vi.fn(async (_integrations: unknown, input: { warmOnly?: boolean }) => { seen.push(input.warmOnly); return {}; });
+    host.mountPluginMcp = vi.fn(async (_integrations: unknown, input: { warmOnly?: boolean }) => { seen.push(input.warmOnly); return {}; });
+    for (const warmOnly of [true, false]) {
+      const state = workspaceState();
+      Object.assign(state, { warmOnly });
+      Object.assign(state.instance.adapter.capabilities, { customMcp: true });
+      await createComputerWorkspaceStartTurn(host)(state);
+    }
+    expect(seen).toEqual([true, true, false, false]);
   });
 
   it("never starts memory tracking for a setup a Stop already freed (#3300)", async () => {

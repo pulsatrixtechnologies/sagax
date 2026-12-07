@@ -1501,7 +1501,6 @@ import { piKitDir, type PiKitIdentity } from "./drivers/pi-kit.ts";
 import { defaultTurnPayerMode, effectiveTurnPayerMode, type TurnPayerMode } from "../shared/turn-payer.ts";
 import { handleDesktopBridgeMcp } from "./desktop/desktop-bridge-tools.ts";
 import { cloudOnlyBot } from "./bots/cloud-only-bots.ts";
-import { TypingPrewakeThrottle } from "./sandbox/sandbox-typing-prewake.ts";
 import { AUTO_COMPUTER_MCP_NAME, AUTO_COMPUTER_RULES, autoComputerToolRefusal, autoStartLine, autoStartTarget, parseAutoComputerTarget, type AutoComputerState, type AutoComputerTarget, type AutoStart, type FixedWorksOn } from "./computer/auto-computer.ts";
 import { turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
@@ -2155,7 +2154,6 @@ import { createResolveAndSendPhoneCallConsent } from "./index-leaves/resolveAndS
 import { createReleaseReservedWorkThread } from "./index-leaves/releaseReservedWorkThread.ts";
 import { createReleaseDataDirLeaseAtExit } from "./index-leaves/releaseDataDirLeaseAtExit.ts";
 import { createPrincipalMayRunRoutine } from "./index-leaves/principalMayRunRoutine.ts";
-import { createPrewakeComputerWhileTyping } from "./index-leaves/prewakeComputerWhileTyping.ts";
 import { createOwnPageContext } from "./index-leaves/ownPageContext.ts";
 import { createPageOwnerActive } from "./index-leaves/pageOwnerActive.ts";
 import { createOwnEnvironmentOrigin } from "./index-leaves/ownEnvironmentOrigin.ts";
@@ -3435,7 +3433,6 @@ bindLeafHost({
   get TurnResources() { return TurnResources; },
   get TurnStops() { return TurnStops; },
   get TurnWatchdog() { return TurnWatchdog; },
-  get TypingPrewakeThrottle() { return TypingPrewakeThrottle; },
   get UNDO_STALE() { return UNDO_STALE; },
   get USAGE_LIMIT() { return USAGE_LIMIT; },
   get UnansweredApprovals() { return UnansweredApprovals; },
@@ -4382,7 +4379,6 @@ bindLeafHost({
   get createPresenceViewer() { return createPresenceViewer; },
   get createPresetStore() { return createPresetStore; },
   get createPreviewSystemPrompt() { return createPreviewSystemPrompt; },
-  get createPrewakeComputerWhileTyping() { return createPrewakeComputerWhileTyping; },
   get createPrewarmNamedTeammates() { return createPrewarmNamedTeammates; },
   get createPrewarmRefusal() { return createPrewarmRefusal; },
   get createPrewarmThread() { return createPrewarmThread; },
@@ -7233,8 +7229,6 @@ bindLeafHost({
   get botComputerShell() { return botComputerShell; },
   get computerTeach() { return computerTeach; },
   get _threadWarmRequestImpl() { return _threadWarmRequestImpl; },
-  get typingPrewake() { return typingPrewake; },
-  get prewakeComputerWhileTyping() { return prewakeComputerWhileTyping; },
   get backgroundBriefs() { return backgroundBriefs; },
   get backgroundBriefReads() { return backgroundBriefReads; },
   get localComputerSummary() { return localComputerSummary; },
@@ -8325,7 +8319,6 @@ const savePersonPreferences = createSavePersonPreferences(getLeafHost);
 const botMemoryReachable = createBotMemoryReachable(getLeafHost);
 const botSkillsRefusal = createBotSkillsRefusal(getLeafHost);
 const botComputerShell = createBotComputerShell(getLeafHost);
-const prewakeComputerWhileTyping = createPrewakeComputerWhileTyping(getLeafHost);
 const backgroundBriefReads = createBackgroundBriefReads(getLeafHost);
 const localComputerSummary = createLocalComputerSummary(getLeafHost);
 const localComputerLifecycle = createLocalComputerLifecycle(getLeafHost);
@@ -21300,17 +21293,6 @@ routines = new RoutineManager({
     // sidecar's 4 MiB event ceiling and ended the stream (an earlier note).
     return task;
   },
-  // 2026-10-19wake the person's server environment before a
-  // scheduled bot run (PREWAKE_LEAD_MS, server/routines/routines.ts), so the run does
-  // not spend its first ten minutes on a stopped cluster and give up.
-  prewake: (routine) => {
-    if (!userSandbox || IDENTITY.kind !== "perspicax" || routine.target !== "bot") return;
-    const principal = effectiveRunAs(routine)?.trim().toLowerCase();
-    if (!principal) return;
-    const place = decideWorkplace({ desktopTargeted: false, routine: true, principal, personAsked: false });
-    if (place.target !== "user-sandbox" && routine.runOn !== "cloud" && !cloudOnlyBot(routine.botId)) return;
-    void userSandbox.prewake(principal, routine.botId).catch(reportBackgroundError);
-  },
   // Pre-warm (server/threads/thread-prewarm.ts): a scheduled bot run's engine starts
   // PREWARM_ENGINE_LEAD_MS ahead in the task its run will take, with the
   // run's own speaker and place, so the run is not a cold start.
@@ -26521,10 +26503,6 @@ ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));
 function threadWarmRequest(...args: any[]) {
   return (_threadWarmRequestImpl ??= createThreadWarmRequest(getLeafHost) as any)(...args);
 }
-const typingPrewake = new TypingPrewakeThrottle();
-/** Same places as a routine's prewake: the person's server environment, or a
- * bot that runs only in the cloud. UserSandboxManager.prewake does the rest
- * (Kubernetes with the cluster wake only, a bot that used it lately only). */
 // 2026-10-16: a person's custom auto-review rules (server/routes/custom-rules.ts).
 // #3456: never on by default; the brief is a routine of the bot, created on
 // the person's yes (server/proactive/brief-routine.ts).

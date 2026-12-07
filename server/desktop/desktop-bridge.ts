@@ -556,6 +556,14 @@ export class DesktopBridges {
 
   connected(person: string | null): boolean { return this.current(person) !== null; }
 
+  /** M-20261207-063: the desktop the person's bots use right now may be used
+   * with nobody there to answer a card (Always allow): a routine starts there. */
+  unattended(person: string | null): boolean {
+    const key = normalize(person);
+    const desktop = this.current(person);
+    return key !== null && desktop !== null && this.accessOf(key, desktop.name) === "always";
+  }
+
   /** The desktop a turn works on when it picked one of the person's computers
    * by name (M-20261129-036): their live desktop id for that computer. No
    * `key`, or a computer they dropped from their list: their usual desktop, as
@@ -904,7 +912,9 @@ export interface WorkplaceDecision {
  *
  * The bot's Works on (or the conversation's pin) decides, never a
  * per-person switch (2026-10-02):
- * - Auto and Cloud: the person's server environment (the default).
+ * - Auto and Cloud: the person's server environment, unless the turn's start
+ *   is their computer (M-20261207-063: an Auto turn starts there when it is
+ *   connected, autoStartTarget, and arrives here as `desktopTargeted`).
  * - Local VM and This computer (`desktopTargeted`): the person's own
  *   computer through their Sagax desktop app, when it is connected; else
  *   nothing runs there and the bot is told why (reason "pinned-desktop").

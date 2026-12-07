@@ -1,13 +1,13 @@
 // #3296: after a server restart (a roll) the first turn of each bot waited 2
 // to 8 minutes with one "Workspace: In the cloud" line and nothing else while
-// the cluster of the server environments woke, the wake started only at the
-// first turn of the first person, and a turn sent while the server stopped
-// never came back. Here the server's start is played with a cold Kubernetes
-// provisioner (fake: refuses connections until its start webhook was posted
-// and a few health checks went by) and nobody's recent use on file:
-//   1. the wake starts with the server, before any turn;
-//   2. a first turn that comes meanwhile says what it waits for and since
-//      when, keeps saying so while it waits, and says when it ended;
+// the cluster of the server environments woke, and a turn sent while the
+// server stopped never came back. Here the server's start is played with a
+// cold Kubernetes provisioner (fake: refuses connections until its start
+// webhook was posted and a few health checks went by):
+//   1. the server's start wakes nothing (M-20261207-063: the cluster starts
+//      only for a bot's call that needs it);
+//   2. a first turn that wakes it says what it waits for and since when,
+//      keeps saying so while it waits, and says when it ended;
 //   3. a message sent while the server stops waits in the durable queue
 //      (never started then cut) and starts at the next start; nothing new
 //      is dispatched while the server stops.
@@ -151,15 +151,18 @@ const saysTimeout = (message: Message) =>
   message.tool?.name === SANDBOX_WAKE_TIMEOUT_NOTICE || (message.tool?.name === SANDBOX_WAKE_NOTICE && message.tool.sandboxWake?.outcome === "timeout");
 
 describe("#3296 a restart with a cold provisioner", () => {
-  it("1. the wake starts with the server, before any turn, even with nobody's recent use on file", async () => {
+  it("1. the server's start wakes nothing; the first call that needs the environment starts the cluster (M-20261207-063)", async () => {
     const server = coldServer({ upAfterProbes: 3 });
     server.manager.start();
     try {
-      await vi.waitFor(() => expect(server.cluster.up).toBe(true));
-      expect(server.posts).toEqual([WAKE_URL]);
-      // nothing ran for anybody: only the cluster was started
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(server.posts).toEqual([]);
       expect(server.calls).toEqual([]);
+      expect(server.cluster.up).toBe(false);
       expect(server.messages).toEqual([]);
+      server.turnStarts();
+      expect((await server.manager.exec(ALICE, { argv: ["true"] }, "bot-1")).exitCode).toBe(0);
+      expect(server.posts).toEqual([WAKE_URL]);
     } finally {
       server.manager.stopTimers();
     }
@@ -169,10 +172,8 @@ describe("#3296 a restart with a cold provisioner", () => {
     // about a minute of wake: probes back off 2 s, 3 s, 4.5 s ... up to 15 s
     const server = coldServer({ upAfterProbes: 9 });
     const wakeStartedAt = clock;
-    const atStart = server.manager.wakeClusterAtStart();
     server.turnStarts();
     const result = await server.manager.exec(ALICE, { argv: ["true"] }, "bot-1");
-    expect(await atStart).toBe(true);
     expect(result.exitCode).toBe(0);
     expect(server.posts).toHaveLength(1);
     // one live row in the conversation, never one notice then silence

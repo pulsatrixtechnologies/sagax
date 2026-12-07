@@ -380,48 +380,6 @@ describe("the cluster wake", () => {
     await expect(r.manager.exec(ALICE, { argv: ["true"] })).rejects.toMatchObject({ code: "sandbox_starting_cut", message: SANDBOX_STILL_STARTING_MESSAGE });
   });
 
-  it("prewake starts the cluster and the person's environment before a routine of a bot that used it, and never on Docker", async () => {
-    const r = rig({ upAfterProbes: 2 });
-    // never used by this bot: nothing is woken or created
-    expect(await r.manager.prewake(ALICE, "bot-1")).toBe(false);
-    expect(r.posts).toHaveLength(0);
-    r.cluster.up = true;
-    await r.manager.exec(ALICE, { argv: ["true"] }, "bot-1");
-    r.cluster.up = false;
-    r.waker.markUnreachable();
-    clock += 10 * 60_000;
-    expect(await r.manager.prewake(ALICE, "bot-1")).toBe(true);
-    expect(r.posts).toHaveLength(1);
-    expect(r.calls.at(-1)).toBe("kubernetes:ensure");
-    // a prewake is not a use: a week later it stops
-    clock += 8 * 24 * 3600_000;
-    expect(await r.manager.prewake(ALICE, "bot-1")).toBe(false);
-    const docker = rig({ route: "docker" });
-    await docker.manager.exec(ALICE, { argv: ["true"] }, "bot-1");
-    docker.calls.length = 0;
-    expect(await docker.manager.prewake(ALICE, "bot-1")).toBe(false);
-    expect(docker.calls).toEqual([]);
-    expect(docker.posts).toHaveLength(0);
-  });
-
-  it("QA 0.8.66 F1: a restarted server (a roll) prewarms the environment of a bot that used it, from the state file", async () => {
-    const first = rig({ upAfterProbes: 2 });
-    first.cluster.up = true;
-    await first.manager.exec(ALICE, { argv: ["true"] }, "bot-1");
-    // the roll: a new manager on the same state file, the cluster asleep
-    const second = rig({ upAfterProbes: 2 });
-    second.waker.markUnreachable();
-    clock += 10 * 60_000;
-    expect(await second.manager.prewarmRecent()).toBe(1);
-    expect(second.posts).toHaveLength(1);
-    expect(second.calls.at(-1)).toBe("kubernetes:ensure");
-    // past a week of no use, a start prewarms nobody
-    clock += 8 * 24 * 3600_000;
-    const third = rig({ upAfterProbes: 2 });
-    expect(await third.manager.prewarmRecent()).toBe(0);
-    expect(third.posts).toHaveLength(0);
-  });
-
   it("never touches the Docker route", async () => {
     const r = rig({ route: "docker" });
     await r.manager.exec(ALICE, { argv: ["true"] });

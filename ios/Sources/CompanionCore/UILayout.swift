@@ -85,10 +85,9 @@ public struct UILayout {
     }
 
     public mutating func toggle(_ zone: Zone, _ id: String) {
+        // The Stop is not listed in the message bar, so it is never hidden or
+        // shown here; the bar's other buttons hide and come back like the web.
         guard zone.items.contains(id), !["suggestions", "permissions"].contains(id) else { return }
-        // The message bar never offers a hide option: Stop is not listed, and
-        // the other buttons keep their place by default.
-        if zone == .composerBar { return }
         var current = state(zone)
         if let offset = current.hidden.firstIndex(of: id) {
             current.hidden.remove(at: offset)
@@ -151,14 +150,19 @@ public struct UILayout {
         // still lists its Stop.
         let savedOrder = Self.ids(fields["order"])
         let droppedLeft = savedOrder.prefix(max(0, Int(storedLeft))).filter { !zone.items.contains($0) }.count
-        let leftRaw = Int(max(0, min(Double(savedOrder.count), storedLeft - Double(droppedLeft))))
+        let leftRaw = storedLeft - Double(droppedLeft)
         // Then the split stays on the same button once the order is filled
-        // (`composerLeftAfterFill` on the web).
+        // (`composerLeftAfterFill` on the web): the anchor is the last button
+        // left of the field in the order the bar still knows (`order`: known
+        // ids, not hidden), never an index into the raw saved order.
         let filled = Self.filled(order, hidden: hidden, defaults: zone.defaults)
-        var left: Int
-        if savedOrder.isEmpty { left = Int(max(0, min(Double(filled.count), storedLeft))) }
-        else if leftRaw == 0 { left = 0 }
-        else { left = filled.firstIndex(of: savedOrder[leftRaw - 1]).map { $0 + 1 } ?? leftRaw }
+        let left: Int
+        if order.isEmpty {
+            left = Int(max(0, min(Double(filled.count), leftRaw)))
+        } else {
+            let anchor = Int(max(0, min(Double(order.count), leftRaw)))
+            left = anchor == 0 ? 0 : (filled.firstIndex(of: order[anchor - 1]) ?? anchor - 1) + 1
+        }
         return State(fields: fields, order: filled, hidden: hidden, left: left)
     }
 

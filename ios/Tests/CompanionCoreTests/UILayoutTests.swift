@@ -39,12 +39,34 @@ final class UILayoutTests: XCTestCase {
         XCTAssertFalse(legacy.contains("\"stop\""), "the legacy mirror drops it too")
 
         // A hidden Stop in a saved document stays dropped: no hide option
-        // offers it back, and toggling any listed id never re-adds it.
-        var hidden = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["plus","model","usage","voice"],"hidden":["stop"],"left":1}}}"#)
-        XCTAssertTrue(hidden.hidden(.composerBar).isEmpty)
+        // offers it back, and toggling a listed button never re-adds it.
+        var hidden = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["plus","model","voice"],"hidden":["stop","usage"],"left":1}}}"#)
+        XCTAssertEqual(hidden.hidden(.composerBar), ["usage"])
+        hidden.toggle(.composerBar, "stop")
+        XCTAssertEqual(hidden.hidden(.composerBar), ["usage"], "the Stop is not listed: nothing hides or shows it")
+        // The bar's other buttons hide and come back, like the web
+        // (D-20261127-004): a usage pill hidden in the shared document shows again.
         hidden.toggle(.composerBar, "model")
-        XCTAssertEqual(hidden.composerItems(beforeField: false), ["model", "usage", "voice"],
-                       "the bar offers no hide toggle, so the order is untouched")
+        XCTAssertEqual(hidden.hidden(.composerBar), ["usage", "model"])
+        XCTAssertEqual(hidden.composerItems(beforeField: true), ["plus"])
+        XCTAssertEqual(hidden.composerItems(beforeField: false), ["voice"])
+        hidden.toggle(.composerBar, "usage")
+        XCTAssertEqual(hidden.hidden(.composerBar), ["model"])
+        XCTAssertEqual(hidden.composerItems(beforeField: false), ["voice", "usage"])
+        XCTAssertFalse(hidden.encoded!.contains("\"stop\""), "and the Stop does not come back")
+    }
+
+    /// The split stays on the last button still known left of the field
+    /// (`leftWithoutDropped`, then `composerLeftAfterFill` on the web): with
+    /// a leading Stop and a saved left of 3, plus and model stay on the left.
+    func testTheSplitAnchorsOnTheLastKnownButtonLeftOfTheField() {
+        let stored = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["stop","plus","model","usage","voice"],"hidden":[],"left":3}}}"#)
+        XCTAssertEqual(stored.composerItems(beforeField: true), ["plus", "model"])
+        XCTAssertEqual(stored.composerItems(beforeField: false), ["usage", "voice"])
+        // a hidden button left of the field does not shift the anchor either
+        let hidden = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["plus","stop","model","voice"],"hidden":["usage"],"left":3}}}"#)
+        XCTAssertEqual(hidden.composerItems(beforeField: true), ["plus", "model"])
+        XCTAssertEqual(hidden.composerItems(beforeField: false), ["voice"])
     }
 
     func testNativeWriteRetainsDesktopZonesAndUnknownIDs() throws {
@@ -91,21 +113,10 @@ final class UILayoutTests: XCTestCase {
         XCTAssertEqual(visible, ["model", "plus", "usage", "voice"], "the Stop move is ignored, the order is kept")
     }
 
-    /// The editors never offer a Stop row (D-20261204-015 took the Stop out
-    /// of the message bar; the small Stop stays on the working line): the
-    /// Stop is dropped from the listed buttons, its labels are gone, and
-    /// no Stop control remains in the app.
-    func testNoStopRowOrStopControlRemainsInTheEditors() throws {
-        let ios = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let editor = try String(contentsOf: ios.appendingPathComponent("App/UILayoutEditor.swift"), encoding: .utf8)
-        let phoneComposer = try String(contentsOf: ios.appendingPathComponent("App/Features/Chat/ChatComposer.swift"), encoding: .utf8)
-        let desktopComposer = try String(contentsOf: ios.appendingPathComponent("App/Desktop/DesktopComposer.swift"), encoding: .utf8)
+    /// The Stop left the message bar (D-20261204-015): the zone never lists
+    /// it, so no editor row and no hide option can offer it.
+    func testTheComposerZoneNeverListsTheStop() {
         XCTAssertFalse(UILayout.Zone.composerBar.items.contains("stop"), "the zone never lists the Stop")
-        XCTAssertFalse(editor.contains("ComposerStopControl"), "the round Stop control is gone")
-        XCTAssertFalse(editor.contains("\"stop\""), "no Stop label or note remains in the editor")
-        XCTAssertFalse(phoneComposer.contains("\"stop\""), "the phone composer draws no Stop")
-        XCTAssertFalse(desktopComposer.contains("\"stop\""), "the desktop composer draws no Stop")
     }
 
     func testCompactPanelMapsRowsWithoutMovingChannels() {

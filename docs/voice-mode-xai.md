@@ -509,19 +509,18 @@ What keeps it short:
   API drivers are not warmed (a Codex warm would need its handshake and
   `session/new`, not done here; API drivers cannot start without a prompt,
   and no hidden prompt is sent).
-- **Low reasoning effort on a call, unless the person chose one.** A call
-  turn of a bot whose effort nobody chose, and the warm that starts its
-  process (so both share one spawn contract), runs at the engine's low
+- **Low reasoning effort on a call.** A call turn, and the warm that starts
+  its process (so both share one spawn contract), runs at the engine's low
   effort: Grok `--reasoning-effort low`, Claude `--effort low`, Codex
-  `effort: low` (`server/turns/turn-effort.ts`, kind `call`). "Low" where
-  the engine offers it, else its lowest level but "none" (which turns
-  reasoning off: another answer, not a faster one); a model that does not
-  take the level runs at its own default. An effort the person chose for
-  the bot (or the mode they picked sets) stays as it is on a call. Written
-  turns of a bot with no chosen effort run at the engine's default, so the
-  first written turn after its call starts a new Grok or Claude process,
-  and a Codex thread that held the call's level is rebuilt from the
-  transcript rather than resumed on it.
+  `effort: low` (`server/turns/turn-effort.ts`, kind `call`), unless the
+  person chose an effort for the bot: a chosen effort (or the one the mode
+  they picked sets) stays as it is on a call. "Low" where the engine offers
+  it, else its lowest level but "none" (which turns reasoning off: another
+  answer, not a faster one); a model that does not take the level runs at
+  its own default. Written turns of a bot with no chosen effort run at the
+  engine's default, so the first written turn after its call starts a new
+  Grok or Claude process, and a Codex thread that held the call's level is
+  rebuilt from the transcript rather than resumed on it.
 - **A Local VM never holds a call turn.** On a computer that has a Local
   VM, a bot on Auto mounts the desktop's tools on every turn. That mount
   walks the desktop once per boot, keeps the call's one engine process while

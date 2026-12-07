@@ -182,14 +182,9 @@ if (isolated && !turn.compactPrompt?.memoryDir) Object.assign(env, CLAUDE_OWN_ME
 
 let child: ReturnType<typeof spawnCli>;
 try {
-  // Fake CLI only: warmOnly launches announce init without a prompt so
-  // waitClaudePrewarmed can return (#1971). Real Claude ignores the flag.
-  const spawnEnv = turn.warmOnly === true
-    ? { ...env, FAKE_CLAUDE_WARM_BOOT_INIT: "1" }
-    : env;
   child = spawnCli(cliToLaunch(config.cli, launchCli), args, {
     cwd,
-    env: spawnEnv,
+    env,
     stdio: ["pipe", "pipe", "pipe"],
   }, "bot");
 } catch (error) {

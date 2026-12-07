@@ -819,7 +819,9 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(cold.reused).toBeUndefined();
     expect(coldMs).toBeGreaterThanOrEqual(350);
 
-    // warmOnly waits for boot init (#1971); no extra sleep before the spoken turn.
+    // warmOnly waits until the process answers its boot request (#1971; the
+    // fake, like the real CLI, prints no init without a prompt); no extra
+    // sleep before the spoken turn.
     const prewarmStarted = Date.now();
     const warmed = await instance.adapter.sendTurn({ threadId: "t-warmed", text: "", keepWarm: true, warmOnly: true });
     expect(warmed.reused).toBeUndefined();

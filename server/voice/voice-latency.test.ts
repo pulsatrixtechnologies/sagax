@@ -42,6 +42,30 @@ describe("VoiceLatencyLog", () => {
     expect(lines).toHaveLength(1);
   });
 
+  // M-20261207-025: the first turn of a call waited 102 s for the call's
+  // warm and its line did not say why. The same line now says how long the
+  // turn waited for the warm and why it went on; nothing when it had none.
+  it("says on the same line how long the turn waited for the call's warm and why it went on", () => {
+    let clock = 0;
+    const lines: string[] = [];
+    const log = new VoiceLatencyLog(() => clock, (line) => lines.push(line));
+    log.received("t-1", "utt-00000004");
+    log.warmJoined("t-1", { waitedMs: 1_500, outcome: "cap" });
+    clock += 1_650;
+    log.mark("t-1", "dispatch");
+    log.mark("t-1", "engine", { warm: true });
+    clock += 900;
+    log.mark("t-1", "firstToken");
+    log.received("t-1", "utt-00000005");
+    log.warmJoined("t-1", { waitedMs: 0, outcome: "none" });
+    log.mark("t-1", "dispatch");
+    log.mark("t-1", "firstToken");
+    expect(lines).toEqual([
+      "[voice-latency] utt=utt-00000004 received->dispatch 1650ms (warm-up 1500ms, cap) dispatch->engine 0ms (warm) engine->first-token 900ms total 2550ms",
+      "[voice-latency] utt=utt-00000005 received->dispatch 0ms dispatch->engine ? engine->first-token ? total 0ms",
+    ]);
+  });
+
   it("puts the turn in the thread's Events lens with the page's stages first", () => {
     let clock = 0;
     const notices: Array<[string, string]> = [];

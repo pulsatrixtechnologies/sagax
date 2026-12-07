@@ -324,6 +324,18 @@ describe("the published pages page", () => {
     expect(host.querySelector('[data-page-app="draftPage1"]')).toBeNull();
     expect(document.querySelector("[data-page-manage]")).toBeNull();
   });
+
+  it("offers no sharing, audience or bot switch for a page kept to its conversation", async () => {
+    myPages = [page("draftPage1", { status: "draft", currentVersion: null, conversationOnly: true })];
+    await mount();
+    const menu = await more(host.querySelector('[data-page-app="draftPage1"]')!);
+    expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Manage", "Delete"]);
+    await click(menu.querySelector('[data-page-tile-action="manage"]'));
+    const dialog = document.querySelector('[role=dialog][data-page-manage="draftPage1"]') as HTMLElement;
+    expect(dialog.querySelector("[data-page-share], [role=switch]")).toBeNull();
+    expect(dialog.querySelector("[data-page-manage-versions]")).not.toBeNull();
+    expect(dialog.querySelector("[data-page-manage-delete]")).not.toBeNull();
+  });
 });
 
 describe("Connect apps > Pages", () => {

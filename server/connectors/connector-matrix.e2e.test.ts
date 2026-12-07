@@ -215,10 +215,17 @@ function chatStub(): { server: Server; requests: number } {
       const results = messages.slice(lastUser + 1).filter((m) => m.role === "tool");
       const plan = scripted(row, text(messages[lastUser]));
       const names = (body.tools ?? []).map((tool) => tool.function.name);
-      const named = (tool: string) => names.find((name) => name === tool || name.endsWith(`_${tool}`)) ?? tool;
+      const named = (tool: string) => names.find((name) => name === tool || name.endsWith(`_${tool}`));
+      // #5927: the OpenAI-compatible row's stub is a model server of this
+      // machine, which gets the compact tool list: a tool left out of it runs
+      // through the agents server's call_tool, as a local model calls it.
+      const gate = names.find((name) => name === "agents_call_tool");
+      const call = (tool: string, args: Record<string, unknown>) => named(tool) || !gate
+        ? { name: named(tool) ?? tool, arguments: JSON.stringify(args) }
+        : { name: gate, arguments: JSON.stringify({ name: tool, arguments: args }) };
       const next = plan[results.length];
       const delta = next
-        ? { tool_calls: [{ index: 0, id: `call_${state.requests}`, type: "function", function: { name: named(next.tool), arguments: JSON.stringify(next.arguments) } }] }
+        ? { tool_calls: [{ index: 0, id: `call_${state.requests}`, type: "function", function: call(next.tool, next.arguments) }] }
         : { content: [DONE, ...results.map(text)].join("\n") };
       const finish = next ? "tool_calls" : "stop";
       if (body.stream) {

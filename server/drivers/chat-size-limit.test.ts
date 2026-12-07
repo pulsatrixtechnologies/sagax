@@ -114,6 +114,14 @@ describe("smallerResend", () => {
     expect(resend.after.bytes).toBeLessThanOrEqual(refused / 2);
   });
 
+  it("aims at a target of its caller instead of half of the refused size", () => {
+    const { request, messages, refused } = turn(history(8, 5_000));
+    const resend = smallerResend(messages, request, refused, refused - 12_000);
+    expect(resend).not.toBeNull();
+    expect(resend!.after.bytes).toBeLessThanOrEqual(refused - 12_000);
+    expect(resend!.after.bytes).toBeGreaterThan(refused / 2);
+  });
+
   it("offers nothing to resend when only the system prompt and the request are left", () => {
     const { request, messages, refused } = turn([]);
     expect(smallerResend(messages, request, refused)).toBeNull();
@@ -127,12 +135,17 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
     vi.restoreAllMocks();
   });
 
-  async function provider(refuse: (bytes: number) => { status: number; body: string } | null) {
+  async function provider(refuse: (bytes: number) => { status: number; body: string } | null, announce: { row?: object; props?: object } = {}) {
     const requests: Array<{ bytes: number; messages: Array<{ role: string; content: unknown }> }> = [];
     const server = createServer(async (req, res) => {
       if (req.url === "/v1/models") {
         res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify({ data: [{ id: "fixture/flash", name: "Fixture Flash" }] }));
+        res.end(JSON.stringify({ data: [{ id: "fixture/flash", name: "Fixture Flash", ...announce.row }] }));
+        return;
+      }
+      if (req.url === "/props") {
+        res.writeHead(announce.props ? 200 : 404, { "content-type": "application/json" });
+        res.end(JSON.stringify(announce.props ?? { error: { code: 404, message: "File Not Found", type: "not_found_error" } }));
         return;
       }
       const chunks: Buffer[] = [];
@@ -221,6 +234,40 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
     expect(logged).toEqual([expect.stringContaining(`refused a ${refused!.bytes}-byte request`)]);
     expect(logged[0]).toContain(`→ ${resent!.bytes} bytes, 22 → `);
     expect(logged[0]).not.toMatch(/earlier \d|Summarize|Fixture system/);
+  });
+
+  // #6574: a local server that announces its window (vLLM's max_model_len on its model row, llama.cpp's meta.n_ctx or
+  // its /props) and refuses past it: the first request is cut to the window's fold point, so it is taken at once.
+  const windowTokens = 10_000;
+  const pastWindow = (bytes: number) => bytes > windowTokens * 4 ? { status: 400, body: '{"error":{"code":"context_length_exceeded","message":"past the window"}}' } : null;
+  it.each([
+    ["its model row", { row: { max_model_len: windowTokens } }],
+    ["llama.cpp's model row", { row: { meta: { n_ctx: windowTokens, n_ctx_train: 262_144 } } }],
+    ["llama.cpp's properties", { row: { meta: { n_ctx_train: 262_144 } }, props: { default_generation_settings: { n_ctx: windowTokens }, total_slots: 1 } }],
+  ])("sizes the first request to the window %s announces", async (_where, announce) => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const f = await provider(pastWindow, announce);
+    const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(20, 3_000) });
+    expect(done).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(1);
+    expect(f.requests[0]!.bytes).toBeLessThanOrEqual(windowTokens * 4);
+    expect(f.requests[0]!.messages[1]).toMatchObject({ role: "assistant", content: expect.stringContaining("omitted to fit the provider's size limit") });
+    expect(f.requests[0]!.messages.at(-1)).toMatchObject({ role: "user", content: [{ type: "text" }, { type: "image_url" }] });
+    expect(f.retries()).toEqual([]);
+    expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("window"))).toEqual([
+      expect.stringContaining(`announces a ${windowTokens}-token window; sending smaller`),
+    ]);
+  });
+
+  it.each([[4, 1_000], [10, 3_300]])("sends a request that fits the announced window whole (%i messages of %i bytes)", async (count, bytes) => {
+    const f = await provider(pastWindow, { row: { max_model_len: windowTokens } });
+    const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(count, bytes) });
+    expect(done).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(1);
+    expect(f.requests[0]!.messages).toHaveLength(count + 2);
+    expect(f.requests[0]!.bytes).toBeLessThanOrEqual(windowTokens * 4);
+    if (count === 10) expect(f.requests[0]!.bytes).toBeGreaterThan(windowTokens * 4 * 0.8);
   });
 
   it("fails with one plain message when the smaller resend is still too large", async () => {

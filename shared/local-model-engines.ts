@@ -85,17 +85,19 @@ export function localModelUses(record: unknown): LocalModelUse[] {
   return uses;
 }
 
-/** What a model that hears announces beside its use, in the same
- * `capabilities` list: a socket that gives the words while the person
- * speaks, named by the shape it speaks. The first one listed here that the
- * model announces is used; a model that announces none takes one recording
- * per request.
+/** What a model that hears or speaks announces beside its use, in the same
+ * `capabilities` list: a socket that streams, named by the shape it speaks.
+ * The first one listed here that the model announces is used; a model that
+ * announces none takes one recording, or says one sentence, per request.
  * - `stt.stream`: `WS <api>/stt`, audio in, interim words with an estimate
  *   that the speaker is done, the final words on `finalize`.
  * - `realtime.transcription`: `WS <api>/realtime?intent=transcription`, a
- *   Realtime transcription session, one commit per turn. */
+ *   Realtime transcription session, one commit per turn.
+ * - `tts.stream`: `WS <api>/tts`, the text as it is written (`text.delta`,
+ *   `text.done`), the voice from its first words, `text.clear` to cut it. */
 export const LOCAL_MODEL_STREAMS = {
   transcription: ["stt.stream", "realtime.transcription"],
+  speech: ["tts.stream"],
 } as const;
 
 export type LocalModelStream = (typeof LOCAL_MODEL_STREAMS)[keyof typeof LOCAL_MODEL_STREAMS][number];

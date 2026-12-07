@@ -331,6 +331,18 @@ describe("OpenAI voice (server/tts/openai-voice.ts)", () => {
     expect(grokVoiceFailure(error.message)).toBe("down");
   });
 
+  it("says a compatible server whose announced speech socket does not answer in the catalog's words", async () => {
+    const errors: string[] = [];
+    let closed!: () => void;
+    const gone = new Promise<void>((resolve) => { closed = resolve; });
+    const stream = createOpenAiVoice({ api: "http://127.0.0.1:1/v1", ttsModel: "speech-1", catalog: true, stream: "tts.stream" })
+      .openSpeech("", {}, { onAudio: () => {}, onDone: () => {}, onCleared: () => {}, onError: (message) => errors.push(message), onClose: closed });
+    await stream.ready.catch(() => {});
+    await gone;
+    expect(errors).toEqual(["The selected provider is not reachable. Check its connection."]);
+    expect(grokVoiceFailure(errors[0]!)).toBe("down");
+  });
+
   it("checks a key on the TTS model, and lists its built-in voices without a request", async () => {
     const { api, seen } = await fake((_req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
     const voice = createOpenAiVoice({ api, ttsModel: "gpt-4o-mini-tts" });

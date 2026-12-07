@@ -5,19 +5,19 @@
 // with both off the name sits centred beside the avatar. While the sidebar
 // shortcuts (Connected apps, Browse Bots) sit above the row, the line is gone
 // for lack of room (`memberLine` false); Settings > Achievements and the
-// person panel still show both. The routines badge
-// (icon and count of active routines) sits at the right edge of the row and
-// opens Automations. Other people's rows never show title or points: those
-// live in a person's detail and on Settings > Achievements. The menu leads with
-// Usage, Help and Settings, then Tools (Automations, Team map, Remote
-// sessions, Achievements), then a hairline. Team map left the Automations
-// header for Tools (owner, 2026-10-27); the command palette opens it too.
-// Archived bots, when there
-// are any, sit above that pair with their own hairline. Your phone and
-// Help Center are not in this menu: the phone stays in Settings and on
-// the collapsed rail, and docs stay on About. Connected apps and Browse Bots
-// stay rows above this one while Sidebar shortcuts is on (SidebarPlaces). It opens on
-// click. The collapsed rail keeps its own avatar button.
+// person panel still show both. The routines badge (icon and count of active
+// routines) sits at the right edge of the row and opens Automations. Other
+// people's rows never show title or points: those live in a person's detail
+// and on Settings > Achievements. The menu leads with Usage, Published pages
+// (the person's pages and the samples, a full page; tools-menu.tsx), Help and
+// Settings, then Tools (Automations, Team map, Remote sessions, Achievements),
+// then a hairline. Team map left the Automations header for Tools (owner,
+// 2026-10-27); the command palette opens it too. Archived bots, when there are
+// any, sit above that pair with their own hairline. Your phone and Help Center
+// are not in this menu: the phone stays in Settings and on the collapsed rail,
+// and docs stay on About. Connected apps and Browse Bots stay rows above this
+// one while Sidebar shortcuts is on (SidebarPlaces). It opens on click. The
+// collapsed rail keeps its own avatar button.
 //
 // The update entry is the one item that reports progress in place, so it
 // keeps the menu open and re-labels itself as it works. Once an update has
@@ -60,7 +60,7 @@ import { waitingOnPersonCount } from "@/lib/bot-unread";
 
 import { InitialsAvatar } from "./Avatar";
 import { SidebarPopoverMenu, type SidebarMenuItem, type SidebarSubmenuEntry } from "./SidebarPopoverMenu";
-import { toolsMenuItem, type ToolsHandlers, type ToolsInput } from "./tools-menu";
+import { pagesMenuItem, toolsMenuItem, type ToolsHandlers, type ToolsInput } from "./tools-menu";
 import { profilePageEnabled } from "@/lib/feature-flags";
 import { isProfilePage } from "@/lib/profile-views";
 import { useServerMode } from "./ServerModeSettings";
@@ -279,14 +279,11 @@ export interface ProfileMenuHandlers extends ToolsHandlers {
 }
 
 /** The reference design's account menu (2026-10-16; src/lib/account-menu.ts):
- * Usage ›, Get Sagax on mobile, Help ›, Settings, Tools › (Automations,
- * Team map, Remote sessions, Achievements), a hairline, Switch
- * organization › (a business session: Switch account ›), Sign out.
- * Automations came back here from the settings nav (2026-10-16) and sits
- * under Tools with Remote sessions and Achievements. Team map moved from
- * the Automations header to Tools (owner, 2026-10-27); the command palette
- * opens it too. While My profile is on (#6129), one My profile row stands
- * in Tools' place (src/components/tools-menu.tsx). */
+ * Usage ›, Get Sagax on mobile, Published pages, Help ›, Settings, Tools ›
+ * (Automations, Team map, Remote sessions, Achievements), a hairline, Switch
+ * organization › (a business session: Switch account ›), Sign out. Tools and
+ * Published pages are built in src/components/tools-menu.tsx; while My
+ * profile is on (#6129), one My profile row stands in Tools' place. */
 export function profileMenuItems(input: {
   /** null: no plan reports a window, so Usage carries no percent */
   usagePercent: number | null;
@@ -442,6 +439,7 @@ export function profileMenuItems(input: {
       icon: <Smartphone size={18} />,
       onSelect: input.handlers.onMobile,
     }] : []),
+    pagesMenuItem(input),
     {
       key: "help",
       label: t("sidebar.account.help"),
@@ -696,6 +694,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     automationsActive: state.activeView === "routines",
     memoryActive: state.activeView === "memory" || state.memoryManagerOpen,
     teamMapActive: state.activeView === "team-map",
+    pagesActive: state.activeView === "pages",
     teamMap: window.ogb?.remoteClient?.active !== true,
     remoteSessionsActive: state.activeView === "remote-sessions",
     remoteSessions: perspicaxOrg !== null,
@@ -733,6 +732,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
       onReleaseNotes: () => requestReleaseNotes("browse"),
       onAbout: () => requestAbout(),
       onViewUsage: () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }),
+      onPages: () => dispatch({ type: "showPublishedPages" }),
       // Switching never signs out: from an organization server's page,
       // Personal opens through the desktop and the server stays signed in.
       onSwitch: (id) => { void switchAccount(id, window.ogb).catch(() => {}); },

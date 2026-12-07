@@ -4,7 +4,7 @@ import { desktopModelApiKey, withDesktopModelPerson } from "../desktop/desktop-m
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import type { OwnModelServer } from "../pi-own-model-servers.ts";
-import { readLocalSpeechModels } from "../tts/local-speech-catalog.ts";
+import { readLocalSpeech } from "../tts/local-speech-catalog.ts";
 
 export type MediaUse = keyof AnnouncedModels;
 export interface MediaProviderSource {
@@ -18,9 +18,9 @@ export interface MediaProviderSource {
   payer: ConnectionPayer;
   /** The source says it retouches an image. Absent: generation only. */
   edits?: boolean;
-  /** The sockets the source's hearing model announces to give the words
-   * while a person speaks, the preferred first. Absent: one recording per
-   * request. */
+  /** The sockets the source's hearing or speaking model announces (the
+   * words while a person speaks, the voice while the text is written), the
+   * preferred first. Absent: one recording, or one sentence, per request. */
   streams?: readonly LocalModelStream[];
 }
 
@@ -85,8 +85,8 @@ export function createMediaSourcesFor(deps: MediaSourceDeps) {
     const matching = options.provider ? servers.filter((server) => options.provider === `server:${server.id}`) : servers;
     const sources = await Promise.all(matching.map(async ({ id, name, url, key }): Promise<MediaProviderSource | undefined> => {
       const baseUrl = url.replace(/\/+$/, "");
-      const [model] = await readLocalSpeechModels(baseUrl, key);
-      if (model) return { id: `server:${id}`, label: name, baseUrl, model, payer: "me", ...(key && !options.list ? { key } : {}) };
+      const speech = await readLocalSpeech(baseUrl, key);
+      if (speech) return { id: `server:${id}`, label: name, baseUrl, ...speech, payer: "me", ...(key && !options.list ? { key } : {}) };
     }));
     return sources.filter((source) => source !== undefined);
   }

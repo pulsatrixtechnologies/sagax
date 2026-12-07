@@ -18,7 +18,7 @@
 // (PageLookProvider); a page outside it keeps today's look, pixel for pixel.
 // The sizes are the mock-up's, the colours the skin's tokens.
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
-import { Check, ChevronRight, Menu, MoreHorizontal, Search, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Menu, MoreHorizontal, Search, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -145,7 +145,7 @@ export function PageTopStrip() {
  * sets the data attributes the page's tests and tours find it by
  * (`data-<name>-header`, `-primary`, `-actions`, `-section`).
  */
-export function PageHeader({ name, icon: Icon, title, count, subtitle, section, onRoot, primary, actions, below, topbar = false, inset = false, primaryStyle, actionsStyle, titleProps, ...rest }: {
+export function PageHeader({ name, icon: Icon, title, count, subtitle, section, onRoot, onBack, backLabel, primary, actions, below, topbar = false, inset = false, primaryStyle, actionsStyle, titleProps, ...rest }: {
   name: string;
   icon: LucideIcon;
   title: string;
@@ -157,6 +157,10 @@ export function PageHeader({ name, icon: Icon, title, count, subtitle, section, 
   section?: string | null;
   /** With a section shown, the title is a link back to the page's root. */
   onRoot?: () => void;
+  /** A page opened from a menu that goes back where the person was: a back
+   * arrow stands in the icon's place (`backLabel` names it). */
+  onBack?: () => void;
+  backLabel?: string;
   /** The toolbar row under the header: a view switch, the dates, a search, Filters. */
   primary?: ReactNode;
   /** The right group: indicators, icon buttons, the ☰ menu, then the action. */
@@ -189,7 +193,9 @@ export function PageHeader({ name, icon: Icon, title, count, subtitle, section, 
       <div className="flex items-start justify-between gap-3">
         <div {...titleProps} data-page-title="" className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2.5">
-            <Icon size={18} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+            {onBack
+              ? <button type="button" data-page-back="" aria-label={backLabel} title={backLabel} onClick={onBack} className="-ml-1.5 flex size-7 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"><ArrowLeft size={18} aria-hidden="true" /></button>
+              : <Icon size={18} className="shrink-0 text-ink-secondary" aria-hidden="true" />}
             {crumb
               ? <h1 className="min-w-0 text-[17px] font-semibold leading-6 tracking-[-0.008em] text-ink"><button type="button" data-page-crumb="" {...{ [`data-${name}-crumb`]: "" }} onClick={onRoot} className="rounded-md text-ink-secondary hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{title}</button></h1>
               : <h1 className="min-w-0 truncate text-[17px] font-semibold leading-6 tracking-[-0.008em] text-ink">{title}</h1>}

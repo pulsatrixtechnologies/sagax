@@ -14,7 +14,8 @@ import { wavPcmStream24 } from "./installed-voice.ts";
 import { catalogVoiceWord } from "./catalog-voice-words.ts";
 import type { Audio, Voice } from "./elevenlabs.ts";
 import { DEFAULT_LOCAL_SPEECH_MODEL, discoverLocalSpeechVoices, listLocalSpeechVoices, readLocalSpeechModels, speechCatalogRequest } from "./local-speech-catalog.ts";
-import type { SynthesizeOptions } from "./grok.ts";
+import type { LocalModelStream } from "../../shared/local-model-engines.ts";
+import { openSpeechStream, type HeaderWebSocket, type SpeechStream, type SpeechStreamHandlers, type SynthesizeOptions } from "./grok.ts";
 
 export const OPENAI_VOICE_API = "https://api.openai.com/v1";
 /** The PCM rate OpenAI answers with `response_format: "pcm"`. */
@@ -28,7 +29,12 @@ export interface OpenAiVoiceOptions {
   ttsModel?: string;
   /** Compatible media servers advertise their voices at /voices and choose their own default. */
   catalog?: boolean;
+  /** A compatible server: the streaming shape its speaking model announces
+   * (shared/local-model-engines.ts LOCAL_MODEL_STREAMS), for `openSpeech`. */
+  stream?: LocalModelStream;
   fetch?: typeof fetch;
+  /** the socket of `openSpeech` (tests) */
+  Socket?: HeaderWebSocket;
 }
 
 export function openAiVoiceApi(env: NodeJS.ProcessEnv = process.env): string {
@@ -60,6 +66,13 @@ export function openAiRefusal(status: number, body = "", catalog = false): strin
   if (status === 404 || (status === 400 && said.param === "voice")) return catalog ? catalogVoiceWord("voice") : "OpenAI could not find that voice. Pick another voice in Settings > Providers > Voice.";
   if (catalog) return catalogVoiceWord(status >= 500 ? "down" : "failed", { status });
   return `OpenAI voice failed (HTTP ${status}). Try again later.`;
+}
+
+/** A compatible server's refused socket in this side's words: its status,
+ * or null when it did not answer. A 404 there is the route, never a voice. */
+export function catalogSocketRefusal(status: number | null, body = ""): string {
+  if (status === null) return catalogVoiceWord("unreachable");
+  return status === 404 ? catalogVoiceWord("failed", { status }) : openAiRefusal(status, body, true);
 }
 
 async function readLimited(response: Response): Promise<string> {
@@ -256,6 +269,14 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
       const bytes = new Uint8Array(await response.arrayBuffer().catch(() => new ArrayBuffer(0)));
       if (!bytes.byteLength) throw new Error("OpenAI returned empty audio. Try again.");
       return { bytes, mime: "audio/mpeg" };
+    },
+
+    /** A live call's voice on the socket a compatible server announces
+     * (`tts.stream`): the shape of xAI's streaming voice, the same client,
+     * on that server, with its model and its key when it has one. The text
+     * goes as it is written and the voice starts on its first words. */
+    openSpeech(key: string, opts: { voice?: string; speed?: number; language?: string }, handlers: SpeechStreamHandlers): SpeechStream {
+      return openSpeechStream(key, opts, handlers, options.Socket, { api: api(), model: ttsModel(), refused: catalogSocketRefusal, failed: catalogVoiceWord("emptyAudio") });
     },
 
     /** Raw 16-bit PCM at 24 kHz, streamed as OpenAI makes it. */

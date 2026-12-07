@@ -444,4 +444,15 @@ final class BotPanelDetailsTests: XCTestCase {
             XCTAssertTrue(older.allows(feature) && client.allows(feature) && admin.allows(feature), "\(feature)")
         }
     }
+
+    /// A refusal seen once reads its date: the one state's format has a
+    /// single placeholder, so the count never takes the date's place (#6399).
+    func testARefusalSeenOnceShowsItsDateNotItsCount() {
+        let once = BotPanelRoles.Refusal.stateLine(count: 1, when: "Dec 4, 2:41 PM")
+        XCTAssertEqual(once.key, "roles.refusal.state.one")
+        XCTAssertEqual(String(format: "Refused %@", arguments: once.values), "Refused Dec 4, 2:41 PM")
+        let many = BotPanelRoles.Refusal.stateLine(count: 3, when: "Dec 4, 2:41 PM")
+        XCTAssertEqual(many.key, "roles.refusal.state.other")
+        XCTAssertEqual(String(format: "Refused %@ times, last %@", arguments: many.values), "Refused 3 times, last Dec 4, 2:41 PM")
+    }
 }

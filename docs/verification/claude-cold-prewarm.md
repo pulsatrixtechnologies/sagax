@@ -7,13 +7,17 @@ the measured send.
 
 ## What changed
 
-1. `warmOnly` waits until the Claude process has announced `init` (boot
-   finished), then emits `[turn-trace] claude-prewarmed`.
+1. `warmOnly` waits until the Claude process is up, then emits
+   `[turn-trace] claude-prewarmed`.
 2. The turn-latency harness prewarms each cold Claude thread the same way as
    HTTP (#1975) and Grok ACP (#2055), waiting on that step.
-3. The fake voice CLI announces init after its cold boot with no prompt so the
-   wait can complete; non-voice warmOnly launches set
-   `FAKE_CLAUDE_WARM_BOOT_INIT=1` for the same herald.
+3. Correction (2026-12-07): this first waited for `init`, which the real CLI
+   prints only once it has a prompt (2.1.332 printed nothing in 10 s without
+   one). Only the fake CLI announced it at boot, so in production every warm
+   ran to its 120 s cap, and a call's first spoken turn waited for it. The
+   warm now asks the control request `mcp_status`, which the real CLI answers
+   about 0.2 s after launch with no model call, and the fake CLI prints `init`
+   only with a prompt, as the real one does.
 
 ## Yardstick
 

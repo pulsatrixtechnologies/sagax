@@ -175,14 +175,14 @@ export function createSessionHelpers(deps: SessionHelperDeps) {
 
   /** Send one control request on the CLI's stdin and wait for its answer.
    * False when the write fails, the CLI refuses, or it says nothing in time. */
-  const controlRequest = (s: ClaudeSession, threadId: string, request: Record<string, unknown>): Promise<boolean> => {
+  const controlRequest = (s: ClaudeSession, threadId: string, request: Record<string, unknown>, timeoutMs = CONTROL_REQUEST_TIMEOUT_MS): Promise<boolean> => {
     if (s.closing || !s.child.stdin.writable || s.child.stdin.destroyed) return Promise.resolve(false);
     const requestId = `sagax-${newId()}`;
     const waiters = (s.controlWaiters ??= new Map<string, (ok: boolean) => void>());
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
         if (waiters.delete(requestId)) resolve(false);
-      }, CONTROL_REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
       timer.unref?.();
       waiters.set(requestId, (ok) => {
         clearTimeout(timer);

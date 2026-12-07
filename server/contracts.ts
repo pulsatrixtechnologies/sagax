@@ -774,6 +774,10 @@ export interface ModelCatalog {
   /** The endpoint's own list could not be read, or was empty, and why
    * (an OpenAI-compatible endpoint, Azure among them). Absent: it was read. */
   issue?: ModelListIssue;
+  /** #6256: this list is the last good read of the account, kept on disk
+   * and served while the next read cannot be made. `issue` says why. An
+   * older client reads past it. */
+  kept?: "last";
   /** #5742: the models a server announces for something besides chat
    * (`capabilities` on /v1/models), ids by use; only chat models are in
    * `options`. Absent: it announces none (an older client ignores it). */

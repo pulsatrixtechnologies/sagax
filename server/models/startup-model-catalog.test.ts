@@ -115,6 +115,21 @@ describe("startup model catalogs", () => {
     rmSync(join(DATA_DIR, "providers", "engine-models"), { recursive: true, force: true });
   });
 
+  it("keeps a failed refresh's last list and reason across a restart (#6256)", () => {
+    writeStartupModelCache("kept", {
+      default: "cloud-reported",
+      issue: "unreachable",
+      kept: "last",
+      options: [{ id: "cloud-reported", label: "Cloud" }],
+    });
+    expect(readStartupModelCache("kept")).toEqual({
+      default: "cloud-reported",
+      issue: "unreachable",
+      kept: "last",
+      options: [{ id: "cloud-reported", label: "Cloud" }],
+    });
+  });
+
   it("keeps each model's own effort levels and default across a restart", () => {
     writeStartupModelCache("effort", {
       default: "big",

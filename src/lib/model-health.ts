@@ -37,7 +37,8 @@ export function engineRuns(instance: InstanceInfo, context: HealthContext): bool
   if (instance.policy || instance.snapshot.state !== "available") return false;
   // #5935: last /models read failed (a local server that stopped answering):
   // the picker marks or leaves out its models until it answers again.
-  if (instance.models.issue === "unreachable") return false;
+  // #6256: a kept last good read stays selectable; the status names the failure.
+  if (instance.models.issue === "unreachable" && instance.models.kept !== "last") return false;
   if (!context.orgMode) return true;
   const engine = context.myEngines?.find((candidate) => candidate.instanceId === instance.instanceId);
   // engines not loaded yet, or an engine the person's list does not carry:
@@ -89,6 +90,21 @@ export function modelUsable(instance: InstanceInfo, modelId: string, context: He
   return !signInRequired(instance, context);
 }
 
+const automaticLocal = (instance: InstanceInfo, modelId: string): boolean => {
+  const option = instance.models.options.find((candidate) => candidate.id === modelId);
+  return option?.local === true || option?.localNetwork === true;
+};
+
+/** #6256: the model automatic selection would run. The catalog's reported
+ * default, never a local row. Empty when this engine has nothing to auto-pick. */
+export function automaticModelId(instance: InstanceInfo, context: HealthContext): string {
+  const usable = (modelId: string) => modelId.trim() !== ""
+    && !automaticLocal(instance, modelId)
+    && modelUsable(instance, modelId, context);
+  if (usable(instance.models.default)) return instance.models.default;
+  return instance.models.options.find((option) => usable(option.id))?.id ?? "";
+}
+
 /** Every usable model, engines in the server's order, each engine's
  * default first. */
 export function usableModels(instances: readonly InstanceInfo[], context: HealthContext): Array<{ instance: InstanceInfo; modelId: string }> {
@@ -112,10 +128,14 @@ export type StartingModel =
  */
 export function startingModel(configured: ModelSelection, instances: readonly InstanceInfo[], context: HealthContext & { autoOffered?: boolean }): StartingModel {
   const own = instances.find((instance) => instance.instanceId === configured.instanceId);
-  const usable = usableModels(instances, context);
   if (own && modelUsable(own, configured.model, context)) return { kind: "default", selection: configured };
-  if (usable.length === 0) return { kind: "none", selection: configured };
-  const first = usable[0]!;
+  // Automatic selection uses each catalog's reported default and skips local rows (#6256).
+  const automatic = instances.flatMap((instance) => {
+    const modelId = automaticModelId(instance, context);
+    return modelId ? [{ instance, modelId }] : [];
+  });
+  if (automatic.length === 0) return { kind: "none", selection: configured };
+  const first = automatic[0]!;
   const base = { instanceId: first.instance.instanceId, model: first.modelId };
   if (context.autoOffered !== false) return { kind: "auto", selection: { ...base, auto: true } };
   return { kind: "first", selection: base };

@@ -733,6 +733,43 @@ describe("createInternalEnvironmentsRoutes", () => {
       expect(JSON.stringify(closed.audited)).not.toContain("computer.switch");
     });
 
+    it("names the machine by its device key: two names that hold each other are never \"more than one\"", async () => {
+      // "Nimbus" sits inside "PC de Nimbus": by name, either one could be both
+      const nimbus = { key: "nimbus", name: "Nimbus", platform: "windows", online: true, access: "always" as const };
+      const pc = { key: "pc-de-nimbus", name: "PC de Nimbus", platform: "windows", online: true, access: "always" as const };
+      for (const pinned of [undefined, nimbus.key, pc.key]) {
+        const world = movedWorld([nimbus, pc]);
+        if (pinned) Object.assign(world.workplace.auto, { device: pinned });
+        const sent = await world.readWindowsPath();
+        const body = sent?.body as { result: { isError?: boolean; content: Array<{ text: string }> } };
+        const chosen = pinned ?? nimbus.key;
+        expect(body.result.isError, String(pinned)).toBeUndefined();
+        expect(body.result.content[0]?.text, String(pinned)).not.toContain("more than one");
+        expect(world.workplace.auto, String(pinned)).toMatchObject({ selected: "this_computer", device: chosen });
+        expect(world.routed, String(pinned)).toEqual([chosen]);
+      }
+    });
+
+    it("when the move fails, the call answers with why and the turn stays: their named computer sleeps", async () => {
+      // their words pinned the laptop, which sleeps; another computer of theirs
+      // is connected, so the move is tried and the switch refuses (moved.ok false)
+      const asleep = { key: "portable-dada", name: "Portable d'Ada", platform: "windows", online: false, access: "always" as const };
+      const world = movedWorld([asleep, ...computers]);
+      Object.assign(world.workplace.auto, { device: asleep.key });
+      const sent = await world.readWindowsPath();
+      const body = sent?.body as { result: { isError?: boolean; content: Array<{ text: string }> } };
+      // the call answers with the sentence computer_select says for a computer that sleeps
+      expect(body.result.isError).toBe(true);
+      expect(body.result.content[0]?.text).toContain("Portable d'Ada is not connected right now");
+      expect(body.result.content[0]?.text).toContain("do not work on another of their computers instead");
+      // nothing moved: no switch, no other machine, no audit, nothing run here
+      expect(world.workplace.auto.selected).toBe("cloud");
+      expect(world.routed).toEqual([]);
+      expect(JSON.stringify(world.audited)).not.toContain("computer.switch");
+      expect(world.sandboxTools).not.toHaveBeenCalled();
+      expect(world.sandboxExec).not.toHaveBeenCalled();
+    });
+
     it("does not move a Linux path, a call already on their computer, or the browser", async () => {
       const cases: Array<[string, string, string]> = [["cloud", "/workspace/bots/ada/notes.txt", "runs in the cloud"], ["this_computer", "C:\\Users\\Ada\\a.txt", "runs on their computer"], ["browser", "D:\\b.txt", "runs in the browser"]];
       for (const [selected, path, what] of cases) {

@@ -64,9 +64,11 @@ export function moveAutoTurnToWindowsPath(
     ? rows.find((entry) => entry.key === autoState.device) ?? null
     : rows.find((entry) => entry.online && usable(entry)) ?? null;
   if (machine ? !usable(machine) : rows.some((entry) => entry.online && !usable(entry))) return null;
+  // The machine goes by its device key, the identity of its one row: a name
+  // may hold another's ("Nimbus", "PC de Nimbus"), a key never does.
   const moved = deps.select({
     target: "this_computer",
-    ...(machine ? { computer: machine.name } : {}),
+    ...(machine ? { computer: machine.key } : {}),
     reason: `${toolName} names a path on their computer`,
   });
   if (!moved.ok) return { ok: false, text: moved.text };

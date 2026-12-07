@@ -129,6 +129,13 @@ it("a proactive wake and a webhook run its engine's limit refused run on the bac
 
     const { bot } = await runControlOmb(["new-bot", "--name", "Limit runs", "--url", url]) as any;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.activeTaskId}`, { modelSelection: PRIMARY, updateBotDefault: true, approvalMode: "ask" });
+    // #6551: a wake delivered right after the server is up reads the engine
+    // probe cache while the first probe is still in flight, and a not-yet-
+    // probed engine is "offline": the limit host then has no backup and the
+    // run waits for the reset instead of going on. Wait for the probe to say
+    // every engine the person has, as the other two tests in this file do.
+    await expect.poll(async () => ((await api("GET", `/api/bots/${bot.id}/auto-model`)).excluded as any[])
+      .some((entry) => entry.instanceId === "claude" && entry.reason === "offline"), { timeout: 30_000, interval: 500 }).toBe(false);
     const runs = async () => ((await api("GET", "/api/routines")).runs as any[]).filter((run) => run.botId === bot.id);
     const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[];
     const deliver = async (delivery: "run" | "post", text: string) => {

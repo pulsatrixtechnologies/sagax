@@ -1,10 +1,10 @@
 // The coarse system facts the desktop app sends for the person's Computer
-// tab (electron/desktop-bridge.mjs systemInfo): rounded, bounded, and nothing
+// tab (electron/desktop-system-info.mjs systemInfo): rounded, bounded, and nothing
 // about files, apps or networks.
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { systemInfo } from "./desktop-bridge.mjs";
+import { systemInfo } from "./desktop-system-info.mjs";
 
 test("system info is coarse and carries only OS, CPU, memory and disk", async () => {
   const first = await systemInfo({ platform: "darwin", version: "27.0.1", statfs: async () => ({ blocks: 1_000_000, bsize: 4096, bavail: 250_000 }) });

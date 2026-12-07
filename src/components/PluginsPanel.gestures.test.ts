@@ -434,15 +434,18 @@ describe("Plugins, driven like the owner does", () => {
     expect(selected()).toBe("sources");
   });
 
-  it("Pages opens from \"...\": Your pages there, nothing about pages left in Yours, no scope (#2104, #4453)", async () => {
+  it("Pages opens from \"...\": the apps card there, nothing about pages left in Yours, no scope (#2104, #4453)", async () => {
     await open();
     await go("installed");
     expect($("[data-plugins-pages]")).toBeNull();
-    expect($('[data-plugins-manage="installed"]')?.textContent).not.toContain("Your pages");
+    expect($('[data-plugins-manage="installed"]')?.textContent).not.toContain("Your published apps");
     expect($('[data-plugins-manage="installed"] [data-settings-card="pages"]')).toBeNull();
     await go("pages");
     expect($('[data-plugins-manage="pages"] [data-settings-card="pages"]')).not.toBeNull();
-    expect($('[data-plugins-manage="pages"]')?.textContent).toContain("Your pages");
+    // #6381 split the pages card into Published, Samples and Not published yet
+    expect($('[data-plugins-manage="pages"]')?.textContent).toContain("Your published apps");
+    expect($('[data-plugins-manage="pages"] [data-settings-group="pages.apps.published"]')).not.toBeNull();
+    expect($('[data-plugins-manage="pages"] [data-settings-group="pages.apps.unpublished"]')).not.toBeNull();
     expect($('[data-plugins-manage="pages"]')?.textContent).toContain("Weekly KPIs");
     expect($("[data-plugins-scope-slot]")).toBeNull();
   });
@@ -516,7 +519,7 @@ describe("Plugins, driven like the owner does", () => {
       (state as { pluginsPage: string | null }).pluginsPage = "pages";
       await open(true);
       expect(selected()).toBe("pages");
-      expect($('[data-plugins-manage="pages"]')?.textContent).toContain("Your pages");
+      expect($('[data-plugins-manage="pages"] [data-settings-group="pages.apps.published"]')).not.toBeNull();
       await act(async () => root.render(createElement("div")));
       (state as { pluginsPage: string | null }).pluginsPage = "bots";
       await open(true);

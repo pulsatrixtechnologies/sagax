@@ -17,6 +17,7 @@ export const PAGE_TOOL_DEFINITIONS = [
         content: { type: "string", description: "The whole page, max 512 KB." },
         path: { type: "string", description: "A file written or reviewed, never retyped: in your workspace or plugins/<name>/, relative. Missing: retyping won't do; say so, stop." },
         page_id: { type: "string", description: "This conversation's page, for a new version." },
+        conversation_only: { type: "boolean", description: "Keep a new draft in this conversation, without publishing or sharing. Use true for the Sagax copy of a Claude Artifact. Omit page_id." },
         replace: {
           type: "object",
           additionalProperties: false,

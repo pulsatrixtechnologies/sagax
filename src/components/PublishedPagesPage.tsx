@@ -103,7 +103,7 @@ function OwnTile({ page, bot, look, onManage }: { page: PublishedPageSummary; bo
         const pick = (run: () => void) => () => { close(); run(); };
         return <>
           <PageMenuItem icon={Maximize2} data-page-tile-action="open" onClick={pick(open)}>{t("pages.apps.open")}</PageMenuItem>
-          <PageMenuItem icon={Share} data-page-tile-action="share" onClick={pick(() => onManage("share"))}>{t("pages.shareMenu")}</PageMenuItem>
+          {!page.conversationOnly && <PageMenuItem icon={Share} data-page-tile-action="share" onClick={pick(() => onManage("share"))}>{t("pages.shareMenu")}</PageMenuItem>}
           <PageMenuItem icon={Settings2} data-page-tile-action="manage" onClick={pick(() => onManage("manage"))}>{t("pages.apps.manage")}</PageMenuItem>
           <PageMenuItem icon={Trash2} danger data-page-tile-action="delete" onClick={pick(() => onManage("delete"))}>{t("pages.delete")}</PageMenuItem>
         </>;

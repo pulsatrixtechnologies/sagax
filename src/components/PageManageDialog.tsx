@@ -237,7 +237,8 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
               <p className="mt-1 text-[12px] leading-[17px] text-ink-secondary">{t(appearance === "own" ? "pages.style.ownHint" : "pages.style.applicationHint")}</p>
             </div>
           </SettingsGroup>
-          <SettingsGroup title={t("pages.whoCanSee")} groupId="pages.manage.audience">
+          {/* A page kept to its conversation has no audience and no sharing. */}
+          {!page.conversationOnly && <SettingsGroup title={t("pages.whoCanSee")} groupId="pages.manage.audience">
             <AudienceRow page={page} busy={busy} onPending={(body) => { pendingAudience.current = body; }} />
             <div className={cn(ROW, "flex min-w-0 flex-wrap items-center gap-2 text-[13px] leading-[18px]")}>
               <span data-page-manage-access className="mr-auto min-w-0 text-ink">
@@ -252,13 +253,15 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
                 <Share size={13} aria-hidden="true" />{t("pages.shareMenu")}
               </button>
             </div>
-          </SettingsGroup>
+          </SettingsGroup>}
           <SettingsGroup title={t("pages.apps.updates")} groupId="pages.manage.updates">
-            <p className={cn(ROW, "pb-0.5 text-[12px] leading-[17px] text-ink-secondary")}>{t("pages.coedit")}</p>
-            <div className={ROW}>
-              <SwitchRow label={t("pages.keepUpdated")} description={t("pages.keepUpdatedHint")} checked={page.keepUpdated === true} disabled={busy}
-                onChange={(next) => void call("", { method: "PATCH", body: JSON.stringify({ keepUpdated: next }) })} />
-            </div>
+            {!page.conversationOnly && <>
+              <p className={cn(ROW, "pb-0.5 text-[12px] leading-[17px] text-ink-secondary")}>{t("pages.coedit")}</p>
+              <div className={ROW}>
+                <SwitchRow label={t("pages.keepUpdated")} description={t("pages.keepUpdatedHint")} checked={page.keepUpdated === true} disabled={busy}
+                  onChange={(next) => void call("", { method: "PATCH", body: JSON.stringify({ keepUpdated: next }) })} />
+              </div>
+            </>}
             <details data-page-manage-versions className={cn(ROW, "group text-[13px] leading-[18px]")}>
               <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 [&::-webkit-details-marker]:hidden">
                 <ChevronRight size={14} aria-hidden="true" className="-ml-0.5 text-ink-tertiary transition-transform group-open:rotate-90 motion-reduce:transition-none" />

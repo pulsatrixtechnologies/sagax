@@ -113,10 +113,11 @@ import { anonymousBy, anonymousName, READER_ID, READER_ID_HEADER, STATE_LIMITS, 
 import { applySuggestion, parsePageQuote, parseSuggestion, parseThreadText, suggestable, type PageThread, type PageThreadsAnswer } from "../../shared/page-threads.ts";
 import { geistFace } from "../geist-face.ts";
 import { decodeSkinTokens, encodeSkinTokens } from "../../src/lib/page-theme.ts";
+import { previewLook, query, type PreviewLook } from "./published-page-preview-look.ts";
+export { previewLook, type PreviewLook } from "./published-page-preview-look.ts";
 import { lookContentTokens } from "../../src/lib/page-look.ts";
 import { readerBotColor } from "../../shared/page-reader.ts";
 import { MASCOT_COLOR_HEX, type MascotColorName } from "../../shared/mascot-colors.ts";
-import type { WidgetThemeTokens } from "../../src/lib/widget-kit.ts";
 import { requestSource, type RequestAuth } from "../auth/request-auth.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import {
@@ -343,14 +344,6 @@ function tokenAfter(path: string, prefix: string): string {
   }
 }
 
-function query(req: IncomingMessage, name: string): string {
-  try {
-    return new URL(req.url ?? "/", "http://x").searchParams.get(name) ?? "";
-  } catch {
-    return "";
-  }
-}
-
 const ownerActive = (options: PublicPageOptions, page: PageRecord) => options.ownerActive?.(page) ?? true;
 
 /** A preview address: `<pageId>/<n>`. */
@@ -454,29 +447,6 @@ function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, r
   // annotation mode: the page's person only, on their preview, never a reader's link
   const annotate = query(req, "annotate") === "1";
   return sendWrapper(options, req, res, method, { ...target, framePath: `${PAGE_PREVIEW_FRAME_PREFIX}${rest}`, ticket: options.pages!.frameTicket(subject, viewerKey(viewer)), preview: true, annotate, look: previewLook(req) });
-}
-
-/** How the app draws its own preview (2026-10-28), from the wrapper's query:
- * `bare=1` no banner (inside the app, which names the page itself),
- * `theme=light|dark` the app's theme, `skin=<tokens>` the person's skin
- * tokens with it (src/lib/page-theme.ts encodeSkinTokens: known names and
- * safe values only), `y=<n>` keep the place (the frame runs the small script
- * that scrolls there and reports the place back). The page's person only: a
- * reading link never takes them. */
-export interface PreviewLook { bare?: boolean; theme?: PageTheme; skin?: WidgetThemeTokens; keep?: number; appearance?: PageAppearance }
-export function previewLook(req: IncomingMessage): PreviewLook {
-  const theme = query(req, "theme");
-  const skin = theme === "light" || theme === "dark" ? decodeSkinTokens(query(req, "skin")) : undefined;
-  const y = query(req, "y");
-  const keep = /^\d{1,8}$/.test(y) ? Number(y) : undefined;
-  const appearance = query(req, "appearance");
-  return {
-    ...(query(req, "bare") === "1" ? { bare: true } : {}),
-    ...(theme === "light" || theme === "dark" ? { theme } : {}),
-    ...(skin ? { skin } : {}),
-    ...(keep !== undefined && keep <= PAGE_SCROLL_MAX ? { keep } : {}),
-    ...(appearance === "application" || appearance === "own" ? { appearance } : {}),
-  };
 }
 
 /** Whether a published page takes and shows reader comments: its person
@@ -941,12 +911,12 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         return json(res, 200, after);
       }
       if (path === "/api/admin/pages" && method === "GET") {
-        return json(res, 200, { pages: deps.pages.list(undefined).map((page) => adminWire(page, req)) });
+        return json(res, 200, { pages: deps.pages.list(undefined).filter((page) => !page.conversationOnly).map((page) => adminWire(page, req)) });
       }
       const revoke = /^\/api\/admin\/pages\/([\w-]+)\/revoke$/.exec(path);
       if (revoke && method === "POST") {
         const page = deps.pages.get(revoke[1]!);
-        if (!page) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+        if (!page || page.conversationOnly) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
         if (deps.mayActOn && !deps.mayActOn(auth, page.ownerId ?? "")) return json(res, 403, { error: "Only an organization admin can revoke an admin's page.", code: "target_is_admin" });
         const result = deps.pages.revoke(page.id, deps.owner(auth) ?? "admin");
         if (failed(result)) return json(res, result.status, pageErrorBody(result));
@@ -964,7 +934,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       const shared = owner && deps.mayUseBot ? deps.pages.sharedFor(owner, (botId) => deps.mayUseBot!(owner, botId)) : [];
       return json(res, 200, {
         pages: [
-          ...deps.pages.list(owner).map((page) => wire(page, req)),
+          ...deps.pages.list(owner).filter((page) => !page.conversationOnly || deps.ownerActive?.(page) !== false).map((page) => wire(page, req)),
           ...shared.map((page) => ({ ...wire(page, req), ...sharedFields(auth, page) })),
         ],
       });
@@ -1027,21 +997,23 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     const match = /^\/api\/pages\/([\w-]+)(?:\/(publish|decline|revoke)|\/versions\/(\d+))?$/.exec(path);
     if (!match) return PASS;
     const page = deps.pages.get(match[1]!);
-    // Another person's page reads exactly like a missing one.
-    const shared = Boolean(page) && !mine(auth, page!) && sharedWith(auth, page!);
-    if (!page || (!mine(auth, page) && !shared)) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
-    // #3128: a member of the share reads it; its creator and the bot's owner
-    // remove it; nothing else of another person's page is theirs to change
-    if (shared) {
-      if (method === "GET" && !match[2] && match[3] === undefined) return json(res, 200, { page: { ...wire(page, req), ...sharedFields(auth, page) } });
-      if (method === "DELETE" && !match[2] && match[3] === undefined && deps.mayRemoveShared?.(auth, page)) {
-        deps.pages.remove(page.id);
-        return json(res, 200, { ok: true });
-      }
-      return json(res, 403, { error: "This page is shared by someone else: you can read it and ask its bot to refresh it.", code: "shared_page" });
-    }
+    const owned = page ? mine(auth, page) : false;
+    const shared = page ? sharedWith(auth, page) : false;
     const action = match[2];
     const versionPath = match[3];
+    const deleting = method === "DELETE" && !action && versionPath === undefined;
+    if (!page || (!owned && !shared) || (page.conversationOnly && !(owned && deleting) && deps.ownerActive?.(page) === false)) {
+      return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+    }
+    if (deleting && (owned || deps.mayRemoveShared?.(auth, page))) {
+      deps.pages.remove(page.id);
+      return json(res, 200, { ok: true });
+    }
+    // #3128: recipients can read a shared page.
+    if (shared) {
+      if (method === "GET" && !action && versionPath === undefined) return json(res, 200, { page: { ...wire(page, req), ...sharedFields(auth, page) } });
+      return json(res, 403, { error: "This page is shared by someone else: you can read it and ask its bot to refresh it.", code: "shared_page" });
+    }
     const answer = (result: PageRecord | PageError) => failed(result)
       ? json(res, result.status, { error: result.error, code: result.code })
       : json(res, 200, { page: wire(result, req) });
@@ -1054,10 +1026,6 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return json(res, 200, { version: { n: version.n, kind: version.kind, title: version.title, state: version.state, previewPath: `${PAGE_PREVIEW_PREFIX}${page.id}/${version.n}` } });
     }
     if (!action && method === "GET") return json(res, 200, { page: wire(page, req) });
-    if (!action && method === "DELETE") {
-      deps.pages.remove(page.id);
-      return json(res, 200, { ok: true });
-    }
     const by = deps.owner(auth);
     if (!action && method === "PATCH") {
       const body = await readBody(req) as Record<string, unknown> | null;
@@ -1106,6 +1074,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (!parsed) return json(res, 400, { error: `editors: up to ${PAGE_LIMITS.editors} principal ids, not the page's person.`, code: "bad_editors" });
         editors = parsed;
       }
+      if (page.conversationOnly && (botShared || editors?.length)) return json(res, 409, { error: "This page stays in its conversation.", code: "conversation_only" });
       if ((access !== undefined || expiresAt !== undefined) && page.status !== "published") return json(res, 409, { error: "Publish this page first.", code: "not_published" });
       if (access === "link" && page.access !== "link" && !deps.pages.policy().linkSharing) return json(res, 403, LINK_SHARING_OFF);
       if (readerComments === true && !deps.pages.policy().readerComments) return json(res, 403, READER_COMMENTS_OFF);

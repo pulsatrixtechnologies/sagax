@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createOwnPageContext(getHost: () => Host): any {
-function ownPageContext(context: DataContext | undefined, botId: string, auth: RequestAuth) {
+function ownPageContext(context: DataContext | undefined, botId: string, auth: RequestAuth, threadId?: string) {
   const host = getHost();
 
   if (!context?.page) return context;
@@ -16,7 +16,7 @@ function ownPageContext(context: DataContext | undefined, botId: string, auth: R
   // uses the bot (they ask it to refresh the page)
   const shared = !mine && host.IDENTITY.kind === "perspicax" && Boolean(page) && page!.botId === botId && page!.botShared === true
     && Boolean(owner) && Boolean(host.store.bot(botId) && host.canOnBot(host.authzViewerFromId(owner!), "bot.use", host.botFacts(host.store.bot(botId))));
-  if (mine || shared) return context;
+  if ((mine || shared) && (!page?.conversationOnly || page.threadId === threadId)) return context;
   const { page: _dropped, ...rest } = context;
   // a Data card or a new outcome (#4098) stays without the page
   return rest.cardId || rest.outcome ? rest : undefined;

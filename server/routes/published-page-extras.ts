@@ -42,7 +42,7 @@ export async function pageExtras(deps: PublishedPageRouteDeps, ctx: ExtrasContex
   const owned = Boolean(page && pageOwnedBy(page, viewer));
   const mayEdit = Boolean(page && pageMayEdit(page, viewer));
   const editorOnly = mayEdit && !owned && (route === "edit" || route === "source" || route === "export");
-  if (!page || (!owned && !editorOnly)) {
+  if (!page || (!owned && !editorOnly) || (page.conversationOnly && deps.ownerActive?.(page) === false)) {
     return json(res, 404, { error: "This page does not exist.", code: "not_found" });
   }
   const by = viewer.principalId ?? owner;

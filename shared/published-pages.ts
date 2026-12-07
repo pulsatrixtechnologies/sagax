@@ -420,6 +420,8 @@ export interface PublishedPageSummary {
   keepUpdated?: boolean;
   /** Application style, or the look the app was written with. */
   appearance?: PageAppearance;
+  /** This draft is available only in its originating conversation. */
+  conversationOnly?: true;
   /** #3128: shared in the bot's Library (everyone who uses the bot reads it
    * and asks the bot to refresh it). Absent: personal. */
   botShared?: boolean;
@@ -450,7 +452,7 @@ export interface PageReplace {
 }
 
 export type PageProposalInput =
-  | { ok: true; value: { title: string; kind: PageKind; content: string; path?: string; pageId?: string; designSystem?: string; designTokens?: unknown; replace?: PageReplace } }
+  | { ok: true; value: { title: string; kind: PageKind; content: string; path?: string; pageId?: string; conversationOnly?: true; designSystem?: string; designTokens?: unknown; replace?: PageReplace } }
   | { ok: false; error: string };
 
 function byteLength(text: string): number {
@@ -461,6 +463,12 @@ function byteLength(text: string): number {
 export function parsePageProposal(input: unknown): PageProposalInput {
   if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "Send { title, kind, content or path, page_id? }." };
   const record = input as Record<string, unknown>;
+  if (record.conversation_only !== undefined && typeof record.conversation_only !== "boolean") {
+    return { ok: false, error: "conversation_only: true or false." };
+  }
+  if (record.conversation_only === true && (record.page_id != null || record.replace != null)) {
+    return { ok: false, error: "conversation_only: leave out page_id and replace to make a new private draft." };
+  }
   const title = typeof record.title === "string" ? record.title.replace(/\s+/g, " ").trim() : "";
   if (!title) return { ok: false, error: "title: a short title is required." };
   if (title.length > PAGE_LIMITS.title) return { ok: false, error: `title: at most ${PAGE_LIMITS.title} characters.` };
@@ -513,6 +521,7 @@ export function parsePageProposal(input: unknown): PageProposalInput {
     title, kind: kind as PageKind, content,
     ...(hasPath ? { path: (path as string).trim() } : {}),
     ...(typeof pageId === "string" ? { pageId } : {}),
+    ...(record.conversation_only === true ? { conversationOnly: true as const } : {}),
     ...(typeof system === "string" ? { designSystem: system.trim() } : {}),
     ...(tokens !== undefined && tokens !== null ? { designTokens: tokens } : {}),
   } };

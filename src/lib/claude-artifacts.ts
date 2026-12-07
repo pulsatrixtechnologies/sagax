@@ -171,6 +171,13 @@ export async function resolveClaudeArtifactComment(url: string, threadId: string
   bumpClaudeArtifact(url);
 }
 
+export async function requestClaudeArtifactSagaxCopy(url: string, botId: string, threadId: string): Promise<void> {
+  await api(`${BASE}/copy`, {
+    method: "POST",
+    body: JSON.stringify({ url, botId, threadId, destination: "sagax" }),
+  });
+}
+
 /** The card's state for this url, refetched on every version bump. */
 export function useClaudeArtifact(url: string): ClaudeArtifactState {
   const version = useClaudeArtifactVersion(url);

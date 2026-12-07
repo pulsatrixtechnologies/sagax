@@ -27,6 +27,7 @@ import {
   replaceDraftAttachment,
   restoredSendId,
   restoredRequestText,
+  sendFailedUnanswered,
   setDraft,
   setDraftAttachments,
   setDraftChannelMode,
@@ -123,6 +124,37 @@ describe("channel draft delivery mode", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("queues a send no server answered, labelled as waiting for the server, never back in the box (#6578)", () => {
+    const draftId = "bot:server-down-queue:task";
+    const sent = { draftId, revision: draftRevision(draftId), sendId: "server-down-send", threadId: "task", text: "Hello", requestText: "Hello", attachments: [] };
+    expect(recoverFailedComposerSend(sent, { serverDown: true })).toBe("outbox");
+    expect(failedComposerSends(draftId)).toHaveLength(1);
+    expect(failedComposerSends(draftId)[0]).toMatchObject({ offline: true, serverDown: true, sendId: "server-down-send", requestText: "Hello" });
+    expect(restoredSendId(draftId)).toBeUndefined();
+  });
+
+  it("puts a send the server refused back in the box, as before (#6578)", () => {
+    const draftId = "bot:server-refused:task";
+    const sent = { draftId, revision: draftRevision(draftId), sendId: "refused-send", threadId: "task", text: "Hello", requestText: "Hello", attachments: [] };
+    expect(recoverFailedComposerSend(sent, { serverDown: false })).toBe("restored");
+    expect(failedComposerSends(draftId)).toHaveLength(0);
+  });
+
+  it("tells a send no server answered from an answer the server gave (#6578)", () => {
+    // no HTTP answer at all: the page's fetch failed
+    expect(sendFailedUnanswered(new TypeError("Failed to fetch"), false)).toBe(true);
+    // an edge in front of the server with nothing behind it
+    for (const status of [502, 503, 504]) expect(sendFailedUnanswered({ status }, false)).toBe(true);
+    // another 5xx is the server's own, unless its live connection is down too
+    expect(sendFailedUnanswered({ status: 500 }, false)).toBe(false);
+    expect(sendFailedUnanswered({ status: 500 }, true)).toBe(true);
+    // a refusal is an answer: never queued, even while the stream is down
+    for (const status of [400, 401, 403, 404, 409, 413, 429]) expect(sendFailedUnanswered({ status }, true)).toBe(false);
+    // a local error with no status is the server's absence only when the stream says so
+    expect(sendFailedUnanswered(new Error("timed out"), false)).toBe(false);
+    expect(sendFailedUnanswered(new Error("timed out"), true)).toBe(true);
   });
 
   it("queues an offline send that carries an attachment on the same outbox path", () => {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { CONNECTION_NOTICE_DEBOUNCE_MS, RECONNECTED_SHOW_MS, resetConnectionNoticeForTests, type ConnectorStatus } from "@/lib/connection-notice";
 import { publishLiveFrame } from "@/lib/live-events";
-import { ConnectionNotice } from "./ConnectionNotice";
+import { canOpenPersonalHere, ConnectionNotice, LaunchOpenPersonal } from "./ConnectionNotice";
 
 const connection = vi.hoisted(() => ({ connected: true, everConnected: true, disconnectedAt: null as number | null }));
 vi.mock("@/state/store-selector", () => ({
@@ -78,4 +78,63 @@ it("keeps a new live outage when an earlier status request finishes late", async
   await send(outage());
   await act(async () => pending.resolve(Response.json({ perspicax: { state: "ok", since: Date.now() } })));
   expect(kind()).toBe("perspicax_unreachable");
+});
+
+// #6578: the desktop app on an organization server's page offers Personal,
+// this computer's own Sagax, when that server cannot be reached.
+const serverDown = async () => {
+  request.mockImplementation(async (input) => {
+    if (String(input).includes("/api/health")) throw new TypeError("Failed to fetch");
+    return Response.json({ perspicax: null });
+  });
+  Object.assign(connection, { connected: false, disconnectedAt: Date.now() });
+  await render();
+  await act(async () => vi.advanceTimersByTime(CONNECTION_NOTICE_DEBOUNCE_MS + 1_500));
+};
+const personalAction = () => host.querySelector<HTMLButtonElement>("[data-connection-notice-action='personal']");
+
+it("offers Personal when the organization server is unreachable, through the desktop bridge (#6578)", async () => {
+  const openPersonal = vi.fn(async () => {});
+  vi.stubGlobal("ogb", { accounts: { openPersonal } });
+  await serverDown();
+  expect(kind()).toBe("server_unreachable");
+  expect(personalAction()?.textContent).toBe("Open Personal");
+  expect(personalAction()?.closest(".window-no-drag, [class*='window-no-drag']")).not.toBeNull();
+  await act(async () => personalAction()!.click());
+  expect(openPersonal).toHaveBeenCalledTimes(1);
+});
+
+it("offers nothing more on Personal's own page, in a browser, or for Perspicax (#6578)", async () => {
+  vi.stubGlobal("ogb", { accounts: { openPersonal: vi.fn() }, environments: { switch: vi.fn() } });
+  await serverDown();
+  expect(kind()).toBe("server_unreachable");
+  expect(personalAction()).toBeNull();
+  vi.stubGlobal("ogb", undefined);
+  await render();
+  expect(personalAction()).toBeNull();
+  vi.stubGlobal("ogb", { accounts: { openPersonal: vi.fn() } });
+  Object.assign(connection, { connected: true, disconnectedAt: null });
+  await render();
+  await send(outage());
+  expect(kind()).toBe("perspicax_unreachable");
+  expect(personalAction()).toBeNull();
+});
+
+it("tells an organization server's page from Personal's own (#6578)", () => {
+  expect(canOpenPersonalHere({ accounts: { openPersonal: async () => {} } })).toBe(true);
+  expect(canOpenPersonalHere({ accounts: { openPersonal: async () => {} }, environments: { switch: async () => {} } })).toBe(false);
+  expect(canOpenPersonalHere({})).toBe(false);
+  expect(canOpenPersonalHere(undefined)).toBe(false);
+});
+
+it("the launch screen of a server that never answered offers Personal after the notice's wait (#6578)", async () => {
+  const openPersonal = vi.fn(async () => {});
+  vi.stubGlobal("ogb", { accounts: { openPersonal } });
+  await act(async () => root.render(createElement(LaunchOpenPersonal)));
+  expect(host.querySelector("[data-launch-open-personal]")).toBeNull();
+  await act(async () => vi.advanceTimersByTime(CONNECTION_NOTICE_DEBOUNCE_MS + 1));
+  const button = host.querySelector<HTMLButtonElement>("[data-launch-open-personal] button");
+  expect(button?.textContent).toBe("Open Personal");
+  await act(async () => button!.click());
+  expect(openPersonal).toHaveBeenCalledTimes(1);
 });

@@ -10,7 +10,14 @@ now means the section of that title in one of the files of `docs/code/`.
 
 A desktop or web call follows the bot's effective speech choice for the
 person. A selected computer or compatible speech server speaks the bot's
-own reply through `POST /voice/stream`. The call hears with the
+own reply on the call's speech socket (`GET /voice/speech`, "Streaming
+voice", on by default): the answer is one utterance, begun on its first
+words and grown clause by clause while the bot writes it, as on a hosted
+voice. `POST /voice/stream` says one sentence a request when the setting is
+off, when the socket gives up, and for the call's own short lines
+(`src/lib/voice-mode/local-call.ts` wires both for the page and for the
+parity bench). Both carry `localCall=1` on a computer or model server, so no
+other provider takes its call over. The call hears with the
 transcription provider it resolved, through the listen socket
 (`GET /voice/listen`, with `localCall=1` on a computer or model server so no
 other provider takes its call over), and sends the words as an ordinary bot
@@ -19,23 +26,30 @@ speech-only source uses the available transcription provider. The call
 settings save the voice for the selected provider, effective on the next
 reply.
 
-A model server says how its hearing model can be heard in the same
-`capabilities` list as its uses (`LOCAL_MODEL_STREAMS` in
+A model server says how its hearing and its speaking model can stream in
+the same `capabilities` list as its uses (`LOCAL_MODEL_STREAMS` in
 `shared/local-model-engines.ts`): `stt.stream` is the streaming shape of
 xAI's socket (`WS <api>/stt`: interim words with an estimate that the
 speaker is done, the final words on `finalize`), `realtime.transcription`
-the Realtime transcription session (`WS <api>/realtime?intent=transcription`).
-The driver keeps those words with the model's media endpoint
-(`server/drivers/openai-compat.ts`), the source carries them
-(`MediaProviderSource.streams`), and its adapter opens the first one with
-the same client a hosted provider uses (`server/tts/openai-stt.ts`:
-`openTranscriptionStream` of `server/tts/grok.ts` or its own Realtime
-session, with the server's model, its key when it has one, and the catalog's
-words for a failure). The listen route, its session and the page's
-transcriber are the hosted providers' own: nothing is written twice for a
-local source. A server that announces neither, and a computer reached
-through the desktop bridge, answer the socket with 426: the page then
-uploads each finished phrase to `POST /voice/transcribe`.
+the Realtime transcription session (`WS <api>/realtime?intent=transcription`),
+`tts.stream` the streaming voice (`WS <api>/tts`: the text as it is written,
+the voice from its first words, `text.clear` to cut it). The driver keeps
+those words with each model's media endpoint
+(`server/drivers/openai-compat.ts`; a person's own speech server is read by
+`readLocalSpeech`), the source carries them (`MediaProviderSource.streams`),
+and its adapter opens the first one with the same client a hosted provider
+uses (`server/tts/openai-stt.ts` and `server/tts/openai-voice.ts`:
+`openTranscriptionStream` and `openSpeechStream` of `server/tts/grok.ts`, or
+the Realtime session, with the server's model, its key when it has one, and
+the catalog's words for a failure). The listen and speech routes, their
+sessions and the page's transcriber and speech socket are the hosted
+providers' own: nothing is written twice for a local source. A hearing model
+that announces no stream, and a computer reached through the desktop bridge,
+answer the listen socket with 426: the page then uploads each finished
+phrase to `POST /voice/transcribe`. A speaking model that announces none is
+spoken over HTTP behind the same speech socket
+(`server/tts/http-speech-stream.ts`): a sentence a request, the first one as
+soon as it ends.
 
 The end of a turn follows what the call hears. While words stream in
 (`LiveTranscriber.streaming`), the call uses the person's pause preference

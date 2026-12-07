@@ -11,7 +11,7 @@
 // fallback (published-pages.ts `path`, and `tokenPath` in the summary).
 import { PAGE_VIEW_PREFIX } from "../../shared/published-pages.ts";
 import { parsePageSlug, slugFromTitle } from "../../shared/page-slug.ts";
-import type { PageError, PageRecord, PageVersionRecord } from "./published-pages.ts";
+import type { PageError, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import type { PageVersionSummary } from "../../shared/published-pages.ts";
 
 /** The store's view of itself, for openAddress and setPageSlug (#6380). */

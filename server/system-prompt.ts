@@ -293,7 +293,7 @@ export function cloudHomePrompt(sharedComputerTools: boolean): string {
  * reasons their own row words (`capabilities.reason.*`). */
 export const MCP_LEFT_OUT_WHY: Record<PersonalMcpLeftOutReason, string> = {
   private_address: "its address is private to the Sagax server's network, which a personal server may not use (it needs a public https address, or one on their own Tailscale network or their own computer)",
-  tailnet_off: "it is on their Tailscale network, which is not connected for their bots (they connect it under Connect apps > Tailscale)",
+  tailnet_off: "it is on their Tailscale network, which is not connected for their bots (they connect it under Connections > Tailscale)",
   route_not_ready: "it is on their Tailscale network, and this Sagax server has no path into that network yet",
   computer_off: "it runs on their own computer, which is not connected to Sagax right now (they start Sagax on that computer)",
   computer_network_off: "it runs on their own computer, where their option \"Route traffic through this computer\" is off (they turn it on in their computer's settings in Sagax)",

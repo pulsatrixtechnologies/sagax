@@ -43,7 +43,7 @@
 // Copyright (c) 2026 Elia Kuratli, used under the MIT License
 // (third_party/arc-library/LICENSE).
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ArrowLeft, ArrowUpRight, Building2, Check, ChevronRight, CircleAlert, Copy, Globe, Lock, MessageSquareText, Pencil, RotateCw, ShieldAlert, TriangleAlert, UserCheck, UserRound, WifiOff, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Building2, Check, ChevronRight, CircleAlert, Copy, Globe, Lock, MessageSquareText, Pencil, RotateCw, TriangleAlert, UserCheck, UserRound, X } from "lucide-react";
 
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
@@ -59,11 +59,12 @@ import type { UseRecordCard } from "@/lib/record-cards";
 import { recordWindowType } from "@/lib/record-window-layout";
 import { RecordFieldSelect, type RecordFieldEdit } from "./RecordFieldSelect";
 import { RecordMarkdown } from "./RecordMarkdown";
+import { MISS, missSentence } from "./record-card-miss";
 import { RecordWindow } from "./record-window/RecordWindow";
 import { RecordSplit } from "./record-window/RecordSplit";
 import { ServiceIcon } from "@/components/plugins/PluginParts";
 import { REF_PILL_CLASS } from "@/components/ref-pill";
-import type { RecordCard as Card, RecordCardMiss, RecordField, RecordLevel, RecordRef, RecordTone } from "../../shared/record-cards";
+import type { RecordCard as Card, RecordField, RecordLevel, RecordRef, RecordTone } from "../../shared/record-cards";
 
 /** A hovered list shows this many entries, then "See all". */
 const LIST_FOLD = 3;
@@ -806,17 +807,6 @@ function RecordTitle({ title, edit }: { title: string; edit: RecordTitleEdit }) 
   );
 }
 
-const MISS: Record<RecordCardMiss["state"], { icon: typeof Lock; sentence: string }> = {
-  sign_in: { icon: Lock, sentence: "recordCard.state.signIn" },
-  no_access: { icon: Lock, sentence: "recordCard.state.noAccess" },
-  unknown: { icon: CircleAlert, sentence: "recordCard.state.unknown" },
-  not_connected: { icon: WifiOff, sentence: "recordCard.state.notConnected" },
-  busy: { icon: CircleAlert, sentence: "recordCard.state.busy" },
-  down: { icon: WifiOff, sentence: "recordCard.state.down" },
-  unavailable: { icon: CircleAlert, sentence: "recordCard.state.unavailable" },
-  org_refused: { icon: ShieldAlert, sentence: "recordCard.state.orgRefused" },
-};
-
 function CopyNumber({ text, className = BUTTON, label, first, copyName }: { text: string; copyName?: boolean; className?: string; label?: boolean; first?: boolean }) {
   const [done, setDone] = useState(false);
   const tab = useContext(TabContext);
@@ -850,14 +840,6 @@ export function chipTitle(label: string): string | undefined {
 export function numberToCopy(card: Card | null, record: RecordRef, label: string): string {
   const raw = card?.number ?? label;
   return (isGuid(raw) ? record.id : raw).replace(/^#/, "").trim();
-}
-
-/** The sentence of a state, with the product named when it is known. */
-export function missSentence(miss: RecordCardMiss, product: RecordCardProduct | undefined): string {
-  const name = product?.name ?? t("recordCard.productFallback");
-  // the vendor refused this read to the person's account: their key works, only this read fails
-  if (miss.state === "no_access" && miss.by === "vendor") return t("recordCard.state.vendorRefused", { product: name });
-  return t(MISS[miss.state].sentence as Parameters<typeof t>[0], { product: name });
 }
 
 /** The hovered card's outer box: it is the container the stacked layout asks

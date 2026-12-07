@@ -415,4 +415,28 @@ describe("connector.call in the frame (#3413 lot 7)", () => {
     void sagax.connector.call("GitHub", "create_issue", { title: "x" });
     expect(bridge.posted.at(-1)).toMatchObject({ type: CAP_MESSAGE, cap: "connector.call", args: { connector: "GitHub", tool: "create_issue", arguments: { title: "x" } }, gesture: false });
   });
+
+  it("#6378: reads a connector subscription again, with its own arguments, on a connector event only", () => {
+    const caps = { data: [], viewer: false, open: false, files: [], connectors: { ConnectWise: ["find_invoices"] } };
+    const bridge = runBridge(capabilityBridgeSource(caps));
+    bridge.deliver(bridge.parent, { type: CAP_READY_MESSAGE, v: 1, taken: true });
+    const sagax = bridge.win.sagax as { connector: { subscribe(c: string, t: string, f: (value: unknown) => void, a?: unknown): () => void } };
+    sagax.connector.subscribe("ConnectWise", "find_invoices", () => {}, { company: "demo" });
+    const stop = sagax.connector.subscribe("ConnectWise", "find_invoices", () => {});
+    // subscribing reads nothing: the page reads once itself
+    expect(bridge.posted.filter((message) => (message as { type?: string }).type === CAP_MESSAGE)).toEqual([]);
+    bridge.deliver(bridge.parent, { type: "sagax-cap-event", v: 1, cap: "connector", name: "GitHub" });
+    bridge.deliver(bridge.parent, { type: "sagax-cap-event", v: 1, cap: "data", name: "ConnectWise" });
+    expect(bridge.posted.filter((message) => (message as { type?: string }).type === CAP_MESSAGE)).toEqual([]);
+    bridge.deliver(bridge.parent, { type: "sagax-cap-event", v: 1, cap: "connector", name: "ConnectWise" });
+    const reads = bridge.posted.filter((message) => (message as { type?: string }).type === CAP_MESSAGE);
+    // a read again is never a click
+    expect(reads.map((message) => ({ args: (message as { args: unknown }).args, gesture: (message as { gesture?: boolean }).gesture }))).toEqual([
+      { args: { connector: "ConnectWise", tool: "find_invoices", arguments: { company: "demo" } }, gesture: false },
+      { args: { connector: "ConnectWise", tool: "find_invoices", arguments: {} }, gesture: false },
+    ]);
+    stop();
+    bridge.deliver(bridge.parent, { type: "sagax-cap-event", v: 1, cap: "connector", name: "ConnectWise" });
+    expect(bridge.posted.filter((message) => (message as { type?: string }).type === CAP_MESSAGE)).toHaveLength(3);
+  });
 });

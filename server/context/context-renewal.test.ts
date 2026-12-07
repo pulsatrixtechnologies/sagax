@@ -9,6 +9,9 @@ describe("context renewal", () => {
       'API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 215000 tokens > 200000 maximum"}}',
       "Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying.",
       "context_length_exceeded",
+      "request (40123 tokens) exceeds the available context size (32768 tokens), try increasing it",
+      "exceed_context_size_error",
+      "This model's maximum context length is 32768 tokens. However, your prompt contains 40123 input tokens.",
     ]) expect(isContextFullText(said), said).toBe(true);
     expect(isContextFullText("The context of this ticket is long, so here is a summary.")).toBe(false);
   });

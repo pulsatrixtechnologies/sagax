@@ -44,6 +44,7 @@ export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSl
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
 import { openAddress, pageSummaryLinks, pageVersions, setPageSlug, type PageAddressStore } from "./page-slug.ts";
 import { pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
+import { pageDataSchedule, type PageDataRefreshRecord } from "./page-data-refresh.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
 import {
@@ -144,6 +145,7 @@ export interface PageRecord {
    * may use the bot reads it and asks the bot to refresh it. Absent means
    * personal, the default. */
   botShared?: boolean;
+  dataRefresh?: PageDataRefreshRecord;
   /** A draft scoped to its conversation, with no reading link or audience. */
   conversationOnly?: true;
   /** The people and teams the person invited to read it (Share). */
@@ -1141,6 +1143,11 @@ export class PublishedPages {
     });
   }
 
+  dataRefresh(id: string): PageDataRefreshRecord | null { return this.get(id)?.dataRefresh ?? null; }
+  setDataRefresh(id: string, record: PageDataRefreshRecord | null): PageRecord | PageError {
+    return this.mutate(id, (page) => { if (record === null) delete page.dataRefresh; else page.dataRefresh = record; return page; }, false);
+  }
+
   /** The person's choice: the application style, or the look the page was written with. */
   setAppearance(id: string, appearance: PageAppearance, by?: string): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
@@ -1291,6 +1298,7 @@ export class PublishedPages {
       audience: pageAudienceOf(page.audience),
       pinned: page.pinned === true,
       keepUpdated: page.keepUpdated === true,
+      ...(page.dataRefresh ? { dataRefresh: pageDataSchedule(page.dataRefresh) } : {}),
       appearance: page.appearance === "own" ? "own" : "application",
       botShared: page.botShared === true,
       ...(page.conversationOnly ? { conversationOnly: true } : {}),

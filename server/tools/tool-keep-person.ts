@@ -17,6 +17,7 @@
 import type { ToolKeepView } from "../../shared/capabilities.ts";
 import { toolIdParts } from "../../shared/searched-tool-call.ts";
 import { parseLocalPromptMode, usesCompactPrompt } from "../context/compact-prompt.ts";
+import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
 import { engineLeavesOut, type ListingEngine } from "./tool-keep-listing.ts";
 import { bringAllToolsBack, readToolKeep, setToolAlwaysListed } from "./tool-keep.ts";
 
@@ -37,11 +38,13 @@ export function toolKeepPersonFor(deps: { organization: boolean; sessionPrincipa
 /** The engine a bot's next turn runs on, as far as its listing goes: the
  * same compact-prompt answer a turn start reads (start-turn-prompt.ts).
  * `instance` is the engine (its kind, and whether it answers a model server
- * of this network, #5927), or its kind alone. */
-export function toolKeepEngine(bot: { localPrompt?: unknown; modelSelection?: { model?: unknown } }, instance: string | { driverKind?: string; localModel?: boolean } | undefined, env: Record<string, string | undefined> = process.env): ListingEngine {
+ * of this network, #5927), or its kind alone. `servers` names whose own pi
+ * model servers are read (#6571, engineOnLocalModel): the person the view
+ * is for. */
+export function toolKeepEngine(bot: { localPrompt?: unknown; modelSelection?: { model?: unknown } }, instance: string | { driverKind?: string; localModel?: boolean } | undefined, env: Record<string, string | undefined> = process.env, servers: { organization: boolean; person: string | null } = { organization: false, person: null }): ListingEngine {
   const kind = (typeof instance === "string" ? instance : instance?.driverKind) ?? "";
-  const localModel = typeof instance === "object" && instance?.localModel === true;
   const model = typeof bot.modelSelection?.model === "string" ? bot.modelSelection.model : null;
+  const localModel = engineOnLocalModel(typeof instance === "object" ? instance : { driverKind: kind }, model, servers.organization, servers.person);
   return { driverKind: kind, compactPrompt: usesCompactPrompt({ bot: parseLocalPromptMode(bot.localPrompt), engine: parseLocalPromptMode(env.SAGAX_LOCAL_PROMPT), driverKind: kind, model, localModel }) };
 }
 

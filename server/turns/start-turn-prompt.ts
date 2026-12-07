@@ -7,6 +7,7 @@ import { FEEDBACK_PROMPT, IMAGE_PROMPT, routineExecutionPromptFor } from "../sys
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { compactBotLast, localModelPrompt } from "../context/compact-prompt.ts";
+import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
 import { memoryExcerptBytes } from "../workspace/workspace.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
@@ -23,6 +24,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     COMPACT_VOLATILE_SECTIONS,
     DirectTurnSetupCancelled,
     HOSTED_WORKSPACE,
+    IDENTITY,
     LOCAL_RECALL_BUDGET,
     LOCAL_RECENT_WORK_LINES,
     MEME_PROMPT,
@@ -72,6 +74,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     modelPrompt,
     myChromePromptFor,
     orgSpeakerPrincipal,
+    piTurnPerson,
     outstandingAssignmentsPrompt,
     ownerPaysForMember,
     parseLocalPromptMode,
@@ -147,7 +150,11 @@ export function createPromptStartTurn(host: StartTurnHost) {
       engine: parseLocalPromptMode(process.env.SAGAX_LOCAL_PROMPT)
     };
     state.stablePrompt = usesStablePrompt(promptMode);
-    const wantsCompact = usesCompactPrompt({ ...promptMode, driverKind: state.instance.driverKind, model: state.model, localModel: state.instance.localModel === true });
+    // #6571: pi on the person's own server of this network counts too, read
+    // for the person whose servers the turn's pi home names (piTurnPerson)
+    const organization = IDENTITY.kind === "perspicax";
+    const localModel = engineOnLocalModel(state.instance, state.model, organization, organization ? piTurnPerson(state.bot, state.speaker) : null);
+    const wantsCompact = usesCompactPrompt({ ...promptMode, driverKind: state.instance.driverKind, model: state.model, localModel });
     // #2037: Claude with localPrompt full still needs the bot's agents use
     // so native tool search can defer everything outside the core and pins.
     const needsAgentsUse = wantsCompact || state.instance.driverKind === "claudeAgent";

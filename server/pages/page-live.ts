@@ -7,6 +7,8 @@
 //   event: state     {}                          the page's shared state changed (#1544)
 //   event: data      { name }                    a data source this person's page
 //                                                reads changed (#3413): to that person only
+//   event: connector { name }                    the page's data schedule read this
+//                                                person's connector again (#6378): to them only
 // The stream carries no comment: a bar reads the threads with its own rights
 // (GET /api/pages/:id/threads). Nothing is stored; a stream that closes
 // leaves at once. Comment lines every 25 s keep proxies from closing it.
@@ -97,8 +99,17 @@ export class PageLive {
    * streams on that page only, never another reader's (each reads their own
    * data). */
   data(pageId: string, personId: string, name: string): void {
+    this.toPerson(pageId, personId, sseEvent("data", { name }));
+  }
+
+  /** #6378: the page's data schedule read this person's connector again:
+   * their own streams on that page only, as for `data`. */
+  connector(pageId: string, personId: string, name: string): void {
+    this.toPerson(pageId, personId, sseEvent("connector", { name }));
+  }
+
+  private toPerson(pageId: string, personId: string, frame: string): void {
     const me = personId.toLowerCase();
-    const frame = sseEvent("data", { name });
     for (const entry of this.rooms.get(pageId) ?? []) {
       if (entry.id.toLowerCase() !== me) continue;
       try {

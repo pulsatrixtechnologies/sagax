@@ -4,7 +4,7 @@
 // to anyone else); the browser reconnects a dropped stream by itself.
 import { useEffect, useState } from "react";
 
-import { DATA_LIVE_EVENT, parseDataEvent, STORE_LIVE_EVENT } from "./capabilities";
+import { CONNECTOR_LIVE_EVENT, DATA_LIVE_EVENT, parseConnectorEvent, parseDataEvent, STORE_LIVE_EVENT } from "./capabilities";
 
 export interface LivePerson {
   id: string;
@@ -46,6 +46,13 @@ export function usePageLive(pageId: string | undefined): { people: LivePerson[];
       try {
         const name = parseDataEvent(JSON.parse((event as MessageEvent<string>).data));
         if (name) window.dispatchEvent(new CustomEvent(DATA_LIVE_EVENT, { detail: { name } }));
+      } catch { /* a bad frame changes nothing */ }
+    });
+    // the page's data schedule read a connector of this person again (#6378): same way
+    source.addEventListener("connector", (event) => {
+      try {
+        const name = parseConnectorEvent(JSON.parse((event as MessageEvent<string>).data));
+        if (name) window.dispatchEvent(new CustomEvent(CONNECTOR_LIVE_EVENT, { detail: { name } }));
       } catch { /* a bad frame changes nothing */ }
     });
     // a store collection the page keeps changed (#3413 lot 3): same way

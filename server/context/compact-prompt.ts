@@ -29,8 +29,9 @@
 //   reads its own project memory again;
 // - turns Claude Code's own tool search off, so what is listed is exactly
 //   what Sagax lists, in the same order every time.
-// Pi on a local host's model and a chat engine on a model server of this
-// machine or network (#5927) get the same compact list: the agents core
+// Pi on a local host's model or on the person's own server of this network
+// (#6571), and a chat engine on a model server of this machine or network
+// (#5927) get the same compact list: the agents core
 // listed whole, every other tool one search_tools / call_tool away on its
 // own server, read as the tool it runs. Other engines keep the full
 // tools/list (or the session's kept listing, server/tools/tool-keep-listing.ts).
@@ -95,20 +96,23 @@ export function usesStablePrompt(input: { bot?: LocalPromptMode; engine?: LocalP
 /** Compact tool list: Claude Code, local or cloud; pi on a local host's
  * model; and (#5927) any engine that answers a model server on this machine
  * or network (`ProviderInstance.localModel`, the "Another server" chat
- * engine): a local model reads the whole request before its first token, so
- * a one-word turn sent every tool's schema and took minutes cold, and a
+ * engine; #6571 pi on the person's own server there, engineOnLocalModel):
+ * a local model reads the whole request before its first token, so a
+ * one-word turn sent every tool's schema and took minutes cold, and a
  * model with a small window could not answer at all. Other engines find
  * tools from the full tools/list, so they stay on that list. */
 export function usesCompactPrompt(input: {
   driverKind: string | undefined;
   model?: string | null;
-  /** The engine answers a model server on this machine or network. */
+  /** The engine answers a model server on this machine or network
+   * (pi-own-model-servers-access.ts engineOnLocalModel). */
   localModel?: boolean;
   bot?: LocalPromptMode;
   engine?: LocalPromptMode;
 }): boolean {
-  // #1276: pi too, on a model of a local host only (a cloud model keeps its list).
-  if (input.driverKind === "piAgent") return isPiLocalModel(input.driverKind, input.model) && usesStablePrompt(input);
+  // #1276: pi too, on a model of a local host, or (#6571) of the person's own
+  // server on this network (`localModel`); a cloud model keeps its list.
+  if (input.driverKind === "piAgent") return (isPiLocalModel(input.driverKind, input.model) || input.localModel === true) && usesStablePrompt(input);
   if (input.driverKind === "claudeAgent" || input.localModel === true) return usesStablePrompt(input);
   return false;
 }

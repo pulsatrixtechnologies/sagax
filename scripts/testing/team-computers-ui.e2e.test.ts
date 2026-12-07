@@ -1,4 +1,4 @@
-import { openAccountMenu } from "./ui-click.ts";
+import { openProfileView } from "./ui-click.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -52,7 +52,7 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     const click = async (name: string, role?: string) => ui("click", "--ref", await ref(name, role));
     const computers = async (): Promise<Computer[]> => (await api("GET", "/api/team-computers")).computers;
     const receipts = () => provider("GET", "/__fixture");
-    const openMap = async () => { await openAccountMenu({ click, snapshot }); await click("Tools"); await click("Team map"); await expect.poll(snapshot).toContain('region "Team canvas"'); };
+    const openMap = async () => { await openProfileView({ click, snapshot, evaluate }, "team-map"); await expect.poll(snapshot).toContain('region "Team canvas"'); };
     await api("PATCH", `/api/bots/${fixture.botId}`, { name: "Ada", section: "Engineering" });
     await api("POST", "/api/sidebar-sections", { name: "Research" });
     await api("POST", "/api/bots", { name: "Ben", section: "Research", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
@@ -60,7 +60,15 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await evaluate("location.reload(); true");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain("Actions for Ada");
     await openMap();
-    await click("Computers");
+    // Inside My profile (#6476) the Team map has no header Computers button:
+    // its Add menu's Unattended computer opens the same wizard.
+    await expect.poll(() => evaluate(`(() => {
+      const menu = document.querySelector("[data-team-map-add]");
+      if (!menu) return false;
+      if (!menu.open) menu.querySelector("summary").click();
+      return menu.open;
+    })()`), { timeout: 10_000 }).toBe(true);
+    await click("Unattended computer", "menuitem");
     await expect.poll(() => evaluate("document.querySelector('[data-add-computer-os]') !== null")).toBe(true);
     expect(await snapshot()).toContain('Add computer');
     expect((await receipts()).calls.every((call: { method: string }) => call.method === "GET")).toBe(true);
@@ -71,7 +79,8 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await click("Windows", "radio");
     await evaluate("document.querySelector('[data-add-computer-next]').click(); true");
     await expect.poll(() => evaluate("document.querySelector('[data-add-computer-mode]') !== null")).toBe(true);
-    await click("Close");
+    // My profile's frame has its own Close: close the wizard's window, not the page.
+    await evaluate(`document.querySelector('[role=dialog]:has([data-add-computer-mode]) [data-dialog-close]').click(); true`);
     await expect.poll(() => evaluate("document.querySelector('[data-add-computer-mode]') !== null")).toBe(false);
     expect(await computers()).toHaveLength(0);
     expect((await api("GET", "/api/bots?messages=10")).bots).toEqual(before);

@@ -11081,8 +11081,6 @@
   "sendBlock.switchEngine": "Changer de moteur",
   "sendBlock.engineConfigConflict": "{engine} a ses propres réglages qui entrent en conflit avec les outils de ce bot. Rien n'a été envoyé.",
   "sendBlock.engineNotReady": "{engine} n'a pas pu démarrer ce tour. Rien n'a été envoyé.",
-  "sendBlock.engineSignedOut": "{engine} te demande de te reconnecter.",
-  "sendBlock.signIn": "Se connecter",
   "sendBlock.fix": "Corriger",
   "sendBlock.fixFailed": "La correction automatique n'a pas fonctionné. Réessaie ou ouvre les réglages du moteur.",
   "connectionNotice.updating": "Mise à jour du serveur en cours, de retour dans un instant",

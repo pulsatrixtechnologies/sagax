@@ -218,7 +218,10 @@ export function createSetupStartTurn(host: StartTurnHost) {
     state.contextOrder = context.map((m: any) => m.id);
     const replayable = context.filter((m: any) => !skipTranscript.has(m.id));
     state.record = latestCompaction(state.activeMessages, state.task);
-    state.selection = selectReplay(context, { budgetBytes: cfg.context?.rebuildBytes ?? DEFAULT_REBUILD_BYTES, excludedIds: skipTranscript, compaction: state.record });
+    // #6573: a model server of this machine or network re-reads the whole
+    // request after a changed head, so its replay is trimmed by blocks.
+    state.selection = selectReplay(context, { budgetBytes: cfg.context?.rebuildBytes ?? DEFAULT_REBUILD_BYTES, excludedIds: skipTranscript, compaction: state.record,
+      stableStart: state.instance.localModel === true });
     state.transcript = state.selection.transcript.map(({ role, text }: any) => ({ role, text }));
     state.contextReset = state.selection.compacted > 0 && state.record?.id !== state.task.appliedCompactionId;
     if (!state.warmOnly) turnTrace(state.threadId, "context-selected");

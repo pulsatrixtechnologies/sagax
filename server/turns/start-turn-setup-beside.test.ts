@@ -11,7 +11,11 @@ import { createSetupStartTurn } from "./start-turn-setup.ts";
 
 class Stop extends Error {}
 
-function run(options: { endpoint: boolean; memoryEnabled?: boolean; agentsMounted?: boolean; compactOnly?: boolean; stoppedDuringContext?: boolean }) {
+function run(options: {
+  endpoint: boolean; memoryEnabled?: boolean; agentsMounted?: boolean; compactOnly?: boolean; stoppedDuringContext?: boolean;
+  /** Reach context selection (#6573) instead of stopping at the conversation read. */
+  replay?: { selectReplay: (...args: never[]) => unknown; localModel?: boolean };
+}) {
   const order: string[] = [];
   const prepareSemanticRecall = vi.fn(() => { order.push("embedding"); return new Promise<void>(() => {}); });
   const proactiveAskForTurn = vi.fn(() => { order.push("watches"); return new Promise<string>(() => {}); });
@@ -37,10 +41,15 @@ function run(options: { endpoint: boolean; memoryEnabled?: boolean; agentsMounte
   // the step after the compaction-only return: stop the turn here
   (host.store as any).activePath = () => { order.push("context"); throw new Stop(); };
   (host.store as any).setTaskActivity = () => {};
+  if (options.replay) {
+    (host.store as any).activePath = () => [];
+    Object.assign(host, { selectReplay: options.replay.selectReplay, directContext: () => [], latestCompaction: () => undefined, DEFAULT_REBUILD_BYTES: 24_000 });
+  }
   const setup = createSetupStartTurn(host as never);
   const state = {
     bot: { id: "bot-1", ...(options.memoryEnabled === false ? { memoryEnabled: false } : {}) },
-    threadId: "thread-1", warmOnly: false, instance: { adapter: { capabilities: {} } }, opts: options.compactOnly ? { compactOnly: true } : {}, commsDepth: 0,
+    threadId: "thread-1", warmOnly: false,
+    instance: { adapter: { capabilities: {} }, ...(options.replay?.localModel === undefined ? {} : { localModel: options.replay.localModel }) }, opts: options.compactOnly ? { compactOnly: true } : {}, commsDepth: 0,
     userMessage: { id: "message-1" }, turnImages: [],
     agentsMounted: options.agentsMounted === true,
     resolvedImages: { text: "what did we decide yesterday?" },
@@ -101,5 +110,16 @@ describe("the network reads a turn starts at setup (#4456)", () => {
     expect(await done).toBe("stopped");
     expect(proactiveAskForTurn).not.toHaveBeenCalled();
     expect(state.proactiveAskPrepared).toBeUndefined();
+  });
+});
+
+// #6573: a model server of this machine or network re-reads the whole request
+// after a changed head, so only its replay is trimmed by stable blocks.
+describe("the replay of a turn on a local model server (#6573)", () => {
+  it.each([[true, true], [false, false], [undefined, false]])("localModel %s selects stableStart %s", async (localModel, stableStart) => {
+    const selectReplay = vi.fn(() => { throw new Stop(); });
+    const { done } = run({ endpoint: false, replay: { selectReplay, ...(localModel === undefined ? {} : { localModel }) } });
+    expect(await done).toBe("stopped");
+    expect(selectReplay).toHaveBeenCalledWith([], expect.objectContaining({ stableStart, budgetBytes: 24_000 }));
   });
 });

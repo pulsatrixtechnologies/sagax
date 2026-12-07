@@ -426,6 +426,14 @@ const __BUILD_DATE__: string;
         update(values: { week: number | null; session: number | null; text: string; tooltip?: string }): void;
         onRefresh(cb: () => void): () => void;
       };
+      /** Apps installed on this computer (#6601): a launcher per app in the
+       * account's Applications folder. macOS desktop app only; absent
+       * elsewhere, so the option is not shown. A failure answers `{ error }`. */
+      installedApps?: {
+        list(): Promise<Array<{ appId: string; title: string }> | { error: string }>;
+        install(request: { appId: string; title: string }): Promise<{ appId: string; title: string } | { error: string }>;
+        uninstall(request: { appId: string }): Promise<boolean | { error: string }>;
+      };
       appIcon?: {
         get(): Promise<{ platform: string; id: string | null; updatedAt: number | null }>;
         set(request: { id: string; images: Array<{ size: number; png: string }> }): Promise<{ platform: string; id: string | null; updatedAt: number | null }>;
@@ -483,6 +491,7 @@ const __BUILD_DATE__: string;
       onPackageInstall?(cb: (url: string) => void): () => void;
       /** Receives a chat link (sagax://thread/… or sagax://bot/…)
        * opened from outside the app. */
+      /** A sagax:// chat link, or an installed app's sagax://page/<id> (#6601). */
       onChatLink?(cb: (link: string) => void): () => void;
       /** The desktop shell's app-menu Preferences… item was activated; open
        * app Settings. Local-shell only: remote server pages never receive

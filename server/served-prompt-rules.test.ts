@@ -20,6 +20,8 @@ const REFERENCE_IDS = [
   "rich-output", "rich-output-no-email", "routine-execution", "recall", "credentials", "forms",
   "reactions", "memes", "threads", "routines", "profile", "profile-creator", "learn", "shell",
   "browser", "data", ...KINDS.filter((kind) => kind !== "local").map((kind) => `computer-${kind}`),
+  // #6572: a local model's routes
+  "select-computer", "memory", "rea",
 ];
 
 function servedTexts(): Array<[string, string]> {

@@ -40,6 +40,7 @@ import { createHash } from "node:crypto";
 import { constants, copyFileSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { isLocalModelId } from "../drivers/local-inject.ts";
 import { isPiLocalModel } from "../models/pi-local-model.ts";
 
 export type LocalPromptMode = "compact" | "full";
@@ -114,6 +115,15 @@ export function usesCompactPrompt(input: {
   if (input.driverKind === "piAgent") return (isPiLocalModel(input.driverKind, input.model) || input.localModel === true) && usesStablePrompt(input);
   if (input.driverKind === "claudeAgent" || input.localModel === true) return usesStablePrompt(input);
   return false;
+}
+
+/** #6572: a compact turn on a local model (not Claude Code on a cloud
+ * model, whose list is compact too): its prompt also names by route the
+ * guides a one-word turn never uses (prompt-references.ts
+ * onDemandPromptParts `local`). A local model reads every byte of it cold
+ * before its first token; a cloud engine keeps those guides inline. */
+export function localModelPrompt(input: { compact: boolean; driverKind: string | undefined; model?: string | null }): boolean {
+  return input.compact && (input.driverKind !== "claudeAgent" || isLocalModelId(input.model));
 }
 
 /** A stored setting, or undefined. */

@@ -15,6 +15,7 @@ import {
   legacyClaudeAutoMemoryDir,
   parseLocalPromptMode,
   usesCompactPrompt,
+  localModelPrompt,
   usesStablePrompt,
 } from "./compact-prompt.ts";
 import { availableTools, catalogProfileFromEnv, compactListed, compactToolsFromEnv } from "../drivers/agents-catalog.ts";
@@ -186,6 +187,22 @@ describe("usesCompactPrompt on a model server of this network (#5927)", () => {
   it("goes back to the whole list when the bot or the server says full", () => {
     expect(usesCompactPrompt({ driverKind: "openai-compat", localModel: true, bot: "full" })).toBe(false);
     expect(usesCompactPrompt({ driverKind: "openai-compat", localModel: true, engine: "full" })).toBe(false);
+  });
+});
+
+describe("localModelPrompt (#6572)", () => {
+  it("is a compact turn on a local model, never Claude Code on a cloud model nor a turn with the whole list", () => {
+    expect(localModelPrompt({ compact: true, driverKind: "openai-compat", model: "small-local" })).toBe(true);
+    expect(localModelPrompt({ compact: true, driverKind: "piAgent", model: "omlx/Some-Model" })).toBe(true);
+    expect(localModelPrompt({ compact: true, driverKind: "claudeAgent", model: "claude-opus-4" })).toBe(false);
+    expect(localModelPrompt({ compact: true, driverKind: "claudeAgent", model: "omlx::local-35b" })).toBe(true);
+    expect(localModelPrompt({ compact: false, driverKind: "openai-compat", model: "small-local" })).toBe(false);
+  });
+
+  it("#6571: pi on the person's own server of this network leaves the guides out too, through the same compact answer", () => {
+    const model = "px-own-sx-0123456789/m";
+    expect(localModelPrompt({ compact: usesCompactPrompt({ driverKind: "piAgent", model, localModel: true }), driverKind: "piAgent", model })).toBe(true);
+    expect(localModelPrompt({ compact: usesCompactPrompt({ driverKind: "piAgent", model }), driverKind: "piAgent", model })).toBe(false);
   });
 });
 

@@ -20307,7 +20307,14 @@
       "pages.share.slug.save": "1509f561f2416598629b886ad7d3c05a7e221e4e0675c84bbff4ee6d9e03913d",
       "connectionNotice.openPersonal": "80b2121dcf96e6373bfc10315718114182aff6ae007764f73fd55643f747fbfe",
       "connectionNotice.personalHint": "4bd4b9cd8c67b1df8a5df142ff3e280d87aec01bc08ca60136dd0d60be27e326",
-      "composer.failed.waitingServer": "a9c5b3be51723139b1a4aeec8c3210c568c968f2dbb82fcf07706e735b42a767"
+      "composer.failed.waitingServer": "a9c5b3be51723139b1a4aeec8c3210c568c968f2dbb82fcf07706e735b42a767",
+      "pages.install": "87cd61288ebdb71e3668ccf93633c6c139429288346416c874df68e3324e42a0",
+      "pages.uninstall": "fe199528850a4e24c14d9ece87a07b40bdcfa5fe504c175c117b997c29259ca6",
+      "pages.installed": "f6c37bd1722d66454fdddbbdeb0ef40971446ae1f8a72583616d4dd3afec4481",
+      "pages.thisComputer": "26f9f95a152ffb426e3ed80cf650c2b81ac0694df0cfb5c3c01dbc25fd9f73cf",
+      "pages.installHintMac": "41c8802219b79aa148228e90a662fbe78666ef71834fe0c6071d6f30566055c6",
+      "pages.installedHintMac": "147df0c63f89f58deae431e5a6cffe256907e5a53ffc249076563e529321c8cf",
+      "pages.installFailed": "0995a3ba49a3ee419768d9fd972a2b379b285ab1aa4ba8a749560c8f003951ef"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

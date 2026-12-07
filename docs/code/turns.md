@@ -22,6 +22,16 @@ bodies, playbooks, cwd and group memory are volatile on every engine.
 Measurements and limits: `docs/verification/prompt-diet.md`; targeted builder
 snapshots: `server/context/prompt-budget.test.ts`.
 
+A turn on a local model (#6572: a compact turn that is not Claude Code on a
+cloud model, `localModelPrompt` in `server/context/compact-prompt.ts`) names
+three more guides by route the same way (`onDemandPromptParts` `local`):
+how to pick a computer (`prompt:select-computer`, the `SELECT_COMPUTER_PROMPT`
+paragraph of `server/surface.ts`), what goes in memory (`prompt:memory`,
+`MEMORY_ROUTING_GUIDANCE`; the person's own MEMORY.md lines are never
+touched) and REA (`prompt:rea`, whose tools a local model already finds by
+search). Each keeps a one-line rule and its route; `sagax_help` answers the
+three on every engine, and a cloud engine keeps them inline.
+
 ## Shared warm-resource budget (#1985, 2026-11-04)
 
 `server/resources/warm-resources.ts` is the shared retention registry for

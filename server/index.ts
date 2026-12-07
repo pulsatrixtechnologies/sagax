@@ -1251,6 +1251,7 @@ import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts"
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
+import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
 import { PageDataWatch, PageSources } from "./pages/page-sources.ts";
 import { pageActVerdict } from "./pages/page-act-verdict.ts";
@@ -2151,6 +2152,7 @@ import { createReleaseDataDirLeaseAtExit } from "./index-leaves/releaseDataDirLe
 import { createPrincipalMayRunRoutine } from "./index-leaves/principalMayRunRoutine.ts";
 import { createPrewakeComputerWhileTyping } from "./index-leaves/prewakeComputerWhileTyping.ts";
 import { createOwnPageContext } from "./index-leaves/ownPageContext.ts";
+import { createPageOwnerActive } from "./index-leaves/pageOwnerActive.ts";
 import { createOwnEnvironmentOrigin } from "./index-leaves/ownEnvironmentOrigin.ts";
 import { createOrgRefusalOf } from "./index-leaves/orgRefusalOf.ts";
 import { createOrgBotReach } from "./index-leaves/orgBotReach.ts";
@@ -7855,6 +7857,7 @@ const personalStdioIntegration = createPersonalStdioIntegration(getLeafHost);
 const mountPersonalMcp = createMountPersonalMcp(getLeafHost);
 const mountPluginMcp = createMountPluginMcp(getLeafHost);
 const ownPageContext = createOwnPageContext(getLeafHost);
+const pageOwnerActive = createPageOwnerActive(getLeafHost);
 const publishedPageViewer = createPublishedPageViewer(getLeafHost);
 const pagesSeparation = createPagesSeparation(getLeafHost);
 const publishedPageOptions = createPublishedPageOptions(getLeafHost);
@@ -13080,16 +13083,6 @@ ROUTES.push(createPublishedPageRoutes({
   },
   ownerActive: pageOwnerActive
 }));
-
-function pageOwnerActive(page: { ownerId?: string; botId: string; threadId: string; conversationOnly?: true }): boolean {
-  const bot = page.conversationOnly ? store.bot(page.botId) : undefined;
-  if (page.conversationOnly && (!bot || !store.taskByThread(bot.id, page.threadId))) return false;
-  if (IDENTITY.kind !== "perspicax") return true;
-  if (!page.ownerId) return !page.conversationOnly;
-  const person = principals.byId(page.ownerId);
-  if (!person || person.disabledAt !== undefined || person.consoleDisabled) return false;
-  return !bot || botThreadReadable(bot, page.threadId, page.ownerId);
-}
 
 /** The signed-in reader behind an API call (annotations on a page): a person
  * of the organization who is not disabled, or this computer's owner on a
@@ -24720,6 +24713,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       kind: input.kind as Parameters<typeof publishedPages.propose>[0]["kind"]
     }),
     getPage: (id) => publishedPages.get(id),
+    pageRecords: (body, caller) => pageRecordHost(publishedPages, pageStore, pageLive)(body, caller),
     pageSource: (pageId, n, range) => publishedPages.source(pageId, n, range),
     replyPage: (pageId, threadId, input) => publishedPages.reply(pageId, threadId, input),
     resolvePageThread: (pageId, threadId, input) => publishedPages.resolveThread(pageId, threadId, input),

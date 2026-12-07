@@ -1,7 +1,7 @@
 {
   "direct": {
-    "bytes": 108170,
-    "sha256": "ac12c69289926129939f5d18397117367839eeb0b73b7d29ada4ac5ca7c45a7d",
+    "bytes": 108891,
+    "sha256": "e260cf2e4f5748c665f60a203078ee76ad9d47d713514a012c871911ab832df5",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -36,6 +36,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -106,8 +107,8 @@
     ]
   },
   "direct+voice": {
-    "bytes": 109134,
-    "sha256": "bf277153156017dcc16510d723e96dd4ebb04cf12fb60c7a47c76858b29db160",
+    "bytes": 109855,
+    "sha256": "fedf64313a65b2b53a207f752e3db4086a34ae8cb66b9a140a91d01101ee61ec",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -142,6 +143,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -213,8 +215,8 @@
     ]
   },
   "direct+shared": {
-    "bytes": 110064,
-    "sha256": "9ec74b4e17ddf82367c856d260099393cf0e6b8ab7451395923968cc466b3d23",
+    "bytes": 110785,
+    "sha256": "b99e114201f4aa4376c2e6f58990dfa1f4f6daa18b6af61d7fabb91f50313d7e",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -251,6 +253,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -321,8 +324,8 @@
     ]
   },
   "direct+shared+voice": {
-    "bytes": 111028,
-    "sha256": "261dcd25e19f316b3d921a16e1a6d4045d0e352f0ffbdbd8e3c269029e4a1a24",
+    "bytes": 111749,
+    "sha256": "b5d149c15a8e6e7566a3c4f9659afa8cc7eb3a96dfe0ccc2b3089d66192c1765",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -359,6 +362,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -430,8 +434,8 @@
     ]
   },
   "direct+skills": {
-    "bytes": 109531,
-    "sha256": "ef2e4c831b0f106a19a71e88e48eaef7c7b80b199e22543b1aef8d30f59b5de4",
+    "bytes": 110252,
+    "sha256": "1fa35efe36fc40797bcd671d941280175271b3cd49e0964add159f182a38feef",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -466,6 +470,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -537,8 +542,8 @@
     ]
   },
   "direct+skills+voice": {
-    "bytes": 110495,
-    "sha256": "6e23d87a4b6d6027e9fc1ebe5b2fc850324fbe69043fe6e1f9252cb18649efd1",
+    "bytes": 111216,
+    "sha256": "a57b2757e66a9c28438defd8931a58db27b41aadb2f37d9141ec0ec3beca716d",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -573,6 +578,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -645,8 +651,8 @@
     ]
   },
   "direct+skills+shared": {
-    "bytes": 111425,
-    "sha256": "398fc0ce3122c8109317d60649d54f9f1be192f7bfc536b3d48b3ce5669d273b",
+    "bytes": 112146,
+    "sha256": "07606286854cbfe38b90ae2ed000d896d55da1121fe761491a77e349e2af8859",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -683,6 +689,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -754,8 +761,8 @@
     ]
   },
   "direct+skills+shared+voice": {
-    "bytes": 112389,
-    "sha256": "8309eff08b9e44af2bb80fddbd88031ac8f51d164d989843a9961e1552cc0ef8",
+    "bytes": 113110,
+    "sha256": "b450692f10339c2bb85de888a9124124800a84b8ba87f58b073fc8dc4efaa2fa",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -792,6 +799,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -2392,8 +2400,8 @@
     ]
   },
   "direct+non-chief": {
-    "bytes": 97369,
-    "sha256": "3dcd6062ee433958d67f4916afe2f3dc97ad8345ba3bf36992bc5874b825db1a",
+    "bytes": 98090,
+    "sha256": "c1248e0fb023717f7aea4bf42526fbfd2f9b5cbc20039179a85df867fa82513a",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2428,6 +2436,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -2489,8 +2498,8 @@
     ]
   },
   "direct+voice+non-chief": {
-    "bytes": 98333,
-    "sha256": "37a08ba6c9a6fad8cfa93064558dcc6e06829cf420915073521f5778b5618e09",
+    "bytes": 99054,
+    "sha256": "5c1f9ab0bc0d838b2bba6e76eda823f6d690acc24dc23cf8bd2b584fc4364a6d",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2525,6 +2534,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -2587,8 +2597,8 @@
     ]
   },
   "direct+shared+non-chief": {
-    "bytes": 99263,
-    "sha256": "27ec828237f4fc7b24158ee93e171bbbe1930f4c01a36368a89b3f97bdb3ca41",
+    "bytes": 99984,
+    "sha256": "a17c6c3bc3a71a82b621364a8078f17046df0635dc3f79811458d9d4026fa4d8",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2625,6 +2635,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -2686,8 +2697,8 @@
     ]
   },
   "direct+shared+voice+non-chief": {
-    "bytes": 100227,
-    "sha256": "81270b396780277195a44e66d7ad48c9c32974be3077eba901c526801276320e",
+    "bytes": 100948,
+    "sha256": "bb444868fadc4af2083192f32166fb738f95c4a812f7b919152b9e032186e811",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2724,6 +2735,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -2786,8 +2798,8 @@
     ]
   },
   "direct+skills+non-chief": {
-    "bytes": 98730,
-    "sha256": "e193f87a8a218407d911e90dc7cddbd12bb64806d9257f842382514de3209a94",
+    "bytes": 99451,
+    "sha256": "f9ff0835573997053ce091f9e186500c90d5eb3aab3015a41eb0bb1d65d7a846",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2822,6 +2834,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -2884,8 +2897,8 @@
     ]
   },
   "direct+skills+voice+non-chief": {
-    "bytes": 99694,
-    "sha256": "ae3f87ae3a1652f27a5849eac599daa0139db9617299c35d558530042fe9aaac",
+    "bytes": 100415,
+    "sha256": "254759e080c8ba175eac39276a9733bbc1fa72cf7af44ded6f6c959e9187b94b",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2920,6 +2933,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -2983,8 +2997,8 @@
     ]
   },
   "direct+skills+shared+non-chief": {
-    "bytes": 100624,
-    "sha256": "b3be467545ac783b94175bbee995a09a312e1d7e6645fbcc2d5973f4cea80b17",
+    "bytes": 101345,
+    "sha256": "6973846558dfa0b14eb4b0a26b00f024532e23e8706dcb10cb9db391ef706572",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3021,6 +3035,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",
@@ -3083,8 +3098,8 @@
     ]
   },
   "direct+skills+shared+voice+non-chief": {
-    "bytes": 101588,
-    "sha256": "7259c7ac6a45c83ce6659724bd2395af69391d14e51cc9cb388398308cc96c04",
+    "bytes": 102309,
+    "sha256": "f8716ce30e91fcc615173d47c1d80475e8f1b08fec42b3c7ce63c822b333f3e2",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3121,6 +3136,7 @@
       "task_list",
       "propose_page",
       "page_comments",
+      "page_records",
       "sagax_help",
       "sagax_settings",
       "sagax_approvals",

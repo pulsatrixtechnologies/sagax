@@ -40,6 +40,14 @@ export function interruptBot(fence: SpeechFence, currentStream?: string | null):
   };
 }
 
+/** The person went on with their line before anything of its answer was
+ * heard (D-20261207-030): that answer is never spoken, and the answer to the
+ * whole line speaks as it streams (no wait for an empty stream). */
+export function supersedeAnswer(fence: SpeechFence, currentStream?: string | null): SpeechFence {
+  if (currentStream) return interruptBot(fence, currentStream);
+  return { ...fence, dropOldReply: true, dropStream: null, waitForClear: false };
+}
+
 /** A new utterance went out. Do not reopen a cut answer; a send with no
  * barge-in leaves drop off so the next reply still speaks. */
 export function noteUtteranceSent(fence: SpeechFence): SpeechFence {

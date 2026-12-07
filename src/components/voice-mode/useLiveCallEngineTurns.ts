@@ -164,6 +164,8 @@ export function useLiveCallEngineTurns(args: {
         lastUserId: lastUser?.id,
         isParallelResult: row?.parallelTask?.role === "result",
       });
+      // the answer to a line the person is completing is never said (D-20261207-030)
+      if (mode !== "announce" && call.completing) continue;
       const priority: SpeakPriority = mode === "announce" ? "topic-result" : "user-reply";
       const text = mode === "announce"
         ? announceTopic(topicLabel(messages.find((message) => message.id === replyUserId)?.text ?? row?.parallelTask?.title ?? "the other thing"), spokenAnswer(reply.text).text)

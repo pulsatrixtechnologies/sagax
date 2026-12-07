@@ -70,7 +70,13 @@ wrote them, question mark included.
 
 A person who goes on after a turn has ended is joined back to it
 (`CONTINUATION_MS`): the fragment's turn is stopped and the whole phrase is
-sent. That pause is also learned (`TurnDetector.learnPause`): when the
+sent. The same holds past that pause while the bot is still on the line and
+none of its answer was heard (D-20261207-030): `VoiceCall.dropUnheard` drops
+that answer, the `interrupt-bot` event says `continues` so the page drops its
+waiting end and stops its turn, and words that are no turn send the line
+again alone. What each answer gave the voice is kept in
+`src/lib/voice-mode/said-ledger.ts` (one text once per message, the answers
+a new line left open). That pause is also learned (`TurnDetector.learnPause`): when the
 range of the pause preference can hold it, the person's next pause of that
 length stays inside the phrase, so the bot is started once, not twice.
 Turns that end cleanly bring the wait back down.

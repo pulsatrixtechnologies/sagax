@@ -10,6 +10,7 @@ import {
   voiceCallSteerPrompt,
   voiceCallTurnPrompt,
   VOICE_CALL_CONTINUES_NOTE,
+  VOICE_CALL_NO_FOLLOW_UP,
   VOICE_CALL_TURN_MARK,
 } from "./voice-call-prompt.ts";
 
@@ -75,6 +76,23 @@ describe("the phone-call instruction", () => {
     expect(text).not.toMatch(/[–—]/);
   });
 
+  it("never ends a spoken answer with a follow-up such as \"anything else?\" (D-20261207-029)", () => {
+    expect(VOICE_CALL_NO_FOLLOW_UP).toMatch(/^Answer, then stop talking: never end a spoken answer with a follow-up/);
+    expect(VOICE_CALL_NO_FOLLOW_UP).toContain("anything else?");
+    // in the call instruction, and on every call turn's own words (a live
+    // session gets the instruction once)
+    expect(voiceCallInstruction("Ada", { callId: "call-0123456789" })).toContain(`- ${VOICE_CALL_NO_FOLLOW_UP}`);
+    expect(voiceCallTurnPrompt("hi", { callId: "call-0123456789" })).toContain('no "anything else?" at the end');
+    expect(voiceCallSteerPrompt("hi", { callId: "call-0123456789" })).toContain('no "anything else?" at the end');
+    expect(`${VOICE_CALL_NO_FOLLOW_UP} ${VOICE_CALL_TURN_MARK}`).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it("a line completed after a pause, or before any answer was heard, gets one answer to all of it (D-20261207-030)", () => {
+    const text = voiceCallTurnPrompt("what time is it and is it raining", { callId: "call-0123456789", continues: true });
+    expect(text).toContain(VOICE_CALL_CONTINUES_NOTE);
+    expect(VOICE_CALL_CONTINUES_NOTE).toContain("give one answer to all of it");
+  });
+
   it("carries the interrupted marker only on an interrupted turn", () => {
     expect(voiceCallInstruction("Ada", { callId: "call-0123456789", interrupted: true })).toContain(VOICE_CALL_INTERRUPTED_NOTE);
   });
@@ -117,6 +135,9 @@ describe("the phone-call instruction", () => {
     expect(text).toContain(VOICE_CALL_INTERRUPTED_NOTE);
     expect(text).toContain('They heard up to: "It is sunny in Montreal".');
     expect(text).toContain('They did not hear: "and it will rain tonight."');
+    // M-20261207-025: what they did not hear is said again only if they ask
+    expect(text).toContain("Do not say it again unless they ask for it.");
+    expect(text).not.toMatch(/say it briefly|If any of it matters/);
     expect(voiceCallInstruction("Ada", { callId: "call-0123456789", interrupted: true, heard: "" , unheard: "all of it" })).toContain("They heard none of it.");
     expect(text).not.toMatch(/[\u2013\u2014]/);
   });

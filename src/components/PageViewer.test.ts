@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { annotationPrompt, parseAnnotationMessage, PAGE_ANNOTATION_MESSAGE } from "../../shared/published-pages";
-import { pageGone, pageReadingUrl, previewSrc } from "./page-controls";
+import { pageFrameAppearance, pageGone, pageReadingUrl, previewSrc } from "./page-controls";
 import { ApiError } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { acceptAnnotation, acceptScroll, needsLinkConfirm, newerVersion, pageErrorText, pageVersionToShow, renameTitle, republishBody, MAX_ANNOTATIONS } from "./PageViewer";
@@ -90,6 +90,13 @@ describe("the open page's pure rules (2026-10-28)", () => {
   it("frames the preview with the app's own look only", () => {
     expect(previewSrc("/pages/preview/abcdefgh12345678/2", { bare: true, theme: "dark", y: 40 })).toBe("/pages/preview/abcdefgh12345678/2?bare=1&theme=dark&y=40");
     expect(previewSrc("/pages/preview/abcdefgh12345678/2", { y: -1 })).toBe("/pages/preview/abcdefgh12345678/2");
+  });
+
+  it("the style choice changes what the frame is asked to draw", () => {
+    expect(previewSrc("/pages/preview/abcdefgh12345678/2", { bare: true, theme: "dark", appearance: "own" })).toBe("/pages/preview/abcdefgh12345678/2?bare=1&theme=dark&appearance=own");
+    expect(previewSrc("/pages/preview/abcdefgh12345678/2", { appearance: "application" })).toBe("/pages/preview/abcdefgh12345678/2?appearance=application");
+    expect(pageFrameAppearance({ appearance: "own" })).toBe("own");
+    expect(pageFrameAppearance(undefined)).toBe("application");
   });
 
   it("takes a scroll report only from the page's own frame, as a whole number", () => {

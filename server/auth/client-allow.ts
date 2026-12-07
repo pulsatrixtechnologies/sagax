@@ -432,14 +432,14 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/x-posts\/[\w-]{1,80}\/[\w-]{1,64}$/ },
   // #4894: the X account a draft card shows the bot posting as
   { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/x-account$/ },
-  // published pages: a person's own only; owner checked every call; #6381:
-  // a sample copy is the person's page too (page-app-samples.ts)
+  // published pages: a person's own pages only (server/routes/published-pages.ts
+  // checks the owner on every call; a bot's shell never publishes)
   { methods: ["GET"], path: /^\/api\/pages$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/pages\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/pages\/samples\/[a-z0-9-]+\/copy$/ },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
-  // The person's own share; a person-marked page stays out of rooms/groups (published-pages.ts).
+  { methods: ["POST"], path: /^\/api\/pages\/samples\/[a-z0-9-]+\/copy$/ }, // #6381: a starter app copied as the person's own private draft
+  // The person's own share, and a person-marked page stays out of rooms and groups (published-pages.ts). Not an admin route.
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:share|place)$/ },
   // #3413: a page's capability bridge, called by its wrapper with the
   // reader's own session (server/routes/page-data.ts): what the version

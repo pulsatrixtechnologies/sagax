@@ -434,7 +434,7 @@ describe("Plugins, driven like the owner does", () => {
     expect(selected()).toBe("sources");
   });
 
-  it("Pages opens from \"...\": Your pages there, nothing about pages left in Yours, no scope (#2104, #4453)", async () => {
+  it("Pages opens from \"...\": the way to Your pages there, nothing about pages left in Yours, no scope (#2104, #4453)", async () => {
     await open();
     await go("installed");
     expect($("[data-plugins-pages]")).toBeNull();
@@ -442,8 +442,11 @@ describe("Plugins, driven like the owner does", () => {
     expect($('[data-plugins-manage="installed"] [data-settings-card="pages"]')).toBeNull();
     await go("pages");
     expect($('[data-plugins-manage="pages"] [data-settings-card="pages"]')).not.toBeNull();
+    // the person's pages are on their own page (the account menu): this tab
+    // leads there and lists none of them a second time
     expect($('[data-plugins-manage="pages"]')?.textContent).toContain("Your pages");
-    expect($('[data-plugins-manage="pages"]')?.textContent).toContain("Weekly KPIs");
+    expect($('[data-plugins-manage="pages"] [data-pages-open-page]')?.textContent).toBe("Open Published pages");
+    expect($('[data-plugins-manage="pages"]')?.textContent).not.toContain("Weekly KPIs");
     expect($("[data-plugins-scope-slot]")).toBeNull();
   });
 

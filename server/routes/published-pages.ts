@@ -115,10 +115,11 @@ import { anonymousBy, anonymousName, READER_ID, READER_ID_HEADER, STATE_LIMITS, 
 import { applySuggestion, parsePageQuote, parseSuggestion, parseThreadText, suggestable, type PageThread, type PageThreadsAnswer } from "../../shared/page-threads.ts";
 import { geistFace } from "../geist-face.ts";
 import { decodeSkinTokens, encodeSkinTokens } from "../../src/lib/page-theme.ts";
+import { previewLook, query, type PreviewLook } from "./published-page-preview-look.ts";
+export { previewLook, type PreviewLook } from "./published-page-preview-look.ts";
 import { lookContentTokens } from "../../src/lib/page-look.ts";
 import { readerBotColor } from "../../shared/page-reader.ts";
 import { MASCOT_COLOR_HEX, type MascotColorName } from "../../shared/mascot-colors.ts";
-import type { WidgetThemeTokens } from "../../src/lib/widget-kit.ts";
 import { requestSource, type RequestAuth } from "../auth/request-auth.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import {
@@ -137,6 +138,7 @@ import {
   parsePageTitle,
   validExpiry,
   type PageAccess,
+  type PageAppearance,
   type PagesPolicy,
   type PageTheme,
 } from "../../shared/published-pages.ts";
@@ -344,14 +346,6 @@ function tokenAfter(path: string, prefix: string): string {
   }
 }
 
-function query(req: IncomingMessage, name: string): string {
-  try {
-    return new URL(req.url ?? "/", "http://x").searchParams.get(name) ?? "";
-  } catch {
-    return "";
-  }
-}
-
 const ownerActive = (options: PublicPageOptions, page: PageRecord) => options.ownerActive?.(page) ?? true;
 
 /** A preview address: `<pageId>/<n>`. */
@@ -411,7 +405,8 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
     frameUrl: `${separate ? separate.pagesOrigin.origin : ""}${input.framePath}?t=${encodeURIComponent(input.ticket)}${input.annotate ? "&a=1" : ""}`
       + (input.preview && input.look?.keep !== undefined ? `&k=${input.look.keep}` : "")
       + (input.preview && input.look?.theme ? `&c=${input.look.theme}` : "")
-      + (input.preview && input.look?.theme && input.look.skin ? `&s=${encodeSkinTokens(input.look.skin)}` : ""),
+      + (input.preview && input.look?.theme && input.look.skin ? `&s=${encodeSkinTokens(input.look.skin)}` : "")
+      + (input.preview && (input.look?.appearance === "application" || input.look?.appearance === "own") ? `&p=${input.look.appearance}` : ""),
     lang,
     openNonce,
     preview: input.preview,
@@ -453,27 +448,6 @@ function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, r
   // annotation mode: the page's person only, on their preview, never a reader's link
   const annotate = query(req, "annotate") === "1";
   return sendWrapper(options, req, res, method, { ...target, framePath: `${PAGE_PREVIEW_FRAME_PREFIX}${rest}`, ticket: options.pages!.frameTicket(subject, viewerKey(viewer)), preview: true, annotate, look: previewLook(req) });
-}
-
-/** How the app draws its own preview (2026-10-28), from the wrapper's query:
- * `bare=1` no banner (inside the app, which names the page itself),
- * `theme=light|dark` the app's theme, `skin=<tokens>` the person's skin
- * tokens with it (src/lib/page-theme.ts encodeSkinTokens: known names and
- * safe values only), `y=<n>` keep the place (the frame runs the small script
- * that scrolls there and reports the place back). The page's person only: a
- * reading link never takes them. */
-export interface PreviewLook { bare?: boolean; theme?: PageTheme; skin?: WidgetThemeTokens; keep?: number }
-export function previewLook(req: IncomingMessage): PreviewLook {
-  const theme = query(req, "theme");
-  const skin = theme === "light" || theme === "dark" ? decodeSkinTokens(query(req, "skin")) : undefined;
-  const y = query(req, "y");
-  const keep = /^\d{1,8}$/.test(y) ? Number(y) : undefined;
-  return {
-    ...(query(req, "bare") === "1" ? { bare: true } : {}),
-    ...(theme === "light" || theme === "dark" ? { theme } : {}),
-    ...(skin ? { skin } : {}),
-    ...(keep !== undefined && keep <= PAGE_SCROLL_MAX ? { keep } : {}),
-  };
 }
 
 /** Whether a published page takes and shows reader comments: its person
@@ -732,6 +706,8 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
   const themeRaw = preview ? query(req, "c") : "";
   const theme: PageTheme | undefined = themeRaw === "light" || themeRaw === "dark" ? themeRaw : undefined;
   const skin = theme ? decodeSkinTokens(query(req, "s")) : undefined;
+  const asked = preview ? query(req, "p") : "";
+  const appearance: PageAppearance = asked === "own" || asked === "application" ? asked : target.page.appearance === "own" ? "own" : "application";
   // a reading link's frame reports its size to the wrapper (Download PDF)
   const reportSize = !preview;
   // and is drawn in its person's look, light and dark by the reader's system
@@ -755,6 +731,7 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
     ...(theme ? { theme } : {}),
     ...(skin ? { skin } : {}),
     ...(schemes ? { schemes } : {}),
+    appearance,
     font: geistFace(),
   }));
   return true;
@@ -1030,7 +1007,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     const by = deps.owner(auth);
     if (!action && method === "PATCH") {
       const body = await readBody(req) as Record<string, unknown> | null;
-      if (!body || typeof body !== "object") return json(res, 400, { error: "Send { title?, access?, expiresAt?, readerComments?, pinned?, keepUpdated?, botShared?, editors?, slug? }.", code: "bad_body" });
+      if (!body || typeof body !== "object") return json(res, 400, { error: "Send { title?, access?, expiresAt?, readerComments?, pinned?, keepUpdated?, botShared?, editors?, appearance?, slug? }.", code: "bad_body" });
       // every field is checked before anything changes: a refused request
       // changes nothing, and nothing a person asked is ever dropped quietly
       let title: string | undefined;
@@ -1059,6 +1036,11 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (typeof body.keepUpdated !== "boolean") return json(res, 400, { error: "keepUpdated: true or false.", code: "bad_keep" });
         keepUpdated = body.keepUpdated;
       }
+      let appearance: PageAppearance | undefined;
+      if ("appearance" in body) {
+        if (body.appearance !== "application" && body.appearance !== "own") return json(res, 400, { error: "appearance: application or own.", code: "bad_appearance" });
+        appearance = body.appearance;
+      }
       let botShared: boolean | undefined;
       if ("botShared" in body) {
         if (typeof body.botShared !== "boolean") return json(res, 400, { error: "botShared: true or false.", code: "bad_bot_shared" });
@@ -1085,6 +1067,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       if (!failed(result) && readerComments !== undefined) result = deps.pages.setReaderComments(page.id, readerComments, by);
       if (!failed(result) && pinned !== undefined) result = deps.pages.setPinned(page.id, pinned, by);
       if (!failed(result) && keepUpdated !== undefined) result = deps.pages.setKeepUpdated(page.id, keepUpdated, by);
+      if (!failed(result) && appearance !== undefined) result = deps.pages.setAppearance(page.id, appearance, by);
       if (!failed(result) && botShared !== undefined) result = deps.pages.setBotShared(page.id, botShared, by);
       if (!failed(result) && editors !== undefined) result = deps.pages.setEditors(page.id, editors, by);
       return answer(result);

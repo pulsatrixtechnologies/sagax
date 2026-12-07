@@ -31,6 +31,8 @@ export function pageIsHtml(kind: PageKind): boolean {
   return kind === "html" || kind === "design";
 }
 export type PageAccess = "private" | "org" | "link";
+/** How a published app is drawn. Absent on a stored page means application. */
+export type PageAppearance = "application" | "own";
 export type PageStatus = "draft" | "published" | "revoked";
 export type PageVersionState = "proposed" | "published" | "declined";
 
@@ -423,6 +425,8 @@ export interface PublishedPageSummary {
   pinned?: boolean;
   /** The person allowed the bot to replace the published version. */
   keepUpdated?: boolean;
+  /** Application style, or the look the app was written with. */
+  appearance?: PageAppearance;
   /** This draft is available only in its originating conversation. */
   conversationOnly?: true;
   /** #3128: shared in the bot's Library (everyone who uses the bot reads it

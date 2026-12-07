@@ -38,6 +38,8 @@ import { useBotInboundMail, type BotInboundMail } from "@/lib/bot-inbound-mail";
 import { api, useStore, type Bot } from "@/state/store";
 
 import { Switch } from "./SettingsPrimitives";
+import { PageMenuItem, PageMenuSeparator } from "./content-page";
+import { ProfileWebhookRow, type WebhookRowExpansion } from "./ProfileWebhookRow";
 import { outcomeLabel, outcomeTone, relativeTime, statusFor, webhookActivity } from "./WebhooksPanel";
 import { readableError } from "@/lib/plain-error";
 
@@ -527,6 +529,7 @@ export function TypedTriggerRow({
   onEdit,
   onSetup,
   onOpenChat,
+  expansion,
 }: {
   webhook: WebhookTrigger;
   bot: Bot | undefined;
@@ -538,10 +541,12 @@ export function TypedTriggerRow({
   onDelete: () => void;
   onEdit: () => void;
   onSetup: (setup: TriggerSourceSetup) => void;
-  onOpenChat: (threadId: string) => void;
+  expansion?: WebhookRowExpansion;
+  onOpenChat: (threadId?: string) => void;
 }) {
   const confirm = useConfirm();
   const { state, dispatch } = useStore();
+  const profile = Boolean(expansion);
   const source = webhook.source!;
   const definition = TRIGGER_SOURCES[source.type];
   const [draft, setDraft] = useState<TypedDraft>(() => draftFromConfig(source));
@@ -617,22 +622,7 @@ export function TypedTriggerRow({
   const relay = definition.secretMode === "relay";
   const mail = useBotInboundMail(source.type === "botmail" ? webhook.botId : null);
 
-  return (
-    <li data-trigger-row={webhook.id} data-trigger-source={source.type}>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
-        {bot ? (
-          <BotAvatar bot={bot} state={webhook.enabled ? "idle" : "sleeping"} size={34} animated={false} label={bot.name} />
-        ) : (
-          <div className="flex size-[34px] shrink-0 items-center justify-center rounded-xl bg-raised text-ink-secondary"><Webhook size={16} /></div>
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-medium text-ink">
-            <span className="shrink-0 rounded-md bg-raised px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-secondary">{typedSourceLabel(source.type)}</span>
-            <span className="truncate">{webhook.name}</span>
-            <ArrowRight size={13} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
-            <span className="truncate">{bot?.name ?? t("triggers.deletedBot")}</span>
-          </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-secondary">
+  const receipt = <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-secondary">
             <span className={cn("size-1.5 rounded-full", status.dot)} />
             <span className={status.tone}>{status.label}</span>
             <span aria-hidden="true">·</span>
@@ -648,33 +638,47 @@ export function TypedTriggerRow({
                 · {automation.text}
               </span>
             )}
-          </div>
-        </div>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={testFire}
-          className="flex items-center gap-1.5 rounded-lg bg-control/70 px-2.5 py-1.5 text-[12px] font-medium text-ink hover:bg-raised-hover disabled:opacity-40"
-        >
-          {working === "test" ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-          {t("triggers.typed.testFire")}
-        </button>
-        <Switch
+          </span>;
+  const toggle = <Switch
           checked={webhook.enabled}
           disabled={disabled || waitingForTest}
           title={waitingForTest ? t("triggers.waitingTest") : undefined}
           aria-label={t("triggers.toggleAria", { name: webhook.name })}
           onClick={onToggle}
-        />
-      </div>
-      {(notice || error) && (
+        />;
+  const message = (notice || error) && (
         <div role={error ? "alert" : "status"} className={cn("mx-4 mb-3 rounded-xl px-3 py-2 text-[11.5px]", error ? "border border-danger/30 bg-danger/10 text-danger" : "bg-success/10 text-ink")}>
           {error || notice}
         </div>
-      )}
-      <details className="group/advanced px-3.5 pb-2.5" open={Boolean(setup)}>
-        <summary className="cursor-pointer text-[12px] font-medium text-ink-secondary hover:text-ink">{t("triggers.advanced")}</summary>
-        <div className="mt-3 space-y-3 pb-2 text-[11.5px] leading-relaxed text-ink-secondary">
+      );
+  const events = <div>
+            <div className="mb-1 font-medium text-ink">{t("triggers.typed.recentEvents")}</div>
+            {activity.length === 0 ? (
+              <p>{t("triggers.typed.noEvents")}</p>
+            ) : (
+              <ul className="divide-y divide-hairline/25">
+                {activity.slice(0, 10).map((item) => (
+                  <li key={item.id} data-typed-event-log={item.outcome} className="flex items-center gap-2 py-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate font-medium text-ink">{definition.events.includes(item.eventName) ? typedEventLabel(item.eventName) : item.eventName}</span>
+                        <span className="shrink-0">· {relativeTime(item.at)}</span>
+                      </div>
+                      <div className="truncate font-mono text-[10px] text-ink-tertiary">{item.reason || item.preview || t("triggers.emptyPayload")}</div>
+                    </div>
+                    <span className={cn("shrink-0 text-[10.5px] font-medium", outcomeTone(item.outcome, item.run))}>{outcomeLabel(item.outcome, item.run)}</span>
+                    {item.run?.threadId && bot && (
+                      <button type="button" onClick={() => onOpenChat(item.run!.threadId!)} className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] hover:bg-raised hover:text-ink">
+                        <ExternalLink size={11} />{t("canvas.openChat")}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>;
+  const details = <div className="mt-3 space-y-3 pb-2 text-[11.5px] leading-relaxed text-ink-secondary">
+          {profile && events}
           {relay ? (
             <section data-typed-setup className="space-y-2 rounded-xl border border-accent-border/30 bg-inset/60 px-3 py-2.5">
               <p>{t(source.type === "telephony" ? "triggers.setup.telephony" : source.type === "perspicax" ? "triggers.setup.perspicax" : "triggers.setup.botmail")}</p>
@@ -687,9 +691,9 @@ export function TypedTriggerRow({
             <div className="mt-2 text-[11px]">{t("triggers.typed.endpoint", { provider: definition.label })}</div>
             <div className="mt-1 flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-lg bg-inset px-2 py-1 font-mono text-[10.5px] text-ink">{url}</code>
-              <button type="button" onClick={() => copy("url", url)} className="flex shrink-0 items-center gap-1 rounded-lg border border-hairline/50 px-2 py-1 text-[11px] font-medium text-ink hover:bg-raised">
+              {(!profile || baseUrl || setup?.endpointUrl) && <button type="button" onClick={() => copy("url", url)} className="flex shrink-0 items-center gap-1 rounded-lg border border-hairline/50 px-2 py-1 text-[11px] font-medium text-ink hover:bg-raised">
                 {copied === "url" ? <Check size={12} className="text-success" /> : <Copy size={12} />}{t(copied === "url" ? "triggers.copied" : "triggers.typed.copyUrl")}
-              </button>
+              </button>}
             </div>
             {setup?.secret && (
               <>
@@ -723,7 +727,7 @@ export function TypedTriggerRow({
                   {working === "secret" ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}{t("triggers.typed.secretSave")}
                 </button>
               </div>
-            ) : (
+            ) : !profile && (
               <button type="button" disabled={disabled} onClick={rotate} className="mt-2 flex items-center gap-1.5 rounded-lg border border-hairline/50 px-3 py-1.5 text-[11.5px] font-medium text-ink hover:bg-raised disabled:opacity-40">
                 <RotateCw size={12} />{t("triggers.typed.rotate")}
               </button>
@@ -742,40 +746,63 @@ export function TypedTriggerRow({
             <button type="button" disabled={disabled} onClick={saveFilters} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[11.5px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">
               {working === "filters" && <Loader2 size={12} className="animate-spin" />}{t("triggers.typed.saveFilters")}
             </button>
-            <button type="button" disabled={disabled} onClick={onEdit} className="flex items-center gap-1.5 rounded-lg border border-hairline/50 px-3 py-1.5 text-[11.5px] font-medium text-ink hover:bg-raised disabled:opacity-40">
+            {!profile && <button type="button" disabled={disabled} onClick={onEdit} className="flex items-center gap-1.5 rounded-lg border border-hairline/50 px-3 py-1.5 text-[11.5px] font-medium text-ink hover:bg-raised disabled:opacity-40">
               <Pencil size={12} />{t("triggers.editSettings")}
-            </button>
-            <button type="button" disabled={disabled} onClick={onDelete} className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-danger hover:bg-danger/10 disabled:opacity-40">
+            </button>}
+            {!profile && <button type="button" disabled={disabled} onClick={onDelete} className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-danger hover:bg-danger/10 disabled:opacity-40">
               <Trash2 size={12} />{t("common.delete")}
-            </button>
+            </button>}
           </div>
-          <div>
-            <div className="mb-1 font-medium text-ink">{t("triggers.typed.recentEvents")}</div>
-            {activity.length === 0 ? (
-              <p>{t("triggers.typed.noEvents")}</p>
-            ) : (
-              <ul className="divide-y divide-hairline/25">
-                {activity.slice(0, 10).map((item) => (
-                  <li key={item.id} data-typed-event-log={item.outcome} className="flex items-center gap-2 py-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-medium text-ink">{definition.events.includes(item.eventName) ? typedEventLabel(item.eventName) : item.eventName}</span>
-                        <span className="shrink-0">· {relativeTime(item.at)}</span>
-                      </div>
-                      <div className="truncate font-mono text-[10px] text-ink-tertiary">{item.reason || item.preview || t("triggers.emptyPayload")}</div>
-                    </div>
-                    <span className={cn("shrink-0 text-[10.5px] font-medium", outcomeTone(item.outcome, item.run))}>{outcomeLabel(item.outcome, item.run)}</span>
-                    {item.run?.threadId && bot && (
-                      <button type="button" onClick={() => onOpenChat(item.run!.threadId!)} className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] hover:bg-raised hover:text-ink">
-                        <ExternalLink size={11} />{t("canvas.openChat")}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+          {!profile && events}
+        </div>;
+
+  if (expansion) return <>
+    <ProfileWebhookRow expansion={expansion} id={webhook.id} name={webhook.name}
+      label={`${webhook.name} → ${bot?.name ?? t("triggers.deletedBot")}`}
+      status={<>{typedSourceLabel(source.type)} · {receipt}</>}
+      toggle={waitingForTest ? undefined : toggle} details={details}
+      items={(close, reveal) => <>
+        {!disabled && <PageMenuItem icon={Pencil} onClick={() => { close(); onEdit(); }}>{t("triggers.editSettings")}</PageMenuItem>}
+        {!disabled && <PageMenuItem icon={Send} onClick={() => { close(); void testFire(); }}>{t("triggers.typed.testFire")}</PageMenuItem>}
+        {!relay && (baseUrl || setup?.endpointUrl) && <PageMenuItem icon={Copy} onClick={() => { close(); reveal(); copy("url", url); }}>{t("triggers.typed.copyUrl")}</PageMenuItem>}
+        {!disabled && !relay && definition.secretMode !== "provided" && <PageMenuItem icon={RotateCw} onClick={() => { close(); reveal(); void rotate(); }}>{t("triggers.typed.rotate")}</PageMenuItem>}
+        {bot && <PageMenuItem icon={ExternalLink} onClick={() => { close(); onOpenChat(); }}>{t("canvas.openChat")}</PageMenuItem>}
+        {!disabled && <><PageMenuSeparator /><PageMenuItem icon={Trash2} danger onClick={() => { close(); onDelete(); }}>{t("common.delete")}</PageMenuItem></>}
+      </>} />
+    {message && <li>{message}</li>}
+  </>;
+  return (
+    <li data-trigger-row={webhook.id} data-trigger-source={source.type}>
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
+        {bot ? (
+          <BotAvatar bot={bot} state={webhook.enabled ? "idle" : "sleeping"} size={34} animated={false} label={bot.name} />
+        ) : (
+          <div className="flex size-[34px] shrink-0 items-center justify-center rounded-xl bg-raised text-ink-secondary"><Webhook size={16} /></div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-medium text-ink">
+            <span className="shrink-0 rounded-md bg-raised px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-secondary">{typedSourceLabel(source.type)}</span>
+            <span className="truncate">{webhook.name}</span>
+            <ArrowRight size={13} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+            <span className="truncate">{bot?.name ?? t("triggers.deletedBot")}</span>
           </div>
+          {receipt}
         </div>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={testFire}
+          className="flex items-center gap-1.5 rounded-lg bg-control/70 px-2.5 py-1.5 text-[12px] font-medium text-ink hover:bg-raised-hover disabled:opacity-40"
+        >
+          {working === "test" ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+          {t("triggers.typed.testFire")}
+        </button>
+        {toggle}
+      </div>
+      {message}
+      <details className="group/advanced px-3.5 pb-2.5" open={Boolean(setup)}>
+        <summary className="cursor-pointer text-[12px] font-medium text-ink-secondary hover:text-ink">{t("triggers.advanced")}</summary>
+        {details}
       </details>
     </li>
   );

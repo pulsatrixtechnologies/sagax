@@ -1,5 +1,5 @@
 import { providerCatalog, providersFor, type CatalogInstance, type ConnectionPayer } from "../../shared/provider-catalog.ts";
-import type { AnnouncedModels } from "../../shared/local-model-engines.ts";
+import type { AnnouncedModels, LocalModelStream } from "../../shared/local-model-engines.ts";
 import { desktopModelApiKey, withDesktopModelPerson } from "../desktop/desktop-model-grant.ts";
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import type { ProviderInstance } from "../contracts.ts";
@@ -18,6 +18,10 @@ export interface MediaProviderSource {
   payer: ConnectionPayer;
   /** The source says it retouches an image. Absent: generation only. */
   edits?: boolean;
+  /** The sockets the source's hearing model announces to give the words
+   * while a person speaks, the preferred first. Absent: one recording per
+   * request. */
+  streams?: readonly LocalModelStream[];
 }
 
 /** Holders whose key is a grant not issued yet. */

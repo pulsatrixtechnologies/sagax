@@ -47,7 +47,7 @@ export const WORDS_KEEP_TOOLS: ReadonlySet<string> = new Set([
   "read_transcript_attachment", "read_transcript_cold", "read_transcript_page", "recall_topic", "resource_usage",
   "sagax_help", "send_status", "session_read", "session_search", "skills_find", "skills_list", "tool_result_read",
   "workspace_read", "workspace_search", "remote_session_snapshot", "remote_support_hosts", "remote_support_status",
-  "assignment_status", "check_delegation", "wait_delegation", "list_waits", "cancel_wait", "wait_until", "page_comments",
+  "assignment_status", "check_delegation", "wait_delegation", "list_waits", "cancel_wait", "wait_until", "page_comments", "page_records",
   // #6347: the listing and the reply of a coding session, read here in the app
   "list_coding_sessions", "read_coding_session_reply",
   // files, artifacts, skills, memory, docs, code

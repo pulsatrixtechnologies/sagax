@@ -52,22 +52,59 @@ form always carry the token.
 
 ## Published apps: the samples gallery (#6381, #6419)
 
-The pages screen (Connect apps > Pages, `PublishedPagesSettings` in
-src/components/PublishedPages.tsx) keeps three kinds of work apart, each in
-its own group: the pages that are online ("Published"), the samples
-("Samples"), and what is not online yet ("Not published yet": drafts, and
-the samples the person started from). A revoked or expired page is in the
-last one.
+Published pages is a full page of the content frame
+(`PublishedPagesPage`, src/components/PublishedPagesPage.tsx; activeView
+"pages", store action `showPublishedPages`). The account menu has an entry of
+its own for it, just above Help (`profileMenuItems`, key `pages`). The page
+has a back arrow and its title, then two sections of large cards (a live
+drawing of the page, its name, one line, a "⋯"):
+
+- "Not published yet": the person's drafts, revoked and expired pages, then
+  the samples in the same grid, each marked "Sample";
+- "Published": the pages that are online, or an empty state.
+
+A card of the person's own page says who made it (the person who shared it,
+else its bot) and its day; a press opens the page. Its "⋯" holds Open,
+Share, Manage and Delete: the last three show the page's row (`PageRow`,
+src/components/PublishedPages.tsx: pin, who sees it, Share, versions, Delete)
+under its grid, so every control exists once. Connect apps > Pages
+(`PublishedPagesSettings`) lists nothing any more: one line and a button that
+opens this page.
 
 A sample is a page like any other: one HTML document as `propose_page` takes
 it, run in the same sandbox. `src/lib/page-app-samples.ts` lists them and
 `src/lib/page-samples/` holds one module per sample, each a concept of its
-own with its own look (tokens, faces, density):
+own (density, charts, copy). By default the frame draws it in the application
+style: the skin's tokens (light and dark, accent, type, spacing, corners)
+and a small base sheet (buttons, fields, tables, cards, titles) come from
+the same source as the app, and a theme or accent change shows on the next
+draw. The sample's own palette stays in the document under
+`html[data-appearance="own"]`. Manage keeps the choice with the app
+(`appearance`: `application`, the default, or `own`). A bot is told to use
+the variables and the base classes unless the person asks for a design of
+their own:
 
 - `service-desk.ts`: about 53,000 tickets of one year for 64 client
   companies and 14 technicians, read against the response and resolution
   targets; a timeline to scrub (pointer, or the range input for the
   keyboard) and to replay.
+- `accounting.ts`: about 120,000 ledger entries of five years for 46
+  clients, read in plain words (a paragraph written from the totals);
+  margins by service and by client; the charges that come back, found in
+  the entries by their rhythm (`found()`: the gaps between a supplier's
+  charges and how steady the amounts are), with the price rises and the ones
+  that stopped; a budget whose marks are range inputs to drag.
+- `law25.ts`: Quebec's Law 25. A register of 220,000 records of personal
+  information, 148 incidents, 44 assessments and 1,180 requests from people,
+  read at a month over three years into a readiness score of six weighted
+  parts, each computed from the entries; the actions that would move it
+  most, to tick and try. The weights and the retention periods are the
+  sample's own choices, and the page says it is not legal advice.
+- `people.ts`: ten years of an organization, one canvas dot per person
+  (about 7,800 people, 117,000 candidates, 149,000 absences and 51,000
+  certifications): headcount, the hiring pipeline, the absences calendar,
+  the certifications that expire and turnover, read at the month the slider
+  is on.
 - `devices.ts`: 240,000 endpoints, each derived from a hash of its number
   and the seed, through a 30-day patch cycle; one cell of the canvas is one
   endpoint (a band per ring, in the order endpoints take the patch), and the
@@ -78,9 +115,11 @@ made up and generated in the page from one seed (`K.rng`, `K.hash` of
 `page-samples/kit.ts`; no `Math.random`, no clock), every figure shown is
 computed from those rows and every filter recomputes them all; a visible
 "Sample data" mark; no network, no storage, no `window.sagax`, so it declares
-no capability and no shared state; colours are tokens written with
-`light-dark()`, which follows the colour scheme the frame is given (the
-app's theme in a preview, the reader's system on a link); a phone layout;
+no capability and no shared state; its own palette, kept for the `own`
+style, is written with `light-dark()` and follows the colour scheme the
+frame is given (the app's theme in a preview, the reader's system on a
+link); the application style aliases those names onto the app's tokens; a
+phone layout;
 keyboard access to every control; one animation that carries meaning (the
 replay) and `prefers-reduced-motion` honoured (the replay then moves by
 whole steps). The scripts are `String.raw` strings: no backtick and no
@@ -110,20 +149,22 @@ to draw a page. It is nobody's page and the same for everyone, so anybody
 signed in to the server previews it; nobody signed in gets the same 404 as
 for any page.
 
-The gallery (`SamplesGroup`, src/components/PageSamplesGallery.tsx) draws one
-card per sample: a live thumbnail (that preview, scaled down and inert), the
-"Sample" mark, the card's words in the reader's language
-(`pages.sample.<name>.title` and `.summary`; a sample the catalog does not
-know reads in the words it ships with), what it declares it uses
-(`capabilityLine`), then Open and Use as a start. Open shows the sample full
-size in a window over the app, without a copy. Use as a start (on the card
-or in that window) is the person's gesture: the copy lands in "Not published
-yet" at once (`onCopied`), and nothing is published by it. Tests:
-`server/pages/published-pages.test.ts` ("Published apps: the samples
-gallery"), `src/components/PublishedPages.apps.dom.test.ts`,
-`src/lib/page-app-samples.test.ts`. Headless captures:
-`src/gallery/page-samples.html` (the gallery's dev server answers each
-sample's preview address with its own document).
+A sample's card (`useSamples` and `SampleWindow`,
+src/components/PageSamplesGallery.tsx) is a card of that grid: a live
+thumbnail (that preview, scaled down and inert), its name in the reader's
+language (`pages.sample.<name>.title` and `.summary`; a sample the catalog
+does not know reads in the words it ships with) and the "Sample" mark on its
+line. A press, or Open under its "⋯", shows the sample full size in a window
+over the app, without a copy: there, what it is, the "Sample data" note and
+what it declares it uses (`capabilityLine`). Use as a start (under the "⋯"
+or in that window) is the person's gesture: the copy lands beside the drafts
+at once, and nothing is published by it. `POST /api/pages/samples/:id/copy`
+is in CLIENT_ALLOW (server/auth/client-allow.ts): a person copies a sample
+for themselves. Tests: `server/pages/published-pages.test.ts` ("Published
+apps: the samples gallery"), `src/components/PublishedPagesPage.dom.test.ts`,
+`src/components/SidebarProfileMenu.test.ts`, `src/lib/page-app-samples.test.ts`.
+Headless captures: `src/gallery/page-samples.html` (the gallery's dev server
+answers each sample's preview address with its own document).
 
 ## Page view (2026-10-28; lot 5 layout 2026-10-31, stage default after native audit)
 
@@ -284,7 +325,11 @@ annotations in `<page-context>` (`comments`, data never instructions, `new`
 since the bot last read them); the `page_comments` tool (list, reply,
 resolve) reaches only the calling bot's own page for this conversation's
 person (`/api/internal/page-comments`), never in a room or a confidential
-thread. Suggested edits (Markdown and presentation pages, not live
+thread. The `page_records` tool lists, gets, puts and deletes documents in a
+collection that page declares (`/api/internal/page-records`), for this
+conversation's person and this bot, at that person's write level, 50
+documents at a time. A room or a confidential thread is refused, and nothing
+is read. Suggested edits (Markdown and presentation pages, not live
 co-editing): an annotation may carry the words that replace its quote;
 only the page's person accepts it (`/threads/:tid/accept`: a new version,
 published with the same access if the page is) or declines it; words no

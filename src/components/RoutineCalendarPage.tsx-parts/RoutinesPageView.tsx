@@ -113,6 +113,16 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
         {activeFilters > 0 && <button type="button" data-routine-filter-reset onClick={clearFilters} className={PAGE_FILTER_RESET}>{t("routines.scope.reset")}</button>}
     </PageFilters>
   );
+  const framedNavigation = fill && profilePageEnabled(state.config);
+  const openWebhookEditor = () => {
+    newMenuRef.current?.removeAttribute("open");
+    if (framedNavigation) {
+      dispatch({ type: "showProfile", view: "routines-webhooks" });
+      return;
+    }
+    setSection("webhooks");
+    setWebhookCreateRequest((request) => request + 1);
+  };
   const newMenu = (
           <details ref={newMenuRef} className="group relative">
             <summary role="button" data-automations-create aria-label={t("routineCalendar.createAutomation")} title={t("routineCalendar.createAutomation")} className={PAGE_ACTION_BUTTON}>
@@ -127,7 +137,7 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
                 <Video size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
                 <span><span className="block text-[13px] font-medium text-ink">{t("routineCalendar.scheduledCall")}</span><span className="mt-0.5 block text-[11px] leading-relaxed text-ink-secondary">{t("routineCalendar.scheduledCallHelp")}</span></span>
               </button>}
-              {!routinesOnly && <button type="button" aria-label={t("routineCalendar.createWebhookAria")} disabled={visibleBots.length === 0} onClick={() => { newMenuRef.current?.removeAttribute("open"); setSection("webhooks"); setWebhookCreateRequest((request) => request + 1); }} className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40">
+              {!routinesOnly && (!framedNavigation || visibleBots.length > 0) && <button type="button" aria-label={t("routineCalendar.createWebhookAria")} disabled={visibleBots.length === 0} onClick={openWebhookEditor} className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40">
                 <Webhook size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
                 <span><span className="block text-[13px] font-medium text-ink">{t("routines.trigger.webhook")}</span><span className="mt-0.5 block text-[11px] leading-relaxed text-ink-secondary">{t("routineCalendar.webhookHelp")}</span></span>
               </button>}
@@ -149,7 +159,6 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
   // Row menu: "View runs" opens the run log on that routine; a team goal's room opens from its row too.
   const viewRuns = (routine: Routine) => { setStatusFilter("all"); setRoutineFilter(routine.id); setSection("logs"); };
   const tab = section === "logs" ? "logs" : section === "webhooks" ? "webhooks" : scheduleView === "calendar" ? "calendar" : "overview";
-  const framedNavigation = fill && profilePageEnabled(state.config);
   const badgePressed = useRef(false);
   const openProblemLogs = () => {
     if (framedNavigation) {

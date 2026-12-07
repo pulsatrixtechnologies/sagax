@@ -48,6 +48,22 @@ function store(): { pages: PublishedPages; dir: string } {
 }
 
 const HTML = "<!doctype html><html><body><h1>Rapport</h1><script>document.title='x'</script></body></html>";
+
+describe("the style kept with the page", () => {
+  it("is the application style until the person chooses the app's own", () => {
+    const { pages } = store();
+    const { page } = proposed(pages);
+    expect(pages.summary(page, "https://x", true).appearance).toBe("application");
+    const own = pages.setAppearance(page.id, "own", "pr_1");
+    if (!("id" in own)) throw new Error(own.error);
+    expect(pages.summary(own, "https://x", true).appearance).toBe("own");
+    expect(own.history.some((entry) => entry.action === "appearance")).toBe(true);
+    const back = pages.setAppearance(page.id, "application");
+    if (!("id" in back)) throw new Error(back.error);
+    expect(back.appearance).toBeUndefined();
+    expect(pages.summary(back, "https://x", true).appearance).toBe("application");
+  });
+});
 const OWNER: PageViewer = { computerOwner: true };
 
 function proposed(pages: PublishedPages, ownerId?: string, extra: { botId?: string; content?: string } = {}) {
@@ -2103,6 +2119,21 @@ describe("Published apps: the samples gallery (#6381)", () => {
     const titles = [first.body!.page, second.body!.page].map((page) => (page as { title: string }).title);
     expect(titles[1]).not.toBe(titles[0]);
     expect(new Set(pages.list(undefined).map((entry) => entry.id)).size).toBe(2);
+  });
+
+  it("copies of one sample do not fill the per-bot cap for someone else", async () => {
+    const { pages } = store();
+    for (let i = 0; i < PAGE_LIMITS.pagesPerBot; i += 1) {
+      const answer = await call(routes(pages), session(`pr_p${i}`), "POST", "/api/pages/samples/sample-people/copy", {});
+      expect(answer.status).toBe(200);
+    }
+    const extra = await call(routes(pages), session("pr_extra"), "POST", "/api/pages/samples/sample-people/copy", {});
+    expect(extra.status).toBe(200);
+    expect(pages.list("pr_extra").map((page) => page.botId)).toEqual(["sample-people:pr_extra"]);
+    // a one-person server has no principal: the id stays the sample's own
+    const solo = await call(routes(pages, false), session(), "POST", "/api/pages/samples/sample-people/copy", {});
+    expect(solo.status).toBe(200);
+    expect(pages.list(undefined).some((page) => page.botId === "sample-people")).toBe(true);
   });
 
   it("an unknown sample is a 404, and one person's copy is not in another's list", async () => {

@@ -38,6 +38,8 @@ import { sanitizePageLook, type PageLook } from "../../src/lib/page-look.ts";
 import { applyDesignSystem, BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM, DESIGN_SYSTEM_LIMITS, findDesignSystem, ownDesignSystemId, parseDesignTokens, type DesignSystem } from "../../src/lib/design-systems.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceSlice, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
+import { botMayRevisePage, pageSharedWithOthers, sameOwner } from "./page-reach.ts";
+export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./page-reach.ts";
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
 import { openAddress, pageSummaryLinks, pageVersions, setPageSlug, type PageAddressStore } from "./page-slug.ts";
@@ -51,6 +53,7 @@ import {
   pageIsHtml,
   PAGE_VIEW_PREFIX,
   type PageAccess,
+  type PageAppearance,
   type PageAnchor,
   type PageComment,
   type PageInvites,
@@ -90,7 +93,7 @@ export interface PageVersionRecord {
 
 export interface PageHistoryEntry {
   at: number;
-  action: "propose" | "publish" | "decline" | "access" | "expiry" | "revoke" | "rename" | "edit" | "reader-comments" | "reader-comment" | "reader-comment-approve" | "reader-comment-remove" | "audience" | "pin" | "live" | "keep" | "invite" | "editors" | "bot-share" | "slug";
+  action: "propose" | "publish" | "decline" | "access" | "expiry" | "revoke" | "rename" | "edit" | "reader-comments" | "reader-comment" | "reader-comment-approve" | "reader-comment-remove" | "audience" | "pin" | "live" | "keep" | "invite" | "editors" | "bot-share" | "appearance" | "slug";
   version?: number;
   by?: string;
 }
@@ -129,6 +132,8 @@ export interface PageRecord {
   /** The person allows the bot (and their own later edit) to replace the
    * published version. Never set by the bot. Off unless they turn it on. */
   keepUpdated?: boolean;
+  /** "own": the look the page was written with. Absent: the application style. */
+  appearance?: "own";
   /** #3413: a version that declares a personal data capability was current
    * at some point. Never removed, revoke included (versions are trimmed, so
    * their contents cannot tell it later, and a reader's frame may outlive a
@@ -162,24 +167,6 @@ export type PageError = { ok: false; status: 400 | 404 | 409; error: string; cod
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-function sameOwner(a: string | undefined, b: string | undefined): boolean {
-  return (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
-}
-
-/** Whose page a bot's proposal may revise (propose, and the passage a bot
- * changes in place, #4099): a page of this conversation, one of this bot's
- * pages for the same person, or (#3128) one this bot shares in its Library.
- * Never another bot's page, never another person's. */
-export function botMayRevisePage(
-  page: { botId: string; threadId?: string; ownerId?: string; botShared?: boolean; conversationOnly?: true },
-  by: { botId: string; threadId: string; ownerId?: string },
-): boolean {
-  if (page.threadId === by.threadId) return true;
-  if (page.conversationOnly) return false;
-  if (page.botShared === true && page.botId === by.botId) return true;
-  return page.botId === by.botId && sameOwner(page.ownerId, by.ownerId);
 }
 
 function refuse(status: 400 | 404 | 409, code: string, error: string): PageError {
@@ -1154,6 +1141,19 @@ export class PublishedPages {
     });
   }
 
+  /** The person's choice: the application style, or the look the page was written with. */
+  setAppearance(id: string, appearance: PageAppearance, by?: string): PageRecord | PageError {
+    return this.mutate(id, (page, now) => {
+      const own = appearance === "own";
+      if ((page.appearance === "own") !== own) {
+        if (own) page.appearance = "own";
+        else delete page.appearance;
+        page.history.push({ at: now, action: "appearance", ...(by ? { by } : {}) });
+      }
+      return page;
+    });
+  }
+
   /** The person's switch: the bot may replace the published version. */
   setKeepUpdated(id: string, on: boolean, by?: string): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
@@ -1291,6 +1291,7 @@ export class PublishedPages {
       audience: pageAudienceOf(page.audience),
       pinned: page.pinned === true,
       keepUpdated: page.keepUpdated === true,
+      appearance: page.appearance === "own" ? "own" : "application",
       botShared: page.botShared === true,
       ...(page.conversationOnly ? { conversationOnly: true } : {}),
       invites: { people: [...(page.invites?.people ?? [])], teams: [...(page.invites?.teams ?? [])] },
@@ -1303,17 +1304,4 @@ export class PublishedPages {
       ...(links.path ? { reachable } : {}),
     };
   }
-}
-
-/** A page private to its person: shared with nobody (no invite, no editor,
- * not in a bot's Library for others). Pure. */
-export function pagePrivateToPerson(page: Pick<PageRecord, "access" | "invites" | "editors" | "botShared">): boolean {
-  if (page.access !== "private" || page.botShared === true) return false;
-  const invited = (page.invites?.people.length ?? 0) + (page.invites?.teams.length ?? 0);
-  return invited === 0 && !(page.editors?.length);
-}
-
-/** Someone other than its person may read the page now. Pure. */
-export function pageSharedWithOthers(page: Pick<PageRecord, "status" | "access" | "invites" | "editors" | "botShared">): boolean {
-  return page.status === "published" && !pagePrivateToPerson(page);
 }

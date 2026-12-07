@@ -5,43 +5,20 @@
 // (server/usage/limit-failover-host.test.ts) and through it in
 // server/usage/limit-failover.e2e.test.ts.
 import { DEFAULT_ACCOUNT_STRATEGY, DEFAULT_ACCOUNT_THRESHOLD, type AccountPick } from "../../shared/account-switch.ts";
+import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { LimitFailoverLine } from "../../shared/limit-failover.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { isEngineExhaustedRefusal } from "../drivers/openai-chat.ts";
 import { ENGINE_REFUSAL_TTL_MS, type EngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineUsageLimit } from "../routines/routine-limit-words.ts";
 import { pickAccountByRule } from "./account-strategy.ts";
-import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, modelsRefusedOnMessage, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, type LimitCandidate, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
+import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, modelsRefusedOnMessage, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, type LimitCandidate, type LimitDispatch, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
 import { limitKindOf, limitResetFromText, limitResetOrEstimate, type LimitKind } from "./limit-reset-time.ts";
 import { reportBackgroundError } from "../background-error.ts";
-
 import { createAccountRetries, personalProviderAccounts, reportUndispatchedRefusal, shouldRetrySignInAccount, spentPlanUntil, type AccountRetry } from "./sign-in-account-retry.ts";
 export type { AccountRetry } from "./sign-in-account-retry.ts";
-
-/** What a turn ran on, noted when it was dispatched. */
-export interface LimitDispatch {
-  botId: string;
-  engine: LimitEngine;
-  selection: ModelSelection;
-  /** Whose limit it draws on (autoPayerKey: "server" when solo). */
-  payer: string;
-  /** A member spoke and the bot owner's plan pays (J4): the line says whose limit it is. */
-  owner?: boolean;
-  speaker?: unknown;
-  trigger?: unknown;
-  /** When the turn was dispatched: its failure row is written after. */
-  at: number;
-  /** The turn ran on a local or computer-shared model: it has no usage
-   * limit, so its failure is never one (limitKindOf's `local`). */
-  local?: boolean;
-  /** Sagax picked this turn's model instead of the conversation's own (a
-   * proactive wake's or a call's fast model, #1694): a limit that refuses it
-   * is that model's or that engine's, not the conversation's. */
-  detour?: true;
-  accountRetry?: AccountRetry;
-  /** A direct peer request stays open while a replacement turn is admitted. */
-  peer?: { key: string; current: () => boolean; resend: (turnId?: string) => Promise<boolean>; takeover?: Promise<boolean> };
-}
+import { createPeerLimitResends, remoteLimitCandidates } from "./peer-limit-resends.ts";
+export type { LimitDispatch } from "./limit-failover.ts";
 
 /** The request a person's own message started (directRequestOwners). */
 export interface LimitRequest {
@@ -161,6 +138,8 @@ export interface LimitFailoverHost {
   accountRetryPending(threadId: string): boolean;
   /** #5014: what this thread's latest turn ran on and who pays, while it runs. */
   dispatchOf(threadId: string): LimitDispatch | undefined;
+  observePeer(event: RuntimeEvent): void;
+  peerResendOf(threadId: string, turnId: string): Promise<boolean> | undefined;
   /** Readiness uses the same selection as beforeTurn without moving a thread. */
   backupFor(botId: string, threadId: string, speaker: unknown, from: string): Promise<ModelSelection | null>;
   /** #5406: the engines that may run a turn of this conversation when a limit
@@ -269,6 +248,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     return { cancel: () => clearTimeout(timer) };
   });
   const dispatches = new Map<string, LimitDispatch>();
+  const peerResends = createPeerLimitResends(dispatches);
   const errors = new Map<string, { message: string; resetsAt?: number; scope?: "model" }>();
   /** #3530: the threads whose refused run routineLimit already settled (the
    * run's own words say the limit and who takes it over). The turn.completed
@@ -358,12 +338,15 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
    * another model of the same account first, never a weekly model limit and
    * never the organization's other means. */
   const pick = async (botId: string, threadId: string, speaker: unknown, from: LimitEngine, payer: string, ownHeld?: string,
-    options?: { skip?: readonly string[]; sameProviderOnly?: boolean; accountModel?: string; currentModel?: string; modelScope?: { refusedModel: string; alsoSkip?: string[] } }) => {
+    options?: { skip?: readonly string[]; sameProviderOnly?: boolean; accountModel?: string; currentModel?: string; excludeLocal?: boolean; modelScope?: { refusedModel: string; alsoSkip?: string[] } }) => {
     const preferred = deps.preferred(botId, threadId);
-    const available = await deps.candidates(botId, threadId, speaker);
-    const candidates = options?.accountModel === undefined ? available :
-      personalProviderAccounts(available, from, options.accountModel, deps.personalAccount);
-    if (!candidates) return null;
+    let candidates = await deps.candidates(botId, threadId, speaker);
+    if (options?.excludeLocal) candidates = remoteLimitCandidates(candidates);
+    if (options?.accountModel !== undefined) {
+      const personal = personalProviderAccounts(candidates, from, options.accountModel, deps.personalAccount);
+      if (!personal) return null;
+      candidates = personal;
+    }
     // modelScope keeps the same instance available for another of its models.
     const out = outOf(payer, candidates, false, options?.modelScope ? [] : [from]);
     if (ownHeld && !options?.modelScope) out.add(ownHeld);
@@ -624,7 +607,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     }
     if (!own) return;
     // A newer turn took the thread meanwhile: it runs, this one is left as it failed.
-    if (!await settled(dispatch.botId, threadId) || (dispatch.peer && !dispatch.peer.current())) return;
+    if (!await settled(dispatch.botId, threadId)) return;
     if (!auto && !same(deps.threadSelection(dispatch.botId, threadId), dispatch.selection)) return;
     const resend = own.resend ?? (() => deps.resend(dispatch.botId, threadId, own.messageId, dispatch.speaker, dispatch.trigger, turnId ? { turnId } : {}));
     // Auto (the maintainer, 2026-10-29): the same turn goes on at once on the next model
@@ -1013,6 +996,8 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       }
     },
 
+    observePeer: peerResends.observe,
+    peerResendOf: peerResends.get,
     turnSucceeded(threadId) {
       const dispatch = dispatches.get(threadId);
       dispatches.delete(threadId);
@@ -1082,7 +1067,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         // #3552: the runtime error wrote no row for credit: when nothing
         // below takes the turn, its one line still says so (never silent).
         const unanswered = (): boolean => {
-          if (!credits) return false;
+          if (!credits || dispatch.peer) return false;
           deps.replaceFailure(threadId, turnId, creditLine(dispatch), dispatch.at);
           return true;
         };
@@ -1093,7 +1078,20 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         const auto = current.auto === true;
         const run = routineRun ? { id: routineRun.id, routineId: routineRun.routineId } : null;
         const request = run ? undefined : deps.request(threadId);
-        const own = request && !request.stopped && request.origin?.kind === "user" && request.messageId &&
+        const retryPeer = dispatch.peerRetry;
+        if (!run && kind && !dispatch.local && retryPeer && turnId && (!dispatch.peerTurnId || dispatch.peerTurnId === turnId) && !request?.stopped) {
+          const sent = (async () => {
+            const backup = await pick(dispatch.botId, threadId, dispatch.speaker, dispatch.engine, dispatch.payer, undefined, {
+              excludeLocal: true,
+              ...(credits && error?.scope === "model" ? { modelScope: { refusedModel: dispatch.selection.model } } : {}),
+            });
+            if (!backup || !await settled(dispatch.botId, threadId)) return false;
+            return retryPeer(backup);
+          })();
+          track(peerResends.track(threadId, turnId, sent));
+          return true;
+        }
+        const own = !dispatch.peer && request && !request.stopped && request.origin?.kind === "user" && request.messageId &&
           (!request.turnId || !turnId || request.turnId === turnId) ? { messageId: request.messageId } : null;
         // The person's message ran on a quick model Sagax picked (a call
         // turn's): it goes again at once, its conversation untouched, and no
@@ -1107,13 +1105,9 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         }
         if (!auto && !same(current, dispatch.selection)) return unanswered();
         if (auto && kind) deps.autoRefuse?.(threadId, dispatch.payer, resetsAt);
-        const peer = kind && !run ? dispatch.peer : undefined;
-        if (!run && !own && !peer) return unanswered();
-        let resumed = false;
-        const retry = peer ? { messageId: peer.key, resend: async () => (resumed = await peer.resend(turnId)) } : own;
-        const work = failed(threadId, turnId, dispatch, resetsAt, retry, run, auto ? { modelOnly: error?.scope === "model" || exhausted } : null, exhausted, estimated,
+        if (!run && !own) return unanswered();
+        const work = failed(threadId, turnId, dispatch, resetsAt, own, run, auto ? { modelOnly: error?.scope === "model" || exhausted } : null, exhausted, estimated,
           Boolean(kind) && error?.scope === "model", credits).catch(reportBackgroundError);
-        if (peer) peer.takeover = work.then(() => resumed);
         track(work);
         return true;
       } catch (failure) {

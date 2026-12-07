@@ -225,6 +225,7 @@ const miss = (state: RecordCardMiss["state"], extra: Partial<RecordCardMiss> = {
 const states: Record<string, ReactElement> = {
   loading: <Card record={TICKET_REF} label={`#${TICKET_REF.id}`} loading />,
   noaccess: miss("no_access"),
+  vendorrefused: miss("no_access", { code: "record_forbidden", by: "vendor" }),
   unknown: miss("unknown"),
   notconnected: miss("not_connected", { productState: "key_missing" }),
   signin: miss("sign_in"),

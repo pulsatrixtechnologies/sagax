@@ -19440,6 +19440,7 @@
       "recordCard.connect": "1a2303ede07493acc7caaa7c737f3c52bcc9cf04372be19ed1b0af6b9f2c791e",
       "recordCard.signIn": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
       "recordCard.state.noAccess": "91ed4c127978ed3c894b30f1d9a41c5fd41dd6a66380af91fcd60b2e65bb5f6a",
+      "recordCard.state.vendorRefused": "f73a71cc9e33c9c776d280e40695f4359fe04585c119c1397e5b8ad44f2a30db",
       "recordCard.state.unknown": "c0ae76f8c739a2acfee164c4ed908b042b524be1e5c295d48f35bd62b5d815c4",
       "recordCard.state.notConnected": "fc09b1eaa820d47aea81476d2b142a27ec79e65a115dc60ee83db1f675f82b63",
       "recordCard.state.signIn": "2fd14c5caac18b662186bf735a383c4ab8a4b1014089de0632e958c3f780d9f7",

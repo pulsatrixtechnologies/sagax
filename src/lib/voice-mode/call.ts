@@ -24,6 +24,10 @@ import { discardSpeculation, holdSpeculativePlayback, mayReviseSpeculation, mayS
 import { NO_LEAD, ttsLeadStep, type TtsLeadAction, type TtsLeadState } from "./tts-lead";
 import { resampler } from "./resample";
 import { LevelVad, VAD_FRAME, type VoiceProbability } from "./vad";
+import { concat, firstChunk, pcmStream, readPcm } from "./pcm-bytes";
+import { rms } from "./audio";
+import { bargeInWords, isNoiseFragment } from "./call-words";
+import { continuesAnswer, SaidLedger } from "./said-ledger";
 import { stripFillers, type VoiceModeSettings } from "../../../shared/voice-mode";
 
 const RATE = 16_000;
@@ -41,37 +45,12 @@ const PREROLL_MAX_FRAMES = 40; // 1280 ms
  * second finalize with no new audio cannot stick the listen socket. Once
  * `maySpeculate`, silence stops even sooner so xAI can speech_final. */
 /** A turn that starts this soon after the last one ended, before the bot
- * said anything, continues it: one utterance cut by a pause. */
+ * said anything, continues it: one utterance cut by a pause. Later too,
+ * while the bot is still on it and nothing of its answer was heard
+ * (D-20261207-030): the new words complete the question. */
 export const CONTINUATION_MS = 1_500;
-/** xAI confidence under which a turn of a word or two is noise. */
-const NOISE_CONFIDENCE = 0.45;
-/** Sounds that say "I am listening" over the bot, never "stop talking":
- * "mm-hmm", "uh-huh", "hum", "euh". */
-const BACKCHANNEL = new Set(["mm", "mmm", "hmm", "hm", "mhm", "mmhmm", "uh", "huh", "uhuh", "um", "uhm", "euh", "heu", "hum", "ah", "oh"]);
-
-/** The words are only a backchannel or a hesitation sound (at most three). */
-export function isBackchannel(text: string): boolean {
-  const words = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
-  return words.length > 0 && words.length <= 3 && words.every((word) => BACKCHANNEL.has(word));
-}
-
-/** Speech over the bot is the person talking to it: words that are not a
- * sound the recognizer spelled, nor a backchannel. */
-export function bargeInWords(text: string): boolean {
-  const trimmed = text.trim();
-  return trimmed.length > 0 && !isNoiseFragment(trimmed) && !isBackchannel(trimmed);
-}
-
-export function isNoiseFragment(text: string, confidence?: number): boolean {
-  // A name, weekday, command or single letter is a valid answer. Length
-  // and an allowlist of familiar words cannot tell speech from noise.
-  const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
-  if (!words.length || isBackchannel(text)) return true;
-  if (words.length <= 2 && confidence !== undefined && confidence < NOISE_CONFIDENCE) return true;
-  return false;
-}
-
 export type { TurnMetrics } from "./latency";
+export { bargeInWords, isBackchannel, isNoiseFragment } from "./call-words";
 
 /** After this long without the answer's voice (from the person's last
  * word), a soft tone says the bot is on it (CallSettings.thinkingCue). */
@@ -115,8 +94,10 @@ export interface VoiceCallEvents {
    * interrupt) since the last turn sent; the bot is told (Message.voiceCall). */
   utterance(text: string, metrics: TurnMetrics, turn: { interrupted: boolean; cut?: PlaybackCut; continues?: boolean; utteranceId: string; speculative?: boolean }): void;
   /** stop the bot's running turn on the server. When dropping a speculative
-   * send, `utteranceId` is that send so /interrupt cannot kill a newer turn. */
-  "interrupt-bot"(target?: { utteranceId: string }): void;
+   * send, `utteranceId` is that send so /interrupt cannot kill a newer turn.
+   * `continues`: the person went on with that line before hearing any of its
+   * answer (`answered`: its text came already), which is never said. */
+  "interrupt-bot"(target?: { utteranceId?: string; continues?: boolean; answered?: boolean }): void;
   /** the bot's speech was cut (barge-in, interrupt, hold, end), with what
    * the person heard of it and what they did not */
   "speech-cancelled"(cut: PlaybackCut): void;
@@ -192,12 +173,6 @@ export function callAudioConstraints(deviceId?: string, supported: Record<string
   };
 }
 
-function rms(frame: Float32Array): number {
-  let sum = 0;
-  for (let i = 0; i < frame.length; i++) sum += frame[i]! * frame[i]!;
-  return Math.sqrt(sum / Math.max(1, frame.length));
-}
-
 export class VoiceCall {
   private readonly o: VoiceCallOptions;
   private readonly now: () => number;
@@ -228,6 +203,12 @@ export class VoiceCall {
   private lastVoicedAt = 0;
   private speechWaiters: Array<(heard: boolean) => void> = [];
   private reply: SentenceStream | null = null;
+  /** the message the current answer is, and the next answer's (said-ledger.ts) */
+  private replyOwner = 0;
+  private turnOwner = 0;
+  private readonly said = new SaidLedger();
+  /** the line the person is completing (its answer dropped unheard) */
+  private resend: string | null = null;
   /** the answer's open utterance on the streaming voice (tts-lead.ts);
    * null: none open */
   private leadSent: TtsLeadState | null = null;
@@ -522,11 +503,12 @@ export class VoiceCall {
     if (this.state.phase === "held" || this.state.phase === "ended") return Promise.resolve(false);
     const stream = this.sentences();
     const sentences = stream.finish(text);
+    const owner = this.said.next();
     // the streaming voice says a whole text as few utterances as it can
     if (this.streaming && !opts?.filler) {
-      for (const group of utteranceGroups(sentences)) this.enqueue(group.text, { captions: group.captions });
+      for (const group of utteranceGroups(sentences)) this.enqueue(group.text, { captions: group.captions, owner });
     } else {
-      for (const sentence of sentences) this.enqueue(sentence, opts);
+      for (const sentence of sentences) this.enqueue(sentence, { ...opts, owner });
     }
     if (!sentences.length) return Promise.resolve(true);
     return new Promise((resolve) => this.speechWaiters.push(resolve));
@@ -542,19 +524,26 @@ export class VoiceCall {
     // A finished answer whose final text streams in once more (a late
     // streaming update after replyDone) opens no fresh stream: it is done,
     // and speaking it again would repeat the whole answer.
-    if (this.reply === null && this.answered !== null && this.answered === kept) return;
-    this.reply ??= this.sentences();
+    if ((this.reply === null && this.answered !== null && this.answered === kept) || this.resend !== null) return;
+    // a new block or answer while this one waits for its end: parked, never fed the new text
+    if (this.reply && !this.streaming && !continuesAnswer(this.replyText, kept)) this.parkReply(false);
+    if (!this.reply && !this.openReply(kept, false)) return;
     if (kept.trim() && this.o.localSpeech) this.replyVoice ??= this.o.voice();
     this.replyText = this.replyText.startsWith(kept) && this.reply?.position ? this.replyText : kept;
-    this.applyTtsLead(this.reply.feed(this.replyText), this.replyText.slice(this.reply.position));
+    this.applyTtsLead(this.reply!.feed(this.replyText), this.replyText.slice(this.reply!.position));
   }
 
-  /** The answer (or this block of it) is complete. */
+  /** The answer (or this block of it) is complete. Only what it has not
+   * said yet is said: an answer a new line left open finishes where it was,
+   * one that was cut says nothing more (said-ledger.ts). */
   replyDone(text: string): Promise<boolean> {
     if (this.turn && this.turn.sentAt !== undefined && this.turn.firstTokenAt === undefined && text.trim()) this.turn.firstTokenAt = this.now();
-    const stream = this.reply ?? this.sentences();
-    this.reply = null;
     const kept = spokenAnswer(text).text;
+    if (this.resend !== null) return Promise.resolve(false);
+    if (this.reply && !continuesAnswer(this.replyText, kept)) return this.finishAside(kept);
+    if (!this.reply && !this.openReply(kept, true)) return Promise.resolve(false);
+    const stream = this.reply!;
+    this.reply = null;
     const rest = stream.finish(this.replyText.startsWith(kept) && stream.position ? this.replyText : kept);
     // the answer is done: its utterance ends (text.done)
     this.applyTtsLead(rest, "", true);
@@ -570,6 +559,60 @@ export class VoiceCall {
    * replyDone ends it, so that must not wait for the voice to fall silent. */
   get replyOpen(): boolean {
     return this.leadSent !== null && this.leadSent.open !== null;
+  }
+
+  /** The person is completing a line: no answer is said until it is sent. */
+  get completing(): boolean {
+    return this.resend !== null;
+  }
+
+  /** The answer `kept` starts or carries on: one a new line left open, else
+   * a new one to the last line. False: it was cut (`cut`: its end may come
+   * still), nothing of it is said. */
+  private openReply(kept: string, cut: boolean): boolean {
+    const parked = this.said.claim(kept, this.now(), cut);
+    if (parked?.cut) return false;
+    this.reply = parked?.stream ?? this.sentences();
+    this.replyText = parked?.text ?? "";
+    this.replyOwner = parked?.owner ?? this.turnOwner;
+    return true;
+  }
+
+  /** Another answer's end while this one is written (one a new line left
+   * open, an earlier block, one never streamed): what it did not say, apart.
+   * The streaming voice said an earlier block as it was written. */
+  private finishAside(kept: string): Promise<boolean> {
+    const parked = this.said.claim(kept, this.now(), true);
+    if (parked?.cut || (!parked && this.streaming)) return Promise.resolve(!parked);
+    for (const sentence of (parked?.stream ?? this.sentences()).finish(kept)) this.enqueue(sentence, { owner: parked?.owner ?? this.replyOwner });
+    if (!this.player.busy) return Promise.resolve(true);
+    return new Promise((resolve) => this.speechWaiters.push(resolve));
+  }
+
+  /** A new line is sent, or an answer cut: the answer being written waits
+   * for its end, parked with what it said (on the streaming voice, all of it). */
+  private parkReply(cut: boolean): void {
+    if (this.reply && this.streaming) this.reply.finish(this.replyText);
+    if (this.reply && this.replyText.trim()) this.said.park({ stream: this.reply, text: this.replyText, owner: this.replyOwner }, this.now(), cut);
+    this.reply = null;
+    this.replyText = "";
+  }
+
+  /** The person went on with their line before anything of its answer was
+   * heard (D-20261207-030): none of that answer is said, and the line is
+   * asked again with their new words, or alone if those are no turn. */
+  private dropUnheard(): void {
+    this.resend = this.lastSent?.text ?? null;
+    this.parkReply(true);
+    this.said.cut();
+    this.dropHeldPlayback();
+    this.replyVoice = null;
+    this.answered = null;
+    this.leadSent = null;
+    const waiters = this.speechWaiters;
+    this.speechWaiters = [];
+    if (this.player.busy) void this.player.cancel();
+    for (const resolve of waiters) resolve(false);
   }
 
   /** End the answer's open utterance (text.done) when no replyDone will:
@@ -655,8 +698,10 @@ export class VoiceCall {
     }
   }
 
-  private enqueue(text: string, opts?: { filler?: boolean; more?: boolean; captions?: Array<{ text: string; at: number }> }): Sentence | null {
+  private enqueue(text: string, opts?: { filler?: boolean; more?: boolean; captions?: Array<{ text: string; at: number }>; owner?: number }): Sentence | null {
     if (this.state.phase === "held" || this.state.phase === "ended") return null;
+    // a message never gives the voice the same words twice (M-20261207-025)
+    if (!opts?.filler && !opts?.more && !this.said.admit(opts?.owner ?? this.replyOwner, text, this.now())) return null;
     const turn = this.turn;
     const first = Boolean(!opts?.filler && turn && turn.firstSentenceAt === undefined && turn.sentAt !== undefined);
     if (first) turn!.firstSentenceAt = this.now();
@@ -1186,15 +1231,21 @@ export class VoiceCall {
     const wrongCut = event.type === "speech-start" && this.lastSent?.earlyCut === true &&
       this.candidateAt - this.lastSent.endedAt <= EARLY_CUT_CONTINUATION_MS;
     if (event.type === "speech-start") this.rejoining = wrongCut;
-    if (event.type === "speech-start" && this.lastSent && (wrongCut || (!this.state.botAudible && !this.lastSent.botSpoke &&
-      this.now() - this.lastSent.endedAt <= CONTINUATION_MS))) {
+    // Nothing of the answer heard and the bot still on it (its turn runs, or
+    // its voice is on the way): the person completes their line, one answer
+    // to all of it (D-20261207-030). From its first sound on: a new line.
+    const paused = this.lastSent !== null && this.now() - this.lastSent.endedAt <= CONTINUATION_MS;
+    const unheard = this.lastSent !== null && !this.state.botAudible && !this.lastSent.botSpoke && (paused || this.state.botBusy || this.player.busy);
+    if (event.type === "speech-start" && this.lastSent && (wrongCut || unheard)) {
       this.continuing = true;
       // the silence that ended that turn was a pause inside the phrase: the
       // person's next pause of that length does not end the turn
-      if (!wrongCut && this.lastSent.stoppedAt !== undefined) this.turns.learnPause(this.candidateAt - this.lastSent.stoppedAt);
-      // over the bot's voice the barge-in itself stops its turn. A pause
-      // continuation of the same utterance still replaces the fragment.
-      if (this.state.botBusy && !this.state.botAudible && bargeInEffects(this.state) !== "cancel-and-interrupt") this.emit("interrupt-bot");
+      if (!wrongCut && paused && this.lastSent.stoppedAt !== undefined) this.turns.learnPause(this.candidateAt - this.lastSent.stoppedAt);
+      // over the bot's voice the barge-in itself stops its turn
+      if (!wrongCut) {
+        this.dropUnheard();
+        this.emit("interrupt-bot", { ...(this.turn?.utteranceId ? { utteranceId: this.turn.utteranceId } : {}), continues: true, answered: this.turn?.firstTokenAt !== undefined });
+      } else if (this.state.botBusy && !this.state.botAudible && bargeInEffects(this.state) !== "cancel-and-interrupt") this.emit("interrupt-bot");
     }
     if (event.type === "bot-audio-start" && this.lastSent) this.lastSent.botSpoke = true;
     const { state, effects } = step(this.state, event);
@@ -1210,6 +1261,11 @@ export class VoiceCall {
     // a soft duck becomes silence once the sound over the bot is taken for speech
     if (state.bargePending && state.ducked && this.player.duckLevel !== DUCK_LEVEL) this.player.duck(DUCK_LEVEL);
     if (changed) this.emit("state", state);
+    // what they added was no turn: the line whose answer was dropped is asked again alone
+    if (event.type === "utterance-rejected" && this.resend !== null) {
+      this.continuing = true;
+      this.dispatch({ type: "utterance", text: this.resend });
+    }
   }
 
   private run(effect: CallEffect): void {
@@ -1236,9 +1292,10 @@ export class VoiceCall {
         const waiters = this.speechWaiters;
         this.speechWaiters = [];
         void this.player.cancel();
-        this.reply = null;
+        // its end may still come: it says nothing more
+        this.parkReply(true);
+        this.said.cut();
         this.replyVoice = null;
-        this.replyText = "";
         this.answered = null;
         this.leadSent = null;
         if (this.bargeIn) {
@@ -1277,10 +1334,12 @@ export class VoiceCall {
         this.cutBot = false;
         this.lastCut = null;
         // a new answer starts: what it plays is measured from here; the
-        // last one's utterance, if it never got its end, ends now
-        this.reply = null;
+        // last one's utterance, if it never got its end, ends now, and the
+        // last answer waits for its end parked (said-ledger.ts)
+        this.parkReply(false);
+        this.turnOwner = this.said.next();
+        this.resend = null;
         this.replyVoice = null;
-        this.replyText = "";
         this.answered = null;
         this.endOpenReply();
         this.player.resetLedger();
@@ -1290,6 +1349,7 @@ export class VoiceCall {
         void this.finishTurn();
         return;
       case "cancel-stt":
+        this.resend = null;
         this.dropSpeculation();
         this.transcriber.discard();
         this.turns.reset();
@@ -1418,12 +1478,13 @@ export class VoiceCall {
     if (this.player.busy || this.reply) {
       void this.player.cancel();
       this.player.resetLedger();
-      this.reply = null;
+      this.parkReply(true);
       this.replyVoice = null;
-      this.replyText = "";
       this.answered = null;
       this.leadSent = null;
     }
+    this.turnOwner = this.said.next();
+    this.resend = null;
     const utteranceId = this.newId();
     turn.utteranceId = utteranceId;
     turn.firstTokenAt = undefined;
@@ -1492,9 +1553,10 @@ export class VoiceCall {
     // (the words, the contour, Smart Turn), and the answer to the guess is
     // held until the turn really ends.
     this.lastSent = { text: stripFillers(text), endedAt: this.turn.endedAt, botSpoke: false };
-    this.reply = null;
+    this.parkReply(false);
+    this.turnOwner = this.said.next();
+    this.resend = null;
     this.replyVoice = null;
-    this.replyText = "";
     this.answered = null;
     this.endOpenReply();
     this.player.resetLedger();
@@ -1529,20 +1591,6 @@ export class VoiceCall {
 /** Two soft low notes: the bot is on it (a slow answer). */
 const THINKING_CUE: Array<{ hz: number; ms: number }> = [{ hz: 392, ms: 110 }, { hz: 523, ms: 150 }];
 
-/** The same audio, calling `seen` when its first bytes arrive. */
-function firstChunk(body: ReadableStream<Uint8Array>, seen: () => void): ReadableStream<Uint8Array> {
-  let first = true;
-  return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      if (first && chunk.byteLength) {
-        first = false;
-        seen();
-      }
-      controller.enqueue(chunk);
-    },
-  }));
-}
-
 const EARCONS: Record<Extract<CallEffect, { type: "earcon" }>["sound"], Array<{ hz: number; ms: number }>> = {
   connected: [{ hz: 660, ms: 90 }, { hz: 880, ms: 140 }],
   interrupted: [{ hz: 520, ms: 60 }],
@@ -1551,43 +1599,3 @@ const EARCONS: Record<Extract<CallEffect, { type: "earcon" }>["sound"], Array<{ 
   resume: [{ hz: 880, ms: 100 }],
   ended: [{ hz: 880, ms: 90 }, { hz: 660, ms: 90 }, { hz: 440, ms: 160 }],
 };
-
-function concat(frames: Float32Array[]): Float32Array {
-  const out = new Float32Array(frames.reduce((n, f) => n + f.length, 0));
-  let at = 0;
-  for (const frame of frames) {
-    out.set(frame, at);
-    at += frame.length;
-  }
-  return out;
-}
-
-async function readPcm(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      chunks.push(value);
-      total += value.byteLength;
-    }
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
-}
-
-function pcmStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
-  return new ReadableStream({
-    start(controller) {
-      if (bytes.byteLength) controller.enqueue(bytes);
-      controller.close();
-    },
-  });
-}

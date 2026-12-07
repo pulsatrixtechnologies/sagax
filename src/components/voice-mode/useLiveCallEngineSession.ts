@@ -12,6 +12,7 @@ import {
   cancelSpeech,
   interruptBot,
   noteUtteranceSent,
+  supersedeAnswer,
   type SpeechFence,
 } from "@/lib/voice-mode/speech-fence";
 import { clientTurnTiming, stageDurations } from "@/lib/voice-mode/latency";
@@ -181,17 +182,26 @@ export function useLiveCallEngineSession(args: {
         progress.current.stop();
         setCaption("");
         if (cut.unheard) lastCut.current = { unheard: cut.unheard };
-        // what was being said is cut: the rest of that answer is not spoken
+        // what was being said is cut: the rest of that answer is not spoken,
+        // nor its end waiting its turn (it said the answer again from the top)
         fence.current = cancelSpeech(fence.current, streamingRef.current);
+        pendingSpeak.current = pendingSpeak.current.filter((item) => item.kind !== "done");
       }),
       live.on("interrupt-bot", (target) => {
         openerOwner.current = null;
         progress.current.stop();
         const current = botRef.current;
         // an approval or option card being answered by voice keeps its turn
-        if (askedApproval.current || askedQuestion.current || !current.busy) return;
+        if (askedApproval.current || askedQuestion.current) return;
+        // The person went on with a line before anything of its answer was
+        // heard (D-20261207-030): none of it is said, and a turn no answer
+        // came from yet is stopped even before the server shows it running.
+        const completes = target?.continues === true;
+        const answered = completes && (target.answered === true || pendingSpeak.current.some((item) => item.kind === "done"));
+        if (completes) pendingSpeak.current = pendingSpeak.current.filter((item) => item.kind !== "done");
+        if (!current.busy && !(completes && !answered)) return;
         // what the stopped turn still streams is never spoken
-        fence.current = interruptBot(fence.current, streamingRef.current);
+        fence.current = completes ? supersedeAnswer(fence.current, streamingRef.current) : interruptBot(fence.current, streamingRef.current);
         dispatch({
           type: "interrupt",
           botId: current.id,

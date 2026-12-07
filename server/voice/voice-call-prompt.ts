@@ -80,8 +80,13 @@ function languageName(code: string | undefined): string | null {
 export const VOICE_CALL_INTERRUPTED_NOTE =
   "They interrupted your previous answer while you were speaking: stop that thought, do not finish or repeat it unless they ask, and answer what they just said. A brief, natural acknowledgement is fine.";
 
+/** D-20261207-029: the bot answers and stops; the person speaks next. */
+export const VOICE_CALL_NO_FOLLOW_UP =
+  "Answer, then stop talking: never end a spoken answer with a follow-up offer or question such as \"anything else?\" or \"anything else you want to go over?\". They speak next, as in a real conversation.";
+
+/** The words complete the line before (D-20261207-030: one answer to both). */
 export const VOICE_CALL_CONTINUES_NOTE =
-  "Their previous message was cut off mid-sentence by the speech recognition; this message is the complete version of it: answer this one, not the fragment.";
+  "Their previous message was cut short (a pause, or they went on before hearing any answer to it); this message is the complete version of it: give one answer to all of it, not to the fragment.";
 
 /** The interruption, with how much of the cut answer the person heard. */
 export function voiceCallInterruptedNote(meta: VoiceCallMeta): string {
@@ -89,7 +94,7 @@ export function voiceCallInterruptedNote(meta: VoiceCallMeta): string {
   const parts = [VOICE_CALL_INTERRUPTED_NOTE];
   if (meta.heard !== undefined || meta.unheard !== undefined) {
     parts.push(meta.heard ? `They heard up to: "${meta.heard}".` : "They heard none of it.");
-    if (meta.unheard) parts.push(`They did not hear: "${meta.unheard}". If any of it matters for what they ask now, say it briefly.`);
+    if (meta.unheard) parts.push(`They did not hear: "${meta.unheard}". Do not say it again unless they ask for it.`);
   }
   return parts.join(" ");
 }
@@ -106,6 +111,7 @@ export function voiceCallInstruction(person: string | undefined, meta: VoiceCall
     "- Never read an identifier aloud: no ids, UUIDs, hashes, commit or ticket numbers, tokens or keys. Name the thing instead (the ticket about the printer, the latest commit, the person's name). If they need the identifier itself, offer to put it in the chat.",
     "- Say times, dates, numbers, amounts and units the way a person says them aloud, in the language of their last message (\"quinze heures trente\", \"half past three\", \"environ deux mille\", \"about two thousand\"). Round when the exact figure does not matter.",
     "- Ask at most one question per turn, and only when you need a real decision from them; otherwise go on with the obvious reading of what they asked.",
+    `- ${VOICE_CALL_NO_FOLLOW_UP}`,
     "- Keep using your tools normally. Before a step that will take more than a few seconds, first say one short sentence in your own words about what you are checking, then do it; on a long task, a brief progress line only at a real milestone (three of ten done). Never a stock phrase, never one line per step, and never a long silence with nothing said.",
     "- When something fails or you cannot do it, say so in one clear sentence with what they can do next, then stop: no error codes, no stack traces, no retry narration.",
     "- When the person is done, or asks to hang up, say one short goodbye and call end_call. The call ends when you finish this turn. Do not start new work after it.",
@@ -144,7 +150,7 @@ export function voiceCallSection(
  * the call says so itself, in a short bracket the stored message never
  * holds. */
 export const VOICE_CALL_TURN_MARK =
-  "[Said on the live phone call, through speech recognition: answer in one to four short spoken sentences, verdict first, no markdown, tables, lists, paths or identifiers.";
+  "[Said on the live phone call, through speech recognition: answer in one to four short spoken sentences, verdict first, no markdown, tables, lists, paths or identifiers, and no \"anything else?\" at the end.";
 
 function turnMark(meta: VoiceCallMeta): string {
   const notes = [voiceCallInterruptedNote(meta), meta.continues ? VOICE_CALL_CONTINUES_NOTE : ""].filter(Boolean);

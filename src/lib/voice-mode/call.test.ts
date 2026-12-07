@@ -528,7 +528,9 @@ describe("VoiceCall", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]![0]).toBe("speech-failed");
     expect(voiceFailureKind(errors[0]![1])).toBe("busy");
-    // the person cuts the bot, then talks again while its turn still runs (steering)
+    // the person cuts the bot, then talks again while its turn still runs,
+    // before any of its new answer was heard: the words complete their line,
+    // one answer to the whole of it (D-20261207-030)
     t.call.interrupt();
     await t.feed(0.95, 0.06, 20);
     await t.feed(0.02, 0.001, 25);
@@ -538,7 +540,7 @@ describe("VoiceCall", () => {
     await t.feed(0.95, 0.06, 20);
     await t.feed(0.02, 0.001, 25);
     await t.settle();
-    expect(t.utterances.map((u) => [u.text, u.interrupted])).toEqual([["attends, autre chose", true], ["et aussi ceci", false]]);
+    expect(t.utterances.map((u) => [u.text, u.interrupted, u.continues])).toEqual([["attends, autre chose", true, undefined], ["attends, autre chose et aussi ceci", false, true]]);
     expect(t.call.current.phase).not.toBe("ended");
     // the next answer is spoken as usual
     t.call.setBotBusy(false);
@@ -1953,5 +1955,149 @@ describe("the microphone and its context through a call", () => {
     await t.feed(0.95, 0.2, 30);
     expect(broken.probability.mock.calls.length).toBe(calls);
     expect(["hearing", "thinking"]).toContain(t.call.current.phase);
+  });
+});
+
+describe("a text is given to the voice once (M-20261207-025)", () => {
+  /** a line said and sent (the bot speaks only after it, when told to) */
+  async function line(t: Awaited<ReturnType<typeof setup>>) {
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 25);
+    await t.settle();
+  }
+  const given = (t: Awaited<ReturnType<typeof setup>>) => t.speech.mock.calls.map((call) => call[1]);
+
+  it("an answer whose end comes after the next line was sent says only what it had not said", async () => {
+    const t = await setup({ transcripts: ["what is the weather", "and tomorrow"] });
+    await line(t);
+    t.call.setBotBusy(true);
+    t.call.replyProgress("It is sunny today. Bring an umbrella");
+    expect(given(t)).toEqual(["It is sunny today."]);
+    t.player.drain();
+    t.call.setBotBusy(false);
+    await t.feed(0.02, 0.001, 60);
+    await line(t);
+    expect(t.utterances).toHaveLength(2);
+    void t.call.replyDone("It is sunny today. Bring an umbrella tomorrow.");
+    expect(given(t)).toEqual(["It is sunny today.", "Bring an umbrella tomorrow."]);
+  });
+
+  it("an earlier answer's end while the next answer streams says only its own rest, and the next one stays whole", async () => {
+    const t = await setup({ transcripts: ["what is the weather", "and tomorrow"] });
+    await line(t);
+    t.call.setBotBusy(true);
+    t.call.replyProgress("It is sunny today. Bring an umbrella");
+    t.player.drain();
+    t.call.setBotBusy(false);
+    await t.feed(0.02, 0.001, 60);
+    await line(t);
+    t.call.setBotBusy(true);
+    t.call.replyProgress("Tomorrow it rains all day. Take");
+    void t.call.replyDone("It is sunny today. Bring an umbrella tomorrow.");
+    void t.call.replyDone("Tomorrow it rains all day. Take a coat with you.");
+    expect(given(t)).toEqual(["It is sunny today.", "Tomorrow it rains all day.", "Bring an umbrella tomorrow.", "Take a coat with you."]);
+  });
+
+  it("an earlier block's end, after the next block began, says only its rest", async () => {
+    const t = await setup();
+    t.call.replyProgress("Let me check the ticket first. One moment");
+    // the next block of the same answer starts over
+    t.call.replyProgress("Found it in the queue. The ticket");
+    void t.call.replyDone("Let me check the ticket first. One moment please.");
+    void t.call.replyDone("Found it in the queue. The ticket is closed.");
+    expect(given(t)).toEqual(["Let me check the ticket first.", "Found it in the queue.", "One moment please.", "The ticket is closed."]);
+  });
+
+  it("one answer never gives the same words twice, even in its next block", async () => {
+    const t = await setup();
+    t.call.replyProgress("I checked the ticket for you. ");
+    void t.call.replyDone("I checked the ticket for you.");
+    t.call.replyProgress("I checked the ticket for you. It was closed yesterday by the night team.");
+    void t.call.replyDone("I checked the ticket for you. It was closed yesterday by the night team.");
+    expect(given(t)).toEqual(["I checked the ticket for you.", "It was closed yesterday by the night team."]);
+  });
+
+  it("on the streaming voice, an answer whose end comes after the next line adds only the words it had not sent", async () => {
+    const sent: string[] = [];
+    const record = async (_b: string, text: string) => {
+      sent.push(text);
+      return { body: new ReadableStream<Uint8Array>(), sampleRate: 24_000 };
+    };
+    const socket = {
+      streaming: true, connect: vi.fn(async () => true), speak: vi.fn(record), begin: vi.fn(record),
+      append: vi.fn((text: string) => { sent.push(text); }), finish: vi.fn(), retune: vi.fn(), close: vi.fn(),
+    };
+    const t = await setup({ transcripts: ["autre chose"], options: { speech: undefined, speechSocket: socket as never } });
+    t.call.replyProgress("Je regarde le billet. Il est");
+    expect(sent.join("")).toBe("Je regarde le billet. Il est");
+    t.player.drain();
+    await line(t);
+    expect(t.utterances.map((u) => u.text)).toEqual(["autre chose"]);
+    void t.call.replyDone("Je regarde le billet. Il est fermé.");
+    expect(sent.join("")).toBe("Je regarde le billet. Il estfermé.");
+  });
+
+  it("a cut answer's end says nothing more", async () => {
+    const t = await setup();
+    t.call.replyProgress("Here is a long answer about it. It goes on");
+    t.call.interrupt();
+    await expect(t.call.replyDone("Here is a long answer about it. It goes on and on.")).resolves.toBe(false);
+    expect(given(t)).toEqual(["Here is a long answer about it."]);
+  });
+});
+
+describe("words said before the first sound of the answer complete the line (D-20261207-030)", () => {
+  it("past the 1.5 s pause too: one line, its unheard answer never said, its turn stopped", async () => {
+    const t = await setup({ transcripts: ["what is the weather", "in Montreal tomorrow"], settings: { fullDuplex: false } });
+    const targets: unknown[] = [];
+    t.call.on("interrupt-bot", (target) => targets.push(target));
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 25);
+    await t.settle();
+    t.call.setBotBusy(true);
+    await t.feed(0.02, 0.001, 100);
+    await t.feed(0.95, 0.05, 30);
+    expect(targets).toEqual([{ utteranceId: t.utterances[0]!.utteranceId, continues: true, answered: false }]);
+    expect(t.call.completing).toBe(true);
+    // what the bot writes meanwhile is not said
+    t.call.replyProgress("It is sunny today. Bring");
+    expect(t.speech).not.toHaveBeenCalled();
+    await t.feed(0.02, 0.001, 25);
+    await t.settle();
+    expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([["what is the weather", undefined], ["what is the weather in Montreal tomorrow", true]]);
+    expect(t.call.completing).toBe(false);
+    t.call.replyProgress("Tomorrow in Montreal it rains. Take");
+    expect(t.speech.mock.calls.map((call) => call[1])).toEqual(["Tomorrow in Montreal it rains."]);
+  });
+
+  it("from the first sound on, new words are a new line: nothing is joined or stopped", async () => {
+    const t = await setup({ transcripts: ["what is the weather", "and in Quebec"], settings: { fullDuplex: false } });
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 25);
+    await t.settle();
+    t.call.setBotBusy(true);
+    t.call.replyProgress("It is sunny in Montreal. ");
+    expect(t.call.current.botAudible).toBe(true);
+    t.player.drain();
+    await t.feed(0.02, 0.001, 20);
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 25);
+    await t.settle();
+    expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([["what is the weather", undefined], ["and in Quebec", undefined]]);
+    expect(t.interrupts).toEqual([]);
+  });
+
+  it("a turn that ended without a word: after the pause, new words are a new line", async () => {
+    const t = await setup({ transcripts: ["what is the weather", "hello?"], settings: { fullDuplex: false } });
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 25);
+    await t.settle();
+    t.call.setBotBusy(true);
+    t.call.setBotBusy(false);
+    await t.feed(0.02, 0.001, 60);
+    await t.feed(0.95, 0.05, 30);
+    await t.feed(0.02, 0.001, 25);
+    await t.settle();
+    expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([["what is the weather", undefined], ["hello?", undefined]]);
   });
 });

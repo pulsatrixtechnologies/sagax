@@ -318,8 +318,20 @@ On a barge-in the player reports what played by its audio clock: the
 sentences heard, the share of the one cut (at a word), and the rest, plus
 what the bot wrote but had not yet handed to the voice. The turn that cut
 the bot carries `voiceCall.heard` and `voiceCall.unheard`; the bot reads
-"They heard up to: '...'. They did not hear: '...'", the person's message
-keeps both, and the call transcript shows the unheard words, marked.
+"They heard up to: '...'. They did not hear: '...'" (said again only if
+they ask, M-20261207-025), the person's message keeps both, and the call
+transcript shows the unheard words, marked. A cut answer's end, waiting
+its turn to be said, is dropped with the rest of it.
+
+A text is handed to the voice once (`src/lib/voice-mode/said-ledger.ts`,
+M-20261207-025). Every text passes `VoiceCall.enqueue`, and a message (one
+answer of the bot, or one line of the call's own) never gives the same
+words twice within 60 s. An answer whose end (`replyDone`) comes after the
+next line was sent, or while the next answer streams, finishes where it
+was: only what it had not said yet. A text the person asks to hear again
+comes in a new answer, to their new line, and is said. The call tells the
+bot never to end an answer with a follow-up such as "anything else?"
+(D-20261207-029): it answers and stops.
 
 A call turn is never left unanswered (`server/voice/voice-call-watchdog.ts`):
 2.5 s after a direct turn settles on a thread on a call, the person's
@@ -397,11 +409,18 @@ send carries `voiceCall`, the server knows the thread is on a call (so
   pre-roll, so the next turn starts with them and "Ok... regarde" keeps
   "Ok". A turn that starts within 1.5 s of
   the last one, before the bot said anything, is the same utterance: it is
-  sent whole (`voiceCall.continues`) and the fragment's turn is stopped. A
+  sent whole (`voiceCall.continues`) and the fragment's turn is stopped.
+  Later too, while the bot is still on the last line (its turn runs or its
+  voice is on the way) and nothing of the answer was heard: the new words
+  complete the question (D-20261207-030). The unheard answer is dropped
+  (its voice, its end waiting its turn, its stream), its turn is stopped
+  even before the server shows it running, and the whole line gets one
+  answer; if the new words are no turn (a cough, another voice), the line
+  is sent again alone. From the answer's first sound on, new words are a
+  new line, or a barge-in over its voice, as before. A
   lone short token no one says alone ("dwad"), under two letters, or a word
   or two xAI itself doubts (its confidence, passed through the listen
-  socket) is never a turn. Talking while the bot works silently joins its
-  turn; only talking over its voice stops it.
+  socket) is never a turn.
 - **Streaming speech to text.** While a turn is spoken its 16 kHz PCM streams
   over one WebSocket per call, `GET /api/bots/<id>/voice/listen`, which the
   server bridges to `wss://api.x.ai/v1/stt` with the key; the moment the turn

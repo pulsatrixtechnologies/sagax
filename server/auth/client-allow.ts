@@ -441,11 +441,11 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/pages\/samples\/[a-z0-9-]+\/copy$/ }, // #6381: a starter app copied as the person's own private draft
   // The person's own share, and a person-marked page stays out of rooms and groups (published-pages.ts). Not an admin route.
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:share|place)$/ },
-  // #3413: a page's capability bridge, called by its wrapper with the
-  // reader's own session (server/routes/page-data.ts): what the version
-  // declares, the reader's own data from a declared source, and who reads.
-  // The handler answers for the session's person only.
+  // #3413: a page's capability bridge, called by its wrapper with the reader's own session (server/routes/page-data.ts):
+  // what the version declares, the reader's own data from a declared source, who reads; for the session's person only.
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/(?:capabilities|viewer|data\/[\w-]+)$/ },
+  // #6378: Refresh now on the person's own app (the handler: its person only, never a bot's act copy)
+  { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/data-refresh$/ },
   // the reader's own answer to an Ask first card of a data read (never a
   // bot's act copy: the handler refuses it)
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/data-approvals\/[\w-]+$/ },

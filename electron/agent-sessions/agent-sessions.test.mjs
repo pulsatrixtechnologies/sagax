@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, it } from "vitest";
 import { startSessionChannel, requestSessionChannel } from "./channel.mjs";
 import { createAgentSessions } from "./controller.mjs";
+import { parseClaudeSessions, runningClaudeSessions } from "./running-sessions.mjs";
 import { agentHookFiles, hookLauncher } from "./hook-install.mjs";
 import { runSessionHook } from "./hook-cli.mjs";
 import { createSessionInbox } from "./inbox.mjs";
@@ -87,6 +88,67 @@ describe("coding session inbox", () => {
     now += 25 * 60 * 60 * 1000;
     assert.deepEqual(inbox.operate({ kind: "list" }, "workspace"), { sessions: [] });
   });
+
+  it("lists a connected session again after the desktop restarts, never one that never connected", async () => {
+    const home = await mkdtemp(join(tmpdir(), "coding-sessions-restart-"));
+    const dir = join(home, "sagax");
+    // Claude Code's own list: the person's session, and one whose hooks never spoke (a Sagax bot's own engine)
+    const rows = [
+      { engine: "claude", native: "nimbus-session", cwd: "/code/nimbus", name: "nimbus", startedAt: 1 },
+      { engine: "claude", native: "bot-engine", cwd: "/bots/planner" },
+    ];
+    const running = async () => rows;
+    const options = { dir, home, executable: process.execPath, script, env: {}, running };
+    const first = createAgentSessions(options);
+    try {
+      await first.start();
+      const endpoint = JSON.parse(await readFile(join(dir, "hook-endpoint.json"), "utf8"));
+      await runSessionHook("claude", { ...codingSession, hook_event_name: "SessionStart" }, endpoint);
+      await first.known.saved();
+    } finally {
+      first.close();
+    }
+    const second = createAgentSessions(options);
+    try {
+      await second.start();
+      const { sessions } = await second.operate({ kind: "list" }, "local");
+      assert.deepEqual(sessions.map(row => [row.engine, row.folder, row.name]), [["claude", "nimbus", "nimbus"]]);
+      const queued = await second.operate({ kind: "send", actor: "ada/planner", session: sessions[0].id, message: "Status?" }, "local");
+      assert.equal(queued.status, "queued");
+    } finally {
+      second.close();
+    }
+    // a session that ended while the app was closed is not listed
+    rows.length = 0;
+    const third = createAgentSessions(options);
+    try {
+      await third.start();
+      assert.deepEqual(await third.operate({ kind: "list" }, "local"), { sessions: [] });
+      await third.set(false);
+      await assert.rejects(readFile(join(dir, "known-sessions.json")));
+    } finally {
+      third.close();
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a running session listed while idle, and reads Claude Code's own list", async () => {
+    let now = 0;
+    const known = new Set();
+    const inbox = createSessionInbox(() => now, { has: id => known.has(id), add: id => known.add(id) });
+    inbox.hook({ engine: "claude", native: "idle", cwd: "/code/nimbus", phase: "start" });
+    inbox.hook({ engine: "codex", native: "gone", cwd: "/code/harbor", phase: "start" });
+    now += 25 * 60 * 60 * 1000;
+    inbox.adopt([{ engine: "claude", native: "idle", cwd: "/code/nimbus" }]);
+    assert.deepEqual(inbox.operate({ kind: "list" }, "workspace").sessions.map(row => row.folder), ["nimbus"]);
+    assert.deepEqual(Object.keys(inbox.operate({ kind: "list" }, "workspace").sessions[0]).sort(), ["engine", "folder", "id", "lastActivity", "name"]);
+    assert.deepEqual(parseClaudeSessions(JSON.stringify([
+      { pid: 1, cwd: "/code/nimbus", kind: "interactive", name: "nimbus", sessionId: "a", startedAt: 5, status: "idle" },
+      { pid: 2, kind: "background" },
+    ])), [{ engine: "claude", native: "a", cwd: "/code/nimbus", name: "nimbus", startedAt: 5 }]);
+    const missing = runningClaudeSessions({ home: "/nowhere", env: { PATH: "" }, platform: "linux", run: () => assert.fail("no CLI to run") });
+    assert.deepEqual(await missing(), []);
+  });
 });
 
 describe("desktop coding hooks", () => {
@@ -99,7 +161,7 @@ describe("desktop coding hooks", () => {
     const original = { theme: "dark", hooks: { Stop: [{ hooks: [{ type: "command", command: "echo custom" }] }] } };
     await mkdir(dirname(settings), { recursive: true });
     await writeFile(settings, JSON.stringify(original));
-    const desktop = createAgentSessions({ dir, home, executable: process.execPath, script, env });
+    const desktop = createAgentSessions({ dir, home, executable: process.execPath, script, env, running: async () => [] });
     try {
       assert.deepEqual(await desktop.start(), { enabled: true, failures: [] });
       const config = JSON.parse(await readFile(settings, "utf8"));
@@ -111,11 +173,11 @@ describe("desktop coding hooks", () => {
           const child = execFile("sh", ["-c", command], { env: { PATH: process.env.PATH }, timeout: 2000 }, error => error ? reject(error) : resolve());
           child.stdin.end(payload);
         });
-        assert.equal(desktop.operate({ kind: "list" }, "local").sessions[0].folder, "nimbus");
+        assert.equal((await desktop.operate({ kind: "list" }, "local")).sessions[0].folder, "nimbus");
       }
       assert.deepEqual(await desktop.set(false), { enabled: false, failures: [] });
       assert.deepEqual(JSON.parse(await readFile(settings, "utf8")), original);
-      assert.throws(() => desktop.operate({ kind: "list" }, "local"), /off/);
+      await assert.rejects(desktop.operate({ kind: "list" }, "local"), /off/);
       assert.equal((await desktop.start()).enabled, false);
       const windows = hookLauncher("C:\\Program Files\\Sagax.exe", "C:\\App\\hook-cli.mjs", "C:\\Data\\hook.json", "win32");
       assert.match(windows, /"C:\\Program Files\\Sagax\.exe"/);

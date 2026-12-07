@@ -11,13 +11,16 @@ const newId = () => randomUUID().replaceAll("-", "");
 const label = (value) => value.replace(/\p{Cc}/gu, "").trim().slice(0, 100);
 const shortFolder = (cwd) => label(cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? "");
 
-export function createSessionInbox(now = Date.now) {
+/** `known` holds the IDs of sessions whose hooks spoke on this computer (kept
+ * by the desktop across restarts, #6550): a running session the engine
+ * reports again is listed again, never one that never connected. */
+export function createSessionInbox(now = Date.now, known = { has: () => false, add: () => {} }) {
   const sessions = new Map();
   const messages = new Map();
 
   function prune() {
     const time = now();
-    for (const [id, session] of sessions) if (session.lastActivity + SESSION_IDLE_MS <= time) sessions.delete(id);
+    for (const [id, session] of sessions) if (Math.max(session.lastActivity, session.running ?? 0) + SESSION_IDLE_MS <= time) sessions.delete(id);
     for (const [id, message] of messages) if (message.created + MESSAGE_MAX_AGE_MS <= time) messages.delete(id);
   }
 
@@ -35,7 +38,9 @@ export function createSessionInbox(now = Date.now) {
     const entry = sessions.get(session);
     if (!entry && (!folder || sessions.size >= MAX_SESSIONS)) return {};
     sessions.set(session, { id: session, engine, folder: folder || entry?.folder,
-      name: (typeof name === "string" && label(name)) || entry?.name || folder, lastActivity: now() });
+      name: (typeof name === "string" && label(name)) || entry?.name || folder, lastActivity: now(),
+      ...(entry?.running ? { running: entry.running } : {}) });
+    known.add(session);
     if (Array.isArray(replies) && (phase === "stop" || phase === "reply")) {
       for (const reply of replies.slice(0, 10)) recordReply(session, reply);
     }
@@ -59,10 +64,35 @@ export function createSessionInbox(now = Date.now) {
     message.status = "replied";
   }
 
+  /** The sessions an engine reports running now (Claude Code's own list): a
+   * connected one is listed again after the desktop restarts and stays
+   * listed while it runs, idle or not. */
+  function adopt(rows) {
+    if (!Array.isArray(rows)) return;
+    const time = now();
+    for (const row of rows.slice(0, MAX_SESSIONS)) {
+      const engine = row?.engine;
+      if (!ENGINES.has(engine) || typeof row.native !== "string" || !row.native || row.native.length > 200 || typeof row.cwd !== "string") continue;
+      const session = idFor(engine, row.native);
+      const entry = sessions.get(session);
+      if (entry) {
+        entry.running = time;
+        continue;
+      }
+      const folder = shortFolder(row.cwd);
+      if (!folder || !known.has(session) || sessions.size >= MAX_SESSIONS) continue;
+      const started = Number.isFinite(row.startedAt) && row.startedAt <= time ? row.startedAt : time;
+      sessions.set(session, { id: session, engine, folder, name: (typeof row.name === "string" && label(row.name)) || folder, lastActivity: started, running: time });
+    }
+  }
+
   function operate(args, scope) {
     if (!validAgentSessionOperation(args)) throw new Error("Invalid coding session request.");
     prune();
-    if (args.kind === "list") return { sessions: [...sessions.values()].sort((a, b) => b.lastActivity - a.lastActivity) };
+    if (args.kind === "list") {
+      return { sessions: [...sessions.values()].sort((a, b) => b.lastActivity - a.lastActivity)
+        .map(({ id, engine, folder, name, lastActivity }) => ({ id, engine, folder, name, lastActivity })) };
+    }
     const owner = JSON.stringify([scope, args.actor]);
     if (args.kind === "read") {
       const message = messages.get(args.messageId);
@@ -76,5 +106,5 @@ export function createSessionInbox(now = Date.now) {
     return { messageId: id, status: "queued" };
   }
 
-  return { hook, operate };
+  return { hook, adopt, operate };
 }

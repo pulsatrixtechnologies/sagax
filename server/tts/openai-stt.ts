@@ -13,7 +13,7 @@ import { WebSocket as WsWebSocket } from "ws";
 
 import type { LocalModelStream } from "../../shared/local-model-engines.ts";
 import { openTranscriptionStream, type HeaderWebSocket, type TranscriptionHandlers, type TranscriptionStream } from "./grok.ts";
-import { openAiRefusal, openAiResponseError, openAiVoiceApi } from "./openai-voice.ts";
+import { catalogSocketRefusal, openAiRefusal, openAiResponseError, openAiVoiceApi } from "./openai-voice.ts";
 import { catalogVoiceWord } from "./catalog-voice-words.ts";
 
 export const OPENAI_STT_RATE = 24_000;
@@ -59,13 +59,6 @@ function errorMessage(frame: Record<string, unknown>): string {
   if (/insufficient_quota|billing/i.test(code)) return "The OpenAI account needs credits to transcribe speech.";
   if (/rate_limit/i.test(code)) return "OpenAI is rate-limiting speech. Wait a moment and try again.";
   return "OpenAI speech to text reported an error. Try again.";
-}
-
-/** A compatible server's refused handshake in this side's words: its status,
- * or null when it did not answer. A 404 there is the route, never a voice. */
-function catalogRefusal(status: number | null, body = ""): string {
-  if (status === null) return catalogVoiceWord("unreachable");
-  return status === 404 ? catalogVoiceWord("failed", { status }) : openAiRefusal(status, body, true);
 }
 
 export interface OpenAiSttOptions {
@@ -127,7 +120,7 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
       const Socket = options.Socket ?? (WsWebSocket as unknown as HeaderWebSocket);
       // the shape of xAI's socket, on the server that announces it: the same client
       if (options.stream === "stt.stream") {
-        return openTranscriptionStream(key, opts, handlers, Socket, { api: api(), model: streamModel(), refused: catalogRefusal, failed: catalogVoiceWord("invalidTranscript") });
+        return openTranscriptionStream(key, opts, handlers, Socket, { api: api(), model: streamModel(), refused: catalogSocketRefusal, failed: catalogVoiceWord("invalidTranscript") });
       }
       const unreachable = options.catalog ? catalogVoiceWord("unreachable") : "Could not reach OpenAI voice. Check your connection.";
       const url = `${api().replace(/^http/, "ws")}/realtime?intent=transcription`;
@@ -174,7 +167,7 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
         node.on("unexpected-response", (_req, res) => {
           let body = "";
           res.on("data", (chunk) => { if (body.length < 2048) body += String(chunk); });
-          const done = () => fail(options.catalog ? catalogRefusal(res.statusCode ?? 0, body) : openAiRefusal(res.statusCode ?? 0, body));
+          const done = () => fail(options.catalog ? catalogSocketRefusal(res.statusCode ?? 0, body) : openAiRefusal(res.statusCode ?? 0, body));
           res.on("end", done);
           res.on("error", done);
         });

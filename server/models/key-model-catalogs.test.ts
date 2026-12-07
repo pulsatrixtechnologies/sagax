@@ -52,6 +52,22 @@ describe("per-key model lists", () => {
     expect(reads).toBe(4);
   });
 
+  it("marks the last good read and leaves an unread key empty (#6256)", async () => {
+    const disk = new Map<string, ModelCatalog>();
+    const store = {
+      read: (key: string) => disk.get(key) ?? null,
+      write: (key: string, catalog: ModelCatalog) => { disk.set(key, catalog); },
+    };
+    const catalogs = createKeyModelCatalogs({ fallback: () => WRITTEN, store, emptyWhenUnread: true, issueFor: () => "unreachable" });
+    expect(await catalogs.forKey("key-a", async () => list("a1", "a2"))).toEqual(list("a1", "a2"));
+    expect(disk.get("key-a")).toEqual(list("a1", "a2"));
+    let clock = 0;
+    const later = createKeyModelCatalogs({ fallback: () => WRITTEN, store, emptyWhenUnread: true, issueFor: () => "unreachable", now: () => clock });
+    expect(await later.forKey("key-a", async () => { throw new Error("offline"); })).toEqual({ ...list("a1", "a2"), kept: "last", issue: "unreachable" });
+    expect(await later.forKey("key-new", async () => null)).toEqual({ default: "", options: [], issue: "unreachable" });
+    expect(disk.has("key-new")).toBe(false);
+  });
+
   it("names a key by a one-way fingerprint", () => {
     expect(keyFingerprint("key-a")).toMatch(/^[0-9a-f]{32}$/);
     expect(keyFingerprint("key-a")).not.toContain("key-a");

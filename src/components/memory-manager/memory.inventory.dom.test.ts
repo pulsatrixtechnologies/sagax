@@ -128,7 +128,7 @@ let send: (action: Parameters<typeof reducer>[1]) => void;
 function Harness() {
   const [current, dispatch] = useReducer(reducer, undefined, (): AppState => ({
     ...initialState,
-    config: { features: { profilePage: true }, profile: { name: "Sam Rivera" } } as unknown as AppState["config"],
+    config: { profile: { name: "Sam Rivera" } } as unknown as AppState["config"],
     activeView: "memory",
     memoryManagerOpen: true,
     profileView: { view: "memory", nonce: 1 },

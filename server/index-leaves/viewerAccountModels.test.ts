@@ -8,8 +8,6 @@ import { createInstancesForViewer } from "./instancesForViewer.ts";
 import { createPiKeyProviders } from "./piKeyProviders.ts";
 import { createViewerAccountModels } from "./viewerAccountModels.ts";
 
-const WRITTEN = ["grok-4.7", "grok-4", "grok-4-fast", "grok-3-mini"];
-
 describe("each person's own key lists their account's models (#4416)", () => {
   let previousFetch: typeof globalThis.fetch;
   /** What each key's account lists; a missing key answers 500. */
@@ -100,10 +98,10 @@ describe("each person's own key lists their account's models (#4416)", () => {
     expect(await modelsFor("pr_alice")).toEqual(["grok-4.6", "grok-4.5"]);
   });
 
-  it("keeps the written list when a person's key cannot be read", async () => {
+  it("leaves the picker empty when a person's key cannot be read (#6256)", async () => {
     accounts = {};
-    const modelsFor = await server({ pr_alice: "key-alice" });
-    expect(await modelsFor("pr_alice")).toEqual(WRITTEN);
+    const modelsFor = await server({ pr_nora: "key-nora" });
+    expect(await modelsFor("pr_nora")).toEqual([]);
   });
 });
 

@@ -242,7 +242,7 @@ describe("the foot's profile (the reference design's row)", () => {
     expect(name).toBeGreaterThan(menu);
     // the popover's own markup (menuitem rows), not a second implementation
     const keys = [...html.matchAll(/data-menu-key="([^"]+)"/g)].map((match) => match[1]);
-    for (const key of ["usage", "help", "settings", "tools"]) expect(keys).toContain(key);
+    for (const key of ["usage", "help", "settings", "my-profile"]) expect(keys).toContain(key);
     expect(keys.indexOf("usage")).toBeLessThan(keys.indexOf("help"));
     expect(html).toContain('role="menuitem"');
     expect(html).toContain(">Usage</span>");

@@ -95,7 +95,7 @@ or only when a file or a command's output changes. Sort routines into
 folders; a routine that fails several times pauses itself. A fixed-time
 reminder costs nothing: no model turn, just the message. Run one now from its
 page and the run lands under **Runs**, with its result in the conversation.
-Every run is on the calendar of Tools > Routines.
+Every run is on the calendar of My profile > Routines.
 ([schedules](routine-schedules.md), [folders](routine-folders.md))
 
 <p align="center">

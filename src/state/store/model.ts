@@ -980,7 +980,7 @@ export interface ConfigStatus {
   /** UI language override; "" (or absent) follows the system language. */
   language?: string;
   /** Opt-in flags. Absent means off. */
-  features?: { skillAuthoring: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; routinesInConversation?: boolean; connectedApps?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; shareBotFiles?: boolean; skillsLibrary?: boolean; savedSteps?: boolean; autoRecall?: boolean; profilePage?: boolean };
+  features?: { skillAuthoring: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; routinesInConversation?: boolean; connectedApps?: boolean; vpsComputer?: boolean; boatComputer?: boolean; decisionModel?: boolean; dataWindow?: boolean; meetingNotetaker?: boolean; routineGroupSettings?: boolean; shareBotFiles?: boolean; skillsLibrary?: boolean; savedSteps?: boolean; autoRecall?: boolean };
   /** Loop guard: on by default; workspace can turn it off. */
   loopGuard?: { enabled: boolean; steerAt: number; stopAt?: number; correctiveRounds: number };
   /** First-run progress: whether the welcome tour was finished and which
@@ -1205,7 +1205,7 @@ export interface InstanceInfo {
       message: string;
     };
   };
-  models: { default: string; issue?: ModelListIssue; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; local?: boolean; localNetwork?: boolean; anthropic?: boolean; server?: string; sharedBy?: string; provider?: string; contextWindow?: number; contextWindows?: number[]; variants?: ModelVariantOption[];
+  models: { default: string; issue?: ModelListIssue; /** #6256: the last good read, served while the next one cannot be made. */ kept?: "last"; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; local?: boolean; localNetwork?: boolean; anthropic?: boolean; server?: string; sharedBy?: string; provider?: string; contextWindow?: number; contextWindows?: number[]; variants?: ModelVariantOption[];
     /** #3085: a pi row the person's (or the organization's) key pays for. */
     keyPaid?: boolean;
     /** Per-model reasoning levels and default (shared/model-capabilities.ts). */
@@ -1300,8 +1300,8 @@ export interface AppState {
   /** The person's sidebar hidden keys (src/lib/sidebar-hidden.ts): a
    * restored or fallback selection never lands on one of them. */
   sidebarHiddenKeys: ReadonlySet<string>;
-  activeView: "chat" | "team-map" | "routines" | "code" | "approvals" | "remote-sessions" | "achievements" | "apps" | "memory" | "profile" | "browse-bots";
-  /** My profile's view (#6129, src/lib/profile-views.ts): kept by every Tools page action, drawn only while the switch is on. */
+  activeView: "chat" | "team-map" | "routines" | "code" | "approvals" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots";
+  /** My profile's view (#6129, #6476, src/lib/profile-views.ts): kept by every Tools page action, drawn in the profile's frame. */
   profileView: ProfileViewState;
   /** Staged solo-Sagax copy for the org-import window. */
   orgImportStaged: OrgImportDocument | null;
@@ -1640,7 +1640,7 @@ export type Action =
   | { type: "showCode"; runId?: string }
   /** The Approvals screen (src/components/approvals/ApprovalsPage.tsx). */
   | { type: "showApprovals" }
-  | { type: "showRemoteSessions" }
+  | { type: "showRemoteSessions" | "showPublishedPages" }
   /** The Achievements page, on `category` when a link names one. */
   | { type: "showAchievements"; category?: AchievementsCategory; achievementId?: string }
   /** Archived bots centred window (restored after UX lot 5). */

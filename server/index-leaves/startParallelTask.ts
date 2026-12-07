@@ -27,6 +27,9 @@ async function startParallelTask(input: {
   /** #4216: said on a call whose voice runs on the server (Message.via, Message.callId). */
   via?: "call";
   callId?: string;
+  /** A call's heavy line left the conversation for this task: its card says
+   * so (ParallelTaskRef.besideCall) and the call says the bot is on it. */
+  besideCall?: boolean;
   /** start_thread `workspace`: where its Auto turns start. */
   autoWorkspace?: AutoComputerTarget;
   /** start_thread `read_only` (server/threads/subagent-threads.ts): never wider than Ask. */
@@ -112,7 +115,7 @@ async function startParallelTask(input: {
     kind: "activity",
     tool: { name: `Parallel task #${title}`, ok: true },
     threadRef: { botId: bot.id, threadId: child.threadId, title },
-    parallelTask: { threadId: child.threadId, title, requestMessageId: request?.id ?? "", role: "card", state: "queued", startedAt: now }
+    parallelTask: { threadId: child.threadId, title, requestMessageId: request?.id ?? "", role: "card", state: "queued", startedAt: now, ...(input.besideCall ? { besideCall: true } : {}) }
   });
   const anchorId = request?.id ?? card.id;
   if (!request) host.patchParallelCard(input.threadId, card.id, { requestMessageId: card.id });

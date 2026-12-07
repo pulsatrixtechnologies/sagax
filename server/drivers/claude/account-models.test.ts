@@ -153,9 +153,12 @@ describe("accountModelsOrKept", () => {
     const key = claudeLoginAccountKey("/data/principals/ada/accounts/claude-team/claude");
     expect(await accountModelsOrKept(key, async () => team, store)).toEqual(team);
     expect(kept.get(key)).toEqual(team);
-    // the sign-in's access token expired: Mythos stays on this account
-    expect(await accountModelsOrKept(key, async () => null, store)).toEqual(team);
-    expect(await accountModelsOrKept(key, async () => { throw new Error("offline"); }, store)).toEqual(team);
+    // the sign-in's access token expired: Mythos stays on this account, marked
+    // as the last good read and why the next read failed (#6256)
+    const marked = { ...team, kept: "last" as const, issue: "unreachable" as const };
+    expect(await accountModelsOrKept(key, async () => null, store)).toEqual(marked);
+    expect(await accountModelsOrKept(key, async () => { throw new Error("offline"); }, store)).toEqual(marked);
+    expect(kept.get(key)).toEqual(team);
   });
 
   it("keeps each account apart: one account's list never serves another", async () => {

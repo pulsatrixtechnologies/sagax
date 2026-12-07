@@ -19,16 +19,13 @@
  * points), so the trophy and score show under the name in the sidebar's foot.
  * #4639: ?window=chat is a bot's own window (BotChatWindow, "New window" in the
  * bot row menu): the chat view alone, no sidebar; ?select=<id> picks the bot.
- * #6130: ?profile=1 turns My profile's switch on (features.profilePage): the
- * account menu's My profile row, and the Tools pages inside the profile's
- * frame; &open=<view> opens that view of the profile (src/lib/profile-views.ts),
- * or without the switch Achievements (and its settings) as today. */
+ * #6130, #6476: the account menu's My profile row opens My profile inside its
+ * frame, as in the app; &open=<view> opens that view of it at load
+ * (src/lib/profile-views.ts). */
 import { memo, StrictMode, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { AchievementsScreen } from "../components/achievements/AchievementsScreen";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
-import { profilePageEnabled } from "../lib/feature-flags";
 import { isProfilePage, isProfileViewName } from "../lib/profile-views";
 import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
@@ -279,7 +276,7 @@ const start: AppState = {
   connected: true,
   hydrated: true,
   selectedId: selectParam ?? "atlas",
-  config: { profile: { name: "Alex Gagnon" }, ...(params.get("profile") === "1" ? { features: { skillAuthoring: true, profilePage: true } } : {}) } as AppState["config"],
+  config: { profile: { name: "Alex Gagnon" }, features: { skillAuthoring: true } } as AppState["config"],
   bots: stateTeam.length ? stateTeam : shapeCount ? shapeTeam : [...team, ...(scene ? moreBots(fr, at) : []), ...hiddenTeam],
   sections: scene || shapeCount ? ["My team", "Ops"] : ["My team"],
   // ?panel=1 opens the bot panel beside the chat, as App.tsx docks it (#2141).
@@ -302,13 +299,9 @@ function galleryReducer(state: AppState, action: Action): AppState {
 if (params.get("achievements") === "1") void loadAchievements();
 const galleryCommands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 
-// &open=<view>: that view of My profile; with the switch off, Achievements
-// and its settings open as today (the one Tools page this gallery draws)
+// &open=<view>: that view of My profile
 const openView = params.get("open");
-const openAction: Action | null = !openView || !isProfileViewName(openView) ? null
-  : params.get("profile") === "1" ? { type: "showProfile", view: openView }
-  : openView === "achievements" || openView === "profile-edit" ? { type: "showAchievements", ...(openView === "profile-edit" ? { category: "settings" as const } : {}) }
-  : null;
+const openAction: Action | null = !openView || !isProfileViewName(openView) ? null : { type: "showProfile", view: openView };
 const opened = openAction ? galleryReducer(start, openAction) : start;
 
 function Gallery() {
@@ -359,15 +352,14 @@ const Shell = memo(function Shell() {
 function ShellRow() {
   const [drawerOpen, setDrawerOpen] = useState(params.get("drawer") === "1");
   const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId) ?? current.bots[1]!);
-  const achievementsOpen = useStoreSelector((current) => current.activeView === "achievements");
-  const profileFrame = useStoreSelector((current) => profilePageEnabled(current.config) && isProfilePage(current.activeView));
+  const profileFrame = useStoreSelector((current) => isProfilePage(current.activeView));
   const settingsOpen = useStoreSelector((current) => current.settingsOpen);
   return (
     <div className="flex h-dvh flex-col" data-app-shell="">
       <div className="app-shell-row relative flex min-h-0 flex-1">
         <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} />
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
-          {profileFrame ? <MyProfileHost organization={false} onRoutinesBack={() => {}} onOpenRoom={() => {}} /> : achievementsOpen ? <AchievementsScreen /> : <ChatView bot={selected} />}
+          {profileFrame ? <MyProfileHost organization={false} onRoutinesBack={() => {}} onOpenRoom={() => {}} /> : <ChatView bot={selected} />}
         </div>
         {settingsOpen && <BotSettingsDialog bot={selected} />}
       </div>

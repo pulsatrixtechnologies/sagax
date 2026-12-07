@@ -22,6 +22,8 @@ function autoPickForTurn(input: {
   skip?: readonly AutoChainEntry[];
   /** #4900: the preview also says what each composer mode would run. */
   withModes?: boolean;
+  /** A continuation of a live call: the pick the call holds, not the thread's last. */
+  held?: AutoModelRecord;
 }): { pick: AutoPick; payer: string; modes?: Record<ModelMode, ModeResolution> } | null {
   const host = getHost();
   const { attachmentsInText } = host;
@@ -64,7 +66,7 @@ function autoPickForTurn(input: {
     return engine?.effortLevels && effortAcceptedByEngine(level, engine.effortLevels) ? { ...pick, selection: { ...pick.selection, effort: level } } : pick;
   };
   if (input.role === "continue") {
-    const record = host.store.taskByThread(bot.id, input.threadId)?.autoModel;
+    const record = input.held ?? host.store.taskByThread(bot.id, input.threadId)?.autoModel;
     if (record && host.autoRecordUsable(record, engines, skip)) {
       const engine = engines.find((candidate) => candidate.instanceId === record.instanceId)!;
       const selection: ModelSelection = { instanceId: record.instanceId, model: record.model };

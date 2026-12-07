@@ -180,29 +180,16 @@ final class NavigationMenusTests: XCTestCase {
 
     // MARK: Account, New, places
 
-    func testMyProfilePhotoReplacesOnlyTheProfileShortcuts() {
-        let gate = SurfaceGate(scope: .serverAdmin)
-        let original = NavigationMenus.account(gate: gate, hasArchivedBots: true, achievementsReady: true, connected: true)
-        let off = NavigationMenus.account(gate: gate, hasArchivedBots: true, achievementsReady: true,
-                                          connected: true, features: ServerFeatures(profilePage: false))
-        let on = NavigationMenus.account(gate: gate, hasArchivedBots: true, achievementsReady: true,
-                                         connected: true, features: ServerFeatures(profilePage: true))
-        XCTAssertEqual(off, original)
-        XCTAssertEqual(on, [[.archivedBots], [.settings], [.releaseNotes, .about, .help]])
-        XCTAssertEqual(NavigationMenus.accountShortcuts(gate: gate, connected: true, features: ServerFeatures(profilePage: true)), [])
-    }
-
     func testTheAccountMenu() {
-        XCTAssertEqual(NavigationMenus.account(gate: admin, hasArchivedBots: true, achievementsReady: true, connected: true),
-                       [[.archivedBots], [.settings, .teamMap, .automations, .memory, .achievements], [.releaseNotes, .about, .help]])
-        XCTAssertEqual(NavigationMenus.account(gate: admin, hasArchivedBots: false, achievementsReady: false, connected: true),
-                       [[.settings, .teamMap, .automations, .memory], [.releaseNotes, .about, .help]])
-        // offline: Team map, Automations and Memory stay out of the popup
-        XCTAssertEqual(NavigationMenus.account(gate: admin, hasArchivedBots: false, achievementsReady: false, connected: false),
+        // My profile (#6476) heads the menu and holds Team map, Routines,
+        // Memory and Achievements: none of them is a row of their own
+        XCTAssertEqual(NavigationMenus.account(gate: admin, hasArchivedBots: true),
+                       [[.archivedBots], [.settings], [.releaseNotes, .about, .help]])
+        XCTAssertEqual(NavigationMenus.account(gate: admin, hasArchivedBots: false),
                        [[.settings], [.releaseNotes, .about, .help]])
         // archived bots are an admin's housekeeping: the remote client hides them
-        XCTAssertEqual(NavigationMenus.account(gate: sidecar, hasArchivedBots: true, achievementsReady: true, connected: true),
-                       [[.settings, .teamMap, .automations, .memory, .achievements], [.releaseNotes, .about, .help]])
+        XCTAssertEqual(NavigationMenus.account(gate: sidecar, hasArchivedBots: true),
+                       [[.settings], [.releaseNotes, .about, .help]])
     }
 
     func testNewListsCreateThenBotsThenPeople() throws {
@@ -223,8 +210,6 @@ final class NavigationMenusTests: XCTestCase {
         XCTAssertEqual(NavigationMenus.places(gate: sidecar, connected: true, features: on), [])
         XCTAssertEqual(NavigationMenus.places(gate: client, connected: true, features: on), [.templates])
         XCTAssertEqual(NavigationMenus.places(gate: admin, connected: false, features: on), [])
-        XCTAssertEqual(NavigationMenus.accountShortcuts(gate: admin, connected: true), [.teamMap, .automations, .memory])
-        XCTAssertEqual(NavigationMenus.accountShortcuts(gate: admin, connected: false), [])
     }
 
     // MARK: Settings

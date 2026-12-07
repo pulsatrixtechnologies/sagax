@@ -33,6 +33,11 @@ describe("which models can run a turn", () => {
     });
     expect(engineRuns(down, solo)).toBe(false);
     expect(modelUsable(down, "demo-fast", solo)).toBe(false);
+    const kept = engine("demo-kept", {
+      models: { default: "demo-fast", issue: "unreachable", kept: "last", options: [{ id: "demo-fast", label: "Demo Fast" }] },
+    });
+    expect(engineRuns(kept, solo)).toBe(true);
+    expect(modelUsable(kept, "demo-fast", solo)).toBe(true);
   });
 
   it("keeps a signed-out engine's local models and drops the ones it cannot run", () => {
@@ -97,6 +102,41 @@ describe("the model a new bot starts on", () => {
   it("says none works and keeps the default", () => {
     const instances = [engine("claude", {}, { authenticated: false }), engine("grok", {}, { state: "unavailable" })];
     expect(startingModel(configured, instances, solo)).toEqual({ kind: "none", selection: configured });
+  });
+
+  // #6256: automatic selection uses the reported default and never a local row.
+  it("uses the reported default and keeps local models out of automatic selection", () => {
+    const mixed = engine("compat", {
+      models: {
+        default: "demo-local",
+        options: [
+          { id: "demo-local", label: "Demo local", localNetwork: true },
+          { id: "cloud-reported", label: "Cloud" },
+        ],
+      },
+    });
+    expect(startingModel({ instanceId: "gone", model: "gone" }, [mixed], solo)).toEqual({
+      kind: "auto",
+      selection: { instanceId: "compat", model: "cloud-reported", auto: true },
+    });
+    const reported = engine("vendor", {
+      models: {
+        default: "cloud-reported",
+        options: [
+          { id: "demo-local", label: "Demo local", localNetwork: true },
+          { id: "cloud-other", label: "Other" },
+          { id: "cloud-reported", label: "Cloud" },
+        ],
+      },
+    });
+    expect(startingModel({ instanceId: "gone", model: "gone" }, [reported], solo).selection.model).toBe("cloud-reported");
+    const onlyLocal = engine("box", {
+      models: { default: "box-local", options: [{ id: "box-local", label: "Box", localNetwork: true }] },
+    });
+    expect(startingModel({ instanceId: "gone", model: "gone" }, [onlyLocal], solo)).toEqual({
+      kind: "none",
+      selection: { instanceId: "gone", model: "gone" },
+    });
   });
 });
 

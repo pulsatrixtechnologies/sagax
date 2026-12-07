@@ -6,6 +6,7 @@ import {
   callHasBackgroundWork,
   callHasParkableWork,
   callSendWaitsForSlot,
+  callTaskNotice,
   classifyVoiceIntent,
   howToSpeakTopicResult,
   isNewVoiceTopic,
@@ -188,5 +189,17 @@ describe("voice topics", () => {
       { id: "uStop", role: "user", text: "stop", voiceCall: { callId: "call-1" } },
     ]);
     expect(openTopics(topics)).toEqual([]);
+  });
+
+  it("says the bot is on it when a heavy line left the call for a task, and that a task waits for a slot", () => {
+    expect(callTaskNotice({ parallelTask: { role: "card", state: "running", besideCall: true } })).toBe("beside");
+    // one line for it, never the two
+    expect(callTaskNotice({ parallelTask: { role: "card", state: "queued", besideCall: true } })).toBe("beside");
+    expect(callTaskNotice({ parallelTask: { role: "card", state: "queued" } })).toBe("queued");
+    // a request said while the bot works: its card says nothing, as before
+    expect(callTaskNotice({ parallelTask: { role: "card", state: "running" } })).toBeNull();
+    expect(callTaskNotice({ parallelTask: { role: "request" } })).toBeNull();
+    expect(callTaskNotice({ parallelTask: { role: "result" } })).toBeNull();
+    expect(callTaskNotice({})).toBeNull();
   });
 });

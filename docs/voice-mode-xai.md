@@ -359,18 +359,20 @@ send carries `voiceCall`, the server knows the thread is on a call (so
 - **Full duplex.** The microphone stays open for the whole call. While the bot
   speaks, the person can talk over it: on the first voiced frame (32 ms) the
   bot is ducked within 10 ms to about -6 dB (it may still be a cough,
-  `DUCK_SOFT`), then to 12% once the voice is confirmed (128 ms), and it
-  stays ducked, nothing cancelled,
+  `DUCK_SOFT`), then to silence once the sound is taken for speech (128 ms,
+  `DUCK_LEVEL`), and it stays silent, nothing cancelled,
   while the call checks that this is the person talking to it
-  (`call-machine.ts` `bargePending`). The bot is cut (its voice fades out in
+  (`call-machine.ts` `bargePending`): a cough or a "mm-hmm" gives the
+  answer back at full level. The bot is cut (its voice fades out in
   12 ms, every queued sentence is dropped, and its running turn is
   interrupted with `/interrupt` if it is still writing) as soon as the
   streamed words are real words (not a sound the recognizer spelled, not a
   backchannel such as "mm-hmm", "uh-huh", "hum", "euh") and, with Only my
   voice, match the voiceprint; or, when no words have come yet, after
   400 ms of voiced speech (`BARGE_IN_CONFIRM_MS`). Worst case for a real
-  barge-in: ducked by 42 ms, silent by 412 ms (400 ms plus the 12 ms
-  fade, `call.test.ts`); usually sooner, when xAI's first words arrive
+  barge-in: ducked by 42 ms, silent by 170 ms (128 ms of speech, a frame
+  and the 10 ms ramp), cut by 412 ms (400 ms plus the 12 ms fade,
+  `call.test.ts`); usually sooner, when xAI's first words arrive
   first. With Only my voice the check of the voiceprint adds the
   embedding's time, and a clip too short to judge waits for more audio. A
   cough, a chair or a "mm-hmm" never cuts the answer: when the turn ends
@@ -381,8 +383,10 @@ send carries `voiceCall`, the server knows the thread is on a call (so
 - **Turns.** Silero VAD v5 (on this computer, `models/silero-vad-v5.onnx`)
   gives a voice probability per 32 ms frame; `turns.ts` starts a turn after
   about 190 ms of voice and ends it after an adaptive silence. Settings >
-  End of turn picks the range: Short (420 to 800 ms), Normal (560 to
-  1100 ms, 700 to start) or Patient (800 to 1500 ms). The streaming words
+  End of turn picks the range: Short (420 to 800 ms, starting at 420, under
+  Normal), Normal (500 to 1100 ms, starting at 500: the half second of
+  silence a realtime call waits, which is also its floor) or Patient (800
+  to 1500 ms). The streaming words
   move it: an unfinished clause (no final punctuation and a trailing "and",
   "to", "the", "de", "pour"..., a trailing comma or filler, or one or two
   words) waits 500 to 1000 ms longer. The socket asks xAI to keep fillers
@@ -509,9 +513,30 @@ What keeps it short:
   API drivers are not warmed (a Codex warm would need its handshake and
   `session/new`, not done here; API drivers cannot start without a prompt,
   and no hidden prompt is sent).
-- **A change of model keeps the process.** Under Auto a short line runs on
-  the fast model and a request on a stronger one, and the call's warm may
-  start on another model than its first line takes. The model is part of
+- **A call on Auto keeps one model.** In the chat, Auto reads every
+  message and takes the model that fits it, which may be another engine:
+  on a call that is a start of that engine while the person waits. The
+  model Auto takes for the call's first spoken line is the call's model
+  until the hang-up (`VoiceCallSessions.holdAuto`). Later code (Auto's own
+  reading of the line, `classifyTask`), or the big or risky work Auto gives
+  its Heavy team (`heavyWorthy`), does not move the call: it starts beside
+  it as a parallel task (`startParallelTask`, the path a request said while
+  the bot works takes), where Auto gives it the strong model
+  (`callLineIsHeavy`, `server/voice/voice-call-auto-model.ts`;
+  `server/turns/start-turn-prepare-validate.ts`). The task's card carries
+  `besideCall`, and the call says at once, in the person's language, that
+  the bot is on it and will come back (`voiceMode.call.taskBeside`, through
+  the call's one speech queue, `callTaskNotice`); the conversation goes on,
+  and the result is said when it lands. Every other line stays in the
+  conversation and is answered by the call's model right away: a long
+  sentence, a request for writing, a question that needs thought. A call
+  whose first line already took a strong model keeps its code too. Past the bot's parallel
+  limit the call's model takes the line. A model that can no longer run (a
+  usage limit, a refusal) is replaced by Auto's next pick, which becomes
+  the call's model. A bot with a pinned model is unchanged.
+- **A change of model keeps the process.** Under Auto the call's warm may
+  start on another model than its first line takes, and a written turn may
+  take another model than the one before. The model is part of
   the Claude spawn contract, so each such line relaunched the CLI. When the
   model is all that differs from the live process's contract
   (`modelOnlyChange`, `server/drivers/spawn-contract.ts`), the driver moves

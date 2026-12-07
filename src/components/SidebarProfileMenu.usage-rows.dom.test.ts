@@ -59,8 +59,9 @@ afterEach(() => {
 
 const openUsage = (usageRows: PlanRow[], onToggle = vi.fn()) => {
   const items = profileMenuItems({
-    usagePercent: 89, usageRows, usageFavorite: { id: "claude", onToggle }, monthCost: "$3.10", mobile: false, achievementsLabel: null,
-    automationsActive: false, remoteSessionsActive: false, updateItem: null, switchTargets: [], canAddOrganization: false, signOut: false, handlers,
+    usagePercent: 89, usageRows, usageFavorite: { id: "claude", onToggle }, monthCost: "$3.10", mobile: false,
+    updateItem: null, switchTargets: [], canAddOrganization: false, signOut: false, handlers,
+    myProfile: { active: false, onOpen: () => {} },
   });
   flushSync(() => root.render(createElement(SidebarPopoverMenu, { items, ariaLabel: "Account", renderTrigger: () => createElement("span", null, "Owner") })));
   flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());

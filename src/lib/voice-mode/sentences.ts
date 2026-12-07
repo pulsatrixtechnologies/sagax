@@ -17,6 +17,7 @@
 // answer's one open utterance (tts-lead.ts): they never end it.
 
 import { speakableSentence } from "./spoken";
+import { VOICE_MODE_MAX_TEXT } from "../../../shared/voice-mode";
 
 const ABBREVIATIONS = new Set([
   "e.g", "i.e", "etc", "vs", "mr", "mrs", "ms", "dr", "st", "no", "p", "pp", "fig", "approx", "cf",
@@ -171,4 +172,20 @@ export function isAbbreviationDot(text: string, dot: number): boolean {
   if (ABBREVIATIONS.has(word)) return true;
   // a single capital letter: an initial ("J. Smith")
   return /^\p{Lu}$/u.test(text.slice(dot - 1, dot)) && word.length === 1;
+}
+
+/** Sentences said together on the streaming voice: as few utterances as
+ * fit the server's length cap, each with its sentences as captions. */
+export function utteranceGroups(sentences: string[], max = VOICE_MODE_MAX_TEXT - 20): Array<{ text: string; captions: Array<{ text: string; at: number }> }> {
+  const groups: Array<{ text: string; captions: Array<{ text: string; at: number }> }> = [];
+  for (const sentence of sentences) {
+    const last = groups.at(-1);
+    if (last && last.text.length + 1 + sentence.length <= max) {
+      last.captions.push({ text: sentence, at: last.text.length + 1 });
+      last.text += ` ${sentence}`;
+    } else {
+      groups.push({ text: sentence, captions: [{ text: sentence, at: 0 }] });
+    }
+  }
+  return groups;
 }

@@ -110,11 +110,14 @@ final class RoutinesUITests: XCTestCase {
         if let environment = fixture.environmentId { arguments += ["-parityEnvironment", environment] }
         app.launchArguments = arguments
         app.launch()
-        // Automations opens from the account menu, under Settings
+        // Routines opens from My profile, which the account menu's header opens (#6476)
         XCTAssertTrue(app.buttons["home-apps"].waitForExistence(timeout: 30))
         app.buttons["home-apps"].tap()
-        let row = app.buttons["account-menu.automations"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let header = app.buttons["account-menu.header"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        header.tap()
+        let row = app.buttons["my-profile-entry.routines"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(element("routines-section", in: app).waitForExistence(timeout: 15))
         // Automations opens on the calendar; these tests read the list

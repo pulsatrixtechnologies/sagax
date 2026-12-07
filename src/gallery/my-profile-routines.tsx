@@ -7,12 +7,11 @@
  * the single-run read, as in the app) &org=1 (an organization: whose routines, owner,
  * team) &wake=1 (the desktop's keep-awake switch) &limit=1 (an engine near its limit: Move to after reset)
  * &skin=<id> &lang=<code>
- * L9 captures use view=routine-detail|routines-webhooks and profile=0|1. */
+ * L9 captures use view=routine-detail|routines-webhooks. */
 import { StrictMode, useCallback, useEffect, useMemo, useReducer } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConfirmProvider } from "../components/ConfirmProvider";
-import { RoutinesPage } from "../components/RoutinesPage";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
 import { activeLocale, loadLocale } from "../lib/i18n";
 import { ROUTINE_GROUP_BY_KEY } from "../lib/routine-grouping";
@@ -27,7 +26,6 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "en");
 const fr = activeLocale().startsWith("fr");
-const legacy = params.get("profile") === "0";
 const empty = params.get("empty") === "1";
 const org = params.get("org") === "1";
 const group = params.get("group");
@@ -113,18 +111,16 @@ const start: AppState = {
     prompt: fr ? "Résume le billet." : "Summarize the ticket.", runOn: "maus", deliveryCount: 12,
     lastReceivedAt: NOW - 2 * H, tokenLast4: "4f2a", createdAt: NOW - 24 * H, updatedAt: NOW,
   }] as AppState["webhooks"],
-  ...(!legacy && {
-    webhookIngress: { available: true, baseUrl: "https://hooks.example.com" },
-    webhookAttempts: empty ? [] : [
-      { id: "delivery-1", webhookId: "w1", receivedAt: NOW - 2 * H, outcome: "accepted", statusCode: 200, eventName: "ticket.created", preview: '{"title":"Printer offline"}' },
-      { id: "delivery-2", webhookId: "w1", receivedAt: NOW - 4 * H, outcome: "accepted", statusCode: 200, eventName: "ticket.created", preview: '{"title":"Password reset"}' },
-    ],
-  }),
+  webhookIngress: { available: true, baseUrl: "https://hooks.example.com" },
+  webhookAttempts: empty ? [] : [
+    { id: "delivery-1", webhookId: "w1", receivedAt: NOW - 2 * H, outcome: "accepted", statusCode: 200, eventName: "ticket.created", preview: '{"title":"Printer offline"}' },
+    { id: "delivery-2", webhookId: "w1", receivedAt: NOW - 4 * H, outcome: "accepted", statusCode: 200, eventName: "ticket.created", preview: '{"title":"Password reset"}' },
+  ],
   routineFolders: { ada: [W.reports, W.clients], nimbus: [W.reports] },
   routinesLoadState: "ready",
   config: {
     ...initialState.config,
-    features: { skillAuthoring: true, profilePage: !legacy },
+    features: { skillAuthoring: true },
     profile: { name: "Sam Rivera", email: "sam@example.com" },
     viewer: { principalId: "pr_viewer", name: "Sam Rivera", ...(org ? { profileManagedBy: "perspicax", role: "admin" } : {}) },
   } as unknown as AppState["config"],
@@ -164,8 +160,7 @@ function galleryReducer(state: AppState, action: Action): AppState {
 const viewParam = params.get("view") ?? "routines";
 const focus = viewParam === "routine-detail" ? { routineId: "r1" }
   : viewParam === "routines-webhooks" ? { section: "webhooks" as const } : {};
-const opened = galleryReducer(start, legacy ? { type: "showRoutines", ...focus, ...(focus.routineId ? { editRoutineId: focus.routineId } : {}) }
-  : { type: "showProfile", view: isProfileViewName(viewParam) ? viewParam : "routines", ...focus });
+const opened = galleryReducer(start, { type: "showProfile", view: isProfileViewName(viewParam) ? viewParam : "routines", ...focus });
 const commands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 
 function Gallery() {
@@ -193,9 +188,7 @@ function Gallery() {
       <div data-gallery-my-profile={state.profileView.view} className="flex h-screen bg-app text-ink">
         {/* the app's content frame, so a skin's card treatment shows as in the app */}
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
-          {legacy
-            ? <RoutinesPage fill onBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />
-            : <MyProfileHost organization={org} onRoutinesBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />}
+          <MyProfileHost organization={org} onRoutinesBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />
         </div>
       </div>
       </ConfirmProvider>

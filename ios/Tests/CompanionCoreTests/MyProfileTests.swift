@@ -3,21 +3,17 @@ import XCTest
 @testable import CompanionCore
 
 final class MyProfileTests: XCTestCase {
-    func testSwitchDefaultsOffAndDecodesIndependently() throws {
+    func testAnOlderServersProfileSwitchHidesNothing() throws {
+        // #6476: My profile is for everyone; a server that still sends the
+        // retired `profilePage` flag decodes as before and the sections show
         let decoder = JSONDecoder()
-        let cases: [(String, Bool?)] = [
-            (#"{"browser":true}"#, nil),
-            (#"{"browser":true,"profilePage":false}"#, false),
-            (#"{"browser":true,"profilePage":true}"#, true),
-            (#"{"browser":true,"profilePage":"true"}"#, nil),
-        ]
-        for (payload, expected) in cases {
+        for payload in [#"{"browser":true,"profilePage":false}"#, #"{"browser":true,"profilePage":"true"}"#] {
             let features = try decoder.decode(ServerFeatures.self, from: Data(payload.utf8))
-            XCTAssertEqual(features.profilePage, expected)
             XCTAssertEqual(features.browser, true)
         }
-        let settings = try decoder.decode(DesktopSettingsConfig.self, from: Data(#"{"features":{"profilePage":true}}"#.utf8))
-        XCTAssertEqual(settings.features?.profilePage, true)
+        XCTAssertNotNil(try decoder.decode(DesktopSettingsConfig.self, from: Data(#"{"features":{"profilePage":false}}"#.utf8)).features)
+        XCTAssertEqual(MyProfileSections.visible(gate: SurfaceGate(scope: .serverAdmin), organization: false, connected: true, achievementsReady: true),
+                       [.achievements, .routines, .teamMap, .memory, .remote])
     }
 
     func testProfileParentsAndReservedBrowseBots() {
@@ -32,19 +28,17 @@ final class MyProfileTests: XCTestCase {
     }
 
     func testSectionsKeepTheirOrderAndFollowPairing() {
-        let on = ServerFeatures(templates: true, profilePage: true)
         let org = SurfaceGate(scope: .serverClient, organization: true)
         let solo = SurfaceGate(scope: .serverAdmin)
         let remote = SurfaceGate(scope: .sidecar, sidecarRoutes: [])
 
-        XCTAssertEqual(MyProfileSections.visible(gate: org, features: on, organization: true, connected: true, achievementsReady: true),
+        XCTAssertEqual(MyProfileSections.visible(gate: org, organization: true, connected: true, achievementsReady: true),
                        [.achievements, .routines, .teamMap, .memory, .remote])
-        XCTAssertEqual(MyProfileSections.visible(gate: solo, features: on, organization: false, connected: true, achievementsReady: false),
+        XCTAssertEqual(MyProfileSections.visible(gate: solo, organization: false, connected: true, achievementsReady: false),
                        [.routines, .teamMap, .memory, .remote])
-        XCTAssertEqual(MyProfileSections.visible(gate: remote, features: on, organization: false, connected: true, achievementsReady: true),
+        XCTAssertEqual(MyProfileSections.visible(gate: remote, organization: false, connected: true, achievementsReady: true),
                        [.routines, .memory, .remote])
-        XCTAssertEqual(MyProfileSections.visible(gate: org, features: on, organization: true, connected: false, achievementsReady: true), [])
-        XCTAssertEqual(MyProfileSections.visible(gate: org, features: nil, organization: true, connected: true, achievementsReady: true), [])
+        XCTAssertEqual(MyProfileSections.visible(gate: org, organization: true, connected: false, achievementsReady: true), [])
     }
 
     func testMenuPlansKeepLinkedPagesAndSettingsInTheirGroups() {

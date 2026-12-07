@@ -105,7 +105,10 @@ A read that cannot be made (an access token past its life, which Claude Code
 renews on its next turn; no network; a restart) serves the list that account
 gave last (`accountModelsOrKept`, kept under
 `providers/engine-models/accounts/<fingerprint>.json`), never the written
-list, so a model only one account offers does not vanish. A turn moved to a
+list, marked as that last read with the reason the refresh failed, so a model
+only one account offers does not vanish. Nothing ever read leaves the picker
+empty and the engine status says why. Automatic selection uses the reported
+default and skips local rows. A turn moved to a
 sibling account (#2106) moves only among the organization's accounts and the
 payer's own (`accountsOpenTo`, the payer as `turnPayer` judges it, so the
 owner's accounts when the owner pays for the people who write to the bot). Tests: `shared/model-accounts.test.ts`,

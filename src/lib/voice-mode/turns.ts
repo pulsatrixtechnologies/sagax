@@ -51,9 +51,10 @@ export const FRAME_MS = 32;
 /** The endpoint range for each pause preference (the call's settings).
  * Normal ends a turn on the half second of silence a realtime call waits
  * (server/voice/realtime-call.ts TURN_SILENCE_MS), and that is its floor:
- * a learned pause stretches it from there and clean turns bring it back. */
+ * a learned pause stretches it from there and clean turns bring it back.
+ * Short starts on its own floor, under Normal. */
 export const PAUSE_PRESETS = {
-  short: { minEndpointMs: 420, endpointMs: 520, maxEndpointMs: 800, incompleteMs: 500, completeMs: 224 },
+  short: { minEndpointMs: 420, endpointMs: 420, maxEndpointMs: 800, incompleteMs: 500, completeMs: 224 },
   normal: { minEndpointMs: 500, endpointMs: 500, maxEndpointMs: 1_100, incompleteMs: 750, completeMs: 256 },
   patient: { minEndpointMs: 800, endpointMs: 1_000, maxEndpointMs: 1_500, incompleteMs: 1_000, completeMs: 288 },
 } as const;

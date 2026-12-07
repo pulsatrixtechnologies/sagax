@@ -290,8 +290,10 @@ describe("turn detection (endpointing)", () => {
     expect(detector.endpointMs).toBeGreaterThanOrEqual(PAUSE_PRESETS.patient.minEndpointMs);
     detector.setPause("short");
     expect(detector.endpointMs).toBeLessThanOrEqual(PAUSE_PRESETS.short.maxEndpointMs);
-    // Normal starts on the realtime call's half second [D-20261206-119], so
-    // Short is no longer under it at the start: the ranges keep their order
+    // Normal starts on the realtime call's half second [D-20261206-119];
+    // Short still starts strictly under it, on its own floor
+    expect(PAUSE_PRESETS.short.endpointMs).toBeLessThan(PAUSE_PRESETS.normal.endpointMs);
+    expect(PAUSE_PRESETS.short.endpointMs).toBe(PAUSE_PRESETS.short.minEndpointMs);
     expect(PAUSE_PRESETS.short.minEndpointMs).toBeLessThan(PAUSE_PRESETS.normal.minEndpointMs);
     expect(PAUSE_PRESETS.short.maxEndpointMs).toBeLessThan(PAUSE_PRESETS.normal.maxEndpointMs);
     expect(PAUSE_PRESETS.normal.endpointMs).toBeLessThan(PAUSE_PRESETS.patient.endpointMs);

@@ -126,13 +126,22 @@ export async function createClaudeInstance(
   // M-20261119-015: a failed read (an expired sign-in, a restart) keeps the
   // list this account gave last, never the written one
   const accountStore: AccountModelStore = { read: readAccountModelCache, write: writeAccountModelCache };
+  // #6256: a read was attempted and failed, and this account has no list on disk.
+  let readFailed = false;
   const readLiveOfficial = async () => {
     if (!liveModelListsEnabled()) return;
+    readFailed = false;
+    const found = await claudeEnvironmentAuth(catalogEnv, config.configDir).catch(() => null);
     const kept = await accountModelsOrKept(`claude-instance:${instanceId}`, async () => {
-      const found = await claudeEnvironmentAuth(catalogEnv, config.configDir).catch(() => null);
-      return found ? readClaudeAccountModels(found.auth, STATIC_CLAUDE_MODELS, { baseUrl: found.baseUrl }) : null;
+      if (!found) return null;
+      return readClaudeAccountModels(found.auth, STATIC_CLAUDE_MODELS, { baseUrl: found.baseUrl });
     }, accountStore);
-    if (kept) liveOfficial = kept;
+    if (kept) {
+      liveOfficial = kept;
+      return;
+    }
+    // No sign-in is not a failed list: the engine status already says sign-in.
+    if (found) readFailed = true;
   };
   const refreshModels = async () => {
     if (config.managed) return;
@@ -141,8 +150,17 @@ export async function createClaudeInstance(
       liveReadAt = Date.now();
       await readLiveOfficial().catch(() => undefined);
       try {
-        const resolved = await mergeLocalInject(readClaudeModelCatalog(catalogEnv, liveOfficial ?? STATIC_CLAUDE_MODELS), catalogEnv);
-        if (resolved.options.length) models = resolved;
+        if (readFailed && !liveOfficial) {
+          // #6256: nothing has been read. The picker stays empty; the status says why.
+          models = { default: "", options: [], issue: "unreachable" };
+        } else {
+          const resolved = await mergeLocalInject(readClaudeModelCatalog(catalogEnv, liveOfficial ?? STATIC_CLAUDE_MODELS), catalogEnv);
+          if (resolved.options.length) {
+            models = liveOfficial?.kept === "last"
+              ? { ...resolved, kept: "last", issue: liveOfficial.issue ?? "unreachable" }
+              : resolved;
+          }
+        }
       } catch {
         // Keep the last usable catalog when settings.json is unreadable.
       }
@@ -170,7 +188,13 @@ export async function createClaudeInstance(
   // #4973: an organization person's own Claude account (their sign-in or
   // their key) lists what it offers, read live per account and kept for
   // CLAUDE_MODELS_TTL_MS; the instance's own account keeps `models`.
-  const perAccount = createKeyModelCatalogs({ fallback: () => models, ttlMs: CLAUDE_MODELS_TTL_MS });
+  const perAccount = createKeyModelCatalogs({
+    fallback: () => models,
+    ttlMs: CLAUDE_MODELS_TTL_MS,
+    store: accountStore,
+    emptyWhenUnread: true,
+    issueFor: () => "unreachable",
+  });
   const modelsForAccess = async (access: TurnAccessInput): Promise<ModelCatalog> => {
     if (config.managed || !liveModelListsEnabled()) return models;
     const env = environment(null, access);
@@ -186,17 +210,16 @@ export async function createClaudeInstance(
       if (login && await sameAsInstance(login)) return models;
       const accountKey = claudeLoginAccountKey(loginDir);
       return perAccount.forKey(accountKey, async () => {
-        const live = await accountModelsOrKept(accountKey, async () => {
-          const auth = login ?? await claudeLoginAuth(loginDir, env).catch(() => null);
-          return auth ? readClaudeAccountModels(auth, STATIC_CLAUDE_MODELS, { baseUrl: ANTHROPIC_API_BASE }) : null;
-        }, accountStore);
+        const auth = login ?? await claudeLoginAuth(loginDir, env).catch(() => null);
+        if (!auth) return null;
+        const live = await readClaudeAccountModels(auth, STATIC_CLAUDE_MODELS, { baseUrl: ANTHROPIC_API_BASE }).catch(() => null);
         return live ? mergeLocalInject(readClaudeModelCatalog(env, live), env) : null;
       });
     }
     const own = await claudeEnvironmentAuth(env, undefined);
     if (!own || await sameAsInstance(own.auth)) return models;
     return perAccount.forKey(claudeAuthKey(own.auth), async () => {
-      const live = await readClaudeAccountModels(own.auth, STATIC_CLAUDE_MODELS, { baseUrl: own.baseUrl });
+      const live = await readClaudeAccountModels(own.auth, STATIC_CLAUDE_MODELS, { baseUrl: own.baseUrl }).catch(() => null);
       return live ? mergeLocalInject(readClaudeModelCatalog(env, live), env) : null;
     });
   };

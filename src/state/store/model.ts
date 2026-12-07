@@ -1205,7 +1205,7 @@ export interface InstanceInfo {
       message: string;
     };
   };
-  models: { default: string; issue?: ModelListIssue; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; local?: boolean; localNetwork?: boolean; anthropic?: boolean; server?: string; sharedBy?: string; provider?: string; contextWindow?: number; contextWindows?: number[]; variants?: ModelVariantOption[];
+  models: { default: string; issue?: ModelListIssue; /** #6256: the last good read, served while the next one cannot be made. */ kept?: "last"; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; local?: boolean; localNetwork?: boolean; anthropic?: boolean; server?: string; sharedBy?: string; provider?: string; contextWindow?: number; contextWindows?: number[]; variants?: ModelVariantOption[];
     /** #3085: a pi row the person's (or the organization's) key pays for. */
     keyPaid?: boolean;
     /** Per-model reasoning levels and default (shared/model-capabilities.ts). */

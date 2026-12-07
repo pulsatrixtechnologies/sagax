@@ -263,14 +263,20 @@ describe("live Claude catalog (#4973)", () => {
       accounts[own] = ["claude-mythos-5-3", ...accounts[own]!];
       await instance.refreshModels?.();
       expect(instance.models.options[0]?.id).toBe("claude-mythos-5-3");
+      // #6256: a later read that fails keeps that list and marks why.
+      delete accounts[own];
+      await instance.refreshModels?.();
+      expect(instance.models.kept).toBe("last");
+      expect(instance.models.issue).toBe("unreachable");
+      expect(instance.models.options[0]?.id).toBe("claude-mythos-5-3");
 
       const personDir = join(home, "principals", "pr_a", "claude");
       signIn(personDir, person);
       const theirs = await instance.modelsForAccess!({ via: "subscription", identity: "subscription:pr_a:claude", claudeConfigDir: personDir });
       expect(theirs.options.map((option) => option.id)).toEqual(["claude-sonnet-5", "claude-opus-4-7"]);
-      // A sign-in that cannot be read keeps the instance's list.
+      // A sign-in that was never read leaves the picker empty, with the reason.
       const unread = await instance.modelsForAccess!({ via: "subscription", identity: "subscription:pr_b:claude", claudeConfigDir: join(home, "principals", "pr_b", "claude") });
-      expect(unread).toBe(instance.models);
+      expect(unread).toEqual({ default: "", options: [], issue: "unreachable" });
     } finally {
       await instance.dispose();
       rmSync(startupModelCachePath(instanceId)!, { force: true });
@@ -285,7 +291,7 @@ describe("live Claude catalog (#4973)", () => {
     }
   });
 
-  it("keeps the written list when the account's list cannot be read", async () => {
+  it("leaves the picker empty when the account's list cannot be read (#6256)", async () => {
     delete process.env.SAGAX_DISABLE_LIVE_MODEL_LISTS;
     globalThis.fetch = (async () => { throw new Error("offline"); }) as typeof fetch;
     const home = mkdtempSync(join(tmpdir(), "demo-claude-live-off-"));
@@ -295,7 +301,7 @@ describe("live Claude catalog (#4973)", () => {
     const instance = await ClaudeDriver.create({ instanceId, displayName: "Claude", environment: { HOME: home }, enabled: true, config: ClaudeDriver.defaultConfig() });
     try {
       await instance.startupModelRefresh;
-      expect(instance.models.options.map((option) => option.id)).toEqual(STATIC_CLAUDE_MODELS.options.map((option) => option.id));
+      expect(instance.models).toEqual({ default: "", options: [], issue: "unreachable" });
     } finally {
       await instance.dispose();
       rmSync(startupModelCachePath(instanceId)!, { force: true });

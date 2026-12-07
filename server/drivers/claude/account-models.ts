@@ -272,12 +272,21 @@ export interface AccountModelStore {
   write(accountKey: string, catalog: ModelCatalog): void;
 }
 
+function unmarked(catalog: ModelCatalog): ModelCatalog {
+  if (catalog.kept === undefined && catalog.issue === undefined) return catalog;
+  const next = { ...catalog };
+  delete next.kept;
+  delete next.issue;
+  return next;
+}
+
 /** M-20261119-015: the account's live list, kept for it on a good read; the
  * list kept from its last good read when this one cannot be made (an access
  * token past its life that Claude Code renews only on its next turn, no
  * network, a restart before the next read). Null when the account never
  * listed anything here. Every connected account keeps its own models, a
- * model only one of them offers (Mythos on one account) included. */
+ * model only one of them offers (Mythos on one account) included.
+ * #6256: a failed read is marked `kept: "last"` with why it failed. */
 export async function accountModelsOrKept(
   accountKey: string,
   read: () => Promise<ModelCatalog | null>,
@@ -285,8 +294,11 @@ export async function accountModelsOrKept(
 ): Promise<ModelCatalog | null> {
   const live = await read().catch(() => null);
   if (live && live.options.length) {
-    store.write(accountKey, live);
-    return live;
+    const clean = unmarked(live);
+    store.write(accountKey, clean);
+    return clean;
   }
-  return store.read(accountKey);
+  const kept = store.read(accountKey);
+  if (!kept || kept.options.length === 0) return null;
+  return { ...unmarked(kept), kept: "last", issue: "unreachable" };
 }

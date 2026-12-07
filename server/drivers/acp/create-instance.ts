@@ -1,6 +1,6 @@
 /** ACP ProviderInstance factory. */
 import { PROVIDER_CREDENTIAL_ENV, stripControlPlaneEnv, WORKSPACE_CREDENTIAL_ENV } from "../../config.ts";
-import { openStartupModelCatalog, writeStartupModelCache } from "../../models/startup-model-catalog.ts";
+import { openStartupModelCatalog, readAccountModelCache, writeAccountModelCache, writeStartupModelCache } from "../../models/startup-model-catalog.ts";
 import { createKeyModelCatalogs } from "../../models/key-model-catalogs.ts";
 import { applyAcpAccess } from "./apply-access.ts";
 import { DeviceAuthController, deviceAuthInstanceSurface } from "../device-auth.ts";
@@ -66,22 +66,32 @@ export async function createAcpInstance(
     support.transformEnv?.(env, activeConfig, instanceId, input.environment);
     return env;
   };
-  let models = support.models;
+  let models: ModelCatalog = support.models;
   // Models this account itself offered (see sessionModelEnv): the
   // discovered catalog, never the static one, or a live session's list.
   let accountModels: ReadonlySet<string> | null = null;
+  // #6256: a read that answered. A later failure keeps that list and marks it.
+  let liveList = false;
   const refreshModels = async (fresh = true) => {
     if (!support.resolveModels) return;
     try {
       const resolved = await support.resolveModels(childEnv(), config, instanceId, fresh);
       if (resolved.options.length) {
         models = resolved;
+        liveList = true;
         accountModels = new Set(resolved.options.map((option) => option.id));
+      } else if (liveList) {
+        models = { ...models, kept: "last", issue: "unreachable" };
       }
     } catch {
       // Keep the last usable catalog when an optional discovery source is down.
+      if (liveList) models = { ...models, kept: "last", issue: "unreachable" };
     }
-    try { writeStartupModelCache(instanceId, models); } catch { /* derived cache */ }
+    // Only a list a read answered for is kept on disk. A seeded list is not
+    // a read, so a later start does not treat it as the last good one.
+    if (liveList || models.kept === "last") {
+      try { writeStartupModelCache(instanceId, models); } catch { /* derived cache */ }
+    }
   };
   // A later start serves the saved list and refreshes behind listen.
   // The first run still waits so the seeded default model does not change.
@@ -91,7 +101,7 @@ export async function createAcpInstance(
   if (support.resolveModels && support.resolveModelsOnCreate !== false) {
     startupModelRefresh = (await openStartupModelCatalog({
       instanceId,
-      use: (catalog) => { models = catalog; },
+      use: (catalog) => { models = catalog; liveList = true; },
       current: () => models,
       refresh: refreshModels,
     }))?.pending ?? null;
@@ -101,7 +111,12 @@ export async function createAcpInstance(
   // #4416: an organization person's own key lists what their account
   // offers, in the environment a turn on that access gets (applyAcpAccess);
   // the instance's own key keeps the instance's list.
-  const perKey = createKeyModelCatalogs({ fallback: () => support.models });
+  const perKey = createKeyModelCatalogs({
+    fallback: () => support.models,
+    emptyWhenUnread: true,
+    issueFor: () => "unreachable",
+    store: { read: readAccountModelCache, write: writeAccountModelCache },
+  });
   const modelsForAccess = async (access: TurnAccessInput): Promise<ModelCatalog> => {
     const env = childEnv();
     const own = support.accountModelKey?.(env)?.trim() ?? "";

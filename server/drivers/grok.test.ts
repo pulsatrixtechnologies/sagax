@@ -448,19 +448,30 @@ describe("GrokDriver live model list (#4416)", () => {
     expect(ids(instance)).toEqual(["grok-4.6", "grok-3-mini"]);
   });
 
-  it("keeps the written list, then the last good list, when a lookup fails", async () => {
+  it("keeps the written list, then marks the last good list when a lookup fails (#6256)", async () => {
     accounts = { "key-d": { status: 503 } };
     const instance = await create("key-d");
     expect(ids(instance)).toEqual(["grok-4.7", "grok-4", "grok-4-fast", "grok-3-mini"]);
+    expect(instance.models.issue).toBeUndefined();
     accounts = { "key-d": { language: { models: [{ id: "grok-4.6", output_modalities: ["text"] }] } } };
     await instance.refreshModels?.();
     expect(ids(instance)).toEqual(["grok-4.6"]);
+    expect(instance.models.kept).toBeUndefined();
     accounts = { "key-d": { status: 500 } };
     await instance.refreshModels?.();
     expect(ids(instance)).toEqual(["grok-4.6"]);
+    expect(instance.models.kept).toBe("last");
+    expect(instance.models.issue).toBe("unreachable");
     accounts = { "key-d": { language: { models: [] } } };
     await instance.refreshModels?.();
     expect(ids(instance)).toEqual(["grok-4.6"]);
+    expect(instance.models.kept).toBe("last");
+    // A later start still has that list when the provider cannot be read.
+    accounts = { "key-d": { status: 503 } };
+    const restarted = await create("key-d", "grok-key-d");
+    expect(ids(restarted)).toEqual(["grok-4.6"]);
+    expect(restarted.models.kept).toBe("last");
+    expect(restarted.models.issue).toBe("unreachable");
   });
 
   it("gives two accounts their own lists", async () => {
@@ -505,6 +516,17 @@ describe("GrokDriver live model list (#4416)", () => {
     const listed = await instance.modelsForAccess!(personAccess("person-c"));
     expect(listed.options.map((option) => option.id)).toEqual(["grok-4.6", "grok-4.7-fast"]);
     expect(seenKeys).not.toContain("");
+    // #6256: that list is on disk. A new process whose read fails keeps it and says why.
+    accounts = { "person-c": { status: 503 } };
+    const restarted = await GrokDriver.create({
+      instanceId: "grok-nokey-again", displayName: "Grok", enabled: true, environment: {},
+      config: { url: "https://fake.xai.invalid/v1", apiKeyEnv: "SAGAX_TEST_NO_XAI_KEY" },
+    });
+    instances.push(restarted);
+    const kept = await restarted.modelsForAccess!(personAccess("person-c"));
+    expect(kept.options.map((option) => option.id)).toEqual(["grok-4.6", "grok-4.7-fast"]);
+    expect(kept.kept).toBe("last");
+    expect(kept.issue).toBe("unreachable");
   });
 
   it("labels an id the written list does not know", () => {

@@ -61,6 +61,11 @@ export function saveViewerChoice(
 export function engineStatus(instance: InstanceInfo): string {
   if (needsCli(instance)) return t("model.setupRequired");
   if (needsSignIn(instance)) return t("model.signInRequired");
+  // #6256: an unread list, or the last good one kept after a failed refresh,
+  // says why in the status the rail already shows.
+  if (instance.models.issue && (instance.models.options.length === 0 || instance.models.kept === "last")) {
+    return t(`model.listIssue.${instance.models.issue}`);
+  }
   return instance.snapshot.version ?? t("model.ready");
 }
 

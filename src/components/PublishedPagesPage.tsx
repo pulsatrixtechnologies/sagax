@@ -277,12 +277,15 @@ export function PublishedPagesPage() {
         // the conversation's page surface and bar, over the list (stage, as
         // over a conversation): its X comes back here. What needs the
         // conversation it was opened from (the chat toggle, the docked
-        // composer, ask about a passage) is not drawn.
+        // composer, ask about a passage) is not drawn. It follows the bot's
+        // new versions as the app's own window did, quietly: the bar stays
+        // the conversation's.
         <div data-my-apps-open-app={opened.id} className="absolute inset-0 z-[6] flex min-h-0 min-w-0 flex-col bg-app">
           <PageSurface
             key={opened.id}
             pageId={opened.id}
             initialTitle={opened.title}
+            follow="quiet"
             closeLabel={t("settings.subPage.back", { section: t("settings.section.pages") })}
             onClose={() => setOpenApp(null)}
             onChange={(next) => setPages((current) => (current ?? []).map((entry) => (entry.id === next.id ? { ...entry, ...next } : entry)))}

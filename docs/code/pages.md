@@ -72,6 +72,10 @@ the list `inert` under it, so its scroll is kept). What needs the
 conversation it was opened from is not given (`chat`, `footer`, `ask`): no
 chat toggle, no docked composer, no ask about a passage. « ⋯ » ends with the
 conversation's Open in a window (`PageOpenWindowItem`, one entry for both).
+It follows the bot's new versions as the app's own window did
+(`follow="quiet"`: the page asked every `PAGE_FOLLOW_MS`, a new version drawn
+in place, at the same place), without the own window's last-refresh line, so
+the bar stays the conversation's.
 The X ("Back to My apps", `closeLabel`) and Escape come back to the list,
 the focus on the card; Cmd/Ctrl+[ does nothing there, as over a
 conversation (M-20261207-006). Its "⋯" holds Open,

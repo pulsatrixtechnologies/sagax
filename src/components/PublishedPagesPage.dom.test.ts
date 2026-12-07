@@ -62,6 +62,7 @@ import { openPage } from "@/lib/open-page";
 import { PublishedPagesSettings } from "./PublishedPages";
 import { resetInstalledApps } from "@/lib/installed-apps";
 import { pageTileLine, PublishedPagesPage } from "./PublishedPagesPage";
+import { PAGE_FOLLOW_MS } from "./PageViewer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -395,6 +396,27 @@ describe("the published pages page", () => {
     // then Escape leaves the page, as before
     act(() => { host.querySelector("main")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(dispatch).toHaveBeenCalledWith({ type: "showChat" });
+  });
+
+  it("an app open from My apps draws the bot's next version when it arrives, as its own window did, with the conversation's bar", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const version = (n: number) => ({ n, kind: "html", title: "Report", createdAt: n, state: "published", bytes: 10, botId: "bot1" });
+      myPages = [page("livePage01", { versions: [version(1)] })];
+      await mount();
+      await click(host.querySelector('[data-page-app="livePage01"] [data-page-tile-open]'));
+      const frame = () => host.querySelector('[data-my-apps-open-app="livePage01"] [data-page-viewer-frame]')!.getAttribute("src");
+      expect(frame()).toContain("/pages/preview/livePage01/1");
+      // the bot writes version 2 while the app is open: drawn in place at the next ask
+      myPages = [page("livePage01", { currentVersion: 2, versions: [version(1), version(2)] })];
+      await act(async () => { vi.advanceTimersByTime(PAGE_FOLLOW_MS); });
+      await flush();
+      expect(frame()).toContain("/pages/preview/livePage01/2");
+      // no last-refresh line: the bar is the conversation's (D-20261207-005)
+      expect(host.querySelector("[data-page-refreshed]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("opens a draft the same way, and a sample still in its own window over the page", async () => {

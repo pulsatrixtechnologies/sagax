@@ -4,7 +4,8 @@
  * opened full size)&published=0 (nothing online: the empty state)
  * &manage=<page id> (that page's Manage window; &ask=delete opens it on the
  * delete question); &app=<page id> (that app opened in place of the list,
- * M-20261207-004).
+ * M-20261207-004). window.__botWrites(<page id>) adds a version to that app,
+ * as its bot would (the open app follows it).
  * The samples are the real ones; the gallery's dev server answers each
  * sample's preview address with its own document (vite.gallery.config.ts).
  * Every write lands in window.__writes. */
@@ -25,7 +26,7 @@ applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? ski
 await loadLocale(params.get("lang") ?? "fr");
 
 declare global {
-  interface Window { __writes: unknown[] }
+  interface Window { __writes: unknown[]; __botWrites(id: string): void }
 }
 window.__writes = [];
 
@@ -43,6 +44,14 @@ const mine: PublishedPageSummary[] = [
     own("galleryPage0002", french ? "Accueil des nouveaux" : "Onboarding guide", true, 9 * 86_400_000),
   ]),
 ];
+
+window.__botWrites = (id) => {
+  const target = mine.find((page) => page.id === id);
+  const last = target?.versions.at(-1);
+  if (!target || !last) return;
+  target.versions = [...target.versions, { ...last, n: last.n + 1, createdAt: Date.now() }];
+  if (target.status === "published") target.currentVersion = last.n + 1;
+};
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const realFetch = window.fetch.bind(window);

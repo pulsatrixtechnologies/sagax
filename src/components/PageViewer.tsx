@@ -286,8 +286,10 @@ export interface PageSurfaceProps {
    * window of its own, a reading link). */
   ask?: PageAsk;
   /** A window of its own, with no conversation beside it: the page is asked
-   * again now and then, so a new version from the bot is drawn in place. */
-  follow?: boolean;
+   * again now and then, so a new version from the bot is drawn in place.
+   * "quiet": followed the same way, with no last-refresh line in the bar
+   * (an app open from My apps keeps the conversation's bar, D-20261207-005). */
+  follow?: boolean | "quiet";
   className?: string;
 }
 
@@ -398,7 +400,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   }, [pageId, update]);
   useEffect(() => load(initialVersion ?? null), [load, initialVersion]);
 
-  // in a window of its own: the newest version, asked now and then
+  // in a window of its own (or from My apps): the newest version, asked now and then
   const [followed, setFollowed] = useState<number | undefined>(undefined);
   useEffect(() => {
     if (!follow) return;
@@ -591,7 +593,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           <button type="button" data-page-close aria-label={closeLabel ?? t("pages.backToChat")} title={closeLabel ?? t("pages.backToChat")} onClick={onClose} className={cn(ROUND, "window-no-drag")}>
             <X size={17} />
           </button>
-          {follow && refreshedAt !== null && <PageRefreshed at={refreshedAt} />}
+          {follow === true && refreshedAt !== null && <PageRefreshed at={refreshedAt} />}
         </div>
         <div className="window-no-drag flex min-w-0 max-w-full justify-self-center">
           <PageTitlePill title={title} busy={busy} onRename={rename} />

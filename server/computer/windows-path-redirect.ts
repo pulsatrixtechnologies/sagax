@@ -15,6 +15,7 @@
 // its line pin allows (scripts/testing/file-size-ratchet.test.ts).
 
 import { windowsPathRedirect, type AutoComputerState } from "./auto-computer.ts";
+import type { TurnComputer } from "./device-choice.ts";
 
 /** The place record the move writes: the selection, and the machine it runs
  * on with its rows, as the turn keeps them (AutoComputerState). */
@@ -27,8 +28,8 @@ export interface WindowsPathMoveDeps {
   /** The person their server environment belongs to, or null. */
   ownerId: string | null;
   desktopConnected: (person: string) => boolean;
-  /** The person's computer rows, live or remembered. */
-  computers: () => readonly { key: string; name: string; online: boolean }[];
+  /** The person's computer rows, live or remembered, with their access. */
+  computers: () => readonly TurnComputer[];
   /** Make the switch the way computer_select makes it: audited, machine kept. */
   select: (args: { target: "this_computer"; computer?: string; reason: string }) => { ok: boolean; text?: string; target?: string; device?: string };
   /** Record the switch and the machine on the turn. */
@@ -38,8 +39,10 @@ export interface WindowsPathMoveDeps {
 /** The move for one server environment tool call of an Auto turn:
  * null when nothing moved (the call stays where the turn is),
  * { ok: false, text } when the switch could not be made (the call answers
- * with that line), { ok: true } when the turn moved and the call may run.
- * The arguments of the call are what the path check reads. */
+ * with that line), { ok: true, text } when the turn moved: the call does not
+ * run in the server environment, where its path is not; it answers with the
+ * line that sends it to their computer (the sagax-desktop tools). The
+ * arguments of the call are what the path check reads. */
 export function moveAutoTurnToWindowsPath(
   autoState: Pick<AutoComputerState, "selected" | "desktopMounted"> & WindowsPathTurnRecord | null,
   capability: { threadId: string },
@@ -52,20 +55,23 @@ export function moveAutoTurnToWindowsPath(
   if (!windowsPathRedirect(autoState, Boolean(deps.ownerId && deps.desktopConnected(deps.ownerId)), argumentsValue)) return null;
   // Which of their machines the work runs on: the one their words already
   // named, else the one that is connected. Never a second machine silently:
-  // an offline row is said, as computer_select says it.
+  // an offline row is said, as computer_select says it. A machine set to
+  // Never allow is never chosen (D-20261129-009: the setting holds): the
+  // turn does not move to it. Ask every time keeps its card at the bridge.
   const rows = deps.computers();
+  const usable = (entry: TurnComputer) => entry.access !== "never";
   const machine = autoState.device
     ? rows.find((entry) => entry.key === autoState.device) ?? null
-    : rows.find((entry) => entry.online) ?? null;
+    : rows.find((entry) => entry.online && usable(entry)) ?? null;
+  if (machine ? !usable(machine) : rows.some((entry) => entry.online && !usable(entry))) return null;
   const moved = deps.select({
     target: "this_computer",
     ...(machine ? { computer: machine.name } : {}),
     reason: `${toolName} names a path on their computer`,
   });
   if (!moved.ok) return { ok: false, text: moved.text };
-  // The switch and the machine go on the turn as one record. The caller's
-  // selection follows it, so the refusal after the move does not refuse the
-  // call that caused it.
+  // The switch and the machine go on the turn as one record, and the
+  // caller's selection follows it.
   deps.setTurnWorkplaceAuto(threadId, {
     ...autoState,
     selected: (moved.target ?? autoState.selected) as AutoComputerState["selected"],
@@ -73,5 +79,6 @@ export function moveAutoTurnToWindowsPath(
   });
   autoState.selected = (moved.target ?? autoState.selected) as AutoComputerState["selected"];
   if (moved.device) autoState.device = moved.device;
-  return { ok: true };
+  const name = rows.find((entry) => entry.key === autoState.device)?.name ?? machine?.name;
+  return { ok: true, text: `${toolName} did not run in the server environment: its path is on the person's computer, and this turn now works there${name ? ` (${name})` : ""}. Call ${toolName} again with the sagax-desktop tools.` };
 }

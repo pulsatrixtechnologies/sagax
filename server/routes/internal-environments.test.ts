@@ -10,6 +10,7 @@ import {
   type InternalEnvironmentsDeps,
 } from "./internal-environments.ts";
 import { PASS } from "./table.ts";
+import { handleUserSandboxMcp } from "../sandbox/user-sandbox-tools.ts";
 
 const BOT = {
   id: "bot-1",
@@ -665,34 +666,71 @@ describe("createInternalEnvironmentsRoutes", () => {
       { key: "pc-de-nimbus", name: "PC de Nimbus", platform: "windows", online: true, access: "always" as const },
     ];
 
-    it("sandbox/mcp moves the turn to the person's computer instead of refusing", async () => {
+    // the real sandbox tools behind the route: after the move, the call must
+    // not reach them (nor the server environment) with the computer's path
+    const movedWorld = (rows: typeof computers) => {
       const workplace = autoWorkplace();
       const routed: string[] = [];
       const audited: unknown[] = [];
+      const sandboxTools = vi.fn(handleUserSandboxMcp);
+      const sandboxExec = vi.fn(async () => ({ stdout: "", exitCode: 0 }));
       const route = createInternalEnvironmentsRoutes(baseDeps({
         isPerspicax: () => true,
         turnWorkplace: () => workplace,
         setTurnWorkplaceAuto: (_thread: string, next: unknown) => { workplace.auto = (next as typeof workplace.auto); },
         setTurnWorkplaceDevice: (_thread: string, key: string) => { routed.push(key); },
         desktopConnected: () => true,
-        turnComputers: () => computers,
+        turnComputers: () => rows,
         autoComputerSelectionFor: (capability: InternalRouteContext["capability"]) => (workplace.generation === capability.generation ? workplace.auto : null),
         appendAdminAction: (row: unknown) => { audited.push(row); },
-        handleUserSandboxMcp: async () => ({ content: [{ type: "text", text: "ok" }] }),
+        handleUserSandboxMcp: sandboxTools,
+        userSandboxExec: sandboxExec,
       } as never));
-      const { sent } = await call(route, {
+      const readWindowsPath = async () => (await call(route, {
         path: "/api/internal/sandbox/mcp",
         body: { method: "tools/call", params: { name: "read_file", arguments: { path: "D:\\notes\\script.ps1" } } },
         capability: CAPABILITY,
-      });
-      expect(sent[0]?.status).toBe(200);
-      const body = sent[0]?.body as { result: { isError?: boolean; content: Array<{ text: string }> } };
-      // the call answered, it did not fail with a refusal
-      expect(body.result.isError).toBeUndefined();
+      })).sent[0];
+      return { workplace, routed, audited, sandboxTools, sandboxExec, readWindowsPath };
+    };
+
+    it("sandbox/mcp moves the turn to the person's computer and sends the call there, never to the server environment", async () => {
+      const { workplace, routed, audited, sandboxTools, sandboxExec, readWindowsPath } = movedWorld(computers);
+      const sent = await readWindowsPath();
+      expect(sent?.status).toBe(200);
+      const body = sent?.body as { result: { isError?: boolean; content: Array<{ text: string }> } };
       // the turn now works on the person's computer, on the machine its rows name
       expect(workplace.auto).toMatchObject({ selected: "this_computer", device: "pc-de-nimbus", switches: 0 });
       expect(routed).toEqual(["pc-de-nimbus"]);
       expect(JSON.stringify(audited)).toContain("computer.switch");
+      // the call is not run in the server environment with the computer's path:
+      // it answers with one line that sends it to their computer's tools
+      expect(sandboxTools).not.toHaveBeenCalled();
+      expect(sandboxExec).not.toHaveBeenCalled();
+      expect(body.result.isError).toBeUndefined();
+      expect(body.result.content[0]?.text).toContain("PC de Nimbus");
+      expect(body.result.content[0]?.text).toContain("Call read_file again with the sagax-desktop tools");
+      // the next server environment call of this turn is refused, never run there
+      const next = await readWindowsPath();
+      expect((next!.body as { result: { isError?: boolean } }).result.isError).toBe(true);
+      expect(sandboxTools).not.toHaveBeenCalled();
+      expect(sandboxExec).not.toHaveBeenCalled();
+    });
+
+    it("never chooses a machine set to Never allow: another one that may be used, else no move", async () => {
+      const never = { key: "nimbus-laptop", name: "Nimbus laptop", platform: "windows", online: true, access: "never" as const };
+      const ask = { key: "pc-de-nimbus", name: "PC de Nimbus", platform: "windows", online: true, access: "ask" as const };
+      // Never allow first in the list, Ask every time after it: the second is chosen
+      const both = movedWorld([never, ask] as never);
+      await both.readWindowsPath();
+      expect(both.workplace.auto).toMatchObject({ selected: "this_computer", device: "pc-de-nimbus" });
+      expect(both.routed).toEqual(["pc-de-nimbus"]);
+      // only a Never allow machine is connected: no switch, nothing audited
+      const closed = movedWorld([never, { ...ask, online: false }] as never);
+      await closed.readWindowsPath();
+      expect(closed.workplace.auto.selected).toBe("cloud");
+      expect(closed.routed).toEqual([]);
+      expect(JSON.stringify(closed.audited)).not.toContain("computer.switch");
     });
 
     it("does not move a Linux path, a call already on their computer, or the browser", async () => {
@@ -715,9 +753,11 @@ describe("createInternalEnvironmentsRoutes", () => {
           capability: CAPABILITY,
         });
         const body = sent[0]?.body as { result: { isError?: boolean; content: Array<{ text: string }> } };
-        // nothing moved, and the turn's answer is the one its place gives
+        // nothing moved, and the turn's answer is the one its place gives: on
+        // their computer a server environment call is refused (the
+        // sagax-desktop tools are theirs), never run here with their path
         expect(moves, what).not.toHaveBeenCalled();
-        expect(body.result.isError, what).toBe(selected === "browser" ? true : undefined);
+        expect(body.result.isError, what).toBe(selected === "cloud" ? undefined : true);
       }
     });
 

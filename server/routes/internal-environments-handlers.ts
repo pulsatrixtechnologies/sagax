@@ -175,7 +175,7 @@ export interface InternalEnvironmentsDeps {
   syncPluginsForTurn(principalId: string, generation: string, botId: string): Promise<void>;
   sandboxControlHeld(ownerId: string): boolean;
   autoComputerSelectionFor(capability: InternalCapabilityView): AutoComputerState | null;
-  autoComputerToolRefusal(selected: unknown, mcpName: string, toolName: string, argumentsValue?: unknown): string | null;
+  autoComputerToolRefusal(selected: unknown, mcpName: string, toolName: string): string | null;
   handleUserSandboxMcp: typeof handleUserSandboxMcp;
   /** Hold a cut machine-tool answer for tool_result_read (TST-02). */
   saveToolResult(capability: InternalCapabilityView, text: string, truncated?: boolean): { id: string };
@@ -693,17 +693,17 @@ async function handleSandboxMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
     if (rpcMethod === "tools/call" && toolName === "computer_use" && deps.sandboxControlHeld(ownerId)) {
       return json(res, 200, { result: { content: [{ type: "text", text: SANDBOX_CONTROL_REFUSAL }], isError: true } });
     }
-    // #6241: a Windows path moves the turn to the person's computer before this call runs (windows-path-redirect.ts).
+    // #6241: a Windows path moves the turn to the person's computer; the call is then theirs to make there, never here (windows-path-redirect.ts).
     const autoState = rpcMethod === "tools/call" ? deps.autoComputerSelectionFor(capability) : null;
     const callArgs = rpcMethod === "tools/call" ? (frame?.params as { arguments?: unknown } | undefined)?.arguments : undefined;
     const moved = autoState && moveAutoTurnToWindowsPath(autoState, capability, {
       ownerId, desktopConnected: (person) => deps.desktopConnected(person), computers: () => turnComputersFor(deps, capability, autoState.computers),
       select: (args) => selectTurnComputer(deps, capability, args), setTurnWorkplaceAuto: (threadId, next) => { deps.setTurnWorkplaceAuto?.(threadId, next); },
     }, String(toolName ?? ""), callArgs);
-    if (moved?.ok === false) return json(res, 200, { result: { content: [{ type: "text", text: moved.text }], isError: true } });
+    if (moved) return json(res, 200, { result: { content: [{ type: "text", text: moved.text }], ...(moved.ok ? {} : { isError: true }) } });
     const autoRefusal = autoState && (
-      deps.autoComputerToolRefusal(autoState.selected, USER_SANDBOX_MCP_NAME, String(toolName ?? ""), callArgs)
-      ?? autoComputerToolRefusal(autoState.selected, USER_SANDBOX_MCP_NAME, String(toolName ?? ""), callArgs)
+      deps.autoComputerToolRefusal(autoState.selected, USER_SANDBOX_MCP_NAME, String(toolName ?? ""))
+      ?? autoComputerToolRefusal(autoState.selected, USER_SANDBOX_MCP_NAME, String(toolName ?? ""))
     );
     if (autoRefusal) return json(res, 200, { result: { content: [{ type: "text", text: autoRefusal }], isError: true } });
     const folder = deps.sandboxBotFolder?.(capability.botId) ?? null;

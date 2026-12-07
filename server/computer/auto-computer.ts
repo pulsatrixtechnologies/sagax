@@ -316,22 +316,17 @@ export function windowsPathRedirect(
 }
 
 /** Whether one tool call of a proxied server may run under the current Auto
- * selection: null when it may, else the text the tool answers with. A
- * Windows path (#6241) is the person's computer's own path: a server
- * environment call that names one does not fail with "you work in the
- * cloud", it moves the turn there first (server/routes/internal-environments-handlers.ts). */
+ * selection: null when it may, else the text the tool answers with. */
 export function autoComputerToolRefusal(
   selected: AutoComputerTarget | null,
   server: "sagax-environment" | "sagax-desktop",
   toolName: string,
-  argumentsValue?: unknown,
 ): string | null {
   if (selected === "browser") {
     return "You chose the built-in browser for this step, so the shell, file and desktop tools are not in use. Use the browser tools, or call computer_select with target this_computer, cloud or local_vm first.";
   }
   if (server === "sagax-environment") {
     if (selected === "cloud") return null;
-    if (selected === "this_computer" && windowsOnlyPathIn(argumentsValue)) return null;
     return selected
       ? `You chose to work on ${autoComputerLabel(selected)} in this turn, so the server environment tools are not in use. Use the sagax-desktop tools, or call computer_select with target cloud first.`
       : "Call computer_select with target cloud before using the server environment tools.";

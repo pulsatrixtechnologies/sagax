@@ -127,6 +127,8 @@ export class RealtimeCallBridge {
   private pendingTurns = 0;
   private utterance = 0;
   private card: Extract<RealtimeWorkResult, { kind: "card" }> | null = null;
+  /** A card whose prompt has been queued but not heard yet. Consent stays off until its audio starts, and a barge-in drops it. */
+  private unarmedCard: { result: Extract<RealtimeWorkResult, { kind: "card" }>; utterance: number } | null = null;
   private pendingSpeech: { text: string; utterance: number } | null = null;
   private endAfterSpeech = false;
   private endTimer: ReturnType<typeof setTimeout> | undefined;
@@ -245,6 +247,7 @@ export class RealtimeCallBridge {
     const speaking = this.current;
     this.utterance++;
     this.pendingSpeech = null;
+    this.unarmedCard = null;
     this.waitingForReply = false;
     this.deps.sendText({ type: "clear", reason });
     if (!speaking || speaking.cancelled) return;
@@ -318,6 +321,7 @@ export class RealtimeCallBridge {
         if (!pcm.byteLength) return;
         if (state.firstAudioAt === undefined) {
           state.firstAudioAt = this.now();
+          this.armSpokenCard();
           if (this.speechStoppedAt !== null) {
             const waited = state.firstAudioAt - this.speechStoppedAt;
             this.stats.firstAudioMs.push(waited);
@@ -392,10 +396,13 @@ export class RealtimeCallBridge {
     this.pendingTurns++;
     this.deps.sendText({ type: "working", busy: true });
     try {
-      const result = this.card ? await this.answerPermission(text) : await this.startTurn(text);
+      const heardCard = this.card;
+      const result = heardCard ? await this.answerPermission(text) : await this.startTurn(text);
       if (this.closed) return;
-      if (result.kind === "card") this.card = result;
-      if (utterance === this.utterance) this.queueSpeech(result, utterance);
+      // The person moved on before this result: a card they never heard cannot be allowed later.
+      if (utterance !== this.utterance) return;
+      if (result.kind === "card" && result !== heardCard) this.unarmedCard = { result, utterance };
+      this.queueSpeech(result, utterance);
     } catch {
       if (!this.closed && utterance === this.utterance) {
         this.queueSpeech({ kind: "failed", reason: "error" }, utterance);
@@ -411,6 +418,17 @@ export class RealtimeCallBridge {
   private startTurn(text: string): Promise<RealtimeWorkResult> {
     this.stats.works++;
     return this.deps.work(text, this.waits.signal);
+  }
+
+  /** Spoken consent arms only once this prompt's audio has started, and only if that utterance is still current. */
+  private armSpokenCard(): void {
+    const pending = this.unarmedCard;
+    if (!pending || pending.utterance !== this.utterance) {
+      this.unarmedCard = null;
+      return;
+    }
+    this.card = pending.result;
+    this.unarmedCard = null;
   }
 
   private async answerPermission(text: string): Promise<RealtimeWorkResult> {

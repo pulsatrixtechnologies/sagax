@@ -929,6 +929,22 @@
         }
       }
     },
+    "The server is unreachable.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server is unreachable."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur est injoignable."
+          }
+        }
+      }
+    },
     "The watch listens around you until you stop. The red pill shows how long it has been listening.": {
       "localizations": {
         "en": {

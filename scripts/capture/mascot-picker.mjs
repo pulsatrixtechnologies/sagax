@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Headless captures of the mascot picker (#5369 / #5983): the panel open under
- * the bot page's mascot, Bot / Characters / Upload tabs, the skins list with a
- * padlock, the free colour, the gear's settings and the Upload form, light and
+ * the bot page's mascot, Bot / Characters tabs, the skins list with a
+ * padlock, the free colour and the gear's settings, light and
  * dark, English and French. Also measures what the grid costs: the time the
  * panel takes to open, and the frames a second with every thumbnail live and
  * with only the hovered one live.
@@ -173,10 +173,6 @@ try {
         await each("skins-locked", { shape: "cup", shapeSkin: "plain", locked: "1" }, async (page) => { await page.locator("[data-mascot-skins-open]").click(); await page.waitForSelector("[data-mascot-skins]"); });
         await each("free-color", { shape: "star", bodyColor: "#c2185b", color: "pink" }, async (page) => { await page.locator("[data-mascot-color-custom]").hover(); });
         await each("gear", { shape: "cup", material: "glass" }, async (page) => { await page.locator("[data-mascot-picker-gear]").click(); await page.waitForSelector('[data-mascot-picker-layer="gear"]'); });
-        await each("upload", { shape: "cup" }, async (page) => {
-          await page.locator('[data-mascot-picker-tab="upload"]').click();
-          await page.waitForSelector("[data-mascot-add]");
-        });
       }
     }
     // one capture of the popover opened from the right panel's mascot [D-20261130-046]
@@ -208,7 +204,7 @@ try {
   }
   // each view beside the upstream picker's own capture (the study's, dark: the upstream site has no light theme)
   if (!measureOnly && upstreamDir) {
-    const views = [["shapes", "upstream-studio-dark-working-happy-glass.png"], ["shapes-flat", "upstream-studio-dark.png"], ["characters", "upstream-studio-dark.png"], ["skins-locked", "upstream-studio-dark.png"], ["free-color", "upstream-studio-dark.png"], ["gear", "upstream-studio-dark-settings.png"], ["upload", "upstream-studio-dark-import.png"]];
+    const views = [["shapes", "upstream-studio-dark-working-happy-glass.png"], ["shapes-flat", "upstream-studio-dark.png"], ["characters", "upstream-studio-dark.png"], ["skins-locked", "upstream-studio-dark.png"], ["free-color", "upstream-studio-dark.png"], ["gear", "upstream-studio-dark-settings.png"]];
     for (const skin of skins) {
       for (const lang of langs) {
         const context = await browser.newContext({ viewport: { width: 400, height: 300 }, deviceScaleFactor: 1 });

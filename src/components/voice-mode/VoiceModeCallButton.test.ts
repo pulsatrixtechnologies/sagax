@@ -19,14 +19,16 @@ describe("voice mode call button on an organization server", () => {
     const settings = { voice: "", speed: 1, language: "auto", tts } as const;
     for (const realtime of [true, false]) {
       const check = ready({ available: true, realtime, providers: { tts: [tts], stt: [tts] } });
-      expect(callVoiceRoute(check.status, "quasar", settings)).toEqual({ kind: "local", tts, stt: tts, canFallback: realtime });
+      expect(callVoiceRoute(check.status, "quasar", settings)).toEqual({ kind: "local", tts, stt: tts, canFallback: realtime, duplex: false });
       expect(voiceUnavailableView(check, { botId: "quasar", settings })).toBeNull();
     }
     const status = ready({ available: true, realtime: true, providers: { tts: ["xai"], stt: ["xai"] } }).status;
     // nothing offered speaks the picked source: the call keeps the realtime
     // voice, and the pill names the source that could not serve (#6331)
     expect(callVoiceRoute(status, "quasar", settings)).toEqual({ kind: "realtime", localUnavailable: false });
-    expect(callVoiceRoute(status, "quasar", { ...settings, tts: "xai" })).toEqual({ kind: "local", tts: "xai", stt: "xai", canFallback: true });
+    expect(callVoiceRoute(status, "quasar", { ...settings, tts: "xai" })).toEqual({ kind: "local", tts: "xai", stt: "xai", canFallback: true, duplex: false });
+    // the server says it runs the full-duplex call path: the call may use it
+    expect(callVoiceRoute(Object.assign({}, status, { duplex: true }), "quasar", { ...settings, tts: "xai" })).toMatchObject({ kind: "local", duplex: true });
   });
 
   it("offers a single unreachable notice and retry if a local source has no realtime fallback", () => {
@@ -50,7 +52,7 @@ describe("voice mode call button on an organization server", () => {
     for (const [tts, voice] of [["openai", "cedar"], ["elevenlabs", "abby"]] as const) {
       const settings = { voice: "", speed: 1, language: "auto", tts, voices: { [tts]: voice } } as const;
       const status = ready({ available: true, realtime: true, stt: "openai", providers: { tts: ["xai", tts], stt: ["xai", "openai"] } }).status;
-      expect(callVoiceRoute(status, "quasar", settings)).toEqual({ kind: "local", tts, stt: "openai", canFallback: true });
+      expect(callVoiceRoute(status, "quasar", settings)).toEqual({ kind: "local", tts, stt: "openai", canFallback: true, duplex: false });
       expect(voiceUnavailableView(ready({ available: true, realtime: true, stt: "openai", providers: { tts: ["xai", tts], stt: ["xai", "openai"] } }), { botId: "quasar", settings })).toBeNull();
     }
   });

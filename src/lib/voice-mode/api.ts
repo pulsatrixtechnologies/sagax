@@ -596,7 +596,7 @@ export function voiceModeRealtimeUrl(botId: string, settings: VoiceModeSettings,
 export type CallSpeechProvider = Exclude<VoiceTtsProvider, "auto">;
 
 export type CallVoiceRoute =
-  | { kind: "local"; tts: CallSpeechProvider; stt: Exclude<VoiceSttChoice, "auto">; canFallback: boolean }
+  | { kind: "local"; tts: CallSpeechProvider; stt: Exclude<VoiceSttChoice, "auto">; canFallback: boolean; /** the server runs the full-duplex call path */ duplex: boolean }
   | { kind: "realtime"; localUnavailable: boolean };
 
 /** Keep the speech provider the person chose for this bot on the call: a
@@ -616,7 +616,7 @@ export function callVoiceRoute(
     // an OpenAI or ElevenLabs choice speaks with that provider and hears
     // with the selected or resolved transcription provider, xAI by default
     const ear = stt !== "auto" && hearing.includes(stt) ? stt : status.stt && hearing.includes(status.stt) ? status.stt : hearing[0];
-    if (ear && hearing.includes(ear)) return { kind: "local", tts, stt: ear, canFallback: status.realtime === true };
+    if (ear && hearing.includes(ear)) return { kind: "local", tts, stt: ear, canFallback: status.realtime === true, duplex: status.duplex === true };
   }
   return status.realtime === true ? { kind: "realtime", localUnavailable: !isCatalogVoiceProvider(tts) } : null;
 }

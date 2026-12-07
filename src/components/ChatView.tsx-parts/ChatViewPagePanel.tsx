@@ -129,12 +129,15 @@ export function ChatViewPagePanel({
             onSend: (text: string, page: PageContextRef) => dispatch(pageAskSend(bot.id, text, page)),
           },
         } : {})}
+        // The docked composer sits at the page's foot, on its ground with a
+        // bot chat's bottom fade over the app's last row (PageSurface puts it
+        // in ChatBottomEdge, M-20261207-049): the app ends above it.
         footer={pageStage ? (
           <div
             ref={composerDockRef}
             data-composer-dock=""
             data-page-stage-chat="docked"
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-[3]"
+            className="pointer-events-none"
           >
             <PageBotStatus
               status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}

@@ -443,8 +443,8 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   A hangup closes the idle process
   (`releaseWarmSession`). Codex and the API drivers are not warmed (no
   hidden prompt is sent). A call turn and its warm run at the engine's low
-  effort (`server/voice/voice-call-effort.ts`: "low", never "none", a bot set
-  lower keeps its level, a Codex bot with no effort is left alone); the
+  effort when nobody chose an effort for the bot (`server/turns/turn-effort.ts`,
+  kind `call`: "low", never "none"; an effort the person chose stays); the
   model is unchanged (the call's model tier belongs to Auto, PR #153). The
   call's start and each heartbeat mark the person's server environment
   used (`UserSandboxManager.markUsed`, sandboxd `POST .../used`, starts

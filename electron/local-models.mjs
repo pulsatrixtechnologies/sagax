@@ -281,6 +281,13 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const MULTIPART_TYPE = /^multipart\/form-data;[ \t]*boundary=(?:"[0-9A-Za-z'()+_,\-./:=? ]{1,70}"|[0-9A-Za-z'()+_,\-./:=?]{1,70})$/i;
 /** The media answers sent back as bytes, never decoded as text. */
 const BINARY_TYPE = /^(?:audio\/|image\/|application\/octet-stream(?:$|[;\s]))/i;
+const SPEECH_STREAM_TYPE = /^(?:audio\/[\w.+-]+|application\/octet-stream)(?:[ \t]*;[\x20-\x7e]*)?$/i;
+/** A spoken answer relayed as it comes: its audio type (raw PCM, WAV, ...)
+ * on one printable header line, or null. The organization server checks
+ * each block by the same rule (server/desktop/desktop-chat-stream.ts). */
+export function speechStreamType(value) {
+  return typeof value === "string" && value.length <= 100 && SPEECH_STREAM_TYPE.test(value) ? value : null;
+}
 
 const refused = () => new Error("This local model request was refused.");
 
@@ -306,9 +313,12 @@ function requestBody(operation, media) {
  * A chat the server asked to stream (`arguments.streamResponse`, #5922) that
  * answers `text/event-stream` is relayed as it comes: blocks of at most
  * 32 KB through `postChunk` (the bridge's progress route), each acknowledged
- * before the next leaves, and the result names the bytes sent. Anything else
- * (media, a buffered chat, an older server) is buffered up to the cap and
- * returned as one result.
+ * before the next leaves, and the result names the bytes sent. A spoken
+ * answer the server asked to stream (a call's voice, M-20261207-025) goes
+ * the same way when it answers an audio type, each block naming that type:
+ * the call hears its first words while the rest is still being made.
+ * Anything else (an image, a buffered answer, an older server) is buffered
+ * up to the cap and returned as one result.
  */
 export async function executeLocalModel(operation, resolveBase, fetchImpl = globalThis.fetch, signal, allowMessages, resolveKey, postChunk) {
   if (!operation || typeof operation !== "object") throw refused();
@@ -352,10 +362,12 @@ export async function executeLocalModel(operation, resolveBase, fetchImpl = glob
   });
   const declared = response.headers.get("content-type");
   const contentType = declared ?? "application/json";
-  if (response.body && postChunk && operation.arguments?.streamResponse === true && response.ok
-    && operation.http_method === "POST" && ["/messages", "/chat/completions"].includes(operation.http_path)
-    && /^text\/event-stream(?:\s*;|$)/i.test(contentType)) {
-    return relayChatBody(response, cap, postChunk);
+  const relayed = response.body && postChunk && operation.arguments?.streamResponse === true && response.ok && operation.http_method === "POST";
+  if (relayed && ["/messages", "/chat/completions"].includes(operation.http_path) && /^text\/event-stream(?:\s*;|$)/i.test(contentType)) {
+    return relayBody(response, cap, postChunk);
+  }
+  if (relayed && operation.http_path === "/audio/speech" && speechStreamType(contentType)) {
+    return relayBody(response, cap, postChunk, contentType);
   }
   const reader = response.body?.getReader?.();
   const chunks = [];
@@ -390,15 +402,16 @@ export async function executeLocalModel(operation, resolveBase, fetchImpl = glob
 }
 
 /** Post the first bytes immediately, then combine bytes arriving during each
- * round trip. At most one packet is in flight and one is being filled. */
-async function relayChatBody(response, cap, postChunk) {
+ * round trip. At most one packet is in flight and one is being filled. A
+ * spoken answer's packets carry its audio type (`contentType`). */
+async function relayBody(response, cap, postChunk, contentType) {
   const reader = response.body.getReader();
   const pending = Buffer.allocUnsafe(32_768);
   let used = 0, offset = 0;
   let flight, failure;
   function flush() {
     if (!used || flight || failure) return;
-    const chunk = { offset, status: response.status, data: pending.subarray(0, used).toString("base64") };
+    const chunk = { offset, status: response.status, ...(contentType ? { contentType } : {}), data: pending.subarray(0, used).toString("base64") };
     offset += used;
     used = 0;
     flight = Promise.resolve().then(() => postChunk(chunk)).then(() => {
@@ -427,7 +440,8 @@ async function relayChatBody(response, cap, postChunk) {
     }
     while (flight) await flight;
     if (failure) throw failure;
-    return { localModel: offset ? { streamBytes: offset } : { status: response.status, contentType: "text/event-stream", body: "" } };
+    if (offset) return { localModel: { streamBytes: offset } };
+    return { localModel: contentType ? { status: response.status, contentType, bodyBase64: "" } : { status: response.status, contentType: "text/event-stream", body: "" } };
   } catch (error) {
     failure = error;
     await reader.cancel().catch(() => {});

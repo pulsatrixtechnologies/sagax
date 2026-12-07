@@ -1,30 +1,38 @@
 import type { ServerResponse } from "node:http";
+import { speechStreamType } from "../../electron/local-models.mjs";
 
-/** Bytes already delivered to the requesting engine, for one local chat job. */
+/** Bytes already delivered to the requesting engine, for one local job its
+ * computer streams back: a chat's SSE (#5922), or a spoken answer (`media`,
+ * a call's voice, M-20261207-025) in the audio type its first block names. */
 export class DesktopChatStream {
   bytes = 0;
   private status?: number;
+  private type?: string;
   private failed = false;
 
   private readonly response: ServerResponse;
   private readonly limit: number;
+  private readonly media: boolean;
 
-  constructor(response: ServerResponse, limit: number) {
+  constructor(response: ServerResponse, limit: number, media = false) {
     this.response = response;
     this.limit = limit;
+    this.media = media;
   }
 
   async append(value: unknown): Promise<boolean> {
     if (this.failed || this.response.destroyed || !value || typeof value !== "object") return false;
-    const { offset, status, data } = value as Record<string, unknown>;
+    const { offset, status, data, contentType } = value as Record<string, unknown>;
+    const type = this.media ? speechStreamType(contentType) : "text/event-stream";
     // The desktop slices UTF-8 bytes before encoding: no split scalar is lost.
-    if (offset !== this.bytes || typeof status !== "number" || !Number.isInteger(status) || status < 200 || status > 299
-      || (this.status !== undefined && status !== this.status) || typeof data !== "string" || !data.length || data.length > 43_692) return false;
+    if (offset !== this.bytes || typeof status !== "number" || !Number.isInteger(status) || status < 200 || status > 299 || !type
+      || (this.status !== undefined && (status !== this.status || type !== this.type)) || typeof data !== "string" || !data.length || data.length > 43_692) return false;
     const chunk = Buffer.from(data, "base64");
     if (!chunk.length || chunk.toString("base64") !== data || chunk.length > 32_768 || this.bytes + chunk.length > this.limit) return false;
     if (this.status === undefined) {
-      this.response.writeHead(status, { "content-type": "text/event-stream", "cache-control": "no-store" });
+      this.response.writeHead(status, { "content-type": type, "cache-control": "no-store" });
       this.status = status;
+      this.type = type;
     }
     this.bytes += chunk.length;
     if (this.response.write(chunk)) return true;

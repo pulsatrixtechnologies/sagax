@@ -22,6 +22,32 @@ export const OPENAI_VOICE_API = "https://api.openai.com/v1";
 export const OPENAI_PCM_RATE = 24_000;
 const BODY_MAX = 2_048;
 const SPEECH_VOICE_LOOKUP_MS = 250;
+/** M-20261207-025: a call checks its voice on a compatible server's list
+ * once, not before each sentence (a request through the person's computer
+ * every time). A voice found there is taken from this memory while the
+ * server is in use, and for this long after; a voice not found is looked up
+ * again, so a voice added meanwhile is still found. By API base, at most
+ * LISTED_VOICES_MAX of them. */
+const LISTED_VOICES_MS = 10 * 60_000;
+const LISTED_VOICES_MAX = 64;
+const listedVoices = new Map<string, { ids: ReadonlySet<string>; at: number }>();
+
+function rememberListedVoices(api: string, ids: ReadonlySet<string>): void {
+  listedVoices.delete(api);
+  listedVoices.set(api, { ids, at: Date.now() });
+  for (const oldest of listedVoices.keys()) {
+    if (listedVoices.size <= LISTED_VOICES_MAX) break;
+    listedVoices.delete(oldest);
+  }
+}
+
+/** The voice is on the list this server gave lately: the call goes on without asking again. */
+function listedLately(api: string, voice: string): boolean {
+  const known = listedVoices.get(api);
+  if (!known || Date.now() - known.at >= LISTED_VOICES_MS || !known.ids.has(voice)) return false;
+  known.at = Date.now();
+  return true;
+}
 
 export interface OpenAiVoiceOptions {
   /** the API base (tests: a fake server on loopback) */
@@ -219,7 +245,7 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
   }
 
   async function verifyListedVoice(voice: string | undefined, key: string, signal?: AbortSignal): Promise<void> {
-    if (!options.catalog || !voice) return;
+    if (!options.catalog || !voice || listedLately(api(), voice)) return;
     // Both catalog paths share a short budget before playback starts.
     const timeout = AbortSignal.timeout(SPEECH_VOICE_LOOKUP_MS);
     const lookup = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -228,7 +254,9 @@ export function createOpenAiVoice(options: OpenAiVoiceOptions = {}) {
       return request(path, speechCatalogRequest(key, lookup), true);
     }).catch(() => undefined);
     signal?.throwIfAborted();
-    if (!timeout.aborted && listed && !listed.some(({ id }) => id === voice)) throw new Error(catalogVoiceWord("voice"));
+    if (timeout.aborted || !listed) return;
+    if (listed.length) rememberListedVoices(api(), new Set(listed.map(({ id }) => id)));
+    if (!listed.some(({ id }) => id === voice)) throw new Error(catalogVoiceWord("voice"));
   }
 
   function speechBody(model: string, text: string, voice: string | undefined, format: "mp3" | "pcm" | "wav", speed?: number): string {

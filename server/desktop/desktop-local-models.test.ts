@@ -770,3 +770,49 @@ it.each([
     expect(await bridge.localModelChunk(id, session, secret, jobId, chunk)).toBe(false);
   } finally { bridge.close(); await response.catch(() => {}); }
 });
+
+// M-20261207-025: a call's voice from the person's computer is heard as the
+// computer makes it. The proxy answers in the audio type the first block
+// names, and refuses a block without an audio type or with another one.
+it("delivers a spoken answer's first audio before the linked desktop completes, in its audio type", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "desktop-speech-"));
+  dirs.push(dir);
+  const person = "pr_owner";
+  const session = "fixture-session";
+  const secret = "a".repeat(64);
+  const id = randomUUID();
+  const bridge = new DesktopBridges((key) => key === session ? person : null);
+  bridge.register({ id, name: "Test desktop", platform: "linux", attachmentsDir: "/tmp",
+    capabilities: { shell: false, browser: false, files: false, fetch: false, computer: false, localVm: false, localModels: true, localMedia: true } }, session, secret);
+  const service = new DesktopLocalModels(dir, bridge);
+  services.push(service);
+  await service.listen();
+  const endpoint = SEED_ENDPOINTS[0]!.id;
+  service.publish(person, { endpoints: [{ id: endpoint, label: "Test voice", models: ["fixture-voice"], details: [{ id: "fixture-voice", capabilities: ["audio.speech"] }] }] }, id);
+  const response = fetch(`${service.mediaEndpoints(person)[0]!.baseUrl}/audio/speech`, {
+    method: "POST", headers: { authorization: `Bearer ${grant(person)}`, "content-type": "application/json" },
+    body: JSON.stringify({ model: "fixture-voice", input: "Bonjour", response_format: "pcm" }),
+  });
+  try {
+    const job = await bridge.poll(id, session, secret, 2000);
+    expect(job?.operation).toMatchObject({ http_path: "/audio/speech", arguments: { streamResponse: true } });
+    const jobId = job!.id;
+    const first = Buffer.from([1, 0, 2, 0]);
+    const chunk = { offset: 0, status: 200, contentType: "audio/pcm", data: first.toString("base64") };
+    for (const contentType of [undefined, "text/event-stream", "audio/pcm\r\nx-evil: 1", `audio/${"x".repeat(100)}`]) {
+      expect(await bridge.localModelChunk(id, session, secret, jobId, { ...chunk, contentType })).toBe(false);
+    }
+    expect(await bridge.localModelChunk(id, session, secret, jobId, chunk)).toBe(true);
+    const answer = await response;
+    expect(answer.headers.get("content-type")).toBe("audio/pcm");
+    const body = answer.body!.getReader();
+    expect(Buffer.from((await body.read()).value!)).toEqual(first);
+    const last = Buffer.from([3, 0]);
+    // the type stays the first block's
+    expect(await bridge.localModelChunk(id, session, secret, jobId, { ...chunk, offset: first.length, contentType: "audio/wav", data: last.toString("base64") })).toBe(false);
+    expect(await bridge.localModelChunk(id, session, secret, jobId, { ...chunk, offset: first.length, data: last.toString("base64") })).toBe(true);
+    bridge.complete(id, session, secret, jobId, { localModel: { streamBytes: first.length + last.length } });
+    expect(Buffer.from((await body.read()).value!)).toEqual(last);
+    expect((await body.read()).done).toBe(true);
+  } finally { bridge.close(); await response.catch(() => {}); }
+});

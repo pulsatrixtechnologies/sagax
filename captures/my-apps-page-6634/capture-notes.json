@@ -1,0 +1,428 @@
+[
+  {
+    "scheme": "dark",
+    "reference": {
+      "file": "ref-conversation-dark.png",
+      "bar": [
+        {
+          "label": "Retour au chat",
+          "x": 12,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Renommer l'app",
+          "x": 554,
+          "y": 10,
+          "w": 231
+        },
+        {
+          "label": "Afficher la conversation",
+          "x": 1003,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Télécharger",
+          "x": 1047,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Épingler dans la barre du haut",
+          "x": 1091,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plus d'options",
+          "x": 1135,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plein écran",
+          "x": 1179,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Partager",
+          "x": 1223,
+          "y": 10,
+          "w": 103
+        }
+      ],
+      "menu": {
+        "items": [
+          "Versions (2)",
+          "Annoter l'app",
+          "Présenter",
+          "Modifier",
+          "Épingler dans la barre du haut",
+          "Commentaires",
+          "Refuser",
+          "Ouvrir dans une fenêtre"
+        ],
+        "file": "ref-conversation-menu-dark.png"
+      }
+    },
+    "conversationAfterX": {
+      "file": "conversation-after-x-dark.png",
+      "pagePanel": false,
+      "chatInert": false,
+      "focus": "the page card"
+    }
+  },
+  {
+    "scheme": "dark",
+    "before": {
+      "file": "before-my-apps-own-window-dark.png",
+      "bar": [
+        {
+          "label": "Retour au chat",
+          "x": 12,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Renommer l'app",
+          "x": 412,
+          "y": 10,
+          "w": 156
+        },
+        {
+          "label": "Télécharger",
+          "x": 689,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Épingler dans la barre du haut",
+          "x": 733,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plus d'options",
+          "x": 777,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plein écran",
+          "x": 821,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Partager",
+          "x": 865,
+          "y": 10,
+          "w": 103
+        }
+      ]
+    }
+  },
+  {
+    "scheme": "dark",
+    "myAppsList": "my-apps-list-dark.png",
+    "after": {
+      "file": "after-my-apps-app-page-dark.png",
+      "bar": [
+        {
+          "label": "Retour à Mes apps",
+          "x": 12,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Renommer l'app",
+          "x": 577,
+          "y": 10,
+          "w": 185
+        },
+        {
+          "label": "Télécharger",
+          "x": 1047,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Épingler dans la barre du haut",
+          "x": 1091,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plus d'options",
+          "x": 1135,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plein écran",
+          "x": 1179,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Partager",
+          "x": 1223,
+          "y": 10,
+          "w": 103
+        }
+      ],
+      "menu": {
+        "items": [
+          "Annoter l'app",
+          "Présenter",
+          "Modifier",
+          "Épingler dans la barre du haut",
+          "Commentaires",
+          "Ouvrir dans une fenêtre"
+        ],
+        "file": "after-my-apps-menu-dark.png"
+      },
+      "listInert": true,
+      "cover": {
+        "x": 0,
+        "y": 0,
+        "width": 1338,
+        "height": 809
+      },
+      "dialogs": 0,
+      "chatToggle": false,
+      "composer": false
+    },
+    "myAppsAfterX": {
+      "file": "my-apps-after-x-dark.png",
+      "scrollBefore": 247,
+      "scrollTop": 247,
+      "listInert": false,
+      "focus": "galleryPage0002"
+    }
+  },
+  {
+    "scheme": "dark",
+    "escapeClosesApp": true,
+    "stillOnMyApps": true
+  },
+  {
+    "scheme": "dark",
+    "manage": "manage-window-dark.png"
+  },
+  {
+    "scheme": "light",
+    "reference": {
+      "file": "ref-conversation-light.png",
+      "bar": [
+        {
+          "label": "Retour au chat",
+          "x": 12,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Renommer l'app",
+          "x": 554,
+          "y": 10,
+          "w": 231
+        },
+        {
+          "label": "Afficher la conversation",
+          "x": 1003,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Télécharger",
+          "x": 1047,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Épingler dans la barre du haut",
+          "x": 1091,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plus d'options",
+          "x": 1135,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plein écran",
+          "x": 1179,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Partager",
+          "x": 1223,
+          "y": 10,
+          "w": 103
+        }
+      ],
+      "menu": {
+        "items": [
+          "Versions (2)",
+          "Annoter l'app",
+          "Présenter",
+          "Modifier",
+          "Épingler dans la barre du haut",
+          "Commentaires",
+          "Refuser",
+          "Ouvrir dans une fenêtre"
+        ],
+        "file": "ref-conversation-menu-light.png"
+      }
+    },
+    "conversationAfterX": {
+      "file": "conversation-after-x-light.png",
+      "pagePanel": false,
+      "chatInert": false,
+      "focus": "the page card"
+    }
+  },
+  {
+    "scheme": "light",
+    "before": {
+      "file": "before-my-apps-own-window-light.png",
+      "bar": [
+        {
+          "label": "Retour au chat",
+          "x": 12,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Renommer l'app",
+          "x": 412,
+          "y": 10,
+          "w": 156
+        },
+        {
+          "label": "Télécharger",
+          "x": 689,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Épingler dans la barre du haut",
+          "x": 733,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plus d'options",
+          "x": 777,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plein écran",
+          "x": 821,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Partager",
+          "x": 865,
+          "y": 10,
+          "w": 103
+        }
+      ]
+    }
+  },
+  {
+    "scheme": "light",
+    "myAppsList": "my-apps-list-light.png",
+    "after": {
+      "file": "after-my-apps-app-page-light.png",
+      "bar": [
+        {
+          "label": "Retour à Mes apps",
+          "x": 12,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Renommer l'app",
+          "x": 577,
+          "y": 10,
+          "w": 185
+        },
+        {
+          "label": "Télécharger",
+          "x": 1047,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Épingler dans la barre du haut",
+          "x": 1091,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plus d'options",
+          "x": 1135,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Plein écran",
+          "x": 1179,
+          "y": 10,
+          "w": 36
+        },
+        {
+          "label": "Partager",
+          "x": 1223,
+          "y": 10,
+          "w": 103
+        }
+      ],
+      "menu": {
+        "items": [
+          "Annoter l'app",
+          "Présenter",
+          "Modifier",
+          "Épingler dans la barre du haut",
+          "Commentaires",
+          "Ouvrir dans une fenêtre"
+        ],
+        "file": "after-my-apps-menu-light.png"
+      },
+      "listInert": true,
+      "cover": {
+        "x": 0,
+        "y": 0,
+        "width": 1338,
+        "height": 809
+      },
+      "dialogs": 0,
+      "chatToggle": false,
+      "composer": false
+    },
+    "myAppsAfterX": {
+      "file": "my-apps-after-x-light.png",
+      "scrollBefore": 247,
+      "scrollTop": 247,
+      "listInert": false,
+      "focus": "galleryPage0002"
+    }
+  },
+  {
+    "scheme": "light",
+    "escapeClosesApp": true,
+    "stillOnMyApps": true
+  },
+  {
+    "scheme": "light",
+    "manage": "manage-window-light.png"
+  }
+]

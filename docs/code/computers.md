@@ -320,6 +320,29 @@ lui-même." On every server (solo and organization):
   `server/host-lazy-claim.e2e.test.ts`, `server/group-local-vm.e2e.test.ts`,
   `server/place-view.e2e.test.ts`, `server/desktop/desktop-bridge.e2e.test.ts`.
 
+## One computer, one row (2026-12-06, M-20261206-069)
+
+A Mac's `os.hostname()` follows the network it is on (`name.localdomain` from a
+router, `name.local` with none), and the app registered under it: each network
+made the same Mac a new row in My devices, back at Always allow, and "mon Mac"
+could point at the copy asleep while the Mac was open. A turn launched by a
+voice assistant in a car then never reached it.
+
+- The app (`computerIdentity` in `electron/computer-identity.mjs`) registers a Mac
+  under the name the person gave it (`scutil --get ComputerName`, read at each
+  registration) and sends its network names as `aliases` (`os.hostname()`, and
+  `LocalHostName.local`). Windows and Linux keep their host name. A server that
+  predates `aliases` refuses the field (400) and the next offer goes without it.
+- The server (`DesktopBridges.register`, `fold`) folds into the registering
+  computer's row the rows of its aliases and the rows the same app install left
+  under other names (a one-way tag of its sign-in session, `KnownDevice.app`,
+  never the session itself): so an older app that sends no aliases keeps one
+  row too. A computer of theirs connected right now under one of those names,
+  from another session, stays its own row. The stricter access level of the
+  folded rows stays (Never, then Ask every time, then Always allow), so a fold
+  never opens a computer the person closed (D-20261129-009); the name they gave
+  it follows it; the old name's Apple apps go, the app reports its own again.
+
 ## A connector turn is an app turn (2026-12-06, M-20261129-037, #6559)
 
 A turn an AI client launches for the person (the member API `send_prompt`,
@@ -353,6 +376,11 @@ that named one never works on another.
   stay, because a person names a machine with them. An unknown name and a name
   that could be two of theirs are refused with their real names; a computer set
   to Never allow is refused by name.
+- The kind of computer names one too (2026-12-06): "mon Mac", "the MacBook
+  Pro", "Windows" name their computers of that system (`SYSTEM_WORDS`; "pc" is
+  not one, a person says PC of any computer), only when no name of theirs
+  answers, so with a "Mac mini" and a "Portable" "mon Mac" is still the Mac
+  mini. A Mac whose name does not say Mac ("ADA-MBP.localdomain") is reached.
 - `namedComputerIn` reads the person's message with a stricter rule than a name
   the bot is given (2026-11-30, review of this lot): their words settle a
   machine when they say the whole of one of their computer names (or its device
@@ -1064,7 +1092,7 @@ in Edit persona > Access, labelled Computer
 Above the screen, one segmented control (`ScreenPicker`) when there is more
 than one choice (2026-10-11): Cloud, then each of the person's online
 computers that can run a Local VM, by the name its Sagax app registered
-(`os.hostname()`), the most recently seen first (`computerChoices` in
+(see "One computer, one row" below), the most recently seen first (`computerChoices` in
 `src/lib/desktop-bridge.ts`), so a person with two PCs sees two Local VMs.
 A dot marks where the bot works; the first screen shown is that one
 (`chosenComputer`). Picking one changes only what is shown and where that

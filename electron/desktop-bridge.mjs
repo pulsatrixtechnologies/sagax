@@ -24,6 +24,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { assertOutsideProtected, createSharedCua, personalSecretPaths, protectedIdentities, sharedComputerError } from "./shared-computer-access.mjs";
 import { createLendingActivity, describeBridgeOperation } from "./lending-activity.mjs";
+import { computerIdentity, registerComputer } from "./computer-identity.mjs";
 import { openDesktopTunnel } from "./desktop-tunnel.mjs";
 import { loginShellArgv, openBridgeTerminal } from "./desktop-terminal.mjs";
 import { createLocalVm } from "./local-vm.mjs";
@@ -661,7 +662,9 @@ export async function executeBridgeOperation(operation, deps, signal) {
 export function createDesktopBridge({
   environment, fetch: fetchImpl, cookieHeader, home = os.homedir(), attachmentsDir, protectedPaths = [], activityFile,
   fetchUrl = globalThis.fetch, browse, cuaConnection, hostControl, resolveProxy, proxyCredentials, lookup, tunnelConnect, appPorts, WebSocketImpl = globalThis.WebSocket,
-  platform = process.platform, hostname = os.hostname(), onChange = () => {}, localVm = createLocalVm(), retryMs = 5000,
+  // `hostname`: a fixed name (tests); else the name is read at each
+  // registration (electron/computer-identity.mjs), so a renamed Mac is seen on reconnect.
+  platform = process.platform, hostname = undefined, identity = () => computerIdentity({ platform }), onChange = () => {}, localVm = createLocalVm(), retryMs = 5000,
   localModelFreshMs = LOCAL_MODEL_FRESH_MS,
   // The per-loopback-server API key the person set on THIS computer, by base
   // URL. Desktop-side only (electron/local-model-keys.mjs): it is used to set
@@ -725,7 +728,7 @@ export function createDesktopBridge({
           if (session?.kind !== "session") throw Object.assign(new Error("Sign in to this server first"), { quiet: true });
           if (env.org && session?.identity !== "perspicax") throw Object.assign(new Error("Sign in to this server first"), { quiet: true });
           const registration = {
-            id, name: hostname.slice(0, 120) || "Computer", platform: ["darwin", "win32", "linux"].includes(platform) ? platform : "linux", attachmentsDir,
+            id, platform: ["darwin", "win32", "linux"].includes(platform) ? platform : "linux", attachmentsDir,
             capabilities: { shell: true, files: true, fetch: true, browser: Boolean(browse), computer: Boolean(cuaConnection), localVm: true },
           };
           // Newest first: a server that predates a capability rejects it (400), so step back.
@@ -740,14 +743,7 @@ export function createDesktopBridge({
             { ...registration.capabilities, localModels: true },
             registration.capabilities,
           ];
-          for (let index = 0; ; index += 1) {
-            try {
-              await request(env, "/api/desktop-bridge/connect", { ...registration, capabilities: offers[index] }, signal, secret);
-              break;
-            } catch (error) {
-              if (error?.status !== 400 || index === offers.length - 1) throw error;
-            }
-          }
+          await registerComputer({ hostname, identity, registration, offers, send: body => request(env, "/api/desktop-bridge/connect", body, signal, secret) });
           registered = { id, secret };
           backoff.reset();
           set({ connected: true, error: undefined });

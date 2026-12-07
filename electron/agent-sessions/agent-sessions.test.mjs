@@ -43,6 +43,35 @@ describe("coding session inbox", () => {
     }
   });
 
+  it("hands a message queued while the session works to the end of that turn, where the engine continues", async () => {
+    const channel = await startSessionChannel();
+    try {
+      const hook = (engine, event, fields = {}) => runSessionHook(engine, { ...codingSession, session_id: engine, ...fields, hook_event_name: event }, channel.hook);
+      const queue = async (engine) => {
+        await hook(engine, "SessionStart");
+        const session = channel.operate({ kind: "list" }, "workspace").sessions.find(row => row.engine === engine);
+        return channel.operate({ kind: "send", actor: "ada/planner", session: session.id, message: "Answer with ORBIT." }, "workspace").messageId;
+      };
+      const read = (messageId) => channel.operate({ kind: "read", actor: "ada/planner", messageId }, "workspace");
+      for (const engine of ["claude", "codex", "qwen"]) {
+        const messageId = await queue(engine);
+        const ended = await hook(engine, "Stop", { last_assistant_message: "Tests are green." });
+        assert.equal(ended.decision, "block");
+        assert.match(ended.reason, /Answer with ORBIT\./);
+        assert.equal(read(messageId).status, "delivered");
+        assert.deepEqual(await hook(engine, "Stop", { stop_hook_active: true, last_assistant_message: `SAGAX_REPLY ${messageId} ORBIT` }), {});
+        assert.deepEqual(read(messageId), { status: "replied", reply: "ORBIT" });
+      }
+      // an engine whose turn end cannot continue keeps the message for its next prompt
+      const waiting = await queue("pi");
+      assert.deepEqual(await hook("pi", "Stop", { last_assistant_message: "done" }), {});
+      assert.equal(read(waiting).status, "queued");
+      assert.match((await hook("pi", "UserPromptSubmit")).hookSpecificOutput.additionalContext, /Answer with ORBIT\./);
+    } finally {
+      channel.close();
+    }
+  });
+
   it("separates hook and app credentials and ages out crashed sessions", async () => {
     const channel = await startSessionChannel();
     try {

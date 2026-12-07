@@ -22,7 +22,7 @@ export function createSessionInbox(now = Date.now) {
   }
 
   function hook(event) {
-    const { engine, native, phase, cwd, name, replies } = event ?? {};
+    const { engine, native, phase, cwd, name, replies, deliver } = event ?? {};
     if (!ENGINES.has(engine) || typeof native !== "string" || !native || native.length > 200) return {};
     if (!["start", "prompt", "stop", "end", "reply"].includes(phase)) return {};
     prune();
@@ -39,7 +39,8 @@ export function createSessionInbox(now = Date.now) {
     if (Array.isArray(replies) && (phase === "stop" || phase === "reply")) {
       for (const reply of replies.slice(0, 10)) recordReply(session, reply);
     }
-    if (phase !== "prompt") return {};
+    // a prompt takes queued messages; so does a turn end whose engine continues there
+    if (phase !== "prompt" && !(phase === "stop" && deliver === true)) return {};
     const pending = [];
     for (const message of messages.values()) {
       if (message.session !== session || message.status !== "queued") continue;

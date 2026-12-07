@@ -76,6 +76,8 @@ it.each(["openaiCompat", "groq", "meta"] as const)("%s runs structured MCP calls
     }
     let body = "";
     for await (const chunk of req) body += chunk;
+    // Sagax also asks a model server of this machine what it announces (GET /props, #6597): no chat round
+    if (!body.trim()) { res.writeHead(404); res.end("{}"); return; }
     const request = JSON.parse(body) as ChatRequest & { stream?: boolean };
     // #3671: a bot's background one-shot (memory upkeep's tidy a minute
     // after start, a capture once a chat goes quiet) is answered with

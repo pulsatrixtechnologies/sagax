@@ -92,7 +92,9 @@ export interface PageDataRouteDeps extends Omit<PageCapCallDeps, "pages" | "name
   now?(): number;
 }
 
-const ROUTE = /^\/api\/pages\/([\w-]+)\/(capabilities|viewer|data\/([\w-]+)|data-refresh)$/;
+const ROUTE = /^\/api\/pages\/([\w-]+)\/(capabilities|viewer|data\/([\w-]+))$/;
+// #6378: Refresh now, POST only (its own constant, so the route table sees one method per form)
+const REFRESH_ROUTE = /^\/api\/pages\/([\w-]+)\/(data-refresh)$/;
 const APPROVAL_ROUTE = /^\/api\/pages\/([\w-]+)\/data-approvals\/([\w-]+)$/;
 const LINK_ROUTE = /^\/api\/pages\/([\w-]+)\/link-approvals$/;
 
@@ -138,7 +140,8 @@ export function createPageDataRoutes(deps: PageDataRouteDeps): RouteHandler {
 
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     const approval = method === "POST" ? APPROVAL_ROUTE.exec(path) : null;
-    const match = method === "GET" || (method === "POST" && path.endsWith("/data-refresh")) ? ROUTE.exec(path) : null;
+    const match = method === "GET" ? ROUTE.exec(path)
+      : method === "POST" ? REFRESH_ROUTE.exec(path) : null;
     const link = deps.links && (method === "GET" || method === "POST" || method === "DELETE") ? LINK_ROUTE.exec(path) : null;
     // #3413 lots 3 to 7 (server/routes/page-cap-calls.ts)
     const store = method === "GET" || method === "POST" || method === "PUT" || method === "DELETE" ? PAGE_STORE_ROUTE.exec(path) : null;

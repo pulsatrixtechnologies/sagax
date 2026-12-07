@@ -127,7 +127,8 @@ describe("page data: the reader's own data, never another's", () => {
     expect(refresh.refreshNow).toHaveBeenCalledWith("page-1");
     expect(ran.body).toEqual({ refresh: { ...stored, at: NOW + 5 } });
     expect((await call(routes, as("person-a"), "/api/pages/page-1/refresh")).result).toBe(PASS);
-    expect((await call(routes, as("person-a"), "/api/pages/page-1/data-refresh")).status).toBe(404);
+    // a GET is no route of Refresh now: passed on like any unknown path, so the route table classes POST only
+    expect((await call(routes, as("person-a"), "/api/pages/page-1/data-refresh")).result).toBe(PASS);
 
     expect((await call(routes, as("person-b"), "/api/pages/page-1/data-refresh", "POST", {})).status).toBe(403);
     expect((await call(routes, as("person-a", true), "/api/pages/page-1/data-refresh", "POST", {})).status).toBe(403);

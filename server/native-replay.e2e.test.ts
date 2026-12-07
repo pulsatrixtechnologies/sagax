@@ -14,6 +14,8 @@ it("sends history once through the real OpenAI-compatible server route after a r
     }
     let body = "";
     for await (const chunk of req) body += chunk;
+    // Sagax also asks a model server of this machine what it announces (GET /props, #6597): no chat round
+    if (!body.trim()) { res.writeHead(404); res.end("{}"); return; }
     requests.push(JSON.parse(body));
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: "Fixture reply" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);

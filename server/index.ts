@@ -1251,6 +1251,7 @@ import { teamWorkClearSteps } from "../shared/team-work.ts";
 import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts";
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
+import { pageOrgRule, startPageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
@@ -6014,7 +6015,7 @@ bindLeafHost({
   get STATIC_DIR() { return STATIC_DIR; },
   get templateLinks() { return templateLinks; },
   get publishedPages() { return publishedPages; },
-  get pageLive() { return pageLive; },
+  get pageLive() { return pageLive; }, get pageSources() { return pageSources; }, get pageDataApprovals() { return pageDataApprovals; }, get pageReaderConnectors() { return pageReaderConnectors; },
   get workspaceRestore() { return workspaceRestore; },
   get workspaceMaintenance() { return workspaceMaintenance; },
   get ENVIRONMENT_ID() { return ENVIRONMENT_ID; },
@@ -12938,6 +12939,7 @@ const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
 });
+const pageDataRefresh = startPageDataRefresh(getLeafHost);
 // #3413 lot 7: the reader's own connectors, through the same hub and
 // reading as call_connector, judged by their bot's own approval path
 // (owner decision of 2026-11-10): their own rules and the organization's
@@ -12979,15 +12981,11 @@ ROUTES.push(createPageDataRoutes({
   // the organization's Deny and Ask first for one call a page makes (a data
   // read, a model question), in the reader's context: no bot of the page's
   // owner is named (an organization rule applies to every bot and person)
-  orgRule: ({ tool, mcpTool, summary, input, readOnly }) => {
-    const rules = customRules.orgRules().filter((rule) => rule.enabled);
-    if (!rules.length) return "none";
-    const { decision } = reviewCustomRules(rules, { tool, mcpTool, summary, input, hints: { readOnly } }, "");
-    return decision.kind === "deny" ? "deny" : decision.kind === "ask" ? "ask" : "none";
-  },
+  orgRule: (call) => pageOrgRule(customRules.orgRules(), call),
   approvals: pageDataApprovals,
   links: pageLinkApprovals,
   watch: pageDataWatch,
+  refresh: pageDataRefresh,
   store: pageStore,
   files: pageFiles,
   // #3413 lot 6: a version the page proposes is its reader's own edit

@@ -425,6 +425,10 @@ export interface PublishedPageSummary {
   pinned?: boolean;
   /** The person allowed the bot to replace the published version. */
   keepUpdated?: boolean;
+  /** #6378: the person's schedule for declared data. Absent: never set.
+   * `at` is when it last ran (null before the first run). `error` is the
+   * last failure, for them only. */
+  dataRefresh?: { enabled: boolean; intervalSeconds: number; at: number | null; waiting: boolean; error: string };
   /** Application style, or the look the app was written with. */
   appearance?: PageAppearance;
   /** This draft is available only in its originating conversation. */

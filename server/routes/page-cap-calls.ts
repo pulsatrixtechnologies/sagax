@@ -24,7 +24,11 @@
 // reader's click and through the reader's own approval path: the
 // organization's Deny refuses it, its Ask first and any level but Full
 // access ask the reader on the card (Allow once is one call). Every call
-// goes to the reader's action journal.
+// goes to the reader's action journal. A read the page's own person makes
+// is the one their page's data schedule runs again (#6378,
+// server/pages/page-data-refresh.ts): through this same call, with no card
+// (`unattended`: an Ask first runs on the person's Always allow only, never
+// spends their Allow once, and otherwise waits, ask_first).
 //
 // A version the page proposes is the edit of the reader who clicked, for
 // the page's person and its editors only (anyone else: not_allowed); it is a
@@ -127,6 +131,9 @@ export interface PageCapCallDeps {
     /** Every call, in the reader's action journal. */
     journal?(input: { viewer: NonNullable<PageViewer>; pageId: string; mcpTool: string; summary: string; decision: "auto-approved" | "user-approved" | "auto-denied"; source: "connector-read" | "full-access" | "user" | "custom-rule" | "custom-rule-deny" }): void;
   };
+  /** #6378: a connector read the page's own person just made, which their
+   * page's data schedule runs again. */
+  connectorRead?(pageId: string, read: { connector: string; tool: string; arguments: Record<string, unknown>; by: string }): void;
   /** Lot 5: the files readers add. */
   files?: PageFiles;
   /** Lot 4: one tool-free answer on the reader's own engine and account. */
@@ -283,6 +290,7 @@ export function createPageCapCalls(deps: PageCapCallDeps): { handle(ctx: PageCap
   };
 
   const connectorCall = async (ctx: PageCapCallContext): Promise<void> => {
+    const body = await ctx.readBody(ctx.req) as Record<string, unknown> | null;
     const outcome = await runPageConnectorCall(deps, {
       caps: ctx.caps,
       version: ctx.version,
@@ -290,8 +298,12 @@ export function createPageCapCalls(deps: PageCapCallDeps): { handle(ctx: PageCap
       person: ctx.who.by,
       viewer: ctx.viewer,
       lang: ctx.lang,
-    }, await ctx.readBody(ctx.req) as Record<string, unknown> | null);
-    if (outcome.kind === "ok") return ctx.json(ctx.res, 200, outcome.body);
+    }, body);
+    if (outcome.kind === "ok") {
+      // #6378: the person's own read is the one their page's schedule runs again
+      if (outcome.read && ctx.who.owner) deps.connectorRead?.(ctx.page.id, { connector: String(body!.connector), tool: String(body!.tool), arguments: (body!.arguments ?? {}) as Record<string, unknown>, by: ctx.who.by });
+      return ctx.json(ctx.res, 200, outcome.body);
+    }
     if (outcome.kind === "ask") return ctx.json(ctx.res, 409, outcome.body);
     return ctx.refuse(outcome.status, outcome.code, outcome.extra);
   };
@@ -310,7 +322,7 @@ export function createPageCapCalls(deps: PageCapCallDeps): { handle(ctx: PageCap
 /** What one connector.call decided. The published-page route and a chat
  * app's route both return this. The rules live here, once. */
 export type PageConnectorCallOutcome =
-  | { kind: "ok"; body: PageConnectorAnswer }
+  | { kind: "ok"; body: PageConnectorAnswer; read: boolean }
   | { kind: "ask"; body: PageActAskFirst }
   | { kind: "refuse"; status: number; code: PageCapError; extra?: Record<string, unknown> };
 
@@ -327,6 +339,8 @@ export async function runPageConnectorCall(
     person: string;
     viewer: NonNullable<PageViewer>;
     lang: "fr" | "en";
+    /** #6378: the page's data schedule, with nobody there: no card opens. */
+    unattended?: boolean;
   },
   body: Record<string, unknown> | null,
 ): Promise<PageConnectorCallOutcome> {
@@ -370,8 +384,13 @@ export async function runPageConnectorCall(
   const card = verdict.rule === "ask" || (outbound && verdict.rule !== "allow" && !verdict.acts);
   if (card) {
     const ask = { person: env.person, pageId: env.scopeId, version, source: `connector:${mcpTool}` };
-    if (!deps.approvals || !deps.approvals.use(ask)) {
-      if (!deps.approvals) return { kind: "refuse", status: 503, code: "unavailable" };
+    if (!deps.approvals) return { kind: "refuse", status: 503, code: "unavailable" };
+    // a schedule's read, with nobody there, never spends the person's Allow
+    // once (that is for their own click): it runs on their Always allow
+    // only, else it opens no card and waits for their answer
+    if (env.unattended) {
+      if (!deps.approvals.keptAlways(ask)) return { kind: "refuse", status: 409, code: "ask_first" };
+    } else if (!deps.approvals.use(ask)) {
       const answer: PageActAskFirst = { error: fr ? `Cette page veut utiliser ${entry.name} avec ton compte : ${toolId}.` : `This page wants to use ${entry.name} with your account: ${toolId}.`, code: "ask_first", approvalId: deps.approvals.open(ask), source: ask.source, label: summary, version, by: verdict.rule === "ask" && verdict.by ? verdict.by : "page", always: deps.approvals.alwaysOffered() };
       return { kind: "ask", body: answer };
     }
@@ -381,7 +400,7 @@ export async function runPageConnectorCall(
   if (result.needsSignIn) return { kind: "refuse", status: 503, code: "unavailable", extra: { error: fr ? `${entry.name} attend que tu te connectes de nouveau.` : `${entry.name} is waiting for you to sign in again.` } };
   if (result.isError) return { kind: "refuse", status: 502, code: "unavailable", extra: { error: result.text.slice(0, 2_000) } };
   // the call ran (a change is made): an answer too large is cut, never refused
-  return { kind: "ok", body: fitAnswer({ connector: entry.name, account: account.label, tool: toolId, text: result.text }) };
+  return { kind: "ok", body: fitAnswer({ connector: entry.name, account: account.label, tool: toolId, text: result.text }), read: !outbound };
 }
 
 /** A connector's answer within PAGE_CAP_LIMITS.answerBytes: its text cut

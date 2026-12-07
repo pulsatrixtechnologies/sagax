@@ -22,7 +22,7 @@ import type { AchievementCategory } from "../../../shared/achievements";
 import type { ViewerCapabilities } from "../../../shared/viewer-capabilities";
 import type { ModelVariantOption, RuntimeEvent } from "../../../shared/runtime-events";
 import type { MausColor, MausMotion } from "@/lib/mascot";
-import type { BotAvatarCrop } from "../../../shared/bot-avatar";
+import type { BotAvatarCrop, GroupPicture } from "../../../shared/bot-avatar";
 import type { BotPublicProfile } from "../../../shared/bot-public-profile";
 import { approvalModeFor, threadApprovalFields, type ApprovalMode } from "../../../shared/approval-mode";
 import type { ProactiveMode } from "../../../shared/proactive-mode";
@@ -220,7 +220,7 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
 export type GroupDefaultResponder = import("../../../shared/wire").GroupDefaultResponder;
 
 /** A room: several bots + you in one shared thread. */
-export interface Group {
+export interface Group extends GroupPicture {
   usage?: GroupThreadUsage | null;
   id: string;
   threadId: string;
@@ -1687,7 +1687,7 @@ export type Action =
   | {
       type: "patchGroup";
       groupId: string;
-      patch: Partial<Pick<Group, "name" | "bulletin" | "memberIds" | "humanIds" | "defaultResponder" | "pinnedMessageId" | "section" | "unread" | "pinned" | "mentionAll">>;
+      patch: Partial<Pick<Group, "name" | "avatarUrl" | "bulletin" | "memberIds" | "humanIds" | "defaultResponder" | "pinnedMessageId" | "section" | "unread" | "pinned" | "mentionAll">>;
     }
   | { type: "deleteGroup"; groupId: string }
   /** #1480: the viewer leaves a group they were added to (POST /leave). */

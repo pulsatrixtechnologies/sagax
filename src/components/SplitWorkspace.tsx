@@ -515,7 +515,7 @@ function GroupPane({ leafId, group, threadId, target, onClose }: { leafId: strin
   );
   // Until the thread loads, the same pill. A one-to-one room (dm) has no
   // panel: its pill is the plain chip, as in the main chat.
-  const loadingPill = group.dm ? null : <BotHeaderPill name={group.name} panelOpen={panel.open} onToggle={panel.onToggle} group avatar={<GroupAvatarStack members={members} size={CHAT_PILL_AVATAR_PX} />} />;
+  const loadingPill = group.dm ? null : <BotHeaderPill name={group.name} panelOpen={panel.open} onToggle={panel.onToggle} group avatar={<GroupAvatarStack members={members} size={CHAT_PILL_AVATAR_PX} picture={group.avatarUrl} />} />;
   return (
     <section aria-label={label} data-split-pane={`group:${group.id}`} className="relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app">
       {transcript.loaded ? <GroupView group={paneGroup} pane={{ header, label, panel, loadOlder: transcript.loadOlder, loadingOlder: transcript.loadingOlder }} /> : <PaneLoading header={header(loadingPill)} failed={transcript.failed} />}

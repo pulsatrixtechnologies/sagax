@@ -39,6 +39,17 @@ describe("group ownership", () => {
     }
   });
 
+  it("keeps the group's picture with its name: the owner's only (M-20261207-033)", () => {
+    const pictured = { ...group, avatarUrl: "/api/attachments/crew.png" };
+    for (const patch of [{ avatarUrl: "/api/attachments/other.png" }, { avatarUrl: null }]) {
+      expect(groupPatchOwnerRefusal(pictured, patch, member)).toMatch(/owner/);
+      expect(groupPatchOwnerRefusal(pictured, patch, admin)).toMatch(/owner/);
+      expect(groupPatchOwnerRefusal(pictured, patch, owner)).toBeNull();
+    }
+    expect(groupPatchOwnerRefusal(pictured, { avatarUrl: "/api/attachments/crew.png" }, member)).toBeNull();
+    expect(groupPatchOwnerRefusal(group, { avatarUrl: null }, member)).toBeNull();
+  });
+
   it("lets anyone mark, pin or resend unchanged values", () => {
     expect(groupPatchOwnerRefusal(group, { unread: false, pinnedMessageId: "m1" }, member)).toBeNull();
     expect(groupPatchOwnerRefusal(group, { name: " Ops ", bulletin: "Be brief.", defaultResponder: { kind: "auto" } }, member)).toBeNull();

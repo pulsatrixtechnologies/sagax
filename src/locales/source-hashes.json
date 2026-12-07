@@ -6632,6 +6632,8 @@
       "room.leave.last": "f8743476a3eadad186f95d4c4fd8d660660e0c8ef24b3d40f959da8067549108",
       "room.roster.left": "6bb795be0f14a96856a299a635a8d670391b64ed8a595451c4496732763bf307",
       "groupPanel.ownerOnly": "9e7d79d51ff21c3335ba88056bc197e08ffd5f25e2dbf7d0aea884bc9c2ae8e1",
+      "groupPanel.picture.add": "c91da8f3eedde6cec56e31fef78d5220ef688df5b0a3017d22105252051394d1",
+      "groupPanel.picture.change": "d35a25c2d28c54409eaac0595a503c734310912f9eeaada8baccf031d60f107f",
       "groupPanel.people": "7db20897053bb2780b9b706e5505227b005de80c236e4a4836aab37a3a7bb298",
       "groupPanel.tab.instructions": "934652dce41d62d3c9ff34b2c5e44e3addaedc67d6137328a9fe75a63c51dbac",
       "groupPanel.tab.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778",

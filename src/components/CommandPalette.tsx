@@ -61,6 +61,7 @@ import { openBotProfile } from "@/lib/open-bot-profile";
 import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
 import { PersonAvatar } from "@/components/MessageAuthor";
 import { GroupAvatarStack } from "@/components/GroupPanel";
+import { groupPictureUrl } from "../../shared/bot-avatar";
 
 export { OPEN_PALETTE_EVENT, openCommandPalette } from "@/lib/command-palette-open";
 
@@ -140,8 +141,9 @@ function RoomLeading({
   const members = group.memberIds
     .map((id) => bots.find((bot) => bot.id === id))
     .filter((bot): bot is Bot => Boolean(bot));
-  if (members.length > 0) {
-    return <GroupAvatarStack members={members} size={AVATAR} />;
+  // M-20261207-033: the group's own picture first, drawn by the group's avatar
+  if (members.length > 0 || groupPictureUrl(group)) {
+    return <GroupAvatarStack members={members} size={AVATAR} picture={group.avatarUrl} />;
   }
   return <InitialsAvatar initials={personInitials(group.name)} size={AVATAR} />;
 }

@@ -20324,7 +20324,9 @@
       "myProfile.knowledge.title": "90f2195a56917ef04f60aa2f91ac91c0942dff38571fe34b94c9a8877c5c6a95",
       "myProfile.knowledge.memoryHint": "76748571fcf72477b5e1724c43905d167f03c3b7ee9d7c799877d1c0d18f0baa",
       "myProfile.settings.title": "eb67fa8c895544c43c383e7f8b36148ba9a6ef984e30c1dca7f6c43bf90b1509",
-      "myProfile.settings.subtitle": "35827488a9be7342b8fb1160ab8c2069b828ba54595e3e08236e22f12aaabaa1"
+      "myProfile.settings.subtitle": "35827488a9be7342b8fb1160ab8c2069b828ba54595e3e08236e22f12aaabaa1",
+      "achievements.settings.sound": "e7665cfba073d3ccaafd84f7872b3d29d3fc86a06e1a930b92633519c7b031d7",
+      "achievements.settings.soundHint": "85855109bb1d0524ee77a71a515bdf2d47e7928d3e82c4fe742f49223125abbd"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

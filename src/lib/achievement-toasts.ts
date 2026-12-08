@@ -3,7 +3,8 @@
 // unlock reported by the POST and by the live frame shows once), a short
 // stack at most, and never while the person is typing: a toast waits until
 // the keyboard has been quiet for a moment.
-export const TOAST_SHOW_MS = 5_200;
+/** How long the earned banner stays before it fades. About four seconds, the mock-up's length. */
+export const TOAST_SHOW_MS = 4_200;
 export const TYPING_QUIET_MS = 1_800;
 export const MAX_QUEUED = 8;
 

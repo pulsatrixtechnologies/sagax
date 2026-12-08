@@ -1,10 +1,11 @@
-// The unlock toast: our own console-style pill (a trophy badge that pops in
-// its rarity's color, "Achievement unlocked", the name, "+20", and what it
-// unlocked with a small preview), sliding in at the top of the window. One at
-// a time from the queue (src/lib/achievement-toasts.ts), never while the
-// person types, still under reduced motion, with a short chime only when
-// notification sounds are on. With the app in the background (and the
-// setting on) the OS shows a notification instead.
+// The earned notification: the same pill (a trophy badge in its tier's color,
+// the kicker and the name in the middle, the points on the right, and what it
+// unlocked with a small preview), centred at three quarters of the window.
+// One at a time from the queue (src/lib/achievement-toasts.ts), never while
+// the person types, still under reduced motion, with the fanfare when the
+// person's sound switch, this computer's mute and the audio gate all allow
+// it. With the app in the background (and the setting on) the OS shows a
+// notification instead. One banner, one sound.
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Trophy, X } from "lucide-react";
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
@@ -20,37 +21,12 @@ import { t } from "@/lib/i18n";
 import { achievementIcon } from "./icons";
 import "./achievements.css";
 import { webAudioAllowed } from "@/lib/audio-gate";
+import { playUnlockFanfare } from "./unlock-fanfare";
 
 const RewardPreview = lazy(() => import("./RewardPreview"));
 
 function isEditable(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-}
-
-/** A short rising chime (three soft notes), made on the spot: no audio file to ship. */
-export function playUnlockChime(): void {
-  try {
-    const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass || !webAudioAllowed()) return;
-    const context = new AudioContextClass();
-    const start = context.currentTime + 0.02;
-    [659.25, 987.77, 1318.51].forEach((frequency, index) => {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = "sine";
-      oscillator.frequency.value = frequency;
-      const at = start + index * 0.09;
-      gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(0.06, at + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.45);
-      oscillator.connect(gain).connect(context.destination);
-      oscillator.start(at);
-      oscillator.stop(at + 0.5);
-    });
-    setTimeout(() => void context.close().catch(() => undefined), 1_200);
-  } catch {
-    /* no audio here: the toast still shows */
-  }
 }
 
 function inBackground(): boolean {
@@ -99,11 +75,11 @@ export function AchievementToast({ id, leaving, onDismiss, onOpen }: { id: strin
           <span className="achievement-toast-kicker">
             <Trophy size={11} aria-hidden="true" />
             {t("achievements.toast.kicker")}
-            <span className="achievement-toast-points">+{item.points}</span>
           </span>
           <span className="achievement-toast-name">{localized(item.name)}</span>
           {line && <span className="achievement-toast-reward">{line}</span>}
         </span>
+        <span className="achievement-toast-points">+{item.points}</span>
         {line && reward && (reward.kind === "skin" || reward.kind === "character") && (
           <span className="achievement-toast-preview" aria-hidden="true">
             <Suspense fallback={null}>
@@ -180,8 +156,12 @@ export function AchievementToaster() {
       const next = achievementToasts.advance();
       if (next && inBackground() && nativeNotification(next)) {
         // the OS showed it; the in-app pill still greets the person on return
-      } else if (next && notificationSoundsEnabled()) {
-        playUnlockChime();
+      } else if (next) {
+        playUnlockFanfare({
+          personSound: achievementsState().snapshot?.settings.sound,
+          computerSound: notificationSoundsEnabled(),
+          audioAllowed: webAudioAllowed(),
+        });
       }
       return true;
     };

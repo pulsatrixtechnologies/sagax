@@ -2,10 +2,14 @@
  * Rarity colors match the skins' (skin-fx.css .skin-tier). */
 .achievement-toaster {
   position: fixed;
-  top: 14px;
   left: 50%;
   z-index: 90;
-  transform: translateX(-50%);
+  /* Three quarters down the window. On a short window that line meets the
+     message box, so the centre stays at least 11rem above the bottom edge. */
+  top: min(75%, calc(100% - 11rem));
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
@@ -81,11 +85,14 @@
   min-width: 0;
   flex: 1;
   flex-direction: column;
+  align-items: center;
   line-height: 1.2;
+  text-align: center;
 }
 .achievement-toast-kicker {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   font-size: 10px;
   font-weight: 600;
@@ -94,8 +101,10 @@
   color: rgb(244 246 250 / 0.66);
 }
 .achievement-toast-points {
-  margin-left: 2px;
+  flex-shrink: 0;
   color: var(--tier);
+  font-size: 15px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .achievement-toast-name {

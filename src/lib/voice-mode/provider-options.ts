@@ -9,10 +9,13 @@ import {
   VOICE_MODE_LANGUAGES,
   type VoiceModeLanguage,
 } from "../../../shared/voice-mode";
+import { displayVoiceName } from "../../../shared/voice-name";
 import {
   VOICE_TTS_CALL_ANNOUNCEMENTS,
   VOICE_TTS_ANNOUNCED_SPEEDS,
   VOICE_TTS_ANNOUNCED_LANGUAGE_CODES,
+  isLocalSpeechVoiceProvider,
+  type VoiceTtsChoice,
   type VoiceTtsProvider,
 } from "../../../shared/voice-providers";
 
@@ -44,6 +47,15 @@ export function providerCallOptions(provider: VoiceTtsProvider | "auto" | undefi
   };
 }
 
-export function voiceOptionLabel(voice: VoiceOption): string {
-  return voice.isDefault ? t("voiceProviders.namedDefault", { voice: voice.label }) : voice.label;
+/** The name a person sees. A model-server name gains a capital. A name that
+ * already has one, or a provider's own label, does not. */
+export function shownVoiceName(label: string, options?: { provider?: VoiceTtsChoice | null; own?: boolean }): string {
+  const provider = options?.provider;
+  const ownLabel = options?.own === true || (provider != null && provider !== "auto" && !isLocalSpeechVoiceProvider(provider));
+  return displayVoiceName(label, { ownLabel });
+}
+
+export function voiceOptionLabel(voice: VoiceOption, provider?: VoiceTtsChoice | null): string {
+  const name = shownVoiceName(voice.label, { provider, own: voice.own });
+  return voice.isDefault ? t("voiceProviders.namedDefault", { voice: name }) : name;
 }

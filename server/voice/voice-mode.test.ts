@@ -234,7 +234,7 @@ describe("catalog speech routes", () => {
       expect(status.body.providers).toMatchObject({ tts: ["computer", provider], labels: { [provider]: "Nimbus" } });
       for (const choice of [provider, "computer"]) {
         const voices = await call({ method: "GET", path: `/api/voice/voices?provider=${encodeURIComponent(choice)}` });
-        expect(voices.body.voices).toEqual([{ id: "ada", label: "ada" }, { id: "sage", label: "sage", isDefault: true }]);
+        expect(voices.body.voices).toEqual([{ id: "ada", label: "Ada" }, { id: "sage", label: "Sage", isDefault: true }]);
       }
       const spoken = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "Bonjour" } });
       expect(spoken.status).toBe(200);
@@ -276,7 +276,7 @@ describe("catalog speech routes", () => {
     expect(JSON.stringify(auto.body)).not.toContain(computer.baseUrl);
     expect(remote).not.toHaveBeenCalled();
     const voices = await call({ method: "GET", path: "/api/voice/voices?provider=server%3Astudio" });
-    expect(voices.body.voices).toEqual([{ id: "reader:fr", label: "reader:fr" }]);
+    expect(voices.body.voices).toEqual([{ id: "reader:fr", label: "Reader:fr" }]);
     for (const path of ["/api/voice/speak", "/api/bots/b-quasar/voice/speak"]) {
       const spoken = await call({ method: "POST", path, body: { text: "Bonjour" } });
       expect(spoken.status).toBe(200);

@@ -1,4 +1,5 @@
 import { announcedModels, localModelStreams, type LocalModelStream } from "../../shared/local-model-engines.ts";
+import { displayVoiceName } from "../../shared/voice-name.ts";
 import { isProviderVoiceId } from "../../shared/voice-providers.ts";
 import type { Voice } from "./elevenlabs.ts";
 
@@ -69,7 +70,7 @@ function voiceRows(body: unknown): Voice[] | undefined {
     const id = firstString(row, entry?.filename, entry?.id, entry?.voice_id);
     if (!id || !isProviderVoiceId("chatterbox", id) || seen.has(id)) return [];
     seen.add(id);
-    const label = firstString(entry?.display_name, entry?.label, entry?.name) ?? id;
+    const label = displayVoiceName(firstString(entry?.display_name, entry?.label, entry?.name) ?? id);
     return [{ id, label, ...(id === envelope?.default ? { isDefault: true } : {}) }];
   });
 }

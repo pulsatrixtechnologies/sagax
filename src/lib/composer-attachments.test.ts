@@ -779,6 +779,18 @@ describe("private document intake", () => {
     expect(documentMime({ name: "Cargo.toml", type: "" })).toBe("text/x-toml");
     expect(documentMime({ name: "config.yaml", type: "" })).toBe("text/x-yaml");
     expect(documentMime({ name: "config.yml", type: "" })).toBe("text/x-yml");
+    expect(documentMime({ name: "script.ps1", type: "" })).toBe("text/x-powershell");
+    expect(documentMime({ name: "module.psm1", type: "" })).toBe("text/x-powershell-module");
+    expect(documentMime({ name: "data.psd1", type: "" })).toBe("text/x-powershell-data");
+    expect(documentMime({ name: "start.bat", type: "" })).toBe("text/x-bat");
+    expect(documentMime({ name: "start.cmd", type: "" })).toBe("text/x-cmd");
+    expect(documentMime({ name: "run.sh", type: "" })).toBe("text/x-shellscript");
+    expect(documentMime({ name: "tool.py", type: "" })).toBe("text/x-python");
+    expect(documentMime({ name: "macro.vbs", type: "" })).toBe("text/x-vbs");
+    expect(documentMime({ name: "keys.reg", type: "" })).toBe("text/x-reg");
+    expect(documentMime({ name: "login.kix", type: "" })).toBe("text/x-kix");
+    expect(documentMime({ name: "run.exe", type: "" })).toBeNull();
+    expect(documentMime({ name: "page.html", type: "text/html" })).toBeNull();
     // .properties is longer than a stored attachment extension, so it rides as text.
     expect(documentMime({ name: "site.properties", type: "" })).toBe("text/plain");
   });

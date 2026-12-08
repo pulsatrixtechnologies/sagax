@@ -51,7 +51,10 @@ export const ARCHIVE_MIME_BY_EXTENSION: Readonly<Record<string, string>> = Objec
 export const ARCHIVE_EXTENSIONS = new Set(Object.values(ARCHIVE_MIMES));
 
 /** Useful document, audio and archive formats accepted by the upload
- * endpoint. Binaries, HTML, SVG, and executable/script mimes stay out.
+ * endpoint. Binaries, HTML and SVG stay out. Administration scripts are
+ * plain text (ps1, psm1, psd1, bat, cmd, sh, py, vbs, reg, kix): a download
+ * the bot can read, not an executable package. A PE or ELF payload that
+ * claims one of those types is still refused by the content check.
  * Office/OpenDocument packages are documents, despite using ZIP internally.
  * The claimed mime determines the extension; an attacker-controlled filename
  * never does. */
@@ -88,6 +91,17 @@ export const FILE_MIMES: Readonly<Record<string, string>> = {
   "text/x-toml": ".toml",
   "text/x-yaml": ".yaml",
   "text/x-yml": ".yml",
+  // Administration scripts are text the bot can hand over (#6638).
+  "text/x-powershell": ".ps1",
+  "text/x-powershell-module": ".psm1",
+  "text/x-powershell-data": ".psd1",
+  "text/x-bat": ".bat",
+  "text/x-cmd": ".cmd",
+  "text/x-shellscript": ".sh",
+  "text/x-python": ".py",
+  "text/x-vbs": ".vbs",
+  "text/x-reg": ".reg",
+  "text/x-kix": ".kix",
   "application/rtf": ".rtf",
   "text/rtf": ".rtf",
   "application/msword": ".doc",

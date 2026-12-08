@@ -569,9 +569,19 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
         {/* #2336/#6379: no native title bar. The strip is always there, hidden header or not: a page window moves by grabbing anywhere along its top; every control after it is no-drag (M-20261207-027). */}
         {hideChrome && <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />}
         <div className="flex min-w-0 items-center gap-2 justify-self-start">
-          <button type="button" data-page-close aria-label={closeLabel ?? t("pages.backToChat")} title={closeLabel ?? t("pages.backToChat")} onClick={onClose} className={cn(ROUND, "window-no-drag")}>
-            <X size={17} />
-          </button>
+          {/* In the page's own window the × is hidden, not disabled: the
+              system's window buttons already close the window (the traffic
+              lights on macOS, the window's close on Windows), so this one
+              only doubles them (M-20261207-067). It has no other role there:
+              Escape, the error screens' Close and the window's buttons still
+              close the window. In the main window it stays: it goes back
+              where the person came from, My apps or the conversation
+              (D-20261207-005). */}
+          {!hideChrome && (
+            <button type="button" data-page-close aria-label={closeLabel ?? t("pages.backToChat")} title={closeLabel ?? t("pages.backToChat")} onClick={onClose} className={cn(ROUND, "window-no-drag")}>
+              <X size={17} />
+            </button>
+          )}
           {follow === true && refreshedAt !== null && <PageRefreshed at={refreshedAt} />}
         </div>
         <div className="window-no-drag flex min-w-0 max-w-full justify-self-center">

@@ -8,7 +8,7 @@ import { boatCapableEngine, isRemoteScreenshotContention, localVmScreenshotSourc
 import type { Routine } from "@/lib/routines";
 import { scheduleLabel } from "@/lib/schedule-label";
 import { api, ApiError, useStore, type Bot } from "@/state/store";
-import { RoutineEditor } from "./RoutinesPage";
+import { RoutineEditor } from "./lazy-routine-editor";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel";
 import { SignInBanner } from "./SignInRequestCard";
 

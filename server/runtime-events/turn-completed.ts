@@ -402,7 +402,15 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       }
       host.releaseTurnResources(resourceOwner);
       if (!isCurrent()) return;
+      // A barge-in's lines wait in the queue for the one turn that answers
+      // them (#6627). The drain that ran when the cut turn completed still
+      // found the queue held behind the stop's mark; clear the mark and
+      // drain again here so those lines start at once instead of going
+      // unanswered until the mark's 30 s timer expires. A newer turn that
+      // already runs settles with its own completion, and its bus drain
+      // finds its queue by then.
       host.clearThreadStopping(event.threadId);
+      if (resumeQueued) host.drainQueuedSends();
       host.scheduleVoiceCallWatchdog(bot.id, event.threadId);
       host.scheduleSoloGoalRound(bot.id, event.threadId, { ok: event.ok, stopped: clientStopped });
       if (!turn.signInHandled) {

@@ -596,6 +596,7 @@ import { hasQueuedSteeredMessages,
   queueSteeredMessage,
   restoreSteeredMessages } from "./turns/steer-queue.ts";
 import { parallelBlocked,
+  parallelKey,
   parallelPending } from "./parallel-tasks.ts";
 import { MAX_PARALLEL_PER_PERSON, type ParallelTaskRef } from "../shared/parallel-tasks.ts";
 import { RoomMemberLock } from "./room-member-lock.ts";
@@ -20097,10 +20098,21 @@ function pendingParallelTask(threadId: string): { bot: BotRecord; task: TaskReco
   return bot && task && parallelPending(task) ? { bot, task } : null;
 }
 
+/** A pending parallel task's person has a free slot: one of their tasks is
+ * not running and not queued. The person's own words always have an answer
+ * (#6627): a slot left free by a stop they made counts as free even while
+ * their stopped task still waits to settle as stopped. */
+function parallelSlotFree(botId: string, principalId: string | undefined): boolean {
+  const key = principalId ?? "";
+  return store.tasks(botId).some((task) => task.parallelOf && parallelKey(task.parallelOf) === key
+    && !threadBusy(botId, task.threadId) && !hasQueuedSteeredMessages(botId, task.threadId));
+}
+
 /** A waiting parallel task holds its slot until its person has one free. */
 function parallelTaskBlocked(botId: string, threadId: string): boolean {
   const task = store.taskByThread(botId, threadId);
   if (!task?.parallelOf) return false;
+  if (parallelSlotFree(botId, task.parallelOf.principalId)) return false;
   return parallelBlocked({
     task, tasks: store.tasks(botId), limit: botMaxParallelPerPerson(store.bot(botId), cfg),
     // As in admission, a pending task has its slot as soon as it leaves the

@@ -128,6 +128,9 @@ it("a barge-in cuts the answer being written, and lines said meanwhile become on
     await t.send(said(4, "the one upstairs"));
     await t.send(said(5, "is it fixed"));
     await stopping;
+    // The lines said while the turn is being stopped wait in the queue; the
+    // turn that answers them starts once the queue drains (#6627).
+    await expect.poll(t.busy, { timeout: 20_000 }).toBe(true);
     const answersAfter = async () => {
       const all = await t.messages();
       const first = all.findIndex((m) => m.role === "user" && m.text === "the one upstairs");

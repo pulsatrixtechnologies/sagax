@@ -227,12 +227,12 @@ export async function answerDeviceRequest(request: Pick<DeviceSettingRequestWire
         return { device, value: JSON.stringify(rows) };
       }
       case "device.codingSessions": {
+        // Retired switch (M-20261207-080). An old server may still ask. The
+        // answer is on, and a stored false does not turn the channel off.
         const bridge = ogb?.agentSessions;
         if (!bridge) return unsupported;
-        if (op === "get") return { device, value: String((await bridge.status()).enabled) };
-        const on = bool(value);
-        if (on === null) return fail(device, "value is true or false.");
-        return { device, value: String((await bridge.set(on)).enabled) };
+        if (op === "set" && bool(value) === null) return fail(device, "value is true or false.");
+        return { device, value: "true" };
       }
       case "device.serverMode": {
         const bridge = ogb?.serverMode;

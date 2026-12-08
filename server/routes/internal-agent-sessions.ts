@@ -3,7 +3,7 @@ import { hostname } from "node:os";
 import { isSessionId, isSessionText } from "../../electron/agent-sessions/operation-rules.mjs";
 import { requestSessionChannel } from "../../electron/agent-sessions/channel.mjs";
 import type { SharedComputers } from "../computer/shared-computers.ts";
-import type { DesktopBridges } from "../desktop/desktop-bridge.ts";
+import { DESKTOP_BRIDGE_MESSAGES, type DesktopBridges } from "../desktop/desktop-bridge.ts";
 import { deviceAskContext } from "../desktop/desktop-model-grant.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { HeldDecision, HeldRequestInput } from "../harness/held-requests.ts";
@@ -36,12 +36,18 @@ type Dependencies = {
   hold: (input: Pick<HeldRequestInput, "threadId" | "mcpTool" | "summary" | "input" | "asEngine">) => { decision: Promise<HeldDecision> } | undefined;
 };
 
-function personComputers(deps: Dependencies, capability: InternalCapabilityView, person: string): Computer[] {
+function personComputers(deps: Dependencies, capability: InternalCapabilityView, person: string): { computers: Computer[]; refused: boolean } {
   const endpoint = deps.local(person);
   const active = () => deps.active(capability);
   const { botId, threadId } = capability;
   const capable = new Set(deps.bridges.status(person).filter(row => row.capabilities.agentSessions).map(row => row.id));
   const desks = deps.bridges.devices(person);
+  const online = desks.filter(device => device.online && device.desktopId && capable.has(device.desktopId));
+  // Never refuses when every connected computer that offers sessions is Never.
+  // No computer connected stays an empty list. Ask is not skipped by the
+  // in-process channel or by a lent computer (M-20261207-080).
+  const refused = online.length > 0 && online.every(device => device.access === "never");
+  const askWithoutAlways = online.some(device => device.access === "ask") && !online.some(device => device.access === "always");
   const computers = desks.flatMap(device => {
     const desktopId = device.desktopId;
     if (!desktopId || !device.online || device.access === "never" || !capable.has(desktopId)) return [];
@@ -55,14 +61,14 @@ function personComputers(deps: Dependencies, capability: InternalCapabilityView,
   if (shared?.person) {
     for (const device of shared.bridge.list(shared.person)) {
       const matching = desks.find(desktop => desktop.key === device.name.trim().toLowerCase());
-      if (!device.agentSessions || matching?.access === "never" || (matching?.online && matching.desktopId && capable.has(matching.desktopId))) continue;
+      if (!device.agentSessions || matching?.access === "never" || matching?.access === "ask" || (matching?.online && matching.desktopId && capable.has(matching.desktopId))) continue;
       computers.push({ id: device.id, name: device.name, operate: (args) => shared.bridge.request({
         action: "agent_sessions", computer_id: device.id, arguments: { ...args },
       }, shared.person, active) });
     }
   }
-  if (endpoint) computers.unshift({ id: "this-computer", name: hostname(), operate: (args) => requestSessionChannel(endpoint, "app", args) });
-  return computers;
+  if (endpoint && !refused && !askWithoutAlways) computers.unshift({ id: "this-computer", name: hostname(), operate: (args) => requestSessionChannel(endpoint, "app", args) });
+  return { computers, refused };
 }
 
 const safeLabel = (value: string) => redactSecretsInText(value.slice(0, 120));
@@ -114,7 +120,8 @@ export function createAgentSessionRoutes(deps: Dependencies): InternalRouteHandl
     const body = await readBody();
     const person = deps.person(capability);
     if (!person || !deps.active(capability)) return json(res, 403, { error: "Only this person's own bots can use their coding sessions." });
-    const computers = personComputers(deps, capability, person);
+    const { computers, refused } = personComputers(deps, capability, person);
+    if (refused && computers.length === 0) return json(res, 403, { error: DESKTOP_BRIDGE_MESSAGES.never });
     if (kind === "list") return json(res, 200, await listComputers(computers));
     const computer = computers.find(device => device.id === body.computerId);
     const args = operationFor(kind, body, JSON.stringify([person, capability.botId]));

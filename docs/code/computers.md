@@ -12,11 +12,14 @@ Computer tab, Activity > Computer opens that view (2026-11-05, #2085, #2125).
 ## External coding sessions
 
 See [Coding sessions on your computer](../coding-sessions.md) for the engine
-matrix and desktop setting. The Electron hook channel in
-`electron/agent-sessions/` keeps the session inbox. The embedded server gets
-its channel address over its private parent port. Remote servers use the
-existing desktop and personal computer sharing connections with the published
-`agentSessions` capability.
+matrix. Finding and messaging those sessions follows Execution on this
+computer: Always allow runs them, Ask each time uses that computer's
+approval, Never refuses, and a stored off switch does not block. The Electron
+hook channel in `electron/agent-sessions/` stays up while the app is
+installed. The embedded server gets its channel address over its private
+parent port. Remote servers use the existing desktop and personal computer
+sharing connections with the published `agentSessions` capability. A lent
+computer does not skip Ask.
 
 The built-in agents tools call `server/routes/internal-agent-sessions.ts`
 with the turn's capability. The route resolves the speaker and bot owner,

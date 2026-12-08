@@ -268,14 +268,20 @@ posixOnly("an organization account for bots' routines (D-20261207-039)", () => {
     rmSync(join(loginOf(ids.erin!), ".pulsabot-login.json"));
     expect((await admin("POST", `bot-accounts/${accountId}/test`, ERIN)).body.state).toBe("signed_out");
     const before = turnCount();
-    const ran = await runNow(ada, routineId);
-    expect(ran.status).toBe("blocked");
+    const started = await api("POST", `/api/routines/${routineId}/run`, ada, {});
+    expect(started.status, started.text).toBe(201);
+    const id = started.body.run.id as string;
+    // D-20261207-043: the run is held, not blocked. runNow only returns a terminal status.
+    const ran = await waitFor(async () => (((await api("GET", "/api/routines", ada)).body.runs ?? []) as Run[]).find((r) => r.id === id && r.status === "waiting"), 60_000);
+    expect(ran.status).toBe("waiting");
     expect(ran.readiness?.find((check) => check.code === "engine_org_account")?.params).toMatchObject({ account: "Acme routines" });
     await sleep(500);
     expect(turnCount()).toBe(before);
     // the account's holder hears it too
     const waits = await waitFor(async () => notificationsIn(erinStream.text()).find((n) => n.kind === "notice" && n.title === "Nimbus's routines wait for Acme routines") ?? null, 15_000);
     expect(waits.body).toContain("signed out");
+    const stopped = await api("POST", `/api/routine-runs/${id}/cancel`, ada, {});
+    expect(stopped.status, stopped.text).toBe(200);
     erinStream.close();
     signInOnServer(ids.erin!);
   }, 90_000);

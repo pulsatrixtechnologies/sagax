@@ -424,11 +424,33 @@ if [ -f package.json ]; then
       }
       process.stdout.write([...out].sort().map((f) => f + "\n").join(""));
     ' > "$SELECT_OUT"; fi
+    # A known failure (scripts/testing/known-failures.json) is red on main
+    # already: a lot that did not make it red does not stop on it. The rule
+    # the related check and verify-merge's tests of the diff apply, here for
+    # the changed files themselves, or one listed test blocks every push that
+    # touches its file.
+    known_skip() { # $1: newline list of test files; prints a -t regex, or nothing
+      [ -f scripts/testing/known-failures.json ] || return 0
+      node -e '
+        const fs = require("node:fs");
+        const files = fs.readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean);
+        let listed = [];
+        try { listed = JSON.parse(fs.readFileSync("scripts/testing/known-failures.json", "utf8")).tests ?? []; } catch { /* no list */ }
+        const names = listed
+          .filter((t) => files.includes(t.file) && t.test !== "(whole file)" && t.test !== "exited non-zero with no failing test")
+          .map((t) => t.test.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        if (names.length) process.stdout.write(`^(?!(?:.* )?(?:${names.join("|")})$)`);
+      ' "$1"
+    }
     if [ -n "$BESIDE_ONLY" ] && [ -s "$BESIDE" ] && [ -x "$BIN/vitest" ]; then
-      add_check beside "$(q "$BIN/vitest") run --reporter=dot$(qlist < "$BESIDE")"
+      BESIDE_KNOWN="$(known_skip "$BESIDE")"
+      [ -n "$BESIDE_KNOWN" ] && BESIDE_KNOWN=" -t $(q "$BESIDE_KNOWN")"
+      add_check beside "$(q "$BIN/vitest") run --reporter=dot$BESIDE_KNOWN$(qlist < "$BESIDE")"
     fi
     if [ -s "$TESTS" ] && [ -x "$BIN/vitest" ]; then
-      add_check tests "$(q "$BIN/vitest") run --reporter=dot$(qlist < "$TESTS")"
+      TESTS_KNOWN="$(known_skip "$TESTS")"
+      [ -n "$TESTS_KNOWN" ] && TESTS_KNOWN=" -t $(q "$TESTS_KNOWN")"
+      add_check tests "$(q "$BIN/vitest") run --reporter=dot$TESTS_KNOWN$(qlist < "$TESTS")"
     fi
     if [ -s "$RELATED" ] && [ -x "$BIN/vitest" ]; then
       SKIP_KNOWN=""

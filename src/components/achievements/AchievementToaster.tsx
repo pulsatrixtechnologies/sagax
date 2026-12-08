@@ -158,7 +158,7 @@ export function AchievementToaster() {
         // the OS showed it; the in-app pill still greets the person on return
       } else if (next) {
         playUnlockFanfare({
-          personSound: achievementsState().snapshot?.settings.sound,
+          personSound: achievementsState().snapshot?.settings?.sound,
           computerSound: notificationSoundsEnabled(),
           audioAllowed: webAudioAllowed(),
         });

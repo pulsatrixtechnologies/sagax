@@ -14120,7 +14120,6 @@
   "providers.manageVoiceKeys": "Gérer mes clés de voix",
   "providers.add.title": "Ajouter un fournisseur",
   "providers.add.key": "Coller une clé",
-  "providers.add.forOrg": "Pour l'organisation",
   "providers.add.ownKeyHint": "Tes clés restent dans ton compte personnel Perspicax. Ajoute-les, remplace-les ou retire-les ici.",
   "providers.add.back": "Retour",
   "providers.do.signIn": "Te connecter",

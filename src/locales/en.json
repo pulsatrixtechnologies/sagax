@@ -14160,7 +14160,6 @@
   "providers.manageVoiceKeys": "Manage my voice keys",
   "providers.add.title": "Add a provider",
   "providers.add.key": "Paste a key",
-  "providers.add.forOrg": "For the organization",
   "providers.add.ownKeyHint": "Your keys stay in your personal account in Perspicax. Add, replace or remove them here.",
   "providers.add.back": "Back",
   "providers.do.signIn": "Sign in",

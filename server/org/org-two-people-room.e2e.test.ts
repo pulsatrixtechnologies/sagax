@@ -8,11 +8,12 @@
 // under the bot's name, beside its live "working" line, and the reply came
 // after it anyway. A bot answering a person in a room people built is not
 // work between two people's bots (docs/code/peers.md): the root keeps the
-// root rule (the bot, the room's thread, its seat), the person sees no
-// internal line, and work handed between the two people's bots is still
-// refused, as a tool result the bot reads.
+// root rule (the bot, the room's thread, its seat), and the person sees no
+// internal line. Work a member hands to another member stays in the group
+// and runs as that member's own turn (D-20261207-070). A direct thread,
+// another room and a bot that is not a member stay refused.
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "../testing/fake-oidc-provider.ts";
 import { freePortBlock } from "../testing/ports.ts";
+
 
 const SERVER_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
@@ -53,6 +55,24 @@ const api = async (method: string, path: string, auth?: Auth, body?: unknown, he
 };
 const cookiePair = (setCookie: string) => setCookie.split(";")[0]!;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Orion's dumped turn, without the process environment the dump also
+ * records. The identity line is how the turn names itself. */
+function orionDump(logPath: string): { systemPrompt: string; prompt: string } {
+  if (!existsSync(logPath)) throw new Error("no turn log");
+  const turns: Array<{ systemPrompt: string; prompt: string }> = [];
+  for (const line of readFileSync(logPath, "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    let parsed: { systemPrompt?: unknown; prompt?: unknown };
+    try { parsed = JSON.parse(line); } catch { continue; }
+    const systemPrompt = typeof parsed.systemPrompt === "string" ? parsed.systemPrompt : "";
+    const prompt = JSON.stringify(parsed.prompt ?? "");
+    if (systemPrompt.includes("You are Orion,")) turns.push({ systemPrompt, prompt });
+  }
+  const found = turns.find((turn) => `${turn.systemPrompt}\n${turn.prompt}`.includes("Draft the launch checklist."));
+  if (!found) throw new Error(`no Orion turn holding the handed words (${turns.length} Orion turns in the log)`);
+  return found;
+}
 
 async function signIn(user: FakeOidcUser): Promise<Auth> {
   idp.user = { ...user };
@@ -129,7 +149,7 @@ posixOnly("Organization: a group two people made, each with a bot in it (M-20261
     }), { mode: 0o640 });
     writeFileSync(join(data, "config.json"), JSON.stringify({
       // the organization's key pays every person's turn (org-sharing.e2e.test.ts)
-      instances: { claude: { driver: "claudeAgent", access: "api", environment: {}, config: { cli: FAKE_CLAUDE, fullAuto: true, requireApiKey: true } } },
+      instances: { claude: { driver: "claudeAgent", access: "api", environment: { FAKE_CLAUDE_DUMP_LOG: join(home, "turns.jsonl") }, config: { cli: FAKE_CLAUDE, fullAuto: true, requireApiKey: true } } },
     }));
     await start();
     ada = await signIn(ADA);
@@ -163,7 +183,7 @@ posixOnly("Organization: a group two people made, each with a bot in it (M-20261
     return bot;
   };
 
-  it("the bot asked in the group answers there with no internal line; work between the two people's bots is refused to the bot", async () => {
+  it("the bot asked in the group answers there with no internal line; work handed to the other member lands in the group, and work that leaves is refused", async () => {
     const nimbus = await make(ada, "Nimbus");
     const helper = await make(ada, "Nimbus Helper");
     const orion = await make(ben, "Orion");
@@ -186,29 +206,63 @@ posixOnly("Organization: a group two people made, each with a bot in it (M-20261
     await sleep(3_000);
     expect(failedRows(await transcript(ada, roomThread)), "no internal line while the bot works").toEqual([]);
 
-    // Asked in the group, the bot tries to hand work to a teammate, its own
-    // person's or the other person's: refused, as its tool result, with what
-    // it may do instead. Nothing lands in the group.
+    // Asked in the group, the bot hands work to the other member. The work
+    // stays in the group. A bot that is not a member, another room, and a
+    // direct thread stay refused. Nothing of those leaves the group.
     const minted = await api("POST", "/api/testing/internal-capability", undefined,
       { botId: nimbus.id, threadId: roomThread, kind: "agents", roomCoordination: true }, { "x-openmausbot-test-capability": CAPABILITY_KEY });
     expect(minted.status, minted.text).toBe(201);
     const bearer = { authorization: `Bearer ${minted.body.token}` };
-    for (const target of [helper.id, orion.id]) {
-      const handed = await api("POST", "/api/internal/coordinate-bots", undefined, { botIds: [target], message: "Draft the launch checklist." }, bearer);
-      expect(handed.status, handed.text).toBe(403);
-      expect(handed.body.error).toContain("another person's bot");
-      expect(handed.body.error, "the bot is told what to do instead").toMatch(/answer .* yourself|one plain sentence/i);
-    }
+    const handed = await api("POST", "/api/internal/coordinate-bots", undefined, { botIds: [orion.id], message: "Draft the launch checklist." }, bearer);
+    expect(handed.status, handed.text).toBe(200);
+    expect(handed.body.receipts?.[0]?.outcome).toBe("queued");
+    expect(handed.body.error).toBeUndefined();
+    const notMember = await api("POST", "/api/internal/coordinate-bots", undefined, { botIds: [helper.id], message: "Draft the launch checklist for the helper." }, bearer);
+    expect(notMember.status, notMember.text).toBe(403);
+    expect(notMember.body.error).toContain("no longer a member");
+    const side = await api("POST", "/api/groups", ada, { name: "Side room", memberIds: [helper.id] });
+    expect(side.status, side.text).toBe(201);
+    const otherRoom = await api("POST", "/api/internal/coordinate-bots", undefined,
+      { groupId: side.body.group.id, botIds: [helper.id], message: "Take this to the side room." }, bearer);
+    expect(otherRoom.status, otherRoom.text).toBe(403);
+    expect(otherRoom.body.error).toContain("another person's bot");
+    // A room keeps one teamwork path. delegate_bot never opens the
+    // recipient's direct thread from here. That edge is refused by
+    // roomHandoffProblem (roomHandoffProblem.test.ts).
+    const direct = await api("POST", "/api/internal/delegate-bot", undefined, { toBotId: helper.id, message: "Work in your own thread." }, bearer);
+    expect(direct.status, direct.text).toBe(409);
+    expect(direct.body.error).toContain("Use coordinate_bots for teamwork");
 
-    // The gate opens: the bot's reply lands in the group, and still no
-    // internal line, during or after.
+    // The gate opens: Nimbus answers, then Orion's own turn runs in the
+    // group. Both people read the checklist reply. No internal line.
     writeFileSync(join(gates, "answer"), "");
     const rows = await waitFor(async () => {
       const got = await transcript(ada, roomThread);
-      return got.some((m) => m.role === "bot" && m.kind === "text" && m.from?.botId === nimbus.id && m.text?.includes("reply to:")) ? got : null;
+      const orionAnswered = got.some((m) => m.role === "bot" && m.kind === "text" && m.from?.botId === orion.id && m.text?.includes("Draft the launch checklist."));
+      return orionAnswered ? got : null;
     });
     await sleep(1_000);
-    expect(failedRows(await transcript(ada, roomThread)), JSON.stringify(rows.map((m) => m.tool?.name ?? m.text?.slice(0, 60)))).toEqual([]);
-    expect(failedRows(await transcript(ben, roomThread)), "Ben reads the same group").toEqual([]);
-  }, 120_000);
+    const adaRows = await transcript(ada, roomThread);
+    const benRows = await transcript(ben, roomThread);
+    expect(adaRows.some((m) => m.tool?.name === "Sent to Orion"), "the hand-off is visible in the group").toBe(true);
+    expect(benRows.some((m) => m.role === "bot" && m.kind === "text" && m.from?.botId === orion.id && m.text?.includes("Draft the launch checklist.")), "Ben reads Orion's reply").toBe(true);
+    expect(failedRows(adaRows), JSON.stringify(rows.map((m) => m.tool?.name ?? m.text?.slice(0, 60)))).toEqual([]);
+    expect(failedRows(benRows), "Ben reads the same group").toEqual([]);
+    const helperRows = await transcript(ada, helper.threadId);
+    expect(helperRows.some((m) => m.text?.includes("Draft the launch checklist") || m.text?.includes("Work in your own thread") || m.tool?.name?.includes("launch checklist"))).toBe(false);
+    const sideRows = await transcript(ada, side.body.group.threadId as string);
+    expect(sideRows.some((m) => m.text?.includes("Take this to the side room."))).toBe(false);
+    // Orion's turn is Orion's: its own identity, the words written in the
+    // group, not Nimbus's turn. The handed words sit inside the room
+    // transcript, not on a line of their own. The payer and the environment
+    // are the room turn's (group-member-turn-prepare.ts), the same as a
+    // mention of Orion.
+    const orionTurn = orionDump(join(home, "turns.jsonl"));
+    expect(orionTurn.systemPrompt).toContain("You are Orion,");
+    expect(orionTurn.systemPrompt).not.toContain("You are Nimbus,");
+    const promptText = `${orionTurn.systemPrompt}\n${orionTurn.prompt}`;
+    expect(promptText).toContain("Draft the launch checklist.");
+    expect(promptText).not.toContain(`${nimbus.id}/MEMORY.md`);
+    if (promptText.includes("/MEMORY.md")) expect(promptText).toContain(`${orion.id}/MEMORY.md`);
+  }, 180_000);
 });

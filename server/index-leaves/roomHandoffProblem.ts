@@ -56,7 +56,17 @@ function roomHandoffProblem(node: Place & Partial<Pick<HandoffView, "kind">>, pa
     const member = host.store.bot(id);
     return member && !canAccessBot(speaker, member) && !coordinatorSupervises(member, speaker, host.resolveManagedNameFor(member));
   });
-  if (group && outsideSection(group, bot)) return ROUTE_REFUSAL.otherPersonRoom;
+  // D-20261207-070: a group the people made together. Work that stays on
+  // that group's thread, between members, is what those members already
+  // read. The section refusal does not apply to that place or that edge.
+  // A seat with no sender yet is a place, not a crossing: the edge is
+  // judged when the sender is known. Every edge that leaves the group
+  // (a direct thread, another room, a bot that is not a member) still
+  // meets the refusal.
+  const staysInGroup = !parent
+    ? Boolean(group)
+    : Boolean(group && parent.groupId === group.id && parent.threadId === node.threadId && group.memberIds.includes(parent.botId));
+  if (group && outsideSection(group, bot) && !staysInGroup) return ROUTE_REFUSAL.otherPersonRoom;
   if (parent) {
     const from = host.store.bot(parent.botId);
     const source = parent.groupId ? host.store.group(parent.groupId) : undefined;
@@ -67,14 +77,17 @@ function roomHandoffProblem(node: Place & Partial<Pick<HandoffView, "kind">>, pa
     // Room work between two bots of one person, in rooms that hold only
     // that person's bots, crosses no section boundary (#1098).
     const ownRooms = Boolean(source || group) && sameOwnerBots(from, bot) && (!source || host.oneOwnerRoom(source, from)) && (!group || host.oneOwnerRoom(group, bot));
-    if ((!canAccessBot(from, bot) && !sharedSupervisor && !ownRooms) || (source && outsideSection(source, from))) return ROUTE_REFUSAL.otherPersonBot;
+    // Members of one group, on its thread: the recipient runs its own turn
+    // there. It is not granted the sender's reach outside this group.
+    const inGroup = Boolean(source && group && source.id === group.id && parent.threadId === node.threadId
+      && source.memberIds.includes(from.id) && group.memberIds.includes(bot.id));
+    if (!inGroup && ((!canAccessBot(from, bot) && !sharedSupervisor && !ownRooms) || (source && outsideSection(source, from)))) return ROUTE_REFUSAL.otherPersonBot;
     if (source && group && source.id === group.id && parent.threadId !== node.threadId) return ROUTE_REFUSAL.sameRoomThread;
     if (!peerAllowed(from, bot)) return ROUTE_REFUSAL.notPeer;
     // A room the sender sits in keeps its own rule: people chose its
-    // members, and the checks above already keep two people's bots apart
-    // in it (2026-11-09, docs/code/peers.md). Anywhere else (another bot's
-    // direct thread, a room the sender is not in) the organization scope
-    // applies, to every reader of the destination (server/peers/peer-scope.ts).
+    // members (D-20261207-070, docs/code/peers.md). Anywhere else (another
+    // bot's direct thread, a room the sender is not in) the organization
+    // scope applies, to every reader of the destination (server/peers/peer-scope.ts).
     if (!group?.memberIds.includes(from.id)) {
       const readers = group ? group.memberIds.map(id => host.store.bot(id)).filter((member): member is BotRecord => Boolean(member)) : [bot];
       if (readers.some(member => !peerInScope(from, member))) return ROUTE_REFUSAL.outOfScope;

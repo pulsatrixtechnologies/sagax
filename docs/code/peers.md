@@ -73,8 +73,13 @@ and room posts).
   not a `peers` entry, not a share or a manage level (`primaryCovers` stays
   a setup rule). Before this, a bot shared with a person was reachable by
   that person's bots, and a Primary Bot reached another person's bot it may
-  manage; both are gone. A room holding bots of two people no longer
-  carries work or posts between them.
+  manage; both are gone. A room the people made together carries work only
+  between its members, and only on that room's thread (2026-12-07, #6688).
+  A direct thread, another room, a confidential thread and a bot that is
+  not a member stay refused. The recipient runs its own turn there: its
+  model, tools and permissions. It does not receive the sender's memory,
+  files, connectors or computer. An explicit `peers` list still narrows
+  that, as it does everywhere else.
 - A bot with no recorded owner (a server bot) is the local operator's
   (`effectiveBotOwner`): it reaches and is reached by the operator's bots
   only. A solo server installs no owner check: every bot is the one
@@ -91,11 +96,15 @@ no work to anyone, so the bot answers in that group.
 - The runtime checks every live row on each tick (`coordinatorValidate`), the
   bot's own turn (a root) included. A root answers to `roomRootProblem`
   (`server/index-leaves/roomHandoffProblem.ts`): the bot, the room's thread,
-  its seat. `roomHandoffProblem` stays the rule for work one bot hands
-  another, so work between two people's bots, or out of a room that holds
-  another person's bot, is still refused. Before, the root was judged by
-  `roomHandoffProblem` and refused ("Destination room includes another
-  person's bot") while its engine turn went on.
+  its seat. `roomHandoffProblem` is the rule for work one bot hands
+  another. Inside the group, on its thread, a member may hand work to
+  another member, including another person's bot (2026-12-07, #6688). The
+  work and the result stay in the group. An edge that leaves (a direct
+  thread, another room, a confidential thread, a bot that is not a member)
+  is still refused. Before, the root was judged by `roomHandoffProblem` and
+  refused ("Destination room includes another person's bot") while its
+  engine turn went on, and that same refusal blocked every hand-off out of
+  the group, including one that stayed in it.
 - A route refusal is the bot's to read, never the person's. The sender's own
   place refused (`coordinate_bots`, `list_room_targets`, `delegate_bot`):
   the tool result says why, and to answer the person itself or tell them in
@@ -111,9 +120,9 @@ no work to anyone, so the bot answers in that group.
 ## Which bots a bot reaches (organization server, 2026-10-06)
 
 Superseded for messaging by the person rule above: a share no longer lets
-another person's bot message a bot, and a room of two people's bots no
-longer carries work between them. `orgPeerInScope` still says which bots
-the owner sees.
+another person's bot message a bot. Work that stays inside a group the
+people made together is the 2026-12-07 rule, not this section.
+`orgPeerInScope` still says which bots the owner sees.
 
 Owner report: a member's bots kept naming a bot ("Nova") the member
 could not see. Why: once sections became personal, `bot.section` stayed
@@ -134,13 +143,12 @@ peer threads reached the whole organization. Keep these rules, covered by
   results withheld when access changed), the direct routes next to their
   `canAccessTeam` check, team setup's bot list and the delegation dispatch
   (`dropIfUnreachable`). A new peer route checks `peerInScope` too.
-- Rooms keep their own rule (`roomHandoffProblem`): their members were
-  added by people, so bots of different owners in one room still work
-  together there. That holds only for a room the sender is a member of.
-  `coordinate_bots` (what a chat turn uses, since it answers `ask_bot` and
-  `delegate_bot` with 409) into another bot's direct thread or into a room
-  the sender is not in needs every reader of the destination in scope, and
-  `list_room_targets` lists such a room only on the same condition.
+- Rooms, as this section stated them in 2026-10-06: members were added by
+  people, so bots of different owners worked together in a room the sender
+  belonged to. The current rule is the 2026-12-07 one above (members, this
+  room's thread only). A direct thread, another room and a bot that is not
+  a member stay refused, and `list_room_targets` lists a destination only
+  when `roomHandoffProblem` admits it.
 - A failure report goes to a Primary Bot of the failing bot's own owner
   (`chiefForBot` with `primaryBotSameOwner`), never the first Primary Bot
   of the organization.

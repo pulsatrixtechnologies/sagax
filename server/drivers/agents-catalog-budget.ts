@@ -49,7 +49,12 @@ export const AGENTS_CATALOG_TOOL_COUNT_LIMIT = 128;
  * 2026-12-04 (#6339): 163_000 for deferred coding session tools.
  * 2026-12-05 (#6374 on top of #6339): 164_000. The watch source shape
  * and the coding session tools together measure 163,235 on the widest
- * profile. */
+ * profile.
+ * 2026-12-08 (#6795, on top of #6784): the ceiling holds at 164_000.
+ * attach_file gained the plain text script extensions (#6732), +95 bytes
+ * on every profile that carries it; the attach_file description is trimmed
+ * back (the redundant workspace example dropped, the Office formats to
+ * "Office") so the widest profile measures 163,977, under the frozen ceiling. */
 export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 164_000;
 
 /** Accidental-growth ratchet around BUDGET_BASELINE (agents-catalog-wire). */

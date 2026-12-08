@@ -13,7 +13,8 @@ import { mergeProfileCard, type ProfileCard, type ProfileCardPatch } from "../..
 import { resetAchievementsForTests, setAchievementsFetcher } from "@/lib/achievements";
 import { resetServerFeatures } from "@/lib/server-features";
 import type { Routine, RoutineRun } from "@/lib/routines";
-import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot } from "@/state/store";
+import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type Group } from "@/state/store";
+import type { WebhookTrigger } from "../../../shared/webhooks";
 
 export const NOW = Date.now();
 const HOUR = 3_600_000;
@@ -30,6 +31,10 @@ export interface ProfileFixture {
   /** The signed-in person as the server names them (an organization member whose profile Perspicax keeps); absent,
    * the operator of a personal server. */
   viewer?: Record<string, unknown>;
+  /** Extra routines, rooms and webhooks for one case. The default fixture stays a single bot routine. */
+  routines?: Routine[];
+  groups?: Group[];
+  webhooks?: WebhookTrigger[];
 }
 
 export function profileSnapshot(data: "full" | "empty", settings: Partial<AchievementSnapshot["settings"]> = {}): AchievementSnapshot {
@@ -124,7 +129,8 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
   const full = options.data === "full";
   let state: AppState = reducer({
     ...initialState, connected: true, hydrated: true,
-    bots: full ? BOTS : [], routines: full ? ROUTINES : [], routineRuns: full ? RUNS : [],
+    bots: full ? BOTS : [], routines: full ? [...ROUTINES, ...(fixture.routines ?? [])] : [], routineRuns: full ? RUNS : [],
+    groups: fixture.groups ?? [], webhooks: fixture.webhooks ?? [],
     config: { profile: { name: "Sam Rivera", email: "sam@example.test" }, ...(fixture.viewer ? { viewer: fixture.viewer } : {}) } as unknown as AppState["config"],
   }, { type: "showProfile", view });
   const container = document.createElement("div");

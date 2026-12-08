@@ -6,7 +6,7 @@
 // (src/lib/profile-summary.ts); which line shows is decided in src/lib/my-profile.ts. A colleague's page shows their
 // unlocks with UnlockedStrip.
 import { useMemo, type ReactNode } from "react";
-import { ChevronRight, Monitor, MonitorSmartphone, PieChart, Plus, Repeat2, Smartphone } from "lucide-react";
+import { ChevronRight, Monitor, MonitorSmartphone, PieChart, Plus, Repeat2, Smartphone, Webhook } from "lucide-react";
 
 import { achievementById } from "../../../shared/achievements-catalog";
 import { rarityForPoints, type AchievementDefinition } from "../../../shared/achievements";
@@ -16,15 +16,16 @@ import { cn } from "@/lib/cn";
 import { myDevices, useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
-import { PROFILE_SECTION_ROWS, routinesDigest, teamDigest } from "@/lib/my-profile";
+import { PROFILE_SECTION_ROWS, recentRoutineRows, routinesDigest, teamDigest, webhookDigest, type WebhookDigestRow } from "@/lib/my-profile";
+import type { Routine } from "@/lib/routines";
 import type { ProfileViewName } from "@/lib/profile-views";
 import type { ProfileSummaryRead } from "@/lib/profile-summary";
 import { routineNextText, routineRunAgo, routineRunLabel, routineRunTime, routineRunTone, routineState } from "@/lib/routine-display";
 import { teamMapBotCount } from "@/lib/team-map";
 import { orgStateLabel, type OrgState } from "@/lib/team-map-format";
 import { viewerActorId } from "@/lib/viewer";
-import type { Bot } from "@/state/store";
-import { useStoreSelector } from "@/state/store-selector";
+import type { Action, Bot } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import type { LocaleKey } from "@/locales";
 import { achievementIcon } from "../achievements/icons";
 import { BotAvatar } from "../Avatar";
@@ -120,36 +121,96 @@ function RunSplit({ succeeded, failed }: { succeeded: number; failed: number }) 
   );
 }
 
-/** The week's runs (it opens the run logs), then the routine that runs next (it opens that routine). */
+type RoomList = readonly { id: string; dm?: boolean; peopleDm?: boolean }[];
+
+/** A real room (not a direct conversation, which has no panel). */
+function roomOf(groupId: string | undefined, groups: RoomList) {
+  if (!groupId) return undefined;
+  return groups.find((group) => group.id === groupId && !group.dm && !group.peopleDm);
+}
+
+function routineCanOpen(routine: Pick<Routine, "botId" | "groupId">, bots: readonly Bot[], groups: RoomList): boolean {
+  return Boolean(roomOf(routine.groupId, groups) || bots.some((bot) => bot.id === routine.botId && !bot.hidden));
+}
+
+/** The bot's panel on Activity. The profile stays the main view. */
+function openBotPanel(dispatch: (action: Action) => void, botId: string) {
+  dispatch({ type: "toggleSettings", open: true, botId });
+  dispatch({ type: "pickBotPanelTab", botId, tab: "activity" });
+}
+
+/** The bot's panel on that routine's page. A room's routine opens the room's panel instead. */
+function openRoutinePanel(dispatch: (action: Action) => void, routine: Pick<Routine, "id" | "botId" | "groupId">, groups: RoomList) {
+  dispatch({ type: "openBotActivity", botId: routine.botId, itemId: `routine:${routine.id}` });
+  const room = roomOf(routine.groupId, groups);
+  if (room) dispatch({ type: "toggleSettings", open: true, groupId: room.id });
+}
+
+function openWebhook(dispatch: (action: Action) => void, row: WebhookDigestRow, groups: RoomList) {
+  if (row.routineId) openRoutinePanel(dispatch, { id: row.routineId, botId: row.botId, groupId: row.groupId }, groups);
+  else openBotPanel(dispatch, row.botId);
+}
+
+function weekCalls(n: number): string {
+  if (n === 0) return t("myProfile.routines.webhooks.weekNone");
+  return count(n, "myProfile.routines.webhooks.weekOne", "myProfile.routines.webhooks.week");
+}
+
+/** The week's runs (it opens the run logs), then the routines that ran last (each opens that bot's panel on the routine). */
 export function RoutinesSection({ onOpen, now = Date.now() }: { onOpen: OpenProfileView; now?: number }) {
+  const dispatch = useStoreDispatch();
   const routines = useStoreSelector((state) => state.routines);
   const runs = useStoreSelector((state) => state.routineRuns);
   const bots = useStoreSelector((state) => state.bots);
-  const { figures, next, last } = routinesDigest(routines, runs, now);
-  const botName = next ? bots.find((bot) => bot.id === next.botId)?.name : undefined;
-  const state = next && !last ? routineState(next, runs) : null;
+  const groups = useStoreSelector((state) => state.groups);
+  const webhooks = useStoreSelector((state) => state.webhooks);
+  const { figures } = routinesDigest(routines, runs, now);
+  const recent = recentRoutineRows(routines, runs);
+  const hooks = webhookDigest(webhooks, routines, runs, now);
+  const botName = (botId: string) => bots.find((bot) => bot.id === botId)?.name;
   return (
-    <Section id="routines" title={t("sidebar.nav.automations")} view="routines" onOpen={onOpen} plain={!next}
-      link={pill(figures.total > 0 ? count(figures.total, "myProfile.routines.runOne", "myProfile.routines.runs") : null, t("myProfile.section.open"))}>
-      {!next ? (
-        <PageEmpty title={t("routines.empty")} action={<button type="button" data-my-profile-new-routine="" onClick={() => onOpen("routines")} className={PAGE_PRIMARY_SMALL_BUTTON}><Plus size={13} aria-hidden="true" />{t("routinesOverview.new")}</button>}>
-          {t("myProfile.routines.emptyHint")}
-        </PageEmpty>
-      ) : (
-        <>
-          {figures.rate !== null && (
-            <CardRow rowId="runs" icon={<PieChart />} label={t("myProfile.routines.rate", { rate: figures.rate })} onOpen={() => onOpen("routines-logs")}
-              state={[t("myProfile.routines.ofRuns", { succeeded: figures.succeeded, total: figures.total }), figures.failed > 0 ? count(figures.failed, "myProfile.routines.failedOne", "myProfile.routines.failed") : ""].filter(Boolean).join(" · ")}
-              meta={<RunSplit succeeded={figures.succeeded} failed={figures.failed} />} />
-          )}
-          <CardRow rowId="next" icon={<Repeat2 />} label={next.name} onOpen={() => onOpen("routine-detail", { routineId: next.id })}
-            state={[routineNextText(next, now), botName].filter(Boolean).join(" · ")}
-            meta={last
-              ? <Live tone={routineRunTone(last)}>{routineRunLabel(last)}{" · "}{routineRunAgo(routineRunTime(last), now)}</Live>
-              : state ? <span className="whitespace-nowrap">{state.label}</span> : undefined} />
-        </>
+    <>
+      <Section id="routines" title={t("sidebar.nav.automations")} view="routines" onOpen={onOpen} plain={recent.length === 0}
+        link={pill(figures.total > 0 ? count(figures.total, "myProfile.routines.runOne", "myProfile.routines.runs") : null, t("myProfile.section.open"))}>
+        {recent.length === 0 ? (
+          <PageEmpty title={t("routines.empty")} action={<button type="button" data-my-profile-new-routine="" onClick={() => onOpen("routines")} className={PAGE_PRIMARY_SMALL_BUTTON}><Plus size={13} aria-hidden="true" />{t("routinesOverview.new")}</button>}>
+            {t("myProfile.routines.emptyHint")}
+          </PageEmpty>
+        ) : (
+          <>
+            {figures.rate !== null && (
+              <CardRow rowId="runs" icon={<PieChart />} label={t("myProfile.routines.rate", { rate: figures.rate })} onOpen={() => onOpen("routines-logs")}
+                state={[t("myProfile.routines.ofRuns", { succeeded: figures.succeeded, total: figures.total }), figures.failed > 0 ? count(figures.failed, "myProfile.routines.failedOne", "myProfile.routines.failed") : ""].filter(Boolean).join(" · ")}
+                meta={<RunSplit succeeded={figures.succeeded} failed={figures.failed} />} />
+            )}
+            {recent.map(({ routine, last }) => {
+              const quiet = !last ? routineState(routine, runs) : null;
+              return (
+                <CardRow key={routine.id} rowId={routine.id} icon={<Repeat2 />} label={routine.name}
+                  onOpen={routineCanOpen(routine, bots, groups) ? () => openRoutinePanel(dispatch, routine, groups) : undefined}
+                  state={[routineNextText(routine, now), botName(routine.botId)].filter(Boolean).join(" · ")}
+                  meta={last
+                    ? <Live tone={routineRunTone(last)}>{routineRunLabel(last)}{" · "}{routineRunAgo(routineRunTime(last), now)}</Live>
+                    : quiet ? <span className="whitespace-nowrap">{quiet.label}</span> : undefined} />
+              );
+            })}
+          </>
+        )}
+      </Section>
+      {hooks && (
+        <Section id="webhooks" title={t("myProfile.routines.webhooks.title")} view="routines-webhooks" onOpen={onOpen}
+          link={pill(hooks.enabled > 0 ? count(hooks.enabled, "myProfile.routines.webhooks.one", "myProfile.routines.webhooks.count") : null, t("myProfile.section.open"))}>
+          {hooks.rows.map((row) => (
+            <CardRow key={row.id} rowId={row.id} icon={<Webhook />} label={row.name}
+              onOpen={row.routineId
+                ? (routineCanOpen({ botId: row.botId, groupId: row.groupId }, bots, groups) ? () => openWebhook(dispatch, row, groups) : undefined)
+                : (bots.some((bot) => bot.id === row.botId && !bot.hidden) ? () => openWebhook(dispatch, row, groups) : undefined)}
+              state={botName(row.botId)}
+              meta={<span className="whitespace-nowrap">{weekCalls(row.weekRuns)}</span>} />
+          ))}
+        </Section>
       )}
-    </Section>
+    </>
   );
 }
 
@@ -169,9 +230,11 @@ function TeamBotRow({ bot, state, lead, onOpen }: { bot: Bot; state: OrgState; l
   );
 }
 
-/** The person's Primary Bot, then who needs them or works; the others are counted, with their teams. Every line opens
- * the Team map. `organization`: another person's Primary Bot shared with the viewer is not their lead. */
+/** The person's Primary Bot, then who needs them or works; the others are counted, with their teams. A bot opens its
+ * panel on Activity. The "more bots" row and the pill still open the Team map. `organization`: another person's
+ * Primary Bot shared with the viewer is not their lead. */
 export function TeamSection({ organization, onOpen }: { organization: boolean; onOpen: OpenProfileView }) {
+  const dispatch = useStoreDispatch();
   const bots = useStoreSelector((state) => state.bots);
   const viewerId = useStoreSelector((state) => viewerActorId(state.config));
   const digest = useMemo(() => teamDigest(bots, organization ? viewerId : undefined), [bots, organization, viewerId]);
@@ -183,7 +246,7 @@ export function TeamSection({ organization, onOpen }: { organization: boolean; o
         <PageEmpty title={t("myProfile.team.empty")}>{t("myProfile.team.emptyHint")}</PageEmpty>
       ) : (
         <>
-          {digest.shown.map((entry) => <TeamBotRow key={entry.bot.id} {...entry} onOpen={openMap} />)}
+          {digest.shown.map((entry) => <TeamBotRow key={entry.bot.id} {...entry} onOpen={() => openBotPanel(dispatch, entry.bot.id)} />)}
           {digest.more.length > 0 && (
             <CardRow rowId="more" icon={<Plus />} label={count(digest.more.length, "myProfile.team.moreOne", "myProfile.team.more")} onOpen={openMap} action={OPENS}
               state={[digest.more.slice(0, 3).map((bot) => bot.name).join(", "), digest.teams > 0 ? count(digest.teams, "myProfile.team.teamOne", "myProfile.team.teams") : ""].filter(Boolean).join(" · ")} />

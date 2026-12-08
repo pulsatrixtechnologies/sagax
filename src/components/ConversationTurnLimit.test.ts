@@ -55,11 +55,14 @@ describe("conversation turn limit", () => {
   });
 
   it("is gone from the chat header and lives in the room settings Advanced tab", () => {
-    const source = readFileSync(new URL("./GroupView.tsx", import.meta.url), "utf8");
-    const uses = source.split("<ConversationTurnLimit group={group} />");
-    expect(uses).toHaveLength(2);
-    const header = source.slice(source.indexOf("controlsShiftStyle}"), source.indexOf("<GroupTaskPicker"));
+    const view = readFileSync(new URL("./GroupView.tsx", import.meta.url), "utf8");
+    const header = view.slice(view.indexOf("controlsShiftStyle}"), view.indexOf("<GroupTaskPicker"));
     expect(header).not.toContain("ConversationTurnLimit");
-    expect(source.indexOf("advanced={")).toBeLessThan(source.indexOf("<ConversationTurnLimit group={group} />"));
+    // The room panel moved out of GroupView so My profile mounts the same one (M-20261207-047).
+    expect(view).toContain("<GroupRoomSidePanel");
+    const panel = readFileSync(new URL("./GroupView.tsx-parts/GroupRoomSidePanel.tsx", import.meta.url), "utf8");
+    expect(panel.split("<ConversationTurnLimit group={group} />")).toHaveLength(2);
+    const advanced = panel.slice(panel.indexOf("const advanced"), panel.indexOf("advanced={advanced}"));
+    expect(advanced).toContain("<ConversationTurnLimit group={group} />");
   });
 });

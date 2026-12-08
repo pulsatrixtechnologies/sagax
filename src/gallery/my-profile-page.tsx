@@ -8,7 +8,8 @@
  * ?view=profile|edit|achievements (edit: the settings window) &tab=general|achievements|routines|knowledge
  * &title=off (Show my title off) &data=full|empty|none (none: a server that keeps no achievements and has no summary
  * route) &banner=preset|image (a ready-made background, or a stored image with effects; absent: the default wash)
- * &org=1|0 (an organization server or not) &remote=1 (a remote client) &skin=<id> &lang=<code> */
+ * &org=1|0 (an organization server or not) &remote=1 (a remote client) &panel=bot|routine
+ * (the existing side panel, on Activity or on one routine) &skin=<id> &lang=<code> */
 import { StrictMode, useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -16,6 +17,8 @@ import { ACHIEVEMENTS } from "../../shared/achievements-catalog";
 import { levelFor, type AchievementSnapshot } from "../../shared/achievements";
 import { mergeProfileCard, type ProfileBanner, type ProfileCardPatch } from "../../shared/profile-card";
 import type { ProfileSummary } from "../../shared/profile-summary";
+import { BotSettingsDialog } from "../components/BotSettingsDialog";
+import { ConfirmProvider } from "../components/ConfirmProvider";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
 import { activeLocale, loadLocale } from "../lib/i18n";
 import { isProfileTab } from "../lib/my-profile";
@@ -88,7 +91,12 @@ const routines: Routine[] = data !== "full" ? [] : [
 const routineRuns: RoutineRun[] = data !== "full" ? [] : Array.from({ length: 70 }, (_, index) => ({
   id: `run-${index}`, routineId: index % 2 === 0 ? "r-brief" : "r-check", routineName: "", target: "bot", botId: "ada", runOn: "local", manual: false,
   scheduledFor: now - (index * 2 + 3) * HOUR, createdAt: now - (index * 2 + 3) * HOUR, status: index < 51 ? "completed" : "failed",
+  ...(index < 6 && index % 2 === 0 ? { triggerSource: "webhook" as const, webhookId: "wh-brief" } : {}),
 } as unknown as RoutineRun));
+const webhooks = data !== "full" ? [] : [{
+  id: "wh-brief", endpointId: "ep-brief", name: fr ? "Briefing entrant" : "Inbound brief", prompt: "", botId: "ada", routineId: "r-brief",
+  runOn: "cloud" as const, enabled: true, createdAt: now - 20 * 24 * HOUR, updatedAt: now, deliveryCount: 12, lastReceivedAt: now - 2 * HOUR,
+}];
 
 /* ---- what the page asks the server ---- */
 const summary: ProfileSummary = {
@@ -116,6 +124,7 @@ const answers: Array<[RegExp, () => unknown]> = [
   })],
   [/\/api\/bots\/ada\/memory$/, () => ({ botId: "ada", workspacePath: "", index: { bytes: 0 }, logs: [], topics: [{ path: "memory/release-checklist.md", name: fr ? "Liste de vérification de version.md" : "Release checklist.md", modifiedAt: now - 2 * HOUR }] })],
   [/\/api\/admin\/remote-sessions\/hosts$/, () => ({ available: true, hosts: data === "full" ? [{ hostId: "host-1", hostname: "demo-server", org: null, scope: "user", installedBy: null, enrolledAt: new Date(now - 90 * 24 * HOUR).toISOString(), expiresAt: new Date(now + 90 * 24 * HOUR).toISOString(), lastSeenAt: new Date(now - 20_000).toISOString(), revokedAt: null, state: "enrolled", os: "linux" }] : [] })],
+  [/\/api\/bots\/[^/]+\/activity$/, () => ({ items: [], subagents: [], launchedAgents: [] })],
   [/\/api\/me\/desktop-bridge$/, () => ({ connected: true, tunnel: false, desktops: [], workplace: { place: "computer", network: "all" }, activity: [], devices: data === "full" ? [
     device("studio", "Demo notebook", "computer", { online: true, current: true, lastSeenAt: now, desktopId: "d1" }),
     device("phone-1", "Demo phone", "phone", {}), device("phone-2", "Demo tablet", "phone", { platform: "ipados", lastSeenAt: now - 26 * HOUR }), device("phone-3", "Spare phone", "phone", { lastSeenAt: now - 50 * HOUR }),
@@ -143,6 +152,7 @@ const opened: AppState = reducer({
   bots,
   routines,
   routineRuns,
+  webhooks,
   config: {
     ...initialState.config,
     profile: { name: "Sam Rivera", email: "sam@example.com" },
@@ -151,20 +161,30 @@ const opened: AppState = reducer({
 }, { type: "showProfile" });
 // the tab first, then the view over it (the settings window opens over the tab on screen)
 const onTab = isProfileTab(tab) ? reducer(opened, { type: "showProfileTab", tab }) : opened;
-const start: AppState = view === "profile" ? onTab : reducer(onTab, { type: "showProfile", view });
+const shown: AppState = view === "profile" ? onTab : reducer(onTab, { type: "showProfile", view });
+const panel = params.get("panel");
+const start: AppState = panel === "routine"
+  ? reducer(shown, { type: "openBotActivity", botId: "ada", itemId: "routine:r-brief" })
+  : panel === "bot"
+    ? reducer(reducer(shown, { type: "toggleSettings", open: true, botId: "ada" }), { type: "pickBotPanelTab", botId: "ada", tab: "activity" })
+    : shown;
 
 function Gallery() {
   const [state, setState] = useState(start);
   const dispatch = useCallback((action: Action) => setState((current) => reducer(current, action)), []);
   const value = useMemo(() => ({ state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} }), [state, dispatch]);
+  const panelBot = state.settingsOpen ? state.bots.find((bot) => bot.id === state.selectedId) : undefined;
   return (
     <BotEditorStore value={value}>
+      <ConfirmProvider>
       <div data-gallery-my-profile={state.activeView} className="flex h-screen bg-app text-ink">
         {/* the app's content frame, so a skin's card treatment shows as in the app */}
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
           <MyProfileHost organization={organization} onRoutinesBack={() => {}} onOpenRoom={() => {}} />
         </div>
+        {panelBot && <BotSettingsDialog bot={panelBot} />}
       </div>
+      </ConfirmProvider>
     </BotEditorStore>
   );
 }

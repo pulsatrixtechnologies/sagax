@@ -18,6 +18,7 @@ import { RoutineEditor } from "../RoutinesPage";
 import { RoutineList } from "../routines/RoutineList";
 import { ROUTINE_MENU_ITEM, RoutineMenuPortal, RoutineRowMenuItems, routineRowActions } from "../routines/RoutineRowMenu";
 import { RoutinePanelPage } from "../bot-settings/RoutinePanelPage";
+import { routinePanelTargetId } from "@/lib/use-bot-activity-feed";
 
 export function GroupRoutinesSection({ group, routines, members, ownBots, leadBotId, newRequest = 0 }: {
   group: Group;
@@ -52,6 +53,14 @@ export function GroupRoutinesSection({ group, routines, members, ownBots, leadBo
   useEffect(() => {
     if (newRequest > 0 && canCreate) { setDetailId(null); setEditing("new"); }
   }, [newRequest, canCreate]);
+  // My profile opens this room's panel on one of its routines (`routine:<id>`).
+  const activityItemId = state.botActivityTarget?.itemId;
+  useEffect(() => {
+    const routineId = routinePanelTargetId(activityItemId);
+    if (!routineId || !routines.some((routine) => routine.id === routineId)) return;
+    setDetailId(routineId);
+    dispatch({ type: "botActivityOpened" });
+  }, [activityItemId, routines, dispatch]);
 
   if (detail) {
     const bot = botOf(detail);

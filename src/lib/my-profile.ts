@@ -4,7 +4,7 @@
 // `profile` view, never a view of its own (the view table is shared with the iPhone, src/lib/profile-views.ts); the
 // `achievements` view is the Achievements tab. Each section shows two or three useful lines and opens its whole view.
 // The rules here are pure, so they are tested without a store, and the native apps follow the same ones.
-import { latestRoutineRun, upcomingRoutines } from "@/lib/routine-display";
+import { latestRoutineRun, routineRunTime, upcomingRoutines } from "@/lib/routine-display";
 import { runFigures, runsInPeriod, type RunFigures } from "@/lib/routine-figures";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
@@ -80,6 +80,77 @@ export interface RoutinesDigest {
 export function routinesDigest(routines: readonly Routine[], runs: readonly RoutineRun[], now = Date.now()): RoutinesDigest {
   const next = upcomingRoutines(routines)[0] ?? routines[0] ?? null;
   return { figures: runFigures(runsInPeriod(runs, "week", now)), next, last: next ? latestRoutineRun(next.id, runs) : undefined };
+}
+
+/** A routine row of the profile's Routines tab: the ones that ran, newest first, then the ones that never ran, soonest first. */
+export interface RecentRoutineRow {
+  routine: Routine;
+  last: RoutineRun | undefined;
+}
+
+export function recentRoutineRows(routines: readonly Routine[], runs: readonly RoutineRun[]): RecentRoutineRow[] {
+  const lastOf = (routine: Routine) => latestRoutineRun(routine.id, runs);
+  const key = (routine: Routine) => {
+    const last = lastOf(routine);
+    return last ? { ran: 1, at: routineRunTime(last) } : { ran: 0, at: routine.nextRunAt ?? 0 };
+  };
+  return [...routines]
+    .sort((a, b) => {
+      const ka = key(a);
+      const kb = key(b);
+      if (ka.ran !== kb.ran) return kb.ran - ka.ran;
+      if (ka.ran) return kb.at - ka.at || a.name.localeCompare(b.name);
+      return ka.at - kb.at || a.name.localeCompare(b.name);
+    })
+    .slice(0, PROFILE_SECTION_ROWS)
+    .map((routine) => ({ routine, last: lastOf(routine) }));
+}
+
+/** A webhook the profile's digest can name. The lifetime `deliveryCount` is not a week figure. */
+export interface ProfileWebhook {
+  id: string;
+  name: string;
+  botId: string;
+  enabled: boolean;
+  routineId?: string;
+  lastReceivedAt?: number;
+}
+
+export interface WebhookDigestRow {
+  id: string;
+  name: string;
+  botId: string;
+  routineId?: string;
+  groupId?: string;
+  /** Webhook-triggered runs in the last 7 days. */
+  weekRuns: number;
+}
+
+export interface WebhookDigest {
+  enabled: number;
+  rows: WebhookDigestRow[];
+}
+
+/** Null when the person has no webhook, so the tab stays the routines section alone. */
+export function webhookDigest(webhooks: readonly ProfileWebhook[], routines: readonly Routine[], runs: readonly RoutineRun[], now = Date.now()): WebhookDigest | null {
+  if (webhooks.length === 0) return null;
+  const week = runsInPeriod(runs, "week", now);
+  const ordered = [...webhooks].sort((a, b) => (b.lastReceivedAt ?? 0) - (a.lastReceivedAt ?? 0) || a.name.localeCompare(b.name));
+  return {
+    enabled: webhooks.filter((hook) => hook.enabled).length,
+    rows: ordered.slice(0, PROFILE_SECTION_ROWS).map((hook) => {
+      const routine = hook.routineId ? routines.find((item) => item.id === hook.routineId) : undefined;
+      const weekRuns = week.filter((run) => run.triggerSource === "webhook" && (run.webhookId === hook.id || (!run.webhookId && hook.routineId !== undefined && run.routineId === hook.routineId))).length;
+      return {
+        id: hook.id,
+        name: hook.name,
+        botId: hook.botId,
+        ...(hook.routineId ? { routineId: hook.routineId } : {}),
+        ...(routine?.groupId ? { groupId: routine.groupId } : {}),
+        weekRuns,
+      };
+    }),
+  };
 }
 
 /** My team: the bots the section names (the person's Primary Bot first, then who needs them, then who works), the

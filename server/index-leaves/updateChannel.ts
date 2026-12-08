@@ -4,6 +4,7 @@ import { memberIdsDropBot } from "../workers.ts";
 import { applyHumanIds } from "../rooms/channel-membership.ts";
 import { parseConversationTurnTimeout } from "../rooms/room-turn-timeout.ts";
 import { checkedGroupPicture } from "../groups/group-picture.ts";
+import { pictureReaderId, serverImageReach } from "../attachments/readable-image.ts";
 export type Host = Record<string, any>;
 
 export function createUpdateChannel(getHost: () => Host): any {
@@ -56,7 +57,13 @@ function updateChannel(groupId: string, value: unknown) {
     patch.bulletin = body.bulletin;
   }
   // M-20261207-033: the group's own picture, a stored image like a bot's (null removes it)
-  if (body.avatarUrl !== undefined) patch.avatarUrl = checkedGroupPicture(existing, body.avatarUrl, host.storedAvatarExists);
+  if (body.avatarUrl !== undefined) {
+    const person = typeof host.scopedThreadViewer === "function" ? pictureReaderId(host.scopedThreadViewer()) : "";
+    const reads = typeof host.privateThreads === "function" && typeof host.attachmentSeenBy === "function"
+      ? (url: string) => serverImageReach(() => host).reads(person, url)
+      : undefined;
+    patch.avatarUrl = checkedGroupPicture(existing, body.avatarUrl, host.storedAvatarExists, reads);
+  }
   if (body.unread !== undefined) {
     if (typeof body.unread !== "boolean") throw Object.assign(new Error("unread must be true or false"), { status: 400 });
     patch.unread = body.unread;

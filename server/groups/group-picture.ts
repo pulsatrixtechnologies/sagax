@@ -15,18 +15,21 @@ const refused = (message: string) => Object.assign(new Error(message), { status:
 
 /** The `avatarUrl` a PATCH stores: the stored image it names, or undefined
  * when it removes the picture (null or ""). Throws a 400 for a bot pair, a
- * conversation between two people, a URL outside the attachment store, or an
- * image this server does not hold. */
+ * conversation between two people, a URL outside the attachment store, an
+ * image this server does not hold, or, when `reads` is given, an image that
+ * person cannot open. */
 export function checkedGroupPicture(
   group: { dm?: boolean; peopleDm?: boolean },
   value: unknown,
   stored: (url: string) => boolean,
+  reads?: (url: string) => boolean,
 ): string | undefined {
   if (group.dm || group.peopleDm) throw refused("only a group can have its own picture");
   if (value === null || value === "") return undefined;
   const url = botAvatarUrlSchema.safeParse(value);
   if (!url.success) throw refused("avatarUrl must be a stored PNG, JPEG, GIF, or WebP image");
   if (!stored(url.data)) throw refused("avatarUrl must reference an existing stored image");
+  if (reads && !reads(url.data)) throw refused("avatarUrl must be an image you can already open (upload it again)");
   return url.data;
 }
 

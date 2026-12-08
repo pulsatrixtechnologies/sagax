@@ -8,6 +8,7 @@ import { profileSnapshot } from "../profiles/profile-revision.ts";
 import { recordProfileChange } from "../profiles/profile-versions.ts";
 import { historyWriterOf } from "../history-writer.ts";
 import { soulSortSaysSomething } from "../../shared/soul-sort.ts";
+import { pictureFieldRefusal, pictureReaderId } from "../attachments/readable-image.ts";
 
 import type { BotsCoreRouteDeps } from "./bots-core-deps.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -36,9 +37,13 @@ export function createBotsCoreProfileRoutes(deps: BotsCoreRouteDeps): RouteHandl
       }
       const parsed = parseBotProfilePatch(await readBody(req), true);
       if (!parsed.ok) return json(res, 400, { error: parsed.error });
-      if (parsed.patch.avatarUrl && !storedAvatarExists(parsed.patch.avatarUrl)) {
-        return json(res, 400, { error: "avatarUrl must reference an existing stored image" });
-      }
+      const avatarRefusal = pictureFieldRefusal(
+        parsed.patch.avatarUrl,
+        storedAvatarExists,
+        deps.imageReach,
+        pictureReaderId(deps.scopedThreadViewer(), deps.requesterPrincipal(auth)),
+      );
+      if (avatarRefusal) return json(res, 400, { error: `avatarUrl ${avatarRefusal}` });
       if (parsed.patch.bannerUrl && !storedAvatarExists(parsed.patch.bannerUrl)) {
         return json(res, 400, { error: "bannerUrl must reference an existing stored image" });
       }

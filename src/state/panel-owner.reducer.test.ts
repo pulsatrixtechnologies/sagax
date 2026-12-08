@@ -77,4 +77,15 @@ describe("the bot panel opened from a split-view section", () => {
     expect(goneBot.botActivityTarget).toEqual({ botId: "missing", itemId: "routine:r1" });
     expect(reducer(profile, { type: "openBotActivity", botId: "missing", itemId: "thread:t1" })).toBe(profile);
   });
+
+  it("opens a wider-scope routine whose bot is not listed, without adding the bot or the routine", () => {
+    const routine = { id: "r-team", name: "Team brief", botId: "other", canEdit: false, canRun: false, redacted: true } as never;
+    const next = reducer(base, { type: "openBotActivity", botId: "other", itemId: "routine:r-team", routine, runs: [] });
+    expect(next.settingsOpen).toBe(true);
+    expect(next.selectedId).toBe("other");
+    expect(next.panelOwner).toBeNull();
+    expect(next.bots.some((item) => item.id === "other")).toBe(false);
+    expect(next.routines).toBe(base.routines);
+    expect(next.botActivityTarget).toMatchObject({ botId: "other", itemId: "routine:r-team", routine });
+  });
 });

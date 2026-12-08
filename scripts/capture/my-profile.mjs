@@ -132,8 +132,8 @@ const GALLERIES = {
     page: "my-profile-routines.html",
     ready: "[data-page-header]",
     shots: [
-      { name: "routine-detail", query: "view=routine-detail", wait: "[data-routine-profile-detail]" },
-      { name: "routine-detail-menu", query: "view=routine-detail", click: "[data-routine-detail-menu] > summary", menu: "[data-routine-detail-menu] > [role=menu]" },
+      { name: "routine-detail", query: "view=routine-detail", wait: "[data-routine-panel-page]" },
+      { name: "routine-detail-menu", query: "view=routine-detail", click: "[data-routine-id='r1'] [data-routine-row-more]", menu: "[data-anchored-menu]" },
       { name: "webhooks", query: "view=routines-webhooks", click: "[data-trigger-row] [data-card-row-open]", wait: "[data-trigger-row] [aria-expanded=true]" },
       { name: "webhooks-menu", query: "view=routines-webhooks", click: "[data-trigger-more]", menu: "[data-anchored-menu]" },
     ],

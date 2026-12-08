@@ -18,6 +18,7 @@ import { RoutineEditor } from "../RoutinesPage";
 import { RoutineList } from "../routines/RoutineList";
 import { ROUTINE_MENU_ITEM, RoutineMenuPortal, RoutineRowMenuItems, routineRowActions } from "../routines/RoutineRowMenu";
 import { RoutinePanelPage } from "../bot-settings/RoutinePanelPage";
+import { withSnapshotRuns } from "@/lib/routine-side-panel";
 import { routinePanelTargetId } from "@/lib/use-bot-activity-feed";
 
 export function GroupRoutinesSection({ group, routines, members, ownBots, leadBotId, newRequest = 0 }: {
@@ -34,14 +35,18 @@ export function GroupRoutinesSection({ group, routines, members, ownBots, leadBo
 }) {
   const { state, dispatch } = useStore();
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [noted, setNoted] = useState<{ routine: Routine; runs: RoutineRun[] } | null>(null);
   const [editing, setEditing] = useState<"new" | { copyOf: Routine } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; trigger: HTMLElement; routine?: Routine } | null>(null);
   const closeMenu = (focus = true) => { const trigger = menu?.trigger; setMenu(null); if (focus) trigger?.focus(); };
   const sectionMenuLabel = t("routineFolders.sectionMenu");
   // 2026-11-05 (#2098): a run opens in the chat, at its message.
   const openRun = (run: RoutineRun) => openRoutineRun(dispatch, { runId: run.id, routineId: run.routineId, botId: run.botId });
-  const runs = state.routineRuns ?? [];
-  const detail = routines.find((routine) => routine.id === detailId) ?? null;
+  const listedDetail = routines.find((routine) => routine.id === detailId) ?? null;
+  const detail = listedDetail ?? (noted?.routine.id === detailId ? noted.routine : null);
+  const runs = detail && noted?.routine.id === detail.id && !listedDetail
+    ? withSnapshotRuns(state.routineRuns ?? [], noted.runs)
+    : (state.routineRuns ?? []);
   const botOf = (routine: Routine) => members.find((bot) => bot.id === routine.botId) ?? state.bots?.find((bot) => bot.id === routine.botId);
   const lead = ownBots.find((bot) => bot.id === leadBotId)?.id ?? ownBots[0]?.id;
   const canCreate = ownBots.length > 0 && !group.dm;
@@ -54,13 +59,17 @@ export function GroupRoutinesSection({ group, routines, members, ownBots, leadBo
     if (newRequest > 0 && canCreate) { setDetailId(null); setEditing("new"); }
   }, [newRequest, canCreate]);
   // My profile opens this room's panel on one of its routines (`routine:<id>`).
-  const activityItemId = state.botActivityTarget?.itemId;
+  const activity = state.botActivityTarget;
   useEffect(() => {
-    const routineId = routinePanelTargetId(activityItemId);
-    if (!routineId || !routines.some((routine) => routine.id === routineId)) return;
+    const routineId = routinePanelTargetId(activity?.itemId);
+    if (!routineId) return;
+    const listed = routines.find((routine) => routine.id === routineId);
+    const carried = activity?.routine?.id === routineId && activity.routine.groupId === group.id ? activity.routine : undefined;
+    if (!listed && !carried) return;
+    if (carried && !listed) setNoted({ routine: carried, runs: activity?.runs ?? [] });
     setDetailId(routineId);
     dispatch({ type: "botActivityOpened" });
-  }, [activityItemId, routines, dispatch]);
+  }, [activity, routines, group.id, dispatch]);
 
   if (detail) {
     const bot = botOf(detail);

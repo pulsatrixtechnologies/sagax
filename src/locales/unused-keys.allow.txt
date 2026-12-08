@@ -682,8 +682,6 @@ usage.budget.subtitle
 usage.budget.title
 usage.budget.warnAt
 usage.budget.within
-usage.colBot
-usage.colCost
 usage.colTurns
 usage.costLine
 usage.costMixed

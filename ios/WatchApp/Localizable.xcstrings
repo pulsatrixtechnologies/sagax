@@ -14,6 +14,12 @@
             "state": "translated",
             "value": "Tout est calme"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tudo tranquilo"
+          }
         }
       }
     },
@@ -157,6 +163,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Une autre réunion est encore en envoi."
+          }
+        }
+      }
+    },
+    "Bot hub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot hub"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu du bot"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu do bot"
           }
         }
       }
@@ -657,6 +685,28 @@
         }
       }
     },
+    "Reminder created": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder created"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rappel créé"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lembrete criado"
+          }
+        }
+      }
+    },
     "Reply": {
       "localizations": {
         "en": {
@@ -717,6 +767,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vérifier"
+          }
+        }
+      }
+    },
+    "Review outline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review outline"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réviser le plan"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar o plano"
           }
         }
       }
@@ -1021,6 +1093,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "À répondre"
+          }
+        }
+      }
+    },
+    "Tomorrow morning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow morning"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demain matin"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amanhã de manhã"
           }
         }
       }
@@ -1437,6 +1531,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Parler"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falar"
           }
         }
       }

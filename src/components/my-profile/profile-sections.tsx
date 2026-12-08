@@ -24,6 +24,7 @@ import { routineNextText, routineRunAgo, routineRunLabel, routineRunTime, routin
 import { teamMapBotCount } from "@/lib/team-map";
 import { orgStateLabel, type OrgState } from "@/lib/team-map-format";
 import { viewerActorId } from "@/lib/viewer";
+import { routineRoom, routineSidePanelActions } from "@/lib/routine-side-panel";
 import type { Action, Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import type { LocaleKey } from "@/locales";
@@ -123,14 +124,8 @@ function RunSplit({ succeeded, failed }: { succeeded: number; failed: number }) 
 
 type RoomList = readonly { id: string; dm?: boolean; peopleDm?: boolean }[];
 
-/** A real room (not a direct conversation, which has no panel). */
-function roomOf(groupId: string | undefined, groups: RoomList) {
-  if (!groupId) return undefined;
-  return groups.find((group) => group.id === groupId && !group.dm && !group.peopleDm);
-}
-
 function routineCanOpen(routine: Pick<Routine, "botId" | "groupId">, bots: readonly Bot[], groups: RoomList): boolean {
-  return Boolean(roomOf(routine.groupId, groups) || bots.some((bot) => bot.id === routine.botId && !bot.hidden));
+  return Boolean(routineRoom(routine.groupId, groups) || bots.some((bot) => bot.id === routine.botId && !bot.hidden));
 }
 
 /** The bot's panel on Activity. The profile stays the main view. */
@@ -141,9 +136,7 @@ function openBotPanel(dispatch: (action: Action) => void, botId: string) {
 
 /** The bot's panel on that routine's page. A room's routine opens the room's panel instead. */
 function openRoutinePanel(dispatch: (action: Action) => void, routine: Pick<Routine, "id" | "botId" | "groupId">, groups: RoomList) {
-  dispatch({ type: "openBotActivity", botId: routine.botId, itemId: `routine:${routine.id}` });
-  const room = roomOf(routine.groupId, groups);
-  if (room) dispatch({ type: "toggleSettings", open: true, groupId: room.id });
+  for (const action of routineSidePanelActions(routine, groups)) dispatch(action);
 }
 
 function openWebhook(dispatch: (action: Action) => void, row: WebhookDigestRow, groups: RoomList) {

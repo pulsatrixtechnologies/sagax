@@ -22,6 +22,7 @@ import {
   type RoutineRun,
   type RoutineRunStatusFilter,
 } from "@/lib/routines";
+import { dispatchProfileRoutine } from "@/lib/routine-side-panel";
 import { api, openRoutineRun } from "@/state/store";
 import { useRoutineRunsFrom } from "@/state/older-routine-runs";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
@@ -48,7 +49,7 @@ function roomOpener(groups: readonly { id: string }[], onOpenRoom: (id: string) 
   };
 }
 
-// `profile`: drawn inside My profile's frame (#6129, #6476), where a routine opens its own view, not the side panel.
+// `profile`: drawn inside My profile's frame (#6129, #6476). A routine opens the existing side panel and the list stays (D-20261207-078).
 export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = false }: RoutinesPageProps, profile = false) {
   const confirm = useConfirm();
   const state = useStoreSelector(selectRoutinesPage, shallowEqual);
@@ -225,7 +226,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
       setQuick(null);
       setEditor(null);
       setSelected(null);
-      dispatch({ type: "showProfile", view: "routine-detail", routineId: routine.id });
+      dispatchProfileRoutine(dispatch, routine, state.groups, state.routines, scopedRuns);
       return;
     }
     setSelected({ kind: "routine", id: routine.id, at: routine.nextRunAt ?? (routine.schedule.type === "once" ? routine.schedule.at : routine.schedule.type === "interval" ? routine.schedule.anchorAt : routine.schedule.type === "webhook" || routine.schedule.type === "event" ? Date.now() : routine.schedule.type === "cron" ? nextHour() : routine.schedule.type === "limit_reset" ? (routine.schedule.at ?? Date.now()) : atLocalTime(Date.now(), routine.schedule.time)), durationMinutes: routine.durationMinutes, routine, run: null });

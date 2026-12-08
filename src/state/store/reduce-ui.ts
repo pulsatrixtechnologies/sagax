@@ -188,10 +188,32 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
       return state.codingChat ? { ...state, codingChat: null } : state;
     case "openBotActivity": {
       const opened = reduce(state, { type: "toggleSettings", open: true, section: "routines", botId: action.botId });
-      const target = { botId: action.botId, itemId: action.itemId };
+      const target = {
+        botId: action.botId,
+        itemId: action.itemId,
+        ...(action.routine ? { routine: action.routine, runs: action.runs ?? [] } : {}),
+      };
+      if (opened !== state) return { ...opened, botActivityTarget: target };
       // A room routine whose bot is gone still names its page for the room panel.
-      if (opened === state) return action.itemId.startsWith("routine:") ? { ...state, botActivityTarget: target } : state;
-      return { ...opened, botActivityTarget: target };
+      if (!action.itemId.startsWith("routine:")) return state;
+      // A wider-scope routine whose bot is not in the viewer's list still opens, on that routine alone.
+      // No bot record is added: the personal list and the bot's own settings stay untouched.
+      if (!action.routine) return { ...state, botActivityTarget: target };
+      return {
+        ...state,
+        settingsOpen: true,
+        selectedId: action.botId,
+        panelOwner: null,
+        botSettingsSection: "routines",
+        botSettingsExpandAccordion: true,
+        computerOpen: false,
+        personPanelId: null,
+        inspectorOpen: false,
+        activityOpen: false,
+        appSettingsOpen: false,
+        artifactPanel: null,
+        botActivityTarget: target,
+      };
     }
     case "botActivityOpened":
       return state.botActivityTarget ? { ...state, botActivityTarget: null } : state;

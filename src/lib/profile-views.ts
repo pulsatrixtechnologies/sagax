@@ -108,7 +108,9 @@ export function profileViewDepth(view: ProfileViewName): number {
 /** What a Tools page's own action opened, read from the store's focus of that
  * page, so every older link and button lands on the same view the profile's
  * own links open. A routine's run log (a routine named with `logs`) stays the
- * run log; a routine named alone, or its editor, is the routine's page. */
+ * run log; a routine named alone, or its editor, is still `routine-detail`
+ * (the address released apps know). The store opens the list and the
+ * existing side panel instead of that page. */
 export function legacyProfileView(state: {
   activeView: ProfilePage;
   routinesFocus: { section?: string; view?: string; routineId?: string; editRoutineId?: string };

@@ -1446,8 +1446,8 @@ export interface AppState {
    * scroll back where it was; any other opening clears it. */
   botPanelRestored: boolean;
   /** A Coding activity item the bot panel opens once (openBotActivity);
-   * cleared by the panel when it shows it. */
-  botActivityTarget: { botId: string; itemId: string } | null;
+   * cleared once shown. `routine` is a wider-scope record absent from `routines`. */
+  botActivityTarget: { botId: string; itemId: string; routine?: Routine; runs?: RoutineRun[] } | null;
   /** True when this device has a section choice to restore (lib/last-bot-section). */
   botSettingsSectionStored: boolean;
   /** True only on an opening that expanded the remembered section; a deep
@@ -1859,7 +1859,7 @@ export type Action =
   /** Open a bot's panel on Details with one activity item shown
    * (`run:<routineRunId>`, `thread:<threadId>` or `routine:<routineId>`), e.g. from the owner's
    * notification of a routine run refused in another person's thread. */
-  | { type: "openBotActivity"; botId: string; itemId: string }
+  | { type: "openBotActivity"; botId: string; itemId: string; routine?: Routine; runs?: RoutineRun[] }
   | { type: "botActivityOpened" }
   /** `inProfile`: opened over a profile page (a bot's, or My profile), which
    * stays open behind the window (#4420, #4470); ignored unless that page is

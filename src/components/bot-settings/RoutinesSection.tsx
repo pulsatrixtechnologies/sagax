@@ -12,6 +12,7 @@ import { RoutineEditor } from "../RoutinesPage";
 import { canManageRoutineFolders, RoutineFolderList, type RoutineFolderControl } from "../routines/RoutineFolders";
 import { RoutinePanelPage } from "./RoutinePanelPage";
 import { PanelPageHeader as RoutineDetailHeader, PanelPageLayer } from "./PanelPage";
+import { withSnapshotRuns } from "@/lib/routine-side-panel";
 import { routinePanelTargetId } from "@/lib/use-bot-activity-feed";
 import { useSettingsSurface } from "../SettingsPrimitives";
 import { useRepeatsModalTitle } from "../bot-profile/modal-title";
@@ -52,10 +53,14 @@ export function RoutinesSection({ bot, routines, runs, defaultRunOn, grouped = f
   // 2026-10-28: a folder's + makes the new routine in that folder.
   const [newFolder, setNewFolder] = useState<string | undefined>(undefined);
   const [detailId, setDetailId] = useState<string | null>(null);
+  // A wider-scope routine is not in this bot's list. Hold the copy the open carried, after the target is cleared.
+  const [noted, setNoted] = useState<{ routine: Routine; runs: RoutineRun[] } | null>(null);
   const folderControl = useRef<RoutineFolderControl | null>(null);
   const sectionMenuLabel = t("routineFolders.sectionMenu");
   const foldersServed = useServerFeature("routineFolders") !== "no";
-  const detail = routines.find((routine) => routine.id === detailId) ?? null;
+  const listedDetail = routines.find((routine) => routine.id === detailId) ?? null;
+  const detail = listedDetail ?? (noted?.routine.id === detailId ? noted.routine : null);
+  const detailRuns = detail && noted?.routine.id === detail.id && !listedDetail ? withSnapshotRuns(runs, noted.runs) : runs;
   useEffect(() => {
     if (!createRequest) return;
     setNewFolder(undefined);
@@ -77,21 +82,24 @@ export function RoutinesSection({ bot, routines, runs, defaultRunOn, grouped = f
   }, [followFocus, focus, bot.id, routines, dispatch]);
   // My profile names one routine (`routine:<id>`) even when followFocus is off.
   // A room's routine belongs to the room panel, so this list leaves that target.
-  const activityItemId = useStoreSelector((current) => current.botActivityTarget?.botId === bot.id ? current.botActivityTarget.itemId : null);
+  const activity = useStoreSelector((current) => current.botActivityTarget?.botId === bot.id ? current.botActivityTarget : null);
   const groups = useStoreSelector((current) => current.groups);
   useEffect(() => {
-    const routineId = routinePanelTargetId(activityItemId);
+    const routineId = routinePanelTargetId(activity?.itemId);
     if (!routineId) return;
-    const routine = routines.find((item) => item.id === routineId);
+    const listed = routines.find((item) => item.id === routineId);
+    const carried = activity?.routine?.id === routineId ? activity.routine : undefined;
+    const routine = listed ?? carried;
     if (!routine) {
       if (state.routinesLoadState === "ready") dispatch({ type: "botActivityOpened" });
       return;
     }
     const room = routine.groupId ? groups?.find((group) => group.id === routine.groupId && !group.dm && !group.peopleDm) : undefined;
     if (room) return;
+    if (carried && !listed) setNoted({ routine: carried, runs: activity?.runs ?? [] });
     setDetailId(routine.id);
     dispatch({ type: "botActivityOpened" });
-  }, [activityItemId, routines, groups, state.routinesLoadState, dispatch]);
+  }, [activity, routines, groups, state.routinesLoadState, dispatch]);
 
   if (detail) {
     // 2026-11-06 (JC, "one single pane"): the routine's page is its editor;
@@ -101,7 +109,7 @@ export function RoutinesSection({ bot, routines, runs, defaultRunOn, grouped = f
         routine={detail}
         bot={bot}
         bots={[bot]}
-        runs={runs}
+        runs={detailRuns}
         lockedBotId={bot.id}
         {...(defaultRunOn ? { defaultRunOn } : {})}
         onOpenRun={openRun}

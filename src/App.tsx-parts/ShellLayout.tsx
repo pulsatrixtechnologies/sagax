@@ -42,6 +42,7 @@ import { ModelWindowHost } from "@/components/ModelWindowHost";
 import { ChatNotice } from "@/components/ChatErrorBanner";
 import { TeamBotFromThreadHost } from "@/components/TeamBotFromThreadDialog";
 import { ProfileRoomPanel } from "@/components/GroupView.tsx-parts/ProfileRoomPanel";
+import { ForeignRoutinePanel } from "@/components/routines/ScopedRoutinePanel";
 import type { ShellNavigation } from "./useShellNavigation";
 
 function BotSurface({ id, children }: { id: string; children: (bot: Bot) => ReactNode }) {
@@ -232,6 +233,7 @@ export function ShellLayout(shell: ShellNavigation) {
       {botPanelOpen && panelBotId && (
         <BotSurface key={`panel:${panelBotId}`} id={panelBotId}>{(current) => <BotSettingsDialog bot={current} onOpenVmWorkspace={openLocalVmWorkspace} />}</BotSurface>
       )}
+      {!remoteClient && <ForeignRoutinePanel />}
       {profileRoomId && (
         <GroupSurface key={`profile-room:${profileRoomId}`} id={profileRoomId}>{(current) => <ProfileRoomPanel group={current} />}</GroupSurface>
       )}

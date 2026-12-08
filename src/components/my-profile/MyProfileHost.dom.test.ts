@@ -64,8 +64,10 @@ describe("My profile's frame", () => {
     mount(start());
     for (const view of PROFILE_VIEWS) {
       send({ type: "showProfile", view });
-      expect(shown(), view).toBe(view);
-      expect(slot(), view).toBe(view);
+      // routine-detail is an address, not a page (D-20261207-078): the list draws.
+      const landed = view === "routine-detail" ? "routines" : view;
+      expect(shown(), view).toBe(landed);
+      expect(slot(), view).toBe(landed);
       expect(Boolean(container.querySelector("[data-my-profile-back]")), view).toBe(profileViewParent(view) !== null);
       expect(Boolean(container.querySelector("[data-my-profile-pill]")), view).toBe(view !== "profile");
       expect(container.querySelector("[data-my-profile-close]"), view).not.toBeNull();
@@ -75,7 +77,6 @@ describe("My profile's frame", () => {
   it("goes back by the parent table, the pill opens the profile and close goes back to the chat", () => {
     mount(start());
     send({ type: "showProfile", view: "routine-detail", routineId: "r1" });
-    click("[data-my-profile-back]");
     expect(shown()).toBe("routines");
     click("[data-my-profile-back]");
     expect(shown()).toBe("profile");
@@ -130,7 +131,7 @@ describe("My profile's frame", () => {
       [{ type: "showRoutines", section: "logs", runStatus: "problems" }, "routines-logs"],
       [{ type: "showRoutines", section: "webhooks" }, "routines-webhooks"],
       [{ type: "toggleTriggers" }, "routines-webhooks"],
-      [{ type: "showRoutines", routineId: "r1" }, "routine-detail"],
+      [{ type: "showRoutines", routineId: "r1" }, "routines"],
       [{ type: "showTeamMap" }, "team-map"],
       [{ type: "toggleMemoryManager", open: true }, "memory"],
       [{ type: "showRemoteSessions" }, "remote"],

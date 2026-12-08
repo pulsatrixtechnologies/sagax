@@ -48,6 +48,28 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
       };
     }
     case "toggleSettings": {
+      // A room named from My profile: that room's panel, the main view left
+      // as it is. A direct conversation has no panel (GroupView).
+      if (action.groupId !== undefined && action.open !== false) {
+        const group = state.groups.find((candidate) => candidate.id === action.groupId);
+        if (!group || group.dm || group.peopleDm) return state;
+        return {
+          ...state,
+          botPanelTab: null,
+          botPanelRestored: false,
+          selectedId: group.id,
+          settingsOpen: true,
+          panelOwner: null,
+          activityOpen: false,
+          personPanelId: null,
+          computerOpen: false,
+          inspectorOpen: false,
+          appSettingsOpen: false,
+          artifactPanel: null,
+          memoryManagerOpen: false,
+          personaEditor: null,
+        };
+      }
       // Only Details (and Routines) live in the bot panel. A deep link to any
       // other section opens the persona editor on that section's own page
       // over the panel.
@@ -166,8 +188,10 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
       return state.codingChat ? { ...state, codingChat: null } : state;
     case "openBotActivity": {
       const opened = reduce(state, { type: "toggleSettings", open: true, section: "routines", botId: action.botId });
-      if (opened === state) return state;
-      return { ...opened, botActivityTarget: { botId: action.botId, itemId: action.itemId } };
+      const target = { botId: action.botId, itemId: action.itemId };
+      // A room routine whose bot is gone still names its page for the room panel.
+      if (opened === state) return action.itemId.startsWith("routine:") ? { ...state, botActivityTarget: target } : state;
+      return { ...opened, botActivityTarget: target };
     }
     case "botActivityOpened":
       return state.botActivityTarget ? { ...state, botActivityTarget: null } : state;

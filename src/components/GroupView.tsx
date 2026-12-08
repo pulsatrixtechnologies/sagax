@@ -20,7 +20,6 @@ import { openSettings } from "@/lib/settings-link";
 import { useReportRead, useThreadReads } from "@/lib/read-receipts-feed";
 import { ChatErrorBanner, ChatNotice, ChatReconnectBanner, ChatStaleBanner } from "./ChatErrorBanner";
 import { ChatFindBar } from "./ChatFindBar";
-import { ConversationTurnLimit } from "./ConversationTurnLimit";
 import { GroupTaskPicker, PersonThreadPicker, ThreadReturnLink } from "./TaskPicker";
 import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
 import { AccessCard } from "./AccessCard";
@@ -31,7 +30,6 @@ import { RoutineRunCard } from "./RoutineRunCard";
 import { GoalRunHeaderChip } from "./GoalRunCard";
 import type { SideChat } from "./ChatView.tsx-parts/sideChat";
 import { GroupCallOverlay } from "./GroupCallView";
-import { GroupPanel, PanelSection } from "./GroupPanel";
 import { LeaveGroupDialog } from "./LeaveGroupDialog";
 import { ExchangeColumnProvider, useExchangeColumn } from "./BotExchangeChip";
 import { useCaptionChrome, useMacInsetChrome } from "./DesktopCapabilities";
@@ -48,13 +46,12 @@ import { Transcript } from "./GroupView.tsx-parts/Transcript";
 import { RoutedByLine } from "./GroupView.tsx-parts/RoomTextMessage";
 import {
   DefaultResponderSelect,
-  RoomMentionAll,
   RoomWorkingFolder,
   roomFolderEditable,
 } from "./GroupView.tsx-parts/RoomSettings";
+import { GroupRoomSidePanel } from "./GroupView.tsx-parts/GroupRoomSidePanel";
 import { useGroupLiveTail } from "./GroupView.tsx-parts/useGroupLiveTail";
 import { useGroupRoomModel } from "./GroupView.tsx-parts/useGroupRoomModel";
-import { GroupRoomRoster } from "./GroupView.tsx-parts/GroupRoomRoster";
 import { GroupRoomTranscriptPane } from "./GroupView.tsx-parts/GroupRoomTranscriptPane";
 import { groupRoomIdentity } from "./GroupView.tsx-parts/groupRoomIdentity";
 import { RoomHoldsBanner } from "./GroupView.tsx-parts/RoomHoldsBanner";
@@ -75,8 +72,8 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
   const group = useMemo(() => (stored.peopleDm ? { ...stored, dm: true } : stored), [stored]);
   const model = useGroupRoomModel(group);
   const {
-    state, dispatch, remoteClient, members, ownsRoom, editable, folderEditable, mayLeave,
-    orgPeople, canAddRosterBot, canManageRoster, manageMembersButton, viewerId,
+    state, dispatch, remoteClient, members, mayLeave,
+    orgPeople, viewerId,
   } = model;
   const directPeople = orgPeople;
   const peer = peopleDmPeer(stored, viewerId, directPeople);
@@ -361,40 +358,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
       </div>
       </ExchangeColumnProvider>
       {panelOpen && placePanel(
-        <GroupPanel
-          key={`panel:${group.id}`}
-          arriving={!panelOpenedWithRoom}
-          group={group}
-          members={members}
-          canEdit={editable}
-          readOnlyNote={!remoteClient && !ownsRoom}
-          canAddBot={canAddRosterBot}
-          {...(mayLeave ? { onLeave: () => setLeaving(true) } : {})}
-          roster={<GroupRoomRoster group={group} members={members} model={model} />}
-          advanced={
-            remoteClient ? (canManageRoster ? manageMembersButton : null) : (
-              <>
-                {/* Opens the People and Bots pickers together, above: the
-                    inline Add rows do the same one list at a time. */}
-                {canManageRoster && manageMembersButton}
-                <PanelSection title={t("room.responder.aria")}>
-                  <DefaultResponderSelect group={group} members={members} disabled={!ownsRoom} />
-                </PanelSection>
-                {(group.humanIds?.length ?? 0) > 0 && (
-                  <PanelSection title={t("room.mentionAll.title")}>
-                    <RoomMentionAll group={group} disabled={!ownsRoom} />
-                  </PanelSection>
-                )}
-                <PanelSection title={t("room.turnLimit.aria")}>
-                  <ConversationTurnLimit group={group} />
-                </PanelSection>
-                <PanelSection title={t("room.folder.title")}>
-                  <RoomWorkingFolder group={group} disabled={!ownsRoom || !folderEditable} adminOnlyNote={ownsRoom && !folderEditable} />
-                </PanelSection>
-              </>
-            )
-          }
-        />
+        <GroupRoomSidePanel key={`panel:${group.id}`} group={group} model={model} arriving={!panelOpenedWithRoom} onLeave={mayLeave ? () => setLeaving(true) : undefined} />
       )}
     </Root>
   );

@@ -13,6 +13,13 @@ import {
   type BotActivityList,
 } from "@/lib/bot-activity";
 
+/** My profile opens the side panel on one routine with this activity id (M-20261207-047). */
+export function routinePanelTargetId(itemId: string | null | undefined): string | null {
+  if (!itemId?.startsWith("routine:")) return null;
+  const id = itemId.slice("routine:".length);
+  return id.length > 0 ? id : null;
+}
+
 const POLL_ACTIVE_MS = 4_000;
 const POLL_IDLE_MS = 30_000;
 const LIST_LIMIT = 50;
@@ -68,7 +75,7 @@ export function useBotActivityFeed(bot: Bot) {
   const target = useStoreSelector((current) => current.botActivityTarget?.botId === bot.id ? current.botActivityTarget : null);
   const [deepLinked, setDeepLinked] = useState<BotActivityItem | null>(null);
   useEffect(() => {
-    if (!target || target.botId !== bot.id) return;
+    if (!target || target.botId !== bot.id || routinePanelTargetId(target.itemId)) return;
     dispatch({ type: "botActivityOpened" });
     let live = true;
     loadBotActivityDetail(api, bot.id, target.itemId)

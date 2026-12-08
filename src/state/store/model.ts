@@ -1843,7 +1843,7 @@ export type Action =
   | { type: "notice"; notice: AppState["notice"] }
   | { type: "revealThread"; threadId: string }
   | { type: "setThreadReturn"; threadReturn: AppState["threadReturn"] }
-  | { type: "toggleSettings"; open?: boolean; section?: BotSettingsSection; botId?: string; owner?: PanelOwner | null }
+  | { type: "toggleSettings"; open?: boolean; section?: BotSettingsSection; botId?: string; groupId?: string; owner?: PanelOwner | null }
   | { type: "openRoutine"; botId: string; routineId?: string }
   | { type: "routineFocused" }
   /** 2026-11-05 (#2098): a run opens in the chat, at its message in the
@@ -1857,8 +1857,8 @@ export type Action =
   | { type: "openPersonPanel"; personId: string | null }
   /** Open an artifact in the shared right docked panel, or null to close it. */
   | { type: "openArtifactPanel"; panel: AppState["artifactPanel"] }
-  /** Open a bot's panel on Details with one Coding activity item shown
-   * (`run:<routineRunId>` or `thread:<threadId>`), e.g. from the owner's
+  /** Open a bot's panel on Details with one activity item shown
+   * (`run:<routineRunId>`, `thread:<threadId>` or `routine:<routineId>`), e.g. from the owner's
    * notification of a routine run refused in another person's thread. */
   | { type: "openBotActivity"; botId: string; itemId: string }
   | { type: "botActivityOpened" }

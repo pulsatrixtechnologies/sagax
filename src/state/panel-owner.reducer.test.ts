@@ -50,4 +50,31 @@ describe("the bot panel opened from a split-view section", () => {
     expect(reducer(opened, { type: "toggleSettings", open: true, botId: "main" }).panelOwner).toBeNull();
     expect(reducer(base, { type: "toggleSettings", open: true, owner: { groupId: "gone", leafId: "pane-3" } })).toBe(base);
   });
+
+  it("opens from the profile without leaving it or inventing a panel owner (M-20261207-047)", () => {
+    const profile = { ...base, activeView: "profile" as const };
+    const botPanel = reducer(profile, { type: "toggleSettings", open: true, botId: "side" });
+    expect(botPanel).toMatchObject({ activeView: "profile", settingsOpen: true, selectedId: "side", panelOwner: null });
+    const routine = reducer(profile, { type: "openBotActivity", botId: "side", itemId: "routine:r1" });
+    expect(routine).toMatchObject({
+      activeView: "profile", settingsOpen: true, selectedId: "side", panelOwner: null,
+      botActivityTarget: { botId: "side", itemId: "routine:r1" },
+    });
+    const withRooms = {
+      ...routine,
+      groups: [...base.groups, { id: "dm", name: "DM", dm: true } as never, { id: "person", name: "Person", peopleDm: true } as never],
+    };
+    const room = reducer(withRooms, { type: "toggleSettings", open: true, groupId: "crew" });
+    expect(room).toMatchObject({
+      activeView: "profile", settingsOpen: true, selectedId: "crew", panelOwner: null,
+      botActivityTarget: { botId: "side", itemId: "routine:r1" },
+    });
+    expect(reducer(withRooms, { type: "toggleSettings", open: true, groupId: "gone" })).toBe(withRooms);
+    expect(reducer(withRooms, { type: "toggleSettings", open: true, groupId: "dm" })).toBe(withRooms);
+    expect(reducer(withRooms, { type: "toggleSettings", open: true, groupId: "person" })).toBe(withRooms);
+    const goneBot = reducer(profile, { type: "openBotActivity", botId: "missing", itemId: "routine:r1" });
+    expect(goneBot.settingsOpen).toBe(false);
+    expect(goneBot.botActivityTarget).toEqual({ botId: "missing", itemId: "routine:r1" });
+    expect(reducer(profile, { type: "openBotActivity", botId: "missing", itemId: "thread:t1" })).toBe(profile);
+  });
 });

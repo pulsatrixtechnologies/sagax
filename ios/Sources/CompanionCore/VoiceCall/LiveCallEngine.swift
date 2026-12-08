@@ -206,6 +206,7 @@ public final class LiveCallEngine {
         transcriber: CallTranscribing,
         player: CallSpeaking,
         settings: @escaping () -> CallSettings,
+        duplex: Bool = true,
         speed: @escaping () -> Double = { 1 },
         voiceprint: CallVoiceprint? = nil,
         now: @escaping () -> TimeInterval = { Date().timeIntervalSinceReferenceDate }
@@ -217,6 +218,8 @@ public final class LiveCallEngine {
         self.voiceprint = voiceprint
         self.nearLevel = voiceprint?.level
         self.now = now
+        state.duplex = duplex
+        thinkingCueSeconds = duplex ? 0.4 : 1.2
     }
 
     // MARK: - Only my voice
@@ -463,11 +466,6 @@ public final class LiveCallEngine {
     // MARK: - The state machine's effects
 
     private func dispatch(_ event: CallEvent) {
-        let duplex = settings().fullDuplex
-        if state.duplex != duplex {
-            state.duplex = duplex
-            thinkingCueSeconds = duplex ? 0.4 : 1.2
-        }
         // A turn that starts right after the last one, before the bot said a
         // word, is the same utterance cut by a pause: it is sent whole, and
         // the turn the fragment started is stopped.

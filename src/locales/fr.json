@@ -5932,7 +5932,6 @@
   "voiceMode.call.enrolled": "Ta voix est enregistrée.",
   "voiceMode.call.enrolling": "Continue de parler, lis n'importe quoi à voix haute ({percent} %)",
   "voiceMode.call.forget": "Oublier ma voix",
-  "voiceMode.call.fullDuplex": "Conversation en duplex",
   "voiceMode.call.taskQueued": "Celui-là attend qu'une place se libère.",
   "voiceMode.call.taskBeside": "Je m'en occupe, je te reviens.",
   "voiceMode.call.handsFree": "Mains libres",

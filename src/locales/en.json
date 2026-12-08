@@ -8444,7 +8444,6 @@
   "voiceMode.call.enrolled": "Your voice is enrolled.",
   "voiceMode.call.enrolling": "Keep talking, read anything aloud ({percent}%)",
   "voiceMode.call.forget": "Forget my voice",
-  "voiceMode.call.fullDuplex": "Full-duplex conversation",
   "voiceMode.call.taskQueued": "That one is waiting for a free slot.",
   "voiceMode.call.taskBeside": "I'm on it. I'll get back to you.",
   "voiceMode.call.handsFree": "Hands-free",

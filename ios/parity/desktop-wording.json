@@ -298,7 +298,6 @@
   "End of turn": "voiceMode.call.pause",
   "Hang up": "voiceMode.end",
   "Forget my voice": "voiceMode.call.forget",
-  "Full-duplex conversation": "voiceMode.call.fullDuplex",
   "Hands-free": "voiceMode.call.handsFree",
   "Hide transcript": "voiceMode.hideTranscript",
   "Hold to talk": "voiceMode.pushToTalk",

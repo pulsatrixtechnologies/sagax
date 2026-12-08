@@ -34,20 +34,40 @@ final class CallAdvancedSettingsTests: XCTestCase {
     func testOnlyMyVoiceAndSoftToneUseTheDesktopKeysAndDefaults() {
         XCTAssertTrue(CallSettings.default.onlyMyVoice, "on by default, as on the desktop (it waits for an enrollment)")
         XCTAssertTrue(CallSettings.default.thinkingCue)
-        XCTAssertTrue(CallSettings.default.fullDuplex, "on by default in TestFlight/debug so the person hears duplex")
         XCTAssertEqual(CallSettings.storageKey, "omb.voiceCall.v1")
         let off = CallSettings.decode(#"{"input":"auto","onlyMyVoice":false,"thinkingCue":false}"#)
         XCTAssertFalse(off.onlyMyVoice)
         XCTAssertFalse(off.thinkingCue)
-        XCTAssertTrue(off.fullDuplex, "a stored false without rev 2 is the old default, not a kill-switch")
         XCTAssertEqual(CallSettings.decode(off.encoded), off)
-        XCTAssertTrue(CallSettings.decode(#"{"fullDuplex":true}"#).fullDuplex)
-        XCTAssertFalse(CallSettings.decode(#"{"fullDuplex":false,"fullDuplexRev":2}"#).fullDuplex)
         let record = try? JSONSerialization.jsonObject(with: Data(off.encoded.utf8)) as? [String: Any]
         XCTAssertEqual(record?["onlyMyVoice"] as? Bool, false)
         XCTAssertEqual(record?["thinkingCue"] as? Bool, false)
         // an older phone's record keeps the defaults
         XCTAssertTrue(CallSettings.decode(#"{"input":"push"}"#).onlyMyVoice)
+    }
+
+    @MainActor
+    func testStoredDuplexChoiceDoesNotOverrideTheServer() throws {
+        let stored = CallSettings.decode(#"{"input":"push","fullDuplex":false,"fullDuplexRev":2}"#)
+        XCTAssertEqual(stored, CallSettings(input: .push))
+        let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(stored.encoded.utf8)) as? [String: Any])
+        XCTAssertNil(saved["fullDuplex"])
+        XCTAssertNil(saved["fullDuplexRev"])
+
+        for (json, expected) in [
+            (#"{"provider":"xai","available":true,"duplex":true}"#, true),
+            (#"{"provider":"xai","available":true,"duplex":false}"#, false),
+            (#"{"provider":"xai","available":true}"#, false),
+        ] {
+            let status = try JSONDecoder().decode(VoiceModeStatus.self, from: Data(json.utf8))
+            let engine = LiveCallEngine(
+                transcriber: Ears(), player: Voice(), settings: { stored }, duplex: status.duplex == true
+            )
+            engine.connected()
+            XCTAssertEqual(engine.state.duplex, expected)
+            let meta = VoiceCallMeta(callId: "call-demo", duplex: engine.state.duplex)
+            XCTAssertEqual(meta.json["duplex"] as? Bool, expected ? true : nil)
+        }
     }
 
     func testTheSoftToneIsTheDesktopsTwoLowNotesAndQuieter() {

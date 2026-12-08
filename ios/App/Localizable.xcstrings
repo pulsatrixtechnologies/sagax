@@ -36205,22 +36205,6 @@
         }
       }
     },
-    "Full-duplex conversation": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conversation en duplex"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conversa em duplex"
-          }
-        }
-      }
-    },
     "Gemini: Google's extensions do not reach bots in Sagax.": {
       "localizations": {
         "en": {

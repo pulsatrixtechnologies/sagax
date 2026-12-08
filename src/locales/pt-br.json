@@ -2116,7 +2116,6 @@
   "voice.live.inSettings": "A chave e os limites estão em {settings}.",
   "voice.live.title": "Chamadas ao vivo (OpenAI)",
   "voiceMode.call.advanced": "Avançado",
-  "voiceMode.call.fullDuplex": "Conversa em duplex",
   "voiceMode.call.taskQueued": "Esse está na fila, esperando uma vaga.",
   "voiceMode.failure.busy": "O modelo está sobrecarregado agora. Tente de novo em um minuto.",
   "voiceMode.failure.connection": "A conexão caiu nessa. Diga de novo daqui a pouco.",

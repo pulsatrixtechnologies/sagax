@@ -100,6 +100,9 @@ describe("a hop carries the routine's organization accounts (D-20261207-053)", (
     const dataDir = dir();
     const account = saved(dataDir, "bot_nimbus");
     const speakers = new Map<string, unknown>();
+    // A routine turn stores an owner-routine speaker before it hops. An empty
+    // speaker is not that turn, and must not be enough to attach the grants.
+    speakers.set("t-routine", { origin: "owner-routine", principalId: ADA });
     const host = {
       IDENTITY: { kind: "perspicax" },
       DATA_DIR: dataDir,
@@ -122,5 +125,29 @@ describe("a hop carries the routine's organization accounts (D-20261207-053)", (
     const next = speak("bot_comet", "t-hop");
     expect(next.routineOrgAccounts).toEqual(first.routineOrgAccounts);
     expect(speak("bot_nimbus", "t-chat").routineOrgAccounts).toBeUndefined();
+  });
+
+  it("attaches nothing when an unauthorized routine reached an authorized bot that then calls on", () => {
+    const dataDir = dir();
+    saved(dataDir, "bot_nimbus");
+    const speakers = new Map<string, unknown>();
+    speakers.set("t-birch", { origin: "owner-routine", principalId: ADA });
+    const host = {
+      IDENTITY: { kind: "perspicax" },
+      DATA_DIR: dataDir,
+      turnSpeakerPrincipals: new Map([["t-birch", ADA], ["t-nimbus", ADA]]),
+      turnRoutineLineage: new Set(["t-birch", "t-nimbus"]),
+      turnRoutinePayers: new Map([["t-birch", ADA], ["t-nimbus", ADA]]),
+      routineTriggerOf: () => "schedule",
+      store: { bot: (id: string) => ({ id, modelSelection: { instanceId: "claude" } }) },
+      routineOwnerAuthorizationFor: () => null,
+      turnSpeakers: { get: (id: string) => speakers.get(id) },
+      registry: { get: () => ({ driverKind: "claudeAgent" }) },
+    };
+    const speak = createPeerSpeaker(() => host);
+    const reached = speak("bot_birch", "t-birch");
+    expect(reached.routineOrgAccounts).toBeUndefined();
+    speakers.set("t-nimbus", reached);
+    expect(speak("bot_nimbus", "t-nimbus").routineOrgAccounts).toBeUndefined();
   });
 });

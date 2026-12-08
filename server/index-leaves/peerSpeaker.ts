@@ -4,14 +4,19 @@ import { DATA_DIR } from "../config.ts";
 import { orgBotAccountStore } from "../org/org-bot-account-store.ts";
 export type Host = Record<string, any>;
 
-/** D-20261207-053: a hop a routine started carries the routine bot's organization
- * accounts. A further hop copies what the caller already carried, so the
- * routine's account wins over a teammate's own. A person's chat hop carries none. */
+/** D-20261207-053: a hop carries organization accounts only from the authorized
+ * bot's own owner-routine turn. A further hop copies what that caller already
+ * carried, so the routine's account wins over a teammate's own. A peer turn
+ * that carried nothing attaches nothing, even when the caller is named on an
+ * account. A person's chat hop carries none. */
 function followedAccounts(host: Host, fromBotId: string, fromThreadId: string | undefined, routine: boolean) {
   if (!routine || host.IDENTITY?.kind !== "perspicax") return undefined;
   const source = fromThreadId ? host.turnSpeakers?.get?.(fromThreadId) : undefined;
-  const carried = source?.origin === "peer" ? source.routineOrgAccounts : undefined;
-  if (carried?.grants?.length) return carried;
+  // A peer lineage that arrived with nothing must not pick up this caller's
+  // own grants: an unauthorized routine that reached an authorized bot does
+  // not start an organization-account chain.
+  if (source?.origin === "peer") return source.routineOrgAccounts?.grants?.length ? source.routineOrgAccounts : undefined;
+  if (source?.origin !== "owner-routine") return undefined;
   const grants = orgBotAccountStore(host.DATA_DIR ?? DATA_DIR).grantsFor(fromBotId);
   if (!grants.length) return undefined;
   const bot = host.store?.bot?.(fromBotId);

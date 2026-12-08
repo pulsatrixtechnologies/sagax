@@ -219,9 +219,11 @@ has an account the organization named for that bot runs on it
 (`materializeEngineAccess` hands the driver a `subscription` access whose
 identity is `org-account:<id>`, so Claude, Codex, Grok Build and Kimi Code sign
 in from that folder as from anyone's). The turn's recorded access stays
-`org-account` (`orgTurnAccess` ranOn). The same account follows a hop that
-unattended work started (D-20261207-053), webhooks and the bot's own wakes
-included (D-20261207-054). When the account cannot serve, the plan is
+`org-account` (`orgTurnAccess` ranOn). The same account follows a hop only
+from that bot's own unattended turn; a further hop copies what was carried,
+and a hop that arrived with nothing does not take the caller's grants
+(D-20261207-053). Webhooks and the bot's own wakes are that unattended turn
+(D-20261207-054). When the account cannot serve, the plan is
 `org_account_waiting`: the run is held and resumes when the account can
 serve again, never on a personal account (D-20261207-043). A hop whose
 engine is another provider waits the same way. A bot whose own engine has

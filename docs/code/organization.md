@@ -187,11 +187,13 @@ console, and names the bots whose routines it pays.
   read by `resolveEngineAccess` before the payer's own forms (rank 1 of
   `docs/credential-order.md`, the explicit pick). It applies to a named bot's
   unattended turns (`owner-routine`: a routine, a webhook, the bot's own
-  wake, D-20261207-042, D-20261207-054) and to every hop that work starts
-  (`peer` with the accounts carried on the speaker, D-20261207-053; the
-  routine's account wins over a teammate's own, and each teammate does not
-  have to be named). A person's chat turn, and a hop that carries no account,
-  keep today's who pays. The account of the turn's engine provider serves
+  wake, D-20261207-042, D-20261207-054) and to a hop that work starts only
+  when the caller's own turn is `owner-routine` (`peer` copies the accounts
+  already carried, D-20261207-053; the routine's account wins over a
+  teammate's own, and each teammate does not have to be named). A peer turn
+  that carried nothing does not take the caller's own grants. A person's
+  chat turn, and a hop that carries no account, keep today's who pays. The
+  account of the turn's engine provider serves
   (`via: "org-account"`, payer the organization, `orgBotAccount` its id); the
   turn runs from the holder's own login folder, read by the engine as a
   subscription (`orgBotAccountAccess`, identity `org-account:<id>`, never a

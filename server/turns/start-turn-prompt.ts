@@ -7,6 +7,8 @@ import { FEEDBACK_PROMPT, IMAGE_PROMPT, routineExecutionPromptFor } from "../sys
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { compactBotLast, localModelPrompt } from "../context/compact-prompt.ts";
+import { compactListedSchemaBytes } from "../context/context-buckets.ts";
+import { narrowCompactForWindow } from "../drivers/chat-size-limit.ts";
 import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
 import { memoryExcerptBytes } from "../workspace/workspace.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
@@ -296,6 +298,14 @@ export function createPromptStartTurn(host: StartTurnHost) {
     });
     state.compactPrompt = wantsCompact ? compactForBot : undefined;
     state.agentsKnownUse = !state.compactPrompt && needsAgentsUse && compactForBot.agents.core === "used" ? compactForBot.agents : undefined;
+    // #6574: the window the model announces sizes the list before the tools are mounted. When the fixed part (this
+    // prompt and the agents schemas the compact list would send) is past the fold, the list uses the chat-turn core.
+    // The driver measures the mounted tools again, for the servers this estimate cannot see.
+    if (state.compactPrompt) {
+      const fixed = Buffer.byteLength(state.prompt.stable) + Buffer.byteLength(state.prompt.volatile)
+        + compactListedSchemaBytes(state.integrations.agents?.env, state.compactPrompt.agents);
+      state.compactPrompt = narrowCompactForWindow(state.compactPrompt, fixed, state.contextWindow);
+    }
     // #4527 lot C: an engine with no tool search of its own lists the agents
     // tools but the ones this session leaves out (server/tools/tool-keep-listing.ts);
     // what the turn offers is recorded in the session

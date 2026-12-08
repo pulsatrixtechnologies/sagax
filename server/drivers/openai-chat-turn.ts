@@ -16,7 +16,7 @@ import { appendNative } from "./native.ts";
 import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY_MAX_ATTEMPTS } from "./retry.ts";
 import { localModelFailureLine, outOfCreditsMessage } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
-import { fittedToWindow, RequestTooLargeError, sizeChange, smallerResend } from "./chat-size-limit.ts";
+import { chatTurnCore, fittedToWindow, fixedPartBytes, narrowCompactForWindow, rememberTightChatWindow, RequestTooLargeError, sizeChange, smallerResend, tightChatWindow } from "./chat-size-limit.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { providerReplyCutMessage, providerReplyCutReason } from "../../shared/provider-reply-cut.ts";
 import { classifyContinuable, writeTurnHandoff } from "../turns/turn-continuation.ts";
@@ -163,9 +163,12 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
   const mountIntegrations = options.tools === false ? undefined : warmTurn.integrations;
   const schemaProfile = toolSchemaProfileFor({ url: options.apiUrl, model: ctx.model });
   // #5927: a model server of this network gets the compact list a local
-  // model gets on pi (start-turn-prompt.ts usesCompactPrompt)
-  const compact = options.tools === false ? undefined : turn.compactPrompt;
-  const toolsFp = chatToolsFingerprint(mountIntegrations, {
+  // model gets on pi (start-turn-prompt.ts usesCompactPrompt).
+  // #6574: a thread whose window already could not hold that list mounts the chat-turn core directly.
+  const window = options.localModel ? turn.contextWindow ?? options.models().options.find((option) => option.id === ctx.model)?.contextWindow : undefined;
+  let compact = options.tools === false ? undefined : turn.compactPrompt;
+  if (compact && tightChatWindow(turn.threadId, window)) compact = chatTurnCore(compact);
+  let toolsFp = chatToolsFingerprint(mountIntegrations, {
     computerUse: Boolean(options.computerUse),
     toolScope: turn.toolScope,
     toolLimit,
@@ -199,14 +202,45 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     // A technical detail for the logs, never a row in the chat.
     console.warn(`[chat-tools] MCP server "${server}" was skipped for this turn: ${safeText(reason)}`);
   }
-  const optionalQuestionOnly = questionAllowed && tools.definitions.length === 0;
+  let optionalQuestionOnly = questionAllowed && tools.definitions.length === 0;
   // The runtime's one built-in tool rides the same list: ask_user is
   // how a chat-completions engine reaches a person. An MCP server that
   // squats the name cannot shadow it — dispatch intercepts the name
   // before validate — but the definition is then skipped so the list
   // never advertises two.
-  if (questionAllowed && !tools.definitions.some((definition) => definition.function.name === ASK_USER_TOOL)) {
-    tools.definitions.push(ASK_USER_TOOL_DEFINITION);
+  const addAskUser = () => {
+    if (questionAllowed && !tools.definitions.some((definition) => definition.function.name === ASK_USER_TOOL)) {
+      tools.definitions.push(ASK_USER_TOOL_DEFINITION);
+    }
+  };
+  addAskUser();
+  // #6574: servers other than agents are part of the fixed part too. When that part is past the fold, mount the
+  // chat-turn core once; the next turn of this window mounts it directly.
+  if (compact?.agents.core === "default" && turn.integrations?.agents && window
+    && narrowCompactForWindow(compact, fixedPartBytes(ctx.messages, ctx.request, Buffer.byteLength(JSON.stringify(tools.definitions))), window) !== compact) {
+    const before = tools.definitions.length;
+    rememberTightChatWindow(turn.threadId, window);
+    if (toolsReused) await warmToolSessions.release(turn.threadId);
+    else await tools.close();
+    compact = chatTurnCore(compact);
+    toolsFp = chatToolsFingerprint(mountIntegrations, {
+      computerUse: Boolean(options.computerUse),
+      toolScope: turn.toolScope,
+      toolLimit,
+      callTimeoutMs: turn.mcpCallTimeoutMs,
+      schemaProfile: schemaProfile?.id,
+      compact,
+    });
+    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact);
+    toolsReused = false;
+    if (mountIntegrations) {
+      warmToolSessions.set(turn.threadId, toolsFp, tools, { person: warmResourcePerson(turn), active: true });
+      toolsReused = true;
+    }
+    tools.bindResultSave?.(resultFolder, safeText);
+    optionalQuestionOnly = questionAllowed && tools.definitions.length === 0;
+    addAskUser();
+    console.info(`${options.driverKind}: ${ctx.model} announces a ${window}-token window; listing the chat-turn core (${before} → ${tools.definitions.length} tools)`);
   }
   return { tools, mountIntegrations, toolsFp, toolsReused, questionAllowed, optionalQuestionOnly, scope };
 }

@@ -123,6 +123,10 @@ describe("deferred rare agents tools", () => {
       // to be told the rule where the tool is, not in a magic phrase. Measured at
       // 35,974 B with the sentence cut to one clause and the property to one line.
       // 2026-12-01 (#6066): +28 B so memory_update says supersede, not append.
+      // 2026-12-08 (#6797): the ceiling holds. #6784's attach_file addition
+      // (#6638) named psm1 and psd1; the bytes are recovered from the
+      // description: the psm1/psd1 pair dropped, the stray "and" before the
+      // last list item dropped. Goldens regenerated.
       { name: "direct", env: DIRECT, maxTools: 30, maxBytes: 36_028 },
       { name: "everything", env: EVERYTHING, maxTools: 66, maxBytes: 66_000 },
     ];

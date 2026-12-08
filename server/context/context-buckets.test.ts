@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contextBuckets, measureContextBuckets } from "./context-buckets.ts";
+import { compactListedSchemaBytes, contextBuckets, measureContextBuckets } from "./context-buckets.ts";
 
 describe("context buckets", () => {
   it("keeps only the sizes that were measured", () => {
@@ -22,5 +22,14 @@ describe("context buckets", () => {
     expect(measureContextBuckets({ sections: [{ id: "memory", bytes: 0 }], messages: 0 })).toBeUndefined();
     expect(contextBuckets({ messages: -1, tools: 1.5, other: 9, prompt: 4 })).toEqual({ prompt: 4 });
     expect(contextBuckets(null)).toBeUndefined();
+  });
+
+  it("counts fewer agent schemas for the chat-turn core than for the default compact list", () => {
+    const env = { SAGAX_BOT_ID: "bot-fresh" };
+    const core = compactListedSchemaBytes(env, { core: "used", pinned: [] });
+    const wide = compactListedSchemaBytes(env, { core: "default", pinned: [] });
+    expect(core).toBeGreaterThan(0);
+    expect(core).toBeLessThan(wide);
+    expect(compactListedSchemaBytes(undefined, { core: "default", pinned: [] })).toBe(0);
   });
 });

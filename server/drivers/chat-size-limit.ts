@@ -112,6 +112,58 @@ export function smallerResend(
   return { messages: kept, before: { ...before, bytes: refusedBytes }, after: requestSize(kept, overhead) };
 }
 
+/** Bytes of what a cut cannot drop: the system prompt, the person's message, and the tool definitions. */
+export function fixedPartBytes(messages: readonly OpenAIChatMessage[], request: OpenAIChatMessage, toolBytes: number): number {
+  let bytes = toolBytes;
+  for (const message of messages) {
+    if (message === request || message.role === "system") bytes += Buffer.byteLength(JSON.stringify(message));
+  }
+  return bytes;
+}
+
+/** #6574: the fixed part leaves too little room when it alone is past the fold point of the window the model
+ * announces (compactBudget). History would have to go, and the answer would have less than the room the fold keeps.
+ * An unknown window keeps today's behavior. */
+export function fixedPartPastFold(fixedBytes: number, window: number | undefined): boolean {
+  if (typeof window !== "number" || !Number.isFinite(window) || window <= 0) return false;
+  if (!Number.isFinite(fixedBytes) || fixedBytes < 0) return false;
+  return fixedBytes > compactBudget(window) * 4;
+}
+
+/** The compact list's chat-turn core: the same pins, with every tool outside the core one search away. */
+export function chatTurnCore<T extends { agents: { core: "default" | "used"; pinned: string[] } }>(compact: T): T {
+  if (compact.agents.core === "used") return compact;
+  return { ...compact, agents: { ...compact.agents, core: "used" } };
+}
+
+/** #6574: when the fixed part is past the fold, the compact list uses the chat-turn core. A list already on that
+ * core, or a fixed part the fold can hold, stays as it is. */
+export function narrowCompactForWindow<T extends { agents: { core: "default" | "used"; pinned: string[] } }>(
+  compact: T,
+  fixedBytes: number,
+  window: number | undefined,
+): T {
+  return fixedPartPastFold(fixedBytes, window) ? chatTurnCore(compact) : compact;
+}
+
+/** Threads whose announced window could not hold the wide compact list. Keyed by the window it was decided for, so a
+ * later larger window is measured again. */
+const tightChatWindows = new Map<string, number>();
+
+export function rememberTightChatWindow(threadId: string, window: number): void {
+  tightChatWindows.set(threadId, window);
+}
+
+export function tightChatWindow(threadId: string, window: number | undefined): boolean {
+  if (typeof window !== "number" || !Number.isFinite(window)) return false;
+  const saved = tightChatWindows.get(threadId);
+  return saved !== undefined && window <= saved;
+}
+
+export function forgetTightChatWindow(threadId: string): void {
+  tightChatWindows.delete(threadId);
+}
+
 /** #6574: a request the window the model announces cannot take (tokens read as bytes / 4, as the fold reads them) is
  * cut before it is sent, by the steps of a refused one, down to the fold point of that window (compactBudget): room for
  * the answer and for the next turns to grow before another cut. A request that fits goes whole. Null when the window is

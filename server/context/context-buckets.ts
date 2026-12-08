@@ -3,7 +3,8 @@
 // definitions that turn would mount, and how many messages it handed over.
 // A bucket with nothing measured is left out. Nothing here is a share of
 // the model's window.
-import { AGENT_API_TOOL_NAMES, availableTools, catalogProfileFromEnv, compactToolsFromEnv } from "../drivers/agents-catalog.ts";
+import { AGENT_API_TOOL_NAMES, availableTools, catalogProfileFromEnv, compactListed, compactToolsFromEnv } from "../drivers/agents-catalog.ts";
+import { ToolDirectory, type CatalogTool } from "../mcp/mcp-directory.ts";
 
 export const CONTEXT_BUCKET_KEYS = ["messages", "messageBytes", "tools", "memory", "skills", "agents", "prompt"] as const;
 export type ContextBucketKey = typeof CONTEXT_BUCKET_KEYS[number];
@@ -27,6 +28,31 @@ export function contextBuckets(value: unknown): ContextBuckets | undefined {
     if (count > 0) out[key as ContextBucketKey] = count;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** Bytes of the agents schemas a compact list would send for this core: the tools listed whole, plus search_tools /
+ * describe_tool / call_tool when anything stays behind them. No agents env: nothing (the turn mounts no agents server). */
+export function compactListedSchemaBytes(
+  env: NodeJS.ProcessEnv | undefined,
+  agents: { core: "default" | "used"; pinned: readonly string[] },
+): number {
+  if (!env) return 0;
+  const profile = catalogProfileFromEnv(env);
+  const input = { core: agents.core, pinned: new Set(agents.pinned), coordinating: profile.coordinating };
+  const listed: CatalogTool[] = [];
+  const hidden: CatalogTool[] = [];
+  for (const tool of availableTools(profile)) {
+    const row: CatalogTool = { name: tool.name, description: tool.description, inputSchema: tool.inputSchema };
+    (compactListed(tool.name, input) ? listed : hidden).push(row);
+  }
+  const pair = hidden.length
+    ? new ToolDirectory(hidden).listed({
+      server: "agents",
+      title: "Sagax",
+      instructions: "Sagax's own tools: teammates, rooms, routines, settings, artifacts, transcripts, cloud agents, skills and the person's phone.",
+    })
+    : [];
+  return Buffer.byteLength(JSON.stringify([...listed, ...pair]));
 }
 
 /** Bytes of the tool definitions already loaded for this turn's catalog,

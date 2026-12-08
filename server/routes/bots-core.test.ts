@@ -12,6 +12,7 @@ import {
   type BotsCoreStore,
 } from "./bots-core.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { watchCardsFor } from "./bots-watch-cards.ts";
 
 const bot = {
   id: "b1",
@@ -291,6 +292,30 @@ describe("bots-core happy paths", () => {
     expect(json).toHaveBeenCalledWith(expect.anything(), 200, expect.objectContaining({
       bots: expect.any(Array),
     }));
+  });
+
+  it("carries the account's watch cards on GET /api/bots, only the listed bots' (#6827)", async () => {
+    const mine = { id: "wait-w1", botId: "b1", threadId: "t1", label: "the build" };
+    const otherPerson = { id: "wait-w2", botId: "b2", threadId: "t2", label: "their build" };
+    const ended = { id: "wait-w3", botId: "b1", threadId: "t1", label: "gone", ending: { status: "fired", text: "done" } };
+    const cards = watchCardsFor(new Set(["b1", "b2"]), [mine, otherPerson, ended]);
+    expect(cards).toHaveLength(2);
+    const handler = createBotsCoreRoutes(baseDeps({
+      store: storeStub({ bots: [bot] }),
+      visibleFor: () => ({ everything: false, bot: (id) => id === "b1", thread: () => true, group: () => true, sections: (all) => [...all] }),
+      watchCards: () => cards,
+    }));
+    const { ctx, json } = context("/api/bots", "GET");
+    await handler(ctx);
+    expect(json).toHaveBeenCalledWith(expect.anything(), 200, expect.objectContaining({
+      watchCards: [expect.objectContaining({ id: "wait-wait-w1", botId: "b1", template: "hero", title: "the build",
+        action: { kind: "button", label: "Talk", intent: "openChat" } })],
+    }));
+    // A snapshot without the dependency carries the empty list, never a crash.
+    const plain = createBotsCoreRoutes(baseDeps());
+    const bare = context("/api/bots", "GET");
+    await plain(bare.ctx);
+    expect(bare.json).toHaveBeenCalledWith(expect.anything(), 200, expect.objectContaining({ watchCards: [] }));
   });
 
   it("answers GET /api/bot-defaults", async () => {

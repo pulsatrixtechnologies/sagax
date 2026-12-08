@@ -139,7 +139,7 @@ function probe(boxes) {
     })(),
     "close (x)": center("[data-page-close]"),
     "title pill": center("[data-page-title]"),
-    "download": center("[data-page-download]"),
+    "pin": center("[data-page-pin-bar]"),
     "more": center("[data-page-more] button, button[data-page-more]"),
     "full screen": center("[data-page-fullscreen]"),
     "share": center("[data-page-share]"),

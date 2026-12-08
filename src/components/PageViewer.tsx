@@ -10,10 +10,11 @@
 //   - top centre, the title pill: a click turns it into a field (pencil),
 //     Enter renames, Escape cancels;
 //   - top right, the chat toggle (over a conversation on a wide enough
-//     host only) and Download as icon buttons (#4099; on a narrow bar
-//     Download is in « ⋯ »), then « ⋯ » (versions, annotate, present,
-//     edit, comments, decline a proposed version, Always on top in an own
-//     desktop window), Full screen and Share;
+//     host only) and the pin as icon buttons, then « ⋯ » (versions,
+//     annotate, present, edit, download, comments, decline a proposed
+//     version, Always on top in an own desktop window), Full screen and
+//     Share. Download is only in « ⋯ » (M-20261207-079); the pin is only
+//     the bar icon, never a second row of the menu;
 //   - the page itself, whole and interactive, in the app's theme.
 // Earlier lots (Grok Bot parity R8, chat rows 31 to 34) are all still here:
 // rename, versions, the person's own edit, comments, the annotation mode
@@ -289,20 +290,10 @@ export interface PageAsk {
 
 export const PAGE_FOLLOW_MS = 5_000;
 
-/** The top bar is under its narrow container query (@max-[34rem]/pagehead):
- * there Download hides from the bar and shows in « ⋯ ». Read when the menu
- * opens; a bar not laid out (width 0) counts as wide. */
-export function narrowBar(header: HTMLElement | null): boolean {
-  const width = header?.getBoundingClientRect().width ?? 0;
-  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  return width > 0 && width < 34 * rem;
-}
-
 export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, onChange, moreItems, chat, footer, ask, follow = false, className }: PageSurfaceProps) {
   const { dispatch } = useStore();
   const policy = usePagesPolicy();
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
-  const headerRef = useRef<HTMLElement>(null);
   const [version, setVersion] = useState<number | null>(initialVersion ?? null);
   const [panel, setPanel] = useState<Panel>(null);
   const [previewPath, setPreviewPath] = useState<string | null>(null);
@@ -563,8 +554,8 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           its icon. Three columns: the side ones never shrink under their
           buttons and share what is left, so the title pill stays centred
           while it can and is cut short before it runs under a button (390 px,
-          lot 5; the chat toggle and Download joined the right, #4099). */}
-      <header ref={headerRef} data-page-header className={cn("@container/pagehead pointer-events-none z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>:not([data-chat-edge-fade])]:pointer-events-auto", bar.header)}>
+          lot 5; the chat toggle and the pin sit on the right, #4099). */}
+      <header data-page-header className={cn("@container/pagehead pointer-events-none z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>:not([data-chat-edge-fade])]:pointer-events-auto", bar.header)}>
         {bar.fade && <ChatEdgeFade edge="top" />}
         {/* #2336/#6379: no native title bar. The strip is always there, hidden header or not: a page window moves by grabbing anywhere along its top; every control after it is no-drag (M-20261207-027). */}
         {hideChrome && <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />}
@@ -603,20 +594,6 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               {chat.open ? <PanelLeftClose size={17} /> : <MessageSquare size={17} />}
             </button>
           )}
-          {/* Download saves the shown version: the page's export (#4099).
-              On a narrow bar it lives in « ⋯ » instead (narrowBar), so the
-              title pill keeps its room: one place per width. */}
-          <button
-            type="button"
-            data-page-download=""
-            aria-label={t("pages.download")}
-            title={t("pages.download")}
-            disabled={!shown}
-            className={cn(ROUND, "window-no-drag disabled:opacity-40 @max-[34rem]/pagehead:hidden")}
-            onClick={() => void exportVersion()}
-          >
-            <Download size={17} />
-          </button>
           {canPin && (
             <button
               type="button"
@@ -644,16 +621,11 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
                   <MenuItem icon={<Play size={14} />} label={t("pages.present")} onClick={() => { close(); present(); }} />
                   <MenuItem icon={<Pencil size={14} />} label={t("pages.edit")} onClick={() => { close(); toggle("edit"); }} />
                   {shown?.kind === "design" && <MenuItem icon={<Palette size={14} />} label={t("pages.designSystem")} data-page-design-system="" onClick={() => { close(); toggle("design"); }} />}
-                  {shown && narrowBar(headerRef.current) && <MenuItem icon={<Download size={14} />} label={t("pages.download")} data-page-download-item="" onClick={() => { close(); void exportVersion(); }} />}
-                  {canPin && (
-                    <MenuItem
-                      icon={pin.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-                      label={t(pin.pinned ? "pages.unpinFromBar" : "pages.pinToBar")}
-                      disabled={pin.full}
-                      data-page-pin-bar-item=""
-                      onClick={() => { close(); pin.toggle(); }}
-                    />
-                  )}
+                  {/* Download saves the shown version: the page's export (#4099).
+                      One row of « ⋯ », wide or narrow (M-20261207-079). No
+                      version yet: the row stays out, it is not greyed. The
+                      pin is the bar icon only, so it is not repeated here. */}
+                  {shown && <MenuItem icon={<Download size={14} />} label={t("pages.download")} data-page-download-item="" onClick={() => { close(); void exportVersion(); }} />}
                   <MenuItem icon={<MessageSquare size={14} />} label={`${t("pages.comments.title")}${page.comments ? ` (${page.comments})` : ""}`} onClick={() => { close(); toggle("comments"); }} />
                   {proposed && (
                     <MenuItem icon={<XCircle size={14} />} label={t("pages.decline")} onClick={() => {

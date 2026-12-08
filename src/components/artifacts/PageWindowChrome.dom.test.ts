@@ -359,9 +359,10 @@ describe("a page's own window: its header keeps clear of the system's buttons an
       const strip = header.querySelector("[data-page-drag]")!;
       // data-page-drag is the bar's own drag strip, not a control
       const named = headerControls(header).filter((control) => !control.hasAttribute("data-page-drag"));
-      // last refresh, title pill, Download, pin, « ⋯ », Full screen, Share.
+      // last refresh, title pill, pin, « ⋯ », Full screen, Share.
+      // Download left the bar for « ⋯ » (M-20261207-079).
       // No × in the bar: the system's buttons close the window (M-20261207-067).
-      for (const selector of ["[data-page-refreshed]", "[data-page-title]", "[data-page-download]", "[data-page-pin-bar]", "[data-page-more] button, button[data-page-more]", "[data-page-fullscreen]", "[data-page-share]"]) {
+      for (const selector of ["[data-page-refreshed]", "[data-page-title]", "[data-page-pin-bar]", "[data-page-more] button, button[data-page-more]", "[data-page-fullscreen]", "[data-page-share]"]) {
         expect(header.querySelector(selector), `${platform}: ${selector}`).not.toBeNull();
       }
       expect(header.querySelector("[data-page-close]"), platform).toBeNull();

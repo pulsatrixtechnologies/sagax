@@ -2753,6 +2753,7 @@ function desktopBridge() {
   desktopBridgeConnector ??= createDesktopBridge({
     environment: () => environmentsModule.bridgeEnvironment(environmentsState),
     agentSessions: (args, origin) => agentSessions.operate(args, origin),
+    power: powerMonitor,
     // main's own calls never go through the bundled-UI handler (bundled-ui.cjs)
     fetch: (url, init) => session.defaultSession.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
     cookieHeader: async (origin) => (await session.defaultSession.cookies.get({ url: origin })).map((cookie) => `${cookie.name}=${cookie.value}`).join("; "),

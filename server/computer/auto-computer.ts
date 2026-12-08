@@ -30,6 +30,7 @@
 // Local VM, host tools withheld, private threads and payer rules are unchanged.
 
 import type { SelectedComputer } from "../../shared/execution-target.ts";
+import type { ComputerOrderKind } from "../../shared/computer-order.ts";
 import type { WorkspaceFallbackReason, WorkspaceLine } from "../../shared/workspace-line.ts";
 import { chooseComputer, computerListLine, offlineComputerText, type TurnComputer } from "./device-choice.ts";
 
@@ -67,6 +68,15 @@ export interface AutoComputerState {
   /** Which of those computers this turn's desktop work runs on (its key).
    * Absent: whichever of theirs is connected, as before. */
   device?: string;
+  /** The saved order picked this computer (D-20261207-056). A computer the
+   * person named is never this, so that machine does not fall back. */
+  fromOrder?: boolean;
+  /** The one ordered move of this turn already happened. */
+  orderMoved?: boolean;
+  /** The saved order, only when it picked the computer. */
+  order?: string[];
+  /** How the turn started, so that one move still skips Ask for a routine. */
+  orderKind?: ComputerOrderKind;
 }
 
 /** #2736 (QA 2026-11-07): a turn bounced between the server environment,
@@ -395,8 +405,9 @@ export interface AutoStart {
  * its own.
  * - Default: the person's own computer when their Sagax app is connected
  *   (for a routine: and it may work there unattended, Always allow), else
- *   their server environment (the cloud). A turn nobody asked for never
- *   starts on their computer.
+ *   their server environment (the cloud). With no saved order, a turn nobody
+ *   asked for never starts on their computer. With a saved order, that turn
+ *   can start on the first computer set to Always allow.
  * - When the person's computer is offline before the first turn, the turn
  *   never tries it: the default is already the cloud.
  * - A thread opened with a workspace (start_thread or create_agent with
@@ -432,7 +443,9 @@ export function autoStartTarget(input: {
   const defaultTarget: AutoComputerTarget = computerFirst ? "this_computer" : input.routine || input.sandboxConfigured ? "cloud" : "this_computer";
   // A saved order (D-20261207-056) names the first usable entry. A place the
   // thread already wanted still wins when that place can be used. No record:
-  // the rule above, unchanged.
+  // the rule above, unchanged. With a saved order, a turn nobody asked for
+  // can start on the first computer set to Always allow (unattended work).
+  // That does not happen when no order is stored.
   if (input.order) {
     const wanted = input.wanted ?? null;
     if (wanted && usable(wanted)) return { target: wanted, wanted, fallback: null };

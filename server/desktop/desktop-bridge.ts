@@ -25,6 +25,7 @@ import { dirname } from "node:path";
 import { z } from "zod";
 
 import { ComputerOrderStore, firstRanked, preferredHosts as orderHosts, routineUsesComputer } from "../computer/computer-order-store.ts";
+import { armDesktopDeadline } from "./desktop-bridge-deadline.ts";
 import { MAC_APP_SETUP_IDS, isMacAppSetupId, type MacAppSetupId } from "../../shared/mac-apps-setup.ts";
 import { MAC_APP_LEGACY_TOOLS, isMacAppTool } from "../../electron/mac-apps.mjs";
 import { LOCAL_MODEL_JSON_BYTES, localModelJsonLimit } from "../../electron/local-models.mjs";
@@ -236,7 +237,7 @@ const appTag = (session: string) => createHash("sha256").update(`sagax-desktop-a
 
 export type DesktopChatUpdates = { chunk(value: unknown): Promise<boolean> };
 type JobUpdates = ((message: string) => void) | DesktopChatUpdates;
-type Job = { id: string; operation: DesktopBridgeOperation; active: () => boolean; sent: boolean; resolve: (result: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout; progress?: (message: string) => void; progressCount: number; chat?: DesktopChatUpdates };
+type Job = { id: string; operation: DesktopBridgeOperation; active: () => boolean; sent: boolean; resolve: (result: unknown) => void; reject: (error: Error) => void; cancel: () => void; progress?: (message: string) => void; progressCount: number; chat?: DesktopChatUpdates };
 type Bridge = { registration: DesktopBridgeRegistration; session: string; person: string; secret: string; seen: number; connectedAt: number; jobs: Map<string, Job>; wake?: () => void; system?: DesktopSystemInfo };
 
 const failure = (message: string, status = 409, code?: string) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
@@ -897,9 +898,11 @@ export class DesktopBridges {
 
   private enqueue(bridge: Bridge, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: JobUpdates): Promise<unknown> {
     const timeoutMs = Math.min(660_000, ((operation.timeout_seconds ?? 120) + 60) * 1000);
+    const unknown = "Your computer did not answer in time. The action's outcome is unknown; check before repeating it.";
     return new Promise((resolve, reject) => {
       const id = randomUUID();
-      const job: Job = { id, operation, active, sent: false, resolve, reject, progress: typeof onProgress === "function" ? onProgress : undefined, chat: typeof onProgress === "object" ? onProgress : undefined, progressCount: 0, timer: setTimeout(() => this.finish(bridge, job, failure("Your computer did not answer in time. The action's outcome is unknown; check before repeating it.")), timeoutMs) };
+      const job: Job = { id, operation, active, sent: false, resolve, reject, progress: typeof onProgress === "function" ? onProgress : undefined, chat: typeof onProgress === "object" ? onProgress : undefined, progressCount: 0, cancel: () => {} };
+      job.cancel = armDesktopDeadline({ timeoutMs, sent: () => job.sent, onNotTaken: () => this.finish(bridge, job, failure("Your computer did not take this action. It looks offline. Nothing ran.", 409, "not_taken")), onUnknown: () => this.finish(bridge, job, failure(unknown)) });
       bridge.jobs.set(id, job); bridge.wake?.();
     });
   }
@@ -909,7 +912,7 @@ export class DesktopBridges {
   }
 
   private finish(entry: Bridge, job: Job, error: Error | null, result?: unknown) {
-    clearTimeout(job.timer);
+    job.cancel();
     if (!entry.jobs.delete(job.id)) return;
     if (error) job.reject(error); else job.resolve(result);
   }

@@ -646,10 +646,13 @@ export function createDesktopBridge({
   // are relayed here). Only given on darwin.
   macAppsOn = null,
   agentSessions = null,
+  // Electron powerMonitor, or a test emitter: suspend disconnects at once.
+  power = null,
 }) {
   const roots = [...protectedPaths, ...personalSecretPaths(home)];
   const activity = createLendingActivity(activityFile);
   let running = null;
+  let asleep = false;
   let state = { connected: false, tunnel: false };
   const set = next => { state = { ...state, ...next }; try { onChange(state); } catch { /* indicator only */ } };
   let network = "all";
@@ -947,9 +950,20 @@ export function createDesktopBridge({
     };
   };
 
-  return {
-    /** Keep the bridge running for the active remote environment, or stop it. */
+  const onSuspend = () => {
+    asleep = true;
+    running?.stop();
+    running = null;
+  };
+  const onResume = () => {
+    asleep = false;
+    api.sync();
+  };
+  const api = {
+    /** Keep the bridge running for the active remote environment, or stop it.
+     * Asleep: stay disconnected until the computer wakes. */
     sync() {
+      if (asleep) return;
       const env = environment();
       if (running && running.origin === env?.origin) return;
       running?.stop();
@@ -963,6 +977,14 @@ export function createDesktopBridge({
     /** Tell the server which Apple apps are On here now (a switch changed). */
     reportMacApps: () => running?.reportMacApps() ?? Promise.resolve(),
     activity: limit => activity.list(limit),
-    close() { running?.stop(); running = null; },
+    close() {
+      power?.removeListener?.("suspend", onSuspend);
+      power?.removeListener?.("resume", onResume);
+      running?.stop();
+      running = null;
+    },
   };
+  power?.on?.("suspend", onSuspend);
+  power?.on?.("resume", onResume);
+  return api;
 }

@@ -76,18 +76,17 @@ describe("no scope bar in the window (#4453, 2026-11-16: the scope is chosen on 
 });
 
 describe("the header", () => {
-  it("#4453: a kind tab and Yours or Discover each say which they are and choose it", () => {
+  it("[M-20261207-078]: no kind tabs and no Yours/Discover; N connected toggles; \"...\" is still Pages and Sources", () => {
     expect(CONNECT_APPS_TABS).toEqual(["installed", "discover", "bots", "pages", "sources"]);
     const onTab = vi.fn();
-    const onKind = vi.fn();
-    flushSync(() => root.render(createElement(ConnectAppsView, { tab: "installed", onTab, kind: "skills", onKind, refreshing: false, onRefresh: noop })));
-    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]')];
-    expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([["Connectors", "false"], ["Plugins", "false"], ["Skills", "true"]]);
-    flushSync(() => tabs[1]!.click());
-    expect(onKind).toHaveBeenCalledWith("plugins");
-    flushSync(() => host.querySelector<HTMLButtonElement>('[data-plugins-view="discover"]')!.click());
-    expect(onTab).toHaveBeenCalledWith("discover");
-    // #5988: "..." is Pages/Sources only (kinds + Yours/Discover on quiet row); Bot templates by the search
+    const onToggleConnected = vi.fn();
+    flushSync(() => root.render(createElement(ConnectAppsView, { tab: "installed", onTab, onToggleConnected, refreshing: false, onRefresh: noop })));
+    expect(host.querySelector("[data-plugins-kind-tab]")).toBeNull();
+    expect(host.querySelector("[data-plugins-view]")).toBeNull();
+    const connected = host.querySelector<HTMLButtonElement>("[data-plugins-connected]")!;
+    expect(connected.getAttribute("aria-pressed")).toBe("false");
+    flushSync(() => connected.click());
+    expect(onToggleConnected).toHaveBeenCalledTimes(1);
     flushSync(() => host.querySelector<HTMLButtonElement>("[data-plugins-more-button]")!.click());
     const links = [...document.querySelectorAll<HTMLButtonElement>("[data-plugins-view-link]")];
     expect(links.map((link) => link.textContent)).toEqual(["My apps", "Sources"]);

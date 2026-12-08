@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { createInstallQueue } from "@/lib/install-queue";
 import { WHOP_KEY, TAILSCALE_KEY, type PluginItem } from "@/lib/plugins-model";
+import { kindOf } from "@/lib/capability-kinds";
 import { openExternalLink } from "@/lib/app-links";
 import {
   addMarketplace as addBotMarketplace,
@@ -46,9 +47,11 @@ export function usePluginsPanelActions(s: PluginsPanelState) {
     loadMarketplaces, loadBotView, setMarketplaces, setPanelNotice, filter, setFilter,
     organization, items, scopeBotId, setBotBusy, botBusy, scopedPluginView, marketplaces,
     botCapabilities, scopeBot, loadSkills, loadFeatured, installing, itemErrors, setTailscaleView,
+    setKind,
   } = s;
 
   const openItem = (item: PluginItem) => {
+    setKind(kindOf(item));
     if (item.kind === "skill") {
       push({ page: "skill", name: item.id });
       return;

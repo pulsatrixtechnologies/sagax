@@ -240,9 +240,15 @@ export function productRows(products: readonly PersonProduct[], ctx: ProductRows
     const ordered = updateFirst ? [...bundled.filter((vendor) => updateFirst(vendor.key)), ...bundled.filter((vendor) => !updateFirst(vendor.key))] : bundled;
     return ordered.map((vendor) => ({
       key: vendor.key,
+      connected: vendorOnCount(vendor, ctx) > 0,
       node: <VendorBundleRow showProfiles={bundles.mode === "connectors"} vendor={vendor} ctx={ctx} onOpen={() => bundles.onOpenVendor(vendor.key)} plugins={bundles.plugins?.(vendor.key)} skills={bundles.skills?.(vendor.key)} />,
     }));
   }
   // no bundles asked for: every product is its own row
-  return products.map((product) => ({ key: `product:${product.id}`, node: <ProductRow product={product} ctx={ctx} hideOrigin /> }));
+  const bots = ctx.forBot ? [ctx.forBot] : ctx.bots;
+  return products.map((product) => ({
+    key: `product:${product.id}`,
+    connected: bots.some((bot) => botProductEnabled(bot, product.id)),
+    node: <ProductRow product={product} ctx={ctx} hideOrigin />,
+  }));
 }

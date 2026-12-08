@@ -126,15 +126,11 @@ describe("Plugins > Me: the same + Add as Organization, the servers in Installed
   const open = async () => {
     await act(async () => { root.render(createElement(PluginsPanel)); });
     await settle();
-    // #4453: Connectors, Yours
-    const yours = document.querySelector<HTMLButtonElement>('[data-plugins-view="installed"]');
-    if (yours) await act(async () => { yours.click(); });
-    await settle();
-    expect(document.querySelector('[data-plugins-kind-tab="connectors"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector("[data-plugins-one-list]")).not.toBeNull();
     expect(document.querySelector("[data-plugins-scope]")?.getAttribute("data-plugins-scope")).toBe("me");
   };
   const kind = async (name: string) => {
-    await act(async () => { document.querySelector<HTMLButtonElement>(`[data-plugins-kind-tab="${name}"]`)!.click(); });
+    document.querySelector(`[data-plugins-kind-section="${name}"]`)?.scrollIntoView();
     await settle();
   };
   const pick = async (id: string) => {
@@ -154,16 +150,12 @@ describe("Plugins > Me: the same + Add as Organization, the servers in Installed
     expect(row?.textContent).toContain("mcp.example.com");
   });
 
-  it("+ Add under Me has the entries of Organization, each in its kind (#4453)", async () => {
+  it("+ Add under Me holds every kind's entries in one menu ([M-20261207-078])", async () => {
     await open();
     await act(async () => { document.querySelector<HTMLButtonElement>("[data-plugins-add]")!.click(); });
     const ids = [...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.getAttribute("data-plugins-add-action"));
-    expect(ids).toEqual(["catalog", "server", "paste"]);
-    expect([...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.textContent)).toEqual(["From the catalog", "Add an MCP server", "Paste config"]);
-    await act(async () => { document.querySelector<HTMLButtonElement>("[data-plugins-add]")!.click(); });
-    await kind("skills");
-    await act(async () => { document.querySelector<HTMLButtonElement>("[data-plugins-add]")!.click(); });
-    expect([...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.textContent)).toEqual(["New skill"]);
+    expect(ids).toEqual(["catalog", "server", "paste", "marketplace-plugin", "marketplace", "skill"]);
+    expect([...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.textContent)).toEqual(["From the catalog", "Add an MCP server", "Paste config", "From a marketplace", "Add a marketplace", "New skill"]);
   });
 
   it("Add an MCP server opens the person's own form and saves to /api/me", async () => {
@@ -278,11 +270,12 @@ describe("Connect Apps > Me: Recommended for you first, from the catalog", () =>
     host.remove();
   });
 
-  /** #4453: Connectors > Discover, where the catalog's picks are */
+  /** The catalog page, opened from + Add, where the picks are. */
   const home = async () => {
     await act(async () => { root.render(createElement(PluginsPanel)); });
     await settle();
-    await act(async () => { document.querySelector<HTMLButtonElement>('[data-plugins-view="discover"]')!.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>("[data-plugins-add]")!.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-plugins-add-action="catalog"]')!.click(); });
     await settle();
   };
   const shelf = () => [...document.querySelectorAll('[data-plugins-section="recommended"] [data-plugin-row]')].map((row) => row.getAttribute("data-plugin-row"));

@@ -55,6 +55,22 @@ it("#4359: a product switch writes the bot's whole products map, as a built-in's
   expect(botSwitchPatch(bot, {}, true)).toBeNull();
 });
 
+it("shows an open add form while the connected filter is on, and hides it when none is open", () => {
+  const form = createElement("div", { "data-test-form": "" }, "ADD FORM");
+  const filtered = render({ section: true, kind: "connectors", connectedOnly: true, forms: form });
+  expect(filtered).toContain("Historical entry");
+  expect(filtered).not.toContain("data-test-form");
+  const open = render({ section: true, kind: "connectors", connectedOnly: true, forms: form, formsOpen: true });
+  expect(open).toContain("Historical entry");
+  expect(open).toContain("data-test-form");
+  const empty = render({ section: true, kind: "connectors", connectedOnly: true, entries: [], forms: form, keepSection: true });
+  expect(empty).not.toContain("data-test-form");
+  const emptyOpen = render({ section: true, kind: "connectors", connectedOnly: true, entries: [], forms: form, formsOpen: true });
+  expect(emptyOpen).toContain('data-plugins-kind-section="connectors"');
+  expect(emptyOpen).toContain("data-test-form");
+  expect(render({ section: true, kind: "connectors", forms: form })).toContain("data-test-form");
+});
+
 it("#4504: a failed update is said under the row that failed (by its update key), not only at the top", () => {
   const withKey = installedEntries(buildPluginItems({ servers: [
     { name: "Notes", enabled: true, url: "https://example.test/notes", auth: "connected", updateKey: "connector:me:me:Notes" },

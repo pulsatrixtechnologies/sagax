@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { BookOpen, ChevronRight, ClipboardPaste, Compass, KeyRound, Link2, Loader2, Power, Puzzle, Store, Trash2, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -7,11 +7,11 @@ import { readableError } from "@/lib/plain-error";
 import { canEditConfig } from "@/lib/viewer";
 import { discoverItems, privateSkills, type InstalledEntry } from "@/lib/installed-model";
 import { TAILSCALE_KEY, WHOP_KEY, type PluginItem } from "@/lib/plugins-model";
-import { botSwitchPatch, installationServerName, organizationRows, visibleCapabilities } from "@/lib/capabilities";
+import { botSwitchPatch, installationServerName, organizationRows } from "@/lib/capabilities";
 import { canEditBotField } from "@/lib/bot-capabilities";
 import { loadBotPlugins, installPlugin as installBotPlugin, uninstallPlugin as uninstallBotPlugin } from "@/lib/my-connections";
 import { normalProductId } from "../../../shared/bot-products";
-import { declarationForms, entryKind, groupByVendor, inLanguage, kindCounts as countKinds, kindOf, whereLabel, type ConnectAppsKind } from "@/lib/capability-kinds";
+import { CONNECT_APPS_KINDS, declarationForms, groupByVendor, inLanguage, whereLabel, type ConnectAppsKind } from "@/lib/capability-kinds";
 import { botPluginState } from "@/lib/plugin-scope";
 import { api } from "@/state/store";
 import { openSettings } from "@/lib/settings-link";
@@ -34,7 +34,7 @@ import { statusState, type RowState } from "../plugins/StateIcon";
 import { UpdateNotice } from "../plugins/UpdateNotice";
 import { lastUpdateOf, updateKindOf, updateOf, useCapabilityUpdates, type UpdateKind } from "@/lib/capability-updates";
 import { usePersonProducts } from "@/lib/person-products";
-import { ConnectAppsView, SortControl, UpdateAllPill, categoryPills, connectAppsTabLabel, filterLabel, moreCategoryPills, type ConnectAppsSort, type ConnectAppsTab } from "../plugins/ConnectAppsView";
+import { ConnectAppsView, SortControl, UpdateAllPill, connectAppsTabLabel, type ConnectAppsSort, type ConnectAppsTab } from "../plugins/ConnectAppsView";
 import { connectedSummary } from "@/lib/plugins-model";
 import { connectedAccountRows } from "../plugins/HarnessConnectorGroups";
 import type { Crumb } from "../Breadcrumb";
@@ -69,7 +69,8 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
     macAppsVisible, macAppsSetup, skills, panelError, setPanelError, panelNotice,
     scopeBot, scope, scopedPluginView, orgRevision, botCapabilities, botView,
     skillsLibraryOn, close, shownMarketplaces, grokConfigured, items, scopedItems,
-    refreshAll, refreshing, chooseTab, featured, kind, setKind, viewChosen, skillsRoute, loadSkills, installing, justAdded,
+    refreshAll, refreshing, chooseTab, featured, kind, setKind, skillsRoute, loadSkills, installing, justAdded,
+    connectedOnly, toggleConnected,
   } = s;
   const {
     openItem, installFeatured, marketRoute, addMarketplace, setMarketplaceVisibility, refreshMarketplace,
@@ -271,6 +272,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
 
   const openAccount = (row: AccountConnectorRow) => {
     // a Grok connector the catalog knows opens its page; every other account connector opens the account's page
+    setKind("connectors");
     const item = row.engine === "grok" && row.id ? items.find((candidate) => candidate.key === `grok:${row.id}`) : undefined;
     return item ? () => openItem(item) : () => push({ page: "account", key: row.key });
   };
@@ -280,16 +282,16 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   };
   const { searchField, searchResults } = usePluginsSearch(s, a, accountSections);
 
-  // #4453: Yours and Discover are the two views of each kind; Bot templates,
-  // Published pages and Sources open from the title bar's "..."
+  // [M-20261207-078]: one list. The catalog is a page opened from "+ Add".
+  // Bot templates, Published pages and Sources stay on the title bar.
   const sourcesHere = githubHere || marketRoute !== null || (marketSummaries?.length ?? 0) > 0;
   const tabs: ConnectAppsTab[] = ["installed", "discover", "bots", "pages", ...(sourcesHere ? ["sources" as const] : [])];
 
-  // The one "+ Add" (#2104; #4453: by kind): every way to add something of
-  // the kind open; an entry shows only where it may act. Me offers the same
-  // server entries as Organization (2026-11-06): on an organization server
-  // they add the person's own servers, on a solo installation the
-  // installation's (which are the person's).
+  // The one "+ Add" holds every kind's actions ([M-20261207-078]: the kind
+  // tabs are gone, so a person reaches each action from the same menu).
+  // Me offers the same server entries as Organization (2026-11-06): on an
+  // organization server they add the person's own servers, on a solo
+  // installation the installation's (which are the person's).
   const canInstallPlugins = scope === "workspace" || Boolean(scopedPluginView?.canChange);
   const addByKind: Record<ConnectAppsKind, AddAction[]> = {
     skills: scope !== "bot" && skillsOn && (scope === "me" || ownerOrAdmin !== false || libraryEditor) ? [
@@ -311,7 +313,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
       ...(sourcesHere && marketRoute !== null ? [{ id: "marketplace", label: t("connectApps.add.marketplace"), icon: <Store size={14} />, onPick: () => chooseTab("sources") }] : []),
     ],
   };
-  const addActions = addByKind[kind];
+  const addActions = CONNECT_APPS_KINDS.flatMap((id) => addByKind[id]).filter((action, index, all) => all.findIndex((other) => other.id === action.id) === index);
 
   // #4453 (decided 2026-11-16): the right side of every row says where the
   // item is on, then its switch (all of the person's bots, or the one bot
@@ -465,12 +467,13 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   };
 
   const consoleTitle = perspicaxOrg && t("connectApps.console.title", { org: perspicaxOrg.org.name });
-  const consoleRows = (scope === "me" || scope === "bot") && consoleTitle && kind !== "skills"
+  const consoleRowsFor = (forKind: ConnectAppsKind) => (scope === "me" || scope === "bot") && consoleTitle && forKind !== "skills"
     ? productRows(products.products, productCtx, {
-      mode: kind, sortByName: sort === "name",
-      onOpenVendor: (key) => push({ page: "vendor", key, connectors: kind === "connectors" }),
-      ...(kind === "plugins" ? { plugins: vendorPlugins, skills: (key: string) => groupSkills(key).length } : {}),
-    }, kind === "plugins" && sort === "update" ? (key) => Boolean(vendorPlugins(key)?.update || vendorPlugins(key)?.actions.updateWaiting) : undefined)
+      mode: forKind === "plugins" ? "plugins" : "connectors",
+      sortByName: sort === "name",
+      onOpenVendor: (key) => push({ page: "vendor", key, connectors: forKind === "connectors" }),
+      ...(forKind === "plugins" ? { plugins: vendorPlugins, skills: (key: string) => groupSkills(key).length } : {}),
+    }, forKind === "plugins" && sort === "update" ? (key) => Boolean(vendorPlugins(key)?.update || vendorPlugins(key)?.actions.updateWaiting) : undefined)
     : [];
   // one featured slide per vendor the console files products under: its name, logo and
   // line are the console's data (never written here)
@@ -499,48 +502,16 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
         action: <button type="button" data-bundle-open={vendor.key} onClick={() => push({ page: "vendor", key: vendor.key })} aria-label={t("connectApps.featured.seeProducts")} title={t("connectApps.featured.seeProducts")} className={cn(PLUGINS.fillPill, "size-8 px-0")}><ChevronRight size={16} aria-hidden="true" /></button>,
       };
     }) : [];
-  // #5988: All / categories / More as a pill row (the reference); items of the chosen kind
-  const categoryItems = [
-    ...discoverItems(scopedItems, state.pluginsFocusApps ?? undefined).filter((item) => kindOf(item) === kind),
-    ...(kind === "connectors" ? accountSections.flatMap((section) => section.rows) : []),
-  ];
-  const categoryControl = {
-    chips: categoryPills(categoryItems, filter),
-    more: moreCategoryPills(categoryItems, filter),
-    filter,
-    onPick: (chip: typeof filter) => { setFilter(chip); setType("any"); },
-    label: (chip: typeof filter) => filterLabel(chip, pluginSourceLabel),
-  };
-
-  // #4453: the count on each kind's tab, what the person has of it in the
-  // chosen scope (the rows Yours lists)
   const privateSkillRows = scope === "bot" ? [] : privateSkills(items);
-  const kindCounts: Record<ConnectAppsKind, number> = scope === "bot"
-    ? (botCapabilities.data ? countKinds(visibleCapabilities(botCapabilities.data.items), kindOf) : { skills: 0, connectors: 0, plugins: 0 })
-    : (() => {
-      const counts = countKinds(entries, entryKind);
-      counts.skills += privateSkillRows.length;
-      counts.connectors += accountSections.reduce((sum, section) => sum + section.rows.length, 0) + (personalHere ? personal.rows.length + products.products.length : 0);
-      return counts;
-    })();
   // what Discover lists, and the cards just added, which stay where they are with their Added state for a moment
   const discoverRows = (() => {
     const open = new Set(discoverItems(scopedItems, state.pluginsFocusApps ?? undefined).map((item) => item.key));
     return scopedItems.flatMap((item): PluginItem[] => open.has(item.key) ? [item] : item.installed && justAdded.has(item.id) ? [{ ...item, justAdded: true }] : []);
   })();
-  const yoursLoaded = scope === "bot" ? botCapabilities.data !== null : mcp.servers !== null && skills !== null && (scope === "workspace" || scopedPluginView !== null);
-  // #4453: the window opens on Yours when the person has something of the
-  // kind here, else on Discover; a view the person chose stays
-  useEffect(() => {
-    if (viewChosen.current || !yoursLoaded || page.page !== "main") return;
-    viewChosen.current = true;
-    if (tab === "installed" && kindCounts[kind] === 0) setTab("discover");
-  });
-
-  // A failed update is said on the row that failed when that row is on screen
-  // (the kind's Yours list); else at the top of the window, as before.
-  const rowKeys = (kind === undefined ? entries : entries.filter((entry) => entryKind(entry) === kind)).flatMap((entry) => entry.members.map((member) => member.updateKey))
-    .concat(kind === "skills" || kind === undefined ? privateSkillRows.map((skill) => skill.updateKey) : []);
+  // A failed update is said on the row that failed when that row is on screen;
+  // else at the top of the window, as before. Every section is on screen.
+  const rowKeys = entries.flatMap((entry) => entry.members.map((member) => member.updateKey))
+    .concat(privateSkillRows.map((skill) => skill.updateKey));
   const failureHasRow = (key: string) => tab === "installed" && page.page === "main" && scope !== "bot" && rowKeys.includes(key);
   const rowNotice = (keys: ReadonlyArray<string | undefined>) => updates.failures.filter((failure) => keys.includes(failure.key)).map((failure) => (
     <UpdateNotice key={failure.key} inline failure={failure} onClose={() => updates.dismissFailure(failure.key)}
@@ -574,13 +545,11 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
           onTab={chooseTab}
           page={subpage ?? undefined}
           tabs={tabs}
-          kind={kind}
-          onKind={setKind}
           home={s.homeView}
-          kindCounts={kindCounts}
           botName={scope === "bot" ? scopeBot?.name : undefined}
           connected={connectedSummary(scopedItems, connectedAccountRows(groups))}
-          categoryPills={categoryControl}
+          connectedOnly={connectedOnly}
+          onToggleConnected={toggleConnected}
           sortControl={<SortControl sort={sort} onSort={setSort} options={tab === "discover" ? ["default", "name"] : (updates.data?.count ?? 0) > 0 ? ["default", "name", "on", "update"] : ["default", "name", "on"]} />}
           updateControl={<UpdateAllPill count={updates.data?.count ?? 0} running={updates.updatingAll} onUpdateAll={() => void updates.updateAll()} />}
           scopeNote={scopeControl}
@@ -593,20 +562,27 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
           refreshing={refreshing || harness.loading}
           onRefresh={() => { refreshAll(); void harness.load(true); if (personalHere) { void personal.refresh(); void products.refresh(); } }}
           installed={(
+            <div data-plugins-one-list="">
+              {CONNECT_APPS_KINDS.map((forKind) => (
             <InstalledView
+              key={forKind}
+              section
+              connectedOnly={connectedOnly}
+              formsOpen={forKind === "connectors" && (mcp.editing !== null || mcp.importOpen || personal.formOpen)}
+              keepSection={forKind === "connectors" && (mcp.editing !== null || mcp.importOpen || mcp.reserved.length > 0 || Boolean(mcp.error) || Boolean(mcp.notice) || personal.formOpen || (!organization && canEditConfig(state.config)))}
               sort={sort}
               rowNotice={rowNotice}
-              hasUpdate={(kind, name, key) => Boolean(updateOf(updates.data, kind, name, key))}
+              hasUpdate={(updateKind, name, key) => Boolean(updateOf(updates.data, updateKind, name, key))}
               loading={mcp.servers === null}
-              kind={kind}
+              kind={forKind}
               entries={entries}
               grouped={groupedKeys}
               personal={personalHere ? personal.rows : undefined}
-              products={consoleRows}
+              products={consoleRowsFor(forKind)}
               consoleTitle={consoleTitle ?? undefined}
-              consoleHasExtras={scope === "me" && orgCapabilitiesOfForms(orgMine, declarationForms(kind)).length > 0}
-              consoleCount={scope === "me" ? orgCapabilitiesOfForms(orgMine, declarationForms(kind)).length : 0}
-              consoleExtras={scope === "me" ? (after) => <OrgCapabilitiesForMe key={orgRevision ?? ""} bare state={orgMine} forms={declarationForms(kind)} onOpen={(item) => push({ page: "orgItem", id: item.id })} after={after} /> : undefined}
+              consoleHasExtras={scope === "me" && orgCapabilitiesOfForms(orgMine, declarationForms(forKind)).length > 0}
+              consoleCount={scope === "me" ? orgCapabilitiesOfForms(orgMine, declarationForms(forKind)).length : 0}
+              consoleExtras={scope === "me" ? (after) => <OrgCapabilitiesForMe key={orgRevision ?? ""} bare state={orgMine} forms={declarationForms(forKind)} onOpen={(item) => push({ page: "orgItem", id: item.id })} after={after} /> : undefined}
               entryTrailer={entryTrailer}
               skillTrailer={skillTrailer}
               readOnlyReason={scope === "bot" && botView && !botView.canChange ? t("plugins.readOnly") : undefined}
@@ -657,7 +633,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
                   claudeCode={!organization && canEditConfig(state.config) ? <DeveloperLink /> : undefined}
                 />
               )}
-              forms={kind !== "connectors" ? undefined
+              forms={forKind !== "connectors" ? undefined
                 : scope === "workspace" || (scope === "me" && !personalHere) ? (
                 <>
                   {/* lot 4: the organization's declarations, owned by Perspicax */}
@@ -673,14 +649,15 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
                 </>
               ) : undefined}
             />
+              ))}
+            </div>
           )}
           discover={(
             <DiscoverView
               sort={sort}
               vendorSlides={vendorSlides}
-              connectorProducts={kind === "connectors" && consoleTitle ? { title: consoleTitle, rows: consoleRows } : undefined}
+              connectorProducts={consoleTitle ? { title: consoleTitle, rows: consoleRowsFor("connectors") } : undefined}
               bundleCards={bundleCards}
-              kind={kind}
               items={discoverRows}
               loading={mcp.servers === null || (scope !== "workspace" && scopedPluginView === null)}
               catalogPending={featured === null}

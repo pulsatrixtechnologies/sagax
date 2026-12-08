@@ -1,5 +1,6 @@
 import { isCitationAttachment, serializeCitation, type CitationAttachment } from "./citations.ts";
 import { formatFileBytes } from "../../shared/format-bytes.ts";
+import { DOCUMENT_MIMES } from "./composer-document-mimes.ts";
 import { INLINE_DROP_LIMIT } from "./composer-pasted-text.ts";
 export { appendPastedText, INLINE_DROP_LIMIT, PASTED_TEXT_NAME, pastedTextFile, pastedTextNeedsFile } from "./composer-pasted-text.ts";
 export { dataContextFor, withPageContext, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
@@ -178,49 +179,6 @@ export function fileMaxBytes(): number {
 export function bufferedPreviewMaxBytes(): number {
   return sharedAttachmentHost ? 25 * 1024 * 1024 : 90 * 1024 * 1024;
 }
-
-const DOCUMENT_MIMES: Readonly<Record<string, string>> = {
-  txt: "text/plain",
-  md: "text/markdown",
-  markdown: "text/markdown",
-  csv: "text/csv",
-  tsv: "text/tab-separated-values",
-  json: "application/json",
-  pdf: "application/pdf",
-  evtx: "application/x-ms-evtx",
-  // Plain-text config a browser often types as nothing (#5005). Each
-  // extension that fits a stored name keeps its own type; .properties is
-  // longer than that name allows, so it rides as text.
-  conf: "text/x-conf",
-  cfg: "text/x-cfg",
-  ini: "text/x-ini",
-  cnf: "text/x-cnf",
-  env: "text/x-env",
-  toml: "text/x-toml",
-  yaml: "text/x-yaml",
-  yml: "text/x-yml",
-  ps1: "text/x-powershell",
-  psm1: "text/x-powershell-module",
-  psd1: "text/x-powershell-data",
-  bat: "text/x-bat",
-  cmd: "text/x-cmd",
-  sh: "text/x-shellscript",
-  py: "text/x-python",
-  vbs: "text/x-vbs",
-  reg: "text/x-reg",
-  kix: "text/x-kix",
-  properties: "text/plain",
-  rtf: "application/rtf",
-  doc: "application/msword",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  xls: "application/vnd.ms-excel",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ppt: "application/vnd.ms-powerpoint",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  odt: "application/vnd.oasis.opendocument.text",
-  ods: "application/vnd.oasis.opendocument.spreadsheet",
-  odp: "application/vnd.oasis.opendocument.presentation",
-};
 
 const ACCEPTED_DOCUMENT_MIMES = new Set(Object.values(DOCUMENT_MIMES));
 

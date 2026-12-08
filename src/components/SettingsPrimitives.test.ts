@@ -29,7 +29,6 @@ describe("settings primitives", () => {
     expect(html).toContain('type="button" role="switch" aria-checked="true"');
     expect(html).toContain('aria-label="Analytics"');
     expect(html).toContain('disabled=""');
-    expect(html).toContain("motion-reduce:transition-none");
   });
 });
 

@@ -54,8 +54,8 @@
       "drivers": ["geminiAgent"],
       "kind": "npm",
       "package": "@google/gemini-cli",
-      "version": "0.72.0",
-      "integrity": "sha512-xPmxRGr5Aur4/Kru8qdLNYxpXgc68UcHeQiu4Kt96HqH+5SMU32ND66tZCtgTkYeCC2uKrGP6MzIepOk/yl5ww==",
+      "version": "0.72.1",
+      "integrity": "sha512-lQMqHXP65wH3XMt1A0DuujKRnEDJ/0QS8kasZZfrr4emwhW68Qglcp8NxFZmUEnLnxzOoYVa9ac7EkNkxb2sGA==",
       "bin": "gemini",
       "license": "Apache-2.0",
       "redistributable": true

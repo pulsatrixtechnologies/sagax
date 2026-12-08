@@ -7,6 +7,7 @@ import {
   cwActionSummary,
   cwActionWrite,
   cwRecordLink,
+  cwRecordOpenUrl,
   cwSite,
   cwToolWords,
   cwWidgetFromToolCall,
@@ -72,6 +73,15 @@ describe("deep links", () => {
     expect(cwRecordLink(site, "ServiceFv", 48213)).toBe(
       "https://na.myconnectwise.net/v4_6_release/services/system_io/router/openrecord.rails?recordType=ServiceFv&recid=48213&companyName=pulsatrix",
     );
+  });
+
+  it("puts the connection's company id on a record link, and drops a link that still has none", () => {
+    const bare = "https://na.myconnectwise.net/v4_6_release/services/system_io/router/openrecord.rails?recordType=ServiceFv&recid=481516";
+    expect(cwRecordOpenUrl(bare, cwSite("api-na.myconnectwise.net", "acme"))).toBe(`${bare}&companyName=acme`);
+    expect(cwRecordOpenUrl(bare, cwSite("cw.example.ca", "acme"))).toBeUndefined();
+    expect(cwRecordOpenUrl(bare, { host: "na.myconnectwise.net" })).toBeUndefined();
+    expect(cwRecordOpenUrl(`${bare}&companyName=acme`, undefined)).toBe(`${bare}&companyName=acme`);
+    expect(cwRecordOpenUrl("https://desk.example/records/tickets/481516", undefined)).toBe("https://desk.example/records/tickets/481516");
   });
 
   it("refuses a host or link it would not build", () => {

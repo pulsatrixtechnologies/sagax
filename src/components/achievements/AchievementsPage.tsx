@@ -12,18 +12,17 @@
 // (All, Unlocked, Locked), search and Filters (category, reward) narrow the
 // rows together. The settings that hide the points or the toasts are Edit
 // profile, opened from the settings button of the header.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Flame, Lock, Trophy } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Lock, Trophy } from "lucide-react";
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
-import { ACHIEVEMENT_CATEGORIES, rarityForPoints, type AchievementCategory, type AchievementDefinition, type AchievementItemState, type AchievementReward, type AchievementSnapshot, type Unlocks } from "../../../shared/achievements";
+import { ACHIEVEMENT_CATEGORIES, rarityForPoints, type AchievementCategory, type AchievementDefinition, type AchievementItemState, type AchievementReward, type Unlocks } from "../../../shared/achievements";
 import { characterUnlocked, displayReward, loadAchievements, localized, reportAchievement, unlocksFromSnapshot, useAchievements } from "@/lib/achievements";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import type { LocaleKey } from "@/locales";
 import { achievementIcon } from "./icons";
-import { achievementCategoryCounts, achievementMatches, type AchievementCategoryCounts, type AchievementRewardFilter, type AchievementStatusFilter, type AchievementsNavCategory } from "./achievement-filters";
-import { PAGE_EMPTY, PAGE_PRIMARY_SMALL_BUTTON, PageEmpty, PageSection } from "../content-page";
-import { CardRow, PROFILE_CARD_ROWS } from "../profile-card";
+import { achievementCategoryCounts, achievementMatches, type AchievementRewardFilter, type AchievementStatusFilter, type AchievementsNavCategory } from "./achievement-filters";
+import { PAGE_EMPTY, PageSection } from "../content-page";
 import "./achievements.css";
 
 const RewardPreview = lazy(() => import("./RewardPreview"));
@@ -67,7 +66,7 @@ const MASTERY_PREVIEWS = 5;
  * greyed until it unlocks (a character that has not landed yet is its
  * placeholder), then "+N" for the rest.
  */
-function MasteryUnlockPreview({ item, unlocked, unlocks }: { item: AchievementDefinition; unlocked: boolean; unlocks: Unlocks }) {
+export function MasteryUnlockPreview({ item, unlocked, unlocks }: { item: AchievementDefinition; unlocked: boolean; unlocks: Unlocks }) {
   const looks = item.rewards.filter((reward): reward is Extract<AchievementReward, { kind: "character" | "skin" }> => reward.kind === "character" || reward.kind === "skin");
   if (!looks.length) return null;
   const shown = looks.slice(0, MASTERY_PREVIEWS);
@@ -101,7 +100,7 @@ function MasteryUnlockPreview({ item, unlocked, unlocks }: { item: AchievementDe
 const CARDS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-2.5";
 
 /** The date an achievement was earned, without the year when it is this year. */
-function earnedDate(at: number, locale = activeLocale()): string {
+export function earnedDate(at: number, locale = activeLocale()): string {
   const date = new Date(at);
   const sameYear = date.getFullYear() === new Date().getFullYear();
   try {
@@ -113,21 +112,19 @@ function earnedDate(at: number, locale = activeLocale()): string {
 
 /** The card's opened body: the whole rule, progress toward it, what it
  * gives, and the date it was earned. A secret stays masked until found. */
-function AchievementDetail({ item, state, unlocks, secret, description, profile }: {
+function AchievementDetail({ item, state, unlocks, secret, description }: {
   item: AchievementDefinition;
   state?: AchievementItemState;
   unlocks: Unlocks;
   secret: boolean;
   description: string;
-  profile?: boolean;
 }) {
   const unlocked = Boolean(state?.unlockedAt);
   const mastery = item.category === "mastery";
   const progress = state && !unlocked && !secret && state.target > 0 ? state.current / state.target : null;
-  const rewardLines = secret ? [] : item.rewards.map((reward) => displayReward(reward, unlocks)).filter((line): line is string => Boolean(line));
-  const rewards = profile ? [...new Set(rewardLines)] : rewardLines;
+  const rewards = secret ? [] : item.rewards.map((reward) => displayReward(reward, unlocks)).filter((line): line is string => Boolean(line));
   return (
-    <div id={profile && secret ? undefined : `achievement-detail-${item.id}`} data-achievement-detail={profile && secret ? "secret-achievement" : item.id} className={cn("flex flex-col gap-2", !profile && "mt-1 border-t-[0.5px] border-border pt-2")}>
+    <div id={`achievement-detail-${item.id}`} data-achievement-detail={item.id} className="mt-1 flex flex-col gap-2 border-t-[0.5px] border-border pt-2">
       <p className="text-[13px] leading-5 text-ink">{description}</p>
       {progress !== null && state && (
         <div className="flex items-center gap-2">
@@ -138,8 +135,8 @@ function AchievementDetail({ item, state, unlocks, secret, description, profile 
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-4 text-ink-secondary">
-        {(!profile || !secret) && <><span data-achievement-detail-points="">{item.points}</span>
-        <span>{t("achievements.pointsUnit")}</span></>}
+        <span data-achievement-detail-points="">{item.points}</span>
+        <span>{t("achievements.pointsUnit")}</span>
         {unlocked && state?.unlockedAt ? <span>{t("achievements.panel.unlockedOn", { date: earnedDate(state.unlockedAt) })}</span> : !secret && <span>{t("achievements.locked")}</span>}
       </div>
       {rewards.length > 0 && (
@@ -147,66 +144,8 @@ function AchievementDetail({ item, state, unlocks, secret, description, profile 
           {rewards.map((line) => <li key={line}>{line}</li>)}
         </ul>
       )}
-      {mastery && !secret && !profile && <MasteryUnlockPreview item={item} unlocked={unlocked} unlocks={unlocks} />}
+      {mastery && !secret && <MasteryUnlockPreview item={item} unlocked={unlocked} unlocks={unlocks} />}
     </div>
-  );
-}
-
-export function ProfileAchievementSummary({ snapshot, counts }: { snapshot: AchievementSnapshot; counts: AchievementCategoryCounts["all"] }) {
-  const { level, points, streak } = snapshot;
-  return (
-    <div data-achievement-progress="" className="mb-2 flex basis-full flex-wrap items-center gap-x-3 gap-y-1 text-[13px] tabular-nums text-ink-secondary">
-      <div className="flex items-center gap-3 @max-[400px]/profile:w-full">
-        <span className="font-medium text-ink" data-achievement-level="">{t("achievements.level", { level: level.level })}</span>
-        <AchievementProgress label={t("achievements.nextLevel")} value={points - level.from} total={level.to - level.from}
-          className="w-24 [--tier:var(--color-primary-badge)] @max-[400px]/profile:flex-1" />
-      </div>
-      <span>{t("achievements.toNext", { points: formatPoints(level.to - points) })}</span>
-      <span>{t("achievements.unlockedCount", { count: counts.unlocked, total: counts.total })}</span>
-      <span className="inline-flex items-center gap-1" data-achievement-points="">
-        <Trophy size={14} aria-hidden="true" />{t("achievements.colleaguePoints", { points: formatPoints(points) })}
-      </span>
-      {streak > 0 && <span className="inline-flex items-center gap-1" data-achievement-streak=""><Flame size={14} aria-hidden="true" />{t("achievements.streak", { days: streak })}</span>}
-    </div>
-  );
-}
-
-function AchievementProgress({ label, value, total, className }: { label: string; value: number; total: number; className?: string }) {
-  return (
-    <div className={cn("achievement-progress", className)} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={value}>
-      <span style={{ width: `${total ? Math.round((value / total) * 100) : 0}%` }} />
-    </div>
-  );
-}
-
-const INITIALLY_EXPANDED: readonly AchievementCategory[] = ["onboarding", "productivity", "mastery"];
-
-function AchievementCategoryFold({ id, counts, showResults, showDetail, children, onCollapse }: {
-  id: AchievementCategory;
-  counts: AchievementCategoryCounts["all"];
-  showResults: boolean;
-  showDetail: boolean;
-  children: ReactNode;
-  onCollapse: () => void;
-}) {
-  const [choice, setChoice] = useState<{ filtered: boolean; expanded: boolean } | null>(null);
-  const expanded = showDetail || (choice?.filtered === showResults ? choice.expanded : showResults || INITIALLY_EXPANDED.includes(id));
-  const name = achievementCategoryLabel(id);
-  return (
-    <section aria-label={name} data-achievement-section={id} className={PROFILE_CARD_ROWS}>
-      <h2>
-        <button type="button" data-achievement-category-fold="" aria-expanded={expanded} onClick={() => {
-          if (expanded) onCollapse();
-          setChoice({ filtered: showResults, expanded: !expanded });
-        }} className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-start text-[14px] font-medium hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60">
-          <ChevronDown size={14} aria-hidden="true" className={cn("shrink-0 text-ink-secondary", !expanded && "-rotate-90")} />
-          <span className="min-w-0 flex-1">{name}</span>
-          <AchievementProgress label={name} value={counts.unlocked} total={counts.total} className="w-20 shrink-0 [--tier:var(--color-primary-badge)] sm:w-32" />
-          <span className="shrink-0 text-[12px] tabular-nums text-ink-secondary" data-achievement-unlocked-count="">{counts.unlocked} / {counts.total}</span>
-        </button>
-      </h2>
-      {expanded && <ul data-achievement-grid="" className="divide-y divide-hairline/50">{children}</ul>}
-    </section>
   );
 }
 
@@ -214,13 +153,12 @@ function AchievementCategoryFold({ id, counts, showResults, showDetail, children
  * one line of description, the progress of a locked one (3 of 5), then the
  * rarity, the share of people who have it and what it unlocks. A click
  * opens the full rule (#5073). A secret stays masked until found. */
-function AchievementRow({ item, state, unlocks, open, onToggle, profile }: {
+function AchievementRow({ item, state, unlocks, open, onToggle }: {
   item: AchievementDefinition;
   state?: AchievementItemState;
   unlocks: Unlocks;
   open: boolean;
   onToggle: () => void;
-  profile?: boolean;
 }) {
   const unlocked = Boolean(state?.unlockedAt);
   const secret = item.hidden === true && !unlocked;
@@ -233,39 +171,6 @@ function AchievementRow({ item, state, unlocks, open, onToggle, profile }: {
   const line = reward && !secret && !mastery ? displayReward(reward, unlocks) : null;
   const name = secret ? t("achievements.secretName") : localized(item.name);
   const description = secret ? (item.hint ? localized(item.hint) : t("achievements.secretDescription")) : localized(item.description);
-  if (profile) {
-    const hasProgress = !open && progress !== null && state;
-    const rowReward = open ? null : line;
-    const showMeta = !secret && (hasProgress || rowReward || mastery);
-    return (
-      <li data-achievement={secret ? undefined : item.id} data-secret={secret ? "" : undefined} data-open={open ? "" : undefined} data-unlocked={unlocked ? "" : undefined}>
-        <CardRow rowId={secret ? "secret-achievement" : item.id} icon={<Icon className={unlocked ? "text-primary-badge" : undefined} />} label={name} state={description}
-          onOpen={onToggle} expanded={open}
-          meta={<>
-            <span className="sr-only">{t(unlocked ? "achievements.filter.unlocked" : "achievements.locked")}</span>
-            <span className="text-[12px]">{t(TIER_LABEL[tier])}</span>
-            {!secret && state?.percent !== undefined && <span className="text-[12px]">{t("achievements.percent", { percent: state.percent })}</span>}
-            <span className="rounded-full bg-accent/10 px-2 text-[12px] font-medium tabular-nums text-accent" data-achievement-row-points="" title={secret ? undefined : t("achievements.panel.points", { points: item.points })}>{secret ? "?" : formatPoints(item.points)}</span>
-          </>}>
-          {(showMeta || open) && (
-            <div className="flex flex-col gap-2">
-              {showMeta && (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-11 text-[12px] text-ink-secondary">
-                  {hasProgress && <>
-                    <AchievementProgress label={name} value={state.current} total={state.target} className="w-24" />
-                    <span className="tabular-nums">{state.current}/{state.target}</span>
-                  </>}
-                  {rowReward && <span>{rowReward}</span>}
-                  {mastery && <MasteryUnlockPreview item={item} unlocked={unlocked} unlocks={unlocks} />}
-                </div>
-              )}
-              {open && <AchievementDetail item={item} state={state} unlocks={unlocks} secret={secret} description={description} profile />}
-            </div>
-          )}
-        </CardRow>
-      </li>
-    );
-  }
   return (
     <li
       className={cn("achievement-row flex min-w-0 flex-col gap-1.5 rounded-lg border-[0.5px] border-border bg-panel px-3 py-2.5 hover:bg-hover", open && "ring-2 ring-inset ring-accent")}
@@ -320,7 +225,7 @@ export function achievementCategoryLabel(id: AchievementCategory | "all" | "sett
   return id === "all" ? t("achievements.category.all") : id === "settings" ? t("achievements.settings.title") : t(CATEGORY_LABEL[id]);
 }
 
-export function AchievementsPage({ category = "all", status: statusFilter = "all", reward = "all", search = "", openId = null, onOpenChange, profile = false, onClear }: {
+export function AchievementsPage({ category = "all", status: statusFilter = "all", reward = "all", search = "", openId = null, onOpenChange }: {
   category?: AchievementsNavCategory;
   /** The header's segment: All, Unlocked or Locked. */
   status?: AchievementStatusFilter;
@@ -331,8 +236,6 @@ export function AchievementsPage({ category = "all", status: statusFilter = "all
   /** The card whose detail is open. The page keeps its own when no handler is given. */
   openId?: string | null;
   onOpenChange?: (id: string | null) => void;
-  profile?: boolean;
-  onClear?: () => void;
 }) {
   const { status, snapshot } = useAchievements();
 
@@ -347,48 +250,39 @@ export function AchievementsPage({ category = "all", status: statusFilter = "all
   const toggle = (id: string) => setOpen(open === id ? null : id);
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (profile || !open || typeof document === "undefined") return;
+    if (!open || typeof document === "undefined") return;
     document.querySelector(`[data-achievement="${CSS.escape(open)}"]`)?.scrollIntoView({ block: "center" });
-  }, [open, profile]);
+  }, [open]);
   const states = useMemo(() => new Map((snapshot?.items ?? []).map((item) => [item.id, item])), [snapshot]);
   const counts = useMemo(() => achievementCategoryCounts(new Set((snapshot?.items ?? []).filter((item) => item.unlockedAt).map((item) => item.id))), [snapshot]);
   const unlocks = unlocksFromSnapshot(snapshot ?? { rewards: [] });
   const shown = ACHIEVEMENTS.filter((item) => achievementMatches(item, states.get(item.id)?.unlockedAt, {
-    category, status: statusFilter, reward, search, maskSecretRewards: profile,
+    category, status: statusFilter, reward, search,
   }, unlocks));
-  useEffect(() => {
-    if (!profile || !open || !snapshot || !listRef.current) return;
-    const row = listRef.current?.querySelector(`[data-achievement="${CSS.escape(open)}"]`);
-    // A link or a recent unlock may be outside the viewport. A visible row opens in place.
-    row?.scrollIntoView?.({ block: "nearest" });
-  }, [open, profile, snapshot]);
 
   if (status === "unavailable") {
-    return profile
-      ? <div className="mt-5" data-achievements-unavailable=""><PageEmpty title={t("achievements.unavailable")}>{null}</PageEmpty></div>
-      : <p className={PAGE_EMPTY} data-achievements-unavailable="">{t("achievements.unavailable")}</p>;
+    return <p className={PAGE_EMPTY} data-achievements-unavailable="">{t("achievements.unavailable")}</p>;
   }
   if (!snapshot) return <p role="status" className="flex items-center gap-2 p-3 text-[12px] text-ink-secondary">{t("achievements.loading")}</p>;
 
   const level = snapshot.level;
   const toNext = level.to - level.from;
-  const recent = snapshot.recent.map((id) => ACHIEVEMENTS.find((item) => item.id === id)).filter((item): item is AchievementDefinition => Boolean(item && (!profile || !item.hidden || states.get(item.id)?.unlockedAt)));
+  const recent = snapshot.recent.map((id) => ACHIEVEMENTS.find((item) => item.id === id)).filter((item): item is AchievementDefinition => Boolean(item));
   const narrowed = statusFilter !== "all" || reward !== "all" || search.trim() !== "";
   const sections = ACHIEVEMENT_CATEGORIES
     .map((id) => ({ id, items: shown.filter((item) => item.category === id) }))
     .filter((section) => section.items.length > 0);
 
-  const focusResults = narrowed || category !== "all";
-  const renderRow = (item: AchievementDefinition) => <AchievementRow key={item.id} item={item} state={states.get(item.id)} unlocks={unlocks} open={open === item.id} onToggle={() => toggle(item.id)} profile={profile} />;
+  const renderRow = (item: AchievementDefinition) => <AchievementRow key={item.id} item={item} state={states.get(item.id)} unlocks={unlocks} open={open === item.id} onToggle={() => toggle(item.id)} />;
   return (
-    <div ref={listRef} className={profile ? "space-y-3" : "space-y-5"} data-achievements-page="" onKeyDown={profile ? undefined : (event) => {
+    <div ref={listRef} className="space-y-5" data-achievements-page="" onKeyDown={(event) => {
       if (event.key !== "Escape" || !open) return;
       event.preventDefault();
       event.stopPropagation();
       setOpen(null);
     }}>
       {/* the level, its bar and what is left to the next one: the one place of the level (the header carries the count, the points and the streak) */}
-      {!profile && <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border-[0.5px] border-border bg-elevated px-3.5 py-2.5 text-[12px] leading-4" data-achievement-progress="">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border-[0.5px] border-border bg-elevated px-3.5 py-2.5 text-[12px] leading-4" data-achievement-progress="">
         <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink" data-achievement-level="">
           <Trophy size={14} className="text-[#e0a82e]" aria-hidden="true" />{t("achievements.level", { level: level.level })}
         </span>
@@ -396,17 +290,17 @@ export function AchievementsPage({ category = "all", status: statusFilter = "all
           <span style={{ width: `${Math.round(((snapshot.points - level.from) / toNext) * 100)}%` }} />
         </div>
         <span className="ml-auto tabular-nums text-ink-secondary sm:ml-0">{t("achievements.toNext", { points: formatPoints(level.to - snapshot.points) })}</span>
-      </div>}
+      </div>
 
       {category === "all" && !narrowed && recent.length > 0 && (
         <PageSection title={t("achievements.recent")} data-achievement-recent="">
-          <ul className={profile ? "grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-2" : "-mx-1 flex gap-2.5 overflow-x-auto px-1 pb-1"}>
+          <ul className="-mx-1 flex gap-2.5 overflow-x-auto px-1 pb-1">
             {recent.map((item) => {
               const reward = item.rewards[0];
               const showArt = Boolean(reward && (reward.kind === "skin" || reward.kind === "character") && characterUnlocked(unlocks, reward.character));
               const Icon = achievementIcon(item.icon);
               return (
-                <li key={item.id} className={cn("achievement-row flex items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-hover", profile ? "min-w-0 max-w-full border border-hairline/50 bg-card" : "w-[220px] shrink-0 border-[0.5px] border-border bg-panel")} data-tier={rarityForPoints(item.points)} data-unlocked="" data-recent-achievement={item.id}>
+                <li key={item.id} className="achievement-row flex w-[220px] shrink-0 items-center gap-2.5 rounded-lg border-[0.5px] border-border bg-panel px-3 py-2.5 hover:bg-hover" data-tier={rarityForPoints(item.points)} data-unlocked="" data-recent-achievement={item.id}>
                   <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-start" aria-expanded={open === item.id} onClick={() => toggle(item.id)}>
                     <span className="achievement-row-badge">
                       {showArt && reward ? (
@@ -427,12 +321,6 @@ export function AchievementsPage({ category = "all", status: statusFilter = "all
 
       {/* a block per group: a title band with the group's progress, then its cards */}
       {sections.map((section) => {
-        if (profile) {
-          const showDetail = section.items.some((item) => item.id === open);
-          return <AchievementCategoryFold key={section.id} id={section.id} counts={counts[section.id]} showResults={focusResults} showDetail={showDetail} onCollapse={() => { if (showDetail) setOpen(null); }}>
-            {section.items.map(renderRow)}
-          </AchievementCategoryFold>;
-        }
         const { unlocked, total } = counts[section.id];
         return (
           <section key={section.id} aria-label={t(CATEGORY_LABEL[section.id])} data-achievement-section={section.id} className="overflow-hidden rounded-xl border-[0.5px] border-border bg-elevated">
@@ -449,18 +337,12 @@ export function AchievementsPage({ category = "all", status: statusFilter = "all
           </section>
         );
       })}
-      {shown.length === 0 && (profile ? (
-        <div data-achievements-empty="">
-          <PageEmpty title={t("achievements.empty")} action={<button type="button" className={PAGE_PRIMARY_SMALL_BUTTON} onClick={onClear}>{t("routines.scope.reset")}</button>}>
-            {t("achievements.emptyHint")}
-          </PageEmpty>
-        </div>
-      ) : (
+      {shown.length === 0 && (
         <div className={PAGE_EMPTY} data-achievements-empty="">
           <Trophy size={20} className="mx-auto mb-2 opacity-60" aria-hidden="true" />
           {t("achievements.empty")}
         </div>
-      ))}
+      )}
     </div>
   );
 }

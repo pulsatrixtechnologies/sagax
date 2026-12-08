@@ -1,0 +1,80 @@
+/* The achievements journal (My profile v2, lot 5). Layout only: the rows,
+ * the badge and the points keep the tier colours of achievements.css
+ * (.achievement-row[data-tier]). No second palette. */
+
+.achievement-journal {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.achievement-journal-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+
+.achievement-journal-layout[data-rail="closed"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.achievement-journal-layout[data-rail="closed"] .achievement-journal-rail {
+  display: none;
+}
+
+.achievement-journal-rail {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.achievement-journal-rail [data-page-search] {
+  margin-left: 0;
+  width: 100%;
+  max-width: none;
+  flex: none;
+}
+
+.achievement-journal-rail [data-page-segment] {
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.achievement-journal-subs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 16px;
+}
+
+.achievement-journal-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.achievement-journal-criteria {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 3px 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (max-width: 640px) {
+  .achievement-journal-layout,
+  .achievement-journal-layout[data-rail="closed"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .achievement-journal-date {
+    display: none;
+  }
+}

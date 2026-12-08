@@ -48,12 +48,10 @@ const search = (value: string) => act(() => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 });
 const view = () => currentProfileView(source.getState());
-const more = () => {
-  // happy-dom does not implement the default action of clicking a summary.
-  get("[data-achievements-menu]").setAttribute("open", "");
-};
-const fold = (id: string) => `[data-achievement-section="${id}"] [data-achievement-category-fold]`;
-const row = (id: string) => `[data-achievement="${id}"] [data-card-row-open]`;
+const openRail = () => click("[data-achievement-rail-toggle]");
+const statusButton = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-achievement-rail] [data-page-segment] button")].find((button) => button.textContent === label)!;
+const detail = (id: string) => document.querySelector<HTMLElement>(`[data-achievement-detail="${id}"]`)!;
+const closeWindow = () => act(() => { document.querySelector<HTMLButtonElement>("[data-dialog-close]")?.click(); });
 
 function ProfileFixture() {
   const current = useStoreSelector(currentProfileView);
@@ -94,94 +92,102 @@ afterEach(() => {
 });
 
 describe("My profile Achievements inventory", () => {
-  it("shows the title, subtitle, level bar, remaining points, overall count, points and streak", () => {
+  it("shows the title, the subtitle and the summary, without repeating the head", () => {
     mount();
     expect(get("h1").textContent).toBe("Achievements");
     expect(get("[data-page-subtitle]").textContent).toMatch(/Milestones/);
-    const summary = get("[data-achievement-progress]");
-    expect(summary.querySelector("[role=progressbar]")).not.toBeNull();
-    for (const text of ["Level", "to the next level", `2 of ${ACHIEVEMENTS.length} unlocked`, "120 points", "3-day streak"]) {
-      expect(summary.textContent).toContain(text);
-    }
+    const summary = get("[data-achievement-summary]");
+    expect(summary.querySelector("[data-recent-achievement='first-words']")?.textContent).toMatch(/Send your first message/);
+    expect(summary.querySelectorAll("[data-achievement-overview-category]")).toHaveLength(ACHIEVEMENT_CATEGORIES.length);
+    expect(summary.textContent).not.toMatch(/2 of \d+ unlocked/);
+    expect(summary.textContent).not.toContain("120 points");
+    expect(summary.textContent).not.toContain("3-day streak");
+    expect(summary.textContent).not.toContain("Level");
+    expect(host.querySelector("[data-achievement-journal] [data-page-toolbar]")).toBeNull();
   });
 
-  it("combines All, Unlocked and Locked with search, counted categories and the reward filter", () => {
+  it("keeps status, search, categories and the reward filter inside the column", () => {
     mount();
-    const status = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-page-toolbar] [role=group] button")].find((button) => button.textContent === label)!;
-    expect(status("All").getAttribute("aria-pressed")).toBe("true");
-    act(() => { status("Unlocked").click(); });
-    expect(get(row("first-words"))).not.toBeNull();
-    expect(get(row("hello-bot"))).toBeNull();
-    act(() => { status("Locked").click(); });
-    expect(get(row("hello-bot"))).not.toBeNull();
-    expect(get(row("first-words"))).toBeNull();
+    openRail();
+    expect(statusButton("All").getAttribute("aria-pressed")).toBe("true");
+    act(() => { statusButton("Unlocked").click(); });
+    expect(get("[data-achievement='first-words']")).not.toBeNull();
+    expect(host.querySelector("[data-achievement='hello-bot']")).toBeNull();
+    act(() => { statusButton("Locked").click(); });
+    expect(get("[data-achievement='hello-bot']")).not.toBeNull();
+    expect(host.querySelector("[data-achievement='first-words']")).toBeNull();
 
-    more();
-    const categories = get<HTMLSelectElement>("[data-achievement-category-select]");
-    expect([...categories.options].map((option) => option.value)).toEqual(["all", ...ACHIEVEMENT_CATEGORIES]);
-    expect(categories.selectedOptions[0].textContent).toBe(`All (2/${ACHIEVEMENTS.length})`);
+    expect([...host.querySelectorAll("[data-achievement-category]")].map((button) => button.getAttribute("data-achievement-category"))).toEqual([...ACHIEVEMENT_CATEGORIES]);
     expect(get("[data-achievement-reward-select]").textContent).toMatch(/All rewards.*Gives a title.*Owl/);
-    choose("[data-achievement-category-select]", "productivity");
+    click("[data-achievement-category='productivity']");
     choose("[data-achievement-reward-select]", "title");
-    expect(host.querySelectorAll("[data-achievement-section]")).toHaveLength(1);
+    expect(host.querySelector("[data-achievement='hello-bot']")).toBeNull();
     search("no matching achievement");
     expect(get("[data-achievements-empty]").textContent).toContain("No achievement matches these filters.");
     click("[data-achievement-filter-reset]");
-    expect(status("All").getAttribute("aria-pressed")).toBe("true");
-    expect(categories.value).toBe("all");
+    expect(statusButton("All").getAttribute("aria-pressed")).toBe("true");
+    expect(get("[data-achievement-summary-pick]").getAttribute("aria-pressed")).toBe("true");
     expect(get<HTMLInputElement>("[data-achievement-search]").value).toBe("");
     expect(get<HTMLSelectElement>("[data-achievement-reward-select]").value).toBe("all");
     search("no matching achievement");
     click("[data-achievements-empty] button");
-    expect(get("[data-achievements-empty]")).toBeNull();
+    expect(host.querySelector("[data-achievements-empty]")).toBeNull();
+    expect(get("[data-achievement-summary]")).not.toBeNull();
   });
 
-  it("folds every category and opens recent unlocks and deep-linked rows in place with their details", () => {
+  it("opens a recent unlock and a deep link in the window, and leaves the column alone", () => {
     mount();
-    expect(host.querySelectorAll("[data-achievement-category-fold]")).toHaveLength(ACHIEVEMENT_CATEGORIES.length);
-    expect(get(fold("onboarding")).getAttribute("aria-expanded")).toBe("true");
-    click(fold("onboarding"));
-    expect(get(row("first-words"))).toBeNull();
     click("[data-recent-achievement='first-words'] button");
-    const detail = get("[data-achievement-detail='first-words']");
-    for (const text of ["Send your first message", "5", "Unlocked", "Rookie"]) expect(detail.textContent).toContain(text);
+    const opened = detail("first-words");
+    for (const text of ["Send your first message", "5", "Unlocked", "Rookie", "Common"]) expect(opened.textContent).toContain(text);
+    expect(opened.textContent).toMatch(/18% of people/i);
     expect(get("[data-achievement='first-words']").hasAttribute("data-unlocked")).toBe(true);
-    expect(get("[data-achievement='first-words']").textContent).toMatch(/18% of people/i);
-    expect(get("[data-achievement='first-words']").textContent).toMatch(/Common/i);
     key("Escape");
-    expect(get("[data-achievement-detail]")).toBeNull();
+    expect(document.querySelector("[data-achievement-detail]")).toBeNull();
     expect(view()).toBe("achievements");
 
     act(() => source.dispatch({ type: "showAchievements", category: "collaboration", achievementId: "direct-line" }));
-    expect(get("[data-achievement-detail='direct-line']")).not.toBeNull();
-    more();
+    expect(detail("direct-line")).not.toBeNull();
+    expect(get("[data-achievement-rail-toggle]").getAttribute("aria-expanded")).toBe("false");
+    openRail();
     key("Escape");
-    expect(get("[data-achievements-menu]").hasAttribute("open")).toBe(false);
-    expect(get("[data-achievement-detail='direct-line']")).not.toBeNull();
+    expect(document.querySelector("[data-achievement-detail]")).toBeNull();
+    expect(get("[data-achievement-rail-toggle]").getAttribute("aria-expanded")).toBe("true");
+    expect(view()).toBe("achievements");
     key("[", { ctrlKey: true, metaKey: true });
-    expect(get("[data-achievement-detail]")).toBeNull();
-    key("Escape");
     expect(view()).toBe("profile");
   });
 
-  it("shows locked progress and Mastery looks while masking the secret rule, reward and points", () => {
+  it("shows locked progress and Mastery looks in the window, and masks a secret", () => {
     mount();
+    openRail();
+    click("[data-achievement-category='productivity']");
+    click("[data-achievement-group='productivity.messages']");
     expect(get("[data-achievement='command-collector']").textContent).toContain("3/5");
-    click(row("command-collector"));
-    expect(get("[data-achievement-detail='command-collector'] [role=progressbar]").getAttribute("aria-valuenow")).toBe("3");
-    expect(get("[data-achievement-detail='command-collector']").textContent).toContain("Locked");
-    expect(get("[data-mastery-preview]").textContent).toContain("Unlocks");
-    expect(host.textContent).toMatch(/\+\d+ more/);
-    click(fold("secrets"));
-    const secret = get("[data-achievement-section='secrets'] [data-secret]");
+    click("[data-achievement='command-collector'] button");
+    expect(detail("command-collector").querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("3");
+    expect(detail("command-collector").textContent).toContain("In progress");
+    closeWindow();
+    click("[data-achievement-category='mastery']");
+    click("[data-achievement-group='mastery.summit']");
+    click("[data-achievement='sagax-master'] button");
+    expect(detail("sagax-master").querySelector("[data-mastery-preview]")?.textContent).toContain("Unlocks");
+    expect(detail("sagax-master").textContent).toMatch(/\+\d+ more/);
+    expect(detail("sagax-master").querySelector("[data-achievement-criteria]")).not.toBeNull();
+    closeWindow();
+    click("[data-achievement-category='secrets']");
+    const secret = get("[data-achievement-journal-list] [data-secret]");
     expect(secret.textContent).toContain("Secret achievement");
     expect(secret.querySelector("[data-achievement-row-points]")?.textContent).toBe("?");
-    act(() => secret.querySelector("button")?.click());
-    expect(secret.querySelector("[data-achievement-detail-points]")).toBeNull();
-    expect(secret.querySelector("[data-achievement-detail] li")).toBeNull();
+    act(() => { secret.querySelector("button")?.click(); });
+    const masked = detail("secret-achievement");
+    expect(masked.querySelector("[data-achievement-detail-points]")).toBeNull();
+    expect(masked.querySelector("li")).toBeNull();
+    expect(document.body.textContent).not.toContain("Up Up Down Down");
+    expect(document.body.textContent).not.toContain("Not So Fast");
   });
 
-  it("opens Edit profile from both entries and from the existing settings deep link target", () => {
+  it("opens Edit profile from the header, from the column and from the settings deep link", () => {
     mount();
     expect(host.querySelectorAll("[data-achievements-actions] button")).toHaveLength(1);
     click("[data-achievements-settings-open]");
@@ -196,13 +202,13 @@ describe("My profile Achievements inventory", () => {
       expect(settings.querySelector(`[aria-label="${label}"]`), label).not.toBeNull();
     }
     act(() => source.dispatch({ type: "showAchievements" }));
-    more();
+    openRail();
     click("[data-achievements-menu-settings]");
     expect(view()).toBe("profile-edit");
     act(() => source.dispatch({ type: "showAchievements" }));
     act(() => source.dispatch({ type: "showAchievements", category: "settings" }));
     expect(view()).toBe("profile-edit");
-    expect(get("[role=dialog]")).toBeNull();
+    expect(host.querySelector("[role=dialog]")).toBeNull();
   });
 
   it("shows loading and the unsupported server state", async () => {

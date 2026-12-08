@@ -4233,7 +4233,7 @@ each tab's body, settings window); the pure rules are `src/lib/my-profile.ts`.
   person cannot change it here.
 - Tabs: the bot page's pill tabs (`PillTabs`), 16px under the head:
   General (the level card, My team, My computers), Achievements (the
-  Achievements screen as it is), Routines (the week's digest), Knowledge.
+  journal in 8.15.18), Routines (the week's digest), Knowledge.
   No Analytics tab before its lot. A tab switches in place and leaves the
   right panels open; a tab is a parameter of the `profile` view, and the
   `achievements` view is the Achievements tab, so the view table shared with
@@ -4293,9 +4293,40 @@ The full Routines page is unchanged (question 5 is still open).
 Captures: `node scripts/capture/my-profile.mjs --gallery page --shot profile-routines,profile-panel-bot,profile-panel-routine`.
 Tests: `src/lib/my-profile.test.ts`, `src/state/panel-owner.reducer.test.ts`, `src/state/store/reduce-profile.test.ts`, `MyProfilePage.dom.test.ts`.
 
+### 8.15.18 My profile v2: the achievements journal (lot 5, M-20261207-035, M-20261207-037, M-20261207-039, M-20261207-040, D-20261207-046, M-20261207-043, M-20261207-044, M-20261207-045, M-20261207-046, M-20261207-048, M-20261207-056)
+
+The Achievements tab is the journal (`src/components/achievements/journal/`).
+The Tools page stays the grid in `AchievementsPage`.
+
+- Summary: recent unlocks, with the description, the date and the points,
+  and one bar per category. The head already shows the points, the streak
+  and the overall count, so the journal does not repeat that total. There
+  is no legend of the tiers.
+- One button at the top left of the list opens and closes the category
+  column. Only that button moves it. A pick never closes it, and a category
+  the person opened stays open.
+- A category that has sub-categories unfolds into them. Search, All /
+  Unlocked / Locked, and the reward filter sit in the column, with Card
+  and unlock settings. The header keeps Card settings.
+- A row keeps the existing achievement row. `data-tier` colours the badge
+  and the points from the points tier already in `achievements.css` (common,
+  rare, epic, legendary). A count still short of its target is that same
+  thin bar. A rule with steps is a checklist. A locked secret stays masked
+  and is not filed under a sub-category.
+- A click opens the bot page's dialog: the state, the bar or the checklist,
+  the share of people when the server sends one, and the rewards. Pinning
+  to the showcase is a later lot.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery achievements --shot journal-summary,journal-column,journal-subcategory,journal-tiers,journal-progress,journal-criteria,journal-window-unlocked,journal-window-locked,journal-window-secret`.
+Tests: `achievements.inventory.dom.test.ts`, `journal/journal.dom.test.ts`,
+`achievement-filters.test.ts`, `AchievementsScreen.filter.test.ts`.
+
 ### 8.15.6 My profile: Achievements (#6180, D-20261202-016, D-20261202-020)
 
-The desktop and web view uses the shared frame from 8.15. The title row
+The Achievements tab of My profile is the journal in 8.15.18. The notes
+below are the screen before that tab. The Tools page keeps its own header,
+toolbar and grid. The desktop and web view uses the shared frame from 8.15.
+The title row
 has one primary action, "Card settings". Under it, the summary shows level
 progress, points to the next level, the unlocked count, total points and
 the current streak when there is one.

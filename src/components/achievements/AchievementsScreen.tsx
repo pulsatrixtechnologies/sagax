@@ -6,24 +6,28 @@
 // the points, the streak, the settings button and the ☰ menu. The toolbar
 // row under it: the status segment (All, Unlocked, Locked), the search and
 // Filters (the category with each one's unlocked count, the reward).
-// Under it, AchievementsPage in the centred column. The settings open
+// Under it, AchievementsPage in the centred column. Inside My profile the
+// tab is the journal (journal/AchievementJournal.tsx): summary, the category
+// column behind one button, and the detail window. The settings open
 // Edit profile (#6129, #6476).
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, Flame, RotateCcw, Settings, Trophy } from "lucide-react";
+import { Flame, Settings, Trophy } from "lucide-react";
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { unlocksFromSnapshot, useAchievements } from "@/lib/achievements";
+import type { AchievementCategory } from "../../../shared/achievements";
 import type { AchievementsCategory } from "@/state/store";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useCaptionChrome } from "../DesktopCapabilities";
 import {
   PAGE_FIELD_LABEL, PAGE_FILTER_RESET, PAGE_INDICATOR, PAGE_PRIMARY_BUTTON, PAGE_SELECT,
-  PageBody, PageFilters, PageHeader, PageMenu, PageMenuField, PageMenuItem, PageMenuSeparator, PageSearch, PageSection, PageSegment, PageTopStrip, useDismissMenus,
+  PageBody, PageFilters, PageHeader, PageMenu, PageMenuItem, PageMenuSeparator, PageSearch, PageSection, PageSegment, PageTopStrip, useDismissMenus,
 } from "../content-page";
 import { profileInitials, profileLabel } from "../SidebarProfileMenu";
 import { useProfileInnerBack } from "../my-profile/ProfileViewFrame";
-import { AchievementSettingsPage, AchievementsPage, achievementCategoryLabel, formatPoints, ProfileAchievementSummary } from "./AchievementsPage";
+import { AchievementSettingsPage, AchievementsPage, achievementCategoryLabel, formatPoints } from "./AchievementsPage";
+import { AchievementJournal } from "./journal/AchievementJournal";
 import {
   ACHIEVEMENTS_SCREEN_CATEGORIES, achievementCategoryCounts, achievementRewardFilterLabel, achievementRewardFilters,
   type AchievementRewardFilter, type AchievementStatusFilter, type AchievementsNavCategory,
@@ -44,6 +48,9 @@ export function AchievementsScreen({ initialCategory, profileView }: {
   const focus = useStoreSelector((state) => state.achievementsFocus);
   const start = initialCategory ?? focus.category;
   const [category, setCategory] = useState<AchievementsNavCategory>(start === "settings" ? "all" : start);
+  const [summaryView, setSummaryView] = useState(start === "all" || start === "settings");
+  const [groupId, setGroupId] = useState<string | null>(null);
+  const [railOpen, setRailOpen] = useState(false);
   const [status, setStatus] = useState<AchievementStatusFilter>("all");
   const [reward, setReward] = useState<AchievementRewardFilter>("all");
   const [search, setSearch] = useState("");
@@ -68,6 +75,8 @@ export function AchievementsScreen({ initialCategory, profileView }: {
     // the settings are Edit profile, a view of its own (the store opens it)
     if (focus.category === "settings") return;
     setCategory(focus.category);
+    setSummaryView(focus.category === "all");
+    setGroupId(null);
     if (focus.achievementId) {
       setStatus("all");
       setReward("all");
@@ -122,35 +131,55 @@ export function AchievementsScreen({ initialCategory, profileView }: {
   }
   if (profileView === "achievements") {
     const ready = availability === "ready" && snapshot;
-    const canClear = activeFilters > 0 || status !== "all" || search !== "";
+    const edit = () => dispatch({ type: "showProfile", view: "profile-edit" });
+    const pickSummary = () => {
+      setSummaryView(true);
+      setCategory("all");
+      setGroupId(null);
+    };
+    const pickCategory = (id: AchievementCategory) => {
+      setSummaryView(false);
+      setCategory(id);
+      setGroupId(null);
+    };
+    const pickGroup = (id: AchievementCategory, nextGroup: string) => {
+      setSummaryView(false);
+      setCategory(id);
+      setGroupId(nextGroup);
+    };
     const reset = () => {
-      clearFilters();
-      setSearch("");
+      pickSummary();
       setStatus("all");
+      setReward("all");
+      setSearch("");
       setOpenId(null);
     };
-    const edit = () => dispatch({ type: "showProfile", view: "profile-edit" });
     return (
       <>
         <PageHeader name="achievements" icon={Trophy} title={t("achievements.menu")}
           subtitle={t("achievements.pageSubtitle")}
           actions={ready && <button type="button" className={PAGE_PRIMARY_BUTTON} onClick={edit} data-achievements-settings-open="">{t("achievements.cardSettings")}</button>}
-          primary={ready && <>
-            <ProfileAchievementSummary snapshot={snapshot} counts={counts.all} />
-            {segment}
-            <div className="ml-auto flex min-w-0 flex-[1_0_174px] items-center gap-2 [&>[data-page-menu]]:ml-0">
-              {searchBox}
-              <PageMenu name="achievements" menuRef={menuRef} label={t("achievements.pageMenu")} badge={activeFilters}>
-                <PageMenuField label={t("achievements.categories")}>{categorySelect}</PageMenuField>
-                <PageMenuField label={t("achievements.rewardFilter")}>{rewardSelect}</PageMenuField>
-                {canClear && <PageMenuItem icon={RotateCcw} data-achievement-filter-reset="" onClick={() => { reset(); closeMenus(); menuRef.current?.querySelector("summary")?.focus(); }}>{t("routines.scope.reset")}</PageMenuItem>}
-                <PageMenuSeparator />
-                <PageMenuItem icon={Settings} trailing={<ChevronRight size={14} className="ml-auto" aria-hidden="true" />} data-achievements-menu-settings="" onClick={() => { closeMenus(); edit(); }}>{t("achievements.cardUnlockSettings")}</PageMenuItem>
-              </PageMenu>
-            </div>
-          </>}
         />
-        <AchievementsPage {...list} profile onClear={reset} />
+        <AchievementJournal
+          summary={summaryView}
+          category={category}
+          groupId={groupId}
+          status={status}
+          reward={reward}
+          search={search}
+          openId={openId}
+          railOpen={railOpen}
+          onSummary={pickSummary}
+          onCategory={pickCategory}
+          onGroup={pickGroup}
+          onStatus={setStatus}
+          onReward={setReward}
+          onSearch={setSearch}
+          onOpen={setOpenId}
+          onRail={setRailOpen}
+          onClear={reset}
+          onSettings={edit}
+        />
       </>
     );
   }

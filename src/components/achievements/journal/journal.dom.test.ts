@@ -1,0 +1,140 @@
+// @vitest-environment happy-dom
+// The journal's own rules (M-20261207-039, M-20261207-044, M-20261207-045):
+// the column moves only when its button is pressed, Escape closes the window
+// before it leaves the tab, and a locked secret stays masked.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ACHIEVEMENTS } from "../../../../shared/achievements-catalog";
+import { levelFor, type AchievementSnapshot } from "../../../../shared/achievements";
+import { resetAchievementsForTests } from "@/lib/achievements";
+import { setLocale } from "@/lib/i18n";
+import { initialState, reducer, type Action, type AppState } from "@/state/store";
+import { createStoreSource, StoreSourceContext, type StoreSource } from "@/state/store-selector";
+import { currentProfileView } from "@/state/store/reduce-profile";
+import { useStoreSelector } from "@/state/store-selector";
+import { ProfileHostContext, ProfileViewFrame } from "../../my-profile/ProfileViewFrame";
+import { AchievementsScreen } from "../AchievementsScreen";
+
+const snapshot: AchievementSnapshot = {
+  points: 120, maxPoints: 1500, level: levelFor(120), unlockedCount: 2, count: ACHIEVEMENTS.length,
+  streak: 3, rewards: [], recent: ["first-words"],
+  items: ACHIEVEMENTS.map((item) => {
+    if (item.id === "first-words" || item.id === "direct-line") return { id: item.id, current: 1, target: 1, unlockedAt: Date.UTC(2026, 9, 20), percent: 18 };
+    if (item.id === "great-power") return { id: item.id, current: 1, target: 2, steps: [{ id: "fullaccess.granted", done: true }, { id: "fullaccess.revoked", done: false }] };
+    return { id: item.id, current: 0, target: 1 };
+  }),
+  settings: { showPoints: true, showTitle: true, title: "rookie", toasts: true, native: false, public: true },
+};
+
+let host: HTMLDivElement;
+let root: Root;
+let source: ReturnType<typeof createStoreSource<AppState, Action>>;
+const get = <T extends HTMLElement = HTMLElement>(selector: string) => host.querySelector<T>(selector)!;
+const click = (selector: string) => act(() => { get(selector).click(); });
+const key = (name: string) => act(() => {
+  get("[data-profile-frame]").dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+});
+
+function ProfileFixture() {
+  const current = useStoreSelector(currentProfileView);
+  if (current !== "achievements" && current !== "profile-edit") return null;
+  return createElement(ProfileViewFrame, {
+    view: current,
+    label: current,
+    children: createElement(AchievementsScreen, { profileView: current }),
+  });
+}
+
+function mount() {
+  let state = reducer({ ...initialState, connected: true, hydrated: true, config: { profile: { name: "Sam Rivera" } } as AppState["config"] }, { type: "showAchievements" });
+  source = createStoreSource<AppState, Action>(state, (next) => {
+    state = reducer(state, next);
+    source.publish(state);
+    source.notify();
+  });
+  const context = { organization: false, innerBack: { current: null }, close: () => {}, onRoutinesBack: () => {}, onOpenRoom: () => {} };
+  act(() => root.render(createElement(StoreSourceContext.Provider, { value: source as unknown as StoreSource<unknown, never> },
+    createElement(ProfileHostContext.Provider, { value: context }, createElement(ProfileFixture)))));
+}
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  setLocale("en");
+  resetAchievementsForTests({ status: "ready", snapshot });
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  document.querySelectorAll("[data-dialog-layer]").forEach((node) => node.remove());
+  resetAchievementsForTests();
+  vi.unstubAllGlobals();
+});
+
+describe("achievements journal", () => {
+  it("never closes the column on its own", () => {
+    mount();
+    const toggle = () => get("[data-achievement-rail-toggle]");
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    click("[data-achievement-rail-toggle]");
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(get("[data-achievement-rail]").hasAttribute("hidden")).toBe(false);
+    click("[data-achievement-overview-category='voice']");
+    click("[data-achievement-category='productivity']");
+    click("[data-achievement-group='productivity.routines']");
+    act(() => { get("[data-achievement-rail] [data-page-segment] button")?.click(); });
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(get("[data-achievement-rail]").hasAttribute("hidden")).toBe(false);
+    expect(get("[data-achievement-category='productivity']").getAttribute("aria-expanded")).toBe("true");
+    click("[data-achievement-summary-pick]");
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(get("[data-achievement-category='productivity']").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("closes the window on Escape before leaving the tab", () => {
+    mount();
+    click("[data-recent-achievement='first-words'] button");
+    expect(document.querySelector("[data-achievement-detail='first-words']")).not.toBeNull();
+    click("[data-achievement-rail-toggle]");
+    key("Escape");
+    expect(document.querySelector("[data-achievement-window]")).toBeNull();
+    expect(get("[data-achievement-rail-toggle]").getAttribute("aria-expanded")).toBe("true");
+    expect(currentProfileView(source.getState())).toBe("achievements");
+    key("Escape");
+    expect(currentProfileView(source.getState())).toBe("profile");
+  });
+
+  it("keeps a locked secret masked in the category, in a sub-category and in the window", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    click("[data-achievement-category='mastery']");
+    expect(get("[data-achievement-journal-list]").textContent).not.toContain("Not So Fast");
+    expect(get("[data-secret]").textContent).toContain("Secret achievement");
+    click("[data-achievement-group='mastery.review']");
+    expect(host.textContent).not.toContain("Not So Fast");
+    expect(host.querySelector("[data-secret]")).toBeNull();
+    click("[data-achievement-category='secrets']");
+    expect(host.textContent).not.toContain("Up Up Down Down");
+    act(() => { get("[data-secret] button").click(); });
+    const window = document.querySelector("[data-achievement-detail='secret-achievement']");
+    expect(window).not.toBeNull();
+    expect(window?.querySelector("[data-achievement-detail-points]")).toBeNull();
+    expect(document.body.textContent).not.toContain("Up Up Down Down");
+    expect(document.body.textContent).not.toContain("Not So Fast");
+  });
+
+  it("shows a checklist for an achievement whose steps the server sent", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    click("[data-achievement-category='power']");
+    click("[data-achievement-group='power.computer']");
+    const row = get("[data-achievement='great-power']");
+    expect(row.querySelector("[role=progressbar]")).toBeNull();
+    expect(row.textContent).toContain("Full access granted");
+    expect(row.textContent).toContain("Full access brought back to Ask for approval");
+  });
+});

@@ -70,6 +70,16 @@ export const CONNECTOR_ME_RULE = " For this person's own mail and calendar, omit
 
 const SETUP = "open_connector_setup (agents__open_connector_setup)";
 const CALL = "call_connector (agents__call_connector)";
+const CONNECTOR_SETUP = ` To add a connector, or when the person asks to connect one, call ${SETUP} once: it posts the card for their own account, or says why there is none; then answer in one short sentence.`;
+const CONNECTOR_HOW = ` ${CALL} takes connector (the name as written here), tool (one of its tools: connectors with connector and query finds them, with their input) and arguments; it returns the tool's own result. Where Sagax tools are reached through use_tool, pass tool_name agents__call_connector.`;
+
+/** The static rules after the account lines (how to call, /me, outward
+ * sends, adding one). Same bytes the list has always ended with. A local
+ * model's turn names this block by route (prompt-references.ts). */
+export function connectorRulesSuffix(input: { callTool: boolean; full: boolean }): string {
+  const how = input.callTool ? CONNECTOR_HOW : "";
+  return `${how}${CONNECTOR_ME_RULE}${connectorOutwardRule(input.full)}${CONNECTOR_SETUP}`.trimStart();
+}
 
 const STATE_TEXT: Readonly<Record<ConnectorState, string>> = {
   connected: "connected",
@@ -129,7 +139,6 @@ function accountLine(label: string, provider: ConnectorProvider, unread: boolean
 
 /** The connectors section of a turn's system prompt. */
 export function connectorListPrompt(input: ConnectorListPromptInput): string {
-  const outward = connectorOutwardRule(input.full === true);
   if (!input.principal.trim() || input.confined) {
     return "\nNo person's connectors serve this turn. If asked for mail, calendar, Microsoft Teams, files or another connector, say so plainly and do not claim anything was read or sent.";
   }
@@ -161,17 +170,13 @@ export function connectorListPrompt(input: ConnectorListPromptInput): string {
   // #6572: two sign-ins whose lines read the same (two ChatGPT sign-ins,
   // neither read yet) are one line: the second says nothing new
   const lines = [...new Set(rows)];
-  const setup = ` To add a connector, or when the person asks to connect one, call ${SETUP} once: it posts the card for their own account, or says why there is none; then answer in one short sentence.`;
   if (!lines.length) {
-    return `\nThis person has no connector on any account of theirs in Sagax yet.${foreign} If asked for mail, calendar, Microsoft Teams, files or another connector, say so plainly and do not claim anything was read or sent.${setup}`;
+    return `\nThis person has no connector on any account of theirs in Sagax yet.${foreign} If asked for mail, calendar, Microsoft Teams, files or another connector, say so plainly and do not claim anything was read or sent.${CONNECTOR_SETUP}`;
   }
-  const how = input.callTool
-    ? ` ${CALL} takes connector (the name as written here), tool (one of its tools: connectors with connector and query finds them, with their input) and arguments; it returns the tool's own result. Where Sagax tools are reached through use_tool, pass tool_name agents__call_connector.`
-    : "";
   return [
     `\nThis person's connectors, on every account of theirs in Sagax, whatever engine this bot runs on. They act as this person, with this person's access: use them for this person's own mail, calendar, messages, files and work when asked, never for anyone else.${foreign}`,
     ...lines,
-    `${how}${CONNECTOR_ME_RULE}${outward}${setup}`.trimStart(),
+    connectorRulesSuffix({ callTool: input.callTool, full: input.full === true }),
   ].join("\n");
 }
 

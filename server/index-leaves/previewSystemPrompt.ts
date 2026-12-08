@@ -5,7 +5,8 @@ import { recordedBotOwner } from "../bots/bot-owner.ts";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "../browser/browser-engine.ts";
 import { chiefOfStaffSystemPrompt } from "../chief-of-staff.ts";
 import { localVmMode, builtInBrowserEnabled, skillAuthoringEnabled } from "../config.ts";
-import { onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
+import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
+import { localModelPrompt, parseLocalPromptMode, usesCompactPrompt } from "../context/compact-prompt.ts";
 import { finishUntilPrompt } from "../finish-until.ts";
 import { reachablePeers, peerRosterSystemPrompt } from "../peers/peer-roster.ts";
 import { sectionContextSystemPrompt } from "../rooms/section-context.ts";
@@ -102,7 +103,21 @@ function previewSystemPrompt(bot: BotRecord, principal?: string) {
   // 2026-11-02: the preview names no server path where the turn would not
   // (server/server-path-prompt.ts)
   const previewHidden = instance && host.withholdHostToolsFor(instance) ? hideServerPathsInSections(previewParts, host.serverPathView(bot.id)).sections : previewParts;
-  const built = buildSystemPrompt(persona, bot.soul ?? "", onDemandPromptParts(previewHidden, promptReferencesAvailable(agentsMounted, bot.toolScope)), instance?.driverKind === "claudeAgent" ? CLAUDE_REUSE_VOLATILE_SECTIONS : undefined);
+  // The preview is what the model is sent, including a local model's routes (#6572).
+  const previewLocal = localModelPrompt({
+    compact: usesCompactPrompt({
+      driverKind: instance?.driverKind,
+      model: bot.modelSelection?.model,
+      localModel: instance?.localModel === true,
+      bot: parseLocalPromptMode(bot.localPrompt),
+      engine: parseLocalPromptMode(process.env.SAGAX_LOCAL_PROMPT),
+    }),
+    driverKind: instance?.driverKind,
+    model: bot.modelSelection?.model,
+  });
+  const previewRefs = promptReferencesAvailable(agentsMounted, bot.toolScope);
+  const previewBuilt = buildSystemPrompt(persona, bot.soul ?? "", onDemandPromptParts(previewHidden, previewRefs, { local: previewLocal }), instance?.driverKind === "claudeAgent" ? CLAUDE_REUSE_VOLATILE_SECTIONS : undefined);
+  const built = previewLocal && previewRefs ? localStandingRoutes(previewBuilt) : previewBuilt;
   const totalBytes = built.sections.reduce((n, s) => n + s.bytes, 0);
   return {
     sections: built.sections,

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { onDemandPromptParts, onDemandPromptText, promptReferencesAvailable, splitPromptReference, systemPromptReference } from "./prompt-references.ts";
-import { richOutputPrompt, ROUTINE_EXECUTION_PROMPT, ROUTINE_PROMPT, PROFILE_PROMPT, PROFILE_CREATOR_PROMPT, LEARN_PROMPT, REACTION_PROMPT, THREADS_PROMPT, SIGN_IN_PROMPT, computerPrompt, type PromptPart } from "../system-prompt.ts";
+import { localStandingRoutes, onDemandPromptParts, onDemandPromptText, promptReferencesAvailable, splitPromptReference, systemPromptReference } from "./prompt-references.ts";
+import { richOutputPrompt, ROUTINE_EXECUTION_PROMPT, ROUTINE_PROMPT, PROFILE_PROMPT, PROFILE_CREATOR_PROMPT, LEARN_PROMPT, REACTION_PROMPT, THREADS_PROMPT, SIGN_IN_PROMPT, computerPrompt, buildSystemPrompt, VERIFY_FIRST_PROMPT, WORK_STYLE_PROMPT, RUN_YOURSELF_PROMPT, IMAGE_PROMPT, type PromptPart } from "../system-prompt.ts";
+import { MISUSE_POLICY_PROMPT } from "../../shared/misuse-guardrails.ts";
+import { approvalLevelPrompt } from "../approvals/approval-level-prompt.ts";
+import { connectorAccountKey, type ConnectorAccount } from "../connectors/types.ts";
+import { connectorListPrompt } from "../connectors/list-prompt.ts";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "../browser/browser-engine.ts";
 import { peerRosterSystemPrompt } from "../peers/peer-roster.ts";
 import { lightenColdPrompt } from "./cold-prompt-budget.ts";
@@ -115,5 +119,59 @@ describe("a local model's turn names three more guides by route (#6572)", () => 
     expect(systemPromptReference("prompt:rea")).toBe(` ${BUILTIN_PROMPT.rea}`);
     expect(onDemandPromptParts(parts, true)).toEqual(parts);
     expect(onDemandPromptParts(parts, false, { local: true })).toEqual(parts);
+  });
+});
+
+describe("a local model's standing rules stay one route away (#6572)", () => {
+  const unread: ConnectorAccount = {
+    provider: "chatgpt-apps", driver: "codex", instanceId: "acct-1", slot: "primary",
+    key: connectorAccountKey({ provider: "chatgpt-apps", instanceId: "acct-1", slot: "primary" }),
+    label: "Northwind Chat", auth: "unknown", connectors: [], at: 0,
+  };
+  const guide = MEMORY_ROUTING_GUIDANCE.replace("<topicDir>", JSON.stringify("memory/topics"));
+  const memory = ` Notes live here.${guide}\n\nYour memory (MEMORY.md):\n- Likes the color blue.`;
+  const parts: PromptPart[] = [
+    { id: "approval-level", label: "Approval level", text: approvalLevelPrompt("full") },
+    { id: "claude-ai", label: "Connectors", text: connectorListPrompt({ principal: "person-1", accounts: [unread], callable: () => false, callTool: true, full: true }) },
+    { id: "rich-output", label: "Rich output", text: richOutputPrompt() },
+    { id: "images", label: "Images", text: IMAGE_PROMPT },
+    { id: "memory", label: "Memory", text: memory },
+    { id: "plan", label: "Surface", text: surfacePrompt({ computer: null, browser: false }, { canSelect: true }) },
+  ];
+  const referenced = onDemandPromptParts(parts, true, { local: true });
+  const cloud = buildSystemPrompt("You are Pebble, a personal bot in Sagax.", "", referenced);
+  const local = localStandingRoutes(cloud);
+
+  it("keeps the rules a turn must follow without a tool call, and names the long ones by route", () => {
+    expect(local.stable).toContain(MISUSE_POLICY_PROMPT);
+    expect(local.stable).toContain(RUN_YOURSELF_PROMPT);
+    expect(local.stable).toContain(IMAGE_PROMPT);
+    expect(local.stable).toContain("Full access");
+    expect(local.stable).toContain("Never ask the person to type GO");
+    expect(local.stable).not.toContain("One question per control");
+    expect(local.stable).not.toContain("Known first calls");
+    expect(local.stable).not.toContain("including sends, posts, replies, calendar changes");
+    expect(local.text).toContain("(prompt:verify-first)");
+    expect(local.text).toContain("(prompt:work-style)");
+    expect(local.text).toContain("(prompt:approval-full)");
+    expect(local.text).toContain('question "prompt:verify-first"');
+    expect(local.text).not.toContain("Before acting, call sagax_help");
+    expect(systemPromptReference("prompt:verify-first")).toBe(VERIFY_FIRST_PROMPT);
+    expect(systemPromptReference("prompt:work-style")).toBe(WORK_STYLE_PROMPT);
+    expect(systemPromptReference("prompt:approval-full")).toBe(approvalLevelPrompt("full"));
+  });
+
+  it("keeps the connector names and the person's memory lines, and serves the rules that left", () => {
+    expect(local.text).toContain("Northwind Chat");
+    expect(local.text).toContain("connectors not read yet");
+    expect(local.text).not.toContain("Where Sagax tools are reached through use_tool");
+    expect(local.text).toContain("(prompt:connectors-full)");
+    expect(systemPromptReference("prompt:connectors-full")).toContain("This turn runs in Full access");
+    expect(systemPromptReference("prompt:connectors")).toContain("wait for the person's approval card");
+    const kept = local.sections.find((section) => section.id === "memory")!.text.split("Your memory (MEMORY.md):")[1];
+    expect(kept).toBe(memory.split("Your memory (MEMORY.md):")[1]);
+    expect(kept).toContain("Likes the color blue.");
+    expect(cloud.stable).toContain(VERIFY_FIRST_PROMPT);
+    expect(cloud.stable).toContain(WORK_STYLE_PROMPT);
   });
 });

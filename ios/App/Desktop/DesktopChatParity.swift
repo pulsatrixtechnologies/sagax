@@ -239,7 +239,7 @@ extension ChatView {
         case .chatModelPicker:
             // surfaces.mjs opens the model window on Ara (ModelWindowHost):
             // the composer has no model control left
-            desktopChat?.openModelPicker()
+            desktopChat?.openModelPicker(.zero)
         case .chatFind:
             openFind()
             finder.query = "sauvegarde"

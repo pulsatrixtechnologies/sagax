@@ -91,6 +91,26 @@ public struct MyConnections: Decodable, Equatable, Sendable {
             "computer_outdated": "Its address is on your own computer, where the Sagax app is too old to reach it: update Sagax on that computer.",
         ]
 
+        /// The add and edit forms meet five codes the row never shows.
+        /// Same sentences as the desktop (`capabilities.reason.*`).
+        public static let formOnlyRefusalWords: [String: String] = [
+            "https_required": "A personal MCP server uses https://, or http:// on your own computer or your own Tailscale network.",
+            "unresolved": "This server cannot find that address: check its name.",
+            "no_environment": "It needs your environment, which is not set up.",
+            "https_on_computer": "A server on your own computer is reached with http://: https:// cannot work there.",
+            "oauth_on_computer": "A server on your own computer signs in with a token or not at all: this server cannot open its sign-in page.",
+        ]
+
+        /// Every refusal code the add and edit forms word themselves.
+        /// A code this build does not know is absent: the form keeps the
+        /// server's own sentence (`personalServerError` on the desktop).
+        public static let formRefusalWords: [String: String] = pathStateWords.merging(formOnlyRefusalWords) { _, form in form }
+
+        public static func formRefusal(code: String?, serverMessage: String?, words: (String) -> String) -> String {
+            if let code, let key = formRefusalWords[code] { return words(key) }
+            return serverMessage ?? ""
+        }
+
         /// The words of a sign-in state, as the string catalog's keys.
         public static let authStateWords: [String: String] = [
             "connected": "connected",
@@ -137,8 +157,35 @@ public enum NewPersonalServer: Equatable, Sendable {
     case command(name: String, command: String, args: [String], env: [String: String])
 }
 
+/// A refusal of adding or editing a personal server. `code` is the one the
+/// server sent; the form words a code it knows and keeps `serverMessage`
+/// for any other.
+public struct PersonalServerFormFailure: Error, Equatable, Sendable {
+    public var status: Int
+    public var code: String?
+    public var serverMessage: String?
+
+    public init(status: Int, code: String?, serverMessage: String?) {
+        self.status = status
+        self.code = code
+        self.serverMessage = serverMessage
+    }
+
+    public func sentence(_ words: (String) -> String) -> String {
+        MyConnections.Server.formRefusal(code: code, serverMessage: serverMessage, words: words)
+    }
+}
+
 public enum MyConnectionsRules {
     public static let githubMCPURL = "https://api.githubcopilot.com/mcp/"
+
+    /// What an add or edit form shows. A personal-server refusal is worded
+    /// from its code; every other error stays the sentence the client already
+    /// had.
+    public static func shown(_ error: Error, words: (String) -> String) -> String {
+        guard let failure = error as? PersonalServerFormFailure else { return error.localizedDescription }
+        return failure.sentence(words)
+    }
 
     /// A server's name in the routes: `[a-z][a-z0-9_-]{0,31}`.
     public static func validServerName(_ name: String) -> Bool {
@@ -231,9 +278,27 @@ public extension CompanionClient {
         try await send(makeRequest("DELETE", "/api/me/github"))
     }
 
-    /// `POST /api/me/mcp/servers`.
+    /// `POST /api/me/mcp/servers`. A refusal keeps the server's `code` so the
+    /// form can word it (`PersonalServerFormFailure`); the English sentence
+    /// is only the fallback for a code this build does not know.
     func addPersonalServer(_ server: NewPersonalServer) async throws {
-        try await send(addPersonalServerRequest(server))
+        let (data, response) = try await perform(try addPersonalServerRequest(server))
+        if let failure = Self.personalServerFailure(response, data) { throw failure }
+    }
+
+    /// `PUT /api/me/mcp/servers/:name`. Same refusal as add: the edit form
+    /// words the `code`, and an unknown code keeps the server's sentence.
+    func updatePersonalServer(name: String, _ server: NewPersonalServer) async throws {
+        guard MyConnectionsRules.validServerName(name) else { throw APIError.badURL }
+        let (data, response) = try await perform(try updatePersonalServerRequest(name: name, server))
+        if let failure = Self.personalServerFailure(response, data) { throw failure }
+    }
+
+    /// A non-2xx answer of an add or an edit. Nil when the server accepted it.
+    static func personalServerFailure(_ response: URLResponse, _ data: Data) -> PersonalServerFormFailure? {
+        guard let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) else { return nil }
+        let body = try? JSONDecoder().decode(APIErrorBody.self, from: data)
+        return PersonalServerFormFailure(status: http.statusCode, code: body?.code, serverMessage: body?.error)
     }
 
     /// `PATCH /api/me/mcp/servers/:name {enabled}`.
@@ -261,6 +326,18 @@ public extension CompanionClient {
     func disconnectPersonalServer(name: String) async throws {
         guard MyConnectionsRules.validServerName(name) else { throw APIError.badURL }
         try await send(makeRequest("POST", "/api/me/mcp/servers/\(name)/oauth/disconnect", body: [:]))
+    }
+
+    func updatePersonalServerRequest(name: String, _ server: NewPersonalServer) throws -> URLRequest {
+        guard MyConnectionsRules.validServerName(name) else { throw APIError.badURL }
+        switch server {
+        case let .remote(name: nextName, url, auth, token):
+            var body: [String: Any] = ["name": nextName, "url": url.trimmingCharacters(in: .whitespacesAndNewlines), "auth": auth]
+            if auth == "token", let token { body["token"] = token.trimmingCharacters(in: .whitespacesAndNewlines) }
+            return try makeRequest("PUT", "/api/me/mcp/servers/\(name)", body: body)
+        case let .command(name: nextName, command, args, env):
+            return try makeRequest("PUT", "/api/me/mcp/servers/\(name)", body: ["name": nextName, "command": command.trimmingCharacters(in: .whitespacesAndNewlines), "args": args, "env": env])
+        }
     }
 
     func addPersonalServerRequest(_ server: NewPersonalServer) throws -> URLRequest {

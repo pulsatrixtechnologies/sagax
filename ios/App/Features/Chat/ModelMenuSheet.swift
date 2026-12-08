@@ -187,8 +187,9 @@ struct ModelMenuSheet: View {
             _ = await favorites.load(session)
             loaded = true
             #if DEBUG
-            // `-parityModelsPage YES`: Custom > Manage models open, for the captures
-            if ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityModelsPage") { showingModels = true }
+            // `-parityModelsPage YES`: Custom > Manage models open, for the captures.
+            // Only the chat's menu: the Models table's own sheet must not open that page over itself (#6163).
+            if manages, ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityModelsPage") { showingModels = true }
             #endif
         }
         .sheet(isPresented: $showingModels) {

@@ -42127,6 +42127,70 @@
         }
       }
     },
+    "A personal MCP server uses https://, or http:// on your own computer or your own Tailscale network.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A personal MCP server uses https://, or http:// on your own computer or your own Tailscale network."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un serveur MCP personnel utilise https://, ou http:// sur ton propre ordinateur ou ton propre réseau Tailscale."
+          }
+        }
+      }
+    },
+    "A server on your own computer is reached with http://: https:// cannot work there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A server on your own computer is reached with http://: https:// cannot work there."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un serveur sur ton propre ordinateur se joint en http:// : https:// ne peut pas y fonctionner."
+          }
+        }
+      }
+    },
+    "A server on your own computer signs in with a token or not at all: this server cannot open its sign-in page.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A server on your own computer signs in with a token or not at all: this server cannot open its sign-in page."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un serveur sur ton propre ordinateur se connecte avec un jeton ou sans connexion : ce serveur ne peut pas ouvrir sa page de connexion."
+          }
+        }
+      }
+    },
+    "It needs your environment, which is not set up.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It needs your environment, which is not set up."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il lui faut ton environnement, qui n'est pas prêt."
+          }
+        }
+      }
+    },
     "Its address is private: this server cannot reach it.": {
       "localizations": {
         "en": {
@@ -90230,6 +90294,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "O motor deste bot não consegue fazer a chamada rápida de modelo em segundo plano que a manutenção usa, então só arquiva notas expiradas e mescla duplicatas exatas. Claude e motores de modelos de chat fazem o resto."
+          }
+        }
+      }
+    },
+    "This server cannot find that address: check its name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server cannot find that address: check its name."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce serveur ne trouve pas cette adresse : vérifie son nom."
           }
         }
       }

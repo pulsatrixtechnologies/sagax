@@ -174,8 +174,21 @@ final class DesktopShellModel: ObservableObject {
         if save { UserDefaults.standard.set(Double(panelWidth), forKey: Self.panelWidthKey) }
     }
     @Published var modal: Modal?
-    /// The composer's model picker (I3), over the whole window.
+    /// The chat bar's mode menu (I3), over the whole window.
     @Published var modelPickerOpen = false
+    /// The chat chip opened it. Manage models is offered only then (#6163).
+    @Published var modelPickerFromChat = false
+    /// The control that opened the menu, in the shell's coordinates. Zero when
+    /// a capture opened it without a tap.
+    @Published var modelPickerAnchor: CGRect = .zero
+
+    /// Opens the 280 pt mode menu beside `anchor`.
+    func openModelMenu(fromChat: Bool, anchor: CGRect) {
+        menu = nil
+        modelPickerFromChat = fromChat
+        modelPickerAnchor = anchor
+        modelPickerOpen = true
+    }
     /// The Settings modal's section and the Plugins modal's tab (I5).
     @Published var settingsSection: DesktopSettingsSection = .general
     @Published var pluginsTab: DesktopPluginsTab = .mcp
@@ -442,6 +455,8 @@ struct DesktopShell: View {
     @StateObject private var onboarding = DesktopOnboardingModel()
     /// Connect apps on its Bots tab, from the old link to Browse Bots.
     @State private var connectAppsBots = false
+    /// Last measured size of the mode menu, so the next open clears the control.
+    @State private var modelMenuSize = CGSize(width: DesktopModelMenu.width, height: 320)
     #if DEBUG
     @State private var profileGalleryClosed = false
     #endif
@@ -596,26 +611,12 @@ struct DesktopShell: View {
                     .frame(maxHeight: .infinity)
                     .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .leading))
             }
-            // the chat bar mode menu (#5529 / #5408): 280 px Custom + Effort.
-            // A tap outside closes it. Anchored near the top leading edge so
-            // the parity surface and the chip share one host.
+            // the mode menu (#5529 / #5408, #6163): 280 px Custom + Effort,
+            // beside the control that opened it. A tap outside closes it.
             if model.modelPickerOpen, let bot = selectedBot {
-                Color.black.opacity(0.001)
-                    .ignoresSafeArea()
-                    .onTapGesture { model.modelPickerOpen = false }
-                AnyView(DesktopModelMenu(
-                    bot: bot.projected(forThread: model.selected?.threadId ?? bot.threadId) ?? bot,
-                    close: { model.modelPickerOpen = false },
-                    openProviders: {
-                        model.modelPickerOpen = false
-                        model.settingsSection = .engines
-                        model.modal = .settings
-                    }
-                ))
-                .padding(.leading, 24)
-                .padding(.top, 96)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .transition(.opacity)
+                AnyView(modelMenuLayer(bot: bot))
+                    .transition(.opacity)
+                    .zIndex(2)
             }
             // Edit bot / profile fills the main column (#2136), not a centred window.
             // lot 6: the bot's computer window where no second scene exists
@@ -672,6 +673,43 @@ struct DesktopShell: View {
         // GuidedTour's Spotlight over the live shell, following `data-tour` anchors
         .overlayPreferenceValue(DesktopTourAnchorKey.self) { anchors in
             AnyView(DesktopGuidedTour(onboarding: onboarding, anchors: anchors))
+        }
+    }
+
+    /// The 280 pt mode menu, beside the control that opened it (#6163).
+    private func modelMenuLayer(bot: Bot) -> some View {
+        GeometryReader { geometry in
+            modelMenuStack(bot: bot, bounds: geometry.size)
+        }
+    }
+
+    private func modelMenuStack(bot: Bot, bounds: CGSize) -> some View {
+        let origin = ModelMenuPlacement.origin(
+            anchor: model.modelPickerAnchor,
+            menu: modelMenuSize,
+            bounds: bounds,
+            sidebar: model.sidebarWidth
+        )
+        let manage: (() -> Void)? = model.modelPickerFromChat ? {
+            model.modelPickerOpen = false
+            model.settingsSection = .engines
+            model.modal = .settings
+        } : nil
+        return ZStack(alignment: .topLeading) {
+            Color.black.opacity(0.001)
+                .contentShape(Rectangle())
+                .onTapGesture { model.modelPickerOpen = false }
+            DesktopModelMenu(
+                bot: bot.projected(forThread: model.selected?.threadId ?? bot.threadId) ?? bot,
+                close: { model.modelPickerOpen = false },
+                openProviders: manage
+            )
+            .background {
+                GeometryReader { menuGeo in
+                    Color.clear.onValueChange(of: menuGeo.size, initial: true) { modelMenuSize = $0 }
+                }
+            }
+            .offset(x: origin.x, y: origin.y)
         }
     }
 
@@ -891,9 +929,11 @@ private struct DesktopShellRouting: ViewModifier {
                 await openDefault()
                 #if DEBUG
                 // `-model-menu-open`: the 280 pt mode menu (Custom, Effort), no tap (#5610).
+                // It is the chat's menu: Manage models is offered, and the menu
+                // sits in the chat column rather than over the sidebar (#6163).
                 if ProcessInfo.processInfo.arguments.contains("-model-menu-open"),
                    case .bot = model.selected {
-                    model.modelPickerOpen = true
+                    model.openModelMenu(fromChat: true, anchor: .zero)
                 }
                 #endif
             }

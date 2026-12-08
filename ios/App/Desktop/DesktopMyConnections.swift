@@ -44,7 +44,7 @@ final class MyConnectionsModel: ObservableObject {
             await refresh()
             return true
         } catch {
-            self.error = error.localizedDescription
+            self.error = MyConnectionsRules.shown(error, words: AppStrings.localized)
             return false
         }
     }
@@ -461,7 +461,11 @@ private struct MyConnectionsAddForm: View {
             server = .remote(name: finalName, url: url, auth: auth, token: auth == "token" ? token : nil)
         }
         Task {
-            if await model.run("add", { try await $0.addPersonalServer(server) }) { close() }
+            if await model.run("add", { try await $0.addPersonalServer(server) }) {
+                close()
+            } else if let error = model.error {
+                formError = error
+            }
         }
     }
 }

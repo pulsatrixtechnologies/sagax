@@ -604,14 +604,12 @@ export class DesktopBridges {
     return device.online && device.desktopId ? device.desktopId : DESKTOP_DEVICE_OFFLINE;
   }
 
-  /** Computers that registered a Local VM. Keys only. Never a wake. */
-  localVmKeys(person: string | null): Set<string> {
+  localVmKeys(person: string | null): Set<string> { // keys only, never a wake
     const key = normalize(person);
     const keys = new Set<string>();
     if (key) for (const entry of this.bridges.values()) if (entry.person === key && entry.registration.capabilities.localVm) keys.add(hostKey(entry.registration.name));
     return keys;
   }
-
   /** What a person sees about their own desktops. No secret, no session. */
   status(person: string | null): DesktopBridgeStatus[] {
     const key = normalize(person);

@@ -333,7 +333,11 @@ describe("the optional side conversation", () => {
       await resize(width);
       await openTheCard();
       expect(chatToggle()).toBeNull();
-      expect(document.querySelector("[data-page-download]")).not.toBeNull();
+      expect(document.querySelector("[data-page-download]")).toBeNull();
+      expect(document.querySelector("[data-page-pin-bar]")).not.toBeNull();
+      await act(async () => { container.querySelector<HTMLButtonElement>("button[data-page-more]")!.click(); });
+      expect(document.querySelectorAll("[data-page-download-item]")).toHaveLength(1);
+      expect(document.querySelector("[data-page-pin-bar-item]")).toBeNull();
       expect(host().hasAttribute("data-page-cover")).toBe(true);
       await act(async () => { closePagePanel(); });
     }

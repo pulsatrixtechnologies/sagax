@@ -2,6 +2,7 @@
 // while the bot works in silence. Extracted from LiveCallEngine (#1383).
 import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
+import { withheldApiErrorSpeech } from "../../../shared/api-error-speech";
 import { spokenAnswer } from "@/lib/voice-mode/answer-budget";
 import { VoiceCall } from "@/lib/voice-mode/call";
 import {
@@ -116,7 +117,7 @@ export function useLiveCallEngineTurns(args: {
     if (!call) return;
     const accepted = streamText(fence.current, live);
     fence.current = accepted.fence;
-    if (accepted.text === null) return;
+    if (accepted.text === null || withheldApiErrorSpeech(accepted.text)) return;
     if (openerOwner.current && accepted.text.trim()) {
       openerOwner.current = { ...openerOwner.current, replyStarted: true };
     }
@@ -166,10 +167,12 @@ export function useLiveCallEngineTurns(args: {
       });
       // the answer to a line the person is completing is never said (D-20261207-030)
       if (mode !== "announce" && call.completing) continue;
+      if (withheldApiErrorSpeech(reply.text)) continue;
       const priority: SpeakPriority = mode === "announce" ? "topic-result" : "user-reply";
       const text = mode === "announce"
         ? announceTopic(topicLabel(messages.find((message) => message.id === replyUserId)?.text ?? row?.parallelTask?.title ?? "the other thing"), spokenAnswer(reply.text).text)
         : reply.text;
+      if (withheldApiErrorSpeech(text)) continue;
       if (!pendingSpeak.current.some((item) => item.id === reply.id)) {
         pendingSpeak.current.push({ id: reply.id, text, priority, at: Date.now(), kind: mode === "announce" ? "say" : "done" });
       }

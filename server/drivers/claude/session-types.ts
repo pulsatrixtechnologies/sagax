@@ -243,6 +243,10 @@ export type ClaudeSession = {
     /** #5910: the streamed opening of a message that so far reads as the
      * CLI sentence, kept back until it reads as anything else. */
     sentenceOpening?: string;
+    /** Opening that still reads as an API-error line. Kept back so a
+     * voice call does not speak it before the assistant frame classifies
+     * it. Cleared on that frame. Not a first token. */
+    apiErrorHold?: string;
     /** #5910: steered post-compaction continuations already sent this turn. */
     compactContinuations?: number;
   } | null;

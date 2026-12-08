@@ -51,6 +51,15 @@ const scout = {
   approvalMode: "ask",
 } as unknown as Bot;
 
+const draftBot = {
+  ...scout,
+  id: "draft-bot",
+  threadId: "t-draft",
+  name: "Library bot",
+  title: "New bot",
+  modelSelection: { instanceId: "claude", model: "sonnet", auto: true },
+} as unknown as Bot;
+
 const melody = {
   ...scout,
   id: "melody",
@@ -70,6 +79,28 @@ const archived = {
   color: "blue",
 } as unknown as Bot;
 
+const demoInstances = [
+  { instanceId: "claude", displayName: "Claude", driverKind: "claudeAgent", access: "subscription", snapshot: { state: "available", authenticated: true }, models: { default: "sonnet", options: [{ id: "sonnet", label: "Claude Sonnet 4.5" }, { id: "haiku", label: "Claude Haiku 4.5" }] }, capabilities: { effortLevels: ["low", "medium", "high"] } },
+  { instanceId: "grok", displayName: "Grok", driverKind: "grokAgent", access: "subscription", snapshot: { state: "available", authenticated: true }, models: { default: "grok-4", options: [{ id: "grok-4", label: "Grok 4" }] }, capabilities: { effortLevels: ["low", "medium", "high"] } },
+];
+
+const wizardDraft = (botId: string) => ({
+  botId,
+  owner: "gallery",
+  origin: "new" as const,
+  mode: "manual" as const,
+  step: "identity" as const,
+  visited: ["identity"],
+  skipped: [],
+  roleId: "",
+  answers: { tone: "", language: "", does: "", never: "", speech: "" },
+  rules: {},
+  routines: [],
+  status: "draft" as const,
+  createdAt: 1,
+  updatedAt: 1,
+});
+
 const realFetch = window.fetch.bind(window);
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
@@ -82,7 +113,11 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       viewer: { canCreateBots: true, botsReadOnly: false, operator: true, role: "owner" },
     });
   }
-  if (url.pathname === "/api/bot-wizard" || url.pathname.startsWith("/api/bot-wizard/")) return json({ drafts: [] });
+  if (url.pathname.startsWith("/api/bot-wizard/") ) {
+    const botId = decodeURIComponent(url.pathname.split("/").filter(Boolean).pop() ?? "draft-bot");
+    return json({ draft: wizardDraft(botId), suggestions: {} });
+  }
+  if (url.pathname === "/api/bot-wizard") return json({ drafts: [] });
   if (url.pathname === "/api/bot-defaults") {
     return json({
       defaults: {
@@ -91,9 +126,12 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       },
     });
   }
-  if (url.pathname === "/api/instances" || url.pathname === "/api/models") return json({ instances: [], models: [] });
+  if (url.pathname === "/api/instances" || url.pathname === "/api/models") return json({ instances: demoInstances, models: [] });
+  if (url.pathname === "/api/bots" && init?.method === "POST") {
+    return json({ bot: draftBot });
+  }
   if (url.pathname === "/api/bots" && (!init || !init.method || init.method === "GET")) {
-    return json({ bots: [scout, melody, archived] });
+    return json({ bots: [draftBot, scout, melody, archived] });
   }
   if (url.pathname === "/api/bot-catalog") {
     return json({
@@ -157,10 +195,20 @@ function Open() {
   useEffect(() => {
     dispatch({
       type: "hydrate",
-      bots: [scout, melody, archived],
+      bots: [draftBot, scout, melody, archived],
       groups: [],
       sections: ["Research"],
       computerControl: {},
+    } as never);
+    dispatch({ type: "instances", instances: demoInstances } as never);
+    dispatch({
+      type: "configStatus",
+      config: {
+        profile: { name: "Alex Example" },
+        features: {},
+        onboarding: { completedAt: 1, launchMode: "solo" },
+        viewer: { canCreateBots: true, botsReadOnly: false, operator: true, role: "owner" },
+      },
     } as never);
     if (view === "quick" || view === "template" || view === "import-zip") {
       dispatch({ type: "openBotWizard" });

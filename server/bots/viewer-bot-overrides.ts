@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { EFFORT_LEVELS, isEffortLevel } from "../../shared/wire.ts";
+import { isModelMode } from "../../shared/model-mode.ts";
 import type { ViewerBotOverride, ViewerBotOverridePatch } from "../../shared/viewer-bot-overrides.ts";
 import { isViewerModelPin } from "../../shared/viewer-bot-overrides.ts";
 import { writeFileAtomic } from "../atomic.ts";
@@ -20,6 +21,7 @@ const fileSchema = z.object({
   people: z.record(z.string(), z.object({
     bots: z.record(z.string(), z.object({
       model: z.object({ instanceId: z.string(), model: z.string() }).optional(),
+      mode: z.string().optional(),
       effort: z.union([z.enum(EFFORT_LEVELS), z.null()]).optional(),
       variant: z.union([z.string(), z.null()]).optional(),
       notifications: z.boolean().optional(),
@@ -56,10 +58,11 @@ export function createViewerBotOverrideStore(dataDir: string, now: () => number 
           if (!BOT_ID.test(botId)) continue;
           const kept: ViewerBotOverride = { updatedAt: row.updatedAt };
           if (row.model && isViewerModelPin(row.model)) kept.model = { instanceId: row.model.instanceId, model: row.model.model };
+          if (isModelMode(row.mode)) kept.mode = row.mode;
           if (row.effort === null || isEffortLevel(row.effort)) kept.effort = row.effort;
           if (row.variant === null || (typeof row.variant === "string" && row.variant.trim() && row.variant.length <= 200)) kept.variant = row.variant ?? null;
           if (typeof row.notifications === "boolean") kept.notifications = row.notifications;
-          if (kept.model || kept.effort !== undefined || kept.variant !== undefined || kept.notifications !== undefined) bots[botId] = kept;
+          if (kept.model || kept.mode || kept.effort !== undefined || kept.variant !== undefined || kept.notifications !== undefined) bots[botId] = kept;
         }
         people[id] = { bots, updatedAt: entry.updatedAt };
       }
@@ -108,13 +111,17 @@ export function createViewerBotOverrideStore(dataDir: string, now: () => number 
         if (patch.model === null) delete next.model;
         else if (patch.model) next.model = { instanceId: patch.model.instanceId, model: patch.model.model.trim() };
       }
+      if ("mode" in patch) {
+        if (patch.mode && isModelMode(patch.mode)) next.mode = patch.mode;
+        else delete next.mode;
+      }
       if ("effort" in patch) next.effort = patch.effort ?? null;
       if ("variant" in patch) next.variant = patch.variant === null ? null : patch.variant?.trim() ?? null;
       if ("notifications" in patch && patch.notifications !== undefined) {
         if (patch.notifications === null) delete next.notifications;
         else next.notifications = patch.notifications;
       }
-      const empty = !next.model && next.effort === undefined && next.variant === undefined && next.notifications === undefined;
+      const empty = !next.model && !next.mode && next.effort === undefined && next.variant === undefined && next.notifications === undefined;
       if (empty) delete mine.bots[botId];
       else {
         if (!mine.bots[botId] && Object.keys(mine.bots).length >= MAX_OVERRIDES_PER_PERSON) throw Object.assign(new Error("too many bots"), { status: 507 });

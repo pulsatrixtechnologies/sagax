@@ -648,6 +648,14 @@ export function ModelPanel(props: ModelPanelProps) {
           </div>
         </div>
       )}
+      {!manage?.onManage && manage?.openActiveModels && (
+        <div className="shrink-0 border-t border-popover-hairline px-1.5 py-1">
+          <button type="button" data-model-active-models onClick={manage.openActiveModels}
+            className="flex min-h-8 w-full items-center rounded-lg px-2 text-left text-[13px] text-popover-ink-secondary outline-none hover:bg-popover-hover hover:text-popover-ink focus-visible:ring-2 focus-visible:ring-focus">
+            {manage.turnedOff > 0 ? t("model.activeModelsLink", { count: manage.turnedOff }) : t("model.activeModels")}
+          </button>
+        </div>
+      )}
     </>
   );
 

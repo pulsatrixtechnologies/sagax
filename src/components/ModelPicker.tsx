@@ -376,9 +376,12 @@ export function ModelPicker({
   const providerLabel = currentProvider(menuSections)?.section.label;
   // M-20261119-015: and the account it runs on, while the provider has several
   const accountLabel = autoOn ? undefined : currentProvider(menuSections)?.section.rows.find((row) => row.current)?.account;
-  // #4900, #5088, M-20261123-045: the chat bar's menu is the mode menu (Auto, Fast, Expert,
-  // Heavy, Build, Reasoning, All models); All models is the cascade provider, account, model.
-  const modeUi = modes && inComposer && !choose && !viewerLocal && !windowOnly;
+  // #4900, #5088: every picker that has a bot uses the mode menu (Auto, Fast,
+  // Expert, Heavy, Custom, Effort). Custom is the cascade provider, account,
+  // model. The message bar's chip names the mode. The switches window stays
+  // the model list. A picker with no bot (a team, a code session) keeps its
+  // own list.
+  const modeUi = modes && !choose && !windowOnly && bot.id !== "";
   // M-20261125-074, M-20261126-104: the chip in the message box names the mode, then the
   // reasoning level in use: the one the mode imposes (Fast, Expert, Heavy), or
   // the one the person chose under Auto. M-20261125-073: Build reads as Auto.
@@ -661,8 +664,8 @@ function ModelPickerShell({
           frameRef={menuRef}
         />
       )}
-      {/* M-20261126-104: one Effort everywhere. While the bot works the chat bar's mode menu still
-          opens, its modes and models locked, its Effort row open; the other surfaces keep the short menu */}
+      {/* One Effort everywhere. While the bot works its mode menu still opens,
+          modes and models locked, the Effort row open. The switches window stays Manage models. */}
       {!windowOnly && menuMotion.shown && portal(containedBusy && !modeMenu ? (
         <div
           ref={menuRef}

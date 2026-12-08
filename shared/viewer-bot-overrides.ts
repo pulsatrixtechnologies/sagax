@@ -1,8 +1,9 @@
-// A shared bot's model, effort and notifications as one viewer keeps them.
-// The bot record stays the owner's. A viewer's turn reads the override when
-// they set one and the bot's own values when they did not.
+// A shared bot's model, mode, effort and notifications as one viewer keeps
+// them. The bot record stays the owner's. A viewer's turn reads the override
+// when they set one and the bot's own values when they did not.
 import type { EffortLevel, ModelSelection } from "./wire.ts";
 import { isEffortLevel } from "./wire.ts";
+import { isModelMode, selectionForMode, type ModelMode } from "./model-mode.ts";
 
 /** Someone else's bot: a real owner who is not this viewer. `local-owner`
  * and an empty owner are the solo operator's bot, not a share. */
@@ -21,6 +22,8 @@ export interface ViewerModelPin {
  * chose the provider default (send nothing). */
 export interface ViewerBotOverride {
   model?: ViewerModelPin;
+  /** This person's mode. Absent follows the bot. A pin clears it. */
+  mode?: ModelMode;
   effort?: EffortLevel | null;
   variant?: string | null;
   notifications?: boolean;
@@ -31,6 +34,8 @@ export interface ViewerBotOverride {
  * field keeps the previous one. */
 export interface ViewerBotOverridePatch {
   model?: ViewerModelPin | null;
+  /** `null` clears a mode this person had chosen. */
+  mode?: ModelMode | null;
   effort?: EffortLevel | null;
   variant?: string | null;
   notifications?: boolean | null;
@@ -58,14 +63,18 @@ export function applyViewerModelOverride(
   override: ViewerBotOverride | undefined,
   effortOffered: (level: EffortLevel, instanceId: string) => boolean,
 ): ModelSelection {
-  if (!override || (override.model === undefined && override.effort === undefined && override.variant === undefined)) return selection;
-  const next: ModelSelection = { ...selection };
-  if (override.model) {
+  if (!override || (override.model === undefined && override.mode === undefined && override.effort === undefined && override.variant === undefined)) return selection;
+  // A mode wins over a leftover pin: the turn runs that mode, Auto included.
+  const next: ModelSelection = isModelMode(override.mode)
+    ? selectionForMode(selection, override.mode)
+    : { ...selection };
+  if (!isModelMode(override.mode) && override.model) {
     const changed = override.model.instanceId !== selection.instanceId || override.model.model !== selection.model;
     next.instanceId = override.model.instanceId;
     next.model = override.model.model;
-    // This person pinned a model: the owner's Auto does not apply to them.
+    // This person pinned a model: the owner's Auto, and any mode, do not apply.
     delete next.auto;
+    delete next.mode;
     if (changed) delete next.variant;
   }
   if (override.effort !== undefined) {
@@ -107,9 +116,10 @@ export function isViewerOverridePatch(value: unknown): value is ViewerBotOverrid
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
   for (const key of Object.keys(row)) {
-    if (key !== "model" && key !== "effort" && key !== "variant" && key !== "notifications") return false;
+    if (key !== "model" && key !== "mode" && key !== "effort" && key !== "variant" && key !== "notifications") return false;
   }
   if ("model" in row && row.model !== null && !isViewerModelPin(row.model)) return false;
+  if ("mode" in row && row.mode !== null && !isModelMode(row.mode)) return false;
   if ("effort" in row && row.effort !== null && !isEffortLevel(row.effort)) return false;
   if ("variant" in row && row.variant !== null && (typeof row.variant !== "string" || !row.variant.trim() || row.variant.length > 200 || /[\r\n]/.test(row.variant))) return false;
   if ("notifications" in row && row.notifications !== null && typeof row.notifications !== "boolean") return false;

@@ -109,15 +109,20 @@ describe("one language for the whole call (D-20261208-002)", () => {
     expect(later.language).toBe("en");
   });
 
-  it("treats the voice setting as a hint until the first real sentence", () => {
+  it("detects Spanish and German, uses the voice setting as a hint and supports other explicit languages", () => {
     const calls = new VoiceCallSessions(() => 1_000);
-    calls.start("t1", CALL, "de");
-    const german = calls.holdReplyLanguage("t1", { callId: CALL, language: "de" }, "Wie wird das Wetter morgen");
-    expect(german.language).toBeUndefined();
-    expect(calls.settledLanguage("t1")).toBeUndefined();
-    expect(calls.active("t1")?.language).toBe("de");
-    expect(calls.holdReplyLanguage("t1", { callId: CALL, language: "de" }, "Can you check my calendar for this afternoon").language).toBe("en");
-    expect(calls.settledLanguage("t1")).toBe("en");
+    calls.start("t1", CALL, "es-ES");
+    const say = (text: string) => calls.holdReplyLanguage("t1", { callId: CALL }, text).language;
+    expect(say("Puedes revisar la agenda de la tarde")).toBe("es-ES");
+    expect(say("OK")).toBe("es-ES");
+    expect(say("Switch to German.")).toBe("de");
+    expect(say("Puedes revisar la agenda de la tarde")).toBe("de");
+    expect(say("Could you answer in Japanese?")).toBe("ja");
+    expect(say("Could you answer in Arabic (Saudi Arabia)?")).toBe("ar-SA");
+
+    expect(settleCallLanguage("de", false, "Wie wird das Wetter morgen").language).toBe("de");
+    expect(settleCallLanguage("de", false, "Can you check my calendar for this afternoon").language).toBe("en");
+    expect(settleCallLanguage(undefined, false, "明日の天気はどうですか").language).toBe("ja");
   });
 
   it("leaves a mark alone when the thread is not on a call", () => {

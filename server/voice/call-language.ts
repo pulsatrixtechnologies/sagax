@@ -1,16 +1,6 @@
 // The first identifiable sentence chooses the call's reply language.
 import { VOICE_MODE_LANGUAGES } from "../../shared/voice-mode.ts";
-import { textLanguage } from "../../shared/looks-french.ts";
-
-function foldCallText(text: string): string {
-  return text.toLowerCase().normalize("NFD").replace(/\p{Mark}/gu, "").replace(/[‘’]/gu, "'").replace(/\s+/gu, " ").trim();
-}
-
-function voiceLanguageCode(base: string, hint?: string): string | undefined {
-  return VOICE_MODE_LANGUAGES.find(({ code }) => code === hint && code.split("-")[0] === base)?.code
-    ?? VOICE_MODE_LANGUAGES.find(({ code }) => code.split("-")[0] === base)?.code;
-}
-
+import { detectCallLanguage, foldCallText, voiceLanguageCode } from "./call-language-detection.ts";
 
 const languageNames = new Map<string, string>();
 const voiceLanguages = VOICE_MODE_LANGUAGES.filter(({ code }) => code !== "auto");
@@ -57,7 +47,7 @@ export function settleCallLanguage(locked: string | undefined, fromSpeech: boole
   const asked = explicitCallLanguage(text, locked);
   if (asked) return { language: asked, fromSpeech: true };
   if (fromSpeech) return { language: locked, fromSpeech };
-  const said = textLanguage(text);
+  const said = detectCallLanguage(text, locked);
   return said ? { language: said, fromSpeech: true } : { language: locked === "auto" ? undefined : locked, fromSpeech };
 }
 

@@ -274,6 +274,8 @@ describe("iOS modifier chains stay flat (main thread stack, #5159)", () => {
   // #5169: the words that name the budget and the chain match the code.
   // The applied budget stays nine tenths (943 713 of 1 048 576). The measured
   // peaks in ios/TESTING.md are unchanged: this does not move a threshold.
+  // The first-read call sites went from ten to twelve with #6763 (a desktop
+  // menu and a sidebar geometry read); no threshold moved, only the count.
   it("names the chat-open budget and the modifier chain as they are", () => {
     const chat = files.find((file) => file.file === "ios/App/ChatView.swift");
     expect(chat, "ChatView.swift").toBeTruthy();
@@ -287,10 +289,10 @@ describe("iOS modifier chains stay flat (main thread stack, #5159)", () => {
     const compat = readFileSync(join(root, "ios/App/BackDeployCompat.swift"), "utf8");
     expect(compat).toContain("33 times");
     expect(compat).not.toContain("25 times");
-    expect(compat).toContain("ten today");
+    expect(compat).toContain("twelve today");
     expect(compat).not.toMatch(/two call sites/);
     const initials = files.reduce((total, file) => total + initialOnValueChangeCalls(file.source), 0);
-    expect(initials).toBe(10);
+    expect(initials).toBe(12);
 
     const ui = readFileSync(join(root, "ios/UITests/ChatOpenStackUITests.swift"), "utf8");
     expect(ui).toContain("static let budget = deviceStack / 10 * 9");

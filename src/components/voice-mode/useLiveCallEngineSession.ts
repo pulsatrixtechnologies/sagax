@@ -1,7 +1,7 @@
 // Live call session: microphone mount, hang-up from the server, and what the
 // person said (utterance, opener, busy / background work). Extracted from
 // LiveCallEngine so each function stays under 400 lines (#1383).
-import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import { getUserMediaWithFallback, preferredAudioInputId } from "@/lib/audio-input";
 import { currentCall, endCall } from "@/lib/call";
@@ -23,7 +23,7 @@ import { readVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/set
 import type { LiveCallMetrics } from "@/lib/voice-mode/live-call-store";
 import { CallProgress } from "@/lib/voice-mode/progress";
 import { voiceErrorNote, voiceKeyFallbackNote } from "@/lib/voice-mode/failure";
-import { LocalVoiceUnavailable, onVoiceKeyEvent, voiceCallHeard, VoiceModeRefused, voiceFailureKind, type CallVoiceRoute } from "@/lib/voice-mode/api";
+import { LocalVoiceUnavailable, onVoiceKeyEvent, voiceCallHeard, voiceCallSession, VoiceModeRefused, voiceFailureKind, type CallVoiceRoute } from "@/lib/voice-mode/api";
 import { localCallVoice } from "@/lib/voice-mode/local-call";
 import { LiveTranscriber } from "@/lib/voice-mode/stt-stream";
 import { callTimers } from "@/lib/voice-mode/call-alive";
@@ -255,6 +255,9 @@ export function useLiveCallEngineSession(args: {
     };
   }, [call, callId, botRef, threadRef, pendingSpeak]);
 
+  const speculativeSend = useRef<{ utteranceId: string; botId: string; threadId: string; accepted: Promise<boolean> } | undefined>(undefined);
+  const confirming = useRef<Promise<void> | undefined>(undefined);
+
   // ── what the person said ───────────────────────────────────────────────
   const onUtterance = useCallback(
     (said: string, interrupted = false, cut?: { heard: string; unheard: string }, continues = false, spokenId?: string, speculative = false, metrics?: TurnMetrics) => {
@@ -306,16 +309,23 @@ export function useLiveCallEngineSession(args: {
       // a send that failed (a network blip, a turn that ended under it) is
       // tried again once with the same utterance; then the person is told,
       // never left waiting on silence
+      let settleSend: ((accepted: boolean) => void) | undefined;
+      if (speculative) {
+        const accepted = new Promise<boolean>((resolve) => { settleSend = resolve; });
+        speculativeSend.current = { utteranceId, botId: current.id, threadId: current.threadId, accepted };
+      }
       let attempts = 0;
       const onError = () => {
         attempts += 1;
         if (attempts > 1 || currentCall() !== current.id) {
+          settleSend?.(false);
           void call.say(t("voiceMode.sendFailed"));
           return;
         }
         timers.current.later(() => {
           // the call ended meanwhile: its words are not sent under its id
-          if (currentCall() === current.id) send();
+          if (currentCall() === current.id && (!speculative || speculativeSend.current?.utteranceId === utteranceId)) send();
+          else settleSend?.(false);
         }, 800);
       };
       const send = () => dispatch({
@@ -326,6 +336,7 @@ export function useLiveCallEngineSession(args: {
         sendId: utteranceId,
         onError,
         onSent: (receipt?: unknown) => {
+          settleSend?.(true);
           call.accepted(utteranceId);
           // #4216: past the bot's parallel limit the request waits its turn
           if (callSendWaitsForSlot(receipt)) void call.say(t("voiceMode.call.taskQueued"));
@@ -344,15 +355,42 @@ export function useLiveCallEngineSession(args: {
           ...(metrics ? { timing: clientTurnTiming(metrics, performance.now()) } : {}),
         },
       });
-      send();
+      const pending = confirming.current;
+      if (pending) void pending.then(() => {
+        if (currentCall() === current.id && callIdRef.current === callId) send();
+        else settleSend?.(false);
+      });
+      else send();
     },
-    [call, callId, dispatch, botRef, setHeard, setNotice, askedApproval, askedQuestion, fence, openerOwner, progress, timers],
+    [call, callId, callIdRef, dispatch, botRef, setHeard, setNotice, askedApproval, askedQuestion, fence, openerOwner, progress, timers],
   );
 
   useEffect(() => {
     if (!call) return;
     return call.on("utterance", (text, metrics, turn) => onUtterance(text, turn.interrupted, turn.cut, turn.continues === true, turn.utteranceId, turn.speculative === true, metrics ?? undefined));
   }, [call, onUtterance]);
+
+  useEffect(() => {
+    if (!call) return;
+    const off = call.on("confirm-utterance", (utteranceId) => {
+      const send = speculativeSend.current;
+      if (send?.utteranceId !== utteranceId) return;
+      const pending = send.accepted.then(async (accepted) => {
+        if (!accepted || currentCall() !== send.botId || callIdRef.current !== callId) return;
+        const target = { callId, threadId: send.threadId, utteranceId };
+        if (!await voiceCallSession(send.botId, "confirm", target) && callIdRef.current === callId) {
+          await voiceCallSession(send.botId, "confirm", target);
+        }
+      });
+      confirming.current = pending;
+      void pending.finally(() => { if (confirming.current === pending) confirming.current = undefined; });
+    });
+    return () => {
+      off();
+      confirming.current = undefined;
+      speculativeSend.current = undefined;
+    };
+  }, [call, callId, callIdRef]);
 
   useEffect(() => {
     if (!call) return;

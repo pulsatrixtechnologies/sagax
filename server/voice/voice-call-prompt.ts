@@ -14,6 +14,7 @@
 import type { Message } from "../store.ts";
 import { isVoiceModeLanguage, VOICE_MODE_LANGUAGES } from "../../shared/voice-mode.ts";
 import type { VoiceTopic } from "../../src/lib/voice-mode/voice-topics.ts";
+import { callLanguageClause } from "./call-language.ts";
 
 export type VoiceCallMeta = NonNullable<Message["voiceCall"]>;
 
@@ -109,14 +110,15 @@ export function voiceCallInstruction(person: string | undefined, meta: VoiceCall
     "- Voice output: put the answer or the verdict in your first sentence, then at most three more short spoken sentences, one to four in all, then stop and let them talk. Stay conversational; details belong in the chat, not on the call.",
     "- No markdown, lists, tables, code blocks, emojis, URLs or file paths: none of it can be heard. Summarize instead, and offer to send the details in the chat after the call.",
     "- Never read an identifier aloud: no ids, UUIDs, hashes, commit or ticket numbers, tokens or keys. Name the thing instead (the ticket about the printer, the latest commit, the person's name). If they need the identifier itself, offer to put it in the chat.",
-    "- Say times, dates, numbers, amounts and units the way a person says them aloud, in the language of their last message (\"quinze heures trente\", \"half past three\", \"environ deux mille\", \"about two thousand\"). Round when the exact figure does not matter.",
+    "- Say times, dates, numbers, amounts and units the way a person says them aloud, in the language of this call (\"quinze heures trente\", \"half past three\", \"environ deux mille\", \"about two thousand\"). Round when the exact figure does not matter.",
     "- Ask at most one question per turn, and only when you need a real decision from them; otherwise go on with the obvious reading of what they asked.",
     `- ${VOICE_CALL_NO_FOLLOW_UP}`,
     "- Keep using your tools normally. Before a step that will take more than a few seconds, first say one short sentence in your own words about what you are checking, then do it; on a long task, a brief progress line only at a real milestone (three of ten done). Never a stock phrase, never one line per step, and never a long silence with nothing said.",
     "- When something fails or you cannot do it, say so in one clear sentence with what they can do next, then stop: no error codes, no stack traces, no retry narration.",
     "- When the person is done, or asks to hang up, say one short goodbye and call end_call. The call ends when you finish this turn. Do not start new work after it.",
     "- When they wrap up the call and written details would help, say a short goodbye, then write a line with only --- and, below it, a concise written follow-up for the chat. Nothing after that line is read aloud.",
-    `- Speak the language of their last message, Québec French or English included${language ? ` (their call is set to ${language})` : ""}. Keep your own persona and instructions: this call changes only how you format and pace your answers.`,
+    "- Keep your own persona and instructions, except the language of this call (Québec French or English included).",
+    `- ${callLanguageClause(language)}`,
   ];
   if (meta.interrupted) lines.push(voiceCallInterruptedNote(meta));
   if (meta.continues) lines.push(VOICE_CALL_CONTINUES_NOTE);
@@ -153,7 +155,9 @@ export const VOICE_CALL_TURN_MARK =
   "[Said on the live phone call, through speech recognition: answer in one to four short spoken sentences, verdict first, no markdown, tables, lists, paths or identifiers, and no \"anything else?\" at the end.";
 
 function turnMark(meta: VoiceCallMeta): string {
-  const notes = [voiceCallInterruptedNote(meta), meta.continues ? VOICE_CALL_CONTINUES_NOTE : ""].filter(Boolean);
+  // The system section is sent again only when it changes, so the words of
+  // every turn carry the call's language themselves (D-20261208-002).
+  const notes = [callLanguageClause(languageName(meta.language)), voiceCallInterruptedNote(meta), meta.continues ? VOICE_CALL_CONTINUES_NOTE : ""].filter(Boolean);
   return `${VOICE_CALL_TURN_MARK}${notes.length ? ` ${notes.join(" ")}` : ""}]`;
 }
 

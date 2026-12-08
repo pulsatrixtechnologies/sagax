@@ -18,9 +18,10 @@ import { speakableSentence } from "./spoken";
 import { judge, readVoiceprint, saveVoiceprint, SpeakerEmbedder, voiceprintOf, type Voiceprint } from "./speaker-id";
 import { attachVoiceCapture, type CaptureContext, type CaptureSource, type VoiceCapture } from "./capture-worklet";
 import { LiveTranscriber, PROBE_AFTER_MS } from "./stt-stream";
-import { BARGE_IN_CONFIRM_MS, completeClause, EARLY_CUT_CONTINUATION_MS, FRAME_MS, incompleteClause, longFrenchOpen, stripTerminalPunctuation, TurnDetector } from "./turns";
+import { BARGE_IN_CONFIRM_MS, EARLY_CUT_CONTINUATION_MS, FRAME_MS, longFrenchOpen, stripTerminalPunctuation, TurnDetector } from "./turns";
 import { formatTimeline, materiallyDifferent, normalizedWords, type TurnMetrics } from "./latency";
 import { discardSpeculation, holdSpeculativePlayback, mayReviseSpeculation, maySpeculate } from "./speculative";
+import { speculativeRevision, stablePartial } from "./speculative-transcript";
 import { NO_LEAD, ttsLeadStep, type TtsLeadAction, type TtsLeadState } from "./tts-lead";
 import { resampler } from "./resample";
 import { LevelVad, VAD_FRAME, type VoiceProbability } from "./vad";
@@ -50,20 +51,12 @@ const PREROLL_MAX_FRAMES = 40; // 1280 ms
  * (D-20261207-030): the new words complete the question. */
 export const CONTINUATION_MS = 1_500;
 export type { TurnMetrics } from "./latency";
+export { stablePartial } from "./speculative-transcript";
 export { bargeInWords, isBackchannel, isNoiseFragment } from "./call-words";
 
 /** After this long without the answer's voice (from the person's last
  * word), a soft tone says the bot is on it (CallSettings.thinkingCue). */
 export const THINKING_CUE_MS = 1_200;
-
-/** A partial the turn may be sent on before speech to text's final words:
- * two words or more, not an unfinished clause, and either closed by the
- * recognizer as a sentence (final punctuation) or recognized after the
- * person's last voiced frame (xAI had heard the end of it). */
-export function stablePartial(text: string, partialAt: number, stoppedAt: number): boolean {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  return words.length >= 2 && !incompleteClause(text) && (partialAt >= stoppedAt || completeClause(text));
-}
 
 /** The whole sentence of a turn that carries on the one sent just before
  * (cut by a pause): the fragment, then the new words. When the new words
@@ -93,6 +86,7 @@ export interface VoiceCallEvents {
    * the bot (talked over it, or over its running turn, or pressed
    * interrupt) since the last turn sent; the bot is told (Message.voiceCall). */
   utterance(text: string, metrics: TurnMetrics, turn: { interrupted: boolean; cut?: PlaybackCut; continues?: boolean; utteranceId: string; speculative?: boolean }): void;
+  "confirm-utterance"(utteranceId: string): void;
   /** stop the bot's running turn on the server. When dropping a speculative
    * send, `utteranceId` is that send so /interrupt cannot kill a newer turn.
    * `continues`: the person went on with that line before hearing any of its
@@ -178,7 +172,7 @@ export class VoiceCall {
   private readonly now: () => number;
   private state: CallState = INITIAL_CALL;
   private watchers: Watchers = {
-    state: new Set(), partial: new Set(), utterance: new Set(), "interrupt-bot": new Set(), "speech-cancelled": new Set(),
+    state: new Set(), partial: new Set(), utterance: new Set(), "confirm-utterance": new Set(), "interrupt-bot": new Set(), "speech-cancelled": new Set(),
     rejected: new Set(), caption: new Set(), error: new Set(), metrics: new Set(),
   };
   private stream: MediaStream | null = null;
@@ -1159,8 +1153,6 @@ export class VoiceCall {
   private beginTurnMetrics(stoppedAt: number, earlyEnd = false, contourEnd = false, semanticEnd = false): void {
     this.disarmCue();
     // only the in-flight speculation for THIS utterance keeps its sentAt.
-    // firstAudioAt may already be set (held TTS bytes, a ClockPlayer stamp):
-    // dropping sentAt here is what stalls the next firstSentenceAt.
     if (this.speculated && this.turn?.earlyStart) {
       this.turn.stoppedAt = stoppedAt;
       this.turn.endedAt = this.now();
@@ -1171,8 +1163,6 @@ export class VoiceCall {
       }
       if (contourEnd) this.turn.contourEnd = true;
       if (semanticEnd) this.turn.semanticEnd = true;
-      this.endpointConfirmed = true;
-      this.releaseHeldPlayback();
       this.emit("metrics", this.turn, this.bargeIn);
       return;
     }
@@ -1376,15 +1366,15 @@ export class VoiceCall {
 
   private async finishTurn(): Promise<void> {
     const audio = this.transcriber.audio();
-    const speechLevel = this.turnLevel.frames ? this.turnLevel.sum / this.turnLevel.frames : 0;
+    const speechLevel = this.turnLevel.sum / (this.turnLevel.frames || 1);
     const final = this.transcriber.finishHeard();
-    // The words xAI already streamed are the sentence: send them now, not
-    // after the final's round trip; the final is checked when it comes.
+    // Streamed words can start a reply before the final transcript arrives.
     const partial = this.turnPartial.trim();
     const turn = this.turn;
     if (this.speculated && turn) {
+      const guess = this.speculated;
       const verdict = await this.verify(audio);
-      if (this.closed) return;
+      if (this.closed || this.turn !== turn || this.speculated !== guess) return;
       if (!verdict) {
         this.dropSpeculation();
         turn.transcribedAt = this.now();
@@ -1397,12 +1387,19 @@ export class VoiceCall {
       turn.earlyStart = true;
       this.learnLevel(speechLevel);
       const heard = await final;
-      if (this.closed) return;
+      if (this.closed || this.turn !== turn || this.speculated !== guess) return;
       turn.finalAt = this.now();
-      const text = heard.text.trim() || partial;
-      if (stripFillers(text) && !isNoiseFragment(text, heard.confidence) && discardSpeculation(this.speculated, stripFillers(text))) this.reissue(turn, text);
       this.speculated = null;
       this.revisionText = null;
+      const revision = speculativeRevision(guess, partial, heard);
+      if (revision !== null) {
+        this.dropHeldPlayback();
+        this.reissue(turn, revision);
+      } else {
+        if (turn.utteranceId) this.emit("confirm-utterance", turn.utteranceId);
+        this.endpointConfirmed = true;
+        this.releaseHeldPlayback();
+      }
       return;
     }
     if (this.o.earlyStart !== false && turn && stablePartial(partial, this.partialAt, turn.stoppedAt) && !isNoiseFragment(partial) && stripFillers(partial) &&

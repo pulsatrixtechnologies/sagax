@@ -117,4 +117,21 @@ final class FailureDedupTests: XCTestCase {
         let messages = [user("u1"), reply("r1"), user("u2"), failed("e1", "Claude is overloaded right now. Try again in a few minutes.")]
         XCTAssertTrue(FailureDedup.repeatedIds(messages, threadBotId: "ada").isEmpty)
     }
+
+    // M-20261207-060: a server refused a bot's own turn in a group two
+    // people made together and stored the runtime's reason as a failed row.
+    // It is the bot's to read, never the person's: not drawn. A real
+    // failure beside it keeps its card.
+    func testRouteRefusalRowIsHidden() {
+        let messages = [
+            user("u1"),
+            failed("e1", "Destination room includes another person's bot", bot: "ada"),
+            reply("r1", bot: "ada"),
+            failed("e2", "The addressed agent is no longer a member of  this room", bot: "ada"),
+            failed("e3", "Claude is overloaded right now. Try again in a few minutes.", bot: "ada"),
+        ]
+        XCTAssertEqual(FailureDedup.repeatedIds(messages, threadBotId: "ada"), ["e1", "e2"])
+        XCTAssertTrue(FailureDedup.isRouteRefusal("Destination room includes another person's bot"))
+        XCTAssertFalse(FailureDedup.isRouteRefusal("Destination room includes another person's bot, and more"))
+    }
 }

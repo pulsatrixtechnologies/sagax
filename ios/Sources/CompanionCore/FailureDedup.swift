@@ -41,7 +41,7 @@ public enum FailureDedup {
             }
             guard let key = key(message, threadBotId: threadBotId) else { continue }
             if key.hasPrefix("error\u{0}"), let name = message.tool?.name, let cause = failedTurnCause(name),
-               repeatsReply(cause, replies: replies) {
+               isRouteRefusal(cause) || repeatsReply(cause, replies: replies) {
                 hidden.insert(message.id)
                 continue
             }
@@ -69,6 +69,31 @@ public enum FailureDedup {
         probe = String(probe.prefix(160))
         guard probe.count >= 24 else { return false }
         return replies.contains { collapse($0).lowercased().contains(probe) }
+    }
+
+    /// The reasons the server's runtime refuses a route with
+    /// (shared/route-refusals.ts `ROUTE_REFUSAL`). They are the bot's to read,
+    /// never the person's (M-20261207-060): a failed row stored with one of
+    /// them as its cause (a server before that fix refused a bot's own turn,
+    /// "Destination room includes another person's bot" in a group two
+    /// people made together) is never drawn.
+    static let routeRefusals: Set<String> = [
+        "The addressed agent no longer exists",
+        "Destination room task no longer exists",
+        "Destination bot task no longer exists",
+        "A confidential thread takes no part in teammate work",
+        "The addressed agent is no longer a member of this room",
+        "Destination room includes another person's bot",
+        "Source membership or task was removed",
+        "Room work cannot reach another person's bot",
+        "Same-room work must stay in the originating conversation",
+        "The recipient is not an allowed peer of the sender",
+        "The recipient is outside the sender's owner's bots",
+    ]
+
+    /// Whether a failed row's cause is only a route refusal of the runtime.
+    public static func isRouteRefusal(_ cause: String) -> Bool {
+        routeRefusals.contains(collapse(cause))
     }
 
     /// The cause a failed-turn row carries, without its `error:` marker;

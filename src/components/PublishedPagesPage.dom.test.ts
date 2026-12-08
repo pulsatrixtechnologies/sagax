@@ -29,15 +29,17 @@ const { ApiError } = vi.hoisted(() => ({
 
 const calls: Array<{ path: string; init?: RequestInit }> = [];
 const dispatch = vi.fn();
+let storeDispatch = dispatch;
 let myPages: unknown[] = [];
 let samples: unknown[] = [];
+let listBarrier: Promise<void> | undefined;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
     if (path === "/api/pages/policy") return { linkSharing: true, readerComments: true };
     if (path === "/api/pages/samples") return { samples };
-    if (path === "/api/pages") return { pages: myPages };
+    if (path === "/api/pages") { await listBarrier; return { pages: myPages }; }
     const one = /^\/api\/pages\/([\w-]+)$/.exec(path);
     if (one && !init?.method) return { page: (myPages as Array<{ id: string }>).find((entry) => entry.id === one[1]) };
     const version = /^\/api\/pages\/([\w-]+)\/versions\/(\d+)$/.exec(path);
@@ -49,7 +51,7 @@ vi.mock("@/state/store", () => ({
     if (copy) return { page: { ...page(copy[1]!), status: "draft", currentVersion: null, versions: [{ n: 1, kind: "html", title: "Service desk (copy)", createdAt: 1, state: "proposed", bytes: 10, botId: "sample-service-desk", author: "person" }] } };
     throw new ApiError("unexpected", 500);
   }),
-  useStore: () => ({ state: { groups: [], config: null, bots: [{ id: "bot1", name: "Atlas" }] }, dispatch }),
+  useStore: () => ({ state: { groups: [], config: null, bots: [{ id: "bot1", name: "Atlas" }] }, dispatch: storeDispatch }),
   ApiError,
 }));
 
@@ -77,8 +79,10 @@ let host: HTMLElement;
 beforeEach(() => {
   calls.length = 0;
   dispatch.mockClear();
+  storeDispatch = vi.fn((...args: unknown[]) => dispatch(...args));
   vi.mocked(openPage).mockClear();
   myPages = [];
+  listBarrier = undefined;
   samples = [
     { id: "sample-service-desk", title: "Service desk", summary: "A year of tickets.", kind: "html", bytes: 32000, previewPath: "/pages/preview/sample-service-desk/1", capabilities: null, state: {} },
     { id: "sample-later", title: "A later sample", summary: "Its own words, until the catalog has them.", kind: "html", bytes: 10, previewPath: "/somewhere/else", capabilities: { data: [], viewer: true, open: false, files: [] }, state: {} },
@@ -142,11 +146,17 @@ describe("the published pages page", () => {
       .toEqual(["draftPage1", "sample-service-desk", "sample-later"]);
     expect(section("published").querySelector('[data-page-app="livePage01"]')).not.toBeNull();
     expect(first.querySelector('[data-page-app="livePage01"]')).toBeNull();
-    // a card: the page's latest version drawn live and inert, its name, one line (its bot and its day), a "⋯"
+    // a card: a still preview of the page's shown version, its name, one line (its bot and its day), a "⋯"
     const card = first.querySelector('[data-page-app="draftPage1"]')!;
-    const thumb = card.querySelector("iframe[data-page-thumb-frame]") as HTMLIFrameElement;
-    expect(thumb.getAttribute("src")).toBe("/pages/preview/draftPage1/3?bare=1&theme=light&appearance=application");
-    expect(thumb.tabIndex).toBe(-1);
+    const thumb = card.querySelector<HTMLImageElement>("img")!;
+    expect(thumb.getAttribute("src")).toBe("/pages/preview/draftPage1/3/thumbnail?theme=light&appearance=application");
+    expect(thumb.getAttribute("loading")).toBe("lazy");
+    expect(thumb.getAttribute("decoding")).toBe("async");
+    expect(thumb.alt).toBe("");
+    expect(card.querySelector("iframe")).toBeNull();
+    expect(calls.some((call) => call.path.includes("/versions/"))).toBe(false);
+    act(() => { thumb.dispatchEvent(new Event("load")); });
+    expect(card.querySelector("[data-page-thumb-unavailable]")).toBeNull();
     expect(card.querySelector("[data-page-tile-title]")!.textContent).toBe("Page draftPage1");
     expect(card.querySelector("[data-page-tile-line]")!.textContent).toBe(`Atlas · ${new Date(Date.UTC(2026, 10, 20, 15)).toLocaleDateString("en", { dateStyle: "medium" })}`);
     expect(card.querySelector("[data-page-tile-more]")!.getAttribute("aria-haspopup")).toBe("menu");
@@ -192,15 +202,37 @@ describe("the published pages page", () => {
     expect(caps.textContent!.trim().length).toBeGreaterThan(0);
   });
 
-  it("marks each sample Sample, drawn live from its own preview, with Open and Use as a start under its \"⋯\"", async () => {
+  it("shows the session's tiles on return and refreshes the version in the background", async () => {
+    myPages = [draft()];
+    await mount();
+    await act(async () => { root!.render(null); });
+    myPages = [page("draftPage1", { title: "Updated project", currentVersion: 4 })];
+    let release!: () => void;
+    listBarrier = new Promise((resolve) => { release = resolve; });
+    await act(async () => { root!.render(createElement(PublishedPagesPage)); });
+    const image = () => host.querySelector('[data-page-app="draftPage1"] img')?.getAttribute("src");
+    expect(image()).toBe("/pages/preview/draftPage1/3/thumbnail?theme=light&appearance=application");
+    expect(host.querySelector('[data-page-sample="sample-service-desk"] img')).not.toBeNull();
+    await act(async () => { release(); });
+    expect(image()).toBe("/pages/preview/draftPage1/4/thumbnail?theme=light&appearance=application");
+    expect(calls.filter((call) => call.path === "/api/pages")).toHaveLength(2);
+    expect(calls.filter((call) => call.path === "/api/pages/samples")).toHaveLength(2);
+    expect(host.querySelector("[data-my-apps-list] iframe")).toBeNull();
+  });
+
+  it("marks each sample Sample, with a still image of its own preview, with Open and Use as a start under its \"⋯\"", async () => {
     await mount();
     const card = host.querySelector('[data-page-sample="sample-service-desk"]')!;
     expect(card.querySelector("[data-page-tile-title]")!.textContent).toBe("Service desk");
     expect(card.querySelector("[data-page-tile-line] [data-page-sample-mark]")!.textContent).toBe("Sample");
     // a sample has no day: its line is the mark alone, no separator left over
     expect(card.querySelector("[data-page-tile-line]")!.textContent).toBe("Sample");
-    const thumb = card.querySelector("iframe[data-page-thumb-frame]") as HTMLIFrameElement;
-    expect(thumb.getAttribute("src")).toBe("/pages/preview/sample-service-desk/1?bare=1&theme=light");
+    const thumb = card.querySelector<HTMLImageElement>("img")!;
+    expect(thumb.getAttribute("src")).toBe("/pages/preview/sample-service-desk/1/thumbnail?theme=light");
+    act(() => { thumb.dispatchEvent(new Event("error")); });
+    expect(card.querySelector("img, iframe")).toBeNull();
+    expect(card.querySelector("[data-page-thumb-unavailable]")).not.toBeNull();
+    expect(card.querySelector<HTMLButtonElement>("[data-page-tile-open]")!.disabled).toBe(false);
     const menu = await more(card);
     expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Use as a start"]);
     // nothing is copied or published by looking at the page

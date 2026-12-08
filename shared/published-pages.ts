@@ -225,6 +225,7 @@ export const PAGE_FRAME_PREFIX = "/pages/frame/";
 /** The app's own preview of a version (its person only, any state): a
  * wrapper the app frames, and the page in it. */
 export const PAGE_PREVIEW_PREFIX = "/pages/preview/";
+export const PAGE_THUMBNAIL_SUFFIX = "/thumbnail";
 export const PAGE_PREVIEW_FRAME_PREFIX = "/pages/preview-frame/";
 /** The banner shows at most this much of a bot's or a person's name. */
 export const PAGE_BANNER_NAME_MAX = 60;

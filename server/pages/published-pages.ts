@@ -33,6 +33,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { PageThumbnails } from "./page-thumbnails.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { sanitizePageLook, type PageLook } from "../../src/lib/page-look.ts";
 import { applyDesignSystem, BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM, DESIGN_SYSTEM_LIMITS, findDesignSystem, ownDesignSystemId, parseDesignTokens, type DesignSystem } from "../../src/lib/design-systems.ts";
@@ -112,11 +113,14 @@ export class PublishedPages {
   private indexUnreadable = false;
   private looksUnreadable = false;
 
+  readonly thumbnails: PageThumbnails;
+
   constructor(dataDir: string, clock: () => number = Date.now) {
     this.clock = clock;
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.file = join(dataDir, "published-pages.json");
     this.contentDir = join(dataDir, "published-pages");
+    this.thumbnails = new PageThumbnails(this.contentDir);
     this.looksFile = join(dataDir, "published-pages-looks.json");
     this.designSystemsFile = join(dataDir, "published-pages-design-systems.json");
     const keyFile = join(dataDir, "published-pages.key");
@@ -368,6 +372,7 @@ export class PublishedPages {
     } else {
       rmSync(this.contentFile(pageId, n), { force: true });
       this.forget(`${pageId}:${n}`);
+      this.thumbnails.drop(pageId, n);
     }
   }
 

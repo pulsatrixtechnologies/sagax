@@ -35,7 +35,10 @@ const SERVER_PREFIXES = ["/api/", "/.well-known/", "/auth/", "/pages/"];
 function pageDocument(request) {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   try {
-    return new URL(request.url).pathname.startsWith("/pages/");
+    const pathname = new URL(request.url).pathname;
+    // Raster previews are image requests from the bundled page. They use
+    // its same-origin referrer, like other authenticated image resources.
+    return pathname.startsWith("/pages/") && !pathname.endsWith("/thumbnail");
   } catch {
     return false;
   }

@@ -17,6 +17,7 @@ import {
   DEFAULT_PAGES_POLICY,
   PAGE_ACCESS,
   PAGE_EXPIRY_CHOICES,
+  PAGE_THUMBNAIL_SUFFIX,
   type PageAccess,
   type PagesPolicy,
   type PublishedPageSummary,
@@ -73,7 +74,7 @@ export function pageFrameAppearance(page: { appearance?: string } | null | undef
   return page?.appearance === "own" ? "own" : "application";
 }
 
-export function previewSrc(path: string, options: { annotate?: boolean; bare?: boolean; theme?: "light" | "dark"; skin?: string; y?: number; appearance?: "application" | "own" } = {}): string | null {
+export function previewSrc(path: string, options: { annotate?: boolean; bare?: boolean; thumbnail?: boolean; theme?: "light" | "dark"; skin?: string; y?: number; appearance?: "application" | "own" } = {}): string | null {
   if (!/^\/pages\/preview\/[A-Za-z0-9_-]{8,40}\/\d{1,4}$/.test(path)) return null;
   const query: string[] = [];
   if (options.annotate) query.push("annotate=1");
@@ -84,7 +85,8 @@ export function previewSrc(path: string, options: { annotate?: boolean; bare?: b
   }
   if (options.y !== undefined && Number.isSafeInteger(options.y) && options.y >= 0 && options.y <= 10_000_000) query.push(`y=${options.y}`);
   if (options.appearance === "application" || options.appearance === "own") query.push(`appearance=${options.appearance}`);
-  return query.length ? `${path}?${query.join("&")}` : path;
+  const address = options.thumbnail ? `${path}${PAGE_THUMBNAIL_SUFFIX}` : path;
+  return query.length ? `${address}?${query.join("&")}` : address;
 }
 
 /** The page (or the version asked) is gone: deleted, or never this

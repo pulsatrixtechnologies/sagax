@@ -21,6 +21,7 @@ import { api, useStore } from "@/state/store";
 import { shareAudienceBody } from "../../shared/page-audience";
 import type { PublishedPageSummary } from "../../shared/published-pages";
 import { ACCESS_LABEL, pageErrorText, pageFrameAppearance, previewSrc, when } from "./page-controls";
+import { refreshPageRead, usePagesSession } from "./pages-session";
 import { PageSharePopover } from "./PageShare";
 import { PageFrame, PageGlyph } from "./PageViewer";
 import { PageDataRefreshRow, PagePreviewFrame } from "./PublishedPages";
@@ -36,16 +37,22 @@ export function shownVersion(page: Pick<PublishedPageSummary, "currentVersion" |
 /** The preview address of one version of a page: undefined while it loads,
  * null when there is none. */
 export function usePagePreviewPath(pageId: string, version: number | null): string | null | undefined {
-  const [path, setPath] = useState<string | null | undefined>(version === null ? null : undefined);
+  const { previews } = usePagesSession();
+  const key = `${pageId}:${version}`;
+  const [loaded, setLoaded] = useState<{ previews: typeof previews; key: string; path: string | null }>();
   useEffect(() => {
-    if (version === null) { setPath(null); return; }
+    if (version === null) return;
     let live = true;
-    api<{ version: { previewPath: string } }>(`/api/pages/${encodeURIComponent(pageId)}/versions/${version}`)
-      .then((answer) => { if (live) setPath(answer.version.previewPath); })
-      .catch(() => { if (live) setPath(null); });
+    const entry = previews.get(key) ?? {};
+    previews.set(key, entry);
+    refreshPageRead(entry, () => api<{ version: { previewPath: string } }>(`/api/pages/${encodeURIComponent(pageId)}/versions/${version}`)
+      .then((answer) => answer.version.previewPath))
+      .then((path) => { if (live) setLoaded({ previews, key, path }); })
+      .catch(() => { if (live) setLoaded({ previews, key, path: null }); });
     return () => { live = false; };
-  }, [pageId, version]);
-  return path;
+  }, [previews, key, pageId, version]);
+  if (version === null) return null;
+  return loaded?.previews === previews && loaded.key === key ? loaded.path : previews.get(key)?.value;
 }
 
 /** A page's state in one word, and whether it is online. Pure. */

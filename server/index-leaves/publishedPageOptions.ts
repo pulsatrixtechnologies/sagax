@@ -12,6 +12,7 @@ function publishedPageOptions() {
   return {
     pages: host.publishedPages,
     viewer: host.publishedPageViewer,
+    captureThumbnail: (html, view) => host.widgetRenderer.captureDocument(html, view),
     names: (page) => {
       const botName = host.store.bot(page.botId)?.name?.trim() || "un bot";
       const person = page.ownerId ? host.principals.byId(page.ownerId) : null;

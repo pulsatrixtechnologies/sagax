@@ -1071,6 +1071,9 @@ function connectSessionMcp(entries: AnyMcpEntry[]): void {
 }
 // the session this process established, for FAKE_ACP_REJECT_LIVE_LOAD_FILE
 let liveSession: string | null = null;
+// #6645: sessions whose prompt was refused once for an incompatible history;
+// every later prompt on them is refused too.
+const refusedHistory = new Set<string>();
 let rpcFailure: unknown = null;
 function emitUsageUpdates(): void {
   // FAKE_ACP_UPDATES_FILE: session/update params ({update, _meta?}) sent as-is (upstream #3752)
@@ -1571,6 +1574,19 @@ function handle(msg: any) {
       break;
     }
     case "session/prompt": {
+      // #6645: Grok refusing a session whose stored history was written under
+      // another model (the session model store), while the session reports the
+      // model this prompt runs. A session that refused once is refused again
+      // until a fresh one opens.
+      if (process.env.FAKE_ACP_INCOMPATIBLE_HISTORY === "1" && sessionModelStore
+          && typeof msg.params?.sessionId === "string" && liveSession === msg.params.sessionId
+          && (refusedHistory.has(msg.params.sessionId)
+            || (storedSessionModels()[msg.params.sessionId] && currentModel
+              && storedSessionModels()[msg.params.sessionId] !== currentModel))) {
+        refusedHistory.add(msg.params.sessionId);
+        out({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "Invalid params: This session's conversation history is incompatible with the current model. Please start a new session." } });
+        break;
+      }
       if (process.env.FAKE_ACP_DUMP && (modes.length || models.length)) {
         appendFileSync(`${process.env.FAKE_ACP_DUMP}.prompts.jsonl`, JSON.stringify({
           pid: process.pid, sessionId: msg.params?.sessionId, mode: currentMode, model: currentModel,

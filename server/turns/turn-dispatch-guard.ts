@@ -188,10 +188,15 @@ export class PendingTurnCancellations {
 }
 
 /** Apply the cancellation quarantine. A late stop for another known turn
- * cannot settle the current generation. While the unresolved
- * handshake owns the thread, every event is ignored and any stable provider
- * turn id it reveals is retired. After the bounded gate expires, that old id
- * remains ignored but an unrelated replacement id is admitted. */
+ * cannot settle the current generation. While the unresolved handshake owns
+ * the thread, every event that does not belong to a turn the thread already
+ * named is ignored, and any stable provider turn id it reveals is retired.
+ * The replacement's own events (the id the thread's current request carries,
+ * or a completion of the id it is timing) flow through: a barge-in stop
+ * quarantines for its whole TTL (#6627), and swallowing the replacement's
+ * own completion would leave its words answered by nobody. After the bounded
+ * gate expires, that old id remains ignored but an unrelated replacement id
+ * is admitted. */
 export function isTurnEventQuarantined(
   pending: PendingTurnCancellations,
   retired: RetiredTurnRegistry,
@@ -205,6 +210,9 @@ export function isTurnEventQuarantined(
     return true;
   }
   if (!pending.has(event.threadId)) return false;
+  // The thread's current turn speaks for itself while the cancelled
+  // handshake's window is still open.
+  if (currentTurnId && event.turnId === currentTurnId) return false;
   if (event.turnId) retired.retire(event.turnId);
   return true;
 }

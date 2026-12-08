@@ -163,6 +163,29 @@ describe("turn dispatch cancellation boundary", () => {
     expect(pending.has("thread-1")).toBe(false);
   });
 
+  // #6627: a barge-in's stop quarantines the cut turn's dispatch for its
+  // whole 30 s TTL. While the thread's next turn runs, that quarantine must
+  // not swallow the replacement's own events: it gates the window before an
+  // id is known, once the id is observed its tombstone carries it.
+  it("admits a replacement turn's own events while a cancelled owner's quarantine is still pending", () => {
+    const pending = new PendingTurnCancellations();
+    pending.mark("thread-1", "direct-cut");
+    expect(pending.has("thread-1")).toBe(true);
+    const retired = new RetiredTurnRegistry();
+    // the cut turn's late completion is quarantined and tombstoned ...
+    expect(isTurnEventQuarantined(pending, retired, {
+      threadId: "thread-1", turnId: "cut-turn", type: "turn.completed", stopReason: "interrupted",
+    }, "replacement-turn")).toBe(true);
+    expect(retired.has("cut-turn")).toBe(true);
+    // ... while the replacement's own events flow through the pending window
+    expect(isTurnEventQuarantined(pending, retired, {
+      threadId: "thread-1", turnId: "replacement-turn", type: "turn.started",
+    }, "replacement-turn")).toBe(false);
+    expect(isTurnEventQuarantined(pending, retired, {
+      threadId: "thread-1", turnId: "replacement-turn", type: "turn.completed", stopReason: "end_turn",
+    }, "replacement-turn")).toBe(false);
+  });
+
   it("expires a hung handshake without admitting turn ids captured while it was pending", () => {
     vi.useFakeTimers();
     try {

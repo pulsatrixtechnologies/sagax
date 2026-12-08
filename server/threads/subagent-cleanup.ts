@@ -128,14 +128,18 @@ export function ownSubagentThreads(input: {
   tasks: readonly SubagentTask[];
   /** Thread ids the conversation's "Opened thread" chips point at, on this bot. */
   opened: ReadonlySet<string>;
+  /** Still running or queued, like stopOwnSubagents' `active`. */
   active: (threadId: string) => boolean;
+  /** A pending parallel task has not reported back yet: it must stop, and
+   * its queued words (a call's barge-in lines) drain once it has. */
+  pending: (task: SubagentTask) => boolean;
 }): { parallel: string[]; threads: string[] } {
   const parallel: string[] = [];
   const threads: string[] = [];
   for (const task of input.tasks) {
     if (task.threadId === input.threadId || task.routineRunId) continue;
     if (task.parallelOf) {
-      if (task.parallelOf.threadId === input.threadId && task.parallelOf.byBot && task.parallelOf.reportedAt === undefined) parallel.push(task.threadId);
+      if (task.parallelOf.threadId === input.threadId && task.parallelOf.byBot && input.pending(task)) parallel.push(task.threadId);
       continue;
     }
     const self = task.openedBy?.botId === input.botId && !task.openedBy.delegationId;

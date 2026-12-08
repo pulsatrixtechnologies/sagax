@@ -6,6 +6,8 @@
 // from a name the bot passes to computer_select / select_computer. Pure: no
 // store, no bridge, so the rule stays unit-testable. Routing itself is
 // DesktopBridges.deviceIdFor, which never falls back to another computer.
+// A saved order's one move (lot 2) lives outside this module: it changes the
+// turn's device, then asks again. A computer the person named never moves.
 //
 // Nothing here widens what a turn may reach: only the person's own computers
 // are ever in the list (their device rows), a computer set to Never allow is

@@ -742,6 +742,24 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   Claude pre-allows only `mcp__sagax-computer`. Rooms are unchanged. Tests:
   `server/computer/auto-computer.test.ts`, `shared/workspace-line.test.ts`,
   `server/desktop/desktop-bridge.e2e.test.ts`.
+- A call the desktop never took (D-20261207-056): if no poll takes the job
+  within 10 seconds, it fails as not taken (`not_taken`) and nothing ran. A
+  turn whose computer was picked by the saved order, and not named by the
+  person, moves once to the next usable entry. The thread keeps the existing
+  Workspace line (`notice: Workspace: moved to the cloud: your computer is offline`,
+  or the same offline line when the next entry is another computer). The
+  desktop tool is tried again only when that next entry is a computer. A move
+  to the cloud does not rerun that tool; the next environment call runs there.
+  A second failure does not move again. A call a poll did take, and that never
+  answered, keeps today's outcome-unknown message and is not run again. A
+  computer the person named never moves (M-20261129-036). The desktop app
+  disconnects when the machine is about to sleep, so its row is offline at
+  once. An older app does not send that, and the 10 second rule covers it.
+  With a saved order, a turn nobody asked for can start on the first computer
+  set to Always allow. That is the same rule as a room follow-up treated as
+  unattended work: Always allow may be used. It happens only when an order is
+  stored. With no order, a turn nobody asked for still does not start on a
+  computer.
 - Auto never becomes the conversation's setting: see "Workspace: Auto
   remembers no place" above. Where a turn worked never drops
   `sagax-desktop` from the next turns (`server/desktop/desktop-bridge.e2e.test.ts`).

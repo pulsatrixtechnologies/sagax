@@ -15,6 +15,7 @@ import { PillTabCount, PillTabs } from "@/components/PillTabs";
 import { RoutineTimingFields } from "@/components/routines/RoutineTimingFields";
 import { LimitResetFields } from "@/components/routines/LimitResetFields";
 import { RoutineActAsField } from "@/components/routines/RoutineActAsField";
+import { RoutineRunPlaceEditor, routineHidesComputerNames } from "@/components/routines/RoutineRunPlace";
 import { RoutineGoalFields } from "@/components/routines/RoutineGoalFields";
 import { RoutineScheduleNote } from "@/components/RoutineScheduleNote";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
@@ -125,12 +126,17 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
             {onPage && existingRoutine && page?.runAs}
             {!existingRoutine && runAsOptions && (runAsOptions.canChoose || runAsOptions.current) && <RunAsField compact viewing={viewing} options={runAsOptions} value={runAs} onChange={setRunAs} />}
   </>;
+  const placeBot = bots.find((candidate) => candidate.id === (lockedBotId ?? botIds[0]));
+  const runOnChoice = boatComputerEnabled(state.config) || runOn === "cloud";
+  const runPlace = !isRoomGoal && (
+              <RoutineRunPlaceEditor runOn={runOn} botComputer={placeBot?.computer ?? null} hideNames={routineHidesComputerNames(runAs, state.config?.viewer?.principalId)} canSeeComputers={!otherOwner} labeled={!runOnChoice} />
+            );
   const runOnRow = isRoomGoal ? (
               <PanelRow data-routine-run-on="" label={t("routineEditor.runsOn")} help={t("routineCalendar.runsHereHelp")}><PanelValue>{t("routineCalendar.runsHere")}</PanelValue></PanelRow>
-            ) : (boatComputerEnabled(state.config) || runOn === "cloud") && (
-              <PanelSelect<RoutineRunOn> data-routine-run-on="" label={t("routineEditor.runsOn")} hint={runOn === "cloud" ? t("routineCalendar.boatAgentHelp") : t("routineCalendar.botSetupHelp")} viewing={viewing} value={runOn} onChange={setRunOn}
+            ) : runOnChoice ? (
+              <PanelSelect<RoutineRunOn> data-routine-run-on="" label={t("routineEditor.runsOn")} hint={runOn === "cloud" ? t("routineCalendar.boatAgentHelp") : t("routineCalendar.botSetupHelp")} viewing={viewing} value={runOn} onChange={setRunOn} below={runPlace || undefined}
                 options={[{ value: "maus", label: t("routineCalendar.botSetup") }, { value: "cloud", label: t("routineCalendar.boatAgent"), disabled: !cloudReady || attachments.length > 0 }]} />
-            );
+            ) : runPlace;
   const modelRows = !isRoomGoal && (() => {
               // Only the bot's own engine's models apply (shared/routine-model.ts).
               const engine = state.instances.find((instance) => instance.instanceId === bots.find((bot) => bot.id === (lockedBotId ?? botIds[0]))?.modelSelection?.instanceId);

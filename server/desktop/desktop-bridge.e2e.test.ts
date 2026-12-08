@@ -711,6 +711,100 @@ posixOnly("organization server: the desktop bridge", () => {
     }
   }, 120_000);
 
+  /** Other computers already online would sit in the order ahead of the cloud. */
+  const neverOtherComputers = async (keep: string[]): Promise<string[]> => {
+    const devices = ((await api("GET", "/api/me/desktop-bridge", alice)).body.devices ?? []) as Array<{ name: string; kind?: string; online: boolean }>;
+    const closed: string[] = [];
+    for (const device of devices) {
+      if (device.kind === "phone" || !device.online || keep.includes(device.name)) continue;
+      const answer = await api("POST", "/api/me/desktop-bridge/computers/access", alice, { computer: device.name, access: "never" });
+      expect(answer.status, answer.text).toBe(200);
+      closed.push(device.name);
+    }
+    return closed;
+  };
+
+  it("an ordered computer that never takes the call moves once, and a named computer does not", async () => {
+    // A second connect on the same session is an app restart: it replaces the
+    // computer already on that session. Laptop and Tower are other computers.
+    const laptopSession = await signIn(ALICE);
+    const towerSession = await signIn(ALICE);
+    const laptop = await connectFakeDesktop({ base: BASE, cookie: laptopSession.cookie!, name: "Laptop", tunnel: false });
+    const tower = await connectFakeDesktop({ base: BASE, cookie: towerSession.cookie!, name: "Tower", tunnel: false });
+    const bot = await createBot(alice, "Order move");
+    let closed: string[] = [];
+    try {
+      expect((await api("PATCH", `/api/bots/${bot.id}`, alice, { computer: null })).status).toBe(200);
+      await waitFor(async () => {
+        const names = ((await api("GET", "/api/me/desktop-bridge", alice)).body.devices as Array<{ name: string }> | undefined)?.map((device) => device.name) ?? [];
+        return names.includes("Laptop") && names.includes("Tower") ? names : null;
+      });
+      expect((await api("POST", "/api/me/desktop-bridge/computers/order", alice, { order: ["computer:laptop", "computer:tower", "cloud"] })).status).toBe(200);
+      closed = await neverOtherComputers(["Laptop", "Tower"]);
+      const lines = async () => (await threadMessages(alice, bot.threadId)).filter((message) => message.kind === "activity" && message.tool?.name?.startsWith("notice: Workspace:")).map((message) => message.tool!.name);
+      laptop.pause();
+      const towerBefore = tower.operations.length;
+      const macBefore = desktop.operations.length;
+      const moved = await turn(alice, bot, "run it");
+      expect(moved).toContain("mcp:run_command:ok");
+      expect(laptop.operations).toEqual([]);
+      expect(desktop.operations.length).toBe(macBefore);
+      expect(tower.operations.slice(towerBefore).map((operation) => operation.action)).toContain("run_command");
+      expect(await lines()).toEqual([
+        "notice: Workspace: On your computer",
+        "notice: Workspace: moved to your computer: your computer is offline",
+      ]);
+      // The person named Laptop: that machine never moves, even when it stays silent.
+      laptop.pause();
+      const towerNamed = tower.operations.length;
+      const namedBot = await createBot(alice, "Named Laptop");
+      expect((await api("PATCH", `/api/bots/${namedBot.id}`, alice, { computer: null })).status).toBe(200);
+      const namedLines = async () => (await threadMessages(alice, namedBot.threadId)).filter((message) => message.kind === "activity" && message.tool?.name?.includes("moved to")).map((message) => message.tool!.name);
+      await turn(alice, namedBot, "run it on Laptop");
+      expect(tower.operations.length).toBe(towerNamed);
+      expect(await namedLines()).toEqual([]);
+    } finally {
+      laptop.resume();
+      tower.resume();
+      await laptop.close();
+      await tower.close();
+      for (const name of closed) await api("POST", "/api/me/desktop-bridge/computers/access", alice, { computer: name, access: "always" });
+      await api("POST", "/api/me/desktop-bridge/computers/order", alice, { order: [] });
+    }
+  }, 120_000);
+
+  it("an ordered computer that never takes the call moves once to the cloud", async () => {
+    const laptopSession = await signIn(ALICE);
+    const laptop = await connectFakeDesktop({ base: BASE, cookie: laptopSession.cookie!, name: "Laptop", tunnel: false });
+    const bot = await createBot(alice, "Order cloud");
+    let closed: string[] = [];
+    try {
+      expect((await api("PATCH", `/api/bots/${bot.id}`, alice, { computer: null })).status).toBe(200);
+      await waitFor(async () => {
+        const names = ((await api("GET", "/api/me/desktop-bridge", alice)).body.devices as Array<{ name: string }> | undefined)?.map((device) => device.name) ?? [];
+        return names.includes("Laptop") ? names : null;
+      });
+      expect((await api("POST", "/api/me/desktop-bridge/computers/order", alice, { order: ["computer:laptop", "cloud"] })).status).toBe(200);
+      closed = await neverOtherComputers(["Laptop"]);
+      laptop.pause();
+      const macBefore = desktop.operations.length;
+      const reply = await turn(alice, bot, "run it");
+      expect(reply).toContain("mcp:run_command:ok");
+      expect(laptop.operations).toEqual([]);
+      expect(desktop.operations.length).toBe(macBefore);
+      const lines = (await threadMessages(alice, bot.threadId)).filter((message) => message.kind === "activity" && message.tool?.name?.startsWith("notice: Workspace:")).map((message) => message.tool!.name);
+      expect(lines).toEqual([
+        "notice: Workspace: On your computer",
+        "notice: Workspace: moved to the cloud: your computer is offline",
+      ]);
+    } finally {
+      laptop.resume();
+      await laptop.close();
+      for (const name of closed) await api("POST", "/api/me/desktop-bridge/computers/access", alice, { computer: name, access: "always" });
+      await api("POST", "/api/me/desktop-bridge/computers/order", alice, { order: [] });
+    }
+  }, 90_000);
+
   it("says the person's computer is not connected when the bot works there, and never falls back silently", async () => {
     expect((await api("PATCH", `/api/bots/${aliceBot.id}`, alice, { computer: "vm" })).status).toBe(200);
     await desktop.close();

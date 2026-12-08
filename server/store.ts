@@ -42,7 +42,8 @@ import { withoutRunMarkersIn } from "../shared/routine-result.ts";
 import { splitRecordText } from "../shared/record-cards.ts";
 import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, botAvatarUrlSchema, clampAvatarFocus, clampAvatarZoom } from "../shared/bot-avatar.ts";
 import { bannerEffectsActive, botBannerPresetSchema, normalizeBannerEffects } from "../shared/bot-banner.ts";
-import { approvalModeFor, delegatedLevelWidens, followsPersonApprovalDefault, isApprovalException, isApprovalMode, modelSwitchNeedsAsk, threadApprovalFields, type ApprovalException, type ApprovalMode, type PersonApprovalMode } from "../shared/approval-mode.ts";
+import { approvalModeFor, isApprovalException, isApprovalMode, modelSwitchNeedsAsk, type ApprovalException, type ApprovalMode, type PersonApprovalMode } from "../shared/approval-mode.ts";
+import { initialBotApprovalFields, keepsDelegatedApproval, projectTaskApproval } from "./approvals/store-approval-fields.ts";
 import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer/computer-engine-removal.ts";
 import type { ProfileRequestChanges } from "../shared/profile-request.ts";
@@ -1238,13 +1239,7 @@ export class Store {
           delete task.approvalMode;
           boot.botsMigrated = true;
         }
-        // #4200 (one approval level per bot): a conversation level that
-        // differs from its bot's goes, whatever wrote it (a picker in the
-        // conversation, an engine change, an unfinished grant, an
-        // auto-review default). Only a Primary Bot's hand-off that still
-        // lifts the conversation above its bot stays.
-        if (task.approvalOwn !== undefined && (!isApprovalException(task.approvalOwn) || !isApprovalMode(task.approvalMode)
-          || !delegatedLevelWidens(this.inheritNewBotApproval && followsPersonApprovalDefault(b) ? "ask" : approvalModeFor(b), task.approvalMode))) {
+        if (task.approvalOwn !== undefined && !keepsDelegatedApproval(b, task, this.inheritNewBotApproval)) {
           delete task.approvalOwn;
           boot.botsMigrated = true;
         }
@@ -2707,9 +2702,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       ...(toolScope.scope ? { toolScope: toolScope.scope } : {}),
       unread: false,
       modelSelection: this.newBotSelection(profile.modelSelection),
-      ...(this.inheritNewBotApproval && opts.approvalMode === undefined
-        ? { approvalModeFallback: startMode }
-        : { approvalMode: opts.approvalMode ?? startMode, autoApprove: (opts.approvalMode ?? startMode) === "auto" }),
+      ...initialBotApprovalFields(startMode, this.inheritNewBotApproval, opts.approvalMode),
       // 0.8.19: proactive by default (shared/proactive-mode.ts)
       proactiveMode: PROACTIVE_MODE_DEFAULT,
       resumeCursors: {},
@@ -2798,9 +2791,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
         next = { id: operation.botId, threadId: operation.threadId, name: operation.fields.name,
           title: "", description: "", soul: "", notifications: true, color: COLORS[nextBots.length % COLORS.length], unread: false,
           resumeCursors: {}, createdAt, ...operation.fields, modelSelection,
-          ...(this.inheritNewBotApproval
-            ? { approvalModeFallback: startMode }
-            : { approvalMode: startMode, autoApprove: startMode === "auto" }),
+          ...initialBotApprovalFields(startMode, this.inheritNewBotApproval),
           approvePeerComms: false,
           // A Primary Bot's new teammate is seen by exactly the Primary Bot's audience:
           // a restricted Primary Bot never creates a bot everyone sees.
@@ -3957,16 +3948,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const bot = this.bot(botId);
     const task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
-    const approvalGrant = bot.approvalGrant?.threadOnly && bot.approvalGrant.threadId !== threadId ? undefined : bot.approvalGrant;
     return {
       ...bot,
       threadId: task.threadId,
-      approvalGrant,
       modelSelection: structuredClone(task.modelSelection ?? bot.modelSelection),
       resumeCursors: structuredClone(task.resumeCursors),
-      // #1169/#1170: the bot's current level, live, unless this thread holds
-      // a deliberate exception (approvalOwn). Nothing is copied at creation.
-      ...threadApprovalFields({ ...bot, threadId, approvalGrant }, task),
+      ...projectTaskApproval(bot, task, threadId),
       unread: Boolean(task.unread),
       rewound: task.rewound,
       pinnedMessageId: task.pinnedMessageId,

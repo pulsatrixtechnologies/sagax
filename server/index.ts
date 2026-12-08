@@ -119,10 +119,6 @@ import { createSendReceipts } from "./team/send-receipts.ts";
 import { canWorkOnCloud, type CloudEngine } from "../shared/cloud-computer.ts";
 import { approvalModeFor,
   engineApprovalMode,
-  approvalModeWidens,
-  followsPersonApprovalDefault,
-  setPersonApprovalDefault,
-  type PersonApprovalMode,
   modelSwitchNeedsAsk,
   isEmergencyApprovalDowngrade,
   liveApprovalChange,
@@ -1941,7 +1937,8 @@ import { createBotAtThreadCapacity } from "./index-leaves/botAtThreadCapacity.ts
 import { createBeginGroupTurnOperation } from "./index-leaves/beginGroupTurnOperation.ts";
 import { createApprovalModeStepUpGate } from "./index-leaves/approvalModeStepUpGate.ts";
 import { createScrubConfidentialThreads } from "./index-leaves/scrubConfidentialThreads.ts";
-import { createRunningTurnLevels, type RunningTurnLevels } from "./index-leaves/runningTurnLevels.ts";
+import { createRunningTurnLevels } from "./index-leaves/runningTurnLevels.ts";
+import { ownerApprovalChanges, registerPersonApprovalDefault } from "./approvals/owner-approval-changes.ts";
 import { createRouteThreadIdUnguarded } from "./index-leaves/routeThreadIdUnguarded.ts";
 import { createAdminApprovalEntries, createPendingAdminApprovals } from "./index-leaves/pendingAdminApprovals.ts";
 import { createAdminApprovalViews } from "./approvals/admin-approval-views.ts";
@@ -11919,13 +11916,7 @@ principals.onDisabledChanged((person, disabled) => orgAudit({
   actor: { kind: "worker" }
 }));
 principals.localOperator(cfg.profile?.email);
-setPersonApprovalDefault(personApprovalModeForBot);
-function personApprovalModeForBot(bot: { ownerUserId?: unknown; computer?: unknown }): PersonApprovalMode | undefined {
-  // A bot on this computer keeps the same explicit confirmation flow as
-  // bot creation. The default itself carries no consent for that computer.
-  const mode = ownerApprovals.defaultMode(effectiveBotOwner(bot));
-  return mode && bot.computer === "local" ? "ask" : mode;
-}
+registerPersonApprovalDefault(ownerApprovals, effectiveBotOwner);
 
 // #5152: on an organization server the operator at this computer sees their
 // own rooms only (channelFilterViewer). Their rooms that do not list them
@@ -26360,57 +26351,17 @@ ROUTES.push(createBotSettingsRoutes({
       : (call) => Boolean(call.botIds[0]) && effectiveRunAs({ botId: call.botIds[0]! }) === scope.principalId);
   }
 }));
-// Settings > Bot > Auto-review Rules (server/routes/auto-review-rules.ts).
-async function reconcileDefaultApprovalTurns(bot: BotRecord, running: RunningTurnLevels): Promise<void> {
-  const nextRunning: RunningTurnLevels = runningTurnLevels(bot.id);
-  const stops = [...running].flatMap(([thread, previous]) => {
-    const next = nextRunning.get(thread);
-    return next && (previous === "full" || previous === "custom") && approvalModeWidens(next, previous)
-      ? [stopTurnForStricterApproval(bot.id, thread)] : [];
-  });
-  await Promise.allSettled(stops).then(results => {
-    for (const result of results) if (result.status === "rejected") reportBackgroundError(result.reason);
-  });
-  await applyStricterApprovalLive(bot.id, running);
-}
 // 2026-10-14: a person's own approval rules (server/routes/owner-approvals.ts).
 ROUTES.push(createOwnerApprovalRoutes({
   store: ownerApprovals,
   manager: ruleManager,
   ownedBots: botsOwnedBy,
-  changeDefaultMode: async (person, mode) => {
-    const affected = botsOwnedBy(person).filter(followsPersonApprovalDefault)
-      .map(bot => ({ bot, level: approvalModeFor(bot), running: runningTurnLevels(bot.id) }));
-    ownerApprovals.setDefaultMode(person, mode);
-    await Promise.all(affected.map(async ({ bot, level, running }) => {
-      if (level === approvalModeFor(bot)) return;
-      broadcast({ kind: "bot", bot: wireBot(bot) });
-      await reconcileDefaultApprovalTurns(bot, running);
-    })).catch(reportBackgroundError);
-  },
-  followDefault: async (auth, person, botId, stepUp) => {
-    const bot = store.bot(botId);
-    if (!bot || !samePerson(person, effectiveBotOwner(bot))) return { status: 404, body: { error: "no such bot" } };
-    if (!followsPersonApprovalDefault(bot) || bot.approvalGrant) {
-      const before = approvalModeFor(bot);
-      const mode = approvalModeFor({ ...bot, approvalMode: undefined, autoApprove: undefined, approvalGrant: undefined });
-      if (approvalModeLoosens(before, mode)) {
-        const refused = settingsStepUpGate(person, "approval-mode", { op: "follow-person-default", botId, mode, before }, stepUp);
-        if (refused) return refused;
-      }
-      const running: RunningTurnLevels = runningTurnLevels(botId);
-      store.setAllThreadApprovalMode(botId, undefined);
-      orgAudit({ category: "approval", action: "approval.mode.inherit", target: auditBotTarget(botId), before: { mode: before }, after: { mode }, actor: orgAuditActor(auth) });
-      await reconcileDefaultApprovalTurns(bot, running).catch(reportBackgroundError);
-    }
-    return { status: 200, body: { bot: wireBot(bot) } };
-  },
-  blockingRuleChanged: async (rule) => {
-    const bots = botsOwnedBy(rule.ownerId).filter(bot => rule.botId === null || bot.id === rule.botId);
-    const stops = bots.flatMap(bot => [...(runningTurnLevels(bot.id) as RunningTurnLevels)]
-      .filter(([, level]) => level !== "ask").map(([thread]) => stopTurnForStricterApproval(bot.id, thread)));
-    await Promise.all(stops).catch(reportBackgroundError);
-  },
+  ...ownerApprovalChanges({
+    store, ownerApprovals, botsOwnedBy, effectiveBotOwner, samePerson, settingsStepUpGate,
+    runningTurnLevels, stopTurnForStricterApproval, applyStricterApprovalLive, wireBot,
+    broadcastBot: (bot) => broadcast({ kind: "bot", bot }),
+    auditInheritance: (auth, botId, before, mode) => orgAudit({ category: "approval", action: "approval.mode.inherit", target: auditBotTarget(botId), before: { mode: before }, after: { mode }, actor: orgAuditActor(auth) }),
+  }),
   botName: (botId) => store.bot(botId)?.name,
   // 2026-10-21 an Always allow kept on an admin's card of a member's
   // bot is the bot's: its owner and a workspace admin see everyone's and may

@@ -7,12 +7,14 @@
  * scripts/capture/my-profile.mjs.
  * ?view=profile|edit|achievements (edit: the settings window) &tab=general|achievements|routines|knowledge
  * &title=off (Show my title off) &data=full|empty|none (none: a server that keeps no achievements and has no summary
- * route) &org=1|0 (an organization server or not) &remote=1 (a remote client) &skin=<id> &lang=<code> */
+ * route) &banner=preset|image (a ready-made background, or a stored image with effects; absent: the default wash)
+ * &org=1|0 (an organization server or not) &remote=1 (a remote client) &skin=<id> &lang=<code> */
 import { StrictMode, useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ACHIEVEMENTS } from "../../shared/achievements-catalog";
 import { levelFor, type AchievementSnapshot } from "../../shared/achievements";
+import { mergeProfileCard, type ProfileBanner, type ProfileCardPatch } from "../../shared/profile-card";
 import type { ProfileSummary } from "../../shared/profile-summary";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
 import { activeLocale, loadLocale } from "../lib/i18n";
@@ -41,6 +43,13 @@ const HOUR = 3_600_000;
 const visible = ACHIEVEMENTS.filter((item) => !item.hidden);
 const unlocked = new Set(data === "full" ? visible.slice(0, 69).map((item) => item.id) : []);
 const points = ACHIEVEMENTS.filter((item) => unlocked.has(item.id)).reduce((sum, item) => sum + item.points, 0);
+function galleryBanner(): ProfileBanner | undefined {
+  const kind = params.get("banner");
+  if (kind === "preset") return { bannerPreset: "waves" };
+  if (kind === "image") return { bannerUrl: "/api/attachments/demo-wide.png", bannerZoom: 1.35, bannerFocusX: 0.35, bannerFocusY: 0.45, bannerEffects: { blur: true, grain: true, darken: true } };
+  return undefined;
+}
+const banner = galleryBanner();
 const snapshot: AchievementSnapshot = {
   points,
   maxPoints: ACHIEVEMENTS.reduce((sum, item) => sum + item.points, 0),
@@ -52,6 +61,7 @@ const snapshot: AchievementSnapshot = {
   recent: [...unlocked].slice(-3).reverse(),
   items: ACHIEVEMENTS.map((item) => ({ id: item.id, current: unlocked.has(item.id) ? 1 : 0, target: 1, ...(unlocked.has(item.id) ? { unlockedAt: now - 3 * HOUR } : {}) })),
   settings: { showPoints: true, showTitle: params.get("title") !== "off", toasts: true, native: false, public: true, ...(data === "full" ? { title: "rookie" } : {}) },
+  ...(banner ? { card: { banner } } : {}),
 };
 
 /* ---- bots, routines and their runs ---- */
@@ -117,8 +127,10 @@ window.fetch = async (input, init) => {
   if (!url.pathname.startsWith("/api/")) return original(input, init);
   // a saved setting comes back as the server keeps it, so the switches and the preview follow
   if (url.pathname === "/api/me/achievements/settings" && init?.method === "PUT") {
-    snapshot.settings = { ...snapshot.settings, ...(JSON.parse(String(init.body)) as { settings: Partial<AchievementSnapshot["settings"]> }).settings };
-    return new Response(JSON.stringify({ settings: snapshot.settings }), { headers: { "content-type": "application/json" } });
+    const body = JSON.parse(String(init.body)) as { settings?: Partial<AchievementSnapshot["settings"]>; card?: ProfileCardPatch };
+    if (body.settings) snapshot.settings = { ...snapshot.settings, ...body.settings };
+    if (body.card) snapshot.card = mergeProfileCard(snapshot.card ?? {}, body.card);
+    return new Response(JSON.stringify({ settings: snapshot.settings, ...(body.card ? { card: snapshot.card ?? {} } : {}) }), { headers: { "content-type": "application/json" } });
   }
   const body = answers.find(([path]) => path.test(url.pathname))?.[1]() ?? null;
   return new Response(JSON.stringify(body ?? { error: `no route: GET ${url.pathname}` }), { status: body === null ? 404 : 200, headers: { "content-type": "application/json" } });

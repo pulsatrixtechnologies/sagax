@@ -10,6 +10,7 @@ import { generateBotBanner } from "@/lib/banner-generate-client";
 import { cn } from "@/lib/cn";
 import { imageAttachmentFromFile } from "@/lib/composer-attachments";
 import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { readableError } from "@/lib/plain-error";
 import type { Bot } from "@/state/store";
 import { botAvatarUrlFromStoredPath } from "../../../shared/bot-avatar";
@@ -22,9 +23,35 @@ import {
   normalizeBannerEffects,
   type BotBannerEffect,
   type BotBannerEffects,
+  type BotBannerFields,
   type BotBannerPreset,
 } from "../../../shared/bot-banner";
 import type { BotPatch } from "../bot-settings/useBotSettingsDerived";
+
+/** What this panel edits. A bot and a person share it (M-20261207-034): the
+ * same fields and the same write. Generate is optional. A bot always passes
+ * it (the unavailable line stays when the generator is not ready). A person
+ * does not: there is no generate route for a person, and a control that
+ * cannot work is not shown. */
+export type BannerSubject = {
+  fields: BotBannerFields;
+  /** Line under the title. Absent keeps the bot sentence. A person passes their own. */
+  introKey?: LocaleKey;
+  generate?: {
+    configured: boolean;
+    run: (prompt: string) => Promise<{ bannerUrl: string }>;
+  };
+};
+
+function subjectFromBot(bot: Bot, imageGenConfigured: boolean): BannerSubject {
+  return {
+    fields: bot,
+    generate: {
+      configured: imageGenConfigured,
+      run: (prompt) => generateBotBanner(bot.id, prompt),
+    },
+  };
+}
 
 /** Ceiling for the edit panel; AnchoredPopover also mins with the room left (#5598). */
 export const BANNER_EDIT_PANEL_MAX_HEIGHT = 560;
@@ -63,20 +90,25 @@ function useBannerDismissRoot(trigger: RefObject<HTMLElement | null>, popover: R
 
 export function BotBannerEditPanel({
   bot,
+  subject,
   open,
   onOpenChange,
   anchorRef,
   onPatch,
-  imageGenConfigured,
+  imageGenConfigured = false,
 }: {
-  bot: Bot;
+  /** A bot's banner. The bot page and its test pass this; it becomes the same subject as `subject`. */
+  bot?: Bot;
+  /** Fields, and an optional generate. A person's banner passes this and no bot. When both are set, this wins. */
+  subject?: BannerSubject;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchorRef: RefObject<HTMLElement | null>;
   onPatch: (patch: BotPatch) => void;
-  /** True when the app's image generator is ready (reuse, do not invent). */
-  imageGenConfigured: boolean;
+  /** True when the app's image generator is ready. Used only for a bot (`subject` carries its own). */
+  imageGenConfigured?: boolean;
 }) {
+  const banner = subject ?? (bot ? subjectFromBot(bot, imageGenConfigured) : { fields: {} });
   const popoverRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
@@ -88,11 +120,12 @@ export function BotBannerEditPanel({
   const dismissRoot = useBannerDismissRoot(anchorRef, popoverRef);
   usePopoverDismiss(open, dismissRoot, () => onOpenChange(false));
 
-  const effects = normalizeBannerEffects(bot.bannerEffects);
-  const preset = (bot.bannerPreset && (BOT_BANNER_PRESETS as readonly string[]).includes(bot.bannerPreset) ? bot.bannerPreset : "default") as BotBannerPreset;
-  const zoom = bot.bannerZoom ?? BANNER_ZOOM_MIN;
-  const focusX = bot.bannerFocusX ?? BANNER_FOCUS_CENTER;
-  const focusY = bot.bannerFocusY ?? BANNER_FOCUS_CENTER;
+  const fields = banner.fields;
+  const effects = normalizeBannerEffects(fields.bannerEffects);
+  const preset = (fields.bannerPreset && (BOT_BANNER_PRESETS as readonly string[]).includes(fields.bannerPreset) ? fields.bannerPreset : "default") as BotBannerPreset;
+  const zoom = fields.bannerZoom ?? BANNER_ZOOM_MIN;
+  const focusX = fields.bannerFocusX ?? BANNER_FOCUS_CENTER;
+  const focusY = fields.bannerFocusY ?? BANNER_FOCUS_CENTER;
 
   const upload = async (file: File | undefined) => {
     if (!file || busy) return;
@@ -141,11 +174,11 @@ export function BotBannerEditPanel({
   };
 
   const generate = async () => {
-    if (!imageGenConfigured || busy) return;
+    if (!banner.generate?.configured || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const { bannerUrl } = await generateBotBanner(bot.id, prompt.trim());
+      const { bannerUrl } = await banner.generate.run(prompt.trim());
       onPatch({
         bannerUrl,
         bannerPreset: null,
@@ -177,7 +210,7 @@ export function BotBannerEditPanel({
       className="w-[min(420px,calc(100vw-32px))] max-h-[min(70vh,560px)] overflow-y-auto rounded-2xl border-[0.5px] border-border popover-surface bg-elevated p-4 text-ink shadow-xl"
     >
       <h2 id={titleId} className="text-[15px] font-medium leading-5 text-ink">{t("botProfile.banner.title")}</h2>
-      <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("botProfile.banner.intro")}</p>
+      <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{t(banner.introKey ?? "botProfile.banner.intro")}</p>
 
       <section className="mt-4" data-bot-banner-section="image">
         <h3 className="text-[11px] font-medium uppercase tracking-wide text-ink-secondary">{t("botProfile.banner.image")}</h3>
@@ -209,7 +242,7 @@ export function BotBannerEditPanel({
           <p className="text-center text-[11px] text-ink-secondary">{t("botPanel.avatar.dropOrPaste")}</p>
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="hidden" onChange={onFile} />
         </div>
-        {bot.bannerUrl && (
+        {fields.bannerUrl && (
           <div className="mt-3 grid grid-cols-3 gap-2" data-bot-banner-framing="">
             <label className="col-span-3 text-[11px] text-ink-secondary">{t("botProfile.banner.focus")}</label>
             <label className="text-[11px] text-ink-secondary">
@@ -259,7 +292,7 @@ export function BotBannerEditPanel({
         <h3 className="text-[11px] font-medium uppercase tracking-wide text-ink-secondary">{t("botProfile.banner.presets")}</h3>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {BOT_BANNER_PRESETS.map((id) => {
-            const selected = !bot.bannerUrl && preset === id;
+            const selected = !fields.bannerUrl && preset === id;
             return (
               <button
                 key={id}
@@ -309,9 +342,9 @@ export function BotBannerEditPanel({
         </div>
       </section>
 
-      <section className="mt-4" data-bot-banner-section="generate">
+      {banner.generate && <section className="mt-4" data-bot-banner-section="generate">
         <h3 className="text-[11px] font-medium uppercase tracking-wide text-ink-secondary">{t("botProfile.banner.generate")}</h3>
-        {imageGenConfigured ? (
+        {banner.generate.configured ? (
           <div className="mt-2 flex flex-col gap-2">
             <input
               type="text"
@@ -336,7 +369,7 @@ export function BotBannerEditPanel({
         ) : (
           <p className="mt-2 text-[12px] text-ink-secondary">{t("botProfile.banner.generateUnavailable")}</p>
         )}
-      </section>
+      </section>}
 
       <div className="mt-4 border-t border-border pt-3">
         <button

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // My profile's own page (#6179; My profile v2, lot 1 [M-20261207-034, M-20261207-037, M-20261207-041,
-// M-20261207-056]): the head (the gear and Close, no pencil; the name with the title beside it while it shows; the
+// M-20261207-056]): the head (the banner button, the gear and Close, no pencil; the name with the title beside it while it shows; the
 // line; the figures; the photo's own control), the tabs (General, Achievements, Routines, Knowledge) switched in
 // place, each tab's lines opening what they show, a view going back to the tab it was opened from, the sections that
 // hide (My team on a remote client, Achievements where the server keeps none), the reduced My computers of a server
@@ -52,11 +52,12 @@ const settingsWindow = () => document.body.querySelector('[data-bot-page-modal="
 const tab = (mounted: MountedProfile, id: string) => mounted.click(`[data-my-profile-tab="${id}"]`);
 
 describe("My profile: the head", () => {
-  it("draws the banner with the gear and Close (no pencil), the name with its title, the line and the figures", async () => {
+  it("draws the banner with its button, the gear and Close (no pencil), the name with its title, the line and the figures", async () => {
     const { container } = await open();
     const snapshot = profileSnapshot("full");
     expect(container.querySelector("[data-my-profile-banner]")).not.toBeNull();
-    expect([...container.querySelectorAll("[data-my-profile-banner-bar] button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Profile settings", "Close"]);
+    // the banner button joined the gear (M-20261207-034); the gear and Close stay, in that order
+    expect([...container.querySelectorAll("[data-my-profile-banner-bar] button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Edit banner", "Profile settings", "Close"]);
     expect(container.querySelector("[data-my-profile-edit]")).toBeNull();
     expect(text(container, "[data-my-profile-name]")).toBe("Sam Rivera");
     expect(text(container, "[data-my-profile-title]")).toBe("Rookie");

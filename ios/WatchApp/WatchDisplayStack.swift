@@ -93,18 +93,21 @@ struct WatchDisplayStack: View {
                 Text(verbatim: subtitle)
                     .font(WatchCardTokens.body)
                     .foregroundStyle(WatchCardTokens.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
             }
+            // The hero card's treatment: a long title scales and truncates
+            // inside the fixed height instead of spilling past the screen.
             Text(verbatim: entry.card.title)
                 .font(WatchCardTokens.title)
                 .lineSpacing(-6)
-                .minimumScaleFactor(0.6)
-                .fixedSize(horizontal: false, vertical: true)
+                .minimumScaleFactor(0.45)
+                .lineLimit(3)
                 .accessibilityAddTraits(.isHeader)
             if let footnote = entry.card.footnote {
                 Text(verbatim: footnote)
                     .font(WatchCardTokens.caption)
                     .foregroundStyle(WatchCardTokens.inkMuted)
+                    .lineLimit(2)
             }
             Spacer(minLength: 0)
         }

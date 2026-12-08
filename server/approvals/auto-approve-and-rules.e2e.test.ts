@@ -76,10 +76,22 @@ it("auto level + auto mode auto-approves ordinary and read-only work and a rule-
     // a custom rule authorizing one type: email sends (external-send)
     await api("POST", "/api/custom-rules", { when: "l'envoi de courriels", behavior: "allow", botId: null, riskScope: ["external-send"] }, 201);
 
+    await api("POST", "/api/approval-rules", {
+      confirmed: true, botId: bot.id, behavior: "deny", tool: "Bash",
+      target: { kind: "arguments", values: { command: "printf blocked" } },
+    }, 201);
+    await api("POST", "/api/approval-rules", {
+      confirmed: true, botId: bot.id, behavior: "allow", tool: "mcp__twilio__send_sms",
+      target: { kind: "arguments", values: { to: "+15551234568" } },
+    }, 201);
+
     const sock = await turn(bot.id, bot.threadId, "go");
 
     // auto-approved: an ordinary command, a read, and the rule-covered send
+    const refused = ask(sock, { tool: "Bash", input: { command: "printf blocked" } });
+    await expect.poll(() => refused.answer()?.behavior, { timeout: 10_000 }).toBe("deny");
     await autoApproved(ask(sock, { tool: "Bash", input: { command: "printf hello" } }));
+    await autoApproved(ask(sock, { tool: "mcp__twilio__send_sms", mcpTool: "twilio__send_sms", input: { to: "+15551234568", body: "fixture" } }));
     await autoApproved(ask(sock, { tool: "Bash", input: { command: "ls -la /tmp" } }));
     await autoApproved(ask(sock, { tool: "mcp__gmail__send_email", mcpTool: "gmail__send_email", input: { to: "a@b.com", subject: "x", body: "y" } }));
 

@@ -16,8 +16,11 @@
 // Every route is the caller's own: their rules, their bots. A local
 // service or a turn's token is never a person here (`manager` is null), so
 // a bot cannot widen its own leash.
+import { z } from "zod";
+import { PERSON_APPROVAL_MODES, type PersonApprovalMode } from "../../shared/approval-mode.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { isRuleBehavior, type OwnerRule } from "../approvals/owner-approval.ts";
+import { confirmedOwnerRule, manualRuleCandidate, recognizeOwnerRule } from "../approvals/manual-owner-rule.ts";
 import type { OwnerApprovalStore } from "../approvals/owner-approval-store.ts";
 import { ORG_ALWAYS_ALLOW_OFF, standingGrantsAllowed } from "../rules/custom-rules-org.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -54,7 +57,12 @@ export interface OwnerApprovalRouteDeps {
   /** 2026-10-16 (security keys): a change that loosens (a rule that allows,
    * a looser mode) needs the person's key when they chose "rule-change"
    * (shared/step-up.ts). Null lets it through; else the refusal. */
-  stepUp?: (auth: RequestAuth, personId: string, action: "approval-rules.allow" | "rules.remove", detail: Record<string, unknown>, stepUp: unknown) => { status: number; body: unknown } | null;
+  stepUp?: (auth: RequestAuth, personId: string, action: "approval-rules.allow" | "rules.remove" | "approval-mode", detail: Record<string, unknown>, stepUp: unknown) => { status: number; body: unknown } | null;
+  /** Reconcile active turns around a durable change. */
+  changeDefaultMode?: (personId: string, mode: PersonApprovalMode | null) => Promise<void>;
+  blockingRuleChanged?: (rule: OwnerRule) => Promise<void>;
+  followDefault?: (auth: RequestAuth, personId: string, botId: string, stepUp: unknown) => Promise<{ status: number; body: unknown }>;
+
 }
 
 export function legacyRuleId(botId: string, key: string): string {
@@ -67,6 +75,9 @@ export function parseLegacyRuleId(id: string): { botId: string; key: string } | 
   const key = rest.join("\n");
   return botId && key ? { botId, key } : null;
 }
+
+const previewSchema = z.strictObject({ sentence: z.string().trim().min(1).max(500) });
+const defaultModeSchema = z.strictObject({ mode: z.enum(PERSON_APPROVAL_MODES).nullable(), stepUp: z.unknown().optional() });
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -87,7 +98,73 @@ export function createOwnerApprovalRoutes(deps: OwnerApprovalRouteDeps): RouteHa
     })));
 
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
-    if (path === "/api/approval-rules" && method !== "GET") return json(res, 405, { error: "GET only" });
+    if (path === "/api/approval-rules" && method !== "GET" && method !== "POST") return json(res, 405, { error: "GET or POST only" });
+    if (path === "/api/approval-rules" && method === "POST") {
+      const me = deps.manager(auth);
+      if (!me) return json(res, 403, { error: "Sign in to change your approval rules." });
+      const parsed = confirmedOwnerRule.safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, { error: "Confirm a behavior, tool, target and bot selection." });
+      const { behavior, botId, tool, target, stepUp } = parsed.data;
+      if (botId !== null) {
+        const owner = deps.ownerOf(botId);
+        if (!owner || !same(owner, me)) return json(res, 404, { error: "no such bot" });
+      }
+      const candidate = manualRuleCandidate(tool, target);
+      if (!candidate) return json(res, 400, { error: "The target contains arguments that cannot be kept in a rule." });
+      const input = { ...candidate, ownerId: me, botId, behavior, manual: true as const };
+      const prior = deps.store.matchingRule(input);
+      const detail = { op: "create", botId, behavior, tool: candidate.tool, scope: candidate.scope, ...(candidate.destructive ? { destructive: candidate.destructive } : {}) };
+      if (behavior === "allow" && !standingGrantsAllowed()) return json(res, 403, ORG_ALWAYS_ALLOW_OFF);
+      if (behavior === "allow" || (behavior === "ask" && prior?.behavior === "deny")) {
+        const refused = deps.stepUp?.(auth, me, behavior === "allow" ? "approval-rules.allow" : "rules.remove", detail, stepUp);
+        if (refused) return json(res, refused.status, refused.body);
+      }
+      const rule = deps.store.add(input);
+      deps.audit({ action: "approval.rule.create", botId: botId ?? undefined, personId: me, after: { rule: rule.id, behavior } }, auth);
+      if (behavior !== "allow" && prior?.behavior !== behavior) await deps.blockingRuleChanged?.(rule);
+      return json(res, prior ? 200 : 201, { rule });
+    }
+    if (path === "/api/approval-rules/preview" && method !== "POST") return json(res, 405, { error: "POST only" });
+    if (path === "/api/approval-rules/preview" && method === "POST") {
+      const me = deps.manager(auth);
+      if (!me) return json(res, 403, { error: "Sign in to draft an approval rule." });
+      const parsed = previewSchema.safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, { error: "Enter a sentence describing the rule." });
+      return json(res, 200, recognizeOwnerRule(parsed.data.sentence, deps.ownedBots(me)));
+    }
+    if (path === "/api/approval-rules/default" && method !== "GET" && method !== "PUT") return json(res, 405, { error: "GET or PUT only" });
+    if (path === "/api/approval-rules/default" && (method === "GET" || method === "PUT")) {
+      res.setHeader("cache-control", "no-store");
+      const me = deps.manager(auth);
+      if (!me) return json(res, 403, { error: "Sign in to manage your default approval mode." });
+      const previous = deps.store.defaultMode(me) ?? null;
+      if (method === "GET") return json(res, 200, { mode: previous });
+      const parsed = defaultModeSchema.safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, { error: "mode must be ask, auto, full or null" });
+      const { mode, stepUp } = parsed.data;
+      // Re-read after the HTTP body arrives, in case another request changed it.
+      const before = deps.store.defaultMode(me) ?? null;
+      if (before !== mode) {
+        if (mode !== "ask" && !(before === "full" && mode === "auto")) {
+          const refused = deps.stepUp?.(auth, me, "approval-mode", { op: "person-default", mode, before }, stepUp);
+          if (refused) return json(res, refused.status, refused.body);
+        }
+        if (deps.changeDefaultMode) await deps.changeDefaultMode(me, mode);
+        else deps.store.setDefaultMode(me, mode);
+        deps.audit({ action: "approval.mode.default", personId: me, before: { mode: before }, after: { mode } }, auth);
+      }
+      return json(res, 200, { mode: deps.store.defaultMode(me) ?? null });
+    }
+    const follow = /^\/api\/approval-rules\/default\/([\w-]+)$/.exec(path);
+    if (follow && method !== "PUT") return json(res, 405, { error: "PUT only" });
+    if (follow && method === "PUT" && deps.followDefault) {
+      const me = deps.manager(auth);
+      if (!me) return json(res, 403, { error: "Sign in to manage your default approval mode." });
+      const body = z.strictObject({ stepUp: z.unknown().optional() }).safeParse((await readBody(req)) ?? {});
+      if (!body.success) return json(res, 400, { error: "Invalid request." });
+      const { status, body: result } = await deps.followDefault(auth, me, follow[1]!, body.data.stepUp);
+      return json(res, status, result);
+    }
     if (path === "/api/approval-rules" && method === "GET") {
       res.setHeader("cache-control", "no-store");
       const me = deps.manager(auth);
@@ -190,9 +267,10 @@ export function createOwnerApprovalRoutes(deps: OwnerApprovalRouteDeps): RouteHa
         return json(res, 200, { ok: true });
       }
       const current = deps.store.rulesOf(me).find((rule) => rule.id === id);
-      const widens = body.behavior === "allow"
-        ? current?.behavior !== "allow" || body.anyTarget === true || body.botId === null
-        : body.behavior === undefined && current?.behavior === "allow" && (body.anyTarget === true || body.botId === null);
+      const widensScope = (body.anyTarget === true && Object.keys(current?.scope ?? {}).length > 0)
+        || (body.botId !== undefined && body.botId !== current?.botId);
+      const widens = (body.behavior ?? current?.behavior) === "allow"
+        && (current?.behavior !== "allow" || widensScope);
       if (current && widens && !standingGrantsAllowed()) return json(res, 403, ORG_ALWAYS_ALLOW_OFF);
       if (current && widens && deps.stepUp) {
         const refused = deps.stepUp(auth, me, "approval-rules.allow", {
@@ -211,6 +289,9 @@ export function createOwnerApprovalRoutes(deps: OwnerApprovalRouteDeps): RouteHa
       });
       if (!updated) return json(res, 404, { error: "no such rule" });
       deps.audit({ action: "approval.rule.update", personId: me, after: { rule: updated.id, behavior: updated.behavior } }, auth);
+      if (updated.manual && updated.behavior !== "allow" && (updated.behavior !== current?.behavior || widensScope)) {
+        await deps.blockingRuleChanged?.(updated);
+      }
       return json(res, 200, { rule: updated });
     }
 

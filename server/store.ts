@@ -42,7 +42,7 @@ import { withoutRunMarkersIn } from "../shared/routine-result.ts";
 import { splitRecordText } from "../shared/record-cards.ts";
 import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, botAvatarUrlSchema, clampAvatarFocus, clampAvatarZoom } from "../shared/bot-avatar.ts";
 import { bannerEffectsActive, botBannerPresetSchema, normalizeBannerEffects } from "../shared/bot-banner.ts";
-import { approvalModeFor, delegatedLevelWidens, isApprovalException, isApprovalMode, modelSwitchNeedsAsk, threadApprovalFields, type ApprovalException, type ApprovalMode } from "../shared/approval-mode.ts";
+import { approvalModeFor, delegatedLevelWidens, followsPersonApprovalDefault, isApprovalException, isApprovalMode, modelSwitchNeedsAsk, threadApprovalFields, type ApprovalException, type ApprovalMode, type PersonApprovalMode } from "../shared/approval-mode.ts";
 import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer/computer-engine-removal.ts";
 import type { ProfileRequestChanges } from "../shared/profile-request.ts";
@@ -489,6 +489,8 @@ export { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage, titl
  * server-private (stripped by wireBot). avatarUrl is optional in the record
  * but always present (string | null) on the wire, so the record widens it. */
 export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
+  /** Creation default used until the current owner chooses a personal mode. */
+  approvalModeFallback?: PersonApprovalMode;
   /** every task this bot has, newest first */
   tasks?: TaskRecord[];
   /** App-owned attachment served as this bot's custom profile image. */
@@ -539,7 +541,7 @@ export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
  * WireTask[], avatarUrl is coerced to always-present). The exactness
  * assertion fails to compile when either side drifts, so a new server
  * field forces a decision — wire-visible or private here. */
-export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "perspicax" | "perspicaxActAs" | "assignedSkills" | "temporary" | "createdByBot";
+export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "approvalModeFallback" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "perspicax" | "perspicaxActAs" | "assignedSkills" | "temporary" | "createdByBot";
 export type BotWireProjection = Pick<BotRecord, Exclude<keyof BotRecord, BotWirePrivateKeys>>;
 export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection> & AssertSameKeys<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection>;
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
@@ -749,6 +751,7 @@ export class Store {
   private completeNewBotSelection: (selection: ModelSelection) => ModelSelection;
   /** The approval level every new bot and its first thread start on. */
   private newBotApprovalMode: () => "ask" | "auto" | "full";
+  private readonly inheritNewBotApproval: boolean;
   private greetingLanguage: (ownerUserId: string | undefined) => "fr" | "en";
   private listeners = new Set<(change: StoreChange) => void>();
   /** #5019: every soul write, so what it added is filed out of the soul
@@ -779,11 +782,13 @@ export class Store {
     /** The language a new bot's greeting uses for the person who will own
      * it (#1075, server/bots/new-bot-greeting.ts). English when not given. */
     greetingLanguage: (ownerUserId: string | undefined) => "fr" | "en" = () => "en",
+    inheritNewBotApproval = false,
   ) {
     this.defaultSelection = defaultSelection;
     this.completeNewBotSelection = completeNewBotSelection;
     this.newBotApprovalMode = newBotApprovalMode;
     this.greetingLanguage = greetingLanguage;
+    this.inheritNewBotApproval = inheritNewBotApproval;
     const boot: StoreBootState = {
       botsLoaded: false,
       botsMigrated: false,
@@ -1239,7 +1244,7 @@ export class Store {
         // auto-review default). Only a Primary Bot's hand-off that still
         // lifts the conversation above its bot stays.
         if (task.approvalOwn !== undefined && (!isApprovalException(task.approvalOwn) || !isApprovalMode(task.approvalMode)
-          || !delegatedLevelWidens(approvalModeFor({ approvalMode: b.approvalMode, autoApprove: b.autoApprove }), task.approvalMode))) {
+          || !delegatedLevelWidens(this.inheritNewBotApproval && followsPersonApprovalDefault(b) ? "ask" : approvalModeFor(b), task.approvalMode))) {
           delete task.approvalOwn;
           boot.botsMigrated = true;
         }
@@ -1311,7 +1316,7 @@ export class Store {
     if (approvalDefaultPending && this.newBotApprovalMode() === "auto") {
       for (const b of this.bots) {
         if (b.computer === "local" || boot.keepAskBot.has(b.id)) continue;
-        if (b.approvalMode === undefined || b.approvalMode === "ask") {
+        if (b.approvalModeFallback === undefined && (b.approvalMode === undefined || b.approvalMode === "ask")) {
           b.approvalMode = "auto";
           b.autoApprove = true;
           boot.botsMigrated = true;
@@ -2673,6 +2678,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
        * import's, written as it was. */
       soulWrite?: SoulWriteMode;
       soulActor?: SoulWriteActor;
+      approvalMode?: ApprovalMode;
     } = {},
   ): BotRecord {
     const toolScope = parseToolScope(profile.toolScope);
@@ -2701,8 +2707,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       ...(toolScope.scope ? { toolScope: toolScope.scope } : {}),
       unread: false,
       modelSelection: this.newBotSelection(profile.modelSelection),
-      approvalMode: startMode,
-      autoApprove: startMode === "auto",
+      ...(this.inheritNewBotApproval && opts.approvalMode === undefined
+        ? { approvalModeFallback: startMode }
+        : { approvalMode: opts.approvalMode ?? startMode, autoApprove: (opts.approvalMode ?? startMode) === "auto" }),
       // 0.8.19: proactive by default (shared/proactive-mode.ts)
       proactiveMode: PROACTIVE_MODE_DEFAULT,
       resumeCursors: {},
@@ -2791,7 +2798,10 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
         next = { id: operation.botId, threadId: operation.threadId, name: operation.fields.name,
           title: "", description: "", soul: "", notifications: true, color: COLORS[nextBots.length % COLORS.length], unread: false,
           resumeCursors: {}, createdAt, ...operation.fields, modelSelection,
-          approvalMode: startMode, autoApprove: startMode === "auto", approvePeerComms: false,
+          ...(this.inheritNewBotApproval
+            ? { approvalModeFallback: startMode }
+            : { approvalMode: startMode, autoApprove: startMode === "auto" }),
+          approvePeerComms: false,
           // A Primary Bot's new teammate is seen by exactly the Primary Bot's audience:
           // a restricted Primary Bot never creates a bot everyone sees.
           ...(chief.visibility && chief.visibility !== "everyone" ? { visibility: structuredClone(chief.visibility) } : {}),
@@ -3947,15 +3957,16 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const bot = this.bot(botId);
     const task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
+    const approvalGrant = bot.approvalGrant?.threadOnly && bot.approvalGrant.threadId !== threadId ? undefined : bot.approvalGrant;
     return {
       ...bot,
       threadId: task.threadId,
-      approvalGrant: bot.approvalGrant?.threadOnly && bot.approvalGrant.threadId !== threadId ? undefined : bot.approvalGrant,
+      approvalGrant,
       modelSelection: structuredClone(task.modelSelection ?? bot.modelSelection),
       resumeCursors: structuredClone(task.resumeCursors),
       // #1169/#1170: the bot's current level, live, unless this thread holds
       // a deliberate exception (approvalOwn). Nothing is copied at creation.
-      ...threadApprovalFields(bot, task),
+      ...threadApprovalFields({ ...bot, threadId, approvalGrant }, task),
       unread: Boolean(task.unread),
       rewound: task.rewound,
       pinnedMessageId: task.pinnedMessageId,
@@ -4174,12 +4185,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * there; at every other level they still decide, so the bot's and each
    * thread's stay as the person granted them. Custom never comes here: it
    * belongs to one bot's engine and the desktop's own two-phase grant. */
-  setAllThreadApprovalMode(botId: string, mode: Exclude<ApprovalMode, "custom">): BotRecord | null {
+  setAllThreadApprovalMode(botId: string, mode: Exclude<ApprovalMode, "custom"> | undefined): BotRecord | null {
     const bot = this.bot(botId);
     if (!bot) return null;
-    const patch = { approvalMode: mode, autoApprove: mode === "auto", alwaysAllow: [] };
+    const patch = { approvalMode: mode, autoApprove: mode === "auto", ...(mode === undefined ? {} : { alwaysAllow: [] }) };
     // Every thread follows the bot again: no copy, no exception left.
-    const tasks = (bot.tasks ?? []).map(task => followingBot({ ...task, alwaysAllow: [] }));
+    const tasks = (bot.tasks ?? []).map(task => followingBot(mode === undefined ? task : { ...task, alwaysAllow: [] }));
     const next = { ...bot, ...patch, approvalGrant: undefined, tasks };
     this.saveBots(this.bots.map(candidate => candidate === bot ? next : candidate));
     bot.tasks?.forEach((task, index) => {

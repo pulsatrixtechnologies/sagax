@@ -702,3 +702,22 @@ same view reads it (`usePinnedHeld`, `MessagesList`, the room `Transcript`,
 `ParallelTaskCard`). A view without a pinned card provides no hold and draws
 every card. Covered by `src/components/ChatView.pinned-once.dom.test.ts`
 (a guard test) and `src/components/GroupView.pinned-once.test.ts`.
+
+### Personal approval rules and defaults
+
+- `POST /api/approval-rules/preview` takes `{ sentence }`. It returns `draft`,
+  `missing` and the canonical `scope` when a target is recognized. The parser
+  recognizes explicit tool IDs and quoted bot names owned by the caller. For
+  example, use the sentence ``Always deny tool Read on file_path
+  `/demo/notes.txt` for all my bots``. Unsupported conditions leave fields open.
+- `POST /api/approval-rules` takes the confirmed fields `{ confirmed: true,
+  behavior, botId, tool, target }`. Use `botId: null` for all owned bots.
+  Select `{ kind: "any" }` for the entire tool or `{ kind: "arguments", values }`
+  for named arguments. A protected change returns a security-key challenge
+  for the normalized scope. Resend with its `stepUp` answer to save.
+- `GET /api/approval-rules/default` returns `{ mode }`. `PUT` accepts `ask`,
+  `auto`, `full` or `null` to clear the preference. `PUT
+  /api/approval-rules/default/:botId` makes an owned bot follow the current
+  owner's default again. Existing bot-specific levels stay explicit. New
+  bots follow their owner's preference when created without a bot-specific
+  choice. Organization policy and execution consent still apply.

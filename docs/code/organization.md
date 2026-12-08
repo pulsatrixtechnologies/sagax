@@ -174,6 +174,90 @@ it for one of its bots.
   S4-9 in `server/org/org-rights.e2e.test.ts` (owner's subscription by default,
   each person with their default model).
 
+## An organization account for bots' routines (D-20261207-039, 2026-12-07)
+
+Decisions D-20261207-039, -042 to -045: some bots run routines for the
+whole organization and drained their owner's own subscription. An
+administrator names one of their own sign-ins on this server (an account
+they added in Sagax, distinct from their personal one; no token is typed,
+copied or stored) as an organization account for bots, in the Perspicax
+console, and names the bots whose routines it pays.
+
+- The rule, one place: `orgBotAccountStep` (`server/org/org-bot-accounts.ts`),
+  read by `resolveEngineAccess` before the payer's own forms (rank 1 of
+  `docs/credential-order.md`, the explicit pick). It applies to a named bot's
+  unattended turns (`owner-routine`: a routine, a webhook, the bot's own
+  wake, D-20261207-042, D-20261207-054) and to a hop that work starts only
+  when the caller's own turn is `owner-routine` (`peer` copies the accounts
+  already carried, D-20261207-053; the routine's account wins over a
+  teammate's own, and each teammate does not have to be named). A peer turn
+  that carried nothing does not take the caller's own grants. A person's
+  chat turn, and a hop that carries no account, keep today's who pays. The
+  account of the turn's engine provider serves
+  (`via: "org-account"`, payer the organization, `orgBotAccount` its id); the
+  turn runs from the holder's own login folder, read by the engine as a
+  subscription (`orgBotAccountAccess`, identity `org-account:<id>`, never a
+  warm process of anyone else's).
+- It waits, never a personal account (D-20261207-043): when the account
+  cannot serve (signed out, refused since, its holder disabled), the plan is
+  `no_access` / `org_account_waiting`. A hop whose engine is another provider
+  than the account waits the same way (D-20261207-039). A routine of a bot
+  whose own engine has an account never runs on another engine its owner pays
+  for either (a usage-limit backup, Auto's pick). The bot's own turn on an
+  engine of another provider than its accounts keeps today's payer. The
+  scheduler holds the run with the same queue a usage-limit wait already
+  uses, not a new one (`readinessHoldPlan`): signed out, expired or a
+  disabled holder becomes `waiting` with the reconnect attention, and
+  `resumeEngineReconnectWaits` starts it when the holder signs in again or
+  an administrator names another sign-in. A usage limit on the account
+  (`engine_limit` with the account's label on the check) stays `queued`
+  until the reset, with no 12 hour block and without using the run's one
+  automatic retry. One held run of a routine stands for the occurrences that
+  fire while it is held (the same overlapping rule as a limit wait, including
+  when overlap is queue). The next occurrence does not replace that hold; the
+  skip is counted.
+  The owner is told once per bot and cause (`ownerNoticeTells`), and the
+  account's holder (every active admin once the holder is out) hears it once
+  per account and cause (`noteOrgBotAccountProbe`,
+  `server/index-leaves/orgBotAccounts.ts`), including a limit and a disabled
+  holder. A turn refused for the account's sign-in renews it in the
+  holder's folder, else marks it expired (`subscriptionExpiredCard`), with no
+  card asking the owner to reconnect; the holder's reconnect resumes the runs
+  waiting on it (`resumeEngineReconnectWaits`). Taking the bot off the
+  account ends the hold, and today's payer applies again.
+- Nothing changes for a bot named on no account, for a bot whose own engine
+  is another provider than its accounts, or on a server without an
+  organization.
+- Isolation: the account's own connectors (claude.ai, grok.com) are never
+  mounted for the named bot's routine (the turn's payer is not its speaker:
+  `foreign`); the owner's connectors still reach it through the hub. A
+  person's added account (`accountOwner`) still runs for that person alone.
+- Record: `org-bot-accounts.json` in the data folder, `{ version: 1, accounts:
+  [{ id, label, driver, holderPrincipalId, instanceId, botIds, createdAt,
+  createdBy }] }`, mode 0600 (`server/org/org-bot-account-store.ts`). One
+  account per bot and engine: naming a bot on another account of the same
+  engine moves it.
+- Console: `GET/POST /api/org/admin/bot-accounts...` (`docs/org-admin-api.md`,
+  `server/org/org-admin-bot-accounts.ts`), admin only, no other ceiling, card
+  or switch (D-20261117-122). Naming a bot applies at once (D-20261207-044):
+  its owner gets an `admin-action` notice with how to take the bot off;
+  taking it off or removing the account tells them too.
+- The owner takes their bot off without an admin: `GET` and `PATCH
+  /api/bots/:id/org-accounts { leave: <id> | "all" }`
+  (`server/routes/bot-org-accounts.ts`, the bot's owner or an admin, audited
+  `bot.org_account_leave`), and `sagax_settings` `bot.orgAccounts` (set
+  `leave`).
+- The provider list says which connection can be named (`forBots`,
+  `shared/provider-catalog.ts`, from `shared/org-bot-account.ts`: the sign-ins
+  of Claude, Codex, Grok Build and Kimi Code).
+- Voice and images are unchanged (M-20261128-331): the account pays routine
+  text turns only.
+- Tests: `server/engines/engine-credentials.org-bot-account.test.ts`,
+  `server/org/org-bot-accounts.test.ts`, `server/org/org-admin-bot-accounts.test.ts`,
+  `server/routes/bot-org-accounts.test.ts`,
+  `server/routines/routine-readiness.org-bot-account.test.ts`,
+  `shared/provider-catalog.org-bot-account.test.ts`.
+
 ## Each turn runs on a model its payer can pay for (#1154, 2026-10-27)
 
 Decision: on an organization server every person's turn of a bot, in a 1:1

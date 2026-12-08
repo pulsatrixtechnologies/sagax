@@ -19,6 +19,8 @@ describe("resolveTurnSpeaker", () => {
     expect(resolveTurnSpeaker({ peerAsk: { botId: "b1" }, sender: { id: BOB } })).toEqual({ origin: "peer", fromBotId: "b1" });
     expect(resolveTurnSpeaker({ sender: { id: BOB }, trigger: { kind: "owner" } })).toEqual({ origin: "person", principalId: BOB });
     expect(resolveTurnSpeaker({ automationSource: "schedule" })).toEqual({ origin: "owner-routine" });
+    expect(resolveTurnSpeaker({ automationSource: "webhook" })).toEqual({ origin: "owner-routine" });
+    expect(resolveTurnSpeaker({ automationSource: "proactive" })).toEqual({ origin: "owner-routine" });
     expect(resolveTurnSpeaker({ trigger: { kind: "routine" } })).toEqual({ origin: "owner-routine" });
     expect(resolveTurnSpeaker({ trigger: { kind: "owner" } })).toEqual({ origin: "operator" });
   });

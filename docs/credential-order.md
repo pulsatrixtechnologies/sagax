@@ -6,7 +6,9 @@ the map `shared/credential-matrix.ts` (`docs/credential-matrix.md`).
 ## The four forms
 
 - Personal account: the person's own subscription sign-in.
-- Organization account: the organization's Grok sign-in (`org-account`, #5200).
+- Organization account: the organization's Grok sign-in (`org-account`, #5200),
+  or a sign-in an administrator named for some bots' routines
+  (D-20261207-039, `server/org/org-bot-accounts.ts`).
 - Personal API key: a key that belongs to the person.
 - Organization API key: a key that belongs to the organization.
 
@@ -22,7 +24,13 @@ One idea. Each resolver writes it. This file does not sort candidates.
 
 Engines (`resolveEngineAccess`, `server/engines/engine-credentials.ts`):
 the payer's subscription, then the payer's key, then `org-account` on a
-Grok engine, then `org-key`.
+Grok engine, then `org-key`. Before all of them, a bot's own routine on an
+engine whose provider has an account the organization named for that bot
+runs on that account: it is the explicit pick (rank 1), made by an
+administrator for the bot. When that account cannot serve, the routine
+waits and never falls to its owner's forms, nor to another engine its owner
+pays for (D-20261207-043). A person's chat turn with the bot keeps the
+order above (D-20261207-042).
 
 Voice, realtime, speech, and a phone line (`resolveVoiceKeys`,
 `server/voice/voice-mode.ts`): the connected Grok account, the person's

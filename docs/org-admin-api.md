@@ -1045,6 +1045,81 @@ restoring a shown one changes nothing. An added account is
 `400 added_engine` (it is removed instead). Audited `engines.hide` and
 `engines.restore`.
 
+## Accounts for bots (2026-12-07, D-20261207-039)
+
+An organization account for bots is a sign-in an administrator already made
+on this server (an account they added in Sagax, distinct from their personal
+one), named by the organization, that pays the routines of the bots it names
+before their owners' own accounts. No token is typed, copied or stored: the
+turn runs from the holder's own folder. Rule and record:
+`docs/code/organization.md`, "An organization account for bots' routines".
+
+| Method and path | Role | What |
+|---|---|---|
+| `GET bot-accounts` | admin | the accounts, their state and their bots |
+| `GET bot-accounts/sign-ins` | admin | the console person's own sign-ins here that can be named |
+| `POST bot-accounts` | admin | name one of them, `{ "label", "driver", "instanceId" }` |
+| `POST bot-accounts/{id}/test` | admin | the account's state now |
+| `POST bot-accounts/{id}/remove` | admin | take the account away |
+| `POST bot-accounts/{id}/bots` | admin | name a bot on it, `{ "botId" }` |
+| `POST bot-accounts/{id}/bots/{bot}/remove` | admin | take a bot off it |
+
+### `GET bot-accounts`
+
+`{ "accounts": [{ "id", "label", "provider", "engine", "holder", "instanceId", "state", "until"?, "createdAt", "bots": [{ "id", "name", "owner" }] }] }`
+
+- `provider`: the engine's driver (`claudeAgent`, `codex`, `grokAgent`,
+  `kimiAgent`), `engine` its display name. `holder` and `owner` are people
+  (`{ principalId, sub, name }`).
+- `state`: `connected`; `signed_out` or `expired` (its holder signs in to it
+  again in Sagax, Settings > Providers); `holder_disabled` (name another
+  account); `limited` (its engine refused it at its usage limit, back at
+  `until`, epoch ms, when known). The unattended work of its bots, and the
+  work that hands to other bots, is held until the account can serve again
+  (a sign-in, the limit's reset, or another sign-in named here). It never
+  runs on a personal account (D-20261207-043, D-20261207-053). One held run
+  of a routine stands for the firings that come while it waits.
+
+### `GET bot-accounts/sign-ins`
+
+`{ "signIns": [{ "driver", "instanceId", "engine", "label", "added", "state" }] }`:
+the console person's own signed-in accounts on this server for the engines an
+organization can name (`shared/org-bot-account.ts`), less those already named.
+`added` is an account added beside the provider's first one; `state` is
+`connected` or `expired`. The provider list says the same per connection
+(`forBots` in `GET /api/me/providers/catalog`).
+
+### `POST bot-accounts`
+
+`{ "label", "driver", "instanceId" }`: `label` one line of at most 80
+characters; `driver` and `instanceId` one of `GET bot-accounts/sign-ins`.
+Answers `201 { "account", "accounts" }`. Refusals: `400 bad_request`,
+`400 driver_not_supported`, `400 sign_in_not_found` (only the console
+person's own sign-in, present here, can be named), `409 already_named`.
+No count of accounts (D-20261117-122). Audited `bot_accounts.name`.
+
+### `POST bot-accounts/{id}/test`
+
+`{ "state", "until"?, "account" }`, read from the holder's sign-in and the
+engine's refusal record; nothing is sent to the provider.
+
+### `POST bot-accounts/{id}/remove`
+
+Answers `{ "ok": true, "accounts" }`. Each named bot's owner is told that
+its routines are back on their own account. Audited `bot_accounts.remove`.
+
+### `POST bot-accounts/{id}/bots`, `POST bot-accounts/{id}/bots/{bot}/remove`
+
+`{ "botId" }`: any bot of this server. It applies at once (D-20261207-044):
+the bot's owner gets an `admin-action` notice saying so and how to take the
+bot off it (asking the bot, `sagax_settings` `bot.orgAccounts`, or
+`PATCH /api/bots/{id}/org-accounts { "leave" }`), never the administrator
+about their own bot. A bot has one account per engine: naming it on
+another account of the same engine moves it (`movedFrom`). Taking it off
+tells the owner too. Answers `{ "account", "accounts" }`;
+`404 account_not_found`, `404 bot_not_found`. No count of bots
+(D-20261117-122). Audited `bot_accounts.bot_add` and `bot_accounts.bot_remove`.
+
 ## Usage and cost
 
 `GET usage` (above) carries the settled `engine`, `model` and

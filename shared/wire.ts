@@ -870,7 +870,7 @@ export interface WireAccessCard {
    * refused and could not be refreshed: they reconnect it.
    * `out_of_credit` (#4233): the engine's account is out of credit and a
    * backup runs meanwhile (`meanwhile`): credit is added with the provider. */
-  cause?: "payer_disabled" | "no_credentials" | "server_engine_not_allowed" | "owner_model_offline" | "sign_in_expired" | "out_of_credit";
+  cause?: "payer_disabled" | "no_credentials" | "server_engine_not_allowed" | "owner_model_offline" | "sign_in_expired" | "out_of_credit" | "org_account_waiting";
   /** The bot's routine: it runs on its owner's credentials only. */
   routine?: true;
   /** #1137: the bot's name, when the card was written. */

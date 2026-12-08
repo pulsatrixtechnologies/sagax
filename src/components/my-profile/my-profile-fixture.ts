@@ -110,6 +110,20 @@ function answer(path: string, options: Required<Pick<ProfileFixture, "organizati
       { key: "phone", name: "Pocket phone", kind: "phone", platform: "ios", online: false, lastSeenAt: NOW - 5 * HOUR, access: null, current: false, desktopId: null },
     ] : [] };
   }
+  // Knowledge (lot 11): an older server has none of these routes. Empty lists still show the rows, with a zero.
+  if (path === "/api/custom-rules") return options.data === "none" ? null : { rules: full ? [
+    { id: "r-all", when: "send the weekly note", behavior: "ask", botId: null, enabled: true, riskScope: [], createdAt: 1, updatedAt: 1, compiled: { recognized: true } },
+    { id: "r-ada", when: "delete a folder", behavior: "deny", botId: "ada", enabled: true, riskScope: [], createdAt: 2, updatedAt: 2 },
+    { id: "r-org", when: "pay an invoice", behavior: "deny", botId: null, org: true, enabled: true, riskScope: [], createdAt: 3, updatedAt: 3, compiled: { recognized: true } },
+  ] : [], orgPolicy: { alwaysAllow: true }, products: [] };
+  if (path === "/api/approval-rules") return options.data === "none" ? null : { rules: full ? [
+    { id: "a-all", botId: null, tool: "bash", scope: {}, behavior: "ask", description: "Ask before a shell command" },
+    { id: "a-ada", botId: "ada", tool: "bash", scope: {}, behavior: "allow", description: "Allow reading notes", botName: "Ada" },
+  ] : [] };
+  if (path === "/api/me/skills-library") return options.data === "none" ? null : { skills: full ? [
+    { name: "release-notes", description: "Draft a release note", source: "local-import", enabled: true, tags: [], version: null, importedAt: "2026-12-01T00:00:00.000Z", warnings: [], assignedBots: [{ id: "ada", name: "Ada" }] },
+    { name: "standup", description: "Write the morning standup", source: "local-import", enabled: false, tags: [], version: null, importedAt: "2026-12-01T00:00:00.000Z", warnings: [], assignedBots: [] },
+  ] : [] };
   return null;
 }
 

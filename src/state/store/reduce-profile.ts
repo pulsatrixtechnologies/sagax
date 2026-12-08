@@ -62,6 +62,7 @@ function withParams(params: ProfileViewParams): ProfileViewParams {
   return {
     ...(params.routineId ? { routineId: params.routineId } : {}),
     ...(params.noteId ? { noteId: params.noteId } : {}),
+    ...(params.focusSearch ? { focusSearch: true } : {}),
     ...(params.personId?.trim() ? { personId: params.personId.trim() } : {}),
     // General is the profile's first tab: kept as no tab at all
     ...(params.tab && params.tab !== "general" && !params.personId?.trim() ? { tab: params.tab } : {}),

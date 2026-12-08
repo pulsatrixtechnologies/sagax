@@ -238,7 +238,8 @@ describe("My profile: the tabs", () => {
     await tab(mounted, "knowledge");
     const knowledge = mounted.container.querySelector('[data-my-profile-section="knowledge"]')!;
     expect(knowledge.querySelector("h3")?.textContent).toBe("What your bots know and follow");
-    expect(rows(mounted.container, "knowledge")).toEqual(["memory", "proposals", "pinned"]);
+    // Lot 11 [M-20261207-056]: Global rules and Skills are rows of this tab, after Memory's digest.
+    expect(rows(mounted.container, "knowledge")).toEqual(["memory", "proposals", "pinned", "rules", "skills"]);
     expect(text(mounted.container, '[data-bot-profile-row="memory"]')).toContain("MemoryWhat your bots know about you · 128 notes");
     expect(text(mounted.container, '[data-bot-profile-row="proposals"]')).toContain("2 proposals to review");
     expect(text(mounted.container, '[data-bot-profile-row="pinned"]')).toContain("Release checklistPinned · Ada's memory · changed 2 hr ago");
@@ -347,8 +348,11 @@ describe("My profile: with nothing yet", () => {
     expect(text(container, "[data-page-empty-title]")).toBe("No schedules yet.");
     expect(text(container, '[data-my-profile-open="routines"]')).toBe("Open");
     await tab(mounted, "knowledge");
-    expect(rows(container, "knowledge")).toEqual(["memory"]);
+    // The rules and skills rows stay at zero, so add still has a place (M-20261207-056).
+    expect(rows(container, "knowledge")).toEqual(["memory", "rules", "skills"]);
     expect(text(container, '[data-bot-profile-row="memory"]')).toContain("What your bots know about you · Your bots' notes show here once they write some.");
+    expect(text(container, '[data-bot-profile-row="rules"]')).toContain("0 rules every bot follows");
+    expect(text(container, '[data-bot-profile-row="skills"]')).toContain("0 installed");
   });
 
   it("the empty states' buttons open their view", async () => {
@@ -377,9 +381,13 @@ describe("My profile: with nothing yet", () => {
     expect(container.querySelector("[data-my-profile-settings]")).toBeNull();
     expect([...container.querySelectorAll("[data-my-profile-banner-bar] button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Close"]);
     await tab(mounted, "knowledge");
-    expect(rows(container, "knowledge")).toEqual(["memory"]);
+    // An older server has no rules or skills route: the rows stay, without a number (M-20261207-056).
+    expect(rows(container, "knowledge")).toEqual(["memory", "rules", "skills"]);
     expect(text(container, '[data-bot-profile-row="memory"] [data-card-row-open]')).toContain("What your bots know about you");
     expect(text(container, '[data-bot-profile-row="memory"]')).not.toContain("notes");
+    expect(text(container, '[data-bot-profile-row="rules"]')).toContain("Add, change or remove");
+    expect(text(container, '[data-bot-profile-row="rules"]')).not.toContain("rules every bot");
+    expect(text(container, '[data-bot-profile-row="skills"]')).not.toContain("installed");
   });
 });
 

@@ -9,11 +9,13 @@
 // the tabs, each tab's body and the settings window. A colleague's profile page (ColleagueProfilePage.tsx,
 // D-20261207-003) draws the same banner bar, head, figures and level card from here.
 import { useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { loadAchievements, useAchievements } from "@/lib/achievements";
 import { profileTabs, profileTabShown, type ProfileTab } from "@/lib/my-profile";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { achievementCategoryCounts } from "../achievements/achievement-filters";
+import { PluginsPanel } from "../lazy-panels";
 import { AchievementsScreen } from "../lazy-profile-screens";
 import type { OpenProfileView } from "./profile-sections";
 import { ProfileHostContext, useProfileInnerBack } from "./ProfileViewFrame";
@@ -40,17 +42,22 @@ export function MyProfilePage({ organization, view = "profile" }: {
   const storedTab = useStoreSelector((state) => state.profileView.tab);
   const appSettingsOpen = useStoreSelector((state) => state.appSettingsOpen);
   const sidePanelOpen = useStoreSelector((state) => state.settingsOpen || state.computerOpen);
+  const pluginsOpen = useStoreSelector((state) => state.pluginsOpen);
   const profileSettings = view === "profile-edit";
-  // The tab's own back step (the Achievements screen's open achievement) is named to the page, not to the host, so
-  // the page asks it after its own: Escape and Cmd+[ close what is open over the profile first (Sagax's Settings,
-  // opened by the photo's crop, then the profile settings window, then the bot or room side panel), then what the
-  // tab has open, then leave.
+  // The tab's own back step (the Achievements screen's open achievement, the Knowledge rules window) is named to the
+  // page, not to the host, so the page asks it after its own: Escape and Cmd+[ close what is open over the profile
+  // first (Sagax's Settings, opened by the photo's crop, then Connect apps, then the profile settings window, then
+  // the bot or room side panel), then what the tab has open, then leave.
   const host = useContext(ProfileHostContext);
   const tabStep = useRef<(() => boolean) | null>(null);
   const tabHost = useMemo(() => (host ? { ...host, innerBack: tabStep } : null), [host]);
   useProfileInnerBack(() => {
     if (appSettingsOpen) {
       dispatch({ type: "toggleAppSettings", open: false });
+      return true;
+    }
+    if (pluginsOpen) {
+      dispatch({ type: "togglePlugins", open: false });
       return true;
     }
     if (profileSettings) {
@@ -91,6 +98,7 @@ export function MyProfilePage({ organization, view = "profile" }: {
         <ProfileTabPanel tab={tab}>{body[tab]()}</ProfileTabPanel>
       </ProfileHostContext>
       {profileSettings && <ProfileSettingsWindow onClose={() => dispatch({ type: "profileBack" })} />}
+      {pluginsOpen && (typeof document === "undefined" ? <PluginsPanel /> : createPortal(<PluginsPanel />, document.body))}
     </>
   );
 }

@@ -1,4 +1,5 @@
 // Surface and modal cases of reduceUi (#1383 function-size split).
+import { isProfilePage } from "@/lib/profile-views";
 import type { Action, AppState, ProfilePanelSnapshot } from "./model";
 import { closedRightPanels } from "./reduce-views";
 
@@ -29,7 +30,7 @@ export function reduceUiSurfaces(
       // #4420, #4470: opened from the bot's profile page, its window opens
       // over that page: the view under it stays the profile's, so the
       // profile is not left and closing it returns there.
-      const inProfile = Boolean(action.inProfile && state.personaEditor);
+      const inProfile = Boolean(action.inProfile && (state.personaEditor || isProfilePage(state.activeView)));
       return {
         ...state,
         activeView: inProfile ? state.activeView : "apps",

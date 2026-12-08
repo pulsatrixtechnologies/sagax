@@ -1367,10 +1367,9 @@ export interface AppState {
    * routine run opens. ChatView renders it. */
   codingChat: import("../../lib/coding-chat").CodingChatTarget | null;
   /** a link that opens Connect apps on one tab: Pages (the published
-   * pages), Providers (once My accounts: the old name "accounts" still
-   * leads there, see the togglePlugins action), Sources or Bots (Browse
-   * Bots, 2026-10-29: openBotCatalog leads there) */
-  pluginsPage: "pages" | "providers" | "sources" | "bots" | null;
+   * pages), Providers (the old name "accounts" still leads there), Sources,
+   * Bots, or a kind (Skills, Connectors, Plugins: that kind, on Yours) */
+  pluginsPage: "pages" | "providers" | "sources" | "bots" | "skills" | "connectors" | "plugins" | null;
   /** Legacy flag for the old Triggers pop-up. 2026-11-01 (lot 2): toggleTriggers
    * opens Automations > Webhooks instead; this stays false. Kept so older
    * bot-act callers and tests still type-check. */
@@ -1862,10 +1861,10 @@ export type Action =
    * notification of a routine run refused in another person's thread. */
   | { type: "openBotActivity"; botId: string; itemId: string }
   | { type: "botActivityOpened" }
-  /** `inProfile`: opened from the bot's profile page, its window opens over
-   * that page, which stays open behind it (#4420, #4470); ignored when no
-   * profile page is open. */
-  | { type: "togglePlugins"; open?: boolean; surface?: "apps" | "mcp"; botId?: string | null; page?: "pages" | "providers" | "accounts" | "sources" | "bots" | null; focusApps?: string[]; inProfile?: boolean }
+  /** `inProfile`: opened over a profile page (a bot's, or My profile), which
+   * stays open behind the window (#4420, #4470); ignored unless that page is
+   * open. `page` may name a tab or a kind (Skills, Connectors, Plugins). */
+  | { type: "togglePlugins"; open?: boolean; surface?: "apps" | "mcp"; botId?: string | null; page?: "pages" | "providers" | "accounts" | "sources" | "bots" | "skills" | "connectors" | "plugins" | null; focusApps?: string[]; inProfile?: boolean }
   | { type: "toggleTriggers"; open?: boolean }
   | { type: "toggleMemoryManager"; open?: boolean }
   | { type: "toggleNewBot"; open?: boolean }

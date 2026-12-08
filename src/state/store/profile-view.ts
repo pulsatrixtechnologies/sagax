@@ -16,6 +16,8 @@ export type ProfileViewParams = {
   personId?: string;
   /** memory-note: the note. */
   noteId?: string;
+  /** memory: put the caret in the notes search. Set only by Knowledge's Search pill. */
+  focusSearch?: boolean;
   /** The tab the profile shows (General when absent); the `achievements` view is the Achievements tab. Kept while a
    * view the profile opened shows (its settings window, a Tools page), so back lands on the tab the person left. */
   tab?: ProfileTab;

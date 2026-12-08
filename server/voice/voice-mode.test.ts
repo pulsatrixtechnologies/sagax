@@ -704,6 +704,20 @@ describe("voice mode routes", () => {
     expect(malformed.status).toBe(400);
   });
 
+  it("confirms a speculative utterance on its own call and rejects an invalid id", async () => {
+    const callSession = { start: vi.fn(), end: vi.fn(), confirm: vi.fn() };
+    const { call } = harness({ callSession });
+    const body = { state: "confirm", callId: "call-12345678", utteranceId: "utt-12345678" };
+    const valid = await call({ method: "POST", path: "/api/bots/b-quasar/voice/call", body });
+    expect(valid.status).toBe(200);
+    expect(callSession.confirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ threadId: "t-ada" }), body.callId, body.utteranceId,
+    );
+    const invalid = await call({ method: "POST", path: "/api/bots/b-quasar/voice/call", body: { ...body, utteranceId: "?" } });
+    expect(invalid.status).toBe(400);
+    expect(callSession.confirm).toHaveBeenCalledTimes(1);
+  });
+
   it("reads auto on a French computer as French with formatting, ignores a malformed locale, and hands back the words without fillers", async () => {
     const { call, xai } = harness();
     xai.transcribe.mockResolvedValueOnce({ text: "Euh, peux-tu regarder le billet euh de CONTOSO?" });

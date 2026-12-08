@@ -17,6 +17,7 @@
 // Every request names a bot the person may use (the visibility gate already
 // hides the others) and, when given, a thread they may post to. Each speak
 // and transcribe is recorded in the usage ledger with `access` (the via).
+import { handleVoiceCallSession } from "./voice-call-session-route.ts";
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
@@ -53,7 +54,7 @@ import {
 import { createSpeechSession } from "./voice-speech-session.ts";
 import { RealtimeCallBridge, REALTIME_SAMPLE_RATE } from "./realtime-call.ts";
 import type { RealtimeVoiceMode } from "./realtime-call-host.ts";
-import { firstAudioNotice, parseVoiceAudioTiming, providerFallbackNotice, streamedTranscriptNotice, uploadedTranscriptNotice, type VoiceAudioTiming } from "./voice-timing.ts";
+import { firstAudioNotice, providerFallbackNotice, streamedTranscriptNotice, uploadedTranscriptNotice, type VoiceAudioTiming } from "./voice-timing.ts";
 import { openHttpSpeechStream } from "../tts/http-speech-stream.ts";
 import { voiceFullDuplexEnabled } from "./voice-call-duplex.ts";
 import {
@@ -118,7 +119,6 @@ export function isVoiceSocketPath(path: string): boolean {
 /** The same answers for no bot: GET /api/voice/status, GET /api/voice/voices, POST /api/voice/speak. */
 const OWN_ROUTE = /^\/api\/voice\/(status|voices|speak)$/;
 const LEGACY_ROUTE = /^\/api\/tts\/(prepare|voices|speak)$/;
-const CALL_ID = /^[A-Za-z0-9_-]{8,80}$/;
 /** A turn's end warms the connection to xAI's speech at most this often. */
 export const LISTEN_WARM_EVERY_MS = 2_000;
 /** The most audio one live call may stream (16 kHz 16-bit mono: 2 hours). */
@@ -303,6 +303,7 @@ export interface VoiceModeDeps {
     end(target: VoiceTarget, callId: string, auth?: RequestAuth): void;
     /** The page heard the first words of a call turn's answer: its audio
      * stages (numbers only) for the Events lens. */
+    confirm?(target: VoiceTarget, callId: string, utteranceId: string): void;
     heard?(target: VoiceTarget, callId: string, audio: VoiceAudioTiming): void;
   };
   now?: () => number;
@@ -647,7 +648,7 @@ function handshake(req: IncomingMessage): { key: string } | { status: number; er
 
 /** At most this many keyterms go back with a call's start (the same cap as
  * server/voice/voice-keyterms.ts, and what SFSpeechRecognizer takes well). */
-export const VOICE_CALL_KEYTERM_MAX = 100;
+export { VOICE_CALL_KEYTERM_MAX } from "./voice-call-session-route.ts";
 
 function createSpeechAction(env: any) {
   const { adapterOf, deps, sayFallback, socketRefusal } = env;
@@ -1131,32 +1132,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     : deps.target(auth, botId, typeof rawThread === "string" ? rawThread : undefined);
   if ("status" in target) return json(res, target.status, { error: target.error });
 
-  // the call's start and end need no key: they only say the thread is on a call
-  if (action === "call") {
-    const record = body as Record<string, unknown>;
-    const callId = record.callId;
-    const state = record.state;
-    if (typeof callId !== "string" || !CALL_ID.test(callId)) return json(res, 400, { error: "callId must be a call id" });
-    if (state !== "start" && state !== "alive" && state !== "end" && state !== "heard") return json(res, 400, { error: "state must be start, alive, end or heard" });
-    if (state === "heard") {
-      const audio = parseVoiceAudioTiming(record.audio);
-      if (!audio) return json(res, 400, { error: "audio must carry the stages in milliseconds" });
-      deps.callSession?.heard?.(target, callId, audio);
-      return json(res, 200, { ok: true });
-    }
-    const language = record.language === undefined ? undefined : record.language;
-    if (language !== undefined && !isVoiceModeLanguage(language)) return json(res, 400, { error: "unknown language" });
-    if (!deps.callSession) return json(res, 404, { error: "call sessions are not available" });
-    if (state === "end") deps.callSession.end(target, callId, auth);
-    else deps.callSession.start(target, callId, language as string | undefined, auth, state === "alive");
-    if (state !== "start") return json(res, 200, { ok: true });
-    // the phone recognizes speech itself: the same words the server's
-    // speech to text expects, for its own recognizer (target() already
-    // checked this person may use this thread)
-    let keyterms: string[] = [];
-    try { keyterms = (deps.keyterms?.(target, speaker) ?? []).slice(0, VOICE_CALL_KEYTERM_MAX); } catch { keyterms = []; }
-    return json(res, 200, { ok: true, keyterms });
-  }
+  if (action === "call") return handleVoiceCallSession(res, json, deps, target, auth, speaker, body as Record<string, unknown>);
 
   const keysUrl = deps.keysUrl?.();
   const admin = deps.isAdmin?.(auth) === true;

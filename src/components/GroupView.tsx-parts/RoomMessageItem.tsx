@@ -48,6 +48,7 @@ type RunMeta = {
 
 export function RoomMessageItem({
   message: m,
+  askedBy,
   accessPlace,
   run,
   newDay,
@@ -76,6 +77,8 @@ export function RoomMessageItem({
   dispatch,
 }: {
   message: Message;
+  /** who asked, on a lone step of a burst */
+  askedBy?: string;
   accessPlace?: AccessNoticePlace;
   run: RunMeta;
   newDay: boolean;
@@ -196,14 +199,14 @@ export function RoomMessageItem({
     ) : m.kind === "activity" && shownCwWidget(m.tool) ? (
       <div className="flex flex-col gap-2">
         <CwWidgetView widget={m.tool!.widget!} brand={m.tool!.product} threadId={group.threadId} botId={m.from?.botId} />
-        {roomActivityVisible(m, showToolCalls) ? <RoomToolChip message={m} roomId={group.id} live={liveTools.has(m.id)} /> : null}
+        {roomActivityVisible(m, showToolCalls) ? <RoomToolChip message={m} roomId={group.id} live={liveTools.has(m.id)} askedBy={askedBy} /> : null}
       </div>
     ) : m.kind === "activity" && m.tool ? (
       roomActivityVisible(m, showToolCalls) ? (
         m.dataResult ? <DataResultChip message={m} /> : isStatusActivity(m) ? (
           // a Heavy run's experts are the room's bot that ran it, whoever owns it (M-20261127-178)
           <HeavyLeaderContext value={memberOf(m.from?.botId) ?? null}><StatusActivityRow message={m} /></HeavyLeaderContext>
-        ) : <RoomToolChip message={m} roomId={group.id} live={liveTools.has(m.id)} />
+        ) : <RoomToolChip message={m} roomId={group.id} live={liveTools.has(m.id)} askedBy={askedBy} />
       ) : null
     ) : m.kind === "screen" ? (
       // views on request only (shared/requested-views.ts)

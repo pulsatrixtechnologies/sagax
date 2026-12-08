@@ -4,7 +4,7 @@ import { ChatBusyContext } from "@/components/MessageActions";
 import { openBot, openThread, type Action, type Bot, type ConfigStatus, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { isCancelledTranscriptRow } from "../../../shared/client-cancel";
 import { isPureLeakedSystemHarnessMessage } from "../../../shared/system-message-guard.ts";
-import { failedTurnCause, isEngineLimitFailure, isPreSendRefusal } from "@/lib/failed-turn";
+import { failedTurnCause, isAccountHoldFailure, isEngineLimitFailure, isPreSendRefusal } from "@/lib/failed-turn";
 import { peerLine, peerRelay, peerRequest } from "@/lib/peer-message";
 import { exchangeJumpStays, startsNewStretch, visibleEdge } from "@/lib/bot-exchange";
 import { voiceCallVisibleSpan } from "@/lib/voice-call-transcript";
@@ -319,7 +319,7 @@ export function MessagesListItem({
               nameOf={botNames(bots)}
               renderStep={(step) => (
                 <div className="contents" data-mid={step.id}>
-                  <ActivityChip message={step} place={place} />
+                  <ActivityChip message={step} place={place} askedBy={item.kind === "run" ? item.askedBy?.[step.id] : undefined} />
                 </div>
               )}
               renderMessage={(message) => (
@@ -505,6 +505,8 @@ export function MessagesListItem({
           if (isEngineLimitFailure(m.tool)) return null;
           // #2013: refused before any prompt went out: the composer says it
           if (isPreSendRefusal(m.tool)) return null;
+          // [M-20261207-077] a refused account is gray in the selector
+          if (isAccountHoldFailure(m.tool)) return null;
           return (
             <FailedTurnRow
               tool={m.tool}
@@ -520,7 +522,7 @@ export function MessagesListItem({
           return (
             <>
               <CwWidgetView widget={m.tool!.widget!} brand={m.tool!.product} threadId={threadId} botId={botId} />
-              {showToolCalls ? <ActivityChip message={m} place={place} /> : null}
+              {showToolCalls ? <ActivityChip message={m} place={place} askedBy={item.kind === "message" ? item.askedBy : undefined} /> : null}
             </>
           );
         }
@@ -532,7 +534,7 @@ export function MessagesListItem({
         // teammate was consulted) and whenever the send failed.
         // One rule for every transcript (activityRowShown, #4171).
         if (!activityRowShown(m, showToolCalls, appleMobileWeb)) return null;
-        return <ActivityChip message={m} place={place} />;
+        return <ActivityChip message={m} place={place} askedBy={item.kind === "message" ? item.askedBy : undefined} />;
       }
       case "digest":
         // the summary of the turn's tool chips: shown under the same

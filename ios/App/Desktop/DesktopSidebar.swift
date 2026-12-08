@@ -64,6 +64,17 @@ enum DesktopSidebarState {
 /// The shell's coordinate space, for menus anchored to a row.
 let desktopShellSpace = "desktop-shell"
 
+extension View {
+    /// Reports this view's frame in the shell, so a menu can open beside the control (#6163).
+    func shellFrame(_ frame: Binding<CGRect>) -> some View {
+        background {
+            GeometryReader { geo in
+                Color.clear.onValueChange(of: geo.frame(in: .named(desktopShellSpace)), initial: true) { frame.wrappedValue = $0 }
+            }
+        }
+    }
+}
+
 struct DesktopSidebar: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session

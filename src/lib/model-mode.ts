@@ -2,6 +2,7 @@
 // blurbs and the line a side tooltip shows ("Quick responses · Grok 4.7").
 // The rules and the choosing are server/models/model-mode.ts; the shared
 // shapes are shared/model-mode.ts.
+import { accountHoldReasonKey } from "../../shared/account-hold";
 import { t } from "@/lib/i18n";
 import { effortLabel } from "@/lib/effort-label";
 import { resetTime } from "@/lib/limit-resets";
@@ -52,6 +53,7 @@ export function limitedLine(until: number | null, now = Date.now()): string {
 
 /** The side tooltip's line: what it does, then which model backs it. */
 export function modeTooltip(mode: ModelMode, resolution: ModeResolution | undefined, now = Date.now()): string {
+  if (resolution?.held) return t(accountHoldReasonKey(resolution.held.kind));
   const models = modeModelsLine(mode, resolution, now);
   return models ? t("model.mode.tip", { what: modeBlurb(mode), models }) : modeBlurb(mode);
 }
@@ -66,7 +68,7 @@ export const CHAT_BAR_MODES: readonly ModelMode[] = MODEL_MODES;
  * has answered every mode shows. A mode whose every account is at its usage
  * limit stays (M-20261126-101): it works again at the reset its tooltip says. */
 export function offeredModes(resolutions: Record<ModelMode, ModeResolution> | undefined): ModelMode[] {
-  return CHAT_BAR_MODES.filter((mode) => mode === "auto" || !resolutions || Boolean(resolutions[mode]?.pick || resolutions[mode]?.limited));
+  return CHAT_BAR_MODES.filter((mode) => mode === "auto" || !resolutions || Boolean(resolutions[mode]?.pick || resolutions[mode]?.limited || resolutions[mode]?.held));
 }
 
 /** The mode a selection reads as in the chat bar: one still set on Build

@@ -73,12 +73,50 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         XCTAssertTrue(chrome.contains("ComposerModes.open"), "single-account providers open on their models")
     }
 
+    /// #6163: the menu opens beside the control that opened it. A chip in the
+    /// chat column is not drawn at the top leading edge, over the sidebar.
+    func testModeMenuOpensBesideTheControlNotOverTheSidebar() throws {
+        let menu = CGSize(width: 280, height: 360)
+        let bounds = CGSize(width: 1024, height: 768)
+        let chip = CGRect(x: 420, y: 700, width: 88, height: 28)
+        let origin = ModelMenuPlacement.origin(anchor: chip, menu: menu, bounds: bounds, sidebar: 280)
+        XCTAssertGreaterThan(origin.x, 280, "past the sidebar")
+        XCTAssertEqual(origin.x, 420, accuracy: 1)
+        XCTAssertLessThan(origin.y + menu.height, chip.minY, "above the chip")
+        XCTAssertGreaterThan(origin.y, 8)
+        let row = CGRect(x: 760, y: 180, width: 160, height: 28)
+        let beside = ModelMenuPlacement.origin(anchor: row, menu: menu, bounds: bounds, sidebar: 280)
+        XCTAssertEqual(beside.x, 736, accuracy: 1, "kept inside the window, still beside the row")
+        XCTAssertGreaterThan(beside.x, 280)
+        XCTAssertGreaterThan(beside.y, row.maxY - 1, "a row in the top half opens the menu under it")
+        let capture = ModelMenuPlacement.origin(anchor: .zero, menu: menu, bounds: bounds, sidebar: 280)
+        XCTAssertGreaterThanOrEqual(capture.x, 280)
+        XCTAssertNotEqual(capture, CGPoint(x: 24, y: 96))
+        let shell = try source("App/Desktop/DesktopShell.swift")
+        XCTAssertTrue(shell.contains("ModelMenuPlacement.origin("), "the shell uses the placement")
+        XCTAssertFalse(shell.contains(".padding(.top, 96)"), "no longer pinned over the sidebar")
+        XCTAssertTrue(shell.contains("openModelMenu(fromChat: true, anchor: .zero)"), "a capture with no tap is the chat menu")
+        XCTAssertTrue(shell.contains("let manage: (() -> Void)? = model.modelPickerFromChat ?"), "Manage models only from the chat")
+        let desktopMenu = try source("App/Desktop/DesktopModelMenu.swift")
+        XCTAssertTrue(desktopMenu.contains("var openProviders: (() -> Void)? = nil"))
+        XCTAssertTrue(desktopMenu.contains("onManage: openProviders.map"))
+        XCTAssertFalse(desktopMenu.contains("openProviders()"))
+        XCTAssertTrue(try source("App/Desktop/BotPanelSettings.swift").contains("openModelMenu(fromChat: false"))
+        XCTAssertTrue(try source("App/Desktop/PersonaPagesModelTools.swift").contains("openModelMenu(fromChat: false"))
+        let sheet = try source("App/Features/Chat/ModelMenuSheet.swift")
+        XCTAssertTrue(sheet.contains("if manages, ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: \"parityModelsPage\") { showingModels = true }"))
+    }
+
     /// #5529: the iPad composer chip opens DesktopModelMenu (280 px), not the
     /// phone ModelMenuSheet and not the retired 880 pt DesktopModelPicker.
     func testIPadComposerChipOpensDesktopModeMenu() throws {
         let composer = try source("App/Desktop/DesktopComposer.swift")
         let chip = try member(composer, from: "private var modelChip: some View {")
-        XCTAssertTrue(chip.contains("openModel()"), "chip opens the shell's mode menu")
+        // The chip passes its own frame (#6163). `openModel()` was the same
+        // opener before the frame existed; the call still reaches the shell menu.
+        XCTAssertTrue(chip.contains("openModel(modelChipFrame)"), "chip opens the shell's mode menu beside itself")
+        let chat = try source("App/Desktop/DesktopChat.swift")
+        XCTAssertTrue(chat.contains("openModelMenu(fromChat: true, anchor:"), "the chip's opener is the shell menu")
         XCTAssertFalse(chip.contains("ModelMenuSheet"), "phone sheet stays off the iPad chip")
         XCTAssertFalse(chip.contains("modelMenuOpen"), "no local sheet state")
         let shell = try source("App/Desktop/DesktopShell.swift")

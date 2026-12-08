@@ -80,9 +80,9 @@ describe("own page window: chrome until hover (#2336)", () => {
     render({ follow: true });
     await flush();
     // no × here (M-20261207-067: the system's buttons close the window):
-    // the Download button stands in for the hidden controls, hidden ones
+    // the pin stands in for the hidden controls, hidden ones
     // stay in the tab order and reveal the header when focused
-    const control = host.querySelector("[data-page-download]") as HTMLButtonElement;
+    const control = host.querySelector("[data-page-pin-bar]") as HTMLButtonElement;
     expect(control.tabIndex).toBe(0);
     act(() => { control.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
     expect(surface().dataset.pageChrome).toBe("shown");
@@ -108,10 +108,10 @@ describe("own page window: chrome until hover (#2336)", () => {
     // bar's start cell since the title is centred in its own column (#4099,
     // #4354), so the order is read in the document, not among the header's
     // direct children.
-    const download = host.querySelector("[data-page-download]")!;
+    const pin = host.querySelector("[data-page-pin-bar]")!;
     expect(header.contains(refreshed)).toBe(true);
     expect(refreshed.parentElement!.querySelectorAll("button")).toHaveLength(0);
-    expect(refreshed.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(refreshed.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("follows the cursor that main reports, even over the content frame", async () => {

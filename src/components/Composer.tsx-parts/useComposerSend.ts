@@ -1,3 +1,4 @@
+import { accountHoldGate, accountHoldKey } from "@/lib/account-hold-ui";
 import { sendBlockStops } from "@/lib/send-state";
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { track } from "@/lib/analytics";
@@ -273,6 +274,11 @@ export function useComposerSend({
     // the bot cannot answer now: the draft stays, the line above says why
     // an advisory line (#2013) informs only: sending again is the retry
     if (sendBlockStops(sendBlock)) { sendState.recheck(); return; }
+    // [M-20261207-077] A refused account cannot send until another model is chosen.
+    if (bot) {
+      const held = accountHoldGate(accountHoldKey(bot.id, threadId));
+      if (held?.held) { held.open(); return; }
+    }
     // `/goal stop` typed whole runs the subcommand, never a goal named "stop"
     const typedLoop = parseLoopCommand(text);
     if (typedLoop && attachments.length === 0) {

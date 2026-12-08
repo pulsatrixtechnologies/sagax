@@ -96,6 +96,61 @@ final class MyConnectionsTests: XCTestCase {
         XCTAssertFalse(MyConnectionsRules.validServerName("1abc"))
     }
 
+    /// The add and edit forms word a refusal from the server's code, the
+    /// same sentences as the desktop (`capabilities.reason.*`). A code this
+    /// build does not know stays the server's own sentence.
+    func testFormRefusalWordsEveryCodeAndKeepsAnUnknownSentence() {
+        let words: (String) -> String = { $0 }
+        let expected: [String: String] = [
+            "private_address": "Its address is private: this server cannot reach it.",
+            "tailnet_off": "Its address is on your Tailscale network, which is not connected: your bots reach it only through your own node.",
+            "route_not_ready": "Its address is on your Tailscale network, and this server has no path into it yet: it stays saved and out of your turns.",
+            "computer_off": "Its address is on your own computer, which is not connected to this server: your bots reach it only through Sagax running there.",
+            "computer_network_off": "Its address is on your own computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it.",
+            "computer_outdated": "Its address is on your own computer, where the Sagax app is too old to reach it: update Sagax on that computer.",
+            "https_required": "A personal MCP server uses https://, or http:// on your own computer or your own Tailscale network.",
+            "unresolved": "This server cannot find that address: check its name.",
+            "no_environment": "It needs your environment, which is not set up.",
+            "https_on_computer": "A server on your own computer is reached with http://: https:// cannot work there.",
+            "oauth_on_computer": "A server on your own computer signs in with a token or not at all: this server cannot open its sign-in page.",
+        ]
+        for (code, sentence) in expected {
+            let shown = MyConnections.Server.formRefusal(code: code, serverMessage: "English from the server.", words: words)
+            XCTAssertEqual(shown, sentence, code)
+        }
+        XCTAssertEqual(
+            MyConnections.Server.formRefusal(code: "name_taken", serverMessage: "That name is taken.", words: words),
+            "That name is taken."
+        )
+        XCTAssertEqual(
+            MyConnections.Server.formRefusal(code: nil, serverMessage: "That name is taken.", words: words),
+            "That name is taken."
+        )
+    }
+
+    /// The add and the edit keep the server's code on the error the form
+    /// reads. An unknown code still shows the server's sentence.
+    func testARefusalKeepsTheServersCodeForTheForm() throws {
+        let url = URL(string: "https://example.test/api/me/mcp/servers")!
+        let refused = HTTPURLResponse(url: url, statusCode: 400, httpVersion: nil, headerFields: nil)!
+        let https = Data(#"{"error":"English from the server.","code":"https_required"}"#.utf8)
+        let failure = try XCTUnwrap(CompanionClient.personalServerFailure(refused, https))
+        XCTAssertEqual(failure.code, "https_required")
+        XCTAssertEqual(failure.status, 400)
+        XCTAssertEqual(MyConnectionsRules.shown(failure) { $0 }, MyConnections.Server.formOnlyRefusalWords["https_required"])
+        let unknown = Data(#"{"error":"That name is taken.","code":"name_taken"}"#.utf8)
+        let kept = try XCTUnwrap(CompanionClient.personalServerFailure(refused, unknown))
+        XCTAssertEqual(kept.code, "name_taken")
+        XCTAssertEqual(MyConnectionsRules.shown(kept) { $0 }, "That name is taken.")
+        let accepted = HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: nil)!
+        XCTAssertNil(CompanionClient.personalServerFailure(accepted, Data("{}".utf8)))
+        let other = APIError.status(code: 500, message: "The computer answered with an error.")
+        XCTAssertEqual(MyConnectionsRules.shown(other) { $0 }, other.localizedDescription)
+        let edit = try client.updatePersonalServerRequest(name: "notes", .remote(name: "notes", url: " https://mcp.example.com/mcp ", auth: "oauth", token: nil))
+        XCTAssertEqual(edit.httpMethod, "PUT")
+        XCTAssertEqual(edit.url?.path, "/api/me/mcp/servers/notes")
+    }
+
     func testAddRequestKeepsTheTokenOnlyForTokenAuth() throws {
         let oauth = try client.addPersonalServerRequest(.remote(name: "linear", url: " https://mcp.linear.app/mcp ", auth: "oauth", token: "ignored"))
         let body = try JSONSerialization.jsonObject(with: oauth.httpBody ?? Data()) as? [String: Any]

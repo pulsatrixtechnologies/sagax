@@ -49,7 +49,7 @@ export function botNames(bots: ReadonlyArray<{ id: string; name: string }> | und
  * `place` names where a screen or page tool ran, so a transcript shows the
  * place of every step, not just the current one. Absent for tools that touch
  * no screen. */
-export function ToolActivity({ tool, place = null, nameOf, defaultOpen = false, live = false }: { tool: Tool; place?: Place | null; nameOf?: StepNameOf; defaultOpen?: boolean; /** false for a historical incomplete receipt after a restart */ live?: boolean }) {
+export function ToolActivity({ tool, place = null, nameOf, defaultOpen = false, live = false, askedBy }: { tool: Tool; place?: Place | null; nameOf?: StepNameOf; defaultOpen?: boolean; /** false for a historical incomplete receipt after a restart */ live?: boolean; /** who asked for this step, on the same row */ askedBy?: string }) {
   // Auto Works on: the bot chose where it works from this step on.
   const switched = tool.ok === true ? computerSelectTarget(tool.name, tool.input) : null;
   if (switched) {
@@ -68,6 +68,7 @@ export function ToolActivity({ tool, place = null, nameOf, defaultOpen = false, 
   // Where the tool ran: the person's server environment or their own computer.
   const target = toolExecutionTarget(tool.name, place);
   const status = phase === "running" ? t("toolDetail.running") : phase === "unverified" ? t("toolDetail.unverified") : phase === "failed" ? t("toolDetail.failed") : t("toolDetail.completed");
+  const asker = askedBy?.trim();
   const row = (
     <StepRow
       testId="tool-activity"
@@ -79,10 +80,19 @@ export function ToolActivity({ tool, place = null, nameOf, defaultOpen = false, 
       title={reading.title}
       ariaLabel={t("toolDetail.label", { name: problem ?? reading.label, status })}
       icon={place ? <PlaceIcon place={place} size={13} className="shrink-0" role="img" aria-label={t(placeLabelKey(place))} data-testid="tool-place" /> : undefined}
-      extra={target ? (
-        <span className="shrink-0 text-[11px] text-ink-tertiary" data-testid="tool-target" data-target={target}>
-          · {t(target === "user-sandbox" ? "toolTarget.userSandbox" : "toolTarget.userDesktop")}
-        </span>
+      extra={target || asker ? (
+        <>
+          {target ? (
+            <span className="shrink-0 text-[11px] text-ink-tertiary" data-testid="tool-target" data-target={target}>
+              · {t(target === "user-sandbox" ? "toolTarget.userSandbox" : "toolTarget.userDesktop")}
+            </span>
+          ) : null}
+          {asker ? (
+            <span className="min-w-0 shrink truncate text-[11px] text-ink-tertiary" data-step-asked-by={asker}>
+              {t("chat.incoming.askedBy")} {asker}
+            </span>
+          ) : null}
+        </>
       ) : undefined}
     >
       {() => <ToolStepDetail tool={tool} status={status} nameOf={nameOf} place={place} live={live} />}

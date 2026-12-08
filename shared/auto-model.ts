@@ -1,5 +1,6 @@
 // Auto model (docs/plans/2026-10-08-auto-model.md): the shapes the server
 // records of a pick and the renderer draws. The choosing is server/models/model-auto.ts.
+import type { AccountHoldMark } from "./account-hold.ts";
 import type { ForcedModelMode, ModeResolution, ModelMode } from "./model-mode.ts";
 
 /** What kind of work a task is. */
@@ -65,4 +66,7 @@ export interface AutoModelPreview {
   serves?: string[];
   /** #4900: what each composer mode would run for this person now. */
   modes?: Record<ModelMode, ModeResolution>;
+  /** [M-20261207-077] Accounts refused for this person, remembered until
+   * they are connected again. Absent when none are. */
+  holds?: AccountHoldMark[];
 }

@@ -355,10 +355,14 @@ struct DesktopVoiceSettings: View {
     }
 
     private func label(_ provider: String) -> String {
-        VoiceProviderChoice.label(provider, system: AppStrings.localized("Built-in Mac voices"), chatterbox: AppStrings.localized("Chatterbox (local)"))
+        VoiceProviderChoice.label(
+            provider, system: AppStrings.localized("Built-in Mac voices"), chatterbox: AppStrings.localized("Chatterbox (local)"),
+            names: status?.providerLabels ?? [:], computer: AppStrings.localized("This computer"), server: AppStrings.localized("Server"))
     }
 
     private func noKey(_ name: String) -> String { String(format: AppStrings.localized("%@ (no key)"), name) }
+
+    private func unavailable(_ name: String) -> String { "\(name) (\(AppStrings.localized("Unavailable")))" }
 
     var body: some View {
         let tts = settings.personTts
@@ -373,7 +377,7 @@ struct DesktopVoiceSettings: View {
                 DesktopDescribedRow(Text("Bot's voice"), help: Text("Only the providers you have a key for are offered. If one fails or reaches its limit, another one you have takes over by itself, and the conversation's Events tab says so."), identifier: "voiceProviders.tts") {
                     DesktopPillSelect(
                         options: VoiceProviderChoice.options(offered: status?.offeredTts ?? [], all: VoiceModeSettings.ttsProviders, picked: tts,
-                                                             auto: AppStrings.localized("Auto"), label: label, noKey: noKey),
+                                                             auto: AppStrings.localized("Auto"), label: label, noKey: noKey, unavailable: unavailable),
                         selection: tts, label: Text("Bot's voice"), identifier: "desktop-settings.voice.tts"
                     ) { value in
                         note = nil
@@ -407,7 +411,7 @@ struct DesktopVoiceSettings: View {
                 DesktopDescribedRow(Text("Speech to text"), help: Text("Who turns what you say into text on a call and in dictation."), identifier: "voiceProviders.stt") {
                     DesktopPillSelect(
                         options: VoiceProviderChoice.options(offered: status?.offeredStt ?? [], all: VoiceModeSettings.sttProviders, picked: stt,
-                                                             auto: AppStrings.localized("Auto"), label: label, noKey: noKey),
+                                                             auto: AppStrings.localized("Auto"), label: label, noKey: noKey, unavailable: unavailable),
                         selection: stt, label: Text("Speech to text"), identifier: "desktop-settings.voice.stt"
                     ) { value in
                         voiceRaw = settings.withStt(value == "auto" ? nil : value).encoded

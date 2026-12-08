@@ -10,6 +10,7 @@ import { localizedEngineCause } from "@/lib/engine-error-text";
 import { plainErrorLine } from "@/lib/plain-error";
 import { stepLabel } from "@/lib/step-label";
 import type { Bot, InstanceInfo, Message } from "@/state/store";
+import { accountHoldKind } from "../../shared/account-hold";
 import { failedTurnCause } from "../../shared/failed-turn";
 import { isEngineLimitWords } from "../../shared/engine-limit-words";
 import { preSendRefusalKind } from "../../shared/presend-refusal";
@@ -58,6 +59,15 @@ export function isPreSendRefusal(tool: ActivityTool): boolean {
   return preSendRefusalKind(cause, { setup: tool.setup, claudeUpdate: tool.claudeUpdate, limitResetsAt: tool.limitResetsAt }) !== null;
 }
 
+/** [M-20261207-077] The account refused this model (plan, key, credits,
+ * signed out, or the account itself). The chat draws no red row. A usage
+ * limit is not this: the conversation's limit line already covers it. */
+export function isAccountHoldFailure(tool: ActivityTool): boolean {
+  const cause = failedTurnCause(tool.name);
+  if (cause === null || isEngineLimitWords(cause)) return false;
+  return accountHoldKind(cause) !== null;
+}
+
 /** The engine a bot's turns run on — what its failed-turn row is about. */
 export function botEngine(bot: Bot | undefined, instances: InstanceInfo[]): InstanceInfo | undefined {
   return bot && instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
@@ -87,6 +97,10 @@ export function activityPreview(tool: ActivityTool, engine: InstanceInfo | undef
   if (cause !== null && isClientCancellation(cause)) return t("chat.turnStopped");
   if (cause === null) return reactionPreview(tool) ?? tool.name;
   const signedOut = signedOutEngine(tool, engine);
+  const hold = accountHoldKind(cause);
+  // A long provider refusal (plan, key, account) is not repeated in the list.
+  // A sign-in line keeps the words the list already uses.
+  if (!signedOut && (hold === "subscription" || hold === "key" || hold === "refused")) return t("model.hold.preview");
   const shown = localizedEngineCause(cause) ?? cause;
   return signedOut ? t("sidebar.preview.signedOut", { name: signedOut.displayName }) : plainErrorLine(shown) ?? shown;
 }

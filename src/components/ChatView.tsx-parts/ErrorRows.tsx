@@ -5,7 +5,7 @@ import { CODEX_USAGE_URL, codexUsageLimitReached } from "../../../shared/codex-u
 import { ClaudeUpdatePrompt } from "../ClaudeUpdatePrompt";
 import { MacCuaRecoveryActions } from "../MacCuaRecoveryActions";
 import { macCuaPermissionMessage, missingMacCuaPermissions } from "@/lib/mac-cua-permissions";
-import { failedTurnCause, isEngineLimitFailure, signedOutEngine } from "@/lib/failed-turn";
+import { failedTurnCause, isAccountHoldFailure, isEngineLimitFailure, signedOutEngine } from "@/lib/failed-turn";
 import { localizedEngineCause } from "@/lib/engine-error-text";
 import { plainErrorLine } from "@/lib/plain-error";
 import { openPlaceAction, placeRowViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view";
@@ -167,6 +167,9 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId }: {
   if (signedOut && tool.setup && engine && !(engine.snapshot.state === "available" && engine.snapshot.authenticated !== false)) {
     return <div className="flex justify-start"><EngineSetup instance={engine} className="text-ink-secondary" /></div>;
   }
+  // [M-20261207-077] A refused account is gray in the selector, never a red
+  // row, including a turn an older server already stored.
+  if (isAccountHoldFailure(tool)) return null;
   const rawCause = failedTurnCause(tool.name) ?? tool.name;
   const cause = localizedEngineCause(rawCause) ?? rawCause;
   // A content-filter or length cut: keep the partial reply, mark it with a

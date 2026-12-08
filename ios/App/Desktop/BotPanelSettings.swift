@@ -69,6 +69,8 @@ struct BotPanelModel: View {
 
     @State private var instances: [Instance] = []
     @State private var saving = false
+    /// The Default model row, so the mode menu opens under it (#6163).
+    @State private var modelRowFrame: CGRect = .zero
 
     private var selection: ModelSelection { bot.currentTaskModelSelection }
     private var instance: Instance? { instances.first { $0.instanceId == selection.instanceId } }
@@ -91,7 +93,7 @@ struct BotPanelModel: View {
                     }
                     .frame(width: 118, alignment: .leading)
                     Spacer(minLength: 0)
-                    Button { model.modelPickerOpen = true } label: {
+                    Button { model.openModelMenu(fromChat: false, anchor: modelRowFrame) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "asterisk")
                                 .font(.system(size: 12, weight: .bold))
@@ -115,6 +117,7 @@ struct BotPanelModel: View {
                     .buttonStyle(.plain)
                     .disabled(bot.busy == true)
                     .accessibilityIdentifier("desktop-panel-model")
+                    .shellFrame($modelRowFrame)
                 }
             }
             if !levels.isEmpty {

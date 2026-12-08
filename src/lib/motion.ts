@@ -12,6 +12,13 @@ export const MOTION_MS = {
   base: 150,
   moderate: 200,
   slow: 300,
+  /* The finish pass (D-20261207-071): the three durations new code cites.
+     `micro` is a hover, a press, a colour; `ui` is a menu, a tab, a switch,
+     a window, a notice; `enter` is a row or a card arriving. The five above
+     stay while the pass runs, for the pieces that have not moved yet. */
+  micro: 120,
+  ui: 200,
+  enter: 320,
 } as const;
 
 /** Named easings, as CSS timing functions. */

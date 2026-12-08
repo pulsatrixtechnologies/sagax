@@ -271,6 +271,9 @@
     --transition-duration-base: 0.01ms;
     --transition-duration-moderate: 0.01ms;
     --transition-duration-slow: 0.01ms;
+    --transition-duration-micro: 0.01ms;
+    --transition-duration-ui: 0.01ms;
+    --transition-duration-enter: 0.01ms;
   }
 }
 :root[data-reduced-motion="true"] {
@@ -279,6 +282,9 @@
   --transition-duration-base: 0.01ms;
   --transition-duration-moderate: 0.01ms;
   --transition-duration-slow: 0.01ms;
+  --transition-duration-micro: 0.01ms;
+  --transition-duration-ui: 0.01ms;
+  --transition-duration-enter: 0.01ms;
 }
 
 @theme {
@@ -405,8 +411,8 @@
 }
 
 /* Motion tokens (shared by CSS, Tailwind and the few JS timers that wait on
-   them, src/lib/motion.ts). Durations: `duration-instant|fast|base|moderate|slow`
-   in Tailwind, `var(--transition-duration-*)` in CSS. Easings: `ease-out-quint`
+   them, src/lib/motion.ts). Durations: `duration-micro|ui|enter` in Tailwind,
+   `var(--transition-duration-*)` in CSS. Easings: `ease-out-quint`
    (the app's curve: menus, panels, the sidebar), `ease-standard` (two-way
    changes of state), `ease-emphasized` (an arrival worth a beat more),
    `ease-exit` (leaving, always shorter than the way in), `ease-out-soft` (the
@@ -424,6 +430,14 @@
   --transition-duration-base: 150ms;
   --transition-duration-moderate: 200ms;
   --transition-duration-slow: 300ms;
+  /* The finish pass (D-20261207-071): one set of durations for the shared
+     controls and everything that lands. `micro` is a hover, a press, a colour;
+     `ui` is a menu, a tab, a switch, a window, a notice; `enter` is a row or a
+     card arriving. The five above stay while the pass runs, for the pieces
+     that have not moved yet; new code cites only these three. */
+  --transition-duration-micro: 120ms;
+  --transition-duration-ui: 200ms;
+  --transition-duration-enter: 320ms;
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
@@ -2902,11 +2916,13 @@ body {
     font-size: 13px;
     font-weight: 400;
     line-height: 18px;
-    transition: background-color 120ms ease, color 120ms ease;
   }
   /* The reference design's pill button: 30px, fully round, no border. Secondary is a
      translucent gray; .ui-button-primary is the white pill. */
   .ui-button {
+    transition-property: background-color, color, scale;
+    transition-duration: var(--transition-duration-micro);
+    transition-timing-function: var(--ease-out-quint);
     height: 30px;
     padding: 0 13px;
     border-radius: 9999px;
@@ -2922,6 +2938,7 @@ body {
     height: 28px;
     border-radius: 6px;
     color: var(--color-ink-secondary);
+    transition: background-color 120ms ease, color 120ms ease;
   }
   /* Control scale (from upstream): `.ui-button` stays the 30px pill above;
      the size classes step it down for dense rows and inline actions. */
@@ -3042,10 +3059,29 @@ body {
     cursor: not-allowed;
     opacity: 0.56;
   }
+  .ui-circle-button {
+    transition: background-color var(--transition-duration-micro) var(--ease-out-quint),
+      scale var(--transition-duration-micro) var(--ease-out-quint);
+  }
+  .ui-switch {
+    transition: background-color var(--transition-duration-ui) var(--ease-out-quint);
+  }
+  .ui-switch-thumb {
+    transition: translate var(--transition-duration-ui) var(--ease-out-quint);
+  }
+  /* Press feedback is available only when both motion preferences allow it. */
+  @media (prefers-reduced-motion: no-preference) {
+    :where(:root:not([data-reduced-motion="true"])) :is(.ui-button, .ui-circle-button):enabled:active {
+      scale: 0.98;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .ui-button,
-    .ui-icon-button,
-    .ui-pill { transition: none; }
+    :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-switch, .ui-switch-thumb) {
+      transition: none;
+    }
+  }
+  :where(:root[data-reduced-motion="true"]) :is(.ui-button, .ui-circle-button, .ui-switch, .ui-switch-thumb) {
+    transition: none;
   }
 }
 

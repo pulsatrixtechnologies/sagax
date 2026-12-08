@@ -21,7 +21,7 @@ import { cn } from "@/lib/cn";
 /** The cubic-bezier of the app's out-quint curve, as a tween takes it. */
 const OUT_QUINT = EASE.outQuint.replace(/^cubic-bezier\(|\)$/g, "").split(",").map(Number) as [number, number, number, number];
 
-export const TAB_INDICATOR_TRANSITION = { type: "tween", duration: MOTION_MS.moderate / 1000, ease: OUT_QUINT } as const;
+export const TAB_INDICATOR_TRANSITION = { type: "tween", duration: MOTION_MS.ui / 1000, ease: OUT_QUINT } as const;
 
 /** Reduced motion, followed live: the media query and the root attribute. */
 export function useReducedMotionPreference(): boolean {
@@ -79,7 +79,7 @@ export function TabIndicator({ className }: { className?: string }) {
     const to = { left: rect.left, width: rect.width };
     const frames = scope && !scope.reduced && typeof node.animate === "function" ? indicatorSlide(scope.last.current, to) : null;
     if (scope) scope.last.current = to;
-    const animation = frames ? node.animate(frames, { duration: MOTION_MS.moderate, easing: EASE.outQuint }) : null;
+    const animation = frames ? node.animate(frames, { duration: MOTION_MS.ui, easing: EASE.outQuint }) : null;
     return () => {
       // the span the next pill slides from (where this one is drawn now, mid-slide included)
       const now = node.getBoundingClientRect();

@@ -264,5 +264,13 @@ describe("a bot's own computer order (D-20261207-056)", () => {
     expect(reconcileComputerPlace({ computer: "cloud" }, { computerOrder: ["nope"] }, { computer: false, order: true })).toEqual({
       error: "computerOrder must list computers, vm, cloud, or computer:<name>",
     });
+    expect(reconcileComputerPlace({ computer: "browser" }, { computer: "browser" }, { computer: true, order: false })).toEqual({
+      computer: "browser",
+      computerOrder: undefined,
+    });
+    expect(reconcileComputerPlace({ computer: "local", computerOrder: ["computers"] }, { computer: "browser" }, { computer: true, order: false })).toEqual({
+      computer: "browser",
+      computerOrder: undefined,
+    });
   });
 });

@@ -124,12 +124,12 @@ export interface ComputerPlaceState {
 }
 
 export interface ComputerPlaceNext {
-  computer: "off" | "local" | "vm" | "cloud" | undefined;
+  computer: "off" | "local" | "vm" | "cloud" | "browser" | undefined;
   computerOrder: string[] | undefined;
 }
 
-function storedPlace(computer: string | null | undefined): "off" | "local" | "vm" | "cloud" | undefined {
-  if (computer === "off" || computer === "local" || computer === "vm" || computer === "cloud") return computer;
+function storedPlace(computer: string | null | undefined): "off" | "local" | "vm" | "cloud" | "browser" | undefined {
+  if (computer === "off" || computer === "local" || computer === "vm" || computer === "cloud" || computer === "browser") return computer;
   return undefined;
 }
 
@@ -145,8 +145,13 @@ export function reconcileComputerPlace(
   let computer = storedComputer;
   let order: string[] | undefined = storedOrder.length ? storedOrder : undefined;
   const applyComputer = (value: unknown): string | null => {
-    if (value === null || value === "auto" || value === "browser") {
+    if (value === null || value === "auto") {
       computer = undefined;
+      order = undefined;
+      return null;
+    }
+    if (value === "browser") {
+      computer = "browser";
       order = undefined;
       return null;
     }
@@ -178,8 +183,8 @@ export function reconcileComputerPlace(
     }
   } else if (fields.computer) {
     const value = body.computer;
-    const requested = value === null || value === "auto" || value === "browser" ? undefined : storedPlace(typeof value === "string" ? value : undefined);
-    if (value !== null && value !== "auto" && value !== "browser" && requested === undefined) {
+    const requested = value === null || value === "auto" ? undefined : storedPlace(typeof value === "string" ? value : undefined);
+    if (value !== null && value !== "auto" && requested === undefined) {
       return { error: "computer must be null, auto, local, vm, cloud, or off" };
     }
     const mirror = stored.computer === "off" ? "off" as const : storedOrder.length ? computerFromOrder(storedOrder) : storedComputer;

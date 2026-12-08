@@ -7,6 +7,7 @@ import { normalizeDirectTriggers } from "../../shared/direct-triggers.ts";
 import { isHarnessId } from "../../shared/harness-matrix.ts";
 import { isContextSize } from "../../shared/context-size.ts";
 import { pictureFieldRefusal, pictureReaderId } from "../attachments/readable-image.ts";
+import { reconcileComputerPlace } from "../../shared/computer-order.ts";
 
 export async function buildBotPatchProfile(env: BotsMutateEnv, state: BotPatchState): Promise<boolean> {
   const { m, body } = state;
@@ -157,26 +158,23 @@ export async function buildBotPatchProfile(env: BotsMutateEnv, state: BotPatchSt
   for (const key of ["unread", "cloudBackend", "color", "mascotExpression", "mascotBody", "pinned", "hidden"] as const) {
     if (body[key] !== undefined) patch[key] = body[key];
   }
-  const computerSpecified = Object.prototype.hasOwnProperty.call(body, "computer");
+  const computerField = Object.prototype.hasOwnProperty.call(body, "computer");
+  const orderField = Object.prototype.hasOwnProperty.call(body, "computerOrder");
+  const computerSpecified = computerField || orderField;
   let requestedComputer = existingBot?.computer;
   if (computerSpecified) {
-    if (body.computer === null) {
-      // Auto is represented by an absent durable field. JSON needs a
-      // concrete clear value, so clients send null at the PATCH boundary.
-      requestedComputer = undefined;
-      patch.computer = undefined;
-    } else if (
-      typeof body.computer === "string" &&
-      ["auto", "cloud", "vm", "local", "browser", "off"].includes(body.computer)
-    ) {
-      // This computer, the Local VM and the cloud computer are saved. The
-      // browser still reads as Auto, without an error. Off stays.
-      requestedComputer = body.computer === "auto" ? undefined : env.requestedWorksOn(body.computer);
-      patch.computer = requestedComputer;
-    } else {
-      env.json(env.res, 400, { error: "computer must be null, auto, local, vm, cloud, or off" });
+    const next = reconcileComputerPlace(
+      { computer: existingBot?.computer, computerOrder: existingBot?.computerOrder },
+      body,
+      { computer: computerField, order: orderField },
+    );
+    if ("error" in next) {
+      env.json(env.res, 400, { error: next.error });
       return true;
     }
+    requestedComputer = next.computer;
+    patch.computer = next.computer;
+    patch.computerOrder = next.computerOrder;
   }
   if (normalizedSelection) patch.modelSelection = normalizedSelection;
   if (harnessSpecified) patch.harness = harness ?? undefined;

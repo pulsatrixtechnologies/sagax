@@ -2,6 +2,7 @@
 // #1388 wave 4 step 3: startTurn prepare leaf. Never imports server/index.ts.
 import { randomUUID } from "node:crypto";
 import { carryAutoComputerMoves, workspaceStart } from "../computer/auto-computer.ts";
+import { admitBotOrder } from "../computer/bot-order-turn.ts";
 import { turnOrderChoice } from "../computer/computer-order-store.ts";
 import { namedComputerIn, turnComputersOf } from "../computer/device-choice.ts";
 import { turnLanguage } from "./turn-language.ts";
@@ -285,7 +286,7 @@ export function createPrepareAdmitStartTurn(
   // turn and the bot's own Local VM or This computer stay fixed (#2842).
   const turnWorksPinned = turnWorksOn(state.plan, turnRemote.forceCloud);
   const turnPinnedStart = IDENTITY.kind === "perspicax" ? workspaceStart(turnWorksPinned, { forced: turnRemote.forceCloud, pinned: Boolean(state.plan.pinned) }) : null;
-  const turnWorks = turnPinnedStart ? { auto: true } : turnWorksPinned;
+  let turnWorks = turnPinnedStart ? { auto: true } : turnWorksPinned;
   state.turnPrincipal = sandboxPrincipalForTurn({
     botOwnerPrincipalId: effectiveBotOwner(state.bot),
     confidentialOwnerPrincipalId: confidentialThreadOwner(state.threadId),
@@ -317,10 +318,20 @@ export function createPrepareAdmitStartTurn(
   const turnNamedComputer = turnComputers.length && state.personLine
     ? namedComputerIn(String(state.userMessage?.text ?? ""), turnComputers)
     : null;
-  const turnAutoWanted = turnPinnedStart ?? (turnWorks.auto ? autoWorkspaceWanted(state.bot, state.threadId) : null);
   const turnPersonId = state.turnPrincipal?.trim().toLowerCase() ?? "";
-  const turnOrder = turnWorks.auto && IDENTITY.kind === "perspicax" && turnPersonId && typeof desktopBridges.orderOf === "function"
-    ? turnOrderChoice(desktopBridges.orderOf(turnPersonId), desktopBridges.devices(turnPersonId).flatMap((device: { key: string; kind?: string; online: boolean; access: "always" | "ask" | "never" | null; lastSeenAt: number }) => device.kind === "phone" || !device.access ? [] : [{ key: device.key, online: device.online, access: device.access, lastSeenAt: device.lastSeenAt }]), routineLineage(state.speaker) ? "routine" : turnPersonAsked ? "asked" : "unasked", Boolean(userSandbox))
+  const turnKind = routineLineage(state.speaker) ? "routine" : turnPersonAsked ? "asked" : "unasked";
+  const turnDevices = IDENTITY.kind === "perspicax" && turnPersonId && typeof desktopBridges.devices === "function"
+    ? desktopBridges.devices(turnPersonId).flatMap((device: { key: string; kind?: string; online: boolean; access: "always" | "ask" | "never" | null; lastSeenAt: number }) => device.kind === "phone" || !device.access ? [] : [{ key: device.key, online: device.online, access: device.access, lastSeenAt: device.lastSeenAt }])
+    : [];
+  const vmKeys = typeof desktopBridges.localVmKeys === "function" ? desktopBridges.localVmKeys(turnPersonId) : null;
+  const turnOrderDevices = vmKeys ? turnDevices.map((device: { key: string }) => ({ ...device, localVm: vmKeys.has(device.key) })) : turnDevices;
+  const botAdmission = !turnRemote.forceCloud && IDENTITY.kind === "perspicax" && turnPersonId
+    ? admitBotOrder({ bot: state.bot, works: turnWorks, personOrder: typeof desktopBridges.orderOf === "function" ? desktopBridges.orderOf(turnPersonId) : null, devices: turnOrderDevices, kind: turnKind, sandboxConfigured: Boolean(userSandbox) })
+    : null;
+  if (botAdmission) turnWorks = botAdmission.works;
+  const turnAutoWanted = turnPinnedStart ?? (turnWorks.auto ? autoWorkspaceWanted(state.bot, state.threadId) : null);
+  const turnOrder = !botAdmission && turnWorks.auto && IDENTITY.kind === "perspicax" && turnPersonId && typeof desktopBridges.orderOf === "function"
+    ? turnOrderChoice(desktopBridges.orderOf(turnPersonId), turnDevices, turnKind, Boolean(userSandbox))
     : null;
   const turnAutoStart = turnWorks.auto && IDENTITY.kind === "perspicax" && state.turnPrincipal ? autoStartTarget({
     wanted: turnAutoWanted,
@@ -330,17 +341,20 @@ export function createPrepareAdmitStartTurn(
     desktopUnattended: desktopBridges.unattended?.(turnPersonId) ?? true,
     sandboxConfigured: Boolean(userSandbox),
     browserAvailable: state.plan.browser,
-    ...(turnOrder ? { order: { first: turnOrder.first } } : {}),
+    ...(botAdmission?.order ? { order: botAdmission.order } : turnOrder ? { order: { first: turnOrder.first } } : {}),
   }) : null;
   state.turnPlace = decideWorkplace({
-    desktopTargeted: turnAutoStart ? turnAutoStart.target === "this_computer" || turnAutoStart.target === "local_vm" : state.plan.computer === "local" || state.plan.computer === "vm",
+    desktopTargeted: turnAutoStart ? turnAutoStart.target === "this_computer" || turnAutoStart.target === "local_vm" : turnWorks.fixed === "local" || turnWorks.fixed === "vm",
     routine: routineLineage(state.speaker),
     principal: state.turnPrincipal,
     personAsked: turnPersonAsked
   });
-  const turnOrderKey = turnOrder && !turnNamedComputer && turnAutoStart?.target === "this_computer" && turnOrder.first === "this_computer" ? turnOrder.key : null;
-  const turnOrderPin = turnOrderKey !== null ? { tokens: desktopBridges.orderOf(turnPersonId) ?? [], kind: routineLineage(state.speaker) ? "routine" : turnPersonAsked ? "asked" : "unasked" } : null;
-  state.turnAuto = autoComputerStateFor(state.turnPlace, turnWorks, routineLineage(state.speaker), turnAutoStart, state.plan.browser, turnComputers, turnNamedComputer?.key ?? turnOrderKey ?? undefined, turnOrderPin);
+  const namedKey = turnNamedComputer?.key ?? null;
+  const turnOrderKey = botAdmission ? (botAdmission.fromOrder ? botAdmission.pinKey : null) : turnOrder && turnAutoStart?.target === "this_computer" && turnOrder.first === "this_computer" ? turnOrder.key : null;
+  const turnOrderPin = !namedKey && (botAdmission ? botAdmission.fromOrder : turnOrderKey !== null)
+    ? { tokens: desktopBridges.orderOf(turnPersonId) ?? [], kind: turnKind }
+    : null;
+  state.turnAuto = autoComputerStateFor(state.turnPlace, turnWorks, routineLineage(state.speaker), turnAutoStart, state.plan.browser, turnComputers, namedKey ?? botAdmission?.pinKey ?? turnOrderKey ?? undefined, turnOrderPin);
   // #2763: a continuation after select_computer goes on with the request's moves.
   if (state.turnAuto && state.opts?.computerSelectionContinuation) state.turnAuto = carryAutoComputerMoves(state.turnAuto, state.opts.computerMovesSoFar);
   // #2762: the refusals of a move speak the language of the person's message.

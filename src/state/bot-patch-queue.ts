@@ -80,6 +80,8 @@ export type BotUpdatePatch = Partial<BotPatchBody> & {
   /** null is the wire representation for clearing an explicit destination
    * and returning to Auto. Bot state itself keeps Auto as an absent field. */
   computer?: BotComputer | null;
+  /** null clears this bot's own order. Absent on the overlay when not sent. */
+  computerOrder?: string[] | null;
   /** Rides the PATCH body only: the server's proof that the local-auto
    * warning dialog was shown (see server/index.ts's consent gate). It must
    * reach the wire inside the coalesced body and must never fold into bot
@@ -114,10 +116,11 @@ export type BotUpdatePatch = Partial<BotPatchBody> & {
 /** A wire patch after clear-only values have been normalized for Bot state. */
 export type BotStatePatch = Omit<
   BotUpdatePatch,
-  "computer" | "host" | "acknowledgeLocalAuto" | "confirmFullAccess" | "applyToAllThreads" | "organizationFullAccess" | "keepThreadModels" | "threadId" | "teamApply" | "teamInherit" | "soulDraft"
+  "computer" | "computerOrder" | "host" | "acknowledgeLocalAuto" | "confirmFullAccess" | "applyToAllThreads" | "organizationFullAccess" | "keepThreadModels" | "threadId" | "teamApply" | "teamInherit" | "soulDraft"
 
 > & {
   computer?: BotComputer;
+  computerOrder?: string[];
 };
 
 interface BotPatchQueueEntry<B> {
@@ -181,11 +184,14 @@ const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
     soulDraft: _soulDraft,
     host: _host,
     computer,
+    computerOrder,
     ...fields
   } = patch;
   const normalized: BotStatePatch = { ...fields };
   if (computer === null) normalized.computer = undefined;
   else if (computer !== undefined) normalized.computer = computer;
+  if (computerOrder === null) normalized.computerOrder = undefined;
+  else if (computerOrder !== undefined) normalized.computerOrder = computerOrder;
   return normalized;
 };
 

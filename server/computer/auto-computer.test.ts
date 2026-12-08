@@ -271,6 +271,14 @@ describe("where an Auto turn starts (Owner 2026-10-15)", () => {
     expect(autoStartTarget(routine).target).toBe("cloud");
   });
 
+  it("starts on a Local VM a closed selection names, and stops when that selection has nothing usable", () => {
+    expect(autoStartTarget({ ...base, order: { first: "local_vm", only: true } }).target).toBe("local_vm");
+    expect(autoStartTarget({ ...base, desktopConnected: false, order: { first: "local_vm", only: true } }).target).toBe("local_vm");
+    expect(autoStartTarget({ ...base, order: { first: null, only: true } }).target).toBeNull();
+    expect(autoStartTarget({ ...noServerEnv, desktopConnected: false, order: { first: null, only: true } }).target).toBeNull();
+    expect(autoStartTarget({ ...base, order: { first: null } }).target).toBe("this_computer");
+  });
+
   it("defaults to the person's computer when it is connected and they have no server environment", () => {
     expect(autoStartTarget(noServerEnv)).toEqual({ target: "this_computer", wanted: "this_computer", fallback: null });
   });

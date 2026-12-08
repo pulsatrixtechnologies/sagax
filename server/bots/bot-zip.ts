@@ -70,7 +70,7 @@ import { ATTACHMENTS_DIR, readAttachment, saveImage, saveImportedAttachment } fr
 import { botFolder, SOUL_FILE } from "./bot-folder.ts";
 import type { BotPlugins } from "./bot-plugins.ts";
 import { profilePatchSchema } from "./bot-profile.ts";
-import { autoOnlyDestination } from "../surface.ts";
+import { importHostPlace } from "./bot-zip-computer-order.ts";
 import { memberImportReset } from "../routes/bot-catalog.ts";
 import type { Routine, RoutineManager } from "../routines/routines.ts";
 import { restoreSkillManifest, setSkillEnabled, skillManifestForExport } from "../skills/skills.ts";
@@ -194,6 +194,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   playbooks: "settings",
   pinned: "settings",
   computer: "host",
+  computerOrder: "host",
   cloudBackend: "host",
   autoStartVps: "host",
   cwd: "host",
@@ -351,6 +352,8 @@ export interface BotZipHost {
   cwdUsable?(path: string): boolean;
   /** An older openmaus.package document becomes bots of `owner`. */
   importLegacy?(document: unknown, owner: string, name?: string): Promise<{ botId: string; warnings: string[] }>;
+  /** Computers this person owns. Absent: every computer:<key> token is dropped. */
+  ownedComputerKeys?(principalId: string): Set<string>;
 }
 
 export interface BotZipPlan {
@@ -709,13 +712,13 @@ export interface BotZipImportViewer {
 }
 
 const HOST_LABELS: Record<string, string> = {
-  computer: "Computer", cloudBackend: "Cloud computer", autoStartVps: "Start the cloud computer", cwd: "Working folder",
+  computer: "Computer", computerOrder: "Computer order", cloudBackend: "Cloud computer", autoStartVps: "Start the cloud computer", cwd: "Working folder",
   browser: "Browser", browserProfile: "Browser profile", mcpServers: "MCP servers", alwaysAllow: "Always allowed tools",
 };
 
 /** Host settings a member's copy keeps (2026-10-26): they work in the
  * member's own environment. The rest stays an admin's (memberImportReset). */
-const MEMBER_HOST_KEYS: ReadonlySet<string> = new Set(["computer", "browser", "alwaysAllow"]);
+const MEMBER_HOST_KEYS: ReadonlySet<string> = new Set(["computer", "computerOrder", "browser", "alwaysAllow"]);
 
 function line(part: string, detail: string, key?: string, params?: Record<string, string | number>): BotZipPreviewLine {
   return { part, detail, ...(key ? { key: `botZip.line.${key}` } : {}), ...(params ? { params } : {}) };
@@ -947,14 +950,10 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
       ...(mode && mode !== "full" && mode !== "custom" ? { approvalMode: mode as BotRecord["approvalMode"], ...(settings.autoApprove !== undefined ? { autoApprove: settings.autoApprove } : {}) } : { approvalMode: "ask", autoApprove: false }),
     };
     // This computer, the Local VM, the cloud computer and Off travel. The
-    // browser does not: it still arrives as Auto. 2026-10-26: a member's
+    // browser does not: it still arrives as Auto. A bot order drops a
+    // computer:<key> the importer does not own. 2026-10-26: a member's
     // copy keeps its computer, browser and Always allow list too.
-    const worksOn = autoOnlyDestination(hostSettings.computer);
-    Object.assign(patch, {
-      ...(worksOn ? { computer: worksOn } : {}),
-      ...(hostSettings.browser !== undefined ? { browser: hostSettings.browser } : {}),
-      ...(hostSettings.alwaysAllow ? { alwaysAllow: hostSettings.alwaysAllow } : {}),
-    });
+    Object.assign(patch, importHostPlace(hostSettings, options.ownerPrincipalId ? host.ownedComputerKeys?.(options.ownerPrincipalId) : undefined));
     if (!options.asMember) {
       Object.assign(patch, {
         ...(hostSettings.cloudBackend ? { cloudBackend: hostSettings.cloudBackend } : {}),

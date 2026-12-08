@@ -27,6 +27,9 @@ export function autoOnlyDestination(value: unknown): "off" | "local" | "cloud" |
   return undefined;
 }
 
+/** The computer field a bot order mirrors. Auto is undefined. */
+export { computerFromOrder as destinationForBotOrder } from "../shared/computer-order.ts";
+
 /** What the computer block of a dispatch aims for. Mirrors the old `wants`
  * local exactly, so its strict/auto branches keep their meaning. */
 export type ComputerWant = "cloud" | "vm" | "local" | "off" | undefined;

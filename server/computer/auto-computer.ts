@@ -427,8 +427,9 @@ export function autoStartTarget(input: {
   desktopUnattended?: boolean;
   sandboxConfigured: boolean;
   browserAvailable: boolean;
-  /** The person's saved order. Absent: today's computer, then the cloud. */
-  order?: { first: "this_computer" | "cloud" | null } | null;
+  /** A saved order. Absent: today's computer, then the cloud.
+   * `only`: a bot selection. Nothing usable does not fall through to the browser. */
+  order?: { first: "this_computer" | "local_vm" | "cloud" | null; only?: boolean } | null;
 }): AutoStart {
   const desktopUsable = input.desktopConnected && (input.routine || input.personAsked);
   const usable = (target: AutoComputerTarget): boolean =>
@@ -450,11 +451,12 @@ export function autoStartTarget(input: {
     const wanted = input.wanted ?? null;
     if (wanted && usable(wanted)) return { target: wanted, wanted, fallback: null };
     const first = input.order.first;
-    if (first === "this_computer" || first === "cloud") {
+    if (first === "this_computer" || first === "local_vm" || first === "cloud") {
       if (!wanted || wanted === first) return { target: first, wanted: wanted ?? first, fallback: null };
       const fallback: WorkspaceFallbackReason = (wanted === "this_computer" || wanted === "local_vm") && !input.desktopConnected ? "offline" : "unavailable";
       return { target: first, wanted, fallback };
     }
+    if (input.order.only) return { target: null, wanted: wanted ?? defaultTarget, fallback: wanted ? "unavailable" : null };
   }
   const wanted = input.wanted ?? defaultTarget;
   if (usable(wanted)) return { target: wanted, wanted, fallback: null };

@@ -59,6 +59,7 @@ export const settingsSchema = z.object({
 });
 export const hostSchema = z.object({
   computer: z.enum(["cloud", "vm", "local", "browser", "off"]).optional(),
+  computerOrder: z.array(z.string().max(200)).max(40).optional(),
   cloudBackend: z.enum(["box", "vps"]).optional(),
   autoStartVps: z.boolean().optional(),
   cwd: z.string().max(4_096).optional(),

@@ -1501,7 +1501,8 @@ import { piKitDir, type PiKitIdentity } from "./drivers/pi-kit.ts";
 import { defaultTurnPayerMode, effectiveTurnPayerMode, type TurnPayerMode } from "../shared/turn-payer.ts";
 import { handleDesktopBridgeMcp } from "./desktop/desktop-bridge-tools.ts";
 import { cloudOnlyBot } from "./bots/cloud-only-bots.ts";
-import { AUTO_COMPUTER_MCP_NAME, AUTO_COMPUTER_RULES, autoComputerToolRefusal, autoStartLine, autoStartTarget, parseAutoComputerTarget, type AutoComputerState, type AutoComputerTarget, type AutoStart, type FixedWorksOn } from "./computer/auto-computer.ts";
+import { AUTO_COMPUTER_MCP_NAME, AUTO_COMPUTER_RULES, autoComputerToolRefusal, autoStartLine, autoStartTarget, parseAutoComputerTarget, type AutoComputerState, type AutoComputerTarget, type AutoStart } from "./computer/auto-computer.ts";
+import { turnWorksOn } from "./index-leaves/turnWorksOn.ts";
 import { turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
 import { computerSelectTarget } from "../shared/execution-target.ts";
@@ -11239,14 +11240,6 @@ export function browserEngineSummary(): { kind: "engine" | "unavailable"; reason
 /** computer_select for one turn ("sagax-computer", server/computer/auto-computer.ts):
  * the same stdio proxy, holding only a turn-scoped capability that can do
  * nothing but choose among the computers this turn already may reach. */
-
-/** A turn's Works on as computer_select reads it: Auto, or the fixed place. */
-function turnWorksOn(plan: { computer: ReturnType<typeof resolveSurface>["computer"]; browser: boolean; pinned: ReturnType<typeof resolveSurface>["pinned"] }, forced: boolean): { auto: boolean; fixed?: FixedWorksOn } {
-  if (forced) return { auto: false, fixed: "cloud" };
-  if (plan.computer === undefined) return { auto: true };
-  if (plan.computer === "off") return { auto: false, fixed: plan.browser || plan.pinned === "browser" ? "browser" : "off" };
-  return { auto: false, fixed: plan.computer };
-}
 
 /** Organization server: the Auto computer state of one turn (who may be
  * reached, where it starts), or null when no person is known. Auto starts
@@ -33317,6 +33310,7 @@ const botZipHost: BotZipHost = {
     }
   },
   cwdUsable: (path) => validateBotCwd(path).ok,
+  ownedComputerKeys: (principalId) => new Set(desktopBridges.devices(principalId).map((device) => device.key)),
   importLegacy: async (document, owner, name) => {
     const { bots, warnings } = await importPackageFor(document, owner);
     const first = bots[0];

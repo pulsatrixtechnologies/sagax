@@ -107,6 +107,11 @@ export function accessCardLines(access: WireAccessCard, viewer: AccessViewer): A
     if (!mine) return { text: t("access.noAccess.other", { engine }) };
     return { text: t("access.signInExpired", { bot, engine }), signIn: true, signInLabel: t("engineConnect.reconnect", { name: engine }) };
   }
+  // The same credit card, when no backup is running: name the account and where to add credit.
+  if (access.cause === "out_of_credit") {
+    if (!mine) return { text: t("access.noAccess.other", { engine }) };
+    return { text: t(server ? "access.serverOutOfCredit" : "access.outOfCredit", { engine, bot }) };
+  }
   const admin = viewer.admin ? { hint: t("access.noAccess.admin.orgKey") } : {};
   // the person it is about, an admin: the organization's key is theirs to set too
   const mineAdmin = viewer.admin ? { hint: t("access.noAccess.mine.admin") } : {};

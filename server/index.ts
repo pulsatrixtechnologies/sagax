@@ -1752,6 +1752,7 @@ import { createBotOneShotAccess, createOrgTurnAccess } from "./index-leaves/orgT
 import { createOneShotSignIn } from "./engines/one-shot-sign-in.ts";
 import { createSignInCards, keyedCardPerson } from "./engines/sign-in-cards.ts";
 import { adminCardHomes, createEngineFallbackCards, engineFallbackKey, remindEngineFallbacks, type EngineFallbackHome, type OpenEngineFallback } from "./engines/engine-fallback-card.ts";
+import { accountCardCoversRoutineAlert } from "./engines/refused-account-fallback.ts";
 import { createMountBotVps } from "./index-leaves/mountBotVps.ts";
 import { createApplyOrgEngineAllowList } from "./index-leaves/applyOrgEngineAllowList.ts";
 import { createScheduleApprovalExpiry } from "./index-leaves/scheduleApprovalExpiry.ts";
@@ -1862,7 +1863,7 @@ import { createOfficeTurnText } from "./index-leaves/officeTurnText.ts";
 import { createOrgBotAttachments } from "./index-leaves/orgBotAttachments.ts";
 import { createOrgBotFileRoots } from "./index-leaves/orgBotFileRoots.ts";
 import { createOrgEngineInput } from "./index-leaves/orgEngineInput.ts";
-import { orgBotAccountConsoleRoutes, orgBotAccountHolderBots } from "./index-leaves/orgBotAccounts.ts";
+import { orgBotAccountConsoleRoutes, orgBotAccountHolderBots, orgBotAccountsInput } from "./index-leaves/orgBotAccounts.ts";
 import { createOwnAttachmentRoots } from "./index-leaves/ownAttachmentRoots.ts";
 import { createOwnerSettingsForbidden } from "./index-leaves/ownerSettingsForbidden.ts";
 import { createPatchRoutineAs } from "./index-leaves/patchRoutineAs.ts";
@@ -6710,6 +6711,7 @@ bindLeafHost({
   get limitFailoverStore() { return limitFailoverStore; },
   get limitFailoverRow() { return limitFailoverRow; },
   get raiseEngineFallback() { return raiseEngineFallback; },
+  get refusedAccountOrgBound() { return refusedAccountOrgBound; },
   get limitResumeText() { return limitResumeText; },
   get notePlanLimits() { return notePlanLimits; },
   get limitCandidatesNow() { return limitCandidatesNow; },
@@ -18199,6 +18201,9 @@ function engineFallbackAdminHomes(bot: BotRecord, threadId: string, engine: { ac
     },
   });
 }
+function refusedAccountOrgBound(bot: { id: string; modelSelection?: { instanceId?: string } }): boolean {
+  return Boolean(orgBotAccountsInput(getLeafHost(), bot).orgBotAccounts);
+}
 function raiseEngineFallback(bot: BotRecord, threadId: string, engine: { engine: string; name: string; account?: string; accessVia?: string }, backupName: string, cause: "signed_out" | "credits", routineRunId?: string): boolean {
   const adminHomes = engineFallbackAdminHomes(bot, threadId, engine);
   return engineFallbackCards.raise({
@@ -19081,6 +19086,8 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get botHasOwnComputerForTurn() { return botHasOwnComputerForTurn; },
   get ownPlaceRefusalForTurn() { return (threadId: string) => ownPlaceRefusal(turnWorkplaces.get(threadId)?.decision); },
   get botReplyQuoteId() { return botReplyQuoteId; },
+  get botMainThread() { return botMainThread; },
+  get botRecoveryBackups() { return botRecoveryBackups; },
   get botmailConfined() { return botmailConfined; },
   get broadcast() { return broadcast; },
   get builtinAgentToolName() { return builtinAgentToolName; },
@@ -19133,6 +19140,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get emptyResponseRetry() { return emptyResponseRetry; },
   get engineAccessNotice() { return engineAccessNotice; },
   get engineAccountConnectorCall() { return engineAccountConnectorCall; },
+  get engineDisplayName() { return engineDisplayName; },
   get errorTranscript() { return errorTranscript; },
   get failedTurnTool() { return failedTurnTool; },
   get fileViewToolPaths() { return fileViewToolPaths; },
@@ -19206,6 +19214,9 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get openPersonCard() { return openPersonCard; },
   get openQuestionCard() { return openQuestionCard; },
   get orgAdminNames() { return orgAdminNames; },
+  get orgEngineHidden() { return orgEngineHidden; },
+  get orgEngineTurnRefusal() { return orgEngineTurnRefusal; },
+  get routineRunSpeaker() { return routineRunSpeaker; },
   get originApprovals() { return originApprovals; },
   get ownAttachmentRoots() { return ownAttachmentRoots; },
   get ownComputerChoiceRequest() { return ownComputerChoiceRequest; },
@@ -19239,6 +19250,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get silentReplyThreads() { return silentReplyThreads; },
   get fyiReplyThreads() { return fyiReplyThreads; },
   get raiseHarnessQuestion() { return raiseHarnessQuestion; },
+  get raiseEngineFallback() { return raiseEngineFallback; },
   get reachMeTeams() { return reachMeTeams; },
   get readAndDraft() { return readAndDraft; },
   get heavyExpertFence() { return heavyExpertFence; },
@@ -19248,6 +19260,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get refusalAccount() { return refusalAccount; },
   get refusalPayerOf() { return refusalPayerOf; },
   get registry() { return registry; },
+  get refusedAccountOrgBound() { return refusedAccountOrgBound; },
   get relayParentThreads() { return relayParentThreads; },
   get relayPersonAttention() { return relayPersonAttention; },
   get settlePeerOutcome() { return settlePeerOutcome; },
@@ -21569,6 +21582,12 @@ routines = new RoutineManager({
   onRunDeferred: (run, alert) => {
     const bot = store.bot(run.botId);
     if (!bot) return;
+    // [D-20261207-080] the account card is the one notice for this person and
+    // account. A usage limit still uses its own alert.
+    if (namesEngine(bot.modelSelection) && accountCardCoversRoutineAlert(alert?.detail)) {
+      const person = (effectiveBotOwner(bot) || "").trim().toLowerCase() || "server";
+      if (signInCards.pendingKeyed(engineFallbackKey(bot.modelSelection.instanceId), person)) return;
+    }
     const minutes = run.deferredAt != null && run.deferredNoticeAt != null
       ? Math.max(1, Math.round((run.deferredNoticeAt - run.deferredAt) / 60_000))
       : null;
@@ -37842,6 +37861,11 @@ const startTurnRunner = createStartTurn({
   botCreationOffered,
   botProfilePrompt,
   botRecoveryBackups,
+  botMainThread,
+  raiseEngineFallback,
+  refusedAccountOrgBound,
+  autoRefusalsFor,
+  personPaysEngine,
   botUserName,
   botUserProfile,
   botmailConfined,

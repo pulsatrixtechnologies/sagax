@@ -899,8 +899,8 @@ struct CallSettingsPanel: View {
                                 .background(CallTheme.raised, in: Circle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(Text(String(localized: "Preview \(voice.label)")))
-                        option(id: voice.id, label: voice.label, selected: call.voiceSettings.forBot(voiceBotId).voice == voice.id) {
+                        .accessibilityLabel(Text(String(localized: "Preview \(PhoneBotCallVoiceCard.capitalizedLabel(voice.label))")))
+                        option(id: voice.id, label: PhoneBotCallVoiceCard.capitalizedLabel(voice.label), selected: call.voiceSettings.forBot(voiceBotId).voice == voice.id) {
                             call.voiceSettings = call.voiceSettings.withVoice(voice.id, forBot: voiceBotId)
                         }
                     }

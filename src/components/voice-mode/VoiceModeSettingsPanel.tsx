@@ -14,7 +14,7 @@ import { LATENCY_STAGES, type LatencyStage } from "@/lib/voice-mode/latency";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { VoiceOption } from "@/lib/voice-mode/api";
-import { voiceOptionLabel } from "@/lib/voice-mode/provider-options";
+import { shownVoiceName, voiceOptionLabel } from "@/lib/voice-mode/provider-options";
 import { languageLabel, speedLabel } from "@/lib/voice-mode/settings";
 import { SwitchRow } from "../SettingsPrimitives";
 import { BotAvatar } from "../Avatar";
@@ -318,7 +318,7 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
                   <button
                     type="button"
                     data-preview={voice.id}
-                    aria-label={t("voiceMode.preview", { voice: voice.label })}
+                    aria-label={t("voiceMode.preview", { voice: shownVoiceName(voice.label, { provider: settings.tts, own: voice.own }) })}
                     onClick={() => onPreview(voice.id)}
                     className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-panel text-ink-secondary shadow-sm hover:text-ink"
                   >
@@ -329,7 +329,7 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
                     onClick={() => { onChange({ voice: voice.id }); onOpen(null); }}
                     className="flex min-w-0 flex-col items-start text-left"
                   >
-                    <span className="truncate text-[13px] font-medium text-ink">{voiceOptionLabel(voice)}</span>
+                    <span className="truncate text-[13px] font-medium text-ink">{voiceOptionLabel(voice, settings.tts)}</span>
                     {blurb ? <span className="mt-0.5 line-clamp-1 text-[11.5px] text-ink-tertiary">{blurb}</span> : null}
                     {selected && <span className="sr-only">{t("voiceMode.selected")}</span>}
                   </button>

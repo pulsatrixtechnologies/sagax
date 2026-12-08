@@ -839,7 +839,7 @@ final class CallController: ObservableObject {
         previewing = voice.id
         previewVoice = voice.id
         Task {
-            await engine.say(String(localized: "Hi, I'm \(voice.label). This is how I sound."))
+            await engine.say(String(localized: "Hi, I'm \(PhoneBotCallVoiceCard.capitalizedLabel(voice.label)). This is how I sound."))
             if previewing == voice.id { previewing = nil }
             previewVoice = nil
         }

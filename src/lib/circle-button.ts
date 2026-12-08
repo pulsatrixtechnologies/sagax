@@ -2,10 +2,11 @@
 // "...", gear, close, panel), measured in the owner's configuration (#4163): the
 // reference's elevated fill (`circle`), a 1px ring of the ink at 6% dark or 8% light
 // (`circle-ring`), the glyph in the ink at 90% dark or 92% light (`circle-glyph`,
-// CIRCLE_ICON), and on hover a 6% wash of the ink over the fill. No pressed state of
-// its own, as the reference.
+// CIRCLE_ICON), and on hover a 6% wash of the ink over the fill.
+// Pressed (D-20261207-071): scale 0.98 on the `micro` token, the app's curve.
+// Both reduced-motion preferences turn off the press scale and transitions.
 export const CIRCLE_BUTTON =
-  "flex size-9 shrink-0 items-center justify-center rounded-full border border-circle-ring bg-circle text-circle-glyph transition-colors duration-[120ms] ease-out hover:bg-circle-hover";
+  "ui-circle-button flex size-9 shrink-0 items-center justify-center rounded-full border border-circle-ring bg-circle text-circle-glyph hover:bg-circle-hover";
 
 // CIRCLE_BUTTON as a round close control: the same disc, plus the accent focus ring.
 // Its glyph is X at 18px, strokeWidth 1.75 (CIRCLE_ICON), like every other X of a header:
@@ -35,7 +36,7 @@ export const CIRCLE_LABEL_BUTTON = `${CIRCLE_LABEL} transition-colors hover:bg-c
 // glyph in the primary ink, no dimmer grey). The geometry (size-9,
 // rounded-full, a 1px border) stays CIRCLE_BUTTON's so the two rows line up.
 export const SIDEBAR_CIRCLE_BUTTON =
-  "flex size-9 shrink-0 items-center justify-center rounded-full border border-sidebar-circle-ring bg-sidebar-circle text-sidebar-circle-glyph transition-colors duration-[120ms] ease-out hover:bg-sidebar-circle-hover";
+  "ui-circle-button flex size-9 shrink-0 items-center justify-center rounded-full border border-sidebar-circle-ring bg-sidebar-circle text-sidebar-circle-glyph hover:bg-sidebar-circle-hover";
 
 // The rail's foot at a narrow / icons width (M-20261130-140): a bare glyph
 // with no disc, no ring and no fill. Search and the sidebar toggle leave the

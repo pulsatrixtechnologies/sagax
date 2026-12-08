@@ -100,7 +100,7 @@ private struct WatchHome: View {
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                switch WatchRoster.home(hasClient: session.client != nil, loaded: loaded, failed: failed, unreachable: unreachable, count: rows.count) {
+                switch WatchRoster.home(hasClient: session.client != nil, loaded: loaded, failed: failed, unreachable: unreachable, count: rows.count, activeCards: WatchDisplayPage.active(cards: displayCards, bots: rows.map(\.bot), at: .now).count) {
                 case .notConnected:
                     notice("Open Sagax on your paired iPhone.", systemImage: "iphone")
                 case .loading:
@@ -113,17 +113,18 @@ private struct WatchHome: View {
                 case .noBot:
                     notice("No bots yet.", systemImage: "person.crop.circle")
                 case .roster:
-                    if let chosen, !picking {
-                        TimelineView(.explicit(cardExpirations)) { _ in
-                            let pages = WatchDisplayPage.active(cards: displayCards, bots: rows.map(\.bot), at: .now)
-                            if !pages.isEmpty || showEmptyDeck {
-                                WatchDisplayStack(pages: pages)
-                            } else {
-                                hub(chosen)
-                            }
+                    TimelineView(.explicit(cardExpirations)) { _ in
+                        // #6827: a card with a live page is the home even
+                        // while no bot is kept; the deck then stands on its
+                        // own, its grid button the way to the chooser.
+                        let pages = WatchDisplayPage.active(cards: displayCards, bots: rows.map(\.bot), at: .now)
+                        if !pages.isEmpty || showEmptyDeck {
+                            WatchDisplayStack(pages: pages)
+                        } else if let chosen, !picking {
+                            hub(chosen)
+                        } else {
+                            picker
                         }
-                    } else {
-                        picker
                     }
                 }
             }

@@ -81,12 +81,18 @@ public enum WatchRoster {
 
     /// The home, from the session and the last fleet attempt. A failed
     /// refresh after a list was shown keeps `.roster` (the rows stay).
-    public static func home(hasClient: Bool, loaded: Bool, failed: Bool, unreachable: Bool, count: Int) -> WatchHomeGate {
+    /// - Parameter activeCards: display cards on screen (#6827). A card
+    ///   whose sender is hidden leaves no page, and an empty deck shows the
+    ///   same as no card: the gate counts pages, not cards.
+    public static func home(hasClient: Bool, loaded: Bool, failed: Bool, unreachable: Bool, count: Int, activeCards: Int = 0) -> WatchHomeGate {
         if !hasClient { return .notConnected }
         if !loaded {
             if !failed { return .loading }
             return unreachable ? .serverUnreachable : .couldNotLoad
         }
+        // A deck with pages is the home even with no bot kept (#6827): the
+        // stack draws ahead of the hub, and the hub is one button away.
+        if activeCards > 0 { return .roster }
         if count == 0 { return .noBot }
         return .roster
     }

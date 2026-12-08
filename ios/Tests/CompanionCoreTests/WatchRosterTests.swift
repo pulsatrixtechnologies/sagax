@@ -92,6 +92,24 @@ final class WatchRosterTests: XCTestCase {
         XCTAssertFalse(WatchRoster.serverUnreachable(APIError.status(code: 500, message: nil)))
     }
 
+    /// #6827: a deck with a live page is the home while no bot is kept, and
+    /// an empty deck (or a card whose sender is gone) leaves every other gate.
+    func testALiveDeckIsTheHomeWithNoKeptBot() throws {
+        XCTAssertEqual(WatchRoster.home(hasClient: true, loaded: true, failed: false, unreachable: false, count: 0, activeCards: 1), .roster)
+        XCTAssertEqual(WatchRoster.home(hasClient: true, loaded: true, failed: false, unreachable: false, count: 0, activeCards: 0), .noBot)
+        // Gates before the deck: a stack cannot answer for a missing session.
+        XCTAssertEqual(WatchRoster.home(hasClient: false, loaded: false, failed: false, unreachable: false, count: 0, activeCards: 1), .notConnected)
+        XCTAssertEqual(WatchRoster.home(hasClient: true, loaded: false, failed: false, unreachable: false, count: 0, activeCards: 1), .loading)
+
+        let card = try XCTUnwrap(WatchDisplayCard(id: "c1", botId: "gone", template: .hero, title: "Kept card"))
+        let hidden = try XCTUnwrap(WatchDisplayCard(id: "c2", botId: bot().id, template: .hero, title: "Hidden sender"))
+        var bots = [bot()]
+        bots[0].hidden = true
+        let live = WatchDisplayPage.active(cards: [card, hidden], bots: bots, at: Date())
+        XCTAssertEqual(live.count, 0)
+        XCTAssertEqual(WatchRoster.home(hasClient: true, loaded: true, failed: false, unreachable: false, count: 0, activeCards: live.count), .noBot)
+    }
+
     // MARK: - Helpers
 
     private func row(_ bot: Bot, cardBots: Set<String> = []) -> WatchBotRow {

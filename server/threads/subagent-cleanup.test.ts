@@ -111,13 +111,25 @@ describe("a Stop's own sub-agents", () => {
 
   it("names the bot's own working sub-agents of this conversation, nothing else", () => {
     const opened = new Set(["self-busy", "self-idle", "peer", "delegated", "routine"]);
-    const result = ownSubagentThreads({ botId: "bot-1", threadId: "parent", tasks, opened, active: (id) => id !== "self-idle" });
+    const result = ownSubagentThreads({ botId: "bot-1", threadId: "parent", tasks, opened, active: (id) => id !== "self-idle", pending: (task) => task.parallelOf!.reportedAt === undefined });
     expect(result).toEqual({ parallel: ["bot-parallel"], threads: ["self-busy"] });
   });
 
   it("leaves a thread the bot opened from another conversation", () => {
-    const result = ownSubagentThreads({ botId: "bot-1", threadId: "parent", tasks, opened: new Set(), active: () => true });
+    const result = ownSubagentThreads({ botId: "bot-1", threadId: "parent", tasks, opened: new Set(), active: () => true, pending: (task) => task.parallelOf!.reportedAt === undefined });
     expect(result.threads).toEqual([]);
+  });
+
+  // #6627: a call's barge-in lines queue behind the conversation while a
+  // parallel task of it runs; the stop must stop that task too, or the queue
+  // drains once with no answer.
+  it("names a pending parallel task of this conversation that is not busy", () => {
+    const result = ownSubagentThreads({
+      botId: "bot-1", threadId: "parent",
+      tasks: [{ threadId: "idle-pending", parallelOf: { threadId: "parent", byBot: true } }],
+      opened: new Set(), active: () => false, pending: (task) => task.parallelOf!.reportedAt === undefined,
+    });
+    expect(result.parallel).toEqual(["idle-pending"]);
   });
 
   it("reads the opened threads off the conversation's chips, on this bot only", () => {

@@ -248,9 +248,13 @@ async function runSequencedBotSend(input: {
   // running work as its own parallel task, unless it corrects or follows
   // up that work (it steers) or needs its result (it waits): callBusyMode.
   // Lines typed while a call is open keep joining the running turn.
-  const callMode = currentAtStart.busy && busyMode === "steer" && voiceCall && spokenLine
+  // A barge-in's words wait for the one turn that answers them even once the
+  // conversation has gone idle between the stop and these lines (#6627): a
+  // line that forked its own turn there left the next line a second turn.
+  const stopping = stoppingThreads.has(threadId);
+  const callMode = (currentAtStart.busy || stopping) && busyMode === "steer" && voiceCall && spokenLine
     && autoRoutableThread(bot.id, threadId) && !isInternalTurn(threadId)
-    ? callBusyMode({ text, running: runningRequestText(threadId) })
+    ? callBusyMode({ text, running: runningRequestText(threadId), stopping })
     : undefined;
   // `capacity`: the bot's parallel limit refused a call request a task
   // (#4216); the receipt says so and the call tells the caller it waits
@@ -281,8 +285,10 @@ async function runSequencedBotSend(input: {
     // a call request past the bot's parallel limit waits in the queue
     return callMode ? parallelOrWait(start, () => queueAfter("capacity")) : start();
   }
-  // After this one: wait in the queue, never joining the running turn.
-  if (currentAtStart.busy && (busyMode === "after" || callMode === "after")) {
+  // After this one: wait in the queue, never joining the running turn. A
+  // barge-in's words wait there even once the conversation went idle, so the
+  // lines said together drain into the one answering turn (#6627).
+  if ((currentAtStart.busy || stopping) && (busyMode === "after" || callMode === "after")) {
     return queueAfter();
   }
   // Claude can accept the message inside its live turn. If the write

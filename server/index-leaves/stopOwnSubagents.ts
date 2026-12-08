@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** stopOwnSubagents (#1388). Pure move from server/index.ts. */
+import { parallelPending } from "../parallel-tasks.ts";
 import { cancelThreadQueue } from "../turns/steer-queue.ts";
 import { openedThreadRefs, ownSubagentThreads } from "../threads/subagent-cleanup.ts";
 export type Host = Record<string, any>;
@@ -12,7 +13,8 @@ async function stopOwnSubagents(botId: string, threadId: string) {
   const { parallel, threads } = ownSubagentThreads({
     botId, threadId, tasks: host.store.tasks(botId),
     opened: openedThreadRefs(host.store.messagesFor(threadId), botId),
-    active: (child) => host.threadBusy(botId, child) || hasQueuedSteeredMessages(botId, child)
+    active: (child) => host.threadBusy(botId, child) || hasQueuedSteeredMessages(botId, child),
+    pending: parallelPending
   });
   for (const child of parallel) await host.stopParallelTask(botId, child).catch(() => "not_pending");
   for (const child of threads) {

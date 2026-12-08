@@ -3,7 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StoreProvider } from "@/state/store";
 import * as store from "@/state/store";
-import { ApiKeyRow, looksLikeKey, OpenAiCompatUrl, OpenCodeProviderKeys } from "./ApiKeys";
+import { ApiKeyRow, looksLikeKey, OpenAiCompatUrl, OpenCodeProviderKeys, saveCredential } from "./ApiKeys";
+
+const orgProbe = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("@/lib/perspicax-org", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/perspicax-org")>();
+  return { ...actual, loadPerspicaxOrg: vi.fn(async () => orgProbe.current) };
+});
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -130,5 +136,21 @@ describe("provider key rows", () => {
     expect(html).toContain("OpenAI-compatible base URL");
     expect(html).toContain('placeholder="https://api.groq.com/openai/v1"');
     expect(html).toContain("localhost:11434/v1");
+  });
+
+  it("does not PUT a provider key when the server is an organization (#6411)", async () => {
+    orgProbe.current = { org: { name: "Example", identity: { kind: "perspicax", issuer: "https://px.example.test" } } };
+    vi.stubGlobal("window", {});
+    const api = vi.spyOn(store, "api").mockResolvedValue({} as store.ConfigStatus);
+    await expect(saveCredential("openai", "sk-example", false)).rejects.toThrow(/Perspicax/);
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it("still writes a provider key on a solo server (#6411)", async () => {
+    orgProbe.current = null;
+    vi.stubGlobal("window", {});
+    const api = vi.spyOn(store, "api").mockResolvedValue({} as store.ConfigStatus);
+    await saveCredential("openai", "sk-example", false);
+    expect(api).toHaveBeenCalledWith("/api/config", expect.objectContaining({ method: "PUT" }));
   });
 });

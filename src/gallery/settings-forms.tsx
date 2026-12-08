@@ -1,6 +1,6 @@
 /** Isolated gallery for headless screenshots of the Settings forms drawn
- * with the standard rows (2026-10-26): Organization's bots (team secrets,
- * phone calls), Credentials (an item, the add form, the export panel), the
+ * with the standard rows (2026-10-26): Organization's bots (vault export,
+ * the bridge), Credentials (an item, the add form, the export panel), the
  * computer's disk saver, the Anthropic key's every-bot switch, published
  * pages, this computer's environments, pairing and computer sharing. Not
  * shipped. A mocked fetch and a mocked desktop bridge answer; nothing
@@ -10,7 +10,6 @@ import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { PhoneCallsCard } from "../components/settings/PhoneCallsCard";
-import { OrgTeamSecrets } from "../components/settings/OrgTeamSecrets";
 import { OrgVaultExportPolicy } from "../components/settings/OrgVaultExportPolicy";
 import { OrgGrokBridgePolicy } from "../components/settings/OrgGrokBridgePolicy";
 import { BotsLinkAdvanced, BotsLinkBlock, useBotsLink } from "../components/settings/LinkedGrokBotSettings";
@@ -177,7 +176,6 @@ function Gallery() {
         <SettingsGroup title={t("organization.group.bots")} groupId="organizationBots">
           <OrgVaultExportPolicy initial />
           <OrgGrokBridgePolicy initial />
-          <OrgTeamSecrets />
         </SettingsGroup>
       </Sample>
       <Sample id="linked-grok-bot">

@@ -358,6 +358,27 @@ describe("providerRows", () => {
     expect(rows).toMatchObject([{ id: "engine:cursor", payer: "me", keyWhere: "server", state: "connected" }]);
   });
 
+  it("an organization admin does not manage the organization's keys from the desktop (#6411)", () => {
+    const instances = [
+      instance("claude", "claudeAgent", "subscription"),
+      instance("mistral", "mistral", "api", { snapshot: { state: "available", authenticated: true } }),
+    ];
+    const rows = providerRows(base({
+      organization: true, manageKeys: true, savedKeys: ["anthropic", "openaiImage"],
+      instances, allInstances: instances,
+      mine: [mine("claude", "claudeAgent", { subscription: { supported: true, signedIn: true }, myTurns: "subscription" })],
+    }));
+    expect(rows.find((row) => row.keyRow === "anthropic")).toMatchObject({ payer: "org", manage: false });
+    expect(rows.find((row) => row.keyRow === "openaiImage")).toMatchObject({ payer: "org", manage: false });
+    expect(rows.find((row) => row.id === "engine:mistral")).toMatchObject({ payer: "org", manage: false });
+    expect(rows.find((row) => row.id === "account:claude")).toMatchObject({ payer: "me", manage: true });
+  });
+
+  it("a solo server still manages its own provider keys (#6411)", () => {
+    const rows = providerRows(base({ organization: false, manageKeys: true, savedKeys: ["openai"] }));
+    expect(rows.find((row) => row.keyRow === "openai")).toMatchObject({ payer: "me", manage: true });
+  });
+
   it("an engine left out of the organization's list is turned off by the admin, for everyone", () => {
     const all = [instance("claude", "claudeAgent", "subscription"), instance("kimi", "kimiAgent", "subscription")];
     const rows = providerRows(base({

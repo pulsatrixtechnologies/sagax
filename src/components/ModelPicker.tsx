@@ -388,7 +388,9 @@ export function ModelPicker({
   // the one the person chose under Auto. M-20261125-073: Build reads as Auto.
   const modeNow = shownMode(selection);
   const modeLevel = modeNow === null ? undefined : modeNow === "auto" ? selection.effort : autoStatus?.modes?.[modeNow]?.effort;
-  const modeChip = modeUi && autoOn && modeNow ? chatBarChipLabel(modeNow, modeLevel) : undefined;
+  // On a shared bot the shown mode is the person's own (their override over
+  // the bot), and autoOn stays off for them: the chip still names that mode.
+  const modeChip = modeUi && modeNow ? chatBarChipLabel(modeNow, modeLevel) : undefined;
   const pickedChip = { autoOn, autoRecord, active, selection, selectedVariantLabel, modes: modeUi };
   // M-20261204-023: the chip names the model only; its tooltip leads with the provider, the model and
   // the account it runs on (M-20261119-015), and the menu keeps naming the accounts

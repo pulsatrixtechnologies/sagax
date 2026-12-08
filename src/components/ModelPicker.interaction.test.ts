@@ -1189,6 +1189,28 @@ describe("the composer's mode menu (#4900, #5088)", () => {
       );
     });
 
+    it("the message bar on a shared bot reads this person's mode and writes it back", async () => {
+      // The composer hands the picker the bot with the person's override
+      // applied (ComposerShell) and viewerLocal, as the bot's card does.
+      fixture.instances = [signedIn(), codex];
+      const shownBot = {
+        ...onAuto("expert"),
+        modelSelection: { instanceId: "claude", model: "claude-opus-5-5", auto: true as const, mode: "expert" as const },
+      };
+      // read: the menu and the chip carry the person's mode, not a model
+      const opened = open(shownBot, { ...composerModes, viewerLocal: true });
+      expect((await modeMenu(opened))!.props.current).toBe("expert");
+      expect(opened.html).toMatch(/<span class="truncate">Expert<\/span>/);
+      // write: the pick saves this person's choice, never the owner's bot
+      const shown = (await modeMenu(opened))!;
+      shown.props.onPick("heavy");
+      expect(fixture.dispatch).not.toHaveBeenCalled();
+      expect(fixture.api).toHaveBeenCalledWith(
+        "/api/me/bot-overrides/atlas",
+        expect.objectContaining({ method: "PUT", body: JSON.stringify({ mode: "heavy", model: null }) }),
+      );
+    });
+
     it("a mode chosen for several bots is written on each of them", async () => {
       fixture.instances = [signedIn(), codex];
       fixture.bots = [{ id: "scout", threadId: "thread-scout", busy: false }];

@@ -277,16 +277,9 @@ export function ModelPicker({
   const railDriverKind = railInstance?.driverKind;
   const railNeedsSetup = Boolean(railInstance && (needsCli(railInstance) || railInstance.policy));
 
-  const openProviders = () => {
-    closeAll();
-    dispatch({ type: "toggleAppSettings", open: true, section: "providers" });
-  };
+  const openProviders = () => { closeAll(); dispatch({ type: "toggleAppSettings", open: true, section: "providers" }); };
   // Settings > Models > Advanced > Active models, from the menu's footer row.
-  const openActiveModels = () => {
-    closeAll();
-    requestSettingsCard("models.advanced");
-    dispatch({ type: "toggleAppSettings", open: true, section: "engines" });
-  };
+  const openActiveModels = () => { closeAll(); requestSettingsCard("models.advanced"); dispatch({ type: "toggleAppSettings", open: true, section: "engines" }); };
   const turnedOff = turnedOffCount(pickerInstances, switches);
   // One menu everywhere (#2050 two-pane menu retired): the settings surfaces
   // (Settings > Models, Bot > Model, bulk edit) have no Effort row of their

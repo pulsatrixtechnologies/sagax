@@ -1294,7 +1294,7 @@ import { launchedAgentsForBot } from "./launched-agents.ts";
 import { createGroupMemoryRoutes } from "./routes/group-memory.ts";
 import { createTtsProviderRoutes } from "./routes/tts-provider.ts";
 import { createPeopleDmRoutes } from "./routes/people-dms.ts";
-import { createPersonLibraryRoutes } from "./routes/person-library.ts";
+import { createPersonLibraryRoutes, personLibraryGroups } from "./routes/person-library.ts";
 import { createModerationRoutes, isReportPath } from "./routes/moderation.ts";
 import { createModerationStore } from "./safety/moderation.ts";
 import { createGroupFolderRoutes } from "./routes/group-folders.ts";
@@ -28237,11 +28237,11 @@ ROUTES.push(createPeopleDmRoutes<GroupRecord>({
   // each person's own unread state and never the other's.
   project: (group, auth) => peopleDmForViewer({ ...publicGroupState(group), messages: store.messagesFor(group.threadId) }, auth ? groupReaderId(auth) : undefined)
 }));
-// A person's panel, Library tab (#2117): the files of the rooms the viewer
-// and that person both belong to, only rooms the viewer reads.
-ROUTES.push(createPersonLibraryRoutes<GroupRecord>({
+// A person's panel, Library tab (#2117), and the caller's own Library (lot 12):
+// a colleague sees shared rooms; the caller sees their bots and their rooms.
+ROUTES.push(createPersonLibraryRoutes({
   viewerId: (auth) => groupReaderId(auth),
-  groups: () => store.groups,
+  groups: () => personLibraryGroups(store.groups, store.bots, localPrincipalId()),
   visible: (group, viewerId) => groupVisible(group, viewerId),
   threadsOf: (group) => [group.threadId, ...store.groupTasks(group.id).map((task) => task.threadId)],
   files: async (threadId, auth) => {

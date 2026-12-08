@@ -171,6 +171,10 @@ const answers: Array<[RegExp, () => unknown]> = [
     { id: "a-all", botId: null, tool: "bash", scope: {}, behavior: "ask", description: "Ask before a shell command" },
     { id: "a-ada", botId: "ada", tool: "bash", scope: {}, behavior: "allow", description: "Allow reading notes", botName: "Ada" },
   ] : [] })],
+  [/\/api\/people\/[\w-]+\/library$/, () => (data === "none" ? null : { files: data === "full" ? [
+    { id: "aaaaaaaaaaaaaaaaaaaaaaaa", messageId: "m1", source: "upload", path: "/x/notes.md", name: "notes.md", at: now - 60_000, size: 1200, available: true, threadId: "t-ops", groupId: "ops", groupName: "Design review" },
+    { id: "bbbbbbbbbbbbbbbbbbbbbbbb", messageId: "m2", source: "written", path: "/x/brief.txt", name: "brief.txt", at: now - 120_000, size: 480, available: true, threadId: "t-nimbus", groupId: "nimbus", groupName: "Nimbus" },
+  ] : [] })],
   [/\/api\/me\/skills-library$/, () => (data === "none" ? null : { skills: data === "full" ? [
     { name: "release-notes", description: "Draft a release note", source: "local-import", enabled: true, tags: [], version: null, importedAt: "2026-12-01T00:00:00.000Z", warnings: [], assignedBots: [{ id: "ada", name: "Ada" }] },
     { name: "standup", description: "Write the morning standup", source: "local-import", enabled: false, tags: [], version: null, importedAt: "2026-12-01T00:00:00.000Z", warnings: [], assignedBots: [] },

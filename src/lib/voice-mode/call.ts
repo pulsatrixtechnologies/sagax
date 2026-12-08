@@ -18,9 +18,10 @@ import { speakableSentence } from "./spoken";
 import { judge, readVoiceprint, saveVoiceprint, SpeakerEmbedder, voiceprintOf, type Voiceprint } from "./speaker-id";
 import { attachVoiceCapture, type CaptureContext, type CaptureSource, type VoiceCapture } from "./capture-worklet";
 import { LiveTranscriber, PROBE_AFTER_MS } from "./stt-stream";
-import { BARGE_IN_CONFIRM_MS, completeClause, EARLY_CUT_CONTINUATION_MS, FRAME_MS, incompleteClause, longFrenchOpen, stripTerminalPunctuation, TurnDetector } from "./turns";
+import { BARGE_IN_CONFIRM_MS, EARLY_CUT_CONTINUATION_MS, FRAME_MS, longFrenchOpen, stripTerminalPunctuation, TurnDetector } from "./turns";
 import { formatTimeline, materiallyDifferent, normalizedWords, type TurnMetrics } from "./latency";
 import { discardSpeculation, holdSpeculativePlayback, mayReviseSpeculation, maySpeculate } from "./speculative";
+import { speculativeRevision, stablePartial } from "./speculative-transcript";
 import { NO_LEAD, ttsLeadStep, type TtsLeadAction, type TtsLeadState } from "./tts-lead";
 import { resampler } from "./resample";
 import { LevelVad, VAD_FRAME, type VoiceProbability } from "./vad";
@@ -50,20 +51,12 @@ const PREROLL_MAX_FRAMES = 40; // 1280 ms
  * (D-20261207-030): the new words complete the question. */
 export const CONTINUATION_MS = 1_500;
 export type { TurnMetrics } from "./latency";
+export { stablePartial } from "./speculative-transcript";
 export { bargeInWords, isBackchannel, isNoiseFragment } from "./call-words";
 
 /** After this long without the answer's voice (from the person's last
  * word), a soft tone says the bot is on it (CallSettings.thinkingCue). */
 export const THINKING_CUE_MS = 1_200;
-
-/** A partial the turn may be sent on before speech to text's final words:
- * two words or more, not an unfinished clause, and either closed by the
- * recognizer as a sentence (final punctuation) or recognized after the
- * person's last voiced frame (xAI had heard the end of it). */
-export function stablePartial(text: string, partialAt: number, stoppedAt: number): boolean {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  return words.length >= 2 && !incompleteClause(text) && (partialAt >= stoppedAt || completeClause(text));
-}
 
 /** The whole sentence of a turn that carries on the one sent just before
  * (cut by a pause): the fragment, then the new words. When the new words
@@ -1398,10 +1391,10 @@ export class VoiceCall {
       turn.finalAt = this.now();
       this.speculated = null;
       this.revisionText = null;
-      const text = heard.text.trim() || partial;
-      if (stripFillers(text) && !isNoiseFragment(text, heard.confidence) && discardSpeculation(guess, stripFillers(text))) {
+      const revision = speculativeRevision(guess, partial, heard);
+      if (revision !== null) {
         this.dropHeldPlayback();
-        this.reissue(turn, text);
+        this.reissue(turn, revision);
       } else {
         if (turn.utteranceId) this.emit("confirm-utterance", turn.utteranceId);
         this.endpointConfirmed = true;

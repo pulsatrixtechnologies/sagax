@@ -62,6 +62,7 @@ import { PersonBanner } from "./PersonBanner";
 import { ShowMoreFold } from "./ShowMoreFold";
 import { achievementTitleName } from "./achievements/MemberCard";
 import { AchievementsPanel } from "./achievements/AchievementsPanel";
+import { useAchievements } from "@/lib/achievements";
 import { usePublicAchievement } from "@/lib/public-achievements";
 import { useCaptionChrome, useMacInsetChrome } from "./DesktopCapabilities";
 import { useOrgDirectory } from "./GroupPeoplePicker";
@@ -197,6 +198,7 @@ export function PersonPanel({ personId, directory: given, initialTab = "profile"
   // the person's own "Show my points" / "Show my title": the server leaves
   // what they hid off the card, for everyone, the viewer included
   const ownPanel = personId.trim().toLowerCase() === viewerId;
+  const ownBanner = useAchievements().snapshot?.card?.banner;
   const [tab, setTab] = useState<PersonTab>(initialTab);
   const dockedPanel = useDockedPanelWidth();
   const close = () => dispatch({ type: "openPersonPanel", personId: null });
@@ -269,7 +271,7 @@ export function PersonPanel({ personId, directory: given, initialTab = "profile"
         className="content-card-body absolute inset-0 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [&>*]:shrink-0"
       >
         <div data-person-panel-banner-block="" data-open-motion-still="" className="relative shrink-0">
-          <PersonBanner heightClass="h-[96px]" scrollRef={bodyRef} />
+          <PersonBanner fields={ownPanel ? ownBanner : undefined} heightClass="h-[96px]" scrollRef={bodyRef} />
         </div>
         {/* The photo over the band's lower edge, "Name · Label", then the
             role line and Message; one alignment for all (headAlign). */}

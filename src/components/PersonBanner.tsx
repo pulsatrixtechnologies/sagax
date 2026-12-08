@@ -5,7 +5,7 @@
 // and level bar wear the same token, so the head of a person's page reads as one colour in every skin.
 import type { CSSProperties, RefObject } from "react";
 
-import { botBannerProfile } from "../../shared/bot-banner";
+import { botBannerProfile, type BotBannerFields } from "../../shared/bot-banner";
 import { tokenBannerWash } from "@/lib/profile-banner-style";
 import { ProfileBanner } from "./ProfileBanner";
 import { useReducedMotion } from "./skin-fx/skin-fx";
@@ -13,11 +13,12 @@ import { useReducedMotion } from "./skin-fx/skin-fx";
 /** The token a person's banner, trophy and level bar take their colour from. */
 export const PERSON_PROFILE_HUE = "--color-primary-badge";
 const WASH = tokenBannerWash(PERSON_PROFILE_HUE);
-const PROFILE = botBannerProfile({});
 
 type DataAttributes = { [key: `data-${string}`]: string | undefined };
 
-export function PersonBanner({ heightClass, scrollRef, style, ...data }: {
+export function PersonBanner({ fields, heightClass, scrollRef, style, ...data }: {
+  /** The person's banner fields (a bot's banner fields). Absent: the default wash. */
+  fields?: BotBannerFields;
   /** The band's height: My profile's 150px cover, the panel's 96px band. */
   heightClass: string;
   scrollRef?: RefObject<HTMLElement | null>;
@@ -25,5 +26,5 @@ export function PersonBanner({ heightClass, scrollRef, style, ...data }: {
   style?: CSSProperties;
 } & DataAttributes) {
   const reduceMotion = useReducedMotion();
-  return <ProfileBanner {...data} profile={PROFILE} wash={WASH} scrollRef={scrollRef} reduceMotion={reduceMotion} heightClass={heightClass} style={style} />;
+  return <ProfileBanner {...data} profile={botBannerProfile(fields ?? {})} wash={WASH} scrollRef={scrollRef} reduceMotion={reduceMotion} heightClass={heightClass} style={style} />;
 }

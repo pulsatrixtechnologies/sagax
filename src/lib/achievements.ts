@@ -32,6 +32,7 @@ import { isMasteryCharacter, masteryCharacterName, masteryLock, masterySkinName,
 import { en as englishStrings } from "@/locales";
 import { activeLocale, t } from "./i18n";
 import type { LocaleKey } from "@/locales";
+import { mergeProfileCard, type ProfileCard, type ProfileCardPatch } from "../../shared/profile-card";
 import { achievementToasts } from "./achievement-toasts";
 
 export type AchievementsStatus = "idle" | "loading" | "ready" | "unavailable";
@@ -180,6 +181,33 @@ export async function saveAchievementSettings(patch: Omit<Partial<AchievementSet
     if (!response.ok) return void loadAchievements();
     const body = (await response.json()) as { settings: AchievementSettings };
     if (state.snapshot) setState({ snapshot: { ...state.snapshot, settings: body.settings } });
+  } catch {
+    void loadAchievements();
+  }
+}
+
+/** The person's card (banner, showcase, avatar), on the same route as the
+ * settings. A part names only the fields it changes. The banner editor sends
+ * the same patch a bot's banner does, under `card.banner` (M-20261207-034). */
+export async function saveProfileCard(patch: ProfileCardPatch): Promise<void> {
+  if (state.snapshot) setState({ snapshot: { ...state.snapshot, card: mergeProfileCard(state.snapshot.card ?? {}, patch) } });
+  try {
+    const response = await fetcher("/api/me/achievements/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ card: patch }),
+    });
+    if (!response.ok) return void loadAchievements();
+    const body = (await response.json()) as { settings?: AchievementSettings; card?: ProfileCard };
+    if (state.snapshot) {
+      setState({
+        snapshot: {
+          ...state.snapshot,
+          ...(body.settings ? { settings: body.settings } : {}),
+          ...(body.card ? { card: body.card } : {}),
+        },
+      });
+    }
   } catch {
     void loadAchievements();
   }

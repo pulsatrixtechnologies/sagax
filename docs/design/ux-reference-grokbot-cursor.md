@@ -4220,11 +4220,10 @@ The profile becomes a page like a bot's: its head, then tabs. The parts are
 `src/components/my-profile/MyProfilePage.tsx-parts/` (banner bar, head, tabs,
 each tab's body, settings window); the pure rules are `src/lib/my-profile.ts`.
 
-- Banner buttons: the gear, then Close. The pencil is gone. The gear opens the
-  profile's own settings, never Sagax's settings, which stay in the account
-  menu; it shows only where the server keeps the card settings it holds. The
-  banner's own button (the bot's banner icon) comes before the gear with its
-  lot.
+- Banner buttons: the banner button, the gear, then Close (8.15.16). The
+  pencil is gone. The gear opens the profile's own settings, never Sagax's
+  settings, which stay in the account menu; it shows only where the server
+  keeps the card settings it holds.
 - Head: the name, then the chosen title beside it while "Show my title" is
   on, as the bot page's "Name · Label": the same size, regular weight, plain
   secondary grey, never a pill. The grey line keeps the level and the bots.
@@ -4257,6 +4256,31 @@ Captures: `node scripts/capture/my-profile.mjs --gallery page --out DIR`, and
 Tests: `src/lib/my-profile.test.ts`, `src/state/store/reduce-profile.test.ts`,
 `MyProfilePage.dom.test.ts`, `EditProfilePage.dom.test.ts` and
 `my-profile.inventory.dom.test.ts`.
+
+### 8.15.16 My profile v2: the person's banner (lot 3, M-20261207-034, M-20261207-048, M-20261207-056)
+
+The banner button sits at the top right of My profile, before the gear. It is
+the bot page's button: the same round control, the same Images icon, and the
+same picker (`BotBannerEditPanel`). The picker takes a banner subject (the
+fields, the write, and an optional generate). A person's subject writes
+`card.banner` through `PUT /api/me/achievements/settings`, the same patch a
+bot's banner sends. `PersonBanner` draws those fields on My profile and on
+the person's own side panel. A colleague's bar stays Close alone.
+
+Generate is not offered on a person's banner. The generate route belongs to
+a bot, and a control that cannot work is not shown. A bot's picker is
+unchanged, including the line that says generate is unavailable. The line
+under the title stays the bot's sentence on a bot. On a person it says the
+banner is theirs and that colleagues see it while the card is public.
+
+The button shows only where the server keeps the card, the same condition as
+the gear. There is no switch that turns the banner off: the default wash is
+the banner with nothing stored.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery page --shot banner-default,banner-preset,banner-image,banner-panel`
+and `--gallery bot-page --shot bot-page,bot-banner-panel` for the bot beside it.
+Tests: `BotBannerEditPanel.dom.test.ts` (a bot, unchanged), `PersonBanner.dom.test.ts`,
+`PersonPanel.test.ts`.
 
 ### 8.15.6 My profile: Achievements (#6180, D-20261202-016, D-20261202-020)
 

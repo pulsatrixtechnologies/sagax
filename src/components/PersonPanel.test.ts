@@ -2,7 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
+import { resetAchievementsForTests } from "@/lib/achievements";
 import { resetPublicAchievementsForTests } from "@/lib/public-achievements";
+import type { AchievementSnapshot } from "../../shared/achievements";
 import { resetPersonLabelsForTests } from "@/lib/person-labels";
 
 const fixture = vi.hoisted(() => ({ role: "member" as "admin" | "member", groups: [] as unknown[], bots: [] as unknown[], selectedId: "", activeView: "chat" }));
@@ -29,6 +31,7 @@ function render(personId = "pr_ada", given: typeof directory & { viewer?: { prin
 describe("PersonPanel", () => {
   beforeEach(() => {
     resetPublicAchievementsForTests();
+    resetAchievementsForTests();
     fixture.role = "member";
     fixture.groups = [
       { id: "ops", name: "Operations", humanIds: ["pr_me", "pr_ada"], memberIds: [], messages: [], unread: false } as unknown as Group,
@@ -102,6 +105,21 @@ describe("PersonPanel", () => {
     const html = render("pr_ghost");
     expect(html).not.toContain('data-person-action="message"');
     expect(html).toContain("not in your organization");
+  });
+
+  it("draws your own banner on your panel, and never a banner editor", () => {
+    resetAchievementsForTests({ status: "ready", snapshot: { card: { banner: { bannerPreset: "waves" } } } as AchievementSnapshot });
+    const html = render("pr_me");
+    expect(html).toContain('data-banner-preset="waves"');
+    expect(html).not.toContain("data-my-profile-banner-edit");
+    expect(html).not.toContain("data-bot-banner-panel");
+  });
+
+  it("draws a colleague's panel on the default wash, with no banner editor", () => {
+    const html = render();
+    expect(html).toContain("data-person-panel-banner-block");
+    expect(html).toContain('data-banner-preset="default"');
+    expect(html).not.toContain("data-my-profile-banner-edit");
   });
 
   it("lists their bots shared with you", () => {

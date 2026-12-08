@@ -852,6 +852,7 @@
   "myProfile.knowledge.memoryHint": "What your bots know about you",
   "myProfile.settings.title": "Profile settings",
   "myProfile.settings.subtitle": "Only your profile. Sagax's settings stay in the account menu.",
+  "myProfile.banner.intro": "Your banner. Colleagues see it while your card is public.",
   "botCatalog.tools.aria": "Template tools",
   "botCatalog.tools.import": "Import",
   "botCatalog.tools.scout": "From a folder",

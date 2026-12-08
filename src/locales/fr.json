@@ -647,6 +647,7 @@
   "myProfile.knowledge.memoryHint": "Ce que tes bots savent de toi",
   "myProfile.settings.title": "Réglages de mon profil",
   "myProfile.settings.subtitle": "Seulement ton profil. Les réglages de Sagax restent dans le menu du compte.",
+  "myProfile.banner.intro": "Ta bannière. Tes collègues la voient tant que ta carte est publique.",
   "botCatalog.tools.aria": "Outils des modèles",
   "botCatalog.tools.import": "Importer",
   "botCatalog.tools.scout": "À partir d'un dossier",

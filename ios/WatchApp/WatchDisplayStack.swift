@@ -62,7 +62,7 @@ struct WatchDisplayStack: View {
 
             NavigationLink(value: WatchDestination.hub) {
                 Image(systemName: "square.grid.2x2")
-                    .frame(width: WatchCardTokens.controlTarget, height: WatchCardTokens.controlTarget)
+                    .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -76,13 +76,41 @@ struct WatchDisplayStack: View {
         VStack(spacing: 0) {
             header(for: entry.bot)
             GeometryReader { geometry in
-                ScrollView {
-                    switch entry.card.template {
-                    case .hero:
-                        WatchHeroCard(page: entry, minimumHeight: geometry.size.height)
-                    }
+                switch entry.card.template {
+                case .hero:
+                    WatchHeroCard(page: entry, minimumHeight: geometry.size.height)
+                case .unknown:
+                    refused(entry, minimumHeight: geometry.size.height)
                 }
             }
         }
+    }
+
+    /// A template this version does not draw. The title stays; no invented body.
+    private func refused(_ entry: WatchDisplayPage, minimumHeight: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: WatchCardTokens.smallSpace) {
+            if let subtitle = entry.card.subtitle {
+                Text(verbatim: subtitle)
+                    .font(WatchCardTokens.body)
+                    .foregroundStyle(WatchCardTokens.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(verbatim: entry.card.title)
+                .font(WatchCardTokens.title)
+                .lineSpacing(-6)
+                .minimumScaleFactor(0.6)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let footnote = entry.card.footnote {
+                Text(verbatim: footnote)
+                    .font(WatchCardTokens.caption)
+                    .foregroundStyle(WatchCardTokens.inkMuted)
+            }
+            Spacer(minLength: 0)
+        }
+        .fontDesign(.rounded)
+        .padding(.horizontal, WatchCardTokens.inset)
+        .padding(.bottom, WatchCardTokens.smallSpace)
+        .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .topLeading)
     }
 }

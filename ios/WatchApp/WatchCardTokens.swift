@@ -15,10 +15,11 @@ enum WatchCardTokens {
     static let inset: CGFloat = 16
     static let controlTarget: CGFloat = 44
 
-    static let title = Font.title3.weight(.bold)
-    static let body = Font.body.weight(.semibold)
+    /// Plan sizes for this stack. Rounded, and tight on the giant title.
+    static let title = Font.system(size: 34, weight: .bold, design: .rounded)
+    static let body = Font.system(size: 17, weight: .semibold, design: .rounded)
     static let indicator = Font.system(size: 6)
-    static let caption = Font.caption.weight(.medium)
+    static let caption = Font.system(size: 13, weight: .medium, design: .rounded)
 
     static func palette(for bot: Bot) -> SkinPalette {
         SkinID.black.palette.withBotAccent(

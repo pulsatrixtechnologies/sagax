@@ -11,47 +11,41 @@ struct WatchHeroCard: View {
         VStack(alignment: .leading, spacing: WatchCardTokens.smallSpace) {
             if let subtitle = card.subtitle {
                 Text(verbatim: subtitle)
-                    .font(WatchCardTokens.body)
-                    .foregroundStyle(WatchCardTokens.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .font(WatchCardTokens.caption)
+                    .foregroundStyle(WatchCardTokens.receivedMuted)
             }
-
-            Spacer(minLength: 0)
-
-            VStack(alignment: .leading, spacing: WatchCardTokens.compactSpace) {
-                Text(verbatim: card.title)
-                    .font(WatchCardTokens.title)
-                    .foregroundStyle(WatchCardTokens.receivedInk)
-                    .accessibilityAddTraits(.isHeader)
-                if let footnote = card.footnote {
-                    Text(verbatim: footnote)
+            Text(verbatim: card.title)
+                .font(WatchCardTokens.title)
+                .foregroundStyle(WatchCardTokens.receivedInk)
+                .lineSpacing(-8)
+                .minimumScaleFactor(0.45)
+                .lineLimit(3)
+                .accessibilityAddTraits(.isHeader)
+            if let footnote = card.footnote {
+                Text(verbatim: footnote)
+                    .font(WatchCardTokens.caption)
+                    .foregroundStyle(WatchCardTokens.receivedMuted)
+            }
+            if let action = card.action {
+                NavigationLink(value: destination(for: action.intent)) {
+                    Text(verbatim: action.label)
                         .font(WatchCardTokens.caption)
-                        .foregroundStyle(WatchCardTokens.receivedMuted)
+                        .foregroundStyle(Color(palette.accentInk))
+                        .padding(.horizontal, WatchCardTokens.space)
+                        .padding(.vertical, 6)
+                        .background(Color(palette.accent), in: Capsule())
+                        .contentShape(Capsule())
                 }
-                if let action = card.action {
-                    NavigationLink(value: destination(for: action.intent)) {
-                        Text(verbatim: action.label)
-                            .font(WatchCardTokens.caption)
-                            .foregroundStyle(Color(palette.accentInk))
-                            .padding(.horizontal, WatchCardTokens.space)
-                            .padding(.vertical, WatchCardTokens.smallSpace)
-                            .background(Color(palette.accent), in: Capsule())
-                            .frame(minHeight: WatchCardTokens.controlTarget, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
+                .buttonStyle(.plain)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, WatchCardTokens.space)
-            .padding(.vertical, WatchCardTokens.smallSpace)
-            .background(WatchCardTokens.received, in: RoundedRectangle(cornerRadius: WatchCardTokens.radius))
         }
         .fontDesign(.rounded)
-        .padding(.horizontal, WatchCardTokens.inset)
+        .padding(WatchCardTokens.space)
+        .frame(maxWidth: .infinity, maxHeight: minimumHeight, alignment: .topLeading)
+        .background(WatchCardTokens.received, in: RoundedRectangle(cornerRadius: WatchCardTokens.radius, style: .continuous))
+        .padding(.horizontal, WatchCardTokens.smallSpace)
         .padding(.bottom, WatchCardTokens.smallSpace)
-        .frame(minHeight: minimumHeight, alignment: .topLeading)
+        .frame(maxHeight: minimumHeight, alignment: .top)
     }
 
     private func destination(for intent: WatchDisplayCard.Action.Intent) -> WatchDestination {

@@ -19,15 +19,25 @@ final class WatchDisplayCardTests: XCTestCase {
         XCTAssertEqual(pages.first?.card.action?.intent, .openChat)
     }
 
-    func testUnknownTemplateAndOverlongOrBlankTitlesAreSkippedIndividually() throws {
+    func testUnknownTemplateKeepsItsTitleAndOverlongOrBlankTitlesAreSkipped() throws {
         let valid = document(title: "Valid")
         var unknown = document(title: "Unknown")
+        unknown["id"] = "other"
         unknown["template"] = "histogram"
         let fleet = try decodeFleet(cards: [
             unknown, document(title: String(repeating: "é", count: 121)),
             document(title: " \n "), valid
         ])
-        XCTAssertEqual(fleet.watchCards.map(\.title), ["Valid"])
+        XCTAssertEqual(fleet.watchCards.map(\.title), ["Unknown", "Valid"])
+        XCTAssertEqual(fleet.watchCards.map(\.template), [.unknown("histogram"), .hero])
+        let pages = WatchDisplayPage.active(
+            cards: fleet.watchCards, bots: DemoServer().fleet.bots, at: Date(timeIntervalSince1970: 10)
+        )
+        XCTAssertEqual(pages.map(\.card.title), ["Unknown", "Valid"])
+
+        let again = try JSONDecoder().decode(WatchDisplayCard.self, from: JSONEncoder().encode(fleet.watchCards[0]))
+        XCTAssertEqual(again.template, .unknown("histogram"))
+        XCTAssertEqual(again.title, "Unknown")
     }
 
     func testUnknownAndMalformedActionsLeaveTheCardReadable() throws {

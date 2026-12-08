@@ -3,8 +3,11 @@ import Foundation
 /// Display data from a bot or the phone. The watch owns the layout and
 /// resolves actions through its existing navigation.
 public struct WatchDisplayCard: Codable, Equatable, Sendable {
-    public enum Template: String, Codable, Sendable {
+    /// `unknown` keeps the sender's name for a template this version does not
+    /// draw. The watch still shows the title.
+    public enum Template: Equatable, Sendable {
         case hero
+        case unknown(String)
     }
 
     public struct Action: Codable, Equatable, Sendable {
@@ -50,6 +53,10 @@ public struct WatchDisplayCard: Codable, Equatable, Sendable {
     public let expiresAt: Double?
     public let action: Action?
 
+    private enum CodingKeys: String, CodingKey {
+        case id, botId, template, title, subtitle, footnote, expiresAt, action
+    }
+
     public init?(
         id: String, botId: String, template: Template, title: String,
         subtitle: String? = nil, footnote: String? = nil, expiresAt: Double? = nil, action: Action? = nil
@@ -75,10 +82,12 @@ public struct WatchDisplayCard: Codable, Equatable, Sendable {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         // A newer action or a malformed label must never become a button.
         let action = try? fields.decode(Action.self, forKey: .action)
+        let templateName = try fields.decode(String.self, forKey: .template)
+        let template: Template = templateName == Self.heroName ? .hero : .unknown(templateName)
         guard let card = try Self(
             id: fields.decode(String.self, forKey: .id),
             botId: fields.decode(String.self, forKey: .botId),
-            template: fields.decode(Template.self, forKey: .template),
+            template: template,
             title: fields.decode(String.self, forKey: .title),
             subtitle: fields.decodeIfPresent(String.self, forKey: .subtitle),
             footnote: fields.decodeIfPresent(String.self, forKey: .footnote),
@@ -93,6 +102,25 @@ public struct WatchDisplayCard: Codable, Equatable, Sendable {
     private static func valid(_ text: String, limit: Int) -> Bool {
         text.utf8.count <= limit * 4 && text.count <= limit
             && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    fileprivate static let heroName = "hero"
+
+    public func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(id, forKey: .id)
+        try fields.encode(botId, forKey: .botId)
+        switch template {
+        case .hero:
+            try fields.encode(Self.heroName, forKey: .template)
+        case .unknown(let name):
+            try fields.encode(name, forKey: .template)
+        }
+        try fields.encode(title, forKey: .title)
+        try fields.encodeIfPresent(subtitle, forKey: .subtitle)
+        try fields.encodeIfPresent(footnote, forKey: .footnote)
+        try fields.encodeIfPresent(expiresAt, forKey: .expiresAt)
+        try fields.encodeIfPresent(action, forKey: .action)
     }
 }
 

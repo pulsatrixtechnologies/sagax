@@ -104,15 +104,27 @@ describe("one language for the whole call (D-20261208-002)", () => {
     expect(admitted(calls, { callId: "call-new-00001" }, "Peux-tu verifier le billet pour moi").language).toBe("fr");
   });
 
-  it("does not let a speculative guess choose, and keeps a choice already made", () => {
+  it("uses the provisional language immediately and settles only the confirmed utterance", () => {
     const calls = new VoiceCallSessions(() => 1_000);
     calls.start("t1", CALL);
-    const guess = admitted(calls, { callId: CALL, speculative: true }, "Can you check my calendar for this afternoon");
-    expect(guess.language).toBeUndefined();
+    const speech = { callId: CALL, speculative: true };
+    const first = admitted(calls, { ...speech, utteranceId: "utt-first" }, "Can you check my calendar for this afternoon");
+    expect(first.language).toBe("en");
     expect(calls.settledLanguage("t1")).toBeUndefined();
-    admitted(calls, { callId: CALL }, "Can you check my calendar for this afternoon");
-    const later = admitted(calls, { callId: CALL, speculative: true }, "Open the ticket titled Bilan de la reunion");
-    expect(later.language).toBe("en");
+    calls.confirmUtterance("t1", CALL, "utt-first");
+    expect(calls.settledLanguage("t1")).toBe("en");
+
+    const rejected = admitted(calls, { ...speech, utteranceId: "utt-rejected" }, "Could you speak French?");
+    expect(rejected.language).toBe("fr");
+    expect(calls.settledLanguage("t1")).toBe("en");
+    expect(admitted(calls, { callId: CALL }, "Open the ticket titled Bilan de la reunion").language).toBe("en");
+    calls.confirmUtterance("t1", CALL, "utt-rejected");
+    expect(calls.settledLanguage("t1")).toBe("en");
+
+    const confirmed = admitted(calls, { ...speech, utteranceId: "utt-switch" }, "Could you speak French?");
+    expect(confirmed.language).toBe("fr");
+    calls.confirmUtterance("t1", CALL, "utt-switch");
+    expect(admitted(calls, { callId: CALL }, "OK").language).toBe("fr");
   });
 
   it("does not change the established language for a refused send", () => {

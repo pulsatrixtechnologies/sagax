@@ -67,6 +67,7 @@ interface CallRecord {
    * A heartbeat must not put the voice setting back over it. */
   languageFromSpeech?: boolean;
   languageTurn?: number;
+  pendingLanguage?: { utteranceId: string; language: string };
 }
 
 export class VoiceCallSessions {
@@ -175,9 +176,7 @@ export class VoiceCallSessions {
   prepareReplyLanguage(threadId: string, meta: VoiceCallMeta, text: string): { mark: VoiceCallMeta; accept?: () => void } {
     const record = this.live(threadId);
     if (!record || record.callId !== meta.callId) return { mark: meta };
-    const next = meta.speculative
-      ? { language: record.language, fromSpeech: record.languageFromSpeech === true }
-      : settleCallLanguage(record.language, record.languageFromSpeech === true, text);
+    const next = settleCallLanguage(record.language, record.languageFromSpeech === true, text);
     const chosen = next.fromSpeech ? next.language : undefined;
     const turn = ++this.nextLanguageTurn;
     const mark = { ...meta };
@@ -186,12 +185,26 @@ export class VoiceCallSessions {
     return {
       mark,
       accept: () => {
-        if (meta.speculative || this.live(threadId) !== record || turn <= (record.languageTurn ?? 0)) return;
+        if (this.live(threadId) !== record || turn <= (record.languageTurn ?? 0)) return;
         record.languageTurn = turn;
-        record.language = next.language;
-        record.languageFromSpeech = next.fromSpeech;
+        record.pendingLanguage = undefined;
+        if (!chosen) return;
+        if (meta.speculative) {
+          if (meta.utteranceId) record.pendingLanguage = { utteranceId: meta.utteranceId, language: chosen };
+          return;
+        }
+        record.language = chosen;
+        record.languageFromSpeech = true;
       },
     };
+  }
+
+  confirmUtterance(threadId: string, callId: string, utteranceId: string): void {
+    const record = this.live(threadId);
+    if (!record || record.callId !== callId || record.pendingLanguage?.utteranceId !== utteranceId) return;
+    record.language = record.pendingLanguage.language;
+    record.languageFromSpeech = true;
+    record.pendingLanguage = undefined;
   }
 
   /** The thread's live call, if any. */

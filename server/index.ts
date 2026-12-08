@@ -31709,6 +31709,7 @@ const voiceModeDeps: VoiceModeDeps = {
     }
   },
   callSession: {
+    confirm: (target, callId, utteranceId) => voiceCalls.confirmUtterance(target.threadId, callId, utteranceId),
     start: (target, callId, language, auth, heartbeat) => {
       voiceCalls.start(target.threadId, callId, language, heartbeat === true);
       if (!auth) return;

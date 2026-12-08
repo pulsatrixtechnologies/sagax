@@ -123,6 +123,14 @@ a real milestone, a failure said in one sentence with what to do next, then
 silence), and at the end of the call an optional written follow-up below a
 line of `---` that is never spoken.
 
+The first identifiable sentence picks the reply language for this call.
+A voice setting helps resolve ambiguous speech. Short acknowledgements,
+titles and recalled context leave the choice in place. A direct request to
+speak another language applies to that answer and the following turns.
+When the full-duplex client keeps a speculative reply, it confirms the
+original utterance after checking the speaker and final transcript. An
+abandoned guess or a retried send cannot change the call language.
+
 Under that contract, every speech path removes identifiers on its own
 (`shared/spoken-identifiers.ts`: UUIDs, hashes, tokens, JWTs, `#1234`
 numbers, `id: 42` labels; absolute and home paths keep their last name):

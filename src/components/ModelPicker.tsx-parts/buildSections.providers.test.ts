@@ -5,6 +5,7 @@
 // (#2106 before it: several accounts of one sign-in folded to one section.)
 import { describe, expect, it } from "vitest";
 import { buildModelPickerSections, type ModelPickerSectionsInput } from "./buildSections";
+import type { EngineLimit } from "../../../shared/limit-reset";
 import { setLocale } from "@/lib/i18n";
 import type { InstanceInfo, ModelSelection } from "@/state/store";
 
@@ -189,9 +190,8 @@ describe("a person's Claude accounts in the menu (M-20261119-015)", () => {
   });
 
   it("one connected account beside a signed-out one the bot still runs on: never a badge on every model", () => {
-    // the signed-out account keeps only the bot's model in the menu; the
-    // badge reads the accounts' own lists, so the team account's other
-    // models (both accounts offer them) are not its alone
+    // The badge reads the accounts' own lists, so the team account's other
+    // models (both accounts offer them) are not its alone.
     const signedOut = engine("claude-old", "claudeAgent", "Old", team.models.options.filter((option) => option.id !== "claude-mythos-5-2"),
       { snapshot: { state: "available", authenticated: false } } as Partial<InstanceInfo>);
     const { menuSections } = buildModelPickerSections(input([signedOut, team], { instanceId: "claude-old", model: "claude-opus-5-5" }));
@@ -253,5 +253,43 @@ describe("sign-in required has one source: the person's own accounts (M-20261129
   it("a solo server still reads the engine's own sign-in", () => {
     const { menuSections } = buildModelPickerSections(input([signedOutOnServer(claudeA)], { instanceId: "claude-a", model: "claude-sonnet-5" }));
     expect(section(menuSections, "anthropic").note).toBe("Sign-in required");
+  });
+});
+
+describe("account limits in the model picker", () => {
+  const blocked: EngineLimit = {
+    engine: claudeB.instanceId, name: "Demo account", driver: "claude",
+    window: "weekly", usedPercent: 100, resetsAt: null, blocked: true,
+  };
+
+  it("marks only the exhausted instance in the account list, models and Favorites", () => {
+    const fixture = input([claudeA, claudeB], { instanceId: claudeA.instanceId, model: claudeModels[0]!.id },
+      [`${claudeB.instanceId}\u0000${claudeModels[0]!.id}`]);
+    const limits = [{ ...blocked, engine: claudeA.instanceId, blocked: false }, blocked];
+    const { menuSections } = buildModelPickerSections({ ...fixture, limits });
+    const provider = section(menuSections, "anthropic");
+    const reason = "Usage limit reached for this account";
+    expect(provider.accounts?.map(({ instanceId, state }) => [instanceId, state])).toEqual([
+      [claudeA.instanceId, undefined], [claudeB.instanceId, reason],
+    ]);
+    expect(provider.rows[0]?.unavailable).toBeUndefined();
+    expect(provider.rows[0]?.alternatives?.[0]?.unavailable).toBe(reason);
+    expect(section(menuSections, "favorites").rows[0]?.unavailable).toBe(reason);
+  });
+
+  it("keeps a disconnected provider's known models with their sign-in reason", () => {
+    const disconnected = { ...codex, snapshot: { ...codex.snapshot, authenticated: false } };
+    const fixture = input([claudeA, disconnected], { instanceId: claudeA.instanceId, model: claudeModels[0]!.id });
+    const { menuSections } = buildModelPickerSections(fixture);
+    expect(section(menuSections, "openai").rows).toEqual([
+      expect.objectContaining({ instanceId: codex.instanceId, unavailable: "Signed out", accountHeld: true }),
+    ]);
+  });
+
+  it("keeps local models on an instance with a blocked plan selectable", () => {
+    const fixture = input([local(claudeB)], { instanceId: claudeB.instanceId, model: claudeModels[0]!.id });
+    const { menuSections } = buildModelPickerSections({ ...fixture, limits: [blocked] });
+    expect(section(menuSections, "anthropic").rows[0]?.unavailable).toBe("Usage limit reached for this account");
+    expect(section(menuSections, "computer").rows[0]?.unavailable).toBeUndefined();
   });
 });

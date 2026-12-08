@@ -205,6 +205,29 @@ describe("Effort", () => {
 });
 
 describe("Custom", () => {
+  it("dims held favorites and accounts and dims a provider only when all of its models are held", () => {
+    const reason = "Usage limit reached for this account";
+    const held = { unavailable: reason, accountHeld: true };
+    const fixture = sections();
+    fixture[1]!.rows = [{ ...row("claude-a", "opus"), alternatives: [row("claude-b", "opus", held)] }];
+    const limited = row("grok", "grok-4", held);
+    fixture[2]!.rows = [limited];
+    fixture.push({ key: "favorites", label: "Favorites", rows: [limited] });
+    const given = render({ sections: fixture });
+    click('[data-mode-row="all"]');
+    const favorite = find("[data-mode-favorite]");
+    expect(favorite).toMatchObject({ title: reason, disabled: true });
+    click("[data-mode-favorite]");
+    expect(given.onPick).not.toHaveBeenCalled();
+    expect(find('[data-model-cascade-provider="xai"]').title).toBe(reason);
+    expect(find('[data-model-cascade-provider="anthropic"]').title).toBe("");
+    click('[data-model-cascade-provider="anthropic"]');
+    expect(find('[data-model-cascade-account="claude-a"]').title).toBe("");
+    expect(find('[data-model-cascade-account="claude-b"]').title).toBe(reason);
+    click('[data-model-cascade-account="claude-b"]');
+    expect(find('[data-model-option="opus"]')).toMatchObject({ title: reason, disabled: true });
+  });
+
   const starred = (): ModelMenuSection[] => [sections()[0]!, { key: "favorites", label: "Favorites", rows: [row("grok", "grok-4"), row("claude-b", "mythos", { unavailable: "Signed out" })] }, ...sections().slice(1)];
 
   it("M-20261126-104: opens the model list beside the menu: Favorites first, then All models and the providers, then Manage models at its foot", () => {

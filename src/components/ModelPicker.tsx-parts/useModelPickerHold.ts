@@ -37,9 +37,8 @@ export function heldReasonLine(kind: AccountHoldKind | undefined): string | unde
   return kind ? t(accountHoldReasonKey(kind)) : undefined;
 }
 
-/** Publishes this conversation's hold gate for the composer and opens the
- * mode menu once when the hold first appears (#6763). Outside the composer,
- * or in pick-only mode (`choose` set), it publishes nothing. */
+/** Publishes this conversation's hold gate so a send can open the menu.
+ * Outside the composer and in pick-only mode it publishes nothing. */
 export function useModelPickerHold(opts: {
   inComposer: boolean;
   /** Pick-only mode publishes nothing, like a surface that is not a chat. */
@@ -53,7 +52,6 @@ export function useModelPickerHold(opts: {
   triggerRef: React.RefObject<HTMLButtonElement | null>;
 }): void {
   const { inComposer, choose, botId, threadId, heldKind, menuOpen, toggleMenu, triggerRef } = opts;
-  const holdOpenKey = useRef<string | null>(null);
   const openHeldMenu = useRef<() => void>(() => {});
   openHeldMenu.current = () => {
     if (!menuOpen && triggerRef.current) toggleMenu(triggerRef.current);
@@ -62,16 +60,10 @@ export function useModelPickerHold(opts: {
     if (!inComposer || choose) return;
     const key = accountHoldKey(botId, threadId);
     if (!heldKind) {
-      holdOpenKey.current = null;
       publishAccountHold(key, null);
       return;
     }
     publishAccountHold(key, { held: true, open: () => openHeldMenu.current() });
-    const stamp = `${key}:${heldKind}`;
-    if (holdOpenKey.current !== stamp) {
-      holdOpenKey.current = stamp;
-      openHeldMenu.current();
-    }
     return () => publishAccountHold(key, null);
   }, [heldKind, inComposer, choose, botId, threadId]);
 }

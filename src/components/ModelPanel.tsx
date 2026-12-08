@@ -208,8 +208,8 @@ export function ModelPanel(props: ModelPanelProps) {
     : at.panel === "accounts" ? [{ panel: "providers" }, at]
     : [{ panel: "providers" }, ...(viaAccount ? [{ panel: "accounts", provider: at.provider } as MenuPanel] : []), at];
   const inAll = levels[0]?.panel === "providers";
-  // M-20261126-104: the favorites lead the list Custom opens; one that cannot run now is absent
-  const menuFavorites = modes ? favoriteRows.filter((row) => !row.unavailable) : [];
+  // Keep favorites on accounts that are temporarily unavailable.
+  const menuFavorites = modes ? favoriteRows.filter((row) => row.accountHeld || !row.unavailable) : [];
   const viewRows: ModelMenuRow[] = modes ? (atAccount?.models.map((one) => one.data) ?? []) : !all ? [] : section?.rows ?? [];
   const searchable = (modes ? at.panel === "models" : all) && viewRows.length > PANEL_SEARCH_FROM;
   const typed = searchable ? query.trim() : "";
@@ -415,9 +415,9 @@ export function ModelPanel(props: ModelPanelProps) {
       {menuFavorites.map((row) => (
         // a favorite that names its account takes a second line for it (M-20261119-015): both read whole
         <div key={row.key} className={cn(PANEL_ROW, row.account && "h-auto min-h-11 py-0.5")}>
-          <button type="button" role="radio" aria-checked={row.current} disabled={disabled}
+          <button type="button" role="radio" aria-checked={row.current} disabled={disabled || Boolean(row.unavailable)}
             data-model-panel-row={row.key} data-mode-favorite={row.key} data-model-option={row.modelId}
-            title={[row.title ?? row.label, row.account].filter(Boolean).join(" · ")}
+            title={row.unavailable ?? [row.title ?? row.label, row.account].filter(Boolean).join(" · ")}
             tabIndex={row.current ? 0 : -1}
             onMouseDown={(event) => event.preventDefault()}
             onPointerEnter={(event) => restOn(event, { panel: "providers" }, false)}
@@ -511,12 +511,13 @@ export function ModelPanel(props: ModelPanelProps) {
             return (
               <div key={provider.id} className={cn(PANEL_ROW, opened && "bg-popover-hover")}>
                 <button type="button" aria-haspopup="menu" aria-expanded={opened} data-model-panel-row={`provider:${provider.id}`} data-model-cascade-provider={provider.id}
+                  title={provider.unavailable} aria-description={provider.unavailable}
                   tabIndex={on || (!cascadeCurrent && !cascadeLead.length && provider === cascade[0]) ? 0 : -1}
                   onMouseDown={(event) => event.preventDefault()}
                   onPointerEnter={(event) => restOn(event, openProvider(provider), true)}
                   onKeyDown={(event) => { if (event.key === "ArrowRight") { event.preventDefault(); event.stopPropagation(); go(openProvider(provider)); } }}
                   onClick={() => go(openProvider(provider))}
-                  className={PANEL_ROW_BUTTON}>
+                  className={cn(PANEL_ROW_BUTTON, provider.unavailable && "opacity-50")}>
                   <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">{mark(provider.id === "local" ? "computer" : provider.id)}</span>
                   <span className="min-w-0 flex-1 truncate">{provider.label}</span>
                   <span aria-hidden="true" className={ROW_SIDE_SLOT}>{on && <Check size={14} className="text-popover-accent" />}</span>
@@ -537,12 +538,13 @@ export function ModelPanel(props: ModelPanelProps) {
         return (
           <div key={account.id} className={cn(PANEL_ROW, opened && "bg-popover-hover")}>
             <button type="button" aria-haspopup="menu" aria-expanded={opened} data-model-panel-row={`account:${account.id}`} data-model-cascade-account={account.id}
+              title={account.unavailable} aria-description={account.unavailable}
               tabIndex={on || (cascadeCurrent?.provider.id !== atProvider.id && account === atProvider.accounts[0]) ? 0 : -1}
               onMouseDown={(event) => event.preventDefault()}
               onPointerEnter={(event) => restOn(event, open(), true)}
               onKeyDown={(event) => { if (event.key === "ArrowRight") { event.preventDefault(); event.stopPropagation(); go(open()); } }}
               onClick={() => go(open())}
-              className={PANEL_ROW_BUTTON}>
+              className={cn(PANEL_ROW_BUTTON, account.unavailable && "opacity-50")}>
               <span className="min-w-0 flex-1 truncate">{account.label}</span>
               <span aria-hidden="true" className={ROW_SIDE_SLOT}>{on && <Check size={14} className="text-popover-accent" />}</span>
               <span aria-hidden="true" className={ROW_ICON_SLOT}><ChevronRight size={14} className="text-popover-ink-secondary" /></span>
@@ -569,7 +571,7 @@ export function ModelPanel(props: ModelPanelProps) {
                   const on = choice.instanceId === inUse.instanceId;
                   return (
                     <button key={choice.key} type="button" role="radio" aria-checked={on} disabled={disabled || Boolean(choice.unavailable)}
-                      data-model-account-choice={choice.instanceId} onMouseDown={(event) => event.preventDefault()}
+                      data-model-account-choice={choice.instanceId} title={choice.unavailable} onMouseDown={(event) => event.preventDefault()}
                       onClick={() => {
                         if (!on) onPick({ ...choice, current: false, pinAccount: true });
                         setAccountOpen(false);

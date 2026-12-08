@@ -4,7 +4,7 @@ import { isDesktopModelId, localModelRows, localRowUnavailable } from "@/lib/loc
 import { modelOn } from "../../../shared/offered-models";
 import { needsCli } from "../EngineSetup";
 import type { ModelMenuRow, ModelMenuSection } from "../ModelMenu";
-import type { ModelMenuAccount } from "@/lib/model-menu";
+import { unavailableGroupReason, type ModelMenuAccount } from "@/lib/model-menu";
 import { equivalentOfferedModel } from "../../../shared/payable-model";
 import { t } from "@/lib/i18n";
 import { orgEngineState } from "@/lib/model-payers";
@@ -23,6 +23,7 @@ import { canonicalModelId, COMPUTER_PROVIDER_ID, providerOfInstance, providerOfM
 import { accountWords } from "../../../shared/model-accounts";
 import { autoOptimizeOf } from "../../../shared/model-auto-optimize";
 import { isModelServerOption } from "../../../shared/model-server-option";
+import type { EngineLimit } from "../../../shared/limit-reset";
 import { accountHoldReasonKey, holdForModel, type AccountHoldMark } from "../../../shared/account-hold";
 
 export type MyEnginesState = readonly MyEngine[] | null | undefined;
@@ -53,6 +54,7 @@ export interface ModelPickerSectionsInput {
   favoriteKeys?: readonly string[];
   /** Accounts refused for this person. Their models stay listed and gray. */
   holds?: readonly AccountHoldMark[];
+  limits?: readonly EngineLimit[];
 }
 
 export interface ModelPickerSections {
@@ -63,11 +65,16 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
   const {
     orgMode, accountModels, selection, switches, autoOn, follows, selectedVariantLabel,
     fallback, instances, selectable, viewerLocal, keepRow, autoPreview, autoRecord, profile,
-    botModelInstance, botModelName, health, myEngines, ranOnName, favoriteKeys = [], holds,
+    botModelInstance, botModelName, health, myEngines, ranOnName, favoriteKeys = [], holds, limits = [],
   } = input;
-  const heldReason = (instanceId: string, modelId: string): string | undefined => {
-    const hit = holdForModel(holds ?? [], instanceId, modelId);
-    return hit ? t(accountHoldReasonKey(hit.kind)) : undefined;
+  const blockedAccounts = new Set(limits.filter((limit) => limit.blocked).map((limit) => limit.engine));
+  const connectionReason = (instance: InstanceInfo) => signInRequired(instance, health) ? t("model.account.signedOut")
+    : !engineRuns(instance, health) ? t("model.notResponding") : undefined;
+  const heldReason = (instance: InstanceInfo, option: ModelOption, local: boolean): string | undefined => {
+    if (local || isModelServerOption(option) || option.keyPaid) return undefined;
+    const hold = holdForModel(holds ?? [], instance.instanceId, option.id);
+    return hold ? t(accountHoldReasonKey(hold.kind))
+      : blockedAccounts.has(instance.instanceId) ? t("model.auto.exclude.limit") : undefined;
   };
 
   // An engine's models under two headings. Local: models on this machine
@@ -77,8 +84,8 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
   // are never listed, except an OpenAI-compatible server's own list
   // (2026-10-30: Azure AI Foundry, vLLM, a gateway: what its /models
   // answers is that provider's catalog, not a model typed on this machine).
-  // A signed-out engine (solo) offers its local models only: its cloud ones
-  // wait for the sign-in.
+  // Keep a signed-out account's known models so the menu can show why they
+  // are unavailable. Custom IDs still need a valid source.
   const catalogOf = (instance: InstanceInfo) => {
     const options = instance.models.options;
     const localRows = localModelRows(options, orgMode);
@@ -103,7 +110,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       || (endpointList && !option.local && !option.id.includes("::"))) : options).filter(runnable);
     const localOptions = offered.filter(isLocal);
     const signInFirst = !orgMode && signInRequired(instance, health);
-    const cloudOf = (list: ModelOption[]) => (signInFirst ? list.filter(isModelServerOption) : list);
+    const knownCloud = (option: ModelOption) => !signInFirst || !option.custom || isModelServerOption(option) || option.keyPaid;
     const unavailable = (id: string): string | undefined => {
       if (!localIds.has(id)) return undefined;
       const reason = localRowUnavailable(instance.driverKind, id, localRows.find((option) => option.id === id)?.anthropic);
@@ -111,7 +118,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       return reason === "anthropic" ? t("model.localUnavailable.anthropic") : t("model.localUnavailable.engine", { engine: instance.displayName });
     };
     return {
-      cloud: cloudOf(offered.filter((option) => !isLocal(option))),
+      cloud: offered.filter((option) => !isLocal(option) && knownCloud(option)),
       // Loaded local models first, as the old local list did.
       local: [...localOptions.filter((option) => option.loaded), ...localOptions.filter((option) => !option.loaded)],
       unavailable,
@@ -131,8 +138,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const sameEngine = instance.instanceId === selection.instanceId;
     const onTwin = Boolean(twin && sameEngine && selection.model === twin.id);
     const runs = onTwin && twin ? twin : option;
-    const accountHold = heldReason(instance.instanceId, runs.id);
-    const heldLine = unavailable ? undefined : accountHold;
+    const heldLine = unavailable ? undefined : heldReason(instance, runs, local);
     const current = !autoOn && follows !== true && sameEngine && selection.model === runs.id;
     const variant = sameEngine && selection.model === runs.id ? selectedVariantLabel : undefined;
     // The engine ran the last turn on another model than this pick: say so on the row.
@@ -254,17 +260,21 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const localKeys = new Set(local.map((row) => row.key));
     const ownCurrent = !autoOn && follows !== true && instance.instanceId === selection.instanceId;
     const runsOf = (row: ModelMenuRow) => row.modelId !== undefined && modelUsable(instance, row.modelId, health);
-    // The menu lists only the models that can run a turn now
-    // (src/lib/model-health.ts, 2026-10-14). The model in use stays,
-    // checked, saying it does not respond.
-    const shown = rows.filter((row) => (row.current && ownCurrent) || runsOf(row));
+    const signedOut = signInRequired(instance, health);
+    const connection = connectionReason(instance);
+    const shown = rows.filter((row) => (row.current && ownCurrent) || runsOf(row)
+      || (signedOut && (!row.unavailable || row.accountHeld)));
     if (ownCurrent && !shown.some((row) => row.current)) {
-      // a signed-out engine's catalog drops its cloud models: the one in use comes back
       const option = instance.models.options.find((candidate) => candidate.id === selection.model);
       if (option) shown.unshift(modelRow(instance, option, false, undefined));
     }
     for (const row of shown) {
-      const marked = row.current && !runsOf(row) ? { ...row, warning: t("model.notResponding") } : row;
+      const responds = runsOf(row);
+      const unavailable = row.unavailable ?? (responds ? undefined : connection);
+      const marked = { ...row, unavailable,
+        ...(unavailable && (row.accountHeld || !row.unavailable) ? { accountHeld: true } : {}),
+        ...(row.current && !responds ? { warning: t("model.notResponding") } : {}),
+      };
       const option = instance.models.options.find((candidate) => favoriteKey(instance.instanceId, candidate.id) === row.key)
         ?? instance.models.options.find((candidate) => candidate.id === row.modelId)
         ?? { id: row.modelId ?? row.key, label: row.label };
@@ -289,11 +299,14 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
   // engine, else one on the same kind of engine (a pick keeps what runs the
   // bot), else the vendor's own engine.
   const selectedDriver = instances.find((instance) => instance.instanceId === selection.instanceId)?.driverKind;
-  const lead = (candidates: readonly ModelMenuRow[]): ModelMenuRow =>
-    candidates.find((row) => row.current)
-      ?? candidates.find((row) => row.instanceId === selection.instanceId)
-      ?? (selectedDriver ? candidates.find((row) => row.harness === selectedDriver) : undefined)
-      ?? candidates[0]!;
+  const lead = (candidates: readonly ModelMenuRow[]): ModelMenuRow => {
+    const usable = candidates.filter((row) => !row.unavailable);
+    const choices = usable.length ? usable : candidates;
+    return candidates.find((row) => row.current)
+      ?? choices.find((row) => row.instanceId === selection.instanceId)
+      ?? (selectedDriver ? choices.find((row) => row.harness === selectedDriver) : undefined)
+      ?? choices[0]!;
+  };
   const rank = (id: string) => {
     const at = order.indexOf(id);
     return at < 0 ? order.length : at;
@@ -340,8 +353,10 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const own = engines.filter((instance) => pool.instances.includes(instance)
       || (pool.ref.kind === "vendor" && providerOfInstance(instance)?.id === pool.ref.id));
     const ordered = [...own.filter((instance) => instance.instanceId === selection.instanceId), ...own.filter((instance) => instance.instanceId !== selection.instanceId)];
+    const models = [...pool.models.values()].flat();
     const accounts = ordered.map((instance, index): ModelMenuAccount => {
-      const state = signInRequired(instance, health) ? t("model.account.signedOut") : !engineRuns(instance, health) ? t("model.notResponding") : undefined;
+      const rows = models.filter((row) => row.instanceId === instance.instanceId);
+      const state = rows.length ? unavailableGroupReason(rows.map((row) => row.unavailable)) : connectionReason(instance);
       const label = accountWords({ displayName: instance.displayName, email: instance.snapshot.account?.email }, pool.ref.label)
         ?? (instance.access === "api" ? t("model.simple.apiKey") : ordered.length > 1 ? t("providers.account.numbered", { number: index + 1 }) : instance.displayName);
       return { instanceId: instance.instanceId, label, ...(state ? { state } : {}) };

@@ -17,6 +17,7 @@ import type { ModelMenuRow } from "./ModelMenu";
 import { cn } from "@/lib/cn";
 import { COMPOSER_POPOVER_RISE_CLASS, MENU_BOX } from "./menu-look";
 import { useMenuMotion } from "./MenuMotion";
+import { useEngineLimits } from "@/lib/limit-resets";
 import { EngineLimitIndicator } from "./LimitResetContinue";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
@@ -69,7 +70,6 @@ import { chatBarChipLabel, shownMode } from "@/lib/model-mode";
 import type { ModelPanelProps } from "./ModelPanel";
 import { CUSTOM_GLYPH, MODE_GLYPHS, MODE_MENU_WIDTH } from "./ModeMenu";
 import { heldReasonLine, modelPickerHoldKind, useModelPickerHold } from "./ModelPicker.tsx-parts/useModelPickerHold";
-import { holdForModel } from "../../shared/account-hold";
 
 export {
   COMPOSER_MODEL_EVENT,
@@ -332,6 +332,7 @@ export function ModelPicker({
     getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection, autoOn, busyUpdatesBotDefault, notAllowed, closeAll,
   });
 
+  const limits = useEngineLimits(anyOpen);
   const { menuSections } = buildModelPickerSections({
     orgMode,
     accountModels,
@@ -355,6 +356,7 @@ export function ModelPicker({
     ranOnName,
     favoriteKeys,
     holds: autoStatus?.holds,
+    limits,
   });
   const onRow = (row: ModelMenuRow) => {
     if (row.kind === "keep") {
@@ -364,8 +366,7 @@ export function ModelPicker({
     if (row.kind === "auto") return chooseAuto();
     if (row.kind === "follow") return pickBotModel();
     const instance = state.instances.find((candidate) => candidate.instanceId === row.instanceId);
-    // A refused account stays listed and gray: picking it does nothing.
-    if (instance && row.modelId !== undefined && (row.accountHeld || holdForModel(autoStatus?.holds ?? [], instance.instanceId, row.modelId))) return;
+    if (row.unavailable) return;
     // #5014: the Account line forces its account; a row leaves it to the strategy
     if (instance && row.modelId !== undefined) pick(instance, row.modelId, false, row.pinAccount === true);
   };

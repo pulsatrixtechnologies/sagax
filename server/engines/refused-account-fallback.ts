@@ -6,7 +6,11 @@
 // organization account stays on that account. No fallback: today's outcome,
 // and the same card.
 import { accountHoldKind, accountHoldsFrom, holdForModel, type AccountHoldKind } from "../../shared/account-hold.ts";
-import { activeEngineRefusals } from "./engine-refusals.ts";
+import { refusalIsTheirs } from "../agent-model-health.ts";
+import { resolveTurnSpeaker, type TurnSpeaker } from "./engine-access.ts";
+import { activeEngineRefusals, type EngineRefusal } from "./engine-refusals.ts";
+
+type Refusal = Pick<EngineRefusal, "engine" | "cause">;
 
 export interface AccountChoice {
   instanceId: string;
@@ -29,7 +33,7 @@ export function moveUnattendedRefusedAccount(input: {
   selection: AccountChoice;
   backups: readonly AccountChoice[];
   excluded: ReadonlyArray<{ instanceId: string; model?: string; reason: string }>;
-  refusals: ReadonlyArray<{ engine: string; cause: "credits" | "usage_limit" | "signed_out" }>;
+  refusals: readonly Refusal[];
   stillOffered?: ReadonlySet<string>;
   alreadyMoved?: boolean;
   /** An organization account never runs on the owner's own account. */
@@ -72,8 +76,9 @@ interface TurnLike {
   instanceId?: string;
   instance?: { displayName?: string };
   bot: { id: string; threadId?: string; modelSelection: AccountChoice & Record<string, unknown> };
-  opts?: Record<string, unknown> & {
-    automationSource?: string;
+  speaker?: TurnSpeaker;
+  opts?: Record<string, unknown> & Parameters<typeof resolveTurnSpeaker>[0] & {
+    userMessage?: Pick<Parameters<typeof resolveTurnSpeaker>[0], "sender" | "peerAsk">;
     refusedAccountMoved?: boolean;
     refusedAccountSelection?: AccountChoice;
   };
@@ -84,16 +89,13 @@ interface TurnLike {
 
 type HostBag = Record<string, any>;
 
-function payerOf(state: TurnLike, host: HostBag): string {
-  const speaker = host.resolveTurnSpeaker?.({
-    speaker: state.opts?.speaker,
-    sender: state.opts?.sender,
-    peerAsk: state.opts?.peerAsk,
-    trigger: state.opts?.trigger,
-    automationSource: state.opts?.automationSource,
-  });
-  if (speaker && host.autoPayerKey) return host.autoPayerKey(state.bot, speaker);
-  return host.effectiveBotOwner?.(state.bot) ?? "";
+/** A hidden engine is out of new choices. The bot's own engine stays. */
+export function recoveryEngineAllowed(
+  host: HostBag, bot: TurnLike["bot"], speaker: TurnSpeaker, candidateId: string, currentId?: string,
+): boolean {
+  const instance = host.registry.get(candidateId);
+  return Boolean(instance?.enabled && !host.orgEngineTurnRefusal(bot, instance, speaker)
+    && (candidateId === currentId || candidateId === bot.modelSelection.instanceId || !host.orgEngineHidden(candidateId)));
 }
 
 function rememberSwitch(state: TurnLike, host: HostBag, requested: AccountChoice, next: AccountChoice): void {
@@ -106,20 +108,29 @@ function rememberSwitch(state: TurnLike, host: HostBag, requested: AccountChoice
 function picture(state: TurnLike, host: HostBag): {
   excluded: Array<{ instanceId: string; model?: string; reason: string }>;
   backups: AccountChoice[];
-  refusals: Array<{ engine: string; cause: "credits" | "usage_limit" | "signed_out" }>;
+  refusals: Refusal[];
   offered: Set<string>;
 } {
-  const excluded = (host.autoRefusalsFor?.(payerOf(state, host)) ?? []).map((row: AccountChoice) => ({
+  const opts = state.opts;
+  const message = opts?.editedMessageId ? undefined : opts?.userMessage;
+  const speaker = state.speaker ?? resolveTurnSpeaker({
+    speaker: opts?.speaker, sender: opts?.sender ?? message?.sender, peerAsk: opts?.peerAsk ?? message?.peerAsk,
+    trigger: opts?.trigger, automationSource: opts?.automationSource,
+  });
+  const payer = host.autoPayerKey?.(state.bot, speaker) ?? host.effectiveBotOwner?.(state.bot) ?? "";
+  const excluded = (host.autoRefusalsFor?.(payer) ?? []).map((row: AccountChoice) => ({
     instanceId: row.instanceId, model: row.model, reason: "refused",
   }));
   const backups = ((host.botRecoveryBackups?.(state.bot, host.cfg) ?? []) as AccountChoice[])
-    .filter((choice) => host.registry?.get?.(choice.instanceId)?.enabled);
+    .filter((choice) => recoveryEngineAllowed(host, state.bot, speaker, choice.instanceId, state.instanceId));
   const ids = new Set<string>([state.bot.modelSelection?.instanceId, state.instanceId, ...backups.map((choice) => choice.instanceId)].filter((id): id is string => Boolean(id)));
   const now = Date.now();
-  const read = host.activeEngineRefusals ?? activeEngineRefusals;
-  const refusals = [...ids].flatMap((id) => (read(id, now) ?? []).map((row: { engine: string; cause: "credits" | "usage_limit" | "signed_out" }) => ({
-    engine: row.engine, cause: row.cause,
-  })));
+  const refusals = [...ids].flatMap((id) => {
+    const rows = activeEngineRefusals(id, now);
+    if (rows.length === 0) return rows;
+    const paidByPerson = host.personPaysEngine(payer, id);
+    return rows.filter((row) => refusalIsTheirs(row.account, payer, paidByPerson));
+  });
   const offered = new Set<string>(
     (host.registry?.instances?.() ?? [])
       .filter((engine: { enabled?: boolean }) => engine.enabled !== false)

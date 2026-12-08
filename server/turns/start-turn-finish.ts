@@ -3,7 +3,7 @@
 // Orchestrator owns try/catch/finally; these handlers take TurnState + host.
 // Never imports server/index.ts.
 import { recoveryCapabilityError } from "../automatic-recovery.ts";
-import { noteRefusedAccountFailure } from "../engines/refused-account-fallback.ts";
+import { noteRefusedAccountFailure, recoveryEngineAllowed } from "../engines/refused-account-fallback.ts";
 import { PiClaudeAccountRefusedError } from "../drivers/pi-claude-refusal.ts";
 import { claudeLanding } from "./claude-landing.ts";
 import { INACTIVE_CAPABILITY_FAILED, inactiveCapabilityOutcome, isInactiveTurnCapabilityError } from "./inactive-turn-capability.ts";
@@ -56,8 +56,6 @@ export function createFinishStartTurn(host: StartTurnHost) {
     nextInChain,
     notify,
     notifyAccess,
-    orgEngineTurnRefusal,
-    orgEngineHidden,
     policyModelRefusal,
     redactSecretsInText,
     registerComputerResume,
@@ -255,10 +253,7 @@ let e: any = cause;
         ? claudeLanding(registry.instances(), { instanceId: state.instanceId, model: state.model }) : null;
       const backups = landing ? [landing] : botRecoveryBackups(current, cfg);
       const nextIndex = backups.findIndex((candidate: any, index: any) => index >= (state.opts?.automaticRecoveryIndex ?? 0) &&
-        registry.get(candidate.instanceId)?.enabled && !orgEngineTurnRefusal(state.bot, registry.get(candidate.instanceId)!, state.opts?.speaker ?? { origin: "person" }) &&
-        // D-20261126-018: a backup on a provider the organization hid is a new
-        // choice, skipped like one it no longer allows (the bot's own engine stays)
-        (candidate.instanceId === state.instanceId || candidate.instanceId === state.bot.modelSelection.instanceId || !orgEngineHidden(candidate.instanceId)) &&
+        recoveryEngineAllowed(host, state.bot, state.opts?.speaker ?? { origin: "person" }, candidate.instanceId, state.instanceId) &&
         (candidate.instanceId !== state.instanceId || candidate.model !== state.model));
       const backup = backups[nextIndex];
       if (mayRecover && !(e instanceof TurnAuthenticationRefusedError) && !state.opts?.accountRetry && backup && current && (!state.opts?.cardContinuation || state.opts.coordination) &&

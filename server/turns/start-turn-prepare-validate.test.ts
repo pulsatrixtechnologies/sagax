@@ -3,8 +3,6 @@ import { waitClaudePrewarmed } from "../drivers/claude/warm-ready.ts";
 import { clearEngineRefusal, noteEngineRefusal } from "../engines/engine-refusals.ts";
 import { VoiceCallWarmup } from "../voice/voice-call-warmup.ts";
 import { VoiceLatencyLog } from "../voice/voice-latency.ts";
-import { createAccountRemapStartTurn } from "./start-turn-prepare-account.ts";
-import { noteRefusedAccountTurn } from "../engines/refused-account-fallback.ts";
 import { createPrepareValidateStartTurn } from "./start-turn-prepare-validate.ts";
 import { createTurnState } from "./start-turn-state.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
@@ -115,7 +113,7 @@ function fallbackHost(selectModel: { instanceId: string; model: string }, extra:
     instanceId, driverKind: "claudeAgent", models: { options: [{ id: model }] }, enabled: true,
   }));
   const projectBot = (id: string, modelSelection: { instanceId: string; model: string }) => ({ id, threadId: "home", modelSelection });
-  let live: { bot?: { modelSelection: { instanceId: string } } } = {};
+  let live: { bot?: { modelSelection: { instanceId: string; model: string } } } = {};
   const notices: Array<{ backup: string; cause: string; engine: string }> = [];
   const values: Record<string, unknown> = {
     IDENTITY: { kind: "solo" },
@@ -148,7 +146,7 @@ function fallbackHost(selectModel: { instanceId: string; model: string }, extra:
     botRecoveryBackups: () => [spare],
     botMainThread: () => "home",
     turnModelSwitches: { set: () => {} },
-    engineDisplayName: (engine: { displayName?: string }) => engine.displayName ?? engine.instanceId,
+    engineDisplayName: (engine: { displayName?: string; instanceId: string }) => engine.displayName ?? engine.instanceId,
     refusedAccountOrgBound: () => false,
     raiseEngineFallback: (_bot: unknown, _thread: string, engine: { engine: string }, backupName: string, cause: string) => {
       notices.push({ backup: backupName, cause, engine: engine.engine });
@@ -172,7 +170,7 @@ it("moves an unattended turn onto the bot's fallback after the account remap set
   // promise), then the note reads that account, moves the turn onto the
   // bot's fallback and raises the one card, before the turn dispatches.
   const selectModel = { instanceId: "original", model: "chat-model" };
-  const { host, run, notices, spare } = fallbackHost(selectModel);
+  const { run, notices, spare } = fallbackHost(selectModel);
   const result = await run();
   expect(result.kind).toBe("return");
   expect(notices).toEqual([{ backup: spare.instanceId, cause: "signed_out", engine: "original" }]);
@@ -183,7 +181,7 @@ it("moves the turn even when the conversation is already pre-warmed (#6786)", as
   // unawaited note would never run. The note is chained on the remap's
   // promise and awaited after the admission check, so it runs here too.
   const selectModel = { instanceId: "original", model: "chat-model" };
-  const { host, run, notices, spare } = fallbackHost(selectModel, {
+  const { run, notices, spare } = fallbackHost(selectModel, {
     threadPrewarm: new Map([["thread-routine", Promise.resolve()]]),
   });
   const result = await run();

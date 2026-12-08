@@ -86,6 +86,7 @@ export type StartTurnHost = {
   botMainThread: any,
   raiseEngineFallback: any,
   refusedAccountOrgBound: any,
+  personPaysEngine: (principalId: string, instanceId: string) => boolean,
   autoRefusalsFor: any,
   botUserName: any,
   botUserProfile: any,

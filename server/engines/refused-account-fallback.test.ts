@@ -3,6 +3,8 @@
 // account card that already exists, never a new notice and never a banner.
 import { describe, expect, it } from "vitest";
 
+import { handleRuntimeLifecycle } from "../runtime-events/runtime-lifecycle.ts";
+import { clearEngineRefusal, noteEngineRefusal } from "./engine-refusals.ts";
 import { createEngineFallbackCards, engineFallbackCard, engineFallbackKey, engineFallbackWords } from "./engine-fallback-card.ts";
 import { accountCardCoversRoutineAlert, moveUnattendedRefusedAccount, noteRefusedAccountFailure, noteRefusedAccountTurn } from "./refused-account-fallback.ts";
 
@@ -133,6 +135,7 @@ describe("this turn only", () => {
   const engines = [
     { instanceId: "engine-north", displayName: "North", enabled: true },
     { instanceId: "engine-south", displayName: "South", enabled: true },
+    { instanceId: "engine-east", displayName: "East", enabled: true },
   ];
   function host(extra: Record<string, unknown> = {}) {
     const notices: Array<{ backup: string; cause: string; engine: string }> = [];
@@ -140,7 +143,9 @@ describe("this turn only", () => {
       cfg: {},
       botRecoveryBackups: () => [south],
       autoRefusalsFor: () => [{ instanceId: "engine-north", model: "north-large" }],
-      activeEngineRefusals: () => [],
+      orgEngineHidden: () => false,
+      orgEngineTurnRefusal: () => undefined,
+      personPaysEngine: () => true,
       registry: {
         get: (id: string) => engines.find((engine) => engine.instanceId === id),
         instances: () => engines,
@@ -172,6 +177,91 @@ describe("this turn only", () => {
     expect(state.bot.modelSelection).toMatchObject(south);
     expect(state.opts).toMatchObject({ refusedAccountMoved: true });
     expect(notices).toEqual([{ backup: "South", cause: "signed_out", engine: "engine-north" }]);
+  });
+
+  it.each(["hidden", "not allowed"])("runs on East when South is %s by the organization", (restriction) => {
+    const { bag, notices } = host({
+      botRecoveryBackups: () => [south, east],
+      orgEngineHidden: (id: string) => restriction === "hidden" && id === south.instanceId,
+      orgEngineTurnRefusal: (_bot: unknown, engine: { instanceId: string }, speaker: { origin: string }) =>
+        restriction === "not allowed" && engine.instanceId === south.instanceId && speaker.origin === "owner-routine"
+          ? "Engine not allowed" : undefined,
+    });
+    const state = {
+      threadId: "run-1", opts: { automationSource: "schedule" },
+      bot: { id: "bot-a", threadId: "home", modelSelection: { ...selection } },
+    };
+    noteRefusedAccountTurn(state, bag);
+    expect(state.bot.modelSelection).toEqual(east);
+    expect(notices).toEqual([{ backup: "East", cause: "signed_out", engine: selection.instanceId }]);
+  });
+
+  it("can use another model on the bot's own hidden engine", () => {
+    const sameEngine = { ...selection, model: "north-small" };
+    const { bag, notices } = host({
+      botRecoveryBackups: () => [sameEngine, south],
+      orgEngineHidden: (id: string) => id === selection.instanceId,
+    });
+    const state = {
+      threadId: "run-1", opts: { automationSource: "schedule" },
+      bot: { id: "bot-a", threadId: "home", modelSelection: { ...selection } },
+    };
+    noteRefusedAccountTurn(state, bag);
+    expect(state.bot.modelSelection).toEqual(sameEngine);
+    expect(notices).toEqual([{ backup: "North", cause: "signed_out", engine: selection.instanceId }]);
+  });
+
+  it("moves the payer with a refusal and leaves the other payer's routine on North", () => {
+    const account = JSON.stringify(["subscription", "pr_bea", "primary"]);
+    noteEngineRefusal({ engine: selection.instanceId, account, cause: "credits", at: Date.now() });
+    const { bag, notices } = host({
+      autoRefusalsFor: () => [],
+      autoPayerKey: (_bot: unknown, speaker: { principalId: string }) => speaker.principalId,
+    });
+    const routine = (principalId: string) => ({
+      threadId: `run-${principalId}`,
+      opts: { automationSource: "schedule", speaker: { origin: "owner-routine" as const, principalId } },
+      bot: { id: "bot-a", threadId: "home", modelSelection: { ...selection } },
+    });
+    const ada = routine("pr_ada");
+    const bea = routine("pr_bea");
+    try {
+      noteRefusedAccountTurn(ada, bag);
+      noteRefusedAccountTurn(bea, bag);
+      expect(ada.bot.modelSelection).toEqual(selection);
+      expect(bea.bot.modelSelection).toEqual(south);
+      expect(notices).toEqual([{ backup: "South", cause: "credits", engine: selection.instanceId }]);
+    } finally {
+      clearEngineRefusal(selection.instanceId, account);
+    }
+  });
+
+  it("leaves the backup line off the routine's credit card when its only backup is hidden", () => {
+    const { bag, notices } = host({
+      orgEngineHidden: (id: string) => id === south.instanceId,
+      IDENTITY: { kind: "perspicax" },
+      routines: { runForThread: () => ({ botId: "bot-a" }) },
+      turnSpeakers: new Map([["run-1", { origin: "owner-routine" }]]),
+      turnAccessByThread: new Map(),
+      autoTurnsByThread: new Map(),
+      readinessFailureClass: () => ({ kind: "owner", cause: "credits" }),
+      noteEngineRefusal: () => {},
+      refusalAccount: () => undefined,
+      turnSlotFor: () => "primary",
+      limitFailover: {},
+      errorTranscript: () => ({ kind: "error" }),
+      keyRefusedCard: () => null,
+      subscriptionExpiredCard: () => null,
+      failedTurnTool: () => ({}),
+      preSendRefusalKind: () => null,
+    });
+    handleRuntimeLifecycle({
+      type: "runtime.error", threadId: "run-1", providerInstanceId: selection.instanceId,
+      message: "North's account is out of credit.",
+    }, {
+      bot: { id: "bot-a", threadId: "home", modelSelection: selection },
+    }, bag);
+    expect(notices).toEqual([{ backup: "", cause: "credits", engine: selection.instanceId }]);
   });
 
   it("does not point a person's turn anywhere else", () => {

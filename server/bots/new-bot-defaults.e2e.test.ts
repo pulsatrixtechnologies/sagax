@@ -113,12 +113,14 @@ it("drafts and confirms personal rules over HTTP and applies the personal defaul
     expect((await api("POST", rules, { ...preview.draft, confirmed: true })).rule.id).toBe(saved.id);
     await api("PUT", defaults, { mode: "custom" }, 400);
     expect(await api("PUT", defaults, { mode: "auto" })).toEqual({ mode: "auto" });
+    const auto = { approvalMode: "auto", autoApprove: true };
+    const ask = { approvalMode: "ask", autoApprove: false };
     const next = (await api("POST", "/api/bots", { name: "Quill" }, 201)).bot;
-    expect(next.approvalMode).toBe("auto");
-    const modes = async () => Object.fromEntries((await api("GET", "/api/bots")).bots.map((bot: any) => [bot.id, bot.approvalMode]));
-    expect(await modes()).toMatchObject({ [beforeDefault.id]: "auto", [dedicated.id]: "ask", [next.id]: "auto" });
-    expect((await api("PUT", `${defaults}/${dedicated.id}`, {})).bot.approvalMode).toBe("auto");
+    expect(next).toMatchObject(auto);
+    const botsById = async () => Object.fromEntries((await api("GET", "/api/bots")).bots.map((bot: any) => [bot.id, bot]));
+    expect(await botsById()).toMatchObject({ [beforeDefault.id]: auto, [dedicated.id]: ask, [next.id]: auto });
+    expect((await api("PUT", `${defaults}/${dedicated.id}`, {})).bot).toMatchObject(auto);
     expect(await api("PUT", defaults, { mode: "ask" })).toEqual({ mode: "ask" });
-    expect(await modes()).toMatchObject({ [beforeDefault.id]: "ask", [dedicated.id]: "ask", [next.id]: "ask" });
+    expect(await botsById()).toMatchObject({ [beforeDefault.id]: ask, [dedicated.id]: ask, [next.id]: ask });
   } finally { await fixture.close(); }
 }, 90_000);

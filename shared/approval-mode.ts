@@ -40,12 +40,11 @@ export function threadApprovalFields<B extends { approvalMode?: unknown; autoApp
     && delegatedLevelWidens(approvalModeFor(bot), task.approvalMode)) {
     return { approvalMode: task.approvalMode as B["approvalMode"], autoApprove: task.approvalMode === "auto", alwaysAllow };
   }
-  return {
-    approvalMode: (bot.approvalMode === undefined && personApprovalDefault
-      ? approvalModeFor(bot) : bot.approvalMode) as B["approvalMode"],
-    autoApprove: bot.autoApprove,
-    alwaysAllow,
-  };
+  if (bot.approvalMode === undefined && personApprovalDefault) {
+    const approvalMode = approvalModeFor(bot);
+    return { approvalMode: approvalMode as B["approvalMode"], autoApprove: approvalMode === "auto", alwaysAllow };
+  }
+  return { approvalMode: bot.approvalMode as B["approvalMode"], autoApprove: bot.autoApprove, alwaysAllow };
 }
 
 /** Only providers with an implemented permission mapping may expose a level.

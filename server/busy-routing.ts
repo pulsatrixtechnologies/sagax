@@ -204,8 +204,13 @@ function spokenWords(text: string): string {
 }
 
 /** What a request said on a call does while the bot works: steer the running
- * work, wait for it, or start beside it (the default). */
-export function callBusyMode(input: { text: string; running?: string }): BusySendMode {
+ * work, wait for it, or start beside it (the default). `stopping`: the
+ * conversation's turn is being stopped (a barge-in, #6627). Its own words are
+ * answered by the one turn the queue drains into once the stop settles, so
+ * they never fork a parallel task: a line that did would wait beside the
+ * conversation, and the drain's one merged turn would answer alone. */
+export function callBusyMode(input: { text: string; running?: string; stopping?: boolean }): BusySendMode {
+  if (input.stopping) return "after";
   const text = input.text.trim();
   if (!text || isStopUtterance(text) || isCorrectionUtterance(text)) return "steer";
   const words = spokenWords(text);

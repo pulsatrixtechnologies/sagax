@@ -228,6 +228,14 @@ describe("callBusyMode (#4216)", () => {
     expect(callBusyMode({ text: "ensuite envoie le résumé par texto", running: "check my unread mail" })).toBe("after");
   });
 
+  // #6627: a barge-in's words wait for the one turn that answers them; a line
+  // that forked a parallel task there waited beside the stopped conversation.
+  it("waits for the one answering turn while the conversation's turn is being stopped", () => {
+    for (const text of ["the one upstairs", "is it fixed", "check the new posts"]) {
+      expect(callBusyMode({ text, running: "check my unread mail", stopping: true }), text).toBe("after");
+    }
+  });
+
   it("only a whole spoken line is routed: not a partial, not the end of a cut sentence, not a typed line", () => {
     expect(isSpokenCallSend({ callId: "c", utteranceId: "u" })).toBe(true);
     expect(isSpokenCallSend({ callId: "c", utteranceId: "u", speculative: true })).toBe(false);

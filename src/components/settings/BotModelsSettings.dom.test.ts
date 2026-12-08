@@ -365,13 +365,14 @@ describe("BotModelsSettings page", () => {
     const menu = document.querySelector("[data-model-menu]");
     expect(menu, "the selector opened").not.toBeNull();
     expect(menu?.querySelector("[data-model-panes]"), "one column, the chat bar menu").toBeNull();
-    expect(menu?.querySelector("[data-model-settings-effort]"), "effort bar at the bottom").not.toBeNull();
-    // the short menu opens on Auto and the favorites: "All models" lists every provider, Grok is one segment over
-    act(() => { menu!.querySelector<HTMLElement>("[data-model-panel-all]")!.click(); });
+    expect(menu?.querySelector('[data-mode-row="fast"]'), "the mode menu, same as the message bar").not.toBeNull();
+    expect(menu?.querySelector("[data-model-settings-effort]"), "effort is a mode row, not a bar").toBeNull();
+    // Custom opens the providers beside the menu. One account on xAI goes straight to its models.
+    act(() => { document.querySelector<HTMLElement>('[data-model-menu] [data-mode-row="all"]')!.click(); });
     await flush();
-    act(() => { menu!.querySelector<HTMLElement>('[data-model-panel-segment="xai"]')!.click(); });
+    act(() => { document.querySelector<HTMLElement>('[data-model-cascade-provider="xai"]')!.click(); });
     await flush();
-    const option = menu!.querySelector<HTMLElement>('[data-model-option="grok-4"]');
+    const option = document.querySelector<HTMLElement>('[data-model-option="grok-4"]');
     expect(option).not.toBeNull();
     act(() => { option!.click(); });
     await flush();
@@ -390,6 +391,8 @@ describe("BotModelsSettings page", () => {
     act(() => { (container.querySelector('[data-bot-models-select="bot-lab"]') as HTMLInputElement).click(); });
     await flush();
     act(() => { bulkChange()!.click(); });
+    await flush();
+    act(() => { document.querySelector<HTMLElement>('[data-model-menu] [data-mode-row="all"]')!.click(); });
     await flush();
     const link = document.querySelector<HTMLElement>("[data-model-menu] [data-model-active-models]");
     expect(link?.textContent).toContain("Active models");

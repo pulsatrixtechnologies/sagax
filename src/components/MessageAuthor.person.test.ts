@@ -2,7 +2,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: { viewer: { principalId: "pr_me" } } }, dispatch: vi.fn() }) }));
+vi.mock("@/state/store", () => ({
+  useStore: () => ({ state: { config: { viewer: { principalId: "pr_me" } } }, dispatch: vi.fn() }),
+  // PersonAvatar reads the store only when one is mounted. This render has none.
+  useStoreOptional: () => null,
+}));
 const { OtherAuthorLabel, RoomPersonLabel } = await import("./MessageAuthor");
 
 describe("person names open the person panel", () => {

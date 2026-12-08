@@ -178,6 +178,10 @@ const GALLERIES = {
     page: "my-profile-page.html",
     ready: "[data-gallery-my-profile]",
     shots: [
+      { name: "avatar-menu", query: "view=profile&avatar=menu", click: "[data-my-profile-avatar]", menu: "[data-my-profile-avatar-menu]", visibleFields: ["[data-my-profile-avatar-upload]", "[data-my-profile-avatar-animated]", "[data-my-profile-avatar-initials]"] },
+      { name: "avatar-still", query: "view=profile&avatar=still", wait: '[data-my-profile-photo] [data-avatar-source="still"]', sources: { "[data-my-profile-photo] [data-avatar-source]": "still" } },
+      { name: "avatar-animated", query: "view=profile&avatar=animated", wait: '[data-my-profile-photo] [data-avatar-source="animated"]', sources: { "[data-my-profile-photo] [data-avatar-source]": "animated", "[data-avatar-elsewhere] [data-avatar-source]": "still" } },
+      { name: "avatar-initials", query: "view=profile&avatar=initials", wait: "[data-my-profile-avatar]", sources: { "[data-my-profile-photo] img": "none" } },
       { name: "profile", query: "view=profile", wait: '[data-my-profile-section="computers"] [data-bot-profile-row="more"]', full: true },
       // My profile v2, lot 3: the person's banner, the same picker as a bot's, no Generate
       { name: "banner-default", query: "view=profile", wait: '[data-my-profile-banner][data-banner-preset="default"]' },
@@ -238,7 +242,7 @@ vite.stdout?.on("data", (chunk) => { log += chunk; });
 vite.stderr?.on("data", (chunk) => { log += chunk; });
 
 /** In the page: what a shot must not show (a horizontal scroll, a menu past the window's or the column's edge). */
-const CHECK = ({ menuSelector, visibleFields }) => {
+const CHECK = ({ menuSelector, visibleFields, sources }) => {
   const problems = [];
   const view = { width: document.documentElement.clientWidth, height: window.innerHeight };
   if (document.documentElement.scrollWidth > view.width + 1) problems.push(`the page scrolls sideways (${document.documentElement.scrollWidth} > ${view.width})`);
@@ -267,6 +271,17 @@ const CHECK = ({ menuSelector, visibleFields }) => {
       if (box.left < 8 || box.right > view.width - 8) problems.push(`the menu leaves the window: ${Math.round(box.left)} to ${Math.round(box.right)} of ${view.width}`);
       const column = document.querySelector("[data-profile-frame-column]")?.getBoundingClientRect();
       if (column && (box.left < column.left - 0.5 || box.right > column.right + 0.5)) problems.push(`the menu leaves the column: ${Math.round(box.left)} to ${Math.round(box.right)}, column ${Math.round(column.left)} to ${Math.round(column.right)}`);
+    }
+  }
+  if (sources) {
+    for (const [selector, expected] of Object.entries(sources)) {
+      const node = document.querySelector(selector);
+      if (expected === "none") {
+        if (node) problems.push(`${selector} should be absent`);
+        continue;
+      }
+      const got = node?.getAttribute("data-avatar-source");
+      if (got !== expected) problems.push(`${selector} source is ${got ?? "missing"}, expected ${expected}`);
     }
   }
   return problems;
@@ -315,7 +330,7 @@ try {
             }
             await page.screenshot({ path: join(outDir, `${name}.png`), ...(id === "routine-and-webhooks" ? { animations: "disabled", caret: "hide" } : {}) });
             if (shot.full) await page.setViewportSize(viewport);
-            for (const problem of await page.evaluate(CHECK, { menuSelector: shot.menu ?? null, visibleFields: shot.visibleFields ?? [] })) findings.push({ shot: name, problem });
+            for (const problem of await page.evaluate(CHECK, { menuSelector: shot.menu ?? null, visibleFields: shot.visibleFields ?? [], sources: shot.sources ?? null })) findings.push({ shot: name, problem });
           }
         }
         await context.close();

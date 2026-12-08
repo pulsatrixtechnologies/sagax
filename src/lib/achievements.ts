@@ -32,8 +32,9 @@ import { isMasteryCharacter, masteryCharacterName, masteryLock, masterySkinName,
 import { en as englishStrings } from "@/locales";
 import { activeLocale, t } from "./i18n";
 import type { LocaleKey } from "@/locales";
-import { mergeProfileCard, type ProfileCard, type ProfileCardPatch } from "../../shared/profile-card";
+import { cleanProfileCard, isEmptyProfileCard, mergeProfileCard, type ProfileCardPatch } from "../../shared/profile-card";
 import { achievementToasts } from "./achievement-toasts";
+import { forgetPublicAchievements } from "./public-achievements";
 
 export type AchievementsStatus = "idle" | "loading" | "ready" | "unavailable";
 
@@ -188,29 +189,49 @@ export async function saveAchievementSettings(patch: Omit<Partial<AchievementSet
 
 /** The person's card (banner, showcase, avatar), on the same route as the
  * settings. A part names only the fields it changes. The banner editor sends
- * the same patch a bot's banner does, under `card.banner` (M-20261207-034). */
-export async function saveProfileCard(patch: ProfileCardPatch): Promise<void> {
-  if (state.snapshot) setState({ snapshot: { ...state.snapshot, card: mergeProfileCard(state.snapshot.card ?? {}, patch) } });
+ * the same patch a bot's banner does, under `card.banner`. A field null or ""
+ * clears. `animate: true` drops the stored false (absent means on). Returns
+ * false when the server keeps no card to write. Colleagues' cards are
+ * forgotten so the next look follows the switch. */
+export async function saveProfileCard(patch: ProfileCardPatch): Promise<boolean> {
+  if (state.status !== "ready" || !state.snapshot) return false;
+  const merged = mergeProfileCard(state.snapshot.card ?? {}, patch);
+  const optimistic: AchievementSnapshot = { ...state.snapshot };
+  if (isEmptyProfileCard(merged)) delete optimistic.card;
+  else optimistic.card = merged;
+  setState({ snapshot: optimistic });
   try {
     const response = await fetcher("/api/me/achievements/settings", {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ card: patch }),
     });
-    if (!response.ok) return void loadAchievements();
-    const body = (await response.json()) as { settings?: AchievementSettings; card?: ProfileCard };
-    if (state.snapshot) {
-      setState({
-        snapshot: {
-          ...state.snapshot,
-          ...(body.settings ? { settings: body.settings } : {}),
-          ...(body.card ? { card: body.card } : {}),
-        },
-      });
+    if (!response.ok) {
+      void loadAchievements();
+      return false;
     }
+    const body = (await response.json()) as { settings?: AchievementSettings; card?: unknown };
+    if (!state.snapshot) return false;
+    const next: AchievementSnapshot = { ...state.snapshot, ...(body.settings ? { settings: body.settings } : {}) };
+    if ("card" in body) {
+      const cleaned = cleanProfileCard(body.card);
+      if (isEmptyProfileCard(cleaned)) delete next.card;
+      else next.card = cleaned;
+    }
+    setState({ snapshot: next });
+    forgetPublicAchievements();
+    return true;
   } catch {
     void loadAchievements();
+    return false;
   }
+}
+
+/** Drop the animated file when one is stored. No request when the card cannot
+ * be written or there is nothing to clear. */
+export function clearAnimatedAvatar(): void {
+  if (state.status !== "ready" || !state.snapshot?.card?.avatar?.animatedUrl) return;
+  void saveProfileCard({ avatar: { animatedUrl: null } });
 }
 
 /* ------------------------------------------------------------------ */

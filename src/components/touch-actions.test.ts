@@ -29,6 +29,7 @@ const notActions: Array<{ file: string; snippet: string; why: string }> = [
   { file: "components/SeenBy.tsx", snippet: "group-hover/seen:opacity-100", why: "aria-hidden name tooltip; the seen-by avatars are always visible and carry the same words as their aria-label" },
   { file: "components/bot-settings/SectionHeader.tsx", snippet: "group-focus-visible:opacity-100", why: "aria-hidden chevron hint; the whole heading button is the tap target" },
   { file: "components/settings/OwnAvatarField.tsx", snippet: "group-focus-visible:opacity-100", why: "aria-hidden camera hint; the whole avatar button is the tap target" },
+  { file: "components/my-profile/MyProfilePage.tsx-parts/ProfileAvatar.tsx", snippet: "group-focus-visible:opacity-100", why: "aria-hidden camera hint; the whole avatar button is the tap target" },
 ];
 
 function sourceFiles(dir: string): string[] {

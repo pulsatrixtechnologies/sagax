@@ -1,9 +1,8 @@
 // My profile's head (My profile v2, lot 1 [M-20261207-041]): the photo over the banner's lower edge, the name with the
 // chosen title beside it (only while "Show my title" is on, plain secondary grey as the bot page's "Name · Label",
 // never a pill), one grey line (level, bots) and the person's own figures on the right. A colleague's page draws the
-// same head, figures and level card (ColleagueProfilePage.tsx). The photo is the person's own-photo control where
-// they can change it: the account row's control on an organization server, Settings > Account for the operator of a
-// personal server.
+// same head, figures and level card (ColleagueProfilePage.tsx). The photo opens the same menu for every person on
+// their own profile (lot 8).
 import type { ReactNode } from "react";
 import { Flame, Trophy } from "lucide-react";
 
@@ -12,18 +11,15 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { levelProgress, shownTitleId } from "@/lib/my-profile";
 import { teamMapBotCount } from "@/lib/team-map";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { useStoreSelector } from "@/state/store-selector";
 import type { AchievementCategoryCounts } from "../../achievements/achievement-filters";
 import { formatPoints } from "../../achievements/AchievementsPage";
 import { achievementTitleName } from "../../achievements/MemberCard";
-import { PersonAvatar } from "../../MessageAuthor";
 import { PERSON_PROFILE_HUE } from "../../PersonBanner";
 import { PROFILE_CARD_BOX } from "../../profile-card";
-import { OwnAvatarField, OwnAvatarStatusLine, ownPhotoControl, setOwnAvatarNotice, useOwnAvatarNotice } from "../../settings/OwnAvatarField";
+import { OwnAvatarStatusLine, useOwnAvatarNotice } from "../../settings/OwnAvatarField";
 import { useProfilePerson } from "../useProfilePerson";
-
-/** The photo's size on the head. */
-const PHOTO = 88;
+import { ProfileAvatar } from "./ProfileAvatar";
 
 /** A person's figures at the right of their name: points (when shown), streak (while one runs) and unlocked of
  * total. A colleague's card carries no streak, and no points when they turned "Show my points" off. */
@@ -81,31 +77,7 @@ export function ProfileHead({ photo, name, title, line, stats }: { photo: ReactN
   );
 }
 
-/** The photo the person changes from the head: their own-photo control at the head's size, or their face alone where
- * they cannot change it here. */
-function OwnPhoto() {
-  const dispatch = useStoreDispatch();
-  const person = useProfilePerson();
-  const viewer = useStoreSelector((state) => state.config?.viewer);
-  const control = ownPhotoControl(viewer);
-  const face = <PersonAvatar avatarUrl={person.avatarUrl} initials={person.initials} size={PHOTO} />;
-  if (control?.kind === "perspicax") {
-    return <OwnAvatarField principalId={control.principalId} avatarUrl={person.avatarUrl} initials={person.initials} size={PHOTO} onStatus={setOwnAvatarNotice} />;
-  }
-  if (control?.kind === "server") {
-    // the operator's photo menu lives in Settings > Account
-    const label = t("settings.profile.changeAvatar");
-    return (
-      <button type="button" data-my-profile-photo-open="" onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "account" })} aria-label={label} title={label}
-        className="flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70">
-        {face}
-      </button>
-    );
-  }
-  return face;
-}
-
-/** My profile's head: the person's own photo control, name, title, line and figures. */
+/** My profile's head: the person's photo menu, name, title, line and figures. */
 export function MyProfileHead({ snapshot, counts }: { snapshot: AchievementSnapshot | null; counts: AchievementCategoryCounts["all"] | null }) {
   const person = useProfilePerson();
   const botCount = useStoreSelector((state) => state.bots.filter((bot) => !bot.hidden).length);
@@ -118,7 +90,7 @@ export function MyProfileHead({ snapshot, counts }: { snapshot: AchievementSnaps
   return (
     <>
       <ProfileHead
-        photo={<OwnPhoto />}
+        photo={<ProfileAvatar />}
         name={person.name}
         title={titleId ? achievementTitleName(titleId) : null}
         line={line}

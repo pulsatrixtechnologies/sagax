@@ -32,13 +32,14 @@ const TOOLS_PAGES = [
   { was: "Tools › Remote sessions", tab: "general", section: "computers", label: "My computers", control: '[data-my-profile-open="remote"]', opens: "remote" },
 ] as const;
 
-/** The Achievements page's Settings (its gear and its ☰ menu's Settings): those rows, plus the fanfare switch, now in
- * the profile settings window behind the profile's gear. */
+/** The Achievements page's Settings (its gear and its ☰ menu's Settings): those rows, plus the fanfare switch and the
+ * animated avatar switch, now in the profile settings window behind the profile's gear. */
 const CARD_SETTINGS = [
   { was: "Title (No title or one earned)", row: '[data-settings-row="achievements.title"] [aria-haspopup]' },
   { was: "Show my points", row: '[role="switch"][aria-label="Show my points"]' },
   { was: "Show my title", row: '[role="switch"][aria-label="Show my title"]' },
   { was: "Show my points to colleagues", row: '[role="switch"][aria-label="Show my points to colleagues"]' },
+  { was: "Animated avatar", row: '[data-settings-row="my-profile.avatar"] [role="switch"][aria-label="Animated avatar"]' },
   { was: "Unlock banners", row: '[role="switch"][aria-label="Unlock banners"]' },
   { was: "Sound when you earn an achievement", row: '[role="switch"][aria-label="Sound when you earn an achievement"]' },
   { was: "System notification in the background", row: '[role="switch"][aria-label="System notification in the background"]' },

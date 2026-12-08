@@ -10,7 +10,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
-import { settingsTarget } from "@/lib/settings-sections";
 import { currentProfileView } from "@/state/store/reduce-profile";
 import { mountProfile, PIN, profileSnapshot, usageFixture, type MountedProfile } from "./my-profile-fixture";
 
@@ -119,23 +118,30 @@ describe("My profile: the head", () => {
     expect(mounted.state().activeView).toBe("chat");
   });
 
-  it("a click on the photo opens today's own-photo control: the account row's on an organization server", async () => {
-    const mounted = await open({ viewer: { principalId: "pr_sam", operator: false, profileManagedBy: "perspicax", name: "Sam Rivera" } });
-    const photo = mounted.container.querySelector("[data-my-profile-photo] [data-own-avatar-button]");
-    expect(photo?.getAttribute("aria-label")).toBe("Change photo");
-    expect((photo as HTMLElement).style.width).toBe("88px");
+  it("a click on the photo opens the same menu on an organization server", async () => {
+    const mounted = await open({ viewer: { principalId: "pr_sam", operator: false, profileManagedBy: "perspicax", name: "Sam Rivera", avatarUrl: "/api/people/pr_sam/avatar" } });
+    const photo = mounted.container.querySelector<HTMLElement>("[data-my-profile-photo] [data-my-profile-avatar]");
+    expect(photo?.getAttribute("aria-label")).toBe("Change your photo");
+    expect(photo?.className).toContain("size-[88px]");
+    await mounted.click("[data-my-profile-avatar]");
+    const menu = document.body.querySelector("[data-my-profile-avatar-menu]");
+    expect(menu?.textContent).toContain("Upload an image");
+    expect(menu?.textContent).toContain("Upload an animated avatar");
+    expect(menu?.textContent).toContain("Back to my initials");
   });
 
-  it("for the operator of a personal server, a click on the photo opens Settings > Account, where their photo menu is", async () => {
+  it("opens that same menu for the operator of a personal server, and leaves Sagax's settings closed", async () => {
     const mounted = await open();
-    await mounted.click("[data-my-profile-photo-open]");
-    // the Account card, wherever Settings files it (src/lib/settings-sections.ts)
-    expect(mounted.state()).toMatchObject({ appSettingsOpen: true, appSettingsSection: settingsTarget("account").section });
+    await mounted.click("[data-my-profile-avatar]");
+    expect(document.body.querySelector("[data-my-profile-avatar-menu]")?.textContent).toContain("Upload an image");
+    expect(mounted.state().appSettingsOpen).toBe(false);
   });
 
-  it("a person who cannot change their photo here has a plain photo", async () => {
-    const { container } = await open({ viewer: { principalId: "pr_sam", operator: false, name: "Sam Rivera" } });
-    expect(container.querySelector("[data-my-profile-photo] button")).toBeNull();
+  it("opens that same menu for another member on their own profile", async () => {
+    const mounted = await open({ viewer: { principalId: "pr_sam", operator: false, name: "Sam Rivera" } });
+    await mounted.click("[data-my-profile-photo] [data-my-profile-avatar]");
+    expect(document.body.querySelector("[data-my-profile-avatar-upload]")).not.toBeNull();
+    expect(document.body.querySelector("[data-my-profile-avatar-initials]")).toBeNull();
   });
 });
 

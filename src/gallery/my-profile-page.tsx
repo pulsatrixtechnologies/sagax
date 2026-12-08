@@ -15,11 +15,13 @@ import { createRoot } from "react-dom/client";
 
 import { ACHIEVEMENTS } from "../../shared/achievements-catalog";
 import { levelFor, type AchievementSnapshot } from "../../shared/achievements";
-import { mergeProfileCard, type ProfileBanner, type ProfileCardPatch } from "../../shared/profile-card";
+import { isEmptyProfileCard, mergeProfileCard, type ProfileBanner, type ProfileCardPatch } from "../../shared/profile-card";
 import type { ProfileSummary } from "../../shared/profile-summary";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { ConfirmProvider } from "../components/ConfirmProvider";
+import { PersonAvatar } from "../components/MessageAuthor";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
+import { resetAchievementsForTests } from "../lib/achievements";
 import { activeLocale, loadLocale } from "../lib/i18n";
 import { isProfileTab } from "../lib/my-profile";
 import type { Routine, RoutineRun } from "../lib/routines";
@@ -34,6 +36,10 @@ await loadLocale(params.get("lang") ?? "en");
 const fr = activeLocale().startsWith("fr");
 const requestedView = params.get("view");
 const view = requestedView === "edit" ? "profile-edit" : requestedView === "achievements" ? "achievements" : "profile";
+const avatarMode = params.get("avatar");
+// Solid squares so a headless capture shows a still and an animated file without a server. Fictional.
+const STILL_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR4nGNQTX79nxLMMGrAqAGjBgwXAwBTenIf6qOsqQAAAABJRU5ErkJggg==";
+const ANIMATED_GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAP8AAAAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
 const tab = params.get("tab");
 const data = params.get("data") ?? "full";
 const organization = params.get("org") !== "0";
@@ -64,7 +70,7 @@ const snapshot: AchievementSnapshot = {
   recent: [...unlocked].slice(-3).reverse(),
   items: ACHIEVEMENTS.map((item) => ({ id: item.id, current: unlocked.has(item.id) ? 1 : 0, target: 1, ...(unlocked.has(item.id) ? { unlockedAt: now - 3 * HOUR } : {}) })),
   settings: { showPoints: true, showTitle: params.get("title") !== "off", toasts: true, native: false, public: true, ...(data === "full" ? { title: "rookie" } : {}) },
-  ...(banner ? { card: { banner } } : {}),
+  ...(banner || avatarMode === "animated" ? { card: { ...(banner ? { banner } : {}), ...(avatarMode === "animated" ? { avatar: { animatedUrl: ANIMATED_GIF } } : {}) } } : {}),
 };
 
 /* ---- bots, routines and their runs ---- */
@@ -161,16 +167,24 @@ const answers: Array<[RegExp, () => unknown]> = [
     device("phone-1", "Demo phone", "phone", {}), device("phone-2", "Demo tablet", "phone", { platform: "ipados", lastSeenAt: now - 26 * HOUR }), device("phone-3", "Spare phone", "phone", { lastSeenAt: now - 50 * HOUR }),
   ] : [] })],
 ];
+if (data !== "none") resetAchievementsForTests({ status: "ready", snapshot });
 const original = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
   if (!url.pathname.startsWith("/api/")) return original(input, init);
-  // a saved setting comes back as the server keeps it, so the switches and the preview follow
+  // a saved setting or card comes back as the server keeps it, so the switches and the preview follow
   if (url.pathname === "/api/me/achievements/settings" && init?.method === "PUT") {
     const body = JSON.parse(String(init.body)) as { settings?: Partial<AchievementSnapshot["settings"]>; card?: ProfileCardPatch };
     if (body.settings) snapshot.settings = { ...snapshot.settings, ...body.settings };
-    if (body.card) snapshot.card = mergeProfileCard(snapshot.card ?? {}, body.card);
-    return new Response(JSON.stringify({ settings: snapshot.settings, ...(body.card ? { card: snapshot.card ?? {} } : {}) }), { headers: { "content-type": "application/json" } });
+    if (body.card) {
+      const merged = mergeProfileCard(snapshot.card ?? {}, body.card);
+      if (isEmptyProfileCard(merged)) delete snapshot.card;
+      else snapshot.card = merged;
+    }
+    return new Response(JSON.stringify({ settings: snapshot.settings, ...(snapshot.card ? { card: snapshot.card } : {}) }), { headers: { "content-type": "application/json" } });
+  }
+  if (url.pathname === "/api/me/avatar") {
+    return new Response(JSON.stringify({ ok: true, avatarUrl: init?.method === "DELETE" ? null : "/api/people/pr_viewer/avatar?v=2" }), { headers: { "content-type": "application/json" } });
   }
   // the Analytics tab's own usage: one answer per range the switch asks for
   if (url.pathname === "/api/me/usage") {
@@ -191,7 +205,7 @@ const opened: AppState = reducer({
   webhooks,
   config: {
     ...initialState.config,
-    profile: { name: "Sam Rivera", email: "sam@example.com" },
+    profile: { name: "Sam Rivera", email: "sam@example.com", ...(avatarMode === "menu" || avatarMode === "still" || avatarMode === "animated" ? { avatarUrl: STILL_PNG } : {}) },
     viewer: { principalId: "pr_viewer", name: "Sam Rivera" },
   } as unknown as AppState["config"],
 }, { type: "showProfile" });
@@ -217,6 +231,11 @@ function Gallery() {
         {/* the app's content frame, so a skin's card treatment shows as in the app */}
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
           <MyProfileHost organization={organization} onRoutinesBack={() => {}} onOpenRoom={() => {}} />
+          {avatarMode === "animated" && (
+            <span data-avatar-elsewhere="" className="absolute bottom-6 right-6 z-10 rounded-full ring-1 ring-hairline/60">
+              <PersonAvatar avatarUrl={STILL_PNG} initials="SR" size={40} />
+            </span>
+          )}
         </div>
         {panelBot && <BotSettingsDialog bot={panelBot} />}
       </div>

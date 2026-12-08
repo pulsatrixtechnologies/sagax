@@ -202,6 +202,11 @@ export function callBrainRequest(input: {
     add(item.role, item.content[0]!.text);
   }
   for (const line of lines.slice(newest)) if (line.text.trim()) add("user", line.text.trim());
+  const latest = history.at(-1);
+  const language = languageName(input.language);
+  if (latest?.role === "user" && language) {
+    latest.content = `[The call requires a spoken reply in ${language}. Answer the words below in ${language}.]\n\n${latest.content}`;
+  }
   const messages: OpenAIChatMessage[] = [{ role: "system", content: system }, ...history];
   const bytes = messages.reduce((total, message) => total + Buffer.byteLength(String(message.content ?? "")), 0);
   return { messages, bytes };

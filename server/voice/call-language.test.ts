@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { VOICE_MODE_LANGUAGES } from "../../shared/voice-mode.ts";
 import { textLanguage } from "../../shared/looks-french.ts";
 import { callBrainRequest } from "./call-brain.ts";
 import {
@@ -21,10 +22,22 @@ describe("explicit call language", () => {
     expect(explicitCallLanguage("en français")).toBe("fr");
     expect(explicitCallLanguage("passe à l'anglais")).toBe("en");
     expect(explicitCallLanguage("talk to me in French")).toBe("fr");
+    expect(explicitCallLanguage("Could you speak French?")).toBe("fr");
+    expect(explicitCallLanguage("In French.")).toBe("fr");
+    expect(explicitCallLanguage("Do not switch to French")).toBeNull();
+    expect(explicitCallLanguage("Open the ticket titled Switch to French")).toBeNull();
+    expect(explicitCallLanguage("“Switch to French”")).toBeNull();
+    expect(explicitCallLanguage("Could you speak French for that customer?")).toBeNull();
     expect(explicitCallLanguage("OK, 3:30")).toBeNull();
     expect(explicitCallLanguage("Open the ticket titled Bilan de la reunion")).toBeNull();
     expect(explicitCallLanguage("Can you speak about the French report")).toBeNull();
     expect(explicitCallLanguage("change the meeting to the English office")).toBeNull();
+  });
+
+  it("recognizes a request for every language offered by the voice picker", () => {
+    for (const { code, label } of VOICE_MODE_LANGUAGES) {
+      if (code !== "auto") expect(explicitCallLanguage(`Switch to ${label}.`)).toBe(code);
+    }
   });
 });
 
@@ -62,6 +75,7 @@ describe("one language for the whole call (D-20261208-002)", () => {
     expect(system).toContain("Tu reponds toujours en francais");
     expect(system).not.toContain("language of their last message");
     expect(JSON.stringify(recalled.messages)).toContain("Je regarde ton agenda de cet apres-midi.");
+    expect(recalled.messages.at(-1)?.content).toContain("Answer the words below in English.");
 
     const mark = voiceCallTurnPrompt("OK, 3:30", { callId: CALL, language: "en" });
     expect(mark).toContain("their call is set to English");

@@ -81,6 +81,9 @@ vi.mock("@/state/store", async () => {
   return {
     ApiError,
     useStore: () => ({ state, dispatch }),
+    // PersonAvatar reads the store when a row draws a face. Null is the
+    // reading outside a provider (static renders and these tests).
+    useStoreOptional: () => null,
     api: vi.fn(async (path: string, init?: { method?: string; body?: string }) => {
       const pathname = path.split("?")[0]!;
       // #4504: one update runs; the answer names it

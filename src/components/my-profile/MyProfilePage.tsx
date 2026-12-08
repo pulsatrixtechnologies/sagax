@@ -17,6 +17,7 @@ import { achievementCategoryCounts } from "../achievements/achievement-filters";
 import { AchievementsScreen } from "../lazy-profile-screens";
 import type { OpenProfileView } from "./profile-sections";
 import { ProfileHostContext, useProfileInnerBack } from "./ProfileViewFrame";
+import { AnalyticsTab } from "./MyProfilePage.tsx-parts/AnalyticsTab";
 import { GeneralTab } from "./MyProfilePage.tsx-parts/GeneralTab";
 import { KnowledgeTab } from "./MyProfilePage.tsx-parts/KnowledgeTab";
 import { MyProfileHead } from "./MyProfilePage.tsx-parts/ProfileHead";
@@ -79,6 +80,7 @@ export function MyProfilePage({ organization, view = "profile" }: {
     achievements: () => <AchievementsScreen profileView="achievements" />,
     routines: () => <RoutinesTab onOpen={open} />,
     knowledge: () => <KnowledgeTab onOpen={open} />,
+    analytics: () => <AnalyticsTab snapshot={snapshot} />,
   };
 
   return (

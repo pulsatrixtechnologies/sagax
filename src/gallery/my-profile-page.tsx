@@ -98,6 +98,37 @@ const webhooks = data !== "full" ? [] : [{
   runOn: "cloud" as const, enabled: true, createdAt: now - 20 * 24 * HOUR, updatedAt: now, deliveryCount: 12, lastReceivedAt: now - 2 * HOUR,
 }];
 
+/* ---- the person's own usage, for the Analytics tab (lot 13) ---- */
+// Fictional figures: a month of the person's own turns, the hours their bots worked and each bot's share. A first
+// day (data=empty) answers the route with nothing in it; a server from before it (data=none) answers no route.
+const UTC_DAY = 86_400_000;
+const usageTotal = data === "full" ? 1_284 : 0;
+const usageByBot = data === "full" ? [
+  { botId: "ada", botName: "Ada", turns: 486 },
+  { botId: "nimbus", botName: "Nimbus", turns: 301 },
+  { botId: "orion", botName: "Orion", turns: 214 },
+] : [];
+const usageHoursByBot = data === "full" ? [71.5, 38.25, 22.75] : [];
+function usageAnswer(query: string): unknown {
+  const params = new URLSearchParams(query);
+  const from = Date.parse(`${params.get("from")}T00:00:00Z`);
+  const to = Date.parse(`${params.get("to")}T00:00:00Z`);
+  const days = Math.round((to - from) / UTC_DAY) + 1;
+  if (!Number.isFinite(days) || days <= 0) return { from: "", to: "", groupBy: "day", groups: [], total: { turns: 0 }, billing: null };
+  // the newest days carry more, so the chart is not flat
+  const groups = Array.from({ length: days }, (_, offset) => {
+    const at = from + (days - 1 - offset) * UTC_DAY;
+    const key = new Date(at).toISOString().slice(0, 10);
+    return { key: `day:${key}`, label: key, turns: usageTotal > 0 ? Math.round((usageTotal / days) * (0.4 + ((offset * 7) % 11) / 9)) : 0 };
+  });
+  return {
+    from: new Date(from).toISOString(), to: new Date(to).toISOString(), groupBy: "day", groups,
+    total: { turns: usageTotal },
+    hoursSaved: data === "full" ? usageHoursByBot.reduce((sum, hours) => sum + hours, 0) : null,
+    turnsByBot: usageByBot, hoursByBot: usageHoursByBot, billing: null,
+  };
+}
+
 /* ---- what the page asks the server ---- */
 const summary: ProfileSummary = {
   memory: data === "full" ? { notes: 128, proposals: 2, pinned: null } : { notes: 0, proposals: 0, pinned: null },
@@ -140,6 +171,11 @@ window.fetch = async (input, init) => {
     if (body.settings) snapshot.settings = { ...snapshot.settings, ...body.settings };
     if (body.card) snapshot.card = mergeProfileCard(snapshot.card ?? {}, body.card);
     return new Response(JSON.stringify({ settings: snapshot.settings, ...(body.card ? { card: snapshot.card ?? {} } : {}) }), { headers: { "content-type": "application/json" } });
+  }
+  // the Analytics tab's own usage: one answer per range the switch asks for
+  if (url.pathname === "/api/me/usage") {
+    const body = data === "none" ? null : usageAnswer(url.searchParams.toString());
+    return new Response(JSON.stringify(body ?? { error: "no route: GET /api/me/usage" }), { status: body === null ? 404 : 200, headers: { "content-type": "application/json" } });
   }
   const body = answers.find(([path]) => path.test(url.pathname))?.[1]() ?? null;
   return new Response(JSON.stringify(body ?? { error: `no route: GET ${url.pathname}` }), { status: body === null ? 404 : 200, headers: { "content-type": "application/json" } });

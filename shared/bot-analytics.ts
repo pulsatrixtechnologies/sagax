@@ -70,6 +70,25 @@ export interface BotAnalytics {
   topUsers: BotAnalyticsUser[];
   hoursSavedBasis: "turnDuration" | null;
   currency: string | null;
+  /** My profile v2 lot 13 (M-20261207-034): only on GET /api/me/usage, never
+   * on a bot's analytics: what a reader of one person's own turns needs and
+   * the ledger's groups do not carry. Absent elsewhere.
+   * - turnsByBot: one element per bot, sorted by turns, descending.
+   * - hoursSaved: sum of the rows' durationMs in hours (the time the person's
+   *   bots worked for them), null when no row of the range carries a duration.
+   * - hoursByBot: the same per bot, aligned with turnsByBot; null where that
+   *   bot's rows carry no duration. */
+  turnsByBot?: BotAnalyticsBotTurns[];
+  hoursSaved?: number | null;
+  hoursByBot?: Array<number | null>;
+}
+
+/** One bot's share of a person's own turns (GET /api/me/usage). */
+export interface BotAnalyticsBotTurns {
+  botId: string;
+  /** The ledger's name for the bot, which is its id when it stored none. */
+  botName: string;
+  turns: number;
 }
 
 /** The ledger fields the aggregate reads: a structural subset of the

@@ -14,6 +14,7 @@ const TAB_LABEL: Record<ProfileTab, LocaleKey> = {
   achievements: "myProfile.tab.achievements",
   routines: "myProfile.tab.routines",
   knowledge: "myProfile.tab.knowledge",
+  analytics: "myProfile.tab.analytics",
 };
 
 export function ProfileTabs({ tabs, tab, onTab }: { tabs: readonly ProfileTab[]; tab: ProfileTab; onTab: (tab: ProfileTab) => void }) {

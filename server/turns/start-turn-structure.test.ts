@@ -54,6 +54,7 @@ describe("startTurn leaf modules (#1388 w4 step 3)", () => {
       "start-turn-finish.ts",
       "start-turn-stream.ts",
       "start-turn-prepare-validate.ts",
+      "start-turn-prepare-account.ts",
       "start-turn-prepare-admit.ts",
       "start-turn-prepare-claim.ts",
       "start-turn-dispatch.ts",
@@ -121,10 +122,10 @@ describe("startTurn leaf modules (#1388 w4 step 3)", () => {
   // turnPayer, as orgEngineInput judges it), not the speaker alone: when the
   // owner pays for the people who write to the bot, the owner's accounts.
   it("moves a turn among the payer's own accounts, judged as resolveEngineAccess judges it", () => {
-    const validate = readFileSync(join(here, "start-turn-prepare-validate.ts"), "utf8");
-    const at = validate.indexOf("accountsOpenTo(siblings");
+    const account = readFileSync(join(here, "start-turn-prepare-account.ts"), "utf8");
+    const at = account.indexOf("accountsOpenTo(siblings");
     expect(at).toBeGreaterThan(-1);
-    const block = validate.slice(validate.lastIndexOf("#2106", at), at);
+    const block = account.slice(account.lastIndexOf("#2106", at), at);
     expect(block).toMatch(/turnPayer\(\{/);
     expect(block).toMatch(/payerMode: speakerPayerMode\(state\.bot, switchSpeaker\)/);
     expect(block).toMatch(/peerOwnerPrincipalId: peerOwnerPrincipal\(switchSpeaker\)/);

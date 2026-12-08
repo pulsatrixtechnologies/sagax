@@ -205,14 +205,16 @@ longer than that is cut in its middle, its start and its end kept, the whole
 name in the tooltip. The list is as wide as the menu, each option with an
 icon before it: a thread's "Use <bot>'s model" row first (its sentence whole,
 the model it means on a line under it), the starred favorites under
-"Favorites" (an outline star; one click runs the model; one that cannot run
-now is absent; a favorite that names its account says it on a line of its
-own under its name), then "All models", a cascade of three levels,
-each beside the one before: the provider (its mark), then the account, then
-the model. A provider with a single account goes straight to its models. Only
-what can run a turn now is listed: an account signed out or not responding, a
-model turned off and a provider left with nothing are absent, and no state is
-written in the menu. "Local" is a provider: the models of this computer and of
+"Favorites" (an outline star; one click picks an available model; a favorite
+that names its account says it on a line of its own under its name), then
+"All models", a cascade of three levels, each beside the one before: the
+provider (its mark), then the account, then the model. A provider with a
+single account goes straight to its models. A listed model, including a
+favorite, is dimmed when its account cannot respond. An account or provider
+dims when every model in that branch is unavailable. The tooltip gives the
+reason, and the branch can still open. Models turned off stay out of the
+list. A hold opens the menu when the person tries to send. "Local" is a
+provider: the models of this computer and of
 the local servers, each server (or the person who shares it) where an account
 would be. A model two accounts offer is listed under each, and the copy under
 an account the menu does not lead with forces that account (as the Account

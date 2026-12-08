@@ -420,8 +420,7 @@ describe("the composer's model menu (2026-10-12)", () => {
   // Owner, 2026-10-14: too many models shown. The root lists the providers,
   // each opening its models in a submenu, and the stars.
 
-  // Owner, 2026-10-14: hide the models that do not work (src/lib/model-health.ts).
-  describe("only the models that work", () => {
+  describe("model availability", () => {
     const gemini = (authenticated: boolean): InstanceInfo => ({
       instanceId: "gemini", driverKind: "geminiAgent", displayName: "Gemini", access: "api",
       snapshot: { state: "available", authenticated },
@@ -437,19 +436,22 @@ describe("the composer's model menu (2026-10-12)", () => {
       expect(rowIds(opened, "google")).toEqual(["gemini-pro"]);
     });
 
-    it("drops a provider with no model that works", () => {
+    it("keeps a signed-out provider's known models marked unavailable", () => {
       fixture.instances = [signedIn(), gemini(false)];
       const opened = open(bot("claude", "claude-opus-5-5"), composer);
-      expect(sectionKeys(opened)).toEqual(["top", "anthropic"]);
-      expect(opened.html).not.toContain('data-model-provider="google"');
+      expect(sectionKeys(opened)).toEqual(["top", "anthropic", "google"]);
+      expect(rowIds(opened, "google")).toEqual(["gemini-pro"]);
+      expect(row(opened, "gemini-pro").props.unavailable).toBe("Signed out");
     });
 
     it("keeps the model in use, checked, saying it does not respond", () => {
       fixture.instances = [signedOut(), codex];
       const opened = open(bot("claude", "claude-opus-5-5"), composer);
       const claudeRows = lists(opened)[0]!.props.sections.find((section) => section.key === "anthropic")!.rows;
-      expect(claudeRows.map((candidate) => candidate.modelId)).toEqual(["claude-opus-5-5"]);
-      expect(claudeRows[0]).toMatchObject({ current: true, warning: "Not responding" });
+      expect(claudeRows).toMatchObject([
+        { modelId: "claude-opus-5-5", current: true, warning: "Not responding", unavailable: "Signed out" },
+        { modelId: "claude-sonnet-5", current: false, unavailable: "Signed out" },
+      ]);
       // the root shows it with its warning
       expect(opened.html).toContain("data-model-row-warning");
       expect(opened.html).toContain("Not responding");

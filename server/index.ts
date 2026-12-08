@@ -37301,6 +37301,7 @@ ROUTES.push(createBotsMutateRoutes({
   autoPayerKey,
   autoPickForTurn,
   autoRefusalsFor,
+  personPaysEngine,
   botEditsNeedOwner,
   botRecoveryBackups,
   botRunning,

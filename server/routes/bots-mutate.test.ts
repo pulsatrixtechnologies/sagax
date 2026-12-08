@@ -1,3 +1,4 @@
+import { clearEngineRefusal, noteEngineRefusal } from "../engines/engine-refusals.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { describe, expect, it, vi } from "vitest";
 import { createBotsMutateRoutes, type BotsMutateRouteDeps } from "./bots-mutate.ts";
@@ -287,6 +288,38 @@ describe("bots-mutate routes", () => {
 
 // M-20261126-101: the menu's preview reads the limits as the turn's pick does
 describe("GET /api/bots/:id/auto-model", () => {
+  it("keeps the connected payer's models clear of another account's refusal on the same instance", async () => {
+    const instanceId = "demo-shared";
+    const other = JSON.stringify(["subscription", "pr_other", "primary"]);
+    const own = JSON.stringify(["subscription", "pr_viewer", "primary"]);
+    const at = Date.now();
+    const engines = [{ instanceId, displayName: "Demo provider", models: { options: [
+      { id: "demo-small", label: "Demo Small" },
+      { id: "demo-medium", label: "Demo Medium" },
+      { id: "demo-large", label: "Demo Large" },
+    ] } }];
+    const route = createBotsMutateRoutes(baseDeps({
+      IDENTITY: { kind: "perspicax" },
+      autoEnginesFor: () => engines,
+      autoPayerKey: () => "pr_viewer",
+      personPaysEngine: () => true,
+    }));
+    const preview = async () => {
+      const { ctx, json } = context("/api/bots/osprey/auto-model");
+      await dispatchRoutes([route], ctx);
+      return json.mock.calls[0]?.[2];
+    };
+    noteEngineRefusal({ engine: instanceId, account: other, cause: "signed_out", at });
+    try {
+      expect(await preview()).not.toHaveProperty("holds");
+      noteEngineRefusal({ engine: instanceId, account: own, cause: "credits", at });
+      expect(await preview()).toMatchObject({ holds: [{ instanceId, kind: "credits" }] });
+    } finally {
+      clearEngineRefusal(instanceId, other);
+      clearEngineRefusal(instanceId, own);
+    }
+  });
+
   it("lists an account whose plan the usage report shows spent as held by its limit", async () => {
     const engines = [
       { instanceId: "claude", displayName: "Claude Code", models: { options: [] } },

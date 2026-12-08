@@ -69,7 +69,7 @@ export function PanelToggle({ label, hint, help, checked, onChange, viewing = fa
 }
 
 /** A choice row: the app's pill menu at the right, or the chosen label when viewing. */
-export function PanelSelect<T extends string>({ label, hint, help, value, options, onChange, viewing = false, disabled, ariaLabel, ...rest }: {
+export function PanelSelect<T extends string>({ label, hint, help, value, options, onChange, viewing = false, disabled, ariaLabel, below, ...rest }: {
   label: string;
   hint?: ReactNode;
   help?: string;
@@ -79,8 +79,10 @@ export function PanelSelect<T extends string>({ label, hint, help, value, option
   viewing?: boolean;
   disabled?: boolean;
   ariaLabel?: string;
+  /** Full-width content under the choice (where a routine will run). */
+  below?: ReactNode;
 } & Record<`data-${string}`, string>) {
-  return <PanelRow {...rest} label={label} hint={hint} help={help}>
+  return <PanelRow {...rest} label={label} hint={hint} help={help} below={below}>
     {viewing
       ? <PanelValue>{options.find((option) => option.value === value)?.label ?? value}</PanelValue>
       : <PillSelect ariaLabel={ariaLabel ?? label} value={value} options={options} onChange={onChange} disabled={disabled} />}

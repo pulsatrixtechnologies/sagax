@@ -5,7 +5,8 @@ import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as 
 import { agentBrowserIntegration } from "./browser/browser-engine.ts";
 import { browserProfilePartitionTarget } from "./config.ts";
 import { masteryDelegationFacts, lockedLookChange, masteryFrameFacts, threadCensus, type PersonFact } from "./achievements/achievements-mastery.ts";
-import { checkRoutineReadiness, routineEngineRefusal, routineFlowSkills, soloRoutineTriggers, type RoutineReadinessDeps, type ReadinessRoutine, type ReadinessRun, type ReadinessComputer, type ReadinessEngine } from "./routines/routine-readiness.ts";
+import { checkRoutineReadiness, routineEngineRefusal, routineFlowSkills, soloRoutineTriggers, type RoutineReadinessDeps, type ReadinessRoutine, type ReadinessRun, type ReadinessEngine } from "./routines/routine-readiness.ts";
+import { createRoutineReadinessComputers } from "./routines/routine-readiness-computers.ts";
 import { routineFlowInput } from "./routines/routine-flow-input.ts";
 import { noteEngineRefusal, clearEngineRefusal, activeEngineRefusal, activeEngineRefusals, clearSignedOut, onEngineWorksAgain, persistSignedOutHolds, signedOutHeld } from "./engines/engine-refusals.ts";
 import { PreSendRefusals } from "./engines/presend-refusals.ts";
@@ -6029,6 +6030,7 @@ bindLeafHost({
   get sharedComputers() { return sharedComputers; },
   get userComputers() { return userComputers; },
   get desktopBridges() { return desktopBridges; },
+  get effectiveRemoteHosts() { return effectiveRemoteHosts; },
   get modelFallbackByThread() { return modelFallbackByThread; },
   get modelFallbackByPayer() { return modelFallbackByPayer; },
   get modelFallbackPayerKey() { return modelFallbackPayerKey; },
@@ -21002,6 +21004,7 @@ async function routineEngineOnceDirectoryLoaded(routine: ReadinessRoutine, run: 
 }
 let routineReadinessConfigRevision = 0;
 onConfigSaved(() => { routineReadinessConfigRevision += 1; });
+const routineReadinessComputers = createRoutineReadinessComputers(getLeafHost);
 const routineReadinessDeps: RoutineReadinessDeps = {
   cacheKey: (routine, run) => {
     const bot = store.bot(run.botId);
@@ -21070,44 +21073,7 @@ const routineReadinessDeps: RoutineReadinessDeps = {
     if (!bot || !principal) throw new Error("Perspicax routine person or bot is unavailable.");
     return perspicaxMcp.probeFlowReadiness(principal, bot.id, routineFlowInput(run.prompt ?? routine.prompt), signal);
   },
-  computers: async (routine, run, signal) => {
-    const bot = store.bot(run.botId);
-    if (!bot) return undefined;
-    const principal = effectiveRunAs(run) ?? localPrincipalId();
-    const computers = IDENTITY.kind === "perspicax"
-      ? desktopBridges.devices(principal).filter(device => device.access !== "never")
-      : sharedComputers.status(principal);
-    const rows: ReadinessComputer[] = computers.map(row => ({ name: row.name, online: row.online }));
-    const botHosts = effectiveRemoteHosts(bot);
-    if (botHosts.length) {
-      const listed = await remoteBotHosts.available(principal);
-      if (listed.available) for (const host of listed.hosts.filter(host => botHosts.includes(host.hostId))) {
-        rows.push({ name: host.hostname ?? "Computer", online: host.state !== "enrolled" ? false : host.lastSeenAt ? Date.now() - Date.parse(host.lastSeenAt) < 120_000 : undefined });
-      }
-    }
-    const surface = (run.runOn ?? routine.runOn) === "cloud" ? "cloud" : bot.computer ?? (routine.requires?.computer && IDENTITY.kind === "perspicax" && userSandbox ? "cloud" : undefined);
-    const required = (run.runOn ?? routine.runOn) === "cloud" || routine.requires?.computer === true;
-    if (surface && surface !== "off" && surface !== "browser") {
-      if (surface === "cloud" && IDENTITY.kind === "perspicax" && userSandbox && principal) {
-        let status = await userSandbox.status(principal, bot.id);
-        const until = Date.now() + 3_500;
-        while (status.state !== "running" && (status.starting || status.waking) && !signal.aborted && Date.now() < until) {
-          await new Promise(resolve => setTimeout(resolve, 100));
-          if (!signal.aborted) status = await userSandbox.status(principal, bot.id);
-        }
-        rows.push({ name: "Cloud computer", online: status.state === "running" });
-      } else {
-        const option = (await selectableComputers(bot)).find(option => option.surface === surface);
-        // A managed computer that can wake or be provisioned is available to
-        // dispatch. The pre-flight must not require an already warm desktop.
-        // A status check that failed (a temporary Boat error) is unknown, not
-        // offline: dispatch rechecks it and the run retries later (#841).
-        if (option) rows.push({ name: option.label, online: option.checkFailed ? undefined : option.available, ...(option.reason ? { detail: option.reason } : {}) });
-      }
-      return rows.map(row => ({ ...row, needed: required && (row.name === "Cloud computer" || row.name === surfaceLabel(surface)) }));
-    }
-    return rows;
-  },
+  computers: (routine, run, signal) => routineReadinessComputers(routine, run, signal),
 };
 routines = new RoutineManager({
   postsEachResult: (run) => routineEffectivePostResults(run),

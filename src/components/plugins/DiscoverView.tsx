@@ -118,7 +118,7 @@ export function DiscoverView({ items: allItems, loading = false, catalogPending 
   ];
   // a bundle not turned on: Plugins, on All (a category or a search narrows the list to catalog rows)
   const bundles = (kind === undefined || kind === "plugins") && !single && !listsPicks ? bundleCards : [];
-  const productShelf = kind === "connectors" && !single && connectorProducts?.rows.length ? connectorProducts : undefined;
+  const productShelf = (kind === undefined || kind === "connectors") && !single && connectorProducts?.rows.length ? connectorProducts : undefined;
   const featuredKeys = new Set(featuredPicks.map((row) => row.item.key));
   const shelf = recommended.filter((row) => !featuredKeys.has(row.item.key));
   const sections = listsPicks ? [] : mainSections(items, "", filter, type, extraSources, focus, recommended.map((row) => row.item.key));

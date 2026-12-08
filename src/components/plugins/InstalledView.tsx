@@ -87,8 +87,10 @@ export interface InstalledViewProps {
   /** the person's own MCP servers and Claude Code (AccountsView): a section
    * after the entries and the skills */
   providers?: ReactNode;
-  /** rows listed with the installed ones (Me: the person's own MCP servers) */
-  personal?: ReadonlyArray<{ key: string; node: ReactNode }>;
+  /** rows listed with the installed ones (Me: the person's own MCP servers).
+   * `connected` is set when the server is on and signed in, so the header
+   * toggle can keep the row. */
+  personal?: ReadonlyArray<{ key: string; node: ReactNode; connected?: boolean }>;
   /** the engine accounts' connectors, folded into the Installed list */
   accounts?: InstalledAccounts;
   /** a bot's scope: its organization Flow and Perspicax Roles, from the
@@ -120,7 +122,7 @@ export interface InstalledViewProps {
   /** #4453: the person's organization products, one row per vendor (a
    * vendor's products unfold under it), in the console's section of
    * Connectors, folded past its first six rows */
-  products?: ReadonlyArray<{ key: string; node: ReactNode }>;
+  products?: ReadonlyArray<{ key: string; node: ReactNode; connected?: boolean }>;
   /** #4453: the organization console's own section at the top of each kind,
    * titled "<Console> · <Organization>"; absent: no such section */
   consoleTitle?: string;
@@ -151,6 +153,14 @@ export interface InstalledViewProps {
    * section (lib/product-plugins): listed on the product's card, not again
    * under "Added by you" */
   grouped?: ReadonlySet<string>;
+  /** One kind of the single Connections list: a titled section, hidden when
+   * this kind has nothing to show. The "Yours" heading is omitted; the
+   * organization title and "Added by you" stay. */
+  section?: boolean;
+  /** Header toggle: only rows that are connected and active. */
+  connectedOnly?: boolean;
+  /** Keep an otherwise empty section (an add form, a notice, Claude Code). */
+  keepSection?: boolean;
 }
 
 export { ScopePill, RowSwitch } from "./ItemTrailer";
@@ -178,6 +188,12 @@ export function CategoryChip({ category }: { category?: string }) {
 
 /** A section's title with its count: the one heading of Yours and Discover (ConnectAppsView). */
 export const SectionTitle = SectionHead;
+
+const SECTION_KIND_KEY = {
+  skills: "connectApps.kind.skills",
+  connectors: "connectApps.kind.connectors",
+  plugins: "connectApps.kind.plugins",
+} as const satisfies Record<ConnectAppsKind, string>;
 
 const FIRST_KEY = {
   skills: "connectApps.first.skills",
@@ -256,22 +272,23 @@ function EmptyLine({ children, action }: { children: ReactNode; action?: ReactNo
   );
 }
 
-export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpenSkill, entryActions, add = [], forms, loading, onDiscover, providers, organization = [], resolved, resolvedError, onRetryResolved, botName = "", onToggleOrganization, onToggleBotSwitch, onToggleBotServer, onRemoveSuperseded, removingSuperseded = null, macApps, addInTitle = false, accounts, personal = [], products = [], consoleTitle, consoleExtras, consoleHasExtras = false, consoleCount = 0, kind, entryTrailer, skillTrailer, readOnlyReason, sort = "default", hasUpdate, rowNotice, grouped }: InstalledViewProps) {
+export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpenSkill, entryActions, add = [], forms, loading, onDiscover, providers, organization = [], resolved, resolvedError, onRetryResolved, botName = "", onToggleOrganization, onToggleBotSwitch, onToggleBotServer, onRemoveSuperseded, removingSuperseded = null, macApps, addInTitle = false, accounts, personal = [], products = [], consoleTitle, consoleExtras, consoleHasExtras = false, consoleCount = 0, kind, entryTrailer, skillTrailer, readOnlyReason, sort = "default", hasUpdate, rowNotice, grouped, section = false, connectedOnly = false, keepSection = false }: InstalledViewProps) {
   const [all, setAll] = useState(false);
   const [allOrganization, setAllOrganization] = useState(false);
   // #4453: one kind at a time; without one, every kind in one list
   const has = (wanted: ConnectAppsKind) => kind === undefined || kind === wanted;
   // a plugin on its product's card is not listed a second time
   const ownEntries = grouped && grouped.size > 0 ? entries.filter((entry) => !grouped.has(entry.key)) : entries;
-  const shownEntries = sortRows(kind === undefined ? ownEntries : ownEntries.filter((entry) => entryKind(entry) === kind), sort, (entry) => entry.name, (entry) => entry.status !== "off", (entry) => Boolean(hasUpdate?.(updateKindOf(entry.primary.kind), entry.name, entry.primary.updateKey)));
-  const shownSkills = has("skills") ? sortRows(skills, sort, (skill) => skill.name, (skill) => skill.status !== "off", (skill) => Boolean(hasUpdate?.("skill", skill.name, skill.updateKey))) : [];
-  const shownPersonal = has("connectors") ? (sort === "name" ? [...personal].sort((a, b) => a.key.localeCompare(b.key)) : personal) : [];
-  const shownProducts = kind === "skills" ? [] : products;
-  const shownOrganization = kind === undefined ? organization : organization.filter((item) => kindOf(item) === kind);
+  const active = connectedOnly === true;
+  const shownEntries = sortRows(kind === undefined ? ownEntries : ownEntries.filter((entry) => entryKind(entry) === kind), sort, (entry) => entry.name, (entry) => entry.status !== "off", (entry) => Boolean(hasUpdate?.(updateKindOf(entry.primary.kind), entry.name, entry.primary.updateKey))).filter((entry) => !active || entry.status === "connected");
+  const shownSkills = (has("skills") ? sortRows(skills, sort, (skill) => skill.name, (skill) => skill.status !== "off", (skill) => Boolean(hasUpdate?.("skill", skill.name, skill.updateKey))) : []).filter((skill) => !active || skill.status === "connected");
+  const shownPersonal = (has("connectors") ? (sort === "name" ? [...personal].sort((a, b) => a.key.localeCompare(b.key)) : personal) : []).filter((row) => !active || row.connected === true);
+  const shownProducts = (kind === "skills" ? [] : products).filter((row) => !active || row.connected === true);
+  const shownOrganization = (kind === undefined ? organization : organization.filter((item) => kindOf(item) === kind)).filter((item) => !active || item.state === "on" || item.state === "imposed");
   // connected account rows first, then the notices, the ones to finish, the unverifiable
   const accountLines: InstalledLine[] = (has("connectors") ? accounts?.sections ?? [] : []).flatMap(({ group, rows }) => [
-    ...rows.map((row) => ({ kind: "account" as const, key: `account:${row.key}`, row })),
-    ...(group.notice ? [{ kind: "notice" as const, key: `notice:${group.id}`, group }] : []),
+    ...rows.filter((row) => !active || row.status === "connected").map((row) => ({ kind: "account" as const, key: `account:${row.key}`, row })),
+    ...(!active && group.notice ? [{ kind: "notice" as const, key: `notice:${group.id}`, group }] : []),
   ]).sort((a, b) => lineRank(a) - lineRank(b));
   const lines: InstalledLine[] = [
     ...(resolved === undefined ? shownEntries.map((entry) => ({ kind: "entry" as const, key: entry.key, entry })) : []),
@@ -293,7 +310,7 @@ export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpe
     return <AccountInstalledRow row={line.row} onOpen={accounts?.onOpen?.(line.row)} scoped={kind !== undefined} />;
   };
   const shownProductRows = allOrganization ? shownProducts : shownProducts.slice(0, ORGANIZATION_PREVIEW);
-  const resolvedRows = resolved ? sortRows(kind === undefined ? resolved.items : resolved.items.filter((item) => kindOf(item) === kind), sort, capabilityName, (item) => item.enabled && item.state !== "off") : [];
+  const resolvedRows = (resolved ? sortRows(kind === undefined ? resolved.items : resolved.items.filter((item) => kindOf(item) === kind), sort, capabilityName, (item) => item.enabled && item.state !== "off") : []).filter((item) => !active || item.state === "on" || item.state === "imposed");
   // the organization's rows of this bot sit in the console's section; a
   // product the vendor rows already list is not listed twice
   const productIds = new Set(shownProducts.length > 0 ? ["*"] : []);
@@ -376,15 +393,21 @@ export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpe
   ) : null;
   const consoleShown = kind !== undefined && (shownProducts.length > 0 || resolvedOrganization.length > 0 || consoleHasExtras);
   const nothing = resolved === undefined && shownEntries.length === 0 && shownPersonal.length === 0 && shownProducts.length === 0 && accountRowCount === 0 && shownSkills.length === 0 && shownOrganization.length === 0 && !loading;
-  return (
-    <div className="pt-4" data-plugins-installed-tab data-plugins-installed-kind={kind}>
-      {add.length > 0 && !addInTitle && (
+  const sectionMode = section && kind !== undefined;
+  const occupied = consoleShown || lines.length > 0 || shownSkills.length > 0 || shownOrganization.length > 0
+    || (!active && Boolean(macApps))
+    || (!active && keepSection)
+    || (resolved !== undefined && (resolved === null || resolvedOwn.length > 0 || resolvedOrganization.length > 0));
+  if (sectionMode && !occupied) return null;
+  const body = (
+    <div className={sectionMode ? undefined : "pt-4"} data-plugins-installed-tab data-plugins-installed-kind={kind}>
+      {add.length > 0 && !addInTitle && !sectionMode && (
         <div className="mb-3 flex items-center justify-end" data-plugins-installed-tools>
           <AddMenu actions={add} />
         </div>
       )}
-      {forms}
-      {kind !== undefined && ownEmpty && <FirstBanner kind={kind} onDiscover={onDiscover} />}
+      {!active && forms}
+      {kind !== undefined && ownEmpty && !sectionMode && <FirstBanner kind={kind} onDiscover={onDiscover} />}
       {resolved !== undefined && kind === undefined && capabilityList(resolved)}
       {consoleShown && (
         <section data-plugins-organization-group="" data-plugins-console-section="" className="mb-[30px] [&>ul+*]:mt-3">
@@ -417,9 +440,9 @@ export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpe
       )}
       {lines.length > 0 && (
         <section data-plugins-installed className={cn(resolved !== undefined && "mt-[30px]")}>
-          {kind ? (
+          {kind && !(sectionMode && !consoleShown) ? (
             <SectionTitle title={t(consoleShown ? "connectApps.group.added" : "connectApps.view.yours")} count={lines.filter((line) => line.kind !== "notice").length} />
-          ) : <h3 className={PLUGINS.label}>{t("connectApps.manage.installed")}</h3>}
+          ) : kind ? null : <h3 className={PLUGINS.label}>{t("connectApps.manage.installed")}</h3>}
           <ul className={kind ? YOURS_LIST : PLUGINS.grid}>
             {shownLines.map((line) => (
               <li key={line.key} className={cn(line.kind === "notice" && "col-span-full")}>{renderLine(line)}</li>
@@ -468,13 +491,20 @@ export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpe
           </ul>
         </section>
       )}
-      {has("connectors") && macApps}
-      {has("connectors") && providers && (
+      {has("connectors") && !active && macApps}
+      {has("connectors") && !active && providers && (
         <section className="mt-[30px] first:mt-0" id="plugins-providers" data-plugins-providers>
           {providers}
         </section>
       )}
     </div>
+  );
+  if (!sectionMode || !kind) return body;
+  return (
+    <section id={`connections-section-${kind}`} data-plugins-kind-section={kind} className="mt-[30px] first:mt-0">
+      <SectionTitle title={t(SECTION_KIND_KEY[kind])} />
+      {body}
+    </section>
   );
 }
 /** A private skill's line: where it comes from, then what it does. */

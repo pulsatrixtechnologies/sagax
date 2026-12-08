@@ -19,7 +19,7 @@ export function usePluginsSearch(
 ) {
   const {
     mcp, botSources, setBotFocus, search, setSearch, openedGroups, setOpenedGroups, activeResult,
-    setActiveResult, setFilter, setType, setTab, scopedItems, revealLater, chooseTab, setKind,
+    setActiveResult, setFilter, setType, setTab, scopedItems, revealLater, chooseTab, setKind, connectedOnly, toggleConnected,
   } = s;
   const { openItem, githubHere, openGithub, marketSummaries } = a;
   // The one search (2026-10-29): every plugin, app, skill and server of the
@@ -70,16 +70,18 @@ export function usePluginsSearch(
     changeSearch("");
     if (result.kind === "item") {
       const item = result.item;
-      // #4453: in its kind's tab
       setKind(kindOf(item));
       if (item.installed || item.kind === "plugin" || item.kind === "skill") {
-        chooseTab(item.installed ? "installed" : "discover");
+        if (item.installed) {
+          if (connectedOnly) toggleConnected();
+          chooseTab("installed");
+        } else chooseTab("discover");
         openItem(item);
         return;
       }
-      // not added yet: Discover, on its category, the row in view
+      // not added yet: the catalog page, the row in view
       chooseTab("discover");
-      setFilter(item.category);
+      setFilter("all");
       setType("any");
       revealLater(`[data-plugin-row="${CSS.escape(item.key)}"]`);
       return;
@@ -90,12 +92,13 @@ export function usePluginsSearch(
       return;
     }
     if (result.kind === "account") {
-      // its row in Connectors > Discover's "From <provider>", in view
+      // its row in the Connectors section of the one list
       setKind("connectors");
-      chooseTab("discover");
+      if (connectedOnly) toggleConnected();
+      chooseTab("installed");
       setFilter("all");
       setType("any");
-      revealLater(`[data-plugin-row="${CSS.escape(result.key)}"]`);
+      revealLater(`[data-installed-entry="${CSS.escape(result.key)}"]`);
       return;
     }
     if (result.kind === "page") {

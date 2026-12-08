@@ -59,27 +59,34 @@ describe("Plugins tabs", () => {
     installed: createElement(InstalledView, props()), discover: "D", bots: "B", pages: "G", sources: "S",
   }));
 
-  it("#5988: title + N connected + \"...\"; search row then kinds + Yours/Discover; no scope", () => {
-    for (const tab of ["installed", "discover"] as const) {
-      const html = renderToStaticMarkup(createElement(ConnectAppsView, {
-        tab, onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
-        search: createElement("input", { "data-plugins-search": "" }),
-        manageActions: createElement("button", { "data-test-add": "" }),
-        connected: { count: 0, icons: [] },
-        installed: "I", discover: "D",
-      }));
-      expect(html).toMatch(/id="plugins-title"[^>]*>Connections</);
-      const title = html.match(/<h2 [^>]*id="plugins-title"[^>]*>/)?.[0] ?? "";
-      expect(title).not.toMatch(/\btruncate\b|\bline-clamp|\bwhitespace-nowrap\b/);
-      expect(html).toContain("data-plugins-connected");
-      expect(html).toMatch(/data-plugins-head[\s\S]*?data-plugins-more-button[\s\S]*?data-plugins-search-row[\s\S]*?data-plugins-search-slot[\s\S]*?data-plugins-bot-templates[\s\S]*?data-test-add[\s\S]*?data-plugins-kind-row[\s\S]*?role="tablist"[\s\S]*?data-plugins-separator[\s\S]*?data-plugins-views/);
-      expect(html).not.toContain("data-plugins-view-row");
-      expect(html).not.toContain("data-plugins-kind-count");
-      expect(html).not.toMatch(/aria-label="Refresh/);
-      expect(html).not.toContain("data-plugins-scope-slot");
-      expect(html).toContain(tab === "installed" ? ">I<" : ">D<");
-      expect(html).not.toContain("Manage plugins and skills");
-    }
+  it("[M-20261207-078]: title + N connected toggle + \"...\"; search row; no kind tabs, no Yours/Discover, no scope", () => {
+    const html = renderToStaticMarkup(createElement(ConnectAppsView, {
+      tab: "installed", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
+      search: createElement("input", { "data-plugins-search": "" }),
+      manageActions: createElement("button", { "data-test-add": "" }),
+      connected: { count: 0, icons: [] },
+      installed: "I", discover: "D",
+    }));
+    expect(html).toMatch(/id="plugins-title"[^>]*>Connections</);
+    const title = html.match(/<h2 [^>]*id="plugins-title"[^>]*>/)?.[0] ?? "";
+    expect(title).not.toMatch(/\btruncate\b|\bline-clamp|\bwhitespace-nowrap\b/);
+    expect(html).toMatch(/data-plugins-connected[^>]*aria-pressed="false"/);
+    expect(html).toMatch(/data-plugins-head[\s\S]*?data-plugins-more-button[\s\S]*?data-plugins-search-row[\s\S]*?data-plugins-search-slot[\s\S]*?data-plugins-bot-templates[\s\S]*?data-test-add/);
+    expect(html).not.toContain("data-plugins-kind-row");
+    expect(html).not.toContain("data-plugins-kind-tab");
+    expect(html).not.toContain("data-plugins-view=");
+    expect(html).not.toContain("data-plugins-kind-count");
+    expect(html).not.toMatch(/aria-label="Refresh/);
+    expect(html).not.toContain("data-plugins-scope-slot");
+    expect(html).toContain(">I<");
+    expect(html).not.toContain("Manage plugins and skills");
+    const discover = renderToStaticMarkup(createElement(ConnectAppsView, {
+      tab: "discover", onTab: noop, refreshing: false, onRefresh: noop, installed: "I", discover: "D",
+    }));
+    expect(discover).toContain(">D<");
+    expect(discover).toMatch(/id="plugins-title"[^>]*>Discover</);
+    expect(discover).not.toContain("data-plugins-search");
+    expect(discover).not.toContain("data-plugins-kind-tab");
   });
 
   it("Bots, Pages and Sources: the back row, the title row and its pills sit outside the scrolling list (#2948)", () => {
@@ -266,8 +273,9 @@ describe("the \"...\" menu of an entry", () => {
     expect([...document.querySelectorAll("[data-entry-action]")].map((node) => node.textContent)).toEqual(["Mettre à jour", "Pour quels bots", "Désinstaller"]);
     flushSync(() => root.render(createElement(ConnectAppsView, { tab: "installed", onTab: noop, refreshing: false, onRefresh: noop })));
     expect(host.querySelector("#plugins-title")?.textContent).toBe("Connexions");
-    expect([...host.querySelectorAll("[data-plugins-kind-tab]")].map((node) => node.textContent)).toEqual(["Connecteurs", "Plugins", "Skills"]);
-    expect([...host.querySelectorAll("[data-plugins-view]")].map((node) => node.textContent)).toEqual(["Les tiens", "Découvrir"]);
+    expect(host.querySelector("[data-plugins-kind-tab]")).toBeNull();
+    expect(host.querySelector("[data-plugins-view]")).toBeNull();
+    expect(host.querySelector("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("false");
     click(host.querySelector("[data-plugins-more-button]"));
     // #5988: "..." is Pages/Sources only; kinds + Yours/Discover on the quiet row; Bot templates by the search
     expect([...document.querySelectorAll("[data-plugins-view-link]")].map((node) => node.textContent)).toEqual(["Mes apps", "Sources"]);
@@ -742,7 +750,7 @@ describe("#5988 Connections header: full-width search, no shrink row", () => {
     const root = createRoot(host);
     await act(async () => {
       root.render(createElement(ConnectAppsView, {
-        tab: "discover", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
+        tab: "installed", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
         search: createElement("input", { "data-plugins-search": "" }),
         manageActions: createElement("button", { "data-plugins-add": "", "data-test-add": "" }),
         filterControl: createElement("button", { "data-test-filter": "" }), sortControl: createElement("button", { "data-test-sort": "" }),
@@ -754,38 +762,44 @@ describe("#5988 Connections header: full-width search, no shrink row", () => {
     return { host, root };
   };
 
-  it("keeps search full width beside Bot templates; search row may wrap at phone width; kinds row stays nowrap", async () => {
+  it("keeps search full width beside Bot templates; the search row may wrap at phone width", async () => {
     const { host, root } = await mount();
     expect(host.querySelector("[data-plugins-connected]")).not.toBeNull();
     expect(host.querySelector("[data-plugins-search-row] [data-plugins-search-slot] [data-plugins-search]")).not.toBeNull();
     expect(host.querySelector("[data-plugins-bot-templates]")).not.toBeNull();
     expect(host.querySelector("[data-plugins-search-toggle]")).toBeNull();
     expect(host.querySelector("[data-plugins-search-expanded]")).toBeNull();
+    expect(host.querySelector("[data-plugins-kind-row]")).toBeNull();
     const searchRow = host.querySelector("[data-plugins-search-row]")!;
     expect(searchRow.className).toContain("flex-wrap");
-    const kinds = host.querySelector("[data-plugins-kind-row]")!;
-    expect(kinds.getAttribute("data-plugins-layout")).toBe("full");
-    expect(kinds.className).toContain("flex-nowrap");
-    // filter/sort trail inside the search slot when no category pills
-    expect(host.querySelector("[data-plugins-search-slot] [data-test-filter]")).not.toBeNull();
+    // the sort trails the field; the old filter control is not drawn
+    expect(host.querySelector("[data-plugins-search-slot] [data-test-filter]")).toBeNull();
     expect(host.querySelector("[data-plugins-search-slot] [data-test-sort]")).not.toBeNull();
     await act(async () => root.unmount());
     host.remove();
   });
 
-  it("N connected opens Yours", async () => {
-    const onTab = vi.fn();
+  it("N connected is a toggle: pressed state, keyboard button, second click clears it", async () => {
+    const onToggleConnected = vi.fn();
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
-    await act(async () => {
-      root.render(createElement(ConnectAppsView, {
-        tab: "discover", onTab, refreshing: false, onRefresh: noop,
-        connected: { count: 1, icons: [] }, installed: "I", discover: "D",
-      }));
-    });
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-connected]")!.click(); });
-    expect(onTab).toHaveBeenCalledWith("installed");
+    const draw = (pressed: boolean) => root.render(createElement(ConnectAppsView, {
+      tab: "installed", onTab: noop, onToggleConnected, connectedOnly: pressed, refreshing: false, onRefresh: noop,
+      connected: { count: 1, icons: [] }, installed: "I", discover: "D",
+    }));
+    await act(async () => { draw(false); });
+    const button = host.querySelector<HTMLButtonElement>("[data-plugins-connected]")!;
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(button.getAttribute("aria-label")).toContain("show only active connections");
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    await act(async () => { button.click(); });
+    expect(onToggleConnected).toHaveBeenCalledTimes(1);
+    await act(async () => { draw(true); });
+    expect(host.querySelector("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("true");
     await act(async () => root.unmount());
     host.remove();
   });
@@ -797,19 +811,13 @@ describe("#5988 Connections header: full-width search, no shrink row", () => {
     let query = "tick";
     const render = async () => act(async () => {
       root.render(createElement(ConnectAppsView, {
-        tab: "discover", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
+        tab: "installed", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
         search: createElement(ConnectAppsSearchField, { query, onQuery: (next: string) => { query = next; void render(); }, groups: [], opened: new Set<never>(), active: -1, onActive: noop, onOpen: noop }),
-        filterControl: createElement(DiscoverFilter, { chips: ["all", "productivity"], filter: "all", onPick: noop, label: (chip: string) => chip }),
         installed: "I", discover: "D",
       }));
     });
     await render();
     const input = () => host.querySelector<HTMLInputElement>("[data-plugins-search-box] input")!;
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-filter-button]")!.click(); });
-    expect(document.querySelector("[role='menu']")).not.toBeNull();
-    await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    expect(document.querySelector("[data-plugins-search-slot] [role='menu']")).toBeNull();
-    expect(query).toBe("tick");
     await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(query).toBe("");
     expect(host.querySelector("[data-plugins-search-box]")).not.toBeNull();
@@ -1042,7 +1050,7 @@ describe("#4453: filter and sort live inside the search field; the kinds and the
     const onKind = vi.fn();
     await act(async () => {
       root.render(createElement(ConnectAppsView, {
-        tab: "discover", onTab, onKind, kind: "connectors", refreshing: false, onRefresh: noop, installed: "I", discover: "D",
+        tab: "installed", onTab, onKind, kind: "connectors", refreshing: false, onRefresh: noop, installed: "I", discover: "D",
         search: createElement(ConnectAppsSearchField, { query: "", onQuery: noop, groups: [], opened: new Set<never>(), active: -1, onActive: noop, onOpen: noop }),
         filterControl: createElement("button", { "data-test-filter": "", "data-plugins-filter-button": "" }, "F"),
         sortControl: createElement("button", { "data-test-sort": "", "data-plugins-sort-button": "" }, "S"),
@@ -1059,41 +1067,25 @@ describe("#4453: filter and sort live inside the search field; the kinds and the
     expect(controls).not.toBeNull();
     expect(controls.className).toMatch(/border-l/);
     const order = [...box.querySelectorAll("input, button")].map((node) => node.matches("input") ? "text" : node.hasAttribute("data-test-filter") ? "filter" : node.hasAttribute("data-test-sort") ? "sort" : "other");
-    expect(order).toEqual(["text", "filter", "sort"]);
+    expect(order).toEqual(["text", "sort"]);
     await act(async () => root.unmount());
     host.remove();
   });
 
-  it("show the filter on Discover only; the sort on both", async () => {
-    const { host, root } = await mountView({ tab: "installed" });
+  it("the sort trails the search on the one list; the filter control is not drawn", async () => {
+    const { host, root } = await mountView();
     expect(host.querySelector("[data-test-filter]")).toBeNull();
     expect(host.querySelector("[data-test-sort]")).not.toBeNull();
+    expect(host.querySelector("[data-plugins-kinds]")).toBeNull();
+    expect(host.querySelector("[data-plugins-views]")).toBeNull();
     await act(async () => root.unmount());
     host.remove();
   });
 
-  it("the kinds are the shared PillTabs: roving tab stop, aria-controls, arrows move the kind", async () => {
-    const { host, root, onKind } = await mountView();
-    const tabs = [...host.querySelectorAll<HTMLElement>('[data-plugins-kinds] [role="tab"]')];
-    expect(tabs.map((tab) => tab.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
-    expect(tabs[0]!.getAttribute("aria-controls")).toBe("connect-apps-kind-panel-connectors");
-    await act(async () => { host.querySelector("[data-plugins-kinds]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
-    expect(onKind).toHaveBeenCalledWith("plugins");
-    await act(async () => root.unmount());
-    host.remove();
-  });
-
-  it("Yours | Discover is the shared segmented control, with arrows on the radio group", async () => {
-    const { host, root, onTab } = await mountView({ tab: "installed" });
-    const group = host.querySelector("[data-plugins-views]")!;
-    expect(group.className).toContain("rounded-full border");
-    // one selected look in the header row: a filled neutral pill, never the skin's accent
-    const chosen = group.querySelector('[aria-checked="true"]')!;
-    expect(chosen.className).toContain("bg-ink/[0.12]");
-    expect(chosen.className).not.toContain("bg-accent");
-    expect([...group.querySelectorAll("[role=radio]")].map((node) => node.getAttribute("tabindex"))).toEqual(["0", "-1"]);
-    await act(async () => { group.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
-    expect(onTab).toHaveBeenCalledWith("discover");
+  it("the catalog page's back row returns to the one list", async () => {
+    const { host, root, onTab } = await mountView({ tab: "discover", home: "discover" });
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-home]")!.click(); });
+    expect(onTab).toHaveBeenCalledWith("installed");
     await act(async () => root.unmount());
     host.remove();
   });

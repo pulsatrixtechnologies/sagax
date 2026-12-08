@@ -64,11 +64,13 @@ export function usePluginsPanelState() {
   const [activeResult, setActiveResult] = useState(-1);
   const [filter, setFilter] = useState<PluginFilter>("all");
   const [type, setType] = useState<PluginTypeFilter>("any");
-  // #4453: the window opens on the last kind used, on Yours ("installed");
-  // the view moves to Discover once the lists answer with nothing of that
-  // kind here (PluginsPanelView), unless the person chose a view already.
-  // Sent to add an MCP server (#3910): Connectors, whose "+ Add" adds it.
-  const [kind, setKindState] = useState<ConnectAppsKind>(() => state.pluginsSurface === "mcp" ? "connectors" : normalizeKind(state.pluginsPage) ?? rememberedKind() ?? "connectors");
+  // [M-20261207-078] the window opens on one list. `kind` only names the
+  // section a page was opened from (the back crumb). A link to a kind scrolls
+  // to that section. Sent to add an MCP server (#3910): the list scrolls to
+  // Connectors, whose "+ Add" adds it.
+  const [kind, setKindState] = useState<ConnectAppsKind>("connectors");
+  const [connectedOnly, setConnectedOnly] = useState(false);
+  const toggleConnected = () => setConnectedOnly((value) => !value);
   const [tab, setTab] = useState<ConnectAppsTab>("installed");
   /** the person (or a link) chose Yours or Discover: no automatic move */
   const viewChosen = useRef(state.pluginsSurface === "mcp");
@@ -237,8 +239,19 @@ export function usePluginsPanelState() {
     if (requestedKind) {
       setStack([{ page: "main" }]);
       setKindState(requestedKind);
+      setConnectedOnly(false);
       setTab("installed");
       viewChosen.current = true;
+      revealLater(`#connections-section-${requestedKind}`);
+      return;
+    }
+    // adding an MCP server: the Connectors section, where "+ Add" adds it
+    if (state.pluginsSurface === "mcp" && requestedTab === null && !providersLink) {
+      setStack([{ page: "main" }]);
+      setKindState("connectors");
+      setTab("installed");
+      viewChosen.current = true;
+      revealLater("#connections-section-connectors");
       return;
     }
     if (requestedTab === null || (requestedTab !== "pages" && !providersLink && requestedTab !== "sources" && requestedTab !== "bots")) return;
@@ -253,7 +266,7 @@ export function usePluginsPanelState() {
       setKindState("connectors");
       revealLater("[data-plugins-providers]");
     }
-  }, [requestedTab, botCatalogTarget, state.pluginsPage]);
+  }, [requestedTab, botCatalogTarget, state.pluginsPage, state.pluginsSurface]);
   const skillsLibraryOn = skillsLibraryEnabled(state.config);
   const back = useCallback(() => setStack((current) => current.length > 1 ? current.slice(0, -1) : current), []);
   useEffect(() => { void BotCatalogPane.preload().catch(() => undefined); }, []);
@@ -421,13 +434,10 @@ export function usePluginsPanelState() {
     setTab(next);
     viewChosen.current = true;
   };
-  /** #4453: a kind tab: its list, in the view open (Bots, Pages and Sources
-   * go back to Yours); remembered for the next opening */
+  /** The section a page was opened from, for its back crumb. The list itself
+   * shows every section. */
   const setKind = (next: ConnectAppsKind) => {
-    setStack([{ page: "main" }]);
     setKindState(next);
-    setTab((current) => (current === "discover" ? "discover" : "installed"));
-    rememberKind(next);
   };
 
   return {
@@ -445,19 +455,8 @@ export function usePluginsPanelState() {
     loadPersonalView, close, skillsLibraryOn, back, revealLater, shownMarketplaces, grokConfigured,
     tailscaleView, setTailscaleView, items, scopedItems, refreshAll, refreshing, chooseTab,
     kind, setKind, viewChosen, homeView: homeView.current,
+    connectedOnly, toggleConnected,
   };
-}
-
-const KIND_MEMORY = "sagax.connectApps.kind";
-
-/** The kind the person used last, in this browser (a convenience: absent in
- * a private window or a preview). */
-function rememberedKind(): ConnectAppsKind | null {
-  try { return normalizeKind(window.localStorage.getItem(KIND_MEMORY)); } catch { return null; }
-}
-
-function rememberKind(kind: ConnectAppsKind): void {
-  try { window.localStorage.setItem(KIND_MEMORY, kind); } catch { /* not kept: the window opens on Connectors */ }
 }
 
 export type PluginsPanelState = ReturnType<typeof usePluginsPanelState>;

@@ -144,23 +144,37 @@ const groups = () => [...document.querySelectorAll<HTMLElement>("[data-plugins-s
 /** The view on screen: installed (Yours), discover, bots, pages or sources. */
 const selected = () => $("[data-plugins-main]")?.getAttribute("data-plugins-main") ?? null;
 const title = () => $("#plugins-title")?.textContent;
-/** Out of any page or view, back to Yours or Discover. */
+/** Out of any page, back to the one list or the catalog. */
 const home = async () => {
   while ($("[data-plugins-subpage]") && $("[data-plugins-back]")) await click($("[data-plugins-back]"));
   if (selected() !== "installed" && selected() !== "discover") await click($("[data-plugins-home]"));
 };
-/** The way a person reaches a view: Yours and Discover by the segment, Bots by Bot templates, Pages and Sources by "...". */
+/** The way a person reaches a view: the one list is home, the catalog is "+ Add", Bots is Bot templates, Pages and Sources stay under "...". */
 const go = async (view: "installed" | "discover" | "bots" | "pages" | "sources") => {
   await home();
-  if (view === "installed" || view === "discover") return click($(`[data-plugins-view="${view}"]`));
-  // #5988: Bots sits on the search row as Bot templates; Pages and Sources stay under "..."
+  if (view === "installed") {
+    if (selected() !== "installed") await click($("[data-plugins-home]"));
+    return;
+  }
+  if (view === "discover") {
+    if (selected() === "discover") return;
+    if (selected() !== "installed") await click($("[data-plugins-home]"));
+    await click($("[data-plugins-add]"));
+    await click($('[data-plugins-add-action="catalog"], [data-plugins-add-action="marketplace-plugin"]'));
+    return;
+  }
+  // Bot templates, Pages and Sources live on the one list, not on the catalog page
+  if (selected() !== "installed") await click($("[data-plugins-home]"));
   if (view === "bots") return click($("[data-plugins-bot-templates]"));
   await click($("[data-plugins-more-button]"));
   await click($(`[data-plugins-view-link="${view}"]`));
 };
-/** A kind's tab. */
-const kind = (name: "skills" | "connectors" | "plugins") => click($(`[data-plugins-kind-tab="${name}"]`));
-const installedNames = () => [...document.querySelectorAll<HTMLElement>("[data-installed-entry]")].map((row) => row.querySelector("span.truncate")?.textContent);
+/** A kind is a section of the one list. Scrolling to it does not hide the others. */
+const section = (name: "skills" | "connectors" | "plugins") => document.querySelector<HTMLElement>(`[data-plugins-kind-section="${name}"]`);
+const kind = (name: "skills" | "connectors" | "plugins") => {
+  section(name)?.scrollIntoView();
+};
+const installedNames = (root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>("[data-installed-entry]")].map((row) => row.querySelector("span.truncate")?.textContent);
 
 beforeEach(async () => {
   // any raw request (no server here) answers 404 at once
@@ -205,11 +219,10 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-scope-option]")).toBeNull();
     expect($("[data-plugins-scope]")?.getAttribute("data-plugins-scope")).toBe("me");
     await kind("plugins");
-    expect(host.textContent).toContain("Personal Review");
+    expect(section("plugins")?.textContent).toContain("Personal Review");
     await kind("skills");
-    expect(host.textContent).toContain("my-writing");
-    expect(host.textContent).not.toContain("Personal Review");
-    await kind("connectors");
+    expect(section("skills")?.textContent).toContain("my-writing");
+    expect(section("skills")?.textContent).not.toContain("Personal Review");
     expect(host.textContent).not.toContain("Twilio Docs");
     await kind("skills");
     expect($("[data-plugins-add]")).toBeTruthy();
@@ -295,21 +308,23 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-subpage]")).not.toBeNull();
   });
 
-  it("#4453/#5988: three kind tabs, Yours and Discover; Bot templates on the search row; Pages and Sources under \"...\" with a way back", async () => {
+  it("[M-20261207-078]: one list, catalog from + Add, Bot templates on the search row, Pages and Sources under \"...\" with a way back", async () => {
     paneProps = null;
     await open();
-    expect(["installed", "discover"]).toContain(selected());
-    expect(title()).toBe("Connections");
-    expect([...document.querySelectorAll("[data-plugins-kind-tab]")].map((tab) => tab.textContent?.replace(/\d+$/, ""))).toEqual(["Connectors", "Plugins", "Skills"]);
-    expect($("[data-plugins-search]")).not.toBeNull();
-    expect($("[data-plugins-bot-templates]")).not.toBeNull();
-    await go("installed");
     expect(selected()).toBe("installed");
     expect(title()).toBe("Connections");
+    expect([...document.querySelectorAll("[data-plugins-kind-section]")].map((node) => node.getAttribute("data-plugins-kind-section"))).toEqual(["connectors", "plugins"]);
+    expect(document.querySelector("[data-plugins-kind-tab]")).toBeNull();
+    expect(document.querySelector("[data-plugins-view]")).toBeNull();
+    expect($("[data-plugins-search]")).not.toBeNull();
+    expect($("[data-plugins-bot-templates]")).not.toBeNull();
     await go("discover");
     expect(selected()).toBe("discover");
+    expect(title()).toBe("Discover");
+    expect($("[data-plugins-search]")).toBeNull();
+    await click($("[data-plugins-home]"));
+    expect(selected()).toBe("installed");
     await click($("[data-plugins-more-button]"));
-    // #5988: kinds and Yours/Discover stay on the quiet row (said once); "..." has Pages and Sources; Bots is Bot templates on the search row
     expect([...document.querySelectorAll("[data-plugins-view-link]")].map((link) => link.getAttribute("data-plugins-view-link"))).toEqual(["pages", "sources"]);
     expect(document.querySelector("[data-plugins-kind-menu]")).toBeNull();
     await click($("[data-plugins-more-button]"));
@@ -319,14 +334,9 @@ describe("Plugins, driven like the owner does", () => {
       expect($(`[data-plugins-manage="${view}"]`), view).not.toBeNull();
       expect($("[data-plugins-home]")?.textContent, view).toBe("Connections");
     }
-    // back where the person was
     await click($("[data-plugins-home]"));
-    expect(selected()).toBe("discover");
+    expect(selected()).toBe("installed");
     expect($("[data-apps-back]")).toBeNull();
-    // a kind keeps the view open
-    await kind("plugins");
-    expect(selected()).toBe("discover");
-    expect($('[data-plugins-kind-tab="plugins"]')?.getAttribute("aria-selected")).toBe("true");
   });
 
   it("Bots opens from \"...\" or a search result; the scope is not drawn there; no Browse Bots button (#2104, #4453)", async () => {
@@ -348,13 +358,13 @@ describe("Plugins, driven like the owner does", () => {
     expect(selected()).toBe("bots");
   });
 
-  it("one search looks everywhere, grouped by kind; empty, the list is back", async () => {
+  it("one search looks everywhere, grouped by kind; empty, the one list is back", async () => {
     await open();
-    await go("discover");
+    await go("installed");
     expect(document.querySelectorAll("[data-plugins-search]")).toHaveLength(1);
     await type("review");
     expect($("[data-plugins-results]")).not.toBeNull();
-    expect($("[data-plugins-discover]")).toBeNull();
+    expect($("[data-plugins-one-list]")).toBeNull();
     expect(groups()).toEqual(["plugins", "skills"]);
     await type("quill");
     expect(groups()).toEqual(["bots"]);
@@ -371,7 +381,7 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-search-empty]")?.textContent).toContain("Nothing matches");
     await type("");
     expect($("[data-plugins-results]")).toBeNull();
-    expect($("[data-plugins-discover]")).not.toBeNull();
+    expect($("[data-plugins-one-list]")).not.toBeNull();
   });
 
   it("#5988: title + N connected + \"...\"; search row holds search, Bot templates and Add; quiet kinds | Yours/Discover row; head stays out of the scrolling list", async () => {
@@ -387,11 +397,42 @@ describe("Plugins, driven like the owner does", () => {
     expect(searchRow.querySelector("[data-plugins-bot-templates]")).not.toBeNull();
     expect(searchRow.querySelector("[data-plugins-add]")).not.toBeNull();
     expect(searchRow.querySelector("[data-plugins-sort-button]")).not.toBeNull();
-    const row = $("[data-plugins-kind-row]")!;
-    expect([...row.children].map((child) => child.matches("[data-plugins-kinds]") ? "kinds" : child.matches("[data-plugins-separator]") ? "separator" : child.matches("[data-plugins-views]") ? "views" : child.matches("[data-plugins-actions]") ? "actions" : "other")).toEqual(["kinds", "separator", "views"]);
-    expect(row.querySelector("[data-plugins-actions]")).toBeNull();
-    expect($("[data-plugins-view-row]")).toBeNull();
+    expect($("[data-plugins-kind-row]")).toBeNull();
+    expect($("[data-plugins-chips]")).toBeNull();
+    expect($("[data-plugins-view]")).toBeNull();
+    expect(head.querySelector("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("false");
     expect($("[data-plugins-list]")?.contains($("[data-plugins-title-row]"))).toBe(false);
+  });
+
+  it("[M-20261207-078]: the connected count filters the one list and a second click restores it; one search covers every section", async () => {
+    owner = false;
+    await open(true);
+    await go("installed");
+    const list = $("[data-plugins-one-list]")!;
+    expect([...list.querySelectorAll("[data-plugins-kind-section]")].map((node) => node.getAttribute("data-plugins-kind-section"))).toEqual(["connectors", "plugins", "skills"]);
+    const toggle = $("[data-plugins-connected]")!;
+    expect(toggle.tagName).toBe("BUTTON");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    toggle.focus();
+    expect(document.activeElement).toBe(toggle);
+    await click(toggle);
+    expect($("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("true");
+    expect($('[data-installed-entry="account:claude:Gmail"]')).not.toBeNull();
+    expect($('[data-installed-entry="account:claude:Canva"]')).toBeNull();
+    await click($("[data-plugins-connected]"));
+    expect($("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("false");
+    expect($('[data-installed-entry="account:claude:Canva"]')).not.toBeNull();
+    await type("Gmail");
+    expect($("[data-plugins-search-results]")?.textContent).toContain("Gmail");
+    expect(groups()).toContain("apps");
+    await type("personal-review");
+    expect($("[data-plugins-search-results]")?.textContent).toContain("personal-review");
+    expect(groups()).toContain("plugins");
+    await type("my-writing");
+    expect($("[data-plugins-search-results]")?.textContent).toContain("my-writing");
+    expect(groups()).toContain("skills");
+    await type("");
+    expect($("[data-plugins-one-list]")).not.toBeNull();
   });
 
   it("the keyboard: arrows light a row, Enter opens it (a bot opens on its page in Bots), Escape empties first", async () => {
@@ -475,14 +516,8 @@ describe("Plugins, driven like the owner does", () => {
       const ids = [...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.getAttribute("data-plugins-add-action"));
       return ids;
     };
-    // the + Add of each kind: its own ways, each once
-    expect(await addMenu()).toEqual(["catalog", "server", "paste", "url"]);
-    await click($("[data-plugins-add]"));
-    await kind("skills");
-    expect(await addMenu()).toEqual(["skill"]);
-    await click($("[data-plugins-add]"));
-    await kind("plugins");
-    expect(await addMenu()).toEqual(["marketplace-plugin", "marketplace"]);
+    // one menu: every kind's ways, each once, in kind order
+    expect(await addMenu()).toEqual(["catalog", "server", "paste", "url", "marketplace-plugin", "marketplace", "skill"]);
     await click($('[data-plugins-add-action="marketplace"]'));
     expect(selected()).toBe("sources");
     await go("installed");
@@ -493,15 +528,13 @@ describe("Plugins, driven like the owner does", () => {
     expect(host.textContent).toContain("Add MCP server");
   });
 
-  it("#4453: the pill tabs carry no counts; each kind's Yours lists its own rows", async () => {
+  it("#4453: each kind's section lists its own rows", async () => {
     await open();
     await go("installed");
     expect($("[data-plugins-kind-count]")).toBeNull();
     // GitHub, Code Review, Frontend Design, Ops Flow are plugins; Twilio Docs and the engine accounts' rows connectors
-    await kind("plugins");
-    expect(document.querySelectorAll("[data-installed-entry]")).toHaveLength(4);
-    await kind("connectors");
-    expect(document.querySelectorAll("[data-installed-entry]").length).toBeGreaterThanOrEqual(3);
+    expect(section("plugins")!.querySelectorAll("[data-installed-entry]")).toHaveLength(4);
+    expect(section("connectors")!.querySelectorAll("[data-installed-entry]").length).toBeGreaterThanOrEqual(3);
   });
 
   it("an old link to My accounts or Providers opens Manage, with the Providers section; a link to the pages opens Pages", async () => {
@@ -511,9 +544,17 @@ describe("Plugins, driven like the owner does", () => {
         await open();
         if (selected() !== "installed") await go("installed");
         expect(selected()).toBe("installed");
-        expect($('[data-plugins-kind-tab="connectors"]')?.getAttribute("aria-selected")).toBe("true");
+        expect($("#connections-section-connectors")).not.toBeNull();
         expect($('[data-plugins-manage="installed"] [data-plugins-providers]')).not.toBeNull();
         expect($('[data-plugins-manage="installed"] [data-installed-entry^="account:"]')).not.toBeNull();
+        await act(async () => root.render(createElement("div")));
+      }
+      owner = false;
+      for (const kindName of ["skills", "connectors", "plugins"] as const) {
+        (state as { pluginsPage: string | null }).pluginsPage = kindName;
+        await open(true);
+        expect(selected()).toBe("installed");
+        expect($(`#connections-section-${kindName}`)).not.toBeNull();
         await act(async () => root.render(createElement("div")));
       }
       (state as { pluginsPage: string | null }).pluginsPage = "pages";
@@ -535,10 +576,9 @@ describe("Plugins, driven like the owner does", () => {
     await go("installed");
     expect($("[data-plugins-scope-bar]")).toBeNull();
     expect($("[data-plugins-scope-slot]")).toBeNull();
-    expect($("[data-plugins-kind-row] [data-plugins-kinds]")).not.toBeNull();
-    expect($("[data-plugins-kind-row] [data-plugins-views]")).not.toBeNull();
-    expect($("[data-plugins-kind-row] [data-plugins-search]")).toBeNull();
-    expect($("[data-plugins-kind-row] [data-plugins-add]")).toBeNull();
+    expect($("[data-plugins-kind-row]")).toBeNull();
+    expect($("[data-plugins-chips]")).toBeNull();
+    expect($("[data-plugins-view]")).toBeNull();
     expect($("[data-plugins-search-row] [data-plugins-search]")).not.toBeNull();
     expect($("[data-plugins-search-row] [data-plugins-add]")).not.toBeNull();
     expect($("[data-plugins-bot-templates]")).not.toBeNull();
@@ -555,11 +595,13 @@ describe("Plugins, driven like the owner does", () => {
     await go("installed");
     await kind("connectors");
     // a server, then the engine accounts' connectors, connected first (#2306)
-    expect(installedNames()[0]).toBe("Twilio Docs");
-    expect(document.querySelectorAll("[data-installed-entry]")[1]?.getAttribute("data-installed-entry")).toBe("account:claude:Gmail");
+    const connectors = section("connectors")!;
+    expect(installedNames(connectors)[0]).toBe("Twilio Docs");
+    expect(connectors.querySelectorAll("[data-installed-entry]")[1]?.getAttribute("data-installed-entry")).toBe("account:claude:Gmail");
     await kind("plugins");
-    const rows = [...document.querySelectorAll<HTMLElement>("[data-installed-entry]")];
-    expect(installedNames()).toEqual(["Code Review", "Frontend Design", "GitHub", "Ops Flow"]);
+    const plugins = section("plugins")!;
+    const rows = [...plugins.querySelectorAll<HTMLElement>("[data-installed-entry]")];
+    expect(installedNames(plugins)).toEqual(["Code Review", "Frontend Design", "GitHub", "Ops Flow"]);
     const mark = (name: string) => {
       const row = rows.find((candidate) => candidate.querySelector("span.truncate")?.textContent === name)!;
       const img = row.querySelector("img");

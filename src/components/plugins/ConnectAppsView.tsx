@@ -1,12 +1,12 @@
-// Connect Apps (#2104, the reference's look; #4453, a person asking "to be
-// able to see what are skills, connectors, plugins"). Three kind tabs
-// (Skills, Connectors, Plugins), each with Yours (what is here, in the chosen
-// scope) and Discover (what can be added); Bot templates, Published pages and
-// Sources under the title bar's "...". A page opened from a view (a plugin, a
-// skill, a custom connector) takes the whole pane under its own bar. The
-// shared row parts (pills, section titles, PluginRow) live here too.
+// Connect Apps (#2104, the reference's look; #4453 kinds; [M-20261207-078]
+// one list). The window is one scrolling list: Connectors, Plugins and
+// Skills, each under its section title. "N connected" filters that list.
+// The catalog (what used to be Discover) opens from "+ Add". Bot templates,
+// Published pages and Sources stay under the title bar's "...". A page
+// opened from a view takes the whole pane under its own bar. The shared
+// row parts (pills, section titles, PluginRow) live here too.
 import { cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { ArrowRight, ArrowUpDown, BadgeCheck, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Library, ListFilter, MoreHorizontal, RefreshCw } from "lucide-react";
+import { ArrowRight, ArrowUpDown, BadgeCheck, Bot, Check, ChevronDown, ChevronLeft, FileText, Library, ListFilter, MoreHorizontal, RefreshCw } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -20,12 +20,10 @@ import {
   type PluginSection,
   type PluginTypeFilter,
 } from "@/lib/plugins-model";
-import { CONNECT_APPS_KINDS, type ConnectAppsKind } from "@/lib/capability-kinds";
+import { type ConnectAppsKind } from "@/lib/capability-kinds";
 import { AnchoredMenu, useAnchoredDismiss } from "../AnchoredMenu";
 import { MENU_ROW, MENU_ROW_ACTIVE, MENU_SURFACE } from "@/components/menu-look";
 import { BackButton } from "../Breadcrumb";
-import { PillTabs } from "../PillTabs";
-import { SEGMENT_GROUP, segmentOptionClass } from "./ScopeToggle";
 import { ConnectedMark, PluginIcon, PluginStatusLabel } from "./PluginParts";
 
 export { ConnectedMark };
@@ -199,13 +197,16 @@ export interface ConnectAppsViewProps {
   bots?: ReactNode;
   pages?: ReactNode;
   sources?: ReactNode;
-  /** #5988: title's "N connected" with up to four icons; opens Yours */
+  /** #5988: title's "N connected" with up to four icons. [M-20261207-078] a
+   * toggle: pressed, the list shows only what is connected and active. */
   connected?: { count: number; icons: readonly PluginItem[] };
+  connectedOnly?: boolean;
+  onToggleConnected?: () => void;
 }
 
 const BIG_TITLE_KEY = {
   installed: "connectApps.title",
-  discover: "connectApps.title",
+  discover: "connectApps.manage.tab.discover",
   bots: "connectApps.botTemplates",
   pages: "settings.section.pages",
   sources: "connectApps.manage.tab.sources",
@@ -230,16 +231,13 @@ const MORE_VIEWS: ReadonlyArray<{ id: Extract<ConnectAppsTab, "bots" | "pages" |
   { id: "sources", key: "connectApps.manage.tab.sources", icon: <Library size={14} aria-hidden="true" /> },
 ];
 
-/** Connect Apps (#4453, the reference's Customize): the title
- * and "..." (Bot templates, Published pages, Sources); the three kind tabs
- * (Skills, Connectors, Plugins) with their counts, the one search and the
- * one "+ Add"; Yours or Discover with the refresh, and no scope (it is
- * chosen on each item, #4453); then the list of the chosen kind, which
- * alone scrolls. Bots, Pages and Sources open alone under "< Connect Apps".
- * A page (a plugin, a skill, a custom connector) takes the whole pane under
- * its own bar. */
+/** Connect Apps ([M-20261207-078]): the title, "N connected" (a toggle) and
+ * "..." (Published pages, Sources); the one search, Bot templates and the
+ * one "+ Add"; then one list of every kind. The catalog, Bots, Pages and
+ * Sources open alone under "< Connections". A page (a plugin, a skill, a
+ * custom connector) takes the whole pane under its own bar. */
 export function ConnectAppsView(props: ConnectAppsViewProps) {
-  const { tab, onTab, onBack, tabs = CONNECT_APPS_TABS, kind = "connectors", onKind, home = "installed", scopeNote, manageActions, search, results, page, notices, refreshing, onRefresh, botName, filterControl, categoryPills: category, sortControl, updateControl, connected } = props;
+  const { tab, onTab, onBack, tabs = CONNECT_APPS_TABS, kind = "connectors", home = "installed", scopeNote, manageActions, search, results, page, notices, refreshing, onRefresh, botName, sortControl, updateControl, connected, connectedOnly = false, onToggleConnected } = props;
   const shown = tabs.includes(tab) ? tab : tabs.includes("installed") ? "installed" : tabs[0] ?? "installed";
   const [stuck, setStuck] = useState(false);
   // each view opens at its top: the hairline of a scrolled list goes with it
@@ -255,13 +253,11 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
     );
   }
 
-  if (shown === "installed" || shown === "discover") {
+  if (shown === "installed") {
     const moreViews = MORE_VIEWS.filter((view) => tabs.includes(view.id));
-    // sort (and legacy filter when no category pills) sit inside the search field
-    const trailFilter = category ? null : shown === "discover" ? filterControl : null;
-    const controls = (trailFilter || sortControl) ? (
+    // the sort sits inside the search field, at its right end
+    const controls = sortControl ? (
       <span className="ml-auto flex shrink-0 items-center gap-0.5 border-l border-ink/10 pl-1" data-plugins-search-controls="">
-        {trailFilter}
         {sortControl}
       </span>
     ) : null;
@@ -286,21 +282,24 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
             <button
               type="button"
               data-plugins-connected=""
-              onClick={() => onTab("installed")}
-              className="flex shrink-0 items-center gap-2 rounded-full py-1 pl-1.5 pr-2 text-[12.5px] text-ink-secondary hover:bg-hover hover:text-ink"
+              aria-pressed={connectedOnly}
+              onClick={() => onToggleConnected?.()}
+              className={cn(
+                "flex shrink-0 items-center gap-2 rounded-full py-1 pl-1.5 pr-2.5 text-[12.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong",
+                connectedOnly ? "bg-ink text-app" : "text-ink-secondary hover:bg-hover hover:text-ink",
+              )}
               aria-label={t("connectApps.manageAria", { count: connectedCount })}
             >
               {(connected?.icons.length ?? 0) > 0 && (
                 <span className="flex -space-x-1.5" aria-hidden="true">
                   {connected!.icons.map((item) => (
-                    <span key={item.key} className="rounded-lg ring-2 ring-inset ring-panel">
+                    <span key={item.key} className={cn("rounded-lg ring-2 ring-inset", connectedOnly ? "ring-ink" : "ring-panel")}>
                       <PluginIcon item={item} className="size-5 rounded-md" />
                     </span>
                   ))}
                 </span>
               )}
               <span>{t("connectApps.connectedCount", { count: connectedCount })}</span>
-              <ChevronRight size={14} aria-hidden="true" />
             </button>
             <MoreViewsMenu
               views={moreViews.filter((view) => view.id !== "bots")}
@@ -325,48 +324,6 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
             {updateControl}
             {manageActions}
           </div>
-          {/* #5988: All / categories / More (the reference) */}
-          {category && (
-            <CategoryPills
-              chips={category.chips}
-              more={category.more}
-              filter={category.filter}
-              onPick={category.onPick}
-              label={category.label}
-            />
-          )}
-          {/* Sagax kinds + Yours/Discover once on the quiet row (not also in "..."; #5988 said once) */}
-          <div className="mt-2.5 flex min-w-0 flex-nowrap items-center gap-x-2 overflow-x-auto overscroll-x-contain" data-plugins-kind-row="" data-plugins-layout="full">
-            <PillTabs
-              tabs={CONNECT_APPS_KINDS}
-              tab={kind}
-              onTab={(id) => onKind?.(id)}
-              ariaLabel={t("connectApps.kind.aria")}
-              idPrefix="connect-apps-kind"
-              label={connectAppsKindLabel}
-              tabAttributes={(id) => ({ "data-plugins-kind-tab": id })}
-              tabClassName={() => "h-8 px-3.5 font-medium"}
-              className="shrink-0 flex-nowrap"
-              data-plugins-kinds=""
-            />
-            <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-ink/10" data-plugins-separator="" />
-            <div role="radiogroup" aria-label={t("connectApps.view.aria")} className={cn(SEGMENT_GROUP, "shrink-0")} data-plugins-views=""
-              onKeyDown={(event) => {
-                const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
-                if (!step) return;
-                event.preventDefault();
-                const next = shown === "installed" ? "discover" : "installed";
-                onTab(next);
-                event.currentTarget.querySelector<HTMLElement>(`[data-plugins-view="${next}"]`)?.focus();
-              }}>
-              {(["installed", "discover"] as const).map((id) => (
-                <button key={id} type="button" role="radio" aria-checked={shown === id} tabIndex={shown === id ? 0 : -1} data-plugins-view={id}
-                  onClick={() => onTab(id)} className={segmentOptionClass(shown === id, false, true)}>
-                  {t(id === "installed" ? "connectApps.view.yours" : "connectApps.manage.tab.discover")}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
         <div
           className="min-h-0 flex-1 overflow-y-auto outline-none"
@@ -379,7 +336,7 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
           <div className={cn(PLUGINS.gutter, "pb-8")}>
             {scopeNote}
             {notices}
-            <div>{results ?? (shown === "installed" ? props.installed : props.discover)}</div>
+            <div>{results ?? props.installed}</div>
           </div>
         </div>
       </div>
@@ -390,7 +347,7 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
     <div className="flex h-12 shrink-0 items-center px-3 pr-14" data-plugins-manage-bar>
       <button
         type="button"
-        onClick={() => onTab(home)}
+        onClick={() => onTab(shown === "discover" ? "installed" : home)}
         className="-ml-0.5 flex h-8 items-center gap-1 rounded-full pl-1 pr-2.5 text-[13px] text-ink hover:bg-hover"
         data-plugins-home=""
         data-breadcrumb-back=""
@@ -441,6 +398,7 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
           {shown !== "pages" && scopeNote}
           {notices}
           <div className="mt-3">
+            {shown === "discover" && props.discover}
             {shown === "pages" && props.pages}
             {shown === "sources" && props.sources}
           </div>

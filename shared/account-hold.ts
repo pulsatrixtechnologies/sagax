@@ -49,10 +49,15 @@ const EXCLUSION_KIND: Record<string, AccountHoldKind | undefined> = {
 };
 
 /** Holds the selector can draw, from the preview's exclusions and from the
- * refusals already remembered for these engines. A usage limit is left out. */
+ * refusals already remembered for these engines. A usage limit is left out.
+ * A remembered sign-in refusal on an account that is still offered is the
+ * plan wall (the account looks connected, and the run was not allowed), not
+ * a signed-out account. */
 export function accountHoldsFrom(input: {
   excluded: ReadonlyArray<{ instanceId: string; engineLabel?: string; model?: string; modelLabel?: string; reason: string }>;
   refusals: ReadonlyArray<{ engine: string; cause: "credits" | "usage_limit" | "signed_out" }>;
+  /** Engines the preview still offers. A sign-in refusal on one of them is a plan wall. */
+  stillOffered?: ReadonlySet<string>;
 }): AccountHoldMark[] {
   const out: AccountHoldMark[] = [];
   const seen = new Set<string>();
@@ -62,10 +67,6 @@ export function accountHoldsFrom(input: {
     seen.add(id);
     out.push(mark);
   };
-  for (const refusal of input.refusals) {
-    if (refusal.cause === "usage_limit") continue;
-    add({ instanceId: refusal.engine, kind: refusal.cause === "credits" ? "credits" : "disconnected" });
-  }
   for (const row of input.excluded) {
     const kind = EXCLUSION_KIND[row.reason];
     if (!kind) continue;
@@ -76,6 +77,11 @@ export function accountHoldsFrom(input: {
       ...(row.engineLabel ? { engineLabel: row.engineLabel } : {}),
       ...(row.modelLabel ? { modelLabel: row.modelLabel } : {}),
     });
+  }
+  for (const refusal of input.refusals) {
+    if (refusal.cause === "usage_limit") continue;
+    const kind = refusal.cause === "credits" ? "credits" : input.stillOffered?.has(refusal.engine) ? "subscription" : "disconnected";
+    add({ instanceId: refusal.engine, kind });
   }
   return out;
 }

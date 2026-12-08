@@ -50,6 +50,13 @@ describe("markHeldModes", () => {
     });
     expect(holds.map((hold) => hold.instanceId).sort()).toEqual(["grok", "kimi"]);
     expect(holdForModel(holds, "kimi", "k2")?.kind).toBe("credits");
+    const offered = accountHoldsFrom({
+      excluded: [],
+      refusals: [{ engine: "claude", cause: "signed_out" }, { engine: "old", cause: "signed_out" }],
+      stillOffered: new Set(["claude"]),
+    });
+    expect(holdForModel(offered, "claude")?.kind).toBe("subscription");
+    expect(holdForModel(offered, "old")?.kind).toBe("disconnected");
     const marked = markHeldModes({
       auto: { pick: null, limited: { until: 1 } },
     }, holds);

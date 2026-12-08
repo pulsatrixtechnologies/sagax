@@ -95,6 +95,8 @@
   "achievements.settings.showPointsHint": "The trophy and your total, under your name in the sidebar, on your card and wherever colleagues see it.",
   "achievements.settings.showTitle": "Show my title",
   "achievements.settings.showTitleHint": "The title you chose, under your name in the sidebar, on your card and wherever colleagues see it.",
+  "achievements.settings.sound": "Sound when you earn an achievement",
+  "achievements.settings.soundHint": "The fanfare with the banner. This computer's notification mute still applies.",
   "achievements.settings.toasts": "Unlock banners",
   "achievements.settings.toastsHint": "A short banner when you unlock something. Its sound follows Notification sounds.",
   "achievements.streak": "{days}-day streak",

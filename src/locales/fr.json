@@ -94,6 +94,8 @@
   "achievements.settings.showPointsHint": "Le trophée et ton total, sous ton nom dans la barre latérale, sur ta fiche et partout où tes collègues la voient.",
   "achievements.settings.showTitle": "Afficher mon titre",
   "achievements.settings.showTitleHint": "Le titre choisi, sous ton nom dans la barre latérale, sur ta fiche et partout où tes collègues la voient.",
+  "achievements.settings.sound": "Son quand tu obtiens un succès",
+  "achievements.settings.soundHint": "La fanfare avec le bandeau. Si cet ordinateur a coupé les sons de notification, elle se tait aussi.",
   "achievements.settings.toasts": "Bannières de succès",
   "achievements.settings.toastsHint": "Une courte bannière quand tu débloques quelque chose. Le son suit Sons de notification.",
   "achievements.streak": "Série de {days} jours",

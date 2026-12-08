@@ -1,6 +1,6 @@
 // The card and unlock settings that were the Achievements page's Settings (moved here from
 // achievements/AchievementsPage.tsx, D-20261202-019): Title, Show my points, Show my title, Show my points to
-// colleagues (Your card), then Unlock banners and System notification in the background (When you unlock one). In My
+// colleagues (Your card), then Unlock banners, the fanfare and System notification in the background (When you unlock one). In My
 // profile they are the body of Edit profile (EditProfilePage.tsx): two cards of the profile, each setting with its
 // grey line under its name (#6476: the Achievements settings dialog that drew them outside the frame is gone).
 import { useEffect } from "react";
@@ -58,6 +58,9 @@ export function AchievementSettingsPage() {
       <ProfileCard title={t("achievements.settings.notifications")} groupId="achievements.notifications">
         <DescribedRow label={t("achievements.settings.toasts")} description={t("achievements.settings.toastsHint")}>
           <Switch checked={snapshot.settings.toasts} aria-label={t("achievements.settings.toasts")} onClick={() => void saveAchievementSettings({ toasts: !snapshot.settings.toasts })} />
+        </DescribedRow>
+        <DescribedRow label={t("achievements.settings.sound")} description={t("achievements.settings.soundHint")}>
+          <Switch checked={snapshot.settings.sound !== false} aria-label={t("achievements.settings.sound")} onClick={() => void saveAchievementSettings({ sound: snapshot.settings.sound === false })} />
         </DescribedRow>
         <DescribedRow label={t("achievements.settings.native")} description={t("achievements.settings.nativeHint")}>
           <Switch

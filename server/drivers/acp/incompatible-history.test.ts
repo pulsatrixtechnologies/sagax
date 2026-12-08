@@ -8,6 +8,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { ensureDirs } from "../../config.ts";
 import type { ProviderInstance } from "../../contracts.ts";
@@ -16,7 +17,7 @@ import { recordEvents } from "../../testing/events.ts";
 import { GrokAgentDriver } from "./grok.ts";
 import { historyRefusedMessage, isIncompatibleHistoryText } from "./incompatible-history.ts";
 
-const cli = join(dirname(new URL(import.meta.url).pathname), "../../testing/fake-acp-cli.ts");
+const cli = join(dirname(fileURLToPath(new URL(import.meta.url))), "../../testing/fake-acp-cli.ts");
 const directories: string[] = [];
 const instances: ProviderInstance[] = [];
 afterEach(async () => {

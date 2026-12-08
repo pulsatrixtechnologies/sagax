@@ -57,7 +57,7 @@ private struct OnValueChange<V: Equatable>: ViewModifier {
             .onAppear { fireFirst(value) }
     }
 
-    /// The first read, for every call site that passes `initial` (ten today):
+    /// The first read, for every call site that passes `initial` (twelve today):
     /// once, and only when the screen appeared with a value to report. All of
     /// them are read here, in `onAppear`. A `guard`, because a branch anywhere
     /// in this struct is what grew the stack.

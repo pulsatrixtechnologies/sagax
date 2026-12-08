@@ -211,8 +211,18 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
           const fix = preSend === "config_conflict" && host.isCodexAmbientMcpRefusal(event.message) && host.ambientRefusalFor(event.threadId) ? "codex_native_mcp" as const : undefined;
           host.preSendRefusals.note(event.threadId, { kind: preSend, cause: host.redactSecretsInText(event.message).slice(0, 600), instanceId: refusedOn.instanceId, ...(fix ? { fix } : {}), at: Date.now() });
         } else if (accountHoldKind(event.message)) {
-          // [M-20261207-077] no red row. The selector grays the model. A routine,
-          // a webhook or a wake still uses the backup it already chose.
+          // [M-20261207-077] no red row. The selector grays the model.
+          // [D-20261207-080] an unattended run tells the owner once, on the
+          // existing account card. A fallback chosen before this turn already
+          // ran; one that was not still ends as it does today.
+          const run = bot ? host.routines?.runForThread(event.threadId) : null;
+          const instance = bot ? host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId) : null;
+          if (run && bot && instance && host.raiseEngineFallback && host.refusedAccountOrgBound?.(bot) !== true) {
+            const kind = accountHoldKind(event.message);
+            const backup = (host.botRecoveryBackups?.(bot, host.cfg) ?? []).find((choice) => choice.instanceId !== instance.instanceId && host.registry.get(choice.instanceId)?.enabled);
+            const backupEngine = backup ? host.registry.get(backup.instanceId) : null;
+            host.raiseEngineFallback(bot, host.botMainThread?.(bot.id) ?? bot.threadId, { engine: instance.instanceId, name: host.engineDisplayName(instance) }, backupEngine ? host.engineDisplayName(backupEngine) : "", kind === "credits" ? "credits" : "signed_out");
+          }
         } else if (!engineLimited && !host.repeatsShownFailure(host.store.messagesFor(event.threadId), { role: "bot", kind: "activity", tool, from: failureFrom }, bot?.id ?? "")) {
           pushMessage({ role: "bot", kind: "activity", tool });
         }

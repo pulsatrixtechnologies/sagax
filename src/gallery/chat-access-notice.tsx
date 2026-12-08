@@ -9,6 +9,8 @@
  *   two: two messages that got no answer: the one notice covers both;
  *   fallback, credit (#4233): Claude signed out or out of credit, Codex answers
  *     meanwhile: the bot's answer, then the one fix card for the engine;
+ *   refused-quiet: the same request with no account card (what an unattended
+ *     run showed before the owner was told once);
  *   server-credit (#4233): the server's Claude account out of credit, read by
  *     an administrator: the organization's account, not theirs. */
 import { StrictMode, useCallback, useMemo, useReducer } from "react";
@@ -55,6 +57,7 @@ const access: WireAccessCard = {
 };
 const serverCard = view === "server-credit";
 const credit = view === "credit" || serverCard;
+const quiet = view === "refused-quiet";
 const fallback = view === "fallback" || credit;
 const fixCard: WireAccessCard = {
   reason: "no_access", cause: credit ? "out_of_credit" : "sign_in_expired", engine: "Claude", instanceId: "claude", botId: "scout", botName: "Scout",
@@ -67,7 +70,7 @@ const messages: Message[] = [
   line("b0", "bot", fr ? "Douze billets ouverts, trois en attente du client." : "Twelve open tickets, three waiting on the customer.", 1, "u0"),
   line("u1", "user", fr ? "Prépare un brouillon de réponse pour le plus ancien." : "Draft a reply for the oldest one.", 32, "b0"),
   ...(fallback ? [line("b1", "bot", fr ? "Voici un brouillon pour le billet le plus ancien." : "Here is a draft for the oldest ticket.", 33, "u1")] : []),
-  card("a1", fallback ? 33 : 32, fallback ? "b1" : "u1"),
+  ...(quiet ? [] : [card("a1", fallback ? 33 : 32, fallback ? "b1" : "u1")]),
   ...(view === "two" ? [
     // the server writes the card once until the bot answers (shared/failure-dedup.ts)
     line("u2", "user", fr ? "Et donne-moi la liste par priorité." : "And list them by priority.", 47, "a1"),

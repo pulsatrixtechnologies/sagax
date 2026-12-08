@@ -3,6 +3,7 @@
 // Orchestrator owns try/catch/finally; these handlers take TurnState + host.
 // Never imports server/index.ts.
 import { recoveryCapabilityError } from "../automatic-recovery.ts";
+import { noteRefusedAccountFailure } from "../engines/refused-account-fallback.ts";
 import { PiClaudeAccountRefusedError } from "../drivers/pi-claude-refusal.ts";
 import { claudeLanding } from "./claude-landing.ts";
 import { INACTIVE_CAPABILITY_FAILED, inactiveCapabilityOutcome, isInactiveTurnCapabilityError } from "./inactive-turn-capability.ts";
@@ -241,6 +242,10 @@ let e: any = cause;
           }
         }
       }
+      const refusedRetry = mayRecover && !state.opts?.accountRetry && !directRequestOwners.get(state.threadId)?.stopped
+        && !hasQueuedSteeredMessages(state.bot.id, state.threadId)
+        && store.activePath(state.threadId).findLast((m: any) => m.role === "user" && m.kind === "text")?.id === state.recoveryUserMessageId;
+      if (await noteRefusedAccountFailure(state, host, message, { canRetry: refusedRetry, authRefused: e instanceof TurnAuthenticationRefusedError })) return;
       const current = store.projectBotForTask(state.bot.id, state.threadId);
       // The bot's own recovery setting (server/bots/bot-runtime-settings.ts).
       // #4410: the vendor refused the person's Claude account under pi: the

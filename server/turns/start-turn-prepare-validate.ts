@@ -3,6 +3,7 @@
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
 import { createAccountRemapStartTurn } from "./start-turn-prepare-account.ts";
+import { noteRefusedAccountTurn } from "../engines/refused-account-fallback.ts";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { TURN_NOT_RESUMED } from "../../shared/restart-words.ts";
 import { unknownPerson } from "./thread-speakers.ts";
@@ -379,7 +380,15 @@ export function createPrepareValidateStartTurn(
   // site (#6786). An outstanding-assignment settle queues its coordinator
   // tick on that break; the tick drains the steer queue and admits the parked
   // turn while this one is still between its admission check and its dispatch.
-  void remapTurnAccount(state);
+  // [D-20261207-080] a routine, webhook or wake whose account is refused
+  // runs this turn on the bot's fallback. A person's turn is unchanged.
+  // The note reads the remapped account after that settle; it is queued on
+  // the settle itself (no await at this call site), and awaited below once
+  // the admission check has run, before the turn dispatches.
+  const accountRemap = remapTurnAccount(state);
+  const unattendedNote = state.opts?.automationSource
+    ? accountRemap.then(() => noteRefusedAccountTurn(state, host))
+    : undefined;
   state.instance = registry.get(state.bot.modelSelection.instanceId);
   if (!state.instance) {
     // Still on the removed Computer engine: its move failed or found no
@@ -419,6 +428,10 @@ export function createPrepareValidateStartTurn(
     if (mailConfined && !cloudGuestDriven(state.threadId)) throw Object.assign(new Error(BOTMAIL_ENGINE_REFUSAL), { status: 409, code: "botmail_engine" });
     throw Object.assign(new Error(guestEngineRefusal(state.threadId)), { status: 409, code: "guest_engine" });
   }
-  return admit(state);
+  // The admission check has run; the unattended note goes before the turn
+  // dispatches (start-turn.ts runs setup after this returns), never after.
+  const prepared = await admit(state);
+  if (unattendedNote) await unattendedNote;
+  return prepared;
   };
 }

@@ -49,8 +49,9 @@ describe("a turn admitted on a bot's own order", () => {
     });
     expect(ask?.pinKey).toBe("laptop");
     expect(ask?.fromOrder).toBe(false);
-    expect(ask?.works).toEqual({ auto: true });
-    expect(ask?.order).toEqual({ first: "this_computer", only: true });
+    // One place stays fixed, so the cloud is not mounted beside it.
+    expect(ask?.works).toEqual({ auto: false, fixed: "local" });
+    expect(ask?.order).toBeNull();
     const never = admitBotOrder({
       bot: { computerOrder: ["computer:laptop"] },
       works: { auto: false, fixed: "local" },
@@ -61,6 +62,7 @@ describe("a turn admitted on a bot's own order", () => {
     });
     expect(never?.pinKey).toBe("laptop");
     expect(never?.fromOrder).toBe(false);
+    expect(never?.works).toEqual({ auto: false, fixed: "local" });
     const unknown = admitBotOrder({
       bot: { computerOrder: ["computer:ghost"] },
       works: { auto: false, fixed: "local" },
@@ -71,6 +73,18 @@ describe("a turn admitted on a bot's own order", () => {
     });
     expect(unknown?.pinKey).toBe("ghost");
     expect(unknown?.fromOrder).toBe(false);
+    expect(unknown?.works).toEqual({ auto: false, fixed: "local" });
+    const onlyVm = admitBotOrder({
+      bot: { computer: "vm" },
+      works: { auto: false, fixed: "vm" },
+      personOrder: null,
+      devices: [laptop],
+      kind: "asked",
+      sandboxConfigured: true,
+    });
+    expect(onlyVm?.works).toEqual({ auto: false, fixed: "vm" });
+    expect(onlyVm?.pinKey).toBe("laptop");
+    expect(onlyVm?.places).toEqual(["local_vm"]);
   });
 
   it("leaves a bot that follows the person's order on that path", () => {

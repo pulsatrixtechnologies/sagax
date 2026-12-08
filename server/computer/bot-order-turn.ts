@@ -1,9 +1,10 @@
 // Where a turn starts when the bot has its own computer order (D-20261207-056).
-// The workspace stays Auto: the order chooses the start, and computer_select
-// may move only to a place the order names. When nothing in the selection can
-// be used, the turn stays on the first computer that has a key, so the work
-// does not run on a machine outside the selection and does not fall through
-// to the cloud. Pure.
+// One place stays fixed there: the desktop proxy stays, and the cloud is not
+// mounted beside it. Several places stay Auto. The order chooses the start,
+// and computer_select may move only to a place the order names. When nothing
+// in the selection can be used, the turn stays on the first computer that has
+// a key, so the work does not run on a machine outside the selection and does
+// not fall through to the cloud. Pure.
 import type { FixedWorksOn } from "./auto-computer.ts";
 import { effectiveBotOrder, resolveComputerOrder, VM_TOKEN, type ComputerOrderCandidate, type ComputerOrderDevice, type ComputerOrderKind, type ComputerOrderResolution } from "../../shared/computer-order.ts";
 
@@ -101,15 +102,23 @@ export function admitBotOrder(input: {
     sandboxConfigured: input.sandboxConfigured,
   });
   const first = resolved.first;
+  const places = placesOf(tokens);
+  // One place is that place. Several places, or any list that names cloud,
+  // stay Auto so the next listed place can be reached.
+  let works: { auto: boolean; fixed?: FixedWorksOn } = { auto: true };
+  if (!tokens.includes("cloud") && places.length < 2) {
+    if (first?.place === "local_vm" || (tokens.length === 1 && tokens[0] === VM_TOKEN)) works = { auto: false, fixed: "vm" };
+    else works = { auto: false, fixed: "local" };
+  }
   const usablePin = Boolean(first?.usable && first.key && (first.place === "this_computer" || first.place === "local_vm"));
   const held = !usablePin && !first ? heldComputer(tokens, resolved, input.devices) : null;
   return {
-    works: { auto: true },
-    order: { first: first?.place ?? held?.place ?? closedStart(tokens), only: true },
+    works,
+    order: works.auto ? { first: first?.place ?? held?.place ?? closedStart(tokens), only: true } : null,
     pinKey: usablePin ? first!.key : held?.key ?? null,
     // The person's open-order move would add cloud and computers this
     // selection left out. computer_select moves inside `places` instead.
     fromOrder: false,
-    places: placesOf(tokens),
+    places,
   };
 }

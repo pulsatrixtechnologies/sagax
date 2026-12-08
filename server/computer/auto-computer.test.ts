@@ -40,6 +40,24 @@ describe("computer_select availability", () => {
     expect(answer.changed).toBeUndefined();
   });
 
+  it("keeps a bot order on Auto and refuses a place the order left out", () => {
+    const state = auto({ places: ["this_computer", "local_vm"], selected: "local_vm" });
+    expect(selectAutoComputer(state, { target: "this_computer" }, true)).toMatchObject({ ok: true, target: "this_computer", changed: true });
+    const cloud = selectAutoComputer(state, { target: "cloud" }, true);
+    expect(cloud.ok).toBe(false);
+    expect(cloud.text).toContain("does not include");
+    const browser = selectAutoComputer(state, { target: "browser" }, true);
+    expect(browser.ok).toBe(false);
+    const listed = selectAutoComputer(state, {}, true);
+    expect(listed.ok).toBe(true);
+    expect(listed.text).toContain("this_computer, local_vm");
+    expect(listed.text).not.toContain("browser");
+    expect(listed.text).not.toContain("cloud");
+    const guidance = autoComputerGuidance(state, true);
+    expect(guidance).toContain("available now: this_computer, local_vm");
+    expect(guidance).not.toContain("cloud");
+  });
+
   it("refuses to switch a fixed Works on and names the setting", () => {
     for (const [fixed, label] of [["cloud", "Cloud (server environment)"], ["vm", "Local VM"], ["local", "This computer"], ["browser", "Browser"], ["off", "Off"]] as const) {
       const answer = selectAutoComputer(auto({ auto: false, fixed, selected: null }), { target: "this_computer" }, true);
@@ -269,6 +287,14 @@ describe("where an Auto turn starts (Owner 2026-10-15)", () => {
     expect(autoStartTarget({ ...base, order: { first: "cloud" } }).target).toBe("cloud");
     expect(autoStartTarget({ ...base, wanted: "local_vm", order: { first: "cloud" } }).target).toBe("local_vm");
     expect(autoStartTarget(routine).target).toBe("cloud");
+  });
+
+  it("starts on a Local VM a closed selection names, and stops when that selection has nothing usable", () => {
+    expect(autoStartTarget({ ...base, order: { first: "local_vm", only: true } }).target).toBe("local_vm");
+    expect(autoStartTarget({ ...base, desktopConnected: false, order: { first: "local_vm", only: true } }).target).toBe("local_vm");
+    expect(autoStartTarget({ ...base, order: { first: null, only: true } }).target).toBeNull();
+    expect(autoStartTarget({ ...noServerEnv, desktopConnected: false, order: { first: null, only: true } }).target).toBeNull();
+    expect(autoStartTarget({ ...base, order: { first: null } }).target).toBe("this_computer");
   });
 
   it("defaults to the person's computer when it is connected and they have no server environment", () => {

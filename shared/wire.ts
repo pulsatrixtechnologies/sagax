@@ -552,10 +552,7 @@ export interface WireBot {
   /** The bot's model: every thread without a model of its own runs on it
    * and moves with it. Navigating tasks never changes this value. */
   modelSelection: ModelSelection;
-  /** #4329 lot 5: what runs this bot ("Runs with"), a driver kind
-   * (shared/harness-matrix.ts) the person chose for this bot. Absent: the
-   * person's default for the model's provider, else the engine the model was
-   * picked on. Resolved into modelSelection when written, never per turn. */
+  /** Driver kind this bot runs with. Absent: the person's default. */
   harness?: string;
   /** #4417: the context size this bot's turns run at (shared/context-size.ts),
    * kept when its model offers more than one. Absent: the person's default
@@ -566,6 +563,8 @@ export interface WireBot {
   compactAt?: number;
   /** where the bot works ("Works on"). Unset = auto. */
   computer?: Surface | "off";
+  /** This bot's own computer order. Absent: follow the person's order. */
+  computerOrder?: string[];
   /** Enrolled unattended hosts (`h_` + 32 hex) attached from the Computer
    * tab so this bot has access by default (2026-11-01). Absent = none. */
   remoteHosts?: string[];

@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
 import { Store } from "../store.ts";
-import { autoOnlyDestination } from "../surface.ts";
+import { autoOnlyDestination, destinationForBotOrder } from "../surface.ts";
 
 describe("a Works on from a request", () => {
   it("keeps this computer, the Local VM, the cloud computer and an API caller's Off, and reads the browser as Auto", () => {
@@ -59,6 +59,22 @@ describe("the start sweep", () => {
     // Nothing left to move: no error, no write.
     expect(reloaded.retireFixedWorkspaces()).toEqual({ bots: 0, pins: 0 });
     expect(store.retireFixedWorkspaces()).toEqual({ bots: 0, pins: 0 });
+  });
+
+  it("keeps a bot order and the computer that order mirrors", () => {
+    const store = new Store(newBotDefault);
+    const cloud = store.createBot({}, { seedMessages: false });
+    const flipped = store.createBot({}, { seedMessages: false });
+    store.patchBot(cloud.id, { computer: "cloud", computerOrder: ["cloud", "computers"] });
+    store.patchBot(flipped.id, { computerOrder: ["computers", "cloud"] });
+    expect(destinationForBotOrder(["cloud", "computers"])).toBe("cloud");
+    expect(destinationForBotOrder(["computers", "cloud"])).toBeUndefined();
+    expect(store.retireFixedWorkspaces()).toEqual({ bots: 0, pins: 0 });
+    const reloaded = new Store(newBotDefault);
+    expect(reloaded.bot(cloud.id)?.computer).toBe("cloud");
+    expect(reloaded.bot(cloud.id)?.computerOrder).toEqual(["cloud", "computers"]);
+    expect(reloaded.bot(flipped.id)?.computer).toBeUndefined();
+    expect(reloaded.bot(flipped.id)?.computerOrder).toEqual(["computers", "cloud"]);
   });
 
   it("drops a stray pin origin without a place", () => {

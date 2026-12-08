@@ -69,6 +69,7 @@ export type BotPatch = Partial<
   >
 > & {
   computer?: Bot["computer"] | null;
+  computerOrder?: string[] | null;
   /** #2048: null clears the remembered publish target. */
   pageTargetDefault?: string | null;
   acknowledgeLocalAuto?: boolean;

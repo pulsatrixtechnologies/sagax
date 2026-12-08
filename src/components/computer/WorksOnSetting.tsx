@@ -1,15 +1,16 @@
 // The bot's Works on, once, as the editor's Workspace page on a solo server
-// and on an organization server. This computer, the Local VM and the cloud
-// computer are saved on the bot (`computer`). The browser is still Auto:
-// the bot picks it per task. Off stays: it gives the bot no computer and
-// no browser at all. Local VM is hidden on a cloud home and stays visible,
-// not selectable, with the reason, only when it cannot be used.
+// and on an organization server. The bot follows the person's order until
+// it has one of its own. Off stays stored and reads as following that order.
+// Local VM is hidden on a cloud home and stays visible, not selectable,
+// with the reason, only when it cannot be used.
+import type { KeyboardEvent } from "react";
+
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { localVmChoice, localVmDesktopState, type LocalVmChoice } from "@/lib/local-vm-choice";
-import { placeLabelKey, type EffectivePlace } from "@/lib/place";
+import { placeOffered } from "@/lib/place";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import type { Bot } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
@@ -18,6 +19,7 @@ import { useBotEditor } from "../bot-settings/BotEditorContext";
 import { PaneSection } from "../bot-settings/PaneSection";
 import { useSettingsSurface } from "../SettingsPrimitives";
 import { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
+import { botOrderSummary, botOrderTokenKey, moveBotOrderToken, orderForServer, patchForBotOrder, shownBotOrder, toggleBotOrderToken, type BotOrderPatch } from "./bot-order-ui";
 
 /** null is Auto. This computer, the Local VM and the cloud computer are kept.
  * The browser or a saved Off reads as Auto: Off is gone from every menu. */
@@ -44,83 +46,76 @@ export function worksOnTip(mode: WorksOnMode): string {
   return t(MEANS[mode ?? "auto"]);
 }
 
+function tokenLabel(token: string): string {
+  const key = botOrderTokenKey(token);
+  if (key) return t(key);
+  return token.startsWith("computer:") ? token.slice("computer:".length) : token;
+}
+
 /** The view part, without the store: the panel feeds it, tests render it. */
-export function WorksOnControl({ value, onChange, organization = true, mixed = false, vm = VM_OFFERED }: {
-  value: WorksOnMode;
-  onChange: (mode: WorksOnMode) => void;
-  /** Organization labels say what Auto does there. Solo labels say Auto. */
+export function WorksOnControl({ order, onChange, organization = true, mixed = false, vm = VM_OFFERED, cloudOffered = true }: {
+  order: readonly string[] | null;
+  onChange: (patch: BotOrderPatch) => void;
+  /** False on a solo server: one place, the mirror a solo turn reads. */
   organization?: boolean;
-  /** Bulk edit: bots differ; no place looks selected (#1701). */
+  /** Bulk edit: bots differ; no place looks selected. */
   mixed?: boolean;
   /** Local VM: hidden on a cloud home, otherwise listed, disabled with its reason when it cannot be used. */
   vm?: LocalVmChoice;
+  cloudOffered?: boolean;
 }) {
   const plain = useSettingsSurface() === "plain";
-  const modes = WORKS_ON_MODES.filter((mode) => mode !== "vm" || vm.shown);
-  // The bot's profile page (#2313): the card's grey label names it, the
-  // explanation is the card's first line and the choice is the page's
-  // segmented control (the tabs' family), with no outline.
+  const saved = mixed ? null : orderForServer(order, organization);
+  const tokens = [
+    "computers",
+    ...(vm.shown ? ["vm"] : []),
+    ...(cloudOffered ? ["cloud"] : []),
+    ...(saved ?? []).filter((token) => token.startsWith("computer:")),
+  ];
+  const summary = saved?.length ? botOrderSummary(saved, tokenLabel, t("botOrder.then")) : t("botOrder.follows");
+  const onKey = (token: string) => (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (!organization || !saved || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    const index = saved.indexOf(token);
+    if (index < 0) return;
+    event.preventDefault();
+    const to = event.key === "ArrowUp" ? index - 1 : index + 1;
+    if (to < 0 || to >= saved.length) return;
+    onChange(moveBotOrderToken(saved, token, to));
+  };
+  const rows = (
+    <div role="group" aria-label={t("computer.worksOn")} className="mt-3 flex flex-col gap-0.5">
+      <button type="button" role="radio" aria-checked={!saved} data-bot-order-choice="follows" onClick={() => { if (saved) onChange(patchForBotOrder(null)); }} className={cn("flex min-h-[36px] items-center rounded-md px-3 text-left text-[13px]", !saved ? "bg-selected text-ink" : "text-ink-secondary")}>{t("botOrder.follows")}</button>
+      {tokens.map((token) => {
+        const included = Boolean(saved?.includes(token));
+        const blocked = token === "vm" && !vm.selectable;
+        return (
+          <button key={token} type="button" role="checkbox" aria-checked={included} data-bot-order-choice={token} disabled={blocked || undefined} title={blocked ? vm.reason ?? undefined : undefined} onClick={() => { if (!blocked) onChange(toggleBotOrderToken(saved, token, cloudOffered, !organization)); }} onKeyDown={onKey(token)} className={cn("flex min-h-[36px] items-center rounded-md px-3 text-left text-[13px]", blocked ? "text-ink-tertiary" : included ? "bg-selected text-ink" : "text-ink-secondary")}><span className="min-w-0 flex-1 truncate">{tokenLabel(token)}</span></button>
+        );
+      })}
+    </div>
+  );
+  const body = (
+    <>
+      <p id="works-on-setting-hint" className={plain ? "text-[12px] leading-4 text-ink-secondary" : "text-[12.5px] leading-relaxed text-ink-secondary"}>{t("worksOn.autoOnlyHelp")}</p>
+      {mixed && <p data-works-on-mixed-note className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("bulkEdit.mixed")}</p>}
+      {saved && <p data-bot-order-own="" className="mt-2 text-[12px] text-ink-secondary">{t("botOrder.own")}</p>}
+      <p data-bot-order-summary="" className="mt-1 text-[13px] text-ink">{summary}</p>
+      {rows}
+      {vm.shown && !vm.selectable && vm.reason && <p data-works-on-vm-reason className="mt-2 text-[12px] leading-4 text-ink-secondary">{vm.reason}</p>}
+    </>
+  );
+  const setting = mixed ? "mixed" : saved ? "order" : "follows";
   if (plain) {
     return (
-      <PaneSection
-        title={t("computer.worksOn")}
-        data-works-on-setting={mixed ? "mixed" : (value ?? "auto")}
-        data-works-on-org={organization ? "1" : "0"}
-        data-works-on-mixed={mixed ? "" : undefined}
-      >
-        <p id="works-on-setting-hint" className="text-[12px] leading-4 text-ink-secondary">{t("worksOn.autoOnlyHelp")}</p>
-        {mixed && <p data-works-on-mixed-note className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("bulkEdit.mixed")}</p>}
-        <div role="radiogroup" aria-label={t("computer.worksOn")} aria-describedby="works-on-setting-hint" className="mt-3 flex w-fit max-w-full flex-wrap gap-0.5 rounded-2xl bg-control p-0.5">
-          {modes.map((mode) => {
-            const key = (mode ?? "auto") as EffectivePlace;
-            const blocked = mode === "vm" && !vm.selectable;
-            const selected = !mixed && mode === value;
-            return (
-              <button key={key} type="button" role="radio" aria-checked={selected} data-works-on-choice={key} disabled={blocked}
-                title={blocked ? vm.reason ?? worksOnTip(mode) : worksOnTip(mode)}
-                onClick={() => { if (!blocked && (mixed || !selected)) onChange(mode); }}
-                className={cn("min-h-[36px] truncate whitespace-nowrap rounded-full px-3 py-1 text-[13px] leading-[18px] transition-colors md:min-h-0",
-                  blocked ? "text-ink-tertiary" : selected ? "bg-hover text-ink" : "text-ink-secondary hover:text-ink")}>
-                {t(placeLabelKey(key, organization))}
-              </button>
-            );
-          })}
-        </div>
-        {vm.shown && !vm.selectable && vm.reason && <p data-works-on-vm-reason className="mt-2 text-[12px] leading-4 text-ink-secondary">{vm.reason}</p>}
+      <PaneSection title={t("computer.worksOn")} data-works-on-setting={setting} data-works-on-org={organization ? "1" : "0"} data-works-on-mixed={mixed ? "" : undefined}>
+        {body}
       </PaneSection>
     );
   }
   return (
-    // The editor's Workspace page titles it already (2026-10-15): the
-    // heading stays for the radio group's name, read by assistive tech only,
-    // and the explanation shows under the page title.
-    <section
-      aria-labelledby="works-on-setting"
-      aria-describedby="works-on-setting-hint"
-      data-works-on-setting={mixed ? "mixed" : (value ?? "auto")}
-      data-works-on-org={organization ? "1" : "0"}
-      data-works-on-mixed={mixed ? "" : undefined}
-    >
+    <section aria-labelledby="works-on-setting" aria-describedby="works-on-setting-hint" data-works-on-setting={setting} data-works-on-org={organization ? "1" : "0"} data-works-on-mixed={mixed ? "" : undefined}>
       <h3 id="works-on-setting" className="sr-only">{t("computer.worksOn")}</h3>
-      <p id="works-on-setting-hint" className="text-[12.5px] leading-relaxed text-ink-secondary">{t("worksOn.autoOnlyHelp")}</p>
-      {mixed && <p data-works-on-mixed-note className="mt-2 text-[12px] text-ink-secondary">{t("bulkEdit.mixed")}</p>}
-      <div role="radiogroup" aria-labelledby="works-on-setting" className="mt-3 grid grid-cols-2 gap-0.5 rounded-lg bg-control p-0.5">
-        {modes.map((mode) => {
-          const key = (mode ?? "auto") as EffectivePlace;
-          const blocked = mode === "vm" && !vm.selectable;
-          const selected = !mixed && mode === value;
-          return (
-            <button key={key} type="button" role="radio" aria-checked={selected} data-works-on-choice={key} disabled={blocked}
-              title={blocked ? vm.reason ?? worksOnTip(mode) : worksOnTip(mode)}
-              onClick={() => { if (!blocked && (mixed || !selected)) onChange(mode); }}
-              className={cn("min-h-[36px] truncate whitespace-nowrap rounded-md border px-2 py-1 text-[12px] md:min-h-0",
-                blocked ? "border-transparent text-ink-tertiary" : selected ? "border-accent-border bg-selected font-medium text-ink shadow-sm" : "border-transparent text-ink-secondary hover:bg-raised-hover hover:text-ink")}>
-              {t(placeLabelKey(key, organization))}
-            </button>
-          );
-        })}
-      </div>
-      {vm.shown && !vm.selectable && vm.reason && <p data-works-on-vm-reason className="mt-2 text-[12px] leading-4 text-ink-secondary">{vm.reason}</p>}
+      {body}
     </section>
   );
 }
@@ -146,11 +141,12 @@ export function WorksOnSetting({ bot }: { bot: Bot }) {
   });
   return (
     <WorksOnControl
-      value={worksOnMode(bot.computer)}
+      order={shownBotOrder(bot)}
       organization={organization}
       mixed={mixed}
       vm={vm}
-      onChange={(mode) => derived.patch({ computer: mode })}
+      cloudOffered={placeOffered("cloud", config, organization)}
+      onChange={(patch) => derived.patch(patch)}
     />
   );
 }

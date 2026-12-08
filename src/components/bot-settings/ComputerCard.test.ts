@@ -108,9 +108,9 @@ describe("computerSelectValue / options / title", () => {
     expect(computerSelectValue("off")).toBe("auto");
   });
 
-  it("lists Auto, This computer, Local VM and Cloud, never Off, on a solo server", () => {
+  it("lists Follows your order, Your computers, Local VM and Cloud, never Off, on a solo server", () => {
     const options = computerSelectOptions(null, false);
-    expect(options.map((option) => option.value)).toEqual(["auto", "local", "vm", "cloud"]);
+    expect(options.map((option) => option.value)).toEqual(["follows", "computers", "vm", "cloud"]);
     expect(options.find((option) => option.value === "vm")?.disabled).toBe(false);
     expect(computerSelectOptions(null, true).map((option) => option.value)).not.toContain("off");
   });
@@ -132,7 +132,7 @@ describe("computerSelectValue / options / title", () => {
       }],
     } as DesktopBridgeStatus;
     const options = computerSelectOptions(bridge, true);
-    expect(options.map((option) => option.value)).toEqual(["auto", "local", "vm", "cloud"]);
+    expect(options.map((option) => option.value)).toEqual(["follows", "computers", "vm", "cloud"]);
     const vm = options.find((option) => option.value === "vm");
     expect(vm).toMatchObject({ label: "Local VM", disabled: false });
     expect(vm?.detail.length).toBeGreaterThan(0);
@@ -169,13 +169,17 @@ describe("computerSelectValue / options / title", () => {
     } as DesktopBridgeStatus;
     const options = computerSelectOptions(bridge, true);
     expect(options.map((option) => option.value)).not.toContain("off");
-    expect(options.find((option) => option.value === "local")?.label).toContain("MacBook");
+    expect(options.find((option) => option.value === "computers")?.label).toBe("Your computers");
     expect(computerCardTitle("local", bridge, true)).toContain("MacBook");
     expect(computerCardTitle("cloud", bridge, true).length).toBeGreaterThan(0);
-    // one name for the cloud computer, on the card and in its menu row
+    // The order row is the short token Cloud. The card keeps the cloud
+    // computer's own name: Cloud computer on a solo server, and the
+    // organization name Cloud on an organization server.
     for (const org of [false, true]) {
-      expect(computerCardTitle("cloud", bridge, org)).toBe(computerSelectOptions(bridge, org).find((o) => o.value === "cloud")!.label);
+      expect(computerSelectOptions(bridge, org).find((o) => o.value === "cloud")!.label).toBe("Cloud");
     }
+    expect(computerCardTitle("cloud", bridge, false)).toBe("Cloud computer");
+    expect(computerCardTitle("cloud", bridge, true)).toBe("Cloud");
   });
 });
 
@@ -212,12 +216,36 @@ describe("ComputerCard", () => {
     const menu = document.querySelector('[data-computer-card-menu][role="menu"]');
     expect(menu).toBeTruthy();
     expect(menu!.querySelector('[data-computer-card-option="cloud"]')!.getAttribute("aria-checked")).toBe("true");
-    const option = [...menu!.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
-      .find((node) => /This computer|Cet ordinateur/i.test(node.textContent ?? ""));
+    expect(menu!.querySelector("[data-bot-order-summary]")!.textContent).toBe("Cloud");
+    expect(menu!.textContent).not.toContain("then");
+    const option = menu!.querySelector<HTMLElement>('[data-computer-card-option="follows"]');
     expect(option).toBeTruthy();
     act(() => option!.click());
-    expect(onPatch).toHaveBeenCalledWith({ computer: "local" });
+    expect(onPatch).toHaveBeenCalledWith({ computer: null, computerOrder: null });
     expect(document.querySelector("[data-computer-card-menu]")).toBeNull();
+  });
+
+  it("does not build a fallback from the arrow keys on a solo server, and a click stores that one place", () => {
+    const onPatch = vi.fn();
+    act(() => root!.render(createElement(ComputerCard, { bot, onPatch })));
+    act(() => host!.querySelector<HTMLButtonElement>("[data-computer-card-more]")!.click());
+    const cloud = document.querySelector<HTMLButtonElement>('[data-computer-card-option="cloud"]')!;
+    act(() => cloud.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    expect(onPatch).not.toHaveBeenCalled();
+    const computers = document.querySelector<HTMLButtonElement>('[data-computer-card-option="computers"]')!;
+    act(() => computers.click());
+    expect(onPatch).toHaveBeenCalledWith({ computer: "local", computerOrder: ["computers"] });
+  });
+
+  it("moves an included place with the arrow keys on an organization server and leaves the menu open", () => {
+    env.org = { id: "org-1" };
+    const onPatch = vi.fn();
+    act(() => root!.render(createElement(ComputerCard, { bot, onPatch })));
+    act(() => host!.querySelector<HTMLButtonElement>("[data-computer-card-more]")!.click());
+    const cloud = document.querySelector<HTMLButtonElement>('[data-computer-card-option="cloud"]')!;
+    act(() => cloud.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    expect(onPatch).toHaveBeenCalledWith({ computer: null, computerOrder: ["computers", "cloud"] });
+    expect(document.querySelector("[data-computer-card-menu]")).toBeTruthy();
   });
 
   it("selects Local VM from the menu when this computer registered one", () => {
@@ -236,7 +264,7 @@ describe("ComputerCard", () => {
     expect(vm.disabled).toBe(false);
     expect(vm.textContent).toContain("Local VM");
     act(() => vm.click());
-    expect(onPatch).toHaveBeenCalledWith({ computer: "vm" });
+    expect(onPatch).toHaveBeenCalledWith({ computer: "cloud", computerOrder: ["cloud", "computers", "vm"] });
   });
 
   it("leaves a disconnected Local VM in the menu, disabled, and does not select it", () => {
@@ -264,9 +292,9 @@ describe("ComputerCard", () => {
     hostEnv.hosts = [{ hostId: "h-1", name: "Build box", os: "linux", online: true, shellOnly: false, tags: [] }];
     act(() => root!.render(createElement(ComputerCard, { bot: { ...bot, computer: "local" } as Bot, onPatch: vi.fn() })));
     act(() => host!.querySelector<HTMLButtonElement>("[data-computer-card-more]")!.click());
-    const rows = [...document.querySelectorAll<HTMLElement>('[data-computer-card-menu] [role="menuitemradio"]')];
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-computer-card-menu] [role="menuitemcheckbox"]')];
     expect(rows.map((row) => row.getAttribute("data-computer-card-option") ?? `host:${row.getAttribute("data-computer-card-host")}`))
-      .toEqual(["auto", "local", "vm", "cloud", "host:online"]);
+      .toEqual(["follows", "computers", "vm", "cloud", "host:online"]);
     for (const row of rows) {
       expect(row.className).toBe(rows[0]!.className);
       // lead mark, name over grey line, then the check (or its empty slot)
@@ -278,14 +306,14 @@ describe("ComputerCard", () => {
       expect(row.querySelector("[data-computer-menu-detail]")!.textContent!.length).toBeGreaterThan(0);
     }
     const text = (value: string, part: string) => document.querySelector(`[data-computer-card-option="${value}"] [data-computer-menu-${part}]`)!.textContent;
-    expect(text("auto", "name")).toBe("Auto");
-    expect(text("auto", "detail")).toBe("Picks per task");
-    expect(text("local", "name")).toBe("Studio Mac");
-    expect(text("local", "detail")).toBe("macOS \u00b7 This computer");
+    expect(text("follows", "name")).toBe("Follows your order");
+    expect(text("follows", "detail")).toBe("Picks per task");
+    expect(text("computers", "name")).toBe("Your computers");
+    expect(text("computers", "detail")).toBe("The one running Sagax");
     expect(text("vm", "name")).toBe("Local VM");
     expect(text("vm", "detail")).toBe("The Local VM on this computer");
     expect(text("cloud", "detail")).toBe("Server environment");
-    expect(document.querySelector('[data-computer-card-option="local"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector('[data-computer-card-option="computers"]')!.getAttribute("aria-checked")).toBe("true");
     expect(document.querySelector('[data-computer-card-host] [data-computer-menu-detail]')!.textContent).toBe("Linux");
   });
 
@@ -325,18 +353,18 @@ describe("ComputerCard", () => {
     act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     expect(document.querySelector("[data-computer-card-menu]")).toBeNull();
     act(() => more.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })));
-    expect(document.activeElement?.getAttribute("data-computer-card-option")).toBe("auto");
+    expect(document.activeElement?.getAttribute("data-computer-card-option")).toBe("follows");
   });
 
   it("lists no cloud computer when this person has none, solo; an organization always has one", () => {
-    // Solo still has This computer and its Local VM, so Auto stays.
-    expect(computerSelectOptions(null, false, false).map((o) => o.value)).toEqual(["auto", "local", "vm"]);
-    expect(computerSelectOptions(null, true, true).map((o) => o.value)).toEqual(["auto", "local", "vm", "cloud"]);
+    // Solo still has Your computers and its Local VM, so Follows your order stays.
+    expect(computerSelectOptions(null, false, false).map((o) => o.value)).toEqual(["follows", "computers", "vm"]);
+    expect(computerSelectOptions(null, true, true).map((o) => o.value)).toEqual(["follows", "computers", "vm", "cloud"]);
     storeConfig.value = {};
     try {
       act(() => root!.render(createElement(ComputerCard, { bot, onPatch: vi.fn() })));
       act(() => host!.querySelector<HTMLButtonElement>("[data-computer-card-more]")!.click());
-      expect([...document.querySelectorAll("[data-computer-card-option]")].map((n) => n.getAttribute("data-computer-card-option"))).toEqual(["auto", "local", "vm"]);
+      expect([...document.querySelectorAll("[data-computer-card-option]")].map((n) => n.getAttribute("data-computer-card-option"))).toEqual(["follows", "computers", "vm"]);
     } finally {
       storeConfig.value = { features: { boatComputer: true } };
     }

@@ -359,12 +359,15 @@ export function reduceBots(state: AppState, action: Action, reduce: ReduceFn): A
         soulDraft: _soulDraft,
         host,
         computer,
+        computerOrder,
         ...rest
       } = action.patch;
       const botPatch: Partial<Bot> = { ...rest };
       const followMode = action.patch.approvalMode;
       if (computer === null) botPatch.computer = undefined;
       else if (computer !== undefined) botPatch.computer = computer;
+      if (computerOrder === null) botPatch.computerOrder = undefined;
+      else if (computerOrder !== undefined) botPatch.computerOrder = computerOrder;
       if (host === "fleet") botPatch.host = { kind: "fleet" };
       else if (host && typeof host === "object" && host.kind === "machine") {
         const userId = target?.host?.kind === "machine" ? target.host.userId : (target?.ownerUserId ?? "");

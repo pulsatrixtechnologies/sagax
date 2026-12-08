@@ -295,3 +295,11 @@ export function computerListLine(computers: readonly TurnComputer[]): string {
     .map((entry) => `${entry.name} (${entry.platform}${entry.online ? "" : ", not connected"}, ${entry.access === "never" ? "never allow" : entry.access === "ask" ? "ask every time" : "always allow"})`)
     .join("; ");
 }
+
+/** A turn that pinned a computer key the device rows do not contain must not
+ * fall through to another computer (M-20261129-036). No pin keeps today's
+ * desktop. `offlineId` is the token `request` answers as not connected. */
+export function pinnedDesktopId(resolved: string | undefined, pinnedKey: string | null | undefined, offlineId: string): string | undefined {
+  if (pinnedKey && resolved === undefined) return offlineId;
+  return resolved;
+}

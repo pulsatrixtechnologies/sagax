@@ -77,6 +77,12 @@ export interface AutoComputerState {
   order?: string[];
   /** How the turn started, so that one move still skips Ask for a routine. */
   orderKind?: ComputerOrderKind;
+  /** Places a bot's own order allows. Absent: every place, as before. */
+  places?: readonly AutoComputerTarget[];
+}
+
+function orderAllows(state: Pick<AutoComputerState, "places">, target: AutoComputerTarget): boolean {
+  return !state.places || state.places.includes(target);
 }
 
 /** #2736 (QA 2026-11-07): a turn bounced between the server environment,
@@ -247,7 +253,7 @@ export function selectAutoComputer(
     const fixed = FIXED_LABEL[state.fixed ?? "off"];
     return { ok: false, text: `This bot's Workspace is fixed to ${fixed}, so you cannot switch computers. Only the person can change it (the bot's Computer tab, or the composer's computer menu for this conversation, set to Auto).` };
   }
-  const available = AUTO_COMPUTER_TARGETS.filter((target) => autoComputerUnavailable(state, target, desktopConnected) === null);
+  const available = AUTO_COMPUTER_TARGETS.filter((target) => orderAllows(state, target) && autoComputerUnavailable(state, target, desktopConnected) === null);
   if (request.target === undefined || request.target === null || request.target === "") {
     // A computer named and no place asked: their machine, obviously. Stay on
     // their Local VM when the turn already works in one, on that same machine.
@@ -270,6 +276,9 @@ export function selectAutoComputer(
   }
   const target = parseAutoComputerTarget(request.target);
   if (!target) return { ok: false, text: "target must be this_computer, browser, cloud or local_vm." };
+  if (!orderAllows(state, target)) {
+    return { ok: false, text: `This bot's order does not include ${autoComputerLabel(target)}. You still work on ${now}. Only the person can change the order.` };
+  }
   const unavailable = autoComputerUnavailable(state, target, desktopConnected);
   if (unavailable) return { ok: false, text: `${unavailable} You still work on ${now}.` };
   const tools = target === "cloud" ? "Use the sagax-environment tools."
@@ -379,7 +388,7 @@ export const AUTO_COMPUTER_RULES = [
 /** The per-message line of an Auto turn (provider text only): where this
  * turn starts and what it can reach now. The rules are AUTO_COMPUTER_RULES. */
 export function autoComputerGuidance(state: AutoComputerState, desktopConnected: boolean): string {
-  const available = AUTO_COMPUTER_TARGETS.filter((target) => autoComputerUnavailable(state, target, desktopConnected) === null);
+  const available = AUTO_COMPUTER_TARGETS.filter((target) => orderAllows(state, target) && autoComputerUnavailable(state, target, desktopConnected) === null);
   const start = state.selected ? autoComputerLabel(state.selected) : "no computer";
   const computers = computersOf(state);
   const here = turnComputerName(state);
@@ -427,8 +436,9 @@ export function autoStartTarget(input: {
   desktopUnattended?: boolean;
   sandboxConfigured: boolean;
   browserAvailable: boolean;
-  /** The person's saved order. Absent: today's computer, then the cloud. */
-  order?: { first: "this_computer" | "cloud" | null } | null;
+  /** A saved order. Absent: today's computer, then the cloud.
+   * `only`: a bot selection. Nothing usable does not fall through to the browser. */
+  order?: { first: "this_computer" | "local_vm" | "cloud" | null; only?: boolean } | null;
 }): AutoStart {
   const desktopUsable = input.desktopConnected && (input.routine || input.personAsked);
   const usable = (target: AutoComputerTarget): boolean =>
@@ -450,11 +460,12 @@ export function autoStartTarget(input: {
     const wanted = input.wanted ?? null;
     if (wanted && usable(wanted)) return { target: wanted, wanted, fallback: null };
     const first = input.order.first;
-    if (first === "this_computer" || first === "cloud") {
+    if (first === "this_computer" || first === "local_vm" || first === "cloud") {
       if (!wanted || wanted === first) return { target: first, wanted: wanted ?? first, fallback: null };
       const fallback: WorkspaceFallbackReason = (wanted === "this_computer" || wanted === "local_vm") && !input.desktopConnected ? "offline" : "unavailable";
       return { target: first, wanted, fallback };
     }
+    if (input.order.only) return { target: null, wanted: wanted ?? defaultTarget, fallback: wanted ? "unavailable" : null };
   }
   const wanted = input.wanted ?? defaultTarget;
   if (usable(wanted)) return { target: wanted, wanted, fallback: null };

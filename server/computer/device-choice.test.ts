@@ -6,6 +6,7 @@ import {
   namedComputerIn,
   normalizeDeviceName,
   offlineComputerText,
+  pinnedDesktopId,
   turnComputersOf,
   type TurnComputer,
 } from "./device-choice.ts";
@@ -192,6 +193,15 @@ describe("the sentence that says one of their computers is not connected", () =>
     expect(french).toContain("Portable d'Ada n'est pas connecté");
     expect(french).toContain("Mac mini d'Ada");
     expect(french).not.toContain("is not connected");
+  });
+});
+
+describe("a pinned computer the rows do not contain", () => {
+  it("answers not connected instead of another computer, and leaves an unpinned turn alone", () => {
+    expect(pinnedDesktopId(undefined, "ghost", "device-not-connected")).toBe("device-not-connected");
+    expect(pinnedDesktopId("desk-1", "laptop", "device-not-connected")).toBe("desk-1");
+    expect(pinnedDesktopId(undefined, undefined, "device-not-connected")).toBeUndefined();
+    expect(pinnedDesktopId(undefined, "", "device-not-connected")).toBeUndefined();
   });
 });
 

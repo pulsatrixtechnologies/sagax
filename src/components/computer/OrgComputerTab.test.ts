@@ -325,19 +325,17 @@ describe("one dot per screen in the picker (Owner 2026-10-15)", () => {
 });
 
 describe("the bot's Works on", () => {
-  it("offers Auto, This computer, Local VM and Cloud (no Off since #2593), with the meaning in each tooltip (#1316)", () => {
-    const markup = renderToStaticMarkup(createElement(WorksOnControl, { value: null, onChange: () => {}, organization: true }));
-    // the Workspace page titles it: one visible title, the heading for the
-    // radio group read by assistive tech only, the meaning shown under it
+  it("offers Follows your order, Your computers, Local VM and Cloud, with the meaning of each place still in its tooltip", () => {
+    const markup = renderToStaticMarkup(createElement(WorksOnControl, { order: null, onChange: () => {}, organization: true }));
     expect(markup).not.toContain("border-t border-hairline/40 pt-5");
     expect(markup).toContain('<h3 id="works-on-setting" class="sr-only">Workspace</h3>');
     expect(markup).toMatch(/<p id="works-on-setting-hint"[^>]*>The bot picks where each task runs/);
-    expect(markup.match(/role="radio"/g)).toHaveLength(4);
-    for (const label of [">Auto · picks per task<", ">This computer<", ">Local VM<", ">Cloud (server environment)<"]) expect(markup).toContain(label);
+    expect(markup.match(/data-bot-order-choice=/g)).toHaveLength(4);
+    for (const label of ["Follows your order", "Your computers", "Local VM", "Cloud"]) expect(markup).toContain(label);
     expect(markup).not.toContain('data-works-on-choice="off"');
-    // the browser is still Auto: the bot picks it per task
     expect(markup).not.toContain('data-works-on-choice="browser"');
-    expect(markup).toMatch(/aria-checked="true"[^>]*data-works-on-choice="auto"/);
+    expect(markup).toMatch(/aria-checked="true"[^>]*data-bot-order-choice="follows"/);
+    expect(markup).toContain("Follows your order");
     expect(worksOnTip(null)).toMatch(/^Picks the place for each task among the available ones/);
     expect(worksOnTip("local")).toBe("This computer, the one running Sagax.");
     expect(worksOnTip("vm")).toBe("The Local VM on this computer.");

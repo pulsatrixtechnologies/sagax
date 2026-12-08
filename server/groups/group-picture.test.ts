@@ -29,6 +29,13 @@ describe("checkedGroupPicture", () => {
     expect(() => checkedGroupPicture({ dm: true }, PICTURE, stored)).toThrow(expect.objectContaining({ status: 400 }));
     expect(() => checkedGroupPicture({ peopleDm: true }, null, stored)).toThrow(/only a group/);
   });
+
+  it("refuses a stored image the person cannot open, and still clears without asking (#6675)", () => {
+    const held = "/api/attachments/held-photo.png";
+    expect(() => checkedGroupPicture({}, held, () => true, () => false)).toThrow(/you can already open/);
+    expect(checkedGroupPicture({}, PICTURE, stored, (url) => url === PICTURE)).toBe(PICTURE);
+    expect(checkedGroupPicture({}, null, stored, () => { throw new Error("reads"); })).toBeUndefined();
+  });
 });
 
 describe("changesGroupPicture", () => {

@@ -1227,7 +1227,7 @@ import { createDesktopAppearanceStore } from "./desktop/desktop-appearance.ts";
 import { createAchievementStore } from "./achievements/achievements.ts";
 import { createAchievementRoutes } from "./routes/achievements.ts";
 import { createProfileCardAccess } from "./index-leaves/profileCardAccess.ts";
-import { storedAvatarExists } from "./attachments/readable-image.ts";
+import { serverImageReach, storedAvatarExists } from "./attachments/readable-image.ts";
 import { grandfatheredFromBots, migratedCrabFromBots } from "../shared/achievements.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
 import { createToolGrantRoutes } from "./routes/tool-grants.ts";
@@ -36516,6 +36516,7 @@ ROUTES.push(createBotsCoreRoutes({
   memberAutoRefused,
   creatingBotOwnerId,
   storedAvatarExists,
+  imageReach: serverImageReach(getLeafHost),
   personalProfileOf,
   memberFolderRefusal,
   memberFolderPrincipal,
@@ -37400,6 +37401,7 @@ ROUTES.push(createBotsMutateRoutes({
   standingGrantsAllowed,
   store,
   storedAvatarExists,
+  imageReach: serverImageReach(getLeafHost),
   stricterApprovalStopError,
   supportsApprovalMode,
   terminalPrincipalId,

@@ -20,6 +20,7 @@ import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import type { ModelSelection } from "../../shared/model-selection.ts";
 import type { PermissionKey } from "../../shared/permissions.ts";
 import type { BotVisibility } from "../../shared/wire.ts";
+import type { ImageReach } from "../attachments/readable-image.ts";
 import type { SoulSorter, SoulWriteMode } from "../bots/soul-sort.ts";
 
 export const BOTS_READ_ONLY = { error: "org_bots_read_only", message: "Your administrator lets you use shared bots only." } as const;
@@ -154,6 +155,8 @@ export interface BotsCoreRouteDeps {
   memberAutoRefused(bot: { ownerUserId?: unknown }, froms: Array<string | undefined>, to: string): boolean;
   creatingBotOwnerId(auth: RequestAuth): string;
   storedAvatarExists(avatarUrl: string): boolean;
+  /** When set, a bot picture must be a stored image this person already reads (#6675). Absent keeps the existence check. */
+  imageReach?: ImageReach;
   personalProfileOf(principalId: string | null | undefined, profileId: unknown): boolean;
   memberFolderRefusal(principal: string | null, folder: string | null | undefined): { error: string; code?: string } | null;
   memberFolderPrincipal(auth: RequestAuth): string | null;

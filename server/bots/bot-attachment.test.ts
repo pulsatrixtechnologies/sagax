@@ -97,6 +97,34 @@ describe("saveBotAttachment", () => {
     expect(saved.attachment).toMatchObject({ kind: "file", name: "notes.txt" });
   });
 
+  it("attaches administration scripts as text files (#6638)", async () => {
+    const scripts: Array<[string, string, string]> = [
+      ["script.ps1", "Write-Output 'ok'\n", "text/x-powershell"],
+      ["module.psm1", "function Hi {}\n", "text/x-powershell-module"],
+      ["data.psd1", "@{ Name = 'demo' }\n", "text/x-powershell-data"],
+      ["start.bat", "@echo off\r\n", "text/x-bat"],
+      ["start.cmd", "@echo off\r\n", "text/x-cmd"],
+      ["run.sh", "#!/bin/sh\necho ok\n", "text/x-shellscript"],
+      ["tool.py", "print('ok')\n", "text/x-python"],
+      ["macro.vbs", "WScript.Echo \"ok\"\n", "text/x-vbs"],
+      ["keys.reg", "Windows Registry Editor Version 5.00\r\n", "text/x-reg"],
+      ["login.kix", "? 'ok'\n", "text/x-kix"],
+    ];
+    for (const [name, body, mime] of scripts) {
+      writeFileSync(join(WORK, name), body);
+      const saved = await saveBotAttachment({ path: name, roots: [WORK] });
+      expect(saved.attachment, name).toMatchObject({ kind: "file", mime, name });
+      expect(saved.attachment.path.toLowerCase().endsWith(name.slice(name.lastIndexOf(".")))).toBe(true);
+      expect(assertContentMatches(mime, Buffer.from(body), "enforce")).toBe(body.startsWith("#!") ? "shebang" : "text");
+    }
+    const pe = Buffer.from("MZ\x90\x00payload", "latin1");
+    expect(() => assertContentMatches("text/x-powershell", pe, "enforce")).toThrow(/executable content \(pe\)/);
+    writeFileSync(join(WORK, "page.html"), "<html></html>");
+    writeFileSync(join(WORK, "run.exe"), pe);
+    await expect(saveBotAttachment({ path: "page.html", roots: [WORK] })).rejects.toMatchObject({ status: 415 });
+    await expect(saveBotAttachment({ path: "run.exe", roots: [WORK] })).rejects.toMatchObject({ status: 415 });
+  });
+
   it("names what is supported when the type is not", async () => {
     for (const name of ["page.html", "logo.svg", "run.exe", "noextension"]) {
       writeFileSync(join(WORK, name), "x");

@@ -32,6 +32,31 @@ export function readableImageRefusal(url: string, person: string, reach: ImageRe
   return null;
 }
 
+/** The person a picture write is judged as: the first non-empty id. An empty
+ * result fails closed, because nobody can be shown to already read the file. */
+export function pictureReaderId(...ids: Array<string | null | undefined>): string {
+  for (const id of ids) {
+    if (typeof id !== "string") continue;
+    const trimmed = id.trim();
+    if (trimmed) return trimmed;
+  }
+  return "";
+}
+
+/** What is wrong with a picture field, or null when the value clears it or
+ * names a stored image. Without `reach`, only the existence check runs, so a
+ * route test that never sets a picture stays on the older rule. */
+export function pictureFieldRefusal(
+  value: unknown,
+  stored: (url: string) => boolean,
+  reach: ImageReach | undefined,
+  person: string,
+): string | null {
+  if (typeof value !== "string" || value === "") return null;
+  if (!reach) return stored(value) ? null : "must reference an existing stored image";
+  return readableImageRefusal(value, person, reach);
+}
+
 /** The server's ImageReach. On an organization server a stored file reads as
  * attachmentSeenBy decides (its uploader, and whoever sees what uses it); on
  * a personal server every file is its one person's. */

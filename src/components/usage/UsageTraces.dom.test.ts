@@ -99,7 +99,7 @@ describe("UsageTraces", () => {
 
   // A fake paging server over 23 fictional jobs, newest first.
   const all = Array.from({ length: 23 }, (_, n) => job({ jobId: `j${n}`, botName: `Bot ${String(n).padStart(2, "0")}` }));
-  const paged = (calls: Array<{ limit: number; offset: number } | undefined>) => (_r: unknown, paging?: { limit: number; offset: number }) => {
+  const paged = (calls: Array<{ limit: number; offset: number; sort?: string; dir?: string } | undefined>) => (_r: unknown, paging?: { limit: number; offset: number; sort?: string; dir?: string }) => {
     calls.push(paging);
     const { limit, offset } = paging ?? { limit: 999, offset: 0 };
     return Promise.resolve({ ...list(all.slice(offset, offset + limit), { page: { offset, limit } }), total: { jobs: 23, turns: 69, durationMs: 3_725_000, costUsd: 1.5, estimatedUsd: null, unpriced: 0, input: 0, output: 0 } });
@@ -111,7 +111,7 @@ describe("UsageTraces", () => {
   };
 
   it("shows ten jobs a page, the range and the whole period's time and cost on top", async () => {
-    const calls: Array<{ limit: number; offset: number } | undefined> = [];
+    const calls: Array<{ limit: number; offset: number; sort?: string; dir?: string } | undefined> = [];
     await render(paged(calls));
     expect(calls[0]).toEqual({ limit: 10, offset: 0 });
     const text = host.textContent ?? "";
@@ -124,7 +124,7 @@ describe("UsageTraces", () => {
   });
 
   it("goes to the next and previous page, disabling the ends", async () => {
-    const calls: Array<{ limit: number; offset: number } | undefined> = [];
+    const calls: Array<{ limit: number; offset: number; sort?: string; dir?: string } | undefined> = [];
     await render(paged(calls));
     expect([...host.querySelectorAll("button")].find((b) => b.textContent === "Previous")?.disabled).toBe(true);
     await click("Next");
@@ -143,5 +143,44 @@ describe("UsageTraces", () => {
     expect(text).toContain("Bot 09");
     expect(text).not.toContain("Bot 10");
     expect(text).toContain("1-10 of 23");
+  });
+
+  const header = (name: string) => [...host.querySelectorAll("button")].find((button) => button.textContent === name);
+
+  it("asks the server to sort the whole period and keeps that sort on the next page", async () => {
+    const calls: Array<{ limit: number; offset: number; sort?: string; dir?: string } | undefined> = [];
+    await render(paged(calls));
+    expect(header("Cost")?.getAttribute("aria-sort")).toBe("none");
+    await click("Cost");
+    expect(calls.at(-1)).toEqual({ limit: 10, offset: 0, sort: "cost", dir: "desc" });
+    expect(header("Cost")?.getAttribute("aria-sort")).toBe("descending");
+    await click("Next");
+    expect(calls.at(-1)).toEqual({ limit: 10, offset: 10, sort: "cost", dir: "desc" });
+    await click("Cost");
+    expect(calls.at(-1)).toEqual({ limit: 10, offset: 0, sort: "cost", dir: "asc" });
+    await click("Bot");
+    expect(calls.at(-1)).toEqual({ limit: 10, offset: 0, sort: "bot", dir: "asc" });
+    expect(header("Bot")?.textContent).toBe("Bot");
+    expect(header("Source")?.textContent).toBe("Source");
+    expect(header("Time")?.textContent).toBe("Time");
+  });
+
+  it("sorts an older server's full list before the page, so the costliest job is on the first page", async () => {
+    const jobs = [
+      ...Array.from({ length: 12 }, (_, n) => job({
+        jobId: `cheap-${n}`,
+        botName: `Cheap ${n}`,
+        costUsd: 0.01,
+        lastAt: `2026-10-22T12:${String(n).padStart(2, "0")}:00.000Z`,
+      })),
+      job({ jobId: "pricey", botName: "Pricey", costUsd: 20, lastAt: "2026-10-01T00:00:00.000Z" }),
+    ];
+    await render(() => Promise.resolve(list(jobs)));
+    expect(host.textContent ?? "").not.toContain("Pricey");
+    await click("Cost");
+    const text = host.textContent ?? "";
+    expect(text).toContain("Pricey");
+    expect(text).not.toContain("Cheap 0");
+    expect(text).toContain("1-10 of 13");
   });
 });

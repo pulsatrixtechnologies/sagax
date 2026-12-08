@@ -438,6 +438,16 @@ export function mimeFor(path: string): string {
     case ".odt": return "application/vnd.oasis.opendocument.text";
     case ".ods": return "application/vnd.oasis.opendocument.spreadsheet";
     case ".odp": return "application/vnd.oasis.opendocument.presentation";
+    case ".ps1": return "text/x-powershell";
+    case ".psm1": return "text/x-powershell-module";
+    case ".psd1": return "text/x-powershell-data";
+    case ".bat": return "text/x-bat";
+    case ".cmd": return "text/x-cmd";
+    case ".sh": return "text/x-shellscript";
+    case ".py": return "text/x-python";
+    case ".vbs": return "text/x-vbs";
+    case ".reg": return "text/x-reg";
+    case ".kix": return "text/x-kix";
     // Archives are typed by name only and stay downloads: never previewed, never unpacked.
     default: return ARCHIVE_MIME_BY_EXTENSION[extname(path).toLowerCase()] ?? "application/octet-stream";
   }

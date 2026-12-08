@@ -1,12 +1,16 @@
 /** ACP turn finish phase: prompt/startup error handling. */
+// #6645: an incompatible-history refusal marks the thread for the rebuild, so
+// the next send goes on in a fresh session that carries the conversation.
 import { killCliTree } from "../../procs.ts";
 import { TurnNotStartedError } from "../../contracts.ts";
 import { deletePromptSplitReceipt } from "../prompt-split.ts";
 import { startupFailureRecoverable } from "./startup-recovery.ts";
 import { engineFailureKind, engineFailureMessage } from "../engine-errors.ts";
+import { historyRefusedMessage, isIncompatibleHistoryText } from "./incompatible-history.ts";
 import { redactSecretsInText } from "../../redact.ts";
 import { isAccountError } from "./helpers.ts";
 import { LIMIT_WORDS } from "./quiet-status.ts";
+import { turnTrace } from "../../turns/turn-trace.ts";
 import type { AcpTurnCtx } from "./turn-context.ts";
 
 export async function finishAcpTurnError(ctx: AcpTurnCtx, e: unknown): Promise<void> {
@@ -101,6 +105,31 @@ if (!state.settled) {
     if (!state.stopped) emit({ ...base(threadId, turnId), type: "runtime.error", message: engineFailureMessage(support.displayName, message) ?? message });
     emit({ ...base(threadId, turnId), type: "turn.completed", ok: state.stopped,
       stopReason: state.stopped ? "cancelled" : "rpc_error", cost: null });
+    return;
+  }
+  // #6645 (the regression of #5554): the engine refused the session itself —
+  // its stored history cannot be replayed on the model the session now runs
+  // ("conversation history is incompatible", Grok's wording). The refusal
+  // lands on session/prompt, before the model saw anything, so nothing ran:
+  // the thread is marked for the rebuild (freshNextTurn, the way a
+  // context-full session is) so the NEXT send opens a fresh session on this
+  // turn's model carrying the thread's recoveryText (turn-prepare.ts), and
+  // the person reads one plain line instead of the raw refusal — never an
+  // instruction to start a new session by hand.
+  if (isIncompatibleHistoryText(message) && state.promptSent && !state.stopped
+      && !needsAuth && !accountError && session.child.exitCode === null && !session.closing
+      && !current.endedToolIds.size && !state.producedItem && !state.text) {
+    freshNextTurn.add(threadId);
+    // the dead session must not be reopened: the next turn starts fresh
+    closeSession(threadId, "incompatible-history");
+    console.warn(`[acp] ${support.displayName} refused this session's history on the current model, so the next turn goes on in a fresh session (thread ${threadId})`);
+    turnTrace(threadId, "acp-history-refused");
+    emit({
+      ...base(threadId, turnId),
+      type: "runtime.error",
+      message: historyRefusedMessage(support.displayName, Boolean(turn.recoveryText?.trim() && turn.recoveryText.trim() !== turn.text.trim())),
+    });
+    settle(threadId, session, false, "rpc_error");
     return;
   }
   const contextFull = engineFailureKind(message) === "context_full";

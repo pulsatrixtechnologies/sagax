@@ -175,6 +175,13 @@ describe("achievement filters", () => {
     setLocale("fr");
     expect(achievementMatches(both, 9, query({ status: "unlocked", reward: "bunbu", category: "mastery", search: "platine" }))).toBe(true);
   });
+
+  it("keeps a sub-category to the ids it names", () => {
+    const ids = new Set(["hello-bot"]);
+    expect(achievementMatches(titled, undefined, query({ ids }))).toBe(false);
+    expect(achievementMatches(achievement({ id: "hello-bot", rewards: [] }), undefined, query({ ids, category: "voice" }))).toBe(false);
+    expect(achievementMatches(achievement({ id: "hello-bot", rewards: [] }), undefined, query({ ids }))).toBe(true);
+  });
 });
 
 describe("achievements page reward controls", () => {

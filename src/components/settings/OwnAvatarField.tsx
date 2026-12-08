@@ -27,10 +27,14 @@ import {
   cropView,
   encodeAvatar,
 } from "@/lib/avatar-crop";
+import { clearAnimatedAvatar, saveProfileCard } from "@/lib/achievements";
 import {
   announcePersonAvatar,
+  jpegDataUrl,
   OwnAvatarError,
   removeOwnAvatar,
+  saveOperatorAvatar,
+  storeAnimatedAvatar,
   uploadOwnAvatar,
   withViewerAvatar,
 } from "@/lib/person-avatars";
@@ -43,7 +47,16 @@ import { AnchoredPopover } from "@/components/AnchoredPopover";
 
 export type OwnAvatarStatus = { kind: "idle" } | { kind: "busy" } | { kind: "error"; text: string } | { kind: "done"; text: string };
 
-type CropSession = { url: string; principalId: string };
+type CropSession = {
+  url: string;
+  principalId: string;
+  /** "profile" writes the operator's data URL. Absent means PUT /api/me/avatar, as the account row always did. */
+  still?: "perspicax" | "profile";
+  /** "profile" closes Settings back to My profile. Absent returns to Account. */
+  returnTo?: "account" | "profile";
+  /** When set, the original file is stored after the still, and named on the card. */
+  animated?: File;
+};
 
 let cropSession: CropSession | null = null;
 let cropHolders = 0;
@@ -53,6 +66,26 @@ function publishCrop(next: CropSession | null) {
   if (cropSession?.url && cropSession.url !== next?.url) URL.revokeObjectURL(cropSession.url);
   cropSession = next;
   for (const listener of cropListeners) listener();
+}
+
+/** Open the existing crop sub-page for a still, and optionally an animated file
+ * whose first frame is that still. */
+export function beginOwnAvatarCrop(input: {
+  file: File;
+  principalId: string;
+  still: "perspicax" | "profile";
+  returnTo: "account" | "profile";
+  animated?: File;
+  dispatch: (action: { type: "toggleAppSettings"; open?: boolean; section?: "account"; subPage?: string }) => void;
+}): void {
+  publishCrop({
+    url: URL.createObjectURL(input.file),
+    principalId: input.principalId,
+    still: input.still,
+    returnTo: input.returnTo,
+    animated: input.animated,
+  });
+  input.dispatch({ type: "toggleAppSettings", open: true, section: "account", subPage: "account.crop" });
 }
 
 function useCropSession(): CropSession | null {
@@ -166,15 +199,17 @@ export function OwnAvatarField({ principalId, avatarUrl, initials, size = 36, on
       return;
     }
     setStatus({ kind: "idle" });
-    publishCrop({ url: URL.createObjectURL(file), principalId });
-    dispatch({ type: "toggleAppSettings", open: true, section: "account", subPage: "account.crop" });
+    beginOwnAvatarCrop({ file, principalId, still: "perspicax", returnTo: "account", dispatch });
   };
 
   const remove = () => {
     setConfirmRemove(false);
     setStatus({ kind: "busy" });
     void removeOwnAvatar().then(
-      () => applied(null, t("settings.profile.photoRemoved")),
+      () => {
+        applied(null, t("settings.profile.photoRemoved"));
+        clearAnimatedAvatar();
+      },
       (error) => setStatus({ kind: "error", text: ownAvatarErrorText(error) }),
     );
   };
@@ -263,19 +298,44 @@ export function AvatarCropPage() {
   const back = () => dispatch({ type: "toggleAppSettings", open: true, section: "account" });
   const upload = (blob: Blob) => {
     const principalId = session?.principalId ?? "";
+    const still = session?.still ?? "perspicax";
+    const returnTo = session?.returnTo ?? "account";
+    const animated = session?.animated;
     const config = state.config;
     setOwnAvatarNotice({ kind: "busy" });
-    back();
+    if (returnTo === "profile") dispatch({ type: "toggleAppSettings", open: false });
+    else back();
+    const finish = async (url: string | null) => {
+      if (animated) {
+        if (!url) return;
+        const animatedUrl = await storeAnimatedAvatar(animated);
+        const wrote = await saveProfileCard({ avatar: { animatedUrl } });
+        if (!wrote) throw new OwnAvatarError("avatar_unreachable");
+        setOwnAvatarNotice({ kind: "done", text: t("myProfile.avatar.animatedSaved") });
+        return;
+      }
+      if (returnTo === "profile") clearAnimatedAvatar();
+      setOwnAvatarNotice({ kind: "done", text: returnTo === "profile" ? t("myProfile.avatar.saved") : t("settings.profile.photoSaved") });
+    };
+    const fail = (error: unknown) => setOwnAvatarNotice({ kind: "error", text: ownAvatarErrorText(error) });
+    if (still === "profile") {
+      void jpegDataUrl(blob).then(async (dataUrl) => {
+        const saved = await saveOperatorAvatar({ name: config?.profile?.name, email: config?.profile?.email }, dataUrl);
+        dispatch({ type: "profileSaved", profile: saved });
+        await finish(dataUrl);
+      }).catch(fail);
+      return;
+    }
     void uploadOwnAvatar(blob).then(
       (url) => {
         const change = { principalId, avatarUrl: url };
         const next = config ? withViewerAvatar(config, change) : config;
         if (next && next !== config) dispatch({ type: "configStatus", config: next });
         announcePersonAvatar(change);
-        setOwnAvatarNotice({ kind: "done", text: t("settings.profile.photoSaved") });
+        return finish(url);
       },
-      (error) => setOwnAvatarNotice({ kind: "error", text: ownAvatarErrorText(error) }),
-    );
+      fail,
+    ).catch(fail);
   };
   if (!session) return <p className="text-[13px] leading-relaxed text-ink-secondary">{t("settings.profile.photoCropBody")}</p>;
   return <CropEditor url={session.url} onCancel={back} onApply={upload} />;

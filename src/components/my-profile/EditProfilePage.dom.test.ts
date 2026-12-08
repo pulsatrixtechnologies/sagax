@@ -50,13 +50,14 @@ describe("the profile settings window", () => {
     expect(window.querySelector("[data-dialog-close]")).not.toBeNull();
   });
 
-  it("holds the preview card, Your card (Title and three switches) and When you unlock one (banner, fanfare, system notification)", async () => {
+  it("holds the preview card, Your card (Title and four switches) and When you unlock one (banner, fanfare, system notification)", async () => {
     await open();
     const window = settingsWindow()!;
     expect(groups(window)).toEqual([["my-profile.preview", "How colleagues see you"], ["achievements.settings", "Your card"], ["achievements.notifications", "When you unlock one"]]);
-    expect(settingNames(window, "achievements.settings")).toEqual(["Title", "Show my points", "Show my title", "Show my points to colleagues"]);
+    expect(settingNames(window, "achievements.settings")).toEqual(["Title", "Show my points", "Show my title", "Show my points to colleagues", "Animated avatar"]);
     expect(settingNames(window, "achievements.notifications")).toEqual(["Unlock banners", "Sound when you earn an achievement", "System notification in the background"]);
-    expect(window.querySelectorAll('[role="switch"]')).toHaveLength(6);
+    expect(window.querySelectorAll('[role="switch"]')).toHaveLength(7);
+    expect(window.querySelector(toggle("Animated avatar"))?.getAttribute("aria-checked")).toBe("true");
     // each setting says what it does under its name (no info button to open)
     expect(window.querySelector('[data-settings-row="achievements.title"]')?.textContent).toContain("Shown under your name. Titles come from achievements.");
     expect(window.querySelector('[data-settings-group="achievements.notifications"]')?.textContent).toContain("When the app is not in front, your computer shows the unlock.");
@@ -67,6 +68,17 @@ describe("the profile settings window", () => {
     for (const name of ["Show my points", "Show my title", "Show my points to colleagues", "Unlock banners", "Sound when you earn an achievement"]) await mounted.click(toggle(name));
     expect(mounted.saved).toEqual([{ showPoints: false }, { showTitle: false }, { public: false }, { toasts: false }, { sound: false }]);
     expect(document.body.querySelector(toggle("Show my points"))?.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("saves the animated avatar switch on the card, on unless the person turns it off", async () => {
+    const mounted = await open();
+    expect(document.body.querySelector(toggle("Animated avatar"))?.getAttribute("aria-checked")).toBe("true");
+    await mounted.click(toggle("Animated avatar"));
+    expect(mounted.saved.at(-1)).toEqual({ avatar: { animate: false } });
+    expect(document.body.querySelector(toggle("Animated avatar"))?.getAttribute("aria-checked")).toBe("false");
+    await mounted.click(toggle("Animated avatar"));
+    expect(mounted.saved.at(-1)).toEqual({ avatar: { animate: true } });
+    expect(document.body.querySelector(toggle("Animated avatar"))?.getAttribute("aria-checked")).toBe("true");
   });
 
   it("previews the card as a colleague sees it and shows the title beside the name, each following the switches (M-20261207-041)", async () => {
@@ -87,7 +99,7 @@ describe("the profile settings window", () => {
 
   it("shows no title choice until a title is earned", async () => {
     await open({ data: "empty" });
-    expect(settingNames(settingsWindow()!, "achievements.settings")).toEqual(["Show my points", "Show my title", "Show my points to colleagues"]);
+    expect(settingNames(settingsWindow()!, "achievements.settings")).toEqual(["Show my points", "Show my title", "Show my points to colleagues", "Animated avatar"]);
   });
 
   it("its close, Escape and a press outside each go back to the profile, on the tab it was opened from", async () => {

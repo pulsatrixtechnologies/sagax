@@ -6,7 +6,7 @@
 import { useEffect } from "react";
 
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
-import { loadAchievements, localized, saveAchievementSettings, useAchievements } from "@/lib/achievements";
+import { loadAchievements, localized, saveAchievementSettings, saveProfileCard, useAchievements } from "@/lib/achievements";
 import { t } from "@/lib/i18n";
 import { requestNotificationPermission } from "@/lib/notify";
 import { forgetPublicAchievements } from "@/lib/public-achievements";
@@ -53,6 +53,9 @@ export function AchievementSettingsPage() {
         </DescribedRow>
         <DescribedRow label={t("achievements.settings.public")} description={t("achievements.settings.publicHint")}>
           <Switch checked={snapshot.settings.public} aria-label={t("achievements.settings.public")} onClick={() => saveCardSetting({ public: !snapshot.settings.public })} />
+        </DescribedRow>
+        <DescribedRow label={t("myProfile.avatar.animate")} description={t("myProfile.avatar.animateHint")} rowId="my-profile.avatar">
+          <Switch checked={snapshot.card?.avatar?.animate !== false} aria-label={t("myProfile.avatar.animate")} onClick={() => void saveProfileCard({ avatar: { animate: snapshot.card?.avatar?.animate === false } })} />
         </DescribedRow>
       </ProfileCard>
       <ProfileCard title={t("achievements.settings.notifications")} groupId="achievements.notifications">

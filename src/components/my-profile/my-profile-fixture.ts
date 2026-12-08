@@ -9,7 +9,7 @@ import { vi } from "vitest";
 
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
 import { levelFor, type AchievementSnapshot } from "../../../shared/achievements";
-import { mergeProfileCard, type ProfileCard, type ProfileCardPatch } from "../../../shared/profile-card";
+import { isEmptyProfileCard, mergeProfileCard, type ProfileCard, type ProfileCardPatch } from "../../../shared/profile-card";
 import { resetAchievementsForTests, setAchievementsFetcher } from "@/lib/achievements";
 import { resetServerFeatures } from "@/lib/server-features";
 import type { Routine, RoutineRun } from "@/lib/routines";
@@ -135,21 +135,27 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
   const saved: unknown[] = [];
   const cards: unknown[] = [];
   const reply = (body: unknown) => new Response(JSON.stringify(body ?? { error: "no route: GET" }), { status: body === null ? 404 : 200, headers: { "content-type": "application/json" } });
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(typeof input === "string" || input instanceof URL ? input : input.url), "http://localhost");
     // a read that carries a range (the Analytics tab's usage) is kept whole, its query and all; the rest by path
     const asked_path = url.search ? `${url.pathname}?${url.searchParams.toString()}` : url.pathname;
     asked.push(asked_path);
+    if (url.pathname === "/api/me/avatar") return reply({ ok: true, avatarUrl: init?.method === "DELETE" ? null : "/api/people/pr_sam/avatar?v=2" });
+    if (url.pathname === "/api/config" && init?.method === "PUT") {
+      const profile = (JSON.parse(String(init.body)) as { profile?: unknown }).profile ?? {};
+      return reply({ profile });
+    }
     return reply(answer(asked_path, options));
   }));
   const snapshot = fixture.snapshot ?? profileSnapshot(options.data === "none" ? "empty" : options.data, fixture.settings);
   resetServerFeatures();
   resetAchievementsForTests(options.data === "none" ? { status: "unavailable" } : { status: "ready", snapshot });
-  // the server's side of the settings: each save adds to what it keeps
+  // the server's side of the settings: each save adds to what it keeps.
+  // A card patch is recorded beside the settings patches, and the answer is the stored card.
   let kept = snapshot.settings;
   let storedCard: ProfileCard = snapshot.card ?? {};
   setAchievementsFetcher(async (path, init) => {
-    if (init?.method === "PUT") {
+    if (init?.method === "PUT" && path.endsWith("/settings")) {
       const body = JSON.parse(String(init.body)) as { settings?: Partial<AchievementSnapshot["settings"]>; card?: ProfileCardPatch };
       if (body.settings) {
         saved.push(body.settings);
@@ -157,10 +163,13 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
       }
       if (body.card) {
         cards.push(body.card);
+        saved.push(body.card);
         storedCard = mergeProfileCard(storedCard, body.card);
-        snapshot.card = storedCard;
+        if (isEmptyProfileCard(storedCard)) delete snapshot.card;
+        else snapshot.card = storedCard;
       }
-      return reply({ settings: kept, ...(body.card ? { card: storedCard } : {}) });
+      const stored = isEmptyProfileCard(storedCard) ? undefined : storedCard;
+      return reply({ settings: kept, ...(stored ? { card: stored } : {}) });
     }
     return path.endsWith("/api/me/achievements") && options.data !== "none" ? reply(snapshot) : reply(options.data === "none" ? null : { ok: true });
   });

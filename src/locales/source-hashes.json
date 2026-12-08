@@ -20349,7 +20349,22 @@
       "myProfile.analytics.botHoursNote": "25b50ac3b6f9515da1cbcc55e8bf3e927d89894b7018bbabe1690bed6d21f15a",
       "myProfile.analytics.botFigures": "e34050c290d9fbeee35a280bbd0901330dbecb9afcd37077574ab704c16791ad",
       "myProfile.analytics.noBots": "0456b6f45a1f538c3686c3efe14a90898a4851bbcd6421c2eec0498eb5ed4202",
-      "myProfile.analytics.empty": "e4abe2b7288d8a3ab804283bd1c49636b1db5ac9b495eb8b50aea231d719c4b8"
+      "myProfile.analytics.empty": "e4abe2b7288d8a3ab804283bd1c49636b1db5ac9b495eb8b50aea231d719c4b8",
+      "myProfile.avatar.change": "98f3bb8d36e0a41e94416319f9cf559a2ed92eb1c8a4bc5872ae85a624378e64",
+      "myProfile.avatar.upload": "25d0eba68bdc16881b7358c43b5f22995e6068fa0dcf8a8d213cd1f7395992d3",
+      "myProfile.avatar.uploadHint": "8da5a120fa8723cbbe40dcc32e19b15a3cb7061894704062ca4100f0f7c9ee7b",
+      "myProfile.avatar.animated": "8f3daceb9903f1e7dde1968e01f56636bdf2355f2bf22008dba8be99747e111a",
+      "myProfile.avatar.animatedHint": "d0b64ddbd740d5ea1080935d08b644e21fbce1c866b70f04e96d3ecbb2b6dafb",
+      "myProfile.avatar.initials": "3e7ffee60e5845800e43f8f82ef6b8c033213ac2598ddbee4bbcaa139dc6ac4d",
+      "myProfile.avatar.initialsTitle": "3e7ffee60e5845800e43f8f82ef6b8c033213ac2598ddbee4bbcaa139dc6ac4d",
+      "myProfile.avatar.initialsBody": "1984f8bcc71b6f5b3f5c1950e38e3003663d3a92b95985df52b91c097e6b63fc",
+      "myProfile.avatar.animate": "f5e99ab6e4d6568b73241554a028215808c898574c0adbffd16bb6d5e7764b87",
+      "myProfile.avatar.animateHint": "27c408f95d355a7461d1bd5afa18c6dcaedc2ff0056b20070bd59ffe95d97bd8",
+      "myProfile.avatar.saved": "75e8f86f059fff67e6c9f210f1fa251f6668bb7664c325baec2572fe954326ac",
+      "myProfile.avatar.removed": "0dc84a9e223071184675092567c5dc2d1e0f54a91cb154702035ebae559ab469",
+      "myProfile.avatar.animatedSaved": "887907a5cf161e44659485a66b7ea4c3456da25ea62666e7d37b70642922a5fc",
+      "myProfile.avatar.type": "05c3ce9d62c1c6d78c5260b17da665b88bfbcb19e3449914db16c7b793777fe2",
+      "myProfile.avatar.animatedType": "1efaa167eac2c074e158ef00dd4584e005b9fc2484bac11d79a192499669c2b9"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

@@ -5,7 +5,8 @@
 // (src/lib/perspicax-org.ts loadOrgPeople), read again here so the sidebar,
 // rooms and pickers draw the new picture. A component that holds people
 // listens to PERSON_AVATAR_EVENT.
-import { personAvatarSrc } from "@/lib/profile-management";
+import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
+import { managedProfile, personAvatarSrc } from "@/lib/profile-management";
 
 export const PERSON_AVATAR_EVENT = "sagax:person-avatar";
 
@@ -88,4 +89,150 @@ export function uploadOwnAvatar(image: Blob): Promise<string | null> {
 /** DELETE /api/me/avatar; null. */
 export function removeOwnAvatar(): Promise<string | null> {
   return send({ method: "DELETE" });
+}
+
+/** Where an animated avatar plays. `profile` is the profile head; `hover` plays
+ * only while the pointer is over the face; `still` never plays. */
+export type AvatarMotion = "profile" | "hover" | "still";
+
+/** Which picture a surface draws. */
+export type AvatarSource = "animated" | "still" | "initials";
+
+/** A stored GIF, WebP or PNG attachment, the same shape as
+ * `animatedAvatarUrlSchema`, or a data URL of those types (the gallery). */
+const STORED_ANIMATED = /^\/api\/attachments\/[A-Za-z0-9-]+\.(?:png|gif|webp)$/;
+const DATA_ANIMATED = /^data:image\/(?:gif|webp|png|apng);base64,[A-Za-z0-9+/]+={0,2}$/;
+const DATA_STILL = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function animatedAvatarSrc(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value) return undefined;
+  if (STORED_ANIMATED.test(value) || DATA_ANIMATED.test(value)) return value;
+  return undefined;
+}
+
+/** A still the profile may draw: this server's people photo, or a PNG or JPEG
+ * data URL the operator saved. Anything else stays initials. */
+export function profilePhotoSrc(value: unknown): string | undefined {
+  return personAvatarSrc(value) ?? (typeof value === "string" && DATA_STILL.test(value) ? value : undefined);
+}
+
+/** The still shown for the signed-in person, so another surface can tell their
+ * face from a colleague's and play their animation on hover. */
+export function shownProfilePhoto(config: { profile?: { avatarUrl?: unknown } | null; viewer?: unknown } | null | undefined): string | undefined {
+  if (!config) return undefined;
+  return managedProfile(config.viewer)?.avatarUrl ?? profilePhotoSrc(config.profile?.avatarUrl);
+}
+
+/** The picture a surface draws. Still when motion is reduced, the switch is
+ * off, the surface is not the profile and the pointer is away, or there is
+ * no animated file. */
+export function avatarDraw(input: {
+  stillUrl?: string | null;
+  animatedUrl?: string | null;
+  animate?: boolean;
+  motion?: AvatarMotion;
+  hovering?: boolean;
+  reduced?: boolean;
+}): { source: AvatarSource; src?: string } {
+  const still = input.stillUrl || undefined;
+  const animated = animatedAvatarSrc(input.animatedUrl);
+  const motion = input.motion ?? "hover";
+  const play = Boolean(animated) && input.animate !== false && !input.reduced && motion !== "still" && (motion === "profile" || input.hovering === true);
+  if (play && animated) return { source: "animated", src: animated };
+  if (still) return { source: "still", src: still };
+  return { source: "initials" };
+}
+
+const ANIMATED_MIME = new Set(["image/gif", "image/webp", "image/png", "image/apng"]);
+
+/** GIF, WebP or PNG (APNG). JPEG is never an animated avatar. */
+export function animatedAvatarFile(file: { type: string; name: string }): boolean {
+  const name = file.name.toLowerCase();
+  if (file.type === "image/jpeg" || file.type === "image/jpg" || name.endsWith(".jpg") || name.endsWith(".jpeg")) return false;
+  if (ANIMATED_MIME.has(file.type)) return true;
+  return file.type === "" && /\.(gif|webp|png|apng)$/.test(name);
+}
+
+/** PNG, JPEG or WebP, the still the crop already accepts. */
+export function stillAvatarFile(file: { type: string }): boolean {
+  return file.type === "image/png" || file.type === "image/jpeg" || file.type === "image/webp";
+}
+
+/** POST /api/attachments, then the stored URL the card may name. */
+export async function storeAnimatedAvatar(file: File): Promise<string> {
+  if (!animatedAvatarFile(file)) throw new OwnAvatarError("avatar_type");
+  const uploadId = crypto.randomUUID();
+  let res: Response;
+  try {
+    res = await fetch(`/api/attachments?uploadId=${encodeURIComponent(uploadId)}`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": file.type || "application/octet-stream" },
+      body: file,
+    });
+  } catch {
+    throw new OwnAvatarError("network");
+  }
+  const body = await res.json().catch(() => ({})) as { path?: unknown };
+  const url = typeof body.path === "string" ? botAvatarUrlFromStoredPath(body.path) : null;
+  if (!res.ok || !url || url.endsWith(".jpg")) throw new OwnAvatarError(res.ok ? "avatar_type" : "avatar_rejected");
+  return url;
+}
+
+/** The operator's photo on a personal server: PUT /api/config, the same body
+ * Settings > Account already sends. A JPEG data URL stays under the field's
+ * length; the current name and email go with it so they are not wiped. */
+export async function saveOperatorAvatar(current: { name?: string; email?: string }, avatarUrl: string): Promise<{ name: string; email: string; avatarUrl: string }> {
+  if (avatarUrl.length > 300_000) throw new OwnAvatarError("avatar_too_large");
+  const profile = {
+    name: current.name?.trim() ?? "",
+    email: current.email?.trim().toLowerCase() ?? "",
+    avatarUrl,
+  };
+  let res: Response;
+  try {
+    res = await fetch("/api/config", {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ profile }),
+    });
+  } catch {
+    throw new OwnAvatarError("network");
+  }
+  if (!res.ok) throw new OwnAvatarError("avatar_unreachable");
+  const body = await res.json().catch(() => ({})) as { profile?: { name?: string; email?: string; avatarUrl?: string } };
+  return {
+    name: body.profile?.name ?? profile.name,
+    email: body.profile?.email ?? profile.email,
+    avatarUrl: body.profile?.avatarUrl ?? profile.avatarUrl,
+  };
+}
+
+/** The cropped still as a JPEG data URL, so the operator path stays under the
+ * profile field's length (a PNG data URL of the same square can exceed it). */
+export function jpegDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth || 256;
+      canvas.height = image.naturalHeight || 256;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        URL.revokeObjectURL(url);
+        reject(new OwnAvatarError("avatar_unreadable"));
+        return;
+      }
+      ctx.drawImage(image, 0, 0);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new OwnAvatarError("avatar_unreadable"));
+    };
+    image.src = url;
+  });
 }

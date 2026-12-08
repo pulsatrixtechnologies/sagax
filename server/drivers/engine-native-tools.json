@@ -182,8 +182,8 @@
       ]
     },
     "kimi": {
-      "version": "2.9.0",
-      "captured": "2026-12-04",
+      "version": "2.9.1",
+      "captured": "2026-12-08",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "Agent",

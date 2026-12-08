@@ -151,6 +151,7 @@ Rules only. How the code works (files, routes, tests, history) lives in
 - Never show a message's content on the car's screen (2026-10-30).
 - CarPlay template changes wait for acknowledgment or visible stack changes. After edits, run the scene and call controller tests in `SagaxAppTests` (see `docs/ios-carplay.md`, #6008).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
+- Apple Watch display cards use optional `watchCards` in the fleet snapshot. CompanionCore validates the documents and resolves the visible stack against the roster and expiration. The stack opens ahead of the kept bot's hub and takes its accent from the sending bot. The isolated confirmation fixture is `-watch-demo card-hero`.
 - An in-person meeting on the watch shows a red pill while it listens, and ends in the online notetaker's notes kept in the bot's memory; only the audio source differs (2026-11-20, #5130).
 
 ## People, groups and peers

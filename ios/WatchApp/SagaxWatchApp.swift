@@ -47,7 +47,21 @@ private enum WatchDemo {
         return arguments[option + 1]
     }
 
-    static let server = DemoServer(language: DemoLanguage(identifier: Bundle.main.preferredLocalizations.first))
+    static let server = DemoServer(
+        language: DemoLanguage(identifier: Bundle.main.preferredLocalizations.first),
+        watchCards: cards
+    )
+
+    private static var cards: [WatchDisplayCard] {
+        guard screen == "card-hero", let card = WatchDisplayCard(
+            id: "demo-confirmation", botId: "demo-pixel", template: .hero,
+            title: String(localized: "Review outline"),
+            subtitle: String(localized: "Reminder created"),
+            footnote: String(localized: "Tomorrow morning"),
+            action: .init(label: String(localized: "Talk"), intent: .openChat)
+        ) else { return [] }
+        return [card]
+    }
 }
 #endif
 
@@ -60,6 +74,7 @@ enum WatchDestination: Hashable {
     case waiting
     case meeting(String)
     case pickBot
+    case hub
 }
 
 private struct WatchHome: View {
@@ -71,6 +86,7 @@ private struct WatchHome: View {
     @AppStorage(WatchChosenBot.storageKey) private var chosenBotId = ""
     @State private var path: [WatchDestination] = []
     @State private var rows: [WatchBotRow] = []
+    @State private var displayCards: [WatchDisplayCard] = []
     @State private var loaded = false
     @State private var failed = false
     @State private var unreachable = false
@@ -98,9 +114,13 @@ private struct WatchHome: View {
                     notice("No bots yet.", systemImage: "person.crop.circle")
                 case .roster:
                     if let chosen, !picking {
-                        WatchBotHubView(row: chosen, session: session) {
-                            path = []
-                            picking = true
+                        TimelineView(.explicit(cardExpirations)) { _ in
+                            let pages = WatchDisplayPage.active(cards: displayCards, bots: rows.map(\.bot), at: .now)
+                            if !pages.isEmpty || showEmptyDeck {
+                                WatchDisplayStack(pages: pages)
+                            } else {
+                                hub(chosen)
+                            }
                         }
                     } else {
                         picker
@@ -136,6 +156,8 @@ private struct WatchHome: View {
                 case .pickBot:
                     picker
                         .navigationTitle("Choose a bot")
+                case .hub:
+                    if let chosen { hub(chosen) }
                 }
             }
         }
@@ -166,7 +188,7 @@ private struct WatchHome: View {
                     path = [.history(pixel.id), .chat(pixel.id, threadId: past.threadId)]
                 } else if WatchDemo.screen == "inbox" {
                     path = [.waiting]
-                } else if WatchDemo.screen == "hub", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
+                } else if ["hub", "card-hero", "card-empty"].contains(WatchDemo.screen ?? ""), let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
                     choose(pixel.id)
                 } else if WatchDemo.screen == "pick" {
                     picking = true
@@ -201,6 +223,29 @@ private struct WatchHome: View {
         }
         .onChange(of: session.phoneCallEndedAt) { _, _ in
             call.phoneEnded()
+        }
+    }
+
+    private var cardExpirations: [Date] {
+        let now = Date.now
+        return [now] + displayCards.compactMap(\.expiresAt)
+            .map { Date(timeIntervalSince1970: $0 / 1_000) }
+            .filter { $0 > now }
+            .sorted()
+    }
+
+    private var showEmptyDeck: Bool {
+        #if DEBUG
+        WatchDemo.screen == "card-empty"
+        #else
+        false
+        #endif
+    }
+
+    private func hub(_ row: WatchBotRow) -> some View {
+        WatchBotHubView(row: row, session: session) {
+            picking = true
+            path = []
         }
     }
 
@@ -269,6 +314,7 @@ private struct WatchHome: View {
             let cardBots = Set((await waiting)?.waiting.map(\.botId) ?? [])
             try Task.checkCancellation()
             rows = WatchRoster.rows(mine, transcripts: transcripts, cardBots: cardBots)
+            displayCards = snapshot.watchCards
             // A bot that left the person's list clears the kept choice.
             if let kept = WatchChosenBot.retainedId(storedId: chosenBotId, rows: rows) {
                 chosenBotId = kept

@@ -3062,6 +3062,16 @@ in `RailAligned`. The person enables it in Settings > Developer. When the rail f
 it sits beside the messages. In a narrow pane the composer reserves its height.
 Closing the card dismisses the current run, including steps that arrive later.
 
+#### Cartes d’affichage sur Apple Watch
+
+La pile précède le hub du bot gardé, accessible par le bouton de grille. Une
+carte de confirmation place le nom du bot et le contexte au-dessus d’un
+panneau blanc arrondi. Le titre, la note et l’action sont dans le panneau.
+Le point et l’action prennent l’accent du bot émetteur avec le calcul de
+contraste partagé. Le texte suit la langue de l’app et la taille système.
+Captures watchOS en français et en anglais avec `-watch-demo card-hero`.
+La montre conserve son apparence sombre sur le simulateur.
+
 ### 8.5 Réglages
 
 #### Settings layout: one card level, sub-pages for long settings

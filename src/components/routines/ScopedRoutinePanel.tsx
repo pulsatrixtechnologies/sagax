@@ -4,7 +4,7 @@
 // so a read-only or redacted routine stays that way.
 import { useEffect, useState } from "react";
 import { BOT_PANEL_BOUNDS, useDockedPanelWidth } from "@/components/DockedPanelResize";
-import { RoutinePanelPage } from "@/components/bot-settings/RoutinePanelPage";
+import { RoutinePanelPage } from "@/components/lazy-routine-editor";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import { openRoutineRun, type AppState } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";

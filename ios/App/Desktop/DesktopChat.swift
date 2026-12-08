@@ -23,7 +23,7 @@ struct DesktopChatChrome {
     /// The command allowlist, in the panel's Advanced > Permissions.
     var showAllowlist: () -> Void = {}
     var toggleInspector: () -> Void = {}
-    var openModelPicker: () -> Void = {}
+    var openModelPicker: (CGRect) -> Void = { _ in }
     /// Settings > Models and voice, where an engine is connected.
     var openEngines: () -> Void = {}
     /// `/loop status`: the Automations page (`showRoutines`, the list).
@@ -129,7 +129,7 @@ struct DesktopChatColumn: View {
             showPanel: { tab in model.showPanel(tab) },
             showAllowlist: { model.showPersona(.permissions) },
             toggleInspector: { toggleInspector() },
-            openModelPicker: { model.modelPickerOpen = true },
+            openModelPicker: { model.openModelMenu(fromChat: true, anchor: $0) },
             openEngines: {
                 model.settingsSection = .engines
                 model.modal = .settings
@@ -279,7 +279,7 @@ extension ChatView {
                     composerFocused = false
                     withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
                 },
-                openModel: { desktopChat?.openModelPicker() },
+                openModel: { desktopChat?.openModelPicker($0) },
                 openAllowlist: { desktopChat?.showAllowlist() },
                 toggleDictation: {
                     composerFocused = false

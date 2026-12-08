@@ -31,6 +31,8 @@ struct PersonaModelPage: View {
     @State private var saving = false
     /// What this page last wrote: the bot frame does not carry the field yet.
     @State private var keepWarm: String?
+    /// The Default model row, so the mode menu opens under it (#6163).
+    @State private var modelRowFrame: CGRect = .zero
 
     private var selection: ModelSelection { bot.currentTaskModelSelection }
     private var instance: Instance? { instances.first { $0.instanceId == selection.instanceId } }
@@ -84,7 +86,7 @@ struct PersonaModelPage: View {
             HStack(spacing: 20) {
                 DesktopText(Text("Default model"))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button { model.modelPickerOpen = true } label: {
+                Button { model.openModelMenu(fromChat: false, anchor: modelRowFrame) } label: {
                     HStack(spacing: 6) {
                         if let instance { ProviderMarkView(instance: instance, size: 13) }
                         Text(verbatim: modelLabel.isEmpty ? AppStrings.localized("Choose a model") : modelLabel)
@@ -105,6 +107,7 @@ struct PersonaModelPage: View {
                 .accessibilityLabel(Text("Default model"))
                 .accessibilityValue(Text(verbatim: modelLabel))
                 .accessibilityIdentifier("persona-model.default")
+                .shellFrame($modelRowFrame)
             }
             .frame(minHeight: 28)
             // desktop ModelLockLine: the reason, then "Open {bot}'s chat"

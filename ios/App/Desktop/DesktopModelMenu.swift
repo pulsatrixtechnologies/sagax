@@ -13,7 +13,8 @@ struct DesktopModelMenu: View {
     /// The bot as the open thread sees it (`projected(forThread:)`).
     let bot: Bot
     let close: () -> Void
-    let openProviders: () -> Void
+    /// Settings > Models. Nil when this menu was not opened from the chat (#6163).
+    var openProviders: (() -> Void)? = nil
 
     /// `MODE_MENU_WIDTH` (ModeMenu.tsx): 280 so Custom names its model whole.
     static let width: CGFloat = 280
@@ -101,9 +102,11 @@ struct DesktopModelMenu: View {
                     favoriteKeys: favorites.keys,
                     onPick: pick,
                     onStar: { favorites.toggle($0.key, session: session) },
-                    onManage: {
-                        close()
-                        openProviders()
+                    onManage: openProviders.map { open in
+                        {
+                            close()
+                            open()
+                        }
                     }
                 ) {
                     cascadeRow(

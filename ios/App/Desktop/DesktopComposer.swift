@@ -41,7 +41,7 @@ struct DesktopComposerPill: View {
     let attachPhotos: () -> Void
     let attachFiles: () -> Void
     let more: () -> Void
-    let openModel: () -> Void
+    let openModel: (CGRect) -> Void
     let openAllowlist: () -> Void
     let toggleDictation: () -> Void
     let send: () -> Void
@@ -52,6 +52,8 @@ struct DesktopComposerPill: View {
     @ObservedObject private var prefs = SidebarPrefsModel.shared
 
     @State private var modelLabel: String?
+    /// The chip's frame in the shell, so the mode menu opens above it (#6163).
+    @State private var modelChipFrame: CGRect = .zero
     /// The bot's realtime voice: false, the call button says "Calls need a
     /// realtime voice" and opens Settings > Voice (CallView.tsx, 2026-11-02).
     @State private var realtimeReady: Bool?
@@ -195,7 +197,7 @@ struct DesktopComposerPill: View {
     private var modelChip: some View {
         Button {
             menu = nil
-            openModel()
+            openModel(modelChipFrame)
         } label: {
             HStack(spacing: 4) {
                 Text(verbatim: modelLabel ?? "")
@@ -215,6 +217,7 @@ struct DesktopComposerPill: View {
         .accessibilityLabel(Text("Model: \(modelLabel ?? "")"))
         .accessibilityIdentifier("desktop-composer-model-chip")
         .desktopTourAnchor("model")
+        .shellFrame($modelChipFrame)
     }
 
     /// `ComposerPlusMenu` (useComposerVoice.ts plusItems): min 220 wide,

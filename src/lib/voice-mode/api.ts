@@ -380,14 +380,21 @@ async function streamVoiceModeSpeechOnce(
  * effort: an old server without the route still gets each turn's mark. */
 export async function voiceCallSession(
   botId: string,
-  state: "start" | "alive" | "end",
-  call: { callId: string; threadId?: string; language?: string },
+  state: "start" | "alive" | "end" | "confirm",
+  call: { callId: string; threadId?: string; language?: string; utteranceId?: string },
 ): Promise<boolean> {
   try {
     const res = await fetch(`${base(botId)}/call`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ state, callId: call.callId, ...(call.threadId ? { threadId: call.threadId } : {}), ...(call.language ? { language: call.language } : {}) }),
+      body: JSON.stringify({
+        state,
+        callId: call.callId,
+        ...(call.threadId ? { threadId: call.threadId } : {}),
+        ...(call.language ? { language: call.language } : {}),
+        ...(call.utteranceId ? { utteranceId: call.utteranceId } : {}),
+      }),
+      ...(state === "confirm" ? { signal: AbortSignal.timeout(2_000) } : {}),
       keepalive: state === "end",
     });
     return res.ok;

@@ -4232,7 +4232,7 @@ each tab's body, settings window); the pure rules are `src/lib/my-profile.ts`.
   Settings > Account for the operator of a personal server, nothing where the
   person cannot change it here.
 - Tabs: the bot page's pill tabs (`PillTabs`), 16px under the head:
-  General (the level card, My team, My computers), Achievements (the
+  General (the showcase, with the level card inside it, then My team and My computers), Achievements (the
   journal in 8.15.18), Routines (the week's digest), Knowledge.
   No Analytics tab before its lot. A tab switches in place and leaves the
   right panels open; a tab is a parameter of the `profile` view, and the
@@ -4361,6 +4361,30 @@ Tests: `src/lib/person-avatars.test.ts`, `src/lib/public-achievements.test.ts`,
 `MessageAuthor.avatar.dom.test.ts`, `ProfileAvatar.dom.test.ts`,
 `MyProfilePage.dom.test.ts`, `EditProfilePage.dom.test.ts`.
 
+### 8.15.20 My profile v2: the showcase (lot 6, M-20261207-034, M-20261207-048, M-20261207-056, D-20261207-031, D-20261207-032, D-20261207-079)
+
+General starts with the showcase (`src/components/my-profile/showcase/`).
+The level card sits inside it. My team and My computers stay under it.
+
+- The box uses the page panel. Its tiles and the level card use the existing
+  card box. Edit showcase is the section pill (`ProfileCardLink`).
+- Tiles, in the person's order: featured achievements (up to 6, unlocked),
+  the current streak while one runs, one featured bot, one featured app.
+  A streak of zero draws no streak tile. The head still shows its streak figure.
+- A bot tile drops when that bot is gone or hidden. An app tile drops when
+  the page is missing, a draft, revoked, or expired. The stored id stays, so
+  a return shows the tile again.
+- Edit showcase lists unlocked achievements, visible bots, and published apps
+  that have not expired. None clears the bot or the app. Pin and remove save
+  at once. A seventh achievement is refused, and the control says the showcase
+  holds 6.
+- Pin to showcase is on an unlocked achievement's window. A locked secret
+  stays masked. Share stays out (D-20261207-079).
+- The editor is the person's own. A colleague's page is a later lot.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery page --shot showcase-full,showcase-empty,showcase-editor`.
+Tests: `src/components/my-profile/showcase/tiles.test.ts`, `showcase.dom.test.ts`.
+
 ### 8.15.18 My profile v2: the achievements journal (lot 5, M-20261207-035, M-20261207-037, M-20261207-039, M-20261207-040, D-20261207-046, M-20261207-043, M-20261207-044, M-20261207-045, M-20261207-046, M-20261207-048, M-20261207-056)
 
 The Achievements tab is the journal (`src/components/achievements/journal/`).
@@ -4382,8 +4406,8 @@ The Tools page stays the grid in `AchievementsPage`.
   thin bar. A rule with steps is a checklist. A locked secret stays masked
   and is not filed under a sub-category.
 - A click opens the bot page's dialog: the state, the bar or the checklist,
-  the share of people when the server sends one, and the rewards. Pinning
-  to the showcase is a later lot.
+  the share of people when the server sends one, and the rewards. Pin to
+  showcase is in 8.15.20.
 
 Captures: `node scripts/capture/my-profile.mjs --gallery achievements --shot journal-summary,journal-column,journal-subcategory,journal-tiers,journal-progress,journal-criteria,journal-window-unlocked,journal-window-locked,journal-window-secret`.
 Tests: `achievements.inventory.dom.test.ts`, `journal/journal.dom.test.ts`,

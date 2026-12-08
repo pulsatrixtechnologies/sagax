@@ -1,11 +1,13 @@
 // The achievement's window (M-20261207-039): the bot page's dialog, over the
 // journal. State, the bar or the checklist, the share of people when the
-// server sends one, and the rewards. A locked secret stays masked. Pinning
-// it to the showcase is a later lot.
+// server sends one, and the rewards. A locked secret stays masked. An
+// unlocked one can be pinned to the showcase (lot 6, 8.15.20).
 import { ACHIEVEMENTS } from "../../../../shared/achievements-catalog";
 import type { AchievementItemState, Unlocks } from "../../../../shared/achievements";
+import { useAchievements } from "@/lib/achievements";
 import { t } from "@/lib/i18n";
 import { BotPageModal } from "../../bot-profile/BotPageModal";
+import { ShowcasePinButton } from "../../my-profile/showcase/ShowcasePinButton";
 import { MasteryUnlockPreview } from "../AchievementsPage";
 import { JournalCriteria, JournalProgressBar } from "./JournalList";
 import { presentAchievement } from "./present";
@@ -17,6 +19,7 @@ export function AchievementWindow({ id, state, unlocked, unlocks, onClose }: {
   unlocks: Unlocks;
   onClose: () => void;
 }) {
+  const pinned = useAchievements().snapshot?.card?.showcase?.achievements ?? [];
   const item = ACHIEVEMENTS.find((entry) => entry.id === id);
   if (!item) return null;
   const view = presentAchievement(item, state, unlocked, unlocks);
@@ -68,6 +71,7 @@ export function AchievementWindow({ id, state, unlocked, unlocks, onClose }: {
             <span className="achievement-row-tier text-[14px] font-medium">{view.tierLabel}</span>
           </div>
         </div>
+        {view.unlocked && !view.secret && <ShowcasePinButton id={item.id} achievements={pinned} />}
         {view.rewards.length > 0 && (
           <ul className="flex flex-col gap-0.5 text-[13px] leading-5 text-ink-secondary">
             {view.rewards.map((line) => <li key={line}>{line}</li>)}

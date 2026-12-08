@@ -1,7 +1,7 @@
 // My profile's own page (#6179; My profile v2, lot 1 [M-20261207-034, M-20261207-037, M-20261207-041,
 // M-20261207-056]): one scrolling page in the profile's frame, like a bot page. A 150px banner with its round buttons
 // (the banner button, the gear, then Close), the person's photo over the banner's lower edge, their name with their title beside it, one
-// grey line and their own figures on the right; then tabs: General (the level card, My team, My computers),
+// grey line and their own figures on the right; then tabs: General (the showcase, with the level card inside it, then My team and My computers),
 // Achievements (the Achievements screen), Routines (the week's digest) and Knowledge (what their bots know and
 // follow). The gear opens the profile's own settings window, the `profile-edit` view.
 //

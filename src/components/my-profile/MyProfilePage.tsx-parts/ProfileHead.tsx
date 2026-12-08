@@ -39,10 +39,10 @@ export function ProfileStats({ points: total, streak = 0, counts }: { points?: n
 
 /** The level card: the level, its bar and what is left to the next one. Under 560px of column the bar takes its own
  * line under the two, so a long sentence (French) never pushes the card past the page. */
-export function LevelCard({ snapshot }: { snapshot: Pick<AchievementSnapshot, "points" | "level"> }) {
+export function LevelCard({ snapshot, className }: { snapshot: Pick<AchievementSnapshot, "points" | "level">; className?: string }) {
   const { level } = snapshot;
   return (
-    <div data-my-profile-level="" className={cn("mt-[18px] flex items-center gap-x-3 gap-y-2 px-[18px] py-3.5 text-[14px] leading-5 @max-[560px]/profile:flex-wrap @max-[560px]/profile:justify-between", PROFILE_CARD_BOX)}>
+    <div data-my-profile-level="" className={cn("mt-[18px] flex items-center gap-x-3 gap-y-2 px-[18px] py-3.5 text-[14px] leading-5 @max-[560px]/profile:flex-wrap @max-[560px]/profile:justify-between", PROFILE_CARD_BOX, className)}>
       <strong className="shrink-0 font-semibold text-ink">{t("achievements.level", { level: level.level })}</strong>
       <div className="achievement-progress min-w-[80px] flex-1 @max-[560px]/profile:order-last @max-[560px]/profile:basis-full" style={{ ["--tier" as string]: `var(${PERSON_PROFILE_HUE})` }} role="progressbar" aria-valuemin={0} aria-valuemax={level.to - level.from} aria-valuenow={snapshot.points - level.from} aria-label={t("achievements.nextLevel")}>
         <span style={{ width: `${levelProgress(snapshot)}%` }} />

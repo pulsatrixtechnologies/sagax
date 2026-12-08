@@ -128,8 +128,8 @@ export interface VoiceCallOptions {
   speech?: typeof streamVoiceModeSpeech;
   /** Keep all sentences of a reply on the same local voice. */
   localSpeech?: boolean;
-  /** the streaming voice socket (default: one per call when the setting is
-   * on and no `speech` is injected) */
+  /** the streaming voice socket (default: one per call when no `speech`
+   * is injected). A failed socket falls back to one request a sentence. */
   speechSocket?: SpeechSocket | null;
   /** the enrolled voice (default: this computer's, from localStorage) */
   voiceprint?: Voiceprint | null;
@@ -287,6 +287,8 @@ export class VoiceCall {
 
   constructor(options: VoiceCallOptions) {
     this.o = options;
+    // fullDuplex is whether this call runs that path (the server, via
+    // callSettingsOn). A stored switch is not read.
     this.state = { ...INITIAL_CALL, duplex: options.settings().fullDuplex === true };
     this.now = options.now ?? (() => performance.now());
     this.voiceprint = options.voiceprint !== undefined ? options.voiceprint : readVoiceprint();
@@ -392,7 +394,7 @@ export class VoiceCall {
     // the voice's socket opens beside the ears; the call never waits on it
     // (its own SPEECH_OPEN_MS decides, then POST speaks)
     this.speechSocket = this.o.speechSocket !== undefined ? this.o.speechSocket
-      : !this.o.speech && this.o.settings().streamingVoice !== false
+      : !this.o.speech
         ? new SpeechSocket({ botId: this.o.botId, threadId: this.o.threadId, voice: this.o.voice })
         : null;
     void this.speechSocket?.connect();
@@ -998,8 +1000,9 @@ export class VoiceCall {
     // that stream in, from any source, follow the person's pause preference.
     const uploads = this.o.localSpeech === true && !this.transcriber.streaming;
     if (uploads) this.turns.setSteady(pause); else this.turns.setPause(pause);
-    // "Faster end of turn": how the voice ends counts (never in Patient, never on a call that uploads each phrase)
-    this.turns.setProsody(!uploads && settings.fasterEndOfTurn !== false && pause !== "patient" && settings.input !== "push");
+    // Intonation may end a turn sooner. Never in Patient, never on push to
+    // talk, never on a call that uploads each phrase. A stored off is ignored.
+    this.turns.setProsody(!uploads && pause !== "patient" && settings.input !== "push");
     const level = rms(frame);
     const probability = await this.vad.probability(frame);
     const pitch = this.turns.prosody && probability >= 0.3 ? estimatePitch(frame) : null;
@@ -1219,6 +1222,7 @@ export class VoiceCall {
   // ── the state machine's effects ────────────────────────────────────────
 
   private dispatch(event: CallEvent): void {
+    // The server path for this call, not a stored switch.
     const duplex = this.o.settings().fullDuplex === true;
     if (this.state.duplex !== duplex) this.state = { ...this.state, duplex };
     // A turn that starts right after the last one, before the bot said a

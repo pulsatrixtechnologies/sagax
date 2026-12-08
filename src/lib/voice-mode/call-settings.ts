@@ -4,7 +4,7 @@
 // preferences that travel): a microphone and a room belong to a computer.
 import { useSyncExternalStore } from "react";
 
-import { defaultFullDuplex, FULL_DUPLEX_REV, thisVoiceBuild } from "./voice-build";
+import { FULL_DUPLEX_REV } from "./voice-build";
 
 export const CALL_SETTINGS_KEY = "omb.voiceCall.v1";
 export { FULL_DUPLEX_REV };
@@ -26,19 +26,17 @@ export interface CallSettings {
   advancedOpen: boolean;
   /** live captions beside the desktop mascot during a call (on when absent) */
   captions?: boolean;
-  /** Advanced: speak the answer over one socket to xAI's streaming text to
-   * speech, from its first clause (speech-stream.ts); off: one request per
-   * sentence. Falls back on its own when the socket fails. */
+  /** Always on. A stored false is ignored. The socket falls back to one
+   * request a sentence on its own when it fails (speech-stream.ts). */
   streamingVoice: boolean;
-  /** Advanced: the voice's ending (pitch and energy) may end a turn sooner
-   * or later (prosody.ts); never in Patient */
+  /** Always on. A stored false is ignored. Intonation is still skipped
+   * for Patient, push to talk, and a call that uploads each phrase. */
   fasterEndOfTurn: boolean;
-  /** Advanced: talking while the bot works or speaks cancels that reply
-   * and never stacks the next ones. Off: words said while it works join
-   * that turn (a steer). Off by default on every channel. */
+  /** Effective duplex for this call. Always wanted; callSettingsOn turns
+   * it off only where the server does not run that path. A stored false
+   * is ignored. */
   fullDuplex: boolean;
-  /** Intent marker: a stored true without rev 3 is the 0.5.x default-on,
-   * not a person turning the switch on. */
+  /** Kept so a stored record stays shaped the same. Not read. */
   fullDuplexRev?: number;
 }
 
@@ -48,7 +46,7 @@ export const CALL_PAUSES: readonly CallPause[] = ["short", "normal", "patient"];
 export const DEFAULT_CALL_SETTINGS: CallSettings = {
   input: "auto", onlyMyVoice: true, earcons: true, thinkingCue: true, pause: "normal",
   advancedOpen: false, captions: true, streamingVoice: true, fasterEndOfTurn: true,
-  fullDuplex: defaultFullDuplex(thisVoiceBuild()), fullDuplexRev: FULL_DUPLEX_REV,
+  fullDuplex: true, fullDuplexRev: FULL_DUPLEX_REV,
 };
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
@@ -73,24 +71,18 @@ export function cleanCallSettings(value: unknown): CallSettings {
     pause: CALL_PAUSES.includes(record.pause as CallPause) ? (record.pause as CallPause) : DEFAULT_CALL_SETTINGS.pause,
     advancedOpen: typeof record.advancedOpen === "boolean" ? record.advancedOpen : DEFAULT_CALL_SETTINGS.advancedOpen,
     captions: typeof record.captions === "boolean" ? record.captions : DEFAULT_CALL_SETTINGS.captions,
-    streamingVoice: typeof record.streamingVoice === "boolean" ? record.streamingVoice : DEFAULT_CALL_SETTINGS.streamingVoice,
-    fasterEndOfTurn: typeof record.fasterEndOfTurn === "boolean" ? record.fasterEndOfTurn : DEFAULT_CALL_SETTINGS.fasterEndOfTurn,
-    fullDuplex: duplexFromRecord(record),
+    streamingVoice: true,
+    fasterEndOfTurn: true,
+    fullDuplex: true,
     fullDuplexRev: FULL_DUPLEX_REV,
   };
 }
 
-function duplexFromRecord(record: Record<string, unknown>): boolean {
-  const rev = typeof record.fullDuplexRev === "number" ? record.fullDuplexRev : 0;
-  if (typeof record.fullDuplex === "boolean" && rev >= FULL_DUPLEX_REV) return record.fullDuplex;
-  return DEFAULT_CALL_SETTINGS.fullDuplex;
-}
-
-/** The settings a call runs with: "Full duplex" only where the server runs
- * that path. Elsewhere a turn sent on the words heard so far would be an
- * ordinary message of its own, answered beside the final one. */
+/** The settings a call runs with. Duplex follows the server only: a stored
+ * off does not turn it off, and a server that does not run that path does
+ * not get a turn sent on the words heard so far. */
 export function callSettingsOn(settings: CallSettings, serverDuplex: boolean): CallSettings {
-  return settings.fullDuplex && !serverDuplex ? { ...settings, fullDuplex: false } : settings;
+  return settings.fullDuplex === serverDuplex ? settings : { ...settings, fullDuplex: serverDuplex };
 }
 
 export function readCallSettings(store: Storage | null = storage()): CallSettings {

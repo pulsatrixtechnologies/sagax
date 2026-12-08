@@ -1,6 +1,6 @@
-// The voice of a call on a chosen speech source: the speech socket when
-// "Streaming voice" is on, one request a sentence otherwise, and always on
-// the call's own source.
+// The voice of a call on a chosen speech source: the speech socket, and
+// one request a sentence when that socket never opens. Always on the
+// call's own source.
 import { describe, expect, it, vi } from "vitest";
 
 import { localCallVoice } from "./local-call";
@@ -31,11 +31,11 @@ class Socket {
 const voiceOf = (tts: string) => () => ({ voice: "", speed: 1, language: "en", tts, stt: tts, voices: {} }) as unknown as VoiceModeSettings;
 
 describe("the voice of a call on a chosen speech source", () => {
-  it("speaks on the call's speech socket when Streaming voice is on, and keeps a computer or model server on its own call", async () => {
+  it("speaks on the call's speech socket, and keeps a computer or model server on its own call", async () => {
     const urls: string[] = [];
     const open = (tts: string) => {
       const wired = localCallVoice({
-        botId: "quasar", threadId: () => "thread", voice: voiceOf(tts), streamingVoice: true,
+        botId: "quasar", threadId: () => "thread", voice: voiceOf(tts),
         socket: (url) => {
           urls.push(url);
           return new Socket() as unknown as WebSocket;
@@ -59,20 +59,18 @@ describe("the voice of a call on a chosen speech source", () => {
     hosted.close();
   });
 
-  it("says one sentence a request when Streaming voice is off, and when the socket never opens", async () => {
+  it("always opens the socket, and says one sentence a request when the socket never opens", async () => {
     const post = vi.fn(async (_botId: string, _text: string) => null);
-    const off = localCallVoice({ botId: "quasar", threadId: () => "thread", voice: voiceOf("server:studio"), streamingVoice: false, post });
-    expect(off.speechSocket).toBeNull();
-    await off.speech!("quasar", "Hello.", voiceOf("server:studio")(), "thread");
-    expect(post).toHaveBeenCalledTimes(1);
+    const wired = localCallVoice({ botId: "quasar", threadId: () => "thread", voice: voiceOf("server:studio"), post });
+    expect(wired.speechSocket).not.toBeNull();
     const refused = localCallVoice({
-      botId: "quasar", threadId: () => "thread", voice: voiceOf("server:studio"), streamingVoice: true, post,
+      botId: "quasar", threadId: () => "thread", voice: voiceOf("server:studio"), post,
       socket: () => new Socket(true) as unknown as WebSocket,
     }).speechSocket!;
     expect(await refused.connect()).toBe(false);
     expect(refused.streaming).toBe(false);
     await refused.speak("quasar", "Hello again.", voiceOf("server:studio")(), "thread");
-    expect(post).toHaveBeenCalledTimes(2);
-    expect(post.mock.calls[1]![1]).toBe("Hello again.");
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0]![1]).toBe("Hello again.");
   });
 });

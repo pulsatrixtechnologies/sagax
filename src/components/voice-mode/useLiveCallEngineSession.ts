@@ -88,8 +88,9 @@ export function useLiveCallEngineSession(args: {
       botId: bot.id,
       threadId,
       voice,
-      // its voice: the call's speech socket ("Streaming voice"), else one request a sentence
-      ...localCallVoice({ botId: bot.id, threadId, voice, streamingVoice: readCallSettings().streamingVoice !== false }),
+      // the call's speech socket, from the first words; a failed socket
+      // falls back to one request a sentence
+      ...localCallVoice({ botId: bot.id, threadId, voice }),
       transcriber: new LiveTranscriber({
         botId: bot.id,
         threadId,
@@ -337,7 +338,7 @@ export function useLiveCallEngineSession(args: {
           // a barge-in says how much of the cut answer the person heard
           ...(interrupted ? { interrupted: true, ...(cut ? { heard: cut.heard, unheard: cut.unheard } : {}) } : {}),
           ...(language && language !== "auto" ? { language } : {}),
-          ...(callSettingsOn(readCallSettings(), route.duplex).fullDuplex ? { duplex: true } : {}),
+          ...(route.duplex ? { duplex: true } : {}),
           ...(speculative ? { speculative: true } : {}),
           // where this turn's seconds went on the page (Events lens)
           ...(metrics ? { timing: clientTurnTiming(metrics, performance.now()) } : {}),

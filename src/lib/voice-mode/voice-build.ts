@@ -1,8 +1,7 @@
-// Which builds hear full-duplex by default (issue #292). None: the
-// Advanced toggle turns it on, and the server honours it only with
-// SAGAX_VOICE_FULL_DUPLEX=1.
+// Full-duplex is on for every channel. The switch is gone. The server
+// runs that path unless SAGAX_VOICE_FULL_DUPLEX=0. A stored off is ignored.
 
-/** Rev 3: the "on" every 0.5.x build stored as its default is dropped. */
+/** Rev 3 marked a person's own choice. The choice is no longer read. */
 export const FULL_DUPLEX_REV = 3;
 
 export interface VoiceBuildChannel {
@@ -14,9 +13,9 @@ export interface VoiceBuildChannel {
   publicRelease?: boolean;
 }
 
-/** Full-duplex is off by default on every channel. */
+/** Full-duplex is on for every channel. */
 export function defaultFullDuplex(_channel: VoiceBuildChannel = {}): boolean {
-  return false;
+  return true;
 }
 
 function envFlag(name: string): boolean {

@@ -1489,7 +1489,6 @@
   "chat.gotoGroup.count": "{count} conversaciones",
   "chat.gotoGroup.menu": "Conversaciones",
   "chat.gotoGroup.with": "{count} conversaciones con",
-  "voiceMode.call.fullDuplexHelp": "Hable por encima del bot en cualquier momento. El habla detiene la respuesta hablada en curso. Un tema nuevo mientras piensa deja ese trabajo en marcha. Desactivado por defecto. El interruptor no tiene efecto si el servidor no tiene SAGAX_VOICE_FULL_DUPLEX=1. Actívelo para interrumpir; déjelo apagado para que las palabras dichas mientras trabaja se unan a ese turno.",
   "voiceMode.failure.busy": "El modelo está saturado en este momento. Inténtalo de nuevo en un minuto.",
   "voiceMode.failure.connection": "Se perdió la conexión con eso. Dilo de nuevo en un momento.",
   "voiceMode.failure.generic": "Eso no funcionó por mi lado. Los detalles están en el chat.",

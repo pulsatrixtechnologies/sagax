@@ -408,11 +408,10 @@ async function runLocal(origin: string, api: Api, bot: { id: string; threadId: s
   const player = new TimelinePlayer();
   const voiceSettings = () => ({ voice, speed: 1, language: "en", tts: provider, stt: provider, voices: { [provider]: voice } }) as never;
   // The call speaks as this tree's page wires it: through
-  // src/lib/voice-mode/local-call.ts when the tree has it (the speech socket,
-  // unless BENCH_STREAMING_VOICE=0), one request a sentence before it did.
+  // src/lib/voice-mode/local-call.ts (the speech socket, from the first
+  // words). A socket that fails falls back to one request a sentence.
   const wired = await import("../src/lib/voice-mode/local-call.ts").then((module: { localCallVoice?: (options: Record<string, unknown>) => Record<string, unknown> }) => module.localCallVoice?.({
     botId: bot.id, threadId: () => threadId, voice: voiceSettings, post: speech,
-    streamingVoice: process.env.BENCH_STREAMING_VOICE !== "0",
     socket: (url: string) => new WebSocket(hostOf(url), { headers: { origin } }),
   }), () => undefined);
   setup.localSpeaksOnSocket = Boolean(wired?.speechSocket);

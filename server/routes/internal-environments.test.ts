@@ -465,6 +465,31 @@ describe("createInternalEnvironmentsRoutes", () => {
     expect(routed).toEqual(["mac-mini-dada", "pc-de-nimbus"]);
   });
 
+  it("a computer the person names stops being an ordered pick", async () => {
+    let auto: Record<string, unknown> = {
+      auto: true, selected: "this_computer", routine: false, sandboxConfigured: true, desktopMounted: true,
+      fromOrder: true, device: "laptop", order: ["computer:laptop", "cloud"], orderKind: "asked",
+      computers: [
+        { key: "laptop", name: "Laptop", platform: "darwin", online: true, access: "always" },
+        { key: "tower", name: "Tower", platform: "linux", online: true, access: "always" },
+      ],
+    };
+    const route = createInternalEnvironmentsRoutes(baseDeps({
+      isPerspicax: () => true,
+      turnWorkplace: () => ({ generation: "g1", decision: { principal: "pr_a" }, auto }) as never,
+      setTurnWorkplaceAuto: (_thread: string, next: unknown) => { auto = next as Record<string, unknown>; },
+      setTurnWorkplaceDevice: () => undefined,
+      desktopConnected: () => true,
+    } as never));
+    const { sent } = await call(route, {
+      path: "/api/internal/workplace/mcp",
+      body: { method: "tools/call", params: { name: "computer_select", arguments: { computer: "Tower", reason: "the files are there" } } },
+    });
+    expect((sent[0]!.body as { result: { isError?: boolean } }).result.isError).toBeUndefined();
+    expect(auto.fromOrder).toBe(false);
+    expect(auto.device).toBe("tower");
+  });
+
   it("computer/select names their computers and routes the turn to one of them", async () => {
     const computers = [
       { key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, access: "always" as const },

@@ -28,6 +28,9 @@ export interface FakeDesktop {
   /** Progress steps sent for a job, and whether the server took them. */
   progress: { message: string; ok: boolean }[];
   tunnelOpen: Promise<void>;
+  /** Stop polling without telling the server this computer left. */
+  pause(): void;
+  resume(): void;
   close(): Promise<void>;
 }
 
@@ -66,7 +69,9 @@ export async function connectFakeDesktop(options: {
   const opened: string[] = [];
   const progressSent: { message: string; ok: boolean }[] = [];
   const abort = new AbortController();
+  let pollAbort = new AbortController();
   let stopped = false;
+  let paused = false;
   const handle = async (operation: Operation, jobId: string): Promise<unknown> => {
     if (operation.action === "stage_file") {
       const name = String(operation.name);
@@ -86,14 +91,21 @@ export async function connectFakeDesktop(options: {
   };
   void (async () => {
     while (!stopped) {
+      if (paused) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        continue;
+      }
+      pollAbort = new AbortController();
+      const signal = AbortSignal.any([abort.signal, pollAbort.signal]);
       try {
-        const { job } = await post(`/api/desktop-bridge/${id}/poll`, {}, abort.signal) as { job?: { id: string; operation: Operation } | null };
-        if (!job) continue;
+        const { job } = await post(`/api/desktop-bridge/${id}/poll`, {}, signal) as { job?: { id: string; operation: Operation } | null };
+        if (paused || stopped || !job) continue;
         operations.push(job.operation);
         const result = await handle(job.operation, job.id).catch((error: Error) => ({ content: [{ type: "text", text: error.message }], isError: true }));
         await post(`/api/desktop-bridge/${id}/result`, { jobId: job.id, result }, abort.signal);
       } catch {
         if (stopped) break;
+        if (paused) continue;
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
     }
@@ -107,6 +119,8 @@ export async function connectFakeDesktop(options: {
   const tunnelOpen = tunnel ? tunnel.ready : Promise.resolve();
   return {
     id, secret, operations, staged, opened, progress: progressSent, tunnelOpen,
+    pause() { paused = true; pollAbort.abort(); },
+    resume() { paused = false; },
     async close() {
       stopped = true;
       abort.abort();

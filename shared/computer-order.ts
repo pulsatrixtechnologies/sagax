@@ -116,6 +116,24 @@ function todayFirst(candidates: readonly ComputerOrderCandidate[]): ComputerOrde
   return candidates.find((candidate) => candidate.place === "cloud") ?? null;
 }
 
+/** The next usable place after one ordered computer failed to take the call.
+ * Null when there is no saved order, the turn already moved once, or nothing
+ * else is usable. The failed computer counts as offline for this pick. */
+export function nextOrderPlace(input: {
+  personOrder: readonly string[] | null;
+  devices: readonly ComputerOrderDevice[];
+  kind: ComputerOrderKind;
+  sandboxConfigured: boolean;
+  failedKey: string;
+  alreadyMoved: boolean;
+}): ComputerOrderCandidate | null {
+  if (!input.personOrder || input.alreadyMoved) return null;
+  const devices = input.devices.map((device) => device.key === input.failedKey ? { ...device, online: false } : device);
+  const resolved = resolveComputerOrder({ personOrder: input.personOrder, devices, kind: input.kind, sandboxConfigured: input.sandboxConfigured });
+  if (!resolved.applied) return null;
+  return resolved.candidates.find((candidate) => candidate.usable && candidate.key !== input.failedKey) ?? null;
+}
+
 export function resolveComputerOrder(input: ComputerOrderInput): ComputerOrderResolution {
   const tokens = expandPersonOrder(input.personOrder, input.devices);
   const byKey = new Map(input.devices.map((device) => [device.key, device]));

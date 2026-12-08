@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { PassThrough } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DesktopBridges, desktopBridgeCapability, desktopBridgeOperation, resolveBotWorkplace, type DesktopBridgeRegistration } from "./desktop-bridge.ts";
 import { localVmDesktopSpec } from "../computer/container-computer.ts";
@@ -619,5 +619,42 @@ describe("run_command base64 scripts", () => {
     const binary = Buffer.from([0, 1, 2, 3, 255, 254, 0, 9, 10, 11, 12, 13]).toString("base64");
     expect(plainTextCommand(`echo ${binary} | base64 -d > blob.bin`)).toBe(`echo ${binary} | base64 -d > blob.bin`);
     expect(plainTextCommand("ls -la ~/work")).toBe("ls -la ~/work");
+  });
+});
+
+const UNKNOWN = "Your computer did not answer in time. The action's outcome is unknown; check before repeating it.";
+
+describe("a call nobody polled (D-20261207-056)", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("fails as not taken at 10 seconds when no poll took it, and nothing ran", async () => {
+    vi.useFakeTimers();
+    const { bridges } = hub();
+    const desktop = registration("Laptop");
+    bridges.register(desktop, "ada-session", secret);
+    const pending = bridges.request(ADA, { action: "run_command", command: "hostname" }, () => true);
+    const rejected = pending.then(() => null, (error: Error) => error);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const error = await rejected;
+    expect(error).toMatchObject({ code: "not_taken", status: 409, message: "Your computer did not take this action. It looks offline. Nothing ran." });
+    expect(bridges.connected(ADA)).toBe(true);
+  });
+
+  it("keeps today's outcome unknown when a poll already took the call", async () => {
+    vi.useFakeTimers();
+    const { bridges } = hub();
+    const desktop = registration("Laptop");
+    bridges.register(desktop, "ada-session", secret);
+    let settled = false;
+    const pending = bridges.request(ADA, { action: "run_command", command: "hostname" }, () => true);
+    pending.then(() => { settled = true; }, () => { settled = true; });
+    const job = await bridges.poll(desktop.id, "ada-session", secret, 0);
+    expect(job?.operation).toEqual({ action: "run_command", command: "hostname" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(170_000);
+    const error = await pending.then(() => null, (caught: Error & { code?: string }) => caught);
+    expect(error?.message).toBe(UNKNOWN);
+    expect(error?.code).toBeUndefined();
   });
 });

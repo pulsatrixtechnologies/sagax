@@ -19,6 +19,7 @@ import { pickComputer } from "../computer/computer-selection.ts";
 import { withCommandVariables } from "../vault/credential-command-env.ts";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
 import { botTmpScope, handleDesktopBridgeMcp } from "../desktop/desktop-bridge-tools.ts";
+import { callDesktopOrMove } from "../desktop/desktop-order-move.ts";
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
 import { misusePathRefusal, misuseToolFrameText } from "../safety/misuse-guardrails.ts";
 import { commandForEnvironment, serverPathAnswer, serverPathInCommand } from "../sandbox/sandbox-server-path.ts";
@@ -967,33 +968,9 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
           deps.broadcast({ kind: "computer", botId: capability.botId, state: "provisioning" });
         }
         : undefined;
-      try {
-        const answer = await deps.desktopBridgesRequest(person, operation, active, onProgress, { botId: capability.botId, threadId: capability.threadId }).finally(() => {
-          if (provisioning) deps.broadcast({ kind: "computer", botId: capability.botId, state: "ready" });
-        });
-        deps.bridgeAuditRecord({
-          person,
-          botId: capability.botId,
-          threadId: capability.threadId,
-          target: "user-desktop",
-          kind: "tool",
-          detail,
-          ok: (answer as { isError?: boolean } | null)?.isError !== true,
-        });
-        return answer;
-      } catch (error) {
-        deps.bridgeAuditRecord({
-          person,
-          botId: capability.botId,
-          threadId: capability.threadId,
-          target: "user-desktop",
-          kind: "tool",
-          detail,
-          ok: false,
-          error: (error as Error).message,
-        });
-        throw error;
-      }
+      return await callDesktopOrMove(deps, { person, operation, active, onProgress, capability, detail }).finally(() => {
+        if (provisioning) deps.broadcast({ kind: "computer", botId: capability.botId, state: "ready" });
+      });
     }, {
       commandRefusal: (command) => deps.enginePluginCommandRefusal(command)
         ?? enginePluginCommandRefusal(command)
@@ -1074,8 +1051,8 @@ function selectTurnComputer(deps: InternalEnvironmentsDeps, capability: Internal
   if (answer.ok && (answer.changed || answer.deviceChanged)) {
     const next = {
       ...workplace.auto,
-      ...(answer.changed && answer.target ? { selected: answer.target, switches: (workplace.auto.switches ?? 0) + 1 } : {}),
-      ...(answer.device ? { device: answer.device, computers } : {}),
+      ...(answer.changed && answer.target ? { selected: answer.target, switches: (workplace.auto.switches ?? 0) + 1, fromOrder: false } : {}),
+      ...(answer.device ? { device: answer.device, computers, fromOrder: false } : {}),
     };
     deps.setTurnWorkplaceAuto(capability.threadId, next);
     const reason = autoComputerReason(args.reason);

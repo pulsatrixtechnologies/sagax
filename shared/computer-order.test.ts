@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { expandPersonOrder, resolveComputerOrder, type ComputerOrderDevice } from "./computer-order.ts";
+import { expandPersonOrder, nextOrderPlace, resolveComputerOrder, type ComputerOrderDevice } from "./computer-order.ts";
 
 const laptop: ComputerOrderDevice = { key: "laptop", online: true, access: "always", lastSeenAt: 1 };
 const tower: ComputerOrderDevice = { key: "tower", online: true, access: "always", lastSeenAt: 2 };
@@ -85,6 +85,31 @@ describe("the person's computer order (D-20261207-056)", () => {
 
   it("puts a new computer before cloud when the saved list names no computer", () => {
     expect(expandPersonOrder(["cloud"], [tower])).toEqual(["computer:tower", "cloud"]);
+  });
+
+  it("moves once to the next usable place after a computer was not taken", () => {
+    const next = nextOrderPlace({
+      personOrder: order, devices: [laptop, tower], kind: "asked", sandboxConfigured: true, failedKey: "laptop", alreadyMoved: false,
+    });
+    expect(next).toMatchObject({ place: "this_computer", key: "tower", usable: true });
+    expect(nextOrderPlace({
+      personOrder: order, devices: [laptop, tower], kind: "asked", sandboxConfigured: true, failedKey: "laptop", alreadyMoved: true,
+    })).toBeNull();
+    expect(nextOrderPlace({
+      personOrder: null, devices: [laptop, tower], kind: "asked", sandboxConfigured: true, failedKey: "laptop", alreadyMoved: false,
+    })).toBeNull();
+  });
+
+  it("skips Ask on an unasked move and lands on the cloud", () => {
+    const next = nextOrderPlace({
+      personOrder: order,
+      devices: [laptop, { ...tower, access: "ask" }],
+      kind: "unasked",
+      sandboxConfigured: true,
+      failedKey: "laptop",
+      alreadyMoved: false,
+    });
+    expect(next).toMatchObject({ place: "cloud", key: null, usable: true });
   });
 
   it("keeps today's single computer when no record is stored", () => {

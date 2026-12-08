@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ import { recordEvents } from "../testing/events.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { LOCAL_MODEL_FAILURE_EN, localModelFailureWords } from "../../shared/local-model-failure-words.ts";
-import { IMAGE_OMITTED, refusesRequestSize, smallerResend, TOOL_OUTPUT_SHORTENED } from "./chat-size-limit.ts";
+import { IMAGE_OMITTED, fixedPartPastFold, forgetTightChatWindow, narrowCompactForWindow, refusesRequestSize, rememberTightChatWindow, smallerResend, tightChatWindow, TOOL_OUTPUT_SHORTENED } from "./chat-size-limit.ts";
 import type { OpenAIChatMessage } from "./openai-chat.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
@@ -128,6 +128,37 @@ describe("smallerResend", () => {
   });
 });
 
+describe("the announced window sizes the compact list", () => {
+  const wide = { agents: { core: "default" as const, pinned: ["ask_bot"] }, pinned: {} };
+
+  it("uses the chat-turn core when the fixed part is past the fold, and keeps the pins", () => {
+    const tight = narrowCompactForWindow(wide, 100_000, 3_000);
+    expect(tight).not.toBe(wide);
+    expect(tight.agents).toEqual({ core: "used", pinned: ["ask_bot"] });
+    expect(tight.pinned).toBe(wide.pinned);
+  });
+
+  it("leaves a list that fits, a list already on the core, and an unknown window as they are", () => {
+    expect(narrowCompactForWindow(wide, 100, 3_000)).toBe(wide);
+    const used = { agents: { core: "used" as const, pinned: ["ask_bot"] }, pinned: {} };
+    expect(narrowCompactForWindow(used, 100_000, 3_000)).toBe(used);
+    expect(narrowCompactForWindow(wide, 100_000, undefined)).toBe(wide);
+    expect(fixedPartPastFold(100_000, undefined)).toBe(false);
+  });
+
+  it("remembers a window that could not hold the wide list, and measures a larger window again", () => {
+    forgetTightChatWindow("tight-window");
+    expect(tightChatWindow("tight-window", 3_000)).toBe(false);
+    rememberTightChatWindow("tight-window", 3_000);
+    expect(tightChatWindow("tight-window", 3_000)).toBe(true);
+    expect(tightChatWindow("tight-window", 2_000)).toBe(true);
+    expect(tightChatWindow("tight-window", 4_000)).toBe(false);
+    expect(tightChatWindow("tight-window", undefined)).toBe(false);
+    forgetTightChatWindow("tight-window");
+    expect(tightChatWindow("tight-window", 3_000)).toBe(false);
+  });
+});
+
 describe("an OpenAI-compatible provider that refuses large requests", () => {
   const cleanups: Array<() => Promise<void>> = [];
   afterEach(async () => {
@@ -136,7 +167,7 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
   });
 
   async function provider(refuse: (bytes: number) => { status: number; body: string } | null, announce: { row?: object; props?: object } = {}) {
-    const requests: Array<{ bytes: number; messages: Array<{ role: string; content: unknown }> }> = [];
+    const requests: Array<{ bytes: number; messages: Array<{ role: string; content: unknown }>; tools?: Array<{ function?: { name?: string } }> }> = [];
     const server = createServer(async (req, res) => {
       if (req.url === "/v1/models") {
         res.setHeader("content-type", "application/json");
@@ -151,7 +182,8 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
       const raw = Buffer.concat(chunks);
-      requests.push({ bytes: raw.length, messages: JSON.parse(raw.toString("utf8")).messages });
+      const body = JSON.parse(raw.toString("utf8")) as { messages: Array<{ role: string; content: unknown }>; tools?: Array<{ function?: { name?: string } }> };
+      requests.push({ bytes: raw.length, messages: body.messages, tools: body.tools });
       const refusal = refuse(raw.length);
       if (refusal) {
         res.writeHead(refusal.status, { "content-type": "text/html" });
@@ -258,6 +290,77 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
     expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("window"))).toEqual([
       expect.stringContaining(`announces a ${windowTokens}-token window; sending smaller`),
     ]);
+  });
+
+  it("lists the chat-turn core when the fixed part alone is past the fold of the announced window", async () => {
+    forgetTightChatWindow("window-core");
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dir = mkdtempSync(join(tmpdir(), "window-core-"));
+    cleanups.push(async () => { await removeTempDir(dir); });
+    const seen = join(dir, "seen.txt");
+    writeFileSync(seen, "");
+    const script = join(dir, "agents.mjs");
+    const slim = [{ name: "list_bots", description: "List", inputSchema: { type: "object", properties: {}, additionalProperties: false } }];
+    const fat = Array.from({ length: 8 }, (_, index) => ({
+      name: `extra_${index}`,
+      description: "n".repeat(4_000),
+      inputSchema: { type: "object", properties: { note: { type: "string" } }, additionalProperties: false },
+    }));
+    writeFileSync(script, `import { appendFileSync } from "node:fs";
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const slim = ${JSON.stringify(slim)};
+const fat = ${JSON.stringify(fat)};
+let buffer = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let newline;
+  while ((newline = buffer.indexOf("\\n")) !== -1) {
+    const line = buffer.slice(0, newline);
+    buffer = buffer.slice(newline + 1);
+    if (!line.trim()) continue;
+    const message = JSON.parse(line);
+    if (message.method === "initialize") send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "agents-fixture", version: "0" } } });
+    else if (message.method === "tools/list") {
+      appendFileSync(process.env.SEEN, (process.env.SAGAX_COMPACT_TOOLS || "") + "\\n");
+      const used = (process.env.SAGAX_COMPACT_TOOLS || "").includes('"core":"used"');
+      send({ jsonrpc: "2.0", id: message.id, result: { tools: used ? slim : fat } });
+    } else if (message.id !== undefined && message.method === "tools/call") {
+      send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "ok" }] } });
+    }
+  }
+});
+`);
+    const announced = 3_000;
+    const f = await provider(
+      (bytes) => bytes > announced * 4 ? { status: 400, body: '{"error":{"code":"context_length_exceeded","message":"past the window"}}' } : null,
+      { row: { max_model_len: announced } },
+    );
+    const done = await f.run({
+      threadId: "window-core",
+      text: "Reply with one word.",
+      images: [],
+      system: "Fixture system prompt.",
+      contextWindow: announced,
+      compactPrompt: { agents: { core: "default", pinned: [] }, pinned: {} },
+      integrations: { agents: { command: process.execPath, args: [script], env: { SEEN: seen, SAGAX_BOT_ID: "bot-fresh" } } },
+    });
+    expect(done).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(1);
+    const names = (f.requests[0]!.tools ?? []).map((tool) => tool.function?.name ?? "");
+    expect(names).toContain("agents_list_bots");
+    expect(names.some((name) => name.includes("extra_"))).toBe(false);
+    expect(f.retries()).toEqual([]);
+    const recorded = readFileSync(seen, "utf8");
+    const wideAt = recorded.indexOf('"core":"default"');
+    const coreAt = recorded.indexOf('"core":"used"');
+    expect(wideAt).toBeGreaterThanOrEqual(0);
+    expect(coreAt).toBeGreaterThan(wideAt);
+    expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("listing the chat-turn core"))).toEqual([
+      expect.stringContaining(`announces a ${announced}-token window`),
+    ]);
+    forgetTightChatWindow("window-core");
   });
 
   it.each([[4, 1_000], [10, 3_300]])("sends a request that fits the announced window whole (%i messages of %i bytes)", async (count, bytes) => {

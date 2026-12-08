@@ -155,7 +155,7 @@ Rules only. How the code works (files, routes, tests, history) lives in
 
 ## People, groups and peers
 
-- A bot reaches every visible bot of the same person, whatever the sidebar section, and never a bot of another person (2026-11-09).
+- A bot reaches every visible bot of the same person, whatever the sidebar section, and never a bot of another person, except work a member hands to another member inside a group the people made together: that work and its result stay in the group, on the recipient's own turn (2026-11-09, 2026-12-07, #6688).
 - One tool messages another person: `message_user` (permission `people:message`, the person's own card and level, no extra guard); `message_person` is the duplicate to retire (2026-11-06, #2118, #3292).
 - A person leaves a group on their own, owner included, without an admin; a group never becomes empty (2026-11-06, #2119).
 - Every path a person reaches a bot by (the app, each AI client) reads one run state, and get_agent and the member list name the paths live now; never a status that leaves out another client's conversation (2026-11-19, #4879).

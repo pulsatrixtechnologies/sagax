@@ -237,7 +237,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
         ? perspicaxSelfAnswer(event.mcpTool ?? event.tool, (api) => host.perspicaxMcp?.reviewedReads(asker.id, api) ?? false) : null;
       const perspicaxOwnerRule = perspicaxCandidate && asker
         ? matchOwnerRule(host.ownerApprovals.rulesOf(host.approvalOwnerId(asker, event.threadId), asker.id), {
-          ownerId: host.approvalOwnerId(asker, event.threadId), botId: asker.id, tool: event.mcpTool ?? event.tool,
+          ownerId: host.approvalOwnerId(asker, event.threadId), botOwnerId: host.effectiveBotOwner(asker), botId: asker.id, tool: event.mcpTool ?? event.tool,
           ...(typeof event.input === "string" ? { input: event.input } : {})
         })
         : undefined;
@@ -372,7 +372,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
         // answer (a card at Auto), the same rule as any other shell line
         && !shellCredentialPaths(readOnlyText ?? "").length
         && !matchOwnerRule(host.ownerApprovals.rulesOf(cardAnswerer, asker.id).filter((rule) => rule.behavior !== "allow"), {
-          ownerId: cardAnswerer, botId: asker.id, tool: event.mcpTool ?? event.tool,
+          ownerId: cardAnswerer, botOwnerId: host.effectiveBotOwner(asker), botId: asker.id, tool: event.mcpTool ?? event.tool,
           ...(typeof event.input === "string" ? { input: event.input } : {}),
           ...(event.command?.cwd ? { cwd: event.command.cwd } : {})
         }));
@@ -623,7 +623,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         : undefined;
       const offeredApp = screenApp && host.appRuleOffered(screenApp) ? screenApp : undefined;
       const ownerCall = ownerLayer && asker
-        ? { ownerId: cardAnswerer, botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}), ...(offeredApp ? { app: offeredApp } : {}), ...(ownSandboxCall ? { ownSandbox: true } : {}) }
+        ? { ownerId: cardAnswerer, botOwnerId: host.effectiveBotOwner(asker), botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}), ...(offeredApp ? { app: offeredApp } : {}), ...(ownSandboxCall ? { ownSandbox: true } : {}) }
         : null;
       // 2026-10-17 (re-review of #690): the owner's permission mode (auto,
       // bypass) and Always allow rules never answer what Sagax itself would
@@ -694,7 +694,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         : null;
       // 2026-10-20 (security review): never on a turn that is not the
       // person's own (a routine, a webhook, another bot)
-      const strictRule = strictCall && asker && !baseVerdict?.approve && safetyEffect?.kind !== "hold" && event.requiresExplicitApproval !== true && host.ownEnvironmentOrigin(asker, event.threadId) === "owner"
+      const strictRule = strictCall && asker && !baseVerdict?.approve && customDecision?.kind !== "ask" && safetyEffect?.kind !== "hold" && event.requiresExplicitApproval !== true && host.ownEnvironmentOrigin(asker, event.threadId) === "owner"
         ? host.strictCardRule(asker, event.threadId, strictCall, adminApproval ? "admin" : "holder", {
           tool: event.tool,
           ...(event.mcpTool ? { mcpTool: event.mcpTool } : {}),

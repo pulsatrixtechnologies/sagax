@@ -5,6 +5,8 @@
 export const APPROVAL_MODES = ["ask", "edits", "auto", "full", "custom"] as const;
 
 export type ApprovalMode = (typeof APPROVAL_MODES)[number];
+export const PERSON_APPROVAL_MODES = ["ask", "auto", "full"] as const;
+export type PersonApprovalMode = (typeof PERSON_APPROVAL_MODES)[number];
 
 /** #4200 (one approval level per bot): a conversation never holds a level
  * of its own. The only conversation-level record left is a Primary Bot's
@@ -38,11 +40,11 @@ export function threadApprovalFields<B extends { approvalMode?: unknown; autoApp
     && delegatedLevelWidens(approvalModeFor(bot), task.approvalMode)) {
     return { approvalMode: task.approvalMode as B["approvalMode"], autoApprove: task.approvalMode === "auto", alwaysAllow };
   }
-  return {
-    approvalMode: bot.approvalMode as B["approvalMode"],
-    autoApprove: bot.autoApprove,
-    alwaysAllow,
-  };
+  if (bot.approvalMode === undefined && personApprovalDefault) {
+    const approvalMode = approvalModeFor(bot);
+    return { approvalMode: approvalMode as B["approvalMode"], autoApprove: approvalMode === "auto", alwaysAllow };
+  }
+  return { approvalMode: bot.approvalMode as B["approvalMode"], autoApprove: bot.autoApprove, alwaysAllow };
 }
 
 /** Only providers with an implemented permission mapping may expose a level.
@@ -106,25 +108,39 @@ export function setDefaultApprovalMode(mode: ApprovalMode): void {
   defaultApprovalMode = mode;
 }
 
-/** Resolve the durable mode. A bot or conversation nobody has set a level on
- * runs at the default. The legacy Auto bit, written before approvalMode
- * existed, stays safe Auto, and an unknown persisted value fails closed to
- * Ask. */
-export function approvalModeFor(bot: {
+type ApprovalModeRecord = {
+  id?: string;
+  ownerUserId?: unknown;
+  computer?: unknown;
+  approvalModeFallback?: PersonApprovalMode;
   approvalMode?: unknown;
   autoApprove?: unknown;
   /** Server-only two-phase grant marker. Until Electron confirms it, the
    * stored elevated selection is deliberately executable only as Ask. */
   approvalGrant?: unknown;
   threadId?: string;
-}): ApprovalMode {
+};
+
+let personApprovalDefault: ((bot: ApprovalModeRecord) => PersonApprovalMode | undefined) | undefined;
+
+/** The server supplies the current owner's preference. Clients use the resolved wire level. */
+export function setPersonApprovalDefault(resolve: typeof personApprovalDefault): void {
+  personApprovalDefault = resolve;
+}
+
+export function followsPersonApprovalDefault(bot: ApprovalModeRecord): boolean {
+  return bot.approvalMode === undefined && bot.autoApprove !== true;
+}
+
+/** Resolve the durable level after checking pending grants and legacy Auto. */
+export function approvalModeFor(bot: ApprovalModeRecord): ApprovalMode {
   const grant = bot.approvalGrant;
   const otherThread = grant && typeof grant === "object" && "threadOnly" in grant && grant.threadOnly === true &&
     "threadId" in grant && typeof grant.threadId === "string" && typeof bot.threadId === "string" && grant.threadId !== bot.threadId;
   if (grant && !otherThread) return "ask";
   if (isApprovalMode(bot.approvalMode)) return bot.approvalMode;
   if (bot.autoApprove === true) return "auto";
-  return bot.approvalMode === undefined ? defaultApprovalMode : "ask";
+  return followsPersonApprovalDefault(bot) ? (bot.id ? personApprovalDefault?.(bot) : undefined) ?? bot.approvalModeFallback ?? defaultApprovalMode : "ask";
 }
 
 /** Any saved level may change while the bot is working (omb #3627). The next

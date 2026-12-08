@@ -1940,6 +1940,7 @@ import { createBeginGroupTurnOperation } from "./index-leaves/beginGroupTurnOper
 import { createApprovalModeStepUpGate } from "./index-leaves/approvalModeStepUpGate.ts";
 import { createScrubConfidentialThreads } from "./index-leaves/scrubConfidentialThreads.ts";
 import { createRunningTurnLevels } from "./index-leaves/runningTurnLevels.ts";
+import { ownerApprovalChanges, registerPersonApprovalDefault } from "./approvals/owner-approval-changes.ts";
 import { createRouteThreadIdUnguarded } from "./index-leaves/routeThreadIdUnguarded.ts";
 import { createAdminApprovalEntries, createPendingAdminApprovals } from "./index-leaves/pendingAdminApprovals.ts";
 import { createAdminApprovalViews } from "./approvals/admin-approval-views.ts";
@@ -11750,6 +11751,7 @@ const store = new Store(
   (selection) => withNewBotEffort(selection, cfg.newBotDefaults?.profile.modelSelection?.effort, registry.get(selection.instanceId)?.adapter.capabilities.effortLevels),
   newBotApprovalMode,
   newBotGreetingLanguage,
+  true,
 );
 storeReady = true;
 // #3609: a stop written by an older release kept the cut turns' speakers in
@@ -11917,6 +11919,8 @@ principals.onDisabledChanged((person, disabled) => orgAudit({
   actor: { kind: "worker" }
 }));
 principals.localOperator(cfg.profile?.email);
+registerPersonApprovalDefault(ownerApprovals, effectiveBotOwner);
+
 // #5152: on an organization server the operator at this computer sees their
 // own rooms only (channelFilterViewer). Their rooms that do not list them
 // (unlistedOwnRooms: made here before withCreatorListed listed them, or from
@@ -26372,12 +26376,17 @@ ROUTES.push(createBotSettingsRoutes({
       : (call) => Boolean(call.botIds[0]) && effectiveRunAs({ botId: call.botIds[0]! }) === scope.principalId);
   }
 }));
-// Settings > Bot > Auto-review Rules (server/routes/auto-review-rules.ts).
 // 2026-10-14: a person's own approval rules (server/routes/owner-approvals.ts).
 ROUTES.push(createOwnerApprovalRoutes({
   store: ownerApprovals,
   manager: ruleManager,
   ownedBots: botsOwnedBy,
+  ...ownerApprovalChanges({
+    store, ownerApprovals, botsOwnedBy, effectiveBotOwner, samePerson, settingsStepUpGate,
+    runningTurnLevels, stopTurnForStricterApproval, applyStricterApprovalLive, wireBot,
+    broadcastBot: (bot) => broadcast({ kind: "bot", bot }),
+    auditInheritance: (auth, botId, before, mode) => orgAudit({ category: "approval", action: "approval.mode.inherit", target: auditBotTarget(botId), before: { mode: before }, after: { mode }, actor: orgAuditActor(auth) }),
+  }),
   botName: (botId) => store.bot(botId)?.name,
   // 2026-10-21 an Always allow kept on an admin's card of a member's
   // bot is the bot's: its owner and a workspace admin see everyone's and may
@@ -29336,6 +29345,7 @@ function memberFolderRefusal(principal: string | null, folder: string | null | u
  * engineApprovalMode): Full with a rule in force runs it at Ask so the rule
  * sees every call; Sagax answers the rest as Full. */
 function engineTurnLevel(bot: BotRecord, threadId: string, level: ApprovalMode): ApprovalMode {
+  if (level !== "ask" && rulesHoldTurn(bot, threadId, true)) return "ask";
   return engineApprovalMode(level, level === "full" && rulesHoldTurn(bot, threadId));
 }
 /** An organization admin: the operator at this computer, or a person
@@ -38407,10 +38417,8 @@ await loadOutboundFeatures(SERVER_ROOT, {
   wake: (botId, threadId, messageId, prompt) => dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt }),
   // Auto (and Full) may skip the per-call request card after the one-time consent
   approvalMode: (botId, threadId) => {
-    const bot = store.bot(botId);
-    const task = store.taskByThread(botId, threadId);
-    const mode = task?.approvalMode || bot?.approvalMode;
-    return typeof mode === "string" ? mode : undefined;
+    const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
+    return bot ? approvalModeForTurn(bot, false, threadId) : undefined;
   },
   // phone_call_owner (#2194): late-bound after reachMeSettings exists
   ownerSmsNumber: (principalId, botId) => ownerCallLookup.smsNumber?.(principalId, botId),

@@ -205,21 +205,19 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
       const sectionId = section && typeof deps.resolveSectionId === "function"
         ? deps.resolveSectionId(section, auth)
         : undefined;
+      const ownerUserId = creatingBotOwnerId(auth);
+      const defaultMode = newBotApprovalMode();
+      const approvalMode = settings.approvalMode ?? (namedThisComputer || memberAutoRefused({ ownerUserId }, ["ask"], defaultMode) ? "ask" : undefined);
       const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, ...(sectionId ? { sectionId } : {}), modelSelection: selection,
-        ownerUserId: creatingBotOwnerId(auth),
+        ownerUserId,
         toolScope: settings.toolScope ?? undefined,
         ...(temporary ? { temporary } : {}),
         ...(created?.ok ? { visibility: created.visibility } : {}) },
         // The greeting speaks the language the person's app shows (#2803).
-        body.language === "fr" || body.language === "en" ? { language: body.language } : {});
+        { language: body.language === "fr" || body.language === "en" ? body.language : undefined, approvalMode });
       const createdRoutines: Array<{ id: string; enabled: boolean }> = [];
       try {
-        const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, ...ordinary } = settings;
-        // The server's new bot level (Approve for me, or the organization's
-        // policy) unless the request chose another level, or the bot works
-        // on this computer (that warning is its own confirmation).
-        const defaultMode = namedThisComputer ? "ask" : newBotApprovalMode();
-        const approvalMode = ordinary.approvalMode ?? (memberAutoRefused(bot, ["ask"], defaultMode) ? "ask" : defaultMode);
+        const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, approvalMode: _approvalMode, ...ordinary } = settings;
         store.patchBot(bot.id, {
           // Store creation completes workspace defaults (including effort).
           // Applying the rest of the template must not undo that selection.
@@ -229,8 +227,6 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
           computer: ordinary.computer ?? undefined, cwd: checkedCwd.cwd ?? undefined,
           peers: ordinary.peers ?? undefined, mcpServers: ordinary.mcpServers ?? undefined,
           browserProfile: ordinary.browserProfile || undefined,
-          approvalMode,
-          autoApprove: approvalMode === "auto",
           ...(teamOverrides ? { teamOverrides } : {}),
         });
         // What the preset brings wins over the saved defaults for the same

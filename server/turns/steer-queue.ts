@@ -100,6 +100,18 @@ export type SteerQueueHead = Pick<QueueEntry["items"][number], "trigger" | "send
 
 const queues = new Map<string, QueueEntry>(); // threadId → waiting sends
 
+/** Threads whose drained words are committed to a turn that has not claimed
+ * its slot yet: startTurn prepares for a moment before the busy flag exists,
+ * and a drain that checks capacity inside that window would admit one turn
+ * too many (#6785). The word is "dispatching" in the durable queue the whole
+ * time; this is the same fact the capacity read can see. */
+const dispatchingThreads = new Set<string>();
+
+/** Whether a thread's drained words are already a turn in preparation. */
+export function steerDispatching(threadId: string): boolean {
+  return dispatchingThreads.has(threadId);
+}
+
 /** Every line one sender left waiting in a 1:1 thread joins the one
  * follow-up turn, whatever the gap (admission.ts). Senders and provenance
  * still never merge (coalesceIdentity). */
@@ -350,6 +362,9 @@ export function drainSteeredMessages(
     // message into one HTML block, which makes that attachment stop being a
     // native image when the combined follow-up is dispatched.
     const prompt = group[0]?.voiceCall ? voiceQueuePrompt(group.map((item) => item.prompt)) : joinQueuedPrompts(group.map((item) => item.prompt));
+    // The thread occupies its slot from this moment: the turn it starts
+    // claims one only after startTurn's prepare (#6785).
+    dispatchingThreads.add(threadId);
     // A start that throws at once settles like one that rejects, so its
     // follow-ups never stay "dispatching" and the other bots still run.
     let running: void | Promise<void>;
@@ -370,9 +385,9 @@ export function drainSteeredMessages(
       running = Promise.reject(error);
     }
     void Promise.resolve(running).then(
-      () => settleChatFollowups(ids, null),
-      () => settleChatFollowups(ids, "interrupted"),
-    ).catch((error) => console.warn("steer-queue: could not settle durable follow-up", error));
+      () => { dispatchingThreads.delete(threadId); settleChatFollowups(ids, null); },
+      () => { dispatchingThreads.delete(threadId); settleChatFollowups(ids, "interrupted"); },
+    ).catch((error) => { dispatchingThreads.delete(threadId); console.warn("steer-queue: could not settle durable follow-up", error); });
   }
 }
 

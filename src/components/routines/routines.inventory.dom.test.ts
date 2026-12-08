@@ -415,7 +415,13 @@ describe("Routines in My profile: the List", () => {
   it("a click on the name opens the routine, F2 renames, a right click opens the same menu, a trend mark opens its run in the chat", async () => {
     await mount();
     await click('[data-routine-id="r1"] [data-card-row-open]');
-    expect(find("[data-routine-profile-detail]")).not.toBeNull();
+    expect(find("[data-routine-profile-detail]")).toBeNull();
+    expect(view()).toBe("routines");
+    expect(state).toMatchObject({ settingsOpen: true, selectedId: "ada", botActivityTarget: { botId: "ada", itemId: "routine:r1" } });
+    await mount();
+    await click('[data-routine-id="r5"] [data-card-row-open]');
+    expect(view()).toBe("routines");
+    expect(state).toMatchObject({ settingsOpen: true, selectedId: "room1", botActivityTarget: { botId: "ada", itemId: "routine:r5" } });
     await mount();
     await act(async () => { find('[data-routine-id="r1"] [data-card-row-open]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true })); });
     expect(find('[data-routine-id="r1"] [data-routine-name-input]')).not.toBeNull();
@@ -427,12 +433,14 @@ describe("Routines in My profile: the List", () => {
     expect(sent.some((action) => action.type === "openRoutineRunWindow")).toBe(true);
   });
 
-  it("Escape returns from a routine to Routines, then My profile", async () => {
+  it("Escape closes the side panel and stays on Routines, then leaves for My profile", async () => {
     await mount();
     await click('[data-routine-id="r1"] [data-card-row-open]');
-    expect(find("[data-routine-profile-detail]")).not.toBeNull();
-    await press({ key: "Escape" });
     expect(find("[data-routine-profile-detail]")).toBeNull();
+    expect(view()).toBe("routines");
+    expect(state.settingsOpen).toBe(true);
+    await press({ key: "Escape" });
+    expect(state.settingsOpen).toBe(false);
     expect(view()).toBe("routines");
     await press({ key: "Escape" });
     expect(view()).toBe("profile");
@@ -583,7 +591,9 @@ describe("Routines in My profile: the Run logs", () => {
     await click(`${detail} [data-run-view="configuration"]`);
     expect(find(`${detail} [data-run-view-panel="configuration"]`)).not.toBeNull();
     await click(`${detail} [data-run-open-routine]`);
-    expect(find("[data-routine-profile-detail]")).not.toBeNull();
+    expect(find("[data-routine-profile-detail]")).toBeNull();
+    expect(view()).toBe("routines-logs");
+    expect(state).toMatchObject({ settingsOpen: true, selectedId: "ada", botActivityTarget: { botId: "ada", itemId: "routine:r1" } });
     await mount("routines-logs");
     await click('[data-run-log-row="x1"] [data-card-row-open]');
     await click(`${detail} [data-run-continue]`);
@@ -671,37 +681,24 @@ describe("Routines in My profile: the Run logs", () => {
 });
 
 describe("One routine in My profile", () => {
-  it("puts Run now, facts, instructions, run history and management in their profile controls", async () => {
+  it("an address of one routine stays on the list and opens the existing side panel", async () => {
     await mount("routine-detail");
-    expect(find("[data-page-actions] [data-run-now]")?.textContent).toBe("Run now");
-    expect(find("[data-routine-trigger]")?.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(find("[data-routine-active] [role=switch]")?.getAttribute("aria-checked")).toBe("true");
-    expect(find("[data-routine-next]")?.textContent).toBeTruthy();
-    expect(find("[data-routine-week-runs]")?.textContent).toBeTruthy();
-    expect(find('[data-settings-group="routine-instructions"]')?.textContent).toContain("Summarize.");
-    expect(all("[data-routine-history] [data-run-row]")).toHaveLength(2);
-    await click('[data-routine-tab="runs"]');
-    expect(find('[data-routine-tab="runs"]')?.getAttribute("aria-pressed")).toBe("true");
-
-    await click("[data-routine-detail-menu] summary");
-    const items = () => all("[data-routine-detail-menu] [role=menuitem]").map((node) => node.textContent);
-    expect(items()).toEqual(expect.arrayContaining(["Edit", "Disable", "Duplicate", "Move to folder", "Clear run logs", "Delete"]));
-    expect(items()).not.toContain("Open group");
-    await act(async () => { all("[data-routine-detail-menu] [role=menuitem]").find((node) => node.textContent === "Move to folder")!.click(); });
-    expect(items()).toContain("Move to Clients");
-    await act(async () => { all("[data-routine-detail-menu] [role=menuitem]").find((node) => node.textContent === "Edit")!.click(); });
-    expect(find('[data-calendar-editor-panel] [data-routine-editor-section="what"]')).not.toBeNull();
-    await press({ key: "[", code: "BracketLeft", ctrlKey: true });
-    expect(view()).toBe("routine-detail");
-    expect(find("[data-calendar-editor-panel]")).toBeNull();
+    expect(find("[data-routine-profile-detail]")).toBeNull();
+    expect(find("[data-routines-body='list']")).not.toBeNull();
+    expect(view()).toBe("routines");
+    expect(state).toMatchObject({
+      settingsOpen: true,
+      selectedId: "ada",
+      botActivityTarget: { botId: "ada", itemId: "routine:r1" },
+    });
   });
 
-  it("hides actions on a read-only routine and keeps its runs, schedule and read-only notice", async () => {
+  it("a read-only routine still opens the same panel and stays on the list", async () => {
     await mount("routine-detail", { routines: routines.map((item) => item.id === "r1" ? { ...item, canEdit: false, canRun: true } : item) });
-    expect(find("[data-routine-profile-detail]")?.textContent).toContain("Read only");
-    expect(find("[data-run-now], [data-routine-detail-menu], [data-routine-active] [role=switch]")).toBeNull();
-    expect(find("[data-routine-trigger]")?.tagName).toBe("SPAN");
-    expect(find("[data-routine-history] [data-run-row]")).not.toBeNull();
+    expect(find("[data-routine-profile-detail]")).toBeNull();
+    expect(view()).toBe("routines");
+    expect(find("[data-routines-body='list']")).not.toBeNull();
+    expect(state).toMatchObject({ settingsOpen: true, selectedId: "ada", botActivityTarget: { botId: "ada", itemId: "routine:r1" } });
   });
 });
 

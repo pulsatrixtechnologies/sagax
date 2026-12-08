@@ -18,7 +18,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { CalendarDays, CircleAlert, X } from "lucide-react";
 
 import { LimitMovedNote, useLimitMoves } from "@/components/automations/LimitMoveMenu";
-import { PageBody, PageEmpty, PageHeader, PageSearch, PageSegment } from "@/components/content-page";
+import { PageBody, PageHeader, PageSearch, PageSegment } from "@/components/content-page";
 import { atLocalTime } from "@/lib/routine-calendar";
 import type { CalendarCall } from "@/lib/calendar-calls";
 import { t } from "@/lib/i18n";
@@ -29,8 +29,6 @@ import { isRoutineProblemRun, type Routine, type RoutineRun } from "@/lib/routin
 import { useStoreSelector } from "@/state/store-selector";
 import { currentProfileView } from "@/state/store/reduce-profile";
 import { TriggersPanel } from "../TriggersPanel";
-import { routineEditorAt } from "../RoutineCalendarPage.tsx-parts/helpers";
-import { RoutineProfileDetail } from "./RoutineProfileDetail";
 import { useProfileInnerBack } from "../my-profile/ProfileViewFrame";
 import { RoutinesPagePanels, type RoutinesPanelsChrome } from "../RoutineCalendarPage.tsx-parts/RoutinesPagePanels";
 import type { RoutinesPageModel } from "../RoutineCalendarPage.tsx-parts/useRoutinesPage";
@@ -58,7 +56,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
     scopeShown, overviewShown, hideStatus, activeFilters, logScopeFilters, clearFilters, editor, setEditor, liveSelected,
   } = m;
   const view = useStoreSelector(currentProfileView);
-  const routineId = state.routinesFocus.routineId ?? state.routinesFocus.editRoutineId;
+  const sidePanelOpen = useStoreSelector((current) => current.settingsOpen || current.computerOpen);
   const logs = section === "logs";
   const calendar = m.calendarGrid;
   const webhooksBack = useRef<(() => boolean) | null>(null);
@@ -115,12 +113,18 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
     setOpenRunId(opening ? run.id : null);
     if (opening) markRunSeen(run);
   };
-  // Escape and Cmd+[ close the editor, open run or selected detail before leaving the view.
+  // Escape and Cmd+[ close the editor, an open run, a selected detail, then the
+  // bot or room side panel, before leaving the view.
   useProfileInnerBack(() => {
     if (view === "routines-webhooks") return webhooksBack.current?.() ?? false;
     if (editor) { setEditor(null); return true; }
     if (logs && openRunId) { setOpenRunId(null); return true; }
     if (liveSelected) { setSelected(null); return true; }
+    if (sidePanelOpen) {
+      dispatch({ type: "toggleSettings", open: false });
+      dispatch({ type: "toggleComputer", open: false });
+      return true;
+    }
     return false;
   });
   // The app's own confirmation (ConfirmProvider): it sits above the frame, so its Escape cancels it and nothing else.
@@ -134,23 +138,6 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
   const shownCalls = routinesOnly ? [] : calls.filter((call) => botFilter === "all" || call.botIds.includes(botFilter));
 
   if (view === "routines-webhooks") return <TriggersPanel backRef={webhooksBack} bots={visibleBots} />;
-  if (view === "routine-detail") {
-    const fromScope = scopedRoutines.find((entry) => entry.id === routineId);
-    const routine = fromScope ?? state.routines.find((entry) => entry.id === routineId);
-    if (!routine) return <>
-      <PageHeader name="routine-detail" icon={CalendarDays} title={t("routines.drawer.label")} />
-      <PageBody><PageEmpty>{t(loadError ? "routines.loadError" : loading ? "routines.loading" : "chat.routineToggle.unavailable")}</PageEmpty></PageBody>
-    </>;
-    const runs = scoped.live || !fromScope ? state.routineRuns : scopedRuns;
-    const group = state.groups.find((entry) => entry.id === routine.groupId);
-    return <>
-      <RoutineProfileDetail key={routine.id} routine={routine} bot={state.bots.find((bot) => bot.id === routine.botId)} groupName={group?.name}
-        runs={runs} onOpenRun={openRun} onDuplicate={() => duplicateRoutine(routine)} onOpenGroup={openRoomOf(routine)}
-        onViewLogs={() => viewRuns(routine)} moveTo={moveTargets(routine)}
-        onEdit={() => setEditor({ kind: "routine", at: routineEditorAt(routine), durationMinutes: routine.durationMinutes, botIds: [routine.botId], routine, mode: "edit" })} />
-      {editor && <RoutinesPagePanels m={m} chrome={chrome} />}
-    </>;
-  }
 
   const subtitle = <>
     {logs ? t("routinesProfile.logsSubtitle") : t("routinesProfile.subtitle")}

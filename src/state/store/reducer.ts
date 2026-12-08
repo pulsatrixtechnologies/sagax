@@ -46,7 +46,7 @@ function reduce(state: AppState, action: Action): AppState {
 export function reducer(state: AppState, action: Action): AppState {
   let next = reduce(state, action);
   // My profile (#6129): a Tools page opened by its own action names the view it opened.
-  next = followToolsPageView(state, next, action);
+  next = followToolsPageView(state, next, action, reduce);
   // The bot profile page fills the main panel (#2136): navigating anywhere
   // else from the sidebar (another bot, the chat, a view, memory, plugins)
   // leaves it.

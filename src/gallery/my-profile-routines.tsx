@@ -11,6 +11,7 @@
 import { StrictMode, useCallback, useEffect, useMemo, useReducer } from "react";
 import { createRoot } from "react-dom/client";
 
+import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { ConfirmProvider } from "../components/ConfirmProvider";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
 import { activeLocale, loadLocale } from "../lib/i18n";
@@ -150,6 +151,11 @@ window.fetch = async (input, init) => {
       facets: { teams: [{ id: "t1", name: fr ? "Recherche" : "Research" }], owners: [{ id: "pr_viewer", name: "Sam Rivera" }], botChoices: bots.map((entry) => ({ id: entry.id, name: entry.name })) },
     });
   }
+  // The side panel reads these on open. An empty object crashes the team
+  // work clock (live is missing) and retries the task list forever.
+  if (url.includes("/team-work")) return json({ botId: "ada", at: NOW, team: [], live: [], doneToday: [] });
+  if (url.includes("/task-list")) return json({ tasks: [] });
+  if (url.includes("/activity")) return json({ items: [], subagents: [], launchedAgents: [] });
   if (url.includes("/api/")) return json({});
   return realFetch(input, init);
 };
@@ -167,6 +173,7 @@ function Gallery() {
   const [state, apply] = useReducer(galleryReducer, opened);
   const dispatch = useCallback((action: Action) => apply(action), []);
   const value = useMemo(() => ({ state, dispatch, ...commands }), [state, dispatch]);
+  const panelBot = state.settingsOpen ? state.bots.find((bot) => bot.id === state.selectedId) : undefined;
   // &menu= and &run=: what a capture needs open, pressed as a person would once the page has drawn
   useEffect(() => {
     const menu = params.get("menu");
@@ -190,6 +197,7 @@ function Gallery() {
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
           <MyProfileHost organization={org} onRoutinesBack={() => dispatch({ type: "showChat" })} onOpenRoom={() => {}} />
         </div>
+        {panelBot && <BotSettingsDialog bot={panelBot} />}
       </div>
       </ConfirmProvider>
     </BotEditorStore>

@@ -47,7 +47,8 @@ describe("showProfile", () => {
     for (const view of PROFILE_VIEWS) {
       const next = reducer(on, { type: "showProfile", view });
       expect(next.activeView, view).toBe(profileViewPage(view));
-      expect(currentProfileView(next), view).toBe(view);
+      // routine-detail is an address, not a page (D-20261207-078): it opens the list.
+      expect(currentProfileView(next), view).toBe(view === "routine-detail" ? "routines" : view);
     }
   });
 
@@ -57,7 +58,7 @@ describe("showProfile", () => {
     expect(reducer(on, { type: "showProfile", view: "routines-webhooks" }).routinesFocus).toMatchObject({ section: "webhooks" });
     const routine = reducer(on, { type: "showProfile", view: "routine-detail", routineId: "r1" });
     expect(routine.routinesFocus).toMatchObject({ routineId: "r1" });
-    expect(routine.profileView).toMatchObject({ view: "routine-detail", routineId: "r1" });
+    expect(routine.profileView).toMatchObject({ view: "routines", routineId: "r1" });
     expect(reducer(on, { type: "showProfile", view: "profile-edit" }).achievementsFocus).toMatchObject({ category: "settings" });
     const memory = reducer(on, { type: "showProfile", view: "memory-note", noteId: "n1" });
     expect(memory).toMatchObject({ activeView: "memory", memoryManagerOpen: true });
@@ -88,18 +89,22 @@ describe("profileBack", () => {
       const parent = profileViewParent(view);
       const shown = reducer(on, { type: "showProfile", view });
       const back = reducer(shown, { type: "profileBack" });
+      // routine-detail is no longer a page (D-20261207-078): the address opens the list, so one back is the profile.
+      if (view === "routine-detail") {
+        expect(currentProfileView(shown), view).toBe("routines");
+        expect(currentProfileView(back), view).toBe("profile");
+        continue;
+      }
       if (parent === null) expect(back, view).toBe(shown);
       else expect(currentProfileView(back), view).toBe(parent);
     }
   });
 
-  it("walks a routine's page back to Routines, then to the profile, then stays", () => {
+  it("an old routine address opens the list, and one back reaches the profile (D-20261207-078)", () => {
     const routine = reducer(on, { type: "showProfile", view: "routine-detail", routineId: "r1" });
-    const routines = reducer(routine, { type: "profileBack" });
-    expect(routines.activeView).toBe("routines");
-    expect(routines.routinesFocus).toMatchObject({ view: "list" });
-    expect(routines.routinesFocus.routineId).toBeUndefined();
-    const profile = reducer(routines, { type: "profileBack" });
+    expect(currentProfileView(routine)).toBe("routines");
+    expect(routine.routinesFocus.routineId).toBe("r1");
+    const profile = reducer(routine, { type: "profileBack" });
     expect(currentProfileView(profile)).toBe("profile");
     expect(reducer(profile, { type: "profileBack" })).toBe(profile);
   });
@@ -119,8 +124,8 @@ describe("a Tools page's own action names its view (every caller lands in the fr
     [{ type: "showRoutines", section: "logs", botId: "ada", routineId: "r1" }, "routines", "routines-logs"],
     [{ type: "showRoutines", section: "webhooks" }, "routines", "routines-webhooks"],
     [{ type: "toggleTriggers" }, "routines", "routines-webhooks"],
-    [{ type: "showRoutines", botId: "ada", routineId: "r1" }, "routines", "routine-detail"],
-    [{ type: "showRoutines", editRoutineId: "r1" }, "routines", "routine-detail"],
+    [{ type: "showRoutines", botId: "ada", routineId: "r1" }, "routines", "routines"],
+    [{ type: "showRoutines", editRoutineId: "r1" }, "routines", "routines"],
     [{ type: "showTeamMap" }, "team-map", "team-map"],
     [{ type: "toggleMemoryManager", open: true }, "memory", "memory"],
     [{ type: "showRemoteSessions" }, "remote-sessions", "remote"],
@@ -139,7 +144,7 @@ describe("a Tools page's own action names its view (every caller lands in the fr
   }
 
   it("keeps the routine a routine's page was opened on", () => {
-    expect(reducer(on, { type: "showRoutines", routineId: "r1" }).profileView).toMatchObject({ view: "routine-detail", routineId: "r1" });
+    expect(reducer(on, { type: "showRoutines", routineId: "r1" }).profileView).toMatchObject({ view: "routines", routineId: "r1" });
   });
 
   it("leaves the view alone for anything else, and closing Memory goes back to the chat", () => {
@@ -220,11 +225,11 @@ describe("the profile's tabs (My profile v2, lot 1, M-20261207-034)", () => {
     const logs = reducer(routinesTab, { type: "showProfile", view: "routines-logs" });
     expect(logs.profileView).toMatchObject({ view: "routines-logs", tab: "routines" });
     expect(reducer(logs, { type: "profileBack" }).profileView).toMatchObject({ view: "profile", tab: "routines" });
-    // a routine's page goes back to Routines, then to the profile on its Routines tab
+    // an old routine address lands on the list and keeps the tab, so one back is the profile on its Routines tab
     const detail = reducer(routinesTab, { type: "showProfile", view: "routine-detail", routineId: "r1" });
-    const routinesView = reducer(detail, { type: "profileBack" });
-    expect(currentProfileView(routinesView)).toBe("routines");
-    expect(reducer(routinesView, { type: "profileBack" }).profileView).toMatchObject({ view: "profile", tab: "routines" });
+    expect(currentProfileView(detail)).toBe("routines");
+    expect(detail.profileView.tab).toBe("routines");
+    expect(reducer(detail, { type: "profileBack" }).profileView).toMatchObject({ view: "profile", tab: "routines" });
   });
 
   it("the gear's settings window opens over the tab on screen and closes back to it", () => {
@@ -262,5 +267,53 @@ describe("the profile's tabs (My profile v2, lot 1, M-20261207-034)", () => {
 
   it("a colleague's page has no tab", () => {
     expect(reducer(on, { type: "showProfile", personId: "pr_ada", tab: "routines" }).profileView.tab).toBeUndefined();
+  });
+});
+
+describe("a named routine opens the existing side panel (D-20261207-078)", () => {
+  const withRoutines: AppState = {
+    ...on,
+    bots: [{ id: "ada", name: "Ada" } as never],
+    groups: [{ id: "crew", name: "Crew" } as never],
+    routines: [
+      { id: "r1", name: "Morning brief", botId: "ada", enabled: true, schedule: { type: "daily", time: "08:00" } },
+      { id: "r-room", name: "Room check", botId: "ada", groupId: "crew", enabled: true, schedule: { type: "daily", time: "09:00" } },
+    ] as never,
+  };
+
+  it("a link to the old detail page opens the bot panel on that routine and stays on the list", () => {
+    const next = reducer(withRoutines, { type: "showProfile", view: "routine-detail", routineId: "r1" });
+    expect(currentProfileView(next)).toBe("routines");
+    expect(next.profileView.view).not.toBe("routine-detail");
+    expect(next).toMatchObject({
+      activeView: "routines",
+      settingsOpen: true,
+      selectedId: "ada",
+      botActivityTarget: { botId: "ada", itemId: "routine:r1" },
+    });
+  });
+
+  it("a routines link and an edit link open the same panel, and a room routine opens the room panel", () => {
+    const listed = reducer(withRoutines, { type: "showRoutines", botId: "ada", routineId: "r1" });
+    expect(currentProfileView(listed)).toBe("routines");
+    expect(listed.settingsOpen).toBe(true);
+    expect(listed.botActivityTarget).toEqual({ botId: "ada", itemId: "routine:r1" });
+    const edited = reducer(withRoutines, { type: "showRoutines", editRoutineId: "r1" });
+    expect(edited.botActivityTarget).toEqual({ botId: "ada", itemId: "routine:r1" });
+    expect(currentProfileView(edited)).toBe("routines");
+    const room = reducer(withRoutines, { type: "showRoutines", routineId: "r-room" });
+    expect(room).toMatchObject({
+      activeView: "routines",
+      settingsOpen: true,
+      selectedId: "crew",
+      botActivityTarget: { botId: "ada", itemId: "routine:r-room" },
+    });
+  });
+
+  it("a run log filtered to one routine stays the log and does not open the panel", () => {
+    const logs = reducer(withRoutines, { type: "showRoutines", section: "logs", routineId: "r1" });
+    expect(currentProfileView(logs)).toBe("routines-logs");
+    expect(logs.settingsOpen).toBe(false);
+    expect(logs.botActivityTarget).toBeNull();
   });
 });

@@ -52,7 +52,7 @@ describe("profile views", () => {
     expect(routines({ view: "list" })).toBe("routines");
     expect(routines({ view: "calendar" })).toBe("routines-calendar");
     expect(routines({ section: "logs" })).toBe("routines-logs");
-    // a routine's runs stay the run log; the routine alone, or its editor, is its page
+    // a routine's runs stay the run log; the routine alone, or its editor, is the address the store opens as the list plus the side panel
     expect(routines({ section: "logs", routineId: "r1" })).toBe("routines-logs");
     expect(routines({ routineId: "r1" })).toBe("routine-detail");
     expect(routines({ editRoutineId: "r1" })).toBe("routine-detail");

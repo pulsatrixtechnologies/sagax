@@ -6,7 +6,9 @@
 // (2026-11-06). A change shows Cancel and Save in the bar; otherwise the bar
 // is the routine's own: Run now, Check, Pause, Delete. Shared by the bot
 // panel and the group panel.
+import { useState } from "react";
 import { useStore, type Bot } from "@/state/store";
+import { readableError } from "@/lib/plain-error";
 import type { Routine, RoutineRun, RoutineRunOn } from "@/lib/routines";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { t } from "@/lib/i18n";
@@ -111,10 +113,14 @@ export function RoutinePanelActions({ routine, bot, onStarted, onToggle, onDelet
   const ownReadiness = useRoutineReadiness(routine.id);
   const readiness = externalReadiness ?? ownReadiness;
   const { state } = useStore();
-  return <ActionBar data-routine-detail-actions="">
-    <RunNowButton routine={routine} bot={bot} panelLabel className={actionButtonClass("primary", "persistent")} labelClassName="whitespace-nowrap" onStarted={onStarted} />
+  const [runError, setRunError] = useState("");
+  return <div className="flex flex-col">
+    {runError && <p role="alert" className="px-4 pb-1 text-[13px] text-danger">{runError}</p>}
+    <ActionBar data-routine-detail-actions="">
+    <RunNowButton routine={routine} bot={bot} panelLabel className={actionButtonClass("primary", "persistent")} labelClassName="whitespace-nowrap" onStarted={(run) => { setRunError(""); onStarted(run); }} onError={(cause) => setRunError(readableError(cause))} />
     {canRunRoutineNow(state.config, routine, bot) && <ActionButton fold="icon" icon={<ClipboardCheck size={15} />} label={t(readiness.checking ? "routineReadiness.checking" : "routineReadiness.action")} disabled={readiness.checking} onClick={() => void readiness.check()} data-routine-check="" />}
     <ActionButton fold="icon" icon={routine.enabled ? <Pause size={15} /> : <CirclePlay size={15} />} label={routine.enabled ? t("routines.disable") : t("routines.enable")} onClick={onToggle} data-routine-toggle="" />
     <ActionButton fold="icon" icon={<Trash2 size={15} />} label={t("common.delete")} danger onClick={onDelete} data-routine-delete="" />
-  </ActionBar>;
+    </ActionBar>
+  </div>;
 }

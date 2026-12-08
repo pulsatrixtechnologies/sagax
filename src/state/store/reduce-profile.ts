@@ -15,6 +15,7 @@ import type { ProfileTab } from "@/lib/my-profile";
 import {
   isProfilePage, legacyProfileView, profileViewPage, profileViewParent, type ProfileViewName,
 } from "@/lib/profile-views";
+import { applyRoutineSidePanel } from "@/lib/routine-side-panel";
 import { viewerActorId } from "@/lib/viewer";
 import type { Action, AppState } from "./model";
 import type { ProfileViewParams } from "./profile-view";
@@ -114,11 +115,15 @@ export function ownProfileShown(state: Pick<AppState, "activeView" | "profileVie
 export function reduceProfile(state: AppState, action: Action, reduce: ReduceFn): AppState | undefined {
   switch (action.type) {
     case "showProfile": {
-      const view = action.view ?? "profile";
-      const tab = view === "achievements" ? "achievements" : action.tab ?? (view === "profile" ? undefined : shownTab(state));
+      const asked = action.view ?? "profile";
+      // routine-detail stays in the view table for released apps. It is no
+      // longer a page: the list opens, and the routine's own link opens the
+      // existing side panel (followToolsPageView).
+      const view = asked === "routine-detail" ? "routines" : asked;
+      const tab = asked === "achievements" ? "achievements" : action.tab ?? (asked === "profile" ? undefined : shownTab(state));
       // the profile on its Achievements tab is the `achievements` view
       if (view === "profile" && tab === "achievements" && !action.personId?.trim()) return achievementsTab({ ...state, ...pageOpened }, false);
-      const through = toolsPageAction(view, action);
+      const through = toolsPageAction(asked, action);
       const opened = through ? reduce(state, through) : { ...state, ...pageOpened, activeView: profileViewPage(view) };
       return { ...opened, profileView: { view, ...withParams({ ...action, tab }), nonce: state.profileView.nonce + 1 } };
     }
@@ -153,12 +158,27 @@ function opensToolsPage(action: Action): boolean {
   }
 }
 
+/** The routine an older link named, in the existing side panel. No panel when
+ * the routine and its bot are both unknown: the list stays, as the empty
+ * page did. A run log or the webhooks view is not this. */
+function shownRoutinePanel(state: AppState, reduce: ReduceFn): AppState {
+  const id = state.routinesFocus.routineId ?? state.routinesFocus.editRoutineId;
+  if (!id) return state;
+  const routine = state.routines.find((entry) => entry.id === id);
+  const botId = routine?.botId ?? state.routinesFocus.botId;
+  if (!botId) return state;
+  return applyRoutineSidePanel(state, reduce, { id, botId, ...(routine?.groupId ? { groupId: routine.groupId } : {}) });
+}
+
 /** After a Tools page's own action, from any caller (the widget, the palette,
  * the routines badge, a notification, a link): the view it opened, so the
- * profile's frame shows that view and its back goes to the right parent. */
-export function followToolsPageView(previous: AppState, next: AppState, action: Action): AppState {
+ * profile's frame shows that view and its back goes to the right parent.
+ * A named routine is the list plus the existing side panel (D-20261207-078). */
+export function followToolsPageView(previous: AppState, next: AppState, action: Action, reduce: ReduceFn): AppState {
   if (!opensToolsPage(action) || !isProfilePage(next.activeView)) return next;
-  const view = legacyProfileView({ ...next, activeView: next.activeView });
-  const routineId = view === "routine-detail" ? next.routinesFocus.routineId ?? next.routinesFocus.editRoutineId : undefined;
-  return { ...next, profileView: { view, ...withParams({ routineId }), nonce: previous.profileView.nonce + 1 } };
+  const named = legacyProfileView({ ...next, activeView: next.activeView });
+  const view = named === "routine-detail" ? "routines" : named;
+  const opened = named === "routine-detail" ? shownRoutinePanel(next, reduce) : next;
+  const routineId = named === "routine-detail" ? next.routinesFocus.routineId ?? next.routinesFocus.editRoutineId : undefined;
+  return { ...opened, profileView: { view, ...withParams({ routineId }), nonce: previous.profileView.nonce + 1 } };
 }

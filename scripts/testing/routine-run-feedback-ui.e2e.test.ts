@@ -26,7 +26,7 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   const { routine } = await response.json();
   // The Routines list sat under the account menu's Tools > Automations; My
   // profile stands where Tools was (#6476, #6552) and opens the same list. Run
-  // now is on the routine's own page there.
+  // now is on the existing side panel beside that list.
   const openRoutine = async () => {
     await openProfileView({ click, snapshot, evaluate }, "routines");
     await expect.poll(() => evaluate(`(() => { const open = document.querySelector('[data-routine-id="${routine.id}"] [data-card-row-open]'); open?.click(); return Boolean(open); })()`), { timeout: 10_000 }).toBe(true);
@@ -61,15 +61,15 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   expect(await dialog()).toContain("Reply with the fixture response.");
   expect(await dialog()).not.toContain("A different competing run.");
   // An unsuccessful new attempt must show its error, not the previous success.
-  // Run now is on the routine's page, not in the run's window: close the
-  // window and go back to it. A refused start shows its error on that page and
+  // Run now is on the side panel, not in the run's window: close the
+  // window and go back to it. A refused start shows its error on that panel and
   // opens no run window.
   await click("Close Chat");
   await expect.poll(dialog).toBe("");
   await openRoutine();
   await evaluate(`window.fetch = (...args) => String(args[0]).endsWith('/${routine.id}/run') ? Promise.resolve(new Response(JSON.stringify({error:'Fixture run rejected'}), {status:409, headers:{'Content-Type':'application/json'}})) : window.fixtureFetch(...args)`);
   await click("Run now");
-  await expect.poll(() => evaluate('document.querySelector("[data-routine-profile-detail] [role=alert]")?.innerText ?? ""')).toContain("Fixture run rejected");
+  await expect.poll(() => evaluate('document.querySelector("[data-routine-panel-page] [role=alert]")?.innerText ?? ""')).toContain("Fixture run rejected");
   expect(await dialog()).not.toContain("Completed");
   await evaluate('window.fetch = window.fixtureFetch');
   await click("Run now");

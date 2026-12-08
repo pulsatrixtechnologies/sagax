@@ -92,7 +92,7 @@ export const PROFILE_VIEW_SLOTS: Record<ProfileViewName, ProfileViewSlot> = {
   // L9: Webhooks.
   "routines-webhooks": routinesView("routines-webhooks"),
 
-  // L9: one routine's page.
+  // The address stays for released apps. The list draws; the store opens the side panel.
   "routine-detail": routinesView("routine-detail"),
 
   // L10: Team map.

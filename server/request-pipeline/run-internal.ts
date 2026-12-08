@@ -10,8 +10,44 @@ import { createInternalSignInRoutes } from "../routes/sign-in.ts";
 import { COMPUTER_JOURNAL_PATH } from "../saved-steps/journal-tap.ts";
 import { fillPluginBot } from "../../shared/bot-act.ts";
 import { CONFIDENTIAL_PEER_REFUSED, confidentialInternalRefusal, mcpConfidentialVerdict } from "../threads/confidential-threads.ts";
+import { COMPUTER_SELECT_TOOL } from "../computer/auto-computer.ts";
+import { DESKTOP_BRIDGE_TOOLS } from "../desktop/desktop-bridge-tools.ts";
+import { isLoopbackAddress } from "../people/personal-mcp-path.ts";
+import { USER_SANDBOX_TOOLS } from "../sandbox/user-sandbox-tools.ts";
 import { isToolListRequest, noteTurnServed, turnServedMount } from "../turns/turn-trace.ts";
 export type Host = Record<string, any>;
+
+const PROXIED_TOOL_LIST_PATHS = new Set([
+  "/api/internal/desktop/mcp",
+  "/api/internal/workplace/mcp",
+  "/api/internal/sandbox/mcp",
+]);
+
+/** #6684: a kept engine lists tools in the gap after the previous turn's
+ * capability was revoked and before this turn mints the next bearer. The
+ * three catalogs are fixed, so the list still answers and the engine keeps
+ * the tools. A call still needs the bearer. An older desktop's extra Apple
+ * app tools, and a bot folder note on the environment list, stay on the
+ * authorized route. */
+async function toolListWithoutCapability(host: Host, req: IncomingMessage, method: string, path: string): Promise<{ tools: readonly unknown[] } | null> {
+  const from = req.socket?.remoteAddress;
+  if (method !== "POST" || !PROXIED_TOOL_LIST_PATHS.has(path) || typeof from !== "string" || !isLoopbackAddress(from)) return null;
+  if (path === "/api/internal/sandbox/mcp") {
+    if (!host.userSandboxAvailable?.()) return null;
+  } else if (host.IDENTITY?.kind !== "perspicax") {
+    return null;
+  }
+  let body: unknown;
+  try {
+    body = await readBody(req);
+  } catch {
+    return null;
+  }
+  if (!isToolListRequest(body)) return null;
+  if (path === "/api/internal/workplace/mcp") return { tools: [COMPUTER_SELECT_TOOL] };
+  if (path === "/api/internal/desktop/mcp") return { tools: DESKTOP_BRIDGE_TOOLS };
+  return { tools: USER_SANDBOX_TOOLS };
+}
 
 /** POST /api/testing/org-library: a test relay of the organization library,
  * behind its test key. */
@@ -175,6 +211,11 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
     }
     const internalCapability = host.authorizedInternalCapability(req.headers.authorization);
     if (!internalCapability) {
+      const listed = await toolListWithoutCapability(host, req, method, path);
+      if (listed) {
+        json(res, 200, { result: listed });
+        return true;
+      }
       json(res, 401, { error: "unauthorized" });
       return true;
     }

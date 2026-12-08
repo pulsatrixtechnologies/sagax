@@ -44,6 +44,7 @@ import { freshTopicLanding, noteNewChatTopic, onScreenBot } from "@/lib/fresh-to
 import { type BotRole } from "@/lib/bot-roles";
 import type { OnboardingStatus } from "@/lib/onboarding";
 import { type ThreadPage } from "@/lib/thread-page-cache";
+import type { PluginsPage, PluginsPageRequest } from "./plugins-page";
 import { INITIAL_PROFILE_VIEW, type ProfileAction, type ProfileViewState } from "./profile-view";
 import type { SendAction, SendGroupAction } from "./send-actions";
 
@@ -73,6 +74,7 @@ export type { RoutineRunCardData } from "../../../shared/routine-run";
 export type RoutineRunCardReport = { text: string; at: number };
 
 export type { OptionCardData, SecretRequestCardData } from "./model-cards";
+export type { PluginsPage, PluginsPageRequest } from "./plugins-page";
 import type { OptionCardData, SecretRequestCardData } from "./model-cards";
 
 export interface Message extends Pick<import("../../../shared/wire").WireMessage, "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText"> {
@@ -1366,10 +1368,8 @@ export interface AppState {
    * over the chat column (src/components/coding/CodingChat.tsx), where a
    * routine run opens. ChatView renders it. */
   codingChat: import("../../lib/coding-chat").CodingChatTarget | null;
-  /** a link that opens Connect apps on one tab: Pages (the published
-   * pages), Providers (the old name "accounts" still leads there), Sources,
-   * Bots, or a kind (Skills, Connectors, Plugins: that kind, on Yours) */
-  pluginsPage: "pages" | "providers" | "sources" | "bots" | "skills" | "connectors" | "plugins" | null;
+  /** Connect apps tab or kind section a link opens (PluginsPage). */
+  pluginsPage: PluginsPage | null;
   /** Legacy flag for the old Triggers pop-up. 2026-11-01 (lot 2): toggleTriggers
    * opens Automations > Webhooks instead; this stays false. Kept so older
    * bot-act callers and tests still type-check. */
@@ -1864,7 +1864,7 @@ export type Action =
   /** `inProfile`: opened over a profile page (a bot's, or My profile), which
    * stays open behind the window (#4420, #4470); ignored unless that page is
    * open. `page` may name a tab or a kind (Skills, Connectors, Plugins). */
-  | { type: "togglePlugins"; open?: boolean; surface?: "apps" | "mcp"; botId?: string | null; page?: "pages" | "providers" | "accounts" | "sources" | "bots" | "skills" | "connectors" | "plugins" | null; focusApps?: string[]; inProfile?: boolean }
+  | { type: "togglePlugins"; open?: boolean; surface?: "apps" | "mcp"; botId?: string | null; page?: PluginsPageRequest | null; focusApps?: string[]; inProfile?: boolean }
   | { type: "toggleTriggers"; open?: boolean }
   | { type: "toggleMemoryManager"; open?: boolean }
   | { type: "toggleNewBot"; open?: boolean }

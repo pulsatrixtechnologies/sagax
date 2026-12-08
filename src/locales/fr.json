@@ -15779,7 +15779,7 @@
   "vault.field.usernamePlaceholder": "nom@exemple.com",
   "vault.field.passwordAfterSave": "Tu ne pourras plus voir ce mot de passe après l'avoir enregistré.",
   "connectApps.connectedCount": "{count} connectées",
-  "connectApps.manageAria": "{count} connectées, ouvrir Les tiennes",
+  "connectApps.manageAria": "{count} connectées, montrer seulement les connexions actives",
   "connectApps.searchAcross": "Chercher dans les apps et les skills",
   "review.endOfDay.title": "Fin de journée",
   "review.weekly.title": "Revue de la semaine",

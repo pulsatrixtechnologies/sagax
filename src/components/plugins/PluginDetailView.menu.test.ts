@@ -105,6 +105,7 @@ describe("The filter button (#4453: the categories left the row of pills)", () =
     flushSync(() => root.render(createElement(DiscoverView, discover({ items: rows }))));
     expect(document.querySelector("[data-plugins-chip]")).toBeNull();
     expect(document.querySelector("[data-plugins-chips]")).toBeNull();
+    expect(document.querySelector("[data-plugins-filter]")).toBeNull();
   });
 
   it("All, then each category that has a row, in the button's menu; a click filters on it", () => {
@@ -159,6 +160,23 @@ describe("View all and the breadcrumb", () => {
     click(viewAll);
     expect(onFilter).toHaveBeenCalledWith("productivity");
     expect(document.querySelector("[data-breadcrumb]")).toBeNull();
+  });
+
+  it("a category chosen by View all stays named, and the chip returns the catalog to All", () => {
+    const onFilter = vi.fn();
+    const many = buildPluginItems({
+      featured: Array.from({ length: 12 }, (_, index) => ({
+        id: `app${index}`, name: `App ${index}`, description: "", url: `https://mcp${index}.example.net/mcp`, domain: `app${index}.example.net`, auth: "oauth", category: "productivity",
+      })),
+    });
+    flushSync(() => root.render(createElement(DiscoverView, discover({ items: many, filter: "productivity", onFilter }))));
+    expect(document.querySelector("[data-plugins-chip]")).toBeNull();
+    expect(document.querySelectorAll("[data-plugins-section]").length).toBe(1);
+    const clear = document.querySelector<HTMLElement>('[data-plugins-filter="productivity"]');
+    expect(clear?.getAttribute("aria-pressed")).toBe("true");
+    expect(clear?.textContent).toContain("Productivity");
+    click(clear);
+    expect(onFilter).toHaveBeenCalledWith("all");
   });
 
   it("Recommended has its View all on the right, like the reference app's, and View all lists every pick (#4207)", () => {

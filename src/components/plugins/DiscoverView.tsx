@@ -118,7 +118,7 @@ export function DiscoverView({ items: allItems, loading = false, catalogPending 
   ];
   // a bundle not turned on: Plugins, on All (a category or a search narrows the list to catalog rows)
   const bundles = (kind === undefined || kind === "plugins") && !single && !listsPicks ? bundleCards : [];
-  const productShelf = kind === "connectors" && !single && connectorProducts?.rows.length ? connectorProducts : undefined;
+  const productShelf = (kind === undefined || kind === "connectors") && !single && connectorProducts?.rows.length ? connectorProducts : undefined;
   const featuredKeys = new Set(featuredPicks.map((row) => row.item.key));
   const shelf = recommended.filter((row) => !featuredKeys.has(row.item.key));
   const sections = listsPicks ? [] : mainSections(items, "", filter, type, extraSources, focus, recommended.map((row) => row.item.key));
@@ -129,11 +129,18 @@ export function DiscoverView({ items: allItems, loading = false, catalogPending 
     .filter((section) => section.rows.length > 0 || section.notice);
   return (
     <div data-plugins-discover className="[&>section:first-child]:mt-4">
-      {type !== "any" && (
+      {(filter !== "all" || type !== "any") && (
         <div className="flex flex-wrap items-center gap-2" data-plugins-chips="">
-          <button type="button" aria-pressed data-plugins-type={type} onClick={() => onType("any")} className={cn(PLUGINS.fillPill, "h-7 px-3 text-[13px]")}>
-            {filterLabel(type, sourceLabel)} ×
-          </button>
+          {filter !== "all" && (
+            <button type="button" aria-pressed data-plugins-filter={filter} onClick={() => onFilter("all")} className={cn(PLUGINS.fillPill, "h-7 px-3 text-[13px]")}>
+              {filterLabel(filter, sourceLabel)} ×
+            </button>
+          )}
+          {type !== "any" && (
+            <button type="button" aria-pressed data-plugins-type={type} onClick={() => onType("any")} className={cn(PLUGINS.fillPill, "h-7 px-3 text-[13px]")}>
+              {filterLabel(type, sourceLabel)} ×
+            </button>
+          )}
         </div>
       )}
       {slides.length > 0 && <FeaturedCarousel slides={slides} />}

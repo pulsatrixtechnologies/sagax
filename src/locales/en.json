@@ -15801,7 +15801,7 @@
   "vault.field.usernamePlaceholder": "name@example.com",
   "vault.field.passwordAfterSave": "You can't view this password after you save it.",
   "connectApps.connectedCount": "{count} connected",
-  "connectApps.manageAria": "{count} connected, open Yours",
+  "connectApps.manageAria": "{count} connected, show only active connections",
   "connectApps.searchAcross": "Search across apps and skills",
   "review.endOfDay.title": "End of day",
   "review.weekly.title": "Weekly review",

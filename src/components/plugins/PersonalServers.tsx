@@ -29,7 +29,7 @@ const signingIn = (data: { servers: PersonalServer[] }) => data.servers.some((se
 const waitsForSignIn = (server: PersonalServer) => server.kind === "remote" && server.auth === "oauth" && server.authState !== "connected";
 
 export interface PersonalMcp {
-  rows: Array<{ key: string; node: ReactNode }>;
+  rows: Array<{ key: string; node: ReactNode; connected?: boolean }>;
   forms: ReactNode;
   startAdd: () => void;
   startImport: () => void;
@@ -37,6 +37,8 @@ export interface PersonalMcp {
   busy: boolean;
   /** the names of the person's servers */
   names: string[];
+  /** an add, import or edit form is open, or a load error is waiting */
+  formOpen: boolean;
   /** Connect Apps > Recommended for you under Me (#4207): a catalog app
    * (its id and address) becomes a server of the person's own, then its
    * sign-in opens when it has one; a failure is the caller's to show */
@@ -98,6 +100,7 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
         : statusState(status, () => setForm({ kind: "edit", name: server.name }));
     return {
       key: server.name,
+      connected: status === "connected" && !blocked,
       node: (
         <div className={cn("group", CARD_BOX)} data-installed-entry={`personal:${server.name}`} data-personal-server={server.name} {...{ [ITEM_ROW_ATTR]: "" }}>
           <button type="button" onClick={() => setForm({ kind: "edit", name: server.name })} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left"
@@ -158,6 +161,7 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
     refresh,
     busy: busy !== null,
     names: servers.map((server) => server.name),
+    formOpen: form !== null || Boolean(error ?? loadError),
     connect: async (listing) => {
       setBusy(`connect:${listing.id}`);
       try {

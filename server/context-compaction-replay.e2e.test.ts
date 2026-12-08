@@ -51,7 +51,10 @@ beforeAll(async () => {
     if (req.url === "/v1/models") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ data: [{ id: "fixture-model" }] })); }
     let raw = "";
     for await (const chunk of req) raw += chunk;
-    const request = JSON.parse(raw || "{}") as ChatRequest & { stream?: boolean };
+    // A loopback URL is a model server of this machine (#5927), which Sagax also asks what it
+    // announces (GET /props, #6597): no body, no chat round (#6629).
+    if (!raw.trim()) { res.writeHead(404); return res.end("{}"); }
+    const request = JSON.parse(raw) as ChatRequest & { stream?: boolean };
     requests.push(request);
     const reply = isSummary(request) ? "SUMMARY_MARKER the user settled on port 9001." : "Noted.";
     if (request.stream === false) {

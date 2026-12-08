@@ -106,6 +106,9 @@ export async function withCommsRuntime(test: (fixture: CommsRuntimeFixture) => P
   const compat = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
+    // A loopback URL is a model server of this machine (#5927), which Sagax also asks what it
+    // announces (GET /props, #6597): no body, no chat round (#6629).
+    if (!body.trim()) { res.writeHead(404); res.end("{}"); return; }
     compatPrompts.push(body);
     if (req.url === "/v1/models") {
       res.setHeader("content-type", "application/json");

@@ -20,7 +20,9 @@ vi.mock("@/state/store", async (importOriginal) => ({
   }),
 }));
 
-// These cases cover the long list ("All models"); the short menu has its own cases in ModelPanel.test.ts.
+// A bot picker opens the mode menu. Asking the panel for the long list opens
+// Custom (the providers beside the menu). The flat segment list keeps its
+// cases in ModelPanel.test.ts.
 vi.mock("./ModelPanel", async (importOriginal) => {
   const real = await importOriginal<typeof import("./ModelPanel")>();
   return { ...real, ModelPanel: function ModelPanel(props: import("./ModelPanel").ModelPanelProps) { return real.ModelPanel({ ...props, view: "all" }); } };
@@ -69,37 +71,38 @@ const html = (forBot: Bot = bot()) => renderToStaticMarkup(createElement(ModelPi
 const onModel = (model: string): Bot => ({ ...bot(), modelSelection: { instanceId: "claude", model } });
 
 describe("model picker in Simple mode", () => {
-  it("opens as the reference's panel: the providers as segments, the current provider's models (#3116, #4329)", () => {
+  it("opens the mode menu, and Custom lists each provider (#3116, #4329)", () => {
     fixture.instances = [claude(true)];
     const markup = html();
     expect(markup).toContain("data-model-panel");
     expect(markup).toContain('role="radiogroup"');
-    // every provider is a segment; the current one shows its name
-    expect(markup).toContain('data-model-provider="anthropic"');
+    for (const mode of ["auto", "fast", "expert", "heavy", "all"]) {
+      expect(markup).toContain(`data-mode-row="${mode}"`);
+    }
+    // Custom is open here: the providers, not the flat segments or their models
+    expect(markup).toContain('data-mode-level="providers"');
+    expect(markup).toContain('data-model-cascade-provider="anthropic"');
     expect(markup).toContain(">Claude<");
-    // the models of the provider in use, flat, in one list (no submenu, no step)
-    expect(markup).toContain('data-model-panel-row="claude\u0000claude-opus"');
-    // six models: the first three, the rest under "Show 3 more" (the model in use is never folded away)
+    expect(markup).toContain('data-model-cascade-provider="local"');
+    expect(markup).not.toContain('data-model-panel-row="claude\u0000claude-opus"');
     expect(markup).not.toContain("Extra three");
-    expect(markup).toContain('data-model-panel-fold="more"');
-    expect(markup).toContain("Show 3 more");
+    expect(markup).not.toContain('data-model-panel-fold="more"');
+    expect(markup).not.toContain("data-model-panel-segment");
     // never the tool's name, never a harness step
     expect(markup).not.toContain("Claude Code");
     expect(markup).not.toContain("data-model-harness");
     expect(markup).not.toContain("data-model-step");
-    // the custom ollama model sits under This computer, one segment away
-    expect(markup).toContain('data-model-provider="computer"');
     expect(markup).not.toContain(">demo-chat<");
-    // six models: no search field yet
     expect(markup).not.toContain('placeholder="Search models"');
   });
 
-  it("keeps the model list and hides effort, catalog chrome and settings links", () => {
+  it("names the model on the chip and hides the old catalog chrome", () => {
     fixture.instances = [claude(true)];
     const markup = html();
     expect(markup).toContain("Opus");
+    expect(markup).toContain('data-mode-row="auto"');
     expect(markup).not.toContain("data-model-show-more");
-    expect(markup).toContain('data-model-panel-fold="more"');
+    expect(markup).not.toContain('data-model-panel-fold="more"');
     expect(markup).not.toContain("Suggested");
     expect(markup).not.toContain("data-model-effort");
     expect(markup).not.toContain("data-model-add-api-keys");
@@ -108,11 +111,13 @@ describe("model picker in Simple mode", () => {
     expect(markup).not.toContain("Show all");
   });
 
-  it("puts a search field over a provider with more than eight models", () => {
+  it("leaves the search field off the mode menu, even past eight models", () => {
     const instance = claude(true);
     for (let index = 0; index < 5; index += 1) instance.models.options.push({ id: `claude-more-${index}`, label: `More ${index}` });
     fixture.instances = [instance];
-    expect(html()).toContain('placeholder="Search models"');
+    const markup = html();
+    expect(markup).not.toContain('placeholder="Search models"');
+    expect(markup).toContain('data-model-cascade-provider="anthropic"');
   });
 
   it("labels the composer chip with the effort, as in Advanced", () => {
@@ -138,21 +143,22 @@ describe("model picker in Simple mode", () => {
     expect(markup).not.toMatch(/<span class="truncate">[^<]*example\.test/);
   });
 
-  it("lists local models under This computer in Simple too", () => {
+  it("lists this computer under Local beside Custom", () => {
     const instance = claude(true);
     instance.models.options.push({ id: "demoloop::demo-chat-compact", label: "Demo server: Demo Chat", custom: true, local: true, anthropic: true });
     fixture.instances = [instance];
-    expect(html()).toContain('data-model-provider="computer"');
+    expect(html()).toContain('data-model-cascade-provider="local"');
     const markup = html(onModel("demoloop::demo-chat-compact"));
-    expect(markup).toContain('data-model-panel-segment="computer"');
+    expect(markup).toContain('data-mode-pinned-model');
     expect(markup).toContain("Demo server: Demo Chat");
     expect(markup).not.toContain("data-model-local-entry");
+    expect(markup).not.toContain('data-model-panel-segment="computer"');
   });
 
-  it("shows a local model by its name alone, with the server only when a name is duplicated (2026-10-26)", () => {
+  it("names a local model on the chip, not its server (2026-10-26)", () => {
     const instance = claude(true);
-    // Keep the Local group at 4 models so the preview (#2181) still shows the
-    // duplicate-name and shared-by cases without needing Show more.
+    // The server and the sharer are a line under the model, one level deeper
+    // than Custom's provider list. The chip and Custom's row name the model.
     instance.models.options = instance.models.options.filter((option) => option.id !== "ollama::demo-chat");
     instance.models.options.push(
       { id: "deskstudioabc::Demo-Long-Context-Chat", label: "Demo-Long-Context-Chat", custom: true, local: true, anthropic: true },
@@ -161,18 +167,18 @@ describe("model picker in Simple mode", () => {
       { id: "deskdemoabc::Twin-Model", label: "Twin-Model", server: ":4100", custom: true, local: true, anthropic: true },
     );
     fixture.instances = [instance];
-    // the list shows its first three rows and the model in use; each case puts the row it reads in use
     const markup = html(onModel("deskstudioabc::Demo-Long-Context-Chat"));
+    expect(markup).toContain('data-model-cascade-provider="local"');
     expect(markup).toContain("Demo-Long-Context-Chat");
     expect(markup).not.toContain(":4101:");
-    expect(markup).toContain("Demo studio");
-    // who shares it: its own label beside the whole name, not appended to it
+    expect(markup).not.toContain("Demo studio");
     const shared = html(onModel("deskstudiocd::Shared-Model-With-A-Long-Name"));
-    expect(shared).toMatch(/Shared-Model-With-A-Long-Name<\/span><\/span><span data-model-panel-description[^>]*>Shared by Ada Nimbus</s);
+    expect(shared).toContain("Shared-Model-With-A-Long-Name");
+    expect(shared).not.toContain("Shared by Ada Nimbus");
     expect(shared).not.toContain("Shared-Model-With-A-Long-Name (Shared by");
-    expect(html(onModel("deskdemoabc::Twin-Model"))).toContain(":4100");
-    // the full technical id stays in the tooltip
-    expect(markup).toContain("deskstudioabc::Demo-Long-Context-Chat");
+    const twin = html(onModel("deskdemoabc::Twin-Model"));
+    expect(twin).toContain("Twin-Model");
+    expect(twin).not.toContain(":4100");
   });
 
   it("links to the models window, which connects a provider (#2963)", () => {
@@ -209,7 +215,8 @@ describe("a thread's picker and its bot's model", () => {
     fixture.instances = [claude(true)];
     const markup = threadPicker(scout(haiku));
     expect(markup).toContain("Use Atlas&#x27;s model");
-    expect(markup).toMatch(/Use Atlas&#x27;s model<\/span><\/span><span data-model-panel-description[^>]*>Opus<\/span>/);
+    expect(markup).toContain('data-mode-level="providers"');
+    expect(markup).toMatch(/Use Atlas&#x27;s model<\/span><span data-model-panel-description[^>]*>Opus<\/span>/);
     expect(followRow(markup)).toContain('aria-checked="false"');
   });
 

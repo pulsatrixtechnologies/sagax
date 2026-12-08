@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyViewerModelOverride,
   crossOwnerSettingsRefusal,
+  isViewerOverridePatch,
   sharedBotForViewer,
   viewerWantsBotNotification,
 } from "./viewer-bot-overrides.ts";
@@ -65,6 +66,16 @@ describe("viewer turn selection", () => {
     const next = applyViewerModelOverride(selection, { effort: null, updatedAt: 1 }, () => true);
     expect(next.effort).toBeUndefined();
     expect(next.variant).toBe("think");
+  });
+
+  it("runs this person's mode, and a later pin replaces that mode", () => {
+    const auto: ModelSelection = { instanceId: "claude", model: "opus", auto: true, mode: "fast" };
+    const next = applyViewerModelOverride(auto, { mode: "expert", updatedAt: 1 }, () => true);
+    expect(next).toEqual({ instanceId: "claude", model: "opus", auto: true, mode: "expert" });
+    const pinned = applyViewerModelOverride(next, { model: { instanceId: "grok", model: "grok-4" }, updatedAt: 2 }, () => true);
+    expect(pinned).toEqual({ instanceId: "grok", model: "grok-4" });
+    expect(isViewerOverridePatch({ mode: "expert", model: null })).toBe(true);
+    expect(isViewerOverridePatch({ mode: "sideways" })).toBe(false);
   });
 });
 

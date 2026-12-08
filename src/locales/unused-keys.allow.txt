@@ -186,6 +186,7 @@ connectApps.status.notConnected
 connectApps.subtitle
 connectApps.unavailable.checking
 connectApps.unavailable.error
+connectApps.view.aria
 customRules.alwaysAllowThis
 customRules.form.saveAndAllow
 customRules.gitHooks
@@ -432,8 +433,10 @@ room.usage.total
 room.usage.uncached
 routines.delete
 routines.drawer.agenda
+routines.drawer.allRuns
 routines.drawer.bot
 routines.drawer.close
+routines.drawer.label
 routines.drawer.lead
 routines.editor.customRepeat
 routines.editor.edit

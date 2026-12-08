@@ -525,6 +525,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Remove one of your other computers from the list (its name; refused while it is online) | Settings > Computer > Other computers | `sagax_settings` set `computer.remove` | suppression |
 | Use Messages on this Mac (read and send iMessage or SMS; solo desktop only) | Settings > Computer > Messages | `sagax_settings` get, set `computer.messages` | élargit les droits |
 | Local VM ({mode, maxInstances, idleTimeoutMinutes}) | Settings > Computer | `sagax_settings` get, set `server.localVm` | simple; organisation : organisation |
+| The order of your computers, then Cloud (computer:<name> or cloud). Absent until you move a row. | Settings > Computer > Devices | `sagax_settings` get, set `computer.order` | simple |
 | The person's computers and where bots work (read only: connected, desktops, workplace) | Settings > Computer > Other computers | `sagax_settings` get, set `computer.computers` | simple |
 | This Mac's models for the person's bots ({expose, share, endpoints}) | Settings > Computer > Mac models | `sagax_settings` get, set `computer.localModels` | simple |
 | The bot computer's state (read only: kind, state, disk, version) | Settings > Computer > Bot's computer | `sagax_settings` get, set `computer.status` | simple |

@@ -18,6 +18,7 @@ import { pageRoutines } from "./routine-listing.ts";
 import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
 import { addRemoteAccessSettings } from "./remote-access-settings.ts";
 import { addProfileCardSettings } from "./profile-card-settings.ts";
+import { addComputerOrderSettings } from "./computer-order-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
@@ -1280,7 +1281,7 @@ const device = (key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, lab
   read: () => ({ path: "/api/me/device-settings/apply", device: key }), write: (_ids, v) => ({ device: key, value: asText(v) }),
 });
 // #6385: the Remote access switches keep their rows in shared/remote-access-settings.ts
-addRemoteAccessSettings(add);
+addRemoteAccessSettings(add); addComputerOrderSettings(add);
   device("device.openAtLogin", "enum:on|off", "Open Sagax when the person signs in to this computer (desktop app)", "Settings > General > Open at login");
   device("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > Updates > Channel");
   device("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");

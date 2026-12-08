@@ -138,7 +138,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/me\/desktop-bridge$/ },
   { methods: ["POST"], path: /^\/api\/me\/desktop-bridge\/local-vm$/ },
   // #4471: access (always, ask or never) is set on the person's own computer, like rename and remove
-  { methods: ["POST"], path: /^\/api\/me\/desktop-bridge\/computers\/(?:rename|remove|access)$/ },
+  { methods: ["POST"], path: /^\/api\/me\/desktop-bridge\/computers\/(?:rename|remove|access|order)$/ },
   { methods: ["GET", "PUT"], path: /^\/api\/me\/local-models$/ },
   // Organization server (SAGAX_IDENTITY=perspicax): a member pairs their own
   // phone or computer. The handler binds the code to the member's person and

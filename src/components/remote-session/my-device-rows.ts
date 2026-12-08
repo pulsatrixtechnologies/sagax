@@ -91,7 +91,12 @@ export function deviceRowsModel({ listed, phones, sessions = [], current = null,
   const own: MyDevice[] = listed.length === 0 && thisComputer
     ? [{ key: THIS_COMPUTER_ROW, name: thisComputer, kind: "computer", platform: "", online: true, lastSeenAt: now, access: null, current: true, desktopId: null }]
     : [...listed];
-  const devices: DeviceListRow[] = [...own, ...pairedOnlyDevices(own, phones)];
+  // A rank exists only after a saved order. Phones have none, so they stay after the computers.
+  const ranked = own.some((device) => typeof device.rank === "number");
+  const ordered = ranked
+    ? [...own].sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER))
+    : own;
+  const devices: DeviceListRow[] = [...ordered, ...pairedOnlyDevices(ordered, phones)];
   const visibleDevices = groupDevices(devices).map((group) => group.device);
   const sessionRows = rowOfSession(visibleDevices, sessions, current);
   const scopesByRow = new Map<string, string>();

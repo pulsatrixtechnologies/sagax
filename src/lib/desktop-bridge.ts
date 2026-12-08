@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 
 import { BOT_WORKPLACE_PREFERENCE, parseBotWorkplace, serializeBotWorkplace, type BotWorkplace } from "../../shared/bot-workplace";
+import { expandPersonOrder } from "../../shared/computer-order";
 
 export interface DesktopBridgeActivity {
   at: number;
@@ -64,6 +65,8 @@ export interface MyDevice {
   /** The computer this app runs on. */
   current: boolean;
   desktopId: string | null;
+  /** Place in the person's order, when they have one. Phones have none. */
+  rank?: number;
 }
 
 export interface DesktopBridgeStatus {
@@ -74,6 +77,8 @@ export interface DesktopBridgeStatus {
   desktops: DesktopBridgeDesktop[];
   /** Every device of the person, this one first (older servers omit it). */
   devices?: MyDevice[];
+  /** The person's order, or null when they have not moved a row. Older servers omit it. */
+  order?: string[] | null;
   workplace: BotWorkplace;
   activity: DesktopBridgeActivity[];
 }
@@ -219,13 +224,43 @@ export function setComputerAccess(computer: string, access: DeviceAccess, fetchI
   return changeComputer("access", { computer, access }, fetchImpl);
 }
 
+/** Save the person's order. Called only after they move a row. */
+export async function saveComputerOrder(order: readonly string[], fetchImpl: typeof fetch = fetch): Promise<void> {
+  const response = await fetchImpl("/api/me/desktop-bridge/computers/order", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ order }),
+  });
+  if (response.ok) {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(DESKTOP_BRIDGE_CHANGED));
+    return;
+  }
+  const answer = await response.json().catch(() => ({})) as { error?: unknown; code?: unknown };
+  throw new ComputerChangeError(typeof answer.error === "string" ? answer.error : `computer order ${response.status}`, typeof answer.code === "string" ? answer.code : undefined);
+}
+
 /** The person's devices: the server's list, else (an older server) their
- * desktops as computers. */
+ * desktops as computers. A saved order ranks the computers and leaves phones last. */
 export function myDevices(status: DesktopBridgeStatus | null): MyDevice[] {
   if (!status) return [];
-  if (status.devices) return status.devices;
-  return [...(status.desktops ?? [])].sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenAt - a.lastSeenAt).map((desktop) => ({
-    key: desktop.name.toLowerCase(), name: desktop.name, kind: "computer", platform: desktop.platform, online: desktop.online,
-    lastSeenAt: desktop.lastSeenAt, access: desktop.access ?? "always", current: false, desktopId: desktop.id,
-  }));
+  const listed = status.devices
+    ? status.devices
+    : [...(status.desktops ?? [])].sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenAt - a.lastSeenAt).map((desktop): MyDevice => ({
+      key: desktop.name.toLowerCase(), name: desktop.name, kind: "computer", platform: desktop.platform, online: desktop.online,
+      lastSeenAt: desktop.lastSeenAt, access: desktop.access ?? "always", current: false, desktopId: desktop.id,
+    }));
+  if (!status.order) return listed;
+  const rank = new Map<string, number>();
+  let place = 0;
+  for (const token of expandPersonOrder(status.order, listed.filter((device) => device.kind === "computer"))) {
+    if (!token.startsWith("computer:")) continue;
+    rank.set(token.slice("computer:".length), ++place);
+  }
+  return listed
+    .map((device) => {
+      const at = rank.get(device.key);
+      return device.kind === "computer" && at ? { ...device, rank: at } : device;
+    })
+    .sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER));
 }

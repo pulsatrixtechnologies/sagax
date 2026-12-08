@@ -225,7 +225,14 @@ disponible on switch au cloud."
   it is connected (their app open and signed in, the computer awake, its
   access not Never allow), for a routine only when it may work there
   unattended (`DesktopBridges.unattended`: Always allow); else the cloud.
-  Rooms and watches keep the person's server environment.
+  When the person has saved an order (`DATA_DIR/computer-order.json`,
+  `shared/computer-order.ts`), the start is the first usable place in that
+  order instead. A routine skips Ask every time and tries the next computer.
+  No record means this rule is unchanged, and nothing is written until the
+  person moves a row. The cloud is not woken to draw its row (GET
+  `/api/computer/status` is a peek). Rooms and watches keep the person's
+  server environment. A computer the person names still wins and never falls
+  back (M-20261129-036).
 - Tests: `server/sandbox/sandbox-wakes-on-need.test.ts` (fails on the tree
   before this lot), `server/computer/auto-computer.test.ts`,
   `server/routines/routines.test.ts`.
@@ -704,16 +711,20 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   Workspace line (the setting already says Cloud). Only a place forced on
   the turn (`cloud-only-bots.json`, a routine with `runOn: "cloud"`) stays
   fixed, and so do the bot's own Local VM, This computer, Browser and Off.
-  Routines start in the server environment by default. They use the owner's
-  desktop only when Works on (or an Auto `computer_select`) targets it, it
-  is connected, and the device's execution access permits the operation. Rooms:
+  When no order is saved, a routine starts on the person's computer only when
+  it may work there unattended, else in the server environment. They use the
+  owner's desktop when Works on (or an Auto `computer_select`) targets it, it
+  is connected, and the device's execution access permits the operation. A
+  saved order (D-20261207-056) replaces that start. Rooms:
   the person whose message triggered the turn; a follow-up nobody asked for
   never.
 - Auto picks per step (2026-10-02, routines default 2026-11-01,
-  `server/computer/auto-computer.ts`): a person-asked Auto turn prefers the person's
-  computer when connected, else the cloud. A routine Auto turn starts in the
-  cloud and may use `computer_select` to move to
-  `this_computer` or `local_vm`. It mounts `sagax-computer` (`computer_select`,
+  order 2026-12-07 D-20261207-056, `server/computer/auto-computer.ts`): a
+  person-asked Auto turn prefers the person's computer when connected, else
+  the cloud. When no order is saved, a routine Auto turn starts on that
+  computer only when it may work there unattended, else in the cloud, and
+  may use `computer_select` to move to `this_computer` or `local_vm`. A saved
+  order replaces that default with its first usable place. It mounts `sagax-computer` (`computer_select`,
   target `cloud`, `this_computer`, `local_vm` or `browser`, plus a reason) and,
   when the person's computer is connected and available for execution, `sagax-desktop` beside `sagax-environment`. The selection
   (`TurnWorkplace.auto`) gates every later call of the turn
@@ -848,7 +859,11 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   approval card, which offers Always allow), `never` (out of the Computer
   menu and of the default pick; a request naming it gets 403
   `access_never`). GET `/api/me/desktop-bridge` returns `devices` (this one
-  first); POST `/api/me/desktop-bridge/computers/access` sets the level. Settings
+  first) and `order` (null until the person moves a row). POST
+  `/api/me/desktop-bridge/computers/access` sets the level. POST
+  `/api/me/desktop-bridge/computers/order` saves the order (`computer:<key>`
+  and `cloud`). The rows show a rank, a drag handle, Move up and Move down.
+  The Cloud row is a peek of `/api/computer/status` and never a wake. Settings
   > Computer and Remote sessions use the same device rows and registry.
   Execution on this computer updates the registration belonging to the current
   session. Network routing follows the person's synced preference. Turning it

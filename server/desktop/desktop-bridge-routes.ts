@@ -38,7 +38,7 @@ import { PASS, type RouteHandler } from "../routes/table.ts";
 const ID_ROUTE = /^\/api\/desktop-bridge\/([0-9a-f-]{36})\/(poll|lease|progress|result|disconnect|system|mac-apps)$/;
 const LOCAL_VM_ROUTE = "/api/me/desktop-bridge/local-vm";
 /** Settings > Computer > Other computers: rename or remove one of the person's computers. */
-const COMPUTER_ROUTE = /^\/api\/me\/desktop-bridge\/computers\/(rename|remove|access)$/;
+const COMPUTER_ROUTE = /^\/api\/me\/desktop-bridge\/computers\/(rename|remove|access|order)$/;
 const LOCAL_MODELS_ROUTE = "/api/me/local-models";
 const LOCAL_MODELS_PUBLISH = /^\/api\/desktop-bridge\/([0-9a-f-]{36})\/local-models$/;
 /** What the person's Computer tab may ask of their own Local VM. */
@@ -178,6 +178,7 @@ export function createDesktopBridgeRoutes(deps: {
         routedThisSession: deps.tunnels.routedThisSession(person, auth.session.id),
         desktops: deps.bridges.status(person),
         devices: listMyDevices(deps.bridges, deps.phones, person, auth.session.id),
+        order: deps.bridges.orderOf(person),
         workplace: deps.workplace(person),
         activity: deps.audit.recent(person),
       });
@@ -201,6 +202,15 @@ export function createDesktopBridgeRoutes(deps: {
     const limit = idRoute?.[2] === "result" ? deps.bridges.resultLimit(idRoute[1]!, auth.session.id, secret, resultJob) : DESKTOP_RESULT_BYTES;
     const body = await readBody(req, limit) as Record<string, unknown> | null;
     const computerRoute = COMPUTER_ROUTE.exec(path);
+    if (computerRoute?.[1] === "order") {
+      if (!Array.isArray(body?.order) || body.order.some((item) => typeof item !== "string")) return json(res, 400, { error: "order is a list of computer:<name> or cloud", code: "computer_order" });
+      try {
+        return json(res, 200, { ok: true, order: deps.bridges.setOrder(person, body.order as string[]) });
+      } catch (error) {
+        const status = Number((error as { status?: number }).status) || 400;
+        return json(res, status, { error: (error as Error).message, ...((error as { code?: string }).code ? { code: (error as { code: string }).code } : {}) });
+      }
+    }
     if (computerRoute) {
       if (typeof body?.computer !== "string") return json(res, 400, { error: "computer must be the id or the name of one of your computers", code: "computer_missing" });
       try {

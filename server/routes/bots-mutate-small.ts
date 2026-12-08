@@ -2,6 +2,7 @@
 // Never imports server/index.ts.
 import { accountHoldsFrom, markHeldModes } from "../../shared/account-hold.ts";
 import type { AutoModelEntry, AutoModelExcluded } from "../../shared/auto-model.ts";
+import { refusalIsTheirs } from "../agent-model-health.ts";
 import { activeEngineRefusals } from "../engines/engine-refusals.ts";
 import type { BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import { requirePinnedClientThread } from "./bots-mutate-helpers.ts";
@@ -167,7 +168,12 @@ async function handleBotAutoModel(env: BotsMutateEnv): Promise<boolean> {
     const now = Date.now();
     const holds = accountHoldsFrom({
       excluded,
-      refusals: [...holdIds].flatMap((id) => activeEngineRefusals(id, now)),
+      refusals: [...holdIds].flatMap((id) => {
+        const active = activeEngineRefusals(id, now);
+        if (env.IDENTITY.kind !== "perspicax" || active.length === 0) return active;
+        const personal = env.personPaysEngine(payer, id);
+        return active.filter((row) => refusalIsTheirs(row.account, payer, personal));
+      }),
       stillOffered: new Set(engines.map((engine: { instanceId: string }) => engine.instanceId)),
     });
     const modes = turn?.modes ? markHeldModes(turn.modes, holds) : undefined;

@@ -2240,8 +2240,10 @@ Rules that hold at every width:
   250ms to change) or the right arrow opens a level; Escape or the left arrow
   closes the deepest. The path opens to the right, or to the left when the
   right cannot hold it and the left has more room.
-  A provider with one account skips the account level. Nothing that cannot run
-  is listed and no state ("Off", "Signed out") is written. See
+  A provider with one account skips the account level. A listed model, including
+  a favorite, is dimmed when its account cannot respond. A provider or account
+  with no usable model is dimmed and still opens its level. The tooltip gives
+  the reason. See
   `docs/model-modes.md`. Tests: `shared/mode-menu.test.ts`,
   `src/components/ModeMenu.dom.test.ts`, `src/components/ModelPanel.modes.test.ts`,
   `src/components/ModelPanel.cascade.dom.test.ts`; captures:

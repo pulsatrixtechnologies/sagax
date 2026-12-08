@@ -1075,9 +1075,36 @@ describe("latency (docs/voice-mode-xai.md, Latency)", () => {
     expect(t.player.queued.some((s) => /snowing|Toronto|Sure/.test(s.text))).toBe(true);
   });
 
+  it.each([true, false])("confirms a retained duplex guess only after speaker verification (%s)", async (accepted) => {
+    const own = new Float32Array(512).fill(0.1);
+    const other = Float32Array.from({ length: 512 }, (_, i) => (i % 2 ? 0.1 : -0.1));
+    const words = "Could you speak French?";
+    const t = await setup({
+      transcripts: [words], settings: { fullDuplex: true }, finalDelayMs: 65,
+      voiceprint: voiceprintOf([own], 0),
+      embedder: { embed: async () => accepted ? own : other } as unknown as SpeakerEmbedder,
+    });
+    const confirmed = vi.fn();
+    t.call.on("confirm-utterance", confirmed);
+    await t.feed(0.95, 0.05, 24);
+    t.socket().partial(words);
+    await t.feed(0.02, 0.001, 1);
+    expect(t.utterances).toHaveLength(1);
+    expect(confirmed).not.toHaveBeenCalled();
+    await t.feed(0.02, 0.001, 30);
+    if (accepted) {
+      await vi.waitFor(() => expect(confirmed).toHaveBeenCalledExactlyOnceWith(t.utterances[0]?.utteranceId));
+      expect(t.utterances).toHaveLength(1);
+    } else {
+      expect(t.rejected).toEqual(["other-voice"]);
+      expect(confirmed).not.toHaveBeenCalled();
+    }
+    t.call.end();
+  });
+
   it("a leftover sentence start does not stamp firstAudioAt on a new speculative turn", async () => {
     const t = await setup({
-      transcripts: ["What is the weather in Montreal today?"],
+      transcripts: ["What is the weather?"],
       settings: { fullDuplex: true },
       finalDelayMs: 200,
     });
@@ -1093,7 +1120,7 @@ describe("latency (docs/voice-mode-xai.md, Latency)", () => {
     t.call.replyProgress("Sure. It is four.");
     await t.feed(0.02, 0.001, 12);
     await t.settle();
-    expect(t.metrics.some((row) => row.turn?.firstAudioAt !== undefined)).toBe(true);
+    await vi.waitFor(() => expect(t.metrics.some((row) => row.turn?.firstAudioAt !== undefined)).toBe(true));
   });
 
   it("duplex speculative speech-end emits metrics so endpoint is visible before first audio", async () => {
@@ -1245,7 +1272,7 @@ describe("latency (docs/voice-mode-xai.md, Latency)", () => {
     expect(t.interrupts).toHaveLength(1);
   });
 
-  it("speech-end keeps the speculative sentAt after first audio, and reissue clears firstAudioAt", async () => {
+  it("speech-end keeps the speculative sentAt and a replaced guess stays silent", async () => {
     const t = await setup({
       transcripts: ["What is the weather in Toronto today?"],
       settings: { fullDuplex: true },
@@ -1260,7 +1287,7 @@ describe("latency (docs/voice-mode-xai.md, Latency)", () => {
     await t.settle();
     const before = t.metrics.filter((row) => row.turn?.earlyStart && row.turn.sentAt !== undefined).at(-1)?.turn;
     expect(before?.sentAt).toBeDefined();
-    expect(before?.firstAudioAt).toBeDefined();
+    expect(before?.firstAudioAt).toBeUndefined();
     await new Promise((r) => setTimeout(r, 120));
     const reissued = t.utterances.find((u) => u.continues);
     expect(reissued?.text).toMatch(/Toronto/);

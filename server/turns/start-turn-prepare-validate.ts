@@ -374,7 +374,12 @@ export function createPrepareValidateStartTurn(
     state.bot = healed;
   }
   // #2106, #6405: pick the account that can run this turn (start-turn-prepare-account.ts).
-  await remapTurnAccount(state);
+  // Called through the promise it returns rather than awaited: remapTurnAccount
+  // holds no await of its own, but an await adds a microtask break at the call
+  // site (#6786). An outstanding-assignment settle queues its coordinator
+  // tick on that break; the tick drains the steer queue and admits the parked
+  // turn while this one is still between its admission check and its dispatch.
+  void remapTurnAccount(state);
   state.instance = registry.get(state.bot.modelSelection.instanceId);
   if (!state.instance) {
     // Still on the removed Computer engine: its move failed or found no

@@ -20,7 +20,7 @@ describe("a turn admitted on a bot's own order", () => {
     expect(admitted?.pinKey).toBeNull();
   });
 
-  it("fixes a selection that has no cloud, and does not pin an Ask computer", () => {
+  it("fixes a selection that has no cloud, and pins an Ask, Never or unknown computer", () => {
     const vm = admitBotOrder({
       bot: { computerOrder: ["vm", "computers"] },
       works: { auto: false, fixed: "local" },
@@ -32,6 +32,10 @@ describe("a turn admitted on a bot's own order", () => {
     expect(vm?.works).toEqual({ auto: false, fixed: "vm" });
     expect(vm?.pinKey).toBe("tower");
     expect(vm?.fromOrder).toBe(true);
+    // A routine skips Ask, and Never or an unregistered key is not usable.
+    // The turn still pins that computer: otherwise the work runs on another
+    // machine the selection does not name (D-20261206-089, the old assertion
+    // required a null pin and that is the hole).
     const ask = admitBotOrder({
       bot: { computerOrder: ["computers"] },
       works: { auto: false, fixed: "local" },
@@ -40,8 +44,29 @@ describe("a turn admitted on a bot's own order", () => {
       kind: "routine",
       sandboxConfigured: true,
     });
-    expect(ask?.pinKey).toBeNull();
+    expect(ask?.pinKey).toBe("laptop");
     expect(ask?.fromOrder).toBe(false);
+    expect(ask?.works).toEqual({ auto: false, fixed: "local" });
+    const never = admitBotOrder({
+      bot: { computerOrder: ["computer:laptop"] },
+      works: { auto: false, fixed: "local" },
+      personOrder: null,
+      devices: [{ ...laptop, access: "never" }],
+      kind: "asked",
+      sandboxConfigured: true,
+    });
+    expect(never?.pinKey).toBe("laptop");
+    expect(never?.fromOrder).toBe(false);
+    const unknown = admitBotOrder({
+      bot: { computerOrder: ["computer:ghost"] },
+      works: { auto: false, fixed: "local" },
+      personOrder: null,
+      devices: [laptop, tower],
+      kind: "asked",
+      sandboxConfigured: true,
+    });
+    expect(unknown?.pinKey).toBe("ghost");
+    expect(unknown?.fromOrder).toBe(false);
   });
 
   it("leaves a bot that follows the person's order on that path", () => {

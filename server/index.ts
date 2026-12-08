@@ -1488,7 +1488,7 @@ import { handleUserSandboxMcp } from "./sandbox/user-sandbox-tools.ts";
 import { BotFolderRegistry, WorkspaceTidier, attributeEntries, attributionFragments, botFolderPath, inBotFolder, rewriteMovedPaths, workspaceDiskWarning } from "./sandbox/sandbox-bot-folder.ts";
 import { enginePluginCommandRefusal } from "./people/person-integrations.ts";
 import { SandboxControlHolds } from "./sandbox/sandbox-control.ts";
-import { DesktopBridges, resolveBotWorkplace, type WorkplaceDecision } from "./desktop/desktop-bridge.ts";
+import { DESKTOP_DEVICE_OFFLINE, DesktopBridges, resolveBotWorkplace, type WorkplaceDecision } from "./desktop/desktop-bridge.ts";
 import { DesktopLocalModels } from "./desktop/desktop-local-models.ts";
 import { withDesktopModelPerson } from "./desktop/desktop-model-grant.ts";
 import { isDesktopInjectModel, isLocalModelId, setDesktopInjectModels } from "./drivers/local-inject.ts";
@@ -1503,7 +1503,7 @@ import { handleDesktopBridgeMcp } from "./desktop/desktop-bridge-tools.ts";
 import { cloudOnlyBot } from "./bots/cloud-only-bots.ts";
 import { AUTO_COMPUTER_MCP_NAME, AUTO_COMPUTER_RULES, autoComputerToolRefusal, autoStartLine, autoStartTarget, parseAutoComputerTarget, type AutoComputerState, type AutoComputerTarget, type AutoStart } from "./computer/auto-computer.ts";
 import { turnWorksOn } from "./index-leaves/turnWorksOn.ts";
-import { turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
+import { pinnedDesktopId, turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
 import { computerSelectTarget } from "../shared/execution-target.ts";
 import { attachDesktopTerminal, attachDesktopTunnel, bridgePerson, createBridgeAudit, createDesktopBridgeRoutes, listMyDevices } from "./desktop/desktop-bridge-routes.ts";
@@ -24824,11 +24824,14 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     // A turn that named one of the person's computers works on that one and
     // never on another of theirs (M-20261129-036): their device rows decide the
     // desktop, offline included, which then answers "not connected".
-    desktopBridgesRequest: (person, operation, active, onProgress, context) => desktopBridges.request(
-      person, operation, active, onProgress,
-      desktopBridges.deviceIdFor(person, context?.threadId ? turnWorkplaces.get(context.threadId)?.device : undefined),
-      context,
-    ),
+    desktopBridgesRequest: (person, operation, active, onProgress, context) => {
+      const pinned = context?.threadId ? turnWorkplaces.get(context.threadId)?.device : undefined;
+      return desktopBridges.request(
+        person, operation, active, onProgress,
+        pinnedDesktopId(desktopBridges.deviceIdFor(person, pinned), pinned, DESKTOP_DEVICE_OFFLINE),
+        context,
+      );
+    },
     // Their computers, read each time a tool asks (2026-11-30, review of the
     // named-computer lot): one woken while the turn runs is connected again,
     // instead of staying refused as not connected until the turn ends.

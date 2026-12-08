@@ -189,8 +189,13 @@ Sagax server and Sagax starts the cluster itself (`server/sandbox/sandbox-k8s-wa
   is not checked again). No answer, a refused connection, a timeout or a
   502, 503 or 504 with no provisioner body counts as unreachable. An error
   the provisioner itself answers (a JSON `code`) does not.
-- A bot's command, a person's MCP server command, Start, Resume, Reset and
-  Update wake the cluster. Sagax posts the webhook, then polls `/healthz`
+- Only a need wakes the cluster (M-20261207-063): a bot's command or file
+  call there, a call to a person's MCP server that runs there, a terminal or
+  desktop the person opens, Start, Resume, Reset and Update. Nothing wakes it
+  ahead of a need: not the server's start (a roll included), typing, a
+  conversation opened or its engine warm, a voice call's warm, a routine
+  about to run, a plugin copy at a turn's start, or an engine's handshake
+  with a person's MCP server answered from the kept copy. Sagax posts the webhook, then polls `/healthz`
   with backoff (2 seconds, up to 15 seconds between tries) until it answers
   or `SAGAX_SANDBOX_K8S_WAKE_TIMEOUT_MS` passes. Then the call runs.
 - One wake at a time for the whole Sagax process. Every call that finds the
@@ -270,15 +275,12 @@ node only while it is useful:
    353 MB unpacked (82 MB compressed) instead of the 1.6 GB server image.
    A started cluster's system node is a new VM with an empty cache; this
    cuts most of the 67 s pull, on every cold start.
-2. **Wake while the person types.** The composer already tells the server
-   when the person writes a message (`POST /api/bots/:id/warm` with
-   `typing: true`); the server then pre-wakes their cloud computer
-   (`UserSandboxManager.prewake`, once per person and bot every 2 minutes,
-   `server/sandbox/sandbox-typing-prewake.ts`), only on Kubernetes with the cluster
-   wake and only for a bot that used it in the last 7 days. The cluster and
-   the node start while the message is being written. Opening a
-   conversation or the Computer tab never wakes anything. Scheduled
-   routines already pre-wake 12 minutes ahead (`PREWAKE_LEAD_MS`).
+2. **No wake ahead of a need** (M-20261207-063, which removed the
+   2026-10-26 typing pre-wake, the 12 minute routine pre-wake and the wake
+   and prewarm at the server's start). With the 10 minute idle stop a
+   routine's pre-wake was stopped again about 2 minutes before its run.
+   The first call that needs the environment waits for it instead (cluster
+   stopped: several minutes; cluster up, a new node: about a minute).
 3. **A reserve that follows the people at work.** With the reserve
    placeholders of `warmNode.spare`, set
    `SAGAX_SANDBOX_K8S_SPARE_DEPLOYMENT=<system namespace>/sagax-sandbox-spare`
@@ -301,7 +303,7 @@ What a person then waits, measured on the same cluster (isolation trial of
 | Cluster up, a node ready (a reserve, or a node already up) | 8 to 20 s |
 | Cluster up, a new workspace preempting a reserve | 27 s |
 | Cluster up, nobody at work, no reserve (new node) | 83 s |
-| Cluster stopped (outside office hours) | about 6 minutes, started at the first keystroke |
+| Cluster stopped (outside office hours) | about 6 minutes, started at the first call that needs the environment |
 
 Only the first person of a cold period waits for a node, and that wait
 overlaps with their message. Cost: a reserve node is billed only while

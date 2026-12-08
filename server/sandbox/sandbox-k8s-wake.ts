@@ -222,19 +222,6 @@ export class SandboxClusterWaker {
     return () => { this.watchers.delete(listener); };
   }
 
-  /** #3296: at the server start (a roll included), when a provisioner and its
-   * wake are configured: start the cluster now, not at the first turn of the
-   * first person. Never throws; true when the provisioner answers. */
-  async wakeAtStart(): Promise<boolean> {
-    try {
-      await this.ready("wake");
-      return true;
-    } catch (error) {
-      this.log(`sandbox wake: the start wake did not finish (${error instanceof Error ? error.message : String(error)})`);
-      return false;
-    }
-  }
-
   /** A call failed for lack of an answer: the next one probes again. */
   markUnreachable(): void {
     this.healthyAt = Number.NEGATIVE_INFINITY;

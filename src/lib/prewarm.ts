@@ -11,8 +11,8 @@ const lastCall = new Map<string, number>();
 type Api = (path: string, init?: RequestInit & { timeoutMs?: number }) => Promise<unknown>;
 
 /** `typing`: the person is writing a message (not only looking): the server
- * may also wake the bot's cloud computer so the first command does not wait
- * for it (2026-10-26). Opening a conversation never wakes a computer. */
+ * also primes the engine's cache. Neither wakes a computer (M-20261207-063):
+ * the cloud computer starts at the first call of a bot that needs it. */
 export function prewarmConversation(api: Api, botId: string | undefined, threadId: string | undefined, now = Date.now(), typing = false): boolean {
   if (!botId || !threadId) return false;
   // Typing has its own refresh: an open just before must not swallow it.

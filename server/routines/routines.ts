@@ -638,10 +638,6 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions {
   /** The language the person a routine runs for reads the app in: a run's
    * thread title writes its date in it (#1077). Undefined: English. */
   languageFor?: (routine: { botId?: string; runAs?: string }) => string | undefined;
-  /** A bot routine is due within PREWAKE_LEAD_MS: wake what its run needs
-   * (the person's server environment) now. Once per occurrence, best
-   * effort; the run itself still waits for whatever is not up yet. */
-  prewake?: (routine: Routine, dueAt: number) => void;
   /** A bot routine is due within PREWARM_ENGINE_LEAD_MS: start the engine
    * of the conversation its run will use, so the run is not a cold start
    * (server/threads/thread-prewarm.ts). `threadId` is a task this manager reserved
@@ -1001,10 +997,6 @@ export const ROUTINE_ONE_RUN_AFTER_RESTART = "Skipped after a restart: a routine
 const CATCH_UP_MS = 12 * 60 * 60_000;
 /** How long before a due routine the computer is asked to stay awake. */
 const WAKE_HORIZON_MS = 60 * 60_000;
-/** 2026-10-19: how early a scheduled bot routine asks its server environment
- * to wake (options.prewake). A stopped AKS cluster plus a cold node pool took
- * ~11 min from the webhook to a running pod. */
-export const PREWAKE_LEAD_MS = 12 * 60_000;
 /** How early a scheduled bot run's engine is started (prewarmEngine): long
  * enough for the process to be up, short enough to waste little. */
 export const PREWARM_ENGINE_LEAD_MS = 60_000;
@@ -1509,8 +1501,6 @@ export class RoutineManager {
   private readonly watchSettled = new Map<string, { ok: true; verdict: RoutinePrecheckVerdict } | { ok: false; error: string }>();
   /** A watch answered while a pass was going: one more pass after it. */
   private passAgain = false;
-  /** routine id -> the occurrence (nextRunAt) already pre-woken. */
-  private readonly prewoken = new Map<string, number>();
   /** Bots whose login engine is expired: their next starts wait for reconnect. */
   private readonly engineReconnectPauseBots = new Map<string, string>();
   /** routine id -> the task reserved and warmed for its next occurrence. */
@@ -3310,28 +3300,6 @@ export class RoutineManager {
     this.dueWake.unref?.();
   }
 
-  /** Ask options.prewake once for each bot routine due within the lead. */
-  private prewakeUpcoming(now: number): void {
-    const prewake = this.options.prewake;
-    if (!prewake) return;
-    for (const routine of this.routines) {
-      const dueAt = routine.nextRunAt;
-      if (!routine.enabled || routine.suspended || routine.target === "room-goal" || dueAt == null) continue;
-      if (dueAt - now > PREWAKE_LEAD_MS || dueAt < now - 60_000) continue;
-      if (this.prewoken.get(routine.id) === dueAt) continue;
-      // An occurrence skipped while the person is away wakes nothing.
-      if (routine.onlyWhenPresent && awayDecision(routine, this.presenceOf(routine)) === "skip") continue;
-      // A watch wakes its computer only when the person chose it
-      // (whenAsleep: wake); by default it checks only while it is awake.
-      if (isWatchPrecheck(routine.precheck) && routine.precheck.whenAsleep !== "wake") continue;
-      // A code check runs on the server: nothing to wake.
-      if (isCodePrecheck(routine.precheck)) continue;
-      this.prewoken.set(routine.id, dueAt);
-      try { prewake(cloneRoutine(routine), dueAt); } catch { /* best effort */ }
-    }
-    if (this.prewoken.size > 2_000) this.prewoken.clear();
-  }
-
   /** Resolve the engine-reconnect gate: prefer engineReconnect, else wrap
    * the legacy Claude-only option. */
   private engineReconnectGate(): NonNullable<RoutineManagerOptions["engineReconnect"]> | null {
@@ -3626,7 +3594,8 @@ export class RoutineManager {
       }
       this.settleStrandedWaits();
       this.endLostTurns(now);
-      this.prewakeUpcoming(now);
+      // M-20261207-063: nothing wakes a computer ahead of a run; the run's
+      // first call that needs one starts it
       this.prewarmUpcoming(now);
       this.checkEngineReconnectAhead(now);
       this.closeExpiredGoals(now);

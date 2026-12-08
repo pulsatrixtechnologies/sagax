@@ -8,7 +8,7 @@ import type { PersonalMcpLeftOutReason } from "../people/person-connections.ts";
 export type Host = Record<string, any>;
 
 export function createMountPersonalMcp(getHost: () => Host): any {
-async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; onComputer?: boolean; ownComputerMcp?: boolean; unattended?: boolean; deadlineAt?: number }, ) {
+async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; onComputer?: boolean; ownComputerMcp?: boolean; unattended?: boolean; deadlineAt?: number; warmOnly?: boolean }, ) {
   const host = getHost();
   // GitHub servers left out: the person has no GitHub connection (the
   // turn's prompt says so, githubWithheldPrompt), as mountPluginMcp does.
@@ -68,6 +68,8 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       // #5976: mount once initialize is kept (started-once). Otherwise warm
       // and join the shared wait below.
       if (server.kind === "stdio" && host.stdioRelay && !host.stdioRelay.hasKept(principalId, input.botId, name, spec)) {
+        // M-20261207-063: a warm starts nothing in the person's environment
+        if (input.warmOnly) continue;
         host.stdioRelay.warm({ principalId, botId: input.botId, threadId: input.threadId, server: name, spec });
         pending.push({ name, spec });
         continue;
@@ -122,6 +124,9 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     let url = answer.route === "computer" ? personalMcpDialUrl(server.url) : server.url;
     if (answer.route === "computer") computerPorts.push(Number(new URL(server.url).port || 80));
     if (answer.route === "tailnet") {
+      // M-20261207-063: a warm mounts nothing that is dialled from the
+      // person's environment; the real turn still does.
+      if (input.warmOnly) continue;
       // the key is the conversation's, the same at every turn of it: an engine
       // kept warm keeps a key that works, however many turns it lives
       const routed = await mountTailnetUrl({ principalId, server: name, url: server.url, conversation: `${input.botId}\u0000${input.threadId}` });

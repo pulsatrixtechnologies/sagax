@@ -6,7 +6,7 @@ import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-std
 export type Host = Record<string, any>;
 
 export function createMountPluginMcp(getHost: () => Host): any {
-async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; unattended?: boolean; deadlineAt?: number }, ) {
+async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integrations"]>,   input: { botId: string; threadId: string; generation: string; customMcp: boolean; principal: string | null; unattended?: boolean; deadlineAt?: number; warmOnly?: boolean }, ) {
   const host = getHost();
   // GitHub servers left out: the person has no GitHub connection (the
   // turn's prompt says so, githubWithheldPrompt).
@@ -60,6 +60,9 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
       // #5976: mount once initialize is kept; otherwise warm (with the
       // plugin copy first, #4394) and join the shared wait below.
       if (host.stdioRelay && !host.stdioRelay.hasKept(person, input.botId, server.name, stdioSpec)) {
+        // M-20261207-063: a warm (a conversation opened, a call or a run
+        // about to start) starts nothing in the person's environment
+        if (input.warmOnly) { reserved.add(server.name); continue; }
         host.stdioRelay.warm({
           principalId: person,
           botId: input.botId,

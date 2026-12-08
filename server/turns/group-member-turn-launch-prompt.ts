@@ -5,7 +5,6 @@ import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { IMAGE_PROMPT } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { onDemandPromptParts, onDemandPromptText, promptReferencesAvailable } from "../context/prompt-references.ts";
-import { pluginCopyForTurnStart } from "../index-leaves/syncPluginsForTurn.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
@@ -95,7 +94,6 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     surfaceOfComputerKind,
     recordTurnPlace,
     surfacePrompt,
-    syncPluginsForTurn,
     teamAvailabilityPart,
     teamComputerPrompt,
     teamMemoryPromptFor,
@@ -115,7 +113,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
       bot, threadId, userName, readyGroup, integrations, orchestration, hop, latestUser, resolvedLatestImages,
       cardContinuation, skillAuthoring, roomContext, roomTeamComputer, roomComputerKind, roomVmTarget, roomPlan,
       roomSpeakerId, groupId, roomPrincipal, roomToolScope, selectedSkills, roomGithubWithheld, roomMcpStarting, roomMcpLeftOut, roomPerspicaxPrompt,
-      readyBot, instance, internalGeneration, usesNativeImageInput, roomTurnSelection,
+      readyBot, instance, usesNativeImageInput, roomTurnSelection,
     } = ctx;
   const roster = readyGroup.memberIds
     .map((id) => store.bot(id))
@@ -224,10 +222,8 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   const cwd = workspace && cloudGuestOpened(threadId)
     ? ensureTaskWorkspace(bot.id, threadId)
     : groupTurnCwd(workspace, () => store.pinGroupCwd(readyGroup.id, threadId));
-  if (IDENTITY.kind === "perspicax" && roomPrincipal) {
-    // #4456: the copy goes on beside the member's turn, never waited for here
-    pluginCopyForTurnStart(syncPluginsForTurn(roomPrincipal, internalGeneration, bot.id));
-  }
+  // M-20261207-063: no plugin copy at the member's turn start; the
+  // environment's first tool call copies first (syncPluginsForTurn)
   {
     const drift = checkSoulDrift(bot.id, bot.soul ?? "", bot.soulHash ?? "");
     if (drift.drift !== Boolean(bot.soulDrift)) store.patchBot(bot.id, { soulDrift: drift.drift });

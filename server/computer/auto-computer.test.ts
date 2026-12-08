@@ -173,7 +173,8 @@ describe("Auto guidance (prompt fixture)", () => {
     expect(text).toMatch(/local_vm: isolated/);
     expect(text).toMatch(/browser: pure web work/);
     expect(text).toMatch(/cloud: work that must keep running while the person is away .*routine.*offline or asleep.*long job/);
-    expect(text).toContain("each new message starts over from the default (the place the person picked in the Computer menu; else a person-asked turn: the person's computer when it is connected; a routine: the cloud)");
+    // M-20261207-063: the person's computer first, a routine's included
+    expect(text).toContain("each new message starts over from the default (the place the person picked in the Computer menu; else the person's computer when it is connected, for a routine when it may work there unattended; else the cloud)");
     expect(text).toContain("Routines may call computer_select for this_computer or local_vm using the owner's computer execution access");
     expect(text).toMatch(/Sub-agents: start_thread .* and create_agent take a workspace too/);
   });
@@ -252,15 +253,14 @@ describe("where an Auto turn starts (Owner 2026-10-15)", () => {
   // a person whose organization server has no environment for them yet
   const noServerEnv = { ...base, sandboxConfigured: false };
 
-  // QA c2 D2/G5 (#2670): on an organization server, a person-asked turn
-  // started on their Mac whenever the Sagax app was connected, so shell and
-  // fetch_url ran on their computer while their server environment sat
-  // idle. The server environment is the default; their computer only when
-  // their words or the work ask for it (computer_select).
-  it("starts in the person's server environment when it exists, even with their computer connected (#2670)", () => {
-    expect(autoStartTarget(base)).toEqual({ target: "cloud", wanted: "cloud", fallback: null });
+  // M-20261207-063 (replaces #2670's server environment first): the person's
+  // own computer always comes first; the cloud only when it is not available.
+  it("starts on the person's computer when it is connected, their server environment or not (M-20261207-063)", () => {
+    expect(autoStartTarget(base)).toEqual({ target: "this_computer", wanted: "this_computer", fallback: null });
+    // not connected (app closed, signed out, asleep, or Never allow): the cloud, as the default and not as a fallback
+    expect(autoStartTarget({ ...base, desktopConnected: false })).toEqual({ target: "cloud", wanted: "cloud", fallback: null });
     // their explicit words or a pinned place still win
-    expect(autoStartTarget({ ...base, wanted: "this_computer" })).toEqual({ target: "this_computer", wanted: "this_computer", fallback: null });
+    expect(autoStartTarget({ ...base, wanted: "cloud" })).toEqual({ target: "cloud", wanted: "cloud", fallback: null });
   });
 
   it("defaults to the person's computer when it is connected and they have no server environment", () => {
@@ -284,11 +284,14 @@ describe("where an Auto turn starts (Owner 2026-10-15)", () => {
     expect(autoStartTarget({ ...base, wanted: "browser", browserAvailable: false })).toEqual({ target: "this_computer", wanted: "browser", fallback: "unavailable" });
   });
 
-  it("starts a routine in the cloud by default; it can explicitly select an available computer", () => {
+  it("starts a routine on the person's computer when it may work there unattended, else in the cloud (M-20261207-063)", () => {
     const routine = { ...base, routine: true, personAsked: false };
-    // default is cloud even when the Mac is online and routines are allowed
-    expect(autoStartTarget(routine)).toEqual({ target: "cloud", wanted: "cloud", fallback: null });
-    // offline before the first turn: never try the computer (default is already cloud)
+    // the Mac is online and at Always allow: there
+    expect(autoStartTarget(routine)).toEqual({ target: "this_computer", wanted: "this_computer", fallback: null });
+    expect(autoStartTarget({ ...routine, desktopUnattended: true })).toEqual({ target: "this_computer", wanted: "this_computer", fallback: null });
+    // at Ask every time nobody would answer the card of a run at night: the cloud
+    expect(autoStartTarget({ ...routine, desktopUnattended: false })).toEqual({ target: "cloud", wanted: "cloud", fallback: null });
+    // offline (a computer off at night): never tried, the cloud by default
     expect(autoStartTarget({ ...routine, desktopConnected: false })).toEqual({ target: "cloud", wanted: "cloud", fallback: null });
     // explicit this_computer with permission, online
     expect(autoStartTarget({ ...routine, wanted: "this_computer" })).toEqual({
@@ -301,7 +304,7 @@ describe("where an Auto turn starts (Owner 2026-10-15)", () => {
   });
 
   it("never reaches a computer nobody asked for", () => {
-    // with a server environment the cloud is the default, not a fallback (#2670)
+    // a turn no person and no routine asked for: the cloud, never their computer
     expect(autoStartTarget({ ...base, personAsked: false })).toEqual({ target: "cloud", wanted: "cloud", fallback: null });
     const elsewhere = autoStartTarget({ ...noServerEnv, personAsked: false });
     expect(elsewhere.target).not.toBe("this_computer");
@@ -400,12 +403,13 @@ describe("a place pinned from the Computer menu (#2576)", () => {
   // product version; the rule that said "host_health ... and its versions"
   // sent a bot through nine tool searches. Versions come from each
   // product's own health endpoint.
-  it("names where product versions come from and keeps the shell off the person's computer by default (#2670)", () => {
+  it("names where product versions come from, and puts the person's computer first (M-20261207-063)", () => {
     expect(AUTO_COMPUTER_RULES).toMatch(/\/api\/health/);
     expect(AUTO_COMPUTER_RULES).toMatch(/\/healthz/);
     expect(AUTO_COMPUTER_RULES).not.toMatch(/host_health for the Pulsatrix host and its versions/);
-    expect(AUTO_COMPUTER_RULES).toMatch(/server environment, it is where a turn starts, with their computer connected or not/);
-    expect(AUTO_COMPUTER_RULES).toMatch(/Never run a shell or fetch_url on their computer to look something up/);
+    expect(AUTO_COMPUTER_RULES).not.toMatch(/with their computer connected or not/);
+    expect(AUTO_COMPUTER_RULES).toMatch(/when their computer is connected, the turn starts there/);
+    expect(AUTO_COMPUTER_RULES).toMatch(/Never run a shell or fetch_url to look something up that a connector can read/);
   });
 });
 
@@ -523,7 +527,7 @@ describe("computer_select names the person's own computer", () => {
 
   it("names their computers in the per-message line, without claiming a place", () => {
     // Their words name a machine; the place stays whatever Auto started on
-    // (#2670), so the line must not say the turn is on their computer already.
+    // (here the cloud), so the line must not say the turn is on their computer already.
     const line = autoComputerGuidance(withComputers({ device: pc.key, selected: "cloud" }), true);
     expect(line).toContain("Their computers:");
     expect(line).toContain("their words named PC de Nimbus");

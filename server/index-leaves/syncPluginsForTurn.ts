@@ -4,18 +4,6 @@ import { pluginCopyFailures } from "../sandbox/sandbox-plugins.ts";
 
 export type Host = Record<string, any>;
 
-/** #4394: a copy into an environment still starting waited there for
- * minutes (310 s on a hosted server) and the turn with it. #4456: the
- * turn's start no longer waits for the copy at all (it cost up to a second,
- * 24 to 283 ms on every turn of a hosted server): everything that needs the
- * plugins in the person's environment waits for this same copy on its own
- * (the environment's tool calls and a plugin's own tool server,
- * routes/internal-environments-handlers.ts), so the copy only starts here
- * and goes on beside the turn. */
-export function pluginCopyForTurnStart(copy: Promise<unknown>): void {
-  void copy.catch(() => undefined);
-}
-
 /** Commands the plugin copy may run at once in one person's environment. The
  * environment refuses past 4 concurrent commands (sandboxd-core), and the
  * turns' own tools need the rest. */

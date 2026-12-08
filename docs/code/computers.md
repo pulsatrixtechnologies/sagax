@@ -165,9 +165,10 @@ A connected Tailcat session is a first-class card (`remoteSession` on the messag
 ## Cloud computers: faster cold start, honest starting and off (2026-10-26)
 
 Decision: the cluster still stops when nobody works (no always-on node).
-Make each wait shorter, start it at the first keystroke, keep a reserve node
-only while someone works (at most 4 people at once), and never wake a
-computer only to show its state.
+Make each wait shorter, keep a reserve node only while someone works (at
+most 4 people at once), and never wake a computer only to show its state.
+M-20261207-063 then removed every wake ahead of a need (see "Wakes only on
+need" below).
 
 - Measured: 427 s from the start webhook to a running sandbox on a stopped
   cluster (246 s cluster, 67 s provisioner image pull, 71 s new node, 7 s
@@ -176,11 +177,8 @@ computer only to show its state.
   Levers and the isolation trial's figures: `docs/sandbox-kubernetes.md`.
 - `deploy/k8s/provisioner/Dockerfile`: the provisioner alone (Node and
   `dist-server/sandboxd.js`), 353 MB unpacked instead of 1.6 GB.
-- Typing: `src/lib/prewarm.ts` sends `typing: true` from the composer on its
-  own refresh; `threadWarmRequest` calls `prewakeComputerWhileTyping`
-  (`server/sandbox/sandbox-typing-prewake.ts` throttle, 2 min per person and bot),
-  which uses `UserSandboxManager.prewake` (Kubernetes with the wake only, a
-  bot that used it in 7 days only). Opening a conversation never wakes.
+- Typing: `src/lib/prewarm.ts` still sends `typing: true`, which only primes
+  the engine's cache; it wakes no computer (M-20261207-063).
 - Reserve: `server/sandboxd-k8s/sandboxd-k8s-spare.ts` (provisioner, every 15 s) sets the
   reserve Deployment from the sandbox Pods: 0 with nobody, `SPARE_COUNT`
   while someone works, 0 from `SPARE_MAX_ACTIVE`. Env
@@ -194,18 +192,61 @@ computer only to show its state.
 - Zonal disks: a workspace disk pins its Pod to its zone; keep sandbox
   pools in that zone or use ZRS for new workspaces.
 
+## Wakes only on need; the person's computer first (2026-12-07, M-20261207-063)
+
+Decision: "elle doit se réveiller uniquement si le bot en a besoin. On
+priorise toujours l'ordinateur de la personne et si l'ordinateur est pas
+disponible on switch au cloud."
+
+- What wakes a person's cloud computer: a bot's call that runs there
+  (`UserSandboxManager.exec`, `stdioStream`, `ttyStream`, `whenUp`), the
+  person's own Start, Resume, Reset, Update, terminal or desktop view, and a
+  watch the person set to wake its computer (`whenAsleep: wake`, at its check).
+  Status, usage and quota reads stay `peek`.
+- What no longer does: the manager's start (`wakeClusterAtStart` and
+  `prewarmRecent` are gone, and so is the `recentUse` list they read), the
+  typing pre-wake, the routine pre-wake 12 minutes ahead (`prewake` of
+  `RoutineManagerOptions`), the plugin copy at a turn's start
+  (`start-turn-computer-workspace.ts`, `group-member-turn-launch-prompt.ts`:
+  the environment's first tool call and a plugin server's start copy first),
+  a warm's start of the person's MCP servers (`mountPersonalMcp` and
+  `mountPluginMcp` get `warmOnly`), and an engine's handshake answered from
+  the kept copy (`SandboxStdioRelay`: the process starts at the first frame
+  that needs the server, `need`, with the kept handshake replayed; a list is
+  checked again only while the server runs, and at that start).
+- Left, by design or for a later lot: the first real turn after a server
+  start still lists the tools of a person's MCP servers that run in their
+  environment (the kept copy lives in memory). A server reached only from
+  that environment is still dialled when a real turn's engine connects to
+  it (a warm no longer mounts it). An open MCP stream, terminal or control
+  view counts as use while it is open. Opt-in lifecycle hooks run on a real
+  turn, not on a warm.
+- Where an Auto turn starts (`autoStartTarget`): the person's computer when
+  it is connected (their app open and signed in, the computer awake, its
+  access not Never allow), for a routine only when it may work there
+  unattended (`DesktopBridges.unattended`: Always allow); else the cloud.
+  Rooms and watches keep the person's server environment.
+- Tests: `server/sandbox/sandbox-wakes-on-need.test.ts` (fails on the tree
+  before this lot), `server/computer/auto-computer.test.ts`,
+  `server/routines/routines.test.ts`.
+
 ## Auto starts in the server environment; discovery is bounded (2026-11-07, #2670)
+
+M-20261207-063 replaced the first point (the server environment first): see
+above.
+
 
 QA c2 (defects D2, D3, D7, G2, G5): bots looped 22 to 45 steps of
 `sagax_help`, `skills_list`, `session_search`, `search_tool`, `workspace_read`
 before a one-line answer or a clarifying question, and ran `run_command` or
 `fetch_url` on the person's Mac while they had a server environment.
 
-- `autoStartTarget` (`server/computer/auto-computer.ts`): a person-asked turn
-  starts in the person's server environment when they have one
-  (`sandboxConfigured`), with their computer connected or not; their computer
-  only when their words ask for it or the step needs their machine. Without a
-  server environment the old order stays (computer when connected, else cloud).
+- `autoStartTarget` (`server/computer/auto-computer.ts`): until
+  M-20261207-063 a person-asked turn started in the person's server
+  environment when they had one, computer connected or not. That start is
+  now the person's own computer when it is connected (see "Wakes only on
+  need" above). Without a server environment the older order stays
+  (computer when connected, else the browser).
 - `WORK_STYLE_PROMPT`: discovery (sagax_help, skills_list, search_tool,
   session_search, workspace_read, workspace_search, a skill catalog) takes at
   most two calls per turn, never the same one twice, and none when the first

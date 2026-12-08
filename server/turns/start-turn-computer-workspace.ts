@@ -1,7 +1,6 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn computer workspace half (cwd, sandbox, local VM helpers).
 // Never imports server/index.ts.
-import { pluginCopyForTurnStart } from "../index-leaves/syncPluginsForTurn.ts";
 import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 import { stdioMcpWarmUnattended } from "../sandbox/stdio-mcp-warm-unattended.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
@@ -25,7 +24,6 @@ export function createComputerWorkspaceStartTurn(host: StartTurnHost) {
     renderSkillInstructions,
     store,
     supportsWorkspaceFiles,
-    syncPluginsForTurn,
     turnTrace,
   } = host;
 
@@ -139,7 +137,7 @@ export function createComputerWorkspaceStartTurn(host: StartTurnHost) {
       onComputer: state.turnPlace.target === "user-desktop" && !state.turnAuto?.auto,
       // and only by an engine that gets that proxy (server/drivers/network-proxy.ts)
       ownComputerMcp: state.instance.adapter.capabilities.ownComputerMcp === true,
-      unattended, deadlineAt,
+      unattended, deadlineAt, warmOnly: Boolean(state.warmOnly),
     });
     if (personalMcp?.githubWithheld?.length) state.githubWithheld = [...(state.githubWithheld ?? []), ...personalMcp.githubWithheld];
     if (personalMcp?.starting?.length) state.mcpStarting = [...(state.mcpStarting ?? []), ...personalMcp.starting];
@@ -148,16 +146,14 @@ export function createComputerWorkspaceStartTurn(host: StartTurnHost) {
     const plugins = await mountPluginMcp(state.integrations, {
       botId: state.bot.id, threadId: state.threadId, generation: state.dispatchClaimId,
       customMcp: state.instance.adapter.capabilities.customMcp === true, principal: state.turnPlace.principal,
-      unattended, deadlineAt,
+      unattended, deadlineAt, warmOnly: Boolean(state.warmOnly),
     });
     if (plugins?.githubWithheld?.length) state.githubWithheld = [...(state.githubWithheld ?? []), ...plugins.githubWithheld];
     if (plugins?.starting?.length) state.mcpStarting = [...(state.mcpStarting ?? []), ...plugins.starting];
     mark("mounts-ready");
-    if (IDENTITY.kind === "perspicax" && state.turnPlace.principal) {
-      // #4456: the copy starts beside the turn, which never waits for it:
-      // the environment's tool calls and plugin servers wait for it themselves
-      pluginCopyForTurnStart(syncPluginsForTurn(state.turnPlace.principal, state.dispatchClaimId, state.bot.id));
-      mark("plugins-synced");
-    }
+    // M-20261207-063: the turn's start copies no plugin into the person's
+    // server environment, which would start it for a turn that may never use
+    // it: its first tool call there, and a plugin's own server when it starts,
+    // copy first (syncPluginsForTurn, routes/internal-environments-handlers.ts).
   };
 }

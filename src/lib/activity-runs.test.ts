@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { describeRun, groupActivityRuns, groupTranscript, isHiddenStatusActivity, isRecoveryActivity, isStatusActivity, isToolStep, sandboxWakeElapsed, sandboxWakeLineText, sandboxWakeLiveLine, statusActivity } from "./activity-runs";
+import { collapseIncomingLines, incomingParties, incomingTail } from "./incoming-line";
 import type { Message } from "@/state/store";
 import { SANDBOX_WAKE_NOTICE, SANDBOX_WAKE_TIMEOUT_NOTICE } from "../../shared/sandbox-wake";
 import { workspaceLineName } from "../../shared/workspace-line";
@@ -496,6 +497,109 @@ describe("#3296 the live environment wait row", () => {
     const interrupted = row({ waitingFor: "cluster", since, endedAt: since + 40_000, outcome: "interrupted" });
     expect(statusActivity(interrupted)).toBeNull();
     expect(isHiddenStatusActivity(interrupted)).toBe(true);
+  });
+});
+
+describe("one burst stays one group when Asked by receipts sit between its steps (#6647)", () => {
+  const askedBy = (name: string, home = "home"): Message => {
+    const row = tool(name ? `Asked by ${name}` : "Asked by");
+    return {
+      ...row,
+      ...(name ? { from: { botId: name.toLowerCase(), name, color: "blue" } } : {}),
+      threadRef: { botId: home, threadId: `${name.toLowerCase() || "ask"}-w`, title: "Request" },
+      tool: { name: row.tool!.name, ok: true, handoffId: `h-${row.id}` },
+    };
+  };
+
+  it("joins the steps of one burst and keeps each asker on the step its receipt follows", () => {
+    const read = tool("Read");
+    const wren = askedBy("Wren");
+    const write = tool("Write");
+    const wrenAgain = askedBy("Wren");
+    const again = tool("Edit");
+    const marlin = askedBy("Marlin");
+    const items = groupActivityRuns([read, wren, write, wrenAgain, again, marlin]);
+    expect(items.map((item) => item.kind)).toEqual(["run", "message", "message", "message"]);
+    expect(items[0]).toMatchObject({
+      kind: "run",
+      messages: [read, write, again],
+      askedBy: { [read.id]: "Wren", [write.id]: "Wren", [again.id]: "Marlin" },
+    });
+    expect(items.slice(1)).toEqual([
+      { kind: "message", message: wren },
+      { kind: "message", message: wrenAgain },
+      { kind: "message", message: marlin },
+    ]);
+    const folded = collapseIncomingLines(items, {
+      selfBotId: "home",
+      lookup: [read, wren, write, wrenAgain, again, marlin],
+      silent: () => false,
+    });
+    expect(folded.map((item) => item.kind)).toEqual(["run", "incomingLine"]);
+    const line = folded[1]!;
+    expect(line.kind === "incomingLine" && incomingTail(line.entries, incomingParties(line.entries).length)).toEqual({ count: 3 });
+  });
+
+  it("labels every following step when the receipt arrives before the burst", () => {
+    const olive = askedBy("Olive");
+    const first = { ...tool("Read"), turnId: "turn-same" };
+    const second = { ...tool("Write"), turnId: "turn-same" };
+    const items = groupTranscript([olive, first, second]);
+    expect(items.map((item) => item.kind)).toEqual(["run", "message"]);
+    expect(items[0]).toMatchObject({ kind: "run", askedBy: { [first.id]: "Olive", [second.id]: "Olive" } });
+    expect(items[1]).toEqual({ kind: "message", message: olive });
+  });
+
+  it("labels only the step that already ran when one receipt sits between two steps", () => {
+    const first = tool("Read");
+    const olive = askedBy("Olive");
+    const second = tool("Write");
+    const items = groupActivityRuns([first, olive, second]);
+    expect(items[0]).toMatchObject({ kind: "run", messages: [first, second], askedBy: { [first.id]: "Olive" } });
+    expect(items[0]!.kind === "run" && items[0].askedBy).not.toHaveProperty(second.id);
+  });
+
+  it("does not carry an asker into the next turn", () => {
+    const older = { ...tool("Read"), turnId: "turn-old" };
+    const wren = askedBy("Wren");
+    const newer = { ...tool("Write"), turnId: "turn-new" };
+    const items = groupTranscript([older, wren, newer]);
+    expect(items.map((item) => item.kind === "run" ? item.messages.map((message) => message.id) : item.kind)).toEqual([[older.id], "message", [newer.id]]);
+    expect(items[0]).toMatchObject({ askedBy: { [older.id]: "Wren" } });
+    expect(items[1]).toEqual({ kind: "message", message: wren });
+    expect(items[2]).not.toHaveProperty("askedBy");
+  });
+
+  it("keeps room speakers apart when a receipt sits between them", () => {
+    const roomTool = (name: string, botId: string): Message => ({ ...tool(name), from: { botId, name: botId, color: "blue" } });
+    const alice = [roomTool("Read", "alice"), roomTool("Edit", "alice")];
+    const bob = [roomTool("Write", "bob"), roomTool("Bash", "bob")];
+    const wren = askedBy("Wren");
+    const items = groupActivityRuns([...alice, wren, ...bob]);
+    expect(items.map((item) => item.kind)).toEqual(["run", "message", "run"]);
+    expect(items[0]).toMatchObject({ messages: alice, askedBy: { [alice[0]!.id]: "Wren", [alice[1]!.id]: "Wren" } });
+    expect(items[2]).toMatchObject({ messages: bob });
+    expect(items[2]).not.toHaveProperty("askedBy");
+  });
+
+  it("still splits the burst on an outgoing send receipt", () => {
+    const sent: Message = {
+      ...tool("Sent to Olive"),
+      threadRef: { botId: "olive", threadId: "olive-w", title: "Request" },
+      tool: { name: "Sent to Olive", ok: true, handoffId: "h-out" },
+    };
+    const items = groupActivityRuns([tool("Read"), tool("Edit"), sent, tool("Write"), tool("Bash")]);
+    expect(items.map((item) => item.kind)).toEqual(["run", "message", "run"]);
+    expect(items[1]).toEqual({ kind: "message", message: sent });
+  });
+
+  it("reads the asker from the receipt name when the sender has none", () => {
+    const stamped = askedBy("");
+    stamped.tool = { name: "Asked by Nia", ok: true, handoffId: stamped.tool!.handoffId! };
+    const read = tool("Read");
+    const write = tool("Write");
+    const items = groupActivityRuns([stamped, read, write]);
+    expect(items[0]).toMatchObject({ kind: "run", askedBy: { [read.id]: "Nia", [write.id]: "Nia" } });
   });
 });
 

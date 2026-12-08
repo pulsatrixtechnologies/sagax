@@ -22,7 +22,7 @@ import {
   type RoutineRun,
   type RoutineRunStatusFilter,
 } from "@/lib/routines";
-import { routineSidePanelActions } from "@/lib/routine-side-panel";
+import { dispatchProfileRoutine } from "@/lib/routine-side-panel";
 import { api, openRoutineRun } from "@/state/store";
 import { useRoutineRunsFrom } from "@/state/older-routine-runs";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
@@ -226,7 +226,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
       setQuick(null);
       setEditor(null);
       setSelected(null);
-      for (const action of routineSidePanelActions(routine, state.groups)) dispatch(action);
+      dispatchProfileRoutine(dispatch, routine, state.groups, state.routines, scopedRuns);
       return;
     }
     setSelected({ kind: "routine", id: routine.id, at: routine.nextRunAt ?? (routine.schedule.type === "once" ? routine.schedule.at : routine.schedule.type === "interval" ? routine.schedule.anchorAt : routine.schedule.type === "webhook" || routine.schedule.type === "event" ? Date.now() : routine.schedule.type === "cron" ? nextHour() : routine.schedule.type === "limit_reset" ? (routine.schedule.at ?? Date.now()) : atLocalTime(Date.now(), routine.schedule.time)), durationMinutes: routine.durationMinutes, routine, run: null });

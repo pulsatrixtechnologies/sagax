@@ -41,7 +41,7 @@ export function RoutinePanelPage({ routine, bot, bots, runs, lockedBotId, defaul
   const { state, dispatch } = useStore();
   const confirm = useConfirm();
   const readiness = useRoutineReadiness(routine.id);
-  const editable = routine.canEdit !== false;
+  const editable = routine.canEdit !== false && !routine.redacted;
   const canRun = canRunRoutineNow(state.config, routine, bot);
   const toggle = () => dispatch({ type: "updateRoutine", routineId: routine.id, patch: { enabled: !routine.enabled } });
   const openRun = (run: RoutineRun, group = [run]) => {
@@ -66,7 +66,7 @@ export function RoutinePanelPage({ routine, bot, bots, runs, lockedBotId, defaul
     onClose={onBack}
     onDismiss={onDismiss}
     onDeleted={onDeleted}
-    {...(onDuplicate ? { onDuplicate } : {})}
+    {...(onDuplicate && editable ? { onDuplicate } : {})}
     page={{
       focusInstruction,
       status: <RoutineStatusRows
@@ -118,13 +118,15 @@ export function RoutinePanelActions({ routine, bot, onStarted, onToggle, onDelet
   const [runError, setRunError] = useState<{ routineId: string; text: string } | null>(null);
   if (runError && runError.routineId !== routine.id) setRunError(null);
   const alertText = runError?.routineId === routine.id ? runError.text : "";
+  // A wider scope can show the routine and still forbid edits. Run now follows the server's canRun.
+  const writable = routine.canEdit !== false && !routine.redacted;
   return <div className="flex flex-col">
     {alertText && <p role="alert" className="px-4 pb-1 text-[13px] text-danger">{alertText}</p>}
     <ActionBar data-routine-detail-actions="">
     <RunNowButton routine={routine} bot={bot} panelLabel className={actionButtonClass("primary", "persistent")} labelClassName="whitespace-nowrap" onStarted={(run) => { setRunError(null); onStarted(run); }} onError={(cause) => setRunError({ routineId: routine.id, text: readableError(cause) })} />
-    {canRunRoutineNow(state.config, routine, bot) && <ActionButton fold="icon" icon={<ClipboardCheck size={15} />} label={t(readiness.checking ? "routineReadiness.checking" : "routineReadiness.action")} disabled={readiness.checking} onClick={() => void readiness.check()} data-routine-check="" />}
-    <ActionButton fold="icon" icon={routine.enabled ? <Pause size={15} /> : <CirclePlay size={15} />} label={routine.enabled ? t("routines.disable") : t("routines.enable")} onClick={onToggle} data-routine-toggle="" />
-    <ActionButton fold="icon" icon={<Trash2 size={15} />} label={t("common.delete")} danger onClick={onDelete} data-routine-delete="" />
+    {writable && canRunRoutineNow(state.config, routine, bot) && <ActionButton fold="icon" icon={<ClipboardCheck size={15} />} label={t(readiness.checking ? "routineReadiness.checking" : "routineReadiness.action")} disabled={readiness.checking} onClick={() => void readiness.check()} data-routine-check="" />}
+    {writable && <ActionButton fold="icon" icon={routine.enabled ? <Pause size={15} /> : <CirclePlay size={15} />} label={routine.enabled ? t("routines.disable") : t("routines.enable")} onClick={onToggle} data-routine-toggle="" />}
+    {writable && <ActionButton fold="icon" icon={<Trash2 size={15} />} label={t("common.delete")} danger onClick={onDelete} data-routine-delete="" />}
     </ActionBar>
   </div>;
 }

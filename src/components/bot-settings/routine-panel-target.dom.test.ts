@@ -85,6 +85,33 @@ describe("a profile target opens the routine page in the side panel (M-20261207-
     expect(dispatch).toHaveBeenCalledWith({ type: "botActivityOpened" });
   });
 
+  it("opens a wider-scope routine carried on the target, even when the list does not have it", async () => {
+    const carried = { ...routine, id: "r-team", name: "Team brief", canEdit: false, redacted: true };
+    const { tree, dispatch } = host(
+      { botActivityTarget: { botId: "ada", itemId: "routine:r-team", routine: carried, runs: [{ id: "run-team", routineId: "r-team", botId: "ada", status: "completed" }] }, groups: [] },
+      createElement(RoutinesSection, { bot: bot as never, routines: [], runs: [], followFocus: false }),
+    );
+    const el = await render(tree);
+    expect(el.querySelector("[data-routine-panel-page]")).not.toBeNull();
+    expect(dispatch).toHaveBeenCalledWith({ type: "botActivityOpened" });
+  });
+
+  it("opens a room routine carried on the target when the room list does not have it", async () => {
+    const carried = { ...routine, groupId: "crew", canEdit: false };
+    const { tree, dispatch } = host(
+      { botActivityTarget: { botId: "ada", itemId: "routine:r1", routine: carried, runs: [] } },
+      createElement(GroupRoutinesSection, {
+        group: { id: "crew", name: "Crew" } as never,
+        routines: [],
+        members: [bot as never],
+        ownBots: [bot as never],
+      }),
+    );
+    const el = await render(tree);
+    expect(el.querySelector("[data-group-routine-detail]")?.getAttribute("data-group-routine-detail")).toBe("r1");
+    expect(dispatch).toHaveBeenCalledWith({ type: "botActivityOpened" });
+  });
+
   it("does not take a target whose routine is not in the room", async () => {
     const { tree, dispatch } = host(
       { botActivityTarget: { botId: "ada", itemId: "routine:other" } },

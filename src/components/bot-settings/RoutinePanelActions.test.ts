@@ -80,6 +80,15 @@ describe("a routine's action bar", () => {
     expect(running[0]).toContain('aria-disabled="true"');
   });
 
+  it("a read-only routine keeps Run now and hides Check, Pause and Delete", () => {
+    const readOnly = { ...routine(true), canEdit: false, canRun: true, redacted: true } as Routine;
+    const markup = renderToStaticMarkup(createElement(RoutinePanelActions, { routine: readOnly, bot, onStarted: noop, onToggle: noop, onDelete: noop }));
+    expect(markup).toContain("data-run-now");
+    expect(markup).not.toContain("data-routine-check");
+    expect(markup).not.toContain("data-routine-toggle");
+    expect(markup).not.toContain("data-routine-delete");
+  });
+
   it("never draws two actions with the same icon (Run now and Resume differ)", () => {
     for (const enabled of [true, false]) {
       const icons = buttons(panel(enabled)).map(iconOf);

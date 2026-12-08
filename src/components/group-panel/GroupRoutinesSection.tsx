@@ -14,10 +14,9 @@ import { useEffect, useState } from "react";
 import { openRoutineRun, useStore, type Bot, type Group } from "@/state/store";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import { t } from "@/lib/i18n";
-import { RoutineEditor } from "../RoutinesPage";
+import { RoutineEditor, RoutinePanelPage } from "../lazy-routine-editor";
 import { RoutineList } from "../routines/RoutineList";
 import { ROUTINE_MENU_ITEM, RoutineMenuPortal, RoutineRowMenuItems, routineRowActions } from "../routines/RoutineRowMenu";
-import { RoutinePanelPage } from "../bot-settings/RoutinePanelPage";
 import { withSnapshotRuns } from "@/lib/routine-side-panel";
 import { routinePanelTargetId } from "@/lib/use-bot-activity-feed";
 

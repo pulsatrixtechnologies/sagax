@@ -13,18 +13,19 @@ import type { TeamMapBot } from "@/lib/team-map";
 import { orgState, type OrgState } from "@/lib/team-map-format";
 import type { AchievementSnapshot } from "../../shared/achievements";
 
-/** The tabs, in the mock-up's order. Analytics comes with its own lot, never as an empty tab before it works. */
-export const PROFILE_TABS = ["general", "achievements", "routines", "knowledge"] as const;
+/** The tabs, in the mock-up's order: General, Achievements, Routines, Knowledge, Analytics (lot 13, M-20261207-034). */
+export const PROFILE_TABS = ["general", "achievements", "routines", "knowledge", "analytics"] as const;
 export type ProfileTab = (typeof PROFILE_TABS)[number];
 
 /** What a tab holds, in order: the level card, then the sections. */
-export type ProfileSection = "level" | "team" | "computers" | "achievements" | "routines" | "memory";
+export type ProfileSection = "level" | "team" | "computers" | "achievements" | "routines" | "memory" | "analytics";
 
 export const PROFILE_TAB_SECTIONS = {
   general: ["level", "team", "computers"],
   achievements: ["achievements"],
   routines: ["routines"],
   knowledge: ["memory"],
+  analytics: ["analytics"],
 } as const satisfies Record<ProfileTab, readonly ProfileSection[]>;
 
 /** How many records a section names before its "N more" line. */

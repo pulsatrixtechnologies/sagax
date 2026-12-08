@@ -4292,6 +4292,41 @@ The full Routines page is unchanged (question 5 is still open).
 
 Captures: `node scripts/capture/my-profile.mjs --gallery page --shot profile-routines,profile-panel-bot,profile-panel-routine`.
 Tests: `src/lib/my-profile.test.ts`, `src/state/panel-owner.reducer.test.ts`, `src/state/store/reduce-profile.test.ts`, `MyProfilePage.dom.test.ts`.
+### 8.15.18 My profile v2: the Analytics tab (lot 13, M-20261207-034)
+
+The fifth tab, after Knowledge, like a bot page's. The piece is
+`my-profile/MyProfilePage.tsx-parts/AnalyticsTab.tsx`; the pure rules are
+`src/lib/my-analytics.ts`. It shows the person's own figures only: nothing of a
+colleague's, as `GET /api/me/usage` answers the caller's own turns alone.
+
+- A range switch of 7, 30 and 90 days at the right, the bot page's own segment
+  control and labels; 30 days on screen. The range drives every figure.
+- The tiles, in the mock-up's order, each one the profile's card box: Messages
+  over the range, the hours the person's bots worked, the routines that
+  succeeded over the range, and the streak in course. A tile whose figure has
+  no real value is not drawn, never drawn as zero: the hours stay out while no
+  turn carries a duration, the routines while nothing ran, the streak while
+  none runs. "Tasks finished" from the mock-up has no source and is not drawn.
+- "Activity over N days": one bar per day, the bot page's own chart, empty
+  days at zero, its axis in the reader's own date format.
+- "By bot": the bots with turns, most first, at most five; each row names the
+  bot, its messages, its share of the person's turns in whole percent and its
+  own hours. What those figures are is said once beside the heading, never
+  repeated on every row.
+- An empty range is one card saying so, with the range switch left in place. A
+  read that failed says so with Try again, and is never shown as an empty
+  range.
+- Sources: `GET /api/me/usage?groupBy=day`, which now also answers
+  `hoursSaved`, `turnsByBot` and `hoursByBot` over the caller's own turns
+  (`ownTurnFigures`, `server/routes/usage.ts`), the routine runs the app holds
+  under the Routines page's own success rule, and the achievements snapshot's
+  streak.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery page --out DIR
+--shot profile-analytics,profile-analytics-7,profile-analytics-90,
+profile-analytics-empty`, and `--gallery bot-page` beside it.
+Tests: `src/lib/my-analytics.test.ts`, `MyProfilePage.dom.test.ts`,
+`my-profile.inventory.dom.test.ts` and `server/routes/usage.test.ts`.
 
 ### 8.15.6 My profile: Achievements (#6180, D-20261202-016, D-20261202-020)
 

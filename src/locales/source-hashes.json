@@ -20339,7 +20339,17 @@
       "pages.sample.law25.title": "ea6eff054bf203f9d9a3804ea910cf3b2b69a8bd2ea843376b58bf198078d419",
       "pages.sample.law25.summary": "e3f14ea3200137d3a9df257c2503032961af868306dbee6f930324a68335a64f",
       "pages.sample.people.title": "7db20897053bb2780b9b706e5505227b005de80c236e4a4836aab37a3a7bb298",
-      "pages.sample.people.summary": "b7ccfa9dcc314316e516c761732925f9ec010032bff4de5f897a8b75d3bac9ef"
+      "pages.sample.people.summary": "b7ccfa9dcc314316e516c761732925f9ec010032bff4de5f897a8b75d3bac9ef",
+      "myProfile.tab.analytics": "94c116ee118a72998db6cd10b586a9ef112a1891ff8ced8c7b2944ff62453b5f",
+      "myProfile.analytics.messagesIn": "0cb881a3d026bb0d6dc8cb7c943c6ddb9c4accf6f90f184ba45b28a59ef5b0c4",
+      "myProfile.analytics.hoursWorked": "8845e7a9e7f9fbd9908fff98448d222292f2d6d4887781497c0f171413637886",
+      "myProfile.analytics.routinesSucceededOf": "3d12712f96b8ef7da8d93e7788732382644ca752049def8dc12693cee49b3b24",
+      "myProfile.analytics.activity": "10958d130deb8e2f448f9145f432bd5803760a290d684beafe6baa60e120c16a",
+      "myProfile.analytics.byBot": "7634a914aaa0d3c0b4bf4deadefe6e55610930c079e075740035373d142f4d51",
+      "myProfile.analytics.botHoursNote": "25b50ac3b6f9515da1cbcc55e8bf3e927d89894b7018bbabe1690bed6d21f15a",
+      "myProfile.analytics.botFigures": "e34050c290d9fbeee35a280bbd0901330dbecb9afcd37077574ab704c16791ad",
+      "myProfile.analytics.noBots": "0456b6f45a1f538c3686c3efe14a90898a4851bbcd6421c2eec0498eb5ed4202",
+      "myProfile.analytics.empty": "e4abe2b7288d8a3ab804283bd1c49636b1db5ac9b495eb8b50aea231d719c4b8"
     },
     "hi": {
       "noEngines.title": "77a6e0966b7323ceae6973abb581b31d52263bb0ec8249e2b1c1b7ae1e586f04",

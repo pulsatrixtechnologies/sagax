@@ -165,7 +165,7 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
   const request = callBrainRequest({
     bot,
     person: input.sender?.name ?? host.cfg.profile?.name,
-    language: input.voiceCall?.language ?? host.voiceCalls.active(threadId)?.language,
+    language: input.voiceCall?.language ?? host.voiceCalls.settledLanguage(threadId),
     meta: input.voiceCall,
     rows: host.store.activePath(threadId),
   });

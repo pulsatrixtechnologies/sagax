@@ -34,6 +34,8 @@ describe("final words that differ", () => {
     expect(materiallyDifferent("Quelle heure est-il a Montreal", "Euh, quelle heure est-il à Montréal?")).toBe(false);
     expect(materiallyDifferent("What time is it in Tokyo?", "What time is it in Toronto?")).toBe(true);
     expect(materiallyDifferent("call Max", "call Max about the invoice")).toBe(true);
+    expect(materiallyDifferent("日本語で話して", "日本語で話して。")).toBe(false);
+    expect(materiallyDifferent("日本語で話して", "英語で話して。")).toBe(true);
     // no final words: nothing to correct
     expect(materiallyDifferent("call Max", "")).toBe(false);
   });

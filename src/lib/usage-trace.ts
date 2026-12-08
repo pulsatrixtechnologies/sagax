@@ -5,6 +5,10 @@
 // sends a human label plus the ids for a Copy affordance only.
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
+import { isDefaultTraceSort, sortUsageTraces, type UsageTraceSort, type UsageTraceSortKey } from "../../shared/usage-trace-sort";
+
+export type { UsageTraceSort, UsageTraceSortKey };
+export { isDefaultTraceSort, nextTraceSort, sortUsageTraces } from "../../shared/usage-trace-sort";
 
 /** One settled turn of a job: time, token counts and cost, as the ledger
  * recorded them. Mirrors server/usage/usage-trace.ts UsageTraceTurn. */
@@ -66,14 +70,31 @@ export interface UsageTraceList {
   page?: { offset: number; limit: number };
 }
 
-/** One page of traces: `limit` jobs starting at `offset`, newest first. */
-export interface TracePaging { limit: number; offset: number }
+/** One page of traces: `limit` jobs starting at `offset`. Sort is omitted
+ * when it is the default (newest first), so an older query stays the same. */
+export interface TracePaging {
+  limit: number;
+  offset: number;
+  sort?: UsageTraceSortKey;
+  dir?: UsageTraceSort["dir"];
+}
 
 export const TRACE_PAGE_SIZES = [10, 25, 50] as const;
 export const TRACE_DEFAULT_PAGE_SIZE = 10;
 
-const pagingQuery = (paging?: TracePaging): string =>
-  paging ? `&limit=${paging.limit}&offset=${paging.offset}` : "";
+const pagingQuery = (paging?: TracePaging): string => {
+  if (!paging) return "";
+  const page = `&limit=${paging.limit}&offset=${paging.offset}`;
+  if (!paging.sort || (paging.sort === "recent" && (paging.dir ?? "desc") === "desc")) return page;
+  return `${page}&sort=${encodeURIComponent(paging.sort)}&dir=${paging.dir ?? "desc"}`;
+};
+
+/** An older server returns the whole list with no page marker. Sort that
+ * list here, then the panel slices the page. A paging server already sorted. */
+export function orderTraceJobs<T extends UsageJobTrace>(jobs: readonly T[], sort: UsageTraceSort, serverPaged: boolean): T[] {
+  if (serverPaged || isDefaultTraceSort(sort)) return [...jobs];
+  return sortUsageTraces(jobs, sort);
+}
 
 /** "1-10" for the shown slice of `total` (0 when empty). */
 export function pageRange(offset: number, count: number): string {

@@ -14,7 +14,11 @@
 // (server/routes/usage.ts, shared/permissions.ts). Ids ride the wire for a
 // copy affordance only; the app shows the human label, never a raw UUID.
 import type { CostSource } from "../models/model-prices.ts";
+import { compareUsageTraces, type UsageTraceSort } from "../../shared/usage-trace-sort.ts";
 import { costSourceOf, triggerKey, triggerLabel, type UsageRow, type UsageTrigger } from "./usage-ledger.ts";
+
+export type { UsageTraceSort } from "../../shared/usage-trace-sort.ts";
+export { parseTraceSort } from "../../shared/usage-trace-sort.ts";
 
 const clean = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
@@ -125,7 +129,7 @@ const routineIdOf = (trigger: UsageTrigger): string | undefined =>
  * Pure and offline: it reads what the ledger settled and invents nothing. */
 export function buildUsageTraces(
   rows: readonly UsageRow[],
-  opts: { max?: number; limit?: number; offset?: number } = {},
+  opts: { max?: number; limit?: number; offset?: number; sort?: UsageTraceSort } = {},
 ): UsageTraceList {
   const max = opts.max ?? USAGE_TRACE_MAX_JOBS;
   const byJob = new Map<string, UsageJobTrace>();
@@ -201,9 +205,13 @@ export function buildUsageTraces(
   const ordered = [...byJob.values()].sort((a, b) => b.lastAt.localeCompare(a.lastAt) || b.firstAt.localeCompare(a.firstAt));
   const truncated = ordered.length > max;
   const capped = truncated ? ordered.slice(0, max) : ordered;
+  // The cap stays newest-first. A column sort reorders that capped set, so
+  // paging walks the period the person asked for, not the ten rows on screen.
+  const sort = opts.sort;
+  const ranked = sort ? [...capped].sort((a, b) => compareUsageTraces(a, b, sort)) : capped;
   // The totals cover the whole period; only the jobs (and their per-turn
   // steps) are sliced to the requested page.
-  const jobs = capped;
+  const jobs = ranked;
 
   const total: UsageTraceTotal = {
     jobs: capped.length,
@@ -226,7 +234,7 @@ export function buildUsageTraces(
   }
   if (opts.limit !== undefined) {
     const offset = Math.max(0, opts.offset ?? 0);
-    return { jobs: capped.slice(offset, offset + opts.limit), total, truncated, page: { offset, limit: opts.limit } };
+    return { jobs: ranked.slice(offset, offset + opts.limit), total, truncated, page: { offset, limit: opts.limit } };
   }
   return { jobs, total, truncated };
 }

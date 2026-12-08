@@ -295,6 +295,18 @@ describe("GET /api/usage/traces", () => {
     expect(conversation.threadId).toBe("t-a");
   });
 
+  it("sorts the whole period before the page (#6633)", async () => {
+    const api = await serve();
+    const res = await api("/api/usage/traces?from=2026-10-14&to=2026-10-14&sort=cost&dir=asc&limit=1&offset=0");
+    expect(res.status).toBe(200);
+    expect(res.body.jobs).toHaveLength(1);
+    // The cheaper conversation is older, so newest-first would have hidden it.
+    expect(res.body.jobs[0].triggerKind).toBe("owner");
+    expect(res.body.jobs[0].costUsd).toBeCloseTo(0.03, 6);
+    expect(res.body.page).toEqual({ offset: 0, limit: 1 });
+    expect(res.body.total.jobs).toBe(2);
+  });
+
   it("checks its dates", async () => {
     const api = await serve();
     expect((await api("/api/usage/traces?from=2026-10-15&to=2026-10-01")).status).toBe(400);
@@ -357,6 +369,11 @@ describe("GET /api/me/usage/traces", () => {
     // newest job (the routine run as Ada) first
     expect(res.body.jobs[0].triggerKind).toBe("routine");
     expect(res.body.jobs[0].routineId).toBe("r1");
+    const sorted = await api("/api/me/usage/traces?from=2026-10-14&to=2026-10-14&sort=cost&dir=desc&limit=1", ADA);
+    expect(sorted.status).toBe(200);
+    expect(sorted.body.jobs).toHaveLength(1);
+    expect(sorted.body.jobs[0].costUsd).toBeCloseTo(3, 6);
+    expect(sorted.body.total.jobs).toBe(2);
     const conversation = res.body.jobs[1];
     expect(conversation.turns).toBe(2);
     expect(conversation.durationMs).toBe(5000);

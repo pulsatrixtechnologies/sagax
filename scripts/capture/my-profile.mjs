@@ -179,6 +179,11 @@ const GALLERIES = {
     ready: "[data-gallery-my-profile]",
     shots: [
       { name: "profile", query: "view=profile", wait: '[data-my-profile-section="computers"] [data-bot-profile-row="more"]', full: true },
+      // My profile v2, lot 3: the person's banner, the same picker as a bot's, no Generate
+      { name: "banner-default", query: "view=profile", wait: '[data-my-profile-banner][data-banner-preset="default"]' },
+      { name: "banner-preset", query: "view=profile&banner=preset", wait: '[data-my-profile-banner][data-banner-preset="waves"]' },
+      { name: "banner-image", query: "view=profile&banner=image", wait: '[data-my-profile-banner][data-banner-effect-blur]' },
+      { name: "banner-panel", query: "view=profile", click: "[data-my-profile-banner-edit]", wait: "[data-bot-banner-panel]" },
       { name: "profile-title-off", query: "view=profile&title=off", wait: '[data-my-profile-section="computers"] [data-bot-profile-row="more"]' },
       { name: "profile-achievements", query: "view=profile&tab=achievements", wait: "[data-achievements-header]" },
       { name: "profile-routines", query: "view=profile&tab=routines", wait: '[data-bot-profile-row="next"]', full: true },
@@ -204,6 +209,7 @@ const GALLERIES = {
     ready: "[data-bot-profile-tab]",
     shots: [
       { name: "bot-page", query: "", wait: "[data-bot-profile-panel]" },
+      { name: "bot-banner-panel", query: "", click: "[data-bot-profile-banner-edit]", wait: "[data-bot-banner-section=generate]" },
     ],
   },
 };

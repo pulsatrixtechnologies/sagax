@@ -9,6 +9,7 @@ import { vi } from "vitest";
 
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
 import { levelFor, type AchievementSnapshot } from "../../../shared/achievements";
+import { mergeProfileCard, type ProfileCard, type ProfileCardPatch } from "../../../shared/profile-card";
 import { resetAchievementsForTests, setAchievementsFetcher } from "@/lib/achievements";
 import { resetServerFeatures } from "@/lib/server-features";
 import type { Routine, RoutineRun } from "@/lib/routines";
@@ -74,6 +75,8 @@ export interface MountedProfile {
   asked: string[];
   /** The settings saves sent to the server. */
   saved: unknown[];
+  /** The card patches sent to the server (`card` on the same route). */
+  cards: unknown[];
   send: (action: Action) => Promise<void>;
   click: (selector: string) => Promise<void>;
   press: (init: KeyboardEventInit) => Promise<void>;
@@ -85,6 +88,7 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
   const options = { organization: fixture.organization ?? true, data: fixture.data ?? "full" };
   const asked: string[] = [];
   const saved: unknown[] = [];
+  const cards: unknown[] = [];
   const reply = (body: unknown) => new Response(JSON.stringify(body ?? { error: "no route: GET" }), { status: body === null ? 404 : 200, headers: { "content-type": "application/json" } });
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const path = new URL(String(typeof input === "string" || input instanceof URL ? input : input.url), "http://localhost").pathname;
@@ -96,12 +100,20 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
   resetAchievementsForTests(options.data === "none" ? { status: "unavailable" } : { status: "ready", snapshot });
   // the server's side of the settings: each save adds to what it keeps
   let kept = snapshot.settings;
+  let storedCard: ProfileCard = snapshot.card ?? {};
   setAchievementsFetcher(async (path, init) => {
     if (init?.method === "PUT") {
-      const patch = (JSON.parse(String(init.body)) as { settings: object }).settings;
-      saved.push(patch);
-      kept = { ...kept, ...patch };
-      return reply({ settings: kept });
+      const body = JSON.parse(String(init.body)) as { settings?: Partial<AchievementSnapshot["settings"]>; card?: ProfileCardPatch };
+      if (body.settings) {
+        saved.push(body.settings);
+        kept = { ...kept, ...body.settings };
+      }
+      if (body.card) {
+        cards.push(body.card);
+        storedCard = mergeProfileCard(storedCard, body.card);
+        snapshot.card = storedCard;
+      }
+      return reply({ settings: kept, ...(body.card ? { card: storedCard } : {}) });
     }
     return path.endsWith("/api/me/achievements") && options.data !== "none" ? reply(snapshot) : reply(options.data === "none" ? null : { ok: true });
   });
@@ -128,7 +140,7 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
   await act(async () => { draw(); });
   await settle();
   return {
-    container, asked, saved,
+    container, asked, saved, cards,
     state: () => state,
     send: async (action) => { await act(async () => { dispatch(action); }); await settle(); },
     click: async (selector) => {

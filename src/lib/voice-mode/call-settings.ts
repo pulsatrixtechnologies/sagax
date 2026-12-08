@@ -4,10 +4,8 @@
 // preferences that travel): a microphone and a room belong to a computer.
 import { useSyncExternalStore } from "react";
 
-import { FULL_DUPLEX_REV } from "./voice-build";
-
 export const CALL_SETTINGS_KEY = "omb.voiceCall.v1";
-export { FULL_DUPLEX_REV };
+const FULL_DUPLEX_REV = 3;
 
 export interface CallSettings {
   /** "auto": hands-free with barge-in; "push": hold Space (or the button) to talk */

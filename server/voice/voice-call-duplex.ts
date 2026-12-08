@@ -1,12 +1,13 @@
 // Pure admit for a voice-call send when full-duplex is on (issue #292).
-// Flag off: the caller keeps today's steer-or-queue path. Flag on: a new
-// utterance replaces the in-flight turn and never enters the steer queue.
+// The path is on unless SAGAX_VOICE_FULL_DUPLEX=0. A client that omits
+// duplex keeps the steer-or-queue path. A client that sends duplex
+// replaces the in-flight turn and never enters the steer queue.
 
-/** The server runs the full-duplex call path (replace, opener) only when
- * SAGAX_VOICE_FULL_DUPLEX=1. Off (the default), a duplex send takes the
- * steer path every call had before 0.5.0. */
+/** The server runs the full-duplex call path (replace, opener) unless
+ * SAGAX_VOICE_FULL_DUPLEX=0. Unset is on: nothing to flip on. A client
+ * that omits duplex still takes the steer path every call had before 0.5.0. */
 export function voiceFullDuplexEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.SAGAX_VOICE_FULL_DUPLEX === "1";
+  return env.SAGAX_VOICE_FULL_DUPLEX !== "0";
 }
 
 /** A call mark without the page's duplex and speculative flags. */

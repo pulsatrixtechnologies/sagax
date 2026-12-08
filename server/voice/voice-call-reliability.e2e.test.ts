@@ -300,7 +300,7 @@ it("duplex: new words while the long tool runs join that turn; the tool is not k
   }
 }, 120_000);
 
-it("server duplex off (the product default): a duplex send while the bot thinks joins the turn, nothing is replaced or forked", async () => {
+it("server duplex explicitly off: a duplex send while the bot thinks joins the turn, nothing is replaced or forked", async () => {
   const t = await callFixture({ FAKE_CLAUDE_MODE: "slow" }, { ...process.env, SAGAX_VOICE_FULL_DUPLEX: "0" });
   try {
     await t.api("POST", `/api/bots/${t.bot.id}/voice/call`, { threadId: t.thread, callId: CALL_ID, state: "start" });
@@ -313,7 +313,7 @@ it("server duplex off (the product default): a duplex send while the bot thinks 
     await expect.poll(async () => (await t.messages()).some((m) => m.role === "bot" && m.kind === "text" && String(m.text ?? "").includes("Montreal") && String(m.text ?? "").includes("Quebec City")), { timeout: 25_000 }).toBe(true);
     const all = await t.messages();
     expect(all.filter((m) => m.parallelTask)).toEqual([]);
-    // no duplex opener in the prompt on the default (steer) path
+    // no duplex opener in the prompt when the server path is off
     expect(t.prompts().join("\n")).not.toContain("A short first sentence may already have been spoken");
   } finally {
     await t.fixture.close();

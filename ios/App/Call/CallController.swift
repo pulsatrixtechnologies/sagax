@@ -480,6 +480,7 @@ final class CallController: ObservableObject {
             transcriber: recognizer,
             player: player,
             settings: { [weak self] in self?.callSettings ?? .default },
+            duplex: demo || isRoom || status?.duplex == true,
             speed: { [weak self] in self?.voiceSettings.speed ?? 1 },
             voiceprint: CallVoiceprint.read()
         )
@@ -924,7 +925,7 @@ final class CallController: ObservableObject {
                     let meta = VoiceCallMeta(
                         callId: callId, interrupted: turn.interrupted, language: voiceSettings.language,
                         utteranceId: "utt-" + UUID().uuidString.lowercased(), cut: turn.cut, continues: turn.continues,
-                        duplex: callSettings.fullDuplex
+                        duplex: engine.state.duplex
                     )
                     var sent = await session.sendCallTurn(words, to: bot, threadId: threadId, voiceCall: meta)
                     if !sent, self.target?.id == target.id {
@@ -984,7 +985,7 @@ final class CallController: ObservableObject {
             engine.replyProgress(live)
         }
         lastMessages = messages
-        let actions = conversation.settle(messages: messages, botName: name, thinking: engine.state.phase == .thinking, playerBusy: player.busy, duplex: callSettings.fullDuplex, botBusy: busy)
+        let actions = conversation.settle(messages: messages, botName: name, thinking: engine.state.phase == .thinking, playerBusy: player.busy, duplex: engine.state.duplex, botBusy: busy)
         interrupted = conversation.interrupted
         unheard = conversation.unheard
         var restSaid = false

@@ -38,8 +38,9 @@
 // BENCH_PATHS (local,realtime), BENCH_UPLOAD_ONLY (1: the listen socket is
 // refused, so the local call uploads each finished phrase; 0: it opens the
 // listen socket, and hears as a stream when the server serves one),
-// BENCH_DUPLEX (0), BENCH_STREAMING_VOICE (1: the page's "Streaming voice"
-// setting), BENCH_SCENARIOS (all: short,question,long,pause,interrupt),
+// BENCH_DUPLEX (0: client comparison mode), BENCH_SERVER_DUPLEX
+// (0: disables server duplex for the comparison, 1: enables it),
+// BENCH_SCENARIOS (all: short,question,long,pause,interrupt),
 // BENCH_RUNS (1: how many times each phrase is played), BENCH_OUT (a JSON
 // file).
 import { spawn, type ChildProcess } from "node:child_process";
@@ -408,11 +409,10 @@ async function runLocal(origin: string, api: Api, bot: { id: string; threadId: s
   const player = new TimelinePlayer();
   const voiceSettings = () => ({ voice, speed: 1, language: "en", tts: provider, stt: provider, voices: { [provider]: voice } }) as never;
   // The call speaks as this tree's page wires it: through
-  // src/lib/voice-mode/local-call.ts when the tree has it (the speech socket,
-  // unless BENCH_STREAMING_VOICE=0), one request a sentence before it did.
+  // src/lib/voice-mode/local-call.ts (the speech socket, from the first
+  // words). A socket that fails falls back to one request a sentence.
   const wired = await import("../src/lib/voice-mode/local-call.ts").then((module: { localCallVoice?: (options: Record<string, unknown>) => Record<string, unknown> }) => module.localCallVoice?.({
     botId: bot.id, threadId: () => threadId, voice: voiceSettings, post: speech,
-    streamingVoice: process.env.BENCH_STREAMING_VOICE !== "0",
     socket: (url: string) => new WebSocket(hostOf(url), { headers: { origin } }),
   }), () => undefined);
   setup.localSpeaksOnSocket = Boolean(wired?.speechSocket);

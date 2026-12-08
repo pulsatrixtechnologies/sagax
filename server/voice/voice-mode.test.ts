@@ -540,11 +540,13 @@ describe("voice mode routes", () => {
     expect(realtime.openUpstream).not.toHaveBeenCalled();
   });
 
-  it("says it runs the full-duplex call path only when it does, so a page sends no early turn elsewhere", async () => {
+  it("says the full-duplex call path is on unless the server turns it off", async () => {
     const { call } = harness({ ownKeys: { "sub-ada": OWN_KEY } } as Options);
     const before = process.env.SAGAX_VOICE_FULL_DUPLEX;
     try {
       delete process.env.SAGAX_VOICE_FULL_DUPLEX;
+      expect((await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" })).body).toMatchObject({ duplex: true });
+      process.env.SAGAX_VOICE_FULL_DUPLEX = "0";
       expect((await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" })).body).not.toHaveProperty("duplex");
       process.env.SAGAX_VOICE_FULL_DUPLEX = "1";
       expect((await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" })).body).toMatchObject({ duplex: true });
@@ -558,7 +560,7 @@ describe("voice mode routes", () => {
     const { call } = harness({ ownKeys: { "sub-ada": OWN_KEY } });
     const out = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
     expect(out.body).toEqual({
-      provider: "xai", available: true, realtime: false, organization: true, via: "speaker-key",
+      provider: "xai", available: true, realtime: false, organization: true, via: "speaker-key", duplex: true,
       key: { source: "perspicax-key", last4: "c0Je" },
       keys: [{ source: "perspicax-key", last4: "c0Je" }, { source: "org-key", last4: "t6Yb" }],
       providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai",
@@ -569,7 +571,7 @@ describe("voice mode routes", () => {
   it("refuses with an access card for that person when no key serves them", async () => {
     const { call, xai } = harness({ serverKey: () => undefined });
     const status = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
-    expect(status.body).toEqual({ provider: "xai", available: false, organization: true, refusal: { cause: "no_credentials", keysUrl: "https://perspicax.example.test/console/keys" } });
+    expect(status.body).toEqual({ provider: "xai", available: false, organization: true, duplex: true, refusal: { cause: "no_credentials", keysUrl: "https://perspicax.example.test/console/keys" } });
     const speak = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "hello" } });
     expect(speak.status).toBe(403);
     expect(speak.body).toMatchObject({ code: "voice_no_access", cause: "no_credentials", card: { kind: "access", keysUrl: "https://perspicax.example.test/console/keys" } });
@@ -909,7 +911,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
   it("only ever has one key on a solo server, named as the server's", async () => {
     const { call } = harness({ organization: false, speaker: () => ({ principalId: "" }) });
     const out = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
-    expect(out.body).toEqual({ provider: "xai", available: true, realtime: false, via: "server", key: { source: "server", last4: "t6Yb" }, keys: [{ source: "server", last4: "t6Yb" }], providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai" });
+    expect(out.body).toEqual({ provider: "xai", available: true, realtime: false, via: "server", duplex: true, key: { source: "server", last4: "t6Yb" }, keys: [{ source: "server", last4: "t6Yb" }], providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai" });
   });
 
   const ACCOUNT = "grk-ACCOUNTfake1Aa2Bb3Cc4Dd";

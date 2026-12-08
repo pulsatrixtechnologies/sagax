@@ -216,12 +216,11 @@ and their French forms) steers it, and a request
 that needs its result ("then", "once you are done") waits for it
 (`server/busy-routing.ts` `callBusyMode`). Speech-to-text partials, the end
 of a sentence cut by a pause, and lines typed while a call is open join the
-running turn as before (no chooser). Advanced > "Full-duplex conversation"
-is off by default on every channel. When the person turns it on and the
-server has `SAGAX_VOICE_FULL_DUPLEX=1`, a new utterance interrupts the
-in-flight turn, discards the steer queue, and starts only those words
-(issue #292). Otherwise the page's duplex and speculative marks are
-dropped and the send takes the steer path. Typed chat still keeps its
+running turn as before (no chooser). If the server advertises `duplex: true`,
+a duplex call utterance interrupts the in-flight turn, discards the steer
+queue, and starts only those words (issue #292). With no capability, the
+page drops duplex and speculative marks and the send takes the steer path.
+Clients that omit the duplex marker also take the steer path. Typed chat still keeps its
 queue on Stop.
 
 ## Progress lines
@@ -275,11 +274,12 @@ steer queue: talking while the bot was thinking did not interrupt
 `queueSteeredMessage`, and drain played each leftover utterance as
 the next answer.
 
-`CallSettings.fullDuplex` (device-local, `omb.voiceCall.v1`, default
-off on every channel; rev 3 drops the on that 0.5.x stored) plus
-`voiceCall.duplex` on the send, and only while `SAGAX_VOICE_FULL_DUPLEX=1`:
-confirmed speech while the bot is busy or speaking cancels that turn; the
-server never steers or queues those words. The thinking cue is 400 ms
+Clients use the server's `duplex: true` capability to mark a send with
+`voiceCall.duplex`. The server advertises it by default and disables it
+with `SAGAX_VOICE_FULL_DUPLEX=0`. Stored settings do not override it. With
+duplex admission, confirmed speech can cancel the active turn so the next
+utterance replaces it. A new topic during background tool work can still
+steer. The thinking cue is 400 ms
 instead of 1200 ms so
 the line is not dead air. Approvals stay spoken yes or no and are not
 cancelled. Tools still run on the bot. A "stop" is a stop only when it is
@@ -609,8 +609,7 @@ What keeps it short:
   question stays on the short window. After 128 ms of confident silence the
   call sends one `finalize` so the last word can arrive during the wait; a
   second finalize with no new audio is not sent.
-- **The voice's ending counts ("Faster end of turn", Advanced, on by
-  default).** The call reads the pitch and energy of the last 400 ms of
+- **The voice's ending counts.** The call reads the pitch and energy of the last 400 ms of
   speech before a silence, on this computer (`src/lib/voice-mode/prosody.ts`:
   a normalized autocorrelation pitch over 70 to 400 Hz per 32 ms frame,
   octave slips dropped, the least squares slope in semitones). A fall of
@@ -633,8 +632,7 @@ What keeps it short:
   question or request without punctuation may end on its meaning alone
   ("what time is it", "can you check the ticket"); in French that needs
   the long French quiet (512 ms), so "peux-tu regarder le billet" is not
-  cut before "de CONTOSO". Patient is never affected, nor push to talk. Off:
-  the endpoint is the one above.
+  cut before "de CONTOSO". Patient, push to talk, and calls that upload each phrase skip the contour.
 - **Full duplex guesses only at a pause.** With full duplex the bot may
   start on a stable partial (four words, not an unfinished clause, or a
   closed sentence) once the person pauses, never while they are still
@@ -660,7 +658,7 @@ What keeps it short:
   `leadText`): nothing opens until they hold a letter ("**Oui**" never
   opens on a lone "*"), and a lead stops before a link, code, a table, or a
   last word with a digit or a currency ("14h30", "25 $" go whole).
-- **Streaming voice (Advanced, on by default).** One socket for the call:
+- **Streaming voice.** One socket for the call:
   the page opens `GET /voice/speech` (voice, speed and language in the
   query) when the call starts, and the server opens xAI's streaming text to
   speech socket for it (`wss://api.x.ai/v1/tts`, `codec=pcm`,
@@ -1169,10 +1167,8 @@ Voice ("Not set" is xAI's default voice), Speed (0.75x, 1x, 1.25x, 1.5x) and
 Language (Auto-detect and the languages of `shared/voice-mode.ts`) live in
 localStorage under `omb.voiceMode.v1`, which travels with the person on an
 organization server (`shared/user-preferences.ts`). The call's own settings
-(hands-free or push to talk, Only my voice, call sounds, and under
-Advanced "Streaming voice" and "Faster end of turn", both on by default)
-and the voiceprint
-stay on the computer (`omb.voiceCall.v1`, `omb.voiceCall.voiceprint.v1`). A language xAI text to
+(hands-free or push to talk, pause length, Only my voice, call sounds, and
+the soft tone) and the voiceprint stay on the computer (`omb.voiceCall.v1`, `omb.voiceCall.voiceprint.v1`). A language xAI text to
 speech does not take is spoken as `auto`; speech to text gets the base
 language as a hint when xAI supports it, else it detects (Auto-detect on a
 French locale: French, see Streaming speech to text).

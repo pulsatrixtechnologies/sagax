@@ -27,12 +27,13 @@ import type { LearnedSkillLine } from "../../shared/learned-skill-line";
 import type { FinishUntilLine, FinishUntilLineStatus } from "../../shared/finish-until-line";
 
 export type ActivityTranscriptItem =
-  | { kind: "message"; message: Message }
+  | { kind: "message"; message: Message; /** who asked, on a lone step of a burst */ askedBy?: string }
   /** one stretch of work: tool steps, in order; the bot's words between two
    * stretches are bubbles of their own (#4437). `elapsedMs` is how long the
    * bot worked, when it is known; `closed`: the bot wrote after it, so this
-   * stretch is over even while its turn still runs. */
-  | { kind: "run"; id: string; messages: Message[]; elapsedMs?: number; closed?: true };
+   * stretch is over even while its turn still runs. `askedBy`: step id to
+   * the person who asked, so the label sits on that step's row. */
+  | { kind: "run"; id: string; messages: Message[]; elapsedMs?: number; closed?: true; askedBy?: Readonly<Record<string, string>> };
 
 export type TranscriptItem = ActivityTranscriptItem;
 
@@ -308,18 +309,130 @@ function stepSpan(messages: Message[]): number | undefined {
   return total;
 }
 
+/** A received hand-off (`Asked by <name>`, server noteIncomingHandoff).
+ * It names who asked. It is not work, and it must not split the steps of
+ * that burst. An outgoing "Sent to" receipt and an opened-thread chip do. */
+const ASKED_BY_NAME = /^Asked by(?: (.*))?$/;
+
+function burstAsker(message: Message): { name: string } | null {
+  if (message.kind !== "activity" || message.roomRequest || !message.threadRef || !message.tool?.handoffId) return null;
+  const match = ASKED_BY_NAME.exec(message.tool.name ?? "");
+  if (!match) return null;
+  const stamped = match[1]?.trim() ?? "";
+  return { name: message.from?.name?.trim() || stamped };
+}
+
+/** Steps of one burst stay one stretch: same speaker, same local day, and,
+ * in a person's chat, the same turn. */
+function sameBurst(anchor: Message, message: Message, foldTurns: boolean): boolean {
+  if (anchor.role !== message.role || anchor.from?.botId !== message.from?.botId || localDay(anchor.at) !== localDay(message.at)) return false;
+  return !(foldTurns && anchor.turnId !== message.turnId);
+}
+
+/** Who asked for each step. A receipt claims the steps already open; one
+ * that arrives first claims the steps that follow, until the burst ends. */
+function askersInBurst(messages: Message[], foldTurns: boolean): Map<string, string> {
+  const asked = new Map<string, string>();
+  let open: string[] = [];
+  let pending: string | undefined;
+  let anchor: Message | undefined;
+  const boundary = () => {
+    open = [];
+    pending = undefined;
+    anchor = undefined;
+  };
+  for (const message of messages) {
+    if (isHiddenStatusActivity(message)) continue;
+    const asker = burstAsker(message);
+    if (asker) {
+      const unassigned = open.filter((id) => !asked.has(id));
+      if (unassigned.length) {
+        if (asker.name) for (const id of unassigned) asked.set(id, asker.name);
+        pending = undefined;
+      } else if (asker.name) pending = asker.name;
+      continue;
+    }
+    if (isToolStep(message) && foldTurns && message.tool.ok === false) {
+      if (pending) asked.set(message.id, pending);
+      boundary();
+      continue;
+    }
+    if (isToolStep(message)) {
+      if (anchor && !sameBurst(anchor, message, foldTurns)) boundary();
+      anchor ??= message;
+      if (pending) asked.set(message.id, pending);
+      open.push(message.id);
+      continue;
+    }
+    boundary();
+  }
+  return asked;
+}
+
+/** Pull the burst's receipts out from between its steps and emit them after
+ * the steps, still in order, so the steps join and the request line can
+ * still count them. */
+function liftBurstReceipts(messages: Message[], foldTurns: boolean): Message[] {
+  const out: Message[] = [];
+  let tools: Message[] = [];
+  let receipts: Message[] = [];
+  const flush = () => {
+    if (!tools.length && !receipts.length) return;
+    out.push(...tools, ...receipts);
+    tools = [];
+    receipts = [];
+  };
+  for (const message of messages) {
+    if (isHiddenStatusActivity(message)) {
+      if (tools.length || receipts.length) tools.push(message);
+      else out.push(message);
+      continue;
+    }
+    if (burstAsker(message)) {
+      receipts.push(message);
+      continue;
+    }
+    if (isToolStep(message) && !(foldTurns && message.tool.ok === false)) {
+      const anchor = tools.find(isToolStep);
+      if (anchor && !sameBurst(anchor, message, foldTurns)) flush();
+      tools.push(message);
+      continue;
+    }
+    flush();
+    out.push(message);
+  }
+  flush();
+  return out;
+}
+
+function askedByRecord(steps: readonly Message[], asked: ReadonlyMap<string, string>): Record<string, string> | undefined {
+  const record: Record<string, string> = {};
+  for (const step of steps) {
+    const name = asked.get(step.id);
+    if (name) record[step.id] = name;
+  }
+  return Object.keys(record).length ? record : undefined;
+}
+
 function group(messages: Message[], foldTurns: boolean): TranscriptItem[] {
+  const asked = askersInBurst(messages, foldTurns);
+  const ordered = liftBurstReceipts(messages, foldTurns);
   const items: TranscriptItem[] = [];
   const folds = foldTurns
-    ? chatTurnFolds(messages)
+    ? chatTurnFolds(ordered)
     : { byAnchorId: new Map<string, TurnFold>(), hiddenIds: new Set<string>() };
+  const messageItem = (message: Message): TranscriptItem => {
+    const name = isToolStep(message) ? asked.get(message.id) : undefined;
+    return name ? { kind: "message", message, askedBy: name } : { kind: "message", message };
+  };
   let run: Message[] = [];
   const flush = () => {
     // one step on its own is cheaper to read than a fold that hides it
     if (run.length > 1) {
-      items.push({ kind: "run", id: `run:${run[0].id}`, messages: run, elapsedMs: stepSpan(run) });
+      const record = askedByRecord(run, asked);
+      items.push({ kind: "run", id: `run:${run[0].id}`, messages: run, elapsedMs: stepSpan(run), ...(record ? { askedBy: record } : {}) });
     } else {
-      for (const message of run) items.push({ kind: "message", message });
+      for (const message of run) items.push(messageItem(message));
     }
     run = [];
   };
@@ -335,13 +448,14 @@ function group(messages: Message[], foldTurns: boolean): TranscriptItem[] {
     }
     run.push(message);
   };
-  for (const message of messages) {
+  for (const message of ordered) {
     // "On your computer" is stored for the server, never drawn.
     if (isHiddenStatusActivity(message)) continue;
     const fold = folds.byAnchorId.get(message.id);
     if (fold) {
       flush();
-      items.push({ kind: "run", id: `run:${fold.messages[0]!.id}`, messages: fold.messages, elapsedMs: fold.elapsedMs, ...(fold.closed ? { closed: true } : {}) });
+      const record = askedByRecord(fold.messages, asked);
+      items.push({ kind: "run", id: `run:${fold.messages[0]!.id}`, messages: fold.messages, elapsedMs: fold.elapsedMs, ...(fold.closed ? { closed: true } : {}), ...(record ? { askedBy: record } : {}) });
       continue;
     }
     if (folds.hiddenIds.has(message.id)) continue;
@@ -350,7 +464,7 @@ function group(messages: Message[], foldTurns: boolean): TranscriptItem[] {
       continue;
     }
     flush();
-    items.push({ kind: "message", message });
+    items.push(messageItem(message));
   }
   flush();
   return items;

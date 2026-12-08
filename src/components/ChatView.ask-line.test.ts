@@ -18,7 +18,7 @@ import { setLocale } from "@/lib/i18n";
 
 setLocale("en");
 
-const fixture = vi.hoisted(() => ({ showToolCalls: false }));
+const fixture = vi.hoisted(() => ({ showToolCalls: false, focusId: "" }));
 
 vi.hoisted(() => {
   vi.stubGlobal("window", {});
@@ -31,6 +31,9 @@ vi.mock("@/state/store", async (importOriginal) => {
     state: {
       ...original.initialState,
       config: { features: { showToolCalls: fixture.showToolCalls } },
+      focusMessage: fixture.focusId
+        ? { threadId: "r0-t", messageId: fixture.focusId, nonce: 1, consumed: false }
+        : null,
       instances: [{ instanceId: "test", driverKind: "codex", displayName: "Test" } as InstanceInfo],
       bots: [
         { id: "scout", threadId: "scout-t", name: "Scout", color: "green" },
@@ -52,6 +55,7 @@ const { ChatView } = await import("./ChatView");
 afterAll(() => vi.unstubAllGlobals());
 afterEach(() => {
   fixture.showToolCalls = false;
+  fixture.focusId = "";
   setLocale("en");
 });
 
@@ -332,5 +336,40 @@ describe("background tasks and replies in the chat (#3581)", () => {
     expect(markup).toContain("text-danger/90");
     markup = render("scout", [text("u", "user", "Go.", 0), taskAnswer("a", "Two findings.")]);
     expect(markup).toMatch(/data-testid="folded-reply"[^>]*data-phase="done"/);
+  });
+});
+
+describe("one burst stays one group with Asked by on the step (#6647)", () => {
+  const step = (id: string, name: string, second: number): Message => ({
+    id, role: "bot", kind: "activity", at: at + second * 1000, turnId: "turn-burst",
+    tool: { name, ok: true },
+  }) as Message;
+  const rows = (): Message[] => [
+    text("u", "user", "Check the open tickets.", 0),
+    step("s-read", "Read", 1),
+    incoming(0, "r1"),
+    step("s-write", "Write", 2),
+    incoming(1, "r1"),
+    step("s-edit", "Edit", 3),
+    incoming(2, "r2"),
+  ];
+
+  it("draws the steps as one group and the requests as one footer", () => {
+    fixture.showToolCalls = true;
+    const markup = render("r0", rows());
+    expect(count(markup, 'data-testid="activity-run"')).toBe(1);
+    expect(count(markup, 'data-testid="tool-activity"')).toBe(0);
+    expect(count(markup, 'data-testid="incoming-line"')).toBe(1);
+    expect(plain(markup)).toContain("3 requests");
+  });
+
+  it("puts each Asked by mark on the opened step's own row", () => {
+    fixture.showToolCalls = true;
+    fixture.focusId = "s-read";
+    const markup = render("r0", rows());
+    const row = markup.slice(markup.indexOf('data-testid="tool-activity"'));
+    expect(row.indexOf("data-step-label")).toBeGreaterThan(-1);
+    expect(row.indexOf("data-step-label")).toBeLessThan(row.indexOf('data-step-asked-by="Marlin"'));
+    expect(markup).toContain('data-step-asked-by="Harbor"');
   });
 });

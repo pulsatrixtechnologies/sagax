@@ -21,7 +21,7 @@ import { stepLabel } from "@/lib/step-label";
 import { botEngine, failedTurnCause, isEngineLimitFailure, isPreSendRefusal } from "@/lib/failed-turn";
 import { commIsBotDm } from "@/lib/bot-exchange";
 
-export function RoomToolChip({ message, roomId, live = false }: { message: Message; roomId?: string; live?: boolean }) {
+export function RoomToolChip({ message, roomId, live = false, askedBy }: { message: Message; roomId?: string; live?: boolean; askedBy?: string }) {
   "use memo";
   const dispatch = useStoreDispatch();
   const storeBots = useStoreSelector((current) => current.bots);
@@ -40,7 +40,7 @@ export function RoomToolChip({ message, roomId, live = false }: { message: Messa
   }
   const comm = message.comm;
   const nameOf = botNames(storeBots);
-  if (!comm) return <ToolActivity tool={tool} nameOf={nameOf} live={live} />;
+  if (!comm) return <ToolActivity tool={tool} nameOf={nameOf} live={live} askedBy={askedBy} />;
   const withBot = storeBots.find((b) => b.id === comm.withBotId);
   const avatar = <BotAvatar bot={withBot ?? { name: comm.withName, color: comm.withColor }} state="happy" size={14} animated={false} />;
   // A bot-to-bot DM is read in this column. Selecting it would leave the

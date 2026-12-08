@@ -319,7 +319,7 @@ export function MessagesListItem({
               nameOf={botNames(bots)}
               renderStep={(step) => (
                 <div className="contents" data-mid={step.id}>
-                  <ActivityChip message={step} place={place} />
+                  <ActivityChip message={step} place={place} askedBy={item.kind === "run" ? item.askedBy?.[step.id] : undefined} />
                 </div>
               )}
               renderMessage={(message) => (
@@ -520,7 +520,7 @@ export function MessagesListItem({
           return (
             <>
               <CwWidgetView widget={m.tool!.widget!} brand={m.tool!.product} threadId={threadId} botId={botId} />
-              {showToolCalls ? <ActivityChip message={m} place={place} /> : null}
+              {showToolCalls ? <ActivityChip message={m} place={place} askedBy={item.kind === "message" ? item.askedBy : undefined} /> : null}
             </>
           );
         }
@@ -532,7 +532,7 @@ export function MessagesListItem({
         // teammate was consulted) and whenever the send failed.
         // One rule for every transcript (activityRowShown, #4171).
         if (!activityRowShown(m, showToolCalls, appleMobileWeb)) return null;
-        return <ActivityChip message={m} place={place} />;
+        return <ActivityChip message={m} place={place} askedBy={item.kind === "message" ? item.askedBy : undefined} />;
       }
       case "digest":
         // the summary of the turn's tool chips: shown under the same

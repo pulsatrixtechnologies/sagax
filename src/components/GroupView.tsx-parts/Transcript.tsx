@@ -363,7 +363,7 @@ export const Transcript = memo(function Transcript({
                     nameOf={botNames(state.bots)}
                     renderStep={(step) => (
                       <div className="contents" data-mid={step.id}>
-                        <RoomToolChip message={step} live={liveTools.has(step.id)} />
+                        <RoomToolChip message={step} live={liveTools.has(step.id)} askedBy={item.askedBy?.[step.id]} />
                       </div>
                     )}
                   />
@@ -394,6 +394,7 @@ export const Transcript = memo(function Transcript({
           <RoomMessageItem
             key={item.message.id}
             message={item.message}
+            askedBy={item.kind === "message" ? item.askedBy : undefined}
             accessPlace={accessPlaces.get(item.message.id)}
             run={runs[i]!}
             newDay={newDay}

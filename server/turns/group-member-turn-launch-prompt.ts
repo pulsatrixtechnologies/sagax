@@ -4,7 +4,7 @@ import { picturesNotAttached } from "../media/office-media.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { IMAGE_PROMPT } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
-import { onDemandPromptParts, onDemandPromptText, promptReferencesAvailable } from "../context/prompt-references.ts";
+import { localStandingRoutes, onDemandPromptParts, onDemandPromptText, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
@@ -265,6 +265,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   // person whose servers this room turn's pi home names (piTurnPerson)
   const roomLocalModel = engineOnLocalModel(instance, roomModel, IDENTITY.kind === "perspicax", IDENTITY.kind === "perspicax" ? piTurnPerson(readyBot, ctx.roomAccessSpeaker) : null);
   const roomWantsCompact = usesCompactPrompt({ ...roomPromptMode, driverKind: instance.driverKind, model: roomModel, localModel: roomLocalModel });
+  const roomLocalRoutes = localModelPrompt({ compact: roomWantsCompact, driverKind: instance.driverKind, model: roomModel });
   // #2037: Claude with localPrompt full still needs agents use for deferral.
   const roomNeedsAgentsUse = roomWantsCompact || instance.driverKind === "claudeAgent";
   const roomPromptLevel = roomTurnApprovalMode(readyBot, threadId, orchestration);
@@ -322,15 +323,16 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     { id: "skill-instructions", label: "Skill instructions", text: renderSkillInstructions(selectedSkills, { includeRoot: Boolean(workspace) && roomServerFiles }) },
     { id: "playbooks", label: "Playbooks", text: installedPlaybookInstructions(text, bot.playbooks) },
   ];
-  const referencedParts = onDemandPromptParts(roomParts, referenceReads, { local: localModelPrompt({ compact: roomWantsCompact, driverKind: instance.driverKind, model: roomModel }) });
+  const referencedParts = onDemandPromptParts(roomParts, referenceReads, { local: roomLocalRoutes });
   const roomHidden = roomServerFiles ? null : hideServerPathsInSections(referencedParts, serverPathView(bot.id));
   if (roomHidden?.leaked.length) console.warn(`[prompt] server paths hidden for ${bot.id} (no server file tools): ${roomHidden.leaked.join(", ")}`);
-  const roomBuilt = buildSystemPrompt(system, store.bot(bot.id)?.soul ?? bot.soul ?? "", roomHidden?.sections ?? referencedParts, roomStable || instance.driverKind === "claudeAgent"
+  const roomBuiltRaw = buildSystemPrompt(system, store.bot(bot.id)?.soul ?? bot.soul ?? "", roomHidden?.sections ?? referencedParts, roomStable || instance.driverKind === "claudeAgent"
     ? new Set([
       ...(instance.driverKind === "claudeAgent" ? CLAUDE_REUSE_VOLATILE_SECTIONS : []),
       ...(roomStable ? COMPACT_VOLATILE_SECTIONS : []),
     ])
     : undefined);
+  const roomBuilt = roomLocalRoutes && referenceReads ? localStandingRoutes(roomBuiltRaw) : roomBuiltRaw;
   const roomSystem = roomStable ? compactVolatileOrder(roomBuilt) : roomBuilt;
   // #4527: every engine's room turn is counted in this bot's session of the
   // room conversation, for the person it acts for (server/tools/tool-keep.ts);

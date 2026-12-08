@@ -120,8 +120,9 @@ export function usesCompactPrompt(input: {
 /** #6572: a compact turn on a local model (not Claude Code on a cloud
  * model, whose list is compact too): its prompt also names by route the
  * guides a one-word turn never uses (prompt-references.ts
- * onDemandPromptParts `local`). A local model reads every byte of it cold
- * before its first token; a cloud engine keeps those guides inline. */
+ * onDemandPromptParts `local`, then localStandingRoutes for the long
+ * standing rules and the connector rules). A local model reads every byte
+ * of it cold before its first token; a cloud engine keeps those guides inline. */
 export function localModelPrompt(input: { compact: boolean; driverKind: string | undefined; model?: string | null }): boolean {
   return input.compact && (input.driverKind !== "claudeAgent" || isLocalModelId(input.model));
 }

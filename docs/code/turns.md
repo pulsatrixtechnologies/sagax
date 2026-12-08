@@ -24,13 +24,18 @@ snapshots: `server/context/prompt-budget.test.ts`.
 
 A turn on a local model (#6572: a compact turn that is not Claude Code on a
 cloud model, `localModelPrompt` in `server/context/compact-prompt.ts`) names
-three more guides by route the same way (`onDemandPromptParts` `local`):
-how to pick a computer (`prompt:select-computer`, the `SELECT_COMPUTER_PROMPT`
-paragraph of `server/surface.ts`), what goes in memory (`prompt:memory`,
-`MEMORY_ROUTING_GUIDANCE`; the person's own MEMORY.md lines are never
-touched) and REA (`prompt:rea`, whose tools a local model already finds by
-search). Each keeps a one-line rule and its route; `sagax_help` answers the
-three on every engine, and a cloud engine keeps them inline.
+by route the guides a one-word turn does not use. `onDemandPromptParts`
+`local` does that for how to pick a computer (`prompt:select-computer`),
+what goes in memory (`prompt:memory`; the person's own MEMORY.md lines are
+never touched) and REA (`prompt:rea`). `localStandingRoutes` does it for
+verify-before-you-conclude (`prompt:verify-first`), how you work
+(`prompt:work-style`), the long approval paragraph (`prompt:approval-<level>`,
+the level itself stays) and the static connector rules
+(`prompt:connectors` or `prompt:connectors-full`; the account lines stay).
+Each keeps a one-line rule. One legend says how to read a `(prompt:id)`.
+The security policy and "do the work yourself" stay inline, so a turn can
+refuse and can act without a tool call. `sagax_help` answers every route
+on every engine. A cloud engine keeps the long text inline.
 
 ## Shared warm-resource budget (#1985, 2026-11-04)
 

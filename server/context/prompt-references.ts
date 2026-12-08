@@ -11,8 +11,12 @@ import {
   REACTION_PROMPT, MEME_PROMPT, THREADS_PROMPT, ROUTINE_PROMPT, PROFILE_PROMPT,
   PROFILE_CREATOR_PROMPT, LEARN_PROMPT, BUILTIN_PROMPT, type PromptPart,
   ROUTINE_EXECUTION_PROMPT, CREDENTIAL_PROMPT, WIDGET_PROMPT, WIDGET_APPROVAL_PROMPT,
+  VERIFY_FIRST_PROMPT, WORK_STYLE_PROMPT,
 } from "../system-prompt.ts";
 import { OUTPUT_STYLE_RULE_SHORT } from "../../shared/output-style.ts";
+import { APPROVAL_MODES, type ApprovalMode } from "../../shared/approval-mode.ts";
+import { approvalLevelPrompt } from "../approvals/approval-level-prompt.ts";
+import { connectorRulesSuffix } from "../connectors/list-prompt.ts";
 
 export function promptReferencesAvailable(agents: boolean, scope: unknown): boolean {
   return agents && allowsTool(scope, { kind: "mcp", server: "agents", name: "sagax_help" });
@@ -126,7 +130,7 @@ export function systemPromptReference(question: string): string | null {
   if (!question.startsWith("prompt:")) return null;
   // Ids said before 0.1.107 (peers-bounded, peers-direct-creator...) still answer.
   const asked = question.replace(/^prompt:peers-(?:bounded|direct)(-creator)?$/, "prompt:peers$1");
-  const row = [...REFERENCE_ROWS, ...LOCAL_REFERENCE_ROWS].find(row => asked === `prompt:${row.id}`);
+  const row = [...REFERENCE_ROWS, ...LOCAL_REFERENCE_ROWS, ...STANDING_REFERENCE_ROWS].find(row => asked === `prompt:${row.id}`);
   return row ? row.full : "Unknown prompt reference. Use the exact prompt: query from your instructions.";
 }
 
@@ -178,4 +182,106 @@ export function onDemandPromptParts(parts: readonly PromptPart[], available: boo
     }
     return { ...part, text };
   });
+}
+
+/** #6572: a one-word turn on a local model still carried the long standing
+ * rules (verify, work style, the approval paragraph) and the connector
+ * rules, and said "call sagax_help" once per guide. Those rules stay one
+ * route away. The security policy and "do the work yourself" stay inline:
+ * a turn must be able to refuse, and to do the work, without a tool call.
+ * The person's own lines (memory, rules, soul) are never rewritten. */
+const ROUTE_LEGEND = ` Read a (prompt:name) note by calling sagax_help with that note as the question (for example question "prompt:verify-first") before you act on it.`;
+const VERIFY_BRIEF =
+  "\nVerify before you conclude and never invent a name, tool, command, id or result. A real decision is one card, never a list in the reply; do a next step the request already covers. Before the card format, a follow-up you promise, or an operator GO,"
+  + read("verify-first") + ROUTE_LEGEND;
+const WORK_BRIEF =
+  "\nHow you work: before the first tool call, one sentence on what you understood. Answer in the person's language, short, with no preamble; general knowledge needs no tool. Search before asking for a fact you can look up, and never repeat an unchanged failure. Before a plan, a draft in the person's name, arithmetic, or a known Sagax screen,"
+  + read("work-style");
+const APPROVAL_NAME: Record<ApprovalMode, string> = {
+  full: "Full access", ask: "Ask", edits: "Auto-accept edits", auto: "Approve for me", custom: "Custom",
+};
+const APPROVAL_ACT: Record<ApprovalMode, string> = {
+  full: " Act on the person's request without asking first; Sagax still stops a Refuse or Ask first rule and shows that itself.",
+  ask: " Each change waits for the person's approval card: make the call, and Sagax shows the card.",
+  edits: " File edits run without asking; other changes wait for the person's approval card.",
+  auto: " Actions judged safe run without asking; the others wait for the person's approval card.",
+  custom: " The person's own rules decide which actions wait for their approval card.",
+};
+const approvalBrief = (level: ApprovalMode) =>
+  `\nApproval level of this turn: ${APPROVAL_NAME[level]}.${APPROVAL_ACT[level]} Never ask the person to type GO.${read(`approval-${level}`)}`;
+const connectorBrief = (full: boolean, callTool: boolean) => {
+  const id = full ? "connectors-full" : "connectors";
+  const reach = callTool ? " Reach one with call_connector, or with its direct tools when this turn mounts them." : " Use the direct tools this turn mounts.";
+  return ` Own mail and calendar stay on /me.${reach} Outward sends follow this turn's approval level; say one is done only after the call succeeds. To add a connector, call open_connector_setup.${read(id)}`;
+};
+const STANDING_REFERENCE_ROWS: ReadonlyArray<{ id: string; full: string }> = [
+  { id: "verify-first", full: VERIFY_FIRST_PROMPT },
+  { id: "work-style", full: WORK_STYLE_PROMPT },
+  ...APPROVAL_MODES.map((level) => ({ id: `approval-${level}`, full: approvalLevelPrompt(level) })),
+  { id: "connectors", full: connectorRulesSuffix({ callTool: true, full: false }) },
+  { id: "connectors-full", full: connectorRulesSuffix({ callTool: true, full: true }) },
+];
+const APPROVAL_FULL = new Map(APPROVAL_MODES.map((level) => [approvalLevelPrompt(level), approvalBrief(level)]));
+const CONNECTOR_SUFFIXES: ReadonlyArray<{ full: boolean; callTool: boolean; suffix: string }> = [
+  { full: true, callTool: true, suffix: connectorRulesSuffix({ callTool: true, full: true }) },
+  { full: false, callTool: true, suffix: connectorRulesSuffix({ callTool: true, full: false }) },
+  { full: true, callTool: false, suffix: connectorRulesSuffix({ callTool: false, full: true }) },
+  { full: false, callTool: false, suffix: connectorRulesSuffix({ callTool: false, full: false }) },
+];
+/** Sections whose text is shipped guidance, not the person's own words. */
+const SHORTEN_IDS = new Set([
+  "verify-first", "work-style", "approval-level", "claude-ai", "shell", "computer", "browser", "data",
+  "coordination", "credential", "reactions", "memes", "recall", "routine", "routine-execution", "profile",
+  "learn", "rich-output", "plan", "mcp", "memory",
+]);
+function shortenReads(id: string, text: string): string {
+  if (!SHORTEN_IDS.has(id) || !text.includes("Before acting, call sagax_help with question")) return text;
+  const longRead = / Before acting, call sagax_help with question "(prompt:[^"]+)"; follow that reference\./g;
+  if (id === "memory") {
+    const mark = text.indexOf("\n\nYour memory (MEMORY.md):");
+    if (mark >= 0) return text.slice(0, mark).replace(longRead, " ($1).") + text.slice(mark);
+  }
+  return text.replace(longRead, " ($1).");
+}
+
+function standingSectionText(id: string, text: string): string {
+  if (id === "verify-first" && text === VERIFY_FIRST_PROMPT) return shortenReads(id, VERIFY_BRIEF);
+  if (id === "work-style" && text === WORK_STYLE_PROMPT) return shortenReads(id, WORK_BRIEF);
+  if (id === "approval-level") {
+    const brief = APPROVAL_FULL.get(text);
+    if (brief) return shortenReads(id, brief);
+  }
+  if (id === "claude-ai") {
+    const row = CONNECTOR_SUFFIXES.find((candidate) => text.includes(candidate.suffix));
+    if (row) return shortenReads(id, text.replace(row.suffix, connectorBrief(row.full, row.callTool)));
+  }
+  return shortenReads(id, text);
+}
+
+/** After buildSystemPrompt, on a local model that can call sagax_help. */
+export function localStandingRoutes<T extends {
+  text: string;
+  stable: string;
+  volatile: string;
+  sections: Array<{ id: string; label: string; text: string; bytes: number }>;
+  volatileSections: Array<{ id: string; text: string }>;
+}>(prompt: T): T {
+  const volatileIds = new Set(prompt.volatileSections.map((section) => section.id));
+  let changed = false;
+  const sections = prompt.sections.map((section) => {
+    const text = standingSectionText(section.id, section.text);
+    if (text === section.text) return section;
+    changed = true;
+    return { ...section, text, bytes: Buffer.byteLength(text) };
+  });
+  if (!changed) return prompt;
+  const join = (volatile: boolean) => sections.filter((section) => volatileIds.has(section.id) === volatile).map((section) => section.text).join("");
+  return {
+    ...prompt,
+    sections,
+    text: sections.map((section) => section.text).join(""),
+    stable: join(false),
+    volatile: join(true),
+    volatileSections: sections.filter((section) => volatileIds.has(section.id)).map(({ id, text }) => ({ id, text })),
+  };
 }

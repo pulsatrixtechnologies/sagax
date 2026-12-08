@@ -393,6 +393,31 @@ describe("record cards client", () => {
     expect(px.calls.map((call) => call.path)).toEqual([recordCardPath(REF, "fr"), recordCardPath(REF, "fr"), recordCardPath(REF, "en"), recordCardPath(REF, "fr", true)]);
   });
 
+  it("opens a ConnectWise record with the connection's company id, and hides the link when that id is unknown", async () => {
+    const bare = "https://na.myconnectwise.net/v4_6_release/services/system_io/router/openrecord.rails?recordType=ServiceFv&recid=481516";
+    const opened = createRecordCardsClient({
+      call: fakeConsole(() => ({ ok: true, status: 200, body: card("481516", { open_url: bare }) })).call,
+      openSite: () => ({ host: "na.myconnectwise.net", company: "acme" }),
+    });
+    const read = await opened.get("p-ada", "t", REF, "fr");
+    expect(read.ok && read.card.openUrl).toBe(`${bare}&companyName=acme`);
+
+    const hidden = createRecordCardsClient({
+      call: fakeConsole(() => ({ ok: true, status: 200, body: card("481516", { open_url: bare }) })).call,
+      openSite: () => ({ host: "na.myconnectwise.net" }),
+    });
+    const missed = await hidden.get("p-ada", "t", REF, "fr");
+    expect(missed.ok && missed.card.openUrl).toBeUndefined();
+
+    const desk = "https://desk.example/records/tickets/481516";
+    const other = createRecordCardsClient({
+      call: fakeConsole(() => ({ ok: true, status: 200, body: card("481516", { open_url: desk }) })).call,
+      openSite: () => undefined,
+    });
+    const kept = await other.get("p-ada", "t", REF, "fr");
+    expect(kept.ok && kept.card.openUrl).toBe(desk);
+  });
+
   it("refuses a card for another record than the one asked", async () => {
     for (const body of [card("999999"), { ...card(), kind: { id: "project", name: "Projet" } }, { ...card(), product: { id: "other_desk", name: "Other" } }]) {
       const client = createRecordCardsClient({ call: fakeConsole(() => ({ ok: true, status: 200, body })).call });

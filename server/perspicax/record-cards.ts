@@ -29,7 +29,10 @@ import type { LinkPostResult } from "./perspicax-link.ts";
 import type { PersonProductsCall } from "./person-products.ts";
 import { PERSON_PRODUCTS_PATH } from "./person-products.ts";
 import { parseRecordCard, recordKey, type RecordCard, type RecordCardMiss, type RecordRef } from "../../shared/record-cards.ts";
+import { cwRecordOpenUrl } from "../../shared/cw-widgets/links.ts";
+import type { CwSite } from "../../shared/cw-widgets/types.ts";
 import type { RecordAction } from "../../shared/record-actions.ts";
+import { cwSiteFromEnv } from "../widgets/cw-widget-actions.ts";
 
 export const RECORD_CARD_TIMEOUT_MS = 15_000;
 export const RECORD_CARD_MAX_BYTES = 64 * 1024;
@@ -90,7 +93,12 @@ export function recordCardMiss(result: Extract<LinkPostResult, { ok: false }>): 
   return { state: "down", ...(code ? { code } : {}) };
 }
 
-export function createRecordCardsClient(deps: { call: PersonProductsCall }): RecordCardsClient {
+export function createRecordCardsClient(deps: {
+  call: PersonProductsCall;
+  /** The ConnectWise site the connection names. The record window's link uses its company id. */
+  openSite?: () => CwSite | undefined;
+}): RecordCardsClient {
+  const openSite = deps.openSite ?? cwSiteFromEnv;
   const inFlight = new Map<string, Promise<RecordCardRead>>();
   const read = async (subjectToken: string, ref: RecordRef, lang: RecordCardLanguage, fresh: boolean): Promise<RecordCardRead> => {
     const result = await deps.call("GET", recordCardPath(ref, lang, fresh), undefined, { timeoutMs: RECORD_CARD_TIMEOUT_MS, maxBytes: RECORD_CARD_MAX_BYTES, subjectToken });
@@ -98,6 +106,13 @@ export function createRecordCardsClient(deps: { call: PersonProductsCall }): Rec
     const card = parseRecordCard(result.body);
     // a card for another record than the one asked is never shown
     if (!card || card.product.id !== ref.product || card.kind.id !== ref.kind || card.id !== ref.id) return { ok: false, state: "unavailable" };
+    // a ConnectWise record link with no company id does not open: add the
+    // connection's id, or drop the link so "Open on the web" stays hidden
+    if (card.openUrl) {
+      const openUrl = cwRecordOpenUrl(card.openUrl, openSite());
+      if (openUrl) card.openUrl = openUrl;
+      else delete card.openUrl;
+    }
     return { ok: true, card };
   };
   return {

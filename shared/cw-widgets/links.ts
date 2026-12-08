@@ -59,6 +59,28 @@ export function cwRecordLink(site: CwSite | undefined, recordType: CwRecordType,
   return `https://${site.host}/v4_6_release/services/system_io/router/openrecord.rails?${params.toString()}`;
 }
 
+const OPEN_RECORD = "/v4_6_release/services/system_io/router/openrecord.rails";
+
+/** The address a record window opens in ConnectWise. The record router
+ * refuses a link with no company id ("Cannot route blank company name").
+ * The id is the one typed in the connection. A link that already names a
+ * company is kept. A link that still has none is dropped, so the button
+ * stays hidden. Any other address is returned unchanged. */
+export function cwRecordOpenUrl(value: string, site: CwSite | undefined): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return value;
+  }
+  if (url.protocol !== "https:" || url.pathname !== OPEN_RECORD) return value;
+  const named = url.searchParams.get("companyName")?.trim() ?? "";
+  if (COMPANY.test(named)) return value;
+  if (!site?.company || url.hostname !== site.host) return undefined;
+  url.searchParams.set("companyName", site.company);
+  return url.toString();
+}
+
 /** Only links this module would build are drawn: https, the router path. */
 export function safeCwLink(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 600) return undefined;

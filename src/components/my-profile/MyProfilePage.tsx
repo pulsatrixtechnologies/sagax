@@ -38,10 +38,12 @@ export function MyProfilePage({ organization, view = "profile" }: {
   const dispatch = useStoreDispatch();
   const storedTab = useStoreSelector((state) => state.profileView.tab);
   const appSettingsOpen = useStoreSelector((state) => state.appSettingsOpen);
-  const settingsOpen = view === "profile-edit";
+  const sidePanelOpen = useStoreSelector((state) => state.settingsOpen || state.computerOpen);
+  const profileSettings = view === "profile-edit";
   // The tab's own back step (the Achievements screen's open achievement) is named to the page, not to the host, so
   // the page asks it after its own: Escape and Cmd+[ close what is open over the profile first (Sagax's Settings,
-  // opened by the photo's crop, then the profile settings window), then what the tab has open, then leave.
+  // opened by the photo's crop, then the profile settings window, then the bot or room side panel), then what the
+  // tab has open, then leave.
   const host = useContext(ProfileHostContext);
   const tabStep = useRef<(() => boolean) | null>(null);
   const tabHost = useMemo(() => (host ? { ...host, innerBack: tabStep } : null), [host]);
@@ -50,8 +52,13 @@ export function MyProfilePage({ organization, view = "profile" }: {
       dispatch({ type: "toggleAppSettings", open: false });
       return true;
     }
-    if (settingsOpen) {
+    if (profileSettings) {
       dispatch({ type: "profileBack" });
+      return true;
+    }
+    if (sidePanelOpen) {
+      dispatch({ type: "toggleSettings", open: false });
+      dispatch({ type: "toggleComputer", open: false });
       return true;
     }
     return tabStep.current?.() ?? false;
@@ -81,7 +88,7 @@ export function MyProfilePage({ organization, view = "profile" }: {
       <ProfileHostContext value={tabHost}>
         <ProfileTabPanel tab={tab}>{body[tab]()}</ProfileTabPanel>
       </ProfileHostContext>
-      {settingsOpen && <ProfileSettingsWindow onClose={() => dispatch({ type: "profileBack" })} />}
+      {profileSettings && <ProfileSettingsWindow onClose={() => dispatch({ type: "profileBack" })} />}
     </>
   );
 }

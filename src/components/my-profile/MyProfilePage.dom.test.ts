@@ -204,12 +204,28 @@ describe("My profile: the tabs", () => {
     await tab(mounted, "routines");
     expect(sections(mounted.container)).toEqual(["routines"]);
     expect(text(mounted.container, '[data-my-profile-open="routines"]')).toBe("4 runs in 7 days · Open");
-    expect(rows(mounted.container, "routines")).toEqual(["runs", "next"]);
+    expect(rows(mounted.container, "routines")).toEqual(["runs", "r-brief"]);
     expect(text(mounted.container, '[data-bot-profile-row="runs"]')).toContain("75% succeeded3 of 4 runs · 1 failed run to look at");
-    expect(text(mounted.container, '[data-bot-profile-row="next"]')).toContain("Morning brief");
-    await mounted.click('[data-bot-profile-row="next"] [data-card-row-open]');
-    expect(view(mounted)).toBe("routine-detail");
-    expect(mounted.state().profileView.routineId).toBe("r-brief");
+    expect(text(mounted.container, '[data-bot-profile-row="r-brief"]')).toContain("Morning brief");
+    // M-20261207-047: the row opens the bot's side panel on that routine, and the profile stays.
+    await mounted.click('[data-bot-profile-row="r-brief"] [data-card-row-open]');
+    expect(view(mounted)).toBe("profile");
+    expect(mounted.state()).toMatchObject({
+      activeView: "profile", settingsOpen: true, selectedId: "ada",
+      botActivityTarget: { botId: "ada", itemId: "routine:r-brief" },
+    });
+  });
+
+  it("Escape closes the side panel first, then the profile (M-20261207-047)", async () => {
+    const mounted = await open();
+    await tab(mounted, "routines");
+    await mounted.click('[data-bot-profile-row="r-brief"] [data-card-row-open]');
+    expect(mounted.state().settingsOpen).toBe(true);
+    await mounted.press({ key: "Escape" });
+    expect(mounted.state().settingsOpen).toBe(false);
+    expect(mounted.state().activeView).toBe("profile");
+    await mounted.press({ key: "Escape" });
+    expect(mounted.state().activeView).toBe("chat");
   });
 
   it("Knowledge is headed for all of it, never Memory: Memory is its first row, then today's digest (M-20261207-056)", async () => {
@@ -227,7 +243,6 @@ describe("My profile: the tabs", () => {
     const mounted = await open();
     const cases: Array<[string, string, string, (state: ReturnType<MountedProfile["state"]>) => unknown, unknown]> = [
       ["routines", '[data-bot-profile-row="runs"] [data-card-row-open]', "routines-logs", () => null, null],
-      ["general", '[data-bot-profile-row="ada"] [data-card-row-open]', "team-map", () => null, null],
       ["general", '[data-my-profile-section="team"] [data-bot-profile-row="more"] [data-card-row-open]', "team-map", () => null, null],
       ["general", '[data-bot-profile-row="host:host-1"] [data-card-row-open]', "remote", () => null, null],
       ["knowledge", '[data-bot-profile-row="memory"] [data-card-row-open]', "memory", () => null, null],
@@ -245,6 +260,36 @@ describe("My profile: the tabs", () => {
       expect(view(mounted), selector).toBe("profile");
       expect(panel(mounted.container), selector).toBe(from);
     }
+  });
+
+  it("a bot of My team opens its panel on Activity; the more row stayed on the Team map above (M-20261207-047)", async () => {
+    const mounted = await open();
+    await mounted.click('[data-bot-profile-row="ada"] [data-card-row-open]');
+    expect(view(mounted)).toBe("profile");
+    expect(mounted.state()).toMatchObject({
+      activeView: "profile", settingsOpen: true, selectedId: "ada",
+      botPanelTab: { botId: "ada", tab: "activity" },
+    });
+  });
+
+  it("a room's routine opens the room's panel, and a webhook row opens the routine it starts", async () => {
+    const mounted = await open({
+      groups: [{ id: "crew", name: "Crew", threadId: "t-crew", memberIds: ["ada"], messages: [] } as never],
+      routines: [{ id: "r-room", name: "Room check", botId: "ada", groupId: "crew", enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1] } } as never],
+      webhooks: [{ id: "wh-brief", name: "Inbound brief", botId: "ada", routineId: "r-brief", enabled: true, endpointId: "ep", prompt: "", runOn: "local", createdAt: 0, updatedAt: 0, deliveryCount: 9 } as never],
+    });
+    await tab(mounted, "routines");
+    expect(sections(mounted.container)).toEqual(["routines", "webhooks"]);
+    expect(text(mounted.container, '[data-my-profile-open="routines-webhooks"]')).toContain("1 webhook");
+    await mounted.click('[data-bot-profile-row="r-room"] [data-card-row-open]');
+    expect(mounted.state()).toMatchObject({
+      activeView: "profile", settingsOpen: true, selectedId: "crew",
+      botActivityTarget: { botId: "ada", itemId: "routine:r-room" },
+    });
+    await mounted.send({ type: "toggleSettings", open: false });
+    await mounted.click('[data-bot-profile-row="wh-brief"] [data-card-row-open]');
+    expect(mounted.state().botActivityTarget).toEqual({ botId: "ada", itemId: "routine:r-brief" });
+    expect(mounted.state().activeView).toBe("profile");
   });
 
   it("each pill opens its section's view", async () => {

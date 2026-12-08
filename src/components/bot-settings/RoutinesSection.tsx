@@ -12,6 +12,7 @@ import { RoutineEditor } from "../RoutinesPage";
 import { canManageRoutineFolders, RoutineFolderList, type RoutineFolderControl } from "../routines/RoutineFolders";
 import { RoutinePanelPage } from "./RoutinePanelPage";
 import { PanelPageHeader as RoutineDetailHeader, PanelPageLayer } from "./PanelPage";
+import { routinePanelTargetId } from "@/lib/use-bot-activity-feed";
 import { useSettingsSurface } from "../SettingsPrimitives";
 import { useRepeatsModalTitle } from "../bot-profile/modal-title";
 
@@ -74,6 +75,23 @@ export function RoutinesSection({ bot, routines, runs, defaultRunOn, grouped = f
     }
     dispatch({ type: "routineFocused" });
   }, [followFocus, focus, bot.id, routines, dispatch]);
+  // My profile names one routine (`routine:<id>`) even when followFocus is off.
+  // A room's routine belongs to the room panel, so this list leaves that target.
+  const activityItemId = useStoreSelector((current) => current.botActivityTarget?.botId === bot.id ? current.botActivityTarget.itemId : null);
+  const groups = useStoreSelector((current) => current.groups);
+  useEffect(() => {
+    const routineId = routinePanelTargetId(activityItemId);
+    if (!routineId) return;
+    const routine = routines.find((item) => item.id === routineId);
+    if (!routine) {
+      if (state.routinesLoadState === "ready") dispatch({ type: "botActivityOpened" });
+      return;
+    }
+    const room = routine.groupId ? groups?.find((group) => group.id === routine.groupId && !group.dm && !group.peopleDm) : undefined;
+    if (room) return;
+    setDetailId(routine.id);
+    dispatch({ type: "botActivityOpened" });
+  }, [activityItemId, routines, groups, state.routinesLoadState, dispatch]);
 
   if (detail) {
     // 2026-11-06 (JC, "one single pane"): the routine's page is its editor;

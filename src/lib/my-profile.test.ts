@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  levelProgress, PROFILE_TABS, profileTabSections, profileTabShown, profileTabs, publicCardView, routinesDigest, shownTitleId, teamDigest,
+  levelProgress, PROFILE_TABS, profileTabSections, profileTabShown, profileTabs, publicCardView, recentRoutineRows, routinesDigest, shownTitleId, teamDigest, webhookDigest,
 } from "./my-profile";
 import type { Routine, RoutineRun } from "./routines";
 
@@ -68,6 +68,36 @@ describe("the Routines section", () => {
     const none = routinesDigest([], [], NOW);
     expect(none.next).toBeNull();
     expect(none.figures.rate).toBeNull();
+  });
+
+  it("names the routines that ran last, two of them, the latest run first (M-20261207-047)", () => {
+    const routines = [routine("quiet", { nextRunAt: NOW + 40 * HOUR }), routine("older", { nextRunAt: NOW + HOUR }), routine("fresh")];
+    const runs = [run("old", "older", 5, "completed"), run("new", "fresh", 1, "failed")];
+    expect(recentRoutineRows(routines, runs).map((row) => [row.routine.id, row.last?.id])).toEqual([["fresh", "new"], ["older", "old"]]);
+  });
+});
+
+describe("the webhooks digest (M-20261207-047)", () => {
+  it("counts webhook calls this week, never a lifetime total, and stays hidden with no webhook", () => {
+    expect(webhookDigest([], [], [], NOW)).toBeNull();
+    const hooks = [
+      { id: "wh-old", name: "Old", botId: "ada", enabled: false, lastReceivedAt: NOW - 10 * HOUR },
+      { id: "wh-brief", name: "Inbound", botId: "ada", enabled: true, routineId: "soon", lastReceivedAt: NOW - HOUR },
+      { id: "wh-extra", name: "Extra", botId: "nimbus", enabled: true, lastReceivedAt: NOW - 2 * HOUR },
+    ];
+    const routines = [routine("soon", { groupId: "crew" })];
+    const runs = [
+      { ...run("w1", "soon", 2, "completed"), triggerSource: "webhook" as const, webhookId: "wh-brief" },
+      { ...run("w2", "soon", 3, "failed"), triggerSource: "webhook" as const, webhookId: "wh-brief" },
+      { ...run("life", "soon", 1, "completed"), triggerSource: "schedule" as const },
+      { ...run("old", "soon", 8 * 24, "completed"), triggerSource: "webhook" as const, webhookId: "wh-brief" },
+    ];
+    const digest = webhookDigest(hooks, routines, runs, NOW);
+    expect(digest?.enabled).toBe(2);
+    expect(digest?.rows).toEqual([
+      { id: "wh-brief", name: "Inbound", botId: "ada", routineId: "soon", groupId: "crew", weekRuns: 2 },
+      { id: "wh-extra", name: "Extra", botId: "nimbus", weekRuns: 0 },
+    ]);
   });
 });
 

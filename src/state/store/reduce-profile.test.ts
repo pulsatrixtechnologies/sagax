@@ -18,6 +18,16 @@ describe("showProfile", () => {
     expect(currentProfileView(reducer(stale, { type: "showProfile", view: "routines" }))).toBe("routines");
   });
 
+  it("a tab switch leaves a side panel open behind the profile (M-20261207-047)", () => {
+    const profile = reducer({ ...on, bots: [{ id: "ada" } as never] }, { type: "showProfile", tab: "general" });
+    const panel = reducer(profile, { type: "toggleSettings", open: true, botId: "ada" });
+    expect(panel).toMatchObject({ activeView: "profile", settingsOpen: true, selectedId: "ada" });
+    const tabbed = reducer(panel, { type: "showProfileTab", tab: "routines" });
+    expect(tabbed.activeView).toBe("profile");
+    expect(tabbed.settingsOpen).toBe(true);
+    expect(tabbed.profileView.tab).toBe("routines");
+  });
+
   it("opens the profile as a full page: every right panel and window over the chat closes", () => {
     const open: AppState = {
       ...on, settingsOpen: true, computerOpen: true, personPanelId: "p1", inspectorOpen: true, activityOpen: true, appSettingsOpen: true,

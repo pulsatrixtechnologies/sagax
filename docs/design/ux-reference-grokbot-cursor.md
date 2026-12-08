@@ -4282,6 +4282,17 @@ and `--gallery bot-page --shot bot-page,bot-banner-panel` for the bot beside it.
 Tests: `BotBannerEditPanel.dom.test.ts` (a bot, unchanged), `PersonBanner.dom.test.ts`,
 `PersonPanel.test.ts`.
 
+### 8.15.17 My profile v2: the Routines tab and the side panel (lot 10, M-20261207-047, M-20261207-056)
+
+The Routines tab keeps the week's figure and the run-log row. Under them, up to two routines: the ones that ran, newest first, then any that never ran, soonest first. A row opens that bot's existing side panel on the routine's page (`openBotActivity` with `routine:<id>`). A room's routine opens the room's existing panel, the same component the room conversation uses (`GroupRoomSidePanel`), mounted beside the profile because the room view is not on screen. A bot in My team opens its panel on Activity. The "more bots" row and the Team map pill still open the Team map. The profile stays open behind. Escape closes Sagax's settings, then the profile settings window, then the side panel, then whatever the tab has open, then leaves the profile.
+
+Webhooks are a second section only when the person has one. The pill counts the enabled ones and opens the webhooks view. A row's figure is the webhook-triggered runs of the last 7 days. A row that starts a routine opens that routine's panel; one that does not opens the bot's panel on Activity. A row whose bot and room are both gone is not a button.
+
+The full Routines page is unchanged (question 5 is still open).
+
+Captures: `node scripts/capture/my-profile.mjs --gallery page --shot profile-routines,profile-panel-bot,profile-panel-routine`.
+Tests: `src/lib/my-profile.test.ts`, `src/state/panel-owner.reducer.test.ts`, `src/state/store/reduce-profile.test.ts`, `MyProfilePage.dom.test.ts`.
+
 ### 8.15.6 My profile: Achievements (#6180, D-20261202-016, D-20261202-020)
 
 The desktop and web view uses the shared frame from 8.15. The title row

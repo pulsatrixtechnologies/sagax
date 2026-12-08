@@ -41,6 +41,7 @@ import { botsReadOnlyText } from "@/lib/permissions";
 import { ModelWindowHost } from "@/components/ModelWindowHost";
 import { ChatNotice } from "@/components/ChatErrorBanner";
 import { TeamBotFromThreadHost } from "@/components/TeamBotFromThreadDialog";
+import { ProfileRoomPanel } from "@/components/GroupView.tsx-parts/ProfileRoomPanel";
 import type { ShellNavigation } from "./useShellNavigation";
 
 function BotSurface({ id, children }: { id: string; children: (bot: Bot) => ReactNode }) {
@@ -97,6 +98,15 @@ export function ShellLayout(shell: ShellNavigation) {
   // My profile (#6129, #6476): every Tools page and every view of the
   // profile shows inside its frame.
   const myProfileFillsMain = isProfilePage(state.activeView);
+  // A room routine opens the room's panel beside the profile. GroupView is
+  // not mounted then, so the same panel is hosted here. A direct conversation
+  // has none, and a split section keeps its own.
+  const profileRoomId = useStoreSelector((current) => {
+    if (!myProfileFillsMain || !current.settingsOpen || current.panelOwner) return null;
+    const found = current.groups.find((candidate) => candidate.id === current.selectedId);
+    if (!found || found.dm || found.peopleDm) return null;
+    return found.id;
+  });
   // Cmd+Shift+B (#4452): the selected bot's live screen beside its chat.
   const screenPanelOpen = useScreenPanelOpen();
 
@@ -221,6 +231,9 @@ export function ShellLayout(shell: ShellNavigation) {
           so both flags render the same panel under one key. */}
       {botPanelOpen && panelBotId && (
         <BotSurface key={`panel:${panelBotId}`} id={panelBotId}>{(current) => <BotSettingsDialog bot={current} onOpenVmWorkspace={openLocalVmWorkspace} />}</BotSurface>
+      )}
+      {profileRoomId && (
+        <GroupSurface key={`profile-room:${profileRoomId}`} id={profileRoomId}>{(current) => <ProfileRoomPanel group={current} />}</GroupSurface>
       )}
       {/* A split-view group section's panel (GroupView, by a portal): the
           same right edge as every other panel. */}

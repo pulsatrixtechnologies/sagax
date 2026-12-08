@@ -388,7 +388,7 @@ struct DesktopVoiceSettings: View {
                 DesktopCompactRow(Text("Voice"), identifier: "voiceProviders.voice") {
                     let selected = speaking.map { settings.personVoice(of: $0) } ?? ""
                     let base: [(String, String)] = [("", voices == nil && speaking != nil ? AppStrings.localized("Loading voices…") : AppStrings.localized("Provider's default voice"))]
-                    let kept: [(String, String)] = !selected.isEmpty && !(voices ?? []).contains { $0.id == selected } ? [(selected, selected)] : []
+                    let kept: [(String, String)] = !selected.isEmpty && !(voices ?? []).contains { $0.id == selected } ? [(selected, PhoneBotCallVoiceCard.capitalizedLabel(selected))] : []
                     DesktopPillSelect(
                         options: base + kept + (voices ?? []).map { ($0.id, PhoneBotCallVoiceCard.capitalizedLabel($0.label)) },
                         selection: selected,

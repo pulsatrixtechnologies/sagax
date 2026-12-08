@@ -59,7 +59,7 @@ describe("local speech discovery", () => {
         "/v1/audio/voices": { voices: ["unused"] },
         "/v1/models": { data: [chat, image, dictation, speech] },
       },
-      expected: [{ id: "ada", label: "ada" }, { id: "sage", label: "Sage", isDefault: true }],
+      expected: [{ id: "ada", label: "Ada" }, { id: "sage", label: "Sage", isDefault: true }],
       model: "nimbus-reader", voice: "sage",
     },
     {
@@ -147,7 +147,7 @@ describe("OpenAI voice (server/tts/openai-voice.ts)", () => {
       }
     });
     const voice = createOpenAiVoice({ api, ttsModel: "studio-speech", catalog: true });
-    expect(await voice.listVoices("")).toEqual([{ id: "warm", label: "warm" }, { id: "reader:fr", label: "Reader" }]);
+    expect(await voice.listVoices("")).toEqual([{ id: "warm", label: "Warm" }, { id: "reader:fr", label: "Reader" }]);
     const audio = await voice.synthesize("Bonjour", undefined, "");
     expect(audio.mime).toBe("audio/wav");
     expect(seen.map((row) => row.url)).toEqual(["/v1/voices", "/v1/audio/speech"]);

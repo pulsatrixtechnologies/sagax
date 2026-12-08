@@ -21,7 +21,7 @@ import type { CallControls } from "@/lib/voice-mode/live-call-store";
 import type { CallState } from "@/lib/voice-mode/call-machine";
 import { notifyCallSettings, useCallSettings, writeCallSettings } from "@/lib/voice-mode/call-settings";
 import { useVoiceModeSettings, voiceSettingsForBot, writeVoiceForBot, writeVoiceModeSettings } from "@/lib/voice-mode/settings";
-import { providerCallOptions } from "@/lib/voice-mode/provider-options";
+import { providerCallOptions, shownVoiceName } from "@/lib/voice-mode/provider-options";
 import { forgetVoiceprint } from "@/lib/voice-mode/speaker-id";
 import { mascotHex } from "@/lib/mascot";
 import { isCatalogVoiceProvider, voiceProviderLabel, type VoiceTtsProvider } from "../../../shared/voice-providers";
@@ -289,7 +289,8 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
       }
       call.interrupt();
       setPreviewing({ id: voiceId, loading: true });
-      const label = readableOr(voices?.find((voice) => voice.id === voiceId)?.label ?? voiceId, t("ids.customVoice"));
+      const raw = voices?.find((voice) => voice.id === voiceId)?.label ?? voiceId;
+      const label = readableOr(shownVoiceName(raw, { provider: settings.tts }), t("ids.customVoice"));
       const unsubscribe = speaker.subscribe((snapshot) => {
         if (snapshot.status === "speaking") setPreviewing((current) => (current?.id === voiceId ? { id: voiceId, loading: false } : current));
       });

@@ -298,10 +298,15 @@ struct PhoneBotCallVoiceCard: View {
         settings.language == "auto" ? String(localized: "Auto") : VoiceModeSettings.languageLabel(settings.language)
     }
 
-    /// First letter capital (`ara` -> `Ara`), as reference app shows voice names.
+    /// Display form of a voice name. A name that already has a capital stays.
+    /// An all-lowercase name takes a capital on its first letter (`willow` -> `Willow`).
     static func capitalizedLabel(_ raw: String) -> String {
-        guard let first = raw.first else { return raw }
-        return String(first).uppercased() + raw.dropFirst()
+        if raw.unicodeScalars.contains(where: { CharacterSet.uppercaseLetters.contains($0) }) {
+            return raw
+        }
+        guard let index = raw.firstIndex(where: { $0.isLowercase }) else { return raw }
+        let upper = String(raw[index]).uppercased(with: Locale(identifier: "en"))
+        return raw.replacingCharacters(in: index...index, with: upper)
     }
 
     private func binding<Value>(_ key: WritableKeyPath<VoiceModeSettings, Value>) -> Binding<Value> {

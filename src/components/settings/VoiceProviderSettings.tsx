@@ -13,7 +13,7 @@ import { Volume2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { voiceOptionLabel } from "@/lib/voice-mode/provider-options";
+import { shownVoiceName, voiceOptionLabel } from "@/lib/voice-mode/provider-options";
 import { fetchProviderVoices, fetchVoiceProviders, testVoice, type VoiceOption } from "@/lib/voice-mode/api";
 import {
   useVoiceModeSettings,
@@ -112,10 +112,10 @@ export function useVoicePicker(botId?: string) {
   const selectedVoice = staleLocalVoice ? undefined : savedVoice;
   const voiceOptions: Array<PillOption<string>> = [
     { value: "", label: t(onlyDefault ? "voiceProviders.localDefault" : "voiceProviders.default") },
-    ...(!staleLocalVoice && unlistedVoice ? [{ value: savedVoice, label: savedVoice }] : []),
+    ...(!staleLocalVoice && unlistedVoice ? [{ value: savedVoice, label: shownVoiceName(savedVoice, { provider: speaking }) }] : []),
     ...(voices ?? []).filter((voice) => voice.id).map((voice) => ({
       value: voice.id,
-      label: voice.own ? t("voiceProviders.ownVoice", { voice: voice.label }) : voice.description ? `${voice.label} (${voice.description})` : voiceOptionLabel(voice),
+      label: voice.own ? t("voiceProviders.ownVoice", { voice: voice.label }) : voice.description ? `${shownVoiceName(voice.label, { provider: speaking })} (${voice.description})` : voiceOptionLabel(voice, speaking),
     })),
   ];
 

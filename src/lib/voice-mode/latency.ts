@@ -93,7 +93,7 @@ export function percentile(values: readonly number[], p: number): number | undef
 /** The words of a line, for comparing what was heard: lowercase, no
  * accents, no punctuation, no fillers. */
 export function normalizedWords(text: string): string[] {
-  return (text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[a-z0-9]+/g) ?? [])
+  return (text.toLowerCase().normalize("NFD").replace(/(\p{Script=Latin})[\u0300-\u036f]+/gu, "$1").match(/[\p{Letter}\p{Mark}\p{Number}]+/gu) ?? [])
     .filter((word) => !FILLERS.has(word));
 }
 

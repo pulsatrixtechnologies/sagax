@@ -24,6 +24,7 @@
 // start of that call id does.
 import type { AutoModelRecord } from "../../shared/auto-model.ts";
 import type { CallBrainHold } from "./call-brain.ts";
+import { settleCallLanguage } from "./call-language.ts";
 import type { VoiceCallMeta } from "./voice-call-prompt.ts";
 
 /** How a call turn settled for a hang-up the bot already asked for. */
@@ -62,6 +63,11 @@ interface CallRecord {
   auto?: AutoModelRecord;
   /** The person's local model a bot on Auto answers the call with (server/voice/call-brain.ts), until the hang-up. */
   brain?: CallBrainHold;
+  /** Set once the person's words chose the language (D-20261208-002).
+   * A heartbeat must not put the voice setting back over it. */
+  languageFromSpeech?: boolean;
+  languageTurn?: number;
+  pendingLanguage?: { utteranceId: string; language: string };
 }
 
 export class VoiceCallSessions {
@@ -71,6 +77,7 @@ export class VoiceCallSessions {
   /** call ids that expired without a hang-up (bounded): their next turn
    * registers them again. A mark alone never starts a call. */
   private readonly expired = new Set<string>();
+  private nextLanguageTurn = 0;
   private readonly now: () => number;
 
   constructor(now: () => number = Date.now) {
@@ -87,7 +94,9 @@ export class VoiceCallSessions {
     const existing = this.calls.get(threadId);
     if (existing && existing.callId === callId) {
       existing.lastAt = at;
-      if (language !== undefined) existing.language = language === "auto" ? undefined : language;
+      // The voice setting may arrive again on a heartbeat. It does not
+      // replace a language the person's words already chose.
+      if (language !== undefined && !existing.languageFromSpeech) existing.language = language === "auto" ? undefined : language;
       return;
     }
     this.calls.set(threadId, {
@@ -153,6 +162,49 @@ export class VoiceCallSessions {
       return undefined;
     }
     return record;
+  }
+
+  /** The language the person's words chose for this call, once they have.
+   * The voice setting alone is not one (D-20261208-002). */
+  settledLanguage(threadId: string): string | undefined {
+    const record = this.live(threadId);
+    return record?.languageFromSpeech ? record.language : undefined;
+  }
+
+  /** Work out the prompt for an incoming turn, and settle its language
+   * only once the send returns an accepted receipt. */
+  prepareReplyLanguage(threadId: string, meta: VoiceCallMeta, text: string): { mark: VoiceCallMeta; accept?: () => void } {
+    const record = this.live(threadId);
+    if (!record || record.callId !== meta.callId) return { mark: meta };
+    const next = settleCallLanguage(record.language, record.languageFromSpeech === true, text);
+    const chosen = next.fromSpeech ? next.language : undefined;
+    const turn = ++this.nextLanguageTurn;
+    const mark = { ...meta };
+    if (chosen) mark.language = chosen;
+    else delete mark.language;
+    return {
+      mark,
+      accept: () => {
+        if (this.live(threadId) !== record || turn <= (record.languageTurn ?? 0)) return;
+        record.languageTurn = turn;
+        record.pendingLanguage = undefined;
+        if (!chosen) return;
+        if (meta.speculative) {
+          if (meta.utteranceId) record.pendingLanguage = { utteranceId: meta.utteranceId, language: chosen };
+          return;
+        }
+        record.language = chosen;
+        record.languageFromSpeech = true;
+      },
+    };
+  }
+
+  confirmUtterance(threadId: string, callId: string, utteranceId: string): void {
+    const record = this.live(threadId);
+    if (!record || record.callId !== callId || record.pendingLanguage?.utteranceId !== utteranceId) return;
+    record.language = record.pendingLanguage.language;
+    record.languageFromSpeech = true;
+    record.pendingLanguage = undefined;
   }
 
   /** The thread's live call, if any. */

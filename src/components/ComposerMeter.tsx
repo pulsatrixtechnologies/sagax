@@ -75,8 +75,8 @@ const HALF = "flex h-full items-center gap-1.5 whitespace-nowrap rounded-full px
 /** The words fold away in a narrow window: the shape stays. */
 const FIGURE = "@max-[22rem]/composer:hidden";
 const DETAIL = cn(MENU_SURFACE, MENU_FIT_ROW, "overflow-y-auto max-w-[min(320px,calc(100vw-16px))]");
-/** The usage detail holds the accounts' table: a name, two windows, a return. */
-const USAGE_DETAIL = "w-[min(520px,calc(100vw-16px))] max-w-none";
+/** The usage detail holds the accounts table, at the account menu's width. */
+const USAGE_DETAIL = "w-[min(400px,calc(100vw-16px))] max-w-none";
 
 export type MeterHalf = "context" | "usage";
 

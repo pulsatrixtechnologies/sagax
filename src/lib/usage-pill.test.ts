@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { EngineLimit } from "../../shared/limit-reset";
 import { setLocale } from "./i18n";
 import type { PlanRow, PlanWindow } from "./plan-usage";
-import { accountsUsage, allAccounts, backText, servingAccounts, usageCumul, usageDetailLayout, usagePill, type UsageAccount } from "./usage-pill";
+import { accountsUsage, allAccounts, backText, resetClock, servingAccounts, usageCumul, usageDetailLayout, usagePill, type UsageAccount } from "./usage-pill";
 
 const NOW = Date.parse("2026-11-26T19:35:00Z");
 const SAT = "2026-11-29T02:00:00Z"; // Saturday 21:00 in Toronto
@@ -31,7 +31,7 @@ describe("the sum of every account that can serve the bot (M-20261126-096)", () 
     })[0]!;
     expect(fallback("5-hour")).toMatchObject({ fiveHourResetsAt: at, weeklyResetsAt: undefined, backAt: null });
     expect(fallback("weekly")).toMatchObject({ fiveHourResetsAt: undefined, weeklyResetsAt: at });
-    expect(fallback("other")).toMatchObject({ fiveHourResetsAt: undefined, weeklyResetsAt: undefined });
+    expect(fallback("other")).toMatchObject({ otherWindow: true, fiveHourResetsAt: undefined, weeklyResetsAt: at });
     for (const stamp of [NOW, NOW - 1, null, Infinity]) expect(fallback("weekly", stamp).weeklyResetsAt).toBeUndefined();
   });
 
@@ -114,6 +114,9 @@ describe("the sum of every account that can serve the bot (M-20261126-096)", () 
     expect(blocked.text).toBe("sem. 100 % · retour sam. 21 h");
     expect(usagePill({ accounts: allAccounts([row("a", 20, 4)], [], NOW), now: NOW }).text).toBe("5 h 20 %");
     expect(backText(Date.parse("2026-12-01T19:29:00Z"), "fr-CA", "America/Toronto")).toBe("mar. 14 h 29");
+    const now = Date.parse("2026-11-26T15:00:00Z");
+    expect(resetClock(Date.parse("2026-11-26T19:20:00Z"), now, "en-US", "America/Toronto")).toBe("2:20 PM");
+    expect(resetClock(Date.parse("2026-11-28T21:00:00Z"), now, "en-US", "America/Toronto")).toBe("Sat 4 PM");
   });
 
   it("every signed-in account together, for the account menu and the menu bar", () => {

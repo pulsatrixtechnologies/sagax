@@ -28,6 +28,7 @@
 import { t } from "@/lib/i18n";
 import { clockLocale } from "@/lib/limit-failover";
 import { accountRowName, accountRowParts, type PlanRow, type PlanWindow } from "@/lib/plan-usage";
+import { resetClockText } from "../../shared/limit-failover";
 import { nearLimit, type EngineLimit } from "../../shared/limit-reset";
 
 /** One account (or engine) that can serve the bot. */
@@ -43,6 +44,8 @@ export interface UsageAccount {
   /** The share used, 0 to 100; null when the account has no such window. */
   fiveHour: number | null;
   weekly: number | null;
+  /** A limit report without a named period uses the weekly slot in the aggregate. */
+  otherWindow?: boolean;
   /** Upcoming renewals (epoch ms) of the two reported windows, only when the
    * provider confirmed them: each meter's "Renews <date>" tip (D-20261202-011). */
   fiveHourResetsAt?: number;
@@ -53,6 +56,8 @@ export interface UsageAccount {
   serving: boolean;
   /** The server's limit report says it refuses work now; never a window's figure alone. */
   blocked: boolean;
+  /** A provider refusal is holding the account. */
+  held?: boolean;
   /** When it serves again (epoch ms), as the limit report says; null when not blocked or not known. */
   backAt: number | null;
   driver: string;
@@ -102,9 +107,11 @@ function accountOfRow(row: PlanRow, engine: string | undefined, limits: readonly
     hours: row.fiveHour.hours ?? 5,
     serving: Boolean(engine) && ids.includes(engine!),
     blocked,
+    held: held.some((limit) => limit.held),
     backAt: blocked && back !== null && back > now ? back : null,
     driver: row.driver,
     row,
+    ...(row.state === "no-windows" && row.access === "api-key" ? { unlimited: true } : {}),
   };
 }
 
@@ -127,10 +134,12 @@ function accountOfEngine(engine: string, name: string, serving: boolean, limit: 
     fiveHour: limit?.window === "5-hour" ? used : null,
     weekly: limit?.window === "weekly" || limit?.window === "other" ? used : null,
     fiveHourResetsAt: limit?.window === "5-hour" ? windowReset : undefined,
-    weeklyResetsAt: limit?.window === "weekly" ? windowReset : undefined,
+    ...(used !== null && limit?.window === "other" ? { otherWindow: true } : {}),
+    weeklyResetsAt: limit?.window === "weekly" || limit?.window === "other" ? windowReset : undefined,
     hours: 5,
     serving,
     blocked,
+    held: limit?.held,
     backAt: blocked && limit?.resetsAt != null && limit.resetsAt > now ? limit.resetsAt : null,
     driver: limit?.driver ?? "",
     ...(unlimited ? { unlimited: true } : {}),
@@ -192,6 +201,11 @@ export function servingAccounts(input: {
  * account menu's Usage). */
 export function allAccounts(rows: readonly PlanRow[], limits: readonly EngineLimit[] = [], now = Date.now()): UsageAccount[] {
   return rows.filter((row) => row.state === "windows").map((row) => accountOfRow(row, undefined, limits, now));
+}
+
+/** In the detail, keep connected accounts whose usage read has no figures. */
+export function accountDetails(rows: readonly PlanRow[], limits: readonly EngineLimit[] = [], now = Date.now()): UsageAccount[] {
+  return rows.filter((row) => row.state !== "signed-out").map((row) => accountOfRow(row, undefined, limits, now));
 }
 
 export interface UsageWindowSum {
@@ -265,6 +279,13 @@ export interface UsagePillValues {
   back: string;
   /** "wk 44%", "5h 20%", "wk 100% · back Sat 9 PM", "wk 100% · Ollama free"; empty with no figure. */
   text: string;
+}
+
+/** A limit's reset as the usage menu says it (D-20261208-033): the hour alone
+ * when it falls today ("2:20 PM"), otherwise the day and the hour ("Sat 9 PM").
+ * Minutes only when there are some, the same rule as `backText`. */
+export function resetClock(at: number, now = Date.now(), locale = clockLocale(), timeZone?: string): string {
+  return resetClockText(at, locale, timeZone, now, { omitZeroMinutes: true });
 }
 
 /** A return time as the pill says it: the day, then the hour ("Sat 9 PM",

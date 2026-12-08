@@ -58,6 +58,8 @@ export interface SidebarMenuItem {
   submenu?: SidebarSubmenuEntry[];
   /** the second level's minimum width (Grok: 228px for Usage, 180px else) */
   submenuWidth?: number;
+  /** Place the footer's figure and action side by side when they fit. */
+  submenuInlineFoot?: boolean;
 }
 
 /** A row of a second level: an action, or a read-only line of figures. */
@@ -70,8 +72,7 @@ export interface SidebarSubmenuEntry {
   trailing?: React.ReactNode;
   /** a line of information, not an action */
   info?: boolean;
-  /** a row its owner draws whole, not an action (Usage ›: an account's row
-   * with its two windows side by side, M-20261125-084) */
+  /** a row its owner draws whole, not an action (Usage ›: the account table) */
   node?: React.ReactNode;
   /** an info line's star (Usage ›: the plan the Usage row shows). Shown on
    * hover or focus, and always while it is on. */
@@ -194,10 +195,10 @@ function hasStarSlot(entries: SidebarSubmenuEntry[]): boolean {
 /** One row of a second level: an info line, an inline rename field, or an action. */
 export function SubmenuEntryRow({ entry, starSlot, onClose }: { entry: SidebarSubmenuEntry; starSlot: boolean; onClose: () => void }) {
   return (
-    <div className="shrink-0">
+    <div className={entry.node ? "flex min-h-0 flex-col" : "shrink-0"}>
       {entry.separatorBefore && <MenuDivider />}
       {entry.node ? (
-        <div data-submenu-node={entry.key}>{entry.node}</div>
+        <div data-submenu-node={entry.key} className="flex min-h-0 flex-col">{entry.node}</div>
       ) : entry.info ? (
         // the engine and its plan on the first line, the
         // window and its reset on the second; the card grows
@@ -588,8 +589,13 @@ export function SidebarPopoverMenu({
                 rootRef.current?.querySelector<HTMLElement>(`[data-menu-key="${CSS.escape(item.key)}"]`)?.focus();
               }}
               data-sidebar
-              style={{ ...(item.submenuWidth != null ? { minWidth: item.submenuWidth } : {}), ...subAt }}
-              className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-[70] overflow-hidden")}
+              style={{
+                ...subAt,
+                minWidth: item.submenuWidth == null
+                  ? undefined
+                  : `min(${item.submenuWidth}px, calc(100vw - ${2 * SUBMENU_WINDOW_MARGIN}px))`,
+              }}
+              className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-[70] max-w-[min(400px,calc(100vw-24px))] overflow-hidden")}
             >
               <div
                 data-submenu-rows=""
@@ -603,9 +609,14 @@ export function SidebarPopoverMenu({
               </div>
               {item.submenu.some((entry) => entry.foot) && (
                 // the card's foot stays in view: only the rows above scroll (#4157)
-                <div data-submenu-foot="" className="flex shrink-0 flex-col gap-0.5">
+                <div data-submenu-foot="" className={cn(
+                  "flex shrink-0 gap-0.5",
+                  item.submenuInlineFoot
+                    ? "flex-wrap items-center justify-between border-t border-[var(--menu-hairline)] pt-1 [&_[data-info-text]]:flex-none [&_button]:rounded-full [&_button]:bg-menu-hover"
+                    : "flex-col",
+                )}>
                   {/* the rows scroll above it: a hairline parts them from the foot */}
-                  {subFold !== null && <MenuDivider />}
+                  {subFold !== null && !item.submenuInlineFoot && <MenuDivider />}
                   {item.submenu.filter((entry) => entry.foot).map((entry) => (
                     <SubmenuEntryRow key={entry.key} entry={entry} starSlot={hasStarSlot(item.submenu!)} onClose={close} />
                   ))}

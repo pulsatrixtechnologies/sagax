@@ -70,7 +70,7 @@ import { usePlanRows } from "./ChatUsageNotices";
 import { UsageAccountsDetail } from "./UsageAccountsDetail";
 import { connectedPlanRows, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
 import { useEngineLimits } from "@/lib/limit-resets";
-import { allAccounts } from "@/lib/usage-pill";
+import { accountDetails } from "@/lib/usage-pill";
 import { costOf, formatCost, personalUsagePeriods, usageQuery, type PersonalUsageSummary } from "@/lib/usage-personal";
 import { requestAbout } from "@/lib/about-ui";
 import { requestReleaseNotes } from "@/lib/release-notes-ui";
@@ -325,10 +325,9 @@ export function profileMenuItems(input: {
   myProfile: { active: boolean; onOpen: () => void };
 }): SidebarMenuItem[] {
   const usage: SidebarSubmenuEntry[] = [
-    // M-20261125-084, #5406: the chat bar's own usage detail, one row per
-    // account (its provider and address, its two windows side by side, its
-    // star once); read again when Usage › opens, then every minute while open
-    ...(input.usageRows.some((row) => row.state === "windows") ? [{
+    // M-20261125-084, #5406, D-20261208-033: the chat bar's own usage detail,
+    // one row per account with its limits and favorite; read again when Usage › opens, then every minute while open
+    ...(input.usageRows.some((row) => row.state !== "signed-out") ? [{
       key: "accounts",
       label: t("usageDetail.aria"),
       node: <AccountMenuUsage rows={input.usageRows} favorite={input.usageFavorite} />,
@@ -432,9 +431,10 @@ export function profileMenuItems(input: {
           : t("sidebar.account.usageTooltipBare", { percent: input.usagePercent }),
       submenu: [
         ...usage,
-        { key: "view-usage", label: t("sidebar.account.viewUsage"), separatorBefore: usage.length > 0, foot: true, onSelect: input.handlers.onViewUsage },
+        { key: "view-usage", label: t("sidebar.account.viewUsage"), foot: true, onSelect: input.handlers.onViewUsage },
       ],
-      submenuWidth: input.usageRows.some((row) => row.state === "windows") ? 400 : 228,
+      submenuInlineFoot: true,
+      submenuWidth: input.usageRows.some((row) => row.state !== "signed-out") ? 400 : 228,
       onSelect: () => {},
     }],
     [
@@ -481,13 +481,13 @@ interface AccountMenuData {
 }
 
 /** Usage ›'s accounts (#5406): the usage pill's own detail (UsageAccountsDetail),
- * every signed-in account with a window. Drawn only while Usage › is open:
+ * every signed-in account. Drawn only while Usage › is open:
  * it reads the figures again when it opens, then every minute while it stays
  * open (D-20261125-014); `rows` (the menu's own read) show until then. */
 export function AccountMenuUsage({ rows, favorite }: { rows: PlanRow[]; favorite?: { id: string | null; onToggle: (planId: string) => void } }) {
   const live = usePlanRows(true, rows);
   const limits = useEngineLimits();
-  return <UsageAccountsDetail accounts={allAccounts(live, limits)} favorite={favorite} />;
+  return <UsageAccountsDetail accounts={accountDetails(live, limits)} favorite={favorite} />;
 }
 
 /** Usage ›'s plan windows (GET /api/plan-usage) and this month's cost (GET

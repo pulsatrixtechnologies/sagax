@@ -79,3 +79,48 @@ it("applies independent creation templates through the real isolated HTTP routes
     expect((await api("POST", "/api/bots", { settings: { approvalMode: "ask" } }, 201)).bot.approvalMode).toBe("ask");
   } finally { await fixture.close(); }
 }, 90_000);
+
+it("drafts and confirms personal rules over HTTP and applies the personal default only to following bots", async () => {
+  const fixture = await launchVerificationServer();
+  const api = async (method: string, path: string, body?: unknown, status = 200) => {
+    const response = await fetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const data = await response.json() as any;
+    expect(response.status, JSON.stringify(data)).toBe(status);
+    return data;
+  };
+  try {
+    const rules = "/api/approval-rules";
+    const defaults = `${rules}/default`;
+    expect(await api("GET", defaults)).toEqual({ mode: null });
+    const dedicated = (await api("POST", "/api/bots", { name: "Nimbus", settings: { approvalMode: "ask" } }, 201)).bot;
+    const beforeDefault = (await api("POST", "/api/bots", { name: "Fern" }, 201)).bot;
+    const prior = await api("GET", rules);
+    const preview = await api("POST", `${rules}/preview`, { sentence: 'Toujours refuser outil Read sur file_path `/demo/Note.txt` pour bot "Fern"' });
+    expect(preview).toEqual({
+      draft: { behavior: "deny", tool: "Read", target: { kind: "arguments", values: { file_path: "/demo/Note.txt" } }, botId: beforeDefault.id },
+      missing: [], scope: { file_path: "/demo/Note.txt" },
+    });
+    expect(await api("GET", rules)).toEqual(prior);
+    await api("POST", rules, preview.draft, 400);
+    await api("POST", rules, { ...preview.draft, botId: "unknown-bot", confirmed: true }, 404);
+    const saved = (await api("POST", rules, { ...preview.draft, confirmed: true }, 201)).rule;
+    expect((await api("GET", rules)).rules).toContainEqual(expect.objectContaining({
+      id: saved.id, botId: beforeDefault.id, behavior: "deny", scope: preview.scope,
+    }));
+    expect((await api("POST", rules, { ...preview.draft, confirmed: true })).rule.id).toBe(saved.id);
+    await api("PUT", defaults, { mode: "custom" }, 400);
+    expect(await api("PUT", defaults, { mode: "auto" })).toEqual({ mode: "auto" });
+    const auto = { approvalMode: "auto", autoApprove: true };
+    const ask = { approvalMode: "ask", autoApprove: false };
+    const next = (await api("POST", "/api/bots", { name: "Quill" }, 201)).bot;
+    expect(next).toMatchObject(auto);
+    const botsById = async () => Object.fromEntries((await api("GET", "/api/bots")).bots.map((bot: any) => [bot.id, bot]));
+    expect(await botsById()).toMatchObject({ [beforeDefault.id]: auto, [dedicated.id]: ask, [next.id]: auto });
+    expect((await api("PUT", `${defaults}/${dedicated.id}`, {})).bot).toMatchObject(auto);
+    expect(await api("PUT", defaults, { mode: "ask" })).toEqual({ mode: "ask" });
+    expect(await botsById()).toMatchObject({ [beforeDefault.id]: ask, [dedicated.id]: ask, [next.id]: ask });
+  } finally { await fixture.close(); }
+}, 90_000);

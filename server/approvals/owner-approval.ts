@@ -74,6 +74,8 @@ export interface OwnerRule {
    * (a routine, a webhook, another bot) or their real computer. A rule
    * without it answers only the ordinary owner route. */
   from?: RuleSituation;
+  /** Rules written by hand apply only while this person owns the bot. */
+  manual?: true;
   createdAt: number;
   updatedAt: number;
 }
@@ -84,6 +86,7 @@ export type RuleSituation = (typeof RULE_SITUATIONS)[number];
 /** One permission call, as the rules read it. */
 export interface RuleCall {
   ownerId: string;
+  botOwnerId?: string;
   botId: string;
   /** The engine's own tool name (`mcp__srv__tool`, `srv__tool`, `Bash`). */
   tool: string;
@@ -121,7 +124,7 @@ export function normalizeRuleTool(tool: string): string {
  * PR #508, server/mcp/mcp-permissions.ts resourceKeyForCall): a rule made on a
  * gateway `api_write` card names the same api, resource and verb, so an
  * Always allow for ticket updates never covers ticket creates. */
-const TARGET_KEYS = ["api", "resource", "resource_prefix", "entity", "operation", "method", "verb", "action", "repo", "repository", "server", "domain", "url", "board", "channel", "to", "cc", "bcc"] as const;
+export const TARGET_KEYS = ["api", "resource", "resource_prefix", "entity", "operation", "method", "verb", "action", "repo", "repository", "server", "domain", "url", "board", "channel", "to", "cc", "bcc"] as const;
 const MAX_SCOPE_VALUE = 120;
 /** 2026-10-19 (a precise scope on every "Always allow"): keys kept on
  * top of the four above, compared exactly (case included). A shell line is
@@ -467,6 +470,7 @@ function sameText(a: string, b: string): boolean {
 /** Whether one rule covers one call. */
 export function ruleMatches(rule: OwnerRule, call: RuleCall, callScope: RuleScope, destructive: DestructiveKind | undefined): boolean {
   if (!sameText(rule.ownerId, call.ownerId)) return false;
+  if (rule.manual && (!call.botOwnerId || !sameText(rule.ownerId, call.botOwnerId))) return false;
   if (rule.botId !== null && rule.botId !== call.botId) return false;
   if (rule.tool === APP_RULE_TOOL) {
     // an app rule: a screen action whose app the server read, that same app
@@ -631,8 +635,9 @@ export function ownerVerdictOver<V extends { approve: string | null; source: str
   base: V | null,
   owner: OwnerDecision | null,
   tool: string,
-): V | { approve: string; source: Exclude<OwnerDecisionSource, "owner-rule-deny">; rule?: string } | { approve: null; source: "owner-rule-ask"; rule: string } | null {
+): V | { approve: string; source: Exclude<OwnerDecisionSource, "owner-rule-deny">; rule?: string } | { approve: null; source: "owner-rule-ask"; rule: string } | { approve: null; source: "step-up" } | null {
   if (base?.source === "custom-rule-deny" || base?.source === "custom-rule-ask") return base;
+  if (owner?.kind === "card" && owner.reason === "step-up") return { approve: null, source: "step-up" };
   // 2026-10-26 (one approval level): the person's own ask rule keeps its
   // card even when the level (Full access, Approve for me) would have
   // answered it. The person's answer on a draft's own card stays an answer.
@@ -668,7 +673,7 @@ export function ruleCoversSituation(rule: Pick<OwnerRule, "from">, situation: Ru
  * while the organization turned "Toujours permettre" off
  * (server/rules/custom-rules-org.ts). */
 export function ruleCoversExactScope(rule: OwnerRule, tool: string, scope: RuleScope): boolean {
-  if (rule.behavior !== "allow" || rule.tool !== tool || !standingGrantsAllowed()) return false;
+  if (rule.manual || rule.behavior !== "allow" || rule.tool !== tool || !standingGrantsAllowed()) return false;
   // #5364: a sagax_settings rule without a bot target covers that setting
   // on every bot of the person (Always allow at person level).
   if (tool === "sagax_settings" && rule.scope.setting && !("target" in rule.scope)) {

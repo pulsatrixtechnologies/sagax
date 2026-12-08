@@ -43,7 +43,7 @@ export interface BotsCoreStore {
   readonly groups: readonly GroupRecord[];
   readonly sections: readonly string[];
   bot(id: string): BotRecord | null | undefined;
-  createBot(input: Record<string, unknown>, opts?: { language?: "fr" | "en" }): BotRecord;
+  createBot(input: Record<string, unknown>, opts?: { language?: "fr" | "en"; approvalMode?: BotRecord["approvalMode"] }): BotRecord;
   patchBot(id: string, patch: Record<string, unknown>): BotRecord | null | undefined;
   patchBotProfile(id: string, patch: Record<string, unknown>, opts?: { soulWrite?: SoulWriteMode }): BotRecord | null | undefined;
   deleteBot(id: string): void;

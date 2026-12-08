@@ -1,6 +1,7 @@
 // The route table of a `client` session (what it may call), kept apart from the
 // auth resolver in request-auth.ts.
 
+import { CLIENT_APPROVAL_ROUTES } from "./client-approval-routes.ts";
 import type { ClientRoute } from "./client-route-types.ts";
 
 export type { ClientFeature, ClientFeatures, ClientRoute } from "./client-route-types.ts";
@@ -498,10 +499,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/apps\/[\w-]+\/connector$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/apps\/[\w-]+\/approvals\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/always-allow$/ }, // must match a pending card
-  // 2026-10-14: a person's own approval rules; the handlers keep them to
-  // the person (and the bot's owner).
-  { methods: ["GET"], path: /^\/api\/approval-rules$/ },
-  { methods: ["PATCH", "DELETE"], path: /^\/api\/approval-rules\/[\w-]+$/ },
+  ...CLIENT_APPROVAL_ROUTES,
   // 2026-10-16: a person's own custom auto-review rules; the handler keeps
   // them to the person and never to a bot's act copy of a session.
   { methods: ["GET", "POST"], path: /^\/api\/custom-rules$/ },

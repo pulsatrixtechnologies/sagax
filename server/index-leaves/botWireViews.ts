@@ -27,6 +27,11 @@ interface BotWireViewDeps {
 
 export const HELD_ACTIVITY = { busy: true, activity: "working" } as const;
 
+function wireApprovalFields(bot: BotRecord, pending = false) {
+  const approvalMode = pending ? "ask" : approvalModeFor({ ...bot, approvalGrant: undefined });
+  return { approvalMode, autoApprove: approvalMode === "auto" };
+}
+
 export function createBotWireViews({
   store,
   threadsWithActiveCoordination,
@@ -73,7 +78,7 @@ export function createBotWireViews({
 
   /** A bot's public view omits provider session bookkeeping. */
   const wireBot = (bot: BotRecord): WireBot => {
-    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, perspicaxActAs: _perspicaxActAs, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, ...rest } = bot;
+    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, perspicaxActAs: _perspicaxActAs, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, ...rest } = bot;
     const tasks = allTasks ? listedTasks(bot.threadId, allTasks) : undefined;
     // The aggregate only: a record projected onto one thread already carries
     // that thread's own activity.
@@ -92,9 +97,7 @@ export function createBotWireViews({
     // during that two-phase window, never a grant that may still roll back.
     // Otherwise the resolved default (Full on solo, Ask on shared/org) so a
     // record with no stored level still shows the approval level the turn will use.
-    const visible = approvalGrant && !approvalGrant.threadOnly
-      ? { ...rest, approvalMode: "ask" as const, autoApprove: false }
-      : { ...rest, approvalMode: approvalModeFor(rest) };
+    const visible = { ...rest, ...wireApprovalFields(bot, Boolean(approvalGrant && !approvalGrant.threadOnly)) };
     const lead = instructionsLead(visible.soul);
     // 2026-10-19: a bot-to-bot conversation's cards wait on the person, who
     // never sees that conversation (server/approvals/inter-bot-approvals.ts).
@@ -152,10 +155,10 @@ export function createBotWireViews({
   /** The correlated private response carries the requested value so Electron
    * can validate it before sending the confirmation that makes it effective. */
   const wireTrustedApprovalBot = (bot: NonNullable<ReturnType<typeof store.bot>>) => {
-    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalGrant: _approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, ...rest } = bot;
+    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant: _approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, ...rest } = bot;
     const tasks = allTasks ? listedTasks(bot.threadId, allTasks) : undefined;
     const coordinated = threadsWithActiveCoordination();
-    return { ...rest, approvalMode: approvalModeFor(rest), mainThreadId: botMainThread(bot.id), avatarUrl: rest.avatarUrl ?? null, ...(tasks ? { tasks: tasks.map((task) => wireTask(task, bot.modelSelection, coordinated)) } : {}) };
+    return { ...rest, ...wireApprovalFields(bot), mainThreadId: botMainThread(bot.id), avatarUrl: rest.avatarUrl ?? null, ...(tasks ? { tasks: tasks.map((task) => wireTask(task, bot.modelSelection, coordinated)) } : {}) };
   };
 
   return { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot, botWaitingOn, botWaitingOnTeammates, threadHasMessages };

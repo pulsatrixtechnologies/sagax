@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -481,6 +481,21 @@ describe("the store", () => {
     expect(new OwnerApprovalStore(file).legacyModes()).toEqual({});
   });
 
+  it("leaves memory unchanged when the rule or personal mode cannot be written", () => {
+    const store = open();
+    const file = join(dir, "owner-approvals.json");
+    const saved = store.add({ ownerId: ALICE, botId: null, tool: "Read", scope: {}, behavior: "deny", description: "Fixture", manual: true });
+    store.setDefaultMode(ALICE, "ask");
+    rmSync(file);
+    mkdirSync(file);
+    expect(() => store.add({ ...saved, behavior: "allow" })).toThrow();
+    expect(() => store.update(ALICE, saved.id, { behavior: "allow" })).toThrow();
+    expect(() => store.remove(ALICE, saved.id)).toThrow();
+    expect(() => store.setDefaultMode(ALICE, "full")).toThrow();
+    expect(store.rulesOf(ALICE)).toEqual([saved]);
+    expect(store.defaultMode(ALICE)).toBe("ask");
+  });
+
   it("never overwrites a file it could not read", () => {
     dir = mkdtempSync(join(tmpdir(), "owner-approvals-"));
     const file = join(dir, "owner-approvals.json");
@@ -954,4 +969,22 @@ describe("Toujours permettre: ce fichier ou tout le dossier (#1065)", () => {
     expect(ownerDecision({ mode: "approval", rules: [rule], call, autonomyRefused: true })).toMatchObject({ kind: "card", reason: "origin" });
     expect(ownerDecision({ mode: "approval", rules: [rule], call, crossPerson: true })).toMatchObject({ kind: "card", reason: "cross-person" });
   });
+});
+
+it("keeps manual rules on the current owner's bot and preserves the exact target", () => {
+  const manual: OwnerRule = {
+    id: "rule-test", ownerId: "person-a", botId: null, manual: true, tool: "files__read",
+    behavior: "allow", scope: { path: "/demo/Note.txt" }, description: "Read the note", createdAt: 1, updatedAt: 1,
+  };
+  const request = { ownerId: "person-a", botOwnerId: "person-a", botId: "bot-a", tool: "mcp__files__read", input: '{"path":"/demo/Note.txt"}' };
+  expect(matchOwnerRule([manual], request)).toEqual(manual);
+  expect(matchOwnerRule([manual], { ...request, botOwnerId: "person-b" })).toBeUndefined();
+  expect(matchOwnerRule([manual], { ...request, tool: "mcp__files__write" })).toBeUndefined();
+  expect(matchOwnerRule([manual], { ...request, input: '{"path":"/demo/note.txt"}' })).toBeUndefined();
+  expect(ownerDecision({ mode: "approval", rules: [manual], call: request, personMustAnswer: true })).toMatchObject({ kind: "card" });
+  const orgAsk = autoVerdict("full", request.tool, { emailDraftApproved: true, customRule: { behavior: "ask", id: "orule_fixture" } });
+  expect(ownerVerdictOver(orgAsk, { kind: "allow", source: "owner-rule", rule: manual }, request.tool))
+    .toMatchObject({ approve: null, source: "custom-rule-ask" });
+  expect(ownerVerdictOver({ approve: "yes", source: "automatic" }, { kind: "card", reason: "step-up" }, request.tool))
+    .toMatchObject({ approve: null, source: "step-up" });
 });

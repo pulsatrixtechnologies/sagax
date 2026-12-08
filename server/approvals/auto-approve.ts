@@ -396,15 +396,13 @@ export function autoVerdict(
       ...(context.customRule?.behavior === "allow" ? { customRule: undefined } : {}),
     };
   }
-  // An organization admin's Refuse rule (server/rules/custom-rules-org.ts) is
-  // mandatory: even a draft the person approved is refused.
-  if (context?.customRule?.behavior === "deny" && context.customRule.id.startsWith("orule_")) return { approve: null, source: "custom-rule-deny" };
-  // A send the person approved on the draft's own card is that person's
-  // answer, not a rule: it is not held again by an "ask me" rule.
+  // Organization rules also govern a send approved on its draft card.
+  if (context?.customRule?.id.startsWith("orule_")) {
+    if (context.customRule.behavior === "deny") return { approve: null, source: "custom-rule-deny" };
+    if (context.customRule.behavior === "ask") return { approve: null, source: "custom-rule-ask" };
+  }
   if (context?.emailDraftApproved) return { approve: `approved ${tool} (your approved email draft)`, source: "email-draft-approval" };
-  // #4638: Post on an X draft card is the person's go, but an organization
-  // Ask-first rule keeps its card like for any tool.
-  if (context?.xPostApproved && !(context.customRule?.behavior === "ask" && context.customRule.id.startsWith("orule_"))) return { approve: `approved ${tool} (your approved X post)`, source: "x-post-approval" };
+  if (context?.xPostApproved) return { approve: `approved ${tool} (your approved X post)`, source: "x-post-approval" };
   // The person's own words win over every grant: a deny refuses, an ask
   // keeps the card even under Full access or a saved command.
   if (context?.customRule?.behavior === "deny") return { approve: null, source: "custom-rule-deny" };

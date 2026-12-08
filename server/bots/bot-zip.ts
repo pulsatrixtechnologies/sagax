@@ -225,6 +225,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   botConversations: { drop: "derived from the bot's threads and its peers' threads" },
   rewound: { drop: "live state" },
   resumeCursors: { drop: "engine session handles of this server" },
+  approvalModeFallback: { drop: "the source workspace creation default" },
   approvalGrant: { drop: "an approval change in flight" },
   fullAccessConsent: { drop: "a person's own Full access confirmation" },
   lastProfileRequestId: { drop: "a request receipt of this server" },

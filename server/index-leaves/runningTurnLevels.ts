@@ -1,5 +1,7 @@
 // @ts-nocheck
 /** runningTurnLevels (#1388). Pure move from server/index.ts. */
+import type { ApprovalMode } from "../../shared/approval-mode.ts";
+export type RunningTurnLevels = Map<string, ApprovalMode> & { roomOwn?: ApprovalMode };
 export type Host = Record<string, any>;
 
 export function createRunningTurnLevels(getHost: () => Host): any {

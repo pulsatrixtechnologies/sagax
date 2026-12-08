@@ -7,6 +7,7 @@
 // are read once (legacyModes) to carry them into the approval level
 // (approval-level-migration.ts), then dropped (dropLegacyModes).
 
+import { PERSON_APPROVAL_MODES, type PersonApprovalMode } from "../../shared/approval-mode.ts";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -40,6 +41,7 @@ const ruleSchema = z.object({
   behavior: z.enum(RULE_BEHAVIORS),
   description: z.string().max(MAX_DESCRIPTION),
   from: z.enum(RULE_SITUATIONS).optional(),
+  manual: z.literal(true).optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -55,6 +57,7 @@ const fileSchema = z.object({
   rules: z.array(ruleSchema),
   /** Legacy (before 2026-10-26): read once by the migration, then emptied. */
   modes: z.record(z.string(), modeSchema).default({}),
+  defaults: z.record(z.string(), z.enum(PERSON_APPROVAL_MODES)).default({}),
 });
 
 type FileShape = z.infer<typeof fileSchema>;
@@ -69,6 +72,7 @@ export interface NewRule {
   description: string;
   /** owner-approval.ts OwnerRule.from */
   from?: RuleSituation;
+  manual?: true;
 }
 
 export interface RulePatch {
@@ -82,7 +86,7 @@ export interface RulePatch {
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export class OwnerApprovalStore {
-  private data: FileShape = { version: 1, rules: [], modes: {} };
+  private data: FileShape = { version: 1, rules: [], modes: {}, defaults: {} };
   private unreadable = false;
 
   private readonly file: string;
@@ -98,7 +102,8 @@ export class OwnerApprovalStore {
     let raw: string;
     try {
       raw = readFileSync(this.file, "utf8");
-    } catch {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.unreadable = true;
       return;
     }
     try {
@@ -135,6 +140,29 @@ export class OwnerApprovalStore {
     return rule ? { ...rule } : undefined;
   }
 
+  defaultMode(ownerId: string): PersonApprovalMode | undefined {
+    const key = ownerId.toLowerCase();
+    return Object.hasOwn(this.data.defaults, key) ? this.data.defaults[key] : undefined;
+  }
+
+  setDefaultMode(ownerId: string, mode: PersonApprovalMode | null): void {
+    const key = ownerId.toLowerCase();
+    const defaults = mode === null ? { ...this.data.defaults } : { ...this.data.defaults, [key]: mode };
+    if (mode === null) delete defaults[key];
+    const data = { ...this.data, defaults };
+    this.save(data);
+    this.data = data;
+  }
+
+  matchingRule(input: NewRule): OwnerRule | undefined {
+    const keys = Object.keys(input.scope);
+    return this.rulesOf(input.ownerId).find(rule =>
+      rule.botId === input.botId && normalizeRuleTool(rule.tool) === normalizeRuleTool(input.tool)
+      && rule.destructive === input.destructive && rule.from === input.from
+      && Object.keys(rule.scope).length === keys.length
+      && keys.every(key => Object.hasOwn(rule.scope, key) && rule.scope[key] === input.scope[key]));
+  }
+
   /** Save a rule for this person. The same tool, scope, kind and bot
    * replaces its behavior instead of adding a second row. */
   add(input: NewRule): OwnerRule {
@@ -143,9 +171,7 @@ export class OwnerApprovalStore {
     if (Object.keys(input.scope).length > 16) throw Object.assign(new Error("This rule's scope is too large to keep."), { status: 409 });
     const scope = { ...input.scope };
     const tool = normalizeRuleTool(input.tool);
-    const existing = this.data.rules.find((rule) =>
-      same(rule.ownerId, input.ownerId) && rule.botId === input.botId && normalizeRuleTool(rule.tool) === tool
-      && rule.destructive === input.destructive && rule.from === input.from && JSON.stringify(rule.scope) === JSON.stringify(scope));
+    const existing = this.matchingRule(input);
     if (!existing && this.rulesOf(input.ownerId).length >= MAX_RULES_PER_OWNER) {
       throw Object.assign(new Error(`At most ${MAX_RULES_PER_OWNER} rules per person.`), { status: 409 });
     }
@@ -159,6 +185,7 @@ export class OwnerApprovalStore {
       behavior: input.behavior,
       description: input.description.slice(0, MAX_DESCRIPTION),
       ...(input.from ? { from: input.from } : {}),
+      ...(input.manual ? { manual: true as const } : {}),
       createdAt: existing?.createdAt ?? at,
       updatedAt: at,
     };
@@ -171,23 +198,26 @@ export class OwnerApprovalStore {
 
   /** Change one of this person's rules; null when it is not theirs. */
   update(ownerId: string, id: string, patch: RulePatch): OwnerRule | null {
-    const rule = this.data.rules.find((row) => row.id === id && same(row.ownerId, ownerId));
-    if (!rule) return null;
+    const current = this.data.rules.find((row) => row.id === id && same(row.ownerId, ownerId));
+    if (!current) return null;
+    const rule = { ...current, updatedAt: this.now() };
     if (patch.behavior) rule.behavior = patch.behavior;
     if (patch.description !== undefined) rule.description = patch.description.trim().slice(0, MAX_DESCRIPTION) || rule.description;
     if (patch.botId !== undefined) rule.botId = patch.botId;
     if (patch.anyTarget) rule.scope = {};
-    rule.updatedAt = this.now();
-    this.save();
+    const data = { ...this.data, rules: this.data.rules.map(row => row === current ? rule : row) };
+    this.save(data);
+    this.data = data;
     return { ...rule };
   }
 
   /** Remove one of this person's rules; false when it is not theirs. */
   remove(ownerId: string, id: string): boolean {
-    const before = this.data.rules.length;
-    this.data.rules = this.data.rules.filter((row) => !(row.id === id && same(row.ownerId, ownerId)));
-    if (this.data.rules.length === before) return false;
-    this.save();
+    const rules = this.data.rules.filter((row) => !(row.id === id && same(row.ownerId, ownerId)));
+    if (rules.length === this.data.rules.length) return false;
+    const data = { ...this.data, rules };
+    this.save(data);
+    this.data = data;
     return true;
   }
 

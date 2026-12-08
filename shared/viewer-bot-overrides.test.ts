@@ -62,6 +62,22 @@ describe("viewer turn selection", () => {
     expect(selection.effort).toBe("high");
   });
 
+  it("keeps this person's effort under Auto until the turn's engine is chosen (D-20261126-017)", () => {
+    // The engine switch case: the bot's base engine cannot take "max", but
+    // the engine Auto keeps for the turn can. The level rides the selection;
+    // autoPickForTurn checks it on the engine it picked.
+    const auto: ModelSelection = { instanceId: "base-engine", model: "base-model", auto: true };
+    const offeredOnlyElsewhere = (level: string, instanceId: string) => instanceId === "kept-engine" && level === "max";
+    const next = applyViewerModelOverride(auto, { effort: "max", updatedAt: 1 }, offeredOnlyElsewhere);
+    expect(next).toEqual({ instanceId: "base-engine", model: "base-model", auto: true, effort: "max" });
+    // A pinned model still drops an effort its own engine does not offer.
+    const pinned = applyViewerModelOverride(auto, { model: { instanceId: "base-engine", model: "base-model" }, effort: "max", updatedAt: 2 }, offeredOnlyElsewhere);
+    expect(pinned.effort).toBeUndefined();
+    // And a mode's turn keeps the level too: the mode's engine is chosen the same way.
+    const mode = applyViewerModelOverride(auto, { mode: "auto", effort: "max", updatedAt: 3 }, offeredOnlyElsewhere);
+    expect(mode).toMatchObject({ auto: true, effort: "max" });
+  });
+
   it("treats a null effort as the provider default", () => {
     const next = applyViewerModelOverride(selection, { effort: null, updatedAt: 1 }, () => true);
     expect(next.effort).toBeUndefined();

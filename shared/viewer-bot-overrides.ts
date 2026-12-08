@@ -57,7 +57,8 @@ export function crossOwnerSettingsRefusal(input: {
 }
 
 /** The selection a person's turn runs. Does not write the bot. Effort the
- * target engine does not offer is dropped rather than sent. */
+ * target engine does not offer is dropped rather than sent, except under
+ * Auto: the turn's engine choice validates it there (D-20261126-017). */
 export function applyViewerModelOverride(
   selection: ModelSelection,
   override: ViewerBotOverride | undefined,
@@ -78,8 +79,14 @@ export function applyViewerModelOverride(
     if (changed) delete next.variant;
   }
   if (override.effort !== undefined) {
-    if (override.effort === null || !effortOffered(override.effort, next.instanceId)) delete next.effort;
-    else next.effort = override.effort;
+    // D-20261126-017: under Auto the engine is chosen when the turn starts
+    // (autoPickForTurn), which puts this level on whichever engine accepts
+    // it; the bot's base engine does not decide that. A pinned model is
+    // still checked against the engine it pinned.
+    if (override.effort === null) delete next.effort;
+    else if (next.auto === true) next.effort = override.effort;
+    else if (effortOffered(override.effort, next.instanceId)) next.effort = override.effort;
+    else delete next.effort;
   }
   if (override.variant !== undefined) {
     if (override.variant === null) delete next.variant;

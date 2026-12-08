@@ -201,6 +201,10 @@ const GALLERIES = {
       { name: "profile-knowledge", query: "view=profile&tab=knowledge", wait: '[data-bot-profile-row="pinned"]', full: true },
       { name: "profile-knowledge-rules", query: "view=profile&tab=knowledge", click: '[data-bot-profile-row="rules"] [data-card-row-open]', wait: '[data-bot-page-modal="my-profile-rules"] [data-custom-rules]' },
       { name: "profile-knowledge-skills", query: "view=profile&tab=knowledge", click: '[data-bot-profile-row="skills"] [data-card-row-open]', wait: '[data-plugin-skill="release-notes"]', waitMs: 90_000 },
+      // Library (My profile v2 lot 12, M-20261207-056): the person's own files, in the list the bot panel already uses
+      { name: "profile-knowledge-library", query: "view=profile&tab=knowledge", wait: '[data-bot-profile-row="library"]', full: true },
+      { name: "profile-knowledge-library-open", query: "view=profile&tab=knowledge", click: '[data-bot-profile-row="library"] [data-card-row-open]', wait: '[data-bot-page-modal="my-profile-library"] [data-library-file]' },
+      { name: "profile-knowledge-library-empty", query: "view=profile&tab=knowledge&data=empty", wait: '[data-bot-page-modal="my-profile-library"] [data-library-empty]', click: '[data-bot-profile-row="library"] [data-card-row-open]' },
       // Analytics (My profile v2 lot 13, M-20261207-034): the 7, 30 and 90 day ranges, and a first day
       { name: "profile-analytics", query: "view=profile&tab=analytics", wait: "[data-my-analytics-tiles]", full: true },
       { name: "profile-analytics-7", query: "view=profile&tab=analytics", click: "[data-my-analytics-days='7']", wait: "[data-my-analytics-tile]", full: true },

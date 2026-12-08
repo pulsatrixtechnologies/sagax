@@ -5,7 +5,6 @@
 // (src/lib/perspicax-org.ts loadOrgPeople), read again here so the sidebar,
 // rooms and pickers draw the new picture. A component that holds people
 // listens to PERSON_AVATAR_EVENT.
-import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 import { managedProfile, personAvatarSrc } from "@/lib/profile-management";
 
 export const PERSON_AVATAR_EVENT = "sagax:person-avatar";
@@ -145,38 +144,40 @@ export function avatarDraw(input: {
 
 const ANIMATED_MIME = new Set(["image/gif", "image/webp", "image/png", "image/apng"]);
 
+function declaredMime(type: string): string {
+  return type.split(";", 1)[0]!.trim().toLowerCase();
+}
+
+/** JPEG is a still. It is never an animated avatar, whatever the type or the name says. */
+export function animatedAvatarIsJpeg(file: { type: string; name: string }): boolean {
+  const type = declaredMime(file.type);
+  const name = file.name.toLowerCase();
+  return type === "image/jpeg" || type === "image/jpg" || name.endsWith(".jpg") || name.endsWith(".jpeg");
+}
+
 /** GIF, WebP or PNG (APNG). JPEG is never an animated avatar. */
 export function animatedAvatarFile(file: { type: string; name: string }): boolean {
-  const name = file.name.toLowerCase();
-  if (file.type === "image/jpeg" || file.type === "image/jpg" || name.endsWith(".jpg") || name.endsWith(".jpeg")) return false;
+  if (animatedAvatarIsJpeg(file)) return false;
   if (ANIMATED_MIME.has(file.type)) return true;
-  return file.type === "" && /\.(gif|webp|png|apng)$/.test(name);
+  return file.type === "" && /\.(gif|webp|png|apng)$/.test(file.name.toLowerCase());
+}
+
+const STORED_BY_EXT: Record<string, string> = { gif: "image/gif", webp: "image/webp", png: "image/png", apng: "image/png" };
+
+/** The file the shared picture upload receives. An APNG is a PNG. A file the
+ * browser left untyped takes the type of a gif, webp, png or apng name. */
+export function animatedAvatarUploadFile(file: File): File {
+  const ext = file.name.toLowerCase().split(".").pop() ?? "";
+  const declared = declaredMime(file.type);
+  const stored = declared === "image/apng" || ext === "apng" ? "image/png" : declared || STORED_BY_EXT[ext] || "";
+  const name = ext === "apng" ? file.name.replace(/\.apng$/i, ".png") : file.name;
+  if (stored === declared && name === file.name) return file;
+  return new File([file], name, { type: stored, lastModified: file.lastModified });
 }
 
 /** PNG, JPEG or WebP, the still the crop already accepts. */
 export function stillAvatarFile(file: { type: string }): boolean {
   return file.type === "image/png" || file.type === "image/jpeg" || file.type === "image/webp";
-}
-
-/** POST /api/attachments, then the stored URL the card may name. */
-export async function storeAnimatedAvatar(file: File): Promise<string> {
-  if (!animatedAvatarFile(file)) throw new OwnAvatarError("avatar_type");
-  const uploadId = crypto.randomUUID();
-  let res: Response;
-  try {
-    res = await fetch(`/api/attachments?uploadId=${encodeURIComponent(uploadId)}`, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": file.type || "application/octet-stream" },
-      body: file,
-    });
-  } catch {
-    throw new OwnAvatarError("network");
-  }
-  const body = await res.json().catch(() => ({})) as { path?: unknown };
-  const url = typeof body.path === "string" ? botAvatarUrlFromStoredPath(body.path) : null;
-  if (!res.ok || !url || url.endsWith(".jpg")) throw new OwnAvatarError(res.ok ? "avatar_type" : "avatar_rejected");
-  return url;
 }
 
 /** The operator's photo on a personal server: PUT /api/config, the same body

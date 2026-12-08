@@ -29,15 +29,17 @@ import {
 } from "@/lib/avatar-crop";
 import { clearAnimatedAvatar, saveProfileCard } from "@/lib/achievements";
 import {
+  animatedAvatarIsJpeg,
+  animatedAvatarUploadFile,
   announcePersonAvatar,
   jpegDataUrl,
   OwnAvatarError,
   removeOwnAvatar,
   saveOperatorAvatar,
-  storeAnimatedAvatar,
   uploadOwnAvatar,
   withViewerAvatar,
 } from "@/lib/person-avatars";
+import { storeAvatarImage } from "../appearance/AvatarSources";
 import { managedProfile } from "@/lib/profile-management";
 import { useStore } from "@/state/store";
 import { InitialsAvatar } from "../Avatar";
@@ -137,6 +139,13 @@ export function ownPhotoControl(viewer: { operator?: boolean; principalId?: stri
     return principalId ? { kind: "perspicax", principalId } : null;
   }
   return !viewer || viewer.operator ? { kind: "server" } : null;
+}
+
+/** Not a JPEG, then the one picture upload (type, size, and the split above 4 MB). */
+export async function uploadOwnAnimatedAvatar(file: File): Promise<string> {
+  const prepared = animatedAvatarUploadFile(file);
+  if (animatedAvatarIsJpeg(file) || animatedAvatarIsJpeg(prepared)) throw new OwnAvatarError("avatar_type");
+  return storeAvatarImage(prepared);
 }
 
 /** The sentence shown for a failed upload or removal. */
@@ -308,7 +317,7 @@ export function AvatarCropPage() {
     const finish = async (url: string | null) => {
       if (animated) {
         if (!url) return;
-        const animatedUrl = await storeAnimatedAvatar(animated);
+        const animatedUrl = await uploadOwnAnimatedAvatar(animated);
         const wrote = await saveProfileCard({ avatar: { animatedUrl } });
         if (!wrote) throw new OwnAvatarError("avatar_unreachable");
         setOwnAvatarNotice({ kind: "done", text: t("myProfile.avatar.animatedSaved") });

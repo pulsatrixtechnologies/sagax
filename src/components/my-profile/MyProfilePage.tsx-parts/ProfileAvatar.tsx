@@ -7,6 +7,7 @@ import { Camera } from "lucide-react";
 import { AnchoredPopover, useAnchoredDismissRoot } from "@/components/AnchoredPopover";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE } from "@/components/menu-look";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
+import { avatarFileProblemText } from "@/components/appearance/AvatarSources";
 import { saveProfileCard, useAchievements } from "@/lib/achievements";
 import { CROP_ACCEPT } from "@/lib/avatar-crop";
 import { cn } from "@/lib/cn";
@@ -14,6 +15,7 @@ import { t } from "@/lib/i18n";
 import {
   announcePersonAvatar,
   animatedAvatarFile,
+  animatedAvatarUploadFile,
   OwnAvatarError,
   removeOwnAvatar,
   saveOperatorAvatar,
@@ -69,12 +71,14 @@ export function ProfileAvatar() {
   const chooseAnimated = (file: File | undefined) => {
     if (!file || !cardReady) return;
     setMenuOpen(false);
-    if (!animatedAvatarFile(file)) {
-      note({ kind: "error", text: t("myProfile.avatar.animatedType") });
+    const prepared = animatedAvatarUploadFile(file);
+    const problem = avatarFileProblemText(prepared);
+    if (!animatedAvatarFile(prepared) || problem) {
+      note({ kind: "error", text: problem ?? t("myProfile.avatar.animatedType") });
       return;
     }
     note({ kind: "idle" });
-    beginOwnAvatarCrop({ file, principalId, still, returnTo: "profile", animated: file, dispatch });
+    beginOwnAvatarCrop({ file: prepared, principalId, still, returnTo: "profile", animated: prepared, dispatch });
   };
 
   const revert = () => {

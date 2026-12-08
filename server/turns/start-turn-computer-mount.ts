@@ -7,7 +7,6 @@ import type { TurnState } from "./start-turn-state.ts";
 export function createComputerMountStartTurn(host: StartTurnHost) {
   const {
     CREDENTIAL_PROMPT,
-    DESKTOP_BRIDGE_MCP_NAME,
     DirectTurnSetupCancelled,
     HOST_COMPUTER_RESOURCE,
     LEARN_PROMPT,
@@ -16,7 +15,6 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
     THREADS_PROMPT,
     WIDGET_APPROVAL_PROMPT,
     WIDGET_PROMPT,
-    agentBrowserFrame,
     agentsIntegration,
     asPlaceFailure,
     attachTeamBoat,
@@ -26,14 +24,10 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
     boatNotConfigured,
     botCreationOffered,
     botProfilePrompt,
-    browserIntegration,
-    browserRuntime,
-    builtInBrowserEnabled,
     canWorkOnCloud,
     cfg,
     checkpoints,
     chiefOfStaffSystemPrompt,
-    claimTurnResource,
     cloudEngine,
     computerPlaceRefusal,
     computerSelectionTurns,
@@ -47,7 +41,6 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
     gatedLocalComputer,
     hooksEnabled,
     hooksIntegration,
-    hostScreenTurns,
     managedPolicy,
     markDirectTurnDispatching,
     mentionedBots,
@@ -66,9 +59,7 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
     savedSteps,
     shouldMountLocalComputer,
     store,
-    surfaceOfComputerKind,
     turnCheckpoints,
-    turnResourceOwners,
     turnTrace,
     vps,
     vpsThreadEnded,
@@ -335,51 +326,7 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
       const data = dataIntegration(state.bot.id, { threadId: state.threadId, generation: state.dispatchClaimId });
       if (data) state.integrations.data = data;
     }
-    // One place per turn. On Auto the branches above may have reached a
-    // computer; then the built-in browser stays unmounted and web work
-    // happens in that computer's own browser. Not on this computer, the
-    // person's own screen (2026-10-28): the built-in browser stays beside
-    // it, so a lookup never opens a window in front of them
-    // (HOST_SCREEN_RULE in server/surface.ts).
-    state.mountedComputer = surfaceOfComputerKind(state.computerKind);
-    if (state.computerKind === "local") hostScreenTurns.set(state.threadId, { botId: state.bot.id, generation: state.dispatchClaimId });
-    else hostScreenTurns.delete(state.threadId);
-    if (
-      state.liveBot &&
-      state.plan.browser &&
-      !(state.plan.computer === undefined && state.mountedComputer && state.mountedComputer !== "local") &&
-      // On the person's computer, web pages open in their own browser
-      // (sagax-desktop browse), on their network, not on this server.
-      // Auto keeps the built-in browser: it is one of the places it picks.
-      !(state.turnPlace.target === "user-desktop" && !state.turnAuto?.auto && state.integrations.custom?.[DESKTOP_BRIDGE_MCP_NAME]) &&
-      builtInBrowserEnabled(cfg) &&
-      state.liveBot.browser !== false &&
-      state.instance.adapter.capabilities.browserMcp === true
-    ) {
-      const selectedProfile = state.liveBot.browserProfile;
-      if (!state.warmOnly) turnTrace(state.threadId, "place-browser");
-      state.browser = await browserIntegration(state.bot.id, selectedProfile, { threadId: state.threadId, generation: state.dispatchClaimId });
-      if (!state.warmOnly) turnTrace(state.threadId, "browser-ready");
-      if (state.browser) state.integrations.browser = state.browser.integration;
-      // The browser lost its frame source when the Electron surface was
-      // removed: previewCapture is set by the computer branches above, and
-      // nothing replaced it here. A bot with only a browser was pictured
-      // not at all; a bot with both was pictured on its desktop even while
-      // the work was a web page, because agent-browser runs its own headless
-      // Chrome on the host rather than inside that desktop.
-      if (state.browser) {
-        const frame = { binaryPath: state.browser.spec.command, env: state.browser.spec.env };
-        const session = state.browser.session;
-        // The preview shares the profile with tool calls: claim the same
-        // exclusive browser:<session> resource the tools/call path claims,
-        // and skip the frame while another thread holds it.
-        state.browserCapture = async () => {
-          const owner = turnResourceOwners.get(state.threadId);
-          if (!owner || !claimTurnResource(owner, `browser:${session}`)) throw new Error("another thread is using this browser");
-          return browserRuntime.previewFrame(session, () => agentBrowserFrame(frame));
-        };
-      }
-    }
+    await mountTurnBuiltinBrowser(state, host);
     // Auto remembers no place (2026-10-16): where this turn works, the
     // built-in browser or a computer it claims, is never written to the
     // conversation. The next message decides again; only the person's own
@@ -404,4 +351,51 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
       throw new DirectTurnSetupCancelled("turn stopped before dispatch");
     }
   };
+}
+
+// One place per turn. On Auto the computer branches may already have reached
+// a computer; then the built-in browser stays unmounted and web work happens
+// in that computer's own browser. Not on this computer, the person's own
+// screen (2026-10-28): the built-in browser stays beside it, so a lookup
+// never opens a window in front of them (HOST_SCREEN_RULE in server/surface.ts).
+async function mountTurnBuiltinBrowser(state: TurnState, host: StartTurnHost): Promise<void> {
+  state.mountedComputer = host.surfaceOfComputerKind(state.computerKind);
+  if (state.computerKind === "local") host.hostScreenTurns.set(state.threadId, { botId: state.bot.id, generation: state.dispatchClaimId });
+  else host.hostScreenTurns.delete(state.threadId);
+  if (
+    state.liveBot &&
+    state.plan.browser &&
+    !(state.plan.computer === undefined && state.mountedComputer && state.mountedComputer !== "local") &&
+    // On the person's computer, web pages open in their own browser
+    // (sagax-desktop browse), on their network, not on this server.
+    // Auto keeps the built-in browser: it is one of the places it picks.
+    !(state.turnPlace.target === "user-desktop" && !state.turnAuto?.auto && state.integrations.custom?.[host.DESKTOP_BRIDGE_MCP_NAME]) &&
+    host.builtInBrowserEnabled(host.cfg) &&
+    state.liveBot.browser !== false &&
+    state.instance.adapter.capabilities.browserMcp === true
+  ) {
+    const selectedProfile = state.liveBot.browserProfile;
+    if (!state.warmOnly) host.turnTrace(state.threadId, "place-browser");
+    state.browser = await host.browserIntegration(state.bot.id, selectedProfile, { threadId: state.threadId, generation: state.dispatchClaimId });
+    if (!state.warmOnly) host.turnTrace(state.threadId, "browser-ready");
+    if (state.browser) state.integrations.browser = state.browser.integration;
+    // The browser lost its frame source when the Electron surface was
+    // removed: previewCapture is set by the computer branches, and nothing
+    // replaced it here. A bot with only a browser was pictured not at all;
+    // a bot with both was pictured on its desktop even while the work was a
+    // web page, because agent-browser runs its own headless Chrome on the
+    // host rather than inside that desktop.
+    if (state.browser) {
+      const frame = { binaryPath: state.browser.spec.command, env: state.browser.spec.env };
+      const session = state.browser.session;
+      // The preview shares the profile with tool calls: claim the same
+      // exclusive browser:<session> resource the tools/call path claims,
+      // and skip the frame while another thread holds it.
+      state.browserCapture = async () => {
+        const owner = host.turnResourceOwners.get(state.threadId);
+        if (!owner || !host.claimTurnResource(owner, `browser:${session}`)) throw new Error("another thread is using this browser");
+        return host.browserRuntime.previewFrame(session, () => host.agentBrowserFrame(frame));
+      };
+    }
+  }
 }

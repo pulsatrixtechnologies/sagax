@@ -161,6 +161,14 @@ function opensToolsPage(action: Action): boolean {
 /** The routine an older link named, in the existing side panel. No panel when
  * the routine and its bot are both unknown: the list stays, as the empty
  * page did. A run log or the webhooks view is not this. */
+/** A routine address that arrived before the first listing stays on the list.
+ * That listing resolves it. A later refresh does not, so a closed panel stays closed. */
+export function settlePendingRoutinePanel(state: AppState, reduce: ReduceFn): AppState {
+  if (state.activeView !== "routines" || state.settingsOpen) return state;
+  if (legacyProfileView({ ...state, activeView: "routines" }) !== "routine-detail") return state;
+  return shownRoutinePanel(state, reduce);
+}
+
 function shownRoutinePanel(state: AppState, reduce: ReduceFn): AppState {
   const id = state.routinesFocus.routineId ?? state.routinesFocus.editRoutineId;
   if (!id) return state;

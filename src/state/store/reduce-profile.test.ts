@@ -310,6 +310,30 @@ describe("a named routine opens the existing side panel (D-20261207-078)", () =>
     });
   });
 
+  it("a routine address that arrives before the list loads opens the panel once the list arrives", () => {
+    const loading: AppState = { ...withRoutines, routines: [], routinesLoadState: "loading" };
+    const asked = reducer(loading, { type: "showProfile", view: "routine-detail", routineId: "r1" });
+    expect(asked.settingsOpen).toBe(false);
+    expect(asked.routinesFocus.routineId).toBe("r1");
+    expect(currentProfileView(asked)).toBe("routines");
+    const ready = reducer(asked, { type: "routinesHydrated", routines: withRoutines.routines, runs: [] });
+    expect(ready.settingsOpen).toBe(true);
+    expect(ready.botActivityTarget).toEqual({ botId: "ada", itemId: "routine:r1" });
+    expect(currentProfileView(ready)).toBe("routines");
+    const closed = reducer(ready, { type: "toggleSettings", open: false });
+    const again = reducer(closed, { type: "routinesHydrated", routines: withRoutines.routines, runs: [] });
+    expect(again.settingsOpen).toBe(false);
+  });
+
+  it("a run log named during the load stays the log", () => {
+    const loading: AppState = { ...withRoutines, routines: [], routinesLoadState: "loading" };
+    const asked = reducer(loading, { type: "showRoutines", section: "logs", routineId: "r1" });
+    const ready = reducer(asked, { type: "routinesHydrated", routines: withRoutines.routines, runs: [] });
+    expect(ready.settingsOpen).toBe(false);
+    expect(ready.botActivityTarget).toBeNull();
+    expect(currentProfileView(ready)).toBe("routines-logs");
+  });
+
   it("a run log filtered to one routine stays the log and does not open the panel", () => {
     const logs = reducer(withRoutines, { type: "showRoutines", section: "logs", routineId: "r1" });
     expect(currentProfileView(logs)).toBe("routines-logs");

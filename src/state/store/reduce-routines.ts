@@ -4,15 +4,18 @@ import type {Action, AppState} from "./model";
 import {trimRoutineRuns} from "./model";
 import { olderRunsSince, withOlderRoutineRuns } from "../routine-runs";
 import { webhookFromServer } from "../../../shared/webhooks";
+import { settlePendingRoutinePanel } from "./reduce-profile";
 
 export type ReduceFn = (state: AppState, action: Action) => AppState;
 
 export function reduceRoutines(state: AppState, action: Action, _reduce: ReduceFn): AppState | undefined {
   switch (action.type) {
-    case "routinesHydrated":
+    case "routinesHydrated": {
       // A listing without `routines` or `runs` (an older server, the gallery, a frame of the app
       // served where no API answers) hydrates as empty lists instead of throwing "runs is not iterable".
-      return { ...state, routines: Array.isArray(action.routines) ? action.routines : [], routineRuns: trimRoutineRuns(Array.isArray(action.runs) ? action.runs : []), routineRunsSince: action.since ?? null, routinesLoadState: "ready", ...(action.folders ? { routineFolders: action.folders } : {}) };
+      const next: AppState = { ...state, routines: Array.isArray(action.routines) ? action.routines : [], routineRuns: trimRoutineRuns(Array.isArray(action.runs) ? action.runs : []), routineRunsSince: action.since ?? null, routinesLoadState: "ready", ...(action.folders ? { routineFolders: action.folders } : {}) };
+      return state.routinesLoadState === "loading" ? settlePendingRoutinePanel(next, _reduce) : next;
+    }
     case "routineFoldersPatched":
       return { ...state, routineFolders: { ...state.routineFolders, [action.botId]: action.folders } };
     case "routinesLoadFailed":

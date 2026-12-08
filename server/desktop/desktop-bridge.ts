@@ -238,7 +238,7 @@ const appTag = (session: string) => createHash("sha256").update(`sagax-desktop-a
 export type DesktopChatUpdates = { chunk(value: unknown): Promise<boolean> };
 type JobUpdates = ((message: string) => void) | DesktopChatUpdates;
 type Job = { id: string; operation: DesktopBridgeOperation; active: () => boolean; sent: boolean; resolve: (result: unknown) => void; reject: (error: Error) => void; cancel: () => void; progress?: (message: string) => void; progressCount: number; chat?: DesktopChatUpdates };
-type Bridge = { registration: DesktopBridgeRegistration; session: string; person: string; secret: string; seen: number; connectedAt: number; jobs: Map<string, Job>; wake?: () => void; system?: DesktopSystemInfo };
+type Bridge = { registration: DesktopBridgeRegistration; session: string; person: string; secret: string; seen: number; connectedAt: number; jobs: Map<string, Job>; wake?: () => void; polls: number; system?: DesktopSystemInfo };
 
 const failure = (message: string, status = 409, code?: string) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 const normalize = (value: string | null | undefined) => value?.trim().toLowerCase() || null;
@@ -468,7 +468,7 @@ export class DesktopBridges {
     for (const other of others) this.fold(person, other, registration.name);
     if (this.bridges.size >= TOTAL) throw failure("Too many connected desktops", 503);
     const at = this.now();
-    const bridge: Bridge = { registration, session, person, secret, seen: at, connectedAt: at, jobs: new Map() };
+    const bridge: Bridge = { registration, session, person, secret, seen: at, connectedAt: at, jobs: new Map(), polls: 0 };
     this.bridges.set(key, bridge);
     this.remember(bridge);
   }
@@ -762,10 +762,17 @@ export class DesktopBridges {
     };
     const queued = next();
     if (queued) return queued;
-    await new Promise<void>(resolve => {
-      const timer = setTimeout(() => { entry.wake = undefined; resolve(); }, wait);
-      entry.wake = () => { clearTimeout(timer); entry.wake = undefined; resolve(); };
-    });
+    // A parked poll is a real one waiting for a job ahead of it: while it
+    // waits, an unsent call of this computer is not "not taken" (D-20261207-056).
+    entry.polls++;
+    try {
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(() => { entry.wake = undefined; resolve(); }, wait);
+        entry.wake = () => { clearTimeout(timer); entry.wake = undefined; resolve(); };
+      });
+    } finally {
+      entry.polls--;
+    }
     this.authorize(id, session, secret);
     if (!listening()) return null;
     entry.seen = this.now();
@@ -902,7 +909,7 @@ export class DesktopBridges {
     return new Promise((resolve, reject) => {
       const id = randomUUID();
       const job: Job = { id, operation, active, sent: false, resolve, reject, progress: typeof onProgress === "function" ? onProgress : undefined, chat: typeof onProgress === "object" ? onProgress : undefined, progressCount: 0, cancel: () => {} };
-      job.cancel = armDesktopDeadline({ timeoutMs, sent: () => job.sent, onNotTaken: () => this.finish(bridge, job, failure("Your computer did not take this action. It looks offline. Nothing ran.", 409, "not_taken")), onUnknown: () => this.finish(bridge, job, failure(unknown)) });
+      job.cancel = armDesktopDeadline({ timeoutMs, sent: () => job.sent, watching: () => bridge.jobs.has(job.id) && (bridge.polls > 0 || bridge.jobs.size > 1), onNotTaken: () => this.finish(bridge, job, failure("Your computer did not take this action. It looks offline. Nothing ran.", 409, "not_taken")), onUnknown: () => this.finish(bridge, job, failure(unknown)) });
       bridge.jobs.set(id, job); bridge.wake?.();
     });
   }

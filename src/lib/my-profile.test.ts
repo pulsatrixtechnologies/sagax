@@ -10,22 +10,23 @@ const NOW = Date.UTC(2026, 10, 30, 15, 0);
 const HOUR = 3_600_000;
 
 describe("the profile's tabs (M-20261207-034, M-20261207-037, M-20261207-056)", () => {
-  it("are General, Achievements, Routines and Knowledge, in the mock-up's order; no Analytics tab before it works", () => {
-    expect(PROFILE_TABS).toEqual(["general", "achievements", "routines", "knowledge"]);
+  it("are General, Achievements, Routines, Knowledge and Analytics, in the mock-up's order", () => {
+    expect(PROFILE_TABS).toEqual(["general", "achievements", "routines", "knowledge", "analytics"]);
     expect(profileTabs({ achievements: true })).toEqual([...PROFILE_TABS]);
   });
 
   it("hide Achievements where the server keeps none, unless it is the tab on screen", () => {
-    expect(profileTabs({ achievements: false })).toEqual(["general", "routines", "knowledge"]);
+    expect(profileTabs({ achievements: false })).toEqual(["general", "routines", "knowledge", "analytics"]);
     expect(profileTabs({ achievements: false, current: "achievements" })).toEqual([...PROFILE_TABS]);
   });
 
-  it("General holds the level card, My team and My computers; Achievements, Routines and Knowledge their own", () => {
+  it("General holds the level card, My team and My computers; Achievements, Routines, Knowledge and Analytics their own", () => {
     const all = { remoteClient: false, achievementsReady: true };
     expect(profileTabSections("general", all)).toEqual(["level", "team", "computers"]);
     expect(profileTabSections("achievements", all)).toEqual(["achievements"]);
     expect(profileTabSections("routines", all)).toEqual(["routines"]);
     expect(profileTabSections("knowledge", all)).toEqual(["memory"]);
+    expect(profileTabSections("analytics", all)).toEqual(["analytics"]);
   });
 
   it("hide My team on a remote client and the level card until the achievements are read; My computers always shows (D-20261202-017)", () => {

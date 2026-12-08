@@ -53,8 +53,48 @@ const BOTS = [bot("ada", "Ada", { chiefOfStaff: true, activity: "working" }), bo
 const ROUTINES = [{ id: "r-brief", name: "Morning brief", botId: "ada", enabled: true, nextRunAt: NOW + 20 * HOUR, schedule: { type: "daily", time: "08:00", weekdays: [1, 2, 3, 4, 5] } }] as unknown as Routine[];
 const RUNS = [0, 1, 2, 3].map((index) => ({ id: `run-${index}`, routineId: "r-brief", botId: "ada", target: "bot", status: index === 3 ? "failed" : "completed", scheduledFor: NOW - (index * 24 + 2) * HOUR, createdAt: NOW - (index * 24 + 2) * HOUR })) as unknown as RoutineRun[];
 
+/** What GET /api/me/usage answers for the Analytics tab (lot 13): the person's own turns over a range, the hours
+ * their bots worked and each bot's share. Fictional figures. */
+export const usageFixture = {
+  total: { turns: 1_000 },
+  hoursSaved: 12.5,
+  turnsByBot: [
+    { botId: "ada", botName: "Ada", turns: 600 },
+    { botId: "nimbus", botName: "Nimbus", turns: 400 },
+  ],
+  hoursByBot: [8.5, 4],
+};
+
+const UTC_DAY = 86_400_000;
+
+/** GET /api/me/usage for the range the page asked: one group per UTC day of that range, the newest days carrying
+ * more so the chart is not flat. `empty` is a first day: the route answers, with nothing in it. */
+function usageAnswer(query: string, empty = false): unknown {
+  const params = new URLSearchParams(query);
+  const from = Date.parse(`${params.get("from")}T00:00:00Z`);
+  const to = Date.parse(`${params.get("to")}T00:00:00Z`);
+  const days = Math.round((to - from) / UTC_DAY) + 1;
+  if (!Number.isFinite(days) || days <= 0) return { from: "", to: "", groupBy: "day", groups: [], total: { turns: 0 }, billing: null };
+  if (empty) return { from: new Date(from).toISOString(), to: new Date(to).toISOString(), groupBy: "day", groups: [], total: { turns: 0 }, hoursSaved: null, turnsByBot: [], hoursByBot: [], billing: null };
+  const groups = Array.from({ length: days }, (_, offset) => {
+    const at = from + (days - 1 - offset) * UTC_DAY;
+    return { key: `day:${new Date(at).toISOString().slice(0, 10)}`, label: new Date(at).toISOString().slice(0, 10), turns: 5 + (offset % 4) * 3 };
+  });
+  return {
+    from: new Date(from).toISOString(), to: new Date(to).toISOString(), groupBy: "day", groups,
+    total: usageFixture.total, hoursSaved: usageFixture.hoursSaved,
+    turnsByBot: usageFixture.turnsByBot, hoursByBot: usageFixture.hoursByBot, billing: null,
+  };
+}
+
 function answer(path: string, options: Required<Pick<ProfileFixture, "organization" | "data">>): unknown {
   const full = options.data === "full";
+  if (path.startsWith("/api/me/usage")) {
+    // a server from before the per-person usage route: the tab says so, it never invents a figure
+    if (options.data === "none") return null;
+    const query = path.includes("?") ? path.slice(path.indexOf("?") + 1) : "";
+    return usageAnswer(query, options.data === "empty");
+  }
   if (path === "/api/me/profile-summary") {
     return options.data === "none" ? null : {
       memory: full ? { notes: 128, proposals: 2, pinned: null } : { notes: 0, proposals: 0, pinned: null },
@@ -96,9 +136,11 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
   const cards: unknown[] = [];
   const reply = (body: unknown) => new Response(JSON.stringify(body ?? { error: "no route: GET" }), { status: body === null ? 404 : 200, headers: { "content-type": "application/json" } });
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-    const path = new URL(String(typeof input === "string" || input instanceof URL ? input : input.url), "http://localhost").pathname;
-    asked.push(path);
-    return reply(answer(path, options));
+    const url = new URL(String(typeof input === "string" || input instanceof URL ? input : input.url), "http://localhost");
+    // a read that carries a range (the Analytics tab's usage) is kept whole, its query and all; the rest by path
+    const asked_path = url.search ? `${url.pathname}?${url.searchParams.toString()}` : url.pathname;
+    asked.push(asked_path);
+    return reply(answer(asked_path, options));
   }));
   const snapshot = fixture.snapshot ?? profileSnapshot(options.data === "none" ? "empty" : options.data, fixture.settings);
   resetServerFeatures();

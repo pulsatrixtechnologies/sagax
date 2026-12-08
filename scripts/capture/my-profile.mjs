@@ -190,6 +190,11 @@ const GALLERIES = {
       { name: "profile-panel-bot", query: "view=profile&tab=general&panel=bot", wait: '[data-panel-bot="ada"]', full: true },
       { name: "profile-panel-routine", query: "view=profile&tab=routines&panel=routine", wait: "[data-routine-panel-page]", full: true },
       { name: "profile-knowledge", query: "view=profile&tab=knowledge", wait: '[data-bot-profile-row="pinned"]', full: true },
+      // Analytics (My profile v2 lot 13, M-20261207-034): the 7, 30 and 90 day ranges, and a first day
+      { name: "profile-analytics", query: "view=profile&tab=analytics", wait: "[data-my-analytics-tiles]", full: true },
+      { name: "profile-analytics-7", query: "view=profile&tab=analytics", click: "[data-my-analytics-days='7']", wait: "[data-my-analytics-tile]", full: true },
+      { name: "profile-analytics-90", query: "view=profile&tab=analytics", click: "[data-my-analytics-days='90']", wait: "[data-my-analytics-tile]", full: true },
+      { name: "profile-analytics-empty", query: "view=profile&tab=analytics&data=empty", wait: "[data-my-analytics-empty]", full: true },
       { name: "profile-own-computers", query: "view=profile&org=0", wait: '[data-my-profile-section="computers"] [data-bot-profile-row]', full: true },
       { name: "profile-remote-client", query: "view=profile&remote=1", wait: '[data-my-profile-section="computers"] [data-bot-profile-row]', full: true },
       { name: "profile-empty", query: "view=profile&data=empty", wait: '[data-my-profile-section="computers"] [data-page-empty]', full: true },

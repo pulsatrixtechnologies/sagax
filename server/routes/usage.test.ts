@@ -125,6 +125,34 @@ describe("GET /api/me/usage", () => {
     expect(ownUsageViewer({ kind: "session", via: "bearer", scopes: ["client"], session: {} as never }, true)).toBeNull();
   });
 
+  // My profile v2 lot 13 (M-20261207-034): the figures the Analytics tab reads and the ledger's groups do not
+  // carry. The hours are the person's own turns' durationMs; the bot share is over their own turns only.
+  it("adds the hours the person's bots worked and each bot's share, over their own turns only", async () => {
+    await appendUsage(dataDir, {
+      at: "2026-10-13T09:00:00.000Z", botId: "ada-bot", botName: "Ada", threadId: "t-ada-long", instanceId: "claude", driverKind: "claudeAgent",
+      model: "claude-test", input: 10, output: 5, costUsd: 1, durationMs: 3_600_000 * 2 + 1_800_000, trigger: { kind: "user", principalId: ADA, email: "ada@example.test" },
+    });
+    const api = await serve();
+    const mine = await api(`/api/me/usage?${RANGE}&groupBy=bot`, ADA);
+    expect(mine.status).toBe(200);
+    // the turns that carry no duration are left out of the hours; 2.5 h is the one that does
+    expect(mine.body.hoursSaved).toBeCloseTo(2.5);
+    expect(mine.body.turnsByBot).toEqual([
+      { botId: "ada-bot", botName: "ada-bot", turns: 3 },
+      { botId: "ada-routine", botName: "ada-routine", turns: 1 },
+    ]);
+    expect(mine.body.hoursByBot).toEqual([2.5, null]);
+    // another person's turns never ride along
+    const text = JSON.stringify(mine.body);
+    expect(text).not.toContain("bob");
+    expect(text).not.toContain("server-bot");
+    // a range with no turn at all: no hours, no bot, never a zero that reads as data
+    const empty = await api("/api/me/usage?from=2026-09-01&to=2026-09-15&groupBy=bot", ADA);
+    expect(empty.body.hoursSaved).toBeNull();
+    expect(empty.body.turnsByBot).toEqual([]);
+    expect(empty.body.hoursByBot).toEqual([]);
+  });
+
   it("gives the solo owner's paired device the owner's turns", async () => {
     const api = await serve(false);
     const owner = await api(`/api/me/usage?${RANGE}&groupBy=bot`, undefined);

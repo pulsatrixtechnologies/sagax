@@ -33,6 +33,48 @@ import { buildUsageTraces, parseTracePaging, USAGE_TRACE_MAX_JOBS } from "../usa
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
+const HOUR_MS = 3_600_000;
+const round = (value: number) => Math.round(value * 10_000) / 10_000;
+
+/** My profile v2 lot 13 (M-20261207-034): the figures GET /api/me/usage adds
+ * over the ledger's groups, which carry neither. One person's own turns only,
+ * the rows this route already kept for them.
+ * - hoursSaved: sum of the turns' durationMs in hours, the time their bots
+ *   worked for them; null when no turn of the range carries a duration.
+ * - turnsByBot: each bot's share, turns first then name; `hoursByBot` is
+ *   aligned with it, null for a bot whose turns carry no duration. */
+export function ownTurnFigures(rows: readonly UsageRow[]): {
+  hoursSaved: number | null;
+  turnsByBot: Array<{ botId: string; botName: string; turns: number }>;
+  hoursByBot: Array<number | null>;
+} {
+  const bots = new Map<string, { botName: string; turns: number; durationMs: number; durationKnown: boolean }>();
+  let durationMs = 0;
+  let durationKnown = false;
+  for (const row of rows) {
+    const id = typeof row.botId === "string" && row.botId ? row.botId : "unknown";
+    let bot = bots.get(id);
+    if (!bot) {
+      bot = { botName: row.botName || row.botId || id, turns: 0, durationMs: 0, durationKnown: false };
+      bots.set(id, bot);
+    }
+    bot.turns += 1;
+    const duration = typeof row.durationMs === "number" && Number.isFinite(row.durationMs) ? row.durationMs : null;
+    if (duration !== null) {
+      bot.durationMs += duration;
+      bot.durationKnown = true;
+      durationMs += duration;
+      durationKnown = true;
+    }
+  }
+  const ordered = [...bots.entries()].sort((a, b) => b[1].turns - a[1].turns || a[0].localeCompare(b[0]));
+  return {
+    hoursSaved: durationKnown ? round(durationMs / HOUR_MS) : null,
+    turnsByBot: ordered.map(([botId, bot]) => ({ botId, botName: bot.botName, turns: bot.turns })),
+    hoursByBot: ordered.map(([, bot]) => (bot.durationKnown ? round(bot.durationMs / HOUR_MS) : null)),
+  };
+}
+
 export interface UsageRouteDeps {
   dataDir: string;
   /** Lot S1: the whole ledger as this caller reads it (another person's
@@ -108,13 +150,18 @@ export function createUsageRoutes(deps: UsageRouteDeps): RouteHandler {
       const groupBy = requested as UsageGroupBy;
       const prices = deps.prices();
       res.setHeader("cache-control", "no-store");
+      const rows = usageRowsFor(readUsage(deps.dataDir, range), viewer);
       // No budget: the cap and the month's spend are the installation's, not the person's.
       return json(res, 200, {
         from: range.from.toISOString(),
         to: range.to.toISOString(),
         groupBy,
-        ...summarizeUsage(usageRowsFor(readUsage(deps.dataDir, range), viewer), groupBy, prices),
+        ...summarizeUsage(rows, groupBy, prices),
         billing: prices ? { currency: deps.currency() } : null,
+        // My profile v2 lot 13 (M-20261207-034): the hours the person's bots
+        // worked and each bot's share of their turns, which the groups do not
+        // carry. Read on every groupBy: one answer per range.
+        ...ownTurnFigures(rows),
       });
     }
     // GET /api/me/usage/traces (2026-10-23): the caller's OWN per-job traces

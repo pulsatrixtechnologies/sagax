@@ -12,7 +12,7 @@ import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { settingsTarget } from "@/lib/settings-sections";
 import { currentProfileView } from "@/state/store/reduce-profile";
-import { mountProfile, PIN, profileSnapshot, type MountedProfile } from "./my-profile-fixture";
+import { mountProfile, PIN, profileSnapshot, usageFixture, type MountedProfile } from "./my-profile-fixture";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -140,10 +140,10 @@ describe("My profile: the head", () => {
 });
 
 describe("My profile: the tabs", () => {
-  it("are General, Achievements, Routines and Knowledge, General first, holding the level card, My team and My computers", async () => {
+  it("are General, Achievements, Routines, Knowledge and Analytics, General first, holding the level card, My team and My computers", async () => {
     const { container } = await open();
     const snapshot = profileSnapshot("full");
-    expect(tabs(container)).toEqual([["general", "General", "true"], ["achievements", "Achievements", "false"], ["routines", "Routines", "false"], ["knowledge", "Knowledge", "false"]]);
+    expect(tabs(container)).toEqual([["general", "General", "true"], ["achievements", "Achievements", "false"], ["routines", "Routines", "false"], ["knowledge", "Knowledge", "false"], ["analytics", "Analytics", "false"]]);
     expect(container.querySelector("[role=tablist]")?.getAttribute("aria-label")).toBe("My profile sections");
     expect(panel(container)).toBe("general");
     expect(text(container, "[data-my-profile-level] strong")).toBe(`Level ${snapshot.level.level}`);
@@ -153,9 +153,8 @@ describe("My profile: the tabs", () => {
       ["team-map", "4 bots · Open the map"],
       ["remote", "3 computers · Open"],
     ]);
-    // Browse Bots is not a section of the profile (D-20261202-021), and Analytics has no tab before its lot
+    // Browse Bots is not a section of the profile (D-20261202-021)
     expect(container.textContent).not.toContain("Browse Bots");
-    expect(container.textContent).not.toContain("Analytics");
   });
 
   it("each tab switches in place, the profile's view and head kept", async () => {
@@ -365,7 +364,7 @@ describe("My profile: with nothing yet", () => {
   it("on a server from before achievements and the summary: no level, no gear, no Achievements tab, the Memory row alone", async () => {
     const mounted = await open({ data: "none" });
     const { container } = mounted;
-    expect(tabs(container).map(([id]) => id)).toEqual(["general", "routines", "knowledge"]);
+    expect(tabs(container).map(([id]) => id)).toEqual(["general", "routines", "knowledge", "analytics"]);
     expect(sections(container)).toEqual(["team", "computers"]);
     expect(container.querySelector("[data-my-profile-level]")).toBeNull();
     expect(container.querySelector("[data-my-profile-stats]")).toBeNull();
@@ -375,5 +374,56 @@ describe("My profile: with nothing yet", () => {
     expect(rows(container, "knowledge")).toEqual(["memory"]);
     expect(text(container, '[data-bot-profile-row="memory"] [data-card-row-open]')).toContain("What your bots know about you");
     expect(text(container, '[data-bot-profile-row="memory"]')).not.toContain("notes");
+  });
+});
+
+describe("My profile: the Analytics tab (lot 13, M-20261207-034)", () => {
+  it("draws the person's own tiles, the per-day activity and each bot's share, from the routes they already read", async () => {
+    const mounted = await open();
+    await tab(mounted, "analytics");
+    const container = mounted.container;
+    expect(container.querySelector("[data-my-profile-section='analytics']")).not.toBeNull();
+    // the range switch: 7, 30 and 90 days, 30 on screen
+    expect([...container.querySelectorAll("[data-my-analytics-days]")].map((button) => [button.getAttribute("data-my-analytics-days"), button.getAttribute("aria-pressed")])).toEqual([
+      ["7", "false"], ["30", "true"], ["90", "false"],
+    ]);
+    // the messages tile counts the person's own turns; the hours tile reads the route's own figures
+    expect(text(container, "[data-my-analytics-tile='messages']")).toContain(usageFixture.total.turns.toLocaleString("en-US"));
+    expect(text(container, "[data-my-analytics-tile='hours']")).toContain("12.5");
+    // the streak tile is the achievements snapshot's own streak
+    expect(text(container, "[data-my-analytics-tile='streak']")).toContain("6");
+    // no "tasks finished" tile: the mock-up's figure has no source
+    expect(container.querySelector("[data-my-analytics-tile='tasks']")).toBeNull();
+    // the chart has one bar per day of the range
+    const bars = container.querySelectorAll("[data-my-analytics-chart] [role=img] > div");
+    expect(bars).toHaveLength(30);
+    // the bots, most first
+    expect(rows(container, "analytics")).toEqual(["ada", "nimbus"]);
+    expect(text(container, '[data-bot-profile-row="ada"]')).toContain("600 messages");
+    expect(text(container, '[data-bot-profile-row="ada"]')).toContain("60 %");
+  });
+
+  it("asks GET /api/me/usage for the range on screen, and refetches when the range changes", async () => {
+    const mounted = await open();
+    await tab(mounted, "analytics");
+    const asks = () => mounted.asked.filter((path) => path.startsWith("/api/me/usage?"));
+    expect(asks()).toHaveLength(1);
+    expect(asks()[0]).toContain("groupBy=day");
+    await mounted.click("[data-my-analytics-days='7']");
+    expect(asks()).toHaveLength(2);
+    const range = new URL(`http://localhost${asks()[1]}`).searchParams;
+    expect(range.get("groupBy")).toBe("day");
+    expect(Math.round((Date.parse(range.get("to")!) - Date.parse(range.get("from")!)) / 86_400_000)).toBe(6);
+  });
+
+  it("is empty when the server answers nothing, and never shows a card of zeros", async () => {
+    const mounted = await open({ data: "empty" });
+    await tab(mounted, "analytics");
+    const container = mounted.container;
+    expect(container.querySelector("[data-my-analytics-empty]")).not.toBeNull();
+    expect(container.querySelector("[data-my-analytics-tiles]")).toBeNull();
+    expect(container.querySelector("[data-my-analytics-chart]")).toBeNull();
+    // the range switch stays, so the person can look at another range
+    expect(container.querySelectorAll("[data-my-analytics-days]")).toHaveLength(3);
   });
 });

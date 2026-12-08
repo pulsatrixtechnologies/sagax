@@ -1347,10 +1347,9 @@ import { awaySkipsDetail, LocalAwayTracker, verdictFromPresence, type AwayVerdic
 import { createPersonLabelRoutes } from "./routes/person-labels.ts";
 import { createMeAvatarRoutes } from "./routes/me-avatar.ts";
 import { createPersonProductsRoutes, createSaveProductKeyCard, createSetProductKey } from "./routes/person-products.ts";
-import { productKeyCardShownText, productKeyResumeText } from "../shared/person-products.ts";
+import { productKeyCardShownText, productKeyResumeText, type PersonProduct } from "../shared/person-products.ts";
 import { createPersonProductsClient } from "./perspicax/person-products.ts";
 import { createRecordCardsClient } from "./perspicax/record-cards.ts";
-import type { PersonProduct } from "../shared/person-products.ts";
 import { createRecordLinks } from "./perspicax/record-links.ts";
 import { SeenRecords } from "./perspicax/seen-records.ts";
 import { createRecordCardsRoutes, recordReadOrgRule } from "./routes/record-cards.ts";
@@ -1860,6 +1859,7 @@ import { createOfficeTurnText } from "./index-leaves/officeTurnText.ts";
 import { createOrgBotAttachments } from "./index-leaves/orgBotAttachments.ts";
 import { createOrgBotFileRoots } from "./index-leaves/orgBotFileRoots.ts";
 import { createOrgEngineInput } from "./index-leaves/orgEngineInput.ts";
+import { orgBotAccountConsoleRoutes, orgBotAccountHolderBots } from "./index-leaves/orgBotAccounts.ts";
 import { createOwnAttachmentRoots } from "./index-leaves/ownAttachmentRoots.ts";
 import { createOwnerSettingsForbidden } from "./index-leaves/ownerSettingsForbidden.ts";
 import { createPatchRoutineAs } from "./index-leaves/patchRoutineAs.ts";
@@ -21856,7 +21856,7 @@ resumeEngineReconnectForPerson = (person, engineName) => {
   for (const run of routines.listRuns()) {
     if (run.runAs === person) botIds.push(run.botId);
   }
-  routines.resumeEngineReconnectWaits(botIds, engineName);
+  routines.resumeEngineReconnectWaits([...botIds, ...orgBotAccountHolderBots(DATA_DIR, person)], engineName); // D-20261207-043: their sign-ins named for bots
 };
 // ── proactive wakes (2026-10-30, completed 2026-11-01) ───────────────
 // Off or on. When on, events wake a background run at the bot's ordinary
@@ -34023,6 +34023,7 @@ const orgAdmin = createOrgAdminRoutes({
     ...opsRoutes(orgOpsDeps),
     ...enginesRoutes(orgEnginesDeps),
     ...computersRoutes(orgComputersDeps),
+    ...orgBotAccountConsoleRoutes(getLeafHost),
   ],
   // The console's file browser (Perspicax 2026-10-08, slice 1: read only).
   // lot S1: a surface bot is no admin's to browse (adminBotOf)

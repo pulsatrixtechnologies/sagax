@@ -291,10 +291,10 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/tasks\/[\w-]+\/compact$/ }, // #5367: compact this conversation (person's own bot)
   { methods: ["PATCH"], path: /^\/api\/bots\/[\w-]+\/profile$/ },
   // A bot's own parallel conversations, automatic recovery and tool access
-  // (server/routes/bot-runtime-settings.ts): the handler lets through the
-  // bot's owner (with bots.behaviour / bots.tools) or an admin; an
-  // admin-tier grant stays an admin's.
-  { methods: ["GET", "PATCH"], path: /^\/api\/bots\/[\w-]+\/runtime-settings$/ },
+  // (server/routes/bot-runtime-settings.ts, bots.behaviour / bots.tools; an
+  // admin-tier grant stays an admin's), and its organization accounts
+  // (bot-org-accounts.ts, D-20261207-044): the bot's owner or an admin.
+  { methods: ["GET", "PATCH"], path: /^\/api\/bots\/[\w-]+\/(?:runtime-settings|org-accounts)$/ },
   // #1137: a group's override of who pays for one bot
   // (server/routes/group-bot-payer.ts): the bot's owner or an admin.
   { methods: ["PUT"], path: /^\/api\/groups\/[\w-]+\/bot-payer$/ },

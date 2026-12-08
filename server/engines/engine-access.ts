@@ -18,6 +18,7 @@ import { USER_SANDBOX_MCP_NAME } from "../sandbox/user-sandbox-routing.ts";
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { parseGrokGatewayToolId } from "../../shared/grok-cloud-connectors.ts";
 import { currentAgentToolName } from "../../shared/agent-tool-renames.ts";
+import type { OrgBotAccountsOfBot } from "../org/org-bot-accounts.ts";
 
 export type EngineAccessRefusal = "engine_missing" | "no_access";
 
@@ -26,14 +27,17 @@ export type EngineAccessRefusal = "engine_missing" | "no_access";
  *   - person: a person's message; with no principal id the person is
  *     unknown and never counts as the owner;
  *   - operator: the operator at this computer (a loopback request);
- *   - owner-routine: a routine, webhook or other automation; `principalId`
- *     is the person it runs as (slice 6: its runAs), absent the owner;
+ *   - owner-routine: a routine, a webhook or the bot's own proactive wake
+ *     (D-20261207-054); `principalId` is the person it runs as (slice 6:
+ *     its runAs), absent the owner;
  *   - peer: another bot's hop (ask_bot, delegation, an opened thread, an
  *     aside, a Primary Bot's retry). `principalId` is whoever the source turn spoke
  *     for ("" when that was an unknown person); absent, the requesting bot's
  *     owner speaks. `routinePayer` (2026-10-01): on a routine's hop, whose
  *     credentials the routine runs on (its bot's owner), carried along the
- *     hops. `routine` marks a hop a routine or other automation
+ *     hops. `routineOrgAccounts` (D-20261207-053): the organization accounts
+ *     that routine follows, carried the same way, so a teammate is not billed
+ *     to a personal account. `routine` marks a hop a routine or other automation
  *     started, directly or through other hops: from slice 6 it reaches
  *     Perspicax only through the routine delegation of the person it speaks
  *     for, never through a sign-in. */
@@ -54,7 +58,7 @@ export type TurnSpeaker =
   | { origin: "owner-routine"; principalId?: string }
   /** `routineTrigger`: what started the routine a `routine` hop descends
    * from ("schedule", "manual", "webhook"), when known. */
-  | { origin: "peer"; fromBotId?: string; principalId?: string; routine?: true; routinePayer?: string; routineTrigger?: string; routineOwnerAuthorization?: RoutineOwnerAuthorization };
+  | { origin: "peer"; fromBotId?: string; principalId?: string; routine?: true; routinePayer?: string; routineTrigger?: string; routineOwnerAuthorization?: RoutineOwnerAuthorization; routineOrgAccounts?: OrgBotAccountsOfBot };
 
 /** A turn a routine or other automation started, directly or through hops. */
 export function routineLineage(speaker: TurnSpeaker): boolean {
@@ -92,12 +96,14 @@ export function speakerPrincipal(speaker: TurnSpeaker, ownerPrincipalId: string,
 /** The notification body for a refused turn (never provider text). A
  * no_access turn is the payer's to fix: the person who speaks, or the
  * owner for the bot's routines (engine-credentials.ts). */
-export function engineAccessNotice(reason: EngineAccessRefusal | "key_refused", engine: string, refusal: { payer?: "speaker" | "owner"; cause?: "payer_disabled" | "no_credentials" | "server_engine_not_allowed" | "owner_model_offline" | "sign_in_expired" | "act_as_personal_refused" | "confirm_paid_key" | "personal_keys_disabled"; routine?: boolean; ownerName?: string; error?: string } = {}): string {
+export function engineAccessNotice(reason: EngineAccessRefusal | "key_refused", engine: string, refusal: { payer?: "speaker" | "owner"; cause?: "payer_disabled" | "no_credentials" | "server_engine_not_allowed" | "owner_model_offline" | "sign_in_expired" | "act_as_personal_refused" | "confirm_paid_key" | "personal_keys_disabled" | "org_account_waiting"; routine?: boolean; ownerName?: string; error?: string } = {}): string {
   if (reason === "engine_missing") return `This bot uses ${engine}, which is not installed on this server.`;
   if (refusal.cause === "act_as_personal_refused") return refusal.error || "Acting as a role cannot use this person's account or API key unless they allowed it.";
   if (refusal.cause === "confirm_paid_key") return refusal.error || "Continuing would use a paid API key. Confirm that charge before this turn uses it.";
   if (refusal.cause === "personal_keys_disabled") return refusal.error || "Personal API keys are turned off for this organization.";
   if (refusal.cause === "sign_in_expired") return `Your ${engine} sign-in has expired. Reconnect ${engine} to keep using this bot.`;
+  // D-20261207-043: never the owner's own account meanwhile
+  if (refusal.cause === "org_account_waiting") return `This routine waits: the organization's ${engine} account for this bot cannot serve now. It never runs on its owner's own account; an admin signs that account in again.`;
   if (refusal.cause === "owner_model_offline") return `${refusal.ownerName?.trim() || "The owner"}'s model isn't reachable right now.`;
   if (reason === "key_refused") return "The provider refused this bot's key.";
   if (refusal.cause === "payer_disabled") {

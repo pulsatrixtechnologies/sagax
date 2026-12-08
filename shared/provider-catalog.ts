@@ -33,6 +33,7 @@ import {
 import type { AnnouncedModels, LocalModelUse } from "./local-model-engines.ts";
 import { onlyAccountOffering } from "./model-accounts.ts";
 import { turnsPayer } from "./org-engine-readiness.ts";
+import { connectionServesBots } from "./org-bot-account.ts";
 
 /** One engine instance as GET /api/instances lists it (the fields read here). */
 export interface CatalogInstance extends ProviderInstanceFacts {
@@ -182,6 +183,10 @@ export interface CatalogConnection {
    * its installation keys and an engine its key runs for this person; the
    * person otherwise; nobody for this computer. Absent from an older server. */
   payer?: ConnectionPayer;
+  /** D-20261207-039: an organization administrator can name this sign-in,
+   * in the Perspicax console, to pay the routines of bots they choose
+   * (shared/org-bot-account.ts). Absent: it cannot. */
+  forBots?: true;
 }
 
 export interface CatalogEngine {
@@ -304,6 +309,7 @@ function connectionOf(instance: CatalogInstance, provider: ProviderRef, input: C
     recommended: recommendedHarness(source, input.place, instance.driverKind),
     uses: forPerson(uses, payer, input),
     payer,
+    ...(connectionServesBots({ place: input.place, kind, driver: instance.driverKind }) ? { forBots: true as const } : {}),
   };
 }
 

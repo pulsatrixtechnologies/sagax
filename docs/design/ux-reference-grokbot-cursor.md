@@ -2203,9 +2203,12 @@ Rules that hold at every width:
   and an arrow); under it a quiet row in small text, the model chip at the
   left and the context and usage meter at the right. No limit dot and no
   separate controls under the field. Detail: `docs/model-modes.md`.
-- Usage by account (M-20261125-084): the account menu's Usage and the
-  meter's usage detail draw one row per account, its two windows side by
-  side, as Settings > Usage limits does; never a row per window.
+- Usage by account (D-20261208-033): the account menu, composer meter and
+  tray share a dense table. Each row names the provider and plan above the
+  account and the reset of its fullest limit, or the alert and return time.
+  Session columns follow duration, then Week, then Other for an unnamed
+  window. Each cell shows a right-aligned percent and a slim bar, or a dash.
+  The current row is highlighted and the count stays above the scrolling rows.
 - No token figure in the header (owner 2026-11-25, M-20261125-076): the
   conversation's share of its model's window reads in the meter under the
   message box. The exact cost lives in Settings > Usage and in the bot's
@@ -2341,12 +2344,10 @@ Rules that hold at every width:
   row: "Update available" in the accent, in the menu's 14/20 regular, on a
   10px card (10px by 12px padding), then Install at 13/18. Then the usage
   line with its percent (its side card, the same menu values, at least
-  228px wide: one row per engine window, the engine and its plan on the
-  first line, the window and its reset on the second, the percent and the
-  star on one right edge; as wide as its longest row up to 400px or the
-  window less 24px, past which a line wraps inside its column, so a French
-  reset line never runs under its percent and a long plan is never cut;
-  the month's cost, a hairline, View usage). Rows are hovered at 6% of the
+  228px wide when the window allows: the account table from the composer
+  meter, up to 400px or the window less 24px. The available count stays at
+  the top and the month's cost, a hairline and View usage stay at the foot).
+  Rows are hovered at 6% of the
   ink and open or current at 8% (`bg-menu-hover`, `bg-menu-active`). Every
   side card (Usage, Help, Tools, Switch account) is placed as the
   reference's submenu: 4px over its row's trailing edge, so it sits a little
@@ -2354,7 +2355,7 @@ Rules that hold at every width:
   bottom and, at the top, under the window's top bar (56px, so it never
   covers the top bar's controls): shifted up near the bottom, flipped to the
   other side when the right is full. Past the window's height only the
-  engines' rows scroll: the month's cost and View usage stay pinned as the
+  account rows scroll: the month's cost and View usage stay pinned as the
   card's foot, a hairline parts them from the rows, and the rows end through
   a row (60% of it shows) under a 20px fade, so the card never looks
   complete with rows hidden (before

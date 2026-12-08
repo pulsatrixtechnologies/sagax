@@ -262,9 +262,11 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
       expect(usage.label).toBe("Utilisation");
       expect(usage.value).toBe("42\u00a0%");
       expect(usage.label).toBe("Utilisation");
-      // #5406: the accounts are one entry, the usage pill's own detail
+      // #5406, D-20261208-033: the accounts are one entry, the usage pill's
+      // own dense table; View usage shares the foot line, no separator
       expect(usage.submenu!.map((entry) => entry.key)).toEqual(["accounts", "month-cost", "view-usage"]);
-      expect(usage.submenu!.find((entry) => entry.key === "view-usage")).toMatchObject({ label: "Voir l'utilisation", separatorBefore: true });
+      expect(usage.submenu!.find((entry) => entry.key === "view-usage")).toMatchObject({ label: "Voir l'utilisation" });
+      expect(usage.submenu!.find((entry) => entry.key === "view-usage")!.separatorBefore).toBeUndefined();
       const bare = items({ usagePercent: null, usageRows: [], monthCost: null }).find((entry) => entry.key === "usage")!;
       expect(bare.value).toBeUndefined();
       expect(bare.submenu!.map((entry) => entry.key)).toEqual(["view-usage"]);
@@ -285,13 +287,14 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     expect(top.tooltip).toBe("Usage · Codex Business · 100%");
   });
 
-  it("M-20261125-084, #5406: Usage › draws the accounts as the usage pill's detail (one row per account, never one per window), and nothing with no window", () => {
+  it("M-20261125-084, #5406, D-20261208-033: Usage › draws the accounts as the usage pill's dense table (one row per account, never one per window); an account with no window stays in the table", () => {
     const rows = [planRow({ id: "grok", name: "Grok", driver: "grok", plan: "Ultra", weekly: openWindow(87), fiveHour: openWindow(10) }), planRow({ id: "codex", name: "Codex", driver: "codex", plan: "Business", fiveHour: openWindow(100) }), planRow({ id: "key", name: "Claude (API key)", state: "no-windows" })];
     const usage = items({ usageRows: rows, usageFavorite: { id: "grok", onToggle: noop } }).find((entry) => entry.key === "usage")!;
     expect(usage.submenu!.map((entry) => entry.key)).toEqual(["accounts", "month-cost", "view-usage"]);
     expect(usage.submenu![0]!.node, "the accounts are drawn by the usage detail (SidebarProfileMenu.usage-rows.dom.test.ts)").toBeTruthy();
+    // the API-key account has no window: the table still lists it (a dash says so)
     const none = items({ usageRows: [rows[2]!], usageFavorite: { id: null, onToggle: noop } }).find((entry) => entry.key === "usage")!;
-    expect(none.submenu!.map((entry) => entry.key)).toEqual(["month-cost", "view-usage"]);
+    expect(none.submenu!.map((entry) => entry.key)).toEqual(["accounts", "month-cost", "view-usage"]);
   });
 
   it("puts Keyboard shortcuts, Release notes, Check for updates and About under Help", () => {

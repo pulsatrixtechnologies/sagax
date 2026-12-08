@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useEngineLimits } from "@/lib/limit-resets";
 import { toggleUsageFavorite, useUsageFavorite } from "@/lib/usage-favorite";
-import { allAccounts } from "@/lib/usage-pill";
+import { accountDetails } from "@/lib/usage-pill";
 import { usePlanRows } from "./ChatUsageNotices";
 import { MENU_FIT_ROW, MENU_SURFACE } from "./menu-look";
 import { UsageAccountsDetail } from "./UsageAccountsDetail";
@@ -40,7 +40,7 @@ export function UsageTrayDetailHost() {
   }, [open]);
 
   if (!open) return null;
-  const accounts = allAccounts(rows, limits);
+  const accounts = accountDetails(rows, limits);
   return (
     <div className="pointer-events-none fixed inset-0 z-[60]" data-usage-tray-detail-host="">
       <div
@@ -51,12 +51,12 @@ export function UsageTrayDetailHost() {
         className={cn(
           MENU_SURFACE,
           MENU_FIT_ROW,
-          "pointer-events-auto absolute right-4 top-4 w-[min(520px,calc(100vw-32px))] max-w-none shadow-lg",
+          "pointer-events-auto absolute right-4 top-4 w-[min(400px,calc(100vw-32px))] max-w-none shadow-lg",
         )}
       >
         {accounts.length > 0
           ? <UsageAccountsDetail accounts={accounts} favorite={{ id: favorite, onToggle: toggleUsageFavorite }} />
-          : <p className="px-2 py-2 text-[13px] text-ink-secondary">{t("usageTrayDetail.empty")}</p>}
+          : <p className="px-2 py-2 text-ink-secondary">{t("usageTrayDetail.empty")}</p>}
       </div>
     </div>
   );

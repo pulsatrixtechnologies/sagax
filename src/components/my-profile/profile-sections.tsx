@@ -38,7 +38,7 @@ import { useModelLabel } from "../team-map/OrgCard";
 import "../achievements/achievements.css";
 
 /** Opens a view of the profile (the view table's names), with what it opens on. */
-export type OpenProfileView = (view: ProfileViewName, on?: { routineId?: string; noteId?: string }) => void;
+export type OpenProfileView = (view: ProfileViewName, on?: { routineId?: string; noteId?: string; focusSearch?: boolean }) => void;
 
 /** "70 runs in 7 days · Open": the section's figure, when there is one, then what the pill does. */
 function pill(figure: string | null, verb: string): string {

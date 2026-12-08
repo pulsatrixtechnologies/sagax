@@ -1,22 +1,69 @@
-// My profile's Knowledge tab (My profile v2, lot 1 [M-20261207-056]): what the person's bots know and follow. Its
-// heading names all of it, never "Memory": Memory is its first row, which opens the Memory view, with today's digest
-// under it (what waits for the person's yes, their newest pinned note). A server from before the profile summary
-// shows the Memory row alone, without a count.
-import { useMemo } from "react";
-import { Brain, Check, Pin } from "lucide-react";
+// My profile's Knowledge tab (My profile v2, lot 11 [M-20261207-056, D-20261207-047]): what the person's bots know
+// and follow. Memory is the first row. Global rules and Skills are managed from here (add, change, remove), through
+// the editors that already exist. A server from before these routes still shows the rows, without a count.
+import { useEffect, useMemo, useState } from "react";
+import { Brain, Check, Pin, Puzzle, Ruler } from "lucide-react";
 
 import { t } from "@/lib/i18n";
+import { globalRulesFollowed, type FollowedApprovalRule, type FollowedCustomRule } from "@/lib/knowledge-tab";
 import { relativeTime } from "@/lib/memory";
 import { useNewestPinnedNote, useProfileSummary } from "@/lib/profile-summary";
+import type { LocaleKey } from "@/locales";
+import { api } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { PageBody } from "../../content-page";
 import { readPins } from "../../memory-manager/memory-manager-helpers";
-import { CardRow, ProfileCard } from "../../profile-card";
+import { CardRow, ProfileCard, ProfileCardLink } from "../../profile-card";
+import { useProfileInnerBack } from "../ProfileViewFrame";
 import { count, OPENS, type OpenProfileView } from "../profile-sections";
+import { KnowledgeRulesWindow } from "./KnowledgeRulesWindow";
+
+function useFollowedRulesCount(): number | null {
+  const [custom, setCustom] = useState<FollowedCustomRule[] | null | undefined>(undefined);
+  const [approval, setApproval] = useState<FollowedApprovalRule[] | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    api<{ rules?: FollowedCustomRule[] }>("/api/custom-rules")
+      .then((body) => { if (live) setCustom(body.rules ?? []); })
+      .catch(() => { if (live) setCustom(null); });
+    api<{ rules?: FollowedApprovalRule[] }>("/api/approval-rules")
+      .then((body) => { if (live) setApproval(body.rules ?? []); })
+      .catch(() => { if (live) setApproval(null); });
+    return () => { live = false; };
+  }, []);
+  if (custom === undefined || approval === undefined) return null;
+  return globalRulesFollowed({ custom, approval });
+}
+
+function useInstalledSkillsCount(): number | null {
+  const [installed, setInstalled] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ skills?: unknown[] }>("/api/me/skills-library")
+      .then((body) => { if (live) setInstalled(Array.isArray(body.skills) ? body.skills.length : 0); })
+      .catch(() => { if (live) setInstalled(null); });
+    return () => { live = false; };
+  }, []);
+  return installed;
+}
+
+function followedState(n: number | null, one: LocaleKey, many: LocaleKey, hint: LocaleKey): string {
+  return [n === null ? "" : count(n, one, many), t(hint)].filter(Boolean).join(" · ");
+}
 
 export function KnowledgeTab({ onOpen, now = Date.now() }: { onOpen: OpenProfileView; now?: number }) {
+  const dispatch = useStoreDispatch();
   const summary = useProfileSummary();
   const pins = useMemo(() => readPins(), []);
   const pinned = useNewestPinnedNote(pins);
+  const rulesCount = useFollowedRulesCount();
+  const skillsCount = useInstalledSkillsCount();
+  const [rulesOpen, setRulesOpen] = useState(false);
+  useProfileInnerBack(() => {
+    if (!rulesOpen) return false;
+    setRulesOpen(false);
+    return true;
+  });
   const memory = summary.status === "ready" ? summary.summary.memory : null;
   const empty = memory !== null && memory.notes === 0 && memory.proposals === 0 && !pinned;
   const memoryState = [
@@ -27,7 +74,8 @@ export function KnowledgeTab({ onOpen, now = Date.now() }: { onOpen: OpenProfile
   return (
     <PageBody data-my-profile-sections="">
       <div data-my-profile-section="knowledge">
-        <ProfileCard title={t("myProfile.knowledge.title")} groupId="my-profile.knowledge">
+        <ProfileCard title={t("myProfile.knowledge.title")} groupId="my-profile.knowledge"
+          accessory={<ProfileCardLink data-my-profile-search="" onClick={() => onOpen("memory", { focusSearch: true })}>{t("myProfile.knowledge.search")}</ProfileCardLink>}>
           <CardRow rowId="memory" icon={<Brain />} label={t("sidebar.nav.memory")} state={memoryState} onOpen={() => onOpen("memory")} action={OPENS} />
           {memory !== null && memory.proposals > 0 && (
             <CardRow rowId="proposals" icon={<Check />} label={count(memory.proposals, "myProfile.memory.proposalOne", "myProfile.memory.proposals")} state={t("myProfile.memory.proposalsHint")} onOpen={() => onOpen("memory")}
@@ -37,8 +85,18 @@ export function KnowledgeTab({ onOpen, now = Date.now() }: { onOpen: OpenProfile
             <CardRow rowId="pinned" icon={<Pin />} label={pinned.title} onOpen={() => onOpen("memory-note", { noteId: pinned.key })} action={OPENS}
               state={[t("myProfile.memory.pinned"), pinned.source, pinned.updatedAt ? t("myProfile.memory.changed", { when: relativeTime(pinned.updatedAt, now) }) : ""].filter(Boolean).join(" · ")} />
           )}
+          <CardRow rowId="rules" icon={<Ruler />} label={t("myProfile.knowledge.rules")} action={OPENS} onOpen={() => setRulesOpen(true)}
+            state={followedState(rulesCount, "myProfile.knowledge.rulesOne", "myProfile.knowledge.rulesMany", "myProfile.knowledge.rulesHint")} />
+          {/* Lot 11b (D-20261207-047): a person-level file of written instructions, followed by every bot. Mount the
+              bot page's RULES.md editor here, between Global rules and Skills, once that file exists. Nothing opens
+              until then, so the row is not shown. */}
+          {/* Lot 12: the Library row. No person-wide library yet, so it is not shown. */}
+          <CardRow rowId="skills" icon={<Puzzle />} label={t("connectApps.kind.skills")} action={OPENS}
+            state={followedState(skillsCount, "myProfile.knowledge.skillsOne", "myProfile.knowledge.skillsMany", "myProfile.knowledge.skillsHint")}
+            onOpen={() => dispatch({ type: "togglePlugins", open: true, page: "skills", inProfile: true })} />
         </ProfileCard>
       </div>
+      {rulesOpen && <KnowledgeRulesWindow onClose={() => setRulesOpen(false)} />}
     </PageBody>
   );
 }

@@ -162,6 +162,23 @@ const answers: Array<[RegExp, () => unknown]> = [
   [/\/api\/bots\/ada\/memory$/, () => ({ botId: "ada", workspacePath: "", index: { bytes: 0 }, logs: [], topics: [{ path: "memory/release-checklist.md", name: fr ? "Liste de vérification de version.md" : "Release checklist.md", modifiedAt: now - 2 * HOUR }] })],
   [/\/api\/admin\/remote-sessions\/hosts$/, () => ({ available: true, hosts: data === "full" ? [{ hostId: "host-1", hostname: "demo-server", org: null, scope: "user", installedBy: null, enrolledAt: new Date(now - 90 * 24 * HOUR).toISOString(), expiresAt: new Date(now + 90 * 24 * HOUR).toISOString(), lastSeenAt: new Date(now - 20_000).toISOString(), revokedAt: null, state: "enrolled", os: "linux" }] : [] })],
   [/\/api\/bots\/[^/]+\/activity$/, () => ({ items: [], subagents: [], launchedAgents: [] })],
+  [/\/api\/custom-rules$/, () => (data === "none" ? null : { rules: data === "full" ? [
+    { id: "r-all", ownerId: "sam", when: "send the weekly note", behavior: "ask", botId: null, enabled: true, riskScope: [], createdAt: 1, updatedAt: 1, compiled: { recognized: true } },
+    { id: "r-ada", ownerId: "sam", when: "delete a folder", behavior: "deny", botId: "ada", enabled: true, riskScope: [], createdAt: 2, updatedAt: 2 },
+    { id: "r-org", ownerId: "sam", when: "pay an invoice", behavior: "deny", botId: null, org: true, enabled: true, riskScope: [], createdAt: 3, updatedAt: 3, compiled: { recognized: true } },
+  ] : [], orgPolicy: { alwaysAllow: true }, products: [] })],
+  [/\/api\/approval-rules$/, () => (data === "none" ? null : { rules: data === "full" ? [
+    { id: "a-all", botId: null, tool: "bash", scope: {}, behavior: "ask", description: "Ask before a shell command" },
+    { id: "a-ada", botId: "ada", tool: "bash", scope: {}, behavior: "allow", description: "Allow reading notes", botName: "Ada" },
+  ] : [] })],
+  [/\/api\/me\/skills-library$/, () => (data === "none" ? null : { skills: data === "full" ? [
+    { name: "release-notes", description: "Draft a release note", source: "local-import", enabled: true, tags: [], version: null, importedAt: "2026-12-01T00:00:00.000Z", warnings: [], assignedBots: [{ id: "ada", name: "Ada" }] },
+    { name: "standup", description: "Write the morning standup", source: "local-import", enabled: false, tags: [], version: null, importedAt: "2026-12-01T00:00:00.000Z", warnings: [], assignedBots: [] },
+  ] : [] })],
+  [/\/api\/mcp\/servers$/, () => ({ servers: [] })],
+  [/\/api\/me\/plugins$/, () => ({ marketplaces: [], plugins: [], policy: { mode: "any" }, engine: { loadsPlugins: false }, canChange: true })],
+  [/\/api\/plugins\/search$/, () => ({ featured: [] })],
+  [/\/api\/marketplaces$/, () => ({ marketplaces: [], officialErrors: {} })],
   [/\/api\/me\/desktop-bridge$/, () => ({ connected: true, tunnel: false, desktops: [], workplace: { place: "computer", network: "all" }, activity: [], devices: data === "full" ? [
     device("studio", "Demo notebook", "computer", { online: true, current: true, lastSeenAt: now, desktopId: "d1" }),
     device("phone-1", "Demo phone", "phone", {}), device("phone-2", "Demo tablet", "phone", { platform: "ipados", lastSeenAt: now - 26 * HOUR }), device("phone-3", "Spare phone", "phone", { lastSeenAt: now - 50 * HOUR }),

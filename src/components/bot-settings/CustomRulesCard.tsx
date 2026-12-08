@@ -85,6 +85,12 @@ export function customRulesForBot(rules: readonly CustomRuleRow[], botId: string
     .sort((a, b) => Number(a.botId === null) - Number(b.botId === null) || a.createdAt - b.createdAt));
 }
 
+/** Rules every bot follows: the organization's first, then the person's rules saved for all bots.
+ * A rule for one bot is left out. An organization rule is listed once. */
+export function rulesForAllBots(rules: readonly CustomRuleRow[]): CustomRuleRow[] {
+  return orgFirst(rules.filter((rule) => rule.org === true || rule.botId === null));
+}
+
 export function customRuleError(failure: unknown): string {
   if (failure instanceof ApiError && failure.body?.code === "org_always_allow_off") {
     noteOrgAlwaysAllowOff();
@@ -130,7 +136,7 @@ export function CustomRuleForm({ botName, initial, risks, saveLabel, onCancel, o
   const plain = useSettingsSurface() === "plain";
   const [when, setWhen] = useState(initial.when);
   const [behavior, setBehavior] = useState<CustomRuleBehavior>(allowOff && initial.behavior === "allow" ? "ask" : initial.behavior);
-  const [allBots, setAllBots] = useState(initial.allBots);
+  const [allBots, setAllBots] = useState(initial.allBots || !botId);
   const [chosen, setChosen] = useState<string[] | null>(initial.botIds?.length ? initial.botIds : null);
   const [riskScope, setRiskScope] = useState<RiskClass[]>(initial.riskScope);
   const [startedBy, setStartedBy] = useState<TurnStart | "">(initial.startedBy ?? "");
@@ -175,7 +181,7 @@ export function CustomRuleForm({ botName, initial, risks, saveLabel, onCancel, o
       }}
     >
       <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
-        {t("customRules.form.when", { name: botName })}
+        {botName ? t("customRules.form.when", { name: botName }) : t("customRules.form.whenAll")}
         <textarea
           value={when}
           maxLength={500}
@@ -202,14 +208,15 @@ export function CustomRuleForm({ botName, initial, risks, saveLabel, onCancel, o
       <div className="flex items-center justify-between gap-3 text-[12px] text-ink-secondary">
         {t("customRules.form.appliesTo")}
         <PillSelect
-          value={choosing ? "some" : allBots ? "all" : "this"}
+          value={choosing ? "some" : (allBots || !botId) ? "all" : "this"}
           ariaLabel={t("customRules.form.appliesTo")}
           onChange={(value) => {
             setAllBots(value === "all");
             setChosen(value === "some" && botId ? [botId] : null);
           }}
           options={[
-            { value: "this", label: t("customRules.form.thisBot") },
+            // No bot on screen: "This bot" and "Bots I choose" cannot be saved, so they are not offered.
+            ...(botId ? [{ value: "this", label: t("customRules.form.thisBot") }] : []),
             { value: "all", label: t("customRules.form.allBots") },
             ...(canChoose ? [{ value: "some", label: t("customRules.form.someBots") }] : []),
           ]}
@@ -290,7 +297,7 @@ export function CustomRuleForm({ botName, initial, risks, saveLabel, onCancel, o
   );
 }
 
-export function CustomRulesCard({ bot }: { bot: Pick<Bot, "id" | "name"> & Partial<Pick<Bot, "approvalMode" | "ownerUserId">> }) {
+export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Partial<Pick<Bot, "approvalMode" | "ownerUserId">> }) {
   const plain = useSettingsSurface() === "plain";
   const { state } = useStore();
   const [rules, setRules] = useState<CustomRuleRow[] | null>(null);
@@ -299,18 +306,20 @@ export function CustomRulesCard({ bot }: { bot: Pick<Bot, "id" | "name"> & Parti
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // the person's bots a new rule may be saved for: this bot's owner's (on
-  // a solo server no bot names one); the server keeps each to their own
-  const ownBots = state.bots
-    .filter((each) => each.id === bot.id || each.ownerUserId === bot.ownerUserId)
+  // a solo server no bot names one); the server keeps each to their own.
+  // With no bot (My profile's Knowledge tab) the rule is for every bot.
+  const ownBots = (bot ? state.bots.filter((each) => each.id === bot.id || each.ownerUserId === bot.ownerUserId) : [])
     .map((each) => ({ id: each.id, name: each.name }));
+  const botId = bot?.id;
 
-  const load = useCallback(() => api<{ rules: CustomRuleRow[]; orgPolicy?: { alwaysAllow?: boolean }; products?: RuleProduct[] }>(`/api/custom-rules?botId=${encodeURIComponent(bot.id)}`)
+  const load = useCallback(() => api<{ rules: CustomRuleRow[]; orgPolicy?: { alwaysAllow?: boolean }; products?: RuleProduct[] }>(botId ? `/api/custom-rules?botId=${encodeURIComponent(botId)}` : "/api/custom-rules")
     .then((body) => {
       setAlwaysAllow(body.orgPolicy?.alwaysAllow !== false);
       setProducts(Array.isArray(body.products) ? body.products : []);
-      setRules(customRulesForBot(body.rules ?? [], bot.id));
+      const rows = body.rules ?? [];
+      setRules(botId ? customRulesForBot(rows, botId) : rulesForAllBots(rows));
     })
-    .catch(() => setRules(null)), [bot.id]);
+    .catch(() => setRules(null)), [botId]);
 
   useEffect(() => {
     setEditing(null);
@@ -322,7 +331,7 @@ export function CustomRulesCard({ bot }: { bot: Pick<Bot, "id" | "name"> & Parti
   const create = (draft: CustomRuleDraft) => {
     setError(null);
     // one rule per chosen bot (the server keeps a rule to one bot or all)
-    const targets: Array<string | null> = draft.botIds?.length ? draft.botIds : [draft.allBots ? null : bot.id];
+    const targets: Array<string | null> = draft.botIds?.length ? draft.botIds : [draft.allBots || !bot ? null : bot.id];
     void targets.reduce<Promise<unknown>>((chain, botId) => chain.then(() => api(`/api/custom-rules`, {
       method: "POST",
       body: JSON.stringify({ when: draft.when, behavior: draft.behavior, botId, riskScope: draft.riskScope, ...(draft.startedBy ? { startedBy: draft.startedBy } : {}) }),
@@ -366,7 +375,7 @@ export function CustomRulesCard({ bot }: { bot: Pick<Bot, "id" | "name"> & Parti
   const notes = (
     <>
       {!alwaysAllow && <p role="note" className={note} data-org-always-allow-off="">{t("customRules.org.alwaysAllowOff")}</p>}
-      {alwaysAllow && hasAllow && bot.approvalMode === "full" && <p role="note" className={note} data-custom-rules-level="full">{t("customRules.levelFull")}</p>}
+      {alwaysAllow && hasAllow && bot?.approvalMode === "full" && <p role="note" className={note} data-custom-rules-level="full">{t("customRules.levelFull")}</p>}
       <p className={plain ? "px-4 py-2.5 text-[12px] leading-4 text-ink-secondary" : "mb-2 text-[12px] text-ink-tertiary"} data-custom-rules-reviewer="">{t("customRules.reviewerHelp")}</p>
     </>
   );
@@ -375,7 +384,7 @@ export function CustomRulesCard({ bot }: { bot: Pick<Bot, "id" | "name"> & Parti
     : <PaneEmpty>{t("customRules.empty")}</PaneEmpty>);
   const head = (
     <div className={plain ? "grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 px-4 pb-1 pt-2 text-[12px] leading-4 text-ink-secondary" : "grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-b border-hairline/40 bg-inset px-3 py-1.5 text-[12px] font-medium text-ink-secondary"}>
-      <span>{t("customRules.form.when", { name: bot.name })}</span>
+      <span>{bot ? t("customRules.form.when", { name: bot.name }) : t("customRules.form.whenAll")}</span>
       <span>{t("customRules.form.should")}</span>
       <span className="sr-only">{t("customRules.edit")}</span>
     </div>
@@ -397,14 +406,14 @@ export function CustomRulesCard({ bot }: { bot: Pick<Bot, "id" | "name"> & Parti
         </div>
       ) : editing === rule.id ? (
         <CustomRuleForm
-          botName={bot.name}
+          botName={bot?.name ?? ""}
           initial={{ when: rule.when, behavior: rule.behavior, allBots: rule.botId === null, riskScope: rule.riskScope, startedBy: rule.startedBy ?? null }}
           allowOff={!alwaysAllow}
           ruleId={rule.id}
-          botId={bot.id}
+          botId={bot?.id}
           products={products}
           onCancel={() => setEditing(null)}
-          onSave={(draft) => update(rule, { when: draft.when, behavior: draft.behavior, botId: draft.allBots ? null : bot.id, riskScope: draft.riskScope, startedBy: draft.startedBy ?? null })}
+          onSave={(draft) => update(rule, { when: draft.when, behavior: draft.behavior, botId: draft.allBots || !bot ? null : bot.id, riskScope: draft.riskScope, startedBy: draft.startedBy ?? null })}
         />
       ) : (
         <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-3", (!rule.enabled || (!alwaysAllow && rule.behavior === "allow")) && "opacity-60")}>
@@ -456,10 +465,10 @@ export function CustomRulesCard({ bot }: { bot: Pick<Bot, "id" | "name"> & Parti
   const newForm = editing === "new" && (
     <div className={plain ? "px-4 py-2.5" : "mt-2"}>
       <CustomRuleForm
-        botName={bot.name}
-        initial={{ when: "", behavior: alwaysAllow ? "allow" : "ask", allBots: false, riskScope: [] }}
-        bots={ownBots}
-        botId={bot.id}
+        botName={bot?.name ?? ""}
+        initial={{ when: "", behavior: alwaysAllow ? "allow" : "ask", allBots: !bot, riskScope: [] }}
+        bots={bot ? ownBots : undefined}
+        botId={bot?.id}
         products={products}
         allowOff={!alwaysAllow}
         onCancel={() => setEditing(null)}

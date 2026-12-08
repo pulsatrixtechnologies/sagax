@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { Loader2 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
+import { useStoreSelector } from "@/state/store-selector";
 import { PageBody, PageEmpty } from "../content-page";
 import { useProfileInnerBack } from "../my-profile/ProfileViewFrame";
 import { fetchCollections, MemoryCollections } from "./MemoryCollections";
@@ -69,6 +70,16 @@ export function MemoryProfilePage() {
 
   // The list's scroll, kept across a note: saved when the note opens, put back when the list shows again.
   const listShown = view === "notes" && screen.kind === "list";
+  // Knowledge's Search pill opens Memory with the caret in the search. Once, when the field is on screen.
+  const focusSearch = useStoreSelector((state) => state.profileView.view === "memory" && state.profileView.focusSearch === true);
+  const searchFocused = useRef(false);
+  useEffect(() => {
+    if (!focusSearch || !listShown || searchFocused.current) return;
+    const field = root.current?.querySelector<HTMLInputElement>("[data-memory-search]");
+    if (!field) return;
+    field.focus();
+    searchFocused.current = true;
+  }, [focusSearch, listShown]);
   const listTop = useRef(0);
   const wasList = useRef(listShown);
   useLayoutEffect(() => {

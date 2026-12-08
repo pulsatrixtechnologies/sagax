@@ -37,5 +37,16 @@ describe("links to a tab of Connect apps (Providers was My accounts)", () => {
     }
     expect(reducer(initialState, { type: "togglePlugins", open: true, page: "accounts" }).pluginsPage).toBe("providers");
     expect(reducer(initialState, { type: "togglePlugins", open: true }).pluginsPage).toBeNull();
+    for (const page of ["skills", "connectors", "plugins"] as const) {
+      expect(reducer(initialState, { type: "togglePlugins", open: true, page }).pluginsPage).toBe(page);
+    }
+  });
+
+  it("Skills opened from My profile stays over that page, and closing it stays there (M-20261207-056)", () => {
+    const profile = reducer(initialState, { type: "showProfileTab", tab: "knowledge" });
+    const opened = reducer(profile, { type: "togglePlugins", open: true, page: "skills", inProfile: true });
+    expect(opened).toMatchObject({ pluginsOpen: true, pluginsPage: "skills", activeView: "profile", profileView: { view: "profile", tab: "knowledge" } });
+    expect(reducer(opened, { type: "togglePlugins", open: false })).toMatchObject({ pluginsOpen: false, pluginsPage: null, activeView: "profile" });
+    expect(reducer(profile, { type: "togglePlugins", open: true, page: "skills" }).activeView).toBe("apps");
   });
 });

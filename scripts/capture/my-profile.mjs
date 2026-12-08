@@ -199,6 +199,8 @@ const GALLERIES = {
       { name: "profile-panel-bot", query: "view=profile&tab=general&panel=bot", wait: '[data-panel-bot="ada"]', full: true },
       { name: "profile-panel-routine", query: "view=profile&tab=routines&panel=routine", wait: "[data-routine-panel-page]", full: true },
       { name: "profile-knowledge", query: "view=profile&tab=knowledge", wait: '[data-bot-profile-row="pinned"]', full: true },
+      { name: "profile-knowledge-rules", query: "view=profile&tab=knowledge", click: '[data-bot-profile-row="rules"] [data-card-row-open]', wait: '[data-bot-page-modal="my-profile-rules"] [data-custom-rules]' },
+      { name: "profile-knowledge-skills", query: "view=profile&tab=knowledge", click: '[data-bot-profile-row="skills"] [data-card-row-open]', wait: '[data-plugin-skill="release-notes"]', waitMs: 90_000 },
       // Analytics (My profile v2 lot 13, M-20261207-034): the 7, 30 and 90 day ranges, and a first day
       { name: "profile-analytics", query: "view=profile&tab=analytics", wait: "[data-my-analytics-tiles]", full: true },
       { name: "profile-analytics-7", query: "view=profile&tab=analytics", click: "[data-my-analytics-days='7']", wait: "[data-my-analytics-tile]", full: true },
@@ -325,7 +327,7 @@ try {
             await page.waitForSelector(gallery.ready, { timeout: 60_000 });
             for (const control of [].concat(shot.click ?? [])) await page.locator(control).first().click();
             if (shot.menu) await page.waitForSelector(shot.menu, { timeout: 10_000 }).catch(() => {});
-            if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 10_000 }).catch(() => findings.push({ shot: name, problem: `never showed ${shot.wait}` }));
+            if (shot.wait) await page.waitForSelector(shot.wait, { timeout: shot.waitMs ?? 10_000 }).catch(() => findings.push({ shot: name, problem: `never showed ${shot.wait}` }));
             if (id === "team-map") await page.mouse.move(0, 0);
             await page.waitForTimeout(400);
             if (shot.full) {

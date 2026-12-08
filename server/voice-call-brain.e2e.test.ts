@@ -97,6 +97,23 @@ it("answers call lines with the person's local model, code beside, a lookup and 
     expect(rows.filter((row) => row.role === "user" && row.text === "and Tuesday")).toHaveLength(1);
     expect(rows.some((row) => row.kind === "activity" && /^error/i.test(String(row.tool?.name ?? "")))).toBe(false);
     expect((await import("node:fs")).readFileSync(logPath, "utf8")).toMatch(/\[call-brain\] \S+ utt=utt-0000003 no first word in 1200ms/);
+
+    // A retry of an old change returns its receipt while the current
+    // language survives both that retry and a refused send-id conflict.
+    model.options.firstPieceMs = 0;
+    await expect.poll(async () => (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id)?.busy, { timeout: 10_000 }).toBe(false);
+    const french = await say(6, "Could you speak French?");
+    expect(french.message.voiceCall.language).toBe("fr");
+    const english = await say(7, "Switch to English.");
+    expect(english.message.voiceCall.language).toBe("en");
+    const send = (text: string, sendId: string, utteranceId: string, status: number) => api("POST", `/api/bots/${bot.id}/messages`, {
+      threadId: thread, text, sendId, voiceCall: { callId: CALL_ID, utteranceId },
+    }, status);
+    const replay = await send("Could you speak French?", "send-retry-00000000", "utt-0000006", 202);
+    expect(replay.message.id).toBe(french.message.id);
+    await send("In French.", "send-7-0000000000", "utt-conflict", 409);
+    const next = await say(8, "OK.");
+    expect(next.message.voiceCall.language).toBe("en");
   } finally {
     await server.close();
     await model.close();

@@ -59,7 +59,8 @@ describe("the phone-call instruction", () => {
     expect(text).toContain("one to four in all");
     expect(text).toContain("No markdown, lists, tables, code blocks, emojis, URLs or file paths");
     expect(text).toContain("Never read an identifier aloud");
-    expect(text).toContain("in the language of their last message");
+    expect(text).toContain("in the language of this call");
+    expect(text).not.toContain("language of their last message");
     expect(text).toContain("Ask at most one question per turn, and only when you need a real decision");
     expect(text).toContain("say one short sentence in your own words about what you are checking");
     expect(text).toContain("say so in one clear sentence with what they can do next, then stop");

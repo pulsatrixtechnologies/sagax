@@ -29,6 +29,7 @@ import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE } from "@/compone
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { serverModeBridge } from "@/lib/launch";
+import { clearAnimatedAvatar } from "@/lib/achievements";
 import { managedProfile } from "@/lib/profile-management";
 import { useStore, type ConfigStatus } from "@/state/store";
 import { InitialsAvatar } from "../Avatar";
@@ -318,7 +319,7 @@ function OperatorIdentity({ action, details, serverHost }: { action: React.React
         {menuOpen && (
           <AnchoredPopover anchorRef={avatarButtonRef} popoverRef={avatarMenuRef} role="menu" aria-label={t("settings.profile.changeAvatar")} gap={8} className={cn(MENU_SURFACE, MENU_FIT_ROW)}>
             <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); fileRef.current?.click(); }} className={MENU_ROW}>{t("settings.profile.uploadPhoto")}</button>
-            {avatarUrl && <button type="button" role="menuitem" onClick={() => { setAvatarUrl(""); setMenuOpen(false); save({ avatarUrl: "" }); }} className={MENU_ROW_DANGER}>{t("settings.profile.removePhoto")}</button>}
+            {avatarUrl && <button type="button" role="menuitem" onClick={() => { setAvatarUrl(""); setMenuOpen(false); save({ avatarUrl: "" }); clearAnimatedAvatar(); }} className={MENU_ROW_DANGER}>{t("settings.profile.removePhoto")}</button>}
           </AnchoredPopover>
         )}
         <input ref={fileRef} type="file" accept="image/*" className="hidden" aria-label={t("settings.profile.uploadAvatar")} onChange={(event) => { choosePhoto(event.target.files?.[0]); event.target.value = ""; }} />

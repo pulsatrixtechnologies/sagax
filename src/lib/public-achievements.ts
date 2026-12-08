@@ -4,6 +4,7 @@
 // stay hidden here.
 import { useEffect, useSyncExternalStore } from "react";
 import type { AchievementUnlock, PublicAchievementCard } from "../../shared/achievements";
+import { animatedAvatarUrlSchema } from "../../shared/profile-card";
 import { api } from "@/state/store";
 
 type Cache = Record<string, PublicAchievementCard | null>;
@@ -46,10 +47,15 @@ export function cleanPublicCard(value: unknown): PublicAchievementCard | null {
     const row = cleanUnlock(item);
     return row ? [row] : [];
   }) : [];
+  // Hover on a colleague's face needs the animated file. Banner and showcase
+  // stay out until their lots read them (lot 14 must not drop animatedUrl).
+  const parsedAvatar = animatedAvatarUrlSchema.safeParse(card.card?.avatar?.animatedUrl);
+  const animatedUrl = parsedAvatar.success ? parsedAvatar.data : undefined;
   return {
     ...(scored ? { points: card.points, level: card.level } : {}),
     ...(typeof card.title === "string" && card.title ? { title: card.title } : {}),
     unlocked,
+    ...(animatedUrl ? { card: { avatar: { animatedUrl } } } : {}),
   };
 }
 

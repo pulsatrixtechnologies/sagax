@@ -4328,6 +4328,39 @@ profile-analytics-empty`, and `--gallery bot-page` beside it.
 Tests: `src/lib/my-analytics.test.ts`, `MyProfilePage.dom.test.ts`,
 `my-profile.inventory.dom.test.ts` and `server/routes/usage.test.ts`.
 
+### 8.15.19 My profile v2: the photo and the animated avatar (lot 8, M-20261207-034, M-20261207-056, D-20261207-033)
+
+A click on the photo of My profile opens one menu, for every person on their
+own profile. The account row keeps its own photo menu. The mascot is a later
+lot and is not in this menu.
+
+- Upload an image: PNG, JPG or WebP, cropped to a circle in the existing crop
+  (Settings > Account, sub-page `account.crop`), then today's still route.
+  On an organization server that is `PUT /api/me/avatar`. For the operator of
+  a personal server it is `PUT /api/config` with a JPEG data URL, the same
+  write Settings > Account already uses, so the name and email are sent with
+  it. A plain image also clears a stored animation.
+- Upload an animated avatar: GIF, animated WebP or APNG (never JPEG). The
+  crop keeps the first frame as the still, and the file is a stored attachment
+  named in `card.avatar.animatedUrl`.
+- Back to my initials: shown only when a still or an animation is stored. It
+  clears both. Confirm is the existing dialog, not a danger style.
+- The animation plays on the profile and while the pointer is over the face.
+  Every other surface draws the still. Reduced motion, or the Animated avatar
+  switch off, draws the still everywhere. The switch is in Your card ("Moves
+  on your profile and on hover"). Absent means on. It is hidden, with the
+  animated upload, when the server keeps no card to write.
+- `PersonAvatar` (`MessageAuthor.tsx`) chooses the source. The profile head
+  passes `motion="profile"`. Other faces default to hover. A colleague's
+  public card keeps only `avatar.animatedUrl` so hover can play it.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery page --shot avatar-menu,avatar-still,avatar-animated,avatar-initials`.
+The animated shot also draws the real hover face (`data-avatar-elsewhere`) so
+the still source is in the same picture; it is not part of the profile.
+Tests: `src/lib/person-avatars.test.ts`, `src/lib/public-achievements.test.ts`,
+`MessageAuthor.avatar.dom.test.ts`, `ProfileAvatar.dom.test.ts`,
+`MyProfilePage.dom.test.ts`, `EditProfilePage.dom.test.ts`.
+
 ### 8.15.6 My profile: Achievements (#6180, D-20261202-016, D-20261202-020)
 
 The desktop and web view uses the shared frame from 8.15. The title row

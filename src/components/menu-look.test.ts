@@ -123,6 +123,7 @@ describe("the rows' and cards' three dots menus", () => {
     "src/components/RoutineToggleLine.tsx",
     "src/components/approvals/ApprovalsPage.tsx",
     "src/components/settings/OwnAvatarField.tsx",
+    "src/components/my-profile/MyProfilePage.tsx-parts/ProfileAvatar.tsx",
     "src/components/settings/AccountCard.tsx",
     "src/components/TeamMapPage.tsx",
     "src/components/bot-profile/BotProfilePage.tsx-parts/AddMenu.tsx",

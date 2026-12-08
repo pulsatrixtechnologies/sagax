@@ -19,4 +19,12 @@ describe("public achievement cards", () => {
     expect(cleanPublicCard(null)).toBeNull();
     expect(cleanPublicCard("x")).toBeNull();
   });
+
+  it("keeps a colleague's animated avatar and drops a file that is not one", () => {
+    const unlocked = [{ id: "first-words", points: 5, unlockedAt: 1 }];
+    expect(cleanPublicCard({ points: 5, level: 1, unlocked, card: { avatar: { animatedUrl: "/api/attachments/wave.gif" }, banner: { bannerUrl: "/api/attachments/banner.png" } } }))
+      .toEqual({ points: 5, level: 1, unlocked, card: { avatar: { animatedUrl: "/api/attachments/wave.gif" } } });
+    expect(cleanPublicCard({ points: 5, level: 1, unlocked, card: { avatar: { animatedUrl: "https://evil.example.test/a.gif" } } }))
+      .toEqual({ points: 5, level: 1, unlocked });
+  });
 });

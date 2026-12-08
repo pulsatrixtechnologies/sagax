@@ -35,9 +35,11 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   await openRoutine();
   // Delay only this fixture's run POST; two queued clicks must still send once.
   await evaluate(`window.fixtureFetch = window.fetch; window.runPosts = 0; window.fetch = async (...args) => { if (String(args[0]).endsWith('/${routine.id}/run')) { window.runPosts++; await new Promise(resolve => window.releaseRun = resolve); } return window.fixtureFetch(...args); }; const button = document.querySelector('[data-run-now]'); button.click(); button.click();`);
-  // The run opens in its own window (#2272), the dialog read below; until the
-  // POST answers, the pending state is on the Run now button itself.
-  const dialog = () => evaluate('document.querySelector("[role=dialog]")?.innerText ?? ""');
+  // The run opens in its own window (#2272). That window is the exchange
+  // sheet. The bot side panel is also a dialog and stays open beside the
+  // list, so the sheet is what this reads, not the first dialog on the page.
+  // Until the POST answers, the pending state is on the Run now button itself.
+  const dialog = () => evaluate('document.querySelector("[data-chat-window]")?.innerText ?? ""');
   await expect.poll(() => evaluate('document.querySelector("[data-run-now]")?.innerText ?? ""')).toContain("Starting…");
   await expect.poll(() => evaluate('window.runPosts')).toBe(1);
   await evaluate('window.releaseRun()');

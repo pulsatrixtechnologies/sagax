@@ -94,7 +94,7 @@ export function RoutinePanelPage({ routine, bot, bots, runs, lockedBotId, defaul
         retry={<RunNowButton routine={routine} bot={bot} retryLabel className="rounded px-1 py-0.5 text-xs font-medium text-ink-secondary hover:bg-hover aria-disabled:text-ink-tertiary" onStarted={onOpenRun} />}
         onClearRuns={() => void clearRoutineRuns(routine, confirm, dispatch).catch(() => { /* the runs stay listed */ })}
       />,
-      actions: <RoutinePanelActions readiness={readiness} routine={routine} bot={bot} onStarted={onOpenRun} onToggle={toggle} onDelete={() => void remove()} />,
+      actions: <RoutinePanelActions key={routine.id} readiness={readiness} routine={routine} bot={bot} onStarted={onOpenRun} onToggle={toggle} onDelete={() => void remove()} />,
     }}
   />;
 }
@@ -113,11 +113,15 @@ export function RoutinePanelActions({ routine, bot, onStarted, onToggle, onDelet
   const ownReadiness = useRoutineReadiness(routine.id);
   const readiness = externalReadiness ?? ownReadiness;
   const { state } = useStore();
-  const [runError, setRunError] = useState("");
+  // The panel keeps this bar mounted across routines. A refused run's words
+  // belong to the routine that was refused, and leave with it.
+  const [runError, setRunError] = useState<{ routineId: string; text: string } | null>(null);
+  if (runError && runError.routineId !== routine.id) setRunError(null);
+  const alertText = runError?.routineId === routine.id ? runError.text : "";
   return <div className="flex flex-col">
-    {runError && <p role="alert" className="px-4 pb-1 text-[13px] text-danger">{runError}</p>}
+    {alertText && <p role="alert" className="px-4 pb-1 text-[13px] text-danger">{alertText}</p>}
     <ActionBar data-routine-detail-actions="">
-    <RunNowButton routine={routine} bot={bot} panelLabel className={actionButtonClass("primary", "persistent")} labelClassName="whitespace-nowrap" onStarted={(run) => { setRunError(""); onStarted(run); }} onError={(cause) => setRunError(readableError(cause))} />
+    <RunNowButton routine={routine} bot={bot} panelLabel className={actionButtonClass("primary", "persistent")} labelClassName="whitespace-nowrap" onStarted={(run) => { setRunError(null); onStarted(run); }} onError={(cause) => setRunError({ routineId: routine.id, text: readableError(cause) })} />
     {canRunRoutineNow(state.config, routine, bot) && <ActionButton fold="icon" icon={<ClipboardCheck size={15} />} label={t(readiness.checking ? "routineReadiness.checking" : "routineReadiness.action")} disabled={readiness.checking} onClick={() => void readiness.check()} data-routine-check="" />}
     <ActionButton fold="icon" icon={routine.enabled ? <Pause size={15} /> : <CirclePlay size={15} />} label={routine.enabled ? t("routines.disable") : t("routines.enable")} onClick={onToggle} data-routine-toggle="" />
     <ActionButton fold="icon" icon={<Trash2 size={15} />} label={t("common.delete")} danger onClick={onDelete} data-routine-delete="" />

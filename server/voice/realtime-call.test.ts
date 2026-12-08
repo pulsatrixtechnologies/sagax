@@ -62,6 +62,54 @@ describe("realtime call configuration", () => {
   });
 });
 
+describe("realtime handshake timeout", () => {
+  function unopened(log: (line: string) => void, now: () => number) {
+    const upstream = new FakeUpstream();
+    const bridge = new RealtimeCallBridge({
+      openUpstream: () => upstream,
+      sendText: () => {},
+      sendBinary: () => {},
+      closePage: () => {},
+      work: async () => ({ kind: "answer", text: "ok" }),
+      respond: async () => true,
+      log,
+      now,
+    });
+    bridge.start();
+    return bridge;
+  }
+
+  it("logs a handshake that never becomes ready, without the error words", () => {
+    const lines: string[] = [];
+    let clock = 1_000;
+    const bridge = unopened((line) => lines.push(line), () => clock);
+    clock += 5_000;
+    bridge.end("upstream");
+    expect(lines.some((line) => line === "[voice-call] timeout not spoken step=realtime-handshake after 5000ms")).toBe(true);
+    expect(lines.join("\n")).not.toMatch(/API Error|request timed out/i);
+  });
+
+  it("stays quiet when the upstream ends quickly and did not time out", () => {
+    const lines: string[] = [];
+    let clock = 1_000;
+    const bridge = unopened((line) => lines.push(line), () => clock);
+    clock += 100;
+    bridge.end("upstream");
+    expect(lines.some((line) => line.includes("step=realtime-handshake"))).toBe(false);
+  });
+
+  it("logs a timeout the socket named, still without those words", () => {
+    const lines: string[] = [];
+    let clock = 1_000;
+    const bridge = unopened((line) => lines.push(line), () => clock);
+    bridge.lastError = "request timed out";
+    clock += 100;
+    bridge.end("upstream");
+    expect(lines.some((line) => line.includes("step=realtime-handshake") && line.includes("after 100ms"))).toBe(true);
+    expect(lines.join("\n")).not.toMatch(/request timed out/);
+  });
+});
+
 describe("realtime call bridge", () => {
   it("sends the session first, then streams the microphone as base64 PCM", async () => {
     const { bridge, upstream } = setup();

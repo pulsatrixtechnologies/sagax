@@ -3,6 +3,7 @@
 // engine owns the answer, permission cards, and any tool use.
 import { randomUUID } from "node:crypto";
 
+import { voiceTimeoutQuietLine } from "../../shared/api-error-speech.ts";
 import { isProviderVoiceId, XAI_DEFAULT_VOICE } from "../../shared/voice-providers.ts";
 import { spokenConsent } from "../../shared/call-consent.ts";
 import { speakable } from "../tts/speech-text.ts";
@@ -138,6 +139,8 @@ export class RealtimeCallBridge {
   private queuedVoice: string | undefined;
   private voiceChange: { voice: string; eventId: string; timer: ReturnType<typeof setTimeout> } | undefined;
   private readyResolve!: (ok: boolean) => void;
+  private readyOnce = false;
+  private readonly startedAt: number;
   readonly ready: Promise<boolean> = new Promise((resolve) => { this.readyResolve = resolve; });
   lastError: string | undefined;
   readonly stats = { turns: 0, works: 0, cancelled: 0, dropped: 0, answers: 0, approvals: 0, firstAudioMs: [] as number[] };
@@ -147,6 +150,7 @@ export class RealtimeCallBridge {
   constructor(deps: RealtimeBridgeDeps) {
     this.deps = deps;
     this.callId = deps.callId ?? randomUUID();
+    this.startedAt = this.now();
   }
 
   private now(): number {
@@ -223,6 +227,7 @@ export class RealtimeCallBridge {
   end(by: "person" | "bot" | "upstream" | "page" = "page", reason?: RealtimeDropReason): void {
     if (this.closed) return;
     this.closed = true;
+    this.noteHandshakeTimeout(by);
     clearTimeout(this.voiceChange?.timer);
     clearTimeout(this.endTimer);
     this.waits.abort();
@@ -234,6 +239,16 @@ export class RealtimeCallBridge {
     this.deps.log(`[voice-realtime] call ended by=${by}${reason ? ` reason=${reason}` : ""} turns=${this.stats.turns} works=${this.stats.works} cancelled=${this.stats.cancelled} dropped=${this.stats.dropped} answers=${this.stats.answers} approvals=${this.stats.approvals} firstAudioP50=${median ?? "?"}ms`);
     this.deps.sendText({ type: "ended", by, ...(reason ? { reason } : {}) });
     this.deps.closePage(1000);
+  }
+
+  /** A handshake that never became ready is logged, never spoken. A fast
+   * refusal (quota, a bad key) is not a timeout. */
+  private noteHandshakeTimeout(by: "person" | "bot" | "upstream" | "page"): void {
+    if (by !== "upstream" || this.readyOnce) return;
+    const waited = this.now() - this.startedAt;
+    const timedOut = /timed?\s*out|\btimeout\b/i.test(this.lastError ?? "");
+    if (waited < 4_000 && !timedOut) return;
+    this.deps.log(voiceTimeoutQuietLine("realtime-handshake", waited));
   }
 
   private send(event: Record<string, unknown>): void {
@@ -273,6 +288,7 @@ export class RealtimeCallBridge {
           const voice = this.voiceChange.voice || XAI_DEFAULT_VOICE;
           if (event.session.voice.toLowerCase() === voice.toLowerCase()) this.finishVoiceChange(true);
         }
+        this.readyOnce = true;
         this.readyResolve(true);
         return;
       case "input_audio_buffer.speech_started":

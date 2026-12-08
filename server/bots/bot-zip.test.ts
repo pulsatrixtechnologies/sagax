@@ -395,6 +395,21 @@ describe("bot zip: team memory sharing", () => {
 });
 
 describe("bot zip import rules", () => {
+  it("keeps computers, vm and cloud in a bot order and drops another person's computer", async () => {
+    const fx = fixture();
+    const source = fx.store.createBot({ name: "Nimbus" }, { seedMessages: false });
+    fx.store.patchBot(source.id, { computer: "cloud", computerOrder: ["cloud", "computers", "vm", "computer:laptop", "computer:tower"] });
+    const host = { ...fx.host, ownedComputerKeys: (id: string) => id === "ada" ? new Set(["laptop"]) : new Set<string>() };
+    const file = await exportToFile(host, source.id, { conversations: false, sharing: false });
+    const inspected = inspectBotZip(file);
+    const imported = await importBotZip(host, inspected, { ownerPrincipalId: "ada", asMember: false, conversations: false, sharing: false });
+    const copy = fx.store.bot(imported.botId)!;
+    expect(copy.name.startsWith("Nimbus")).toBe(true);
+    expect(copy.computer).toBe("cloud");
+    expect(copy.computerOrder).toEqual(["cloud", "computers", "vm", "computer:laptop"]);
+    if (inspected.kind === "zip") inspected.reader.close();
+  });
+
   it("a member's copy keeps its computer, browser and Always allow, drops the working folder and MCP servers, and Full access arrives as Ask", async () => {
     const fx = fixture({ organization: true });
     const source = richBot(fx);

@@ -3550,6 +3550,11 @@
       "usage.headline.renews": "c86308bb960de5d634ce65186933356434b8a66723753c93f26a3025bc90938a"
     },
     "fr": {
+      "botOrder.follows": "b904389aa57325392011f87c38d9821ccc3910919580ebb5372b994e9d8870b0",
+      "botOrder.own": "4f1a30fbc3867ab7414be1bc0b71ac45360639894213e2a6ff0695f746796e44",
+      "botOrder.computers": "bf10c00e617ab91c997064b0efbef535e6dc8a8e5e87a36f7269c5e3efd124ae",
+      "botOrder.cloud": "b977b950c1ae31e5aeb9ef778cc20a66fc034eb81e738e0206104b677962c465",
+      "botOrder.then": "6b6fbf17a9018a5a576852656b16aa6c3b28045346d91d28e02eb41e199eafce",
       "voiceMode.call.realtimeVoiceHint": "9b23303845bf62605ac195661dd33bb8abbe283e54f43d53c3e0a7b0d4b66c42",
       "voiceMode.call.voiceChange.pending": "a6405d9b2340f9a1767a617e88239f3f3cb3ecde89d410d10111b61c03cd0d8e",
       "voiceMode.call.voiceChange.nextCall": "14054250687bcac2d6f32f7eca73db961c90ecafbc7aedee5ce0f01c79b8c59a",

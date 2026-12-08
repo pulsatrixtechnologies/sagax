@@ -41,14 +41,12 @@ import {
   useScreenPermission,
 } from "@/lib/computer-screen-state";
 import {
-  computerChoices,
   currentDesktop,
   useDesktopBridgeStatus,
-  type ComputerChoice,
   type DesktopBridgeStatus,
 } from "@/lib/desktop-bridge";
 import { DEFAULT_BOT_WORKPLACE } from "../../../shared/bot-workplace";
-import { osLabel, parseHostOs, type BotComputerHostView } from "../../../shared/bot-computer-host";
+import { osLabel, type BotComputerHostView } from "../../../shared/bot-computer-host";
 import { useBotHostComputer } from "@/lib/host-computers";
 import { api } from "@/state/store";
 import type { PillOption } from "../SettingsPrimitives";
@@ -59,6 +57,7 @@ import type { ComputerWindowView } from "@/state/store/model";
 import { LocalLiveScreen } from "../computer/LocalLiveScreen";
 import { ComputerIdleBot } from "../computer/ComputerScreen";
 import { worksOnMode } from "../computer/WorksOnSetting";
+import { botOrderSummary, botOrderTokenKey, moveBotOrderToken, orderForServer, patchForBotOrder, shownBotOrder, toggleBotOrderToken } from "../computer/bot-order-ui";
 import { activeComputer } from "../computer/OrgComputerTab";
 import { ViewerDialog } from "../ViewerDialog";
 import {
@@ -72,7 +71,7 @@ import { MENU_ROW, MENU_SURFACE, MenuDivider, MENU_FIT_ROW, useMenuInWindow } fr
 
 type ComputerSelectValue = "auto" | "cloud" | "local" | "vm" | "browser";
 
-type ComputerPatch = { computer: Bot["computer"] | null };
+type ComputerPatch = { computer: Bot["computer"] | null; computerOrder?: string[] | null };
 
 const EMPTY_BRIDGE: DesktopBridgeStatus = {
   connected: false,
@@ -93,48 +92,41 @@ export function computerSelectValue(computer: Bot["computer"] | null | undefined
  * shape (JC 2026-11-09: "they should all be looking the same"): a leading
  * mark (an icon, or a status dot for a real machine), the name, a grey line
  * under it, and the check on the right. */
-export type ComputerMenuOption = PillOption<ComputerSelectValue> & {
+export type ComputerMenuValue = "follows" | "computers" | "vm" | "cloud" | `computer:${string}`;
+
+export type ComputerMenuOption = PillOption<ComputerMenuValue> & {
   /** The grey line under the name. */
   detail: string;
   /** The leading mark: an icon, or a dot for a connected computer. */
   lead: "auto" | "cloud" | "computer" | "vm" | "online";
 };
 
-/** The grey line of a named computer: its OS, then that it is this one. */
-function desktopDetail(platform: string): string {
-  const os = parseHostOs(platform);
-  return os ? `${osLabel(os)} \u00b7 ${t("place.local")}` : t("place.local");
+function orderTokenLabel(token: string): string {
+  const key = botOrderTokenKey(token);
+  if (key) return t(key);
+  return token.startsWith("computer:") ? token.slice("computer:".length) : token;
 }
 
-/** Options for the computer row's context menu: Auto, This computer, Local VM
- * and Cloud. Local VM is listed when a connected computer registered one
- * (or on a solo server, whose Local VM is its own). It stays in the list,
- * not selectable, with the reason, only when it cannot be used. A cloud
- * home has none. Never Off: it hid the card. Auto's "picks per task" is its
- * grey line, not its name. */
+/** Options for the computer row's context menu: Follows your order, Your
+ * computers, Local VM and Cloud. Local VM stays in the list, not selectable,
+ * with the reason, only when it cannot be used. A cloud home has none.
+ * Never Off: it hid the card. */
 export function computerSelectOptions(
   bridge: DesktopBridgeStatus | null,
   organization: boolean,
   cloudOffered = true,
   vmChoice: LocalVmChoice = localVmChoice({ desktop: localVmDesktopState(bridge, organization) }),
 ): ComputerMenuOption[] {
-  const choices = computerChoices(bridge);
-  const localChoices = choices.filter((choice): choice is Extract<ComputerChoice, { source: "local" }> => choice.source === "local");
-  const auto: ComputerMenuOption = { value: "auto", label: t("place.auto"), detail: t("computerMenu.autoDetail"), lead: "auto" };
-  const cloud: ComputerMenuOption = { value: "cloud", label: cloudComputerLabel(organization), lead: "cloud",
+  const follows: ComputerMenuOption = { value: "follows", label: t("botOrder.follows"), detail: t("computerMenu.autoDetail"), lead: "auto" };
+  const computers: ComputerMenuOption = { value: "computers", label: t("botOrder.computers"), detail: t("computerMenu.localDetail"), lead: "computer" };
+  const cloud: ComputerMenuOption = { value: "cloud", label: t("botOrder.cloud"), lead: "cloud",
     detail: t(organization ? "computerMenu.cloudOrgDetail" : "computerMenu.cloudDetail") };
-  const only = localChoices.length === 1 ? localChoices[0]! : null;
-  const local: ComputerMenuOption = only
-    ? { value: "local", label: placeLabel(only.key, only.name), detail: desktopDetail(only.platform), lead: "online" }
-    : { value: "local", label: t(placeLabelKey("local", organization)), detail: t("computerMenu.localDetail"), lead: "computer" };
   const vm: ComputerMenuOption | null = vmChoice.shown
     ? { value: "vm", label: t("place.vm"), detail: vmChoice.reason ?? t("computerMenu.vmDetail"), lead: "vm", disabled: !vmChoice.selectable }
     : null;
-  const places = [local, ...(vm ? [vm] : [])];
-  // No cloud computer and no Local VM: only This computer. Auto, which would
-  // only choose between places, goes too. With a Local VM, Auto stays.
+  const places = [computers, ...(vm ? [vm] : [])];
   if (!cloudOffered && places.length === 1) return places;
-  return [...(cloudOffered || places.length > 1 ? [auto] : []), ...places, ...(cloudOffered ? [cloud] : [])];
+  return [...(cloudOffered || places.length > 1 ? [follows] : []), ...places, ...(cloudOffered ? [cloud] : [])];
 }
 
 /** The cloud computer's one name, on the card and in its menu row. */
@@ -193,7 +185,7 @@ function useAutoSurface(botId: string, threadId: string | undefined, enabled: bo
 }
 
 /** The menu's one row: leading mark, name over a grey line, check. */
-function ComputerMenuRow({ lead, label, detail, checked, dim = false, disabled = false, onPick, autoFocus, ...data }: {
+function ComputerMenuRow({ lead, label, detail, checked, dim = false, disabled = false, onPick, onKeyDown, autoFocus, ...data }: {
   lead: ComputerMenuOption["lead"] | "offline";
   label: string;
   detail: string;
@@ -201,14 +193,16 @@ function ComputerMenuRow({ lead, label, detail, checked, dim = false, disabled =
   dim?: boolean;
   disabled?: boolean;
   onPick: () => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
   autoFocus?: boolean;
   "data-computer-card-option"?: string;
   "data-computer-card-host"?: string;
 }) {
   const LeadIcon = lead === "auto" ? Sparkles : lead === "cloud" ? Cloud : lead === "vm" ? Box : lead === "computer" ? Laptop : null;
   return (
-    <button type="button" role="menuitemradio" aria-checked={checked} aria-disabled={disabled || undefined} disabled={disabled} autoFocus={autoFocus} {...data}
+    <button type="button" role="menuitemcheckbox" aria-checked={checked} aria-disabled={disabled || undefined} disabled={disabled} autoFocus={autoFocus} {...data}
       data-computer-menu-row={lead}
+      onKeyDown={onKeyDown}
       onClick={disabled ? undefined : onPick} className={cn(MENU_ROW, "h-auto py-1.5", (dim || disabled) && "text-ink-tertiary")}>
       <span aria-hidden="true" data-computer-menu-lead={lead} className="flex size-4 shrink-0 items-center justify-center text-ink-secondary">
         {LeadIcon
@@ -231,11 +225,6 @@ function HostChoiceItem({ host, checked, onPick }: { host: BotComputerHostView; 
     <ComputerMenuRow lead={host.online ? "online" : "offline"} label={host.name} detail={detail} checked={checked} dim={!host.online}
       onPick={onPick} data-computer-card-host={host.online ? "online" : "offline"} />
   );
-}
-
-function modeToPatch(mode: ComputerSelectValue): ComputerPatch {
-  if (mode === "auto") return { computer: null };
-  return { computer: mode };
 }
 
 /** The screen window a link asked for (the store's computerOpen). */
@@ -295,7 +284,6 @@ export function ComputerCard({ bot, onPatch, readOnly = false, windowRequest = n
   const capturedLabel = capturedAt !== null
     ? t("botPanel.computerCard.capturedAt", { time: new Date(capturedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) })
     : undefined;
-  const selectValue: ComputerSelectValue | null = chosenHost ? null : computerSelectValue(bot.computer);
   const config = useStoreSelector((current) => current.config);
   const instances = useStoreSelector((current) => (current as { instances?: Array<{ instanceId: string; displayName?: string; capabilities?: { computerMcp?: boolean } }> }).instances);
   const engine = instances?.find((instance) => instance.instanceId === bot.modelSelection?.instanceId);
@@ -309,6 +297,13 @@ export function ComputerCard({ bot, onPatch, readOnly = false, windowRequest = n
     desktop: localVmDesktopState(bridge, organization),
   });
   const options = useMemo(() => computerSelectOptions(bridge, organization, cloudOffered, vmChoice), [bridge, organization, cloudOffered, vmChoice]);
+  const savedOrder = orderForServer(shownBotOrder(bot), organization);
+  const menuRows = useMemo(() => {
+    const extras = (savedOrder ?? []).filter((token) => token.startsWith("computer:")).map((token): ComputerMenuOption => ({
+      value: token as `computer:${string}`, label: orderTokenLabel(token), detail: t("place.local"), lead: "online",
+    }));
+    return [...options, ...extras];
+  }, [options, savedOrder]);
   const title = chosenHost ? chosenHost.name : computerCardTitle(bot.computer, bridge, organization);
   const place = effectivePlace(bot);
   const active = activeComputer(bridge ?? EMPTY_BRIDGE, place);
@@ -458,15 +453,29 @@ export function ComputerCard({ bot, onPatch, readOnly = false, windowRequest = n
               if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); event.stopPropagation(); closeMenu(); return; }
               navigateThreadMenu(event);
             }}>
-            {menuEnabled && options.map((option, index) => (
+            {menuEnabled && savedOrder && <p data-bot-order-own="" className="px-3 pt-1.5 text-[11px] text-ink-tertiary">{t("botOrder.own")}</p>}
+            {menuEnabled && savedOrder && <p data-bot-order-summary="" className="px-3 pb-1 text-[12px] text-ink">{botOrderSummary(savedOrder, orderTokenLabel, t("botOrder.then"))}</p>}
+            {menuEnabled && menuRows.map((option, index) => (
               <ComputerMenuRow key={option.value} lead={option.lead} label={option.label} detail={option.detail}
-                checked={option.value === selectValue} disabled={option.disabled === true}
+                checked={chosenHost ? false : option.value === "follows" ? !savedOrder : Boolean(savedOrder?.includes(option.value))}
+                disabled={option.disabled === true}
                 data-computer-card-option={option.value} autoFocus={index === 0 && menu.keyboard && option.disabled !== true}
+                onKeyDown={(event) => {
+                  if (!organization || !savedOrder || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+                  const at = savedOrder.indexOf(option.value);
+                  if (at < 0) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const to = event.key === "ArrowUp" ? at - 1 : at + 1;
+                  if (to < 0 || to >= savedOrder.length) return;
+                  onPatch?.(moveBotOrderToken(savedOrder, option.value, to));
+                }}
                 onPick={() => {
                   if (option.disabled) return;
                   closeMenu();
                   if (chosenHost) void hostComputer.select(null);
-                  if (option.value !== selectValue) onPatch?.(modeToPatch(option.value));
+                  if (option.value === "follows") { if (savedOrder) onPatch?.(patchForBotOrder(null)); return; }
+                  onPatch?.(toggleBotOrderToken(savedOrder, option.value, cloudOffered, !organization));
                 }} />
             ))}
             {menuEnabled && hostComputer.hosts.length > 0 && <MenuDivider />}

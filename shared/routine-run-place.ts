@@ -16,6 +16,7 @@ export interface RoutinePlaceDevice {
 
 export interface RoutinePlaceEntry {
   token: string;
+  /** A Local VM candidate reads as "vm", the place this page draws. */
   place: "this_computer" | "cloud" | "vm" | "off";
   /** Absent when the name must not be shown, or the place has none. */
   name: string | null;
@@ -45,7 +46,7 @@ function entryFor(candidate: ComputerOrderCandidate, devices: ReadonlyMap<string
   const device = candidate.key ? devices.get(candidate.key) : undefined;
   return {
     token: candidate.token,
-    place: candidate.place,
+    place: candidate.place === "local_vm" ? "vm" : candidate.place,
     name: candidate.place === "cloud" ? null : deviceName(device, hideNames),
     used,
     reason: used ? null : candidate.reason,

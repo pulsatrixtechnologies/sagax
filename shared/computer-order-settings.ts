@@ -16,4 +16,18 @@ export function addComputerOrderSettings(add: (spec: SettingSpec) => void): void
       ? { method: "POST", path: "/api/me/desktop-bridge/computers/order", body: { order: value } }
       : "value is a list of computer:<name> or cloud.",
   });
+  add({
+    key: "bot.computerOrder",
+    family: "bot",
+    target: "bot",
+    value: "array",
+    label: "This bot's own computer order: computers, vm, cloud, or computer:<name>. Absent: it follows your order.",
+    where: "The bot's Workspace",
+    read: () => ({ path: "/api/bots", query: { messages: "0" }, list: "bots", match: "id", field: "computerOrder" }),
+    write: (ids, value) => {
+      if (!ids.target) return "name the bot.";
+      if (value !== null && !(Array.isArray(value) && value.every((item) => typeof item === "string"))) return "value is a list of computers, vm, cloud, or computer:<name>, or null.";
+      return { method: "PATCH", path: `/api/bots/${encodeURIComponent(ids.target)}`, body: { computerOrder: value } };
+    },
+  });
 }

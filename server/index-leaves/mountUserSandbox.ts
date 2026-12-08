@@ -42,11 +42,13 @@ function mountUserSandbox(   integrations: NonNullable<SendTurnInput["integratio
   // Works on gets the tool too, and it says the setting is fixed.
   if (auto) {
     integrations.custom = { ...integrations.custom, [AUTO_COMPUTER_MCP_NAME]: host.workplaceIntegration(input.botId, input.threadId, input.generation) };
-    if (auto.auto && auto.desktopMounted && !integrations.custom[host.DESKTOP_BRIDGE_MCP_NAME]) {
+    const listed = (place: string) => !auto.places || auto.places.includes(place);
+    if (auto.auto && auto.desktopMounted && (listed("this_computer") || listed("local_vm")) && !integrations.custom[host.DESKTOP_BRIDGE_MCP_NAME]) {
       integrations.custom = { ...integrations.custom, [host.DESKTOP_BRIDGE_MCP_NAME]: desktop() };
     }
-    // Started on their computer: the cloud stays one switch away.
-    if (auto.auto && auto.sandboxConfigured && decision.target === "user-desktop" && !integrations.custom[USER_SANDBOX_MCP_NAME]) {
+    // Started on their computer: the cloud stays one switch away, unless this
+    // bot's order left it out.
+    if (auto.auto && auto.sandboxConfigured && decision.target === "user-desktop" && listed("cloud") && !integrations.custom[USER_SANDBOX_MCP_NAME]) {
       integrations.custom = { ...integrations.custom, [USER_SANDBOX_MCP_NAME]: sandbox() };
     }
   }

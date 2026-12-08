@@ -559,17 +559,17 @@ export interface Bot {
    * fed to the Thinking timer so elapsed time survives thread switches. */
   turnStartedAt?: number | null;
   modelSelection: ModelSelection;
-  /** #4329 lot 5: what runs this bot ("Runs with"), the driver kind the
-   * person chose for it (shared/wire.ts); absent: no choice of its own. */
+  /** Driver kind this bot runs with. Absent: no choice of its own. */
   harness?: string;
   /** #4417: the context size this bot's turns run at (shared/context-size.ts);
    * null while a clear is on its way to the server. */
   contextWindow?: number | null;
   /** Where this bot's turns run. Absent means the server (the fleet). */
   host?: { kind: "fleet" } | { kind: "machine"; userId: string; deviceId: string };
-  /** Where this bot works: a computer, only the built-in browser tab, or
-   * nowhere; unset = auto (cloud boat if one exists, else local). */
+  /** Where this bot works. Absent means Auto. */
   computer?: "cloud" | "vm" | "local" | "browser" | "off";
+  /** This bot's own computer order. Absent: follow the person's order. */
+  computerOrder?: string[] | null;
   /** Enrolled unattended hosts attached from the Computer tab so this bot
    * has access by default (2026-11-01). Absent = none. */
   remoteHosts?: string[];

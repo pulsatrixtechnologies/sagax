@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createAutoComputerStateFor(getHost: () => Host): any {
-function autoComputerStateFor(decision: WorkplaceDecision, worksOn: { auto: boolean; fixed?: FixedWorksOn }, routine: boolean, start: AutoStart | null, browserAvailable: boolean, computers?: readonly { key: string; name: string; platform: string; online: boolean; access: "always" | "ask" | "never" }[], device?: string | null, orderPin?: { tokens: readonly string[]; kind: "asked" | "routine" | "unasked" } | null) {
+function autoComputerStateFor(decision: WorkplaceDecision, worksOn: { auto: boolean; fixed?: FixedWorksOn }, routine: boolean, start: AutoStart | null, browserAvailable: boolean, computers?: readonly { key: string; name: string; platform: string; online: boolean; access: "always" | "ask" | "never" }[], device?: string | null, orderPin?: { tokens: readonly string[]; kind: "asked" | "routine" | "unasked" } | null, places?: readonly AutoComputerTarget[] | null) {
   const host = getHost();
 
   if (host.IDENTITY.kind !== "perspicax" || !decision.principal) return null;
@@ -31,6 +31,7 @@ function autoComputerStateFor(decision: WorkplaceDecision, worksOn: { auto: bool
     // (M-20261129-036): that machine never falls back. The tokens and the kind
     // let the one move pick the next entry (Ask only when the person asked).
     ...(orderPin?.tokens.length ? { fromOrder: true, order: [...orderPin.tokens], orderKind: orderPin.kind } : {}),
+    ...(places?.length ? { places: [...places] } : {}),
   };
 
 }

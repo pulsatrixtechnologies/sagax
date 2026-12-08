@@ -112,5 +112,7 @@ export function routineUsesComputer(order: readonly string[], devices: readonly 
 export function turnOrderChoice(order: readonly string[] | null, devices: readonly ComputerOrderDevice[], kind: ComputerOrderKind, sandboxConfigured: boolean): { first: "this_computer" | "cloud" | null; key: string | null } | null {
   if (!order) return null;
   const resolved = resolveComputerOrder({ personOrder: order, devices, kind, sandboxConfigured });
-  return { first: resolved.first?.place ?? null, key: resolved.first?.place === "this_computer" ? resolved.first.key : null };
+  // A person's order never names a Local VM. That place belongs to a bot's own order.
+  const place = resolved.first?.place === "this_computer" || resolved.first?.place === "cloud" ? resolved.first.place : null;
+  return { first: place, key: place === "this_computer" ? resolved.first?.key ?? null : null };
 }

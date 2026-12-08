@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, readBody } from "../harness/http.ts";
 import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
 import type { ThreadFile } from "../threads/thread-files.ts";
-import { createPersonLibraryRoutes, roomsInCommon, type PersonLibraryRoom } from "./person-library.ts";
+import { createPersonLibraryRoutes, personLibraryGroups, roomsInCommon, type PersonLibraryBot, type PersonLibraryRoom } from "./person-library.ts";
 import { dispatchRoutes } from "./table.ts";
 
 const servers: Server[] = [];
@@ -43,10 +43,10 @@ const member = (who: string): RequestAuth => ({
   session: { id: who, label: who, scopes: ["client"], createdAt: 0, expiresAt: 0, lastUsedAt: 0, principalId: who } as never,
 });
 
-async function serve(auth: RequestAuth, files: (id: string, caller: RequestAuth) => Promise<ThreadFile[]> = async (id) => FILES[id] ?? []): Promise<string> {
+async function serve(auth: RequestAuth, files: (id: string, caller: RequestAuth) => Promise<ThreadFile[]> = async (id) => FILES[id] ?? [], bots: PersonLibraryBot[] = []): Promise<string> {
   const routes = [createPersonLibraryRoutes<PersonLibraryRoom>({
     viewerId: (caller) => (caller.kind === "session" ? (caller.session as { principalId?: string }).principalId : undefined),
-    groups: () => ROOMS,
+    groups: () => personLibraryGroups(ROOMS, bots, "pr_local"),
     visible: (group) => group.id !== "hidden",
     threadsOf: (group) => (group.id === "ops" ? ["t-ops", "t-ops-2"] : [group.threadId]),
     files,
@@ -108,5 +108,45 @@ describe("person library route", () => {
     const anonymous = await serve({ kind: "loopback", trust: "service" } as never);
     expect((await (await fetch(`${anonymous}/api/people/pr_ada/library`)).json() as { files: unknown[] }).files).toEqual([]);
     expect(roomsInCommon(ROOMS, "pr_me", "PR_ME", () => true)).toEqual([]);
+  });
+
+  it("the caller's own id lists their rooms and their bots, never another person's file", async () => {
+    const own: Record<string, ThreadFile[]> = {
+      ...FILES,
+      "t-nimbus": [file("t-nimbus", 8, "nimbus.pdf")],
+      "t-nimbus-task": [file("t-nimbus-task", 7, "task.pdf")],
+      "t-ada-owned": [file("t-ada-owned", 6, "ada-owned.pdf")],
+    };
+    const bots: PersonLibraryBot[] = [
+      { id: "nimbus", name: "Nimbus", threadId: "t-open", mainThreadId: "t-nimbus", ownerUserId: "pr_me", tasks: [{ threadId: "t-nimbus-task" }] },
+      { id: "ada-owned", name: "Ada bot", threadId: "t-ada-owned", ownerUserId: "PR_ADA" },
+      { id: "orphan", name: "Orphan", threadId: "t-orphan", ownerUserId: "" },
+    ];
+    const seen: string[] = [];
+    const base = await serve(member("pr_me"), async (id) => { seen.push(id); return own[id] ?? []; }, bots);
+    const body = await (await fetch(`${base}/api/people/PR_ME/library`)).json() as { files: Array<{ name: string; threadId: string; groupId: string }> };
+    expect(body.files.map((entry) => entry.name)).toEqual(["mine.pdf", "nimbus.pdf", "task.pdf", "notes.txt", "photo.png", "plan.pdf"]);
+    expect(body.files.find((entry) => entry.name === "nimbus.pdf")?.groupId).toBe("nimbus");
+    expect(body.files.find((entry) => entry.name === "task.pdf")?.threadId).toBe("t-nimbus-task");
+    for (const name of ["secret.pdf", "hidden.pdf", "old.pdf", "ada-private.pdf", "ada-bob.pdf", "ada-owned.pdf"]) {
+      expect(body.files.map((entry) => entry.name)).not.toContain(name);
+    }
+    for (const thread of ["t-theirs", "t-hidden", "t-old", "t-ada-bot", "t-ada-dm-bob", "t-ada-owned", "t-orphan"]) {
+      expect(seen).not.toContain(thread);
+    }
+    // A colleague's id stays the shared rooms, even when the caller's bots are in the same list.
+    const shared = await (await fetch(`${base}/api/people/pr_ada/library`)).json() as { files: Array<{ name: string }> };
+    expect(shared.files.map((entry) => entry.name)).toEqual(["notes.txt", "photo.png", "plan.pdf"]);
+    // Ada asking for herself gets her bot conversation and her rooms, not Me's private file or Me's bot.
+    const ada = await serve(member("pr_ada"), async (id) => own[id] ?? [], bots);
+    const hers = await (await fetch(`${ada}/api/people/pr_ada/library`)).json() as { files: Array<{ name: string }> };
+    const herNames = hers.files.map((entry) => entry.name);
+    expect(herNames).toContain("ada-private.pdf");
+    expect(herNames).toContain("ada-owned.pdf");
+    expect(herNames).toContain("ada-bob.pdf");
+    expect(herNames).toContain("secret.pdf");
+    expect(herNames).not.toContain("mine.pdf");
+    expect(herNames).not.toContain("nimbus.pdf");
+    expect(herNames).not.toContain("hidden.pdf");
   });
 });

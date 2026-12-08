@@ -8,6 +8,7 @@
  * ?view=profile|edit|achievements (edit: the settings window) &tab=general|achievements|routines|knowledge
  * &title=off (Show my title off) &data=full|empty|none (none: a server that keeps no achievements and has no summary
  * route) &banner=preset|image (a ready-made background, or a stored image with effects; absent: the default wash)
+ * &showcase=full (one pinned achievement, one bot, one published app; a draft app stays out of the editor)
  * &org=1|0 (an organization server or not) &remote=1 (a remote client) &panel=bot|routine
  * (the existing side panel, on Activity or on one routine) &skin=<id> &lang=<code> */
 import { StrictMode, useCallback, useMemo, useState } from "react";
@@ -15,7 +16,7 @@ import { createRoot } from "react-dom/client";
 
 import { ACHIEVEMENTS } from "../../shared/achievements-catalog";
 import { levelFor, type AchievementSnapshot } from "../../shared/achievements";
-import { isEmptyProfileCard, mergeProfileCard, type ProfileBanner, type ProfileCardPatch } from "../../shared/profile-card";
+import { isEmptyProfileCard, mergeProfileCard, type ProfileBanner, type ProfileCard, type ProfileCardPatch, type ProfileShowcase } from "../../shared/profile-card";
 import type { ProfileSummary } from "../../shared/profile-summary";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { ConfirmProvider } from "../components/ConfirmProvider";
@@ -59,6 +60,17 @@ function galleryBanner(): ProfileBanner | undefined {
   return undefined;
 }
 const banner = galleryBanner();
+function galleryShowcase(): ProfileShowcase | undefined {
+  if (params.get("showcase") !== "full" || data !== "full") return undefined;
+  const first = visible.find((item) => unlocked.has(item.id));
+  return { ...(first ? { achievements: [first.id] } : {}), botId: "nimbus", pageId: "page_desk01" };
+}
+const showcase = galleryShowcase();
+const card: ProfileCard = {
+  ...(banner ? { banner } : {}),
+  ...(showcase ? { showcase } : {}),
+  ...(avatarMode === "animated" ? { avatar: { animatedUrl: ANIMATED_GIF } } : {}),
+};
 const snapshot: AchievementSnapshot = {
   points,
   maxPoints: ACHIEVEMENTS.reduce((sum, item) => sum + item.points, 0),
@@ -70,7 +82,7 @@ const snapshot: AchievementSnapshot = {
   recent: [...unlocked].slice(-3).reverse(),
   items: ACHIEVEMENTS.map((item) => ({ id: item.id, current: unlocked.has(item.id) ? 1 : 0, target: 1, ...(unlocked.has(item.id) ? { unlockedAt: now - 3 * HOUR } : {}) })),
   settings: { showPoints: true, showTitle: params.get("title") !== "off", toasts: true, native: false, public: true, ...(data === "full" ? { title: "rookie" } : {}) },
-  ...(banner || avatarMode === "animated" ? { card: { ...(banner ? { banner } : {}), ...(avatarMode === "animated" ? { avatar: { animatedUrl: ANIMATED_GIF } } : {}) } } : {}),
+  ...(Object.keys(card).length ? { card } : {}),
 };
 
 /* ---- bots, routines and their runs ---- */
@@ -152,6 +164,10 @@ try {
 const device = (key: string, name: string, kind: "computer" | "phone", extra: object) => ({ key, name, kind, platform: kind === "phone" ? "ios" : "darwin", online: false, lastSeenAt: now - 5 * HOUR, access: kind === "phone" ? null : "always", current: false, desktopId: null, ...extra });
 const answers: Array<[RegExp, () => unknown]> = [
   [/\/api\/me\/achievements$/, () => (data === "none" ? null : snapshot)],
+  [/\/api\/pages$/, () => ({ pages: data === "full" ? [
+    { id: "page_desk01", title: "Desk notes", status: "published", expired: false, expiresAt: null },
+    { id: "page_draft1", title: "Draft notes", status: "draft", expired: false, expiresAt: null },
+  ] : [] })],
   [/\/api\/me\/achievements\//, () => ({ ok: true })],
   [/\/api\/me\/profile-summary$/, () => (data === "none" ? null : summary)],
   [/\/api\/memory-manager\/sources$/, () => ({ sources: [{ id: "bot:ada", kind: "bot", name: fr ? "Mémoire d'Ada" : "Ada's memory", mayWrite: true, botId: "ada" }], perspicax: { available: false } })],
@@ -170,6 +186,10 @@ const answers: Array<[RegExp, () => unknown]> = [
   [/\/api\/approval-rules$/, () => (data === "none" ? null : { rules: data === "full" ? [
     { id: "a-all", botId: null, tool: "bash", scope: {}, behavior: "ask", description: "Ask before a shell command" },
     { id: "a-ada", botId: "ada", tool: "bash", scope: {}, behavior: "allow", description: "Allow reading notes", botName: "Ada" },
+  ] : [] })],
+  [/\/api\/people\/[\w-]+\/library$/, () => (data === "none" ? null : { files: data === "full" ? [
+    { id: "aaaaaaaaaaaaaaaaaaaaaaaa", messageId: "m1", source: "upload", path: "/x/notes.md", name: "notes.md", at: now - 60_000, size: 1200, available: true, threadId: "t-ops", groupId: "ops", groupName: "Design review" },
+    { id: "bbbbbbbbbbbbbbbbbbbbbbbb", messageId: "m2", source: "written", path: "/x/brief.txt", name: "brief.txt", at: now - 120_000, size: 480, available: true, threadId: "t-nimbus", groupId: "nimbus", groupName: "Nimbus" },
   ] : [] })],
   [/\/api\/me\/skills-library$/, () => (data === "none" ? null : { skills: data === "full" ? [
     { name: "release-notes", description: "Draft a release note", source: "local-import", enabled: true, tags: [], version: null, importedAt: "2026-12-01T00:00:00.000Z", warnings: [], assignedBots: [{ id: "ada", name: "Ada" }] },

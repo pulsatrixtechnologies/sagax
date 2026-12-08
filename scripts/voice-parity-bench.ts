@@ -38,8 +38,9 @@
 // BENCH_PATHS (local,realtime), BENCH_UPLOAD_ONLY (1: the listen socket is
 // refused, so the local call uploads each finished phrase; 0: it opens the
 // listen socket, and hears as a stream when the server serves one),
-// BENCH_DUPLEX (0), BENCH_STREAMING_VOICE (1: the page's "Streaming voice"
-// setting), BENCH_SCENARIOS (all: short,question,long,pause,interrupt),
+// BENCH_DUPLEX (0: client comparison mode), BENCH_SERVER_DUPLEX
+// (0: disables server duplex for the comparison, 1: enables it),
+// BENCH_SCENARIOS (all: short,question,long,pause,interrupt),
 // BENCH_RUNS (1: how many times each phrase is played), BENCH_OUT (a JSON
 // file).
 import { spawn, type ChildProcess } from "node:child_process";

@@ -522,7 +522,9 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     // While the thread is on a live call, every send to it is a call turn,
     // marked or not (typed words, a retry, an old page): server state,
     // not only the page's mark (server/voice/voice-call-session.ts).
-    const voiceCall = guarded ? sentVoiceCall : voiceCalls.markFor(threadId, sentVoiceCall);
+    const markedCall = guarded ? sentVoiceCall : voiceCalls.markFor(threadId, sentVoiceCall);
+    // D-20261208-002: the call keeps the language of the first real sentence.
+    const voiceCall = markedCall && !guarded ? voiceCalls.holdReplyLanguage(threadId, markedCall, typed) : markedCall;
     // #2618, #3299: a /feedback typed in any chat and the answers to its one
     // question or its Send card are the server's own short flow: no turn
     // runs (server/feedback/service.ts). Ahead of the engine command check,

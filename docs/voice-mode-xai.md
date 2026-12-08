@@ -117,7 +117,7 @@ transcript, dictation or voice mode, never ask to type), the voice output
 contract (verdict first, one to four short spoken sentences, no markdown,
 lists, tables, code, emojis, URLs or file paths, never an identifier read
 aloud, times and numbers said the way a person says them in the language of
-the last message, at most one question per turn and only for a real
+the call (the first full sentence, kept until they ask to switch), at most one question per turn and only for a real
 decision, one short sentence before a slow step and a progress line only at
 a real milestone, a failure said in one sentence with what to do next, then
 silence), and at the end of the call an optional written follow-up below a

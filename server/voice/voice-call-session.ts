@@ -24,6 +24,7 @@
 // start of that call id does.
 import type { AutoModelRecord } from "../../shared/auto-model.ts";
 import type { CallBrainHold } from "./call-brain.ts";
+import { settleCallLanguage } from "./call-language.ts";
 import type { VoiceCallMeta } from "./voice-call-prompt.ts";
 
 /** How a call turn settled for a hang-up the bot already asked for. */
@@ -62,6 +63,9 @@ interface CallRecord {
   auto?: AutoModelRecord;
   /** The person's local model a bot on Auto answers the call with (server/voice/call-brain.ts), until the hang-up. */
   brain?: CallBrainHold;
+  /** Set once the person's words chose the language (D-20261208-002).
+   * A heartbeat must not put the voice setting back over it. */
+  languageFromSpeech?: boolean;
 }
 
 export class VoiceCallSessions {
@@ -87,7 +91,9 @@ export class VoiceCallSessions {
     const existing = this.calls.get(threadId);
     if (existing && existing.callId === callId) {
       existing.lastAt = at;
-      if (language !== undefined) existing.language = language === "auto" ? undefined : language;
+      // The voice setting may arrive again on a heartbeat. It does not
+      // replace a language the person's words already chose.
+      if (language !== undefined && !existing.languageFromSpeech) existing.language = language === "auto" ? undefined : language;
       return;
     }
     this.calls.set(threadId, {
@@ -153,6 +159,35 @@ export class VoiceCallSessions {
       return undefined;
     }
     return record;
+  }
+
+  /** The language the person's words chose for this call, once they have.
+   * The voice setting alone is not one (D-20261208-002). */
+  settledLanguage(threadId: string): string | undefined {
+    const record = this.live(threadId);
+    return record?.languageFromSpeech ? record.language : undefined;
+  }
+
+  /** Apply this line to the call's language and return the mark the turn
+   * carries. A line too short to classify does not choose. After a choice,
+   * only an explicit ask changes it. A speculative guess never chooses.
+   * No live call: the mark is unchanged. */
+  holdReplyLanguage(threadId: string, meta: VoiceCallMeta, text: string): VoiceCallMeta {
+    const record = this.live(threadId);
+    if (!record || record.callId !== meta.callId) return meta;
+    if (!meta.speculative) {
+      const next = settleCallLanguage(record.language, record.languageFromSpeech === true, text);
+      if (next.language) record.language = next.language;
+      record.languageFromSpeech = next.fromSpeech;
+    }
+    const chosen = record.languageFromSpeech ? record.language : undefined;
+    if (!chosen) {
+      if (meta.language === undefined) return meta;
+      const copy = { ...meta };
+      delete copy.language;
+      return copy;
+    }
+    return meta.language === chosen ? meta : { ...meta, language: chosen };
   }
 
   /** The thread's live call, if any. */

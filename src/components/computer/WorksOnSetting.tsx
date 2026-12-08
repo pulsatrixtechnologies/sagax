@@ -19,7 +19,7 @@ import { useBotEditor } from "../bot-settings/BotEditorContext";
 import { PaneSection } from "../bot-settings/PaneSection";
 import { useSettingsSurface } from "../SettingsPrimitives";
 import { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
-import { botOrderSummary, botOrderTokenKey, moveBotOrderToken, patchForBotOrder, shownBotOrder, toggleBotOrderToken, type BotOrderPatch } from "./bot-order-ui";
+import { botOrderSummary, botOrderTokenKey, moveBotOrderToken, orderForServer, patchForBotOrder, shownBotOrder, toggleBotOrderToken, type BotOrderPatch } from "./bot-order-ui";
 
 /** null is Auto. This computer, the Local VM and the cloud computer are kept.
  * The browser or a saved Off reads as Auto: Off is gone from every menu. */
@@ -56,7 +56,7 @@ function tokenLabel(token: string): string {
 export function WorksOnControl({ order, onChange, organization = true, mixed = false, vm = VM_OFFERED, cloudOffered = true }: {
   order: readonly string[] | null;
   onChange: (patch: BotOrderPatch) => void;
-  /** Kept so a page can still say which server it is on. */
+  /** False on a solo server: one place, the mirror a solo turn reads. */
   organization?: boolean;
   /** Bulk edit: bots differ; no place looks selected. */
   mixed?: boolean;
@@ -65,7 +65,7 @@ export function WorksOnControl({ order, onChange, organization = true, mixed = f
   cloudOffered?: boolean;
 }) {
   const plain = useSettingsSurface() === "plain";
-  const saved = mixed ? null : order;
+  const saved = mixed ? null : orderForServer(order, organization);
   const tokens = [
     "computers",
     ...(vm.shown ? ["vm"] : []),
@@ -74,7 +74,7 @@ export function WorksOnControl({ order, onChange, organization = true, mixed = f
   ];
   const summary = saved?.length ? botOrderSummary(saved, tokenLabel, t("botOrder.then")) : t("botOrder.follows");
   const onKey = (token: string) => (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (!saved || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    if (!organization || !saved || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     const index = saved.indexOf(token);
     if (index < 0) return;
     event.preventDefault();
@@ -89,7 +89,7 @@ export function WorksOnControl({ order, onChange, organization = true, mixed = f
         const included = Boolean(saved?.includes(token));
         const blocked = token === "vm" && !vm.selectable;
         return (
-          <button key={token} type="button" role="checkbox" aria-checked={included} data-bot-order-choice={token} disabled={blocked || undefined} title={blocked ? vm.reason ?? undefined : undefined} onClick={() => { if (!blocked) onChange(toggleBotOrderToken(saved, token, cloudOffered)); }} onKeyDown={onKey(token)} className={cn("flex min-h-[36px] items-center rounded-md px-3 text-left text-[13px]", blocked ? "text-ink-tertiary" : included ? "bg-selected text-ink" : "text-ink-secondary")}><span className="min-w-0 flex-1 truncate">{tokenLabel(token)}</span></button>
+          <button key={token} type="button" role="checkbox" aria-checked={included} data-bot-order-choice={token} disabled={blocked || undefined} title={blocked ? vm.reason ?? undefined : undefined} onClick={() => { if (!blocked) onChange(toggleBotOrderToken(saved, token, cloudOffered, !organization)); }} onKeyDown={onKey(token)} className={cn("flex min-h-[36px] items-center rounded-md px-3 text-left text-[13px]", blocked ? "text-ink-tertiary" : included ? "bg-selected text-ink" : "text-ink-secondary")}><span className="min-w-0 flex-1 truncate">{tokenLabel(token)}</span></button>
         );
       })}
     </div>

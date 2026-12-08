@@ -216,7 +216,8 @@ describe("ComputerCard", () => {
     const menu = document.querySelector('[data-computer-card-menu][role="menu"]');
     expect(menu).toBeTruthy();
     expect(menu!.querySelector('[data-computer-card-option="cloud"]')!.getAttribute("aria-checked")).toBe("true");
-    expect(menu!.querySelector("[data-bot-order-summary]")!.textContent).toBe("Cloud, then your computers");
+    expect(menu!.querySelector("[data-bot-order-summary]")!.textContent).toBe("Cloud");
+    expect(menu!.textContent).not.toContain("then");
     const option = menu!.querySelector<HTMLElement>('[data-computer-card-option="follows"]');
     expect(option).toBeTruthy();
     act(() => option!.click());
@@ -224,7 +225,20 @@ describe("ComputerCard", () => {
     expect(document.querySelector("[data-computer-card-menu]")).toBeNull();
   });
 
-  it("moves an included place with the arrow keys and leaves the menu open", () => {
+  it("does not build a fallback from the arrow keys on a solo server, and a click stores that one place", () => {
+    const onPatch = vi.fn();
+    act(() => root!.render(createElement(ComputerCard, { bot, onPatch })));
+    act(() => host!.querySelector<HTMLButtonElement>("[data-computer-card-more]")!.click());
+    const cloud = document.querySelector<HTMLButtonElement>('[data-computer-card-option="cloud"]')!;
+    act(() => cloud.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    expect(onPatch).not.toHaveBeenCalled();
+    const computers = document.querySelector<HTMLButtonElement>('[data-computer-card-option="computers"]')!;
+    act(() => computers.click());
+    expect(onPatch).toHaveBeenCalledWith({ computer: "local", computerOrder: ["computers"] });
+  });
+
+  it("moves an included place with the arrow keys on an organization server and leaves the menu open", () => {
+    env.org = { id: "org-1" };
     const onPatch = vi.fn();
     act(() => root!.render(createElement(ComputerCard, { bot, onPatch })));
     act(() => host!.querySelector<HTMLButtonElement>("[data-computer-card-more]")!.click());

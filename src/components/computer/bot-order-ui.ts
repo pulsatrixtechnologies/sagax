@@ -13,6 +13,18 @@ export function shownBotOrder(bot: { computer?: string | null; computerOrder?: r
   return effectiveBotOrder(bot);
 }
 
+/** What this server may show and save. An organization turn walks the full
+ * order. A solo turn reads only the computer mirror, so a stored fallback
+ * is not drawn and is not offered as if the turn would follow it. */
+export function orderForServer(order: readonly string[] | null, organization: boolean): string[] | null {
+  if (organization || !order) return order ? [...order] : null;
+  const place = computerFromOrder(order);
+  if (place === "cloud") return [CLOUD_TOKEN];
+  if (place === "vm") return [VM_TOKEN];
+  if (place === "local") return [COMPUTERS_TOKEN];
+  return null;
+}
+
 export function botOrderTokenKey(token: string): "botOrder.computers" | "place.vm" | "botOrder.cloud" | null {
   if (token === COMPUTERS_TOKEN) return "botOrder.computers";
   if (token === VM_TOKEN) return "place.vm";
@@ -31,9 +43,18 @@ export function patchForBotOrder(order: readonly string[] | null): BotOrderPatch
   return { computer: computerFromOrder(cleaned) ?? null, computerOrder: cleaned };
 }
 
+/** One place, the mirror a solo turn reads. Checking another place replaces it. */
+function toggleSinglePlace(order: readonly string[] | null, token: string): BotOrderPatch {
+  const current = orderForServer(order, false) ?? [];
+  if (current.includes(token)) return patchForBotOrder(current.filter((item) => item !== token));
+  return patchForBotOrder([token]);
+}
+
 /** Toggle one token. The last included token, unchecked, follows the person's order again.
- * Leaving that row: cloud starts with your computers after it when cloud is offered. */
-export function toggleBotOrderToken(order: readonly string[] | null, token: string, cloudOffered: boolean): BotOrderPatch {
+ * Leaving that row: cloud starts with your computers after it when cloud is offered.
+ * `single`: a solo server, one place and no fallback. */
+export function toggleBotOrderToken(order: readonly string[] | null, token: string, cloudOffered: boolean, single = false): BotOrderPatch {
+  if (single) return toggleSinglePlace(order, token);
   const current = cleanBotOrderTokens(order ?? []);
   if (!current.length) {
     if (token === VM_TOKEN) return patchForBotOrder([VM_TOKEN]);

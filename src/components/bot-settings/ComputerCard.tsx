@@ -57,7 +57,7 @@ import type { ComputerWindowView } from "@/state/store/model";
 import { LocalLiveScreen } from "../computer/LocalLiveScreen";
 import { ComputerIdleBot } from "../computer/ComputerScreen";
 import { worksOnMode } from "../computer/WorksOnSetting";
-import { botOrderSummary, botOrderTokenKey, moveBotOrderToken, patchForBotOrder, shownBotOrder, toggleBotOrderToken } from "../computer/bot-order-ui";
+import { botOrderSummary, botOrderTokenKey, moveBotOrderToken, orderForServer, patchForBotOrder, shownBotOrder, toggleBotOrderToken } from "../computer/bot-order-ui";
 import { activeComputer } from "../computer/OrgComputerTab";
 import { ViewerDialog } from "../ViewerDialog";
 import {
@@ -297,7 +297,7 @@ export function ComputerCard({ bot, onPatch, readOnly = false, windowRequest = n
     desktop: localVmDesktopState(bridge, organization),
   });
   const options = useMemo(() => computerSelectOptions(bridge, organization, cloudOffered, vmChoice), [bridge, organization, cloudOffered, vmChoice]);
-  const savedOrder = shownBotOrder(bot);
+  const savedOrder = orderForServer(shownBotOrder(bot), organization);
   const menuRows = useMemo(() => {
     const extras = (savedOrder ?? []).filter((token) => token.startsWith("computer:")).map((token): ComputerMenuOption => ({
       value: token as `computer:${string}`, label: orderTokenLabel(token), detail: t("place.local"), lead: "online",
@@ -461,7 +461,7 @@ export function ComputerCard({ bot, onPatch, readOnly = false, windowRequest = n
                 disabled={option.disabled === true}
                 data-computer-card-option={option.value} autoFocus={index === 0 && menu.keyboard && option.disabled !== true}
                 onKeyDown={(event) => {
-                  if (!savedOrder || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+                  if (!organization || !savedOrder || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
                   const at = savedOrder.indexOf(option.value);
                   if (at < 0) return;
                   event.preventDefault();
@@ -475,7 +475,7 @@ export function ComputerCard({ bot, onPatch, readOnly = false, windowRequest = n
                   closeMenu();
                   if (chosenHost) void hostComputer.select(null);
                   if (option.value === "follows") { if (savedOrder) onPatch?.(patchForBotOrder(null)); return; }
-                  onPatch?.(toggleBotOrderToken(savedOrder, option.value, cloudOffered));
+                  onPatch?.(toggleBotOrderToken(savedOrder, option.value, cloudOffered, !organization));
                 }} />
             ))}
             {menuEnabled && hostComputer.hosts.length > 0 && <MenuDivider />}

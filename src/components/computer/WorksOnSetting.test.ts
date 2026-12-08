@@ -64,8 +64,13 @@ describe("Works on: the bot's own order, never Off", () => {
     expect(worksOnMode("off")).toBeNull();
     const cloud = control(false, ["cloud", "computers"]);
     expect(cloud).toContain("Its own order");
-    expect(cloud).toContain("Cloud, then your computers");
+    expect(cloud).toContain("Cloud");
+    expect(cloud).not.toContain("then");
     expect(cloud).toMatch(/aria-checked="true"[^>]*data-bot-order-choice="cloud"/);
+    expect(cloud).not.toMatch(/aria-checked="true"[^>]*data-bot-order-choice="computers"/);
+    const orgCloud = control(true, ["cloud", "computers"]);
+    expect(orgCloud).toContain("Cloud, then your computers");
+    expect(orgCloud).toMatch(/aria-checked="true"[^>]*data-bot-order-choice="computers"/);
     expect(control(false, ["vm"])).toMatch(/aria-checked="true"[^>]*data-bot-order-choice="vm"/);
     expect(control(false, null)).toMatch(/aria-checked="true"[^>]*data-bot-order-choice="follows"/);
   });

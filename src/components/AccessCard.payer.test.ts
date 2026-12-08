@@ -120,4 +120,17 @@ describe("the access card: a bot's sign-in request (#1545)", () => {
     expect(accessCardLines({ ...server, cause: "out_of_credit" as const }, { principalId: "pr_admin", admin: true })?.text).toBe("Le compte Claude du serveur n'a plus de crédit : Codex répond à sa place en attendant. Ajoute du crédit chez le fournisseur pour l'organisation afin de revenir à Claude.");
     expect(accessCardLines(fix, { principalId: BOB, admin: false })).toMatchObject({ text: "Ta connexion Claude a expiré : Codex répond à sa place en attendant. Reconnecte Claude pour y revenir." });
   });
+
+  it("names the account when no backup is running", () => {
+    const quiet = { ...card, engine: "Claude", payerPrincipalId: BOB, cause: "out_of_credit" as const, key: "engine-sign-in:claude", instanceId: "claude" };
+    expect(accessCardLines(quiet, { principalId: BOB, admin: false })).toEqual({
+      text: "Your Claude account is out of credit, so Scout could not answer. Add credit with the provider to continue.",
+    });
+    const server = { ...quiet, payerPrincipalId: undefined, audiencePrincipalIds: ["pr_admin"] };
+    expect(accessCardLines(server, { principalId: "pr_admin", admin: true })).toEqual({
+      text: "The server's Claude account is out of credit, so Scout could not answer. Add credit with the provider for the organization to continue.",
+    });
+    setLocale("fr");
+    expect(accessCardLines(quiet, { principalId: BOB, admin: false })?.text).toBe("Ton compte Claude n'a plus de crédit, alors Scout n'a pas pu répondre. Ajoute du crédit chez le fournisseur pour continuer.");
+  });
 });

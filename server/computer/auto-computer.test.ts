@@ -40,6 +40,24 @@ describe("computer_select availability", () => {
     expect(answer.changed).toBeUndefined();
   });
 
+  it("keeps a bot order on Auto and refuses a place the order left out", () => {
+    const state = auto({ places: ["this_computer", "local_vm"], selected: "local_vm" });
+    expect(selectAutoComputer(state, { target: "this_computer" }, true)).toMatchObject({ ok: true, target: "this_computer", changed: true });
+    const cloud = selectAutoComputer(state, { target: "cloud" }, true);
+    expect(cloud.ok).toBe(false);
+    expect(cloud.text).toContain("does not include");
+    const browser = selectAutoComputer(state, { target: "browser" }, true);
+    expect(browser.ok).toBe(false);
+    const listed = selectAutoComputer(state, {}, true);
+    expect(listed.ok).toBe(true);
+    expect(listed.text).toContain("this_computer, local_vm");
+    expect(listed.text).not.toContain("browser");
+    expect(listed.text).not.toContain("cloud");
+    const guidance = autoComputerGuidance(state, true);
+    expect(guidance).toContain("available now: this_computer, local_vm");
+    expect(guidance).not.toContain("cloud");
+  });
+
   it("refuses to switch a fixed Works on and names the setting", () => {
     for (const [fixed, label] of [["cloud", "Cloud (server environment)"], ["vm", "Local VM"], ["local", "This computer"], ["browser", "Browser"], ["off", "Off"]] as const) {
       const answer = selectAutoComputer(auto({ auto: false, fixed, selected: null }), { target: "this_computer" }, true);

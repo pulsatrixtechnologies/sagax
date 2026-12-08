@@ -354,7 +354,7 @@ export function createPrepareAdmitStartTurn(
   const turnOrderPin = !namedKey && (botAdmission ? botAdmission.fromOrder : turnOrderKey !== null)
     ? { tokens: desktopBridges.orderOf(turnPersonId) ?? [], kind: turnKind }
     : null;
-  state.turnAuto = autoComputerStateFor(state.turnPlace, turnWorks, routineLineage(state.speaker), turnAutoStart, state.plan.browser, turnComputers, namedKey ?? botAdmission?.pinKey ?? turnOrderKey ?? undefined, turnOrderPin);
+  state.turnAuto = autoComputerStateFor(state.turnPlace, turnWorks, routineLineage(state.speaker), turnAutoStart, state.plan.browser, turnComputers, namedKey ?? botAdmission?.pinKey ?? turnOrderKey ?? undefined, turnOrderPin, botAdmission?.places);
   // #2763: a continuation after select_computer goes on with the request's moves.
   if (state.turnAuto && state.opts?.computerSelectionContinuation) state.turnAuto = carryAutoComputerMoves(state.turnAuto, state.opts.computerMovesSoFar);
   // #2762: the refusals of a move speak the language of the person's message.

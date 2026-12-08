@@ -1,9 +1,9 @@
 // Where a turn starts when the bot has its own computer order (D-20261207-056).
-// A list that names cloud keeps the turn on Auto, so computer_select can still
-// move. A list that does not is fixed on the first usable place. When nothing
-// in that fixed selection can be used, the turn stays on the first computer
-// that has a key, so the work does not run on a machine outside the selection.
-// Pure.
+// The workspace stays Auto: the order chooses the start, and computer_select
+// may move only to a place the order names. When nothing in the selection can
+// be used, the turn stays on the first computer that has a key, so the work
+// does not run on a machine outside the selection and does not fall through
+// to the cloud. Pure.
 import type { FixedWorksOn } from "./auto-computer.ts";
 import { effectiveBotOrder, resolveComputerOrder, VM_TOKEN, type ComputerOrderCandidate, type ComputerOrderDevice, type ComputerOrderKind, type ComputerOrderResolution } from "../../shared/computer-order.ts";
 
@@ -14,6 +14,8 @@ export interface AdmitBotOrder {
   /** A computer to pin. An unusable pin is not fromOrder. */
   pinKey: string | null;
   fromOrder: boolean;
+  /** Places computer_select may move to. The rest of the turn stays closed. */
+  places: Array<"this_computer" | "local_vm" | "cloud">;
 }
 
 const HELD_REASONS = new Set(["offline", "never", "ask", "unknown"]);
@@ -57,6 +59,27 @@ function heldComputer(
   return null;
 }
 
+/** Places the order names, in list order, without duplicates. */
+function placesOf(tokens: readonly string[]): Array<"this_computer" | "local_vm" | "cloud"> {
+  const places: Array<"this_computer" | "local_vm" | "cloud"> = [];
+  const push = (place: "this_computer" | "local_vm" | "cloud") => { if (!places.includes(place)) places.push(place); };
+  for (const token of tokens) {
+    if (token === "computers" || token.startsWith("computer:")) push("this_computer");
+    else if (token === VM_TOKEN) push("local_vm");
+    else if (token === "cloud") push("cloud");
+  }
+  return places;
+}
+
+/** Where a selection with no usable place still starts, so Auto does not
+ * fall through to a place the order left out. */
+function closedStart(tokens: readonly string[]): "this_computer" | "local_vm" | null {
+  if (tokens.includes("cloud")) return null;
+  if (tokens.includes("computers") || tokens.some((token) => token.startsWith("computer:"))) return "this_computer";
+  if (tokens.includes(VM_TOKEN)) return "local_vm";
+  return null;
+}
+
 /** Null: this turn keeps the person's order. Off, a forced cloud, and a turn
  * with no bot selection stay on that path. */
 export function admitBotOrder(input: {
@@ -78,17 +101,15 @@ export function admitBotOrder(input: {
     sandboxConfigured: input.sandboxConfigured,
   });
   const first = resolved.first;
-  let works = input.works;
-  if (tokens.includes("cloud")) works = { auto: true };
-  else if (first?.place === "local_vm") works = { auto: false, fixed: "vm" };
-  else if (first?.place === "this_computer") works = { auto: false, fixed: "local" };
-  else works = { auto: false, fixed: tokens.length === 1 && tokens[0] === VM_TOKEN ? "vm" : "local" };
   const usablePin = Boolean(first?.usable && first.key && (first.place === "this_computer" || first.place === "local_vm"));
-  const held = !usablePin && !works.auto ? heldComputer(tokens, resolved, input.devices) : null;
+  const held = !usablePin && !first ? heldComputer(tokens, resolved, input.devices) : null;
   return {
-    works,
-    order: works.auto ? { first: first?.place ?? null, only: true } : null,
+    works: { auto: true },
+    order: { first: first?.place ?? held?.place ?? closedStart(tokens), only: true },
     pinKey: usablePin ? first!.key : held?.key ?? null,
-    fromOrder: usablePin,
+    // The person's open-order move would add cloud and computers this
+    // selection left out. computer_select moves inside `places` instead.
+    fromOrder: false,
+    places: placesOf(tokens),
   };
 }

@@ -18,9 +18,10 @@ describe("a turn admitted on a bot's own order", () => {
     expect(admitted?.works).toEqual({ auto: true });
     expect(admitted?.order).toEqual({ first: "cloud", only: true });
     expect(admitted?.pinKey).toBeNull();
+    expect(admitted?.places).toEqual(["cloud", "this_computer"]);
   });
 
-  it("fixes a selection that has no cloud, and pins an Ask, Never or unknown computer", () => {
+  it("keeps a selection on Auto and pins an Ask, Never or unknown computer", () => {
     const vm = admitBotOrder({
       bot: { computerOrder: ["vm", "computers"] },
       works: { auto: false, fixed: "local" },
@@ -29,9 +30,11 @@ describe("a turn admitted on a bot's own order", () => {
       kind: "asked",
       sandboxConfigured: true,
     });
-    expect(vm?.works).toEqual({ auto: false, fixed: "vm" });
+    expect(vm?.works).toEqual({ auto: true });
+    expect(vm?.order).toEqual({ first: "local_vm", only: true });
     expect(vm?.pinKey).toBe("tower");
-    expect(vm?.fromOrder).toBe(true);
+    expect(vm?.fromOrder).toBe(false);
+    expect(vm?.places).toEqual(["local_vm", "this_computer"]);
     // A routine skips Ask, and Never or an unregistered key is not usable.
     // The turn still pins that computer: otherwise the work runs on another
     // machine the selection does not name (D-20261206-089, the old assertion
@@ -46,7 +49,8 @@ describe("a turn admitted on a bot's own order", () => {
     });
     expect(ask?.pinKey).toBe("laptop");
     expect(ask?.fromOrder).toBe(false);
-    expect(ask?.works).toEqual({ auto: false, fixed: "local" });
+    expect(ask?.works).toEqual({ auto: true });
+    expect(ask?.order).toEqual({ first: "this_computer", only: true });
     const never = admitBotOrder({
       bot: { computerOrder: ["computer:laptop"] },
       works: { auto: false, fixed: "local" },

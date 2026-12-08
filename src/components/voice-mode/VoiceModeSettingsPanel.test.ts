@@ -169,31 +169,14 @@ describe("the live call's settings in the panel", () => {
     expect(onCallChange).toHaveBeenCalledWith({ pause: "patient" });
   });
 
-  it("offers Streaming voice and Faster end of turn under Advanced, both on by default", () => {
-    const onCallChange = vi.fn();
-    const markup = html(props({ call, enrollment: { state: "none" }, onCallChange, onEnroll: vi.fn(), onForget: vi.fn() }));
-    expect(markup).toContain("Streaming voice");
-    expect(markup).toContain("Faster end of turn");
-    expect(markup).toMatch(/data-voice-advanced-body[\s\S]*data-voice-toggle="streaming-voice"/);
-    expect(markup).toMatch(/data-voice-toggle="streaming-voice"[\s\S]*?role="switch" aria-checked="true"/);
-    expect(markup).toMatch(/data-voice-toggle="faster-end-of-turn"[\s\S]*?role="switch" aria-checked="true"/);
-    const tree = elements(VoiceModeSettingsPanel(props({ call, enrollment: { state: "none" }, onCallChange, onEnroll: vi.fn(), onForget: vi.fn() })));
-    for (const data of ["streaming-voice", "faster-end-of-turn"]) {
-      const row = tree.find((el) => el.props["data-voice-toggle"] === data)!;
-      (elements(row).find((el) => el.props.role === "switch")!.props.onClick as () => void)();
+  it("does not offer Streaming voice, Faster end of turn, or Full-duplex conversation", () => {
+    const markup = html(props({ call, enrollment: { state: "none" }, onCallChange: vi.fn(), onEnroll: vi.fn(), onForget: vi.fn() }));
+    expect(markup).not.toContain("Streaming voice");
+    expect(markup).not.toContain("Faster end of turn");
+    expect(markup).not.toContain("Full-duplex conversation");
+    for (const data of ["streaming-voice", "faster-end-of-turn", "full-duplex"]) {
+      expect(markup).not.toContain(`data-voice-toggle="${data}"`);
     }
-    expect(onCallChange.mock.calls).toEqual([[{ streamingVoice: false }], [{ fasterEndOfTurn: false }]]);
-  });
-
-  it("offers Full-duplex conversation under Advanced, on by default, with a kill-switch", () => {
-    const onCallChange = vi.fn();
-    const markup = html(props({ call, enrollment: { state: "none" }, onCallChange, onEnroll: vi.fn(), onForget: vi.fn() }));
-    expect(markup).toContain("Full-duplex conversation");
-    expect(markup).toMatch(/data-voice-toggle="full-duplex"[\s\S]*?role="switch" aria-checked="true"/);
-    const tree = elements(VoiceModeSettingsPanel(props({ call, enrollment: { state: "none" }, onCallChange, onEnroll: vi.fn(), onForget: vi.fn() })));
-    const row = tree.find((el) => el.props["data-voice-toggle"] === "full-duplex")!;
-    (elements(row).find((el) => el.props.role === "switch")!.props.onClick as () => void)();
-    expect(onCallChange).toHaveBeenCalledWith({ fullDuplex: false });
   });
 
   it("shows the enrollment's progress while recording", () => {

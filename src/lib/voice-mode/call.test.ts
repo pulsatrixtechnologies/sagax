@@ -695,7 +695,7 @@ describe("VoiceCall", () => {
   });
 
   it("sends the words as the recognizer wrote them when the silence's probe already brought the final words", async () => {
-    const t = await setup({ transcripts: ["You are coming tomorrow?"], settings: { fullDuplex: false, fasterEndOfTurn: false } });
+    const t = await setup({ transcripts: ["You are coming tomorrow?"], settings: { fullDuplex: false } });
     await t.feed(0.95, 0.05, 30);
     await t.feed(0.02, 0.001, 5); // 160 ms of silence: the probe went out at 128 ms
     await t.settle(); // its answer: the final words, with the mark the recognizer heard
@@ -710,7 +710,7 @@ describe("VoiceCall", () => {
   it("a turn the person carried on teaches its pause: their next pause of that length stays inside the phrase", async () => {
     const t = await setup({
       transcripts: ["I wanted to ask you something", "about the capital of France.", "I wanted to ask you something about the capital of Spain."],
-      settings: { fullDuplex: false, fasterEndOfTurn: false },
+      settings: { fullDuplex: false },
     });
     const pause = 25; // 800 ms: longer than Normal's wait
     // a first phrase with that pause in it: the pause ends the turn, the rest carries it on
@@ -1133,7 +1133,7 @@ describe("latency (docs/voice-mode-xai.md, Latency)", () => {
   it("duplex: a guess never ends the turn sooner than its own words would", async () => {
     const t = await setup({
       transcripts: ["Weather report for Montreal and Quebec"],
-      settings: { fullDuplex: true, fasterEndOfTurn: false },
+      settings: { fullDuplex: true },
       finalDelayMs: 40,
     });
     await t.feed(0.95, 0.05, 24);
@@ -1150,14 +1150,14 @@ describe("latency (docs/voice-mode-xai.md, Latency)", () => {
 
   it("duplex cancels the speculative send when the next partial changes the question", async () => {
     const t = await setup({
-      transcripts: ["What is the weather in Toronto today?"],
-      settings: { fullDuplex: true, fasterEndOfTurn: false },
+      transcripts: ["What about the weather in Toronto today?"],
+      settings: { fullDuplex: true },
       finalDelayMs: 80,
     });
     await t.feed(0.95, 0.05, 24);
-    t.socket().partial("What is the weather");
+    t.socket().partial("What about the weather");
     await t.feed(0.02, 0.001, 1);
-    t.socket().partial("What is the weather in Toronto");
+    t.socket().partial("What about the weather in Toronto");
     await t.settle();
     expect(t.interrupts).toHaveLength(0);
     await t.feed(0.02, 0.001, REVISE_FRAMES);
@@ -1172,75 +1172,75 @@ describe("latency (docs/voice-mode-xai.md, Latency)", () => {
 
   it("does not replace a speculative guess until the revised partial is stable", async () => {
     const t = await setup({
-      transcripts: ["What is the weather in Toronto today?"],
-      settings: { fullDuplex: true, fasterEndOfTurn: false },
+      transcripts: ["What about the weather in Toronto today?"],
+      settings: { fullDuplex: true },
       finalDelayMs: 80,
     });
     await t.feed(0.95, 0.05, 24);
-    t.socket().partial("What is the weather");
+    t.socket().partial("What about the weather");
     await t.feed(0.02, 0.001, 1);
-    t.socket().partial("What is the weather in Toronto");
+    t.socket().partial("What about the weather in Toronto");
     await t.settle();
-    t.socket().partial("What is the weather in Toronto today");
+    t.socket().partial("What about the weather in Toronto today");
     await t.settle();
-    expect(t.utterances.map((u) => u.text)).toEqual(["What is the weather"]);
+    expect(t.utterances.map((u) => u.text)).toEqual(["What about the weather"]);
     expect(t.interrupts).toHaveLength(0);
     await t.feed(0.02, 0.001, 10);
     await t.settle();
     expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([
-      ["What is the weather", undefined],
-      ["What is the weather in Toronto today", true],
+      ["What about the weather", undefined],
+      ["What about the weather in Toronto today", true],
     ]);
     expect(t.interrupts).toHaveLength(1);
   });
 
   it("restating the same revised partial does not restart the debounce", async () => {
     const t = await setup({
-      transcripts: ["What is the weather in Toronto today?"],
-      settings: { fullDuplex: true, fasterEndOfTurn: false },
+      transcripts: ["What about the weather in Toronto today?"],
+      settings: { fullDuplex: true },
       finalDelayMs: 2_000,
     });
     await t.feed(0.95, 0.05, 24);
-    t.socket().partial("What is the weather");
+    t.socket().partial("What about the weather");
     await t.feed(0.02, 0.001, 1);
-    t.socket().partial("What is the weather in Toronto");
+    t.socket().partial("What about the weather in Toronto");
     await t.settle();
     const half = Math.ceil(REVISE_FRAMES / 2);
     await t.feed(0.02, 0.001, half);
     await t.settle();
     expect(t.utterances).toHaveLength(1);
-    t.socket().partial("What is the weather in Toronto");
+    t.socket().partial("What about the weather in Toronto");
     await t.settle();
     await t.feed(0.02, 0.001, REVISE_FRAMES - half);
     await t.settle();
     expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([
-      ["What is the weather", undefined],
-      ["What is the weather in Toronto", true],
+      ["What about the weather", undefined],
+      ["What about the weather in Toronto", true],
     ]);
   });
 
   it("an incomplete revision of a speculative partial keeps the guess until a complete replacement continues it", async () => {
     const t = await setup({
-      transcripts: ["What is the weather in Toronto today?"],
-      settings: { fullDuplex: true, fasterEndOfTurn: false },
+      transcripts: ["What about the weather in Toronto today?"],
+      settings: { fullDuplex: true },
       finalDelayMs: 80,
     });
     await t.feed(0.95, 0.05, 24);
-    t.socket().partial("What is the weather");
+    t.socket().partial("What about the weather");
     await t.feed(0.02, 0.001, 1);
-    expect(t.utterances.map((u) => u.text)).toEqual(["What is the weather"]);
-    t.socket().partial("What is the weather in");
+    expect(t.utterances.map((u) => u.text)).toEqual(["What about the weather"]);
+    t.socket().partial("What about the weather in");
     await t.settle();
-    expect(t.utterances.map((u) => u.text)).toEqual(["What is the weather"]);
+    expect(t.utterances.map((u) => u.text)).toEqual(["What about the weather"]);
     expect(t.interrupts).toHaveLength(0);
-    t.socket().partial("What is the weather in Toronto today");
+    t.socket().partial("What about the weather in Toronto today");
     await t.settle();
-    expect(t.utterances.map((u) => u.text)).toEqual(["What is the weather"]);
+    expect(t.utterances.map((u) => u.text)).toEqual(["What about the weather"]);
     await t.feed(0.02, 0.001, REVISE_FRAMES);
     await t.settle();
     expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([
-      ["What is the weather", undefined],
-      ["What is the weather in Toronto today", true],
+      ["What about the weather", undefined],
+      ["What about the weather in Toronto today", true],
     ]);
     expect(t.interrupts).toHaveLength(1);
   });
@@ -1275,21 +1275,21 @@ describe("latency (docs/voice-mode-xai.md, Latency)", () => {
 
   it("revising a speculative partial re-sends as continues so the guess is replaced, not forked", async () => {
     const t = await setup({
-      transcripts: ["What is the weather in Toronto today?"],
-      settings: { fullDuplex: true, fasterEndOfTurn: false },
+      transcripts: ["What about the weather in Toronto today?"],
+      settings: { fullDuplex: true },
       finalDelayMs: 80,
     });
     await t.feed(0.95, 0.05, 24);
-    t.socket().partial("What is the weather");
+    t.socket().partial("What about the weather");
     await t.feed(0.02, 0.001, 1);
-    t.socket().partial("What is the weather in Toronto");
+    t.socket().partial("What about the weather in Toronto");
     await t.settle();
-    expect(t.utterances.map((u) => u.text)).toEqual(["What is the weather"]);
+    expect(t.utterances.map((u) => u.text)).toEqual(["What about the weather"]);
     await t.feed(0.02, 0.001, REVISE_FRAMES);
     await t.settle();
     expect(t.utterances.map((u) => [u.text, u.continues])).toEqual([
-      ["What is the weather", undefined],
-      ["What is the weather in Toronto", true],
+      ["What about the weather", undefined],
+      ["What about the weather in Toronto", true],
     ]);
     expect(t.interrupts).toHaveLength(1);
     expect(t.interrupts[0]!.utteranceId).toBe(t.utterances[0]!.utteranceId);
@@ -1297,17 +1297,17 @@ describe("latency (docs/voice-mode-xai.md, Latency)", () => {
 
   it("duplex speculates a send while background work is running, and dropping the guess interrupts only that utterance", async () => {
     const t = await setup({
-      transcripts: ["What is the weather in Toronto today?"],
-      settings: { fullDuplex: true, fasterEndOfTurn: false },
+      transcripts: ["What about the weather in Toronto today?"],
+      settings: { fullDuplex: true },
       finalDelayMs: 80,
     });
     t.call.setBackgroundWork(true);
     await t.feed(0.95, 0.05, 24);
-    t.socket().partial("What is the weather");
+    t.socket().partial("What about the weather");
     await t.feed(0.02, 0.001, 1);
-    expect(t.utterances.map((u) => u.text)).toEqual(["What is the weather"]);
+    expect(t.utterances.map((u) => u.text)).toEqual(["What about the weather"]);
     expect(t.utterances[0]!.metrics.earlyStart).toBe(true);
-    t.socket().partial("What is the weather in Toronto");
+    t.socket().partial("What about the weather in Toronto");
     await t.settle();
     expect(t.interrupts).toHaveLength(0);
     await t.feed(0.02, 0.001, REVISE_FRAMES);
@@ -1520,17 +1520,26 @@ describe("faster end of turn (docs/voice-mode-xai.md, Latency)", () => {
     expect(turn).toMatchObject({ earlyEnd: true, contourEnd: true });
   });
 
-  it("switched off, or in Patient, the same voice waits the usual endpoint", async () => {
-    for (const settings of [{ fasterEndOfTurn: false }, { pause: "patient" as const }]) {
-      const t = await setup({ transcripts: ["I want the report for Montreal"], settings });
-      await t.feedFrames(voice(30, 175, 170, 0.2, 0.2));
-      await t.feedFrames(voice(12, 190, 130, 0.25, 0.05));
-      await t.feed(0.02, 0.001, 40);
-      await t.settle();
-      const turn = t.utterances[0]!.metrics;
-      expect(turn.endedAt - turn.stoppedAt, JSON.stringify(settings)).toBeGreaterThanOrEqual(PAUSE_PRESETS["pause" in settings ? "patient" : "normal"].endpointMs);
-      expect(turn.contourEnd).toBeUndefined();
-    }
+  it("a stored faster end off still ends on the short window", async () => {
+    const t = await setup({ transcripts: ["I want the report for Montreal"], settings: { fasterEndOfTurn: false } });
+    await t.feedFrames(voice(30, 175, 170, 0.2, 0.2));
+    await t.feedFrames(voice(12, 190, 130, 0.25, 0.05));
+    await t.feed(0.02, 0.001, 25);
+    await t.settle();
+    const turn = t.utterances[0]!.metrics;
+    expect(turn.endedAt - turn.stoppedAt).toBeLessThanOrEqual(384);
+    expect(turn).toMatchObject({ earlyEnd: true, contourEnd: true });
+  });
+
+  it("in Patient, the same voice waits the usual endpoint", async () => {
+    const t = await setup({ transcripts: ["I want the report for Montreal"], settings: { pause: "patient" } });
+    await t.feedFrames(voice(30, 175, 170, 0.2, 0.2));
+    await t.feedFrames(voice(12, 190, 130, 0.25, 0.05));
+    await t.feed(0.02, 0.001, 40);
+    await t.settle();
+    const turn = t.utterances[0]!.metrics;
+    expect(turn.endedAt - turn.stoppedAt).toBeGreaterThanOrEqual(PAUSE_PRESETS.patient.endpointMs);
+    expect(turn.contourEnd).toBeUndefined();
   });
 
   it("a wrong cut costs nothing: speaking again within 600 ms continues the turn, even over the bot's first words", async () => {
@@ -1578,7 +1587,7 @@ describe("faster end of turn (docs/voice-mode-xai.md, Latency)", () => {
 
 describe("understanding the person (docs/voice-mode-xai.md, Turn-taking)", () => {
   it("an early end on the words' meaning rejoins too: speaking within 600 ms continues the turn over the bot's first words", async () => {
-    const t = await setup({ transcripts: ["can you check the ticket", "of CONTOSO"] });
+    const t = await setup({ transcripts: ["can you check the ticket", "of CONTOSO"], settings: { fullDuplex: false } });
     await t.feed(0.95, 0.05, 30);
     t.socket().partial("can you check the ticket");
     await t.feed(0.02, 0.001, 12);
@@ -1612,7 +1621,7 @@ describe("understanding the person (docs/voice-mode-xai.md, Turn-taking)", () =>
   });
 
   it("xAI Smart Turn's low confidence keeps a punctuated sentence from ending early, through the probe's final", async () => {
-    const t = await setup({ transcripts: ["What time is it in Tokyo?"] });
+    const t = await setup({ transcripts: ["What time is it in Tokyo?"], settings: { fullDuplex: false } });
     await t.feed(0.95, 0.05, 30);
     t.socket().fire("message", { data: JSON.stringify({ type: "transcript", text: "What time is it in Tokyo", final: false, speechFinal: false, endOfTurnConfidence: 0.1 }) });
     await t.feed(0.02, 0.001, 60);
@@ -1821,27 +1830,40 @@ describe("streaming voice in the call (speech-stream.ts)", () => {
     expect(socket.speak).not.toHaveBeenCalled();
   });
 
-  it("switched off: no socket is opened", async () => {
+  it("streams the first words before replyDone even with a stored streaming off", async () => {
+    const sockets: FakeSocket[] = [];
+    vi.stubGlobal("WebSocket", class extends FakeSocket {
+      constructor(url: string) {
+        super(url, []);
+        sockets.push(this);
+      }
+    });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
     const t = await setup({ settings: { streamingVoice: false }, options: { speech: undefined } });
-    expect((t.call as unknown as { speechSocket: unknown }).speechSocket).toBeNull();
+    try {
+      const [socket] = sockets;
+      expect(sockets).toHaveLength(1);
+      expect(new URL(socket!.url).pathname).toBe("/api/bots/b-1/voice/speech");
+      t.call.replyProgress("The forecast");
+      await vi.waitFor(() => {
+        const frames = socket!.sent.filter((frame): frame is string => typeof frame === "string").map((frame) => JSON.parse(frame));
+        expect(frames).toContainEqual({ type: "say", id: expect.any(String), text: "The forecast", more: true });
+      });
+    } finally {
+      t.call.end();
+    }
   });
 });
 
-describe("the two Advanced switches", () => {
-  it("are on by default, also for settings saved before they existed, and keep an explicit off", () => {
-    expect(DEFAULT_CALL_SETTINGS).toMatchObject({ streamingVoice: true, fasterEndOfTurn: true });
-    expect(cleanCallSettings({ input: "auto", pause: "short" })).toMatchObject({ streamingVoice: true, fasterEndOfTurn: true, pause: "short" });
-    expect(cleanCallSettings({ streamingVoice: false, fasterEndOfTurn: false })).toMatchObject({ streamingVoice: false, fasterEndOfTurn: false });
-    expect(cleanCallSettings({ streamingVoice: "yes" })).toMatchObject({ streamingVoice: true });
-  });
-});
-
-describe("full-duplex conversation", () => {
-  it("is off by default; a person's choice under rev 3 persists", () => {
-    expect(DEFAULT_CALL_SETTINGS.fullDuplex).toBe(false);
-    expect(cleanCallSettings({ input: "auto", pause: "short" }).fullDuplex).toBe(false);
-    expect(cleanCallSettings({ fullDuplex: true, fullDuplexRev: 3 }).fullDuplex).toBe(true);
-    expect(cleanCallSettings({ fullDuplex: true, fullDuplexRev: 2 }).fullDuplex).toBe(false);
+describe("stored call switches", () => {
+  it("a stored off no longer turns streaming, faster end, or duplex off", () => {
+    const cleaned = cleanCallSettings({
+      streamingVoice: false, fasterEndOfTurn: false, fullDuplex: false, fullDuplexRev: 3,
+      input: "push", pause: "patient",
+    });
+    expect(cleaned).toMatchObject({ streamingVoice: true, fasterEndOfTurn: true, fullDuplex: true, input: "push", pause: "patient" });
+    expect(DEFAULT_CALL_SETTINGS).toMatchObject({ streamingVoice: true, fasterEndOfTurn: true, fullDuplex: true });
+    expect(cleanCallSettings({ streamingVoice: "yes", fasterEndOfTurn: "no" })).toMatchObject({ streamingVoice: true, fasterEndOfTurn: true });
   });
 });
 

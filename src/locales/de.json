@@ -1507,7 +1507,6 @@
   "chat.gotoGroup.count": "{count} Unterhaltungen",
   "chat.gotoGroup.menu": "Unterhaltungen",
   "chat.gotoGroup.with": "{count} Unterhaltungen mit",
-  "voiceMode.call.fullDuplexHelp": "Sprechen Sie jederzeit über den Bot. Die Stimme stoppt die laufende gesprochene Antwort. Ein neues Thema, während er nachdenkt, lässt diese Arbeit weiterlaufen. Standardmäßig aus. Der Schalter hat keine Wirkung, solange der Server nicht SAGAX_VOICE_FULL_DUPLEX=1 setzt. Einschalten zum Unterbrechen; aus lassen, damit Wörter während der Arbeit in diese Runde einfließen.",
   "voiceMode.failure.busy": "Das Modell ist gerade überlastet. Versuchen Sie es in einer Minute erneut.",
   "voiceMode.failure.connection": "Dabei ist die Verbindung abgebrochen. Sagen Sie es gleich noch einmal.",
   "voiceMode.failure.generic": "Das hat bei mir nicht geklappt. Die Details stehen im Chat.",

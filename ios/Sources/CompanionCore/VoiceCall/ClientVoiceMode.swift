@@ -64,13 +64,16 @@ public struct VoiceModeStatus: Decodable, Equatable, Sendable {
     /// The call runs on the realtime voice (the desktop's `realtimeCallReady`,
     /// 2026-11-02: a call is never text to speech). Nil from an older server.
     public var realtime: Bool?
+    /// Whether the server accepts duplex turns. Older servers omit it.
+    public var duplex: Bool?
 
     /// `realtimeCallReady`: available and on the realtime voice. An older
     /// server that names no `realtime` keeps its call.
     public var realtimeCallReady: Bool { available && (realtime ?? true) }
 
-    public init(provider: String = "xai", available: Bool, organization: Bool? = nil, via: String? = nil, key: VoiceKeyInfo? = nil, keys: [VoiceKeyState]? = nil, refusal: VoiceModeRefusal? = nil, realtime: Bool? = nil) {
+    public init(provider: String = "xai", available: Bool, organization: Bool? = nil, via: String? = nil, key: VoiceKeyInfo? = nil, keys: [VoiceKeyState]? = nil, refusal: VoiceModeRefusal? = nil, realtime: Bool? = nil, duplex: Bool? = nil) {
         self.realtime = realtime
+        self.duplex = duplex
         self.provider = provider
         self.available = available
         self.organization = organization

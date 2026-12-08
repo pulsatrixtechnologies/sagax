@@ -16,8 +16,11 @@ describe("Full duplex and the server", () => {
     expect(callSettingsOn(on, true).fullDuplex).toBe(true);
   });
 
-  it("stays off when the person left it off, whatever the server runs", () => {
-    expect(callSettingsOn({ ...on, fullDuplex: false }, true).fullDuplex).toBe(false);
+  it("a stored off does not turn duplex off where the server runs that path", () => {
+    const storedOff = { ...on, fullDuplex: false };
+    expect(callSettingsOn(storedOff, true).fullDuplex).toBe(true);
+    expect(storedOff.fullDuplex).toBe(false);
+    expect(callSettingsOn(storedOff, false).fullDuplex).toBe(false);
   });
 });
 

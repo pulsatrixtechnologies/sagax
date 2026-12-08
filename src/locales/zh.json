@@ -2239,7 +2239,6 @@
   "chat.gotoGroup.count": "{count} 个对话",
   "chat.gotoGroup.menu": "对话",
   "chat.gotoGroup.with": "{count} 个对话，对象",
-  "voiceMode.call.fullDuplexHelp": "随时可以盖过机器人说话。语音会停下当前正在读出的回答。它思考时的新话题会让那项工作继续。默认关闭。服务器未设置 SAGAX_VOICE_FULL_DUPLEX=1 时，此开关无效。打开以打断；保持关闭则工作期间说的话并入该回合。",
   "voiceMode.failure.busy": "模型现在负载过高。请一分钟后再试。",
   "voiceMode.failure.connection": "这次连接断开了。请稍后再说一遍。",
   "voiceMode.failure.generic": "我这边没能完成。详情在聊天中。",

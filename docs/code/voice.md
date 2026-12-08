@@ -418,31 +418,28 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   served from the app's bundle, never a CDN); a turn streams over
   `GET /voice/listen` (WebSocket, same origin only, bridged to xAI streaming
   speech to text) and the answer is spoken clause by clause over one
-  `GET /voice/speech` socket for the call ("Streaming voice", Advanced, on by
-  default: `speech-stream.ts`, `server/voice/voice-speech-session.ts`, xAI's
-  `wss://api.x.ai/v1/tts` with `optimize_streaming_latency=2`, no 36
-  character wait for the first clause, `text.clear` on a cancel), or
-  sentence by sentence through `POST /voice/stream` (raw PCM) when it is off
-  or fails. Keep its nets: ready within 1.5 s, two errors in a call, a close
-  or the server's `fallback` (after 3 reconnects with a 250, 750, 2000 ms
+  `GET /voice/speech` socket for the call (`speech-stream.ts`,
+  `server/voice/voice-speech-session.ts`, xAI's `wss://api.x.ai/v1/tts` with
+  `optimize_streaming_latency=2`, no 36 character wait for the first clause,
+  `text.clear` on a cancel). When the socket fails, the call speaks sentence
+  by sentence through `POST /voice/stream` (raw PCM). A readiness timeout
+  of 1.5 s, two errors in a call, a close or the server's `fallback` (after 3 reconnects with a 250, 750, 2000 ms
   backoff) switch the call to POST for good, logged once; a clause failed
   before any audio is spoken over POST, one cut mid-way is never said twice.
   Barge-in ducks then cancels the bot's voice and interrupts its running
   turn: about -6 dB on the first voiced frame, silent once the sound is
   taken for speech (128 ms, `DUCK_LEVEL` in `player.ts`), cut once the
   person's words confirm it or after 400 ms of speech; a cough or a
-  "mm-hmm" gives the answer back. "Full-duplex conversation" (Advanced, off by default on every
-  channel, `CallSettings.fullDuplex`, rev 3): when the person turns it on
-  and the server has `SAGAX_VOICE_FULL_DUPLEX=1`, talking while the bot
-  works or speaks cancels that turn, discards the steer queue, and starts
-  only the latest utterance (`voiceCall.duplex`, issue #292). Off, the
-  page's duplex and speculative marks are dropped and words said while it
-  works join that turn. The voice status says `duplex: true` when the server
-  runs that path; elsewhere the call runs with the setting off
-  (`callSettingsOn`), so the page never sends a turn on the words heard so
-  far that the server would take as a message of its own. No canned
-  tool filler and no tool-chip narration on a call: while the bot works in
-  silence the call says a short progress line built from the turn's real
+  "mm-hmm" gives the answer back. The server advertises `duplex: true`
+  unless `SAGAX_VOICE_FULL_DUPLEX=0`. A compatible call sends
+  `voiceCall.duplex`. A confirmed interruption can cancel the active turn,
+  discard the steer queue, and start only the latest utterance (issue #292).
+  A new topic during background tool work can still steer. Without the
+  capability, clients omit the duplex marker and desktop and web
+  also suppress speculative sends. Clients that omit the marker keep the
+  steer path, even on a server that supports duplex. Stored off values are
+  ignored. The call skips canned tool filler and tool-chip narration.
+  While the bot works in silence the call says a short progress line built from the turn's real
   tool events (`src/lib/voice-mode/progress.ts`, the iPhone's
   `CallProgress`): only the tool's category ("Je vérifie.", "I'm making the
   change.") or the count of finished steps, never its name, arguments or an
@@ -458,14 +455,14 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   call's language (`CallProgress.language`), not the app's.
   Covered by `progress.test.ts`, `VoiceModeBar.test.ts` and the iPhone's
   `CallConversationTests`. Tests:
-  `call-logic.test.ts`, `voice-build.test.ts`,
+  `call-logic.test.ts`, `call-settings.test.ts`,
   `call.test.ts`, `duplex-policy.test.ts`, `speech-fence.test.ts`,
   `speech-stream.test.ts`,
   `models.test.ts`, `server/voice/voice-speech-session.test.ts`,
   `server/voice-call.e2e.test.ts`, `server/voice/voice-call-duplex.test.ts`,
   `scripts/voice-duplex-harness.test.ts`.
-- "Faster end of turn" (Advanced, on by default; never in Patient nor push
-  to talk): `prosody.ts` reads the pitch and energy of the last 400 ms
+- Intonation can end a turn sooner. It is skipped in Patient, push to talk,
+  and calls that upload each phrase. `prosody.ts` reads the pitch and energy of the last 400 ms
   before a silence on the computer; a falling, fading or clearly rising
   contour ends the turn on the short confident window (352 ms in Normal)
   without punctuation, a flat contour on a filler keeps the long delay, a

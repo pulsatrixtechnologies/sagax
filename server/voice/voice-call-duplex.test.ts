@@ -125,8 +125,8 @@ describe("admitDuplexSend", () => {
 });
 
 describe("voiceFullDuplexEnabled", () => {
-  it("is off unless the server says SAGAX_VOICE_FULL_DUPLEX=1", () => {
-    expect(voiceFullDuplexEnabled({})).toBe(false);
+  it("is on unless the server says SAGAX_VOICE_FULL_DUPLEX=0", () => {
+    expect(voiceFullDuplexEnabled({})).toBe(true);
     expect(voiceFullDuplexEnabled({ SAGAX_VOICE_FULL_DUPLEX: "0" })).toBe(false);
     expect(voiceFullDuplexEnabled({ SAGAX_VOICE_FULL_DUPLEX: "1" })).toBe(true);
   });

@@ -46,6 +46,8 @@ export interface AchievementListQuery {
   reward: AchievementRewardFilter;
   search: string;
   maskSecretRewards?: boolean;
+  /** A sub-category: only these ids. Absent means the whole category. */
+  ids?: ReadonlySet<string>;
 }
 
 export function achievementRewardFilterLabel(filter: AchievementRewardFilter): string {
@@ -56,6 +58,7 @@ export function achievementRewardFilterLabel(filter: AchievementRewardFilter): s
 
 /** True when the achievement should stay in the list for this query. */
 export function achievementMatches(item: AchievementDefinition, unlockedAt: number | undefined, query: AchievementListQuery, unlocks: Unlocks = NOTHING_LOCKED): boolean {
+  if (query.ids && !query.ids.has(item.id)) return false;
   if (query.category !== "all" && item.category !== query.category) return false;
   const unlocked = Boolean(unlockedAt);
   if (query.status === "unlocked" && !unlocked) return false;

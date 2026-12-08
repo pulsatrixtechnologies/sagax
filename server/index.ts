@@ -594,7 +594,8 @@ import { hasQueuedSteeredMessages,
   queuedSteeredMessage,
   queuedThreadPosition,
   queueSteeredMessage,
-  restoreSteeredMessages } from "./turns/steer-queue.ts";
+  restoreSteeredMessages,
+  steerDispatching } from "./turns/steer-queue.ts";
 import { parallelBlocked,
   parallelKey,
   parallelPending } from "./parallel-tasks.ts";
@@ -20105,13 +20106,18 @@ function pendingParallelTask(threadId: string): { bot: BotRecord; task: TaskReco
 }
 
 /** A pending parallel task's person has a free slot: one of their tasks is
- * not running and not queued. The person's own words always have an answer
- * (#6627): a slot left free by a stop they made counts as free even while
- * their stopped task still waits to settle as stopped. */
+ * not running, holds no turn in preparation, and is not queued. The
+ * person's own words always have an answer (#6627): a slot left free by a
+ * stop they made counts as free even while their stopped task still waits
+ * to settle as stopped. The turn in preparation counts too: a task the
+ * drain has taken out of the queue is neither busy nor queued while its
+ * startTurn prepares, and reading that window as free started the next
+ * waiting task of the same sweep beside it, over the limit (#6831). */
 function parallelSlotFree(botId: string, principalId: string | undefined): boolean {
   const key = principalId ?? "";
   return store.tasks(botId).some((task) => task.parallelOf && parallelKey(task.parallelOf) === key
-    && !threadBusy(botId, task.threadId) && !hasQueuedSteeredMessages(botId, task.threadId));
+    && !threadBusy(botId, task.threadId) && !steerDispatching(task.threadId)
+    && !hasQueuedSteeredMessages(botId, task.threadId));
 }
 
 /** A waiting parallel task holds its slot until its person has one free. */

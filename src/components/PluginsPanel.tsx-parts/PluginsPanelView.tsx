@@ -568,6 +568,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
               key={forKind}
               section
               connectedOnly={connectedOnly}
+              formsOpen={forKind === "connectors" && (mcp.editing !== null || mcp.importOpen || personal.formOpen)}
               keepSection={forKind === "connectors" && (mcp.editing !== null || mcp.importOpen || mcp.reserved.length > 0 || Boolean(mcp.error) || Boolean(mcp.notice) || personal.formOpen || (!organization && canEditConfig(state.config)))}
               sort={sort}
               rowNotice={rowNotice}

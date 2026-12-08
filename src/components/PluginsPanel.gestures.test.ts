@@ -438,6 +438,25 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-one-list]")).not.toBeNull();
   });
 
+  it("an add or paste form stays visible while the connected filter is pressed", async () => {
+    await open();
+    await go("installed");
+    await click($("[data-plugins-connected]"));
+    expect($("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("true");
+    expect($("[data-mcp-editor-cancel]")).toBeNull();
+    await click($("[data-plugins-add]"));
+    await click($('[data-plugins-add-action="server"]'));
+    expect($("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("true");
+    expect($("[data-mcp-editor-cancel]")).not.toBeNull();
+    expect(host.textContent).toContain("Add MCP server");
+    await click($("[data-mcp-editor-cancel]"));
+    expect($("[data-mcp-editor-cancel]")).toBeNull();
+    await click($("[data-plugins-add]"));
+    await click($('[data-plugins-add-action="paste"]'));
+    expect($("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector("[aria-label='Paste config']")).not.toBeNull();
+  });
+
   it("the keyboard: arrows light a row, Enter opens it (a bot opens on its page in Bots), Escape empties first", async () => {
     paneProps = null;
     await open();

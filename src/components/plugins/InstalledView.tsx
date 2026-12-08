@@ -161,6 +161,8 @@ export interface InstalledViewProps {
   connectedOnly?: boolean;
   /** Keep an otherwise empty section (an add form, a notice, Claude Code). */
   keepSection?: boolean;
+  /** An add, paste or edit form is open. The connected filter still shows it. */
+  formsOpen?: boolean;
 }
 
 export { ScopePill, RowSwitch } from "./ItemTrailer";
@@ -272,7 +274,7 @@ function EmptyLine({ children, action }: { children: ReactNode; action?: ReactNo
   );
 }
 
-export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpenSkill, entryActions, add = [], forms, loading, onDiscover, providers, organization = [], resolved, resolvedError, onRetryResolved, botName = "", onToggleOrganization, onToggleBotSwitch, onToggleBotServer, onRemoveSuperseded, removingSuperseded = null, macApps, addInTitle = false, accounts, personal = [], products = [], consoleTitle, consoleExtras, consoleHasExtras = false, consoleCount = 0, kind, entryTrailer, skillTrailer, readOnlyReason, sort = "default", hasUpdate, rowNotice, grouped, section = false, connectedOnly = false, keepSection = false }: InstalledViewProps) {
+export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpenSkill, entryActions, add = [], forms, loading, onDiscover, providers, organization = [], resolved, resolvedError, onRetryResolved, botName = "", onToggleOrganization, onToggleBotSwitch, onToggleBotServer, onRemoveSuperseded, removingSuperseded = null, macApps, addInTitle = false, accounts, personal = [], products = [], consoleTitle, consoleExtras, consoleHasExtras = false, consoleCount = 0, kind, entryTrailer, skillTrailer, readOnlyReason, sort = "default", hasUpdate, rowNotice, grouped, section = false, connectedOnly = false, keepSection = false, formsOpen = false }: InstalledViewProps) {
   const [all, setAll] = useState(false);
   const [allOrganization, setAllOrganization] = useState(false);
   // #4453: one kind at a time; without one, every kind in one list
@@ -280,6 +282,7 @@ export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpe
   // a plugin on its product's card is not listed a second time
   const ownEntries = grouped && grouped.size > 0 ? entries.filter((entry) => !grouped.has(entry.key)) : entries;
   const active = connectedOnly === true;
+  const showForms = !active || formsOpen;
   const shownEntries = sortRows(kind === undefined ? ownEntries : ownEntries.filter((entry) => entryKind(entry) === kind), sort, (entry) => entry.name, (entry) => entry.status !== "off", (entry) => Boolean(hasUpdate?.(updateKindOf(entry.primary.kind), entry.name, entry.primary.updateKey))).filter((entry) => !active || entry.status === "connected");
   const shownSkills = (has("skills") ? sortRows(skills, sort, (skill) => skill.name, (skill) => skill.status !== "off", (skill) => Boolean(hasUpdate?.("skill", skill.name, skill.updateKey))) : []).filter((skill) => !active || skill.status === "connected");
   const shownPersonal = (has("connectors") ? (sort === "name" ? [...personal].sort((a, b) => a.key.localeCompare(b.key)) : personal) : []).filter((row) => !active || row.connected === true);
@@ -397,6 +400,7 @@ export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpe
   const occupied = consoleShown || lines.length > 0 || shownSkills.length > 0 || shownOrganization.length > 0
     || (!active && Boolean(macApps))
     || (!active && keepSection)
+    || formsOpen
     || (resolved !== undefined && (resolved === null || resolvedOwn.length > 0 || resolvedOrganization.length > 0));
   if (sectionMode && !occupied) return null;
   const body = (
@@ -406,7 +410,7 @@ export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpe
           <AddMenu actions={add} />
         </div>
       )}
-      {!active && forms}
+      {showForms && forms}
       {kind !== undefined && ownEmpty && !sectionMode && <FirstBanner kind={kind} onDiscover={onDiscover} />}
       {resolved !== undefined && kind === undefined && capabilityList(resolved)}
       {consoleShown && (

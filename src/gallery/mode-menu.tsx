@@ -36,6 +36,7 @@ import { ComposerVoiceButton } from "../components/ComposerVoiceButton";
 import { ModesSettingsView, type ModeEngine } from "../components/settings/ModesSettings";
 import type { ModeModels } from "../../shared/mode-models";
 import { trackInputModality } from "../lib/input-modality";
+import { ErrorRow } from "../components/ChatView.tsx-parts/ErrorRows";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import type { ModeModel, ModeResolution } from "../../shared/model-mode";
 import type { EffortLevel } from "../../shared/wire";
@@ -44,7 +45,8 @@ import "../styles.css";
 
 const params = new URLSearchParams(location.search);
 const skinParam = params.get("skin") as SkinId | null;
-applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
+const theme = params.get("theme");
+applySkin(theme === "dark" ? "pulsatrix" : theme === "light" ? "pulsatrix-light" : skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "en");
 // the menu opens from a click on the chip, as in the app: its first focus is the pointer's
 trackInputModality();
@@ -88,12 +90,17 @@ const resolutions: Record<ModelMode, ModeResolution> = {
   heavy: { mode: "heavy", pick: m("codex", "OpenAI", "GPT-6 Astra"), effort: "high",
     team: [m("codex", "OpenAI", "GPT-6 Astra"), m("claude-personal", "Claude", "Claude Fable 5.2"), m("claude-team", "Claude", "Claude Opus 5.5"), m("grok", "Grok", "Grok 4.7")] },
 };
+const heldMode = params.get("held");
+if (heldMode === "auto" || heldMode === "fast" || heldMode === "expert" || heldMode === "heavy") {
+  resolutions[heldMode] = { ...resolutions[heldMode], held: { kind: "subscription" } };
+}
+const REFUSAL = "Claude refused to run this bot: this Claude account does not allow it here (HTTP 403; Claude says: \"Your organization has disabled Claude subscription access\"). Connect Claude with an API key in Settings, or switch this bot to another engine.";
 
-function Chip({ label }: { label: string }) {
+function Chip({ label, held }: { label: string; held?: string }) {
   const ref = useRef<HTMLButtonElement>(null);
   return ModelPickerTrigger({
     windowOnly: false, inComposer: true, headless: false, contained: false, bot: { id: "demo", busy: false } as never, triggerRef: ref, menu: menuOpen,
-    toggleMenu: () => {}, composerLabel: label, chipGlyph: current === "pinned" ? CUSTOM_GLYPH : MODE_GLYPHS[current], followLine: "", summary: label, selection: { instanceId: "demo", model: "demo" }, autoOn: current !== "pinned",
+    toggleMenu: () => {}, composerLabel: label, composerLine: held ? `${label}\n${held}` : label, accountHeld: held, chipGlyph: current === "pinned" ? CUSTOM_GLYPH : MODE_GLYPHS[current], followLine: "", summary: label, selection: { instanceId: "demo", model: "demo" }, autoOn: current !== "pinned",
     autoRecord: null, autoInstance: undefined, active: undefined, showActiveAccount: false, selectedVariantLabel: undefined, advanced: false,
   });
 }
@@ -141,8 +148,18 @@ function Gallery() {
   // D-20261126-017: under Auto the chip and the Effort row name a level only once the person clicked one
   const level = (params.get("level") ?? undefined) as EffortLevel | undefined;
   const chip = current === "pinned" ? pinnedLabel : chatBarChipLabel(current, current === "auto" ? level : resolutions[current].effort);
+  const heldReason = current !== "pinned" && resolutions[current].held ? "This account cannot be used here. Connect an API key in Settings, or choose another model." : undefined;
+  const proof = params.get("proof");
   return (
     <div className="flex min-h-screen flex-col bg-app p-4 text-ink sm:p-8">
+      {proof && (
+        <div data-gallery-thread="" className="mx-auto mb-6 flex w-full max-w-[760px] flex-col gap-3">
+          <p className="w-fit max-w-[80%] self-end rounded-2xl bg-bubble-user px-3 py-2 text-[14px] text-ink">Can you look at this?</p>
+          {proof === "before"
+            ? <ErrorRow message={REFUSAL} onRetry={() => undefined} />
+            : <p data-gallery-reply="" className="w-fit max-w-[80%] rounded-2xl bg-bubble-bot px-3 py-2 text-[14px] text-ink">Sure. Pick another model and I will.</p>}
+        </div>
+      )}
       <div className={cn("relative mt-auto flex w-full min-w-0 flex-col justify-end pt-[560px]", atLeft ? "mr-auto max-w-[600px]" : atRight ? "ml-auto max-w-[600px]" : "mx-auto max-w-[760px]")}>
         {/* over the chip, as in the app; place=left keeps it at the bar's left so the whole path has room at its right */}
         {menuOpen && <div data-model-menu="" data-gallery-menu="" style={{ width: MODE_MENU_WIDTH }} className={cn("absolute bottom-[82px] z-10 py-1 text-popover-ink", atLeft ? "left-0" : "right-[52px]", MENU_BOX)}>
@@ -156,7 +173,7 @@ function Gallery() {
             manage={{ onManage: () => undefined, turnedOff: 3, openProviders: () => undefined }}
             showSettings
             view={view}
-            modes={{ current: current === "pinned" ? null : current, resolutions, onPick: () => undefined, pinnedLabel, ...(current === "pinned" ? { pinnedTitle } : {}) }}
+            modes={{ current: current === "pinned" ? null : current, resolutions, onPick: () => undefined, pinnedLabel, heldReason: current === "pinned" ? heldReason : undefined, ...(current === "pinned" ? { pinnedTitle } : {}) }}
           />
         </div>}
         <div data-tour="composer" data-composer-box="" className={COMPOSER_PILL}>
@@ -168,7 +185,7 @@ function Gallery() {
             <textarea rows={1} placeholder="Message Wren · Assistant" className="block min-h-6 w-full flex-1 resize-none bg-transparent chat-input-text px-1 py-1.5 placeholder:text-ink-secondary focus:outline-none" />
             {/* M-20261126-104: the chip inside the box, just before the voice button (ComposerActionBar.tsx) */}
             {/* folded away under 560 px of box, as in the app (COMPOSER_WIDE_ONLY) */}
-            <span data-gallery-chip="" data-composer-model-chip="" className={COMPOSER_WIDE_ONLY}><Chip label={chip} /></span>
+            <span data-gallery-chip="" data-composer-model-chip="" className={COMPOSER_WIDE_ONLY}><Chip label={chip} held={heldReason} /></span>
             {/* the one voice button (ComposerVoiceButton.tsx): its face, its arrow, its menu */}
             <ComposerVoiceButton engine="xai"
               dictation={<ComposerMicButton onClick={() => undefined} engine="xai" shortcut="⌘D" />}

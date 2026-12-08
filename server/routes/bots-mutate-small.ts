@@ -1,6 +1,8 @@
 // Model, read, Auto preview, command allowlist, and always-allow (#1383).
 // Never imports server/index.ts.
+import { accountHoldsFrom, markHeldModes } from "../../shared/account-hold.ts";
 import type { AutoModelEntry, AutoModelExcluded } from "../../shared/auto-model.ts";
+import { activeEngineRefusals } from "../engines/engine-refusals.ts";
 import type { BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import { requirePinnedClientThread } from "./bots-mutate-helpers.ts";
 import { ARTIFACT_DATA_TOOL } from "../../shared/artifact-data-consent.ts";
@@ -159,8 +161,17 @@ async function handleBotAutoModel(env: BotsMutateEnv): Promise<boolean> {
     // conversation when a usage limit moves it, the takeover's own pool; the
     // chat bar's usage pill sums the accounts behind them.
     const serves: string[] = env.limitFailover.servingPool?.(bot.id, bot.threadId, speaker) ?? [];
+    const holdIds = new Set<string>([bot.modelSelection.instanceId]);
+    for (const engine of engines) holdIds.add(engine.instanceId);
+    for (const row of excluded) holdIds.add(row.instanceId);
+    const now = Date.now();
+    const holds = accountHoldsFrom({
+      excluded,
+      refusals: [...holdIds].flatMap((id) => activeEngineRefusals(id, now)),
+    });
+    const modes = turn?.modes ? markHeldModes(turn.modes, holds) : undefined;
     env.json(env.res, 200, { auto: bot.modelSelection.auto === true, pick: usablePick ? env.autoModelRecord(turn.pick, Date.now()) : null,
-      chain, excluded, backups, serves, explanation: usablePick ? env.explainPick(turn.pick) : "", ...(turn?.modes ? { modes: turn.modes } : {}) });
+      chain, excluded, backups, serves, explanation: usablePick ? env.explainPick(turn.pick) : "", ...(modes ? { modes } : {}), ...(holds.length ? { holds } : {}) });
     return true;
   }
   return false;

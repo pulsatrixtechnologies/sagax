@@ -29,6 +29,9 @@ export interface ModelMenuRow {
   current: boolean;
   /** Why it cannot be picked: shown dimmed with this as a tooltip. */
   unavailable?: string;
+  /** The account is refused right now, so the row stays listed and gray.
+   * A row that can never run stays out of the list. */
+  accountHeld?: boolean;
   /** The tooltip otherwise: the whole name and detail, which a narrow menu
    * truncates. */
   title?: string;
@@ -170,7 +173,7 @@ export function manualProviders(providers: readonly ModelMenuSection[], query = 
  * does not lead with forces that account. */
 export function modelCascade(providers: readonly ModelMenuSection[], words: { local: string; thisComputer: string }): CascadeProvider<ModelMenuRow>[] {
   const model = (row: ModelMenuRow) => ({
-    id: row.key, label: row.label, usable: !row.unavailable, current: row.current,
+    id: row.key, label: row.label, usable: Boolean(row.accountHeld) || !row.unavailable, current: row.current,
     note: row.warning ?? row.description, data: row,
   });
   return usableCascade(providers.map((section): CascadeProvider<ModelMenuRow> => {

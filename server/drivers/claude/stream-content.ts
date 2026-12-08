@@ -1,4 +1,5 @@
 /** Non-result Claude stream-json frames (#1383). */
+import { voiceTimeoutQuietLine } from "../../../shared/api-error-speech.ts";
 import {
   claudeArtifactUrl,
   formatArtifactConsentFence,
@@ -28,8 +29,8 @@ import {
 import { COMPACTED_VOLATILE } from "./messages.ts";
 import { noteArtifactPublished } from "../../claude-artifacts/events.ts";
 import { claudeAccountEmail, firstText, readArtifactHtml } from "./helpers.ts";
+import { claudeTextDelta } from "./api-error-hold.ts";
 import {
-  CLAUDE_NO_RESPONSE,
   compactContinueStoppedMessage,
   isClaudeNoResponseText,
 } from "./compact-continue.ts";
@@ -155,30 +156,9 @@ case "stream_event": {
   if (ev.type !== "content_block_delta") break;
   const d = ev.delta ?? {};
   if (d.type === "text_delta" && typeof d.text === "string" && d.text) {
-    // #5910: after compact_boundary, wait for the full assistant message so
-    // "No response requested." never reaches the conversation as deltas.
-    if (session.turn?.holdTextDeltas) break;
-    let delta: string = d.text;
-    // Live again after the first real reply; only the opening of a message
-    // that still reads as the CLI sentence waits, and is streamed in one
-    // piece as soon as it reads as anything else.
-    if (session.turn?.sawCompaction && !session.turn.sawStreamDelta) {
-      delta = (session.turn.sentenceOpening ?? "") + delta;
-      if (CLAUDE_NO_RESPONSE.startsWith(delta.trimStart())) {
-        session.turn.sentenceOpening = delta;
-        break;
-      }
-      session.turn.sentenceOpening = undefined;
-    }
-    if (session.turn) {
-      session.turn.sawStreamDelta = true;
-      const at = Date.now();
-      const latency = session.turn.latency;
-      if (latency) {
-        latency.firstActivityAt ??= at;
-        latency.firstTextAt ??= at;
-      }
-    }
+    // #5910 and a recovering API-error line: held text is not spoken.
+    const delta = session.turn ? claudeTextDelta(session.turn, d.text, Date.now()) : d.text;
+    if (delta === null) break;
     emit({ ...base(threadId, currentTurnId()), type: "content.delta", streamKind: "assistant_text", delta });
   } else if (d.type === "thinking_delta" && typeof d.thinking === "string" && d.thinking) {
     if (session.turn?.latency) session.turn.latency.firstActivityAt ??= Date.now();
@@ -189,6 +169,7 @@ case "stream_event": {
 case "assistant": {
   const msg = o.message ?? {};
   const text = firstText(msg.content);
+  if (session.turn) session.turn.apiErrorHold = undefined;
   // An unauthenticated turn comes back as an api-error frame whose
   // only content is the CLI's own "run /login" instruction — a
   // command this app has no terminal to run, so relaying it as a
@@ -241,6 +222,12 @@ case "assistant": {
   if ((o.is_api_error_message === true || typeof o.error === "string") && text.trim()) {
     if (session.turn) session.turn.explained = true;
     if (!session.turn?.stopRequested) emit({ ...base(threadId, currentTurnId()), type: "runtime.error", message: claudeApiErrorMessage(o, text) });
+    // Not spoken. The step and the wait are logged, never the words.
+    if (session.turn?.input?.keepWarm) {
+      const start = session.turn.latency?.promptAt ?? session.turn.latency?.start;
+      const step = /timed?\s*out|\btimeout\b|\b504\b|\b408\b/i.test(text) ? "engine-api-timeout" : "engine-api-error";
+      console.warn(voiceTimeoutQuietLine(step, start === undefined ? undefined : Date.now() - start));
+    }
     break;
   }
   if (session.turn) session.turn.answered = true;

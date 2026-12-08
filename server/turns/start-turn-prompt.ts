@@ -5,7 +5,7 @@ import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { turnTracePayloadHash } from "./turn-trace.ts";
 import { FEEDBACK_PROMPT, IMAGE_PROMPT, routineExecutionPromptFor } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
-import { onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
+import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { compactBotLast, localModelPrompt } from "../context/compact-prompt.ts";
 import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
 import { memoryExcerptBytes } from "../workspace/workspace.ts";
@@ -267,13 +267,18 @@ export function createPromptStartTurn(host: StartTurnHost) {
       state.promptParts = hidden.sections;
     }
     if (!state.warmOnly) turnTrace(state.threadId, "prompt-sections");
-    state.promptParts = onDemandPromptParts(state.promptParts, promptReferencesAvailable(Boolean(state.integrations.agents), state.toolScope), { local: localModelPrompt({ compact: wantsCompact, driverKind: state.instance.driverKind, model: state.model }) });
+    const localRoutes = localModelPrompt({ compact: wantsCompact, driverKind: state.instance.driverKind, model: state.model });
+    const promptRefs = promptReferencesAvailable(Boolean(state.integrations.agents), state.toolScope);
+    state.promptParts = onDemandPromptParts(state.promptParts, promptRefs, { local: localRoutes });
     state.builtPrompt = buildSystemPrompt(state.persona, state.liveBot?.soul ?? state.bot.soul ?? "", state.coldPrompt ? lightenColdPrompt(state.promptParts) : state.promptParts, state.stablePrompt || state.instance.driverKind === "claudeAgent"
       ? new Set([
         ...(state.instance.driverKind === "claudeAgent" ? CLAUDE_REUSE_VOLATILE_SECTIONS : []),
         ...(state.stablePrompt ? COMPACT_VOLATILE_SECTIONS : []),
       ])
       : undefined);
+    // #6572: the long standing rules and the connector rules leave the fixed
+    // prompt for a route. The security policy stays inline.
+    if (localRoutes && promptRefs) state.builtPrompt = localStandingRoutes(state.builtPrompt);
     const ordered = state.stablePrompt ? compactVolatileOrder(state.builtPrompt) : state.builtPrompt;
     // #1276: on a local model a new bot shares the cache of the others
     state.prompt = wantsCompact && state.instance.driverKind === "piAgent" ? compactBotLast(ordered) : ordered;

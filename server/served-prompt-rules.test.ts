@@ -22,6 +22,9 @@ const REFERENCE_IDS = [
   "browser", "data", ...KINDS.filter((kind) => kind !== "local").map((kind) => `computer-${kind}`),
   // #6572: a local model's routes
   "select-computer", "memory", "rea",
+  "verify-first", "work-style",
+  "approval-ask", "approval-edits", "approval-auto", "approval-full", "approval-custom",
+  "connectors", "connectors-full",
 ];
 
 function servedTexts(): Array<[string, string]> {

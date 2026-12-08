@@ -11,6 +11,7 @@
 // every path that already treats Auto (recovery, routines, hand-offs, a
 // voice call turn) keeps working, and the same persistence carries it: the
 // selection of the bot, or of a thread that picked its own.
+import type { AccountHoldKind } from "./account-hold.ts";
 import { HEAVY_MAX_EXPERTS } from "./heavy-team.ts";
 import type { EffortLevel, ModelSelection } from "./model-selection.ts";
 import { MENU_MODES, type MenuMode } from "./mode-menu.ts";
@@ -81,6 +82,9 @@ export interface ModeResolution {
    * first one is expected back, null when not known. The mode stays offered:
    * its turn runs as before and the refusal says when. */
   limited?: { until: number | null };
+  /** [M-20261207-077] The account this mode runs on is refused right now.
+   * The mode stays listed and gray until that account is connected again. */
+  held?: { kind: AccountHoldKind };
 }
 
 /** Heavy: at most this many seats, as many as the most experts a team may

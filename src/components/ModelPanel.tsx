@@ -90,7 +90,7 @@ export interface ModelPanelProps {
    * Custom opens. `pinnedLabel` names the model picked by hand, on Custom's
    * row. The bot working (`disabled`) locks the modes and the models, never
    * the effort: a level chosen mid-turn applies from the next turn. */
-  modes?: Pick<ModeMenuProps, "current" | "resolutions" | "onPick"> & { pinnedLabel?: string; pinnedTitle?: string };
+  modes?: Pick<ModeMenuProps, "current" | "resolutions" | "onPick"> & { pinnedLabel?: string; pinnedTitle?: string; heldReason?: string };
 }
 
 /** The provider the "All models" list opens on: the one that holds the current
@@ -710,7 +710,7 @@ export function ModelPanel(props: ModelPanelProps) {
           <ModeMenu current={modes.current} resolutions={modes.resolutions} onPick={modes.onPick} disabled={disabled}
             onModeRest={(event) => restOn(event, { panel: "root" }, false)}
             effort={showSettings ? { row: reasoningState, label: reasoningLabel, open: at.panel === "reasoning", onOpen: () => go({ panel: "reasoning" }), onRest: reasoningState.disabled ? (event) => restOn(event, { panel: "root" }, false) : (event) => restOn(event, { panel: "reasoning" }, true) } : undefined}
-            custom={{ label: modes.pinnedLabel, title: modes.pinnedTitle, open: inAll, onOpen: () => go({ panel: "providers" }), onRest: (event) => restOn(event, { panel: "providers" }, true) }} />
+            custom={{ label: modes.pinnedLabel, title: modes.pinnedTitle, heldReason: modes.heldReason, open: inAll, onOpen: () => go({ panel: "providers" }), onRest: (event) => restOn(event, { panel: "providers" }, true) }} />
         ) : !all ? (
           <>
             {autoRow && modelRow({ ...autoRow, label: t("model.auto.label"), kind: "auto" })}

@@ -2,7 +2,7 @@
 // applies to every thread of the bot. Connection controls live in Providers
 // (lot 7: the full window is gone; Auto chain and recovery live in Settings).
 // Model and effort travel through the same action from the chip and composer.
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Monitor } from "lucide-react";
 import { type Bot, type ModelSelection, type useStore } from "@/state/store";
@@ -68,6 +68,9 @@ import { currentProvider } from "@/lib/model-menu-steps";
 import { chatBarChipLabel, shownMode } from "@/lib/model-mode";
 import type { ModelPanelProps } from "./ModelPanel";
 import { CUSTOM_GLYPH, MODE_GLYPHS, MODE_MENU_WIDTH } from "./ModeMenu";
+import { accountHoldKey, publishAccountHold } from "@/lib/account-hold-ui";
+import { needsSignIn } from "@/lib/engine-sign-in";
+import { accountHoldReasonKey, holdForModel } from "../../shared/account-hold";
 
 export {
   COMPOSER_MODEL_EVENT,
@@ -229,7 +232,8 @@ export function ModelPicker({
   const autoOn = selection.auto === true && !viewerLocal && !choose;
   const autoTask = state.own?.tasks
     ?.find((task) => task.threadId === (threadId ?? bot.threadId));
-  const autoStatus = useAutoModelStatus(bot.id, threadId, (autoOn || anyOpen) && !choose, JSON.stringify([selection, state.config?.disabledModels, state.config?.myDisabledModels, state.instances]), anyOpen);
+  const watchHolds = inComposer && !choose;
+  const autoStatus = useAutoModelStatus(bot.id, threadId, (autoOn || anyOpen || watchHolds) && !choose, JSON.stringify([selection, state.config?.disabledModels, state.config?.myDisabledModels, state.instances]), anyOpen || watchHolds);
   const autoPreview = autoStatus?.auto ? autoStatus.pick : null;
   const autoRecord = autoOn ? autoTask?.autoModel ?? autoPreview : null;
   const active = state.instances.find((instance) => instance.instanceId === selection.instanceId);
@@ -355,6 +359,7 @@ export function ModelPicker({
     myEngines,
     ranOnName,
     favoriteKeys,
+    holds: autoStatus?.holds,
   });
   const onRow = (row: ModelMenuRow) => {
     if (row.kind === "keep") {
@@ -364,6 +369,8 @@ export function ModelPicker({
     if (row.kind === "auto") return chooseAuto();
     if (row.kind === "follow") return pickBotModel();
     const instance = state.instances.find((candidate) => candidate.instanceId === row.instanceId);
+    // A refused account stays listed and gray: picking it does nothing.
+    if (instance && row.modelId !== undefined && (row.accountHeld || holdForModel(autoStatus?.holds ?? [], instance.instanceId, row.modelId))) return;
     // #5014: the Account line forces its account; a row leaves it to the strategy
     if (instance && row.modelId !== undefined) pick(instance, row.modelId, false, row.pinAccount === true);
   };
@@ -393,12 +400,20 @@ export function ModelPicker({
   const composerLine = choose || modeChip ? composerLabel : modelPickerComposerLabel({ ...pickedChip, providerLabel, accountLabel });
   // M-20261126-104: Custom's row names the model picked by hand, the one the selection
   // keeps under a mode too (a turn off the modes runs it); its tooltip says the provider and the account
+  const pinnedInstance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
+  const modeHeld = modeNow ? autoStatus?.modes?.[modeNow]?.held?.kind : undefined;
+  const pinnedHeld = !autoOn
+    ? holdForModel(autoStatus?.holds ?? [], selection.instanceId, selection.model)?.kind ?? (needsSignIn(pinnedInstance) ? "disconnected" as const : undefined)
+    : undefined;
+  const heldKind = modeHeld ?? pinnedHeld;
+  const heldReason = heldKind ? t(accountHoldReasonKey(heldKind)) : undefined;
   const modeMenu: ModelPanelProps["modes"] = modeUi ? {
     current: modeNow,
     pinnedLabel: active ? modelLabel(active, selection.model) : autoOn ? undefined : selection.model || undefined,
     pinnedTitle: autoOn ? undefined : composerLine,
+    heldReason: !autoOn ? heldReason : undefined,
     resolutions: autoStatus?.modes,
-    onPick: chooseMode,
+    onPick: (mode) => { if (!autoStatus?.modes?.[mode]?.held) chooseMode(mode); },
   } : undefined;
 
   const toggleMenu = makeToggleMenu({
@@ -407,6 +422,27 @@ export function ModelPicker({
     width: modeUi ? MODE_MENU_WIDTH : undefined,
   });
   if (menuControl) menuControl.current = { toggle: (anchor, onDone) => toggleMenu(anchor, onDone), close: () => closeMenu() };
+  const holdOpenKey = useRef<string | null>(null);
+  const openHeldMenu = useRef<() => void>(() => {});
+  openHeldMenu.current = () => {
+    if (!menu && triggerRef.current) toggleMenu(triggerRef.current);
+  };
+  useEffect(() => {
+    if (!inComposer || choose) return;
+    const key = accountHoldKey(bot.id, threadId);
+    if (!heldKind) {
+      holdOpenKey.current = null;
+      publishAccountHold(key, null);
+      return;
+    }
+    publishAccountHold(key, { held: true, open: () => openHeldMenu.current() });
+    const stamp = `${key}:${heldKind}`;
+    if (holdOpenKey.current !== stamp) {
+      holdOpenKey.current = stamp;
+      openHeldMenu.current();
+    }
+    return () => publishAccountHold(key, null);
+  }, [heldKind, inComposer, choose, bot.id, threadId]);
 
   // #5014: why the conversation runs on this account, in one line, under the chip's words
   const threadTask = profile.tasks?.find((task) => task.threadId === (threadId ?? bot.threadId));
@@ -458,7 +494,8 @@ export function ModelPicker({
     menu,
     toggleMenu: () => toggleMenu(),
     composerLabel,
-    composerLine,
+    composerLine: heldReason ? `${composerLine}\n${heldReason}` : composerLine,
+    accountHeld: heldReason,
     chipGlyph: modeUi && modeNow !== "auto" ? (modeNow ? MODE_GLYPHS[modeNow] : CUSTOM_GLYPH) : undefined,
     followLine: followLine + servedLine,
     summary,

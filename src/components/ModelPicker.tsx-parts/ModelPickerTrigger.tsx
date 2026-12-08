@@ -70,6 +70,7 @@ export function ModelPickerTrigger({
   advanced,
   locked = false,
   plain = false,
+  accountHeld,
 }: {
   windowOnly: boolean;
   inComposer: boolean;
@@ -107,6 +108,8 @@ export function ModelPickerTrigger({
   /** The contained chip on a plain settings surface (the bot profile page):
    * a filled pill, no outline. */
   plain?: boolean;
+  /** The account behind the model in use is refused. The chip says so. */
+  accountHeld?: string;
 }) {
   // headless outside the composer (#2050, Settings > Models "Set model for
   // n bots"): no chip at all, the menu opens from `menuControl`.
@@ -123,11 +126,13 @@ export function ModelPickerTrigger({
     onClick={() => toggleMenu()}
     aria-expanded={menu && !locked}
     aria-haspopup="listbox"
+    data-account-held={accountHeld ? "" : undefined}
     title={bot.busy ? `${composerLine ?? composerLabel}${followLine}\n${t(threadId ? "model.threadBusy" : "model.busy")}` : `${composerLine ?? composerLabel}${followLine}`}
     className={cn(
       // M-20261126-104: back inside the message box, just before the voice button
       "flex max-w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-50",
       isUltracodeEffort(selection.effort) && "ultracode-effort-chip",
+      accountHeld && "opacity-60 ring-1 ring-inset ring-current",
     )}
   >
     {ChipGlyph && <ChipGlyph size={15} strokeWidth={1.75} aria-hidden="true" data-composer-model-glyph="" className="shrink-0" />}

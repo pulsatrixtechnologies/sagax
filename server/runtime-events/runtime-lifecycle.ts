@@ -7,6 +7,7 @@ import { isModelRefusal } from "../models/model-auto.ts";
 import { deliverableNotification } from "../notify.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { limitKindOf } from "../usage/limit-reset-time.ts";
+import { accountHoldKind } from "../../shared/account-hold.ts";
 export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
   const {
     bot, group, speaker, pushMessage, pushStoppedTurn,
@@ -186,7 +187,8 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
             return true;
           },
           fail: () => {
-            if (!host.repeatsShownFailure(host.store.messagesFor(event.threadId), { role: "bot", kind: "activity", tool: failedTool, from: failureFrom }, bot.id)) {
+            // [M-20261207-077] a refused account is gray in the selector, never a red row.
+            if (!accountHoldKind(event.message) && !host.repeatsShownFailure(host.store.messagesFor(event.threadId), { role: "bot", kind: "activity", tool: failedTool, from: failureFrom }, bot.id)) {
               pushMessage({ role: "bot", kind: "activity", tool: failedTool });
             }
             host.reportIncident({ kind: "failed", bot, threadId: event.threadId, detail: host.redactSecretsInText(event.message).slice(0, 600) });
@@ -208,6 +210,9 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
         if (preSend && preSend !== "engine_limit" && preSend !== "signed_out" && bot && refusedOn) {
           const fix = preSend === "config_conflict" && host.isCodexAmbientMcpRefusal(event.message) && host.ambientRefusalFor(event.threadId) ? "codex_native_mcp" as const : undefined;
           host.preSendRefusals.note(event.threadId, { kind: preSend, cause: host.redactSecretsInText(event.message).slice(0, 600), instanceId: refusedOn.instanceId, ...(fix ? { fix } : {}), at: Date.now() });
+        } else if (accountHoldKind(event.message)) {
+          // [M-20261207-077] no red row. The selector grays the model. A routine,
+          // a webhook or a wake still uses the backup it already chose.
         } else if (!engineLimited && !host.repeatsShownFailure(host.store.messagesFor(event.threadId), { role: "bot", kind: "activity", tool, from: failureFrom }, bot?.id ?? "")) {
           pushMessage({ role: "bot", kind: "activity", tool });
         }

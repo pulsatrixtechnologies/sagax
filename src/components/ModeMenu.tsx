@@ -22,6 +22,7 @@ import { Brain, Check, ChevronRight, Gauge, Layers, SlidersHorizontal, Sparkles,
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { accountHoldReasonKey } from "../../shared/account-hold";
 import { modeBlurb, modeModelsLine, modeName, modeTooltip, offeredModes, type ModelMode } from "@/lib/model-mode";
 import { isModelMode, type ModeResolution } from "../../shared/model-mode";
 import { menuRows, type ReasoningRow } from "../../shared/mode-menu";
@@ -80,7 +81,7 @@ export interface ModeMenuProps {
   /** Custom: opens the model list. `label` is the model picked by hand (the
    * one a turn off the modes runs), `title` its whole name (provider,
    * account); `open`: the list is on screen. */
-  custom?: { label?: string; title?: string; onOpen: () => void; open?: boolean; onRest?: (event: PointerEvent) => void };
+  custom?: { label?: string; title?: string; heldReason?: string; onOpen: () => void; open?: boolean; onRest?: (event: PointerEvent) => void };
   /** The pointer came on a mode: what is open beside the menu closes. */
   onModeRest?: (event: PointerEvent) => void;
 }
@@ -133,23 +134,28 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
         if (row.kind !== "mode" || !isModelMode(row.id)) return null;
         const mode = row.id;
         const on = current === mode;
+        const held = resolutions?.[mode]?.held;
+        const heldReason = held ? t(accountHoldReasonKey(held.kind)) : undefined;
         return (
           <div key={mode} className={rowShape}>
-            <button type="button" role="radio" aria-checked={on} disabled={disabled}
+            <button type="button" role="radio" aria-checked={on} disabled={disabled || Boolean(held)}
               data-mode-row={mode} data-model-panel-row={`mode:${mode}`} data-mode-current={on ? "" : undefined}
+              data-mode-held={held ? held.kind : undefined}
               aria-describedby={tipFor === mode ? tipId : undefined}
               aria-label={`${modeName(mode)}. ${modeTooltip(mode, resolutions?.[mode])}`}
+              title={heldReason}
               tabIndex={on || (current === null && !custom && mode === modes[0]) ? 0 : -1}
               onMouseDown={(event) => event.preventDefault()}
               onPointerEnter={(event) => { setTipFor(mode); onModeRest?.(event); }}
               onPointerLeave={() => setTipFor((open) => (open === mode ? null : open))}
               onFocus={(event) => { if (keyboardFocus(event.currentTarget)) setTipFor(mode); }}
               onBlur={() => setTipFor((open) => (open === mode ? null : open))}
-              onClick={() => onPick(mode)}
+              onClick={() => { if (!held) onPick(mode); }}
               className={buttonShape}>
-              {glyph(MODE_GLYPHS[mode], on)}
+              {glyph(MODE_GLYPHS[mode], on && !held)}
               <span className="min-w-0 flex-1 truncate">{modeName(mode)}</span>
-              <span aria-hidden="true" className={ICON_SLOT}>{on && <Check size={14} className="text-popover-accent" />}</span>
+              {heldReason && <span data-mode-held-reason="" className="min-w-0 max-w-[48%] truncate text-right text-[11px] text-popover-ink-secondary">{heldReason}</span>}
+              <span aria-hidden="true" className={ICON_SLOT}>{on && !held && <Check size={14} className="text-popover-accent" />}</span>
             </button>
           </div>
         );
@@ -159,8 +165,9 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
         <div className={cn(rowShape, custom.open && "bg-popover-hover")}>
           <button type="button" role="radio" aria-checked={pinned} aria-haspopup="menu" aria-expanded={Boolean(custom.open)} disabled={disabled}
             data-mode-row="all" data-model-panel-row="mode:all" data-mode-current={pinned ? "" : undefined}
-            aria-label={custom.label ? `${t("model.mode.custom.name")}. ${custom.label}` : t("model.mode.custom.name")}
-            title={custom.title ?? custom.label ?? undefined}
+            data-mode-held={custom.heldReason ? "custom" : undefined}
+            aria-label={custom.heldReason ? `${t("model.mode.custom.name")}. ${custom.heldReason}` : custom.label ? `${t("model.mode.custom.name")}. ${custom.label}` : t("model.mode.custom.name")}
+            title={[custom.title ?? custom.label, custom.heldReason].filter(Boolean).join("\n") || undefined}
             tabIndex={pinned ? 0 : -1}
             onMouseDown={(event) => event.preventDefault()}
             onPointerEnter={custom.onRest}
@@ -203,8 +210,9 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
         <div id={tipId} role="tooltip" data-mode-tooltip={tipFor}
           style={{ ...(tipAt.side === "right" ? { left: tipAt.x } : { right: tipAt.x }), top: tipAt.top, maxWidth: TIP_WIDTH }}
           className={cn("pointer-events-none fixed w-max px-3 py-1.5 text-[13px] leading-5 text-ink", POPOVER_LAYER, MENU_BOX, "popover-surface")}>
-          <span>{modeBlurb(tipFor)}</span>
-          {tipModels && <span data-mode-tooltip-models="" className="text-ink-secondary"> · {tipModels}</span>}
+          {resolutions?.[tipFor]?.held
+            ? <span data-mode-held-reason="">{t(accountHoldReasonKey(resolutions[tipFor].held.kind))}</span>
+            : <><span>{modeBlurb(tipFor)}</span>{tipModels && <span data-mode-tooltip-models="" className="text-ink-secondary"> · {tipModels}</span>}</>}
         </div>,
         document.body,
       )}

@@ -4,7 +4,7 @@ import { ChatBusyContext } from "@/components/MessageActions";
 import { openBot, openThread, type Action, type Bot, type ConfigStatus, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { isCancelledTranscriptRow } from "../../../shared/client-cancel";
 import { isPureLeakedSystemHarnessMessage } from "../../../shared/system-message-guard.ts";
-import { failedTurnCause, isEngineLimitFailure, isPreSendRefusal } from "@/lib/failed-turn";
+import { failedTurnCause, isAccountHoldFailure, isEngineLimitFailure, isPreSendRefusal } from "@/lib/failed-turn";
 import { peerLine, peerRelay, peerRequest } from "@/lib/peer-message";
 import { exchangeJumpStays, startsNewStretch, visibleEdge } from "@/lib/bot-exchange";
 import { voiceCallVisibleSpan } from "@/lib/voice-call-transcript";
@@ -505,6 +505,8 @@ export function MessagesListItem({
           if (isEngineLimitFailure(m.tool)) return null;
           // #2013: refused before any prompt went out: the composer says it
           if (isPreSendRefusal(m.tool)) return null;
+          // [M-20261207-077] a refused account is gray in the selector
+          if (isAccountHoldFailure(m.tool)) return null;
           return (
             <FailedTurnRow
               tool={m.tool}

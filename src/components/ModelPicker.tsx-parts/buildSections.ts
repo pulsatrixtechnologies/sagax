@@ -23,6 +23,7 @@ import { canonicalModelId, COMPUTER_PROVIDER_ID, providerOfInstance, providerOfM
 import { accountWords } from "../../../shared/model-accounts";
 import { autoOptimizeOf } from "../../../shared/model-auto-optimize";
 import { isModelServerOption } from "../../../shared/model-server-option";
+import { accountHoldReasonKey, holdForModel, type AccountHoldMark } from "../../../shared/account-hold";
 
 export type MyEnginesState = readonly MyEngine[] | null | undefined;
 
@@ -50,6 +51,8 @@ export interface ModelPickerSectionsInput {
   ranOnName: (ran: { instanceId: string; actual: string; actualInstanceId?: string }) => string;
   /** #2106: starred model row keys, shown as a Favorites section in the flat list. */
   favoriteKeys?: readonly string[];
+  /** Accounts refused for this person. Their models stay listed and gray. */
+  holds?: readonly AccountHoldMark[];
 }
 
 export interface ModelPickerSections {
@@ -60,8 +63,12 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
   const {
     orgMode, accountModels, selection, switches, autoOn, follows, selectedVariantLabel,
     fallback, instances, selectable, viewerLocal, keepRow, autoPreview, autoRecord, profile,
-    botModelInstance, botModelName, health, myEngines, ranOnName, favoriteKeys = [],
+    botModelInstance, botModelName, health, myEngines, ranOnName, favoriteKeys = [], holds,
   } = input;
+  const heldReason = (instanceId: string, modelId: string): string | undefined => {
+    const hit = holdForModel(holds ?? [], instanceId, modelId);
+    return hit ? t(accountHoldReasonKey(hit.kind)) : undefined;
+  };
 
   // An engine's models under two headings. Local: models on this machine
   // (solo) or on the person's own computer (organization server), and a
@@ -124,6 +131,8 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const sameEngine = instance.instanceId === selection.instanceId;
     const onTwin = Boolean(twin && sameEngine && selection.model === twin.id);
     const runs = onTwin && twin ? twin : option;
+    const accountHold = heldReason(instance.instanceId, runs.id);
+    const heldLine = unavailable ? undefined : accountHold;
     const current = !autoOn && follows !== true && sameEngine && selection.model === runs.id;
     const variant = sameEngine && selection.model === runs.id ? selectedVariantLabel : undefined;
     // The engine ran the last turn on another model than this pick: say so on the row.
@@ -153,7 +162,8 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
         option.loaded ? t("model.loadedTag") : undefined,
       ].filter((tag): tag is string => Boolean(tag)),
       current,
-      unavailable,
+      unavailable: unavailable ?? heldLine,
+      ...(heldLine ? { accountHeld: true } : {}),
       ...(ranOn ? { warning: t("model.ranOn", { model: ranOnName(ranOn) }) }
         : notMine ? { warning: instead ? t("model.notOnAccountRunsOn", { model: instead }) : t("model.notOnAccount") } : {}),
       keywords: [instance.displayName, twin?.label, twin?.id].filter(Boolean).join(" "),

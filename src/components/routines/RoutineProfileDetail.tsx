@@ -16,6 +16,7 @@ import { clearRoutineRuns, patchRoutineDetails, routineHistory, RoutineRunsSecti
 import { canRunRoutineNow, RunNowButton } from "./RunNowButton";
 import { useRoutineReadiness } from "./RoutineReadiness";
 import { RoutineRunsByDay } from "./RoutineRunsByDay";
+import { RoutineRunPlaceSlot, routineHidesComputerNames } from "./RoutineRunPlace";
 
 type Tab = "details" | "runs";
 
@@ -92,6 +93,17 @@ export function RoutineProfileDetail({ routine, runs, bot, groupName, onOpenRun,
       {tab === "details" ? <>
         <RoutineStatusRows routine={routine} runs={runs} editable={editable} working={working} canRun={canRun} readiness={readiness} onToggle={toggle} onPatch={(change) => patch(change).catch(report)}
           profile leading={<RoutineTriggerRow routine={routine} bot={bot} editable={editable} onPatch={patch} profile />} />
+        {routine.runOn && routine.target !== "room-goal" && <ProfileCard groupId="routine-runs-on" title={t("routines.drawer.runsOn")}>
+          <div className="px-4 py-3" data-routine-profile-runs-on="">
+            <RoutineRunPlaceSlot
+              runOn={routine.runOn}
+              botComputer={bot?.computer ?? null}
+              hideNames={routineHidesComputerNames(routine.runAs?.principalId, state.config?.viewer?.principalId)}
+              canSeeComputers={!routine.owner?.id || routine.owner.id.toLowerCase() === state.config?.viewer?.principalId?.toLowerCase()}
+              fallback={routine.runOn === "cloud" ? t("routines.runsOn.boat") : t("routines.runsOn.local")}
+            />
+          </div>
+        </ProfileCard>}
         <ProfileCard groupId="routine-instructions" title={t("routineEditor.instruction")}
           accessory={editable && bot ? <FormatWithAiButton bot={bot} routine={routine} /> : undefined}>
           <div className="px-4 py-3"><InstructionText short text={routine.redacted ? t("routineEditor.redacted") : routine.prompt} /></div>

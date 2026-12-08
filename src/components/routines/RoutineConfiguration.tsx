@@ -19,6 +19,8 @@ import { CronSchedulePreview } from "./CronScheduleFields";
 import { RoutineOwnerBadge } from "./RoutineScopeBar";
 import { RoutineWebhookPanel } from "./RoutineWebhookPanel";
 import { actAsLabel } from "./RoutineActAsField";
+import { RoutineRunPlaceSlot, routineHidesComputerNames } from "./RoutineRunPlace";
+import type { RoutinePlaceEntry } from "../../../shared/routine-run-place";
 
 const LABEL = "text-[12px] font-medium text-ink-secondary";
 const VALUE = "mt-1 text-[13px] leading-relaxed text-ink";
@@ -27,7 +29,7 @@ function Row({ label, children, ...rest }: { label: string; children: React.Reac
   return <div {...rest}><div className={LABEL}>{label}</div><div className={VALUE}>{children}</div></div>;
 }
 
-export function RoutineConfiguration({ routine, run, bots, groups = [], viewerPrincipalId, compact = false }: {
+export function RoutineConfiguration({ routine, run, bots, groups = [], viewerPrincipalId, compact = false, place }: {
   routine?: Routine | null;
   run?: RoutineRun | null;
   bots: Bot[];
@@ -35,6 +37,8 @@ export function RoutineConfiguration({ routine, run, bots, groups = [], viewerPr
   viewerPrincipalId?: string | null;
   /** The bot panel: no two-column grid. */
   compact?: boolean;
+  /** Set by a test: the places, with nothing loaded. */
+  place?: RoutinePlaceEntry[];
 }) {
   const target = run?.target ?? routine?.target ?? "bot";
   const roomGoal = target === "room-goal";
@@ -70,7 +74,16 @@ export function RoutineConfiguration({ routine, run, bots, groups = [], viewerPr
           {routine.precheck?.kind === "watch" && <div className="mt-1 text-ink-secondary">{t("routineWatch.badge")}</div>}
         </Row>}
         <Row label={t("routines.drawer.runLimit")}>{limit == null ? t("routineCalendar.noTimeLimit") : t("routineCalendar.stopsAfter", { duration: durationLabel(limit) })}</Row>
-        {runOn && <Row label={t("routines.drawer.runsOn")}>{runOn === "cloud" ? t("routines.runsOn.boat") : t("routines.runsOn.local")}</Row>}
+        {runOn && <Row label={t("routines.drawer.runsOn")} data-routine-config-runs-on="">
+          <RoutineRunPlaceSlot
+            entries={place}
+            runOn={runOn}
+            botComputer={bot?.computer ?? null}
+            hideNames={routineHidesComputerNames(routine?.runAs?.principalId, viewerPrincipalId)}
+            canSeeComputers={!otherOwner}
+            fallback={runOn === "cloud" ? t("routines.runsOn.boat") : t("routines.runsOn.local")}
+          />
+        </Row>}
         {routine?.runAs && <Row label={t("routines.runAsField.label")} data-routine-config-run-as="">{personLabel(routine.runAs.name, routine.runAs.principalId)}</Row>}
         {!roomGoal && (run?.actAs ?? routine?.actAs) !== undefined && <Row label={t("routineRole.label")} data-routine-config-act-as="">{actAsLabel(run?.actAs ?? routine?.actAs ?? "")}</Row>}
         {otherOwner && <Row label={t("routines.scope.owner")} data-routine-config-owner=""><RoutineOwnerBadge owner={otherOwner} size={18} className="text-[13px] text-ink" />{(routine?.canEdit === false || routine?.redacted) && <div className="mt-1 text-[12px] text-ink-secondary">{routine.redacted ? t("routines.scope.redacted") : t("routines.scope.readOnly")}</div>}</Row>}

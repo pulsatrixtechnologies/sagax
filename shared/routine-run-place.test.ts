@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { checkRoutineReadiness, type RoutineReadinessDeps } from "../server/routines/routine-readiness.ts";
+import { routineOrderCloudCovers, routineRunPlace, type RoutinePlaceDevice } from "./routine-run-place.ts";
+
+const laptop: RoutinePlaceDevice = { key: "laptop", name: "Laptop", online: true, access: "ask" };
+const tower: RoutinePlaceDevice = { key: "tower", name: "Tower", online: true, access: "always" };
+const order = ["computer:laptop", "computer:tower", "cloud"];
+const routine = { botId: "nimbus", prompt: "Check the inbox." };
+const run = { botId: routine.botId };
+function deps(over: Partial<RoutineReadinessDeps> = {}): RoutineReadinessDeps {
+  return { engine: () => undefined, skills: () => undefined, mcp: () => undefined, ...over };
+}
+
+describe("routine run place", () => {
+  it("uses the first usable saved entry and keeps the skipped reason", () => {
+    const entries = routineRunPlace({ runOn: "maus", botComputer: null, personOrder: order, devices: [laptop, tower], sandboxConfigured: true, hideNames: false });
+    expect(entries.map((entry) => [entry.name, entry.used, entry.reason])).toEqual([
+      ["Laptop", false, "ask"],
+      ["Tower", true, null],
+      [null, false, null],
+    ]);
+    expect(entries.find((entry) => entry.used)?.place).toBe("this_computer");
+  });
+
+  it("with no record, an Ask computer is skipped straight to the cloud and a later computer is not listed", () => {
+    const entries = routineRunPlace({ runOn: "maus", botComputer: null, personOrder: null, devices: [laptop, tower], sandboxConfigured: true, hideNames: false });
+    expect(entries.map((entry) => entry.name ?? entry.place)).toEqual(["Laptop", "cloud"]);
+    expect(entries.find((entry) => entry.place === "this_computer")?.reason).toBe("ask");
+    expect(entries.find((entry) => entry.used)?.place).toBe("cloud");
+    expect(entries.some((entry) => entry.name === "Tower")).toBe(false);
+  });
+
+  it("with no record, uses the one online computer and does not list a later offline one", () => {
+    const entries = routineRunPlace({
+      runOn: "maus", botComputer: null, personOrder: null, sandboxConfigured: true, hideNames: false,
+      devices: [{ ...tower, access: "always" }, { ...laptop, online: false, access: "always" }],
+    });
+    expect(entries).toEqual([expect.objectContaining({ name: "Tower", used: true, reason: null })]);
+  });
+
+  it("a cloud routine lists only the cloud", () => {
+    const entries = routineRunPlace({ runOn: "cloud", botComputer: null, personOrder: order, devices: [laptop, tower], sandboxConfigured: true, hideNames: false });
+    expect(entries).toEqual([{ token: "cloud", place: "cloud", name: null, used: true, reason: null }]);
+    expect(JSON.stringify(entries)).not.toContain("Laptop");
+    expect(JSON.stringify(entries)).not.toContain("Tower");
+  });
+
+  it("a cloud routine that is not set up is unavailable and still has no computer name", () => {
+    const entries = routineRunPlace({ runOn: "cloud", botComputer: "local", personOrder: order, devices: [laptop, tower], sandboxConfigured: false, hideNames: false });
+    expect(entries).toEqual([{ token: "cloud", place: "cloud", name: null, used: false, reason: "unavailable" }]);
+  });
+
+  it("drops computer names when the routine runs as someone else", () => {
+    const entries = routineRunPlace({ runOn: "maus", botComputer: null, personOrder: order, devices: [laptop, tower], sandboxConfigured: true, hideNames: true });
+    expect(entries.every((entry) => entry.name === null)).toBe(true);
+    expect(entries.find((entry) => entry.used)?.token).toBe("computer:tower");
+  });
+
+  it("keeps This computer fixed, including when that computer asks each time", () => {
+    const entries = routineRunPlace({ runOn: "maus", botComputer: "local", personOrder: order, devices: [laptop, tower], sandboxConfigured: true, hideNames: false });
+    expect(entries).toEqual([expect.objectContaining({ name: "Laptop", used: true, reason: null, place: "this_computer" })]);
+  });
+
+  it("a Cloud bot with a configured cloud starts there and does not walk the order", () => {
+    const entries = routineRunPlace({ runOn: "maus", botComputer: "cloud", personOrder: order, devices: [laptop, tower], sandboxConfigured: true, hideNames: false });
+    expect(entries).toEqual([{ token: "cloud", place: "cloud", name: null, used: true, reason: null }]);
+  });
+
+  it("describes Off and Local VM as that place alone", () => {
+    expect(routineRunPlace({ runOn: "maus", botComputer: "off", personOrder: order, devices: [laptop, tower], sandboxConfigured: true, hideNames: false }).map((entry) => entry.place)).toEqual(["off"]);
+    expect(routineRunPlace({ runOn: "maus", botComputer: "vm", personOrder: order, devices: [laptop, tower], sandboxConfigured: true, hideNames: false }).map((entry) => entry.place)).toEqual(["vm"]);
+  });
+
+  it("counts the cloud as the start when every desktop is offline and the cloud is set up", () => {
+    const devices = [laptop, tower].map((device) => ({ ...device, online: false, access: "always" as const }));
+    const input = { runOn: "maus" as const, botComputer: null, personOrder: order, devices, sandboxConfigured: true, hideNames: false };
+    expect(routineOrderCloudCovers(input)).toBe(true);
+    expect(routineRunPlace(input).find((entry) => entry.used)?.place).toBe("cloud");
+    expect(routineOrderCloudCovers({ ...input, sandboxConfigured: false })).toBe(false);
+    expect(routineOrderCloudCovers({ ...input, runOn: "cloud" })).toBe(false);
+  });
+});
+
+describe("routine readiness follows the same place", () => {
+  const offline = [
+    { name: "Laptop", online: false },
+    { name: "Tower", online: false },
+  ];
+  const covered = [...offline, { name: "Cloud computer", online: true }];
+
+  it("does not fail a required computer when the cloud is the usable entry", async () => {
+    const answer = await checkRoutineReadiness({ ...routine, requires: { computer: true } }, run, deps({ computers: () => covered }), "check");
+    expect(answer.ok).toBe(true);
+    expect(answer.checks.find((check) => check.code === "computer_offline")).toBeUndefined();
+  });
+
+  it("still fails when the prompt names an offline computer", async () => {
+    const answer = await checkRoutineReadiness({ ...routine, prompt: "Read the file on Laptop." }, run, deps({ computers: () => covered }), "check");
+    expect(answer.checks[0]).toMatchObject({ code: "computer_offline", params: { computer: "Laptop" } });
+  });
+
+  it("still fails a required computer when the cloud is not set up", async () => {
+    const answer = await checkRoutineReadiness({ ...routine, requires: { computer: true } }, run, deps({ computers: () => offline }), "check");
+    expect(answer.ok).toBe(false);
+    expect(answer.checks[0]).toMatchObject({ code: "computer_offline" });
+  });
+});

@@ -65,6 +65,19 @@ window.fetch = async (input, init) => {
     }
     return new Response(JSON.stringify({ choices }), { status: 200, headers: { "content-type": "application/json" } });
   }
+  if (url.includes("/api/me/desktop-bridge")) {
+    return new Response(JSON.stringify({
+      connected: true, tunnel: false, desktops: [], workplace: "auto", activity: [],
+      order: ["computer:laptop", "computer:tower", "cloud"],
+      devices: [
+        { key: "laptop", name: "Laptop", kind: "computer", platform: "darwin", online: true, lastSeenAt: 2, access: "ask", current: true, desktopId: "desk-laptop" },
+        { key: "tower", name: "Tower", kind: "computer", platform: "darwin", online: true, lastSeenAt: 1, access: "always", current: false, desktopId: "desk-tower" },
+      ],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+  if (url.includes("/api/computer/status")) {
+    return new Response(JSON.stringify({ configured: true, state: "stopped" }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   if (url.includes("/api/")) return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
   return realFetch(input, init);
 };
@@ -130,7 +143,7 @@ createRoot(document.getElementById("root")!).render(
         {view === "panel-new"
           ? <aside data-gallery-card style={{ width: 400 }} className="relative h-[560px] overflow-hidden border border-hairline/40 bg-panel text-ink"><RoutineEditor bots={[bot]} lockedBotId={bot.id} presentation="panel" onClose={() => {}} /></aside>
           : view === "panel-editor"
-          ? <aside data-gallery-card style={{ width: 400 }} className="relative h-[880px] overflow-hidden border border-hairline/40 bg-panel text-ink"><RoutineEditor routine={routine} mode={mode} bots={[bot]} lockedBotId={bot.id} presentation="panel" onClose={() => {}} onDismiss={() => {}} /></aside>
+          ? <aside data-gallery-card style={{ width: 400 }} className="relative h-[880px] overflow-hidden border border-hairline/40 bg-panel text-ink"><RoutineEditor routine={routine} mode={mode} bots={[bot]} lockedBotId={bot.id} presentation="panel" page={{}} onClose={() => {}} onDismiss={() => {}} /></aside>
           : view === "panel"
           ? <aside data-gallery-card style={{ width: 400 }} className="relative h-[820px] border border-hairline/40 bg-panel text-ink"><LiveRoutines /></aside>
           : view === "page"

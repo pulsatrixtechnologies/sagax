@@ -6,6 +6,7 @@ import { requirePinnedClientThread } from "./bots-mutate-helpers.ts";
 import { normalizeDirectTriggers } from "../../shared/direct-triggers.ts";
 import { isHarnessId } from "../../shared/harness-matrix.ts";
 import { isContextSize } from "../../shared/context-size.ts";
+import { pictureFieldRefusal, pictureReaderId } from "../attachments/readable-image.ts";
 
 export async function buildBotPatchProfile(env: BotsMutateEnv, state: BotPatchState): Promise<boolean> {
   const { m, body } = state;
@@ -111,8 +112,18 @@ export async function buildBotPatchProfile(env: BotsMutateEnv, state: BotPatchSt
     env.json(env.res, 400, { error: profile.error });
     return true;
   }
-  if (profile.patch.avatarUrl && !env.storedAvatarExists(profile.patch.avatarUrl)) {
-    env.json(env.res, 400, { error: "avatarUrl must reference an existing stored image" });
+  const avatarRefusal = pictureFieldRefusal(
+    profile.patch.avatarUrl,
+    env.storedAvatarExists,
+    env.imageReach,
+    pictureReaderId(
+      typeof env.scopedThreadViewer === "function" ? env.scopedThreadViewer() : undefined,
+      typeof env.sessionPrincipal === "function" ? env.sessionPrincipal(env.auth) : undefined,
+      typeof env.requesterPrincipal === "function" ? env.requesterPrincipal(env.auth) : undefined,
+    ),
+  );
+  if (avatarRefusal) {
+    env.json(env.res, 400, { error: `avatarUrl ${avatarRefusal}` });
     return true;
   }
   if (profile.patch.bannerUrl && !env.storedAvatarExists(profile.patch.bannerUrl)) {

@@ -634,7 +634,8 @@ describe("shared files", () => {
   });
 
   it.each([
-    ["script.py", "text/x-python", "script.py"],
+    // script.py left this list when administration scripts became real text
+    // attachments (#6638). An executable, HTML and SVG stay inert downloads.
     ["Setup.exe", "application/x-msdownload", "Setup.exe"],
     ["page.html", "text/html", "page.html"],
     ["logo.svg", "image/svg+xml", "logo.svg"],
@@ -658,6 +659,20 @@ describe("shared files", () => {
     expect(text.name).toBe("site.txt");
     expect(text.path.endsWith(".txt")).toBe(true);
     expect(readFileSync(text.path)).toEqual(properties);
+  });
+
+  it("keeps an administration script under its own extension (#6638)", async () => {
+    const bytes = Buffer.from("Write-Output 'ok'\n");
+    const saved = await saveFile((async function* () { yield bytes; })(), "script.ps1", "text/x-powershell");
+    expect(saved.name).toBe("script.ps1");
+    expect(saved.mime).toBe("text/x-powershell");
+    expect(saved.path.endsWith(".ps1")).toBe(true);
+    expect(readFileSync(saved.path)).toEqual(bytes);
+    const shell = Buffer.from("#!/bin/sh\necho ok\n");
+    const sh = await saveFile((async function* () { yield shell; })(), "run.sh", "text/x-shellscript");
+    expect(sh.name).toBe("run.sh");
+    expect(sh.mime).toBe("text/x-shellscript");
+    expect(sh.path.endsWith(".sh")).toBe(true);
   });
 
   it("keeps a Windows event log as a binary attachment", async () => {

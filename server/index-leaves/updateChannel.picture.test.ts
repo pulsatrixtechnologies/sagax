@@ -46,4 +46,33 @@ describe("updateChannel: the group's picture", () => {
     expect(w.patchGroup).not.toHaveBeenCalled();
     expect(pair.patchGroup).not.toHaveBeenCalled();
   });
+
+  it("refuses a picture the viewer cannot open, and keeps one they already can (#6675)", () => {
+    const ben = orgWorld("pr_ben");
+    expect(() => ben.update("crew", { avatarUrl: PICTURE })).toThrow(/you can already open/);
+    expect(ben.patchGroup).not.toHaveBeenCalled();
+    const ada = orgWorld("pr_ada");
+    expect(ada.update("crew", { avatarUrl: PICTURE }).avatarUrl).toBe(PICTURE);
+    ada.update("crew", { avatarUrl: null });
+    expect(ada.patchGroup).toHaveBeenLastCalledWith("crew", { avatarUrl: undefined });
+  });
 });
+
+function orgWorld(viewer: string) {
+  const record: Record<string, unknown> = { id: "crew", threadId: "t-crew", name: "Crew", memberIds: [], humanIds: ["pr_ada"], bulletin: "" };
+  const patchGroup = vi.fn((_id: string, patch: Record<string, unknown>) => Object.assign(record, patch));
+  const host: Record<string, unknown> = {
+    store: { group: (id: string) => (id === "crew" ? record : undefined), patchGroup },
+    phoneSecretSubmissions: { hasGroup: () => false },
+    channelTaskBlocked: () => false,
+    channelTurnOpen: () => false,
+    failTurnIfMemberLeft: () => undefined,
+    audienceChanged: () => undefined,
+    storedAvatarExists: (url: string) => url === PICTURE,
+    privateThreads: () => true,
+    attachmentSeenBy: (_name: string, person: string) => person === "pr_ada",
+    scopedThreadViewer: () => viewer,
+  };
+  const update = createUpdateChannel(() => host) as (groupId: string, body: unknown) => Record<string, unknown>;
+  return { patchGroup, update };
+}

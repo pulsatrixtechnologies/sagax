@@ -67,6 +67,15 @@ describe("upload content check", () => {
     expect(() => assertContentMatches("text/x-conf", png, "enforce")).toThrow(/does not match/);
   });
 
+  it("accepts a text administration script, including a shebang, and still refuses an executable that claims that type (#6638)", () => {
+    expect(assertContentMatches("text/x-powershell", Buffer.from("Write-Output 'ok'\n"), "enforce")).toBe("text");
+    expect(assertContentMatches("text/x-shellscript", Buffer.from("#!/bin/sh\necho ok\n"), "enforce")).toBe("shebang");
+    expect(assertContentMatches("text/x-python", Buffer.from("print('ok')\n"), "enforce")).toBe("text");
+    expect(() => assertContentMatches("text/x-powershell", pe, "enforce")).toThrow(/executable content \(pe\)/);
+    expect(() => assertContentMatches("text/x-python", elf, "enforce")).toThrow(/executable content \(elf\)/);
+    expect(() => assertContentMatches("text/x-bat", png, "enforce")).toThrow(/does not match/);
+  });
+
   it("takes any other content as an inert download, but still refuses an executable (port of OpenMausBot #5800)", () => {
     expect(assertContentMatches("application/octet-stream", Buffer.from("<b>x</b>"), "enforce")).toBe("text");
     expect(assertContentMatches("application/octet-stream", Buffer.from([0x00, 0x01, 0x02]), "enforce")).toBe("unknown");

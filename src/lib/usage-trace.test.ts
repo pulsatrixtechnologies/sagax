@@ -49,6 +49,10 @@ describe("fetchTraces", () => {
     expect(calls[0]).toBe("/api/usage/traces?from=2026-10-01&to=2026-10-22");
     await fetchTraces({ from: "2026-10-01", to: "2026-10-22" }, { limit: 10, offset: 20 }, get);
     expect(calls[1]).toBe("/api/usage/traces?from=2026-10-01&to=2026-10-22&limit=10&offset=20");
+    await fetchTraces({ from: "2026-10-01", to: "2026-10-22" }, { limit: 10, offset: 0, sort: "cost", dir: "desc" }, get);
+    expect(calls[2]).toBe("/api/usage/traces?from=2026-10-01&to=2026-10-22&limit=10&offset=0&sort=cost&dir=desc");
+    await fetchTraces({ from: "2026-10-01", to: "2026-10-22" }, { limit: 10, offset: 0, sort: "recent", dir: "desc" }, get);
+    expect(calls[3]).toBe("/api/usage/traces?from=2026-10-01&to=2026-10-22&limit=10&offset=0");
   });
 });
 

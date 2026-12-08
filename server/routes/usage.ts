@@ -29,7 +29,7 @@ import {
   type UsageRow,
 } from "../usage/usage-ledger.ts";
 import { buildUsageStats, readToolSpans } from "../telemetry/usage-stats.ts";
-import { buildUsageTraces, parseTracePaging, USAGE_TRACE_MAX_JOBS } from "../usage/usage-trace.ts";
+import { buildUsageTraces, parseTracePaging, parseTraceSort, USAGE_TRACE_MAX_JOBS } from "../usage/usage-trace.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -175,11 +175,12 @@ export function createUsageRoutes(deps: UsageRouteDeps): RouteHandler {
       const range = parseUsageRange(url.searchParams.get("from"), url.searchParams.get("to"));
       if (!range) return json(res, 400, { error: "from and to must be YYYY-MM-DD, from no later than to, at most a year apart" });
       const max = Number(url.searchParams.get("max"));
+      const sort = parseTraceSort(url.searchParams.get("sort"), url.searchParams.get("dir"));
       res.setHeader("cache-control", "no-store");
       return json(res, 200, {
         from: range.from.toISOString(),
         to: range.to.toISOString(),
-        ...buildUsageTraces(usageRowsFor(readUsage(deps.dataDir, range), viewer), { ...(Number.isFinite(max) && max > 0 ? { max: Math.min(Math.trunc(max), USAGE_TRACE_MAX_JOBS) } : {}), ...(parseTracePaging(url.searchParams.get("limit"), url.searchParams.get("offset")) ) }),
+        ...buildUsageTraces(usageRowsFor(readUsage(deps.dataDir, range), viewer), { ...(Number.isFinite(max) && max > 0 ? { max: Math.min(Math.trunc(max), USAGE_TRACE_MAX_JOBS) } : {}), ...(parseTracePaging(url.searchParams.get("limit"), url.searchParams.get("offset")) ), ...(sort ? { sort } : {}) }),
       });
     }
     // GET /api/usage/stats and /api/me/usage/stats (#2609): the usage
@@ -214,11 +215,12 @@ export function createUsageRoutes(deps: UsageRouteDeps): RouteHandler {
       const range = parseUsageRange(url.searchParams.get("from"), url.searchParams.get("to"));
       if (!range) return json(res, 400, { error: "from and to must be YYYY-MM-DD, from no later than to, at most a year apart" });
       const max = Number(url.searchParams.get("max"));
+      const sort = parseTraceSort(url.searchParams.get("sort"), url.searchParams.get("dir"));
       res.setHeader("cache-control", "no-store");
       return json(res, 200, {
         from: range.from.toISOString(),
         to: range.to.toISOString(),
-        ...buildUsageTraces(ledger(readUsage(deps.dataDir, range), auth, range), { ...(Number.isFinite(max) && max > 0 ? { max: Math.min(Math.trunc(max), USAGE_TRACE_MAX_JOBS) } : {}), ...(parseTracePaging(url.searchParams.get("limit"), url.searchParams.get("offset")) ) }),
+        ...buildUsageTraces(ledger(readUsage(deps.dataDir, range), auth, range), { ...(Number.isFinite(max) && max > 0 ? { max: Math.min(Math.trunc(max), USAGE_TRACE_MAX_JOBS) } : {}), ...(parseTracePaging(url.searchParams.get("limit"), url.searchParams.get("offset")) ), ...(sort ? { sort } : {}) }),
       });
     }
     if (!(method === "GET" && (path === "/api/usage" || path === "/api/usage.csv"))) return PASS;

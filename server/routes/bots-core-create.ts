@@ -15,6 +15,7 @@ import { sessionPrincipal } from "../auth/request-auth.ts";
 import { installOrgSkill, installSkill, setSkillEnabled } from "../skills/skills.ts";
 import type { TemporaryAgent } from "../temporary-agents.ts";
 import { writeMemoryFile, writeMemoryTopic } from "../workspace/workspace.ts";
+import { pictureFieldRefusal, pictureReaderId } from "../attachments/readable-image.ts";
 
 import type { ModelSelection } from "../../shared/model-selection.ts";
 import { permissionRefusal } from "../../shared/permissions.ts";
@@ -129,9 +130,13 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
       if (settings.approvalMode && memberAutoRefused({ ownerUserId: creatingBotOwnerId(auth) }, ["ask"], settings.approvalMode)) {
         return json(res, 403, MEMBER_AUTO_NOT_ALLOWED);
       }
-      if (settings.avatarUrl && !storedAvatarExists(settings.avatarUrl)) {
-        return json(res, 400, { error: "avatarUrl must reference an existing stored image" });
-      }
+      const avatarRefusal = pictureFieldRefusal(
+        settings.avatarUrl,
+        storedAvatarExists,
+        deps.imageReach,
+        pictureReaderId(deps.scopedThreadViewer(), deps.requesterPrincipal(auth)),
+      );
+      if (avatarRefusal) return json(res, 400, { error: `avatarUrl ${avatarRefusal}` });
       if (settings.browserProfile && settings.browserProfile !== "guest" && !(cfg.browserProfiles ?? []).some(profile => profile.id === settings.browserProfile)
         && !personalProfileOf(creatingBotOwnerId(auth), settings.browserProfile)) {
         return json(res, 400, { error: "browserProfile must name an existing browser profile" });

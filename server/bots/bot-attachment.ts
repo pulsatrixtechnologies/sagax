@@ -21,6 +21,7 @@ export type BotAttachment = NonNullable<Message["attachments"]>[number];
 export const ATTACH_SUPPORTED_TYPES =
   "images (png, jpg, gif, webp), video (mp4, webm, mov), audio (mp3, m4a, aac, wav, ogg, opus, flac), " +
   "pdf, Word/Excel/PowerPoint and OpenDocument files, csv, tsv, txt, md, json, rtf, " +
+  "plain text scripts (ps1, psm1, psd1, bat, cmd, sh, py, vbs, reg, kix), " +
   "and archives (zip, rar, 7z, tar, gz, tgz, bz2, xz)";
 
 function statusError(status: number, message: string): Error & { status: number } {

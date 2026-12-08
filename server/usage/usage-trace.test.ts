@@ -127,6 +127,35 @@ describe("buildUsageTraces", () => {
     expect(buildUsageTraces(rows, { limit: 3, offset: 99 }).jobs).toEqual([]);
   });
 
+  it("sorts the capped period before the page, and leaves an unpriced job last (#6633)", () => {
+    const rows = [
+      row({ threadId: "cheap-new", at: "2026-10-22T12:05:00.000Z", costUsd: 0.01, botName: "Nova", durationMs: 1000 }),
+      row({ threadId: "pricey-old", at: "2026-10-22T12:00:00.000Z", costUsd: 4, botName: "Amber", durationMs: 500 }),
+      row({ threadId: "mid", at: "2026-10-22T12:03:00.000Z", costUsd: 0.5, botName: "Scout", durationMs: 2000 }),
+      row({ threadId: "free", at: "2026-10-22T12:04:00.000Z", costUsd: null, costSource: undefined, botName: "Zed", durationMs: undefined }),
+    ];
+    const desc = buildUsageTraces(rows, { limit: 2, offset: 0, sort: { key: "cost", dir: "desc" } });
+    expect(desc.jobs.map((job) => job.threadId)).toEqual(["pricey-old", "mid"]);
+    expect(desc.total.jobs).toBe(4);
+    expect(desc.page).toEqual({ offset: 0, limit: 2 });
+    const asc = buildUsageTraces(rows, { limit: 4, offset: 0, sort: { key: "cost", dir: "asc" } });
+    expect(asc.jobs.map((job) => job.threadId)).toEqual(["cheap-new", "mid", "pricey-old", "free"]);
+    const byBot = buildUsageTraces(rows, { limit: 4, offset: 0, sort: { key: "bot", dir: "asc" } });
+    expect(byBot.jobs.map((job) => job.botName)).toEqual(["Amber", "Nova", "Scout", "Zed"]);
+  });
+
+  it("drops jobs past the newest cap before sorting, so an old costly job stays out (#6633)", () => {
+    const rows = [
+      row({ threadId: "old-pricey", at: "2026-10-22T12:00:00.000Z", costUsd: 9 }),
+      row({ threadId: "new-cheap", at: "2026-10-22T12:02:00.000Z", costUsd: 0.1 }),
+      row({ threadId: "newer-mid", at: "2026-10-22T12:03:00.000Z", costUsd: 0.4 }),
+    ];
+    const page = buildUsageTraces(rows, { max: 2, limit: 2, offset: 0, sort: { key: "cost", dir: "desc" } });
+    expect(page.truncated).toBe(true);
+    expect(page.jobs.map((job) => job.threadId)).toEqual(["newer-mid", "new-cheap"]);
+    expect(page.total.jobs).toBe(2);
+  });
+
   it("answers everything, without a page marker, when no limit is asked (older clients)", () => {
     const rows = [row({ threadId: "a" }), row({ threadId: "b" })];
     const all = buildUsageTraces(rows);

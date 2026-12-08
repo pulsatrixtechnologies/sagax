@@ -19,12 +19,17 @@ import { formatTokens } from "@/lib/usage";
 import {
   fetchTraces,
   formatDuration,
+  isDefaultTraceSort,
+  nextTraceSort,
+  orderTraceJobs,
   TRACE_DEFAULT_PAGE_SIZE,
   type TracePaging,
   freshInput,
   triggerLabelOf,
   type UsageJobTrace,
   type UsageTraceList,
+  type UsageTraceSort,
+  type UsageTraceSortKey,
 } from "@/lib/usage-trace";
 import { SettingsGroup } from "../SettingsPrimitives";
 import { SettingsPager } from "../SettingsPager";
@@ -78,11 +83,12 @@ function JobRow({ job }: { job: UsageJobTrace }) {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] text-ink">{job.botName}</span>
             <span className="block truncate text-[11px] text-ink-secondary">
-              {triggerLabelOf(job)} · {t("usage.trace.turns", { count: String(job.turns) })}
+              {t("usage.trace.turns", { count: String(job.turns) })}
             </span>
           </span>
+          <span className="min-w-0 flex-1 truncate text-[12px] text-ink-secondary">{triggerLabelOf(job)}</span>
         </button>
-        <span className="shrink-0 text-right text-[12px] text-ink-secondary tabular-nums" title={t("usage.trace.time")}>
+        <span className="w-20 shrink-0 text-right text-[12px] text-ink-secondary tabular-nums" title={t("usage.trace.time")}>
           {job.timedTurns > 0 ? formatDuration(job.durationMs) : "—"}
         </span>
         <span className="w-20 shrink-0 text-right text-[12px] text-ink">
@@ -132,33 +138,76 @@ function PeriodTotal({ total }: { total: UsageTraceList["total"] }) {
   );
 }
 
+function columnLabel(column: Exclude<UsageTraceSortKey, "recent">): string {
+  switch (column) {
+    case "bot": return t("usage.colBot");
+    case "source": return t("usage.trace.colSource");
+    case "duration": return t("usage.trace.time");
+    case "cost": return t("usage.colCost");
+  }
+}
+
+function ColumnHeader({ column, sort, onSort, className }: {
+  column: Exclude<UsageTraceSortKey, "recent">;
+  sort: UsageTraceSort;
+  onSort: (column: Exclude<UsageTraceSortKey, "recent">) => void;
+  className: string;
+}) {
+  const label = columnLabel(column);
+  const active = sort.key === column;
+  return (
+    <button
+      type="button"
+      role="columnheader"
+      className={cn("text-[11px] font-medium hover:text-ink", active ? "text-ink" : "text-ink-secondary", className)}
+      aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+      aria-label={t("table.sort", { column: label })}
+      onClick={() => onSort(column)}
+    >
+      {label}
+    </button>
+  );
+}
+
 /** The per-job usage traces for the current month, ten jobs a page (10, 25
- * or 50), newest first, with the whole period's time and cost on top. The
- * server pages the list (limit/offset), so the full ledger never loads. In
- * Settings > Usage the caller passes fetchMyTraces, so a person sees their
- * own jobs only. The page goes back to the first when the loader (the
- * period or the scope) or the page size changes. */
+ * or 50), newest first until a column header is clicked. The server sorts
+ * the capped period before it pages, so the costliest job is not hidden on
+ * a later page. Changing the sort returns to the first page; changing the
+ * page keeps the sort. In Settings > Usage the caller passes fetchMyTraces,
+ * so a person sees their own jobs only. */
 export function UsageTraces({ load = fetchTraces }: { load?: (range: { from: string; to: string }, paging?: TracePaging) => Promise<UsageTraceList> }) {
   const [list, setList] = useState<UsageTraceList | null>(null);
   const [failed, setFailed] = useState(false);
   const [pageSize, setPageSize] = useState<number>(TRACE_DEFAULT_PAGE_SIZE);
   const [offset, setOffset] = useState(0);
+  const [sort, setSort] = useState<UsageTraceSort>({ key: "recent", dir: "desc" });
   useEffect(() => { setOffset(0); }, [load, pageSize]);
   useEffect(() => {
     let alive = true;
     const range = personalUsagePeriods().month;
-    load(range, { limit: pageSize, offset }).then(
+    const paging: TracePaging = { limit: pageSize, offset };
+    if (!isDefaultTraceSort(sort)) {
+      paging.sort = sort.key;
+      paging.dir = sort.dir;
+    }
+    load(range, paging).then(
       (next) => { if (alive) { setList(next); setFailed(false); } },
       () => { if (alive) setFailed(true); },
     );
     return () => { alive = false; };
-  }, [load, pageSize, offset]);
+  }, [load, pageSize, offset, sort]);
+
+  const chooseSort = (column: Exclude<UsageTraceSortKey, "recent">) => {
+    setSort((current) => nextTraceSort(current, column));
+    setOffset(0);
+  };
 
   const all = Array.isArray(list?.jobs) ? list.jobs : [];
-  // An older server answers everything at once: slice it here so the page
-  // still holds. A paging server already sent just this page.
+  // An older server answers everything at once: sort the full list, then
+  // slice the page. A paging server already sorted the period and sent this page.
   const serverPaged = list?.page !== undefined;
-  const jobs = serverPaged ? all : all.slice(offset, offset + pageSize);
+  const ordered = orderTraceJobs(all, sort, serverPaged);
+  const jobs = serverPaged ? ordered : ordered.slice(offset, offset + pageSize);
   const totalJobs = list?.total?.jobs ?? all.length;
   return (
     <SettingsGroup groupId="usage-traces" plain>
@@ -173,7 +222,17 @@ export function UsageTraces({ load = fetchTraces }: { load?: (range: { from: str
         ) : (
           <>
             {list.total && <PeriodTotal total={list.total} />}
-            <div className="border-t-[0.5px] border-border">
+            <div className="flex items-center gap-2 border-t-[0.5px] border-border px-3 py-1.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="size-3.5 shrink-0" aria-hidden />
+                <ColumnHeader column="bot" sort={sort} onSort={chooseSort} className="min-w-0 flex-1 text-left" />
+                <ColumnHeader column="source" sort={sort} onSort={chooseSort} className="min-w-0 flex-1 text-left" />
+              </div>
+              <ColumnHeader column="duration" sort={sort} onSort={chooseSort} className="w-20 shrink-0 text-right" />
+              <ColumnHeader column="cost" sort={sort} onSort={chooseSort} className="w-20 shrink-0 text-right" />
+              <span className="w-6 shrink-0" aria-hidden />
+            </div>
+            <div>
               {jobs.map((job) => <JobRow key={job.jobId} job={job} />)}
             </div>
             {list.truncated && (

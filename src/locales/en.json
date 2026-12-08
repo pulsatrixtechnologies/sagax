@@ -8137,6 +8137,7 @@
   "usage.colTokens": "Tokens",
   "usage.colTurns": "Turns",
   "usage.trace.caption": "Where each of your jobs spent its time and its money, from the usage ledger. Counters, time and cost only; no message content.",
+  "usage.trace.colSource": "Source",
   "usage.trace.copied": "Copied",
   "usage.trace.copyId": "Copy ids",
   "usage.trace.empty": "No job recorded for this period yet.",

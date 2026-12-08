@@ -2,7 +2,7 @@
 // applies to every thread of the bot. Connection controls live in Providers
 // (lot 7: the full window is gone; Auto chain and recovery live in Settings).
 // Model and effort travel through the same action from the chip and composer.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Monitor } from "lucide-react";
 import { type Bot, type ModelSelection, type useStore } from "@/state/store";
@@ -68,9 +68,8 @@ import { currentProvider } from "@/lib/model-menu-steps";
 import { chatBarChipLabel, shownMode } from "@/lib/model-mode";
 import type { ModelPanelProps } from "./ModelPanel";
 import { CUSTOM_GLYPH, MODE_GLYPHS, MODE_MENU_WIDTH } from "./ModeMenu";
-import { accountHoldKey, publishAccountHold } from "@/lib/account-hold-ui";
-import { needsSignIn } from "@/lib/engine-sign-in";
-import { accountHoldReasonKey, holdForModel } from "../../shared/account-hold";
+import { heldReasonLine, modelPickerHoldKind, useModelPickerHold } from "./ModelPicker.tsx-parts/useModelPickerHold";
+import { holdForModel } from "../../shared/account-hold";
 
 export {
   COMPOSER_MODEL_EVENT,
@@ -129,10 +128,7 @@ export interface ModelChoose {
 }
 
 /** The bot the menu leans on when it only chooses (no bot is touched). */
-const CHOOSE_BOT = {
-  id: "", name: "", threadId: "", busy: false, tasks: [],
-  modelSelection: { instanceId: "", model: "" },
-} as unknown as Bot;
+const CHOOSE_BOT = { id: "", name: "", threadId: "", busy: false, tasks: [], modelSelection: { instanceId: "", model: "" } } as unknown as Bot;
 
 export function ModelPicker({
   bot: botProp,
@@ -159,9 +155,8 @@ export function ModelPicker({
   choose?: ModelChoose;
   threadId?: string;
   className?: string;
-  /** Profile row: the label sits above the pill, which opens the model
-   * menu. The profile card already has Effort, so the menu does not
-   * repeat it. */
+  /** Profile row: the label sits above the pill, which opens the model menu.
+   * The profile card already has Effort, so the menu does not repeat it. */
   contained?: boolean;
   /** Bot models list: full-width readable pill, no effort on the chip. */
   listChip?: boolean;
@@ -170,12 +165,12 @@ export function ModelPicker({
   /** Settings of a shared bot: save this person's model, not the owner's. */
   viewerLocal?: boolean;
   label?: ReactNode;
-  /** No chip: the model menu, open from the start (the sidebar's bot
-   * menu opens it through ModelWindowHost). Lot 7: the full window is gone. */
+  /** No chip: the model menu, open from the start (the sidebar's bot menu opens it
+   * through ModelWindowHost). Lot 7: the full window is gone. */
   windowOnly?: boolean;
   onWindowClose?: () => void;
-  /** With `inComposer`: no chip. The composer's + menu has a Model row
-   * that opens this menu through `menuControl` (2026-10-18). */
+  /** With `inComposer`: no chip. The composer's + menu has a Model row that opens
+   * this menu through `menuControl` (2026-10-18). */
   headless?: boolean;
   menuControl?: { current: ComposerModelMenuControl | null };
   /** The chip's label and state, for the + menu's Model row (null once unmounted). */
@@ -183,8 +178,8 @@ export function ModelPicker({
   /** Headless: what the menu opens above when no row asked (the mascot). */
   fallbackAnchor?: () => HTMLElement | null;
   alsoApplyTo?: readonly string[];
-  /** #4900, #5088: in the composer the menu is the mode menu (Auto, Fast, Expert,
-   * Heavy, Manual). `false` keeps the model panel's own short view there. */
+  /** #4900, #5088: in the composer the menu is the mode menu (Auto, Fast, Expert, Heavy,
+   * Manual). `false` keeps the model panel's own short view there. */
   modes?: boolean;
 }) {
   const dispatch = useStoreDispatch();
@@ -381,10 +376,8 @@ export function ModelPicker({
   const providerLabel = currentProvider(menuSections)?.section.label;
   // M-20261119-015: and the account it runs on, while the provider has several
   const accountLabel = autoOn ? undefined : currentProvider(menuSections)?.section.rows.find((row) => row.current)?.account;
-  // #4900, #5088, M-20261123-045: the chat bar's menu is the mode menu (Auto,
-  // Fast, Expert, Heavy, Build, Reasoning, All models); All models is the
-  // cascade provider, account, model. The chip names the mode, or the model
-  // the person pinned there.
+  // #4900, #5088, M-20261123-045: the chat bar's menu is the mode menu (Auto, Fast, Expert,
+  // Heavy, Build, Reasoning, All models); All models is the cascade provider, account, model.
   const modeUi = modes && inComposer && !choose && !viewerLocal && !windowOnly;
   // M-20261125-074, M-20261126-104: the chip in the message box names the mode, then the
   // reasoning level in use: the one the mode imposes (Fast, Expert, Heavy), or
@@ -393,20 +386,14 @@ export function ModelPicker({
   const modeLevel = modeNow === null ? undefined : modeNow === "auto" ? selection.effort : autoStatus?.modes?.[modeNow]?.effort;
   const modeChip = modeUi && autoOn && modeNow ? chatBarChipLabel(modeNow, modeLevel) : undefined;
   const pickedChip = { autoOn, autoRecord, active, selection, selectedVariantLabel, modes: modeUi };
-  // M-20261204-023: the chip names the model only; its tooltip leads with the
-  // provider, the model and the account it runs on (M-20261119-015), and the
-  // menu keeps naming the accounts
+  // M-20261204-023: the chip names the model only; its tooltip leads with the provider, the model and
+  // the account it runs on (M-20261119-015), and the menu keeps naming the accounts
   const composerLabel = choose ? choose.label : modeChip ?? modelPickerComposerLabel(pickedChip);
   const composerLine = choose || modeChip ? composerLabel : modelPickerComposerLabel({ ...pickedChip, providerLabel, accountLabel });
-  // M-20261126-104: Custom's row names the model picked by hand, the one the selection
-  // keeps under a mode too (a turn off the modes runs it); its tooltip says the provider and the account
+  // M-20261126-104: Custom's row names the model picked by hand; the hold on it: ModelPicker.tsx-parts/useModelPickerHold.
   const pinnedInstance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
-  const modeHeld = modeNow ? autoStatus?.modes?.[modeNow]?.held?.kind : undefined;
-  const pinnedHeld = !autoOn
-    ? holdForModel(autoStatus?.holds ?? [], selection.instanceId, selection.model)?.kind ?? (needsSignIn(pinnedInstance) ? "disconnected" as const : undefined)
-    : undefined;
-  const heldKind = modeHeld ?? pinnedHeld;
-  const heldReason = heldKind ? t(accountHoldReasonKey(heldKind)) : undefined;
+  const heldKind = modelPickerHoldKind({ autoOn, modeNow, autoStatus, selection, pinnedInstance });
+  const heldReason = heldReasonLine(heldKind);
   const modeMenu: ModelPanelProps["modes"] = modeUi ? {
     current: modeNow,
     pinnedLabel: active ? modelLabel(active, selection.model) : autoOn ? undefined : selection.model || undefined,
@@ -422,27 +409,9 @@ export function ModelPicker({
     width: modeUi ? MODE_MENU_WIDTH : undefined,
   });
   if (menuControl) menuControl.current = { toggle: (anchor, onDone) => toggleMenu(anchor, onDone), close: () => closeMenu() };
-  const holdOpenKey = useRef<string | null>(null);
-  const openHeldMenu = useRef<() => void>(() => {});
-  openHeldMenu.current = () => {
-    if (!menu && triggerRef.current) toggleMenu(triggerRef.current);
-  };
-  useEffect(() => {
-    if (!inComposer || choose) return;
-    const key = accountHoldKey(bot.id, threadId);
-    if (!heldKind) {
-      holdOpenKey.current = null;
-      publishAccountHold(key, null);
-      return;
-    }
-    publishAccountHold(key, { held: true, open: () => openHeldMenu.current() });
-    const stamp = `${key}:${heldKind}`;
-    if (holdOpenKey.current !== stamp) {
-      holdOpenKey.current = stamp;
-      openHeldMenu.current();
-    }
-    return () => publishAccountHold(key, null);
-  }, [heldKind, inComposer, choose, bot.id, threadId]);
+  useModelPickerHold({
+    inComposer, choose, botId: bot.id, threadId, heldKind, menuOpen: menu, toggleMenu, triggerRef,
+  });
 
   // #5014: why the conversation runs on this account, in one line, under the chip's words
   const threadTask = profile.tasks?.find((task) => task.threadId === (threadId ?? bot.threadId));

@@ -306,6 +306,15 @@ rules, each covered by `shared/achievements-catalog.test.ts`,
   a padlock and the achievement that unlocks them; locked rewards stay out
   of the app icon picker until they unlock. The server never refuses a look.
 - A server without the routes (404) locks nothing.
+- The journal's sub-categories (my profile v2) are data beside the catalog,
+  never in it: `shared/achievements-groups.ts` files each id of Getting
+  started, Productivity, Power user, Claude and Mastery under one
+  sub-category (`fileCategory` keeps a locked secret out of every
+  sub-category, counted as `masked`). Voice, Together, Streaks, Tiers and
+  Secrets have none. `shared/achievements-steps.ts` names the steps of a
+  rule of kind `category` or `completion` from the unlocked ids, a locked
+  secret counted in `secrets`, never named. The tier stays `rarityForPoints`.
+  Tests: `shared/achievements-groups.test.ts`, `shared/achievements-steps.test.ts`.
 - The unlock frame (`kind: "achievements"`, `audience`) reaches that
   person's streams only (`achievementFrameAllowed`). Nobody reads another
   person's record; `/api/achievements/public` lists the points of people by

@@ -38113,6 +38113,8 @@ const startTurnRunner = createStartTurn({
   promptWithReply,
   providerInstancesChanging,
   providerTransitionForTurn,
+  // #6405: instance access (a key that bills each use) is not the driver's.
+  providerConfigs,
   quietTurnThreads,
   reachable,
   reachablePeers,
@@ -38158,6 +38160,9 @@ const startTurnRunner = createStartTurn({
   roomHandoffProblem,
   routineLineage,
   routineRunSpeaker,
+  // #6405: the turn start reads a remembered sign-out through this, the same
+  // account key a completed turn records (engine-refusals).
+  routineEngineForBot,
   routines,
   rulesSystemPrompt,
   runAsBotEngine,

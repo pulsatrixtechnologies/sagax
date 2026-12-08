@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { openSafetyHold, resetSafetyReviewForTests, safetyHoldOpen } from "../safety/safety-review.ts";
+import { activeEngineRefusal, clearEngineRefusal, noteEngineRefusal } from "../engines/engine-refusals.ts";
 import { limitKindOf } from "../usage/limit-reset-time.ts";
 import { createLimitTakeovers } from "../usage/limit-takeovers.ts";
 import { handleTurnCompleted } from "./turn-completed.ts";
@@ -269,5 +270,43 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
     expect(settle({ ok: false, stopReason: "interrupted" }, [person])).toEqual([]);
     expect(settle({ ok: false, stopReason: "exit_before_result" }, [person, { role: "bot", kind: "activity", tool: { ...failedTurnTool("provider refused"), ok: false } }])).toEqual([]);
     expect(settle({ ok: true }, [person, { role: "bot", kind: "text", text: "Here is the status." }])).toEqual([]);
+  });
+});
+
+// #6405: the account retry takes the turn, so the later block (which
+// remembers a sign-out only when nothing took it) does not run. The refusal
+// is still remembered for the next message.
+describe("a sign-in the account retry continues (#6405)", () => {
+  const engine = "claude-6405-held";
+  const account = JSON.stringify(["server", "organization", "primary"]);
+  afterEach(() => clearEngineRefusal(engine, account));
+
+  it("remembers the refused account even though another account takes the turn", () => {
+    const noop: any = new Proxy(function () {}, {
+      get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
+      apply: () => undefined,
+    });
+    const bot = { id: "bot-1", modelSelection: { instanceId: engine, model: "opus" } };
+    const overrides: Record<string, unknown> = {
+      limitFailover: { turnFailed: () => true, dispatchOf: () => undefined },
+      turnFailureCause: () => "not logged in",
+      readinessFailureClass: () => ({ kind: "owner", cause: "signed_out" }),
+      registry: { get: () => ({ instanceId: engine }) },
+      turnAccessByThread: { get: () => undefined },
+      refusalAccount: () => account,
+      turnSlotFor: () => "primary",
+      noteEngineRefusal,
+      limitKindOf: () => null,
+    };
+    const host = new Proxy({}, { get: (_t, prop) => (typeof prop === "string" && prop in overrides ? overrides[prop] : noop) });
+    try {
+      handleTurnCompleted({
+        type: "turn.completed", threadId: "t-6405", turnId: "turn-1", ok: false,
+        stopReason: "auth_required", providerInstanceId: engine,
+      }, { bot, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" }, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+    expect(activeEngineRefusal(engine, account, Date.now())?.cause).toBe("signed_out");
   });
 });

@@ -108,7 +108,7 @@ describe("startTurn leaf modules (#1388 w4 step 3)", () => {
     const start = index.indexOf("const startTurnRunner = createStartTurn({");
     expect(start).toBeGreaterThan(-1);
     const block = index.slice(start, index.indexOf("\n});", start));
-    for (const dep of ["limitFailover", "limitTakeovers", "noteSignedOutTurn"]) {
+    for (const dep of ["limitFailover", "limitTakeovers", "noteSignedOutTurn", "routineEngineForBot", "providerConfigs"]) {
       expect(block).toMatch(new RegExp(`^\\s+${dep},$`, "m"));
     }
     const finish = readFileSync(join(here, "start-turn-finish.ts"), "utf8");

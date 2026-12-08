@@ -263,6 +263,14 @@ describe("where an Auto turn starts (Owner 2026-10-15)", () => {
     expect(autoStartTarget({ ...base, wanted: "cloud" })).toEqual({ target: "cloud", wanted: "cloud", fallback: null });
   });
 
+  it("follows a saved order, and leaves today's rule when the order is absent (D-20261207-056)", () => {
+    const routine = { ...base, routine: true, personAsked: false, desktopUnattended: false };
+    expect(autoStartTarget({ ...routine, order: { first: "this_computer" } }).target).toBe("this_computer");
+    expect(autoStartTarget({ ...base, order: { first: "cloud" } }).target).toBe("cloud");
+    expect(autoStartTarget({ ...base, wanted: "local_vm", order: { first: "cloud" } }).target).toBe("local_vm");
+    expect(autoStartTarget(routine).target).toBe("cloud");
+  });
+
   it("defaults to the person's computer when it is connected and they have no server environment", () => {
     expect(autoStartTarget(noServerEnv)).toEqual({ target: "this_computer", wanted: "this_computer", fallback: null });
   });

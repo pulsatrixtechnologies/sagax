@@ -24,6 +24,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 
+import { ComputerOrderStore, firstRanked, preferredHosts as orderHosts, routineUsesComputer } from "../computer/computer-order-store.ts";
 import { MAC_APP_SETUP_IDS, isMacAppSetupId, type MacAppSetupId } from "../../shared/mac-apps-setup.ts";
 import { MAC_APP_LEGACY_TOOLS, isMacAppTool } from "../../electron/mac-apps.mjs";
 import { LOCAL_MODEL_JSON_BYTES, localModelJsonLimit } from "../../electron/local-models.mjs";
@@ -290,13 +291,15 @@ export class DesktopBridges {
    * bridge entry is reaped and, with a file, across a server restart. */
   private known = new Map<string, KnownDevice>();
   private devicesFile: string | undefined;
+  private orders: ComputerOrderStore;
   private askHook: DeviceAskHook | undefined;
-  constructor(sessionPerson: (sessionId: string) => string | null, now: () => number = Date.now, labelsFile?: string, macAppsFile?: string, devicesFile?: string) {
+  constructor(sessionPerson: (sessionId: string) => string | null, now: () => number = Date.now, labelsFile?: string, macAppsFile?: string, devicesFile?: string, orderFile?: string) {
     this.sessionPerson = sessionPerson;
     this.now = now;
     this.labelsFile = labelsFile;
     this.macAppsFile = macAppsFile;
     this.devicesFile = devicesFile;
+    this.orders = new ComputerOrderStore(orderFile);
     if (devicesFile) {
       try {
         const stored = JSON.parse(readFileSync(devicesFile, "utf8")) as Record<string, Partial<KnownDevice>>;
@@ -501,6 +504,7 @@ export class DesktopBridges {
       }
     }
     if (apps) this.saveMacApps();
+    this.orders.fold(person, from, target);
   }
 
   private drop(key: string, entry: Bridge, message: string) {
@@ -543,9 +547,28 @@ export class DesktopBridges {
 
   /** The desktop a person's bots use right now: their most recently
    * connected online desktop. */
+  private preferredHosts(person: string): string[] | null {
+    return orderHosts(this.orders.get(person), this.devices(person));
+  }
+
+  /** The order the person saved, or null until they move a row. */
+  orderOf(person: string | null): string[] | null {
+    const key = normalize(person);
+    return key ? this.orders.get(key) : null;
+  }
+
+  /** Save the person's order. A computer they do not own is refused. */
+  setOrder(person: string | null, order: readonly string[]): string[] {
+    const key = normalize(person);
+    if (!key) throw failure("Sign in to this server first", 401);
+    return this.orders.set(key, order, new Set(this.devices(key).filter((device) => device.kind === "computer").map((device) => device.key)));
+  }
+
   current(person: string | null): DesktopBridgeRegistration | null {
     const key = normalize(person);
     if (!key) return null;
+    const ranked = firstRanked(this.preferredHosts(key), this.bridges.values(), (entry, host) => entry.person === key && this.online(entry) && hostKey(entry.registration.name) === host && this.accessOf(key, entry.registration.name) !== "never");
+    if (ranked !== undefined) return ranked?.registration ?? null;
     let best: Bridge | null = null;
     for (const entry of this.bridges.values()) {
       if (entry.person !== key || !this.online(entry) || this.accessOf(key, entry.registration.name) === "never") continue;
@@ -560,8 +583,11 @@ export class DesktopBridges {
    * with nobody there to answer a card (Always allow): a routine starts there. */
   unattended(person: string | null): boolean {
     const key = normalize(person);
+    if (!key) return false;
+    const order = this.orders.get(key);
+    if (order) return routineUsesComputer(order, this.devices(key).flatMap((device) => device.access ? [{ key: device.key, online: device.online, access: device.access, lastSeenAt: device.lastSeenAt }] : []));
     const desktop = this.current(person);
-    return key !== null && desktop !== null && this.accessOf(key, desktop.name) === "always";
+    return desktop !== null && this.accessOf(key, desktop.name) === "always";
   }
 
   /** The desktop a turn works on when it picked one of the person's computers
@@ -683,6 +709,7 @@ export class DesktopBridges {
       if (!remembered) throw error;
       this.known.delete(`${key}\n${remembered.key}`); this.saveDevices();
       if (this.labels.delete(`${key}\nhost:${remembered.key}`)) this.saveLabels();
+      this.orders.remove(key, remembered.key);
       return { id: remembered.key };
     }
     if (found.some(entry => this.online(entry))) throw failure("A computer cannot be removed while it is online", 409, "computer_online");
@@ -695,6 +722,7 @@ export class DesktopBridges {
     const removedHost = hostKey(found[0]!.registration.name);
     if ([this.labels.delete(`${key}\n${id}`), this.labels.delete(`${key}\nhost:${removedHost}`)].some(Boolean)) this.saveLabels();
     if (this.known.delete(`${key}\n${removedHost}`)) this.saveDevices();
+    this.orders.remove(key, removedHost);
     this.macAppToolNames.delete(`${key}\n${found[0]!.registration.name}`);
     if (this.macApps.delete(`${key}\n${found[0]!.registration.name}`)) this.saveMacApps();
     return { id };
@@ -824,8 +852,9 @@ export class DesktopBridges {
   request(person: string | null, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: JobUpdates, desktopId?: string, context?: DeviceAskContext): Promise<unknown> {
     const key = normalize(person);
     if (!key) return Promise.reject(failure("No person asked in this turn, so no one's computer can be used.", 403, "no_person"));
-    let entry: Bridge | null = null;
-    for (const candidate of this.bridges.values()) {
+    const ranked = firstRanked(desktopId === undefined ? this.preferredHosts(key) : null, this.bridges.values(), (candidate, host) => candidate.person === key && this.online(candidate) && hostKey(candidate.registration.name) === host && this.accessOf(key, candidate.registration.name) !== "never");
+    let entry: Bridge | null = ranked === undefined ? null : ranked;
+    if (ranked === undefined) for (const candidate of this.bridges.values()) {
       if (candidate.person !== key || !this.online(candidate)) continue;
       if (desktopId !== undefined && candidate.registration.id !== desktopId) continue;
       // Never allow: not the bots' default computer, and refused when named

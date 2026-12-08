@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createAutoComputerStateFor(getHost: () => Host): any {
-function autoComputerStateFor(decision: WorkplaceDecision, worksOn: { auto: boolean; fixed?: FixedWorksOn }, routine: boolean, start: AutoStart | null, browserAvailable: boolean, computers?: readonly { key: string; name: string; platform: string; online: boolean; access: "always" | "ask" | "never" }[], device?: string | null) {
+function autoComputerStateFor(decision: WorkplaceDecision, worksOn: { auto: boolean; fixed?: FixedWorksOn }, routine: boolean, start: AutoStart | null, browserAvailable: boolean, computers?: readonly { key: string; name: string; platform: string; online: boolean; access: "always" | "ask" | "never" }[], device?: string | null, fromOrder?: boolean) {
   const host = getHost();
 
   if (host.IDENTITY.kind !== "perspicax" || !decision.principal) return null;
@@ -26,7 +26,10 @@ function autoComputerStateFor(decision: WorkplaceDecision, worksOn: { auto: bool
     // The person's own computers, and the one their words named
     // (M-20261129-036): computer_select lists them and answers for that one.
     ...(computers?.length ? { computers: [...computers] } : {}),
-    ...(device ? { device } : {})
+    ...(device ? { device } : {}),
+    // The order picked this computer. A name the person said is not this flag
+    // (M-20261129-036): that machine never falls back. Lot 2 reads the flag.
+    ...(fromOrder ? { fromOrder: true } : {}),
   };
 
 }

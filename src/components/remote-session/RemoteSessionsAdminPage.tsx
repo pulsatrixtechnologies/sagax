@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { myDevices, useDesktopBridgeStatus } from "@/lib/desktop-bridge";
+import { myDevices, saveComputerOrder, useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { Activity, Monitor, Plus, RefreshCw, Search } from "lucide-react";
 
 import type { RemoteSessionAdminRow } from "../../../shared/remote-session-admin";
@@ -24,6 +24,7 @@ import { LogsModal, RemoteSessionLogList } from "./RemoteSessionLogs";
 import { RemoteSessionRowView, RemoteSessionsHead, profileSessionLabels, sortSessions, viewFromRow } from "./RemoteSessionsTable";
 import { UnattendedHostsSection, type ComputerFilters } from "./UnattendedHostsSection";
 import { groupDevices } from "./MyDevicesList";
+import { useCloudPeek } from "./computer-order-rows";
 
 // The log list is also drawn by the gallery.
 export { RemoteSessionLogList };
@@ -87,7 +88,12 @@ export function RemoteSessionsAdminPage({ profile }: {
   const [adding, setAdding] = useState<true | UnattendedHostOs | null>(null);
   const hosts = useUnattendedHosts();
   // every device of the person, this one first (the Computer menu reads the same list)
-  const devices = myDevices(useDesktopBridgeStatus());
+  const bridge = useDesktopBridgeStatus();
+  const devices = myDevices(bridge);
+  const cloudLine = useCloudPeek(bridge !== null);
+  const orderSignature = (bridge?.order ?? []).join("\n");
+  const [pendingOrder, setPendingOrder] = useState<{ signature: string; order: string[] } | null>(null);
+  const savedOrder = pendingOrder?.signature === orderSignature ? pendingOrder.order : bridge?.order ?? null;
   const filtersRef = useRef<HTMLDetailsElement>(null);
   const profileBody = useRef<HTMLDivElement>(null);
   useDismissMenus([filtersRef]);
@@ -245,7 +251,8 @@ export function RemoteSessionsAdminPage({ profile }: {
     <>
       {!sessionsOnTab && (
         <UnattendedHostsSection state={hosts} devices={devices} osByHost={osByHost} onAdd={addComputer} onOpened={(opened) => { setAwaiting(opened); reload(); }}
-          filters={{ query: search, onlineOnly, unattendedOnly, type }} onClearFilters={clearFilters} profileAdd={profile ? emptyAdd : undefined} />
+          filters={{ query: search, onlineOnly, unattendedOnly, type }} onClearFilters={clearFilters} profileAdd={profile ? emptyAdd : undefined}
+          order={bridge ? { saved: savedOrder, cloudLine, onChange: (next) => { setPendingOrder({ signature: orderSignature, order: next }); void saveComputerOrder(next).catch(() => setPendingOrder(null)); } } : undefined} />
       )}
       {sessionsOnTab && (
         <section data-remote-admin-sessions="" aria-label={t("remoteSessionsAdmin.sessionsTitle")}>

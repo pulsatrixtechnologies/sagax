@@ -416,6 +416,8 @@ export function autoStartTarget(input: {
   desktopUnattended?: boolean;
   sandboxConfigured: boolean;
   browserAvailable: boolean;
+  /** The person's saved order. Absent: today's computer, then the cloud. */
+  order?: { first: "this_computer" | "cloud" | null } | null;
 }): AutoStart {
   const desktopUsable = input.desktopConnected && (input.routine || input.personAsked);
   const usable = (target: AutoComputerTarget): boolean =>
@@ -428,6 +430,19 @@ export function autoStartTarget(input: {
   // (a card at night would hold the run); a turn nobody asked for never does.
   const computerFirst = input.desktopConnected && (input.personAsked || (input.routine && input.desktopUnattended !== false));
   const defaultTarget: AutoComputerTarget = computerFirst ? "this_computer" : input.routine || input.sandboxConfigured ? "cloud" : "this_computer";
+  // A saved order (D-20261207-056) names the first usable entry. A place the
+  // thread already wanted still wins when that place can be used. No record:
+  // the rule above, unchanged.
+  if (input.order) {
+    const wanted = input.wanted ?? null;
+    if (wanted && usable(wanted)) return { target: wanted, wanted, fallback: null };
+    const first = input.order.first;
+    if (first === "this_computer" || first === "cloud") {
+      if (!wanted || wanted === first) return { target: first, wanted: wanted ?? first, fallback: null };
+      const fallback: WorkspaceFallbackReason = (wanted === "this_computer" || wanted === "local_vm") && !input.desktopConnected ? "offline" : "unavailable";
+      return { target: first, wanted, fallback };
+    }
+  }
   const wanted = input.wanted ?? defaultTarget;
   if (usable(wanted)) return { target: wanted, wanted, fallback: null };
   const order: AutoComputerTarget[] = ["this_computer", "local_vm", "cloud", "browser"];

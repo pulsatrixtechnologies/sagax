@@ -2,6 +2,7 @@
 // #1388 wave 4 step 3: startTurn prepare leaf. Never imports server/index.ts.
 import { randomUUID } from "node:crypto";
 import { carryAutoComputerMoves, workspaceStart } from "../computer/auto-computer.ts";
+import { turnOrderChoice } from "../computer/computer-order-store.ts";
 import { namedComputerIn, turnComputersOf } from "../computer/device-choice.ts";
 import { turnLanguage } from "./turn-language.ts";
 import { turnClockIn } from "./turn-clock.ts";
@@ -317,14 +318,19 @@ export function createPrepareAdmitStartTurn(
     ? namedComputerIn(String(state.userMessage?.text ?? ""), turnComputers)
     : null;
   const turnAutoWanted = turnPinnedStart ?? (turnWorks.auto ? autoWorkspaceWanted(state.bot, state.threadId) : null);
+  const turnPersonId = state.turnPrincipal?.trim().toLowerCase() ?? "";
+  const turnOrder = turnWorks.auto && IDENTITY.kind === "perspicax" && turnPersonId && typeof desktopBridges.orderOf === "function"
+    ? turnOrderChoice(desktopBridges.orderOf(turnPersonId), desktopBridges.devices(turnPersonId).flatMap((device: { key: string; kind?: string; online: boolean; access: "always" | "ask" | "never" | null; lastSeenAt: number }) => device.kind === "phone" || !device.access ? [] : [{ key: device.key, online: device.online, access: device.access, lastSeenAt: device.lastSeenAt }]), routineLineage(state.speaker) ? "routine" : turnPersonAsked ? "asked" : "unasked", Boolean(userSandbox))
+    : null;
   const turnAutoStart = turnWorks.auto && IDENTITY.kind === "perspicax" && state.turnPrincipal ? autoStartTarget({
     wanted: turnAutoWanted,
     routine: routineLineage(state.speaker),
     personAsked: turnPersonAsked,
-    desktopConnected: desktopBridges.connected(state.turnPrincipal.trim().toLowerCase()),
-    desktopUnattended: desktopBridges.unattended?.(state.turnPrincipal.trim().toLowerCase()) ?? true,
+    desktopConnected: desktopBridges.connected(turnPersonId),
+    desktopUnattended: desktopBridges.unattended?.(turnPersonId) ?? true,
     sandboxConfigured: Boolean(userSandbox),
-    browserAvailable: state.plan.browser
+    browserAvailable: state.plan.browser,
+    ...(turnOrder ? { order: { first: turnOrder.first } } : {}),
   }) : null;
   state.turnPlace = decideWorkplace({
     desktopTargeted: turnAutoStart ? turnAutoStart.target === "this_computer" || turnAutoStart.target === "local_vm" : state.plan.computer === "local" || state.plan.computer === "vm",
@@ -332,7 +338,8 @@ export function createPrepareAdmitStartTurn(
     principal: state.turnPrincipal,
     personAsked: turnPersonAsked
   });
-  state.turnAuto = autoComputerStateFor(state.turnPlace, turnWorks, routineLineage(state.speaker), turnAutoStart, state.plan.browser, turnComputers, turnNamedComputer?.key);
+  const turnOrderKey = turnOrder && !turnNamedComputer && turnAutoStart?.target === "this_computer" && turnOrder.first === "this_computer" ? turnOrder.key : null;
+  state.turnAuto = autoComputerStateFor(state.turnPlace, turnWorks, routineLineage(state.speaker), turnAutoStart, state.plan.browser, turnComputers, turnNamedComputer?.key ?? turnOrderKey ?? undefined, turnOrderKey !== null);
   // #2763: a continuation after select_computer goes on with the request's moves.
   if (state.turnAuto && state.opts?.computerSelectionContinuation) state.turnAuto = carryAutoComputerMoves(state.turnAuto, state.opts.computerMovesSoFar);
   // #2762: the refusals of a move speak the language of the person's message.

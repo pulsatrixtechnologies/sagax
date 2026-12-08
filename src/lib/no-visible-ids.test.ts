@@ -354,4 +354,18 @@ describe("no UUID on screen", () => {
     expect(text).toContain("Ada Lindqvist");
     expect(text).toContain("Printer offline");
   });
+  it("a computer order row names the computer and Cloud, never the device key (D-20261207-056)", async () => {
+    const { MyDevicesList } = await import("@/components/remote-session/MyDevicesList");
+    setLocale("en");
+    const text = visibleText(createElement(MyDevicesList, {
+      devices: [{
+        key: THREAD_ID, name: "Laptop", kind: "computer" as const, platform: "darwin", online: false,
+        lastSeenAt: 1, access: "ask" as const, current: false, desktopId: THREAD_ID,
+      }],
+      order: { saved: [`computer:${THREAD_ID}`, "cloud"], onChange: () => {}, cloudLine: "Asleep until a bot needs it" },
+    }));
+    expectNoUuid(text);
+    expect(text).toContain("Laptop");
+    expect(text).toContain("Cloud");
+  });
 });

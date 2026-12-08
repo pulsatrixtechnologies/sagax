@@ -17,11 +17,13 @@
 // (phonePairingSettingsAction), open it too.
 import { useEffect, useRef, useState } from "react";
 
+import { saveComputerOrder } from "@/lib/desktop-bridge";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 import { revealPhonePairing } from "@/lib/phone-pairing";
 import { companionBridge, usePhoneSetupController } from "../PhoneSetupFlow";
+import { useCloudPeek } from "../remote-session/computer-order-rows";
 import { MyDevicesList } from "../remote-session/MyDevicesList";
 import { useMyDeviceRows } from "../remote-session/useMyDeviceRows";
 import { SettingsGroup, SettingsNotice, SettingsTextRow } from "../SettingsPrimitives";
@@ -36,6 +38,10 @@ export function DevicesSettings() {
   const c = usePhoneSetupController(state.config?.profile?.email ?? "");
   const access = usePairingCodeAccess();
   const rows = useMyDeviceRows(c);
+  const cloudLine = useCloudPeek(rows.hasBridge);
+  const orderSignature = (rows.order ?? []).join("\n");
+  const [pendingOrder, setPendingOrder] = useState<{ signature: string; order: string[] } | null>(null);
+  const savedOrder = pendingOrder?.signature === orderSignature ? pendingOrder.order : rows.order;
   const [method, setMethod] = useState<AddMethod>("phone");
   // counts up when a pairing request opened this page (lib/phone-pairing.ts)
   const focusRequest = state.appSettingsPhonePairing;
@@ -73,7 +79,8 @@ export function DevicesSettings() {
           !rows.error && <SettingsTextRow live>{t(rows.loading ? "common.checking" : "remote.devices.empty")}</SettingsTextRow>
         ) : (
           <div role="table" aria-label={t("myDevices.title")} data-devices-list="" className="@container/remote px-3.5">
-            <MyDevicesList devices={rows.devices} paired={rows.paired} signedIn={rows.signedIn} />
+            <MyDevicesList devices={rows.devices} paired={rows.paired} signedIn={rows.signedIn}
+              order={rows.hasBridge ? { saved: savedOrder, cloudLine, onChange: (next) => { setPendingOrder({ signature: orderSignature, order: next }); void saveComputerOrder(next).catch(() => setPendingOrder(null)); } } : undefined} />
           </div>
         )}
         {rows.error && <SettingsTextRow tone="danger" live>{rows.error}</SettingsTextRow>}

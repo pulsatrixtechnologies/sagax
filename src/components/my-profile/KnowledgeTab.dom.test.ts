@@ -30,13 +30,13 @@ afterEach(() => { page?.unmount(); page = null; });
 const text = (root: ParentNode, selector: string) => root.querySelector(selector)?.textContent ?? "";
 const rows = (root: ParentNode) => [...root.querySelectorAll('[data-my-profile-section="knowledge"] [data-bot-profile-row]')].map((node) => node.getAttribute("data-bot-profile-row"));
 
-describe("Knowledge: memory, global rules and skills (M-20261207-056)", () => {
+describe("Knowledge: memory, global rules, library and skills (M-20261207-056)", () => {
   it("counts the rules every bot follows and the installed skills, and opens each where it is managed", async () => {
-    const mounted = await open();
+    const mounted = await open({ viewer: { principalId: "pr_sam" } });
     await mounted.click('[data-my-profile-tab="knowledge"]');
     expect(text(mounted.container, '[data-my-profile-section="knowledge"] h3')).toBe("What your bots know and follow");
-    expect(rows(mounted.container)).toEqual(["memory", "proposals", "pinned", "rules", "skills"]);
-    expect(mounted.container.querySelector("[data-bot-profile-row='library']")).toBeNull();
+    expect(rows(mounted.container)).toEqual(["memory", "proposals", "pinned", "rules", "library", "skills"]);
+    expect(text(mounted.container, '[data-bot-profile-row="library"]')).toContain("2 documents · Your bots and your group chats");
     expect(text(mounted.container, "[data-my-profile-search]")).toBe("Search");
     expect(text(mounted.container, '[data-bot-profile-row="rules"]')).toContain("3 rules every bot follows · Add, change or remove");
     expect(text(mounted.container, '[data-bot-profile-row="skills"]')).toContain("2 installed · Add, turn on per bot, or remove");
@@ -61,6 +61,16 @@ describe("Knowledge: memory, global rules and skills (M-20261207-056)", () => {
     expect(currentProfileView(mounted.state())).toBe("profile");
     await mounted.press({ key: "Escape" });
     expect(document.body.querySelector('[data-bot-page-modal="my-profile-rules"]')).toBeNull();
+    expect(currentProfileView(mounted.state())).toBe("profile");
+
+    await mounted.click('[data-bot-profile-row="library"] [data-card-row-open]');
+    const library = document.body.querySelector('[data-bot-page-modal="my-profile-library"]');
+    expect(library).not.toBeNull();
+    expect(library!.querySelector("[data-library-file='aaaaaaaaaaaaaaaaaaaaaaaa']")).not.toBeNull();
+    expect(library!.textContent).toContain("notes.md");
+    expect(currentProfileView(mounted.state())).toBe("profile");
+    await mounted.press({ key: "Escape" });
+    expect(document.body.querySelector('[data-bot-page-modal="my-profile-library"]')).toBeNull();
     expect(currentProfileView(mounted.state())).toBe("profile");
 
     await mounted.click('[data-bot-profile-row="skills"] [data-card-row-open]');

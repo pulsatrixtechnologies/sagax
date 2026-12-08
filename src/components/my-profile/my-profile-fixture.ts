@@ -120,6 +120,10 @@ function answer(path: string, options: Required<Pick<ProfileFixture, "organizati
     { id: "a-all", botId: null, tool: "bash", scope: {}, behavior: "ask", description: "Ask before a shell command" },
     { id: "a-ada", botId: "ada", tool: "bash", scope: {}, behavior: "allow", description: "Allow reading notes", botName: "Ada" },
   ] : [] };
+  if (/^\/api\/people\/[\w-]+\/library$/.test(path)) return options.data === "none" ? null : { files: full ? [
+    { id: "aaaaaaaaaaaaaaaaaaaaaaaa", messageId: "m1", source: "upload", path: "/x/notes.md", name: "notes.md", at: 3, size: 12, available: true, threadId: "t-ops", groupId: "ops", groupName: "Design review" },
+    { id: "bbbbbbbbbbbbbbbbbbbbbbbb", messageId: "m2", source: "written", path: "/x/brief.txt", name: "brief.txt", at: 2, size: 4, available: true, threadId: "t-nimbus", groupId: "nimbus", groupName: "Nimbus" },
+  ] : [] };
   if (path === "/api/me/skills-library") return options.data === "none" ? null : { skills: full ? [
     { name: "release-notes", description: "Draft a release note", source: "local-import", enabled: true, tags: [], version: null, importedAt: "2026-12-01T00:00:00.000Z", warnings: [], assignedBots: [{ id: "ada", name: "Ada" }] },
     { name: "standup", description: "Write the morning standup", source: "local-import", enabled: false, tags: [], version: null, importedAt: "2026-12-01T00:00:00.000Z", warnings: [], assignedBots: [] },

@@ -119,7 +119,7 @@ export function usePersonLibrary(personId: string) {
  * person both belong to, their direct conversation included
  * (GET /api/people/:id/library, server/routes/person-library.ts). Each
  * file carries its conversation; Show in chat opens its room. */
-export function PersonLibraryTab({ personId }: { personId: string }) {
+export function PersonLibraryTab({ personId, emptyText }: { personId: string; emptyText?: string }) {
   const { dispatch } = useStore();
   const { files, setFiles, error, load } = usePersonLibrary(personId);
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -146,13 +146,14 @@ export function PersonLibraryTab({ personId }: { personId: string }) {
       onPinFile={setPinned}
       advanced={advanced}
       status={status}
+      emptyText={emptyText}
     />
   );
 }
 
 /** The person's Library as drawn, given the loaded files (tests render it). */
-export function PersonLibraryBody(props: Omit<Parameters<typeof LibraryBody>[0], "threadId" | "list" | "pages" | "emptyText">) {
-  return <LibraryBody {...props} threadId="" list={props.files === null && props.filesError ? NO_ARTIFACTS_FAILED : NO_ARTIFACTS} pages={[]} emptyText={t("personPanel.library.empty")} />;
+export function PersonLibraryBody(props: Omit<Parameters<typeof LibraryBody>[0], "threadId" | "list" | "pages">) {
+  return <LibraryBody {...props} threadId="" list={props.files === null && props.filesError ? NO_ARTIFACTS_FAILED : NO_ARTIFACTS} pages={[]} emptyText={props.emptyText ?? t("personPanel.library.empty")} />;
 }
 
 function LibraryTabView({ list, pages, files }: { list: ArtifactList; pages: ReturnType<typeof useBotPages>; files: ReturnType<typeof useThreadFiles> }) {

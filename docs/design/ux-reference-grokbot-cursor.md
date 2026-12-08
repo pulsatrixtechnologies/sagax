@@ -4404,12 +4404,27 @@ waiting and the newest pinned note stay under Memory.
 - Skills opens Connect apps on Skills, view Yours, over the profile. Add,
   turn on per bot and remove stay in that window.
 - A later lot (11b) mounts the bot page's written-instructions editor on a
-  person-level file, as a row between Global rules and Skills
+  person-level file, as a row between Global rules and the Library
   (`KnowledgeTab.tsx`, the comment between those rows). Nothing opens until
   that file exists, so the row is not shown.
-- Library is a later lot. No person-wide library yet, so that row is not shown.
+- Library is the person's own files (8.15.20). The row counts them and opens the list.
 
 Captures: `node scripts/capture/my-profile.mjs --gallery page --shot profile-knowledge,profile-knowledge-rules,profile-knowledge-skills`.
+
+### 8.15.20 My profile v2: the person's Library (lot 12, M-20261207-056)
+
+The Library row of Knowledge sits after Global rules and before Skills. Its
+label is the person's Library label already used on a colleague's panel. The
+count is the files of the caller's own read: their bots' conversations and
+the group chats they belong to. The row opens one window (the bot page's
+dialog, large) that mounts the existing person Library list. Pin, download
+and show in chat stay the ones that list already has. A colleague's read of
+the same route is unchanged: only the rooms both people are in.
+
+What "shared with the organization" would count, beside that one total, is
+not decided here.
+
+Captures: `node scripts/capture/my-profile.mjs --gallery page --shot profile-knowledge-library,profile-knowledge-library-open,profile-knowledge-library-empty`.
 
 ### 8.15.6 My profile: Achievements (#6180, D-20261202-016, D-20261202-020)
 

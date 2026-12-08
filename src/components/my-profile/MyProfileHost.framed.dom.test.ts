@@ -77,13 +77,15 @@ afterEach(() => {
 describe("the contract of every slot of My profile", () => {
   it.each(PROFILE_VIEWS.map((view) => [view, PROFILE_VIEW_SLOTS[view].framed === true] as const))("%s (framed: %s) draws one bar and one key handler", (view, framed) => {
     mount(view);
-    expect(shown()).toBe(view);
+    // routine-detail is an address, not a page (D-20261207-078): the list draws in its place.
+    const landed = view === "routine-detail" ? "routines" : view;
+    expect(shown()).toBe(landed);
     const frames = container.querySelectorAll("[data-profile-frame]");
     const hostBars = container.querySelectorAll("[data-my-profile-bar]");
     if (framed) {
       // its own frame, named after the view, and nothing of the host's: a slot marked framed that drew no frame
       // would have no bar, no keys and no way out
-      expect([...frames].map((frame) => frame.getAttribute("data-profile-view"))).toEqual([view]);
+      expect([...frames].map((frame) => frame.getAttribute("data-profile-view"))).toEqual([landed]);
       expect(hostBars).toHaveLength(0);
     } else {
       // the host's bar and keys: a frame drawn without the mark would give two bars and two key handlers

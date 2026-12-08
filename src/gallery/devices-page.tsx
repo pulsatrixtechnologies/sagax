@@ -147,6 +147,8 @@ window.fetch = async (input, init) => {
     return json({ kind: "session", ...sessions[0] });
   }
   if (url.includes("/api/config")) return json({ ...(member && { viewer: { role: "member", operator: false } }), membership: { authority: organization ? "portal" : "local", pairingCodes: !organization } });
+  // A peek of the cloud computer: asleep, never a start (D-20261207-056).
+  if (sessionPath === "/api/computer/status") return json({ configured: true, state: "stopped" });
   // Nothing else of the server exists here (not an organization, no bots): a
   // plain refusal, so the store keeps its empty state instead of reading the
   // dev server's own page as an answer.

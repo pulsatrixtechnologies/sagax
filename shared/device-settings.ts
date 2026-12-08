@@ -38,7 +38,6 @@ export const DEVICE_ONLY_SETTINGS = {
   "device.pairing": "boolean",
   "device.pairedDeviceRemove": "string",
   "device.computerSharing": "object",
-  "device.codingSessions": "boolean",
   "device.serverMode": "enum:leave",
   // iPhone app
   "device.haptics": "boolean",

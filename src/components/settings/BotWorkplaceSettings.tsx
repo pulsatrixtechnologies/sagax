@@ -53,7 +53,7 @@ export function BotWorkplaceSettings({ status: given }: { status?: DesktopBridge
   return (
     <div data-settings-card="organization.botWorkplace" data-desktop-connected={status.connected ? "yes" : "no"}>
       {current?.access && (
-        <DescribedRow label={t("botWorkplace.execution")} description={t("botWorkplace.executionHint")} rowId="execution"
+        <DescribedRow label={t("botWorkplace.execution")} description={t("botWorkplace.executionHint")} help={t("botWorkplace.executionHelp")} keywords={t("botWorkplace.executionKeywords")} rowId="execution"
           below={accessError && <span role="alert" className="text-danger">{t("computer.change.failed")}</span>}>
           <PillSelect value={current.access} disabled={savingAccess} ariaLabel={t("botWorkplace.execution")}
             options={[

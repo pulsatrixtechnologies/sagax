@@ -76,13 +76,18 @@ export interface MyDeviceRows {
   /** Why the sessions could not be read or ended. */
   error: string | null;
   loading: boolean;
+  /** The server offered a bridge. A solo server has none, and keeps today's list. */
+  hasBridge: boolean;
+  /** The saved order, or null until the person moves a row. */
+  order: readonly string[] | null;
 }
 
 /** `companion`: this computer's phone controller (usePhoneSetupController),
  * which the caller owns because its pairing flow uses the same one. */
 export function useMyDeviceRows(c: Pick<PhoneSetupController, "state" | "busy" | "act">, currentComputerOnly = false): MyDeviceRows {
   const advanced = useAdvancedMode();
-  const devices = myDevices(useDesktopBridgeStatus());
+  const bridge = useDesktopBridgeStatus();
+  const devices = myDevices(bridge);
   const listed = currentComputerOnly ? devices.filter((device) => device.current && device.kind === "computer") : devices;
   const served = useServerSessions(!currentComputerOnly);
   const phones = companionPhones(c.state);
@@ -121,5 +126,5 @@ export function useMyDeviceRows(c: Pick<PhoneSetupController, "state" | "busy" |
   for (const [rowKey, sessionId] of Object.entries(model.signedInOn)) {
     signedIn[rowKey] = { busy: served.ending !== null, onSignOut: () => served.signOut(sessionId) };
   }
-  return { devices: model.devices, paired, signedIn, error: served.error, loading: served.loading };
+  return { devices: model.devices, paired, signedIn, error: served.error, loading: served.loading, hasBridge: bridge !== null, order: bridge?.order ?? null };
 }

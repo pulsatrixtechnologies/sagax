@@ -730,7 +730,6 @@ describe("sagax_settings: the settings kept only in the person's open app (#1545
     { key: "device.pairing", value: true, sent: "true" },
     { key: "device.pairedDeviceRemove", value: "dev1", sent: "dev1" },
     { key: "device.computerSharing", value: { server: "s1", terminal: false }, sent: "{\"server\":\"s1\",\"terminal\":false}" },
-    { key: "device.codingSessions", value: false, sent: "false" },
     { key: "device.serverMode", value: "leave", sent: "leave" },
     { key: "device.haptics", value: false, sent: "false" },
   ];
@@ -761,6 +760,16 @@ describe("sagax_settings: the settings kept only in the person's open app (#1545
           }
         }
       }
+    }
+  });
+
+  it("answers a retired coding sessions switch without asking the app", async () => {
+    for (const action of ["get", "set"] as const) {
+      const h = harness();
+      const result = await h.call({ action, key: "device.codingSessions", ...(action === "set" ? { value: false } : {}) });
+      expect(result.status, action).toBe(200);
+      expect(String(result.body.text), action).toMatch(/Execution on this computer/);
+      expect(h.planned, action).toEqual([]);
     }
   });
 

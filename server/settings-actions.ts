@@ -88,6 +88,10 @@ export type SettingsActionInput = {
  * bot that still sets one of its keys (the person said "be quiet") gets the
  * one line it says, in the person's language, and nothing changes. */
 const RETIRED_QUIET_KEYS: ReadonlySet<string> = new Set(["bot.quietMode", "notifications.quietMode"]);
+/** M-20261207-080: the Coding sessions switch is retired. Sessions follow
+ * Execution on this computer. An old client that still gets or sets this key
+ * changes nothing. */
+const RETIRED_CODING_SESSIONS_KEY = "device.codingSessions";
 /** What a Primary Bot may change at once on the person's words (security
  * review 2026-10-20): turning cards off or back on, nothing else. */
 const PERSON_ASKED_KEYS: ReadonlySet<string> = new Set([
@@ -547,6 +551,9 @@ export function createSettingsActions(deps: SettingsActionDeps) {
     if (typeof args.key === "string" && RETIRED_QUIET_KEYS.has(args.key)) {
       const line = personWord(readerLanguage(deps.language?.(input)), "chat.quietRetired");
       return text(200, `Nothing to change: bots already keep their work out of the person's chat. Tell the person this one line, then end your turn: ${line}`);
+    }
+    if (args.key === RETIRED_CODING_SESSIONS_KEY) {
+      return text(200, "Nothing to change: coding sessions follow Execution on this computer. Always allow runs them, Ask each time uses that computer's approval, and Never refuses.");
     }
     const spec = settingSpec(args.key);
     if (!spec) return text(400, "Unknown setting key. Call sagax_settings with action list (and a family) to see them.");

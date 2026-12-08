@@ -17,7 +17,8 @@ import {
   type ConfigSection,
   type TestableProvider,
 } from "../ApiKeys";
-import { HelpTip } from "../SettingsPrimitives";
+import { ExternalLinkPill, HelpTip } from "../SettingsPrimitives";
+import { perspicaxKeysUrl, usePerspicaxOrg } from "@/lib/perspicax-org";
 import { azureOpenAIEndpoint } from "../../../shared/azure-openai";
 
 export type KeyRowId = "openai" | "anthropic" | "xai" | "elevenlabs" | "fishAudio" | "openaiImage" | "customImage" | "openrouter" | "mistral" | "deepseek" | "azureFoundry" | "openaiCompat" | "opencodeGo";
@@ -158,6 +159,7 @@ export function ProviderKeyDialog({ hidden = false }: { hidden?: boolean }) {
 /** Masked key field under the provider row (or under the list when the row
  * is not on this page). Paste, Enter or leaving the field saves. */
 export function ProviderKeyEditor({ id, onClose }: { id: KeyRowId; onClose: () => void }) {
+  const org = usePerspicaxOrg();
   const row = ROWS[id];
   const copy = credentialCopy(row.section);
   const titleId = useId();
@@ -191,6 +193,21 @@ export function ProviderKeyEditor({ id, onClose }: { id: KeyRowId; onClose: () =
         </div>
         <OpenCodeProviderKeys />
       </>
+    );
+  }
+  const issuer = org?.org.identity.issuer;
+  if (issuer) {
+    return (
+      <div ref={ref} role="region" aria-labelledby={titleId} data-provider-key-dialog={id} data-provider-key-console=""
+        className="flex flex-col gap-3 rounded-xl border-[0.5px] border-border bg-inset/40 p-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id={titleId} className="text-[13px] font-medium text-ink">{t(row.nameKey)}</h2>
+          <button type="button" onClick={onClose} aria-label={t("common.close")} className="flex size-8 items-center justify-center rounded-full text-ink-tertiary hover:bg-ink/10 hover:text-ink">
+            <X size={16} />
+          </button>
+        </div>
+        <ExternalLinkPill href={perspicaxKeysUrl(issuer)} className="self-start">{t("organization.manageInPerspicax")}</ExternalLinkPill>
+      </div>
     );
   }
   return (

@@ -2,8 +2,8 @@
 /**
  * Headless screenshots of the Settings forms gallery (Playwright, no
  * window): each sample of src/gallery/settings-forms.html, then the states
- * a click opens (add a team secret, add a credential, the disk saver's
- * list, Forget an environment), in the dark and the light skin. No server
+ * a click opens (add a credential, the disk saver's list, Forget an
+ * environment), in the dark and the light skin. No server
  * and nothing opens; a mocked fetch and bridge in the gallery answer.
  * Usage: node scripts/capture/settings-forms.mjs [--out DIR] [--port N] [--lang fr] [--prefix before]
  */
@@ -30,7 +30,6 @@ const skins = [
 /** A click inside a sample, then a shot of that sample. The first selector
  * found wins, so the same list works on the old and the new drawing. */
 const opened = [
-  { name: "org-bots-add-secret", sample: "org-bots", click: ["[data-org-secret-add]"] },
   // #4094: New item opens a menu, its New login opens a centered window
   // over the page (portalled to the body), which is the one shot.
   { name: "credentials-add", sample: "credentials", click: ["[data-vault-new] button"], next: ['[data-bot-profile-add-item="login"]'], shot: "[data-vault-dialog]" },

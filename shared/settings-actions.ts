@@ -18,6 +18,7 @@ import { pageRoutines } from "./routine-listing.ts";
 import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
 import { addRemoteAccessSettings } from "./remote-access-settings.ts";
 import { addProfileCardSettings } from "./profile-card-settings.ts";
+import { addComputerOrderSettings } from "./computer-order-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
@@ -1273,7 +1274,7 @@ const device = (key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, lab
   read: () => ({ path: "/api/me/device-settings/apply", device: key }), write: (_ids, v) => ({ device: key, value: asText(v) }),
 });
 // #6385: the Remote access switches keep their rows in shared/remote-access-settings.ts
-addRemoteAccessSettings(add);
+addRemoteAccessSettings(add); addComputerOrderSettings(add);
   device("device.openAtLogin", "enum:on|off", "Open Sagax when the person signs in to this computer (desktop app)", "Settings > General > Open at login");
   device("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > Updates > Channel");
   device("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");
@@ -1284,7 +1285,6 @@ addRemoteAccessSettings(add);
   device("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Phone > Pair a phone");
   device("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Phone > paired device > Remove", always("own", "delete"));
   device("device.computerSharing", "object", "Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen", "Settings > Servers > server > Computer access");
-  device("device.codingSessions", "boolean", "Let your bots find and message coding sessions on this computer (desktop app)", "Settings > Computer > Coding sessions");
   device("device.serverMode", "enum:leave", "Server mode of the desktop app (get: the server it is locked to; leave signs out of it and returns to the launch screen)", "Settings > General > Server > Change");
   device("device.haptics", "boolean", "Haptic feedback (iPhone app)", "iPhone: Settings > General > Appearance > More appearance > Haptics");
   device("device.nudgeHaptic", "boolean", "Vibrate on a nudge (iPhone app)", "iPhone: Settings > General > Notifications > Nudges");

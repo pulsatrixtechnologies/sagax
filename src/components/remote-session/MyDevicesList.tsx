@@ -18,7 +18,7 @@
 // feed it are built once, in useMyDeviceRows.ts, for this page and for any
 // other view of the person's devices. The Remote sessions page keeps the table
 // rows.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AppWindow, LogOut, Pencil, Smartphone, Monitor, Trash2 } from "lucide-react";
 
 import { PROFILE_CARD_ROWS } from "@/components/profile-card";
@@ -30,6 +30,7 @@ import { relativeTime } from "@/lib/memory";
 import { FIELD } from "@/components/SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { ComputerTableRow } from "./ComputerTableRow";
+import { CloudOrderRow, OrderDrop, OrderGrip, moveOrderToken, orderEntries, orderMenuItems, type OrderSlot } from "./computer-order-rows";
 import { DeviceCardRow } from "./DeviceCardRow";
 import { SwitchRow } from "../SettingsPrimitives";
 
@@ -194,12 +195,18 @@ function refusal(error: unknown): string {
  * #6086); the row carries it, beside the same name and presence line.
  * `signedIn`: the session this device holds on the server, ended from the
  * row's menu. */
-export function DeviceRow({ device, aliases = [], card = false, paired, signedIn }: {
+export interface DeviceOrderMove extends OrderSlot {
+  onMove: (token: string, to: number) => void;
+}
+
+export function DeviceRow({ device, aliases = [], card = false, paired, signedIn, orderMove }: {
   device: DeviceListRow;
   aliases?: readonly DeviceListRow[];
   card?: boolean;
   paired?: PairedPhone;
   signedIn?: DeviceSession;
+  /** Set only where the person can reorder. Absent: today's row, no rank and no move. */
+  orderMove?: DeviceOrderMove;
 }) {
   const profile = useProfileLook();
   const [editing, setEditing] = useState(false);
@@ -232,6 +239,8 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
     });
   };
   const thisDevice = <span className="shrink-0 text-[12px] text-ink-secondary" data-my-device-current="">{t("myDevices.thisDevice")}</span>;
+  const grip = orderMove && !editing ? <OrderGrip {...orderMove} /> : null;
+  const moves = (close: () => void) => orderMove ? orderMenuItems(orderMove, orderMove.onMove, close) : null;
   const pencil = (
     <button type="button" data-my-device-rename="" aria-label={t("computer.rename.aria", { name })} title={t("computer.rename")}
       onClick={() => { setDraft(name); setEditing(true); }}
@@ -250,6 +259,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
     </form>
   ) : (
     <div className="flex min-w-0 items-center gap-1.5">
+      {grip}
       <span className="truncate text-[13px] font-medium leading-[18px] text-ink" data-my-device-name="" title={name}>{name}</span>
       {canRename && pencil}
       {!card && !profile && device.current && thisDevice}
@@ -306,36 +316,39 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
           )}
         </div>
       )}
+      {orderMove && device.access === "ask" && <p data-computer-order-ask="" className="text-[12px] leading-4 text-ink-secondary">{t("myDevices.access.askSkipped")}</p>}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <ConfirmDialog open={confirming !== null} tone="danger" title={t("computer.remove.title")} body={t("computer.remove.body", { name: confirming === null || confirming === device ? name : confirming.name })}
         confirmLabel={t("computer.remove")} pending={busy} onCancel={() => setConfirming(null)}
         onConfirm={() => void run(async () => { try { await removeComputer(doomed.desktopId ?? doomed.name); } finally { setConfirming(null); } })} />
     </>
   );
-  const rowData = { "data-my-device": device.kind, "data-current": device.current ? "" : undefined };
+  const rowData = { "data-my-device": device.kind, "data-current": device.current ? "" : undefined, ...(orderMove ? { "data-computer-order": orderMove.token } : {}) };
+  const frame = (node: ReactNode) => orderMove ? <OrderDrop token={orderMove.token} index={orderMove.index} onMove={orderMove.onMove}>{node}</OrderDrop> : node;
   const dim = seenLongAgo(device.online, device.lastSeenAt);
   if (card) {
     // This device's access is set in "Execution on this computer", and it cannot be removed while it runs: its row has
     // no choice and no menu, unless an old name of this machine is left to remove (the menu then holds only those).
     const other = computer && !device.current && access !== null;
     const removableAliases = computer && aliases.some(removable);
-    return (
+    return frame(
       <DeviceCardRow kind="my-device" icon={icon} title={title} sub={subNote} line={deviceLine(device)} online={device.online} dim={dim}
         rowData={rowData} aside={device.current ? thisDevice : undefined}
         access={other && access ? { value: access, name, disabled: busy, onChange: choose } : undefined}
-        menu={other || removableAliases || paired || signedIn ? { name, items: (close) => <>{other && removeSelf(close)}{removeAliases(close)}{paired && unpair(close)}{signedIn && signOut(close)}</> } : undefined}>
+        menu={other || removableAliases || paired || signedIn || orderMove ? { name, items: (close) => <>{moves(close)}{other && removeSelf(close)}{removeAliases(close)}{paired && unpair(close)}{signedIn && signOut(close)}</> } : undefined}>
         {below}
-      </DeviceCardRow>
+      </DeviceCardRow>,
     );
   }
-  return (
+  return frame(
     <ComputerTableRow profile={profile} kind="my-device" icon={icon} title={title} sub={subNote}
       foldedTitle={[deviceLine(device), device.subtitle, others].filter(Boolean).join(" · ")} type={deviceKind(device)} presence={devicePresence(device)} folded={deviceLine(device)} online={device.online}
       dim={dim} rowData={rowData}
       access={computer && access ? { value: access, name, disabled: busy, onChange: choose } : undefined}
-      menu={computer && access || paired || signedIn ? {
+      menu={computer && access || paired || signedIn || orderMove ? {
         name,
         items: (close) => <>
+          {moves(close)}
           {device.desktopId && (
             <PageMenuItem icon={Pencil} onClick={() => { close(); setDraft(name); setEditing(true); }}>{t("computer.rename")}</PageMenuItem>
           )}
@@ -345,30 +358,56 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
           {signedIn && signOut(close)}
         </>,
       } : undefined}>
-      {(!profile || paired || error || confirming) && below}
-    </ComputerTableRow>
+      {(!profile || paired || error || confirming || orderMove) && below}
+    </ComputerTableRow>,
   );
 }
 
 /** The React key of a device row: changes when the server's name or access does. */
 export const deviceRowKey = (device: DeviceListRow, aliases: readonly DeviceListRow[] = []) => `${device.key}:${device.access ?? ""}:${device.name}:${aliases.map((alias) => alias.key).join("+")}`;
 
+/** Set on the full device list only. A page that shows one computer does not pass it. */
+export interface DeviceOrderControls {
+  saved: readonly string[] | null;
+  onChange: (order: string[]) => void;
+  cloudLine: string;
+}
+
 /** The person's devices as rows of one list, one per machine, this one first
  * (the order the server gives). `paired` keys what a phone paired to this
  * computer may do by that row's key, `signedIn` the session a device holds on
- * the server (the Devices page, #6086; rows from useMyDeviceRows.ts). */
-export function MyDevicesList({ devices, paired, signedIn }: {
+ * the server (the Devices page, #6086; rows from useMyDeviceRows.ts).
+ * `order`, when set, numbers the computers and Cloud and saves only after a move. */
+export function MyDevicesList({ devices, paired, signedIn, order }: {
   devices: readonly DeviceListRow[];
   paired?: Record<string, PairedPhone>;
   signedIn?: Record<string, DeviceSession>;
+  order?: DeviceOrderControls;
 }) {
   const profile = useProfileLook();
-  if (devices.length === 0) return null;
+  const grouped = groupDevices(numberSameNames(devices));
+  if (!order) {
+    if (grouped.length === 0) return null;
+    return (
+      <div role="rowgroup" data-my-devices="" aria-label={t("myDevices.title")} className={profile ? PROFILE_CARD_ROWS : undefined}>
+        {grouped.map((group) => (
+          <DeviceRow card={!profile} key={deviceRowKey(group.device, group.aliases)} device={group.device} aliases={group.aliases}
+            paired={paired?.[group.device.key]} signedIn={signedIn?.[group.device.key]} />
+        ))}
+      </div>
+    );
+  }
+  const laid = orderEntries(grouped, order.saved);
+  if (laid.rows.length === 0) return null;
+  const onMove = (token: string, to: number) => order.onChange(moveOrderToken(laid.tokens, token, to));
   return (
     <div role="rowgroup" data-my-devices="" aria-label={t("myDevices.title")} className={profile ? PROFILE_CARD_ROWS : undefined}>
-      {groupDevices(numberSameNames(devices)).map((group) => (
-        <DeviceRow card={!profile} key={deviceRowKey(group.device, group.aliases)} device={group.device} aliases={group.aliases}
-          paired={paired?.[group.device.key]} signedIn={signedIn?.[group.device.key]} />
+      {laid.rows.map((row) => row.kind === "cloud" ? (
+        <CloudOrderRow key="cloud" line={order.cloudLine} slot={row.slot} onMove={onMove} />
+      ) : (
+        <DeviceRow card={!profile} key={deviceRowKey(row.group.device, row.group.aliases)} device={row.group.device} aliases={row.group.aliases}
+          paired={paired?.[row.group.device.key]} signedIn={signedIn?.[row.group.device.key]}
+          orderMove={row.kind === "group" ? { ...row.slot, onMove } : undefined} />
       ))}
     </div>
   );

@@ -526,6 +526,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Remove one of your other computers from the list (its name; refused while it is online) | Settings > Computer > Other computers | `sagax_settings` set `computer.remove` | suppression |
 | Use Messages on this Mac (read and send iMessage or SMS; solo desktop only) | Settings > Computer > Messages | `sagax_settings` get, set `computer.messages` | élargit les droits |
 | Local VM ({mode, maxInstances, idleTimeoutMinutes}) | Settings > Computer | `sagax_settings` get, set `server.localVm` | simple; organisation : organisation |
+| The order of your computers, then Cloud (computer:<name> or cloud). Absent until you move a row. | Settings > Computer > Devices | `sagax_settings` get, set `computer.order` | simple |
 | The person's computers and where bots work (read only: connected, desktops, workplace) | Settings > Computer > Other computers | `sagax_settings` get, set `computer.computers` | simple |
 | This Mac's models for the person's bots ({expose, share, endpoints}) | Settings > Computer > Mac models | `sagax_settings` get, set `computer.localModels` | simple |
 | The bot computer's state (read only: kind, state, disk, version) | Settings > Computer > Bot's computer | `sagax_settings` get, set `computer.status` | simple |
@@ -552,7 +553,6 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open) | Settings > Phone > Pair a phone | `sagax_settings` get, set `device.pairing` | simple |
 | Remove a paired phone (its id, from device.remoteAccess) | Settings > Phone > paired device > Remove | `sagax_settings` get, set `device.pairedDeviceRemove` | simple + suppression |
 | Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen | Settings > Servers > server > Computer access | `sagax_settings` get, set `device.computerSharing` | simple |
-| Let your bots find and message coding sessions on this computer (desktop app) | Settings > Computer > Coding sessions | `sagax_settings` get, set `device.codingSessions` | simple |
 | Server mode of the desktop app (get: the server it is locked to; leave signs out of it and returns to the launch screen) | Settings > General > Server > Change | `sagax_settings` get, set `device.serverMode` | simple |
 | Haptic feedback (iPhone app) | iPhone: Settings > General > Appearance > More appearance > Haptics | `sagax_settings` get, set `device.haptics` | simple |
 | Vibrate on a nudge (iPhone app) | iPhone: Settings > General > Notifications > Nudges | `sagax_settings` get, set `device.nudgeHaptic` | simple |

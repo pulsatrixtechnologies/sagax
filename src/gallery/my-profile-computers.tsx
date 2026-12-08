@@ -44,6 +44,7 @@ window.fetch = async (input, init) => {
   if (path === "/api/admin/remote-sessions/hosts") return Response.json({ hosts: empty || !available ? [] : hosts, available });
   if (path === "/api/admin/remote-sessions") return Response.json({ sessions: empty ? [] : sessions, admin: false });
   if (path.startsWith("/api/admin/remote-sessions/") && path.endsWith("/logs")) return Response.json({ entries: path.endsWith("/live/logs") ? log : [] });
+  if (path === "/api/computer/status") return Response.json({ configured: true, state: "stopped" });
   if (path === "/api/host-computers") {
     return Response.json({ hosts: [{ hostId: host.hostId, name: host.hostname, os: "windows", online: true, botComputer: true, tags: ["Research"], shellOnly: false, access: "always", modes: {}, vm: null }] });
   }

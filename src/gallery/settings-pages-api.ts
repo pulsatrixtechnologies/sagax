@@ -11,7 +11,8 @@ import { providerCatalog, type CatalogInstance } from "../../shared/provider-cat
  * whose owner is alone on it, or that has let one more person in,
  * `accounts=claude|claude-one|openai|openai-solo|xai` (#4415, #4426): a provider's Accounts,
  * `computer=media` with providers=1 (#5742): this computer announces images and voice,
- * `grant=1` with org=1 (#5742): the admin gave the organization's means to members). */
+ * `grant=1` with org=1 (#5742): the admin gave the organization's means to members).
+ * `desk=1` with org=1: Settings > Computer shows an invented desktop (execution, route, activity). */
 export function settingsPagesApi(params: URLSearchParams): Record<string, unknown> {
   const DAY = 86_400_000;
   const NOW = Date.UTC(2026, 9, 28, 14);
@@ -138,6 +139,18 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
         ...(params.get("expired") ? [{ instanceId: "grok-team", driver: "grokAgent", displayName: "Grok team", installed: true, subscription: { supported: true, signedIn: true, expired: true }, myKey: false, orgKey: false, myTurns: "expired" }] : []),
       ] },
       "/api/me/voice-keys": { elevenlabs: { configured: true, last4: "9f3a" }, fish: { configured: false, last4: null }, xai: { configured: false, last4: null }, openai: { configured: false, last4: null } },
+    } : {}),
+    // &desk=1: Settings > Computer on an organization server, invented desktop only.
+    ...(params.get("desk") ? {
+      "/api/me/desktop-bridge": {
+        connected: true, tunnel: false, networkDesktopId: "11111111-1111-4111-8111-111111111111", routedThisSession: 2,
+        desktops: [{ id: "11111111-1111-4111-8111-111111111111", name: "Nimbus Desk", platform: "darwin", online: true, busy: false, lastSeenAt: NOW, capabilities: { localVm: false }, access: "always" }],
+        devices: [{ key: "nimbus desk", name: "Nimbus Desk", kind: "computer", platform: "darwin", online: true, lastSeenAt: NOW, access: "always", current: true, desktopId: "11111111-1111-4111-8111-111111111111" }],
+        workplace: { place: "computer", network: "all" },
+        activity: [{ at: NOW - 60_000, target: "user-desktop", kind: "tool", detail: "Read a project file", ok: true }],
+      },
+      "/api/me/server-environment": { configured: true, state: "running", lastUsedAt: NOW },
+      "/api/me/server-environment/stats": { state: "running", cpuPercent: 4, memoryBytes: 500_000_000, memoryLimitBytes: 2_000_000_000, workspaceBytes: 80_000_000, workspaceQuotaBytes: 5_000_000_000, os: "Linux", arch: "arm64", image: "example" },
     } : {}),
     // &people=alone|others: the server's sign-in directory (#4360)
     ...(params.get("people") && !params.get("org") ? {

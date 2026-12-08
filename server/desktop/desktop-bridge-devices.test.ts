@@ -2,7 +2,7 @@
 // one of the person's devices, with a per-device access level for bots
 // (always, ask, never) that holds across reconnects and server restarts.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -302,5 +302,54 @@ describe("one computer under another name", () => {
     const rows = bridges.devices(ADA, "ada-3");
     expect(rows.map((row) => row.key).sort()).toEqual(["ada's macbook pro", "mac mini", "work macbook"]);
     expect(rows.find((row) => row.key === "mac mini")?.desktopId).toBe(mini.id);
+  });
+});
+
+describe("the person's preference order (D-20261207-056)", () => {
+  it("ranks the saved order ahead of the most recent connection, and the device list keeps its sort", async () => {
+    const { bridges, mac, mini } = setup();
+    expect(bridges.current(ADA)?.id).toBe(mini.id);
+    bridges.setOrder(ADA, ["computer:work macbook", "computer:mac mini", "cloud"]);
+    expect(bridges.current(ADA)?.id).toBe(mac.id);
+    expect(bridges.devices(ADA, "ada-1").map((device) => device.key)).toEqual(["work macbook", "mac mini"]);
+    expect(bridges.orderOf(ADA)).toEqual(["computer:work macbook", "computer:mac mini", "cloud"]);
+    const pending = bridges.request(ADA, shell, () => true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const job = await bridges.poll(mac.id, "ada-1", secret, 0);
+    expect(job?.operation).toEqual(shell);
+    bridges.complete(mac.id, "ada-1", secret, job!.id, { ok: true });
+    await expect(pending).resolves.toEqual({ ok: true });
+    bridges.disconnect(mac.id, "ada-1", secret);
+    expect(bridges.current(ADA)?.id).toBe(mini.id);
+  });
+
+  it("keeps a folded name at the same rank and drops a removed computer", () => {
+    const { bridges, mac } = setup();
+    bridges.setOrder(ADA, ["computer:work macbook", "computer:mac mini", "cloud"]);
+    bridges.disconnect(mac.id, "ada-1", secret);
+    bridges.register(registration("Work-MacBook.lan"), "ada-1", secret);
+    expect(bridges.orderOf(ADA)).toEqual(["computer:work-macbook.lan", "computer:mac mini", "cloud"]);
+    bridges.disconnect(bridges.current(ADA)!.id, "ada-1", secret);
+    bridges.remove(ADA, "work-macbook.lan");
+    expect(bridges.orderOf(ADA)).toEqual(["computer:mac mini", "cloud"]);
+  });
+
+  it("refuses another person's computer and stores the file for the owner only", () => {
+    const folder = mkdtempSync(join(tmpdir(), "sagax-order-"));
+    folders.push(folder);
+    let at = 1_000_000;
+    const file = join(folder, "order.json");
+    const bridges = new DesktopBridges((session) => (session.startsWith("ada") ? ADA : session.startsWith("bob") ? BOB : null), () => at, undefined, undefined, undefined, file);
+    const mac = registration("Laptop");
+    bridges.register(mac, "ada-1", secret);
+    at += 10;
+    bridges.register(registration("Tower"), "ada-2", secret);
+    bridges.setOrder(ADA, ["computer:laptop", "computer:tower", "cloud"]);
+    expect(() => bridges.setOrder(BOB, ["computer:laptop", "cloud"])).toThrow(/not in your list/);
+    expect(bridges.orderOf(BOB)).toBeNull();
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    const restarted = new DesktopBridges(() => ADA, () => at, undefined, undefined, undefined, file);
+    expect(restarted.orderOf(ADA)).toEqual(["computer:laptop", "computer:tower", "cloud"]);
+    expect(readFileSync(file, "utf8")).not.toContain(BOB);
   });
 });

@@ -93,11 +93,12 @@ export function createAgentSessions({ dir, home, executable, script, env = proce
   return {
     start: () => serialize(async () => {
       if (!initialized) {
-        const saved = await readFile(preference, "utf8").catch(error => {
-          if (error.code !== "ENOENT") throw error;
-          return "{}";
-        });
-        await apply(JSON.parse(saved).enabled !== false);
+        // An older app stored {enabled}. Coding sessions follow Execution on
+        // this computer, so a stored off, or a file that does not parse, does
+        // not turn the channel off (M-20261207-080).
+        const saved = await readFile(preference, "utf8").catch(() => "");
+        if (saved) { try { JSON.parse(saved); } catch { /* ignored */ } }
+        await apply(true);
         initialized = true;
       }
       return status;
@@ -105,7 +106,7 @@ export function createAgentSessions({ dir, home, executable, script, env = proce
     set: (enabled) => serialize(async () => {
       if (typeof enabled !== "boolean") throw new Error("Invalid coding sessions preference.");
       await atomicHookFile(preference, JSON.stringify({ enabled }));
-      await apply(enabled);
+      await apply(true);
       initialized = true;
       return status;
     }),

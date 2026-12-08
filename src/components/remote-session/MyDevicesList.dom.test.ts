@@ -102,4 +102,24 @@ describe("MyDevicesList", () => {
     await mount([]);
     expect(host.querySelector("[data-my-devices]")).toBeNull();
   });
+
+  it("moves the first computer down from the keyboard and shows Cloud asleep (D-20261207-056)", async () => {
+    const changes: string[][] = [];
+    await act(async () => {
+      root.render(createElement(MyDevicesList, {
+        devices: [mac, mini],
+        order: { saved: null, cloudLine: "Asleep until a bot needs it", onChange: (order) => { changes.push(order); } },
+      }));
+    });
+    const rows = [...host.querySelectorAll("[data-my-device]")];
+    expect(rows.map((row) => row.getAttribute("data-my-device"))).toEqual(["computer", "computer", "cloud"]);
+    expect(rows.map((row) => row.querySelector("[data-computer-order-rank]")?.textContent)).toEqual(["1", "2", "3"]);
+    expect(host.querySelector("[data-my-device=cloud] [data-my-device-name]")?.textContent).toBe("Cloud");
+    expect(host.querySelector("[data-my-device=cloud]")?.textContent).toContain("Asleep until a bot needs it");
+    expect(host.querySelector("[data-computer-order-ask]")?.textContent).toContain("Asks each time");
+    expect(rows[1]!.querySelector("[data-my-device-line]")?.textContent).toMatch(/^Computer · Last opened /);
+    const handle = host.querySelector<HTMLElement>("[data-computer-order-handle]")!;
+    await act(async () => { handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+    expect(changes).toEqual([["computer:k2", "computer:k1", "cloud"]]);
+  });
 });

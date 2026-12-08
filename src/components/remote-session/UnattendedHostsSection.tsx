@@ -36,7 +36,8 @@ import { activeLocale, t } from "@/lib/i18n";
 import type { MyDevice } from "@/lib/desktop-bridge";
 import { relativeTime } from "@/lib/memory";
 import { DEVICE_CHIP, ComputerTableHead, ComputerTableRow } from "./ComputerTableRow";
-import { DeviceRow, deviceKind, deviceRowKey, groupDevices, seenLongAgo } from "./MyDevicesList";
+import { DeviceRow, deviceKind, deviceRowKey, groupDevices, seenLongAgo, type DeviceOrderControls } from "./MyDevicesList";
+import { CloudOrderRow, moveOrderToken, orderEntries } from "./computer-order-rows";
 import { setRemoteHostAccess, type UnattendedHostShare } from "./remote-hosts-client";
 import { HostBotsDialog, HostShareDialog, HostTeamDialog, hostBotsLabel, useHostBotChoices } from "./HostSharingControls";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
@@ -96,9 +97,20 @@ export function sortDeviceEntries(devices: readonly MyDevice[], hosts: readonly 
     ...devices.map((device) => ({ kind: "device" as const, device })),
     ...hosts.map((host) => ({ kind: "host" as const, host })),
   ];
+  const anyRank = devices.some((device) => typeof device.rank === "number");
+  const preference = (entry: DeviceEntry) => entry.kind === "device" && typeof entry.device.rank === "number" ? entry.device.rank : null;
   return entries
     .map((entry, index) => ({ entry, index, key: rank(entry) }))
-    .sort((a, b) => Number(b.key.current) - Number(a.key.current) || Number(b.key.online) - Number(a.key.online) || b.key.at - a.key.at || a.index - b.index)
+    .sort((a, b) => {
+      if (anyRank) {
+        const left = preference(a.entry);
+        const right = preference(b.entry);
+        if (left === null && right !== null) return 1;
+        if (left !== null && right === null) return -1;
+        if (left !== null && right !== null && left !== right) return left - right;
+      }
+      return Number(b.key.current) - Number(a.key.current) || Number(b.key.online) - Number(a.key.online) || b.key.at - a.key.at || a.index - b.index;
+    })
     .map(({ entry }) => entry);
 }
 
@@ -226,10 +238,12 @@ export interface ComputerFilters {
   type?: "all" | "computer" | "phone";
 }
 
-export function UnattendedHostsSection({ state, devices = [], osByHost, onOpened, onAdd, filters = {}, onClearFilters, profileAdd }: {
+export function UnattendedHostsSection({ state, devices = [], osByHost, onOpened, onAdd, filters = {}, onClearFilters, profileAdd, order }: {
   state: Pick<UnattendedHostsState, "hosts" | "available" | "loading" | "reload">;
   /** The person's own devices, in the same table (src/lib/desktop-bridge.ts myDevices). */
   devices?: readonly MyDevice[];
+  /** The person's order. Absent: today's rows, no Cloud row and no move. */
+  order?: DeviceOrderControls;
   /** A host's OS when Perspicax did not give it: from its sessions, by lowercase hostname. */
   osByHost?: ReadonlyMap<string, UnattendedHostOs>;
   /** A session was opened against a host: the page takes over once its row connects. */
@@ -282,6 +296,9 @@ export function UnattendedHostsSection({ state, devices = [], osByHost, onOpened
       && (!filters.onlineOnly || device.online || aliases.some((alias) => alias.online))
       && (!query || [device, ...aliases].some((one) => `${one.name} ${deviceKind(one)}`.toLowerCase().includes(query))));
   const narrowed = Boolean(query || filters.onlineOnly || filters.unattendedOnly || type !== "all");
+  // Cloud stays out of deviceGroups, so the Computers count does not grow. A phone filter hides it.
+  const laid = order && type !== "phone" && !filters.unattendedOnly ? orderEntries(groupDevices(devices), order.saved) : null;
+  const onMove = (token: string, to: number) => { if (laid && order) order.onChange(moveOrderToken(laid.tokens, token, to)); };
   const empty = hostEntries.length === 0 && deviceGroups.length === 0;
   const count = (n: number) => t(n === 1 ? "remoteComputers.countOne" : "remoteComputers.count", { count: n });
 
@@ -338,7 +355,12 @@ export function UnattendedHostsSection({ state, devices = [], osByHost, onOpened
             <div role="rowgroup" data-my-devices="" aria-label={t("myDevices.title")} className={profile ? undefined : "pt-3"}>
               <GroupBand data-computers-group="devices" lead={<Smartphone size={16} />} name={t("myDevices.title")} count={deviceGroups.length} countLabel={t(deviceGroups.length === 1 ? "remoteComputers.devicesOne" : "remoteComputers.devices", { count: deviceGroups.length })}
                 collapsed={folded.has("devices")} onToggle={() => toggle("devices")} columnCount={6} />
-              {!folded.has("devices") && <ComputerGroupRows profile={profile}>{deviceGroups.map((group) => <DeviceRow key={deviceRowKey(group.device, group.aliases)} device={group.device} aliases={group.aliases} />)}</ComputerGroupRows>}
+              {!folded.has("devices") && <ComputerGroupRows profile={profile}>{laid ? laid.rows.flatMap((row) => {
+                if (row.kind === "cloud") return [<CloudOrderRow key="cloud" line={order!.cloudLine} slot={row.slot} onMove={onMove} />];
+                if (!deviceGroups.some((group) => group.device.key === row.group.device.key)) return [];
+                return [<DeviceRow key={deviceRowKey(row.group.device, row.group.aliases)} device={row.group.device} aliases={row.group.aliases}
+                  orderMove={row.kind === "group" ? { ...row.slot, onMove } : undefined} />];
+              }) : deviceGroups.map((group) => <DeviceRow key={deviceRowKey(group.device, group.aliases)} device={group.device} aliases={group.aliases} />)}</ComputerGroupRows>}
             </div>
           )}
         </div>

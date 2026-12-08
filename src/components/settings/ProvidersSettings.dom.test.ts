@@ -795,6 +795,19 @@ describe("Settings > Providers, in an organization", () => {
     ];
   });
 
+  it("points at the console for organization providers and keeps a personal key (#6411)", async () => {
+    await render();
+    const link = host.querySelector<HTMLAnchorElement>("[data-providers-console] a");
+    expect(link?.getAttribute("href")).toBe("https://px.example.test/console/credentials?kind=model");
+    expect(link?.textContent).toContain("Manage in Perspicax");
+    expect(host.querySelector('a[href*="/console/settings"]')).toBeNull();
+    await click(host.querySelector("[data-add-provider-open]"));
+    await click(host.querySelector('[data-add-provider-choice="mistral"]'));
+    expect(host.textContent).not.toContain("For the organization");
+    expect(host.querySelector("[data-provider-key-dialog]")).toBeNull();
+    expect(host.querySelector('[data-personal-provider-key-input="mistral"]')).not.toBeNull();
+  });
+
   it("hides the organization band and what the organization pays for (it still applies, out of sight)", async () => {
     await render();
     expect(host.querySelector("[data-providers-org-band]")).toBeNull();

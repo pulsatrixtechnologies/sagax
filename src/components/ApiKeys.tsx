@@ -4,6 +4,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, CircleHelp, ExternalLink, Loader2, TriangleAlert } from "lucide-react";
 import { api, useStore, type ConfigStatus } from "@/state/store";
+import { loadPerspicaxOrg } from "@/lib/perspicax-org";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
@@ -323,9 +324,18 @@ function CredentialHelp({ section }: { section: ConfigSection }) {
   );
 }
 
+/** An organization server keeps its provider keys in the console. A solo
+ * server still saves them here (#6411). A computer token is not one of those keys. */
+function refuseOrgProviderWrite(): Promise<void> {
+  return loadPerspicaxOrg().then((org) => {
+    if (org) throw new Error(t("organization.manageInPerspicax"));
+  });
+}
+
 /** Saves a section's key, or removes it with an empty value (the key row and
  * a provider line's Remove share this one path). */
-export function saveCredential(section: ConfigSection, value: string, configured: boolean): Promise<ConfigStatus> {
+export async function saveCredential(section: ConfigSection, value: string, configured: boolean): Promise<ConfigStatus> {
+  if (section !== "box") await refuseOrgProviderWrite();
   const electronSlot = ELECTRON_CREDENTIAL[section];
   // A first Anthropic key keeps signed-in Claude bots on their subscription,
   // the same flag the /api/config body carries.
@@ -506,7 +516,8 @@ export function OpenCodeProviderKeys() {
   const busy = adding || removing !== null;
 
   const put = (target: string, value: string) =>
-    api("/api/config", { method: "PUT", body: JSON.stringify({ opencodeGo: { providerKeys: { [target]: value } } }) })
+    refuseOrgProviderWrite()
+      .then(() => api("/api/config", { method: "PUT", body: JSON.stringify({ opencodeGo: { providerKeys: { [target]: value } } }) }))
       .then((status: ConfigStatus) => dispatch({ type: "configStatus", config: status }));
 
   const add = () => {
@@ -688,7 +699,8 @@ export function OpenAiCompatUrl({ azure = false }: { azure?: boolean } = {}) {
     savingRef.current = true;
     setSaving(true);
     setError(null);
-    api("/api/config", { method: "PUT", body: JSON.stringify({ openaiCompat: { url: value.trim() } }) })
+    refuseOrgProviderWrite()
+      .then(() => api("/api/config", { method: "PUT", body: JSON.stringify({ openaiCompat: { url: value.trim() } }) }))
       .then((status: ConfigStatus) => dispatch({ type: "configStatus", config: status }))
       .catch((e) => setError(e.message))
       .finally(() => { savingRef.current = false; setSaving(false); });
@@ -742,7 +754,8 @@ export function OpenAiCompatModel({ azure = false, compact = false }: { azure?: 
     savingRef.current = true;
     setSaving(true);
     setError(null);
-    api("/api/config", { method: "PUT", body: JSON.stringify({ openaiCompat: { model: value.trim() } }) })
+    refuseOrgProviderWrite()
+      .then(() => api("/api/config", { method: "PUT", body: JSON.stringify({ openaiCompat: { model: value.trim() } }) }))
       .then((status: ConfigStatus) => dispatch({ type: "configStatus", config: status }))
       .catch((e) => setError(e.message))
       .finally(() => { savingRef.current = false; setSaving(false); });

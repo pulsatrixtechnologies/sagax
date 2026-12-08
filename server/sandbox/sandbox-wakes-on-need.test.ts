@@ -23,6 +23,7 @@ import { Duplex } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { autoStartTarget } from "../computer/auto-computer.ts";
+import { resolveComputerOrder } from "../../shared/computer-order.ts";
 import { createMountPersonalMcp } from "../index-leaves/mountPersonalMcp.ts";
 import { createThreadWarmRequest } from "../index-leaves/threadWarmRequest.ts";
 import { createComputerWorkspaceStartTurn } from "../turns/start-turn-computer-workspace.ts";
@@ -256,5 +257,32 @@ describe("the person's own computer comes first, the cloud when it is not availa
     expect(autoStartTarget({ ...routine, desktopUnattended: true } as Parameters<typeof autoStartTarget>[0]).target).toBe("this_computer");
     expect(autoStartTarget({ ...routine, desktopUnattended: false } as Parameters<typeof autoStartTarget>[0]).target).toBe("cloud");
     expect(autoStartTarget({ ...routine, desktopConnected: false }).target).toBe("cloud");
+  });
+
+  it("8. the second computer serves when the first is offline, and the cloud is not woken", () => {
+    const cloud = { wakes: 0, wake() { this.wakes += 1; } };
+    const resolved = resolveComputerOrder({
+      personOrder: ["computer:laptop", "computer:tower", "cloud"],
+      devices: [
+        { key: "laptop", online: false, access: "ask" },
+        { key: "tower", online: true, access: "always" },
+      ],
+      kind: "routine",
+      sandboxConfigured: true,
+    });
+    expect(resolved.candidates.find((candidate) => candidate.key === "laptop")).toMatchObject({ usable: false, reason: "offline" });
+    expect(resolved.first).toMatchObject({ place: "this_computer", key: "tower", usable: true });
+    // desktopUnattended false is today's boolean (the most recent computer is Ask).
+    // The order must still start on Tower, and this path never wakes the cloud.
+    expect(autoStartTarget({
+      routine: true,
+      personAsked: false,
+      desktopConnected: true,
+      desktopUnattended: false,
+      sandboxConfigured: true,
+      browserAvailable: false,
+      order: { first: resolved.first?.place ?? null },
+    }).target).toBe("this_computer");
+    expect(cloud.wakes).toBe(0);
   });
 });

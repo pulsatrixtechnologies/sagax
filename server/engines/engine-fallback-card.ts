@@ -113,15 +113,22 @@ export function engineFallbackCard(input: EngineFallback, home?: EngineFallbackH
     ...(home ? { audiencePrincipalIds: home.audience } : {}),
     ...(input.cause === "signed_out" ? { subscriptionSignIn: true as const } : {}),
     key: engineFallbackKey(input.engine.engine),
-    meanwhile: input.backupName,
+    // No backup running: the card says the bot could not answer, and still reconnects.
+    ...(input.backupName ? { meanwhile: input.backupName } : {}),
   };
 }
 
 export function engineFallbackWords(input: Pick<EngineFallback, "engine" | "backupName" | "cause">): { text: string; title: string } {
   const { name } = input.engine;
+  const backup = input.backupName?.trim();
+  if (!backup) {
+    return input.cause === "credits"
+      ? { text: `${name}'s account is out of credit, so this bot could not answer. Add credit with the provider to continue.`, title: `${name} is out of credit` }
+      : { text: `${name} is signed out, so this bot could not answer. Reconnect ${name} to continue.`, title: `Reconnect ${name}` };
+  }
   return input.cause === "credits"
-    ? { text: `${name}'s account is out of credit, so ${input.backupName} runs in its place meanwhile. Add credit with the provider to go back to ${name}.`, title: `${name} is out of credit` }
-    : { text: `${name} is signed out, so ${input.backupName} runs in its place meanwhile. Reconnect ${name} to go back to it.`, title: `Reconnect ${name}` };
+    ? { text: `${name}'s account is out of credit, so ${backup} runs in its place meanwhile. Add credit with the provider to go back to ${name}.`, title: `${name} is out of credit` }
+    : { text: `${name} is signed out, so ${backup} runs in its place meanwhile. Reconnect ${name} to go back to it.`, title: `Reconnect ${name}` };
 }
 
 /** The notice ahead of due routines: a person's login engine expired. */

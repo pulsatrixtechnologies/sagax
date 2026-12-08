@@ -39,9 +39,33 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
     /// shared/voice-providers.ts VOICE_STT_PROVIDERS.
     public static let sttProviders = ["xai", "openai"]
 
+    /// A computer or a catalog server (`server:<id>`), the same rule as the desktop.
+    public static func isCatalogVoiceProvider(_ provider: String) -> Bool {
+        if provider == "computer" { return true }
+        let range = NSRange(provider.startIndex..., in: provider)
+        return catalogServer.firstMatch(in: provider, range: range) != nil
+    }
+
+    private static let catalogServer = try! NSRegularExpression(pattern: "^server:[\\w.:-]+$")
+
+    /// A hosted provider, or a catalog source the server can still name (#6191).
+    public static func keepsTts(_ provider: String) -> Bool {
+        ttsProviders.contains(provider) || isCatalogVoiceProvider(provider)
+    }
+
+    public static func keepsStt(_ provider: String) -> Bool {
+        sttProviders.contains(provider) || isCatalogVoiceProvider(provider)
+    }
+
     /// The person's own picks (Settings > Voice), "auto" when none.
-    public var personTts: String { (extra["tts"] as? String).flatMap { Self.ttsProviders.contains($0) ? $0 : nil } ?? "auto" }
-    public var personStt: String { (extra["stt"] as? String).flatMap { Self.sttProviders.contains($0) ? $0 : nil } ?? "auto" }
+    public var personTts: String {
+        guard let raw = extra["tts"] as? String, Self.keepsTts(raw) else { return "auto" }
+        return raw
+    }
+    public var personStt: String {
+        guard let raw = extra["stt"] as? String, Self.keepsStt(raw) else { return "auto" }
+        return raw
+    }
 
     /// Settings > Voice > Speech to text: the person's provider, nil for Auto.
     public func withStt(_ provider: String?) -> VoiceModeSettings {
@@ -49,7 +73,7 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
         out.ttsProvider = nil
         out.resolvedFor = nil
         var record = extra
-        if let provider, Self.sttProviders.contains(provider) { record["stt"] = provider } else { record["stt"] = nil }
+        if let provider, Self.keepsStt(provider) { record["stt"] = provider } else { record["stt"] = nil }
         out.extraJSON = Self.json(record)
         return out
     }
@@ -61,7 +85,7 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
     /// voice (`config.tts`) as the person's choice, the first time nothing is
     /// stored; a provider that is not one of the six falls back to ElevenLabs.
     public static func installed(provider: String?, voice: String?) -> VoiceModeSettings {
-        let picked = provider.flatMap { ttsProviders.contains($0) ? $0 : nil } ?? "elevenlabs"
+        let picked = provider.flatMap { keepsTts($0) ? $0 : nil } ?? "elevenlabs"
         var out = VoiceModeSettings().withTts(picked)
         if let voice, !voice.isEmpty {
             out = picked == "xai" ? { var x = out; x.voice = voice; return x }() : out.withVoice(voice, forBot: nil)
@@ -84,7 +108,7 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
     public func ttsChoice(botId: String?) -> String? {
         let bot = botId.flatMap { (extra["bots"] as? [String: Any])?[$0] as? [String: Any] }
         let choice = (bot?["tts"] as? String) ?? (extra["tts"] as? String)
-        guard let choice, Self.ttsProviders.contains(choice) else { return nil }
+        guard let choice, Self.keepsTts(choice) else { return nil }
         return choice
     }
 
@@ -143,7 +167,7 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
         out.ttsProvider = nil
         out.resolvedFor = nil
         var record = extra
-        if let provider, Self.ttsProviders.contains(provider) { record["tts"] = provider } else { record["tts"] = nil }
+        if let provider, Self.keepsTts(provider) { record["tts"] = provider } else { record["tts"] = nil }
         out.extraJSON = Self.json(record)
         return out
     }

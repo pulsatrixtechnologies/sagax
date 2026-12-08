@@ -645,10 +645,14 @@ struct PersonaVoicePage: View {
     }
 
     private func label(_ provider: String) -> String {
-        VoiceProviderChoice.label(provider, system: AppStrings.localized("Built-in Mac voices"), chatterbox: AppStrings.localized("Chatterbox (local)"))
+        VoiceProviderChoice.label(
+            provider, system: AppStrings.localized("Built-in Mac voices"), chatterbox: AppStrings.localized("Chatterbox (local)"),
+            names: status?.providerLabels ?? [:], computer: AppStrings.localized("This computer"), server: AppStrings.localized("Server"))
     }
 
     private func noKey(_ name: String) -> String { String(format: AppStrings.localized("%@ (no key)"), name) }
+
+    private func unavailable(_ name: String) -> String { "\(name) (\(AppStrings.localized("Unavailable")))" }
 
     private func inherit(_ picked: String) -> String {
         String(format: AppStrings.localized("Same as my settings (%@)"), picked == "auto" ? AppStrings.localized("Auto") : label(picked))
@@ -656,11 +660,11 @@ struct PersonaVoicePage: View {
 
     /// `providerOptions` with the bot's "Same as my settings" first.
     private func options(offered: [String], all: [String], picked: String, person: String) -> [(String, String)] {
-        var out: [(String, String)] = [("inherit", inherit(person))]
-        for provider in all {
-            if offered.contains(provider) { out.append((provider, label(provider))) }
-            else if picked == provider { out.append((provider, noKey(label(provider)))) }
-        }
+        let listed = picked == "inherit" ? "auto" : picked
+        var out = VoiceProviderChoice.options(
+            offered: offered, all: all, picked: listed, auto: inherit(person),
+            label: label, noKey: noKey, unavailable: unavailable)
+        if !out.isEmpty { out[0].0 = "inherit" }
         return out
     }
 

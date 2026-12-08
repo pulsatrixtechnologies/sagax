@@ -9,6 +9,8 @@ public struct VoiceProvidersStatus: Decodable, Equatable, Sendable {
     public struct Offered: Decodable, Equatable, Sendable {
         public var tts: [String]?
         public var stt: [String]?
+        /// Names the server reports for catalog sources (`providers.labels`).
+        public var labels: [String: String]? = nil
     }
     public var available: Bool?
     public var providers: Offered?
@@ -25,12 +27,15 @@ public struct VoiceProvidersStatus: Decodable, Equatable, Sendable {
 
     public var offeredTts: [String] { providers?.tts ?? [] }
     public var offeredStt: [String] { providers?.stt ?? [] }
+    public var providerLabels: [String: String] { providers?.labels ?? [:] }
 }
 
 public enum VoiceProviderChoice {
     /// The desktop's labels (VOICE_PROVIDER_LABELS, voice.engine.*).
-    public static func label(_ provider: String, system: String, chatterbox: String) -> String {
-        switch provider {
+    public static func label(_ provider: String, system: String, chatterbox: String, names: [String: String] = [:], computer: String = "This computer", server: String = "Server") -> String {
+        if provider == "computer" { return computer }
+        if VoiceModeSettings.isCatalogVoiceProvider(provider) { return names[provider] ?? server }
+        return switch provider {
         case "xai": "xAI"
         case "openai": "OpenAI"
         case "elevenlabs": "ElevenLabs"
@@ -41,23 +46,37 @@ public enum VoiceProviderChoice {
         }
     }
 
-    /// `providerOptions`: Auto, then each provider offered; the one picked
-    /// stays listed when its key went away, named so (`noKey`).
+    /// `providerOptions`: Auto, then each provider the server offers, in that
+    /// order. A catalog source keeps the name the server reported. The one
+    /// picked stays listed when the server no longer offers it: "Unavailable"
+    /// for a computer or a server, `noKey` for a hosted provider.
     public static func options(offered: [String], all: [String], picked: String, auto: String,
-                               label: (String) -> String, noKey: (String) -> String) -> [(String, String)] {
+                               label: (String) -> String, noKey: (String) -> String,
+                               unavailable: ((String) -> String)? = nil) -> [(String, String)] {
         var out: [(String, String)] = [("auto", auto)]
-        for provider in all {
-            if offered.contains(provider) { out.append((provider, label(provider))) }
-            else if picked == provider { out.append((provider, noKey(label(provider)))) }
+        var seen = Set<String>()
+        for provider in offered where seen.insert(provider).inserted {
+            out.append((provider, label(provider)))
+        }
+        for provider in all where provider == picked && seen.insert(provider).inserted {
+            out.append((provider, noKey(label(provider))))
+        }
+        if picked != "auto", seen.insert(picked).inserted {
+            let name = label(picked)
+            let text = VoiceModeSettings.isCatalogVoiceProvider(picked)
+                ? (unavailable?(name) ?? "\(name) (Unavailable)")
+                : noKey(name)
+            out.append((picked, text))
         }
         return out
     }
 
-    /// The provider whose voice is picked: the one chosen, else the one the
-    /// server starts with, else the first offered.
+    /// The provider whose voice is picked. Auto skips a computer or a catalog
+    /// server: those speak only when the person chose them (#6191).
     public static func speaking(picked: String, status: VoiceProvidersStatus?) -> String? {
         if picked != "auto" { return picked }
-        return status?.tts ?? status?.offeredTts.first
+        if let tts = status?.tts, !VoiceModeSettings.isCatalogVoiceProvider(tts) { return tts }
+        return status?.offeredTts.first { !VoiceModeSettings.isCatalogVoiceProvider($0) }
     }
 }
 

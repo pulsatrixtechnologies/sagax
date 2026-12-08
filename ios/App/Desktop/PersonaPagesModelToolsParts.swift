@@ -555,8 +555,8 @@ struct PersonaVoiceChoice {
     private var own: [String: Any]? { (record["bots"] as? [String: Any])?[botId] as? [String: Any] }
 
     /// The pill values: the bot's own provider, or "inherit".
-    var ownTts: String { (own?["tts"] as? String).flatMap { VoiceModeSettings.ttsProviders.contains($0) ? $0 : nil } ?? "inherit" }
-    var ownStt: String { (own?["stt"] as? String).flatMap { VoiceModeSettings.sttProviders.contains($0) ? $0 : nil } ?? "inherit" }
+    var ownTts: String { (own?["tts"] as? String).flatMap { VoiceModeSettings.keepsTts($0) ? $0 : nil } ?? "inherit" }
+    var ownStt: String { (own?["stt"] as? String).flatMap { VoiceModeSettings.keepsStt($0) ? $0 : nil } ?? "inherit" }
 
     /// `effectiveVoiceChoice`: the bot's own, else the person's, else Auto.
     var tts: String { ownTts == "inherit" ? settings.personTts : ownTts }

@@ -762,17 +762,10 @@ export class DesktopBridges {
     };
     const queued = next();
     if (queued) return queued;
-    // A parked poll is a real one waiting for a job ahead of it: while it
-    // waits, an unsent call of this computer is not "not taken" (D-20261207-056).
+    // A parked poll counts while it waits: an unsent call is not "not taken"
+    // while one waits for a job of this computer (D-20261207-056).
     entry.polls++;
-    try {
-      await new Promise<void>(resolve => {
-        const timer = setTimeout(() => { entry.wake = undefined; resolve(); }, wait);
-        entry.wake = () => { clearTimeout(timer); entry.wake = undefined; resolve(); };
-      });
-    } finally {
-      entry.polls--;
-    }
+    try { await new Promise<void>(r => { const t = setTimeout(() => { entry.wake = undefined; r(); }, wait); entry.wake = () => { clearTimeout(t); entry.wake = undefined; r(); }; }); } finally { entry.polls--; }
     this.authorize(id, session, secret);
     if (!listening()) return null;
     entry.seen = this.now();

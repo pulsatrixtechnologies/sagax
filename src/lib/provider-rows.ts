@@ -123,6 +123,9 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
   };
   const compat = new Map(input.compatServers.map((server) => [server.instanceId, server]));
   const ownPayer: ConnectionPayer = input.organization ? "org" : "me";
+  // The organization's keys and servers are changed in the console. The
+  // person's own stay manageable here (#6411).
+  const deskManage = (payer: ConnectionPayer): boolean => (input.organization && payer === "org" ? false : input.manageKeys);
   const addresses = new Map(input.catalog?.providers.flatMap((provider) => provider.connections
     .filter((connection) => connection.kind === "address")
     .map((connection) => [connection.instanceId, connection.payer] as const)));
@@ -133,7 +136,7 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
   // Perspicax, so the row has no key form (2026-11-05).
   if (input.manageKeys || input.organization) {
     for (const id of input.savedKeys) {
-      const row = keyRow(ownPayer, "server", id, input.manageKeys);
+      const row = keyRow(ownPayer, "server", id, deskManage(ownPayer));
       if (IMAGE_KEY_ROWS.has(id) && (!input.organization || input.catalog?.organizationMediaAllowed)) row.brings.push("images");
     }
   }
@@ -142,10 +145,11 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
     if (instance.providerAccount?.serverId) continue;
     const server = compat.get(instance.instanceId);
     if (server) {
+      const payer = addresses.get(instance.instanceId) ?? ownPayer;
       rows.push({
-        id: `server:${instance.instanceId}`, kind: "server", name: server.name, payer: addresses.get(instance.instanceId) ?? ownPayer, keyWhere: server.configured ? "server" : "none",
+        id: `server:${instance.instanceId}`, kind: "server", name: server.name, payer, keyWhere: server.configured ? "server" : "none",
         state: instance.snapshot.state === "available" ? "connected" : "offline", instanceIds: [instance.instanceId],
-        brings: [{ models: instance.models.options.filter((option) => !option.local).length }], compatServerId: instance.instanceId, manage: input.manageKeys,
+        brings: [{ models: instance.models.options.filter((option) => !option.local).length }], compatServerId: instance.instanceId, manage: deskManage(payer),
       });
       continue;
     }
@@ -177,11 +181,11 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
         });
         // a key also serving it is its own row below, and the engine joins it
         if (mine.myTurns === "key" && keyId) keyRow("me", mine.keyWhere ?? "perspicax", keyId, false).instanceIds.push(instance.instanceId);
-        else if (turnsPayer(mine.myTurns) === "org" && keyId) keyRow("org", "server", keyId, input.manageKeys).instanceIds.push(instance.instanceId);
+        else if (turnsPayer(mine.myTurns) === "org" && keyId) keyRow("org", "server", keyId, deskManage("org")).instanceIds.push(instance.instanceId);
         continue;
       }
       if (mine.myTurns === "key" && keyId) { keyRow("me", mine.keyWhere ?? "perspicax", keyId, false).instanceIds.push(instance.instanceId); continue; }
-      if ((turnsPayer(mine.myTurns) === "org" || mine.orgKey) && keyId) { keyRow("org", "server", keyId, input.manageKeys).instanceIds.push(instance.instanceId); continue; }
+      if ((turnsPayer(mine.myTurns) === "org" || mine.orgKey) && keyId) { keyRow("org", "server", keyId, deskManage("org")).instanceIds.push(instance.instanceId); continue; }
       // Advanced: nothing of their own (none → keyMissing, expired → reconnect).
       // brings stay empty: a keyMissing line never says Images · Voice · … (#5948).
       rows.push({
@@ -196,10 +200,10 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
     const ready = input.ready(instance);
     if (input.apiKeyEngine(instance)) {
       const keyId = input.keyRowOf(instance.driverKind, instance.instanceId);
-      if (keyId && ready) { keyRow(ownPayer, "server", keyId, input.manageKeys).instanceIds.push(instance.instanceId); continue; }
+      if (keyId && ready) { keyRow(ownPayer, "server", keyId, deskManage(ownPayer)).instanceIds.push(instance.instanceId); continue; }
       rows.push({
         id: `engine:${instance.instanceId}`, kind: "key", name: instance.displayName, payer: ownPayer, keyWhere: "server", state: ready ? "connected" : "keyMissing",
-        instanceIds: [instance.instanceId], brings: [], ...(keyId ? { keyRow: keyId } : {}), manage: input.manageKeys,
+        instanceIds: [instance.instanceId], brings: [], ...(keyId ? { keyRow: keyId } : {}), manage: deskManage(ownPayer),
       });
       continue;
     }

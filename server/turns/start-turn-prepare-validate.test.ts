@@ -1,5 +1,6 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { waitClaudePrewarmed } from "../drivers/claude/warm-ready.ts";
+import { clearEngineRefusal, noteEngineRefusal } from "../engines/engine-refusals.ts";
 import { VoiceCallWarmup } from "../voice/voice-call-warmup.ts";
 import { VoiceLatencyLog } from "../voice/voice-latency.ts";
 import { createPrepareValidateStartTurn } from "./start-turn-prepare-validate.ts";
@@ -43,6 +44,132 @@ it("keeps the selected spare when the prompt names a plugin on the refused accou
     botId: bot.id, text: "Find the report in Nimbus", opts: { threadId: "thread", accountRetry }, startTurn: async () => {},
   }));
   expect(await run({ selection: spare, tried: [original.instanceId] })).toEqual({ kind: "return", value: "spare" });
+});
+
+// #6405, D-20261205-020: a refused sign-in is remembered for the payer, so the
+// next message starts on another account of the same provider. The hold is
+// the engine's, not the thread's, so another conversation skips it too.
+// D-20261206-037: automatic switching off keeps the selected account.
+const heldEngine = "original";
+const heldAccount = JSON.stringify(["server", "organization", "primary"]);
+
+function signedOutHost(failover: "on" | "off") {
+  const original = { instanceId: "original", model: "chat-model" };
+  const spare = { ...original, instanceId: "spare" };
+  const instances = [original, spare].map(({ instanceId, model }) => ({
+    instanceId, driverKind: "claudeAgent", models: { options: [{ id: model }] },
+  }));
+  const bot = { id: "bot", modelSelection: original };
+  const values: Record<string, unknown> = {
+    IDENTITY: { kind: "solo" },
+    workspaceMaintenance: { assertAvailable: () => {} },
+    store: { bot: () => bot, projectBotForTask: () => bot, taskByThread: () => ({}) },
+    limitFailover: { beforeTurn: () => undefined },
+    directMachinePlan: () => ({ kind: "here" }),
+    voiceCalls: { active: () => false },
+    voiceSessions: new Map(),
+    providerInstancesChanging: new Set(),
+    boatLifecycleBusyBots: new Set(),
+    turnAnswers: () => ({}),
+    threadPrewarm: new Map(),
+    delegationWakeBudget: { reset: () => {} },
+    computerSelectionMoves: new Map(),
+    hostedModels: undefined,
+    namesEngine: () => true,
+    guestDrivenTurns: new Map(),
+    registry: {
+      get: (id: string) => instances.find(({ instanceId }) => instanceId === id),
+      instances: () => instances,
+      access: () => "subscription",
+    },
+    accountManagedPlugins: () => [],
+    routineEngineForBot: (_bot: unknown, _speaker: unknown, instanceId: string) => ({
+      engine: instanceId, account: heldAccount, signedIn: instanceId !== heldEngine,
+    }),
+  };
+  if (failover === "off") process.env.SAGAX_LIMIT_FAILOVER = "0";
+  else delete process.env.SAGAX_LIMIT_FAILOVER;
+  const host = new Proxy(values, { get: (target, key: string) => key in target ? target[key] : () => undefined }) as unknown as StartTurnHost;
+  const validate = createPrepareValidateStartTurn(host, async (state) => ({ kind: "return", value: state.instance.instanceId }));
+  return (threadId: string) => validate(createTurnState({
+    botId: bot.id, text: "hello", opts: { threadId }, startTurn: async () => {},
+  }));
+}
+
+afterEach(() => {
+  clearEngineRefusal(heldEngine, heldAccount);
+});
+
+function withFailover<T>(mode: "on" | "off", run: () => Promise<T>): Promise<T> {
+  const previous = process.env.SAGAX_LIMIT_FAILOVER;
+  if (mode === "off") process.env.SAGAX_LIMIT_FAILOVER = "0";
+  else delete process.env.SAGAX_LIMIT_FAILOVER;
+  return run().finally(() => {
+    if (previous === undefined) delete process.env.SAGAX_LIMIT_FAILOVER;
+    else process.env.SAGAX_LIMIT_FAILOVER = previous;
+  });
+}
+
+it("starts the next message on the other account, in this conversation or another, until the refused one is signed in again (#6405)", async () => {
+  noteEngineRefusal({ engine: heldEngine, account: heldAccount, cause: "signed_out", at: Date.now() });
+  await withFailover("on", async () => {
+    const run = signedOutHost("on");
+    expect(await run("thread-a")).toEqual({ kind: "return", value: "spare" });
+    expect(await run("thread-b")).toEqual({ kind: "return", value: "spare" });
+    clearEngineRefusal(heldEngine, heldAccount, Date.now() + 1, true);
+    expect(await run("thread-a")).toEqual({ kind: "return", value: "original" });
+  });
+});
+
+it("keeps the signed-out account when automatic switching is off (#6405, D-20261206-037)", async () => {
+  noteEngineRefusal({ engine: heldEngine, account: heldAccount, cause: "signed_out", at: Date.now() });
+  await withFailover("off", async () => {
+    const run = signedOutHost("off");
+    expect(await run("thread-a")).toEqual({ kind: "return", value: "original" });
+  });
+});
+
+it("skips a signed-out account onto another sign-in, never the provider's api-key instance (#6405)", async () => {
+  noteEngineRefusal({ engine: heldEngine, account: heldAccount, cause: "signed_out", at: Date.now() });
+  await withFailover("on", async () => {
+    const original = { instanceId: "original", model: "chat-model" };
+    const instances = ["original", "api-key", "spare"].map((instanceId) => ({
+      instanceId, driverKind: "claudeAgent", models: { options: [] as { id: string }[] },
+    }));
+    const bot = { id: "bot", modelSelection: original };
+    const values: Record<string, unknown> = {
+      IDENTITY: { kind: "solo" },
+      workspaceMaintenance: { assertAvailable: () => {} },
+      store: { bot: () => bot, projectBotForTask: () => bot, taskByThread: () => ({}) },
+      limitFailover: { beforeTurn: () => undefined },
+      directMachinePlan: () => ({ kind: "here" }),
+      voiceCalls: { active: () => false },
+      voiceSessions: new Map(),
+      providerInstancesChanging: new Set(),
+      boatLifecycleBusyBots: new Set(),
+      turnAnswers: () => ({}),
+      threadPrewarm: new Map(),
+      delegationWakeBudget: { reset: () => {} },
+      computerSelectionMoves: new Map(),
+      hostedModels: undefined,
+      namesEngine: () => true,
+      guestDrivenTurns: new Map(),
+      registry: {
+        get: (id: string) => instances.find(({ instanceId }) => instanceId === id),
+        instances: () => instances,
+        access: () => "subscription",
+      },
+      accountManagedPlugins: () => [],
+      providerConfigs: () => ({ "api-key": { access: "api" } }),
+      routineEngineForBot: (_bot: unknown, _speaker: unknown, instanceId: string) => ({
+        engine: instanceId, account: heldAccount, signedIn: instanceId !== heldEngine,
+      }),
+    };
+    const host = new Proxy(values, { get: (target, key: string) => key in target ? target[key] : () => undefined }) as unknown as StartTurnHost;
+    const validate = createPrepareValidateStartTurn(host, async (state) => ({ kind: "return", value: state.instance.instanceId }));
+    const result = await validate(createTurnState({ botId: bot.id, text: "hello", opts: { threadId: "thread-api" }, startTurn: async () => {} }));
+    expect(result).toEqual({ kind: "return", value: "spare" });
+  });
 });
 
 // M-20261207-025: on a call, the first spoken turn waited for the call's

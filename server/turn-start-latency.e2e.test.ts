@@ -75,10 +75,10 @@ it("reuses the warm engine of the person's other account when the bot's own acco
     expect(paths[0]).toBe("spawn");
     expect(paths.slice(1)).not.toContain("spawn");
     expect(carried.slice(1).map((line) => /full=(\w+)/.exec(line)?.[1])).toEqual(["no", "no"]);
-    // and it was the sign-in refusal that moved them (how long a refused
-    // account is left out of the next turns is not this test's to say)
-    expect(refused.length).toBeGreaterThanOrEqual(1);
-    for (const line of refused) expect(line).toMatch(/ auth_required$/);
+    // and it was the sign-in refusal that moved them: the refused account shows
+    // once, held from the next turn on (server/engines/engine-refusals.ts, #6405)
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatch(/ auth_required$/);
     // nothing in the conversation says it: three questions, three answers, no line
     const { messages } = await fixture.api("GET", `/api/threads/${threadId}/messages?limit=100`);
     expect(messages.filter((message: any) => message.role === "bot" && message.kind === "text" && message.turnSucceeded === true)).toHaveLength(3);

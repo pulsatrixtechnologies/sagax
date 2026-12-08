@@ -16,16 +16,17 @@ import { providerGroupKey, providerGroups, type ProviderGroup, type ProviderRow 
 import { PERSONAL_PROVIDER_NAMES, type PersonalProvider } from "../../../shared/provider-accounts";
 import { COMPUTER_PROVIDER_ID, vendorLabel, vendorOfEngineName } from "../../../shared/model-provider";
 import { takeProviderRow, useProviderRowRequest } from "@/lib/provider-row-request";
+import { perspicaxKeysUrl } from "@/lib/perspicax-org";
 import { PersonalProviderKey, PersonalProviderServerForm } from "./PersonalProviderAccount";
 import { ModelsPageRow } from "./ProvidersModelsVoice";
 import { HarnessConnectorsSection } from "../HarnessConnectorsSection";
-import { MAIN_KEY_ROWS, MORE_KEY_ROWS, ProviderKeyDialog, ProviderKeyEditor, keyRowName, keyRowSaved, useOpenProviderKey, type KeyRowId } from "./ProviderKeys";
+import { ProviderKeyDialog, ProviderKeyEditor, keyRowName, keyRowSaved, useOpenProviderKey, type KeyRowId } from "./ProviderKeys";
 import { CloudAgentProvidersSettings, useCloudAgentProviders } from "./CloudAgentProvidersSettings";
 import { ImageGenerationSettings, imageProviderLabel } from "./ImageGenerationSettings";
 import { MemesSettings } from "./MemesSettings";
 import { WebSearchSettings } from "./WebSearchSettings";
 import { SavedKeysResetNotice } from "../SavedKeysReset";
-import { DescribedRow, HelpTip, InlineFold, PILL, SettingsFoldSection, SettingsGroup, Switch, peekRequestedSettingsCard } from "../SettingsPrimitives";
+import { DescribedRow, ExternalLinkPill, HelpTip, InlineFold, PILL, SettingsFoldSection, SettingsGroup, peekRequestedSettingsCard } from "../SettingsPrimitives";
 import { useSettingsCardOpen } from "../settings-card-state";
 import { SettingsEmpty, StatusText } from "./SettingsPatterns";
 import { PLUGINS } from "../plugins/plugins-style";
@@ -185,7 +186,6 @@ function AddProvider({ list, onClose }: { list: ProviderList; onClose: () => voi
   const { state, dispatch } = useStore();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<AddChoice | null>(null);
-  const [forOrg, setForOrg] = useState(false);
   const choices = addChoices(list, state.config);
   const match = (choice: AddChoice) => !query.trim() || choice.name.toLowerCase().includes(query.trim().toLowerCase());
   const pick = (choice: AddChoice) => {
@@ -217,7 +217,6 @@ function AddProvider({ list, onClose }: { list: ProviderList; onClose: () => voi
     );
   };
   if (picked) {
-    const vendorKey = picked.kind === "personalKey" ? ([...MAIN_KEY_ROWS, ...MORE_KEY_ROWS] as KeyRowId[]).find((id) => id === picked.provider || (picked.provider === "fish" && id === "fishAudio") || (picked.provider === "opencode" && id === "opencodeGo")) : undefined;
     return (
       <div data-add-provider="" data-step={picked.kind} className="flex flex-col gap-3 px-3.5 py-3">
         <div className="flex min-w-0 items-center gap-2">
@@ -227,16 +226,8 @@ function AddProvider({ list, onClose }: { list: ProviderList; onClose: () => voi
           </button>
           <span className="truncate text-[13px] font-medium text-ink">{picked.name}</span>
         </div>
-        {picked.kind === "personalKey" && list.organization && list.manageKeys && vendorKey && (
-          <label className="flex items-center justify-between gap-3 text-[12.5px] text-ink">
-            <span>{t("providers.add.forOrg")}</span>
-            <Switch checked={forOrg} onClick={() => setForOrg(!forOrg)} aria-label={t("providers.add.forOrg")} />
-          </label>
-        )}
-        {picked.kind === "personalKey" && list.organization && !forOrg && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("providers.add.ownKeyHint")}</p>}
-        {picked.kind === "personalKey" && (forOrg && vendorKey
-          ? <ProviderKeyEditor id={vendorKey} onClose={onClose} />
-          : <PersonalProviderKey key={picked.provider} provider={picked.provider} name={picked.name} onDone={onClose} />)}
+        {picked.kind === "personalKey" && list.organization && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("providers.add.ownKeyHint")}</p>}
+        {picked.kind === "personalKey" && <PersonalProviderKey key={picked.provider} provider={picked.provider} name={picked.name} onDone={onClose} />}
         {picked.kind === "serverKey" && <ProviderKeyEditor id={picked.key} onClose={onClose} />}
         {picked.kind === "server" && <AnotherServerStep list={list} onClose={onClose} />}
         {picked.kind === "piServer" && <PiServerForm onDone={(answer) => { list.piServers.changed(answer); onClose(); }} />}
@@ -339,6 +330,11 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
           groupId="providers"
           accessory={<HelpTip label={t("settings.moreAbout", { title: t("providers.title") })}>{t("providers.help")}</HelpTip>}
         >
+          {list.organization && list.issuer && (
+            <div data-providers-console="" className="px-3.5 pt-2.5">
+              <ExternalLinkPill href={perspicaxKeysUrl(list.issuer)}>{t("organization.manageInPerspicax")}</ExternalLinkPill>
+            </div>
+          )}
           {adding
             ? <AddProvider list={list} onClose={() => setAdding(false)} />
             : (

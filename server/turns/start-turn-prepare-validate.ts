@@ -4,7 +4,7 @@ import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
 import { accountsOpenTo, resolveModelAccount } from "../models/resolve-model-account.ts";
 import { accountOwnerOf } from "../engines/account-owner.ts";
-import { activeEngineRefusal } from "../engines/engine-refusals.ts";
+import { activeEngineRefusal, signedOutHeld } from "../engines/engine-refusals.ts";
 import { pluginKey, pluginsNamedIn, type AccountCreditState } from "../../shared/model-account-pool.ts";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { TURN_NOT_RESUMED } from "../../shared/restart-words.ts";
@@ -412,8 +412,17 @@ export function createPrepareValidateStartTurn(
         payerMode: speakerPayerMode(state.bot, switchSpeaker),
       }).principalId : null;
       const ownerOf = (instanceId: string) => IDENTITY.kind === "perspicax" ? accountOwnerOf(cfg.instances, instanceId) : undefined;
+      // registry.access is the driver's access. An instance of that driver can
+      // still bill each use (its own access "api"): it is not another sign-in
+      // of the same provider (#6405).
+      const configured = host.providerConfigs?.() ?? {};
+      const billsEachUse = (instanceId: string): boolean => {
+        const row = configured[instanceId];
+        return row?.access === "api" || row?.config?.requireApiKey === true;
+      };
       const siblings = registry.instances()
-        .filter((inst) => inst.driverKind === home.driverKind && registry.access(inst.instanceId) !== "api");
+        .filter((inst) => inst.driverKind === home.driverKind && registry.access(inst.instanceId) !== "api"
+          && !billsEachUse(inst.instanceId));
       const accounts = accountsOpenTo(siblings, ownerOf, person, selection.instanceId)
         .map((inst) => ({
           instanceId: inst.instanceId,
@@ -424,7 +433,32 @@ export function createPrepareValidateStartTurn(
         }));
       // the plugins the person's words name, among those the accounts hold
       const neededPlugins = pluginsNamedIn(state.text ?? "", accounts.flatMap((account) => account.managedPlugins));
-      const remapped = resolveModelAccount({ selection, accounts, neededPlugins });
+      // #6405, D-20261205-020: a sign-in refusal is remembered (engine-refusals)
+      // and skipped until the account is signed in again. The next message
+      // starts on another account of the same provider. The automatic
+      // switching switch cuts that move too (D-20261206-037). A routine or a
+      // hop keeps the engine it was given; an account retry already chose.
+      const switchingOn = process.env.SAGAX_LIMIT_FAILOVER?.trim() !== "0";
+      const personTurn = !state.opts?.automationSource && !state.opts?.commsDepth;
+      const skip: string[] = [];
+      if (switchingOn && personTurn && host.routineEngineForBot) {
+        const holdSpeaker = switchSpeaker ?? { origin: "person" };
+        for (const inst of siblings) {
+          // One account's facts failing leaves that account in the pool.
+          // The turn still starts; a held sign-out is the only reason to skip.
+          let facts: { engine?: string; account?: string; signedIn?: boolean } | undefined;
+          try { facts = host.routineEngineForBot(state.bot, holdSpeaker, inst.instanceId); } catch { facts = undefined; }
+          if (facts?.engine && signedOutHeld(facts.engine, facts.account, now, facts.signedIn === false)) skip.push(inst.instanceId);
+        }
+      }
+      let remapped = resolveModelAccount({ selection, accounts, neededPlugins, ...(skip.length ? { skip } : {}) });
+      // A catalog that has not listed models yet still leaves the held
+      // account: the other account of the same provider takes the turn.
+      if (skip.includes(selection.instanceId) && remapped.instanceId === selection.instanceId) {
+        const other = accounts.find((account) => account.instanceId !== selection.instanceId && !skip.includes(account.instanceId)
+          && (account.models.length === 0 || account.models.includes(selection.model)));
+        if (other) remapped = { ...selection, instanceId: other.instanceId };
+      }
       if (remapped.instanceId !== selection.instanceId) {
         state.bot = { ...state.bot, modelSelection: remapped };
       }

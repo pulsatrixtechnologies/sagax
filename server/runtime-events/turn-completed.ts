@@ -191,6 +191,18 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       const limitTaken = !event.ok && !stopped && !lazyClaimAlreadyReported && !computerParked && Boolean(bot) &&
         host.limitFailover.turnFailed({ threadId: event.threadId, turnId: completedTurnId, cause: failureCause, stopReason: event.stopReason,
           routineRun: routineForFailover, engine: event.providerInstanceId ?? bot?.modelSelection.instanceId });
+      // #6405, D-20261205-020: the account retry continues this turn, and the
+      // block below remembers a sign-out only when nothing took the turn.
+      // Remember it here too, so the next message of this person, in this
+      // conversation or another, does not start the refused account again.
+      if (limitTaken && signedOut && bot && host.noteEngineRefusal && host.refusalAccount && host.turnSlotFor) {
+        const instance = host.registry?.get?.(event.providerInstanceId ?? bot.modelSelection.instanceId);
+        if (instance) {
+          const access = host.turnAccessByThread?.get(event.threadId);
+          const account = host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance));
+          host.noteEngineRefusal({ engine: instance.instanceId, account, cause: "signed_out", at: Date.now() });
+        }
+      }
       const peerResend = limitTaken && peerLimit && completedTurnId
         ? host.limitFailover.peerResendOf(event.threadId, completedTurnId)
         : undefined;

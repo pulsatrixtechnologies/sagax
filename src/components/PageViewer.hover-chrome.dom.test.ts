@@ -79,13 +79,21 @@ describe("own page window: chrome until hover (#2336)", () => {
   it("shows the header on keyboard focus and hides it when focus leaves", async () => {
     render({ follow: true });
     await flush();
-    const close = host.querySelector("[data-page-close]") as HTMLButtonElement;
-    // hidden controls stay in the tab order and reveal the header when focused
-    expect(close.tabIndex).toBe(0);
-    act(() => { close.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
+    // no × here (M-20261207-067: the system's buttons close the window):
+    // the Download button stands in for the hidden controls, hidden ones
+    // stay in the tab order and reveal the header when focused
+    const control = host.querySelector("[data-page-download]") as HTMLButtonElement;
+    expect(control.tabIndex).toBe(0);
+    act(() => { control.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
     expect(surface().dataset.pageChrome).toBe("shown");
-    act(() => { close.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null })); });
+    act(() => { control.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null })); });
     expect(surface().dataset.pageChrome).toBe("hidden");
+  });
+
+  it("no × in the bar: the system's window buttons already close the window (M-20261207-067)", async () => {
+    render({ follow: true });
+    await flush();
+    expect(host.querySelector("[data-page-close]")).toBeNull();
   });
 
   it("shows the last refresh on the left, relative, with the exact time in the tooltip", async () => {
@@ -96,15 +104,13 @@ describe("own page window: chrome until hover (#2336)", () => {
     expect(refreshed.textContent).toMatch(/\S/);
     expect(refreshed.title).toMatch(/\S/);
     const header = host.querySelector("[data-page-header]")!;
-    // order: close, last refresh ... title ... controls. Close and the last
-    // refresh share the bar's start cell since the title is centred in its
-    // own column (#4099, #4354), so the order is read in the document, not
-    // among the header's direct children.
-    const close = host.querySelector("[data-page-close]")!;
+    // order: last refresh ... title ... controls. The last refresh sits in the
+    // bar's start cell since the title is centred in its own column (#4099,
+    // #4354), so the order is read in the document, not among the header's
+    // direct children.
     const download = host.querySelector("[data-page-download]")!;
     expect(header.contains(refreshed)).toBe(true);
-    expect(close.parentElement).toBe(refreshed.parentElement);
-    expect(close.compareDocumentPosition(refreshed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(refreshed.parentElement!.querySelectorAll("button")).toHaveLength(0);
     expect(refreshed.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

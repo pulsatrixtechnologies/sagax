@@ -93,6 +93,7 @@ export interface VoiceCallEvents {
    * the bot (talked over it, or over its running turn, or pressed
    * interrupt) since the last turn sent; the bot is told (Message.voiceCall). */
   utterance(text: string, metrics: TurnMetrics, turn: { interrupted: boolean; cut?: PlaybackCut; continues?: boolean; utteranceId: string; speculative?: boolean }): void;
+  "confirm-utterance"(utteranceId: string): void;
   /** stop the bot's running turn on the server. When dropping a speculative
    * send, `utteranceId` is that send so /interrupt cannot kill a newer turn.
    * `continues`: the person went on with that line before hearing any of its
@@ -178,7 +179,7 @@ export class VoiceCall {
   private readonly now: () => number;
   private state: CallState = INITIAL_CALL;
   private watchers: Watchers = {
-    state: new Set(), partial: new Set(), utterance: new Set(), "interrupt-bot": new Set(), "speech-cancelled": new Set(),
+    state: new Set(), partial: new Set(), utterance: new Set(), "confirm-utterance": new Set(), "interrupt-bot": new Set(), "speech-cancelled": new Set(),
     rejected: new Set(), caption: new Set(), error: new Set(), metrics: new Set(),
   };
   private stream: MediaStream | null = null;
@@ -1159,8 +1160,6 @@ export class VoiceCall {
   private beginTurnMetrics(stoppedAt: number, earlyEnd = false, contourEnd = false, semanticEnd = false): void {
     this.disarmCue();
     // only the in-flight speculation for THIS utterance keeps its sentAt.
-    // firstAudioAt may already be set (held TTS bytes, a ClockPlayer stamp):
-    // dropping sentAt here is what stalls the next firstSentenceAt.
     if (this.speculated && this.turn?.earlyStart) {
       this.turn.stoppedAt = stoppedAt;
       this.turn.endedAt = this.now();
@@ -1171,8 +1170,6 @@ export class VoiceCall {
       }
       if (contourEnd) this.turn.contourEnd = true;
       if (semanticEnd) this.turn.semanticEnd = true;
-      this.endpointConfirmed = true;
-      this.releaseHeldPlayback();
       this.emit("metrics", this.turn, this.bargeIn);
       return;
     }
@@ -1376,15 +1373,15 @@ export class VoiceCall {
 
   private async finishTurn(): Promise<void> {
     const audio = this.transcriber.audio();
-    const speechLevel = this.turnLevel.frames ? this.turnLevel.sum / this.turnLevel.frames : 0;
+    const speechLevel = this.turnLevel.sum / (this.turnLevel.frames || 1);
     const final = this.transcriber.finishHeard();
-    // The words xAI already streamed are the sentence: send them now, not
-    // after the final's round trip; the final is checked when it comes.
+    // Streamed words can start a reply before the final transcript arrives.
     const partial = this.turnPartial.trim();
     const turn = this.turn;
     if (this.speculated && turn) {
+      const guess = this.speculated;
       const verdict = await this.verify(audio);
-      if (this.closed) return;
+      if (this.closed || this.turn !== turn || this.speculated !== guess) return;
       if (!verdict) {
         this.dropSpeculation();
         turn.transcribedAt = this.now();
@@ -1397,12 +1394,19 @@ export class VoiceCall {
       turn.earlyStart = true;
       this.learnLevel(speechLevel);
       const heard = await final;
-      if (this.closed) return;
+      if (this.closed || this.turn !== turn || this.speculated !== guess) return;
       turn.finalAt = this.now();
-      const text = heard.text.trim() || partial;
-      if (stripFillers(text) && !isNoiseFragment(text, heard.confidence) && discardSpeculation(this.speculated, stripFillers(text))) this.reissue(turn, text);
       this.speculated = null;
       this.revisionText = null;
+      const text = heard.text.trim() || partial;
+      if (stripFillers(text) && !isNoiseFragment(text, heard.confidence) && discardSpeculation(guess, stripFillers(text))) {
+        this.dropHeldPlayback();
+        this.reissue(turn, text);
+      } else {
+        if (turn.utteranceId) this.emit("confirm-utterance", turn.utteranceId);
+        this.endpointConfirmed = true;
+        this.releaseHeldPlayback();
+      }
       return;
     }
     if (this.o.earlyStart !== false && turn && stablePartial(partial, this.partialAt, turn.stoppedAt) && !isNoiseFragment(partial) && stripFillers(partial) &&

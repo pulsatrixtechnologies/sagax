@@ -32,6 +32,7 @@ import type { EffortLevel } from "../../shared/model-selection.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { VOICE_MODE_LANGUAGES } from "../../shared/voice-mode.ts";
 import { liveHistoryFrom, liveInitialInput } from "./live-call.ts";
+import { callLanguageClause } from "./call-language.ts";
 import { VOICE_CALL_CONTINUES_NOTE, voiceCallInterruptedNote, type VoiceCallMeta } from "./voice-call-prompt.ts";
 
 /** The first word must come this soon, or the bot's usual model takes the line. */
@@ -158,7 +159,7 @@ export function callBrainInstruction(input: { bot: CallBrainBot; person?: string
     `- Never answer from yourself what you would have to read or do: their calendar, email, messages, tickets, files, accounts, the weather or the web, your memory, or any action for them. For such a line write ${CALL_BRAIN_LOOK_MARK} first, then one short sentence saying you are looking ("${CALL_BRAIN_LOOK_MARK} Let me look at your calendar."), and stop there: you get the real data right after. Never say you are looking, checking or reading anything without ${CALL_BRAIN_LOOK_MARK} first, and never claim a result you did not get. Advice, facts, ideas and opinions are yours: answer them.`,
     "- No markdown, lists, emojis, links, ids or code: none of it can be heard. Say numbers, times and dates the way a person says them aloud.",
     "- Their words may hold transcription mistakes: take the obvious meaning and never comment on it.",
-    `- Speak the language of their last message${language ? ` (their call is set to ${language})` : ""}.`,
+    `- ${callLanguageClause(language)}`,
   ].join("\n");
 }
 
@@ -201,6 +202,11 @@ export function callBrainRequest(input: {
     add(item.role, item.content[0]!.text);
   }
   for (const line of lines.slice(newest)) if (line.text.trim()) add("user", line.text.trim());
+  const latest = history.at(-1);
+  const language = languageName(input.language);
+  if (latest?.role === "user" && language) {
+    latest.content = `[The call requires a spoken reply in ${language}. Answer the words below in ${language}.]\n\n${latest.content}`;
+  }
   const messages: OpenAIChatMessage[] = [{ role: "system", content: system }, ...history];
   const bytes = messages.reduce((total, message) => total + Buffer.byteLength(String(message.content ?? "")), 0);
   return { messages, bytes };

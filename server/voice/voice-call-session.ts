@@ -66,6 +66,7 @@ interface CallRecord {
   /** Set once the person's words chose the language (D-20261208-002).
    * A heartbeat must not put the voice setting back over it. */
   languageFromSpeech?: boolean;
+  languageTurn?: number;
 }
 
 export class VoiceCallSessions {
@@ -75,6 +76,7 @@ export class VoiceCallSessions {
   /** call ids that expired without a hang-up (bounded): their next turn
    * registers them again. A mark alone never starts a call. */
   private readonly expired = new Set<string>();
+  private nextLanguageTurn = 0;
   private readonly now: () => number;
 
   constructor(now: () => number = Date.now) {
@@ -168,26 +170,28 @@ export class VoiceCallSessions {
     return record?.languageFromSpeech ? record.language : undefined;
   }
 
-  /** Apply this line to the call's language and return the mark the turn
-   * carries. A line too short to classify does not choose. After a choice,
-   * only an explicit ask changes it. A speculative guess never chooses.
-   * No live call: the mark is unchanged. */
-  holdReplyLanguage(threadId: string, meta: VoiceCallMeta, text: string): VoiceCallMeta {
+  /** Work out the prompt for an incoming turn, and settle its language
+   * only once the send returns an accepted receipt. */
+  prepareReplyLanguage(threadId: string, meta: VoiceCallMeta, text: string): { mark: VoiceCallMeta; accept?: () => void } {
     const record = this.live(threadId);
-    if (!record || record.callId !== meta.callId) return meta;
-    if (!meta.speculative) {
-      const next = settleCallLanguage(record.language, record.languageFromSpeech === true, text);
-      if (next.language) record.language = next.language;
-      record.languageFromSpeech = next.fromSpeech;
-    }
-    const chosen = record.languageFromSpeech ? record.language : undefined;
-    if (!chosen) {
-      if (meta.language === undefined) return meta;
-      const copy = { ...meta };
-      delete copy.language;
-      return copy;
-    }
-    return meta.language === chosen ? meta : { ...meta, language: chosen };
+    if (!record || record.callId !== meta.callId) return { mark: meta };
+    const next = meta.speculative
+      ? { language: record.language, fromSpeech: record.languageFromSpeech === true }
+      : settleCallLanguage(record.language, record.languageFromSpeech === true, text);
+    const chosen = next.fromSpeech ? next.language : undefined;
+    const turn = ++this.nextLanguageTurn;
+    const mark = { ...meta };
+    if (chosen) mark.language = chosen;
+    else delete mark.language;
+    return {
+      mark,
+      accept: () => {
+        if (meta.speculative || this.live(threadId) !== record || turn <= (record.languageTurn ?? 0)) return;
+        record.languageTurn = turn;
+        record.language = next.language;
+        record.languageFromSpeech = next.fromSpeech;
+      },
+    };
   }
 
   /** The thread's live call, if any. */

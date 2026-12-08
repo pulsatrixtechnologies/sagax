@@ -103,7 +103,7 @@ async function runSequencedBotSend(input: {
   text: string;
   threadId: string;
   trigger: UsageTrigger;
-  voiceCall: any;
+  prepareVoiceCall(): ReturnType<BotsMessagesRouteDeps["voiceCalls"]["markFor"]>;
   /** #4216: a whole line said on a call, read before the duplex marks are
    * dropped (a speech-to-text partial stays a partial with duplex off). */
   spokenLine: boolean;
@@ -141,7 +141,7 @@ async function runSequencedBotSend(input: {
   stoppingThreads: any;
 }): Promise<any> {
   const {
-    auth, body, bot, busyMode, dataContext, guarded, replyTo, sendId, text, threadId, trigger, voiceCall, spokenLine,
+    auth, body, bot, busyMode, dataContext, guarded, replyTo, sendId, text, threadId, trigger, prepareVoiceCall, spokenLine,
     store, messageSender, cfg, threadBusy,
     IDENTITY, DESKTOP_MANAGED, DUPLEX_JOIN_RUNNING_TURN,
     activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
@@ -191,6 +191,7 @@ async function runSequencedBotSend(input: {
     registry.forgetSnapshots();
     await refreshUnsetModelSelections();
   }
+  const voiceCall = prepareVoiceCall();
   // D-20261207-027: a line said on a call may be answered by the person's own
   // local model (server/index-leaves/startCallBrainTurn.ts); any other send
   // waits for that short answer to land, then goes on below.
@@ -522,9 +523,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     // While the thread is on a live call, every send to it is a call turn,
     // marked or not (typed words, a retry, an old page): server state,
     // not only the page's mark (server/voice/voice-call-session.ts).
-    const markedCall = guarded ? sentVoiceCall : voiceCalls.markFor(threadId, sentVoiceCall);
-    // D-20261208-002: the call keeps the language of the first real sentence.
-    const voiceCall = markedCall && !guarded ? voiceCalls.holdReplyLanguage(threadId, markedCall, typed) : markedCall;
+    const voiceCall = guarded ? sentVoiceCall : voiceCalls.markFor(threadId, sentVoiceCall);
     // #2618, #3299: a /feedback typed in any chat and the answers to its one
     // question or its Send card are the server's own short flow: no turn
     // runs (server/feedback/service.ts). Ahead of the engine command check,
@@ -714,17 +713,29 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     const receipt = await sendSequencer.run(
       sendId ? `bot:${bot.id}:${threadId}:${sendId}` : undefined,
       sendFingerprint(text, replyTo?.id),
-      () => runSequencedBotSend({
-        auth, body, bot, busyMode, dataContext, guarded, replyTo, sendId, text, threadId, trigger, voiceCall,
-        spokenLine: !guarded && isSpokenCallSend(parsedVoiceCall ?? undefined),
-        store, messageSender, cfg, threadBusy,
-        IDENTITY, DESKTOP_MANAGED, DUPLEX_JOIN_RUNNING_TURN,
-        activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
-        clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
-        orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
-        refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages,
-        startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
-      }),
+      async () => {
+        let acceptLanguage: (() => void) | undefined;
+        const prepareVoiceCall = () => {
+          if (!voiceCall || guarded || pressed) return voiceCall;
+          const prepared = voiceCalls.prepareReplyLanguage(threadId, voiceCall, text);
+          acceptLanguage = prepared.accept;
+          return prepared.mark;
+        };
+        const result = await runSequencedBotSend({
+          auth, body, bot, busyMode, dataContext, guarded, replyTo, sendId, text, threadId, trigger, prepareVoiceCall,
+          spokenLine: !guarded && isSpokenCallSend(parsedVoiceCall ?? undefined),
+          store, messageSender, cfg, threadBusy,
+          IDENTITY, DESKTOP_MANAGED, DUPLEX_JOIN_RUNNING_TURN,
+          activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
+          clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
+          orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
+          refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages,
+          startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
+        });
+        // Duplex can acknowledge a stop or a superseded send without admitting words.
+        if (result.message || result.queued === true) acceptLanguage?.();
+        return result;
+      },
     ).catch((error: unknown) => {
       restoreGoal();
       throw error;

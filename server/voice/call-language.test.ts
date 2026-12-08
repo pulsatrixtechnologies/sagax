@@ -9,9 +9,15 @@ import {
   settleCallLanguage,
 } from "./call-language.ts";
 import { VoiceCallSessions } from "./voice-call-session.ts";
-import { voiceCallInstruction, voiceCallTurnPrompt } from "./voice-call-prompt.ts";
+import { type VoiceCallMeta, voiceCallInstruction, voiceCallTurnPrompt } from "./voice-call-prompt.ts";
 
 const CALL = "call-0123456789";
+
+function admitted(calls: VoiceCallSessions, meta: VoiceCallMeta, text: string): VoiceCallMeta {
+  const turn = calls.prepareReplyLanguage("t1", meta, text);
+  turn.accept?.();
+  return turn.mark;
+}
 
 describe("explicit call language", () => {
   it("reads an ask to switch, and not a title or a short line", () => {
@@ -54,7 +60,7 @@ describe("one language for the whole call (D-20261208-002)", () => {
 
     const calls = new VoiceCallSessions(() => 1_000);
     calls.start("t1", CALL);
-    const say = (text: string) => calls.holdReplyLanguage("t1", { callId: CALL }, text);
+    const say = (text: string) => admitted(calls, { callId: CALL }, text);
 
     expect(say("OK").language).toBeUndefined();
     expect(say("Can you check my calendar for this afternoon").language).toBe("en");
@@ -95,24 +101,32 @@ describe("one language for the whole call (D-20261208-002)", () => {
     calls.end("t1", CALL);
     calls.start("t1", "call-new-00001");
     expect(calls.settledLanguage("t1")).toBeUndefined();
-    expect(calls.holdReplyLanguage("t1", { callId: "call-new-00001" }, "Peux-tu verifier le billet pour moi").language).toBe("fr");
+    expect(admitted(calls, { callId: "call-new-00001" }, "Peux-tu verifier le billet pour moi").language).toBe("fr");
   });
 
   it("does not let a speculative guess choose, and keeps a choice already made", () => {
     const calls = new VoiceCallSessions(() => 1_000);
     calls.start("t1", CALL);
-    const guess = calls.holdReplyLanguage("t1", { callId: CALL, speculative: true }, "Can you check my calendar for this afternoon");
+    const guess = admitted(calls, { callId: CALL, speculative: true }, "Can you check my calendar for this afternoon");
     expect(guess.language).toBeUndefined();
     expect(calls.settledLanguage("t1")).toBeUndefined();
-    calls.holdReplyLanguage("t1", { callId: CALL }, "Can you check my calendar for this afternoon");
-    const later = calls.holdReplyLanguage("t1", { callId: CALL, speculative: true }, "Open the ticket titled Bilan de la reunion");
+    admitted(calls, { callId: CALL }, "Can you check my calendar for this afternoon");
+    const later = admitted(calls, { callId: CALL, speculative: true }, "Open the ticket titled Bilan de la reunion");
     expect(later.language).toBe("en");
+  });
+
+  it("does not change the established language for a refused send", () => {
+    const calls = new VoiceCallSessions(() => 1_000);
+    calls.start("t1", CALL);
+    admitted(calls, { callId: CALL }, "What time is the meeting tomorrow");
+    expect(calls.prepareReplyLanguage("t1", { callId: CALL }, "In French.").mark.language).toBe("fr");
+    expect(calls.settledLanguage("t1")).toBe("en");
   });
 
   it("detects Spanish and German, uses the voice setting as a hint and supports other explicit languages", () => {
     const calls = new VoiceCallSessions(() => 1_000);
     calls.start("t1", CALL, "es-ES");
-    const say = (text: string) => calls.holdReplyLanguage("t1", { callId: CALL }, text).language;
+    const say = (text: string) => admitted(calls, { callId: CALL }, text).language;
     expect(say("Puedes revisar la agenda de la tarde")).toBe("es-ES");
     expect(say("OK")).toBe("es-ES");
     expect(say("Switch to German.")).toBe("de");
@@ -127,7 +141,7 @@ describe("one language for the whole call (D-20261208-002)", () => {
 
   it("leaves a mark alone when the thread is not on a call", () => {
     const calls = new VoiceCallSessions(() => 1_000);
-    expect(calls.holdReplyLanguage("t1", { callId: CALL, language: "fr" }, "switch to English")).toEqual({ callId: CALL, language: "fr" });
+    expect(admitted(calls, { callId: CALL, language: "fr" }, "switch to English")).toEqual({ callId: CALL, language: "fr" });
   });
 
   it("a line too short to classify does not replace a language the call does not have yet", () => {

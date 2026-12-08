@@ -82,6 +82,32 @@ and room posts).
 - Tests: `server/peers/peer-roster.test.ts` (2026-11-09 block),
   `server/peers/peer-scope.test.ts`.
 
+## A bot's own turn in a group two people made (M-20261207-060)
+
+A group people built together may hold bots of two people (each person puts
+their own bots in, `isOwnBotsChange`). A person asking their bot there hands
+no work to anyone, so the bot answers in that group.
+
+- The runtime checks every live row on each tick (`coordinatorValidate`), the
+  bot's own turn (a root) included. A root answers to `roomRootProblem`
+  (`server/index-leaves/roomHandoffProblem.ts`): the bot, the room's thread,
+  its seat. `roomHandoffProblem` stays the rule for work one bot hands
+  another, so work between two people's bots, or out of a room that holds
+  another person's bot, is still refused. Before, the root was judged by
+  `roomHandoffProblem` and refused ("Destination room includes another
+  person's bot") while its engine turn went on.
+- A route refusal is the bot's to read, never the person's. The sender's own
+  place refused (`coordinate_bots`, `list_room_targets`, `delegate_bot`):
+  the tool result says why, and to answer the person itself or tell them in
+  one plain sentence what it could not do (`ownPlaceRefusal`,
+  `server/peers/peer-delivery.ts`). A refused root writes no failed-turn row
+  (`report` in index.ts), and a failed-turn row whose cause is a route
+  refusal (`shared/route-refusals.ts`, stored by an older server) is not
+  drawn (`shared/failure-dedup.ts`, iOS `FailureDedup.swift`).
+- Tests: `server/org/org-two-people-room.e2e.test.ts`,
+  `server/index-leaves/roomHandoffProblem.test.ts`,
+  `shared/failure-dedup.test.ts`, `shared/route-refusals.test.ts`.
+
 ## Which bots a bot reaches (organization server, 2026-10-06)
 
 Superseded for messaging by the person rule above: a share no longer lets

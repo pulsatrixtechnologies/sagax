@@ -1,7 +1,7 @@
 // @ts-nocheck
 /** delegateOnRuntime (#1388). Pure move from server/index.ts. */
 import { requestPeerApproval, peerApprovalFailure } from "../peers/peer-approval.ts";
-import { receiptName, peerDeliveryReceipt } from "../peers/peer-delivery.ts";
+import { ownPlaceRefusal, receiptName, peerDeliveryReceipt } from "../peers/peer-delivery.ts";
 import { canReachPeer } from "../peers/peer-roster.ts";
 export type Host = Record<string, any>;
 
@@ -28,7 +28,9 @@ async function delegateOnRuntime(from: BotRecord, target: BotRecord, message: st
   const refused = (detail: string, status = 200): [number, Record<string, unknown>] => [status, { error: detail,
     receipt: peerDeliveryReceipt({ botId: target.id, botName: shownName(), outcome: "failed", detail: `${detail}: nothing was queued` }) }];
   if (target.id === from.id) return refused("a bot cannot delegate to itself");
-  const problem = host.roomHandoffProblem(address) ?? host.roomHandoffProblem({ threadId: target.threadId, botId: target.id }, address);
+  const own = host.roomHandoffProblem(address);
+  if (own) { const [status, body] = refused(own, 403); return [status, { ...body, error: ownPlaceRefusal(own) }]; }
+  const problem = host.roomHandoffProblem({ threadId: target.threadId, botId: target.id }, address);
   if (problem) return refused(problem, 403);
   let approvalGranted = false;
   // An external runtime's call is not held open on the card: its work waits

@@ -10,7 +10,10 @@ function coordinatorValidate(node: HandoffView, parent?: HandoffView) {
   // moves ownership): a later change to the sender's peers or review does
   // not take it back. Its thread and bot must still exist.
   if (node.oneWay && node.executions > 0) return host.roomHandoffProblem(node);
-  const route = host.roomHandoffProblem(node, parent);
+  // A root is the bot's own turn in its place, checked on every tick while
+  // it runs: the place's rule, never the rule for work handed between bots
+  // (roomRootProblem, M-20261207-060).
+  const route = node.parentId ? host.roomHandoffProblem(node, parent) : host.roomRootProblem(node);
   if (route) return route;
   const refused = host.peerReviews.get(node.id);
   if (refused && refused !== "asking") return refused;

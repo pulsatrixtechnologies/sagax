@@ -21,7 +21,7 @@
 //   - Tool count: 128 (Grok, OpenAI-compat, Groq, Mistral, Cerebras, MiniMax;
 //     same bound as server/drivers/chat-mcp-tools.ts DEFAULT_TOOL_LIMIT)
 //   - Per-server MCP catalog bytes: 1 MiB (CATALOG_BYTES there)
-//   - Agents soft ceiling: 164_000 UTF-8 bytes for a tools/list result.
+//   - Agents soft ceiling: 165_000 UTF-8 bytes for a tools/list result.
 //     Deliberate raise above the ~97 KB baselines that forced description
 //     cuts in #1655, #1649 and #1689. Still far under 1 MiB.
 //     2026-11-06: raised to 160_000 on purpose. message_user / message_person
@@ -49,8 +49,11 @@ export const AGENTS_CATALOG_TOOL_COUNT_LIMIT = 128;
  * 2026-12-04 (#6339): 163_000 for deferred coding session tools.
  * 2026-12-05 (#6374 on top of #6339): 164_000. The watch source shape
  * and the coding session tools together measure 163,235 on the widest
- * profile. */
-export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 164_000;
+ * profile.
+ * 2026-12-08 (#6795, on top of #6784): 165_000. attach_file gained the
+ * plain text script extensions (#6732), +88 bytes on every profile that
+ * carries it; the widest profile measures 164,049. */
+export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 165_000;
 
 /** Accidental-growth ratchet around BUDGET_BASELINE (agents-catalog-wire). */
 export const AGENTS_CATALOG_BUDGET_TOLERANCE = 0.02;

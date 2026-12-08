@@ -1285,7 +1285,6 @@ addRemoteAccessSettings(add); addComputerOrderSettings(add);
   device("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Phone > Pair a phone");
   device("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Phone > paired device > Remove", always("own", "delete"));
   device("device.computerSharing", "object", "Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen", "Settings > Servers > server > Computer access");
-  device("device.codingSessions", "boolean", "Let your bots find and message coding sessions on this computer (desktop app)", "Settings > Computer > Coding sessions");
   device("device.serverMode", "enum:leave", "Server mode of the desktop app (get: the server it is locked to; leave signs out of it and returns to the launch screen)", "Settings > General > Server > Change");
   device("device.haptics", "boolean", "Haptic feedback (iPhone app)", "iPhone: Settings > General > Appearance > More appearance > Haptics");
   device("device.nudgeHaptic", "boolean", "Vibrate on a nudge (iPhone app)", "iPhone: Settings > General > Notifications > Nudges");

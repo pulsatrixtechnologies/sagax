@@ -182,7 +182,7 @@ Rules only. How the code works (files, routes, tests, history) lives in
 ## Computers and browsers
 
 - Web work stays out of sight: a bot's browsing runs in the built-in headless browser, never on the person's own screen unless they chose My Chrome (2026-10-28).
-- Never another person's desktop: computer lookups stay by person. External coding sessions ship on by default on desktop. Only the person's own bots can exchange messages on their computers, and each reply goes to its sending bot (2026-12-04, #6339, M-20261204-041).
+- Never another person's desktop: computer lookups stay by person. Coding sessions follow Execution on this computer (Always allow, Ask each time, Never); a stored off switch does not block. Only that person's bots exchange messages there, each reply to its sending bot (2026-12-04, #6339, M-20261204-041, 2026-12-07, M-20261207-080, #6740).
 - Never wake a computer only to show its state (2026-10-26).
 - The workspace is always Auto: the bot chooses where it works; its start follows the person's order when they set one, and Auto remembers no place (2026-10-16, 2026-10-18, 2026-12-07, D-20261207-056).
 - A computer the person names is that machine: when they have several, the turn works on the one their words name and never on another of theirs (2026-11-29, M-20261129-036).

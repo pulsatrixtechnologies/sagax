@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "vitest";
 import { startSessionChannel, requestSessionChannel } from "./channel.mjs";
-import { createAgentSessions } from "./controller.mjs";
+import { configureAgentSessionHooks, createAgentSessions } from "./controller.mjs";
 import { parseClaudeSessions, runningClaudeSessions } from "./running-sessions.mjs";
 import { agentHookFiles, hookLauncher } from "./hook-install.mjs";
 import { runSessionHook } from "./hook-cli.mjs";
@@ -125,7 +125,7 @@ describe("coding session inbox", () => {
       await third.start();
       assert.deepEqual(await third.operate({ kind: "list" }, "local"), { sessions: [] });
       await third.set(false);
-      await assert.rejects(readFile(join(dir, "known-sessions.json")));
+      assert.ok(Array.isArray(JSON.parse(await readFile(join(dir, "known-sessions.json"), "utf8"))));
     } finally {
       third.close();
       await rm(home, { recursive: true, force: true });
@@ -175,10 +175,10 @@ describe("desktop coding hooks", () => {
         });
         assert.equal((await desktop.operate({ kind: "list" }, "local")).sessions[0].folder, "nimbus");
       }
-      assert.deepEqual(await desktop.set(false), { enabled: false, failures: [] });
+      assert.equal((await desktop.set(false)).enabled, true);
+      await desktop.operate({ kind: "list" }, "local");
+      await configureAgentSessionHooks({ home, env, dir, executable: process.execPath, script, endpointFile: join(dir, "hook-endpoint.json"), platform: process.platform, enabled: false });
       assert.deepEqual(JSON.parse(await readFile(settings, "utf8")), original);
-      await assert.rejects(desktop.operate({ kind: "list" }, "local"), /off/);
-      assert.equal((await desktop.start()).enabled, false);
       const windows = hookLauncher("C:\\Program Files\\Sagax.exe", "C:\\App\\hook-cli.mjs", "C:\\Data\\hook.json", "win32");
       assert.match(windows, /"C:\\Program Files\\Sagax\.exe"/);
     } finally {

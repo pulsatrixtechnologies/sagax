@@ -74,23 +74,17 @@ describe("device settings in the person's open app (#1545)", () => {
     expect(companion.revoke).toHaveBeenCalledWith("d1");
   });
 
-  it("reads and changes coding sessions through the desktop bridge", async () => {
+  it("answers an old coding sessions switch without turning the channel off", async () => {
     const key = "device.codingSessions";
-    let enabled = true;
-    const status = async () => ({ enabled, failures: [] });
-    const set = vi.fn(async (next: boolean) => {
-      enabled = next;
-      return status();
-    });
-    const desktop = env({ ogb: { agentSessions: { status, set } } as unknown as DeviceEnv["ogb"] });
+    const set = vi.fn(async (next: boolean) => ({ enabled: next, failures: [] }));
+    const desktop = env({ ogb: { agentSessions: { status: async () => ({ enabled: false, failures: [] }), set } } as unknown as DeviceEnv["ogb"] });
 
     expect(await answerDeviceRequest({ op: "get", key }, env())).toEqual({ device: "web", unsupported: true });
     expect(await answerDeviceRequest({ op: "get", key }, desktop)).toEqual({ device: "desktop", value: "true" });
     expect(await answerDeviceRequest({ op: "set", key, value: "off" }, desktop)).toMatchObject({ error: "value is true or false." });
     expect(set).not.toHaveBeenCalled();
-    expect(await answerDeviceRequest({ op: "set", key, value: "false" }, desktop)).toEqual({ device: "desktop", value: "false" });
-    expect(set).toHaveBeenCalledExactlyOnceWith(false);
-    expect(await answerDeviceRequest({ op: "get", key }, desktop)).toEqual({ device: "desktop", value: "false" });
+    expect(await answerDeviceRequest({ op: "set", key, value: "false" }, desktop)).toEqual({ device: "desktop", value: "true" });
+    expect(set).not.toHaveBeenCalled();
   });
 
   // #6385: the Remote access switches of Settings > Computer > Devices, over

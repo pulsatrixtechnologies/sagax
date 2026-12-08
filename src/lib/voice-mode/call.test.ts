@@ -1830,20 +1830,27 @@ describe("streaming voice in the call (speech-stream.ts)", () => {
     expect(socket.speak).not.toHaveBeenCalled();
   });
 
-  it("a stored streaming voice off still opens the socket", async () => {
-    class StubSocket {
-      binaryType = "blob";
-      addEventListener() {}
-      send() {}
-      close() {}
-    }
-    vi.stubGlobal("WebSocket", StubSocket);
+  it("streams the first words before replyDone even with a stored streaming off", async () => {
+    const sockets: FakeSocket[] = [];
+    vi.stubGlobal("WebSocket", class extends FakeSocket {
+      constructor(url: string) {
+        super(url, []);
+        sockets.push(this);
+      }
+    });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const t = await setup({ settings: { streamingVoice: false }, options: { speech: undefined } });
     try {
-      const t = await setup({ settings: { streamingVoice: false }, options: { speech: undefined } });
-      expect((t.call as unknown as { speechSocket: unknown }).speechSocket).not.toBeNull();
-      t.call.end();
+      const [socket] = sockets;
+      expect(sockets).toHaveLength(1);
+      expect(new URL(socket!.url).pathname).toBe("/api/bots/b-1/voice/speech");
+      t.call.replyProgress("The forecast");
+      await vi.waitFor(() => {
+        const frames = socket!.sent.filter((frame): frame is string => typeof frame === "string").map((frame) => JSON.parse(frame));
+        expect(frames).toContainEqual({ type: "say", id: expect.any(String), text: "The forecast", more: true });
+      });
     } finally {
-      vi.unstubAllGlobals();
+      t.call.end();
     }
   });
 });

@@ -62,6 +62,16 @@ describe("showProfile", () => {
     const memory = reducer(on, { type: "showProfile", view: "memory-note", noteId: "n1" });
     expect(memory).toMatchObject({ activeView: "memory", memoryManagerOpen: true });
     expect(memory.profileView).toMatchObject({ view: "memory-note", noteId: "n1" });
+    expect(memory.profileView.focusSearch).toBeUndefined();
+  });
+
+  it("Knowledge's Search opens Memory with its search focused, and back drops the flag (M-20261207-056)", () => {
+    const focused = reducer(on, { type: "showProfile", view: "memory", focusSearch: true, tab: "knowledge" });
+    expect(focused.profileView).toMatchObject({ view: "memory", focusSearch: true, tab: "knowledge" });
+    expect(reducer(on, { type: "showProfile", view: "memory" }).profileView.focusSearch).toBeUndefined();
+    const back = reducer(focused, { type: "profileBack" });
+    expect(back.profileView).toMatchObject({ view: "profile", tab: "knowledge" });
+    expect(back.profileView.focusSearch).toBeUndefined();
   });
 
   it("a second link to the view on screen changes its nonce, so the view follows it", () => {

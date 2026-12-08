@@ -157,4 +157,49 @@ describe("Custom rules on the profile page (plain)", () => {
     expect(section.querySelector("[data-custom-rule-add]")).toBeNull();
     expectPlain(container.innerHTML);
   });
+
+  it("with no bot, lists only the rules every bot follows and saves a new one for all of them (M-20261207-056)", async () => {
+    fixture.api.mockResolvedValue({
+      rules: [
+        { id: "r-bot", when: "reading files", behavior: "allow", botId: "pepper", enabled: true, riskScope: [], startedBy: null, createdAt: 2, updatedAt: 2, compiled: { recognized: true, commands: [] } },
+        { id: "r-all", when: "sending an email", behavior: "deny", botId: null, enabled: true, riskScope: [], startedBy: null, createdAt: 1, updatedAt: 1, compiled: { recognized: true, commands: [] } },
+        { id: "r-org", when: "paying", behavior: "deny", botId: null, enabled: true, riskScope: [], startedBy: null, org: true, createdAt: 3, updatedAt: 3, compiled: { recognized: true, commands: [] } },
+      ],
+      orgPolicy: { alwaysAllow: true },
+      products: [],
+    });
+    act(() => root.render(plainSurface(createElement(CustomRulesCard, {}))));
+    await flush();
+    expect(fixture.api.mock.calls[0]?.[0]).toBe("/api/custom-rules");
+    const section = container.querySelector("[data-custom-rules]")!;
+    expect(section.getAttribute("data-custom-rules")).toBe("2");
+    expect(section.textContent).toContain("When your bots want to:");
+    expect(section.textContent).toContain("sending an email");
+    expect(section.textContent).not.toContain("reading files");
+    const add = section.querySelector<HTMLButtonElement>("[data-custom-rule-add]")!;
+    await act(async () => { add.click(); });
+    await flush();
+    const form = container.querySelector("[data-custom-rule-form]")!;
+    const applies = form.querySelector<HTMLButtonElement>('[aria-label="Applies to"]')!;
+    expect(applies.textContent).toContain("All my bots");
+    await act(async () => { applies.click(); });
+    await flush();
+    const options = [...document.querySelectorAll('[role="option"]')].map((node) => node.textContent ?? "");
+    expect(options).toContain("All my bots");
+    expect(options).not.toContain("This bot");
+    expect(options).not.toContain("Bots I choose");
+    const area = form.querySelector("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "read the notes");
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const save = [...form.querySelectorAll("button")].find((button) => button.textContent === "Save rule")!;
+    expect(save.disabled).toBe(false);
+    await act(async () => { save.click(); });
+    await flush();
+    const post = fixture.api.mock.calls.find((call) => (call[1] as { method?: string } | undefined)?.method === "POST");
+    if (!post) throw new Error("the new rule was not saved");
+    expect(post[0]).toBe("/api/custom-rules");
+    expect(JSON.parse((post[1] as { body: string }).body)).toMatchObject({ when: "read the notes", botId: null });
+  });
 });

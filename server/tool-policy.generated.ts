@@ -746,7 +746,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"POST","kind":"pattern","route":"^\\/api\\/me\\/credentials\\/([a-z0-9]{8,40})(?:\\/(notes|grants)(?:\\/([\\w-]{1,128}))?)?$","tier":"admin","readOnly":false,"scope":"me:admin","defaultEnabled":false},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/me\\/credentials\\/([a-z0-9]{8,40})\\/reveal$","tier":"admin","readOnly":false,"scope":"me:admin","defaultEnabled":false},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/me\\/credentials\\/purchases\\/(pay_[a-f0-9]{16})\\/answer$","tier":"admin","readOnly":false,"scope":"me:admin","defaultEnabled":false},
-  {"method":"ANY","kind":"pattern","route":"^\\/api\\/me\\/desktop-bridge\\/computers\\/(rename|remove|access)$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
+  {"method":"ANY","kind":"pattern","route":"^\\/api\\/me\\/desktop-bridge\\/computers\\/(rename|remove|access|order)$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/me\\/device-settings\\/requests\\/([\\w-]{1,64})$","tier":"admin","readOnly":false,"scope":"me:admin","defaultEnabled":false},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/me\\/engines\\/([\\w.-]+)\\/login\\/(start|complete|cancel|sign-out)$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/me\\/engines\\/([\\w.-]+)\\/login\\/status$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},

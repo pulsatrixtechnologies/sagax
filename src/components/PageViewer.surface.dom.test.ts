@@ -120,6 +120,38 @@ describe("the open page", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("in a window of its own there is no × at all: the system's window buttons close the window (M-20261207-067)", async () => {
+    const onClose = vi.fn();
+    (window as unknown as { artifactWindowSelf: unknown }).artifactWindowSelf = {
+      fitContent: async () => null,
+      isAlwaysOnTop: async () => false,
+      setAlwaysOnTop: async () => true,
+      onPointer: () => () => {},
+    };
+    try {
+      render({ follow: true, onClose });
+      await flush();
+      expect(host.querySelector("[data-page-close]")).toBeNull();
+      // the bar keeps its row and its other controls; nothing was disabled
+      expect(host.querySelector("[data-page-download]")).not.toBeNull();
+      expect(host.querySelector("[data-page-title]")).not.toBeNull();
+    } finally {
+      delete (window as unknown as { artifactWindowSelf?: unknown }).artifactWindowSelf;
+    }
+  });
+
+  it("over its conversation (My apps, a bot) the × stays, and closes (D-20261207-005)", async () => {
+    const onClose = vi.fn();
+    // even followed (My apps opens it in a window), with no own-window
+    // bridge it is the main window's bar: the × stays
+    render({ follow: true, onClose });
+    await flush();
+    const close = host.querySelector("[data-page-close]") as HTMLButtonElement;
+    expect(close).not.toBeNull();
+    act(() => close.click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("offers Always on top only in an own desktop window (#2046)", async () => {
     render({ follow: true });
     await flush();

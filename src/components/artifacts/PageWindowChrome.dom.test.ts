@@ -357,11 +357,14 @@ describe("a page's own window: its header keeps clear of the system's buttons an
     for (const platform of ["darwin", "win32"] as const) {
       const header = await surface(platform);
       const strip = header.querySelector("[data-page-drag]")!;
-      const named = headerControls(header);
-      // ×, last refresh, title pill, Download, pin, « ⋯ », Full screen, Share
-      for (const selector of ["[data-page-close]", "[data-page-refreshed]", "[data-page-title]", "[data-page-download]", "[data-page-pin-bar]", "[data-page-more] button, button[data-page-more]", "[data-page-fullscreen]", "[data-page-share]"]) {
+      // data-page-drag is the bar's own drag strip, not a control
+      const named = headerControls(header).filter((control) => !control.hasAttribute("data-page-drag"));
+      // last refresh, title pill, Download, pin, « ⋯ », Full screen, Share.
+      // No × in the bar: the system's buttons close the window (M-20261207-067).
+      for (const selector of ["[data-page-refreshed]", "[data-page-title]", "[data-page-download]", "[data-page-pin-bar]", "[data-page-more] button, button[data-page-more]", "[data-page-fullscreen]", "[data-page-share]"]) {
         expect(header.querySelector(selector), `${platform}: ${selector}`).not.toBeNull();
       }
+      expect(header.querySelector("[data-page-close]"), platform).toBeNull();
       for (const control of named) {
         expect(effective(control), `${platform}: ${control.outerHTML.slice(0, 80)}`).toBe("no-drag");
         expect(after(strip, control)).toBe(true);
@@ -432,14 +435,16 @@ describe("a page's own window: the other screens keep a drag strip and a way to 
     expect(effective(host.querySelector("button[aria-label='Close']"))).toBe("no-drag");
   });
 
-  it("the app deleted: the bar stays a row above the screen, its × and the page's Close click", async () => {
+  it("the app deleted: the bar stays a row above the screen, the page's Close clicks", async () => {
     deleted = true;
     for (const platform of ["darwin", "win32"] as const) {
       const header = await surface(platform);
       expect(host.querySelector("[data-page-unavailable='gone']"), platform).not.toBeNull();
       expect(span(header)).toEqual({ top: 0, bottom: 56 });
       expect(effective(header.querySelector("[data-page-drag]")), platform).toBe("drag");
-      expect(effective(header.querySelector("[data-page-close]")), platform).toBe("no-drag");
+      // no × in the bar here either (M-20261207-067); the screen's own Close
+      // is the way back, next to the system's buttons
+      expect(header.querySelector("[data-page-close]"), platform).toBeNull();
       // the screen and its Close are under the bar, in the page's no-drag column
       const close = host.querySelector("[data-page-unavailable-close]")!;
       const column = [...host.querySelector("[data-page-surface]")!.children].find((child) => child.contains(close))!;

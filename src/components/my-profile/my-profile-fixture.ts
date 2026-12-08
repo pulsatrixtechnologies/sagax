@@ -35,6 +35,10 @@ export interface ProfileFixture {
   routines?: Routine[];
   groups?: Group[];
   webhooks?: WebhookTrigger[];
+  /** Published apps `GET /api/pages` answers with. Absent: an empty list. */
+  pages?: Array<{ id: string; title: string; status: string; expired?: boolean; expiresAt?: number | null }>;
+  /** Bot ids marked hidden, so a featured bot of theirs drops its tile. */
+  hiddenBotIds?: string[];
 }
 
 export function profileSnapshot(data: "full" | "empty", settings: Partial<AchievementSnapshot["settings"]> = {}): AchievementSnapshot {
@@ -87,7 +91,7 @@ function usageAnswer(query: string, empty = false): unknown {
   };
 }
 
-function answer(path: string, options: Required<Pick<ProfileFixture, "organization" | "data">>): unknown {
+function answer(path: string, options: Required<Pick<ProfileFixture, "organization" | "data">> & Pick<ProfileFixture, "pages">): unknown {
   const full = options.data === "full";
   if (path.startsWith("/api/me/usage")) {
     // a server from before the per-person usage route: the tab says so, it never invents a figure
@@ -95,6 +99,7 @@ function answer(path: string, options: Required<Pick<ProfileFixture, "organizati
     const query = path.includes("?") ? path.slice(path.indexOf("?") + 1) : "";
     return usageAnswer(query, options.data === "empty");
   }
+  if (path === "/api/pages") return { pages: options.pages ?? [] };
   if (path === "/api/me/profile-summary") {
     return options.data === "none" ? null : {
       memory: full ? { notes: 128, proposals: 2, pinned: null } : { notes: 0, proposals: 0, pinned: null },
@@ -144,7 +149,7 @@ export interface MountedProfile {
 
 /** Mounts the profile's host on `view` and waits for what the page reads. */
 export async function mountProfile(MyProfileHost: (props: { organization: boolean; onRoutinesBack: () => void; onOpenRoom: (id: string) => void }) => unknown, view: "profile" | "profile-edit" | "achievements", fixture: ProfileFixture = {}): Promise<MountedProfile> {
-  const options = { organization: fixture.organization ?? true, data: fixture.data ?? "full" };
+  const options = { organization: fixture.organization ?? true, data: fixture.data ?? "full", pages: fixture.pages ?? [] };
   const asked: string[] = [];
   const saved: unknown[] = [];
   const cards: unknown[] = [];
@@ -192,9 +197,10 @@ export async function mountProfile(MyProfileHost: (props: { organization: boolea
   (window as unknown as { ogb?: unknown }).ogb = fixture.remoteClient ? { remoteClient: { active: true } } : undefined;
 
   const full = options.data === "full";
+  const hiddenBots = new Set(fixture.hiddenBotIds ?? []);
   let state: AppState = reducer({
     ...initialState, connected: true, hydrated: true,
-    bots: full ? BOTS : [], routines: full ? [...ROUTINES, ...(fixture.routines ?? [])] : [], routineRuns: full ? RUNS : [],
+    bots: full ? BOTS.map((entry) => hiddenBots.has(entry.id) ? { ...entry, hidden: true } : entry) : [], routines: full ? [...ROUTINES, ...(fixture.routines ?? [])] : [], routineRuns: full ? RUNS : [],
     groups: fixture.groups ?? [], webhooks: fixture.webhooks ?? [],
     config: { profile: { name: "Sam Rivera", email: "sam@example.test" }, ...(fixture.viewer ? { viewer: fixture.viewer } : {}) } as unknown as AppState["config"],
   }, { type: "showProfile", view });

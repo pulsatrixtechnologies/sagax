@@ -3103,7 +3103,10 @@ page is `appSettingsSubPage` in the store (`toggleAppSettings` with
 `subPage`; any other navigation clears it); register a page in `SUB_PAGES`
 in `SettingsModal.tsx`. About me was the first; it left the settings on
 2026-11-17 (the owner: the person's bots keep it, `sagax_settings`
-`account.aboutMe`), so General > More appearance is the example now. Tests: `src/components/SettingsSubPage.test.ts`,
+`account.aboutMe`). General keeps Mode and Accent as rows. More appearance
+holds the theme gallery and its customizations (M-20261208-042). Advanced
+follows Backups and storage inside System (D-20261208-043). The Mascots
+entry is hidden and its existing sub-page is available (M-20261208-049). Tests: `src/components/SettingsSubPage.test.ts`,
 `src/components/SettingsModal.serverMode.test.ts`.
 
 #### Settings split: Account, Security, Vault, Models, Voice (2026-10-28)

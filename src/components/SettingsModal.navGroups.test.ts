@@ -81,14 +81,15 @@ describe("Settings rail (#4457)", () => {
     expect(nav(render())).toContain("Plus dans Perspicax");
   });
 
-  it("General holds Account, Appearance, Notifications, Mascots and System, with its rows one page further", () => {
+  it("General holds Account, Appearance, Notifications and System, with its rows one page further", () => {
     const html = render();
-    for (const group of ["account", "generalAppearance", "generalNotifications", "generalMascots", "generalSystem"]) expect(html, group).toContain(`data-settings-group="${group}"`);
-    for (const row of ["general.appearance", "general.notifications", "general.mascots", "general.backups"]) expect(html, row).toContain(`data-settings-card="${row}"`);
+    for (const group of ["account", "generalAppearance", "generalNotifications", "generalSystem"]) expect(html, group).toContain(`data-settings-group="${group}"`);
+    for (const row of ["general.appearance", "general.notifications", "general.backups"]) expect(html, row).toContain(`data-settings-card="${row}"`);
+    expect(html).not.toContain('data-settings-card="general.mascots"');
     // the owner 2026-11-17: About me left the settings (the bots keep it)
     expect(html).not.toContain('data-settings-card="general.aboutMe"');
     // the order of the cards
-    const at = ["account", "generalAppearance", "generalNotifications", "generalMascots", "generalSystem"].map((group) => html.indexOf(`data-settings-group="${group}"`));
+    const at = ["account", "generalAppearance", "generalNotifications", "generalSystem"].map((group) => html.indexOf(`data-settings-group="${group}"`));
     expect([...at].sort((x, y) => x - y)).toEqual(at);
   });
 
@@ -122,9 +123,9 @@ describe("Settings rail (#4457)", () => {
     fixture.section = "general";
     const general = render();
     expect(general).toContain('data-settings-card="general.advanced"');
-    // Advanced is the last settings card on General
-    const lastCard = [...general.matchAll(/data-settings-card="([^"]+)"/g)].map((match) => match[1]).at(-1);
-    expect(lastCard).toBe("general.advanced");
+    const system = general.slice(general.indexOf('data-settings-group="generalSystem"')).split("</section>", 1)[0];
+    const cards = [...system.matchAll(/data-settings-card="([^"]+)"/g)].map((match) => match[1]);
+    expect(cards.at(-1)).toBe("general.advanced");
   });
 
   it("keeps Updates on the web (About), with no updater", () => {

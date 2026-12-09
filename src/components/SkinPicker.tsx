@@ -221,7 +221,9 @@ function CustomSwatch({ variant, selected, worn, onWear, preview }: {
   );
 }
 
-export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = true }: {
+export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = true, only }: {
+  /** M-20261208-042: General owns Mode; More appearance owns theme choices. */
+  only?: "mode" | "themes";
   /** #2080 L2: Mode is the first row of Theme; the rest of SkinPicker follows. */
   modeFirst?: boolean;
   /** When set, duo / ambiance / texture / depth only show while true. */
@@ -255,7 +257,7 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
     rerender((n) => n + 1);
   };
 
-  const modeRow = place.family.id !== "retro98" && (
+  const modeRow = only !== "themes" && place.family.id !== "retro98" && (
     <CompactRow label={t("settings.theme.mode")} rowId="skinMode">
       <PillSelect<SkinModeChoice>
         value={mode}
@@ -270,6 +272,7 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
     </CompactRow>
   );
 
+  if (only === "mode") return modeRow;
   return (
     <div data-skin-picker="" className="flex flex-col gap-1">
       {modeFirst && modeRow}

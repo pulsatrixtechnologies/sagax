@@ -34,6 +34,9 @@ import { MicrophonePermissionRow, MicrophoneSettings } from "./MicrophoneSetting
 import { TimeZoneRows } from "./TimeZoneSettings";
 import { SubPageEntry } from "./sub-page-entry";
 
+// M-20261208-049: hide the entry while keeping the Mascots page available.
+const SHOW_MASCOTS = false;
+
 /** Guided tours: one row, two actions kept (app tour and welcome). Mounted
  * on About so Account stays identity-only. */
 export function GuidedToursRow() {
@@ -95,9 +98,8 @@ function LanguageRow() {
  * Account (who is signed in; About me is kept by the bots); Appearance (theme, accent,
  * language, time zone, spell check, send key, then More appearance);
  * Notifications (desktop notifications, the approval chime, then More
- * notifications); Mascots; System (microphone, hardware acceleration, open at
- * login, Shortcuts, Backups and storage); then Advanced (M-20261127-068, the
- * former Developer page). Each card keeps its former page's
+ * notifications); System (microphone, hardware acceleration, open at login,
+ * Shortcuts, Backups and storage, and Advanced). Each card keeps its former page's
  * rules (a remote client shows this desktop's own cards only). On a solo
  * desktop Organization is hidden, so the bot rules stay here under Advanced;
  * a remote client keeps people's tool access here. */
@@ -134,7 +136,7 @@ export function GeneralPage({ remoteActive = false, lockedServer = null }: { rem
         </div>
       )}
 
-      {scope.allowed("appearance") && (
+      {SHOW_MASCOTS && scope.allowed("appearance") && (
         <div data-settings-card="general.mascots">
           <SettingsGroup title={t("settings.group.mascots")} groupId="generalMascots">
             <SubPageEntry id="general.mascots" summary={t("settings.sub.moreMascots.summary")} />
@@ -155,6 +157,8 @@ export function GeneralPage({ remoteActive = false, lockedServer = null }: { rem
           <OpenAtLoginRow />
           <SubPageEntry id="general.shortcuts" summary={t("settings.sub.shortcuts.summary")} />
           <SubPageEntry id="general.backups" summary={t("settings.sub.backups.summary")} />
+          {/* D-20261208-043: Advanced is the last row of System. */}
+          <SubPageEntry id="general.advanced" summary={t("settings.sub.advanced.summary")} />
         </SettingsGroup>
       </div>
 
@@ -167,10 +171,6 @@ export function GeneralPage({ remoteActive = false, lockedServer = null }: { rem
       )}
       {remoteActive && editConfig && <PeopleToolAccessSettings />}
 
-      {/* M-20261127-068: Advanced (former Developer) at the end of General */}
-      <SettingsGroup groupId="generalAdvanced">
-        <SubPageEntry id="general.advanced" summary={t("settings.sub.advanced.summary")} />
-      </SettingsGroup>
     </>
   );
 }

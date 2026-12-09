@@ -196,9 +196,10 @@ describe("Settings → Appearance", () => {
     // #4457: Appearance is General's card; the rest is General > More appearance
     expect(html).toContain('<option value="general" selected="">General</option>');
     expect(html).toContain('data-settings-subpage="general.appearance"');
-    // the skin families (2026-10-19): Midnight is Studio's Neutral variant, on General's Appearance card
+    // The skin families are on More appearance; General keeps the Mode and Accent choices.
+    expect(html).toContain('data-skin-family="studio"');
     fixture.section = "general";
-    expect(render()).toContain('data-skin-family="studio"');
+    expect(render()).not.toContain('data-skin-family="studio"');
     fixture.section = "appearance";
     // one choice for whether and where threads show (2026-10-14)
     expect(html).toContain('aria-label="Conversation threads"');
@@ -213,7 +214,7 @@ describe("Settings → Appearance", () => {
     expect(html).not.toContain("Maximum turn length");
   });
 
-  it("is laid out as Theme, Conversations, Sidebar, Accessibility; the mode and skins on General (#2080 L2, #4457)", () => {
+  it("is laid out as Theme, Conversations, Sidebar, Accessibility; Mode on General and skins in More appearance (#2080 L2, #4457)", () => {
     const html = render();
     const groups = [...html.matchAll(/data-settings-group="([^"]+)"/g)].map((match) => match[1]);
     // #2636: the run card, inspector and turn timing switches are on Developer; #4457: Mascots is General's card
@@ -229,12 +230,15 @@ describe("Settings → Appearance", () => {
     expect(html).not.toContain("all conversation history and running work");
     expect(html).not.toContain("Overrides the skin's font");
     expect(html).not.toContain("Applies instantly.");
-    // Advanced mode left for App; General's Appearance keeps Mode first and the skin grid
+    // General owns Mode and Accent; More appearance owns the skin grid.
     fixture.section = "general";
     const general = render();
     expect(general).toContain('aria-label="Mode"');
     expect(general).toContain('data-settings-row="skinMode"');
-    expect(general).toContain('data-skin-grid=""');
+    expect(general).toContain('aria-label="Accent"');
+    expect(general).not.toContain('data-skin-grid=""');
+    expect(html).toContain('data-skin-grid=""');
+    expect(html).not.toContain('data-settings-row="skinMode"');
     // Background effects fold until Choose is opened
     expect(html).toContain('data-settings-row="backgroundEffects"');
     expect(html).not.toContain('data-effect-grid=""');
@@ -261,9 +265,9 @@ describe("Settings → Appearance", () => {
     expect(fixture.dispatch).not.toHaveBeenCalled();
   });
 
-  it("draws the mascots on General > Mascots > Desktop mascots (#2080 L2, #4457)", () => {
+  it("keeps the Mascots sub-page accessible by its existing route (#2080 L2, #4457)", () => {
     fixture.section = "general";
-    expect(render()).toContain('data-settings-card="general.mascots"');
+    expect(render()).not.toContain('data-settings-card="general.mascots"');
     fixture.subPage = "general.mascots";
     const html = render();
     expect(html).toContain('data-settings-group="mascots"');
@@ -405,12 +409,14 @@ describe("Settings → Appearance", () => {
     expect(html).not.toContain('<option value="companion"');
     expect(html).not.toContain('<option value="providers">');
     expect(html).not.toContain('<option value="security">');
-    expect(html).toContain('data-skin-family="studio"');
+    expect(html).toContain('data-settings-row="skinMode"');
+    expect(html).not.toContain('data-skin-family="studio"');
     // this computer's notification switches stay reachable from a remote page
     expect(html).toContain('data-settings-card="general.notifications"');
     expect(html).not.toContain('data-settings-card="general.backups"');
     fixture.section = "appearance";
     const more = render();
+    expect(more).toContain('data-skin-family="studio"');
     expect(more).toContain('aria-label="Conversation threads"');
     expect(more).toContain('aria-label="Choose sidebar density"');
     expect(more).not.toContain('aria-label="Show tool calls in chat"');
@@ -482,6 +488,8 @@ describe("Settings → Appearance", () => {
     const html = render();
     expect(html).toMatch(/<h2[^>]*>Servers<\/h2>/);
     fixture.section = "general";
+    expect(render()).toContain('data-settings-row="skinMode"');
+    fixture.subPage = "general.appearance";
     expect(render()).toContain('data-skin-family="studio"');
   });
 });

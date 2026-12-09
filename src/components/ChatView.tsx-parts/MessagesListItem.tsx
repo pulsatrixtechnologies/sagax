@@ -469,12 +469,13 @@ export function MessagesListItem({
         return m.secret ? <SecretRequestCard botId={botId} threadId={threadId} message={m} /> : null;
       case "signin":
         return m.signIn ? <SignInRequestCard botId={botId} botName={botName} threadId={threadId} message={m} /> : null;
-      case "options":
-        if (m.relayVia) {
-          const card = optionsCardRow({ message: m, transcript, botId, botName, threadId });
-          return card && <><RelayProvenance message={m} bots={bots} self={bots.find((candidate) => candidate.id === botId)} />{card}</>;
-        }
-        return optionsCardRow({ message: m, transcript, botId, botName, threadId });
+      case "options": {
+        const approvalBot = m.card?.approvalOrigin
+          ? bots.find((candidate) => candidate.id === m.from?.botId)
+          : bots.find((candidate) => candidate.id === botId) ?? { id: botId, name: botName };
+        const row = optionsCardRow({ message: m, transcript, botId, botName, threadId, approvalBot, pinnedHistory });
+        return row && m.relayVia ? <><RelayProvenance message={m} bots={bots} self={bots.find((candidate) => candidate.id === botId)} />{row}</> : row;
+      }
       case "widget":
         // bot-authored and persisted: one that throws while drawing falls back to its text
         return <MessageBoundary fallbackText={m.text ?? ""}><WidgetMessage botId={botId} threadId={threadId} message={m} /></MessageBoundary>;

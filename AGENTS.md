@@ -94,6 +94,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Approvals and access
 
+- Answer approvals in the chat card. An off-screen reminder leads to it (D-20261208-096).
 - Every approval card offers Always allow, which saves an owner rule the person lists and revokes in Settings > Security; never a card without it (2026-10-19, 2026-11-05).
 - Always allow never answers for another person's environment, a guest's turn or a question, and never a security key the person chose (step-up wins); a meeting join card offers it for that provider (2026-10-19, 2026-11-26, #3367).
 - Full access is one decision, `server/approvals/full-access-gate.ts`: never fix a Full card on one surface alone; add the surface to the gate and a regression to `full-access-gate.regressions.test.ts` (2026-11-02, #1905).

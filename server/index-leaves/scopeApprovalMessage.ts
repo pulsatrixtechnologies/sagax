@@ -1,6 +1,10 @@
 // @ts-nocheck
 /** scopeApprovalMessage (#1388). Pure move from server/index.ts. */
 import { approvalAudience, approvalDelivery } from "../approvals/approval-audience.ts";
+import { serverApprovalWords } from "../approvals/approval-words.ts";
+import english from "../../src/locales/en.json" with { type: "json" };
+import type { WireMessage } from "../../shared/wire.ts";
+import { redactSecretsInText } from "../../shared/redact.ts";
 export type Host = Record<string, any>;
 
 export function createScopeApprovalMessage(getHost: () => Host): any {
@@ -26,12 +30,28 @@ function scopeApprovalMessage<T>(threadId: string, message: T, viewer: ApprovalV
     ? approvalAudience({ ownerUserId: host.cardAnswererId(bot, threadId, row.card as { destinationAnswerer?: unknown } | undefined), host: host.approvalHostOf(bot) })
     : { userId: "\0", deviceId: null as string | null };
   const ownerName = bot ? host.approvalOwnerName(audience.userId) : "the owner";
-  return approvalDelivery({
+  const projected = approvalDelivery({
     audience,
     viewer,
     message: message as { card?: unknown },
     ownerName
   }) as T;
+  // The plain text carries the same audience as the rich request. Storing
+  // it on the row would bypass the card-only projection in a shared chat.
+  if (projected !== message) return projected;
+  const { card, text } = message as Pick<WireMessage, "card" | "text">;
+  if (!card?.plain || text) return projected;
+  const words = serverApprovalWords(card.plain.locale);
+  const status = card.expired ? "approval.pill.expired"
+    : card.skipped ? "approval.pill.skipped"
+      : card.answered === "deny" ? "approval.status.denied"
+        : card.answered === "allow" ? (
+            card.alwaysAllowed || card.customRuleSaved || card.ruleSaved?.behavior === "allow" ? "approval.pill.alwaysAllowed" : "approval.pill.allowedOnce"
+          ) : undefined;
+  const translated = status && words.t(status);
+  const heading = status ? (translated === status ? english[status] : translated) : card.plain.title;
+  return { ...message, text: redactSecretsInText([heading, card.plain.line].filter(Boolean).join("\n")) };
+
 
 }
   return scopeApprovalMessage;

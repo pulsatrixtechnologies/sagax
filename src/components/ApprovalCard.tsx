@@ -21,6 +21,7 @@ import { cronIsDescribed, cronScheduleLabel } from "../../shared/cron-label";
 import { humanizeToolIds } from "../../shared/tool-display-name";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/profile-request";
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
+import { InlineApproval } from "./InlineApproval";
 import { readableError } from "@/lib/plain-error";
 
 interface ToolLabels {
@@ -278,6 +279,7 @@ export function toolLabel(tool?: string, input?: string, hints?: ToolHints): str
  * technical details. A command or URL stays visible: it is what runs. */
 export interface ToolApprovalView {
   title: string;
+  action?: string;
   summary?: string;
   risk?: ApprovalRisk;
   /** a command, URL or question: readable as is, shown under the title */
@@ -317,6 +319,7 @@ export function toolApprovalView(card: OptionCardData, botName?: string): ToolAp
     title: outbound ? outbound.headline : botName?.trim()
       ? t("approval.card.namedWantsTo", { name: botName.trim(), action: words.action })
       : t("approval.card.wantsTo", { action: words.action }),
+    action: outbound?.headline || (words.action !== tool ? words.action : undefined),
     summary: outbound?.summary || humanSubtitle || described.summary || (words.line !== shown ? words.line : undefined),
     risk: described.risk,
     plain: humanSubtitle ? undefined : shown,
@@ -493,6 +496,7 @@ export function ApprovalCard({
   bot,
   message,
   threadId,
+  inline,
 }: {
   /** who is asking, for the "Name wants to …" line */
   bot?: Pick<Bot, "name">;
@@ -500,6 +504,7 @@ export function ApprovalCard({
   /** the conversation the card is in, for Undo on a change that applied
    * without a person */
   threadId?: string;
+  inline?: { bot?: Pick<Bot, "id" | "name" | "allowedRecipients">; groupId?: string; conversationBotId?: string };
 }) {
   const card = message.card;
   if (!card) return null;
@@ -561,6 +566,7 @@ export function ApprovalCard({
       ? t("approval.card.namedWantsTo", { name: bot.name, action: toolLabel(displayTool) })
       : t("approval.card.wantsTo", { action: toolLabel(displayTool) }));
   const open = !settled && !expired;
+  if (open && inline && threadId && !card.meetingRequest && !card.phoneCallConsent) return <InlineApproval key={message.id} message={message} threadId={threadId} askerName={bot?.name} {...inline} />;
 
   // One card per request (2026-10-15): the box above the composer shows
   // a tool request in full with its buttons; the thread only says it waits,

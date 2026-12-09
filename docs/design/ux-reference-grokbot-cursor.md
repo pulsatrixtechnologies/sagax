@@ -1931,8 +1931,8 @@ barre. Un point qui ne s'applique pas se dit, il ne se saute pas.
 2. Chaque information et chaque action de l'écran d'avant a une place (liste avant et
    après jointe).
 3. Chaque option n'existe qu'à un endroit ; les autres surfaces y mènent par un lien.
-   Un état se dit une fois : une demande qui attend n'est dessinée que sur la carte
-   épinglée, jamais aussi dans la conversation (#3681).
+   Un état se dit une fois. Une approbation se traite dans sa carte de conversation
+   (D-20261208-096). Les autres demandes épinglées gardent une seule surface (#3681).
 4. Aucune fenêtre modale hors confirmation destructive ou exception listée (principe 5) ;
    le choix panneau, vue ou popover suit le tableau du principe.
 5. Seuls les composants partagés (réglages, cartes, rangées, pilules, cartes de
@@ -3008,6 +3008,12 @@ Electron restart (no HMR); launch-test them before committing.
   header's own figures. User docs: `apps/docs/content/docs/features/floating-bots.mdx`.
 
 ### 8.4 Cartes et questions dans le chat
+
+#### Approbation dans la conversation (D-20261208-096)
+
+La carte nomme le bot, montre les faits de l'appel ainsi que l'échéance du
+serveur quand elle existe. Les actions de décision restent dans la carte.
+Quand elle sort de l'écran, un rappel dans le composeur ramène à son message.
 
 #### One look for every interactive question (2026-10-20)
 

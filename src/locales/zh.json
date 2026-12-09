@@ -530,6 +530,8 @@
   "approval.action.update": "更新",
   "approval.action.enable": "启用",
   "approval.action.confirm": "确认",
+  "approval.card.expiresIn": "将在 {time} 后到期",
+  "approval.card.reviewPending": "查看待处理的审批",
   "approval.action.allowOnce": "允许一次",
   "sidebar.preview.waitingOnTeammate": "正在等待队友…",
   "task.waitingOnTeammate": "等待队友",

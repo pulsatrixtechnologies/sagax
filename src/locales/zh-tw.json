@@ -104,6 +104,8 @@
   "approval.action.update": "更新",
   "approval.action.enable": "啟用",
   "approval.action.confirm": "確認",
+  "approval.card.expiresIn": "將在 {time} 後到期",
+  "approval.card.reviewPending": "查看待處理的核准",
   "approval.action.allowOnce": "允許一次",
   "approval.held.native": "這項操作需要你向服務供應商核准。",
   "approval.held.sandbox": "這會變更服務供應商的沙箱環境，因此只有「完整存取權」才能自動核准。",

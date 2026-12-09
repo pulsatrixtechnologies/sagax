@@ -15,6 +15,7 @@ import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody } from "@/components/ProposalBody";
 import { adminWaitingLine, adminWaitsOnServerRight, adminWillAnswerLine, toolApprovalView, toolLabel } from "./ApprovalCard";
+import { ApprovalFacts } from "./ApprovalFacts";
 import { ApprovalHeading, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
@@ -228,12 +229,14 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   allowAllReadOnly,
   controls,
   askerName,
+  inline = false,
 }: {
   pending: Pending;
   count: number;
   index: number;
   /** who asks, for the "Name wants to" title */
-  bot?: Bot;
+  bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
+  inline?: boolean;
   onPrevious?: () => void;
   onNext?: () => void;
   /** several read-only requests wait: allow them all at once */
@@ -264,7 +267,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const titleName = relayAsk?.by?.trim() && relayAsk.for?.trim()
     ? t("chat.relayVia.botForPerson", { bot: relayAsk.by.trim(), person: relayAsk.for.trim() })
     : relayAsk?.by?.trim() || bot?.name;
-  const view = !proposal && card ? toolApprovalView(card, titleName) : undefined;
+  const view = !proposal && card ? toolApprovalView(card, inline ? undefined : titleName) : undefined;
   // #3414: the bot is named once, in the title. A background conversation's
   // card (another bot, a proactive wake) says who asked only when that is
   // not the bot the title already names. An empty askedBy (a conversation an
@@ -278,12 +281,15 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // A proposal's title ("Enable this learned skill") and a tool title built
   // without a bot name never say who asks: one quiet line does, so a card
   // over a room's composer still names the bot it waits on.
-  const title = view ? view.title : label(pending);
+  const inlineAction = view?.action;
+  const title = !view ? label(pending) : !inline ? view.title
+    : inlineAction ? inlineAction[0]!.toLocaleUpperCase() + inlineAction.slice(1) : t("approval.aria.pending");
+  const identity = inline ? titleName ?? askerName ?? pending.askedBy : undefined;
   // an organization approval's asker is the member's bot the title names,
   // never the admin's own bot whose chat holds the card
   const asker = relayAsk?.by?.trim() || askerName?.trim() || bot?.name?.trim();
   const askerLine = !askedByLine && asker && !title.includes(asker) ? t("approval.askedByBot", { name: asker }) : undefined;
-  const whoLine = askedByLine ?? askerLine;
+  const whoLine = identity ? undefined : askedByLine ?? askerLine;
   // never truncated: long commands wrap and scroll
   const visibleText = proposal ? pending.detail : pending.commandAllowlist?.command ?? view?.plain;
   // the command that runs, on its own line when the summary does not say it
@@ -304,6 +310,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       }
       className="px-4 pt-3"
     >
+      {identity && <div className="mb-1 break-words ps-[23px] text-[12px] text-ink-secondary">{identity}</div>}
       <ApprovalHeading
         title={<span aria-live="polite">{title}</span>}
         summary={view?.summary}
@@ -313,7 +320,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             {/* what runs stays readable on the card (deciding on it never
                 takes a click); the whole of it and the arguments fold below */}
             {commandLine && (
-              <code className="min-w-0 truncate font-mono text-[12px] text-ink-secondary" title={commandLine} data-approval-command="">{commandLine.replace(/\s+/g, " ")}</code>
+              <code className={cn("min-w-0 font-mono text-[12px] text-ink-secondary", inline ? "whitespace-pre-wrap break-all" : "truncate")} title={commandLine} data-approval-command="">{inline ? commandLine : commandLine.replace(/\s+/g, " ")}</code>
             )}
             {whoLine && (
               <span className="flex min-w-0 items-center gap-1.5" data-approval-asked-by={askedByLine ? pending.threadId : undefined} data-approval-asker={askerLine ? "" : undefined}>
@@ -350,7 +357,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           </>
         ) : undefined}
       />
-      {!proposal && (visibleText || view?.args || pending.tool) && (
+      {inline && view && <ApprovalFacts view={view} tool={pending.tool} shownText={commandLine} />}
+      {!inline && !proposal && (visibleText || view?.args || pending.tool) && (
         // #3414: the raw detail (the command, the arguments) stays behind
         // one quiet, folded "Details", the way the chat's step rows open
         <div className="ms-[23px] mt-1" data-approval-preview={detailsOpen ? "open" : "closed"}>
@@ -436,11 +444,11 @@ export function PendingApprovalActions({
   pending: Pending;
   threadId: string;
   /** who asked — "always allow" is remembered against them */
-  bot?: Bot;
+  bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
   onCancelTurn: () => void;
   /** "inbox": the Approvals screen's large Yes / No, the same answers and
    * the same remembered grants as the composer's row */
-  variant?: "composer" | "inbox";
+  variant?: "composer" | "inbox" | "inline";
   /** told once an answer was sent (the Approvals screen shows what follows) */
   onDecided?: (behavior: "allow" | "deny") => void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
@@ -684,15 +692,15 @@ export function PendingApprovalActions({
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions="composer">
+    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={variant}>
       {appLine}
       {riskHint}
-      <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+      <div className={cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>
         <button
           type="button"
           onClick={() => decide("deny")}
           autoFocus={isTeamSetup}
-          className={cn(ASK_CHIP, "border-transparent bg-ink/[0.07] text-danger hover:bg-danger/10")}
+          className={cn(ASK_CHIP, variant === "inline" ? "me-auto bg-ink/[0.07] text-ink" : "border-transparent bg-ink/[0.07] text-danger hover:bg-danger/10")}
         >
           {denyLabel}
         </button>
@@ -715,7 +723,7 @@ export function PendingApprovalActions({
  * allowed list, then this request is allowed once. The list screen is not
  * redrawn here. */
 function AlwaysAllowRecipients({ bot, keys, className, onSaved }: {
-  bot: Bot;
+  bot: Pick<Bot, "id" | "name" | "allowedRecipients">;
   keys: string[];
   className: string;
   onSaved: () => void;
@@ -775,7 +783,7 @@ function AlwaysAllowRecipients({ bot, keys, className, onSaved }: {
  * (2026-10-20): the rule can be changed in Settings > Security. */
 function AlwaysAllowCandidate({ candidate, bot, threadId, requestId, className, onSaved }: {
   candidate: NonNullable<NonNullable<Message["card"]>["customRuleCandidate"]>;
-  bot: Bot;
+  bot: Pick<Bot, "id" | "name" | "allowedRecipients">;
   threadId: string;
   requestId: string;
   className: string;

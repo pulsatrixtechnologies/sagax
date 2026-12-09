@@ -23,6 +23,7 @@ struct ApprovalDock: View {
     var pager: PinnedPager? = nil
     /// The asks "Allow all read-only" may cover: every approval waiting.
     var readOnlyPool: [PendingApproval]? = nil
+    var inline = false
     @EnvironmentObject private var session: Session
     @State private var requestId: String?
     @State private var answering = false
@@ -143,6 +144,7 @@ struct ApprovalDock: View {
                     success: Theme.success, danger: Theme.danger, font: { .system(size: $0, weight: $1) }
                 ))
 
+                if inline, let expiresAt = pending.card.expiresAt { expiry(expiresAt) }
                 actions(pending)
             }
             .padding(14)
@@ -310,6 +312,9 @@ struct ApprovalDock: View {
             .padding(.top, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
 
+            if inline, let expiresAt = card.expiresAt {
+                expiry(expiresAt).padding(.horizontal, 16)
+            }
             HStack(spacing: 8) {
                 if actions.cancelTurn || actions.waitingForAdmin {
                     Button { run { await session.cancelTurn(for: pending, in: chat) } } label: {
@@ -424,6 +429,24 @@ struct ApprovalDock: View {
     }
 
     // MARK: Parts
+
+    private func expiry(_ timestamp: Double) -> some View {
+        let deadline = Date(timeIntervalSince1970: timestamp / 1000)
+        return TimelineView(.periodic(from: .now, by: 1)) { clock in
+            Label {
+                if clock.date >= deadline {
+                    Text("Expired")
+                } else {
+                    let seconds = max(0, Int(ceil(deadline.timeIntervalSince(clock.date))))
+                    let timer = String(format: "%d:%02d", seconds / 60, seconds % 60)
+                    Text(verbatim: String(format: String(localized: "Expires in %@", defaultValue: "Expires in %@"), timer))
+                }
+            } icon: { Image(systemName: "timer") }
+            .font(.system(size: 12))
+            .foregroundStyle(Theme.textSecondary)
+            .accessibilityLabel(Text(deadline.formatted(date: .abbreviated, time: .standard)))
+        }
+    }
 
     private func heading(_ pending: PendingApproval) -> String {
         switch ApprovalHeading.of(pending.card) {

@@ -33,6 +33,8 @@
   "achievements.rewardFilter.title": "Dá um título",
   "achievements.settings.showTitle": "Mostrar meu título",
   "achievements.settings.showTitleHint": "O título que você escolheu, abaixo do seu nome na barra lateral, no seu cartão e onde os colegas o veem.",
+  "approval.card.expiresIn": "Expira em {time}",
+  "approval.card.reviewPending": "Revisar aprovação pendente",
   "approval.action.allowOnce": "Permitir uma vez",
   "approval.action.alwaysAllow": "Sempre permitir",
   "approval.action.cancel": "Cancelar",

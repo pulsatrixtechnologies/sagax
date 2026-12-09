@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
-// #3681, the owner's rule (2026-11-11): an ask that waits is drawn once.
-// While the pinned card over the composer holds it, the conversation draws
-// its compact history line (the surrounding words stay); once it is settled its
-// record is back at its place in the conversation. Mounted through the real
-// chat (ChatView: transcript, composer and its pinned card).
+// A waiting question has one pinned surface (#3681). A waiting approval
+// has one surface in the conversation (D-20261208-096). Exercise the real
+// ChatView, including the composer, transcript and receipts.
 import { createElement, type ComponentProps } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -107,16 +105,15 @@ afterEach(async () => {
 });
 
 describe("an ask that waits is drawn once (#3681)", () => {
-  it("draws a waiting question and a waiting approval on the pinned card only, the bot's words staying in the conversation", async () => {
+  it("keeps the question pinned and the approval actionable only in the conversation", async () => {
     await render([person, words, question(), approval(), after]);
     expect(pinned()).not.toBeNull();
-    // one card each: none in the conversation
     expect(transcript().querySelector('[data-mid="q1"] [data-waiting-history]')).not.toBeNull();
-    expect(transcript().querySelector('[data-mid="a1"] [data-waiting-history]')).not.toBeNull();
     expect(transcript().querySelector('[data-ask-card="pending"]')).toBeNull();
     expect(pinned()!.textContent).toContain(QUESTION);
-    // both wait: the pinned card steps through them
-    expect(pinned()!.textContent).toMatch(/1\s*(of|sur)\s*2/);
+    expect(pinned()!.querySelector("[data-approval-stepper], [data-approval-actions]")).toBeNull();
+    expect(transcript().querySelector('[data-mid="a1"] [data-inline-approval="a1"] [data-approval-actions="inline"]')).not.toBeNull();
+    expect(host.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
     // the bot's own words before and after stay
     expect(transcript().textContent).toContain("Two things before I start.");
     expect(transcript().textContent).toContain("I will wait for you.");

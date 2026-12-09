@@ -1,26 +1,37 @@
-// What waits for the person, pinned over the composer (#3415, #3471, the
-// desktop's PinnedWaitingCard): every approval, question, question in words
-// and proposal or offer of the bot, from every topic and its parallel
-// tasks, oldest first, read from the server's one list (Session+Waiting).
-// One item at a time with "1 of N"; answering or skipping one moves the
-// card to the next. Each item is drawn by the card the transcript draws it
-// with, answered in its own conversation, so an item settled in one place
-// is settled in the other. While an item waits here the conversation draws
-// no card for it (#3689, the owner's rule of #3681: one ask, one place);
-// once settled, its record is back at its place (`ChatView.pinnedHeld`).
+// The composer docks questions and proposals and links to approvals outside the viewport.
 import SwiftUI
 import CompanionCore
 
 extension ChatView {
-    /// The pinned card's items.
-    var pinnedEntries: [PinnedWaitingEntry] { session.pinnedEntries(for: current) }
-
-    /// The approvals among them (the field's placeholder says so).
-    var dockApprovals: [PendingApproval] { pinnedEntries.compactMap(\.approval) }
+    /// Approvals are answered in the transcript. The dock still carries the
+    /// other requests that use its composer interactions.
+    var pinnedEntries: [PinnedWaitingEntry] {
+        session.pinnedEntries(for: current).filter { $0.approval == nil }
+    }
 
     @ViewBuilder
     var approvalDock: some View {
         let entries = pinnedEntries
+        if let next = session.pinnedEntries(for: current).first(where: {
+            $0.approval != nil && !visibleApprovalIds.contains($0.message.id)
+        }) {
+            Button {
+                Task {
+                    if next.threadId == threadId {
+                        await session.jump(to: next.message.id, inThread: threadId)
+                    } else if case let .bot(bot) = current {
+                        await session.showLinkMessage(next.message.id, botId: bot.id, threadId: next.threadId)
+                    } else {
+                        await session.jump(to: next.message.id, inThread: next.threadId)
+                    }
+                }
+            } label: {
+                Label("Review pending approval", systemImage: "arrow.turn.left.up")
+                    .font(.system(size: 12))
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("approval-reminder")
+        }
         if !entries.isEmpty {
             PinnedWaitingDock(chat: current, entries: entries)
                 .transition(.slideUp(reduce: reduceMotion))
@@ -89,36 +100,27 @@ struct PinnedWaitingDock: View {
             placeKey = entries[to].id
             placeAt = to
         }
-        Group {
-            if let pending = entry.approval {
-                ApprovalDock(
-                    chat: chat, approvals: [titled(pending)], pager: pager,
-                    readOnlyPool: entries.compactMap(\.approval).map(titled)
-                )
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Text(verbatim: "?")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Theme.readable(MausPalette.color(chat.color)))
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(MausPalette.color(chat.color).opacity(0.15)))
-                            .accessibilityHidden(true)
-                        Text(verbatim: Self.waitingLine(entry.item.botName.isEmpty ? chat.name : entry.item.botName))
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.textSecondary)
-                            .lineLimit(1)
-                            .accessibilityIdentifier("pinned-title")
-                        Spacer(minLength: 0)
-                        if entries.count > 1 { PinnedStepper(pager: pager, ink: Theme.textSecondary) }
-                    }
-                    .padding(.horizontal, 4)
-                    item(entry)
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("pinned-waiting")
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(verbatim: "?")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.readable(MausPalette.color(chat.color)))
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(MausPalette.color(chat.color).opacity(0.15)))
+                    .accessibilityHidden(true)
+                Text(verbatim: Self.waitingLine(entry.item.botName.isEmpty ? chat.name : entry.item.botName))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("pinned-title")
+                Spacer(minLength: 0)
+                if entries.count > 1 { PinnedStepper(pager: pager, ink: Theme.textSecondary) }
             }
+            .padding(.horizontal, 4)
+            item(entry)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("pinned-waiting")
         .id(entry.id)
         .onAppear {
             // the captures open on one item of each kind
@@ -137,16 +139,6 @@ struct PinnedWaitingDock: View {
         guard case var .bot(bot) = chat, bot.threadId != entry.threadId else { return chat }
         bot.threadId = entry.threadId
         return .bot(bot)
-    }
-
-    /// An approval of a parallel task names that task.
-    private func titled(_ pending: PendingApproval) -> PendingApproval {
-        guard case let .bot(bot) = chat, let threadId = pending.threadId,
-              let task = session.state.bot(bot.id)?.tasks?.first(where: { $0.threadId == threadId && $0.parallelOf != nil })
-        else { return pending }
-        var titled = pending
-        titled.parallelTitle = task.title
-        return titled
     }
 
     /// #4440: the skip a routine run's form takes when the server allows one.
@@ -180,6 +172,48 @@ struct PinnedWaitingDock: View {
             )
         } else {
             OptionsKindRow(message: message, chat: place)
+        }
+    }
+}
+
+
+private struct InlineApprovalVisibilityKey: EnvironmentKey {
+    static let defaultValue: ((String, Bool) -> Void)? = nil
+}
+
+private struct InlineApprovalViewportKey: EnvironmentKey {
+    static let defaultValue: CGRect = .zero
+}
+
+extension EnvironmentValues {
+    var inlineApprovalViewport: CGRect {
+        get { self[InlineApprovalViewportKey.self] }
+        set { self[InlineApprovalViewportKey.self] = newValue }
+    }
+
+    var inlineApprovalVisibility: ((String, Bool) -> Void)? {
+        get { self[InlineApprovalVisibilityKey.self] }
+        set { self[InlineApprovalVisibilityKey.self] = newValue }
+    }
+}
+
+struct InlineApprovalVisibility: ViewModifier {
+    @Environment(\.inlineApprovalViewport) private var viewport
+    let id: String
+    let update: (String, Bool) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollVisibilityChange(threshold: 0.01) { visible in update(id, visible) }
+                .onDisappear { update(id, false) }
+        } else {
+            let bounds = viewport
+            content.onGeometryChange(for: Bool.self) { proxy in
+                bounds.intersects(proxy.frame(in: .global))
+            } action: { visible in
+                update(id, visible)
+            }
+            .onDisappear { update(id, false) }
         }
     }
 }

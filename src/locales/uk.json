@@ -113,6 +113,8 @@
   "approval.action.update": "Оновити",
   "approval.action.enable": "Увімкнути",
   "approval.action.confirm": "Підтвердити",
+  "approval.card.expiresIn": "Строк дії спливає за {time}",
+  "approval.card.reviewPending": "Переглянути запит на схвалення",
   "approval.action.allowOnce": "Дозволити раз",
   "approval.held.native": "Провайдер вимагає вашого погодження на цю дію.",
   "approval.held.sandbox": "Це змінює пісочницю провайдера, тому лише Повний доступ може погодити це автоматично.",

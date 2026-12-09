@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from "react";
+import { Timer } from "lucide-react";
+import { markApprovalVisible } from "@/lib/approval-visibility";
+import { useOnScreen } from "@/lib/on-screen";
+import { t } from "@/lib/i18n";
+import type { Bot, Message } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
+import { CardCloseButton } from "./AskCard";
+import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
+import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
+
+export function InlineApproval({ message, threadId, bot, askerName, groupId, conversationBotId }: {
+  message: Message;
+  threadId: string;
+  bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
+  askerName?: string;
+  groupId?: string;
+  conversationBotId?: string;
+}) {
+  const dispatch = useStoreDispatch();
+  const ref = useRef<HTMLDivElement>(null);
+  const onScreen = useOnScreen(ref);
+  useEffect(() => {
+    if (onScreen) return markApprovalVisible(threadId, message.id);
+  }, [onScreen, threadId, message.id]);
+  const [now, setNow] = useState(Date.now);
+  const deadline = message.card?.expiresAt;
+  const seconds = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
+  useEffect(() => {
+    if (deadline === undefined || seconds === 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(1000, Math.max(0, deadline - Date.now())));
+    return () => clearTimeout(timer);
+  }, [deadline, seconds, now]);
+  const pending = pendingApprovals([message])[0];
+  if (!pending) return null;
+  const requestId = message.card?.approvalOrigin?.requestId ?? pending.requestId;
+  const askedIn = pending.threadId ?? threadId;
+  const stop = () => {
+    if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
+    else if (bot || conversationBotId) dispatch({ type: "interrupt", botId: bot?.id ?? conversationBotId!, threadId: askedIn });
+  };
+  const skip = seconds !== 0 && !message.card?.adminApproval && (
+    <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
+  );
+  return (
+    <div ref={ref} data-inline-approval={message.id} data-tour="approval" className="w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring">
+      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={skip} />
+      {deadline !== undefined && seconds !== undefined && (
+        <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">
+          <Timer size={14} aria-hidden="true" />
+          <time dateTime={new Date(deadline).toISOString()} title={new Date(deadline).toLocaleString()} className="tabular-nums">
+            {seconds === 0 ? t("approval.pill.expired") : t("approval.card.expiresIn", { time: countdown(seconds) })}
+          </time>
+        </div>
+      )}
+      {seconds !== 0 && (heldXDraftOf(message)
+        ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} /></div>
+        : <PendingApprovalActions variant="inline" pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} />)}
+    </div>
+  );
+}
+
+function countdown(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const tail = String(seconds % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${String(minutes % 60).padStart(2, "0")}:${tail}` : `${minutes}:${tail}`;
+}

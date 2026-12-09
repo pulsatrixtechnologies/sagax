@@ -71,12 +71,17 @@ describe("writing while an approval waits", () => {
     flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
   };
 
-  it("keeps the box open, says the card stays, and sends past it without answering for the person", () => {
+  it("keeps the box open, links to the pending message, and sends past it without answering", () => {
     mount([approval]);
     const input = container.querySelector("textarea")!;
     expect(input.disabled).toBe(false);
-    expect(input.getAttribute("placeholder")).toBe("Answer the approval above, or write something else: it stays open");
-    expect(container.textContent).toContain("ls -la");
+    expect(input.getAttribute("placeholder")).toBe("Message Atlas");
+    expect(container.textContent).not.toContain("ls -la");
+    expect(container.querySelector("[data-approval-actions]")).toBeNull();
+    const reminder = container.querySelector<HTMLButtonElement>("[data-approval-reminder]")!;
+    expect(reminder.textContent).toContain("Review pending approval");
+    flushSync(() => reminder.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "focusMessage", threadId: bot.threadId, messageId: approval.id });
     sendWithEnter("Pendant que tu attends, note aussi le port");
     const actions = fixture.dispatch.mock.calls.map(([action]) => action);
     expect(actions).toContainEqual(expect.objectContaining({ type: "send", botId: bot.id, text: "Pendant que tu attends, note aussi le port" }));

@@ -65,6 +65,8 @@ struct ChatView: View {
         return Binding(get: { model.text }, set: { if model.text != $0 { model.text = $0 } })
     }
     @State var revealedMessageId: String?
+    @State var visibleApprovalIds: Set<String> = []
+    @State var approvalViewport: CGRect = .zero
     /// Rows and conversation lines kept between renders (#3017, L01).
     @State var layoutMemo = TranscriptLayoutMemo()
     /// The row the "New" line sits above, set when an unread chat opens.
@@ -367,6 +369,11 @@ struct ChatView: View {
         // non-terminating type substitution") when archiving Release.
         AnyView(screen)
         .environment(\.chatLatency, session.chatLatency)
+        .environment(\.inlineApprovalViewport, approvalViewport)
+        .environment(\.inlineApprovalVisibility, session.account?.canWrite(in: threadId) == false ? nil : { id, visible in
+            if visible { visibleApprovalIds.insert(id) }
+            else { visibleApprovalIds.remove(id) }
+        })
         // "Use bot color as accent": this bot's colour while its chat is open
         .modifier(OpenBotAccent(color: current.isBot ? current.color : nil, name: current.isBot ? current.name : nil))
         // The iPad desktop shell: the exchange is a page over the chat
@@ -1014,6 +1021,7 @@ struct ChatView: View {
                 // iPad desktop: an open find bar sits in the column's flow,
                 // so the transcript is cut under it (ChatView.tsx)
                 .modifier(DesktopFindClip(open: desktopChat != nil && finder.isOpen && session.surfaceGate.allows(.findInConversation)))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { approvalViewport = $0 }
                 .overlay(alignment: .top) {
                     // the desktop's header floats over the transcript, unfaded
                     if desktopChat == nil {

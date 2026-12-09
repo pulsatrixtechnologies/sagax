@@ -214,6 +214,8 @@
   "appearance.tile.locked": "{name}, verrouillée. {hint}",
   "approval.action.allowAllReadOnly": "Tout autoriser en lecture seule ({count})",
   "approval.action.allowAllReadOnlyHint": "Autorise seulement les demandes en attente qui ne font que lire des données",
+  "approval.card.expiresIn": "Expire dans {time}",
+  "approval.card.reviewPending": "Voir l’approbation en attente",
   "approval.action.allowOnce": "Permettre une fois",
   "approval.action.alwaysAllow": "Toujours permettre",
   "approval.whyRisk": "Je demande car aucune de tes règles ne couvre ce type : {kinds}. « Toujours permettre » crée une règle qui le couvre.",

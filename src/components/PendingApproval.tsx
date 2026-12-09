@@ -441,6 +441,7 @@ export function PendingApprovalActions({
   bot,
   onCancelTurn,
   variant = "composer",
+  canRemember = true,
   onDecided,
   onDecideFailed,
 }: {
@@ -452,6 +453,7 @@ export function PendingApprovalActions({
   /** "inbox": the Approvals screen's large Yes / No, the same answers and
    * the same remembered grants as the composer's row */
   variant?: "composer" | "inbox" | "inline";
+  canRemember?: boolean;
   /** told once an answer was sent (the Approvals screen shows what follows) */
   onDecided?: (behavior: "allow" | "deny") => void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
@@ -567,7 +569,7 @@ export function PendingApprovalActions({
   // 2026-10-26 (#1065): a card of a file or a folder offers two choices,
   // this file (the exact path) and the whole folder (and its subfolders)
   const ownerRuleFolder = ownerRule && !durableRequest ? pending.message.card?.ownerRuleFolder : undefined;
-  const widening = !orgPolicy.alwaysAllow && !durableRequest ? (
+  const widening = !canRemember ? null : !orgPolicy.alwaysAllow && !durableRequest ? (
     <OrgAlwaysAllowOff />
   ) : recipientKeys && bot ? (
     <AlwaysAllowRecipients

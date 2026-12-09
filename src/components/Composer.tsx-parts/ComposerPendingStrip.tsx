@@ -34,7 +34,7 @@ export function ComposerPendingStrip({
       : storeBots.find((candidate) => candidate.id === item.message.from?.botId)?.name ?? bot?.name ?? item.item.botName;
   return (
     <>
-      <ApprovalReminder pinned={pinned} threadId={threadId} botFor={approvalBotFor} nameFor={nameFor} groupId={groupId} onCancelTurn={onCancelTurn} />
+      <ApprovalReminder pinned={pinned} threadId={threadId} storeBots={storeBots} nameFor={nameFor} groupId={groupId} onCancelTurn={onCancelTurn} />
       <PinnedWaitingCard
         pinned={pinned}
         threadId={threadId}

@@ -1,32 +1,36 @@
 import { CornerLeftUp } from "lucide-react";
-import { useTranscriptApprovals } from "@/lib/approval-visibility";
+import { useRef } from "react";
+import { useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
 import { t } from "@/lib/i18n";
 import { useStoreDispatch } from "@/state/store-selector";
 import type { Bot } from "@/state/store";
 import { InlineApproval } from "../InlineApproval";
-import type { Pending } from "../PendingApproval";
 import type { PinnedWaiting } from "./PinnedWaitingCard";
 
-export function ApprovalReminder({ pinned, threadId, botFor, nameFor, groupId, onCancelTurn }: {
+export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId, onCancelTurn }: {
   pinned: PinnedWaiting;
   threadId: string;
-  botFor: (pending: Pending) => Bot | undefined;
+  storeBots: readonly Bot[];
   nameFor: (item: PinnedWaiting["approvalItems"][number]) => string;
   groupId?: string;
   onCancelTurn: () => void;
 }) {
-  const transcript = useTranscriptApprovals();
+  const ref = useRef<HTMLDivElement>(null);
+  const ids = pinned.approvalItems.map(({ pending }) => pending.message.id);
+  useApprovalSurface(ref, ids, true);
+  const { locations, composers } = useApprovalLocations();
   const dispatch = useStoreDispatch();
-  const locations = new Map(transcript.map((location) => [location.messageId, location]));
-  for (const location of transcript) if (location.visible) locations.set(location.messageId, location);
-  const fallback = pinned.approvalItems.filter(({ pending }) => !locations.has(pending.message.id));
-  const target = pinned.approvalItems.map(({ pending }) => locations.get(pending.message.id))
-    .find((location) => location && !location.visible);
-  if (!target && !fallback.length) return null;
+  const fallback = pinned.approvalItems.filter(({ pending }) => {
+    const location = locations.get(pending.message.id);
+    return location?.fallback && location.element === ref.current;
+  });
+  const target = ids.filter((id) => composers.get(id) === ref.current).map((id) => locations.get(id))
+    .find((location) => location && !location.fallback && !location.visible);
   return (
-    <>
+    <div ref={ref} className="contents">
       {target && (
         <button type="button" onClick={() => {
+          if (!target.element.isConnected || target.element.closest("[inert]")) return;
           target.element.scrollIntoView({ block: "center" });
           target.element.focus({ preventScroll: true });
         }} data-approval-reminder=""
@@ -40,13 +44,12 @@ export function ApprovalReminder({ pinned, threadId, botFor, nameFor, groupId, o
           {fallback.map((item) => {
             const { pending } = item;
             const botId = pending.message.from?.botId ?? item.item.botId;
-            const knownBot = botFor(pending);
-            const bot = !botId || knownBot?.id === botId ? knownBot : { id: botId, name: nameFor(item) };
+            const bot = storeBots.find((candidate) => candidate.id === botId);
             const askedIn = pending.threadId ?? item.item.threadId;
             const cancel = askedIn === threadId ? onCancelTurn : () => {
               if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
-              else if (bot && pending.parallelTitle !== undefined) dispatch({ type: "stopParallelTask", botId: bot.id, threadId: askedIn });
-              else if (bot) dispatch({ type: "interrupt", botId: bot.id, threadId: askedIn });
+              else if (botId && pending.parallelTitle !== undefined) dispatch({ type: "stopParallelTask", botId, threadId: askedIn });
+              else if (botId) dispatch({ type: "interrupt", botId, threadId: askedIn });
             };
             return (
               <InlineApproval key={item.key} pending={pending} threadId={askedIn} bot={bot} askerName={nameFor(item)}
@@ -55,6 +58,6 @@ export function ApprovalReminder({ pinned, threadId, botFor, nameFor, groupId, o
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }

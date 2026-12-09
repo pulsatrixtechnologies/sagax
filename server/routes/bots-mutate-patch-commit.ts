@@ -92,6 +92,15 @@ export async function commitBotPatch(env: BotsMutateEnv, state: BotPatchState): 
   }
   let bot: BotRecord | null;
   const freshBrowserBot = env.store.bot(m[1]);
+  if (freshBrowserBot && state.alwaysAllowToAdd !== undefined) {
+    const grants = freshBrowserBot.alwaysAllow ?? [];
+    const next = [...new Set([...grants, state.alwaysAllowToAdd])];
+    if (next.length > grants.length && next.length > 200) {
+      env.json(env.res, 409, { error: "This bot has reached its Always allow limit." });
+      return;
+    }
+    patch.alwaysAllow = next;
+  }
   // Connector validation and runtime revocation can yield after the first
   // memory check. Keep the same idle-only transition at the final commit.
   if (freshBrowserBot && body.memoryEnabled !== undefined &&

@@ -53,8 +53,6 @@ function scopeApprovalMessage<T>(threadId: string, message: T, viewer: ApprovalV
   const translated = status && words.t(status);
   const heading = status ? (translated === status ? english[status] : translated) : card.plain.title;
   return { ...message, text: redactSecretsInText([heading, card.plain.line].filter(Boolean).join("\n")) };
-
-
 }
   return scopeApprovalMessage;
 }

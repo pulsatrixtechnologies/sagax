@@ -361,19 +361,28 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
     patch.visibility = env.ownerChosenVisibility(env.auth, parsed.visibility);
   }
   if (body.alwaysAllow !== undefined) {
-    if (!Array.isArray(body.alwaysAllow) || body.alwaysAllow.some((t: unknown) => typeof t !== "string")) {
-      env.json(env.res, 400, { error: "alwaysAllow must be a list of tool keys" });
+    const grant = body.alwaysAllow;
+    const append = !Array.isArray(grant) && typeof grant?.add === "string" && grant.add ? grant.add as string : undefined;
+    if (append === undefined && (!Array.isArray(grant) || grant.some((key: unknown) => typeof key !== "string"))) {
+      env.json(env.res, 400, { error: "alwaysAllow must be a list of tool keys or an approval grant to add" });
       return true;
     }
-    const nextAllow = [...new Set(body.alwaysAllow as string[])].slice(0, 200);
+    const nextAllow = append !== undefined
+      ? [...new Set<string>([...(existingBot?.alwaysAllow ?? []), append])]
+      : [...new Set(grant as string[])].slice(0, 200);
     patch.alwaysAllow = nextAllow;
+    state.alwaysAllowToAdd = append;
     // A standing grant added here (a room card's Always allow) needs the
     // person's key like the card itself, when they chose "always-grant".
-    const added = nextAllow.filter((key: any) => !(existingBot?.alwaysAllow ?? []).includes(key));
+    const added = append !== undefined ? [append] : nextAllow.filter((key) => !(existingBot?.alwaysAllow ?? []).includes(key));
     if (added.length) {
       const person = env.ruleManager(env.auth);
       for (const key of added) {
         const pending = env.pendingApprovalCards().find((entry: any) => entry.bot.id === m![1] && entry.card.allowKey === key);
+        if (append !== undefined && !pending) {
+          env.json(env.res, 409, { error: "That grant is no longer on a pending approval for this bot." });
+          return true;
+        }
         const refused = pending
           ? env.alwaysAllowStepUpGate(person, m![1]!, pending.threadId, pending.card.requestId!, key, patchStepUp)
           : env.securityKeys.required(person, ["always-grant"], existingBot ? env.approvalOwnerId(existingBot) || null : null).length

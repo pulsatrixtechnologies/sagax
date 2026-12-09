@@ -41,7 +41,6 @@ export function ChatViewPagePanel({
   setPageChatSurface,
   pageChatWide,
   pageCover,
-  pageStage,
   composerDockRef,
   messages,
   latestPageVersion,
@@ -70,7 +69,6 @@ export function ChatViewPagePanel({
   setPageChatSurface: (surface: PageChatSurface) => void;
   pageChatWide: boolean;
   pageCover: boolean;
-  pageStage: boolean;
   composerDockRef: RefObject<HTMLDivElement | null>;
   messages: Message[];
   latestPageVersion: number | undefined;
@@ -132,7 +130,7 @@ export function ChatViewPagePanel({
         // The docked composer sits at the page's foot, on its ground with a
         // bot chat's bottom fade over the app's last row (PageSurface puts it
         // in ChatBottomEdge, M-20261207-049): the app ends above it.
-        footer={pageStage ? (
+        footer={pageCover ? (
           <div
             ref={composerDockRef}
             data-composer-dock=""

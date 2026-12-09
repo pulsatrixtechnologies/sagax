@@ -1,16 +1,15 @@
 # Sagax: standing rules
 
-Rules only. How the code works (files, routes, tests, history) lives in
-`docs/code/<domain>.md`; the appearance rules live in
-`docs/design/ux-reference-grokbot-cursor.md`, section 8. More specific
-`AGENTS.md` files override this one within their directories.
+Rules only. Code descriptions (files, routes, tests, history): `docs/code/<domain>.md`.
+Appearance rules: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
+Nested `AGENTS.md` files take precedence in their directories.
 
 ## How to add to this file
 
 - A rule is one or two lines, under its domain, ending with its date and issue: `(2026-11-10, #3292)`.
-- A description of code (what a file does, a route, a test list, how it was found) goes to `docs/code/<domain>.md`, never here.
+- Document code, routes, tests and findings in `docs/code/<domain>.md`.
 - No journal: no dated section, no fix log, no "what changed". The PR and the issue keep the history.
-- A rule that replaces another replaces its line; two lines never disagree.
+- Replace superseded rules in place. Keep rules consistent.
 - `scripts/testing/agents-md.guard.test.ts` fails a PR that makes this file grow past its ceiling, adds a dated heading or adds a paragraph that is not a short rule.
 
 ## Precedence

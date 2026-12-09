@@ -57,6 +57,7 @@ describe("Settings rail (#4457)", () => {
     const rail = nav(html);
     for (const label of ["General", "Computer", "Permissions", "Vault", "Providers", "Usage", "Updates"]) expect(rail, label).toContain(`${label}</button>`);
     expect(rail).not.toContain("data-settings-nav-group");
+    expect(rail).not.toContain(">Settings</div>");
     for (const heading of ["Personal", "AI", "Installation", "App"]) expect(rail, heading).not.toContain(`>${heading}</div>`);
     // Organization is off the rail
     expect(rail).not.toContain('data-settings-nav-row="organization"');
@@ -99,6 +100,7 @@ describe("Settings rail (#4457)", () => {
     expect(html).not.toContain('data-settings-card="security.toolGrants"');
     expect(html).not.toContain('data-settings-card="security.peopleToolAccess"');
     expect(html).toContain(">Permissions</h2>");
+    expect(html).not.toContain('data-settings-row="sidebarPeopleApart"');
   });
 
   it("Providers holds the Models row inside Accounts, then Voice; Updates holds What's new and About; Advanced is on General", async () => {

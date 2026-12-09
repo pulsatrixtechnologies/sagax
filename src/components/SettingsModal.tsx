@@ -44,6 +44,9 @@ import { ShareBotFilesRow, SidebarPeopleApartRow } from "./settings/AppearanceSe
 // The threads choice moved with Appearance (0.5.6); old imports still work.
 // Re-exported from the thin preference module so this shell chunk does not
 // pull AppearanceSettings.tsx (Refs #1971).
+// M-20261208-108: keep the saved separation preference in effect while the row is hidden.
+const SHOW_PEOPLE_APART = false;
+
 export { chooseThreadsView } from "@/lib/thread-preferences";
 
 export { generalAdvancedShown, isSoloDesktop };
@@ -211,11 +214,9 @@ export function SettingsModal() {
       >
         {/* section nav */}
         <span id="app-settings-title" className="sr-only">{t("settings.title")}</span>
+        {/* M-20261208-042: search starts the rail; the dialog keeps its accessible title. */}
         <nav className="hidden min-h-0 w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-hairline-weak bg-panel px-3 py-4 sm:flex">
-          <div className="shrink-0 px-2 py-2 text-[13px] font-semibold text-ink">
-            {t("settings.title")}
-          </div>
-          <div className="mb-2 mt-1 flex shrink-0 items-center gap-2 rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 focus-within:border-border-strong">
+          <div className="mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 focus-within:border-border-strong">
             <Search size={14} className="shrink-0 text-ink-secondary" />
             <input
               data-settings-search
@@ -246,7 +247,8 @@ export function SettingsModal() {
                 aria-current={section === id ? "page" : undefined}
                 data-settings-nav-row={id}
                 className={cn(
-                  "flex items-center gap-[9px] rounded-lg px-[9px] py-[7px] text-left text-[13px] leading-[18px] text-ink transition-colors motion-reduce:transition-none",
+                  // M-20261208-073: the text and the icon one point larger (14px, 16px)
+                  "flex items-center gap-[9px] rounded-lg px-[9px] py-[7px] text-left text-[14px] leading-[18px] text-ink transition-colors motion-reduce:transition-none",
                   // JC 2026-11-07: the hover fill (hover, 17% grey) read as a
                   // second selected row next to bg-selected (32% grey). The
                   // hover is a barely visible ink wash, as the reference asks.
@@ -254,8 +256,8 @@ export function SettingsModal() {
                 )}
               >
                 {/* The reference design's nav item (198px rail, 7/9px padding, 9px gap,
-                    8px corners, 15px icon) with its thinner glyph stroke */}
-                <Icon size={15} strokeWidth={1.5} className="shrink-0" />
+                    8px corners, 16px icon) with its thinner glyph stroke */}
+                <Icon size={16} strokeWidth={1.5} className="shrink-0" />
                 {t(labelKey)}
               </button>
               {section === id && q && searchLabels.length > 0 && (
@@ -310,11 +312,11 @@ export function SettingsModal() {
             onClick={closeSettings}
             aria-label={t("settings.close")}
             title={`${t("settings.close")} (${shortcutLabel("close-panel")})`}
-            className="absolute right-2.5 top-2.5 z-10 flex size-8 items-center justify-center rounded-full text-ink-tertiary hover:bg-ink/10 hover:text-ink-secondary"
+            className="absolute right-4 top-3 z-10 flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.08] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 motion-reduce:transition-none"
           >
             <X size={18} />
           </button>
-          <div className="shrink-0 px-4 pb-1 pr-12 pt-3 sm:hidden">
+          <div className="shrink-0 px-4 pb-1 pr-14 pt-3 sm:hidden">
             <select
               aria-label={t("settings.title")}
               value={section}
@@ -341,21 +343,20 @@ export function SettingsModal() {
             </SettingsSubPage>
           ) : (
           <div ref={paneRef} data-settings-pane="" className="flex flex-1 flex-col overflow-y-auto">
-            {/* #2080: the page title at 20px and, under it, the page's one
-                sentence (introKey), on every page; the pages draw no intro. */}
-            <div data-settings-page-header="" className="flex items-start gap-3 px-4 pt-2 sm:px-8 sm:pt-6">
+            {/* M-20261208-084: the title sits in a bar that stays at the top while the page scrolls under it; the
+                close X is on that bar's line, a circle; the bar casts no shadow (M-20261208-086). The title starts 14px in, on the
+                same line as every group's label and every row's text below it (M-20261208-090). */}
+            <div data-settings-page-header="" className="sticky top-0 z-[5] flex min-h-[52px] shrink-0 items-center gap-3 bg-app px-4 py-2 pr-14 max-sm:has-[[data-settings-page-actions]:empty]:sr-only sm:pl-[46px]">
               {/* M-20261208-090: align Usage with the shared heading and row insets. */}
               <div className={cn("min-w-0 flex-1", section === "usage" && "ps-3.5")}>
-                <h2 className="hidden text-[20px] font-semibold leading-7 tracking-[-0.012em] text-ink sm:block">
+                <h2 className="hidden text-[16px] font-medium leading-6 text-ink sm:block">
                   {sectionLabelKey ? t(sectionLabelKey) : null}
                 </h2>
-                {sectionIntroKey && (
-                  <p data-settings-intro="" className="mt-0.5 text-[13px] leading-[18px] text-ink-secondary">{t(sectionIntroKey)}</p>
-                )}
               </div>
-              <div ref={setPageActions} data-settings-page-actions="" className="flex shrink-0 items-center gap-2 empty:hidden sm:me-6" />
+              <div ref={setPageActions} data-settings-page-actions="" className="flex shrink-0 items-center gap-2 empty:hidden" />
             </div>
-            <div className="flex flex-col gap-3 px-4 pb-6 pt-4 sm:px-8">
+            <div className="flex flex-col gap-3 px-4 pb-6 pt-2 sm:px-8">
+            {sectionIntroKey && <p className="sr-only">{t(sectionIntroKey)}</p>}
             {/* Developer is the technical page (#2636): nothing folds there, in Simple mode too */}
             <SettingsAdvancedScope key={section} pageId={section} fold={!advanced && section !== "developer"} searching={Boolean(q)}>
             {/* 0.5.6: the reference design's layout (OrganizationSettings): grey

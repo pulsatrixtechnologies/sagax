@@ -3083,9 +3083,11 @@ La montre conserve son apparence sombre sur le simulateur.
 
 #### Settings layout: one card level, sub-pages for long settings
 
-Every page uses the shared pieces of `SettingsPrimitives.tsx` (2026-10-18,
-The maintainer): `SettingsIntro` for the page's opening sentence (level with the
-title), `SettingsNotice` for its errors and messages (a one-row card),
+The rail starts with search. The Settings page title stays at the top with the
+round Close button and no shadow (M-20261208-084, M-20261208-086). The title lines
+up with the group labels and row text (M-20261208-090). The Vault explains its
+encryption beside its content. Shared pieces from `SettingsPrimitives.tsx` include
+`SettingsNotice` for errors and messages (a one-row card),
 `SettingsGroup` (grey heading, one card of rows), rows with the row insets
 (`DescribedRow`, `CompactRow`, `SettingsTextRow`, `FieldRow`), `FIELD`,
 `PILL` and `PRIMARY_PILL`. No page-made cards, inputs or buttons.

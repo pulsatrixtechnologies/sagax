@@ -9,7 +9,7 @@
 // elevated background), as the headless scan over the galleries does.
 
 const CARD = /(^|\s)rounded-(?:xl|2xl|\[14px\]|\[16px\])(\s|$)/;
-const SURFACE = /(^|\s)(?:border-border|bg-elevated|border-hairline)(\s|$)/;
+const SURFACE = /(^|\s)(?:border-border|bg-elevated|border-hairline|bg-\[var\(--settings-card\)\]|border-\[var\(--settings-card-line\)\])(\s|$)/;
 const FLOATING = /(^|\s)(?:absolute|fixed)(\s|$)/;
 const NOT_A_CARD = new Set(["BUTTON", "A", "INPUT", "TEXTAREA", "SELECT", "IMG", "SUMMARY"]);
 
@@ -101,18 +101,26 @@ export function rowsOffReference(root: Element): string[] {
 
 /** One page, one row style (JC 2026-11-07, Context pods in Experimental): on a
  * page either every shared row carries an icon tile (Providers) or none does
- * (General). A lone tile among plain rows is drawn off the reference. */
+ * (General). Vault kind tiles are an exception: they communicate the type
+ * of a credential (M-20261208-054) and every credential still needs one. */
 export function mixedIconRows(root: Element): string[] {
   const withIcon: Element[] = [];
   const without: Element[] = [];
+  const invalidKinds: string[] = [];
   for (const row of root.querySelectorAll(SHARED_ROW)) {
     if (row.closest("[hidden]")) continue;
     // a row nested in another row's below slot belongs to that row's body
     if (row.parentElement?.closest("[data-settings-below]")) continue;
-    (row.querySelector(":scope [data-settings-icon]") && row.querySelector("[data-settings-icon]")?.closest(SHARED_ROW) === row ? withIcon : without).push(row);
+    const tile = row.querySelector("[data-settings-icon]");
+    const ownsTile = tile?.closest(SHARED_ROW) === row;
+    if (row.closest("[data-credential-item]")) {
+      if (!ownsTile || !tile?.querySelector("[data-vault-kind-tile]")) invalidKinds.push(`credential without a kind tile: ${describeSurface(row)}`);
+      continue;
+    }
+    (ownsTile ? withIcon : without).push(row);
   }
-  if (!withIcon.length || !without.length) return [];
+  if (!withIcon.length || !without.length) return invalidKinds;
   const minority = withIcon.length <= without.length ? withIcon : without;
   const kind = minority === withIcon ? "an icon tile among rows without" : "no icon tile among rows with";
-  return minority.map((row) => `mixed row style, ${kind}: ${describeSurface(row)}`);
+  return [...invalidKinds, ...minority.map((row) => `mixed row style, ${kind}: ${describeSurface(row)}`)];
 }

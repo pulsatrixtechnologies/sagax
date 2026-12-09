@@ -434,7 +434,7 @@ describe("the published pages page", () => {
     }
   });
 
-  it("opens a draft the same way, and a sample still in its own window over the page", async () => {
+  it("opens a draft the same way, and a sample on the same stage as an app, over the list", async () => {
     myPages = [draft()];
     await mount();
     await click(host.querySelector('[data-page-app="draftPage1"] [data-page-tile-open]'));

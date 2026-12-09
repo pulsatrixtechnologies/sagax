@@ -1,7 +1,7 @@
 // One-place setup for the isolated Local VM image and its shared/per-bot policy.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
-import { t, activeLocale } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { waitForLocalVmReady } from "@/lib/local-vm-readiness";
 import type { LocaleKey } from "@/locales";
 import {
@@ -12,14 +12,13 @@ import {
   ExternalLink,
   Loader2,
   Moon,
-  Play,
   RefreshCw,
   RotateCcw,
   Server,
   Square,
   Trash2,
 } from "lucide-react";
-import { Card, CommandLine, DANGER_PILL, DescribedRow, PillSelect, SettingsGroup, cardCount } from "./SettingsPrimitives";
+import { Card, CommandLine, DescribedRow, PillSelect, SettingsGroup, cardCount } from "./SettingsPrimitives";
 import { SettingsText } from "./SettingsLink";
 import { cn } from "@/lib/cn";
 import { useStore } from "@/state/store";
@@ -29,6 +28,8 @@ import { canManageComputers } from "@/lib/viewer";
 import { OrgComputerSettings } from "./settings/OrgComputerSettings";
 import { ComputerCareSettings } from "./settings/ComputerCareSettings";
 import { ComputerBrowserSettings } from "./settings/ComputerBrowserSettings";
+import { LocalVmAutoStatus } from "./LocalComputerSection.tsx-parts/LocalVmAutoStatus";
+import { SubPageEntry } from "./settings/sub-page-entry";
 import { YourComputerCard } from "./settings/YourComputerCard";
 // Messages lives in Connect apps > Mac > Messages (MessagesSetupView).
 import { readableError } from "@/lib/plain-error";
@@ -864,107 +865,12 @@ export function LocalVmResourcesSetting({
   );
 }
 
-const AUTO_STEP_KEYS: Record<NonNullable<LocalVmAutoState["step"]>, LocaleKey> = {
-  runtime: "vm.auto.starting.runtime",
-  image: "vm.auto.starting.image",
-  container: "vm.auto.starting.container",
-  start: "vm.auto.starting.start",
-};
+export { LocalVmAutoStatus, localVmAutoAction, localVmAutoLabel } from "./LocalComputerSection.tsx-parts/LocalVmAutoStatus";
 
-const AUTO_PROBLEM_KEYS: Record<NonNullable<LocalVmAutoState["problem"]>, LocaleKey> = {
-  no_runtime: "vm.auto.problem.no_runtime",
-  runtime_stopped: "vm.auto.problem.runtime_stopped",
-  foreign: "vm.auto.problem.foreign",
-  unsupported: "vm.auto.problem.unsupported",
-  image_failed: "vm.auto.problem.image_failed",
-  start_failed: "vm.auto.problem.start_failed",
-};
-
-/** What the automatic care is doing, in one line; null when the state badge
- * already says it (idle, or running and ready). */
-export function localVmAutoLabel(auto: LocalVmAutoState): string | null {
-  switch (auto.phase) {
-    case "checking":
-      return t("vm.auto.checking");
-    case "starting":
-      return t(auto.step ? AUTO_STEP_KEYS[auto.step] : "vm.auto.starting.container");
-    case "waiting":
-      return t("vm.auto.waiting", {
-        time: new Date(auto.nextRetryAt ?? Date.now()).toLocaleTimeString(activeLocale(), { hour: "2-digit", minute: "2-digit" }),
-      });
-    case "problem":
-      return t(auto.problem ? AUTO_PROBLEM_KEYS[auto.problem] : "vm.auto.problem.start_failed");
-    case "stopped":
-      return t("vm.auto.stopped");
-    default:
-      return null;
-  }
-}
-
-/** The person's way forward: their own Start after they stopped it, or a
- * Retry now instead of the next automatic attempt. Null while it works. */
-export function localVmAutoAction(auto: LocalVmAutoState): "start" | "retry" | null {
-  if (auto.phase === "stopped") return "start";
-  if (auto.phase === "problem" || auto.phase === "waiting") return "retry";
-  return null;
-}
-
-/** The automatic care's line in the state card: what it is doing, the
- * person's Start or Retry, and Reset. Nowhere (null) on a server where no
- * automatic care runs. */
-export function LocalVmAutoStatus({ auto, perBot, busy, onEnsure, onReset }: {
-  auto: LocalVmAutoState | null;
-  perBot: boolean;
-  /** A setup action, a policy save, or the ensure/reset itself is running. */
-  busy: boolean;
-  onEnsure: () => void;
-  onReset: () => void;
-}) {
-  if (!auto) return null;
-  const label = localVmAutoLabel(auto);
-  const action = localVmAutoAction(auto);
-  const working = auto.phase === "checking" || auto.phase === "starting";
-  return (
-    <div data-local-vm-auto className="mt-3 flex flex-wrap items-center gap-2">
-      {label && (
-        <span data-local-vm-auto-label className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-secondary">
-          {working && <Loader2 size={12} className="shrink-0 animate-spin" />}
-          {auto.phase === "problem" && <AlertTriangle size={12} className="shrink-0 text-warning" />}
-          <span className="min-w-0">
-            {label}
-            {auto.detail && (auto.phase === "problem" || auto.phase === "waiting") ? ` · ${auto.detail}` : ""}
-          </span>
-        </span>
-      )}
-      {action && (
-        <button
-          type="button"
-          data-local-vm-auto-action={action}
-          aria-busy={busy}
-          disabled={busy}
-          onClick={onEnsure}
-          className="ui-button ui-button-primary gap-1.5 font-medium disabled:opacity-50"
-        >
-          {action === "start" ? <Play size={12} /> : <RotateCcw size={12} />}
-          {t(action === "start" ? "vm.auto.start" : "vm.auto.retry")}
-        </button>
-      )}
-      <button
-        type="button"
-        data-local-vm-reset
-        aria-busy={busy}
-        disabled={busy}
-        onClick={onReset}
-        title={perBot ? t("vm.reset.confirmPerBot") : t("vm.reset.confirm")}
-        className={DANGER_PILL}
-      >
-        <RefreshCw size={12} /> {t("vm.reset.action")}
-      </button>
-    </div>
-  );
-}
-
-export function LocalComputerSection() {
+export function LocalComputerSection({ part = "main" }: {
+  /** `advanced`: the page one step further (where the bots work, the disk saver, the browser), M-20261208-057. */
+  part?: "main" | "advanced";
+} = {}) {
   const confirm = useConfirm();
   const confirmDanger = (message: string) => confirm({
     title: message,
@@ -994,7 +900,7 @@ export function LocalComputerSection() {
   const [announcement, setAnnouncement] = useState("");
 
   const inventories = useComputerInventories({
-    manageComputers,
+    manageComputers: manageComputers && part === "advanced",
     statusMode: status?.mode,
     confirmDanger,
     setAnnouncement,
@@ -1013,7 +919,7 @@ export function LocalComputerSection() {
   }, []);
 
   useEffect(() => {
-    if (!manageComputers) return;
+    if (!manageComputers || part !== "advanced") return;
     let active = true;
     let timer: number | undefined;
     let controller: AbortController | undefined;
@@ -1039,7 +945,7 @@ export function LocalComputerSection() {
       controller?.abort();
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [manageComputers, refresh, refreshKey]);
+  }, [manageComputers, part, refresh, refreshKey]);
 
   const post = async (action: Exclude<Action, "recreate">, signal: AbortSignal) => {
     const response = await fetch(`/api/local-computer/${action}`, {
@@ -1223,6 +1129,7 @@ export function LocalComputerSection() {
 
   return (
     <LocalComputerSectionView
+      part={part}
       announcement={announcement}
       orgBridge={orgBridge}
       storeState={storeState}
@@ -1266,6 +1173,7 @@ export function LocalComputerSection() {
 
 
 function LocalComputerSectionView({
+  part,
   announcement,
   orgBridge,
   storeState,
@@ -1297,6 +1205,7 @@ function LocalComputerSectionView({
   resources,
   onSaveResources,
 }: {
+  part: "main" | "advanced";
   announcement: string;
   orgBridge: ReturnType<typeof useDesktopBridgeStatus>;
   storeState: ReturnType<typeof useStore>["state"];
@@ -1328,6 +1237,19 @@ function LocalComputerSectionView({
   resources: { memoryGb: number; cpus: number };
   onSaveResources: (next: { memoryGb: number; cpus: number }) => Promise<void>;
 }) {
+  if (part === "main") {
+    return (
+      <>
+        {orgBridge ? <OrgComputerSettings part="top" bridge={orgBridge} /> : <YourComputerCard />}
+        {/* M-20261208-054, M-20261208-057, D-20261208-042: recovery, reset and Advanced share the Bots' computer card. */}
+        <ComputerCareSettings
+          part="main"
+          after={<SubPageEntry id="computer.advanced" summary={t("settings.sub.computerAdvanced.summary")} />}
+        />
+      </>
+    );
+  }
+
   const {
     inventory,
     inventoryMax,
@@ -1385,20 +1307,20 @@ function LocalComputerSectionView({
   ) : null;
 
   return (
-    <>
+    // M-20261208-060: keep the same gap between groups as on the Computer page.
+    <div className="flex flex-col gap-3" data-computer-advanced="">
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
-      {orgBridge ? (
+      {orgBridge && (
         <OrgComputerSettings
+          part="bots"
           bridge={orgBridge}
           localVmAllowed={storeState.config?.managedPolicy?.computers?.localVm !== false}
           botsExtra={<>{cloudCard}{vpsCard}</>}
         />
-      ) : (
-        <YourComputerCard />
       )}
 
       {!orgBridge && manageComputers && (
-      <SettingsGroup title={t("computer.group.bots")} groupId="botsComputer">
+      <SettingsGroup title={t("computer.group.where")} groupId="botsComputer">
         <div data-settings-card="computer.main">
           <DescribedRow
             label={t("vm.main.title")}
@@ -1449,7 +1371,7 @@ function LocalComputerSectionView({
       </SettingsGroup>
       )}
 
-      <ComputerCareSettings />
+      <ComputerCareSettings part="disk" />
       <ComputerBrowserSettings />
 
       {!orgBridge && manageComputers && <>
@@ -1636,6 +1558,6 @@ function LocalComputerSectionView({
       </SettingsGroup>
       </>}
 
-    </>
+    </div>
   );
 }

@@ -547,13 +547,18 @@ describe("VPS computer inventory UI", () => {
 describe("Settings → Computers", () => {
   afterEach(() => { storeFixture.config = null; });
   // Cloud/VPS stay Card toggles; Setup/Isolation/Safety are SettingsGroup advanced (#2080 L3).
-  const markup = () => renderToStaticMarkup(createElement(ConfirmProvider, null, createElement(LocalComputerSection)));
+  const markup = (part: "main" | "advanced" = "advanced") =>
+    renderToStaticMarkup(createElement(ConfirmProvider, null, createElement<{ part: "main" | "advanced" }>(LocalComputerSection, { part })));
   const cards = () => [...markup().matchAll(/<button type="button" aria-expanded="[a-z]+"[^>]*><span class="min-w-0 truncate">([^<]+)<\/span>/g)].map((match) => match[1]);
 
-  // 0.5.6: the Local VM is a row of the "Bots' computer" group, not a card.
+  // D-20261208-042: the Local VM and its setup are on the Advanced sub-page.
   const html = () => markup();
 
   it("sets up a Local VM on a desktop or self-hosted server", () => {
+    const main = markup("main");
+    expect(main).toMatch(/data-settings-group="botsComputerMain"[\s\S]*data-settings-card="computer.advanced"/);
+    expect(main).not.toContain('data-settings-row="localVm"');
+    expect(main).not.toContain('data-settings-card="computer.diskSaver"');
     expect(html()).toContain('data-settings-group="computerSetup"');
     expect(html()).toMatch(/data-settings-group="botsComputer"[\s\S]*data-settings-row="localVm"[\s\S]*>Local VM</);
     // Boat Computer is experimental: its card shows only when switched on.

@@ -98,19 +98,19 @@ export function useCloudPeek(enabled: boolean): string {
 export function OrderGrip({ token, index, count, onMove }: OrderSlot & { onMove: (token: string, to: number) => void }) {
   const step = (to: number) => { if (to !== index) onMove(token, to); };
   return (
-    <span className="inline-flex shrink-0 items-center gap-0.5">
-      <span data-computer-order-rank="" className="w-4 text-center text-[12px] tabular-nums text-ink-secondary">{index + 1}</span>
-      <button type="button" data-computer-order-handle="" draggable tabIndex={0}
-        aria-label={t("myDevices.order.drag")} title={t("myDevices.order.drag")}
-        className="flex size-6 cursor-grab items-center justify-center rounded text-ink-tertiary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-        onDragStart={(event) => { event.dataTransfer.setData("text/plain", token); event.dataTransfer.effectAllowed = "move"; }}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowUp" && index > 0) { event.preventDefault(); step(index - 1); }
-          if (event.key === "ArrowDown" && index < count - 1) { event.preventDefault(); step(index + 1); }
-        }}>
-        <GripVertical size={14} aria-hidden="true" />
-      </button>
-    </span>
+    // M-20261208-061: one small round badge carries the place; under the pointer or the keyboard it turns into
+    // the grip, so a row no longer shows a number and a handle side by side. The « … » menu moves a row too.
+    <button type="button" data-computer-order-handle="" draggable tabIndex={0}
+      aria-label={t("myDevices.order.drag")} title={t("myDevices.order.drag")}
+      className="group/grip relative flex size-[18px] shrink-0 cursor-grab items-center justify-center rounded-full after:absolute after:-inset-[3px] bg-ink/[0.08] text-[11px] leading-none tabular-nums text-ink-secondary transition-colors hover:bg-ink/[0.14] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 motion-reduce:transition-none"
+      onDragStart={(event) => { event.dataTransfer.setData("text/plain", token); event.dataTransfer.effectAllowed = "move"; }}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowUp" && index > 0) { event.preventDefault(); step(index - 1); }
+        if (event.key === "ArrowDown" && index < count - 1) { event.preventDefault(); step(index + 1); }
+      }}>
+      <span data-computer-order-rank="" className="transition-opacity group-hover/grip:opacity-0 touch:opacity-0 group-focus-visible/grip:opacity-0 motion-reduce:transition-none">{index + 1}</span>
+      <GripVertical size={12} aria-hidden="true" className="absolute opacity-0 transition-opacity group-hover/grip:opacity-100 touch:opacity-100 group-focus-visible/grip:opacity-100 motion-reduce:transition-none" />
+    </button>
   );
 }
 

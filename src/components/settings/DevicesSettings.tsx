@@ -11,8 +11,8 @@
 //   awake, each direct way in, Tailscale, the secure access account, the
 //   addresses a device can reach.
 //
-// It is the only home of what the former Remote access screen held, so every
-// control of that screen is here. Settings > Computer keeps a row that opens
+// It is the home of the former Remote access controls. Settings > Computer shows
+// the device list and keeps a row that opens
 // this page; an old link to Remote access, and a pairing request
 // (phonePairingSettingsAction), open it too.
 import { useEffect, useRef, useState } from "react";
@@ -30,8 +30,9 @@ import { SettingsGroup, SettingsNotice, SettingsTextRow } from "../SettingsPrimi
 import { pairingCodeShown, usePairingCodeAccess } from "../usePairingCodeAccess";
 import { AddDeviceGroup, type AddMethod } from "./AddDeviceGroup";
 import { RemoteAccessGroup } from "./RemoteAccessGroup";
+import { SubPageEntry } from "./sub-page-entry";
 
-export function DevicesSettings() {
+export function DevicesSettings({ listOnly = false }: { /** Only the list (the Computer page, M-20261208-056): pairing and remote access stay on the Devices page. */ listOnly?: boolean } = {}) {
   const { state } = useStore();
   const advanced = useAdvancedMode();
   // the account's email, so the pairing starts from it (as the welcome tour does)
@@ -44,7 +45,7 @@ export function DevicesSettings() {
   const savedOrder = pendingOrder?.signature === orderSignature ? pendingOrder.order : rows.order;
   const [method, setMethod] = useState<AddMethod>("phone");
   // counts up when a pairing request opened this page (lib/phone-pairing.ts)
-  const focusRequest = state.appSettingsPhonePairing;
+  const focusRequest = listOnly ? 0 : state.appSettingsPhonePairing;
   const pairingFlow = useRef<HTMLDivElement>(null);
   const revealed = useRef(0);
   const companion = c.state;
@@ -84,16 +85,23 @@ export function DevicesSettings() {
           </div>
         )}
         {rows.error && <SettingsTextRow tone="danger" live>{rows.error}</SettingsTextRow>}
+        {/* A paired phone's control (Allow computer view, Allow browser, Unpair) fails through c.error, which
+            only AddDeviceGroup and RemoteAccessGroup draw, both gone in listOnly: show it here too, or a failed
+            change or unpair leaves no reason on the page. */}
+        {listOnly && actionError && <SettingsTextRow tone="danger" live>{actionError}</SettingsTextRow>}
+        {listOnly && <SubPageEntry id="computer.devices" summary={t("settings.sub.devices.summary")} />}
       </SettingsGroup>
 
-      <AddDeviceGroup controller={c} access={access} method={method} onMethod={setMethod} flowRef={pairingFlow} focusRequest={focusRequest}
-        phoneOffered={phoneOffered} phoneVisible={phoneVisible} actionError={actionError} showRemoteAccess={showRemoteAccess} />
+      {!listOnly && (<>
+        <AddDeviceGroup controller={c} access={access} method={method} onMethod={setMethod} flowRef={pairingFlow} focusRequest={focusRequest}
+          phoneOffered={phoneOffered} phoneVisible={phoneVisible} actionError={actionError} showRemoteAccess={showRemoteAccess} />
 
-      {showRemoteAccess && (
-        <RemoteAccessGroup controller={c} state={companion} remoteBlocked={remoteBlocked !== null} managedBy={managedBy}
-          actionError={phoneVisible ? null : actionError} phoneVisible={phoneVisible}
-          onPair={() => { setMethod("phone"); revealPhonePairing(pairingFlow.current); }} />
-      )}
+        {showRemoteAccess && (
+          <RemoteAccessGroup controller={c} state={companion} remoteBlocked={remoteBlocked !== null} managedBy={managedBy}
+            actionError={phoneVisible ? null : actionError} phoneVisible={phoneVisible}
+            onPair={() => { setMethod("phone"); revealPhonePairing(pairingFlow.current); }} />
+        )}
+      </>)}
     </div>
   );
 }

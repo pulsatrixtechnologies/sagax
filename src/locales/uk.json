@@ -118,6 +118,8 @@
   "approval.held.sandbox": "Це змінює пісочницю провайдера, тому лише Повний доступ може погодити це автоматично.",
   "approval.held.undeliveredFull": "Повний доступ не зміг доставити це погодження.",
   "approval.held.undelivered": "«Погоджувати за мене» не змогло відповісти на це.",
+  "computer.group.where": "Де працюють боти",
+  "settings.sub.computerAdvanced.summary": "Де працюють боти, заощадження місця на диску та вбудований браузер",
   "settings.title": "Налаштування",
   "settings.search": "Пошук",
   "settings.searchAria": "Пошук у налаштуваннях",

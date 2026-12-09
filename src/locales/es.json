@@ -29,6 +29,8 @@
   "approval.held.sandbox": "Esto cambia el sandbox del proveedor, así que solo Acceso total puede aprobarlo automáticamente.",
   "approval.held.undeliveredFull": "Acceso total no pudo entregar esta aprobación.",
   "approval.held.undelivered": "Aprobar por mí no pudo responder a esta.",
+  "computer.group.where": "Dónde trabajan los bots",
+  "settings.sub.computerAdvanced.summary": "Dónde trabajan los bots, ahorro de espacio y navegador integrado",
   "settings.title": "Ajustes",
   "settings.search": "Buscar",
   "settings.searchAria": "Buscar en los ajustes",

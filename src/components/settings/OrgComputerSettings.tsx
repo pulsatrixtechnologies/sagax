@@ -30,8 +30,10 @@ import { BotWorkplaceSettings, DevicesPageEntry } from "./BotWorkplaceSettings";
 import { ComputerMacControlRow } from "./ComputerMacControlRow";
 import { serverEnvironmentStateText } from "./MyServerEnvironment";
 
-export function OrgComputerSettings({ bridge, initialLocal = null, initialServer = null, confirm = defaultConfirm, localVmAllowed = true, botsExtra }: {
+export function OrgComputerSettings({ bridge, initialLocal = null, initialServer = null, confirm = defaultConfirm, localVmAllowed = true, botsExtra, part = "all" }: {
   bridge: DesktopBridgeStatus;
+  /** `top`: your computer and the devices; `bots`: where the bots work (the Advanced sub-page, M-20261208-054). */
+  part?: "all" | "top" | "bots";
   /** False when the organization's policy turned the Local VM off: no
    * automatic setup then. */
   localVmAllowed?: boolean;
@@ -44,25 +46,29 @@ export function OrgComputerSettings({ bridge, initialLocal = null, initialServer
   const desktop = bridge.devices ? bridge.devices.find((device) => device.current && device.kind === "computer") : currentDesktop(bridge);
   return (
     <>
-      <SettingsGroup
-        title={t("computer.group.yours")}
-        groupId="yourComputer"
-        accessory={(
-          <>
-            {desktop && <span className="min-w-0 truncate text-[13px] leading-[18px] text-ink" data-computer-name="">{desktop.name}</span>}
-            <HelpTip label={t("botWorkplace.title")}>{t("botWorkplace.help")}</HelpTip>
-          </>
-        )}
-      >
-        <BotWorkplaceSettings status={bridge} />
-        <ComputerMacControlRow />
-      </SettingsGroup>
-      <DevicesPageEntry />
-      <SettingsGroup title={t("computer.group.bots")} groupId="botsComputer">
-        <ServerEnvironmentCard initial={initialServer} confirm={confirm} withReset={false} />
-        <LocalVmCard bridge={bridge} initial={initialLocal} confirm={confirm} allowed={localVmAllowed} />
-        {botsExtra}
-      </SettingsGroup>
+      {part !== "bots" && (<>
+        <SettingsGroup
+          title={t("computer.group.yours")}
+          groupId="yourComputer"
+          accessory={(
+            <>
+              {desktop && <span className="min-w-0 truncate text-[13px] leading-[18px] text-ink" data-computer-name="">{desktop.name}</span>}
+              <HelpTip label={t("botWorkplace.title")}>{t("botWorkplace.help")}</HelpTip>
+            </>
+          )}
+        >
+          <BotWorkplaceSettings status={bridge} />
+          <ComputerMacControlRow />
+        </SettingsGroup>
+        <DevicesPageEntry />
+      </>)}
+      {part !== "top" && (
+        <SettingsGroup title={t("computer.group.where")} groupId="botsComputer">
+          <ServerEnvironmentCard initial={initialServer} confirm={confirm} withReset={false} />
+          <LocalVmCard bridge={bridge} initial={initialLocal} confirm={confirm} allowed={localVmAllowed} />
+          {botsExtra}
+        </SettingsGroup>
+      )}
     </>
   );
 }

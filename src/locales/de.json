@@ -109,6 +109,8 @@
   "approval.held.sandbox": "Das ändert die Sandbox des Anbieters, deshalb kann nur Voller Zugriff es automatisch genehmigen.",
   "approval.held.undeliveredFull": "Voller Zugriff konnte diese Freigabe nicht zustellen.",
   "approval.held.undelivered": "Für mich freigeben konnte diese Anfrage nicht beantworten.",
+  "computer.group.where": "Wo Bots arbeiten",
+  "settings.sub.computerAdvanced.summary": "Arbeitsort der Bots, Speicherplatz sparen, integrierter Browser",
   "settings.title": "Einstellungen",
   "settings.search": "Suchen",
   "settings.searchAria": "Einstellungen durchsuchen",

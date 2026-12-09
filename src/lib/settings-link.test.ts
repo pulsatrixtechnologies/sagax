@@ -116,6 +116,12 @@ describe("settings links", () => {
     ]);
   });
 
+  it("opens the browser setting on Computer's Advanced page after it moves there", () => {
+    const sent: unknown[] = [];
+    openSettings((action) => sent.push(action), "computer", "computer.browser");
+    expect(sent).toEqual([{ type: "toggleAppSettings", open: true, section: "computer", subPage: "computer.advanced" }]);
+  });
+
   // New bot's "no model works" button opens the list of keys (PR #478).
   it("opens Providers for a model that needs a key", () => {
     const sent: unknown[] = [];

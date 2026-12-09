@@ -113,7 +113,13 @@ async function readJson<T>(response: Response): Promise<T> {
   return body as T;
 }
 
-export function ComputerCareSettings({ part = "care" }: { part?: "care" | "schedule" } = {}) {
+export function ComputerCareSettings({ part = "care", after }: {
+  /** `main`: the two rows a person needs (update or recover, reset), under « Bots' computer »; `disk`: the
+   * disk saver alone, on the Advanced sub-page of the page (M-20261208-054). `care` is both, as before. */
+  part?: "care" | "schedule" | "main" | "disk";
+  /** Drawn after the rows of `main` (the row that opens Advanced). */
+  after?: React.ReactNode;
+} = {}) {
   const confirm = useConfirm();
   const [view, setView] = useState<MaintenanceView | null>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -125,6 +131,9 @@ export function ComputerCareSettings({ part = "care" }: { part?: "care" | "sched
   const [cleaning, setCleaning] = useState(false);
   const [freed, setFreed] = useState<number | null>(null);
 
+  // main skips view (it only reads it in the schedule branch), but not this probe: without
+  // it, a person with no environment sees the Recover/Reset card drawn from a row that is
+  // itself empty, where part="care" hid the whole card on the same 403/409/404.
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/computer/maintenance", { signal: controller.signal })
@@ -199,7 +208,13 @@ export function ComputerCareSettings({ part = "care" }: { part?: "care" | "sched
     }
   };
 
-  if (unavailable) return null;
+  // Nothing to care for here (no environments, not the owner): the whole card hides, main
+  // included, as before. `after` (the row that opens Advanced) still belongs to LocalComputerSection's
+  // part="main" branch, not to this card, so it is drawn here regardless of this probe.
+  if (unavailable && part !== "schedule") {
+    if (part === "main") return <>{after}</>;
+    return null;
+  }
   const schedule = view?.schedule;
   const selectedBytes = preview?.items.filter((item) => selected.has(item.id)).reduce((sum, item) => sum + item.bytes, 0) ?? 0;
 
@@ -252,59 +267,62 @@ export function ComputerCareSettings({ part = "care" }: { part?: "care" | "sched
   }
 
   return (
-    <SettingsGroup title={t("computer.group.care")} groupId="computerCare">
-      <ComputerRecoverRow />
-      <div data-settings-card="computer.diskSaver">
-        <DescribedRow
-          label={t("computerCare.disk.title")}
-          rowId="diskSaver"
-          icon={<HardDrive size={14} />}
-          description={t("computerCare.disk.hint")}
-          below={(
-            <>
-              {preview && (
-                <div className="mt-3 flex flex-col gap-2.5" data-disk-saver-preview="">
-                  {!preview.computerRunning && <p className="text-[12px] text-ink-secondary">{t("computerCare.disk.notRunning")}</p>}
-                  {preview.items.map((item) => (
-                    <div key={item.id} data-disk-saver-item={item.id}>
-                      <SwitchRow
-                        label={(
-                          <>
-                            {t(ITEM_KEYS[item.id])}
-                            {item.userFiles && <span className="ml-1.5 text-[12px] text-danger">{t("computerCare.disk.userFiles")}</span>}
-                          </>
-                        )}
-                        description={<span className="tabular-nums">{formatPanelBytes(item.bytes)}</span>}
-                        checked={selected.has(item.id)}
-                        disabled={cleaning || item.bytes === 0}
-                        onChange={(on) => {
-                          const next = new Set(selected);
-                          if (on) next.add(item.id);
-                          else next.delete(item.id);
-                          setSelected(next);
-                        }}
-                      />
-                    </div>
-                  ))}
-                  {freed !== null && <p role="status" className="text-[12px] text-success">{t("computerCare.disk.freed", { size: formatPanelBytes(freed) })}</p>}
-                </div>
-              )}
-              {error && <p role="alert" className="mt-2 text-[12px] leading-4 text-danger">{error}</p>}
-            </>
-          )}
-        >
-          <button type="button" className={`${PILL} gap-1.5`} disabled={scanning || cleaning} onClick={() => void scan()}>
-            {scanning ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}
-            {preview ? t("computerCare.disk.rescan") : t("computerCare.disk.scan")}
-          </button>
-          {preview && (
-            <button type="button" className={`${PILL} gap-1.5`} disabled={cleaning || selected.size === 0} onClick={() => void clean()} data-disk-saver-clean="">
-              {cleaning ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
-              {t("computerCare.disk.clean", { size: formatPanelBytes(selectedBytes) })}
+    <SettingsGroup title={t(part === "main" ? "computer.group.bots" : "computer.group.care")} groupId={part === "main" ? "botsComputerMain" : "computerCare"}>
+      {part !== "disk" && <ComputerRecoverRow />}
+      {part === "main" && after}
+      {part !== "main" && (
+        <div data-settings-card="computer.diskSaver">
+          <DescribedRow
+            label={t("computerCare.disk.title")}
+            rowId="diskSaver"
+            icon={<HardDrive size={14} />}
+            description={t("computerCare.disk.hint")}
+            below={(
+              <>
+                {preview && (
+                  <div className="mt-3 flex flex-col gap-2.5" data-disk-saver-preview="">
+                    {!preview.computerRunning && <p className="text-[12px] text-ink-secondary">{t("computerCare.disk.notRunning")}</p>}
+                    {preview.items.map((item) => (
+                      <div key={item.id} data-disk-saver-item={item.id}>
+                        <SwitchRow
+                          label={(
+                            <>
+                              {t(ITEM_KEYS[item.id])}
+                              {item.userFiles && <span className="ml-1.5 text-[12px] text-danger">{t("computerCare.disk.userFiles")}</span>}
+                            </>
+                          )}
+                          description={<span className="tabular-nums">{formatPanelBytes(item.bytes)}</span>}
+                          checked={selected.has(item.id)}
+                          disabled={cleaning || item.bytes === 0}
+                          onChange={(on) => {
+                            const next = new Set(selected);
+                            if (on) next.add(item.id);
+                            else next.delete(item.id);
+                            setSelected(next);
+                          }}
+                        />
+                      </div>
+                    ))}
+                    {freed !== null && <p role="status" className="text-[12px] text-success">{t("computerCare.disk.freed", { size: formatPanelBytes(freed) })}</p>}
+                  </div>
+                )}
+                {error && <p role="alert" className="mt-2 text-[12px] leading-4 text-danger">{error}</p>}
+              </>
+            )}
+          >
+            <button type="button" className={`${PILL} gap-1.5`} disabled={scanning || cleaning} onClick={() => void scan()}>
+              {scanning ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}
+              {preview ? t("computerCare.disk.rescan") : t("computerCare.disk.scan")}
             </button>
-          )}
-        </DescribedRow>
-      </div>
+            {preview && (
+              <button type="button" className={`${PILL} gap-1.5`} disabled={cleaning || selected.size === 0} onClick={() => void clean()} data-disk-saver-clean="">
+                {cleaning ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
+                {t("computerCare.disk.clean", { size: formatPanelBytes(selectedBytes) })}
+              </button>
+            )}
+          </DescribedRow>
+        </div>
+      )}
     </SettingsGroup>
   );
 }

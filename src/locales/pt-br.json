@@ -1424,6 +1424,8 @@
   "place.cloud": "Computador na nuvem",
   "place.forConversation": "para esta conversa",
   "place.view.autoTeam.short": "Compartilhado",
+  "computer.group.where": "Onde os bots trabalham",
+  "settings.sub.computerAdvanced.summary": "Onde os bots trabalham, economia de espaço em disco e navegador integrado",
   "settings.sendKey.title": "Enviar mensagens com",
   "settings.sidebarPeopleApart.show": "Manter as pessoas na própria seção da barra lateral, aparte dos bots em Não atribuído",
   "settings.sidebarPeopleApart.title": "Separar as pessoas",

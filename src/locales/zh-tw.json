@@ -109,6 +109,8 @@
   "approval.held.sandbox": "這會變更服務供應商的沙箱環境，因此只有「完整存取權」才能自動核准。",
   "approval.held.undeliveredFull": "「完整存取權」無法送出這項核准。",
   "approval.held.undelivered": "「替我核准」無法回應這一項。",
+  "computer.group.where": "機器人的工作位置",
+  "settings.sub.computerAdvanced.summary": "機器人的工作位置、磁碟空間節省和內建瀏覽器",
   "settings.title": "設定",
   "settings.search": "搜尋",
   "settings.searchAria": "搜尋設定",

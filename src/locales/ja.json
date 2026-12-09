@@ -29,6 +29,8 @@
   "approval.held.sandbox": "これはプロバイダーのサンドボックスを変更するため、自動で承認できるのはフルアクセスだけです。",
   "approval.held.undeliveredFull": "フルアクセスはこの承認を届けられませんでした。",
   "approval.held.undelivered": "自動で承認はこれに答えられませんでした。",
+  "computer.group.where": "ボットの作業場所",
+  "settings.sub.computerAdvanced.summary": "ボットの作業場所、ディスク容量の節約、内蔵ブラウザー",
   "settings.title": "設定",
   "settings.search": "検索",
   "settings.searchAria": "設定を検索",

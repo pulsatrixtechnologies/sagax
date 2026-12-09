@@ -34,14 +34,14 @@ const render = (status: DesktopBridgeStatus) => renderToStaticMarkup(createEleme
 afterEach(() => setLocale("en"));
 
 describe("Settings > Computer, the reference design's layout", () => {
-  it("groups Your computer (with its name) then Bots' computer, local models folded between them", () => {
+  it("groups Your computer (with its name), devices, then Where bots work", () => {
     const html = render(bridge());
     const at = ['data-settings-group="yourComputer"', "data-computer-name", 'data-settings-group="botsComputer"'].map((text) => html.indexOf(text));
     expect(at.every((value) => value >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
     expect(html).toContain(">Office desktop</span>");
     expect(html).toMatch(/<h3[^>]*text-ink-secondary[^>]*>Your computer<\/h3>/);
-    expect(html).toMatch(/<h3[^>]*text-ink-secondary[^>]*>Bots&#x27; computer<\/h3>/);
+    expect(html).toMatch(/<h3[^>]*text-ink-secondary[^>]*>Where bots work<\/h3>/);
   });
 
   it("keeps one short grey line under each label, one execution choice and a network switch", () => {
@@ -53,15 +53,16 @@ describe("Settings > Computer, the reference design's layout", () => {
     expect(off.slice(off.indexOf('data-settings-row="network"')).split("</button>")[0]).toContain('aria-checked="false"');
   });
 
-  // #6086: the person's devices moved to one Devices page; this page keeps the
-  // row that opens it, with the same summary as the local Computer page
-  it("keeps the row that opens the Devices page, not a second device list", () => {
+  // M-20261208-056: list devices inline, with a route to pairing and remote access.
+  it("shows the device list and keeps access to the full Devices page", () => {
     const html = render(bridge());
     const row = html.slice(html.indexOf('data-settings-card="computer.devices"')).split("</section>")[0];
     expect(row).toContain(">Devices<");
     expect(row).toContain("Every device of yours, pairing a new one, and remote access to this computer");
     expect(row).not.toContain("2 devices");
-    expect(html).not.toContain('data-my-device=');
+    expect(html).toContain('data-settings-group="devicesList"');
+    expect(html).not.toContain('data-settings-group="devicesAdd"');
+    expect(html).not.toContain('data-settings-group="devicesRemoteAccess"');
     expect(html).not.toContain("Travel laptop");
   });
 
@@ -72,7 +73,7 @@ describe("Settings > Computer, the reference design's layout", () => {
     expect(html).not.toContain("Archived desktop");
   });
 
-  it("keeps the server environment under Bots' computer; its Reset moved to Developer", () => {
+  it("keeps the server environment under Where bots work; Reset stays off that card", () => {
     const html = render(bridge());
     const bots = html.slice(html.indexOf('data-settings-group="botsComputer"'));
     expect(bots).toContain('data-settings-row="serverEnvironment"');
@@ -85,7 +86,7 @@ describe("Settings > Computer, the reference design's layout", () => {
     setLocale("fr");
     const html = render(bridge());
     expect(html).toContain(">Ton ordinateur</h3>");
-    expect(html).toContain(">Ordinateur des bots</h3>");
+    expect(html).toContain(">Où les bots travaillent</h3>");
     expect(html).toContain(">Appareils<");
     const devices = html.slice(html.indexOf('data-settings-card="computer.devices"')).split("</section>")[0];
     expect(devices).toContain("Tous tes appareils, le jumelage d’un nouvel appareil et l’accès à distance à cet ordinateur");

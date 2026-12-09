@@ -1,7 +1,7 @@
 // #1383: no production function in server/ (except index.ts and testing/)
 // or shared/ may exceed 400 lines (babel loc end - start + 1).
 // Uses the same @babel/parser the fnlen measurement script uses.
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -61,9 +61,13 @@ const ALLOWED_OVERSIZED = new Set([
 type Oversized = { lines: number; file: string; line: number; name: string };
 
 function listProductionFiles(): string[] {
-  const out = execSync(
-    "git ls-files 'server/*.ts' 'server/**/*.ts' 'shared/*.ts' 'shared/**/*.ts' 'business/server/**/*.ts' 'business/shared/**/*.ts'",
-    { cwd: ROOT, encoding: "utf8" },
+  // execFileSync, never execSync: under cmd.exe (windows-latest) the single
+  // quotes stay literal, git matched no file, and the listing came back
+  // empty (#6880).
+  const out = execFileSync(
+    "git",
+    ["ls-files", "server/*.ts", "server/**/*.ts", "shared/*.ts", "shared/**/*.ts", "business/server/**/*.ts", "business/shared/**/*.ts"],
+    { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 },
   );
   return out
     .split("\n")

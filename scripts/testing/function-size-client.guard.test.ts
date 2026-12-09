@@ -7,9 +7,12 @@
 //
 // Pathspec note: `src/**` alone misses top-level files such as src/App.tsx
 // on some git pathspec implementations, so list both `src/*` and `src/**`.
+// The patterns go through execFileSync, never execSync: under cmd.exe
+// (windows-latest) single quotes stay literal, git matched no file, and the
+// listing came back empty (#6880).
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -58,11 +61,13 @@ const ALLOWED_OVERSIZED = new Set([
 type Oversized = { lines: number; file: string; name: string; line: number };
 
 function listSrcFiles(): string[] {
-  const listed = execSync("git ls-files 'src/*.ts' 'src/*.tsx' 'src/**/*.ts' 'src/**/*.tsx' 'business/src/**/*.ts' 'business/src/**/*.tsx'", {
-    cwd: ROOT,
-    encoding: "utf8",
-  })
+  const listed = execFileSync(
+    "git",
+    ["ls-files", "src/*.ts", "src/*.tsx", "src/**/*.ts", "src/**/*.tsx", "business/src/**/*.ts", "business/src/**/*.tsx"],
+    { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 },
+  )
     .split("\n")
+    .map((f) => f.trim())
     .filter((f) => f && !/\.test\.|\.spec\.|\.d\.ts$/.test(f));
   return [...new Set(listed)].sort();
 }

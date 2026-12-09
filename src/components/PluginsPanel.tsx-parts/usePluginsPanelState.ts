@@ -294,10 +294,15 @@ export function usePluginsPanelState() {
   }, []);
 
   /** Bring a row of the tab just opened into view, its first control
-   * focused, once it is drawn (a list may still be reading). */
+   * focused, once it is drawn (a list may still be reading). The look stops
+   * with the panel: a look left running outlives the window it was scheduled
+   * on and throws once the panel's window is gone (#6986). */
+  const revealTimer = useRef<number | null>(null);
   const revealLater = (selector: string) => {
+    if (revealTimer.current !== null) window.clearTimeout(revealTimer.current);
     let tries = 0;
     const look = () => {
+      revealTimer.current = null;
       const row = dialogRef.current?.querySelector<HTMLElement>(selector);
       if (row) {
         row.scrollIntoView?.({ block: "center" });
@@ -306,10 +311,11 @@ export function usePluginsPanelState() {
         return;
       }
       tries += 1;
-      if (tries < 40) window.setTimeout(look, 100);
+      if (tries < 40) revealTimer.current = window.setTimeout(look, 100);
     };
-    window.setTimeout(look, 0);
+    revealTimer.current = window.setTimeout(look, 0);
   };
+  useEffect(() => () => { if (revealTimer.current !== null) window.clearTimeout(revealTimer.current); }, []);
 
   useEffect(() => {
     const depth = stack.length - 1;

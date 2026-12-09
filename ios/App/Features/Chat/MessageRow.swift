@@ -534,7 +534,12 @@ private struct MessageKindContent: View {
     var body: some View {
         switch message.kind {
         case .text:
-            TextKindRow(message: message, chat: chat, endsRun: endsRun, showingSource: showingSource, openLink: openLink, askCw: askCw)
+            let text = TextKindRow(message: message, chat: chat, endsRun: endsRun, showingSource: showingSource, openLink: openLink, askCw: askCw)
+            if message.drawableWidget != nil, !showingSource {
+                ChatWidgetMessageView(chat: chat, message: message, fallback: AnyView(text))
+            } else {
+                text
+            }
         case .options:
             OptionsKindRow(message: message, chat: chat, splitForms: splitForms)
         case .secret:

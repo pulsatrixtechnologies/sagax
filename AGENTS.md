@@ -88,7 +88,7 @@ Rules only. How the code works (files, routes, tests, history) lives in
 - A bot's reply always reads as a reply, its Markdown whole; never an error row for a reply (2026-10-29).
 - A turn never shows an engine's "context is full" words: it goes on in a fresh session (2026-10-29, #1697).
 - A busy send is never an error and never a chooser: the bot or the server routes it (2026-10-18).
-- Views and widgets show in the chat only when the person asks (2026-10-20, #876).
+- Chat views and widgets are on request, except relevant follow-up suggestions in a reply (2026-10-20, #876, D-20261208-094).
 - A result that needs the person reaches them once, as one card in their conversation with that bot, never guessed from words (2026-11-05, #2014).
 - An AI client's turns go to its own hidden conversation with the bot and notify nobody, except an approval or a question (2026-10-29, #291).
 - Context compaction is Sagax's own and invisible (2026-10-08).

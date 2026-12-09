@@ -8,49 +8,12 @@ import {
   BOOKING_ACTION, BOOKING_LABEL, BOOKING_LIMITS, bookingInstant, bookingLocale, bookingMoment, bookingSlotLabel, bookingZone,
 } from "./widget-booking.ts";
 
+import { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";
+import { isSuggestionsWidget, suggestionsInput, suggestionsText } from "./widget-suggestions.ts";
+
+export { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";
+
 export const WIDGET_VERSION = 1;
-
-/** Past any of these, model input is refused with the path of the problem. */
-export const WIDGET_LIMITS = {
-  bytes: 32_000,
-  nodes: 250,
-  depth: 10,
-  listItems: 40,
-  options: 40,
-  fields: 20,
-  tableRows: 60,
-  tableCols: 8,
-  chartRows: 100,
-  chartSeries: 4,
-  images: 8,
-  /** Products side by side in one Carousel. */
-  carouselItems: 8,
-  /** Badges on one Product ("Best seller", "Free shipping"). */
-  productBadges: 3,
-  /** A product page's address: short enough that Buy now's payload fits. */
-  productUrl: 1_000,
-  text: 2_000,
-  markdown: 6_000,
-  title: 120,
-  caption: 240,
-  label: 80,
-  actionPayloadBytes: 2_000,
-  fieldValue: 2_000,
-  fallback: 1_500,
-} as const;
-
-/** ChatKit's icon names, plus a few this app needs. Each platform maps them
- * to its own set; a name outside this list never reaches a renderer. */
-export const WIDGET_ICON_NAMES: readonly string[] = [
-  "info", "agent", "analytics", "atom", "batch", "bolt", "book-open", "book-closed", "book-clock", "bug", "calendar",
-  "chart", "check", "check-circle", "check-circle-filled", "chevron-left", "chevron-right", "circle-question", "compass",
-  "confetti", "cube", "desktop", "document", "dot", "dots-horizontal", "dots-vertical", "empty-circle", "external-link",
-  "globe", "keys", "lab", "images", "lifesaver", "lightbulb", "mail", "map-pin", "maps", "mobile", "name", "notebook",
-  "notebook-pencil", "page-blank", "phone", "play", "plus", "profile", "profile-card", "reload", "star", "star-filled",
-  "search", "sparkle", "sparkle-double", "square-code", "square-image", "square-text", "suitcase", "settings-slider",
-  "user", "wreath", "write", "write-alt", "write-alt2",
-  "pull-request", "upload", "download", "clock", "lock", "link", "file", "folder", "bell", "warning", "close", "arrow-right",
-];
 
 export interface WidgetAction {
   type: string;
@@ -634,7 +597,7 @@ interface NodeSpec {
 }
 
 const SPECS: Record<string, NodeSpec> = {
-  Card: { props: { ...ROOT, size: oneOf("sm", "md", "lg", "full"), padding }, children: "any" },
+  Card: { props: { ...ROOT, presentation: oneOf("suggestions"), size: oneOf("sm", "md", "lg", "full"), padding }, children: "any" },
   // `name` makes the list a choice: its rows are selectable, one at a time, and
   // the chosen row's `value` travels with confirm like any other field.
   ListView: { props: { ...ROOT, limit: integer(1, WIDGET_LIMITS.listItems), name: optionalFieldName, defaultValue: line(200) }, children: "items" },
@@ -667,7 +630,7 @@ const SPECS: Record<string, NodeSpec> = {
   Chart: { props: { data: chartData, series: chartSeries, xAxis: chartAxis, showYAxis: on, showLegend: off, showGrid: off, height: length(400), aspectRatio, flex: flexShare, width: length(), sources: chartSources, asOf: chartAsOf } },
   Badge: { props: { label: line(WIDGET_LIMITS.label, "nonEmpty"), color: oneOf("secondary", "success", "danger", "warning", "info", "discovery"), variant: oneOf("soft", "solid", "outline", "dot"), size: oneOf("sm", "md", "lg"), pill: off } },
   Progress: { props: { value: progressValue, label: line(WIDGET_LIMITS.caption) } },
-  Button: { props: { label: line(WIDGET_LIMITS.label), iconStart: icon(), iconEnd: icon(), block: on, disabled: on, submit: on, onClickAction: action } },
+  Button: { props: { label: line(WIDGET_LIMITS.label), description: line(WIDGET_LIMITS.caption), iconStart: icon(), iconEnd: icon(), block: on, disabled: on, submit: on, onClickAction: action } },
   Select: { props: { ...FIELD, options, placeholder: PLACEHOLDER, defaultValue: text(200), clearable: on, block: on } },
   DatePicker: { props: { ...FIELD, placeholder: PLACEHOLDER, defaultValue: isoDate, min: isoDate, max: isoDate, clearable: on, block: on } },
   // MausBot additions: a time of day, and days of the week
@@ -847,7 +810,9 @@ export function parseWidgetInput(value: unknown): ParsedWidgetInput {
   }
   if (bytes > WIDGET_LIMITS.bytes) return { ok: false, error: `widget: is ${bytes} characters of JSON; keep it under ${WIDGET_LIMITS.bytes}.` };
   try {
-    const rooted = ROOT_TYPES.has(typeOf(raw)) ? raw : { type: "Card", children: [raw] };
+    const rooted = raw.presentation === "suggestions"
+      ? suggestionsInput(raw, fail)
+      : ROOT_TYPES.has(typeOf(raw)) ? raw : { type: "Card", children: [raw] };
     const root = normalize(rooted, "widget", 1, "root", { nodes: 0, images: 0, fields: new Set() });
     const seen = new Map<string, string>();
     for (const entry of collectActions(root, true)) {
@@ -1232,6 +1197,7 @@ function blockLines(node: WidgetNode): string[] {
 /** The readable version of a widget: the message `text`, read by previews,
  * notifications, exports, replayed history and clients that do not know the kind. */
 export function widgetToText(root: WidgetRoot): string {
+  if (isSuggestionsWidget(root)) return suggestionsText(root);
   const lines: string[] = [];
   const statusText = isRecord(root.status) && typeof root.status.text === "string" ? root.status.text : "";
   if (statusText) lines.push(statusText);

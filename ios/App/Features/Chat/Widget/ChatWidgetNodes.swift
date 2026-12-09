@@ -469,6 +469,8 @@ struct ChatWidgetButton: View {
     var disabled = false
     /// The confirm and cancel under the card: 48 pt on phones.
     var tall = false
+    var suggestion = false
+    var description: String? = nil
     @EnvironmentObject private var form: ChatWidgetForm
     @Environment(\.chatWidgetInk) private var ink
 
@@ -480,37 +482,61 @@ struct ChatWidgetButton: View {
         Button {
             form.press(actionRef)
         } label: {
-            HStack(spacing: 6) {
-                if pending {
-                    ProgressView().controlSize(.small).tint(foreground)
-                } else if sent {
-                    Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold))
-                } else if let iconStart {
-                    ChatWidgetGlyph(name: iconStart, size: 15)
+            if let description {
+                VStack(alignment: .leading, spacing: 5) {
+                    glyph(pending: pending, sent: sent)
+                        .foregroundStyle(ink.accentText)
+                        .frame(width: 28, height: 28)
+                        .background(ink.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                        .padding(.bottom, 5)
+                    Text(verbatim: label ?? "").font(ink.font(14))
+                    Text(verbatim: description).font(ink.font(13)).foregroundStyle(ink.secondary)
                 }
-                if let label, !label.isEmpty {
-                    Text(verbatim: label).lineLimit(1)
+                .foregroundStyle(ink.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ink.surface, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(ink.ring, lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: 18))
+            } else {
+                HStack(spacing: 6) {
+                    glyph(pending: pending, sent: sent)
+                    if let label, !label.isEmpty {
+                        Text(verbatim: label).lineLimit(suggestion ? nil : 1)
+                    }
+                    if let iconEnd, !pending, !sent {
+                        ChatWidgetGlyph(name: iconEnd, size: 15)
+                    }
                 }
-                if let iconEnd, !pending, !sent {
-                    ChatWidgetGlyph(name: iconEnd, size: 15)
+                .font(ink.font(14, suggestion ? .regular : .medium))
+                .foregroundStyle(foreground)
+                .padding(.horizontal, look == "quiet" ? 10 : 16)
+                .frame(minHeight: tall && ink.desktop == nil ? 48 : 36)
+                .frame(maxWidth: block ? .infinity : nil)
+                .background(fill, in: Capsule())
+                .overlay {
+                    if look == "outline" { Capsule().strokeBorder(ink.ring, lineWidth: 1) }
                 }
+                .contentShape(Capsule())
             }
-            .font(ink.font(14, .medium))
-            .foregroundStyle(foreground)
-            .padding(.horizontal, look == "quiet" ? 10 : 16)
-            .frame(minHeight: tall && ink.desktop == nil ? 48 : 36)
-            .frame(maxWidth: block ? .infinity : nil)
-            .background(fill, in: Capsule())
-            .overlay {
-                if look == "outline" { Capsule().strokeBorder(ink.ring, lineWidth: 1) }
-            }
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!live)
         .opacity(live || pending ? 1 : 0.45)
         .accessibilityValue(Text(pending ? "Sending" : sent ? "Sent" : ""))
         .accessibilityIdentifier("widget-\(form.messageId)-button-\(actionRef)")
+    }
+
+    @ViewBuilder
+    private func glyph(pending: Bool, sent: Bool) -> some View {
+        if pending {
+            ProgressView().controlSize(.small).tint(foreground)
+        } else if sent {
+            Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold))
+        } else if let iconStart {
+            ChatWidgetGlyph(name: iconStart, size: 15)
+        }
     }
 
     private var fill: Color {
@@ -530,6 +556,29 @@ struct ChatWidgetButton: View {
         case "quiet": ink.secondary
         default: ink.ink
         }
+    }
+}
+
+struct ChatWidgetSuggestions: View {
+    let root: ChatWidgetNode
+    let compact: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ChatWidgetFlow(spacing: 8) {
+                ForEach(root.children.prefix(3)) { button($0) }
+            }
+            let layout = compact ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+            layout {
+                ForEach(root.children.dropFirst(3)) { button($0) }
+            }
+        }
+    }
+
+    private func button(_ node: ChatWidgetNode) -> some View {
+        ChatWidgetButton(actionRef: node.id, label: node.string("label"), look: "outline",
+                         iconStart: node.string("iconStart"), tall: true, suggestion: true,
+                         description: node.string("description"))
     }
 }
 

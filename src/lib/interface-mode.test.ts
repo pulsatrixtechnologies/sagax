@@ -59,21 +59,21 @@ describe("interface mode", () => {
     expect(local.getItem("omb-skin")).toBe("midnight");
   });
 
-  it("keeps an explicit Simple choice", async () => {
+  it("reads a persisted Simple preference as Advanced", async () => {
     const { setAdvancedMode, INTERFACE_MODE_KEY } = await fresh();
     setAdvancedMode(false);
     expect(local.getItem(INTERFACE_MODE_KEY)).toBe("simple");
-    expect((await fresh()).readInterfaceMode()).toBe("simple");
+    expect((await fresh()).readInterfaceMode()).toBe("advanced");
   });
 
-  it("still switches for the session when storage throws", async () => {
+  it("stays Advanced if an old Simple choice fails to persist", async () => {
     const { setAdvancedMode, readAdvancedMode } = await fresh();
     local.setItem.mockImplementation(() => {
       throw new Error("quota");
     });
     expect(readAdvancedMode()).toBe(true);
     setAdvancedMode(false);
-    expect(readAdvancedMode()).toBe(false);
+    expect(readAdvancedMode()).toBe(true);
   });
 
   it("falls back to Advanced when storage cannot be read at all", async () => {
@@ -112,14 +112,14 @@ describe("one-time move to Advanced", () => {
   it("moves a stored Simple to Advanced and tells the subscribers", async () => {
     local.setItem("sagax.interfaceMode.v1", "simple");
     const mod = await fresh();
-    expect(mod.readInterfaceMode()).toBe("simple");
+    expect(mod.readInterfaceMode()).toBe("advanced");
     expect(mod.migrateInterfaceModeToAdvancedOnce(undefined, at)).toBe(true);
     expect(mod.readInterfaceMode()).toBe("advanced");
     expect(local.getItem(mod.INTERFACE_MODE_KEY)).toBe("advanced");
     expect(local.getItem(mod.ADVANCED_MODE_MIGRATION_KEY)).toBe("2026-10-16T14:00:00.000Z");
   });
 
-  it("respects Simple chosen after the move, on every later start", async () => {
+  it("reads Simple as Advanced even after the migration marker is written", async () => {
     local.setItem("sagax.interfaceMode.v1", "simple");
     const first = await fresh();
     first.migrateInterfaceModeToAdvancedOnce(undefined, at);
@@ -127,7 +127,7 @@ describe("one-time move to Advanced", () => {
     for (let start = 0; start < 3; start += 1) {
       const next = await fresh();
       expect(next.migrateInterfaceModeToAdvancedOnce(undefined, () => new Date("2027-01-01T00:00:00.000Z"))).toBe(false);
-      expect(next.readInterfaceMode()).toBe("simple");
+      expect(next.readInterfaceMode()).toBe("advanced");
     }
     // the marker is written once and never rewritten
     const markerWrites = local.setItem.mock.calls.filter(([key]) => key === first.ADVANCED_MODE_MIGRATION_KEY);
@@ -140,7 +140,7 @@ describe("one-time move to Advanced", () => {
     const { migrateInterfaceModeToAdvancedOnce, readInterfaceMode } = await fresh();
     local.setItem.mockClear();
     expect(migrateInterfaceModeToAdvancedOnce(undefined, at)).toBe(false);
-    expect(readInterfaceMode()).toBe("simple");
+    expect(readInterfaceMode()).toBe("advanced");
     expect(local.setItem).not.toHaveBeenCalled();
   });
 });

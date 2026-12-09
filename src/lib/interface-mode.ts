@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
 // Simple or Advanced, one choice per person. Advanced is the default for
-// everyone: a new install, a solo server, an organization owner, admin or
-// member (2026-10-16). An explicit choice (this key) always wins.
+// everyone (M-20261208-053). The legacy choice remains readable for
+// preference synchronization.
 // Nothing is deleted when the switch is off: a hidden setting keeps its value.
 // The choice is written only when the person toggles it. On an organization
 // server the key is one of USER_PREFERENCE_KEYS and follows the person; solo
@@ -52,9 +52,11 @@ function readStored(): InterfaceMode | null | undefined {
   }
 }
 
+/** M-20261208-053: resolve old Simple preferences to Advanced, even when
+ * the previous one-time migration already ran or storage is unavailable. */
 export function readInterfaceMode(): InterfaceMode {
-  if (sessionChoice !== undefined) return sessionChoice;
-  return readStored() || DEFAULT_INTERFACE_MODE;
+  const kept = sessionChoice ?? readStored();
+  return kept === "simple" ? DEFAULT_INTERFACE_MODE : kept ?? DEFAULT_INTERFACE_MODE;
 }
 
 export function readAdvancedMode(): boolean {
@@ -136,7 +138,6 @@ export function migrateInterfaceModeToAdvancedOnce(store: MigrationStorage | und
 }
 
 export function useAdvancedMode(): boolean {
-  // The server snapshot is the same read as the client. A static render
-  // (and a test) must see the stored choice, not a hardcoded Advanced.
+  // Resolve legacy choices the same way for static and client renders.
   return useSyncExternalStore(subscribe, readAdvancedMode, readAdvancedMode);
 }

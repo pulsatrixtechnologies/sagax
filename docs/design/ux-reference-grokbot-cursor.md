@@ -3106,7 +3106,10 @@ in `SettingsModal.tsx`. About me was the first; it left the settings on
 `account.aboutMe`). General keeps Mode and Accent as rows. More appearance
 holds the theme gallery and its customizations (M-20261208-042). Advanced
 follows Backups and storage inside System (D-20261208-043). The Mascots
-entry is hidden and its existing sub-page is available (M-20261208-049). Tests: `src/components/SettingsSubPage.test.ts`,
+entry is hidden and its existing sub-page is available (M-20261208-049).
+Advanced applies to older Simple preferences. The switch, per-bot cards,
+Context pods and help link are hidden (M-20261208-050 to M-20261208-053,
+M-20261208-070). Tests: `src/components/SettingsSubPage.test.ts`,
 `src/components/SettingsModal.serverMode.test.ts`.
 
 #### Settings split: Account, Security, Vault, Models, Voice (2026-10-28)

@@ -8,6 +8,7 @@
 // opens the bot's chat ("Open {bot}'s chat", never a thread, #2936).
 import { Hand, ExternalLink, GitFork } from "lucide-react";
 
+import { useApprovalCardsNearby } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePinnedHeldNearby } from "@/lib/pinned-waiting";
@@ -32,8 +33,12 @@ export function waitingKind(items: readonly (WaitingItem | WaitingNote)[]): "app
  * the head draws of `items`; its holder leaves its slot out when empty. */
 export function useWaitingNotPinned<T extends WaitingItem | WaitingNote>(items: readonly T[]): readonly T[] {
   const held = usePinnedHeldNearby();
-  if (held.size === 0) return items;
-  return items.filter((item) => !(item.kind === "approval" ? held.has(item.pending.message.id) : item.kind === "question" && held.has(item.message.id)));
+  const approvalCards = useApprovalCardsNearby();
+  if (held.size === 0 && approvalCards.length === 0) return items;
+  const approvalIds = new Set(approvalCards.map(({ messageId }) => messageId));
+  return items.filter((item) => item.kind === "approval"
+    ? !held.has(item.pending.message.id) && !approvalIds.has(item.pending.message.id)
+    : item.kind !== "question" || !held.has(item.message.id));
 }
 
 export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, className }: {

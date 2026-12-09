@@ -9,21 +9,26 @@ extension ChatView {
         session.pinnedEntries(for: current).filter { $0.approval == nil }
     }
 
+    var earlierApprovals: [PendingApproval] {
+        guard streamReadBackKey, case let .bot(bot) = current, let stored = session.state.bot(bot.id) else { return [] }
+        let transcript = earlierTopics.prefix(earlierTopicsShown).flatMap { topic in
+            guard stored.projected(forThread: topic.threadId) != nil else { return [Message]() }
+            return session.visibleTranscript(forThread: topic.threadId)
+        }
+        return ApprovalDockRules.pendingApprovals(transcript)
+    }
+
     @ViewBuilder
     var approvalDock: some View {
         let entries = pinnedEntries
-        if let next = session.pinnedEntries(for: current).first(where: {
-            $0.approval != nil && !visibleApprovalIds.contains($0.message.id)
-        }) {
+        let approvals = session.pinnedEntries(for: current).filter { $0.approval != nil }
+        let currentTargets = Set(ApprovalDockRules.pendingApprovals(messages).map { $0.message.id })
+        let targets = currentTargets.union(earlierApprovals.map { $0.message.id })
+        if let next = approvals.first(where: { targets.contains($0.message.id) && !visibleApprovalIds.contains($0.message.id) }) {
             Button {
                 Task {
-                    if next.threadId == threadId {
-                        await session.jump(to: next.message.id, inThread: threadId)
-                    } else if case let .bot(bot) = current {
-                        await session.showLinkMessage(next.message.id, botId: bot.id, threadId: next.threadId)
-                    } else {
-                        await session.jump(to: next.message.id, inThread: next.threadId)
-                    }
+                    let targetThread = currentTargets.contains(next.message.id) ? threadId : next.threadId
+                    await session.jump(to: next.message.id, inThread: targetThread)
                 }
             } label: {
                 Label("Review pending approval", systemImage: "arrow.turn.left.up")
@@ -31,6 +36,20 @@ extension ChatView {
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("approval-reminder")
+        }
+        let fallback = approvals.filter { !targets.contains($0.message.id) && !visibleApprovalIds.contains($0.message.id) }
+        if !fallback.isEmpty {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(fallback) { entry in
+                        if let approval = entry.approval {
+                            ApprovalDock(chat: current, approvals: [approval], inline: true)
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 220)
+            .accessibilityIdentifier("approval-fallback")
         }
         if !entries.isEmpty {
             PinnedWaitingDock(chat: current, entries: entries)

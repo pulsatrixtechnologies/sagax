@@ -26,7 +26,7 @@ export function ComposerPendingStrip({
   // composer still hosts the other waiting requests.
   // #3438: a question in words names the bot whose work asks it
   const nameFor = (item: PinnedItem) => item.kind === "approval"
-    ? approvalBotFor(item.pending)?.name ?? bot?.name ?? item.item.botName
+    ? item.pending.message.from?.name || item.item.botName || approvalBotFor(item.pending)?.name || bot?.name || ""
     : item.kind === "request"
       ? item.card.botName || bot?.name || item.item.botName
     : item.kind === "other"
@@ -34,7 +34,7 @@ export function ComposerPendingStrip({
       : storeBots.find((candidate) => candidate.id === item.message.from?.botId)?.name ?? bot?.name ?? item.item.botName;
   return (
     <>
-      <ApprovalReminder items={pinned.approvalItems} threadId={threadId} />
+      <ApprovalReminder pinned={pinned} threadId={threadId} botFor={approvalBotFor} nameFor={nameFor} groupId={groupId} onCancelTurn={onCancelTurn} />
       <PinnedWaitingCard
         pinned={pinned}
         threadId={threadId}

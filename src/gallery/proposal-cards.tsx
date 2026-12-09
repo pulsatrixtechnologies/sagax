@@ -111,9 +111,9 @@ function Preview() {
   return (
     <div className="min-h-screen bg-app p-8 text-ink">
       <div className="mx-auto flex max-w-[840px] flex-col gap-4">
-        {OPEN.map((message) => <ApprovalCard key={message.id} bot={BOT} message={message} />)}
+        {OPEN.map((message) => <ApprovalCard threadId="example" key={message.id} bot={BOT} message={message} />)}
         <div className="mt-2 text-[12px] text-ink-secondary">Settled:</div>
-        {SETTLED.map((message) => <ApprovalCard key={message.id} bot={BOT} message={message} />)}
+        {SETTLED.map((message) => <ApprovalCard threadId="example" key={message.id} bot={BOT} message={message} />)}
         <div className="mt-4 rounded-2xl border border-hairline/40 bg-card">
           <PendingApprovalBox approvals={pendingApprovals([OPEN[0]!])} threadId="t" botFor={() => BOT} onCancelTurn={() => {}} />
         </div>

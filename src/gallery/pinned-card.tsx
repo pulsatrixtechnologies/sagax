@@ -324,9 +324,9 @@ function Gallery() {
       <div className={`mx-auto flex w-full flex-1 flex-col justify-end gap-3 ${narrow ? "px-3 pt-4" : cardw ? "px-6 pt-6" : "max-w-[760px] px-6 pt-6"}`}>
         <Bubble>{fr ? "Orla : j'ai préparé la migration, il reste une décision avant de lancer." : "Orla: the migration is ready, one decision is left before I start."}</Bubble>
         {chosen.org ? (
-          <div className={CHAT_BUBBLE_WIDTH_CLASS.fit}><RelayProvenance message={orgMessage} bots={[bot]} self={bot} /><ApprovalCard bot={{ name: bot.name }} message={orgMessage} /></div>
+          <div className={CHAT_BUBBLE_WIDTH_CLASS.fit}><RelayProvenance message={orgMessage} bots={[bot]} self={bot} /><ApprovalCard threadId="example" bot={{ name: bot.name }} message={orgMessage} /></div>
         ) : which === "approval-only" ? (
-          <div className={CHAT_BUBBLE_WIDTH_CLASS.fit}><ApprovalCard bot={{ name: bot.name }} message={approvalMessage} /></div>
+          <div className={CHAT_BUBBLE_WIDTH_CLASS.fit}><ApprovalCard threadId="example" bot={{ name: bot.name }} message={approvalMessage} /></div>
         ) : <div className={cardw ? "" : CHAT_BUBBLE_WIDTH_CLASS.fit} style={cardw ? { width: cardw } : undefined}><QuestionCard threadId="thread-main" bot={chosen.room ? { id: quasar.id, name: quasar.name } : { id: bot.id, name: bot.name }} message={chosen.inline ?? q1} /></div>}
         {chosen.questions.length > 1 && !chosen.inline && <Bubble>{fr ? "Orla : et pour la suite de la semaine, trois projets attendent." : "Orla: and for the rest of the week, three projects wait."}</Bubble>}
         <div className="h-16" />

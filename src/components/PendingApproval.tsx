@@ -14,7 +14,7 @@ import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody } from "@/components/ProposalBody";
-import { adminWaitingLine, adminWaitsOnServerRight, adminWillAnswerLine, toolApprovalView, toolLabel } from "./ApprovalCard";
+import { adminWaitingLine, adminWaitsOnServerRight, adminWillAnswerLine, approvalProposalTitle, heldByRuleLine, toolApprovalView, toolLabel } from "./ApprovalCard";
 import { ApprovalFacts } from "./ApprovalFacts";
 import { ApprovalHeading, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";
@@ -282,7 +282,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // without a bot name never say who asks: one quiet line does, so a card
   // over a room's composer still names the bot it waits on.
   const inlineAction = view?.action;
-  const title = !view ? label(pending) : !inline ? view.title
+  const title = !view ? inline && proposal && card ? approvalProposalTitle(card, titleName ?? askerName) : label(pending) : !inline ? view.title
     : inlineAction ? inlineAction[0]!.toLocaleUpperCase() + inlineAction.slice(1) : t("approval.aria.pending");
   const identity = inline ? titleName ?? askerName ?? pending.askedBy : undefined;
   // an organization approval's asker is the member's bot the title names,
@@ -293,6 +293,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // never truncated: long commands wrap and scroll
   const visibleText = proposal ? pending.detail : pending.commandAllowlist?.command ?? view?.plain;
   // the command that runs, on its own line when the summary does not say it
+  const heldRule = inline && !card?.customRule && card?.heldRule ? heldByRuleLine(card) : undefined;
   const commandLine = !proposal && visibleText && visibleText.trim() !== view?.summary?.trim() ? visibleText : undefined;
   return (
     <div
@@ -390,6 +391,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           )}
         </div>
       )}
+      {inline && card?.skillRequest && <div className="ms-[23px] mt-1 break-words text-[13px] font-medium">{card.skillRequest.name}</div>}
       {proposal && (
         // #2946: a short summary in the interface font; the
         // complete text and a skill's SKILL.md behind one disclosure
@@ -410,6 +412,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           }
         />
       )}
+      {heldRule && <div data-held-by-rule="" className="mt-2 text-[12px] text-ink-secondary">{heldRule.label} {heldRule.target}</div>}
       {heldNote && <div className="mt-2 text-[12px] text-ink-secondary" data-approval-held>{heldNote}</div>}
       {card?.reviewing && !card.answered && (
         <div data-auto-review="pending" className="mt-2 text-[12.5px] text-ink-secondary">{t("customRules.notice.reviewing")}</div>

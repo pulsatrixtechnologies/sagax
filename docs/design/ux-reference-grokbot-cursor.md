@@ -3014,6 +3014,8 @@ Electron restart (no HMR); launch-test them before committing.
 La carte nomme le bot, montre les faits de l'appel ainsi que l'échéance du
 serveur quand elle existe. Les actions de décision restent dans la carte.
 Quand elle sort de l'écran, un rappel dans le composeur ramène à son message.
+Si le message est indisponible dans la conversation affichée, le rappel porte
+la même carte et ses actions.
 
 #### One look for every interactive question (2026-10-20)
 

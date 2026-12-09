@@ -42,13 +42,12 @@ const cardClosed = (message: Message): boolean => Boolean(message.card && (messa
 /** The conversation's card for one server item, read from its message:
  * null when this app cannot draw it with one (drawn as `other`), "settled"
  * when the message says it is already answered. */
-function drawnAs(item: ServedWaitingItem, message: Message | undefined, threadId: string, approvals: readonly Pending[]): Drawn {
+function drawnAs(item: ServedWaitingItem, message: Message | undefined, threadId: string, live: Pending | undefined): Drawn {
   if (!message) return null;
   const asApproval = (): Drawn => {
     // the composer's own copy of a live approval (a parallel task's, a
     // bot-to-bot conversation's) knows who asked; the decision goes to the
     // thread the server says it waits in
-    const live = approvals.find((pending) => (item.messageId ? pending.message.id === item.messageId : pending.requestId === item.id));
     if (live) return pendingApprovals([message]).length ? { kind: "approval", pending: { ...live, message } } : null;
     const pending = pendingApprovals([message])[0];
     if (!pending) return null;
@@ -118,8 +117,9 @@ export function pinnedItemsFrom(items: readonly ServedWaitingItem[], threadId: s
     const local = item.threadId === threadId && item.messageId ? byId.get(item.messageId) : undefined;
     // the store's copy lacks what the server adds to an input request row
     // (its card), so it only says whether the row is settled
-    const message = local && served ? { ...served, ...local, ...(served.attention && !local.attention ? { attention: served.attention } : {}) } : local ?? served;
-    const drawn = drawnAs(item, message, threadId, approvals);
+    const live = approvals.find((pending) => item.messageId ? pending.message.id === item.messageId : pending.requestId === item.id);
+    const message = local && served ? { ...served, ...local, ...(served.attention && !local.attention ? { attention: served.attention } : {}) } : local ?? served ?? live?.message;
+    const drawn = drawnAs(item, message, threadId, live);
     if (drawn === "settled") continue;
     const base = { key, at: item.at, item, ...(item.threadId !== threadId ? { threadId: item.threadId } : {}) };
     if (!drawn) out.push({ ...base, kind: "other" });

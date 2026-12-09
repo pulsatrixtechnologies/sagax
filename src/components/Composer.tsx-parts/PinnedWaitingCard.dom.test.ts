@@ -10,6 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadLocale } from "@/lib/i18n";
 import type { Bot, Message } from "@/state/store";
 import type { Pending } from "../PendingApproval";
+import { ComposerPendingStrip } from "./ComposerPendingStrip";
+import { InlineApproval } from "../InlineApproval";
+import { WaitingOnYou } from "../task/WaitingOnYou";
 import { PinnedWaitingCard, pinnedItemText, usePinnedWaiting } from "./PinnedWaitingCard";
 import type { ServedWaitingItem } from "../../../shared/waiting-items";
 
@@ -63,18 +66,37 @@ let snapshot: { current?: ReturnType<typeof usePinnedWaiting> } = {};
 /** a room: the composer passes no conversation bot, each item names its own */
 interface Room { member: Bot }
 
-function Harness({ items, approvals, room }: { items: ServedWaitingItem[]; approvals: Pending[]; room?: Room }) {
-  const pinned = usePinnedWaiting(items, "main", [], approvals);
+const viewport = vi.hoisted(() => ({ visible: false }));
+vi.mock("@/lib/on-screen", () => ({ useOnScreen: () => viewport.visible }));
+
+interface InlineFixture { transcript?: Pending; taskHead?: Pending }
+
+function Harness({ items, approvals, room, inline }: {
+  items: ServedWaitingItem[]; approvals: Pending[]; room?: Room; inline?: InlineFixture;
+}) {
+  const pinned = usePinnedWaiting(items, "main", [], approvals, Boolean(inline));
   snapshot.current = pinned;
   const asker = room?.member ?? bot;
+  const cancel = () => dispatched.push({ type: "cancel" });
+  const taskThread = inline?.taskHead?.threadId ?? "main";
+  if (inline) return [
+    inline.transcript && createElement(InlineApproval, { key: "transcript", pending: inline.transcript, threadId: "main", bot: asker }),
+    inline.taskHead && createElement(WaitingOnYou, {
+      key: "task-head", items: [{ kind: "approval", botId: asker.id, pending: inline.taskHead, threadId: taskThread }],
+      threadId: taskThread, botFor: () => asker, onCancel: cancel,
+    }),
+    createElement(ComposerPendingStrip, {
+      key: "strip", pinned, threadId: "main", bot: asker, storeBots: [asker], approvalBotFor: () => asker, onCancelTurn: cancel,
+    }),
+  ];
   return createElement(PinnedWaitingCard, {
-    pinned, threadId: "main", bot: room ? undefined : bot, botFor: () => asker, nameFor: () => asker.name, onCancelTurn: () => dispatched.push({ type: "cancel" }),
+    pinned, threadId: "main", bot: room ? undefined : bot, botFor: () => asker, nameFor: () => asker.name, onCancelTurn: cancel,
   });
 }
 
-async function renderItems(items: ServedWaitingItem[], approvals: Pending[] = [], room?: Room) {
+async function renderItems(items: ServedWaitingItem[], approvals: Pending[] = [], room?: Room, inline?: InlineFixture) {
   const value = { state: { ...initialState, bots: room ? [bot, room.member] : [bot], instances: [] }, dispatch: (action: unknown) => dispatched.push(action), flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
-  const tree: ReactNode = createElement(BotEditorStore, { value: value as never, children: createElement(Harness, { items, approvals, room }) });
+  const tree: ReactNode = createElement(BotEditorStore, { value: value as never, children: createElement(Harness, { items, approvals, room, inline }) });
   await act(async () => { root!.render(tree); });
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
 }
@@ -90,6 +112,7 @@ beforeEach(async () => {
   await loadLocale("en");
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({}), { status: 200, headers: { "content-type": "application/json" } })));
   dispatched.length = 0;
+  viewport.visible = false;
   snapshot = {};
   host = document.createElement("div");
   document.body.append(host);
@@ -552,5 +575,46 @@ describe("the pinned card sends an answer of their own (#4468)", () => {
     expect(decided()).toHaveLength(1);
     expect(decided()[0]!.message).toContain("Enterprise");
     expect(decided()[0]!.message).toContain("North");
+  });
+});
+
+
+describe("the composer with inline approvals", () => {
+  it.each([
+    ["a thread the client does not know", "unlisted-thread", false, false],
+    ["a message outside the loaded page", "main", false, false],
+    ["a parallel task", "task-thread", true, false],
+    ["a routine run", "routine-thread", false, true],
+  ])("can answer from the reminder card for %s", async (_name, threadId, parallel, routine) => {
+    const base = approval("missing", 1);
+    const pending = parallel ? { ...base, threadId, parallelTitle: "Check the draft" } : base;
+    const item = { ...served(base.message, threadId), ...(routine ? { routineName: "Daily reports" } : {}) };
+    await renderItems([item], parallel ? [pending] : [], undefined, { taskHead: parallel ? pending : undefined });
+    expect(card()).toBeNull();
+    expect(host.querySelector("[data-approval-reminder]")).toBeNull();
+    expect(host.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
+    const allow = [...host.querySelectorAll<HTMLButtonElement>("[data-approval-fallback] [data-approval-actions] button")]
+      .find((button) => button.textContent === "Allow once");
+    expect(allow).toBeDefined();
+    await act(async () => allow!.click());
+    expect(dispatched).toContainEqual(expect.objectContaining({ type: "decideRequest", threadId, requestId: base.requestId, behavior: "allow" }));
+    expect(host.querySelector("[data-approval-fallback]")).toBeNull();
+  });
+
+  it("jumps to a task card rendered in the current view, then hides the reminder when the card is visible", async () => {
+    const pending = { ...approval("parallel", 1), threadId: "task-thread" };
+    const item = served(pending.message, "task-thread");
+    await renderItems([item], [], undefined, { transcript: pending, taskHead: pending });
+    const target = host.querySelector<HTMLElement>("[data-inline-approval]")!;
+    const scroll = vi.spyOn(target, "scrollIntoView");
+    expect(host.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-approval-reminder]")!.click());
+    expect(scroll).toHaveBeenCalledWith({ block: "center" });
+    expect(document.activeElement).toBe(target);
+    viewport.visible = true;
+    await renderItems([item], [], undefined, { transcript: pending, taskHead: pending });
+    expect(host.querySelector("[data-approval-reminder]")).toBeNull();
+    expect(host.querySelector("[data-approval-fallback]")).toBeNull();
+    expect(host.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
   });
 });

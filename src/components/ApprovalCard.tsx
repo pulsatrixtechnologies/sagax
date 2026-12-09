@@ -22,6 +22,7 @@ import { humanizeToolIds } from "../../shared/tool-display-name";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/profile-request";
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
 import { InlineApproval } from "./InlineApproval";
+import { pendingApprovals } from "./PendingApproval";
 import { readableError } from "@/lib/plain-error";
 
 interface ToolLabels {
@@ -492,6 +493,21 @@ function proposalTarget(card: OptionCardData): string | undefined {
   return proposalSummary(card.subtitle) || undefined;
 }
 
+export function approvalProposalTitle(card: OptionCardData, name?: string) {
+  if (card.teamSetupRequest || (card.ruleRequest && card.title)) return card.title;
+  const profile = card.profileRequest;
+  if (profile) return profile.targetBotId === profile.botId
+    ? t("approval.card.profileWantsToOwn", { name: name ?? t("approval.someone") })
+    : t("approval.card.profileWantsToOther", { name: name ?? t("approval.someone"), target: profile.targetName });
+  const tool = card.routineRequest
+    ? card.routineRequest.operation.action === "create" ? "schedule_routine" : "manage_routine"
+    : card.skillRequest
+      ? card.skillRequest.action === "update" ? "update_skill" : "stage_skill"
+      : card.ruleRequest ? "propose_rule" : card.tool;
+  const action = toolLabel(tool);
+  return name ? t("approval.card.namedWantsTo", { name, action }) : t("approval.card.wantsTo", { action });
+}
+
 export function ApprovalCard({
   bot,
   message,
@@ -499,11 +515,11 @@ export function ApprovalCard({
   inline,
 }: {
   /** who is asking, for the "Name wants to …" line */
-  bot?: Pick<Bot, "name">;
+  bot?: Pick<Bot, "name"> & Partial<Pick<Bot, "id" | "allowedRecipients">>;
   message: Message;
   /** the conversation the card is in, for Undo on a change that applied
    * without a person */
-  threadId?: string;
+  threadId: string;
   inline?: { bot?: Pick<Bot, "id" | "name" | "allowedRecipients">; groupId?: string; conversationBotId?: string };
 }) {
   const card = message.card;
@@ -513,6 +529,14 @@ export function ApprovalCard({
     ? appliedChange(card, bot?.name ?? t("approval.someone"))
     : undefined;
   if (applied) return <AppliedChangeLine card={card} name={bot?.name ?? t("approval.someone")} threadId={threadId} summary={applied} />;
+  const pending = pendingApprovals([message])[0];
+  if (pending) {
+    const requester = bot?.id ? { id: bot.id, name: bot.name, allowedRecipients: bot.allowedRecipients } : message.from
+      ? { id: message.from.botId, name: message.from.name } : undefined;
+    return <InlineApproval key={message.id} pending={pending} threadId={threadId} askerName={bot?.name}
+      {...inline} bot={inline?.bot ?? requester} />;
+  }
+
   const settled = card.answered;
   const expired = card.expired === true;
   // decided by voice on a Live call rather than tapped
@@ -530,65 +554,12 @@ export function ApprovalCard({
   const isProfileRequest = Boolean(card.profileRequest);
   const isRuleRequest = Boolean(card.ruleRequest);
   const isTeamSetup = Boolean(card.teamSetupRequest);
-  const routineAction = card.routineRequest?.operation.action;
-  const skillAction = card.skillRequest?.action;
   const heldNote = card.heldCode === "approval.held.native" || card.heldCode === "approval.held.gate" ? undefined : tFromServer(card.heldCode, card.held);
   const outcome = approvalCardOutcome(card);
-  const displayTool = isRoutineRequest
-    ? routineAction === "create" ? "schedule_routine" : "manage_routine"
-    : isSkillRequest
-      ? skillAction === "update" ? "update_skill" : "stage_skill"
-    : isProfileRequest
-      ? "update_profile"
-    : isRuleRequest
-      ? "propose_rule"
-    : card.tool;
-  // A cross-bot profile card is shown in the PROPOSER's thread, so
-  // "wants to update its profile" (fine for a bot editing itself) would
-  // silently claim the proposer's own profile is changing. Name the actual
-  // target whenever it differs from the proposer.
-  const profileHeader = isProfileRequest && card.profileRequest
-    ? card.profileRequest.targetBotId === card.profileRequest.botId
-      ? t("approval.card.profileWantsToOwn", { name: bot?.name ?? t("approval.someone") })
-      : t("approval.card.profileWantsToOther", {
-          name: bot?.name ?? t("approval.someone"),
-          target: card.profileRequest.targetName,
-        })
-    : undefined;
-
   const isProposal = isRoutineRequest || isSkillRequest || isProfileRequest || isRuleRequest || isTeamSetup;
   const view = isProposal ? undefined : toolApprovalView(card, bot?.name);
-  const proposalTitle = isTeamSetup
-    ? card.title
-    : isRuleRequest && card.title
-      ? card.title
-    : profileHeader ?? (bot
-      ? t("approval.card.namedWantsTo", { name: bot.name, action: toolLabel(displayTool) })
-      : t("approval.card.wantsTo", { action: toolLabel(displayTool) }));
+  const proposalTitle = approvalProposalTitle(card, bot?.name);
   const open = !settled && !expired;
-  if (open && inline && threadId && !card.meetingRequest && !card.phoneCallConsent) return <InlineApproval key={message.id} message={message} threadId={threadId} askerName={bot?.name} {...inline} />;
-
-  // One card per request (2026-10-15): the box above the composer shows
-  // a tool request in full with its buttons; the thread only says it waits,
-  // as a quiet step line. A proposal (routine, skill, profile, team setup)
-  // keeps its card: what it changes, and for whom, is reviewed there.
-  if (open && view) {
-    // an "Ask first" rule (the organization's or the person's) held it: the
-    // line says which rule, whatever the approval level
-    // #4451: an admin's own view of an organization approval is theirs to
-    // answer, never "waiting for an admin"
-    const waitsOnAdmin = card.adminApproval && !card.approvalOrigin?.admin;
-    const byRule = !card.reviewing && !card.adminApproval ? heldByRuleLine(card) : undefined;
-    return (
-      <StepRow
-        testId="approval-waiting"
-        data={{ "data-tour": "approval", "data-approval-waiting": card.requestId, ...(card.reviewing ? { "data-auto-review": "pending" } : {}), ...(byRule ? { "data-held-by-rule": "" } : {}) }}
-        icon={<ShieldCheck size={13} aria-hidden="true" className="text-accent" />}
-        label={card.reviewing ? t("customRules.notice.reviewing") : waitsOnAdmin ? adminWaitingLine(card.adminReason) : byRule ? byRule.label : t("approval.status.waitingApproval")}
-        target={waitsOnAdmin ? adminWillAnswerLine(card.adminNames) : byRule?.target}
-      />
-    );
-  }
 
   // Answered or expired, a tool approval is a one-line receipt (#455) that
   // opens on what was asked, the saved rule and the technical details.
@@ -720,8 +691,6 @@ export function ApprovalCard({
       {body}
       {insets}
 
-      {/* The decision lives in the composer (one place to answer, and it
-          can't be scrolled past); here we only record that it waits. */}
       <div className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-secondary">
         <ShieldCheck size={14} className="text-accent" />
         {card.reviewing

@@ -38,6 +38,8 @@ function scopeApprovalMessage<T>(threadId: string, message: T, viewer: ApprovalV
   }) as T;
   // The plain text carries the same audience as the rich request. Storing
   // it on the row would bypass the card-only projection in a shared chat.
+  // Web and iOS read the structured card for options rows. The text is
+  // available to renderers that fall back when they cannot draw the card.
   if (projected !== message) return projected;
   const { card, text } = message as Pick<WireMessage, "card" | "text">;
   if (!card?.plain || text) return projected;

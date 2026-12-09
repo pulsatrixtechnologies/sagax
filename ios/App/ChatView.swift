@@ -293,10 +293,14 @@ struct ChatView: View {
     var focusTarget: String? {
         guard let id = session.focusedMessageId else { return nil }
         let transcript = messages
-        if let hit = layoutMemo.focus, hit.id == id, hit.messages == transcript { return hit.found ? id : nil }
-        let found = transcript.contains(where: { $0.id == id })
-        layoutMemo.focus = (id, transcript, found)
-        return found ? id : nil
+        let found: Bool
+        if let hit = layoutMemo.focus, hit.id == id, hit.messages == transcript {
+            found = hit.found
+        } else {
+            found = transcript.contains(where: { $0.id == id })
+            layoutMemo.focus = (id, transcript, found)
+        }
+        return found || earlierApprovals.contains(where: { $0.message.id == id }) ? id : nil
     }
 
     /// #3689: the asks the pinned card over the composer holds while they
@@ -1156,9 +1160,13 @@ struct ChatView: View {
                 // focus (a routine run's card) gets its page after the focus
                 // is set, and the jump must still land then
                 .task(id: focusTarget) {
-                    guard let focused = session.focusedMessageId,
-                          messages.contains(where: { $0.id == focused })
-                    else { return }
+                    guard let focused = focusTarget else { return }
+                    if !messages.contains(where: { $0.id == focused }) {
+                        follow.pause()
+                        proxy.scrollTo(focused, anchor: .center)
+                        session.consumeFocus(focused)
+                        return
+                    }
                     // #3689: an ask the pinned card holds is not drawn here
                     // while it waits: the jump lands on the words before it
                     let messageId = PinnedWaiting.focus(messages, messageId: focused, held: pinnedHeld)

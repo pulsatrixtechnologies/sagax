@@ -69,12 +69,12 @@ function Preview() {
   return (
     <div className="min-h-screen bg-app p-8 text-ink">
       <div className="mx-auto flex max-w-[840px] flex-col gap-4">
-        {MESSAGES.map((message) => <ApprovalCard key={message.id} bot={BOT} message={message} />)}
+        {MESSAGES.map((message) => <ApprovalCard threadId="example" key={message.id} bot={BOT} message={message} />)}
         <div className="mt-6">
           <PendingApprovalBox approvals={approvals} threadId="t" botFor={() => BOT} onCancelTurn={() => {}} />
         </div>
         <div className="mt-2 text-[12px] text-ink-secondary">Settled:</div>
-        {SETTLED.map((message) => <ApprovalCard key={message.id} bot={BOT} message={message} />)}
+        {SETTLED.map((message) => <ApprovalCard threadId="example" key={message.id} bot={BOT} message={message} />)}
       </div>
     </div>
   );

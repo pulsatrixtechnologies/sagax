@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Message } from "@/state/store";
+import { pendingApprovals } from "./PendingApproval";
 import { InlineApproval } from "./InlineApproval";
 
 const send = vi.hoisted(() => vi.fn());
@@ -37,7 +38,7 @@ let root: ReturnType<typeof createRoot>;
 function show(message: Message) {
   document.body.append(host);
   root = createRoot(host);
-  flushSync(() => root.render(createElement(InlineApproval, { message, threadId: "report-thread", bot })));
+  flushSync(() => root.render(createElement(InlineApproval, { pending: pendingApprovals([message])[0]!, threadId: "report-thread", bot })));
 }
 
 afterEach(() => {

@@ -10,7 +10,7 @@ import { QuestionCard } from "./QuestionCard";
 /** The transcript row for an `options` message in a direct chat. Called, not
  * mounted: a quiz that has dropped out must come back as `null`, so the
  * transcript draws no row (and no day separator) for it. */
-export function optionsCardRow({ message: m, transcript, botId, botName, threadId, approvalBot, pinnedHistory }: {
+export function optionsCardRow({ message: m, transcript, botId, botName, threadId, approvalBot }: {
   message: Message;
   /** Active-branch messages, including ones outside the mounted window. */
   transcript: Message[];
@@ -18,7 +18,6 @@ export function optionsCardRow({ message: m, transcript, botId, botName, threadI
   botName: string;
   threadId: string;
   approvalBot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
-  pinnedHistory?: boolean;
 }): ReactNode {
   // a live permission ask gets the approval box; a structured
   // ask gets the question box; anything else keeps the list
@@ -33,7 +32,7 @@ export function optionsCardRow({ message: m, transcript, botId, botName, threadI
   ) : m.card?.requestId && m.card.questionRequest ? (
     <QuestionCard threadId={threadId} bot={{ id: botId, name: botName }} message={m} />
   ) : m.card?.requestId && m.card.tool ? (
-    approvalCardStaysInChat(m.card) ? <ApprovalCard bot={{ name: approvalBot?.name ?? m.from?.name ?? botName }} message={m} threadId={threadId} inline={pinnedHistory ? undefined : { bot: approvalBot, conversationBotId: botId }} /> : null
+    approvalCardStaysInChat(m.card) ? <ApprovalCard bot={{ name: approvalBot?.name ?? m.from?.name ?? botName }} message={m} threadId={threadId} inline={{ bot: approvalBot, conversationBotId: botId }} /> : null
   ) : shouldHideOnboardingCard(m, transcript) ? null : (
     <OptionCard botId={botId} threadId={threadId} message={m} />
   );

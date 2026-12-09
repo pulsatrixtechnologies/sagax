@@ -9,6 +9,9 @@ import { DefaultResponderSelect, RoomMentionAll, RoomWorkingFolder } from "./Roo
 import { GroupRoomRoster } from "./GroupRoomRoster";
 import type { useGroupRoomModel } from "./useGroupRoomModel";
 
+// M-20261208-085: hide Advanced while preserving its controls.
+const SHOW_ADVANCED = false;
+
 type Model = ReturnType<typeof useGroupRoomModel>;
 
 export function GroupRoomSidePanel({ group, model, arriving, onLeave }: {
@@ -52,6 +55,7 @@ export function GroupRoomSidePanel({ group, model, arriving, onLeave }: {
       {...(onLeave ? { onLeave } : {})}
       roster={<GroupRoomRoster group={group} members={members} model={model} />}
       advanced={advanced}
+      showAdvanced={SHOW_ADVANCED}
     />
   );
 }

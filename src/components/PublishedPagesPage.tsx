@@ -160,18 +160,19 @@ export function PublishedPagesPage() {
 
   // the X of an open app: back to the list, the focus on its card, as the
   // conversation gives it back to the card that opened the page
-  const lastOpen = useRef<string | null>(null);
+  const lastOpen = useRef<{ id: string; sample: boolean } | null>(null);
   useEffect(() => {
-    if (openApp) { lastOpen.current = openApp; return; }
-    const id = lastOpen.current;
+    if (gallery.opened) { lastOpen.current = { id: gallery.opened.id, sample: true }; return; }
+    if (openApp) { lastOpen.current = { id: openApp, sample: false }; return; }
+    const previous = lastOpen.current;
     lastOpen.current = null;
-    if (id === null) return;
+    if (previous === null) return;
     const frame = requestAnimationFrame(() => {
-      const card = mainRef.current?.querySelector<HTMLElement>(`[data-page-app="${CSS.escape(id)}"] [data-page-tile-open]`);
+      const card = mainRef.current?.querySelector<HTMLElement>(`[${previous.sample ? "data-page-sample" : "data-page-app"}="${CSS.escape(previous.id)}"] [data-page-tile-open]`);
       (card ?? mainRef.current)?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [openApp]);
+  }, [openApp, gallery.opened]);
 
   const back = () => dispatch({ type: "showChat" });
   const botName = (id: string) => state.bots?.find((bot) => bot.id === id)?.name ?? null;
@@ -213,7 +214,7 @@ export function PublishedPagesPage() {
     >
       <PageTopStrip />
       {/* under an open app the list stays mounted (its scroll kept) and inert */}
-      <div className="contents" data-my-apps-list="" inert={opened ? true : undefined}>
+      <div className="contents" data-my-apps-list="" inert={opened || gallery.opened ? true : undefined}>
       <PageHeader
         name="published-pages"
         icon={AppWindow}

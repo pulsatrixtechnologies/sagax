@@ -3109,7 +3109,9 @@ follows Backups and storage inside System (D-20261208-043). The Mascots
 entry is hidden and its existing sub-page is available (M-20261208-049).
 Advanced applies to older Simple preferences. The switch, per-bot cards,
 Context pods and help link are hidden (M-20261208-050 to M-20261208-053,
-M-20261208-070). Tests: `src/components/SettingsSubPage.test.ts`,
+M-20261208-070). Release notes ends the Updates card (D-20261208-057).
+The About entry is hidden there (M-20261208-089). The account menu still
+opens the app version and licenses. Tests: `src/components/SettingsSubPage.test.ts`,
 `src/components/SettingsModal.serverMode.test.ts`.
 
 #### Settings split: Account, Security, Vault, Models, Voice (2026-10-28)

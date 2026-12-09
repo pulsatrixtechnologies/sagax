@@ -46,6 +46,8 @@ import { ShareBotFilesRow, SidebarPeopleApartRow } from "./settings/AppearanceSe
 // pull AppearanceSettings.tsx (Refs #1971).
 // M-20261208-108: keep the saved separation preference in effect while the row is hidden.
 const SHOW_PEOPLE_APART = false;
+// M-20261208-089: keep the About sub-page available from its existing routes.
+const SHOW_UPDATES_ABOUT = false;
 
 export { chooseThreadsView } from "@/lib/thread-preferences";
 
@@ -356,7 +358,7 @@ export function SettingsModal() {
               <div ref={setPageActions} data-settings-page-actions="" className="flex shrink-0 items-center gap-2 empty:hidden" />
             </div>
             <div className="flex flex-col gap-3 px-4 pb-6 pt-2 sm:px-8">
-            {sectionIntroKey && <p className="sr-only">{t(sectionIntroKey)}</p>}
+            {sectionIntroKey && section !== "updates" && <p className="sr-only">{t(sectionIntroKey)}</p>}
             {/* Developer is the technical page (#2636): nothing folds there, in Simple mode too */}
             <SettingsAdvancedScope key={section} pageId={section} fold={!advanced && section !== "developer"} searching={Boolean(q)}>
             {/* 0.5.6: the reference design's layout (OrganizationSettings): grey
@@ -415,8 +417,7 @@ export function SettingsModal() {
               </div>
             )}
 
-            {/* Updates (#4457): the version card with What's new, then About one page further.
-                Advanced moved to General (M-20261127-068). */}
+            {/* Updates (#4457): the version card and its release history. */}
             {section === "updates" && (
               <>
                 <div data-settings-card="updates">
@@ -424,14 +425,15 @@ export function SettingsModal() {
                     <UpdatesRow />
                     <PrereleaseRow />
                     <AutoInstallAwayRow />
-                    <div data-settings-card="updates.links" className="flex flex-col">
-                      <LinkRow rowId="releaseNotes" label={t("settings.updates.links.releaseNotes")} onClick={() => requestReleaseNotes("browse")} />
-                    </div>
+                    {/* D-20261208-057: Release notes is the last row of the updates card. */}
+                    <LinkRow rowId="releaseNotes" label={t("settings.updates.links.releaseNotes")} onClick={() => requestReleaseNotes("browse")} />
                   </SettingsGroup>
                 </div>
-                <SettingsGroup groupId="updatesMore">
-                  <SubPageEntry id="updates.about" summary={t("settings.sub.about.summary")} />
-                </SettingsGroup>
+                {SHOW_UPDATES_ABOUT && (
+                  <SettingsGroup groupId="updatesMore">
+                    <SubPageEntry id="updates.about" summary={t("settings.sub.about.summary")} />
+                  </SettingsGroup>
+                )}
               </>
             )}
 

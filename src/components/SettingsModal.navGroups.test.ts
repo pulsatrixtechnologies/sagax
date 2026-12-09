@@ -104,7 +104,7 @@ describe("Settings rail (#4457)", () => {
     expect(html).not.toContain('data-settings-row="sidebarPeopleApart"');
   });
 
-  it("Providers holds the Models row inside Accounts, then Voice; Updates holds What's new and About; Advanced is on General", async () => {
+  it("Providers holds the Models row inside Accounts, then Voice; Updates holds Release notes; Advanced is on General", async () => {
     const { ProvidersModelsVoice, ProvidersSettings } = await import("./lazy-settings-sections");
     await Promise.all([ProvidersModelsVoice.preload(), ProvidersSettings.preload()]);
     fixture.section = "providers";
@@ -116,8 +116,11 @@ describe("Settings rail (#4457)", () => {
     expect(providers).not.toContain('data-settings-card="providers.advanced"');
     fixture.section = "updates";
     const updates = render();
-    expect(updates).toContain('data-settings-card="updates.links"');
-    expect(updates).toContain('data-settings-card="updates.about"');
+    const updateCard = updates.slice(updates.indexOf('data-settings-group="updates"')).split("</section>", 1)[0];
+    const updateRows = [...updateCard.matchAll(/<[^>]+data-settings-rowkind="[^"]+"[^>]*>/g)];
+    expect(updateRows.at(-1)?.[0]).toContain('data-link-row="releaseNotes"');
+    expect(updates).not.toContain('data-settings-card="updates.about"');
+    expect(updates).not.toContain("About and advanced options");
     expect(updates).not.toContain('data-settings-card="updates.advanced"');
     expect(updates).not.toContain('data-settings-card="general.advanced"');
     fixture.section = "general";
@@ -128,9 +131,11 @@ describe("Settings rail (#4457)", () => {
     expect(cards.at(-1)).toBe("general.advanced");
   });
 
-  it("keeps Updates on the web (About), with no updater", () => {
+  it("keeps Updates and Release notes on the web with no updater", () => {
     vi.stubGlobal("window", {});
     expect(railRows(render())).toContain("updates");
+    fixture.section = "updates";
+    expect(render()).toContain('data-link-row="releaseNotes"');
   });
 
   it("the search finds each moved option on the page that holds it now", () => {

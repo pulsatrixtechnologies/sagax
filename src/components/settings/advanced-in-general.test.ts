@@ -1,5 +1,5 @@
 // M-20261127-068: Advanced (former Developer) is the last row of General > System,
-// gone from Updates beside About. Same label, summary and destination.
+// and stays off Updates. Same label, summary and destination.
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -64,8 +64,8 @@ describe("Advanced on General (M-20261127-068)", () => {
 
     fixture.section = "updates";
     const updates = render();
-    expect(updates).toContain('data-settings-card="updates.about"');
-    expect(updates).toContain("License, source and app tour");
+    expect(updates).not.toContain('data-settings-card="updates.about"');
+    expect(updates).not.toContain("License, source and app tour");
     expect(updates).not.toContain('data-settings-card="updates.advanced"');
     expect(updates).not.toContain('data-settings-card="general.advanced"');
     expect(updates).not.toContain("Advanced mode, diagnostics, logs, experimental features");
@@ -84,7 +84,7 @@ describe("Advanced on General (M-20261127-068)", () => {
     expect(general.indexOf('id="general.backups"')).toBeLessThan(general.indexOf('id="general.advanced"'));
     expect(general).toContain('summary={t("settings.sub.advanced.summary")}');
     const modal = read("../SettingsModal.tsx");
-    expect(modal).toContain('<SubPageEntry id="updates.about"');
+    expect(modal).toMatch(/SHOW_UPDATES_ABOUT && \(\s+<SettingsGroup[^>]*>\s+<SubPageEntry id="updates.about"/);
     expect(modal).not.toContain('<SubPageEntry id="updates.advanced"');
   });
 });

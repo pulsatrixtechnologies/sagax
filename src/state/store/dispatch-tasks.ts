@@ -237,7 +237,7 @@ export function dispatchTasksEffects(action: Action, env: DispatchEnv): void {
         case "interruptGroup":
           api(`/api/groups/${action.groupId}/interrupt`, {
             method: "POST",
-            body: action.threadId ? JSON.stringify({ threadId: action.threadId }) : undefined,
+            body: action.threadId ? JSON.stringify({ threadId: action.threadId, goalRunId: action.goalRunId }) : undefined,
           }).catch((error) => {
             showError(error);
             action.onError?.();

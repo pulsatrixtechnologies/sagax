@@ -236,6 +236,15 @@ export async function postGroupInterrupt(deps: GroupsHttpDeps, ctx: RouteContext
     }
   }
   const activeOperations = activeGroupOperations(group.id).filter((operation) => !operation.cancelled);
+  if (body.goalRunId !== undefined) {
+    if (typeof body.goalRunId !== "string" || !body.goalRunId || body.threadId === undefined) {
+      return json(res, 400, { error: "goalRunId requires a task id" });
+    }
+    const active = activeOperations.find((operation) => operation.threadId === body.threadId);
+    if (!active?.goalRun || active.goalRun.finished || active.goalRun.runId !== body.goalRunId) {
+      return json(res, 409, { error: "this goal is no longer the active run" });
+    }
+  }
   // Without an explicit task, Stop means the room's live operation—not
   // merely whichever task the UI was showing when a detached routine
   // began. There is normally one operation; cancel every active thread

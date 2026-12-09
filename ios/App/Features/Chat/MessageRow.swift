@@ -587,7 +587,13 @@ private struct MessageKindContent: View {
             }
         case .goalRun:
             if let run = message.goalRun {
-                GoalRunCardView(run: run)
+                if case let .room(room) = chat, run.steps != nil {
+                    GoalRunCardView(run: run) {
+                        await session.perform { try await $0.interruptRoom(groupId: room.id, threadId: room.threadId, goalRunId: run.runId) }
+                    }
+                } else {
+                    GoalRunCardView(run: run)
+                }
             } else {
                 TextFallbackRow(message: message, chat: chat, endsRun: endsRun, openLink: openLink, askCw: askCw)
             }

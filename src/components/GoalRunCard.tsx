@@ -6,8 +6,7 @@
 //   detail (or why the run paused, stopped or needs the person);
 // - one main action in view, the one that fits the state (Resume a paused
 //   goal, Run again a finished one);
-// - everything else in a "…" menu: Show details, Copy goal, then Stop the
-//   run, last and in red.
+// - Stop stays on the active card, with details and copy in its menu.
 //
 // Only what the server already exposes: Stop is the room's interrupt (the
 // composer's stop button), Resume and Run again send the goal again in goal
@@ -29,6 +28,7 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { GoalWorkSteps } from "./GoalWorkSteps";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
@@ -38,7 +38,7 @@ import type { Message } from "@/state/store";
 import type { GroupGoalRunCardData, GroupGoalRunStatus } from "../../shared/group-goal-run";
 import { HOVER_ACTION_BUTTON, HOVER_ICON } from "./MessageHoverActions";
 import { useMenuMotion } from "./MenuMotion";
-import { MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow } from "@/components/menu-look";
+import { MENU_FIT_ROW, MENU_SURFACE, MenuGlyph, menuRow } from "@/components/menu-look";
 
 const DETAIL_LIMIT = 280;
 
@@ -109,9 +109,10 @@ function StatusIcon({ status }: { status: GroupGoalRunStatus }) {
 }
 
 /** "Turn 3 of 12" while it works; "5 of 12 turns" once it ended. */
-export function goalRunTurnsLabel(run: Pick<GroupGoalRunCardData, "status" | "turnCount" | "maxTurns">): string {
-  if (run.status === "working") {
-    return t("goalRun.turns.current", { turn: Math.min(run.turnCount + 1, run.maxTurns), max: run.maxTurns });
+export function goalRunTurnsLabel(run: Pick<GroupGoalRunCardData, "status" | "turnCount" | "maxTurns" | "steps">): string {
+  if (run.status === "working" && (run.steps === undefined || run.steps.some((step) => step.status === "running"))) {
+    const turn = run.steps === undefined ? Math.min(run.turnCount + 1, run.maxTurns) : run.turnCount;
+    return t("goalRun.turns.current", { turn, max: run.maxTurns });
   }
   return t(run.turnCount === 1 ? "goalRun.turns.usedOne" : "goalRun.turns.used", { count: run.turnCount, max: run.maxTurns });
 }
@@ -126,15 +127,15 @@ function time(at: number): string {
 
 export interface GoalRunActions {
   /** Stop the running goal (the room's interrupt). Only for a working run. */
-  onStop?: () => void;
+  onStop?: (onError: () => void) => void;
   /** Send the goal again in goal mode. Only for a run that is over or paused. */
   onRunAgain?: () => void;
 }
 
 
-type MenuEntry = { key: string; label: string; icon: ReactNode; onSelect: () => void; danger?: boolean; separatorBefore?: boolean };
+type MenuEntry = { key: string; label: string; icon: ReactNode; onSelect: () => void };
 
-/** The card's "…" menu: the message tray's popup, with a red last group. */
+/** The card's "…" menu: the message tray's popup. */
 function GoalRunMenu({ entries }: { entries: MenuEntry[] }) {
   const [open, setOpen] = useState(false);
   const [above, setAbove] = useState(false);
@@ -200,22 +201,20 @@ function GoalRunMenu({ entries }: { entries: MenuEntry[] }) {
           {...motion.exitProps}
         >
           {entries.map((entry) => (
-            <div key={entry.key} className="contents">
-              {entry.separatorBefore && <MenuDivider />}
-              <button
-                type="button"
-                role="menuitem"
-                data-goal-run-action={entry.key}
-                onClick={() => {
-                  close();
-                  entry.onSelect();
-                }}
-                className={menuRow(entry.danger ? "danger" : "idle")}
-              >
-                <MenuGlyph danger={entry.danger}>{entry.icon}</MenuGlyph>
-                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-              </button>
-            </div>
+            <button
+              key={entry.key}
+              type="button"
+              role="menuitem"
+              data-goal-run-action={entry.key}
+              onClick={() => {
+                close();
+                entry.onSelect();
+              }}
+              className={menuRow("idle")}
+            >
+              <MenuGlyph>{entry.icon}</MenuGlyph>
+              <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+            </button>
           ))}
         </div>
       )}
@@ -252,11 +251,12 @@ export function goalRunPlace(
 export function GoalRunCard({ message, onStop, onRunAgain, history }: { message: Message; history?: { position: number; total: number; earlier: GoalHistoryItem[] } | null } & GoalRunActions) {
   const [expanded, setExpanded] = useState(false);
   const [announce, setAnnounce] = useState("");
+  const [stopping, setStopping] = useState(false);
   const run = message.goalRun;
   if (!run) {
-    const fallback = compact(message.text, DETAIL_LIMIT);
+    const fallback = message.text?.trim();
     return fallback ? (
-      <div className="w-fit max-w-[min(42rem,88%)] rounded-2xl bg-card px-4 py-2.5 text-[14px] leading-relaxed text-ink">
+      <div className="w-fit max-w-[min(42rem,88%)] rounded-2xl bg-card px-4 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap break-words text-ink">
         {fallback}
       </div>
     ) : null;
@@ -293,14 +293,6 @@ export function GoalRunCard({ message, onStop, onRunAgain, history }: { message:
       onSelect: () => {
         void copyText(goalText).then((result) => { if (result === "copied") setAnnounce(t("goalRun.copied")); });
       },
-    }] : []),
-    ...(stop ? [{
-      key: "stop",
-      label: t("goalRun.action.stop"),
-      icon: <Square {...HOVER_ICON} />,
-      onSelect: stop,
-      danger: true,
-      separatorBefore: true,
     }] : []),
   ];
 
@@ -354,7 +346,7 @@ export function GoalRunCard({ message, onStop, onRunAgain, history }: { message:
               <GoalRunMenu entries={entries} />
             </div>
           </div>
-          {run.maxTurns > 0 && (
+          {run.maxTurns > 0 && run.steps === undefined && (
             <div
               role="progressbar"
               aria-label={turns}
@@ -398,6 +390,24 @@ export function GoalRunCard({ message, onStop, onRunAgain, history }: { message:
               </>}
             </dl>
           )}
+          {run.steps?.length ? <GoalWorkSteps steps={run.steps} /> : null}
+          {stop && (
+            <div className="mt-2 flex justify-end">
+              <button
+                type="button"
+                data-goal-run-action="stop"
+                disabled={stopping}
+                onClick={() => {
+                  setStopping(true);
+                  stop(() => setStopping(false));
+                }}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-hairline/50 px-3 text-[12.5px] text-ink hover:bg-control disabled:opacity-60"
+              >
+                {stopping ? <Loader2 {...HOVER_ICON} className="motion-safe:animate-spin" /> : <Square {...HOVER_ICON} />}
+                {t(stopping ? "goalRun.action.stopping" : "goalRun.action.stop")}
+              </button>
+            </div>
+          )}
           <span className="sr-only" role="status">{announce}</span>
         </div>
       </div>
@@ -420,7 +430,7 @@ export function GoalRunHeaderChip({ run, onShow }: { run: GroupGoalRunCardData; 
     >
       <Target size={13} aria-hidden="true" className="shrink-0 text-accent" />
       <span className="truncate">{t("goalRun.chip.label")}</span>
-      <span className="shrink-0 tabular-nums text-ink-tertiary">{Math.min(run.turnCount + 1, run.maxTurns)}/{run.maxTurns}</span>
+      <span className="shrink-0 tabular-nums text-ink-tertiary">{run.steps === undefined ? Math.min(run.turnCount + 1, run.maxTurns) : run.turnCount}/{run.maxTurns}</span>
     </button>
   );
 }

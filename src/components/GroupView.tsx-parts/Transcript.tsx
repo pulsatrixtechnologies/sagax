@@ -242,8 +242,9 @@ export const Transcript = memo(function Transcript({
     () => [...transcript].reverse().find((message) => message.kind === "goal.run" && message.goalRun)?.id,
     [transcript],
   );
-  const stopGoalRun = useCallback(() => {
-    dispatch({ type: "interruptGroup", groupId: group.id, threadId: group.threadId });
+  const activeGoalRunMessageId = transcript.find((message) => message.goalRun?.status === "working")?.id;
+  const stopGoalRun = useCallback((goalRunId: string, onError: () => void) => {
+    dispatch({ type: "interruptGroup", groupId: group.id, threadId: group.threadId, goalRunId, onError });
   }, [dispatch, group.id, group.threadId]);
   const runGoalAgain = useCallback((goal: string) => {
     if (!goal.trim() || roomBusy) return;
@@ -414,7 +415,7 @@ export const Transcript = memo(function Transcript({
             roomBusy={roomBusy}
             liveTools={liveTools}
             retryRoom={retryRoom}
-            stopGoalRun={stopGoalRun}
+            stopGoalRun={item.message.id === activeGoalRunMessageId ? stopGoalRun : undefined}
             latestGoalRunMessageId={latestGoalRunMessageId}
             runGoalAgain={runGoalAgain}
             showToolCalls={showToolCalls}

@@ -269,6 +269,7 @@ function startGroupTurn(
         turnCount: 0,
         maxTurns: GROUP_GOAL_MAX_TURNS,
         detail,
+        steps: [],
         startedAt
       }
     });

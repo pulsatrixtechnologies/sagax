@@ -827,7 +827,11 @@ public enum GoalRunText {
     }
 
     public static func turns(_ run: GoalRunCard) -> Turns {
-        run.isRunning ? .current(turn: min(run.turnCount + 1, run.maxTurns), of: run.maxTurns) : .total(run.turnCount)
+        guard run.isRunning else { return .total(run.turnCount) }
+        guard let steps = run.steps else { return .current(turn: min(run.turnCount + 1, run.maxTurns), of: run.maxTurns) }
+        return steps.contains { $0.status == "running" }
+            ? .current(turn: run.turnCount, of: run.maxTurns)
+            : .total(run.turnCount)
     }
 }
 

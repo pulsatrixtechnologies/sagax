@@ -291,8 +291,16 @@ describe("goal-driven channel runs", { timeout: 60_000 }, () => {
 
     const state = (await api("GET", "/api/bots?messages=30")).body;
     const current = state.groups.find((candidate: { id: string }) => candidate.id === room.id);
-    expect(current.messages.find((message: { kind: string }) => message.kind === "goal.run")?.text)
-      .toBe("Goal completed: Draft produced and independently verified.");
+    const cards = current.messages.filter((message: { kind: string }) => message.kind === "goal.run");
+    expect(cards).toHaveLength(1);
+    expect(cards[0].text).toContain("Goal completed: Produce and verify the launch draft");
+    expect(cards[0].text).toContain("Draft produced and independently verified.");
+    expect(cards[0].text).toContain("Done: Verify the draft and report evidence (Scout)");
+    expect(cards[0].goalRun.steps).toEqual([
+      expect.objectContaining({ by: "Lead", status: "completed", durationMs: expect.any(Number) }),
+      expect.objectContaining({ by: "Scout", status: "completed", durationMs: expect.any(Number) }),
+      expect.objectContaining({ by: "Lead", status: "completed", durationMs: expect.any(Number) }),
+    ]);
     expect(current.working).toBe(false);
     expect(current.messages.filter((message: { kind: string; role?: string }) => message.kind === "text" && message.role === "bot")
       .map((message: { from?: { name?: string } }) => message.from?.name)).toEqual(["Lead", "Scout", "Lead"]);

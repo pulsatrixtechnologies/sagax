@@ -14,6 +14,7 @@ import {
   progressAfterWork,
   updateTaskLedger,
 } from "../groups/group-goal-ledgers.ts";
+import { linkedGoalStep } from "../groups/group-goal-steps.ts";
 import { quoteInNote } from "../peers/peer-provenance.ts";
 import { personWord } from "../people/person-words.ts";
 import { turnLanguage } from "../turns/turn-language.ts";
@@ -155,6 +156,7 @@ async function runGroupGoalOperation(args: {   groupId: string;   threadId: stri
         ...(decision.plan ? { plan: decision.plan } : {}),
         ...(decision.facts ? { facts: decision.facts } : {}),
       });
+      if (decision.plan) host.updateGroupGoalRunProgress(args.operation, decision.detail);
     }
 
     const worker = resolveGroupGoalMember(decision.next, goalMembers);
@@ -237,6 +239,7 @@ async function runGroupGoalOperation(args: {   groupId: string;   threadId: stri
       operation: args.operation,
       skillAuthoringClaim,
       assignment: decision.instruction,
+      planStep: linkedGoalStep(run.ledgers.task.plan, decision.step, decision.instruction),
       instructions: groupGoalWorkerInstructions({
         goal: run.goal,
         coordinatorName: args.coordinator.name,

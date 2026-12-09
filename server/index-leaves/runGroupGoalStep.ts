@@ -1,5 +1,7 @@
 // @ts-nocheck
 /** runGroupGoalStep (#1388). Pure move from server/index.ts. */
+import { beginGoalStep, settleGoalStep } from "../groups/group-goal-steps.ts";
+
 export type Host = Record<string, any>;
 
 export function createRunGroupGoalStep(getHost: () => Host): any {
@@ -10,6 +12,8 @@ async function runGroupGoalStep(args: {
   operation: GroupTurnOperation;
   skillAuthoringClaim: { claimed: boolean };
   coordinator: boolean;
+  assignment?: string;
+  planStep?: string;
   instructions: string;
 }): Promise<{ ran: boolean; replyText: string; outcome?: GroupMemberTurnOutcome; stopReason?: string | null }> {
   const host = getHost();
@@ -41,6 +45,7 @@ async function runGroupGoalStep(args: {
 
     const result: GroupTurnOrchestration["result"] = {};
     let claimed = false;
+    let step: ReturnType<typeof beginGoalStep> | undefined;
     const coordinatorTurn: GroupGoalCoordinatorTurn | undefined = args.coordinator
       ? { token: Symbol("goal-coordinator-turn"), assistantItems: [], discard: false }
       : undefined;
@@ -64,7 +69,7 @@ async function runGroupGoalStep(args: {
           result,
           goalRunId: run.runId,
           onClaimed: () => {
-            if (claimed) return;
+            if (claimed || run.finished || args.operation.cancelled) return;
             claimed = true;
             run.turnCount += 1;
             args.operation.botIds.add(args.bot.id);
@@ -75,6 +80,10 @@ async function runGroupGoalStep(args: {
           },
           onTurnStarted: (turnId) => {
             if (coordinatorTurn && !coordinatorTurn.turnId) coordinatorTurn.turnId = turnId;
+            if (!step && !run.finished && !args.operation.cancelled) {
+              step = beginGoalStep(run, args.bot.name, args.assignment, args.planStep);
+              host.updateGroupGoalRunProgress(args.operation);
+            }
           }
         },
       );
@@ -112,6 +121,10 @@ async function runGroupGoalStep(args: {
         stopReason: result.stopReason
       };
     } finally {
+      if (step && !run.finished && !args.operation.cancelled) {
+        settleGoalStep(step, result.outcome === "settled" && Boolean(result.replyText?.trim()));
+        host.updateGroupGoalRunProgress(args.operation);
+      }
       // Membership here means this bot is part of the room operation NOW,
       // not merely the next teammate the coordinator hopes to use. In
       // particular, an idle waiter must never redirect the bot's Stop button

@@ -19,7 +19,7 @@ const ESCAPED_GOAL_CONTROL_CLOSE = "<\\/openmaus-goal>";
  * ledger lines (#5656): optional, read tolerantly, and never able to fail the
  * decision by themselves. */
 export type GroupGoalDecision =
-  | { status: "continue"; next: string; instruction: string; detail?: string; plan?: string[]; facts?: string[] }
+  | { status: "continue"; next: string; instruction: string; step?: string; detail?: string; plan?: string[]; facts?: string[] }
   | { status: "completed" | "needs-input" | "blocked"; detail: string };
 
 export interface GoalRunMember {
@@ -129,12 +129,14 @@ function parseDecisionPayload(payload: string): GroupGoalDecision | null {
     if (!next || !instruction) return null;
     // The task ledger rides the same envelope: optional, and a malformed list
     // costs the ledger a line, never the round (#5656).
+    const [step] = ledgerLines([raw.step], TASK_LEDGER_LIMITS.step, 1);
     const plan = ledgerLines(raw.plan, TASK_LEDGER_LIMITS.step, TASK_LEDGER_LIMITS.plan);
     const facts = ledgerLines(raw.facts, TASK_LEDGER_LIMITS.fact, TASK_LEDGER_LIMITS.facts);
     return {
       status,
       next,
       instruction,
+      ...(step ? { step } : {}),
       ...(detail ? { detail } : {}),
       ...(plan.length ? { plan } : {}),
       ...(facts.length ? { facts } : {}),
@@ -247,8 +249,9 @@ export function groupGoalCoordinatorInstructions(args: {
     "Decide whether the goal is genuinely complete, needs the human, is blocked, or needs one named teammate next.",
     "Do not continue merely to generate discussion. Do not claim completion unless the requested deliverable or answer is present in the conversation or in the facts you established. A teammate's report is that teammate's own account, not verification: it never completes the goal by itself.",
     "Write a brief human-facing update or final answer, then end with exactly one private control envelope on its own line.",
-    `${GROUP_GOAL_CONTROL_OPEN}{"status":"continue","next":"Exact member id from the roster","instruction":"Concrete next assignment","detail":"Short progress note","plan":["Your ordered steps"],"facts":["What you established or checked yourself"]}${GROUP_GOAL_CONTROL_CLOSE}`,
+    `${GROUP_GOAL_CONTROL_OPEN}{"status":"continue","next":"Exact member id from the roster","instruction":"Concrete next assignment","step":"Exact plan step this assignment carries out","detail":"Short progress note","plan":["Your ordered steps"],"facts":["What you established or checked yourself"]}${GROUP_GOAL_CONTROL_CLOSE}`,
     `"plan" and "facts" are optional: send "plan" whenever your plan changes, "facts" whenever you establish something new. Never list as a fact what nobody verified.`,
+    "Include step only if the assignment carries out that exact entry in the standing plan.",
     `Or use status "completed", "needs-input", or "blocked" with a non-empty "detail" and omit next/instruction/plan/facts.`,
     "Never mention, quote, or explain the control envelope in your human-facing text.",
   ].join("\n");

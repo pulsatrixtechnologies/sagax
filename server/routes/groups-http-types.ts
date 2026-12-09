@@ -128,7 +128,7 @@ export interface GroupsHttpDeps {
   runningTurnInstance(bot: BotRecord, threadId: string): { adapter: { capabilities: { queueing?: boolean }; steer?: (threadId: string, prompt: string, options?: { images?: readonly TurnImageInput[] }) => Promise<SteerOutcome> } } | null | undefined;
   /** The engine takes pictures with a mid-turn steer (capabilities.steerImages). */
   engineSteersImages?(instance: ReturnType<GroupsHttpDeps["runningTurnInstance"]>): boolean;
-  activeGroupOperations(groupId: string): ReadonlyArray<{ threadId: string; cancelled?: boolean }>;
+  activeGroupOperations(groupId: string): ReadonlyArray<{ threadId: string; cancelled?: boolean; goalRun?: { runId: string; finished: boolean } }>;
   drainQueuedChannelSends(): void;
   profileName(): string;
 }

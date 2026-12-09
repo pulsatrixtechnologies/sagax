@@ -98,7 +98,7 @@ export function RoomMessageItem({
   roomBusy: boolean;
   liveTools: ReadonlySet<string>;
   retryRoom: () => void;
-  stopGoalRun: () => void;
+  stopGoalRun?: (goalRunId: string, onError: () => void) => void;
   latestGoalRunMessageId?: string;
   runGoalAgain: (goal: string) => void;
   showToolCalls: boolean;
@@ -176,7 +176,7 @@ export function RoomMessageItem({
         <GoalRunCard
           message={m}
           history={goalRunPlace(group.messages, m.id)}
-          onStop={stopGoalRun}
+          onStop={stopGoalRun && m.goalRun ? (onError) => stopGoalRun(m.goalRun!.runId, onError) : undefined}
           onRunAgain={m.id === latestGoalRunMessageId && m.goalRun?.goal && !roomBusy
             ? () => runGoalAgain(m.goalRun!.goal)
             : undefined}

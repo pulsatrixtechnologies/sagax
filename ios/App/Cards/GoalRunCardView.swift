@@ -7,6 +7,8 @@ import CompanionCore
 struct GoalRunCardView: View {
     @Environment(\.themePalette) var themePalette
     let run: GoalRunCard
+    var onStop: (() async -> Bool)? = nil
+    @State private var stopping = false
 
     var body: some View {
         let goal = GoalRunText.compact(run.goal, limit: GoalRunText.goalLimit)
@@ -35,6 +37,29 @@ struct GoalRunCardView: View {
                 Text("\(run.coordinatorName) coordinating · \(turnsText)")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.textTertiary)
+                if let steps = run.steps, !steps.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(steps, content: stepRow)
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10))
+                }
+                if run.isRunning, let onStop {
+                    Button {
+                        stopping = true
+                        Task { if !(await onStop()) { stopping = false } }
+                    } label: {
+                        if stopping {
+                            ProgressView().controlSize(.small).accessibilityLabel(Text("Stop"))
+                        } else {
+                            Label("Stop", systemImage: "stop.circle")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(stopping)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -46,6 +71,38 @@ struct GoalRunCardView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("goal-run-card")
+    }
+
+    private func stepRow(_ step: GoalRunCard.Step) -> some View {
+        let appearance = stepAppearance(step.status)
+        return HStack(alignment: .top, spacing: 6) {
+            Image(systemName: appearance.icon)
+                .foregroundStyle(appearance.color)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: step.label)
+                if let by = step.by {
+                    Text(verbatim: by).font(.caption2).foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let duration = StepLabel.duration(step.durationMs, words: .app) {
+                Text(verbatim: duration).monospacedDigit().foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .font(.caption)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(appearance.label))
+    }
+
+    private func stepAppearance(_ status: String) -> (icon: String, color: Color, label: LocalizedStringKey) {
+        switch status {
+        case "completed": ("checkmark.circle", Theme.success, "Completed")
+        case "running": ("circle.dotted", Theme.accent, "Working")
+        case "failed": ("xmark.circle", Theme.danger, "Failed")
+        case "stopped": ("stop.circle", Theme.textSecondary, "Stopped")
+        default: ("circle", Theme.textSecondary, "Upcoming")
+        }
     }
 
     private var turnsText: String {

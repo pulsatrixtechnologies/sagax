@@ -1,6 +1,7 @@
 /** Turn capability and group-turn operation shapes (type-only; moved out of server/index.ts). */
 import type { LocalVmTarget } from "./computer/container-computer.ts";
 import type { ExternalRuntimeGrant } from "./external-runtime.ts";
+import type { ObservedGoalStep } from "./groups/group-goal-steps.ts";
 import type { GroupGoalLedgers } from "./groups/group-goal-ledgers.ts";
 
 // ── peer-agent comms wiring ────────────────────────────────────────────
@@ -97,6 +98,7 @@ export type GroupTurnOperation = {
     finished: boolean;
     /** Magentic-style task + progress ledgers for this run (#5656). */
     ledgers?: GroupGoalLedgers;
+    steps?: ObservedGoalStep[];
   };
 };
 

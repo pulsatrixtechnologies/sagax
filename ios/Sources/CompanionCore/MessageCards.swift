@@ -71,6 +71,15 @@ public struct GoalRunCard: Codable, Hashable, Sendable {
         case limitReached = "limit-reached"
     }
 
+    public struct Step: Codable, Hashable, Identifiable, Sendable {
+        public var id: String
+        public var label: String
+        public var status: String
+        public var by: String?
+        public var durationMs: Double?
+        public var planned: Bool?
+    }
+
     public var runId: String
     public var goal: String
     public var status: String
@@ -81,6 +90,7 @@ public struct GoalRunCard: Codable, Hashable, Sendable {
     public var detail: String?
     public var startedAt: Double
     public var finishedAt: Double?
+    public var steps: [Step]?
 
     public init(
         runId: String, goal: String, status: String, coordinatorBotId: String, coordinatorName: String,

@@ -970,3 +970,79 @@ describe("what opening a record costs (M-20261129-031, M-20261129-035)", () => {
     expect(document.querySelectorAll("[data-record-entry]")).toHaveLength(3);
   });
 });
+
+describe("ticket tasks through the record window", () => {
+  it("counts tasks, reads them on demand, and adds, checks, reopens and edits them", async () => {
+    const tasks = [{ id: "56", summary: "Check the cable", notes: "Use the spare", done: false }];
+    let refuse = false;
+    detail = ((base) => (url, method, body) => {
+      if (method === "POST") {
+        if (refuse) return json({ state: "org_refused" }, 403);
+        const write = JSON.parse(body!);
+        if (write.action === "task.add") tasks.push({ id: "57", done: false, ...write.set });
+        else Object.assign(tasks.find((task) => task.id === write.id)!, write.set);
+        return json({ updated: true });
+      }
+      switch (url.searchParams.get("section")) {
+        case "counts": return json({ counts: { tasks: tasks.length }, actions: ["task.add", "task.update"] });
+        case "tasks": return json({ lines: tasks, next: null });
+        default: return base(url, method, body);
+      }
+    })(detail);
+    await open();
+    expect(tab("tasks").textContent).toBe("Tasks1");
+    expect(detailCalls("tasks")).toHaveLength(0);
+    await act(async () => tab("tasks").click());
+    await settle();
+
+    const panel = () => card()!.querySelector<HTMLElement>('[data-record-tab-panel="tasks"]')!;
+    const checkbox = () => panel().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const button = (label: string) => [...panel().querySelectorAll("button")].find((one) => one.textContent === label)!;
+    const click = async (element: HTMLElement) => { await act(async () => element.click()); await settle(); };
+    expect(panel().textContent).toContain("Use the spare");
+    expect(checkbox().checked).toBe(false);
+    await click(checkbox());
+    expect(checkbox().checked).toBe(true);
+    await click(checkbox());
+    expect(checkbox().checked).toBe(false);
+
+    const edit = panel().querySelector<HTMLButtonElement>("[data-record-edit]")!;
+    await click(edit);
+    await act(async () => setValue(panel().querySelector("textarea")!, ""));
+    await click(button("Save"));
+    expect(panel().textContent).not.toContain("Use the spare");
+
+    await click(button("Add task"));
+    await act(async () => {
+      setValue(panel().querySelector<HTMLInputElement>('form input[type="text"]')!, "Check the switch");
+      setValue(panel().querySelector("textarea")!, "Try the spare port");
+    });
+    await click(button("Add task"));
+    expect(panel().textContent).toContain("Try the spare port");
+    expect(tab("tasks").textContent).toBe("Tasks2");
+    expect(detailCalls("tasks").some((call) => call.url.includes("fresh=1"))).toBe(true);
+
+    refuse = true;
+    await click(checkbox());
+    expect(checkbox().checked).toBe(false);
+    expect(panel().querySelector('[role="alert"]')?.textContent).toBeTruthy();
+    expect(writes()).toEqual([
+      { action: "task.update", id: "56", set: { done: true } },
+      { action: "task.update", id: "56", set: { done: false } },
+      { action: "task.update", id: "56", set: { notes: "" } },
+      { action: "task.add", set: { summary: "Check the switch", notes: "Try the spare port" } },
+      { action: "task.update", id: "56", set: { done: true } },
+    ]);
+  });
+
+  it("shows an empty task list when the connector offers Add task", async () => {
+    detail = ((base) => (url, method, body) => url.searchParams.get("section") === "counts"
+      ? json({ counts: { tasks: 0 }, actions: ["task.add"] })
+      : base(url, method, body))(detail);
+    await open();
+    expect(tab("tasks").textContent).toBe("Tasks0");
+    await act(async () => tab("tasks").click());
+    await settle();
+    expect(card()!.querySelector('[data-record-tab-panel="tasks"]')?.textContent).toContain("Add task");
+  });
+});

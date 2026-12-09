@@ -213,6 +213,27 @@ describe("record card route", () => {
 // M-20261127-101: the record window writes a note, a time entry, an expense, a planned entry, a configuration
 // or an attachment as the person, one action at a time, through the same rules and the same console call
 describe("the record window's actions", () => {
+  it("validates ticket task writes and applies the same organization rules as other ticket changes", async () => {
+    const add = { action: "task.add", set: { summary: "Check the cable", notes: "Use the spare" } };
+    const update = { action: "task.update", id: "56", set: { done: false, notes: "" } };
+    const allowed = harness({ answer: () => ({ ok: true, status: 200, body: { updated: true } }) });
+    for (const [write, verb] of [[add, "create"], [update, "update"]] as const) {
+      expect(recordWrite(write, "company")).toBeNull();
+      expect(actionVerb(recordWrite(write, "ticket") as never)).toBe(verb);
+      const denied = harness({ rule: { kind: "deny", rule: { id: "tasks", text: "rule" } } });
+      expect((await denied.request(PATH + "/detail", ADA, "POST", write)).status).toBe(403);
+      expect(denied.calls).toEqual([]);
+      expect((await allowed.request(PATH + "/detail", ADA, "POST", write)).status).toBe(200);
+    }
+    expect(allowed.calls.map(({ body }) => body)).toEqual([add, update]);
+    const held = harness({ answer: () => ({ ok: false, status: 409, body: { code: "write_held" } }) });
+    expect(await held.request(PATH + "/detail", ADA, "POST", update)).toMatchObject({
+      status: 409, body: { state: "unavailable", code: "write_held" },
+    });
+    expect(recordWrite({ action: "task.add", set: { summary: " " } }, "ticket")).toBeNull();
+    expect(recordWrite({ action: "task.update", id: "56", set: { done: "false" } }, "ticket")).toBeNull();
+  });
+
   it("sends one checked action to the console as the person, and its answer back", async () => {
     const h = harness({ answer: () => ({ ok: true, status: 200, body: { updated: true } }) });
     const asks = [

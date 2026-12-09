@@ -50,6 +50,7 @@ const CHANGES: Record<string, DetailSection[]> = {
   time: ["time"],
   expense: ["expenses"],
   schedule: ["schedule", "activities", "sheet"],
+  task: ["tasks"],
   configuration: ["configurations"],
   attachment: ["attachments", "sheet"],
   contact: ["contacts", "sheet"],
@@ -187,7 +188,7 @@ export interface RecordDetail {
   /** the counts answered: the tabs and the actions the console takes are known */
   ready: boolean;
   /** the console takes this action for the record (a console that lists none: any is tried) */
-  can: (action: RecordActionName) => boolean;
+  can: (action: RecordActionName, requireAdvertised?: boolean) => boolean;
   section: <K extends DetailSection>(tab: K) => DetailSectionState<K>;
   /** read these sections now (a tab opened) */
   want: (tabs: readonly DetailSection[]) => void;
@@ -351,7 +352,7 @@ export function useRecordDetail(ref: RecordRef, enabled: boolean, onChanged: () 
       known: Boolean(held),
       countError,
       ready: Boolean(held),
-      can: (action) => actions === null || actions === undefined || actions.has(action),
+      can: (action, requireAdvertised = false) => actions?.has(action) ?? !requireAdvertised,
       // what the session already read of this record shows at once, the window's own state over it (M-20261129-031)
       section: <K extends DetailSection>(tab: K) => (section(tab) ?? { loading: true, error: "" }) as unknown as DetailSectionState<K>,
       want,

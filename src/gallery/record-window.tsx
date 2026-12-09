@@ -67,6 +67,10 @@ const notes = [
   ) },
   { id: "69", author: NOOR, timestamp: at("2026-11-23T15:05"), kind: "discussion", text: L("Merci, on se reparle après la revue du contrat.", "Thanks, we talk again after the contract review.") },
 ];
+const tasks = [
+  { id: "71", summary: L("Vérifier le câble", "Check the cable"), notes: L("Utilise le câble de rechange.", "Use the spare cable."), done: false },
+  { id: "72", summary: L("Confirmer la connexion", "Confirm the connection"), notes: "", done: true },
+];
 const schedule = [
   { id: "501", kind: "meeting", member: NOOR, start: "2026-12-14T14:30", end: "2026-12-14T15:30", where: L("À distance", "Remote"), done: false },
   { id: "502", kind: "meeting", member: BRUNO, start: "2026-12-14T14:30", end: "2026-12-14T15:30", where: L("À distance", "Remote"), done: false },
@@ -151,6 +155,7 @@ function ticketCardOf(total: number): Record<string, unknown> {
 function section(name: string): Record<string, unknown> {
   switch (name) {
     case "notes": return { lines: notes.map((row) => ({ ...(oldConsole ? {} : { id: row.id, ...(member(row.author) ? { author_ref: member(row.author) } : {}) }), author: row.author, timestamp: row.timestamp, kind: row.kind, text: row.text })) };
+    case "tasks": return { lines: tasks };
     case "schedule": return { lines: schedule.map((row) => ({ ...(oldConsole ? {} : { id: row.id, kind: row.kind, member_ref: member(row.member) }), member: row.member, ...(row.start ? { startTimestamp: at(row.start), endTimestamp: at(row.end) } : {}), where: row.where, doneFlag: row.done })) };
     case "activities": return { lines: activities.map((row) => ({ ...(oldConsole ? {} : { id: row.id, dateStart: row.dateStart, done: row.done, assigned_ref: member(row.assigned) }), subject: row.subject, type: row.type, date: row.date, assigned: row.assigned })) };
     case "time": {
@@ -221,6 +226,8 @@ function take(body: { field?: string; value?: string; action?: string; id?: stri
       list.splice(list.findIndex((one) => one.id === body.id), 1);
       break;
     }
+    case "task.add": tasks.push({ id, summary: String(set.summary), notes: String(set.notes ?? ""), done: false }); break;
+    case "task.update": { const row = tasks.find((one) => one.id === body.id); if (row) Object.assign(row, set); break; }
     case "configuration.add": { const choice = CHOICES.configuration!.find((one) => one.value === set.configuration); if (choice) configurations.push({ id, name: choice.label, type: L("Poste de travail", "Workstation"), status: L("Actif", "Active") }); break; }
     case "configuration.remove": configurations.splice(configurations.findIndex((one) => one.id === body.id), 1); break;
     case "attachment.add": {
@@ -265,7 +272,7 @@ window.fetch = async (input, init) => {
     if (init?.method === "POST") return json(take(JSON.parse(String(init.body))) ?? { updated: true });
     switch (query.get("section")) {
       case "counts": return json({
-        counts: { time: time.length, expenses: expenses.length, configurations: configurations.length, activities: activities.length, attachments: attachments.length },
+        counts: { ...(oldConsole ? {} : { tasks: tasks.length }), time: time.length, expenses: expenses.length, configurations: configurations.length, activities: activities.length, attachments: attachments.length },
         fields: ["status", "priority", "owner", "team", "location", "board", "type", "subtype", "item", "agreement", "contact", "site", "summary"],
         ...(oldConsole ? {} : { actions: RECORD_ACTIONS }),
       });

@@ -7,7 +7,7 @@ import type { ModelMenuRow, ModelMenuSection } from "../ModelMenu";
 import { unavailableGroupReason, type ModelMenuAccount } from "@/lib/model-menu";
 import { equivalentOfferedModel } from "../../../shared/payable-model";
 import { t } from "@/lib/i18n";
-import { orgEngineState } from "@/lib/model-payers";
+import { orgEngineState, payerOrder } from "@/lib/model-payers";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { favoriteKey } from "@/lib/model-favorites";
 import { engineRuns, modelUsable, signInRequired } from "@/lib/model-health";
@@ -332,9 +332,9 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const signIns = [...kinds.values()].filter((group) => group.length > 1).flat();
     return { signIns, all: signIns.length ? [...signIns, ...own.filter((instance) => instance.access === "api")] : [] };
   };
-  const withAccounts = (pool: Pool, modelId: string, candidates: readonly ModelMenuRow[]): ModelMenuRow[] => {
+  const withAccounts = (pool: Pool, modelId: string, candidates: readonly ModelMenuRow[], accountId: (id: string) => string): ModelMenuRow[] => {
     const { signIns, all: accounts } = accountsOf(pool);
-    if (signIns.length < 2) return [...candidates];
+    if (new Set(signIns.map((instance) => accountId(instance.instanceId))).size < 2) return [...candidates];
     const words = (instance: InstanceInfo) => accountWords({ displayName: instance.displayName, email: instance.snapshot.account?.email }, pool.ref.label)
       ?? (instance.access === "api" ? t("model.simple.apiKey") : t("providers.account.numbered", { number: accounts.indexOf(instance) + 1 }));
     const named = candidates.map((row) => {
@@ -354,43 +354,84 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       || (pool.ref.kind === "vendor" && providerOfInstance(instance)?.id === pool.ref.id));
     const ordered = [...own.filter((instance) => instance.instanceId === selection.instanceId), ...own.filter((instance) => instance.instanceId !== selection.instanceId)];
     const models = [...pool.models.values()].flat();
-    const accounts = ordered.map((instance, index): ModelMenuAccount => {
-      const rows = models.filter((row) => row.instanceId === instance.instanceId);
-      const state = rows.length ? unavailableGroupReason(rows.map((row) => row.unavailable)) : connectionReason(instance);
-      const label = accountWords({ displayName: instance.displayName, email: instance.snapshot.account?.email }, pool.ref.label)
-        ?? (instance.access === "api" ? t("model.simple.apiKey") : ordered.length > 1 ? t("providers.account.numbered", { number: index + 1 }) : instance.displayName);
-      return { instanceId: instance.instanceId, label, ...(state ? { state } : {}) };
+    const mine = new Map(myEngines?.map((engine) => [engine.instanceId, engine]));
+    const groups = new Map<string, InstanceInfo[]>();
+    for (const instance of ordered) {
+      const vendor = pool.ref.kind === "vendor" && providerOfInstance(instance)?.id === pool.ref.id;
+      // On an organization server the snapshot may be the server's own
+      // sign-in. Use the viewer's explicit shared sign-in there.
+      const signIn = vendor && orgMode ? mine.get(instance.instanceId)?.sharesSignInWith ?? instance.instanceId : undefined;
+      const email = vendor && !orgMode ? instance.snapshot.account?.email?.trim().toLowerCase() : undefined;
+      const key = signIn ? `sign-in:${signIn}` : email ? `email:${email}` : `instance:${instance.instanceId}`;
+      const group = groups.get(key);
+      if (group) group.push(instance);
+      else groups.set(key, [instance]);
+    }
+    const payer = (instance: InstanceInfo): string => {
+      const engine = orgMode ? mine.get(instance.instanceId) : undefined;
+      const current = engine && payerOrder(engine).current;
+      if (current === "org-key") return t("botPanel.activity.via.orgKey");
+      if (current === "key") return t("botPanel.activity.via.speakerKey");
+      if (!current && (instance.access === "api" || instance.snapshot.account?.method === "api-key" || instance.snapshot.billing === "metered")) {
+        return t("model.simple.apiKey");
+      }
+      return t("botPanel.activity.via.subscription");
+    };
+    const accounts = [...groups.values()].map((group, index): ModelMenuAccount => {
+      const instance = group[0]!;
+      const state = unavailableGroupReason(group.map((entry) => {
+        const rows = models.filter((row) => row.instanceId === entry.instanceId);
+        return rows.length ? unavailableGroupReason(rows.map((row) => row.unavailable)) : connectionReason(entry);
+      }));
+      const name = accountWords({ displayName: instance.displayName, email: instance.snapshot.account?.email }, pool.ref.label)
+        ?? group.map((entry) => entry.snapshot.account?.email?.trim()).find(Boolean)
+        ?? (instance.access === "api" ? t("model.simple.apiKey") : groups.size > 1 ? t("providers.account.numbered", { number: index + 1 }) : instance.displayName);
+      const payers = group.length > 1 ? group.map(payer) : [];
+      const distinct = [...new Set(payers)];
+      const label = distinct.length > 1 ? `${name} · ${distinct.join(" / ")}` : name;
+      const routes = group.length > 1
+        ? new Map(group.map((entry, i) => [entry.instanceId, distinct.length > 1 ? payers[i]! : ""]))
+        : undefined;
+      return { instanceId: instance.instanceId, label, routes, ...(state ? { state } : {}) };
     });
-    return accounts.length > 1 || accounts.some((account) => account.state) ? accounts : undefined;
+    return accounts.length > 1 || accounts.some((account) => account.state || account.routes) ? accounts : undefined;
   };
   const providerSections: ModelMenuSection[] = [...pools.values()]
     .sort((a, b) => rank(a.ref.id) - rank(b.ref.id))
-    .map((pool) => ({
-      key: pool.ref.id,
-      label: pool.ref.label,
-      // every account behind it waits for a sign-in: the person's own
-      // verdict, the one Providers says (M-20261129-085)
-      note: pool.instances.every((instance) => signInRequired(instance, health)) ? t("model.signInRequired") : undefined,
-      ...(() => {
-        const accounts = accountListOf(pool);
-        return accounts ? { accounts } : {};
-      })(),
-      rows: [...pool.models.entries()].map(([modelId, pooled]) => {
-        const candidates = withAccounts(pool, modelId, pooled);
-        const shownRow = lead(candidates);
-        const others = candidates.filter((row) => row !== shownRow);
-        if (others.length === 0) return shownRow;
-        // the same model on each account, the one a pick takes first
-        const onAccounts = [shownRow, ...others].filter((row, at, all) => row.account !== undefined
-          && all.findIndex((other) => other.account !== undefined && other.instanceId === row.instanceId) === at);
-        return {
-          ...shownRow,
-          alternatives: others,
-          ...(onAccounts.length > 1 && shownRow.account !== undefined ? { accountRows: onAccounts } : {}),
-          keywords: [shownRow.keywords, ...others.map((row) => row.keywords)].filter(Boolean).join(" "),
-        };
-      }),
-    }))
+    .map((pool) => {
+      const accounts = accountListOf(pool);
+      const ids = new Map(accounts?.flatMap((account) => [...(account.routes?.keys() ?? [])]
+        .map((instanceId) => [instanceId, account.instanceId] as const)));
+      const accountId = (id: string) => ids.get(id) ?? id;
+      return {
+        key: pool.ref.id,
+        label: pool.ref.label,
+        // every account behind it waits for a sign-in: the person's own
+        // verdict, the one Providers says (M-20261129-085)
+        note: pool.instances.every((instance) => signInRequired(instance, health)) ? t("model.signInRequired") : undefined,
+        ...(accounts ? { accounts } : {}),
+        rows: [...pool.models.entries()].map(([modelId, pooled]) => {
+          const candidates = withAccounts(pool, modelId, pooled, accountId);
+          const shownRow = lead(candidates);
+          const others = candidates.filter((row) => row !== shownRow);
+          if (others.length === 0) return shownRow;
+          // The same model on each account, the one a pick takes first.
+          const onAccounts = new Map<string, ModelMenuRow>();
+          for (const row of [shownRow, ...others]) {
+            if (!row.account || !row.instanceId) continue;
+            const id = accountId(row.instanceId);
+            const previous = onAccounts.get(id);
+            if (!previous || (!previous.current && previous.unavailable && !row.unavailable)) onAccounts.set(id, row);
+          }
+          return {
+            ...shownRow,
+            alternatives: others,
+            ...(onAccounts.size > 1 && shownRow.account !== undefined ? { accountRows: [...onAccounts.values()] } : {}),
+            keywords: [shownRow.keywords, ...others.map((row) => row.keywords)].filter(Boolean).join(" "),
+          };
+        }),
+      };
+    })
     .filter((section) => section.rows.length > 0);
 
   // #2106: Favorites sit under Auto in the same list. A model starred on

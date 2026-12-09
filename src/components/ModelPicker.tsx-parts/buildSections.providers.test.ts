@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { buildModelPickerSections, type ModelPickerSectionsInput } from "./buildSections";
 import type { EngineLimit } from "../../../shared/limit-reset";
+import { modelCascade } from "@/lib/model-menu";
 import { setLocale } from "@/lib/i18n";
 import type { InstanceInfo, ModelSelection } from "@/state/store";
 
@@ -91,6 +92,69 @@ describe("the chat bar menu by provider (#4329)", () => {
     expect(section(menuSections, "openai").rows.map((row) => row.modelId)).toEqual(["gpt-5.6", "gpt-6"]);
     const words = JSON.stringify(menuSections.map(({ label, note, rows }) => ({ label, note, rows: rows.map((row) => [row.label, row.detail]) })));
     expect(words).not.toMatch(/Codex|Claude Code|ChatGPT plan|Harness|API key/);
+  });
+
+  // M-20261209-024: independent Codex and ChatGPT sign-ins can report the
+  // same identity. Exercise the desktop cascade, not just the provider heading.
+  it("shows one OpenAI account when Codex and ChatGPT report the same email", () => {
+    const cli = { ...codex, snapshot: { ...codex.snapshot, account: { email: "ada@example.com" } } };
+    const plan = { ...chatgpt, displayName: "ada@example.com", snapshot: { ...chatgpt.snapshot, chatgptPlan: true, account: { email: " Ada@Example.COM " } } };
+    const { menuSections } = buildModelPickerSections(input([cli, plan], { instanceId: cli.instanceId, model: "gpt-5.6" }));
+    const [provider] = modelCascade([section(menuSections, "openai")], { local: "Local", thisComputer: "This computer" });
+    expect(provider?.accounts.map((account) => account.label)).toEqual(["ada@example.com"]);
+    expect(provider?.accounts[0]?.models.map(({ data }) => [data.instanceId, data.modelId])).toEqual([
+      [cli.instanceId, "gpt-5.6"], [plan.instanceId, "gpt-6"],
+    ]);
+  });
+
+  it("keeps a shared sign-in usable when one route hits its usage limit", () => {
+    const fixture = input([codex, chatgpt], { instanceId: codex.instanceId, model: "gpt-5.6" });
+    const account = {
+      driver: "codex", displayName: "OpenAI", installed: true,
+      subscription: { supported: true, signedIn: true }, myKey: false, orgKey: false, myTurns: "subscription" as const,
+    };
+    const myEngines = [
+      { ...account, instanceId: codex.instanceId },
+      { ...account, instanceId: chatgpt.instanceId, sharesSignInWith: codex.instanceId },
+    ];
+    const limits: EngineLimit[] = [{
+      engine: codex.instanceId, name: "Demo account", driver: "codex",
+      window: "weekly", usedPercent: 100, resetsAt: null, blocked: true,
+    }];
+    const { menuSections } = buildModelPickerSections({
+      ...fixture, orgMode: true, myEngines, health: { orgMode: true, myEngines }, limits,
+    });
+    const [provider] = modelCascade([section(menuSections, "openai")], { local: "Local", thisComputer: "This computer" });
+    expect(provider?.accounts).toHaveLength(1);
+    expect(provider?.accounts[0]).toMatchObject({ usable: true });
+    expect(provider?.accounts[0]?.models).toEqual([
+      expect.objectContaining({ usable: true, data: expect.objectContaining({ instanceId: chatgpt.instanceId, modelId: "gpt-5.6" }) }),
+      expect.objectContaining({ usable: true, data: expect.objectContaining({ instanceId: chatgpt.instanceId, modelId: "gpt-6" }) }),
+    ]);
+  });
+
+  it("labels and preserves both payer choices within a known account", () => {
+    const subscription = { ...codex, snapshot: { ...codex.snapshot, account: { email: "ada@example.com" } } };
+    const key = engine("openai", "openai-compat", "OpenAI", codex.models.options, {
+      access: "api", snapshot: { state: "available", authenticated: true, account: { email: "ada@example.com", method: "api-key" } },
+    });
+    const { menuSections } = buildModelPickerSections(input([subscription, key], { instanceId: subscription.instanceId, model: "gpt-5.6" }));
+    const [provider] = modelCascade([section(menuSections, "openai")], { local: "Local", thisComputer: "This computer" });
+    expect(provider?.accounts.map((account) => account.label)).toEqual(["ada@example.com · Personal subscription / API key"]);
+    expect(provider?.accounts[0]?.models.map(({ data }) => [data.instanceId, data.subtext, data.pinAccount])).toEqual([
+      [subscription.instanceId, "Personal subscription", true], [key.instanceId, "API key", true],
+    ]);
+  });
+
+  it("keeps two sign-in identities and an unlinked API key separate", () => {
+    const first = { ...codex, displayName: "Demo", snapshot: { ...codex.snapshot, account: { email: "ada@example.com" } } };
+    const second = { ...chatgpt, displayName: "Demo", snapshot: { ...chatgpt.snapshot, chatgptPlan: true, account: { email: "sam@example.com" } } };
+    const key = engine("openai", "openai-compat", "OpenAI", codex.models.options, { access: "api" });
+    const { menuSections } = buildModelPickerSections(input([first, second, key], { instanceId: first.instanceId, model: "gpt-5.6" }));
+    const [provider] = modelCascade([section(menuSections, "openai")], { local: "Local", thisComputer: "This computer" });
+    expect(provider?.accounts.map(({ id, label }) => [id, label])).toEqual([
+      [first.instanceId, "Demo"], [second.instanceId, "Demo"], [key.instanceId, "API key"],
+    ]);
   });
 
   it("lands each pi row under the vendor before its slash, pooled with the vendor's own tool", () => {

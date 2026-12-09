@@ -67,6 +67,8 @@ export interface ModelMenuAccount {
   instanceId: string;
   label: string;
   state?: string;
+  /** For a shared identity, instance IDs and any differing payment labels. */
+  routes?: ReadonlyMap<string, string>;
 }
 
 export interface ModelMenuSection {
@@ -142,14 +144,21 @@ export function manualProviders(providers: readonly ModelMenuSection[], query = 
       groups = accounts.map((account) => ({
         account,
         rows: section.rows.flatMap((row) => {
-          if (row.instanceId === account.instanceId) {
-            placed.add(row.key);
-            return [underHeading(row)];
+          const choices = new Map<string, ModelMenuRow>();
+          for (const candidate of [row, ...(row.alternatives ?? [])]) {
+            const id = candidate.instanceId;
+            if (!id) continue;
+            const route = account.routes ? account.routes.get(id) : id === account.instanceId ? "" : undefined;
+            if (route === undefined) continue;
+            const previous = choices.get(route);
+            if (!previous || (previous.unavailable && !candidate.unavailable)) choices.set(route, candidate);
           }
-          const other = row.alternatives?.find((candidate) => candidate.instanceId === account.instanceId);
-          if (!other) return [];
-          placed.add(row.key);
-          return [{ ...underHeading(other), pinAccount: true as const }];
+          if (choices.size) placed.add(row.key);
+          return [...choices].map(([route, candidate]) => ({
+            ...underHeading(candidate),
+            ...(route ? { subtext: route, title: [candidate.title ?? candidate.label, route].join(" · ") } : {}),
+            ...(route || candidate !== row ? { pinAccount: true as const } : {}),
+          }));
         }),
       }));
       // a row on an engine no account names keeps its place, after the accounts

@@ -108,7 +108,7 @@ import { readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 
-import { discoverablePageGrant, namedPageGrant } from "../pages/page-reach.ts";
+import { discoverablePageGrant } from "../pages/page-reach.ts";
 import { publishedPageList } from "./published-page-list.ts";
 import type { PageError, PageRecord, PageVersionRecord, PublishedPages } from "../pages/published-pages.ts";
 import { pageMayEdit, pageOwnedBy, pageReadable, sharedLibraryVersion, viewerFromKey, viewerKey, type PageViewer } from "../pages/published-page-access.ts";

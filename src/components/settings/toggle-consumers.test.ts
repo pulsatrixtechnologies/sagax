@@ -21,7 +21,7 @@ describe("local switches: setter stores, consumer reads", () => {
     ["Show the run card", "lib/run-card-preferences", "setShowRunCard", "components/ChatView.tsx-parts/useChatViewTranscript.tsx", "useShowRunCard", ""],
     ["Show the inspector button", "lib/inspector-preferences", "setShowInspectorButton", "components/ChatView.tsx-parts/useChatViewSession.ts", "useShowInspectorButton", ""],
     ["Sidebar logo", "lib/sidebar-logo-preferences", "setShowSidebarLogo", "components/Sidebar.tsx", "useShowSidebarLogo", ""],
-    ["Routines badge", "lib/routines-badge-preferences", "setShowRoutinesBadge", "components/SidebarProfileMenu.tsx", "useShowRoutinesBadge", ""],
+    ["Routines badge", "lib/routines-badge-preferences", "setShowRoutinesBadge", "components/SidebarRoutinesBadge.tsx", "useShowRoutinesBadge", ""],
     ["Show suggestions", "lib/panel-visibility", "setShowSuggestions", "components/bot-settings/SuggestionsSection.tsx", "useShowSuggestions", ""],
     ["Show All history", "lib/panel-visibility", "setShowAllHistory", "components/bot-settings/ActivitySection.tsx", "useShowAllHistory", ""],
     ["Show permissions", "lib/panel-visibility", "setShowPermissions", "components/bot-settings/RolePermissionsSection.tsx", "useShowPermissions", ""],

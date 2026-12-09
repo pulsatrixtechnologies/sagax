@@ -404,8 +404,6 @@ pro.name
 pro.reauthShort
 pro.seePlans
 pro.settingsSummary
-releaseNotes.update
-releaseNotes.updateReady
 releaseNotes.updateRestart
 remote.client.hostAddress
 remote.client.hostHint

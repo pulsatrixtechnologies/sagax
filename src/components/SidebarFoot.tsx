@@ -12,14 +12,18 @@
 // really has no room left for it.
 import { useEffect, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
+import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { useAccountMenuAbove } from "@/lib/account-menu-above";
 import { api } from "@/state/store";
-import { useStoreSelector } from "@/state/store-selector";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { connectedAppItems, type AccountConnector } from "@/lib/connected-apps";
 import type { PluginItem } from "@/lib/plugins-model";
-import { SidebarProfileMenu, SidebarRoutinesBadge } from "./SidebarProfileMenu";
+import { SidebarProfileMenu } from "./SidebarProfileMenu";
+import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
+import { SidebarNoticeStack } from "./SidebarNoticeStack";
+import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 
 /** The connected apps, read from the same routes as the Connect apps panel
  * (its MCP servers, its catalog, and the Providers list's connectors of the
@@ -102,17 +106,25 @@ export function FootConnectApps({ apps, onOpen, bare = false }: { apps: readonly
   );
 }
 
+export function SidebarFootExtras({ density }: { density: SidebarDensity }) {
+  const dispatch = useStoreDispatch();
+  return <>
+    <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
+    <SidebarNoticeStack rail={density === "icons"} />
+  </>;
+}
+
 export function SidebarFoot({ places, onOpenApps }: { places?: SidebarMenuItem[]; onOpenApps: () => void }) {
   const apps = useConnectedApps();
   const menuAbove = useAccountMenuAbove();
   return (
     // the round buttons stay on the name's line when the menu is kept above it
     <div data-sidebar-account-row className={menuAbove ? "-mx-1.5 flex items-end gap-1.5" : "-mx-1.5 flex items-center gap-1.5"}>
-      <SidebarProfileMenu avatarOnly withName places={places} />
+      <SidebarProfileMenu avatarOnly withName places={places} noticesInStack />
       {/* an update in progress: the same kind of round button, beside the grid */}
       <SidebarUpdatePill layout="compact" />
       <FootConnectApps apps={apps} onOpen={onOpenApps} />
-      <SidebarRoutinesBadge />
+      <SidebarRoutinesBadge noticesInStack />
     </div>
   );
 }
@@ -129,11 +141,11 @@ export function SidebarRailFoot({ places, onOpenApps, controls }: { places?: Sid
       <div data-sidebar-rail-foot="" className="flex flex-col items-center gap-1.5 pt-1">
         {controls}
         <SidebarUpdatePill layout="compact" />
-        <SidebarRoutinesBadge />
+        <SidebarRoutinesBadge noticesInStack />
         <FootConnectApps apps={apps} onOpen={onOpenApps} bare />
       </div>
       <div data-sidebar-account-rail="" className="flex h-12 items-center justify-center">
-        <SidebarProfileMenu avatarOnly places={places} />
+        <SidebarProfileMenu avatarOnly places={places} noticesInStack />
       </div>
     </>
   );

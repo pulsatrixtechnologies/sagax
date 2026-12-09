@@ -1,9 +1,11 @@
 // Thin hooks for who opened the app. Kept out of WelcomeGate.tsx so the
 // shell can mount without parsing the welcome / launch / first-run UI
 // modules on every cold start (Refs #1971).
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { LOCAL_VIEWER, welcomeViewer, type WelcomeViewer } from "@/lib/onboarding";
 import { api } from "@/state/store";
+
+export const WelcomeViewerContext = createContext<WelcomeViewer | null>(null);
 
 /** Only the desktop app's own pages get the full bridge; `remoteClient` is
  * part of it. A remote page the desktop app loads (Server → Connect hosted

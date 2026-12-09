@@ -17,7 +17,8 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: vi.fn() }) };
 });
 
-import { SidebarProfileMenu, SidebarRoutinesBadge } from "./SidebarProfileMenu";
+import { SidebarProfileMenu } from "./SidebarProfileMenu";
+import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 
 /** The account trigger's opening tag (its class says how the name sits). */
 const accountTag = (html: string) => /<span[^>]*data-sidebar-account="[^"]*"[^>]*>/.exec(html)?.[0] ?? "";
@@ -301,11 +302,12 @@ describe("the foot's profile (the reference design's row)", () => {
     expect(source).toContain("<SidebarFoot places={accountPlaces}");
     expect(source).toContain("<SidebarRailFoot places={accountPlaces}");
     const foot = readFileSync(new URL("./SidebarFoot.tsx", import.meta.url), "utf8");
-    expect(foot).toContain("<SidebarProfileMenu avatarOnly withName places={places} />");
+    // D-20261208-035: the sidebar foot delegates its passive notices to the stack.
+    expect(foot).toContain("<SidebarProfileMenu avatarOnly withName places={places} noticesInStack />");
     // the rail's foot (chosen or automatic): the apps grid, then the bare avatar
     const rail = foot.slice(foot.indexOf("export function SidebarRailFoot"));
     expect(rail).toContain("<FootConnectApps apps={apps} onOpen={onOpenApps} bare />");
-    expect(rail.slice(rail.indexOf("data-sidebar-account-rail"), rail.indexOf("data-sidebar-account-rail") + 200)).toContain("<SidebarProfileMenu avatarOnly places={places} />");
+    expect(rail.slice(rail.indexOf("data-sidebar-account-rail"), rail.indexOf("data-sidebar-account-rail") + 200)).toContain("<SidebarProfileMenu avatarOnly places={places} noticesInStack />");
   });
 });
 
@@ -348,7 +350,7 @@ describe("the routines badge in the reference app's foot (Owner, 2026-10-16)", (
     const source = readFileSync(new URL("./SidebarFoot.tsx", import.meta.url), "utf8");
     const pill = source.indexOf("<FootConnectApps ");
     expect(pill).toBeGreaterThan(-1);
-    expect(source.indexOf("<SidebarRoutinesBadge />", pill)).toBeGreaterThan(pill);
+    expect(source.indexOf("<SidebarRoutinesBadge noticesInStack />", pill)).toBeGreaterThan(pill);
   });
 });
 

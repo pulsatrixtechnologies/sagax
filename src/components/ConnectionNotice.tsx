@@ -40,7 +40,7 @@ export function canOpenPersonalHere(bridge: SwitchBridges | undefined = typeof w
   return Boolean(bridge?.accounts?.openPersonal) && !bridge?.environments;
 }
 
-function openPersonal() {
+export function openPersonal() {
   void switchAccount(PERSONAL_ID, window.ogb).catch(() => {});
 }
 

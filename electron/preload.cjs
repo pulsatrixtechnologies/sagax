@@ -6,6 +6,11 @@ const { contextBridge, ipcRenderer, webUtils, webFrame } = require("electron");
 // load sibling CommonJS files. Keep this tiny predicate inline here; main's
 const desktopRemoteClient = process.argv.includes("--openmausbot-remote-client");
 
+// Share the native window event with the renderer without exposing IPC.
+ipcRenderer.on("window:focus", () => {
+  window.dispatchEvent(new Event("sagax:window-focus"));
+});
+
 let pendingPackageInstallUrl = null;
 const packageInstallListeners = new Set();
 ipcRenderer.on("package:install", (_event, url) => {

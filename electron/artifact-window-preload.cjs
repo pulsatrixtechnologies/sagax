@@ -14,6 +14,11 @@
 // same channels as the main page's: they act on this window only.
 const { contextBridge, ipcRenderer } = require("electron");
 
+// Detached conversations use the same composer as the main window.
+ipcRenderer.on("window:focus", () => {
+  window.dispatchEvent(new Event("sagax:window-focus"));
+});
+
 const PAGE_WINDOW_ARG = "--sagax-page-window=1";
 const pageWindow = Array.isArray(process.argv) && process.argv.includes(PAGE_WINDOW_ARG);
 

@@ -1,7 +1,7 @@
 import type { Plugin } from "vite";
-import { pageDocument } from "../../../server/pages/published-pages-render.ts";
-import { pageCsp } from "../../../shared/published-pages.ts";
-import { pageActionsDemo } from "./demo.ts";
+import { pageDocument } from "../../../../server/pages/published-pages-render.ts";
+import { pageCsp } from "../../../../shared/published-pages.ts";
+import { pageActionsDemo } from "../../../../src/gallery/page-actions/demo.ts";
 import { pageActionsFixture, fixtureCapabilities, type DemoRule } from "./fixture.ts";
 
 export function galleryPageActions(): Plugin {

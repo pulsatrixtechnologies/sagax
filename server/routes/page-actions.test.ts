@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { pageActionsFixture } from "../../src/gallery/page-actions/fixture.ts";
+import { pageActionsFixture } from "../../scripts/capture/fixtures/page-actions/fixture.ts";
 import { pageActionsDemo } from "../../src/gallery/page-actions/demo.ts";
 
 const fixtures: ReturnType<typeof pageActionsFixture>[] = [];

@@ -1,5 +1,5 @@
 import { defineConfig } from "vite";
-import { galleryPageActions } from "./src/gallery/page-actions/gallery-plugin.ts";
+import { galleryPageActions } from "./scripts/capture/fixtures/page-actions/gallery-plugin.ts";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";

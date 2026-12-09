@@ -1,5 +1,5 @@
-import { actionObject } from "../../../shared/page-actions.ts";
-import type { PerspicaxRoutineSession, PerspicaxToolAnswer } from "../../../server/perspicax/perspicax-mcp.ts";
+import { actionObject } from "../../../../shared/page-actions.ts";
+import type { PerspicaxRoutineSession, PerspicaxToolAnswer } from "../../../../server/perspicax/perspicax-mcp.ts";
 
 export function pageActionsProduct() {
   const rows: Record<number, Record<string, string>> = {

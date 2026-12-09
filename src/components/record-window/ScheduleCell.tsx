@@ -29,7 +29,7 @@ export function scheduleKindLabel(kind: ScheduleKind): string {
 /** The entry's type, in its colour. */
 export function ScheduleTypeChip({ kind }: { kind: ScheduleKind }) {
   return (
-    <span className={cn("inline-flex h-6 max-w-full items-center gap-1.5 rounded-full px-2.5 text-[13px] leading-[18px] text-popover-ink", TINT[kind])} data-schedule-kind={kind}>
+    <span className={cn("inline-flex h-6 max-w-full items-center gap-1.5 rounded-full px-2.5 text-[13px] leading-[18px] text-ink", TINT[kind])} data-schedule-kind={kind}>
       <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", DOT[kind])} />
       <span className="truncate">{scheduleKindLabel(kind)}</span>
     </span>
@@ -39,9 +39,9 @@ export function ScheduleTypeChip({ kind }: { kind: ScheduleKind }) {
 /** Who or what (a person's link, an activity's subject), with a quiet line under it. */
 export function ScheduleCell({ title, detail, done = false }: { title: ReactNode; detail?: ReactNode; done?: boolean }) {
   return (
-    <span className={cn("flex min-w-0 flex-col", done && "text-popover-ink-secondary")} data-schedule-done={done ? "" : undefined}>
+    <span className={cn("flex min-w-0 flex-col", done && "text-ink-secondary")} data-schedule-done={done ? "" : undefined}>
       <span className="min-w-0 break-words">{title}</span>
-      {detail && <span className="min-w-0 break-words text-[13px] leading-[18px] text-popover-ink-secondary">{detail}</span>}
+      {detail && <span className="min-w-0 break-words text-[13px] leading-[18px] text-ink-secondary">{detail}</span>}
     </span>
   );
 }

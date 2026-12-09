@@ -28,14 +28,14 @@ export const LEVEL_FILL: Record<RecordLevel, string> = {
   urgent: "bg-danger",
   high: "bg-warning",
   normal: "bg-accent",
-  low: "bg-popover-ink-secondary",
+  low: "bg-ink-secondary",
 };
 
 /** A state as a pill: its tone's tint under the popover ink, its dot (the card's chips). */
 export function StateChip({ label, tone = "open" }: { label: string; tone?: RecordTone }) {
   if (!label) return null;
   return (
-    <span className={cn("inline-flex h-6 max-w-full items-center gap-1.5 rounded-full px-2.5 text-[13px] leading-[18px] text-popover-ink", TONE_CLASS[tone])} title={label} data-state-chip={tone}>
+    <span className={cn("inline-flex h-6 max-w-full items-center gap-1.5 rounded-full px-2.5 text-[13px] leading-[18px] text-ink", TONE_CLASS[tone])} title={label} data-state-chip={tone}>
       <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[tone])} />
       <span className="truncate">{label}</span>
     </span>
@@ -45,7 +45,7 @@ export function StateChip({ label, tone = "open" }: { label: string; tone?: Reco
 export function PriorityBar({ row, className }: { row: Pick<TicketRow, "level" | "priority">; className?: string }) {
   return (
     <span role="img" aria-label={row.priority || t("recordWindow.tickets.noPriority")} title={row.priority || undefined}
-      className={cn("inline-block h-5 w-1 shrink-0 rounded-full", row.level ? LEVEL_FILL[row.level] : "bg-popover-hairline", className)} data-ticket-priority={row.level ?? ""} />
+      className={cn("inline-block h-5 w-1 shrink-0 rounded-full", row.level ? LEVEL_FILL[row.level] : "bg-[var(--settings-card-line)]", className)} data-ticket-priority={row.level ?? ""} />
   );
 }
 
@@ -60,7 +60,7 @@ export function nextPlanWords(next: NextPlan | undefined, now: number, tz?: stri
 
 function NextTip({ next }: { next: NextPlan }) {
   return (
-    <div className={cn(MENU_BOX, "flex w-[min(22rem,calc(100vw-1rem))] flex-col gap-2 p-3 text-[13px] leading-[18px] text-popover-ink")} data-ticket-next-tip="">
+    <div className={cn(MENU_BOX, "flex w-[min(22rem,calc(100vw-1rem))] flex-col gap-2 p-3 text-[13px] leading-[18px] text-ink")} data-ticket-next-tip="">
       <p className="font-semibold">{t(next.state === "ongoing" ? "recordWindow.tickets.ongoing" : next.people.length ? "recordWindow.tickets.planned" : "recordWindow.tickets.nobody")}</p>
       {next.people.length ? (
         <ul className="flex flex-col gap-2">
@@ -69,10 +69,10 @@ function NextTip({ next }: { next: NextPlan }) {
               <RecordAvatar name={person.name} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="break-words font-medium"><RecordName name={person.name} recordRef={person.ref} /></span>
-                {(person.at ?? next.at) && <span className="text-popover-ink-secondary">{rangeOf(person.at ?? next.at, person.endAt ?? next.endAt, "", "")}</span>}
+                {(person.at ?? next.at) && <span className="text-ink-secondary">{rangeOf(person.at ?? next.at, person.endAt ?? next.endAt, "", "")}</span>}
               </span>
               {person.seen !== undefined && (
-                <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-popover-ink-secondary" data-ticket-seen={person.seen ? "yes" : "no"}>
+                <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-ink-secondary" data-ticket-seen={person.seen ? "yes" : "no"}>
                   {person.seen && <Check size={13} aria-hidden="true" className="text-success" />}
                   {t(person.seen ? "recordWindow.tickets.seen" : "recordWindow.tickets.notSeen")}
                 </span>
@@ -81,7 +81,7 @@ function NextTip({ next }: { next: NextPlan }) {
           ))}
         </ul>
       ) : (
-        <p className="flex items-start gap-1.5 text-popover-ink-secondary"><Sparkles size={13} aria-hidden="true" className="mt-0.5 shrink-0" />{t("recordWindow.tickets.dispatchHint")}</p>
+        <p className="flex items-start gap-1.5 text-ink-secondary"><Sparkles size={13} aria-hidden="true" className="mt-0.5 shrink-0" />{t("recordWindow.tickets.dispatchHint")}</p>
       )}
     </div>
   );
@@ -98,9 +98,9 @@ export function NextPlanCell({ next, now, tz }: { next?: NextPlan; now: number; 
     <HoverCard kind="ticket-next" card={() => <NextTip next={next} />}>
       {(anchor) => (
         <span {...anchor} tabIndex={0} aria-label={said} className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" data-ticket-next={next.state}>
-          <Icon size={15} aria-hidden="true" className={cn("shrink-0", next.state === "ongoing" ? "text-success" : next.state === "none" ? "text-popover-ink-secondary" : "text-popover-ink")} />
-          <span className={cn("min-w-0 truncate", next.state === "none" && "text-popover-ink-secondary")}>{words}</span>
-          {next.people.length > 1 && <span className="shrink-0 text-[13px] text-popover-ink-secondary">+{next.people.length - 1}</span>}
+          <Icon size={15} aria-hidden="true" className={cn("shrink-0", next.state === "ongoing" ? "text-success" : next.state === "none" ? "text-ink-secondary" : "text-ink")} />
+          <span className={cn("min-w-0 truncate", next.state === "none" && "text-ink-secondary")}>{words}</span>
+          {next.people.length > 1 && <span className="shrink-0 text-[13px] text-ink-secondary">+{next.people.length - 1}</span>}
         </span>
       )}
     </HoverCard>
@@ -110,7 +110,7 @@ export function NextPlanCell({ next, now, tz }: { next?: NextPlan; now: number; 
 /** The owner's initials, a click opening their record when they are one; nobody: a dashed ring. */
 export function OwnerCell({ name, ownerRef }: { name: string; ownerRef?: RecordRef }) {
   const open = useOpenRef(ownerRef);
-  if (!name) return <span role="img" aria-label={t("recordCard.related.unassigned")} title={t("recordCard.related.unassigned")} className="inline-block size-7 rounded-full border border-dashed border-popover-ink-secondary" data-ticket-owner="" />;
+  if (!name) return <span role="img" aria-label={t("recordCard.related.unassigned")} title={t("recordCard.related.unassigned")} className="inline-block size-7 rounded-full border border-dashed border-ink-secondary" data-ticket-owner="" />;
   const avatar = <RecordAvatar name={name} />;
   if (ownerRef && open) {
     return <button type="button" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" title={name} aria-label={name} onClick={() => open(ownerRef, name)} data-ticket-owner={name}>{avatar}</button>;
@@ -121,10 +121,10 @@ export function OwnerCell({ name, ownerRef }: { name: string; ownerRef?: RecordR
 /** A record named in the quiet ink (the company under a subject, an invoice's agreement); a click opens it in the window (M-20261127-101). */
 export function QuietRecordName({ name, recordRef }: { name: string; recordRef?: RecordRef }) {
   const open = useOpenRef(recordRef);
-  const look = "min-w-0 max-w-full break-words text-start text-[13px] leading-[18px] text-popover-ink-secondary";
+  const look = "min-w-0 max-w-full break-words text-start text-[13px] leading-[18px] text-ink-secondary";
   if (!name) return null;
   return recordRef && open
-    ? <button type="button" dir="auto" className={cn(look, "rounded hover:text-popover-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")} onClick={() => open(recordRef, name)} data-record-quiet-link="">{name}</button>
+    ? <button type="button" dir="auto" className={cn(look, "rounded hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")} onClick={() => open(recordRef, name)} data-record-quiet-link="">{name}</button>
     : <span dir="auto" className={look}>{name}</span>;
 }
 
@@ -145,15 +145,15 @@ export function ticketColumns({ now, tz, company = false }: { now: number; tz?: 
   const lang = activeLocale();
   return [
     { id: "number", label: t("recordWindow.tickets.number"), width: 128, text: (row) => `${row.number} ${row.priority}`,
-      cell: (row) => <span className="flex items-center gap-2.5"><PriorityBar row={row} /><span className="tabular-nums text-popover-ink-secondary">{row.number}</span></span> },
+      cell: (row) => <span className="flex items-center gap-2.5"><PriorityBar row={row} /><span className="tabular-nums text-ink-secondary">{row.number}</span></span> },
     { id: "subject", label: t("recordWindow.schedule.subject"), width: 320, text: (row) => company ? `${row.summary} ${row.company ?? ""}` : row.summary, cell: (row) => <SubjectCell row={row} company={company} /> },
     { id: "status", label: t("recordCard.related.status"), width: 150, text: (row) => row.status,
       cell: (row) => row.status ? <FieldValue field={{ label: row.status, value: row.status, type: "state", tone: row.statusTone ?? row.tone ?? "open" }} label={t("recordCard.related.status")} now={now} lang={lang} tz={tz} /> : null },
-    { id: "type", label: t("recordCard.related.type"), width: 130, text: (row) => row.type, cell: (row) => <span className="text-[13px] text-popover-ink-secondary">{row.type}</span> },
+    { id: "type", label: t("recordCard.related.type"), width: 130, text: (row) => row.type, cell: (row) => <span className="text-[13px] text-ink-secondary">{row.type}</span> },
     { id: "next", label: t("recordWindow.tickets.next"), width: 210, kind: "date", text: (row) => nextPlanWords(row.next, now, tz), cell: (row) => <NextPlanCell next={row.next} now={now} tz={tz} /> },
     { id: "owner", label: t("recordWindow.tickets.owner"), width: 112, text: (row) => row.owner || t("recordCard.related.unassigned"), cell: (row) => <OwnerCell name={row.owner} ownerRef={row.ownerRef} /> },
     { id: "age", label: t("recordWindow.tickets.age"), width: 120, kind: "date", text: (row) => (row.opened ? formatRelative(row.opened, now, lang, tz) : ""),
-      cell: (row) => row.opened ? <time dateTime={row.opened} title={formatFull(row.opened, lang, tz)} className="whitespace-nowrap text-[13px] text-popover-ink-secondary">{formatRelative(row.opened, now, lang, tz)}</time> : null },
+      cell: (row) => row.opened ? <time dateTime={row.opened} title={formatFull(row.opened, lang, tz)} className="whitespace-nowrap text-[13px] text-ink-secondary">{formatRelative(row.opened, now, lang, tz)}</time> : null },
   ];
 }
 

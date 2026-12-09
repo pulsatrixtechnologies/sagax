@@ -38,14 +38,14 @@ function Overview({ ctx }: { ctx: PluginContext }) {
     <>
       <RecordPod data-record-threat-verdict="">
         <div className="flex min-w-0 flex-wrap items-center gap-4">
-          <span aria-hidden="true" className={cn("inline-flex size-12 shrink-0 items-center justify-center rounded-xl", verdict?.tone === "alert" ? "bg-danger/15 text-danger" : "bg-popover-hover text-popover-ink-secondary")}><ShieldAlert size={22} /></span>
+          <span aria-hidden="true" className={cn("inline-flex size-12 shrink-0 items-center justify-center rounded-xl", verdict?.tone === "alert" ? "bg-danger/15 text-danger" : "bg-hover text-ink-secondary")}><ShieldAlert size={22} /></span>
           <div className="flex min-w-0 flex-1 flex-col">
-            {verdict && <span className={cn("text-[20px] font-semibold leading-7", TONE_TEXT[verdict.tone] === "text-popover-ink-secondary" ? "" : TONE_TEXT[verdict.tone])}>{verdict.label}</span>}
-            {verdict?.detail && <span dir="auto" className="text-[13px] leading-[18px] text-popover-ink-secondary">{verdict.detail}</span>}
+            {verdict && <span className={cn("text-[20px] font-semibold leading-7", TONE_TEXT[verdict.tone] === "text-ink-secondary" ? "" : TONE_TEXT[verdict.tone])}>{verdict.label}</span>}
+            {verdict?.detail && <span dir="auto" className="text-[13px] leading-[18px] text-ink-secondary">{verdict.detail}</span>}
           </div>
           {view.done.length > 0 && (
             <span className="flex flex-wrap items-center gap-1.5" data-record-threat-done="">
-              {view.done.map((done) => <span key={done} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-popover-hover px-2.5 text-[13px] leading-[18px]"><Check size={13} aria-hidden="true" className="text-success" />{done}</span>)}
+              {view.done.map((done) => <span key={done} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-hover px-2.5 text-[13px] leading-[18px]"><Check size={13} aria-hidden="true" className="text-success" />{done}</span>)}
             </span>
           )}
         </div>
@@ -66,8 +66,8 @@ function Overview({ ctx }: { ctx: PluginContext }) {
                   <li key={`${index}-${node.name}`} className="flex min-w-0 items-start gap-2.5" style={{ paddingInlineStart: node.depth * 18 }}>
                     <ToneDot tone={node.tone ?? "done"} className="mt-[7px] size-2.5" />
                     <span className="flex min-w-0 flex-col">
-                      <code className="w-fit max-w-full rounded-md bg-popover-hover px-1.5 py-0.5 font-mono text-[13px] leading-5 [overflow-wrap:anywhere]">{node.name}</code>
-                      {node.detail && <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{node.detail}</span>}
+                      <code className="w-fit max-w-full rounded-md bg-hover px-1.5 py-0.5 font-mono text-[13px] leading-5 [overflow-wrap:anywhere]">{node.name}</code>
+                      {node.detail && <span className="text-[13px] leading-[18px] text-ink-secondary">{node.detail}</span>}
                     </span>
                   </li>
                 ))}
@@ -80,10 +80,10 @@ function Overview({ ctx }: { ctx: PluginContext }) {
       {view.device && (
         <RecordPod data-record-threat-device="">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-popover-hover text-popover-ink-secondary"><Laptop size={16} /></span>
+            <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-hover text-ink-secondary"><Laptop size={16} /></span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="font-medium"><RecordName name={view.device.name} recordRef={view.device.ref} /></span>
-              {view.device.detail && <span dir="auto" className="text-[13px] leading-[18px] text-popover-ink-secondary">{view.device.detail}</span>}
+              {view.device.detail && <span dir="auto" className="text-[13px] leading-[18px] text-ink-secondary">{view.device.detail}</span>}
             </span>
             {view.device.state && <StatePill label={view.device.state.label} tone={view.device.state.tone} />}
             {isolate}
@@ -127,8 +127,8 @@ function Exclusions({ ctx }: { ctx: PluginContext }) {
       <RecordList label={t("recordWindow.threat.exclusions")} columns={columns} rows={rows} rowKey={(row) => row.id ?? row.value}
         row={(row) => (
           <span className="flex min-w-0 flex-1 flex-col">
-            <code className="w-fit max-w-full rounded-md bg-popover-hover px-1.5 py-0.5 font-mono text-[13px] leading-5 [overflow-wrap:anywhere]">{row.value}</code>
-            <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{[row.type, row.scope].filter(Boolean).join(" · ")}</span>
+            <code className="w-fit max-w-full rounded-md bg-hover px-1.5 py-0.5 font-mono text-[13px] leading-5 [overflow-wrap:anywhere]">{row.value}</code>
+            <span className="text-[13px] leading-[18px] text-ink-secondary">{[row.type, row.scope].filter(Boolean).join(" · ")}</span>
           </span>
         )} />
     </RecordPod>

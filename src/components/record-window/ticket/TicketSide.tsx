@@ -17,6 +17,7 @@
 // its `role`), never by its words; a field of no slot keeps its own label
 // under the named ones, and an editable field the card holds no value for is
 // still a choice to make. Nothing of the card is left out.
+import { SETTINGS_CARD_SURFACE, TABLE_CELL_CONTROL } from "@/components/SettingsPrimitives";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Building2, ChevronRight } from "lucide-react";
 import { FieldValue, useOpenRef, useRecordEdits } from "@/components/RecordCard";
@@ -49,12 +50,12 @@ const CELL = "block min-w-0 break-words px-2 py-[3px]";
 // A picker of the column: its hover ground is its cell, its words on the cell's text edge, a long value
 // goes on under its own first line, and its chevron sits on that first line at the cell's end (filled)
 // or right after the words (on the Type line).
-const PICKER = "flex min-h-7 min-w-0 items-start gap-1 rounded-lg px-2 py-[3px] text-start text-[14px] leading-[22px] text-popover-ink hover:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-popover-hover disabled:opacity-50 [&>span]:whitespace-normal [&>span]:break-words [&>span]:text-start [&>svg]:mt-[4.5px]";
+const PICKER = cn(TABLE_CELL_CONTROL, "h-auto w-auto min-h-7 items-start border border-border bg-inset py-1 [&>span]:whitespace-normal [&>span]:break-words [&>span]:text-start [&>svg]:mt-0.5");
 const PICKER_FILL = `${PICKER} w-full [&>span]:flex-1`;
 // a value the record has reads in the ink (the picker greys what is not one of its loaded choices)
-const PICKER_SET = "[&>span]:text-popover-ink";
+const PICKER_SET = "[&>span]:text-ink";
 // a detail under a value (a phone): the quiet ink, on the value's edge
-const DETAIL = "block min-w-0 px-2 pb-[3px] text-[13px] leading-[18px] text-popover-ink-secondary";
+const DETAIL = "block min-w-0 px-2 pb-[3px] text-[13px] leading-[18px] text-ink-secondary";
 // a row of the column: the value, then the open arrow in the column after it
 const ROW = "col-span-2 grid min-w-0 grid-cols-subgrid items-start";
 
@@ -129,7 +130,7 @@ function Person({ role, person, edit, label }: { role: string; person?: NonNulla
 
 // the Type line and its measure share these, so the measure is the line's
 const LINE = "flex min-w-0 flex-nowrap items-start gap-x-0.5";
-const SEPARATOR = "mt-[7px] size-3.5 shrink-0 text-popover-ink-secondary rtl:-scale-x-100";
+const SEPARATOR = "mt-[7px] size-3.5 shrink-0 text-ink-secondary rtl:-scale-x-100";
 
 /** Type > Subtype > Item: one line when the whole cascade fits, else each level whole on its own line (M-20261129-032). */
 function TypeCascade({ parts, now, tz }: { parts: Array<{ part: string; field?: RecordField; edit?: RecordFieldEdit }>; now: number; tz?: string }) {
@@ -219,11 +220,11 @@ export function TicketSide({ card, hours, now }: { card: Card; hours?: TicketHou
           <span className={cn(CELL, "flex flex-wrap items-center gap-x-2.5 gap-y-1")} data-record-hours="">
             <span className="tabular-nums">{text}</span>
             {hours?.share !== undefined && (
-              <span role="progressbar" aria-label={t("recordWindow.side.billableShare")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hours.share)} className="h-1 w-14 overflow-hidden rounded-full bg-popover-hover">
+              <span role="progressbar" aria-label={t("recordWindow.side.billableShare")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hours.share)} className="h-1 w-14 overflow-hidden rounded-full bg-hover">
                 <span className="block h-full rounded-full bg-success" style={{ width: `${Math.max(0, Math.min(100, hours.share))}%` }} />
               </span>
             )}
-            {hours?.billable && <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{t("recordWindow.side.billable", { hours: hours.billable })}</span>}
+            {hours?.billable && <span className="text-[13px] leading-[18px] text-ink-secondary">{t("recordWindow.side.billable", { hours: hours.billable })}</span>}
           </span>
         ),
       });
@@ -260,10 +261,10 @@ export function TicketSide({ card, hours, now }: { card: Card; hours?: TicketHou
   return (
     <div className="@container flex min-w-0 flex-col gap-3 p-4" data-record-pane="left" data-record-ticket-side="">
       {showCompany && (
-        <section className="flex min-w-0 items-start gap-3 rounded-xl bg-popover-field p-3" data-record-company-card="" aria-label={t("recordCard.company")}>
+        <section className={`${SETTINGS_CARD_SURFACE} min-w-0 flex-row items-start gap-3 p-3`} data-record-company-card="" aria-label={t("recordCard.company")}>
           {/* the mark gives its room to the words when the column is narrow */}
           <span className="hidden @min-[18rem]:contents">
-            {card.company ? <RecordAvatar name={card.company.name} size="lg" square /> : <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-popover-hover text-popover-ink-secondary"><Building2 size={18} /></span>}
+            {card.company ? <RecordAvatar name={card.company.name} size="lg" square /> : <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-hover text-ink-secondary"><Building2 size={18} /></span>}
           </span>
           {/* the name, the contact and the site: one edge for their words, one column for their arrows */}
           <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-y-0.5 text-[14px] leading-[22px]">
@@ -279,20 +280,20 @@ export function TicketSide({ card, hours, now }: { card: Card; hours?: TicketHou
         </section>
       )}
       {(rows.length > 0 || dateParts.length > 0) && (
-        <section className="flex min-w-0 flex-col gap-3 rounded-xl bg-popover-field p-3" data-record-fields="">
+        <section className={`${SETTINGS_CARD_SURFACE} min-w-0 gap-3 p-3`} data-record-fields="">
           {rows.length > 0 && (
             // the label beside its value from 18rem of column, over it below
             <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 text-[14px] leading-[22px] @min-[18rem]:grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)_auto]" data-record-facts="">
               {rows.map((row) => (
-                <div key={row.key} className="col-span-full grid min-w-0 grid-cols-subgrid items-start" data-record-row={row.key}>
-                  <dt className="col-span-full break-words px-2 text-[13px] leading-[18px] text-popover-ink-secondary @min-[18rem]:col-span-1 @min-[18rem]:max-w-[10rem] @min-[18rem]:py-[3px] @min-[18rem]:ps-0 @min-[18rem]:pe-4 @min-[18rem]:leading-[22px]">{row.label}</dt>
+                <div key={row.key} className="col-span-full grid min-w-0 grid-cols-subgrid items-start border-b border-[var(--settings-card-line)] pb-1.5 last:border-b-0 last:pb-0" data-record-row={row.key}>
+                  <dt className="col-span-full break-words px-2 text-[13px] leading-[18px] text-ink-secondary @min-[18rem]:col-span-1 @min-[18rem]:max-w-[10rem] @min-[18rem]:py-[3px] @min-[18rem]:ps-0 @min-[18rem]:pe-4 @min-[18rem]:leading-[22px]">{row.label}</dt>
                   <dd className={ROW}>{row.value}</dd>
                 </div>
               ))}
             </dl>
           )}
           {dateParts.length > 0 && (
-            <p className="flex flex-wrap gap-x-1.5 border-t border-popover-hairline pt-2.5 text-[12px] leading-4 text-popover-ink-secondary" data-record-dates="">
+            <p className="flex flex-wrap gap-x-1.5 border-t border-[var(--settings-card-line)] pt-2.5 text-[12px] leading-4 text-ink-secondary" data-record-dates="">
               {dateParts.map((part, index) => <span key={index} className="inline-flex gap-x-1.5">{index > 0 && <span aria-hidden="true">·</span>}{part}</span>)}
             </p>
           )}

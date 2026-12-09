@@ -41,10 +41,10 @@ export function TicketConfigurationsTab({ detail }: { detail: RecordDetail }) {
           toolbar={canAdd && !adding ? <button type="button" className={RECORD_ACTION} onClick={() => setAdding(true)} data-record-add-configuration=""><Plus size={14} aria-hidden="true" />{t("recordWindow.configurations.add")}</button> : undefined}
           row={(row) => (
             <>
-              <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-popover-field text-popover-ink-secondary"><Monitor size={16} /></span>
+              <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-secondary"><Monitor size={16} /></span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="min-w-0 font-medium"><RecordName name={row.name} recordRef={row.ref} /></span>
-                <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{[row.type, row.status].filter(Boolean).join(" · ")}</span>
+                <span className="text-[13px] leading-[18px] text-ink-secondary">{[row.type, row.status].filter(Boolean).join(" · ")}</span>
               </span>
               <RecordRowActions name={row.name} onRemove={row.id && detail.can("configuration.remove") ? () => detail.write({ action: "configuration.remove", id: row.id! }) : undefined} />
             </>
@@ -81,10 +81,10 @@ export function TicketAttachmentsTab({ detail }: { detail: RecordDetail }) {
           toolbar={canAdd && !adding ? <button type="button" className={RECORD_ACTION} onClick={() => setAdding(true)} data-record-add-attachment=""><Plus size={14} aria-hidden="true" />{t("recordWindow.attachments.add")}</button> : undefined}
           row={(row) => (
             <>
-              <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-popover-field text-popover-ink-secondary"><FileText size={16} /></span>
+              <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-secondary"><FileText size={16} /></span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <button type="button" className="min-w-0 break-all text-start font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={row.download} data-record-attachment="">{row.name}</button>
-                <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{[row.size, row.date].filter(Boolean).join(" · ")}</span>
+                <span className="text-[13px] leading-[18px] text-ink-secondary">{[row.size, row.date].filter(Boolean).join(" · ")}</span>
               </span>
               <button type="button" className={RECORD_ACTION} onClick={row.download} aria-label={t("recordWindow.attachments.open", { name: row.name })}><Download size={14} aria-hidden="true" />{t("recordWindow.attachments.openShort")}</button>
               <RecordRowActions name={row.name} onRemove={row.id && detail.can("attachment.remove") ? () => detail.write({ action: "attachment.remove", id: row.id }) : undefined} />

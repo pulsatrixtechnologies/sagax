@@ -21,11 +21,11 @@
 //
 // The window places itself: HoverCard holds it at the top left of the app's
 // window (`placeRecordWindow`) and the frame sits at its own place inside.
-// Painted from the popover tokens and the menu family's surface, as the
-// opened card was; nothing here writes a colour of its own.
+// Painted from the shared Settings dialog surface; nothing here writes a colour of its own.
 //
 // A sheet (RecordSheet.tsx: a note to edit or write, M-20261129-033) opens in
 // the frame's own sheet host, over the whole window and never past it.
+import { SETTINGS_WINDOW_SURFACE } from "@/components/SettingsPrimitives";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -190,7 +190,7 @@ export function RecordWindow({ type, head, tabs, children, foot, busy, data, cla
   return (
     <div
       ref={frameRef}
-      className={cn("@container absolute flex flex-col overflow-hidden rounded-xl popover-surface menu-surface [background-color:var(--float-fill)] [box-shadow:var(--float-shadow)] text-[15px] leading-[22px] text-popover-ink", className)}
+      className={cn(SETTINGS_WINDOW_SURFACE, "@container absolute flex flex-col overflow-hidden [box-shadow:var(--float-shadow)] text-[14px] leading-5", className)}
       style={style}
       data-record-window={type}
       {...data}
@@ -224,7 +224,7 @@ export function RecordWindow({ type, head, tabs, children, foot, busy, data, cla
         {head}
       </div>
       {tabs && <div className="shrink-0" data-record-window-tabs="">{tabs}</div>}
-      <div className="relative flex min-h-0 flex-1 flex-col border-t border-popover-hairline" data-record-window-body=""><RecordSheetHost.Provider value={sheetHost}>{children}</RecordSheetHost.Provider></div>
+      <div className="relative flex min-h-0 flex-1 flex-col border-t border-[var(--settings-card-line)]" data-record-window-body=""><RecordSheetHost.Provider value={sheetHost}>{children}</RecordSheetHost.Provider></div>
       {foot}
       {edges.map(([edge, label]) => (
         <Handle key={edge} edge={edge} label={label} title={t("recordCard.resize.hint")} box={box} view={view} onLive={setLive} onDone={keep} onReset={reset} />

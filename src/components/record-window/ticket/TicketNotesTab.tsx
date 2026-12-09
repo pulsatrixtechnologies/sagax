@@ -16,7 +16,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Clock, Paperclip, Plus } from "lucide-react";
 import { PillTabCount, PillTabs } from "@/components/PillTabs";
 import { RecordMarkdown } from "@/components/RecordMarkdown";
-import { PILL } from "@/components/SettingsPrimitives";
+import { SETTINGS_CARD_SURFACE, PLAIN_FIELD, PillSelect, PILL } from "@/components/SettingsPrimitives";
 import { RECORD_ACTION, RecordAvatar, RecordRowActions } from "@/components/record-window/RecordBlocks";
 import { RecordSheet, RecordSheetEditor } from "@/components/record-window/RecordSheet";
 import { cn } from "@/lib/cn";
@@ -67,7 +67,7 @@ function Note({ note, detail }: { note: TicketNote; detail: RecordDetail }) {
   const kind = noteKind(note);
   const id = note.id;
   return (
-    <li className="flex min-w-0 flex-col gap-2 rounded-xl bg-popover-field p-3.5" data-record-note="" data-note-kind={kind ?? undefined}>
+    <li className={`${SETTINGS_CARD_SURFACE} min-w-0 gap-2 p-4`} data-record-note="" data-note-kind={kind ?? undefined}>
       <div className="flex min-w-0 items-start gap-3">
         <RecordAvatar name={name} />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -75,14 +75,14 @@ function Note({ note, detail }: { note: TicketNote; detail: RecordDetail }) {
             <span className="font-medium"><RecordName name={name} recordRef={note.authorRef} /></span>
             {kind && <NoteKindTag kind={kind} />}
           </span>
-          <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{note.date}</span>
+          <span className="text-[13px] leading-[18px] text-ink-secondary">{note.date}</span>
         </div>
         <RecordRowActions name={t("recordWindow.notes.noteOf", { name })}
           onEdit={id && detail.can("note.update") ? () => setEditing(true) : undefined}
           onRemove={id && detail.can("note.remove") ? () => detail.write({ action: "note.remove", id }) : undefined} />
       </div>
       <div ref={body} data-record-note-body="" className={expanded ? "" : "line-clamp-3"}><RecordMarkdown text={note.body} readImage={detail.readImage} /></div>
-      {(!expanded || long) && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="self-start text-[13px] leading-[18px] text-popover-accent hover:underline">{t(expanded ? "recordCard.related.less" : "recordCard.related.more")}</button>}
+      {(!expanded || long) && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="self-start text-[13px] leading-[18px] text-accent-text hover:underline">{t(expanded ? "recordCard.related.less" : "recordCard.related.more")}</button>}
       {editing && id && <NoteSheet detail={detail} edit={{ id, text: note.body, kind: kind ?? "discussion", author: name }} onDone={() => setEditing(false)} />}
     </li>
   );
@@ -109,7 +109,6 @@ function NoteSheet({ detail, edit, initial = "discussion", onDone }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
-  const id = useId();
   const hoursValue = Number(hours.replace(",", "."));
   const ready = text.trim().length > 0 && (!withTime || (Number.isFinite(hoursValue) && hoursValue > 0 && hoursValue <= 24));
   // what this sheet already wrote: a retry after a failed file or time never writes the note again
@@ -150,10 +149,10 @@ function NoteSheet({ detail, edit, initial = "discussion", onDone }: {
   const placeholder = t(kind === "internal" ? "recordWindow.notes.writeInternal" : kind === "resolution" ? "recordWindow.notes.writeResolution" : "recordWindow.notes.writeDiscussion");
   const tools = (
     <>
-      <label className="sr-only" htmlFor={`${id}-kind`}>{t("recordWindow.notes.kind")}</label>
-      <select id={`${id}-kind`} value={kind} disabled={written.note} onChange={(event) => setKind(event.target.value as RecordNoteKind)} className={cn(PILL, "pe-2")} data-record-composer-kind="">
-        {RECORD_NOTE_KINDS.map((value) => <option key={value} value={value}>{t(`recordWindow.notes.${value}` as "recordWindow.notes.internal")}</option>)}
-      </select>
+      <span data-record-composer-kind="">
+        <PillSelect ariaLabel={t("recordWindow.notes.kind")} value={kind} disabled={written.note} onChange={setKind}
+          options={RECORD_NOTE_KINDS.map((value) => ({ value, label: t(`recordWindow.notes.${value}` as "recordWindow.notes.internal") }))} />
+      </span>
       {!edit && detail.can("attachment.add") && (
         <>
           <input ref={fileInput} type="file" className="hidden" onChange={(event) => setFile(event.target.files?.[0])} aria-hidden="true" tabIndex={-1} />
@@ -185,7 +184,7 @@ function NoteSheet({ detail, edit, initial = "discussion", onDone }: {
         <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2" data-record-composer-time="">
           <label className="flex items-center gap-2 text-[13px] text-ink-secondary">{t("recordWindow.time.hours")}
             <input type="number" inputMode="decimal" min={0.01} max={24} step="any" value={hours} onChange={(event) => setHours(event.target.value)}
-              className="w-24 rounded-lg bg-inset px-2.5 py-1.5 text-[14px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" />
+              className={cn(PLAIN_FIELD, "w-24")} />
           </label>
           <BillingTag billing={billing} onChange={async (next) => setBilling(next)} />
         </div>
@@ -217,10 +216,10 @@ export function TicketNotesTab({ detail }: { detail: RecordDetail }) {
       </div>
       {composing && <NoteSheet initial={filter === "internal" || filter === "resolution" ? filter : "discussion"} detail={detail} onDone={() => setComposing(false)} />}
       <div role="tabpanel" id={`${id}-panel-${filter}`} aria-labelledby={`${id}-tab-${filter}`} aria-busy={state.loading}>
-        {state.error ? <p role="status" className="py-2 text-popover-ink-secondary">{state.error}</p>
-          : !state.page ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordCard.loading")}</p>
+        {state.error ? <p role="status" className="py-2 text-ink-secondary">{state.error}</p>
+          : !state.page ? <p role="status" className="py-2 text-ink-secondary">{t("recordCard.loading")}</p>
           : groups[filter].length ? <ul className="flex min-w-0 flex-col gap-2.5">{groups[filter].map((note, index) => <Note key={note.id ?? `${note.timestamp || note.date}-${index}`} note={note} detail={detail} />)}</ul>
-          : <p className="py-2 text-popover-ink-secondary">{t("recordWindow.notes.none")}</p>}
+          : <p className="py-2 text-ink-secondary">{t("recordWindow.notes.none")}</p>}
       </div>
     </div>
   );

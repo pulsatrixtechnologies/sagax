@@ -99,7 +99,7 @@ export function invoiceFacts(card: Card) {
 }
 
 function Label({ children }: { children: ReactNode }) {
-  return <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{children}</span>;
+  return <span className="text-[13px] leading-[18px] text-ink-secondary">{children}</span>;
 }
 
 /** The document: its head, who it is billed to and what it comes from, its lines, its totals. */
@@ -127,7 +127,7 @@ function InvoiceDocumentPod({ card, doc, lines, now }: { card: Card; doc?: Invoi
           <Label>{card.kind.name}</Label>
           <span className="text-[20px] font-semibold leading-7 tabular-nums" data-invoice-number="">{card.number}</span>
         </div>
-        <div className="flex flex-col items-end text-end text-[13px] leading-[18px] text-popover-ink-secondary">
+        <div className="flex flex-col items-end text-end text-[13px] leading-[18px] text-ink-secondary">
           {doc?.issued && <span data-invoice-issued="">{t("recordWindow.invoice.issued")} {dateText(doc.issued, now, tz)}</span>}
           {due && <span data-invoice-due="">{t("recordWindow.invoice.due")} {dateText(due, now, tz)}{doc?.terms ? ` · ${doc.terms}` : ""}</span>}
         </div>
@@ -150,7 +150,7 @@ function InvoiceDocumentPod({ card, doc, lines, now }: { card: Card; doc?: Invoi
                 <p className="min-w-0 leading-7">
                   {links.filter((link) => link.ref?.kind === "ticket").map((link, index) => (
                     <span key={`${link.label}-${index}`} className="whitespace-nowrap">
-                      {index > 0 && <span aria-hidden="true" className="px-1.5 text-popover-ink">·</span>}
+                      {index > 0 && <span aria-hidden="true" className="px-1.5 text-ink">·</span>}
                       <RecordName name={link.label} recordRef={link.ref} />
                     </span>
                   ))}
@@ -177,11 +177,11 @@ function InvoiceDocumentPod({ card, doc, lines, now }: { card: Card; doc?: Invoi
         </dl>
       )}
       {cardLines && !lines && cardLines.state !== "ok" && cardLines.state !== "none" ? (
-        <p role="status" className="text-popover-ink-secondary">{t(cardLines.state === "forbidden" ? "recordCard.lines.forbidden" : "recordCard.lines.unavailable")}</p>
+        <p role="status" className="text-ink-secondary">{t(cardLines.state === "forbidden" ? "recordCard.lines.forbidden" : "recordCard.lines.unavailable")}</p>
       ) : shown.length > 0 && (
         <div className="flex min-w-0 flex-col" data-invoice-lines="">
           {!lines && cardLines?.title && <Label>{cardLines.title}</Label>}
-          <ul className="flex min-w-0 flex-col divide-y divide-popover-hairline border-b border-popover-hairline">
+          <ul className="flex min-w-0 flex-col divide-y divide-[var(--settings-card-line)] border-b border-[var(--settings-card-line)]">
             {shown.map((line, index) => (
               <li key={line.id ?? index} className="flex min-w-0 items-start gap-4 py-3" data-invoice-line="">
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -199,13 +199,13 @@ function InvoiceDocumentPod({ card, doc, lines, now }: { card: Card; doc?: Invoi
         <dl className="ms-auto grid min-w-0 grid-cols-[auto_auto] items-baseline gap-x-8 gap-y-2" data-invoice-totals="">
           {totals.map((row) => (
             <div key={row.key} className="contents" data-invoice-total={row.key}>
-              <dt className={cn(row.grand ? "text-[16px] font-semibold" : "text-[13px] text-popover-ink-secondary")}>{row.label}</dt>
+              <dt className={cn(row.grand ? "text-[16px] font-semibold" : "text-[13px] text-ink-secondary")}>{row.label}</dt>
               <dd className={cn("text-end tabular-nums", row.grand ? "text-[17px] font-semibold" : "font-medium")}>{row.value}</dd>
             </div>
           ))}
         </dl>
       )}
-      {card.description?.text && <div className="border-t border-popover-hairline pt-4 text-[14px] leading-[21px] text-popover-ink-secondary" data-record-description=""><RecordMarkdown text={card.description.text} /></div>}
+      {card.description?.text && <div className="border-t border-[var(--settings-card-line)] pt-4 text-[14px] leading-[21px] text-ink-secondary" data-record-description=""><RecordMarkdown text={card.description.text} /></div>}
     </RecordPod>
   );
 }
@@ -216,8 +216,8 @@ function Timeline({ items, ...data }: { items: Array<{ key: string; tone: Record
     <ol className="flex flex-col" {...data}>
       {items.map((item, index) => (
         <li key={item.key} className="relative flex gap-3 pb-3 last:pb-0" data-tone={item.tone} {...item.attributes}>
-          {index < items.length - 1 && <span aria-hidden="true" className="absolute start-[5px] top-4 h-[calc(100%-12px)] w-px bg-popover-hairline" />}
-          <span aria-hidden="true" className={cn("mt-1 size-3 shrink-0 rounded-full", item.tone === "next" ? "border-2 border-popover-ink-secondary" : TONE_DOT[item.tone])} />
+          {index < items.length - 1 && <span aria-hidden="true" className="absolute start-[5px] top-4 h-[calc(100%-12px)] w-px bg-[var(--settings-card-line)]" />}
+          <span aria-hidden="true" className={cn("mt-1 size-3 shrink-0 rounded-full", item.tone === "next" ? "border-2 border-ink-secondary" : TONE_DOT[item.tone])} />
           <span className="flex min-w-0 flex-col">
             <span className="break-words">{item.title}</span>
             {item.date && <Label>{item.date}</Label>}
@@ -288,7 +288,7 @@ function InvoiceBody({ card, record, detail, type, now, tab, idPrefix, onRemind 
     <button type="button" className={primary ? RECORD_PRIMARY : RECORD_ACTION} onClick={() => setPaying(true)} data-invoice-pay=""><Plus size={14} aria-hidden="true" />{t("recordWindow.invoice.recordPayment")}</button>
   );
   const panel = (children: ReactNode) => (
-    <div className="record-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain" role="tabpanel" id={`${idPrefix}-panel-${tab}`} aria-labelledby={`${idPrefix}-tab-${tab}`} data-invoice-tab={tab}>
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="tabpanel" id={`${idPrefix}-panel-${tab}`} aria-labelledby={`${idPrefix}-tab-${tab}`} data-invoice-tab={tab}>
       <div className="flex min-w-0 flex-col gap-3 p-4">{children}</div>
     </div>
   );
@@ -298,14 +298,14 @@ function InvoiceBody({ card, record, detail, type, now, tab, idPrefix, onRemind 
     const rows: PaymentRow[] = payments.page?.lines ?? [];
     return panel(<>
       {form}
-      {payments.error ? <p role="status" className="py-2 text-popover-ink-secondary">{payments.error}</p>
-        : payments.loading && !payments.page ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordCard.loading")}</p>
+      {payments.error ? <p role="status" className="py-2 text-ink-secondary">{payments.error}</p>
+        : payments.loading && !payments.page ? <p role="status" className="py-2 text-ink-secondary">{t("recordCard.loading")}</p>
         : rows.length ? (
           <RecordPod title={t("recordWindow.invoice.tabs.payments")} count={rows.length} actions={canPay && <RecordAddButton label={t("recordWindow.invoice.recordPayment")} onAdd={() => setPaying(true)} />} data-invoice-payments="">
-            <ul className="flex min-w-0 flex-col divide-y divide-popover-hairline">
+            <ul className="flex min-w-0 flex-col divide-y divide-[var(--settings-card-line)]">
               {rows.map((row, index) => (
                 <li key={row.id ?? index} className="flex min-w-0 items-center gap-3 py-2.5" data-invoice-payment="">
-                  <span aria-hidden="true" className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-popover-hover text-popover-ink-secondary"><FileText size={14} /></span>
+                  <span aria-hidden="true" className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-hover text-ink-secondary"><FileText size={14} /></span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="break-words">{[row.type, row.reference].filter(Boolean).join(" · ") || t("recordWindow.invoice.payment.one")}</span>
                     <Label>{[row.day ? formatAbsolute(row.day, now, activeLocale(), tz, { time: false, year: true }) : row.date, row.by].filter(Boolean).join(" · ")}</Label>
@@ -317,7 +317,7 @@ function InvoiceBody({ card, record, detail, type, now, tab, idPrefix, onRemind 
           </RecordPod>
         ) : (
           <RecordPod className="py-8" bodyClassName="items-center gap-1.5 text-center" data-invoice-payments="">
-            <span aria-hidden="true" className="mx-auto inline-flex size-11 items-center justify-center rounded-xl bg-popover-hover text-popover-ink-secondary"><FileText size={18} /></span>
+            <span aria-hidden="true" className="mx-auto inline-flex size-11 items-center justify-center rounded-xl bg-hover text-ink-secondary"><FileText size={18} /></span>
             <span className="font-semibold">{t("recordWindow.invoice.noPayment")}</span>
             {doc?.balance && due && doc.owed !== false && <Label>{t("recordWindow.invoice.stillOwed", { amount: doc.balance, date: formatAbsolute(due, now, activeLocale(), tz, { time: false, year: true }) })}</Label>}
             {!form && <span className="mt-2 flex justify-center">{payButton(true)}</span>}
@@ -330,11 +330,11 @@ function InvoiceBody({ card, record, detail, type, now, tab, idPrefix, onRemind 
     const history = detail.section("history");
     const rows: HistoryRow[] = history.page?.lines ?? [];
     return panel(
-      history.error ? <p role="status" className="py-2 text-popover-ink-secondary">{history.error}</p>
-        : history.loading && !history.page ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordCard.loading")}</p>
+      history.error ? <p role="status" className="py-2 text-ink-secondary">{history.error}</p>
+        : history.loading && !history.page ? <p role="status" className="py-2 text-ink-secondary">{t("recordCard.loading")}</p>
         : (
           <RecordPod data-invoice-history="">
-            {!rows.length && <p className="text-popover-ink-secondary">{t("recordWindow.invoice.noHistory")}</p>}
+            {!rows.length && <p className="text-ink-secondary">{t("recordWindow.invoice.noHistory")}</p>}
             <Timeline items={rows.map((row, index) => ({
               key: row.id ?? String(index), tone: row.tone ?? "done", title: row.text,
               date: row.at ? <time dateTime={row.at} title={formatFull(row.at, activeLocale(), tz)}>{formatAbsolute(row.at, now, activeLocale(), tz, { year: true })}</time> : row.date,
@@ -364,7 +364,7 @@ function InvoiceBody({ card, record, detail, type, now, tab, idPrefix, onRemind 
             )}
           </div>
         )}
-        {asked && <p role="status" className="text-[13px] leading-[18px] text-popover-ink-secondary" data-record-bot-asked="">{t("recordWindow.invoice.remindAsked")}</p>}
+        {asked && <p role="status" className="text-[13px] leading-[18px] text-ink-secondary" data-record-bot-asked="">{t("recordWindow.invoice.remindAsked")}</p>}
         {pdfFailed && <p role="alert" className="text-[13px] leading-[18px] text-danger">{t("recordWindow.invoice.pdfFailed")}</p>}
       </RecordPod>
       {form}
@@ -384,7 +384,7 @@ function InvoiceBody({ card, record, detail, type, now, tab, idPrefix, onRemind 
     <div role="tabpanel" id={`${idPrefix}-panel-invoice`} aria-labelledby={`${idPrefix}-tab-invoice`} className="flex min-h-0 flex-1 flex-col" data-invoice-tab="invoice">
       <RecordSplit type={type} fallback={720} least={420} rightLeast={300} stackBelow={820}
         left={<div className="flex min-w-0 flex-col gap-3 p-4">
-          {documentState?.error && <p role="status" className="text-[13px] text-popover-ink-secondary">{documentState.error}</p>}
+          {documentState?.error && <p role="status" className="text-[13px] text-ink-secondary">{documentState.error}</p>}
           <InvoiceDocumentPod card={card} doc={doc} lines={documentPage && doc ? documentPage.lines : undefined} now={now} />
         </div>}
         right={side} />

@@ -164,7 +164,7 @@ function OwnerMenu({ owners, value, onChange }: { owners: readonly BoardOwner[];
             <button key={choice.key} type="button" role="menuitemradio" aria-checked={choice.key === value} className={choice.key === value ? MENU_ROW_ACTIVE : MENU_ROW} data-board-owner={choice.key}
               onClick={() => { close(); onChange(choice.key); }}>
               <span className="min-w-0 flex-1 truncate">{choice.name}</span>
-              {"count" in choice && <span className="tabular-nums text-popover-ink-secondary">{formatNumber(choice.count)}</span>}
+              {"count" in choice && <span className="tabular-nums text-ink-secondary">{formatNumber(choice.count)}</span>}
             </button>
           ))}
         </span>
@@ -177,10 +177,10 @@ function OwnerMenu({ owners, value, onChange }: { owners: readonly BoardOwner[];
 function ColumnCard({ row, now, tz }: { row: TicketRow; now: number; tz?: string }) {
   const open = useOpenRef(row.ref);
   return (
-    <li className="flex min-w-0 gap-2.5 rounded-lg bg-popover p-3" data-ticket-row={row.id}>
+    <li className="flex min-w-0 gap-2.5 rounded-lg bg-inset p-3" data-ticket-row={row.id}>
       <PriorityBar row={row} className="h-auto self-stretch" />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-[13px] tabular-nums text-popover-ink-secondary">{row.number}</span>
+        <span className="text-[13px] tabular-nums text-ink-secondary">{row.number}</span>
         <span className="min-w-0">{row.ref && open ? <RecordRefChip name={row.summary} refTo={row.ref} onOpen={open} /> : <span dir="auto" className="break-words">{row.summary}</span>}</span>
         <QuietRecordName name={row.company ?? ""} recordRef={row.companyRef} />
         <span className="mt-1 flex min-w-0 items-center gap-2 text-[13px]">
@@ -200,7 +200,7 @@ function BoardColumns({ rows, now, tz }: { rows: readonly TicketRow[]; now: numb
     if (group) group.rows.push(row);
     else groups.push({ status: row.status, tone: row.statusTone, rows: [row] });
   }
-  if (!groups.length) return <p className="py-2 text-popover-ink-secondary" role="status">{t("recordWindow.noMatch")}</p>;
+  if (!groups.length) return <p className="py-2 text-ink-secondary" role="status">{t("recordWindow.noMatch")}</p>;
   const lang = activeLocale();
   return (
     <div className="grid min-w-0 auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-1" data-board-columns="">
@@ -243,7 +243,7 @@ function BoardBody({ card, detail, type, now, view, onView, idPrefix }: BoardWin
   const shown = boardRows(rows, effective, now, tz);
   const columns = ticketColumns({ now, tz, company: true });
   return (
-    <div className="record-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain" role="tabpanel" id={`${idPrefix}-panel-${view.tab}`} aria-labelledby={`${idPrefix}-tab-${view.tab}`} data-board-tab={view.tab}>
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="tabpanel" id={`${idPrefix}-panel-${view.tab}`} aria-labelledby={`${idPrefix}-tab-${view.tab}`} data-board-tab={view.tab}>
       <div className="flex min-w-0 flex-col gap-3 p-4">
         {/* in Data a tile opens the list with its filter */}
         {tickets.page && <RecordTiles tiles={tiles} selected={view.tab === "data" || shownQuick === "mine" ? undefined : shownQuick} label={t("recordWindow.board.figures")}
@@ -256,8 +256,8 @@ function BoardBody({ card, detail, type, now, view, onView, idPrefix }: BoardWin
             <span className="ms-auto flex items-center"><RecordFilter columns={columns} value={view.filter} onChange={(filter) => set({ filter })} shown={shown.length} total={rows.length} /></span>
           </div>
         )}
-        {tickets.error ? <p role="status" className="py-2 text-popover-ink-secondary">{tickets.error}</p>
-          : loading ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordCard.loading")}</p>
+        {tickets.error ? <p role="status" className="py-2 text-ink-secondary">{tickets.error}</p>
+          : loading ? <p role="status" className="py-2 text-ink-secondary">{t("recordCard.loading")}</p>
           : view.tab === "list" ? (
             <div role="tabpanel" id={`${idPrefix}-quick-panel-${shownQuick}`} aria-labelledby={`${idPrefix}-quick-tab-${shownQuick}`}>
               <RecordPod bodyClassName="-my-1" data-board-list="">

@@ -3850,8 +3850,10 @@ with its id; the rest is an agent's choice, named as such.
   (agent's choice) the sides are one column that scrolls.
 - **The tabs stay in view** (M-20261127-134): out of what scrolls; in one
   column they stick at its top.
-- **Blocks are contrasted surfaces with no border** (M-20261127-135): the
-  popover's field fill, 12 px corners, 16 px inside.
+- **The frame and its controls follow Settings** (M-20261209-029): the
+  app ground, shared dialog title, close and footer, Settings card fill and
+  hairline, app fields, pickers, pill tabs and buttons. Each record keeps
+  its layout, tones and data. The app scrollbar follows the skin.
 - **Add, edit and remove sit at the right** (M-20261127-122,
   M-20261127-126); an input zone opens only on a click on + and every entry
   is edited or removed (M-20261127-110); removing asks once, in place.

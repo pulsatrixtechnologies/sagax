@@ -53,7 +53,7 @@ export interface RecordSplitProps {
   className?: string;
 }
 
-const SCROLL = "record-scroll min-h-0 overflow-y-auto overscroll-contain";
+const SCROLL = "min-h-0 overflow-y-auto overscroll-contain";
 
 export function RecordSplit({ type, left, right, rightHead, fallback = 360, stackBelow = 760, least = 240, rightLeast = 360, className }: RecordSplitProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -70,7 +70,7 @@ export function RecordSplit({ type, left, right, rightHead, fallback = 360, stac
     return (
       <div ref={box} className={cn(SCROLL, "flex flex-1 flex-col", className)} data-record-split="stacked">
         <div className="shrink-0" data-record-side="left">{left}</div>
-        {rightHead && <div className="sticky top-0 z-[2] shrink-0 [background-color:var(--float-fill)]" data-record-side-head="">{rightHead}</div>}
+        {rightHead && <div className="sticky top-0 z-[2] shrink-0 bg-app" data-record-side-head="">{rightHead}</div>}
         <div className="shrink-0" data-record-side="right">{right}</div>
       </div>
     );
@@ -119,7 +119,7 @@ export function RecordSplit({ type, left, right, rightHead, fallback = 360, stac
           keep(splitWidth(shown + step, fallback, total, least, rightLeast));
         }}
       />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col border-s border-popover-hairline" data-record-side="right-column">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col border-s border-[var(--settings-card-line)]" data-record-side="right-column">
         {rightHead && <div className="shrink-0" data-record-side-head="">{rightHead}</div>}
         <div className={cn(SCROLL, "flex-1")} data-record-side="right">{right}</div>
       </div>

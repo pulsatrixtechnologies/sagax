@@ -68,7 +68,7 @@ function Remove({ ctx }: { ctx: PluginContext }) {
   if (!asking) return <button type="button" className={RECORD_ACTION} onClick={() => setAsking(true)} data-record-post-remove="">{t("recordWindow.post.remove")}</button>;
   return (
     <span className="flex flex-wrap items-center gap-2" role="group" aria-label={t("recordWindow.post.removeAsk")}>
-      <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{t("recordWindow.post.removeAsk")}</span>
+      <span className="text-[13px] leading-[18px] text-ink-secondary">{t("recordWindow.post.removeAsk")}</span>
       <WriteButton detail={ctx.detail} action={{ action: "post.remove" }} label={t("recordWindow.post.removeConfirm")} />
       <button type="button" className={RECORD_ACTION} onClick={() => setAsking(false)}>{t("recordWindow.cancel")}</button>
     </span>
@@ -147,7 +147,7 @@ function Stats({ ctx }: { ctx: PluginContext }) {
             {stats.hourly.map((one) => (
               <div key={one.label} role="listitem" aria-label={one.text ? `${one.label}: ${one.text}` : one.label} title={one.text} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
                 <span className="x-blue w-full max-w-10 rounded-md bg-[var(--x-blue)]" style={{ height: `${Math.max(4, (one.value / most) * 100)}%` }} />
-                <span className="text-[13px] leading-4 text-popover-ink-secondary">{one.label}</span>
+                <span className="text-[13px] leading-4 text-ink-secondary">{one.label}</span>
               </div>
             ))}
           </div>
@@ -158,10 +158,10 @@ function Stats({ ctx }: { ctx: PluginContext }) {
           {stats.sources.map((one) => (
             <div key={one.label} className="grid min-w-0 items-center gap-3 [grid-template-columns:minmax(0,8rem)_minmax(0,1fr)_auto]">
               <span className="truncate">{one.label}</span>
-              <span role="progressbar" aria-label={one.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(one.share)} className="block h-2 overflow-hidden rounded-full bg-popover-hover">
+              <span role="progressbar" aria-label={one.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(one.share)} className="block h-2 overflow-hidden rounded-full bg-hover">
                 <span className="x-blue block h-full rounded-full bg-[var(--x-blue)]" style={{ width: `${one.share}%` }} />
               </span>
-              <span className="text-[13px] leading-4 text-popover-ink-secondary">{one.text ?? `${one.share} %`}</span>
+              <span className="text-[13px] leading-4 text-ink-secondary">{one.text ?? `${one.share} %`}</span>
             </div>
           ))}
         </RecordPod>

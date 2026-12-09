@@ -26,15 +26,15 @@ function BookEntry({ entry }: { entry: PageBookEntry }) {
   const open = useOpenRef(entry.ref);
   const inner = (
     <>
-      {entry.depth === 0 ? <FileText size={14} aria-hidden="true" className="shrink-0 text-popover-ink-secondary" /> : <span className="w-3.5 shrink-0" aria-hidden="true" />}
+      {entry.depth === 0 ? <FileText size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" /> : <span className="w-3.5 shrink-0" aria-hidden="true" />}
       <span dir="auto" className="min-w-0 break-words">{entry.label}</span>
     </>
   );
-  const row = cn("flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start", entry.depth === 1 && "ps-6", entry.current ? "bg-popover-hover text-popover-ink" : "text-popover-ink-secondary");
+  const row = cn("flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start", entry.depth === 1 && "ps-6", entry.current ? "bg-hover text-ink" : "text-ink-secondary");
   return (
     <li aria-current={entry.current ? "page" : undefined} data-record-book-entry={entry.current ? "current" : ""}>
       {open && entry.ref && !entry.current
-        ? <button type="button" className={cn(row, "w-full hover:bg-popover-hover hover:text-popover-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")} onClick={() => open(entry.ref!, entry.label)}>{inner}</button>
+        ? <button type="button" className={cn(row, "w-full hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")} onClick={() => open(entry.ref!, entry.label)}>{inner}</button>
         : <span className={row}>{inner}</span>}
     </li>
   );
@@ -59,14 +59,14 @@ function Page({ ctx }: { ctx: PluginContext }) {
               <nav aria-label={t("recordWindow.page.path")} className="flex min-w-0 flex-wrap items-center gap-1 text-[13px] leading-[18px]">
                 {view.path.map((crumb, index) => (
                   <span key={`${index}-${crumb.label}`} className="inline-flex min-w-0 items-center gap-1">
-                    {index > 0 && <ChevronRight size={12} aria-hidden="true" className="text-popover-ink-secondary" />}
+                    {index > 0 && <ChevronRight size={12} aria-hidden="true" className="text-ink-secondary" />}
                     <RecordName name={crumb.label} recordRef={crumb.ref} />
                   </span>
                 ))}
               </nav>
             )}
             <h2 dir="auto" className="text-[24px] font-semibold leading-8">{card.title}</h2>
-            {view.updated && <p dir="auto" className="text-[13px] leading-[18px] text-popover-ink-secondary">{view.updated}</p>}
+            {view.updated && <p dir="auto" className="text-[13px] leading-[18px] text-ink-secondary">{view.updated}</p>}
             <RecordMarkdown text={view.body} className="mt-1" />
           </RecordPod>
         </div>
@@ -83,8 +83,8 @@ function Page({ ctx }: { ctx: PluginContext }) {
               <FactList facts={view.facts} labelWidth="7rem" />
               {view.tags.length > 0 && (
                 <div className="mt-2.5 grid min-w-0 gap-x-4 [grid-template-columns:minmax(0,7rem)_minmax(0,1fr)]">
-                  <span className="text-[13px] leading-7 text-popover-ink-secondary">{t("recordWindow.plugin.tags")}</span>
-                  <span className="flex min-w-0 flex-wrap gap-1.5">{view.tags.map((tag) => <span key={tag} className="inline-flex h-7 items-center rounded-full bg-popover-hover px-2.5 text-[13px] leading-[18px]" data-record-tag="">{tag}</span>)}</span>
+                  <span className="text-[13px] leading-7 text-ink-secondary">{t("recordWindow.plugin.tags")}</span>
+                  <span className="flex min-w-0 flex-wrap gap-1.5">{view.tags.map((tag) => <span key={tag} className="inline-flex h-7 items-center rounded-full bg-hover px-2.5 text-[13px] leading-[18px]" data-record-tag="">{tag}</span>)}</span>
                 </div>
               )}
             </RecordPod>

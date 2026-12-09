@@ -4,8 +4,8 @@
 // - `RecordWindowTabs`: the record's tabs with their counts, the app's pill
 //   tabs; a tab with nothing in it where nothing can be added is not shown
 //   (M-20261127-143). It sits out of what scrolls (M-20261127-134).
-// - `RecordPod`: a block, a contrasted surface with no border
-//   (M-20261127-135), its title and count at the left, its actions at the
+// - `RecordPod`: a block on the Settings card surface
+//   (M-20261209-029), its title and count at the left, its actions at the
 //   right (M-20261127-122).
 // - `RecordRowActions`: edit and remove at the right of an entry
 //   (M-20261127-110, M-20261127-126); removing asks once, in place, never a
@@ -15,6 +15,7 @@
 // - `RecordEntryForm`: the input zone a + opens (and an edit), never shown
 //   before the click (M-20261127-110).
 // - `recordShown`: the one rule of a tab or block that is hidden.
+import { SETTINGS_CARD_SURFACE, PILL, PRIMARY_PILL, PLAIN_FIELD, PillSelect, TABLE_CELL_CONTROL } from "@/components/SettingsPrimitives";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import { PillTabCount, PillTabs } from "@/components/PillTabs";
@@ -26,7 +27,7 @@ import { actionFailure } from "@/lib/record-detail";
 
 /** A section of the window that has no rows to draw: its failure, else it is still read, else it holds nothing. */
 export function RecordSectionStatus({ state }: { state: { loading: boolean; error: string } }) {
-  return <p role="status" className="py-2 text-popover-ink-secondary">{state.error || (state.loading ? t("recordCard.loading") : t("recordCard.related.empty"))}</p>;
+  return <p role="status" className="py-2 text-ink-secondary">{state.error || (state.loading ? t("recordCard.loading") : t("recordCard.related.empty"))}</p>;
 }
 
 /** A tab or a block with nothing in it where nothing can be added is hidden (M-20261127-143). Unknown counts are shown. */
@@ -34,14 +35,13 @@ export function recordShown(count: number | undefined, canAdd: boolean): boolean
   return canAdd || count === undefined || count > 0;
 }
 
-/** The record window's 28px icon button: the head's and the rows' (popover tokens). */
-export const RECORD_ICON_BUTTON = "inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-popover-ink-secondary hover:bg-popover-hover hover:text-popover-ink focus-visible:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
-/** A labelled action in a block (Me planifier, + Temps): a soft pill. */
-export const RECORD_ACTION = "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-popover-hover px-3 text-[13px] font-medium leading-[18px] text-popover-ink hover:bg-popover-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
-/** The primary action of a form (Send, Save). */
-export const RECORD_PRIMARY = "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-popover-ink px-3.5 text-[13px] font-medium leading-[18px] text-popover hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
+/** The app icon button for record actions. */
+export const RECORD_ICON_BUTTON = "ui-icon-button shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
+/** Labelled secondary and primary actions use the same pills as Settings. */
+export const RECORD_ACTION = `${PILL} shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus`;
+export const RECORD_PRIMARY = `${PRIMARY_PILL} shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus`;
 /** A quiet text action (Show completed). */
-export const RECORD_LINK_ACTION = "inline-flex items-center gap-1 rounded text-[13px] leading-[18px] text-popover-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+export const RECORD_LINK_ACTION = "inline-flex items-center gap-1 rounded text-[13px] leading-[18px] text-accent-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 export interface RecordTab<T extends string> {
   id: T;
@@ -70,13 +70,13 @@ export function RecordWindowTabs<T extends string>({ tabs, tab, onTab, label, id
       label={(id) => byId.get(id)?.label ?? id}
       after={(id) => byId.get(id)?.count === undefined ? null : <PillTabCount count={byId.get(id)!.count!} floor={byId.get(id)!.floor} />}
       tabAttributes={(id) => ({ "data-record-tab": id })}
-      className={cn("gap-y-1 border-b border-popover-hairline px-4 py-2", className)}
+      className={cn("gap-y-1 border-b border-[var(--settings-card-line)] px-4 py-2", className)}
       data-record-tabs=""
     />
   );
 }
 
-/** A block: a contrasted surface, no border; its head (title, count, then its actions at the right) and its body. */
+/** A block on the Settings card surface, its head (title, count, then its actions at the right) and its body. */
 export function RecordPod({ title, count, actions, collapsible = false, children, className, bodyClassName, ...data }: {
   title?: ReactNode;
   count?: number;
@@ -91,10 +91,10 @@ export function RecordPod({ title, count, actions, collapsible = false, children
   const id = useId();
   const head = title !== undefined || actions || collapsible;
   return (
-    <section className={cn("flex min-w-0 flex-col gap-3 rounded-xl bg-popover-field p-4", className)} data-record-pod="" {...data}>
+    <section className={cn(`${SETTINGS_CARD_SURFACE} min-w-0 gap-3 p-4`, className)} data-record-pod="" {...data}>
       {head && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {title !== undefined && <h3 className="text-[14px] font-semibold leading-5" id={`${id}-title`}>{title}</h3>}
+          {title !== undefined && <h3 className="text-[13px] font-medium leading-[18px]" id={`${id}-title`}>{title}</h3>}
           {count !== undefined && <PillTabCount count={count} />}
           <span className="ms-auto flex flex-wrap items-center justify-end gap-1.5">
             {actions}
@@ -125,7 +125,7 @@ export function RecordRowActions({ name, onEdit, onRemove }: {
   if (asking && onRemove) {
     return (
       <span className="ms-auto flex shrink-0 flex-wrap items-center justify-end gap-1" data-record-row-confirm="">
-        <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{error || t("recordWindow.removeAsk")}</span>
+        <span className="text-[13px] leading-[18px] text-ink-secondary">{error || t("recordWindow.removeAsk")}</span>
         <button type="button" disabled={busy} className={cn(RECORD_ICON_BUTTON, "text-danger hover:text-danger")} aria-label={t("recordWindow.removeConfirm", { name })} title={t("recordWindow.removeConfirm", { name })}
           onClick={() => {
             setBusy(true);
@@ -183,7 +183,7 @@ export type RecordFormField =
 
 export type RecordFormValues = Record<string, string | File | undefined>;
 
-const INPUT = "min-w-0 rounded-lg bg-popover px-2.5 py-1.5 text-[14px] leading-5 text-popover-ink placeholder:text-popover-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+const INPUT = PLAIN_FIELD;
 
 /** The input zone a + (or an edit) opens: its fields, then Cancel and the primary action at the right. Enter in a one-line field saves, Escape leaves. */
 export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra, className, ...data }: {
@@ -209,8 +209,8 @@ export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra
   };
   const set = (key: string, value: string | File | undefined) => setValues((now) => ({ ...now, [key]: value }));
   return (
-    <form className={cn("flex min-w-0 flex-col gap-3 rounded-xl bg-popover-field p-3", className)} onSubmit={submit} data-record-form="" {...data}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); } }}>
+    <form className={cn(`${SETTINGS_CARD_SURFACE} min-w-0 gap-3 p-3`, className)} onSubmit={submit} data-record-form="" {...data}
+      onKeyDown={(event) => { if (!event.defaultPrevented && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); } }}>
       <div className="grid min-w-0 grid-cols-1 gap-2.5 @min-[36rem]:grid-cols-2">
         {fields.map((field, index) => {
           const fieldId = `${id}-${field.key}`;
@@ -223,12 +223,12 @@ export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra
                   className={cn(INPUT, "resize-y [field-sizing:content] min-h-16")} onChange={(event) => set(field.key, event.target.value)}
                   onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submit(); } }} />;
               case "choice":
-                return <select id={fieldId} autoFocus={index === 0} required={field.required} value={typeof value === "string" ? value : ""} className={INPUT} onChange={(event) => set(field.key, event.target.value)}>
-                  {field.required ? <option value="" disabled>{t("recordWindow.choose")}</option> : <option value="">{t("recordCard.edit.notSet")}</option>}
-                  {field.choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-                </select>;
+                return <PillSelect triggerProps={{ id: fieldId, autoFocus: index === 0 }} ariaLabel={field.label} fill
+                  value={typeof value === "string" && (value || !field.required) ? value : undefined} placeholder={t("recordWindow.choose")}
+                  options={field.required ? field.choices : [{ value: "", label: t("recordCard.edit.notSet") }, ...field.choices]}
+                  triggerClass={`${TABLE_CELL_CONTROL} border border-border bg-inset`} onChange={(next) => set(field.key, next)} />;
               case "file":
-                return <input id={fieldId} type="file" required={field.required} className={cn(INPUT, "file:me-2 file:rounded-md file:border-0 file:bg-popover-hover file:px-2 file:py-1 file:text-popover-ink")}
+                return <input id={fieldId} type="file" required={field.required} className={cn(INPUT, "file:me-2 file:rounded-md file:border-0 file:bg-hover file:px-2 file:py-1 file:text-ink")}
                   onChange={(event) => set(field.key, event.target.files?.[0])} />;
               case "number":
                 return <input id={fieldId} autoFocus={index === 0} type="number" inputMode="decimal" min={field.min} max={field.max} step={field.step ?? "any"} required={field.required} placeholder={field.placeholder}
@@ -242,7 +242,7 @@ export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra
           })();
           return (
             <label key={field.key} htmlFor={fieldId} className={cn("flex min-w-0 flex-col gap-1", wide && "@min-[36rem]:col-span-2")}>
-              <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{field.label}</span>
+              <span className="text-[13px] leading-[18px] text-ink-secondary">{field.label}</span>
               {control}
             </label>
           );
@@ -250,7 +250,7 @@ export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {extra}
-        <span className="ms-auto flex items-center gap-2">
+        <span className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
           {error && <span role="alert" className="text-[13px] leading-[18px] text-danger">{error}</span>}
           <button type="button" className={RECORD_ACTION} onClick={onCancel} disabled={busy}>{t("recordWindow.cancel")}</button>
           <button type="submit" className={RECORD_PRIMARY} disabled={busy || missing} data-record-form-submit="">{submitLabel}</button>
@@ -265,7 +265,7 @@ export function RecordAvatar({ name, size = "sm", square = false }: { name: stri
   const words = name.trim().split(/\s+/).filter(Boolean);
   const initials = (words.length > 1 ? `${Array.from(words[0]!)[0]}${Array.from(words.at(-1)!)[0]}` : Array.from(words[0] ?? "?").slice(0, 2).join("")).toLocaleUpperCase();
   return (
-    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center bg-popover-hover font-medium text-popover-ink", size === "lg" ? "size-10 text-[14px]/[1]" : "size-7 text-[11px]/[1]", square ? "rounded-lg" : "rounded-full")} data-record-avatar="">
+    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center bg-hover font-medium text-ink", size === "lg" ? "size-10 text-[14px]/[1]" : "size-7 text-[11px]/[1]", square ? "rounded-lg" : "rounded-full")} data-record-avatar="">
       {initials || "?"}
     </span>
   );

@@ -135,7 +135,7 @@ struct WatchChat: View {
             }
         }
         .navigationTitle(bot.name)
-        .tint(watchColor(palette.accentText))
+        .tint(Color(palette.accentText))
         .task(id: session.identity) {
             await talk.check(bot: bot, client: session.client)
             await call.check(bot: bot, client: session.client)
@@ -157,17 +157,13 @@ struct WatchChat: View {
         let markdown = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
         return Text(markdown ?? AttributedString(text))
             .font(.callout)
-            .foregroundStyle(watchColor(fromUser ? palette.bubbleUserText : palette.bubbleAssistantText))
+            .foregroundStyle(Color(fromUser ? palette.bubbleUserText : palette.bubbleAssistantText))
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(watchColor(fromUser ? palette.bubbleUser : palette.bubbleAssistant),
+            .background(Color(fromUser ? palette.bubbleUser : palette.bubbleAssistant),
                         in: RoundedRectangle(cornerRadius: 12))
             .padding(fromUser ? .leading : .trailing, 10)
             .frame(maxWidth: .infinity, alignment: fromUser ? .trailing : .leading)
-    }
-
-    private func watchColor(_ token: SkinColor) -> Color {
-        Color(.sRGB, red: token.red, green: token.green, blue: token.blue, opacity: token.alpha)
     }
 
     @discardableResult

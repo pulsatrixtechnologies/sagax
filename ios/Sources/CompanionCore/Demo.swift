@@ -34,6 +34,7 @@ public final class DemoServer: @unchecked Sendable {
     var rooms: [Room]
     private var routines: [Routine]
     private let sections: [String]
+    private let watchCards: [WatchDisplayCard]
     private var runs: [RoutineRun]
     private var counter = 0
     private var stopped = false
@@ -66,8 +67,9 @@ public final class DemoServer: @unchecked Sendable {
     /// #3465: the person's proactive choices in the demo (DemoProactive.swift).
     var proactiveDemoChoices: [String: [String: Any]] = [:]
 
-    public init(now: Date = Date(), language: DemoLanguage = .english, chunkDelay: TimeInterval = 0.06, calendar: Calendar = .current) {
+    public init(now: Date = Date(), language: DemoLanguage = .english, chunkDelay: TimeInterval = 0.06, calendar: Calendar = .current, watchCards: [WatchDisplayCard] = []) {
         self.now = now
+        self.watchCards = watchCards
         self.language = language
         self.chunkDelay = chunkDelay
         let fixture = DemoFixture(now: now, language: language, calendar: calendar)
@@ -89,7 +91,7 @@ public final class DemoServer: @unchecked Sendable {
     /// The fleet the app hydrates from on entering the demo.
     public var fleet: Fleet {
         lock.lock(); defer { lock.unlock() }
-        return Fleet(bots: bots, groups: rooms, botQueuedMessages: [:], sections: sections)
+        return Fleet(bots: bots, groups: rooms, botQueuedMessages: [:], sections: sections, watchCards: watchCards)
     }
 
     /// A client whose every request is answered here.
@@ -387,11 +389,13 @@ public final class DemoServer: @unchecked Sendable {
         var groups: [Room]
         var botQueuedMessages: [String: [QueuedSend]]
         var sections: [String]
+        var watchCards: [WatchDisplayCard]
         init(fleet: Fleet) {
             bots = fleet.bots
             groups = fleet.groups
             botQueuedMessages = fleet.botQueuedMessages ?? [:]
             sections = fleet.sections ?? []
+            watchCards = fleet.watchCards
         }
     }
 

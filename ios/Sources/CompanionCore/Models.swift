@@ -1745,13 +1745,17 @@ public struct Fleet: Decodable, Sendable {
     /// order the desktop shows them in. Older computers omit it.
     public var sections: [String]?
 
-    private enum CodingKeys: String, CodingKey { case bots, groups, botQueuedMessages, sections }
+    /// Optional display documents carried by the existing account snapshot.
+    public var watchCards: [WatchDisplayCard]
 
-    public init(bots: [Bot], groups: [Room], botQueuedMessages: [String: [QueuedSend]]? = nil, sections: [String]? = nil) {
+    private enum CodingKeys: String, CodingKey { case bots, groups, botQueuedMessages, sections, watchCards }
+
+    public init(bots: [Bot], groups: [Room], botQueuedMessages: [String: [QueuedSend]]? = nil, sections: [String]? = nil, watchCards: [WatchDisplayCard] = []) {
         self.bots = bots
         self.groups = groups
         self.botQueuedMessages = botQueuedMessages
         self.sections = sections
+        self.watchCards = watchCards
     }
 
     public init(from decoder: Decoder) throws {
@@ -1764,6 +1768,7 @@ public struct Fleet: Decodable, Sendable {
             [String: [Lossy<QueuedSend>]].self,
             forKey: .botQueuedMessages
         ))??.mapValues { list in list.compactMap(\.value) }
+        watchCards = (try? container.decode([Lossy<WatchDisplayCard>].self, forKey: .watchCards))?.compactMap(\.value) ?? []
         sections = (try? container.decodeIfPresent([String].self, forKey: .sections)) ?? nil
     }
 }

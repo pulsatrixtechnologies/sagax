@@ -797,6 +797,7 @@ import { correctiveRounds, loopGuardSettings } from "./host/loop-guard.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode } from "./host/live-approval.ts";
 import { createWaitsBootstrap, cancelWaitFromCard, waitRunChat } from "./waits/wait-host.ts";
+import { watchCardsFor } from "./routes/bots-watch-cards.ts";
 import { HEARTBEAT_CHECK, HEARTBEAT_PATH, HeartbeatManager } from "./heartbeat/heartbeat.ts";
 import { findWaitPeer, hostWaitRefusal, waitSourceRefusal } from "./routes/waits.ts";
 import { createReadAndDraft } from "./read-and-draft.ts";
@@ -36543,6 +36544,7 @@ ROUTES.push(createBotsCoreRoutes({
   knowsPersonThreads,
   publicGroupState,
   botComputerControlSnapshot,
+  watchCards: () => watchCardsFor(new Set(store.bots.filter((bot) => !bot.temporary).map((bot) => bot.id)), botWaits.all()),
   newBotApprovalMode,
   memberDefaultSelection,
   defaultSelection: () => defaultSelection(),

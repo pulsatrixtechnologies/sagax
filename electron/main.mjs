@@ -5741,6 +5741,10 @@ const resyncAgentCursorOverlay = () => {
   }
 };
 
+app.on("browser-window-focus", (_event, { webContents }) => {
+  if (!webContents.isDestroyed()) webContents.send("window:focus");
+});
+
 app.whenReady().then(async () => {
   // First thing once ready: no session but the app window's reaches the server.
   serverSessionGuard = { defaultSession: session.defaultSession, serverPort: () => SERVER_PORT };

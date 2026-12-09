@@ -1180,11 +1180,10 @@ export function composerShouldRefocus(active: FocusNode | null, input: ComposerI
  * dialog, where the person is typing or deciding something else.
  */
 export function composerTakesFocusOnOpen(active: OpenFocusNode | null, input: ComposerInputNode): boolean {
-  if (composerShouldRefocus(active, input)) return true;
-  if (!active) return true;
+  if (!active || active === input) return true;
   const tag = active.tagName?.toUpperCase();
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable) return false;
-  return !active.closest?.("[role=dialog], [role=alertdialog], [aria-modal=true]");
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "IFRAME" || active.isContentEditable) return false;
+  return !active.closest?.("[role=dialog], [role=alertdialog], [aria-modal=true], [role=searchbox], [role=textbox], [role=combobox]");
 }
 
 /**

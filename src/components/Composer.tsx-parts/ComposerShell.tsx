@@ -35,6 +35,7 @@ import {
 } from "./ComposerCustomize";
 import { ComposerPlusCluster } from "./ComposerPlusCluster";
 import { ModelPicker } from "../ModelPicker";
+import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import { COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
 import { ComposerVoiceButton } from "../ComposerVoiceButton";
@@ -83,6 +84,11 @@ export function ComposerShell({
     sendState, sendBlock, busy, canSteer, composerTask,
     openQuestions, pinned, approvalBotFor, modeBot,
     perspicaxOrg, fullAccessAvailable } = session;
+  // A shared bot's model and mode are this person's own here too, as on the
+  // bot's card: the menu shows and saves their choice, never the owner's.
+  const viewerLocal = bot ? viewerLocalBotSettings(config, bot) : false;
+  const viewerOverride = useViewerBotOverride(bot?.id ?? "", viewerLocal);
+  const pickerBot = viewerLocal && bot ? botWithViewerSettings(bot, viewerOverride) : bot;
   // the placeholder speaks of what is pinned right now: an approval, or a
   // question that typing answers (#3214)
   const pinnedApproval = pinned.current?.kind === "approval" ? pinned.current.pending : undefined;
@@ -161,7 +167,7 @@ export function ComposerShell({
       fileInput={fileInput}
       plusItems={plusItems}
       plusRows={bot && !group && !remoteClient
-        ? (close) => <ComposerFoldedModelRow bot={bot} modelMenu={modelMenu} close={close} />
+        ? (close) => <ComposerFoldedModelRow bot={pickerBot} modelMenu={modelMenu} close={close} />
         : undefined}
       onSendMeme={locked ? undefined : sendMeme}
       memesOpen={memesOpen}
@@ -192,8 +198,8 @@ export function ComposerShell({
   ) : null;
   const leadingModel = bot && !group && !remoteClient ? (
     <span data-composer-model-chip="" className={COMPOSER_WIDE_ONLY}>
-      <ModelPicker inComposer key={`lead-${bot.threadId}`} bot={bot} threadId={threadId}
-        menuControl={modelMenu}
+      <ModelPicker inComposer key={`lead-${bot.threadId}`} bot={pickerBot} threadId={threadId}
+        viewerLocal={viewerLocal} menuControl={modelMenu}
         fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />
     </span>
   ) : null;
@@ -335,7 +341,7 @@ export function ComposerShell({
             onSendMeme={locked ? undefined : sendMeme}
             plusItems={plusItems}
             plusRows={bot && !group && !remoteClient
-              ? (close) => <ComposerFoldedModelRow bot={bot} modelMenu={modelMenu} close={close} />
+              ? (close) => <ComposerFoldedModelRow bot={pickerBot} modelMenu={modelMenu} close={close} />
               : undefined}
             teachChooser={teachChooser}
             setTeachChooser={setTeachChooser}
@@ -374,7 +380,8 @@ export function ComposerShell({
             below={!customize.customizing ? belowRow ?? undefined : undefined}
           >
             <ComposerActionBar
-              bot={bot}
+              bot={pickerBot}
+              viewerLocal={viewerLocal}
               group={group}
               remoteClient={remoteClient}
               locked={locked}

@@ -196,13 +196,25 @@ export function modelCascade(providers: readonly ModelMenuSection[], words: { lo
     const label = computer ? words.local : section.label ?? section.key;
     if (computer) {
       const servers = new Map<string, ModelMenuRow[]>();
-      for (const { subtext = "", ...row } of section.rows) {
-        const rows = servers.get(subtext);
-        if (rows) rows.push(row);
-        else servers.set(subtext, [row]);
+      for (const row of section.rows) {
+        // the visible rows only, and it is the count that decides below
+        if (!(Boolean(row.accountHeld) || !row.unavailable)) continue;
+        servers.set(row.subtext ?? "", [...(servers.get(row.subtext ?? "") ?? []), row]);
       }
-      accounts = [...servers.entries()].flatMap(([server, rows]) =>
-        account(server || "this-computer", server || words.thisComputer, rows));
+      // With one source the cascade skips the account level and Local opens
+      // on the models, so the rows keep the source under the model's name.
+      // With several, the account panel names it and the row does not repeat it.
+      const single = servers.size === 1;
+      accounts = [...servers.entries()].flatMap(([server, rows]) => {
+        const entries = account(server || "this-computer", server || words.thisComputer, rows);
+        if (!single) for (const entry of entries) {
+          entry.models = entry.models.map((one) => {
+            const { subtext: _subtext, ...rest } = one.data;
+            return { ...one, data: rest };
+          });
+        }
+        return entries;
+      });
     } else {
       const groups = manualProviders([section])[0]?.groups ?? [];
       accounts = groups.flatMap((group, index) =>

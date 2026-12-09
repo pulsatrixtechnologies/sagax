@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyViewerModelOverride,
   crossOwnerSettingsRefusal,
+  isViewerOverridePatch,
   sharedBotForViewer,
   viewerWantsBotNotification,
 } from "./viewer-bot-overrides.ts";
@@ -61,10 +62,36 @@ describe("viewer turn selection", () => {
     expect(selection.effort).toBe("high");
   });
 
+  it("keeps this person's effort under Auto until the turn's engine is chosen (D-20261126-017)", () => {
+    // The engine switch case: the bot's base engine cannot take "max", but
+    // the engine Auto keeps for the turn can. The level rides the selection;
+    // autoPickForTurn checks it on the engine it picked.
+    const auto: ModelSelection = { instanceId: "base-engine", model: "base-model", auto: true };
+    const offeredOnlyElsewhere = (level: string, instanceId: string) => instanceId === "kept-engine" && level === "max";
+    const next = applyViewerModelOverride(auto, { effort: "max", updatedAt: 1 }, offeredOnlyElsewhere);
+    expect(next).toEqual({ instanceId: "base-engine", model: "base-model", auto: true, effort: "max" });
+    // A pinned model still drops an effort its own engine does not offer.
+    const pinned = applyViewerModelOverride(auto, { model: { instanceId: "base-engine", model: "base-model" }, effort: "max", updatedAt: 2 }, offeredOnlyElsewhere);
+    expect(pinned.effort).toBeUndefined();
+    // And a mode's turn keeps the level too: the mode's engine is chosen the same way.
+    const mode = applyViewerModelOverride(auto, { mode: "auto", effort: "max", updatedAt: 3 }, offeredOnlyElsewhere);
+    expect(mode).toMatchObject({ auto: true, effort: "max" });
+  });
+
   it("treats a null effort as the provider default", () => {
     const next = applyViewerModelOverride(selection, { effort: null, updatedAt: 1 }, () => true);
     expect(next.effort).toBeUndefined();
     expect(next.variant).toBe("think");
+  });
+
+  it("runs this person's mode, and a later pin replaces that mode", () => {
+    const auto: ModelSelection = { instanceId: "claude", model: "opus", auto: true, mode: "fast" };
+    const next = applyViewerModelOverride(auto, { mode: "expert", updatedAt: 1 }, () => true);
+    expect(next).toEqual({ instanceId: "claude", model: "opus", auto: true, mode: "expert" });
+    const pinned = applyViewerModelOverride(next, { model: { instanceId: "grok", model: "grok-4" }, updatedAt: 2 }, () => true);
+    expect(pinned).toEqual({ instanceId: "grok", model: "grok-4" });
+    expect(isViewerOverridePatch({ mode: "expert", model: null })).toBe(true);
+    expect(isViewerOverridePatch({ mode: "sideways" })).toBe(false);
   });
 });
 

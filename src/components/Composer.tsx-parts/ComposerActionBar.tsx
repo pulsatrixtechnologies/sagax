@@ -25,6 +25,7 @@ type DictationEngine = "native" | "xai" | null;
 
 export function ComposerActionBar({
   bot,
+  viewerLocal = false,
   group,
   remoteClient,
   locked,
@@ -60,6 +61,8 @@ export function ComposerActionBar({
   customize,
 }: {
   bot?: Bot;
+  /** A shared bot: the menu shows and saves this person's model and mode. */
+  viewerLocal?: boolean;
   group?: Group;
   remoteClient: boolean;
   locked: boolean;
@@ -127,7 +130,7 @@ export function ComposerActionBar({
     // through menuControl.
     <span data-composer-model-chip="" className={COMPOSER_WIDE_ONLY}>
       <ModelPicker inComposer key={bot.threadId} bot={bot} threadId={threadId}
-        menuControl={modelMenu}
+        viewerLocal={viewerLocal} menuControl={modelMenu}
         fallbackAnchor={() => composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null} />
     </span>
   ) : null;

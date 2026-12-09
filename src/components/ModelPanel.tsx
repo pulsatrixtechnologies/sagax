@@ -85,6 +85,11 @@ export interface ModelPanelProps {
   showSettings: boolean;
   /** Which list opens: the short one (Auto, the person's favorites, "All models") or every provider's models. */
   view?: "short" | "all";
+  /** The provider Custom opens on at once, over its accounts and models
+   * (the cascade settles when it cannot draw: one account goes straight to
+   * them, several open their list). Tests read a provider's models without a
+   * click; the app leaves it unset and Custom opens on its providers. */
+  openCustomOn?: string;
   /** #5088, M-20261126-104: the composer's mode menu (Auto, Fast, Expert,
    * Heavy, Custom, Effort) as the short view; "all" then opens on the list
    * Custom opens. `pinnedLabel` names the model picked by hand, on Custom's
@@ -167,7 +172,7 @@ function arrowRadios(event: KeyboardEvent<HTMLElement>, selector: string, orient
 }
 
 export function ModelPanel(props: ModelPanelProps) {
-  const { sections, onPick, disabled = false, favorites, mark, autoOn, optimize, effort, variantRow, fast, contextSize, runsWith, manage, custom, showSettings, view: openOn = "short", modes } = props;
+  const { sections, onPick, disabled = false, favorites, mark, autoOn, optimize, effort, variantRow, fast, contextSize, runsWith, manage, custom, showSettings, view: openOn = "short", modes, openCustomOn } = props;
   const providers = panelProviders(sections);
   const top = sections.filter((section) => !section.label).flatMap((section) => section.rows);
   const autoRow = top.find((row) => row.kind === "auto");
@@ -175,7 +180,15 @@ export function ModelPanel(props: ModelPanelProps) {
   const favoriteRows = sections.find((section) => section.key === "favorites")?.rows ?? [];
   const [all, setAll] = useState(openOn === "all" && !modes);
   // the mode menu's deepest level open: none (the rows alone), the reasoning levels, or a step of All models
-  const [panel, setPanel] = useState<MenuPanel>(() => (modes && openOn === "all" ? { panel: "providers" } : { panel: "root" }));
+  const [panel, setPanel] = useState<MenuPanel>(() => {
+    if (!modes || openOn !== "all") return { panel: "root" };
+    if (!openCustomOn) return { panel: "providers" };
+    // openCustomOn (a test reads a provider's models without a click): the
+    // cascade's own rule, one account goes straight to its models.
+    const cascade = modelCascade(providers, { local: t("model.localGroup"), thisComputer: t("model.computerProvider") });
+    const provider = cascade.find((candidate) => candidate.id === openCustomOn);
+    return provider ? openProvider(provider) : { panel: "providers" };
+  });
   // a click or a key moves the focus into the level it opens; a rest of the pointer leaves it where it is
   const [focusLevel, setFocusLevel] = useState(() => Boolean(modes) && openOn === "all");
   const [rest] = useState(() => ({ timer: null as ReturnType<typeof setTimeout> | null }));
@@ -648,6 +661,14 @@ export function ModelPanel(props: ModelPanelProps) {
               <span className="min-w-0 flex-1 truncate">{t("model.manage")}</span>
             </button>
           </div>
+        </div>
+      )}
+      {!manage?.onManage && manage?.openActiveModels && (
+        <div className="shrink-0 border-t border-popover-hairline px-1.5 py-1">
+          <button type="button" data-model-active-models onClick={manage.openActiveModels}
+            className="flex min-h-8 w-full items-center rounded-lg px-2 text-left text-[13px] text-popover-ink-secondary outline-none hover:bg-popover-hover hover:text-popover-ink focus-visible:ring-2 focus-visible:ring-focus">
+            {manage.turnedOff > 0 ? t("model.activeModelsLink", { count: manage.turnedOff }) : t("model.activeModels")}
+          </button>
         </div>
       )}
     </>

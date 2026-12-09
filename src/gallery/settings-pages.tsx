@@ -123,6 +123,9 @@ function OpenModelPicker() {
   if (params.get("picker") === "bar") return <div className="m-auto w-[640px]"><ModelPicker bot={chosen} inComposer /></div>;
   // ?picker=chip (#4376): the chat head's chip, which names the account in use
   if (params.get("picker") === "chip") return <div className="m-auto w-[640px]"><ModelPicker bot={chosen} /></div>;
+  // ?picker=card: the bot card's model row. ?picker=list: the models table chip.
+  if (params.get("picker") === "card") return <div className="m-auto w-[720px] p-6"><ModelPicker bot={chosen} contained label={<div className="text-[13px] leading-[18px] text-ink">Model</div>} /></div>;
+  if (params.get("picker") === "list") return <div className="m-auto w-[420px] p-6"><ModelPicker bot={chosen} listChip /></div>;
   return <ModelPicker bot={chosen} windowOnly />;
 }
 
@@ -134,6 +137,10 @@ function OpenSettings() {
     // Developer > Per bot draws the first bot's technical cards).
     const { bots } = API["/api/bots"] as { bots: unknown[] };
     dispatch({ type: "hydrate", bots, groups: [], sections: [], computerControl: {} } as never);
+    // This page has no live stream, so the model menus read the stand-in engines directly.
+    const { instances } = API["/api/instances"] as { instances: unknown[] };
+    if (Array.isArray(instances)) dispatch({ type: "instances", instances } as never);
+    dispatch({ type: "configStatus", config: { ...(API["/api/config"] as object) } } as never);
     const subPage = params.get("subPage");
     if (!params.has("picker")) dispatch({ type: "toggleAppSettings", open: true, section, ...(subPage ? { subPage } : {}) });
     // #4376: the server tells the page its config after a personal key

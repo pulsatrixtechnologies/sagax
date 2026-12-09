@@ -158,7 +158,8 @@ function bot(instanceId: string, model: string): Bot {
 }
 
 type RenderOptions = { contained?: boolean; threadId?: string; label?: string; inComposer?: boolean; windowOnly?: boolean; onWindowClose?: () => void;
-  headless?: boolean; menuControl?: { current: ComposerModelMenuControl | null }; modes?: boolean };
+  headless?: boolean; menuControl?: { current: ComposerModelMenuControl | null }; modes?: boolean;
+  viewerLocal?: boolean; alsoApplyTo?: readonly string[]; listChip?: boolean };
 
 /** Render the picker once; the picker's own state survives, children start fresh. */
 function render(forBot: Bot, options?: RenderOptions) {
@@ -176,6 +177,9 @@ function render(forBot: Bot, options?: RenderOptions) {
       onWindowClose: options?.onWindowClose,
       headless: options?.headless,
       menuControl: options?.menuControl,
+      viewerLocal: options?.viewerLocal,
+      alsoApplyTo: options?.alsoApplyTo,
+      listChip: options?.listChip,
       // #4900: these tests read the model panel; the mode menu has its own (ModelPicker.modes.test.ts)
       modes: options?.modes ?? false,
     });
@@ -1144,5 +1148,85 @@ describe("the composer's mode menu (#4900, #5088)", () => {
     expect(lists(open(onAuto(), { inComposer: true, modes: false }))).toHaveLength(1);
     fixture.values = [];
     expect(lists(open(onAuto(), { contained: true }))).toHaveLength(1);
+  });
+
+  // The product default is the mode menu on every picker that has a bot.
+  // This harness still passes modes: false above so the short list stays covered.
+  describe("one mode menu on every bot picker", () => {
+    const withModes = { modes: true as const };
+
+    it("a bot card and a models-table chip open the same mode menu as the message bar", async () => {
+      const claude = signedIn();
+      fixture.instances = [{ ...claude, capabilities: { ...claude.capabilities, effortLevels: ["low", "medium", "high"] } }, codex];
+      for (const place of [{ contained: true }, { listChip: true }] as const) {
+        fixture.values = [];
+        const opened = open(onAuto(), { ...withModes, ...place });
+        const shown = (await modeMenu(opened))!;
+        expect(shown.props.current).toBe("auto");
+        expect(opened.html).toContain('data-mode-row="fast"');
+        expect(opened.html).toContain('data-mode-row="expert"');
+        expect(opened.html).toContain('data-mode-row="heavy"');
+        expect(opened.html).toContain('data-mode-row="all"');
+        expect(opened.html).toContain('data-mode-row="reasoning"');
+      }
+    });
+
+    it("the switches window stays Manage models, not a second mode menu", async () => {
+      fixture.instances = [signedIn(), codex];
+      const opened = render(onAuto(), { ...withModes, windowOnly: true, threadId: undefined });
+      expect(opened.html).toContain("data-model-manager");
+      expect(await modeMenu(opened)).toBeUndefined();
+    });
+
+    it("a shared bot saves this person's mode and does not write the owner's bot", async () => {
+      fixture.instances = [signedIn(), codex];
+      const shown = (await modeMenu(open(onAuto(), { ...withModes, contained: true, viewerLocal: true })))!;
+      shown.props.onPick("expert");
+      expect(fixture.dispatch).not.toHaveBeenCalled();
+      expect(fixture.api).toHaveBeenCalledWith(
+        "/api/me/bot-overrides/atlas",
+        expect.objectContaining({ method: "PUT", body: JSON.stringify({ mode: "expert", model: null }) }),
+      );
+    });
+
+    it("the message bar on a shared bot reads this person's mode and writes it back", async () => {
+      // The composer hands the picker the bot with the person's override
+      // applied (ComposerShell) and viewerLocal, as the bot's card does.
+      fixture.instances = [signedIn(), codex];
+      const shownBot = {
+        ...onAuto("expert"),
+        modelSelection: { instanceId: "claude", model: "claude-opus-5-5", auto: true as const, mode: "expert" as const },
+      };
+      // read: the menu and the chip carry the person's mode, not a model
+      const opened = open(shownBot, { ...composerModes, viewerLocal: true });
+      expect((await modeMenu(opened))!.props.current).toBe("expert");
+      expect(opened.html).toMatch(/<span class="truncate">Expert<\/span>/);
+      // write: the pick saves this person's choice, never the owner's bot
+      const shown = (await modeMenu(opened))!;
+      shown.props.onPick("heavy");
+      expect(fixture.dispatch).not.toHaveBeenCalled();
+      expect(fixture.api).toHaveBeenCalledWith(
+        "/api/me/bot-overrides/atlas",
+        expect.objectContaining({ method: "PUT", body: JSON.stringify({ mode: "heavy", model: null }) }),
+      );
+    });
+
+    it("a mode chosen for several bots is written on each of them", async () => {
+      fixture.instances = [signedIn(), codex];
+      fixture.bots = [{ id: "scout", threadId: "thread-scout", busy: false }];
+      const shown = (await modeMenu(open(onAuto(), { ...withModes, alsoApplyTo: ["scout"] })))!;
+      shown.props.onPick("fast");
+      const sent = (fixture.dispatch as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0]);
+      expect(sent).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          type: "setModel", botId: "atlas", threadId: "thread-atlas", updateBotDefault: true,
+          selection: { instanceId: "claude", model: "claude-opus-5-5", auto: true, mode: "fast" },
+        }),
+        expect.objectContaining({
+          type: "setModel", botId: "scout", threadId: "thread-scout", updateBotDefault: true,
+          selection: { instanceId: "claude", model: "claude-opus-5-5", auto: true, mode: "fast" },
+        }),
+      ]));
+    });
   });
 });

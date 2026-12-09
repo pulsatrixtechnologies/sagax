@@ -47,7 +47,7 @@ export function createViewerBotOverrideRoutes(deps: ViewerBotOverrideRouteDeps):
       return json(res, 415, { error: "send the choice as JSON (content-type: application/json)" });
     }
     const body = await readBody(req);
-    if (!isViewerOverridePatch(body)) return json(res, 400, { error: "model, effort, variant and notifications are the only fields" });
+    if (!isViewerOverridePatch(body)) return json(res, 400, { error: "model, mode, effort, variant and notifications are the only fields" });
     try {
       const override = deps.store.put(principalId, botId, body);
       return json(res, 200, { botId, override });

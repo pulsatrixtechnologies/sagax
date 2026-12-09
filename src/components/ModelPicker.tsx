@@ -277,16 +277,9 @@ export function ModelPicker({
   const railDriverKind = railInstance?.driverKind;
   const railNeedsSetup = Boolean(railInstance && (needsCli(railInstance) || railInstance.policy));
 
-  const openProviders = () => {
-    closeAll();
-    dispatch({ type: "toggleAppSettings", open: true, section: "providers" });
-  };
+  const openProviders = () => { closeAll(); dispatch({ type: "toggleAppSettings", open: true, section: "providers" }); };
   // Settings > Models > Advanced > Active models, from the menu's footer row.
-  const openActiveModels = () => {
-    closeAll();
-    requestSettingsCard("models.advanced");
-    dispatch({ type: "toggleAppSettings", open: true, section: "engines" });
-  };
+  const openActiveModels = () => { closeAll(); requestSettingsCard("models.advanced"); dispatch({ type: "toggleAppSettings", open: true, section: "engines" }); };
   const turnedOff = turnedOffCount(pickerInstances, switches);
   // One menu everywhere (#2050 two-pane menu retired): the settings surfaces
   // (Settings > Models, Bot > Model, bulk edit) have no Effort row of their
@@ -377,15 +370,20 @@ export function ModelPicker({
   const providerLabel = currentProvider(menuSections)?.section.label;
   // M-20261119-015: and the account it runs on, while the provider has several
   const accountLabel = autoOn ? undefined : currentProvider(menuSections)?.section.rows.find((row) => row.current)?.account;
-  // #4900, #5088, M-20261123-045: the chat bar's menu is the mode menu (Auto, Fast, Expert,
-  // Heavy, Build, Reasoning, All models); All models is the cascade provider, account, model.
-  const modeUi = modes && inComposer && !choose && !viewerLocal && !windowOnly;
+  // #4900, #5088: every picker that has a bot uses the mode menu (Auto, Fast,
+  // Expert, Heavy, Custom, Effort). Custom is the cascade provider, account,
+  // model. The message bar's chip names the mode. The switches window stays
+  // the model list. A picker with no bot (a team, a code session) keeps its
+  // own list.
+  const modeUi = modes && !choose && !windowOnly && bot.id !== "";
   // M-20261125-074, M-20261126-104: the chip in the message box names the mode, then the
   // reasoning level in use: the one the mode imposes (Fast, Expert, Heavy), or
   // the one the person chose under Auto. M-20261125-073: Build reads as Auto.
   const modeNow = shownMode(selection);
   const modeLevel = modeNow === null ? undefined : modeNow === "auto" ? selection.effort : autoStatus?.modes?.[modeNow]?.effort;
-  const modeChip = modeUi && autoOn && modeNow ? chatBarChipLabel(modeNow, modeLevel) : undefined;
+  // On a shared bot the shown mode is the person's own (their override over
+  // the bot), and autoOn stays off for them: the chip still names that mode.
+  const modeChip = modeUi && modeNow ? chatBarChipLabel(modeNow, modeLevel) : undefined;
   const pickedChip = { autoOn, autoRecord, active, selection, selectedVariantLabel, modes: modeUi };
   // M-20261204-023: the chip names the model only; its tooltip leads with the provider, the model and
   // the account it runs on (M-20261119-015), and the menu keeps naming the accounts
@@ -662,8 +660,8 @@ function ModelPickerShell({
           frameRef={menuRef}
         />
       )}
-      {/* M-20261126-104: one Effort everywhere. While the bot works the chat bar's mode menu still
-          opens, its modes and models locked, its Effort row open; the other surfaces keep the short menu */}
+      {/* One Effort everywhere. While the bot works its mode menu still opens,
+          modes and models locked, the Effort row open. The switches window stays Manage models. */}
       {!windowOnly && menuMotion.shown && portal(containedBusy && !modeMenu ? (
         <div
           ref={menuRef}

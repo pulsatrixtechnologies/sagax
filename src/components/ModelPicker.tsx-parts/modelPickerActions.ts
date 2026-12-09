@@ -50,7 +50,8 @@ export function makeModelPickerActions(ctx: ModelPickerActionsCtx) {
     const localRow = instance.models.options.find((option) => option.id === model && (option.local || isDesktopModelId(option.id)));
     if (localRow && localRowUnavailable(instance.driverKind, model, localRow.anthropic)) return;
     if (viewerLocal && !alsoApplyTo?.length) {
-      saveViewerChoice(dispatch, bot.id, { model: { instanceId: instance.instanceId, model } });
+      // A model picked by hand replaces a mode this person had chosen.
+      saveViewerChoice(dispatch, bot.id, { model: { instanceId: instance.instanceId, model }, mode: null });
       if (!keepOpen) closeAll();
       return;
     }
@@ -103,18 +104,33 @@ export function makeModelPickerActions(ctx: ModelPickerActionsCtx) {
     applyToOthers(next);
   };
 
-  /** #4900: a composer mode. Like a model pick it writes the bot's choice for every thread. */
+  /** A mode. Like a model pick it writes the bot's choice for every thread,
+   * and the same choice on the other bots named with it. On a shared bot it
+   * stores this person's mode, not the owner's. */
   const chooseMode = (mode: ModelMode) => {
-    if (bot.busy || viewerLocal || choose) return;
+    if (choose) return;
+    if (bot.busy && !alsoApplyTo?.length) return;
+    const same = modeOfSelection(selection) === mode;
+    if (same && !alsoApplyTo?.length && !viewerLocal) {
+      closeAll();
+      return;
+    }
     closeAll();
-    if (modeOfSelection(selection) === mode) return;
-    dispatch({
-      type: "setModel",
-      botId: bot.id,
-      threadId: threadId ?? bot.threadId,
-      updateBotDefault: true,
-      selection: selectionForMode(selection, mode),
-    });
+    const next = selectionForMode(selection, mode);
+    if (viewerLocal && !alsoApplyTo?.length) {
+      saveViewerChoice(dispatch, bot.id, { mode, model: null });
+      return;
+    }
+    if (!bot.busy && !viewerLocal && !same) {
+      dispatch({
+        type: "setModel",
+        botId: bot.id,
+        threadId: threadId ?? bot.threadId,
+        updateBotDefault: true,
+        selection: next,
+      });
+    }
+    applyToOthers(next);
   };
 
   const setAutoOptimize = (autoOptimize: "intelligence" | "balance" | "cost") => {

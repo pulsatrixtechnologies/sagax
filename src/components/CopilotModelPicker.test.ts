@@ -33,9 +33,17 @@ vi.mock("@/state/store", async (original) => ({
 // The menu opens on the provider of the model in use; the models of every
 // provider are in its "All models" list (#4329). Static markup cannot click
 // that row, so these cases read the long list, as ModelPicker.simple does.
+// #6748: a bot picker opens the mode menu, so asking the panel for the long
+// list opens Custom (its providers beside the menu); ModelPicker.simple covers
+// that shape, the flat segment list its cases in ModelPanel.test. The mock
+// opens Custom on the provider of the model in use, as the app does when the
+// bot holds one model.
 vi.mock("./ModelPanel", async (original) => {
   const real = await original<typeof import("./ModelPanel")>();
-  return { ...real, ModelPanel: function ModelPanel(props: import("./ModelPanel").ModelPanelProps) { return real.ModelPanel({ ...props, view: "all" }); } };
+  return { ...real, ModelPanel: function ModelPanel(props: import("./ModelPanel").ModelPanelProps) {
+    const provider = props.sections.find((section) => section.label && section.rows.some((row) => row.current && row.kind === "model"));
+    return real.ModelPanel({ ...props, view: "all", ...(props.modes && provider ? { openCustomOn: provider.key } : {}) });
+  } };
 });
 const { ModelPicker, ModelVariantRow, modelSelectionForPick } = await import("./ModelPicker");
 
@@ -85,11 +93,14 @@ it("lists the models Copilot advertised in the picker", () => {
   const providers = renderToStaticMarkup(createElement(ModelPicker, { bot: selected, threadId: selected.threadId }));
   expect(providers).toContain("GitHub Copilot");
   expect(providers).toContain("Claude");
-  // Copilot alone opens straight on its models: the ones it advertised.
+  // Copilot alone opens the mode menu with Custom open on its models, the
+  // ones it advertised (#6748: one menu on every bot picker, D-20261125-012).
   fixture.instances = [copilot()];
   const markup = renderToStaticMarkup(createElement(ModelPicker, { bot: selected, threadId: selected.threadId }));
-  expect(markup).toContain("claude-haiku-4.5");
-  expect(markup).toContain("gpt-5.6-luna");
+  expect(markup).toContain('data-mode-row="all"');
+  expect(markup).toContain('data-mode-panel="models"');
+  expect(markup).toContain('data-model-option="claude-haiku-4.5"');
+  expect(markup).toContain('data-model-option="gpt-5.6-luna"');
 });
 
 it("offers the picked Copilot model's own effort levels", () => {

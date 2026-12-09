@@ -722,6 +722,21 @@ describe("transcript viewport", () => {
     expect(view.current.hiddenCount).toBe(60);
   });
 
+  it("does not request history from trackpad bounce at the bottom of a short transcript", () => {
+    const view = mount({ messages: rows(10), hasMore: true });
+    expect(scroller.scrollTop).toBeLessThan(250);
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -8, deltaX: 0 } as never));
+    expect(view.current.following).toBe(true);
+    expect(dispatched).toEqual([]);
+
+    view.rerender({ messages: rows(11) });
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -80, deltaX: 0 } as never));
+    expect(view.current.following).toBe(false);
+    expect(dispatched).toEqual([{ type: "loadOlderMessages", threadId: "thread" }]);
+  });
+
   it("automatically loads older messages from server when at top of window and hasMore is true", () => {
     const view = mount({ messages: rows(50), hasMore: true });
     expect(view.current.hiddenCount).toBe(0);

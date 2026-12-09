@@ -274,7 +274,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   // Seamless reverse infinite scroll: automatically reveals earlier messages
   // when scrolling up near the top.
   const triggerAutoEarlier = useCallback(() => {
-    if (expandingRef.current) return;
+    // At the bottom of a short pane, small upward deltas can also hit the
+    // history threshold. Only load history after a gesture leaves follow mode.
+    if (followRef.current || expandingRef.current) return;
     if (hiddenCount > 0) {
       expandingRef.current = true;
       holdRowForPrepend();
@@ -294,7 +296,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
-        if (entry?.isIntersecting && !followRef.current) {
+        if (entry?.isIntersecting) {
           triggerAutoEarlier();
         }
       },

@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
-import { connectedPlanRows, planRows, type PlanProvider, type PlanUsageReport } from "@/lib/plan-usage";
+import { accountLimitRows, connectedPlanRows, planRows, type PlanProvider, type PlanUsageReport } from "@/lib/plan-usage";
 
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
@@ -13,7 +13,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({ state: { instances: [], bots: [], config: {} }, dispatch: () => {}, refreshInstances: async () => {}, refreshModels: async () => {} }),
 }));
 
-import { keepLastFigures, renewalDate, PlanUsageView, rateLimitDelay, type KnownRow, type PlanUsageViewProps } from "./PlanUsage";
+import { AccountLimits, keepLastFigures, renewalDate, orderAccountRows, PlanUsageView, rateLimitDelay, type KnownRow, type PlanUsageViewProps } from "./PlanUsage";
 
 const CLOSED = { available: false, remainingPercent: null, usedPercent: null, resetsAt: null };
 
@@ -32,14 +32,20 @@ function render(report: PlanUsageReport | null, patch: Partial<PlanUsageViewProp
   }));
 }
 
+function renderCompact(report: PlanUsageReport, favorite?: PlanUsageViewProps["favorite"]): string {
+  const rows = orderAccountRows(accountLimitRows(report), favorite?.id);
+  return renderToStaticMarkup(createElement("div", null, rows.map((provider) =>
+    createElement(AccountLimits, { key: provider.id, provider, favorite, onRefresh: () => {} }))));
+}
+
 beforeEach(() => {
   setLocale("en");
   vi.stubGlobal("window", {});
 });
 
 describe("Usage limits: each signed-in account's short window and week (#4418)", () => {
-  it("one line per signed-in account, under the name the person gave it, its short window with the vendor's hours and its week", () => {
-    const html = render({
+  it("compact rows retain each signed-in account and the hours reported by its vendor", () => {
+    const html = renderCompact({
       providers: [
         row({ id: "claude", name: "Personal", state: "windows", ok: true, plan: "Max",
           fiveHour: { available: true, remainingPercent: 68, usedPercent: 32, resetsAt: "2026-10-02T12:00:00Z", hours: 5 },
@@ -91,7 +97,7 @@ describe("Usage limits: each signed-in account's short window and week (#4418)",
     expect(html).not.toContain("session");
     expect(html).not.toContain(">0%<");
     expect(html).not.toContain("Not reported");
-    expect(html).toMatch(/col-start-2[^>]*><div[^>]*data-plan-window-kind="weekly"/);
+    expect(html).toMatch(/data-plan-window-kind="weekly" data-plan-col="1"/);
   });
 
   it("a provider with no signed-in account and an API key show nothing: no Connect, no Not signed in, no keys", () => {
@@ -110,7 +116,7 @@ describe("Usage limits: each signed-in account's short window and week (#4418)",
     expect(html).toContain('data-plan-status="none"');
   });
 
-  it("error: the signed-in account stays with the real reason in the person's language, with Try again", () => {
+  it("error: the signed-in account stays with the real reason in the person's language, with automatic refresh", () => {
     const html = render({
       providers: [
         row({ state: "error", error: "Could not reach Claude: rate limited (429), try again in a minute", failure: { kind: "http", status: 429 } }),
@@ -118,15 +124,14 @@ describe("Usage limits: each signed-in account's short window and week (#4418)",
       ],
     });
     expect(html).toContain('data-plan-row="claude"');
-    expect(html).toContain('data-plan-row="codex"');
+    expect(html).not.toContain('data-plan-row="codex"');
     expect(html).toContain("Claude is limiting requests, retrying shortly");
-    expect(html).toContain("Could not reach Codex: network error (ENOTFOUND)");
-    expect(html.match(/data-plan-retry=""/g)).toHaveLength(2);
-    expect(html).toContain('aria-label="Try again"');
+    expect(html).toContain("Show all 2 accounts");
+    expect(html).not.toContain("data-plan-retry");
     setLocale("fr");
     const fr = render({ providers: [row({ state: "error", failure: { kind: "timeout", seconds: 8 } })] });
     expect(fr).toContain("Impossible de joindre Claude : aucune réponse en 8 s");
-    expect(fr).toContain("Réessayer");
+    expect(fr).not.toContain("Réessayer");
   });
 
   it("in French: the short window in hours, the week, the renewal", () => {
@@ -136,7 +141,7 @@ describe("Usage limits: each signed-in account's short window and week (#4418)",
       weekly: { available: true, remainingPercent: 60, usedPercent: 40, resetsAt: "2026-10-08T12:00:00Z" } })] });
     expect(html).toContain("Session de 5 h");
     expect(html).toContain(">Semaine<");
-    expect(html).toContain("Se renouvelle le ");
+    expect(html.match(/data-limit-footer=""/g)).toHaveLength(2);
     expect(html).toContain(">utilisé</span>");
   });
 
@@ -151,11 +156,11 @@ describe("Usage limits: each signed-in account's short window and week (#4418)",
     expect(noAccess).not.toContain("data-plan-refresh");
   });
 
-  it("refresh: a spinner while it fetches, the lines stay", () => {
+  it("automatic refresh leaves the limits visible without a refresh control", () => {
     const report = { providers: [row({ state: "windows", ok: true, fiveHour: { available: true, remainingPercent: 50, usedPercent: 50, resetsAt: null } })] };
     const busy = render(report, { loading: true });
-    expect(busy).toContain("data-plan-spinner");
-    expect(busy).toContain('aria-busy="true"');
+    expect(busy).not.toContain("data-plan-spinner");
+    expect(busy).not.toContain("data-plan-refresh");
     expect(busy).toContain('aria-valuenow="50"');
     expect(render(report)).not.toContain("data-plan-spinner");
   });
@@ -239,7 +244,7 @@ describe("Plan usage stars (2026-11-03)", () => {
   };
 
   it("stars each plan with windows, the favorite on, and shows plan names, never ids", () => {
-    const html = render(report, { favorite: { id: "grok", onToggle: () => {} } });
+    const html = renderCompact(report, { id: "grok", onToggle: () => {} });
     expect(html.match(/data-usage-favorite="on"/g)).toHaveLength(1);
     expect(html.match(/data-usage-favorite="off"/g)).toHaveLength(1);
     expect(html).toContain("Stop showing Grok Ultra in the Usage menu");
@@ -251,7 +256,7 @@ describe("Plan usage stars (2026-11-03)", () => {
   // (the menu falls back until it is back, usage-favorite.ts) and starring
   // another account replaces it.
   it("a favorite that signed out has no line; the others offer their star", () => {
-    const html = render(report, { favorite: { id: "claude", onToggle: () => {} } });
+    const html = renderCompact(report, { id: "claude", onToggle: () => {} });
     expect(html).not.toContain('data-plan-row="claude"');
     expect(html.match(/data-usage-favorite="off"/g)).toHaveLength(2);
   });
@@ -274,11 +279,11 @@ describe("Usage limits: each account row names its provider (#5342)", () => {
   const names = (html: string) => [...html.matchAll(/data-plan-name="">([^<]*)</g)].map((match) => match[1]);
 
   it("one address at two providers is two named rows, in the same order; an unknown provider keeps its name", () => {
-    expect(names(render(shared))).toEqual(["Claude · ada@acme.example", "Codex · ada@acme.example", "ada@nimbus.example"]);
+    expect(names(renderCompact(shared))).toEqual(["Claude · ada@acme.example", "Codex · ada@acme.example", "ada@nimbus.example"]);
   });
 
   it("the star says which provider's account it shows", () => {
-    const html = render(shared, { favorite: { id: "codex", onToggle: () => {} } });
+    const html = renderCompact(shared, { id: "codex", onToggle: () => {} });
     expect(html).toContain("Stop showing Codex · ada@acme.example Business in the Usage menu");
     expect(html).toContain("Show Claude · ada@acme.example Max 20x in the Usage menu");
     expect(html).toContain("Show ada@nimbus.example in the Usage menu");
@@ -298,7 +303,7 @@ describe("Usage limits: one row per account, a failed read inside its row", () =
   };
 
   it("the same account twice is one row: its figures, its plan, the rate limit as a muted line with a retry icon", () => {
-    const html = render(duplicate, { favorite: { id: "a", onToggle: () => {} } });
+    const html = renderCompact(duplicate, { id: "a", onToggle: () => {} });
     expect(html.match(/data-plan-name=""/g)).toHaveLength(1);
     expect(html).toContain("Business");
     expect(html).toContain(">100%</span>");
@@ -314,7 +319,7 @@ describe("Usage limits: one row per account, a failed read inside its row", () =
 
   it("two accounts that both have figures stay two rows", () => {
     const two: PlanUsageReport = { providers: [row({ id: "a", name: "Work", state: "windows", ok: true, weekly: week }), row({ id: "b", name: "Work", state: "windows", ok: true, weekly: { ...week, usedPercent: 40 } })] };
-    expect(render(two).match(/data-plan-name=""/g)).toHaveLength(2);
+    expect(renderCompact(two).match(/data-plan-name=""/g)).toHaveLength(2);
   });
 
   it("a failed refresh keeps the last figures with the time they were read, and the line says so", () => {

@@ -8,14 +8,14 @@
 // short window's percent used (with the vendor's hours) and the week's, each
 // with its renewal. Nothing else: connecting, keys and providers with no
 // signed-in account live in Providers. A window the vendor does not report is
-// absent. An account whose read failed stays with its reason and Try again
+// absent. An account whose read failed stays with its reason
 // (#1774). The group is always drawn (2026-10-16): with no account it says so
-// in one line. It is the page's "Usage limits" group (#4095). #4445: one
+// in one line. It is the page's "My plans" group (#4095). #4445: one
 // slim row per account (LimitRow), its two windows as slim meters
 // (LimitMeter), the favourite first then the account closest to a limit.
 // #5987: the two windows are two fixed columns shared by every row.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, RefreshCw, RotateCw, Star } from "lucide-react";
+import { ChevronDown, RotateCw, Star } from "lucide-react";
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -303,6 +303,7 @@ function asOfText(asOf: string | null): string | null {
 
 /** Retry control next to a failed or stale read's reason (#6016). */
 function PlanRetry({ loading, onRefresh }: { loading?: boolean; onRefresh?: () => void }) {
+  if (!onRefresh) return null;
   return (
     <button
       type="button"
@@ -381,6 +382,75 @@ export function AccountLimits({ provider, name, favorite, loading, onRefresh }: 
   );
 }
 
+/** « Resets in 3 days », « Resets in 5 hours »: how far the renewal is, as the reference says it. */
+function resetsIn(resetsAt: string | number | null, now = Date.now()): string | null {
+  if (resetsAt === null) return null;
+  const at = typeof resetsAt === "number" ? resetsAt : Date.parse(resetsAt);
+  if (!Number.isFinite(at) || at <= now) return null;
+  const hours = (at - now) / 3_600_000;
+  if (hours >= 36) return t("usage.limits.resetsInDays", { count: Math.round(hours / 24) });
+  if (hours >= 1.5) return t("usage.limits.resetsInHours", { count: Math.round(hours) });
+  return t("usage.limits.resetsInMinutes", { count: Math.max(1, Math.round(hours * 60)) });
+}
+
+/** An account's windows side by side (M-20261208-088): the week always in the first column, the short window
+ * in the second when the account has one. Each window has its own figure and its own bar, in the colour of its
+ * level (calm, near the limit, at the limit), so a figure and its bar never disagree and nothing has to be
+ * read as two shares of one bar. A window at its limit says so on its own foot line. */
+function CombinedMeter({ provider, meters, now }: { provider: PlanRow; meters: PlanMeter[]; now: number }) {
+  const shown = meters.map((meter) => ({ meter, used: Math.round(Math.min(100, Math.max(0, meter.usedPercent))), week: meter.kind === "weekly" }))
+    .sort((a, b) => Number(b.week) - Number(a.week));
+  return (
+    <div className="mt-3 grid min-w-0 grid-cols-2 gap-x-8" data-plan-meters="">
+      {shown.map(({ meter, used }) => {
+        const renewal = renewalDate(meter.resetsAt);
+        const soon = resetsIn(meter.resetsAt, now) ?? (renewal ? t("usage.headline.renews", { date: renewal }) : null);
+        return (
+          <div key={meter.kind} data-limit-meter="" data-plan-window-kind={meter.kind} data-plan-col={meter.kind === "weekly" ? 1 : 2} className={cn("flex min-w-0 flex-col", meter.kind !== "weekly" && "col-start-2")}>
+            <div className="truncate text-[13px] leading-[18px] text-ink-secondary">{meter.label}</div>
+            <div className="mt-1 flex items-baseline gap-1.5" data-limit-figure="">
+              <span className="text-[22px] font-medium leading-7 tabular-nums tracking-[-0.01em] text-ink">{limitFigure(used)}</span>{" "}
+              <span className="text-[12px] leading-4 text-ink-secondary">{t("usage.limits.used")}</span>
+            </div>
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-inset" role="meter" aria-label={`${accountRowName(provider)} · ${meter.label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used}>
+              <div className={cn("h-full rounded-full", usageTone(used))} style={{ width: `${used}%` }} />
+            </div>
+            <div className="mt-1.5 truncate text-[12px] leading-4 tabular-nums text-ink-secondary" data-limit-footer="">
+              {used >= 100 ? [t("usage.limits.reachedShort"), soon].filter(Boolean).join(" · ") : soon}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** An account on the Settings page: its name and plan, then its limits side by side in the reference's form.
+ * An account with no figure to draw keeps the slim row, which says why. */
+function AccountLimitsBlock({ provider, favorite, now }: { provider: PlanRow; now: number } & Partial<Pick<PlanUsageViewProps, "favorite">>) {
+  const meters = provider.state === "error" ? [] : planMeters(provider);
+  if (meters.length === 0) return <AccountLimits provider={provider} favorite={favorite} />;
+  const asOf = asOfText(provider.asOf ?? null);
+  return (
+    <div data-plan-row={provider.id} data-plan-line="" className="px-3.5 py-3.5">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 truncate text-[13px] font-medium leading-[18px] text-ink" data-plan-name="">{accountRowName(provider)}</span>
+        {provider.plan && <span className="shrink-0 rounded-md bg-ink/[0.07] px-1.5 text-[11px] leading-[18px] text-ink-secondary" data-plan-detail="">{provider.plan}</span>}
+        {favorite ? <FavoriteStar provider={provider} favorite={favorite} /> : null}
+      </div>
+      {provider.note && (
+        <p data-plan-state="stale" data-plan-reason="" className="mt-1 break-words text-[12px] leading-4 text-ink-tertiary">
+          {provider.note}
+          {asOf && <span className="whitespace-nowrap"> · {asOf}</span>}
+        </p>
+      )}
+      {/* M-20261208-072: one form for every account, the week always in the first column, so an account with
+          the week alone and one with both windows line up */}
+      <CombinedMeter provider={provider} meters={meters} now={now} />
+    </div>
+  );
+}
+
 /** What the card says when it has no account to draw. */
 function planStatus({ report, loading, failed, unavailable }: Pick<PlanUsageViewProps, "report" | "loading" | "failed" | "unavailable">): { kind: string; text: string } {
   if (unavailable) return { kind: "unavailable", text: t("usage.plan.unavailable") };
@@ -391,39 +461,36 @@ function planStatus({ report, loading, failed, unavailable }: Pick<PlanUsageView
   return { kind: "none", text: t("usage.plan.none") };
 }
 
-/** The Usage limits group, drawn from props (no fetching).
- * 2026-10-16: always drawn; with no account it says why in one line.
- * #4095: the reference's "Usage limits" group: a grey title with the refresh
- * at the right of its row, one card, `leading` (the spending limit) first.
- * #4418: then one line per signed-in account, its short window and its week.
- * #4445: one slim row each, the favourite first, then the closest to a limit. */
-export function PlanUsageView({ report, loading, onRefresh, failed = false, unavailable = false, favorite, leading }: PlanUsageViewProps) {
+/** My plans: the favorite or nearest-to-limit account, with the full list
+ * available beneath it. When no account can be shown, the card says why. */
+export function PlanUsageView({ report, loading, now, failed = false, unavailable = false, favorite, leading }: PlanUsageViewProps) {
   const rows = unavailable ? [] : orderAccountRows(accountLimitRows(report), favorite?.id ?? null);
   const status = rows.length === 0 ? planStatus({ report, loading, failed, unavailable }) : null;
-  const refresh = unavailable ? undefined : (
-    <button
-      type="button"
-      onClick={onRefresh}
-      disabled={loading}
-      aria-busy={loading}
-      aria-label={t("planUsage.refresh")}
-      title={t("planUsage.refresh")}
-      data-plan-refresh
-      className="ml-auto flex size-7 items-center justify-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:opacity-50"
-    >
-      {loading ? <Loader2 size={13} className="animate-spin" data-plan-spinner /> : <RefreshCw size={13} />}
-    </button>
-  );
+  const [showAll, setShowAll] = useState(false);
+  // M-20261208-090: My plans uses the shared settings heading.
+  // M-20261208-091: no refresh button; the figures refresh by themselves (usePlanUsage).
   return (
     <div data-settings-card="usage.plan" className="contents">
-      <SettingsGroup title={t("usage.limits.title")} groupId="usage-limits" accessory={refresh}>
+      <SettingsGroup title={t("usage.limits.title")} groupId="usage-limits">
         {leading}
         {status && (
           <div className="px-3.5 py-2.5" data-plan-status={status.kind} role="status">
             <p className="text-[13px] text-ink-secondary">{status.text}</p>
           </div>
         )}
-        {rows.map((provider) => <AccountLimits key={provider.id} provider={provider} favorite={favorite} loading={loading} onRefresh={onRefresh} />)}
+        {/* M-20261208-063: the first account (the starred one, else the closest to a limit) alone;
+            the others unfold under one line. */}
+        {rows.slice(0, 1).map((provider) => <AccountLimitsBlock key={provider.id} provider={provider} favorite={favorite} now={now} />)}
+        {rows.length > 1 && (
+          <div data-plan-more={showAll ? "open" : "closed"}>
+            <button type="button" aria-expanded={showAll} onClick={() => setShowAll((open) => !open)}
+              className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-[13px] leading-[18px] text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70 motion-reduce:transition-none">
+              <span>{t(showAll ? "usage.limits.showFirst" : "usage.limits.showAll", { count: rows.length })}</span>
+              <ChevronDown size={14} aria-hidden="true" className={cn("shrink-0 transition-transform motion-reduce:transition-none", showAll && "rotate-180")} />
+            </button>
+            {showAll && rows.slice(1).map((provider) => <AccountLimitsBlock key={provider.id} provider={provider} favorite={favorite} now={now} />)}
+          </div>
+        )}
       </SettingsGroup>
     </div>
   );
@@ -436,14 +503,20 @@ export function usePlanUsage(enabled = true): PlanUsageViewProps {
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const refreshedDeadlines = useRef(new Set<string>());
+  const reading = useRef(false);
+  const retryAt = useRef(0);
   const lastGood = useRef(new Map<string, KnownRow>());
   const favorite = useUsageFavorite();
 
   const load = useCallback(async (refresh = false) => {
+    if (reading.current || Date.now() < retryAt.current) return;
+    reading.current = true;
     setLoading(true);
     try {
       const data = await api<PlanUsageReport>(refresh ? "/api/plan-usage?refresh=1" : "/api/plan-usage");
-      setReport(keepLastFigures(data, lastGood.current));
+      const next = keepLastFigures(data, lastGood.current);
+      retryAt.current = Date.now() + (rateLimitDelay(next) ?? 0);
+      setReport(next);
       setFailed(false);
       setNow(Date.now());
     } catch {
@@ -451,13 +524,22 @@ export function usePlanUsage(enabled = true): PlanUsageViewProps {
       // unavailable for this account (2026-10-16: it used to vanish).
       setFailed(true);
     } finally {
+      reading.current = false;
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (enabled) void load(false);
-    else setLoading(false);
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
+    // M-20261208-091: open with fresh data, then poll in the visible page.
+    void load(true);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") void load(true);
+    }, 120_000);
+    return () => window.clearInterval(timer);
   }, [enabled, load]);
 
   useEffect(() => {
@@ -469,24 +551,24 @@ export function usePlanUsage(enabled = true): PlanUsageViewProps {
   // sooner than a minute.
   const waitMs = report ? rateLimitDelay(report) : null;
   useEffect(() => {
-    if (waitMs === null) return;
+    if (!enabled || waitMs === null) return;
     const timer = window.setTimeout(() => void load(true), waitMs);
     return () => window.clearTimeout(timer);
-  }, [report, waitMs, load]);
+  }, [enabled, report, waitMs, load]);
 
   useEffect(() => {
-    if (!report) return;
+    if (!enabled || !report || reading.current || now < retryAt.current) return;
     const due = dueResetDeadlines(report, now, refreshedDeadlines.current);
     if (due.length === 0) return;
     for (const deadline of due) refreshedDeadlines.current.add(deadline);
     void load(true);
-  }, [report, now, load]);
+  }, [enabled, report, now, load]);
 
   return {
     report,
     loading,
     now,
-    onRefresh: () => void load(true),
+    onRefresh: () => { if (enabled) void load(true); },
     failed,
     unavailable: !enabled,
     favorite: { id: favorite, onToggle: toggleUsageFavorite },

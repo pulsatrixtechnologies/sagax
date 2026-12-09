@@ -1,16 +1,10 @@
 // @vitest-environment happy-dom
-// Settings > Usage > Usage limits, #4445: one slim row per account (its name
-// and plan, then the short window and the week side by side, each a label, a
-// percent, a thin bar and its renewal), the favourite first then the account
-// closest to a limit, a window the vendor does not report simply absent with
-// the week keeping its column, a failed read on one row, and the spending
-// limit as one row of the same block. The "My plan" card with only a renewal
-// date is gone from the page.
+// Compact account rows used outside Settings > My plans (#4445).
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
-import type { PlanProvider, PlanWindow } from "@/lib/plan-usage";
+import { accountLimitRows, type PlanProvider, type PlanWindow } from "@/lib/plan-usage";
 
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
@@ -18,7 +12,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({ state: { instances: [], bots: [], config: {} }, dispatch: () => {} }),
 }));
 
-import { PlanUsageView, type PlanUsageViewProps } from "./PlanUsage";
+import { AccountLimits, PlanUsageView, orderAccountRows, type PlanUsageViewProps } from "./PlanUsage";
 import { SpendCapRow, UsagePlan, type PersonalUsage } from "./UsageSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,7 +34,10 @@ function mount(element: React.ReactElement): HTMLElement {
   return host;
 }
 function view(providers: PlanProvider[], patch: Partial<PlanUsageViewProps> = {}): HTMLElement {
-  return mount(createElement(PlanUsageView, { report: { providers }, loading: false, now: Date.parse("2026-11-16T15:00:00Z"), onRefresh: () => {}, ...patch }));
+  const rows = orderAccountRows(accountLimitRows({ providers }), patch.favorite?.id);
+  return mount(createElement("div", null, rows.map((provider) => createElement(AccountLimits, {
+    key: provider.id, provider, loading: false, onRefresh: () => {}, ...patch,
+  }))));
 }
 
 beforeEach(() => { setLocale("en"); });
@@ -167,6 +164,24 @@ describe("Usage limits: one slim row per account (#4445)", () => {
     expect(row.textContent).toContain("27 % utilisé");
     expect(row.textContent).toContain("Se renouvelle le ");
   });
+});
+
+it("My plans keeps only the first account until the full list is opened", () => {
+  const report = { providers: [account("both", open(10), open(80)), account("weekonly", CLOSED, open(57))] };
+  const page = mount(createElement(PlanUsageView, { report, loading: false, now: Date.parse("2026-11-16T15:00:00Z"), onRefresh: () => {} }));
+  expect(page.querySelectorAll("[data-plan-row]")).toHaveLength(1);
+  const toggle = page.querySelector<HTMLButtonElement>("[data-plan-more] button")!;
+  expect(toggle.textContent).toContain("Show all 2 accounts");
+  act(() => toggle.click());
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(page.querySelectorAll("[data-plan-row]")).toHaveLength(2);
+  for (const row of page.querySelectorAll("[data-plan-row]")) {
+    expect(row.querySelector('[data-plan-window-kind="weekly"]')?.getAttribute("data-plan-col")).toBe("1");
+  }
+  expect(page.querySelector('[data-plan-row="weekonly"] [data-plan-window-kind="fiveHour"]')).toBeNull();
+  expect(page.querySelector('[data-plan-row="both"] [data-plan-window-kind="fiveHour"]')?.getAttribute("data-plan-col")).toBe("2");
+  act(() => toggle.click());
+  expect(page.querySelectorAll("[data-plan-row]")).toHaveLength(1);
 });
 
 describe("the spending limit is one slim row of the same block (#4445)", () => {

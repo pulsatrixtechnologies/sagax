@@ -156,7 +156,7 @@ export function createUsageRoutes(deps: UsageRouteDeps): RouteHandler {
         from: range.from.toISOString(),
         to: range.to.toISOString(),
         groupBy,
-        ...summarizeUsage(rows, groupBy, prices),
+        ...summarizeUsage(rows, groupBy, prices, true),
         billing: prices ? { currency: deps.currency() } : null,
         // My profile v2 lot 13 (M-20261207-034): the hours the person's bots
         // worked and each bot's share of their turns, which the groups do not

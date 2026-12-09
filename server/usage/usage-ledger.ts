@@ -109,6 +109,8 @@ export interface UsageGroup {
   costUsd: number | null;
   /** The part of costUsd that is an estimate; null when none of it is. */
   estimatedUsd: number | null;
+  /** Reported charges from turns explicitly attributed to an API key. */
+  apiCostUsd?: number;
   /** Rows in this group with no cost at all (an unpriced model). */
   unpriced: number;
   /** What the operator charges for the group, from the price list; null
@@ -370,7 +372,7 @@ export function costSourceOf(row: Pick<UsageRow, "costUsd" | "costSource">): Cos
   return row.costSource === "estimated" ? "estimated" : "reported";
 }
 
-function add(group: UsageGroup, row: UsageRow, prices: PriceList | null): void {
+function add(group: UsageGroup, row: UsageRow, prices: PriceList | null, includeApiCost: boolean): void {
   group.turns += 1;
   group.input += clean(row.input);
   group.output += clean(row.output);
@@ -380,13 +382,18 @@ function add(group: UsageGroup, row: UsageRow, prices: PriceList | null): void {
   else {
     group.costUsd = (group.costUsd ?? 0) + cost;
     if (costSourceOf(row) === "estimated") group.estimatedUsd = (group.estimatedUsd ?? 0) + cost;
+    // M-20261208-071: reported subscription equivalents (and rows with
+    // unknown access) cannot be presented as charges.
+    else if (includeApiCost && (row.access === "owner-key" || row.access === "speaker-key" || row.access === "org-key")) {
+      group.apiCostUsd = (group.apiCostUsd ?? 0) + cost;
+    }
   }
   const billable = prices ? billableFor(row, prices) : null;
   if (billable !== null) group.billableUsd = (group.billableUsd ?? 0) + billable;
 }
 
 /** Totals per group, money first then volume; days stay chronological. */
-export function summarizeUsage(rows: UsageRow[], groupBy: UsageGroupBy, prices: PriceList | null = null): UsageSummary {
+export function summarizeUsage(rows: UsageRow[], groupBy: UsageGroupBy, prices: PriceList | null = null, includeApiCost = false): UsageSummary {
   const groups = new Map<string, UsageGroup>();
   const total = emptyGroup("total", "total");
   for (const row of rows) {
@@ -399,9 +406,9 @@ export function summarizeUsage(rows: UsageRow[], groupBy: UsageGroupBy, prices: 
         group = emptyGroup(key, label);
         groups.set(key, group);
       }
-      add(group, part, prices);
+      add(group, part, prices, includeApiCost);
     }
-    add(total, row, prices);
+    add(total, row, prices, includeApiCost);
   }
   const ordered = [...groups.values()];
   if (groupBy === "day") ordered.sort((a, b) => a.key.localeCompare(b.key));

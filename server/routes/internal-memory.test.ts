@@ -336,6 +336,36 @@ describe("createInternalMemoryRoutes", () => {
     expect(roomRecords).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ room: true }));
   });
 
+  it("reads a local page link only for the same bot and person", async () => {
+    const pageSource = vi.fn(() => ({ content: "Dashboard" }) as never);
+    const getPageByAddress = vi.fn((address: string) => address === "dashboard"
+      ? { id: "page-dashboard", botId: bot.id, threadId: "source", ownerId: "person-a", versions: [{ n: 1 }] } : null);
+    const route = createInternalMemoryRoutes(deps({
+      isPerspicax: () => true,
+      taskByThread: (_botId, threadId) => ({ ownerPrincipalId: threadId === "t-1" ? "person-a" : "person-b" }),
+      pageOrigin: () => "https://app.example.test",
+      getPageByAddress,
+      pageSource,
+    }));
+    const read = (pageId: string, threadId: string, action = "source") => call(route, {
+      path: "/api/internal/page-comments",
+      capability: { botId: bot.id, threadId, generation: "g-1" },
+      body: { page_id: pageId, action },
+    });
+    const own = read("https://app.example.test/pages/view/dashboard?mode=read", "t-1");
+    await own.run();
+    expect(own.sent).toEqual([{ status: 200, body: { pageId: "page-dashboard", content: "Dashboard" } }]);
+    for (const denied of [
+      read("/pages/view/dashboard", "t-other"),
+      read("https://other.example.test/pages/view/dashboard", "t-1"),
+      read("/pages/view/dashboard", "t-1", "list"),
+    ]) {
+      await denied.run();
+      expect(denied.sent[0]?.status).toBe(404);
+    }
+    expect(pageSource).toHaveBeenCalledOnce();
+  });
+
   it("POST /api/internal/page-comments refuses rooms (409)", async () => {
     const route = createInternalMemoryRoutes(deps({
       groupByThread: () => ({ id: "g1", name: "Room", memberIds: ["bot-1"] }),

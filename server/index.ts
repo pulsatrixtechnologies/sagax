@@ -848,6 +848,7 @@ import { BrowserNetworkDebug } from "./browser/browser-network-debug.ts";
 import { createScreenFrameSource } from "./computer/screen-frame-source.ts";
 import { screenFrameHash } from "./computer/screen-frame-gate.ts";
 import { RoutineRequestService } from "./routines/routine-requests.ts";
+import { createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
 import { directApply, learnedSkillRuleCandidate, reviewedSkillNeedsCard, UNDO_STALE } from "./direct-apply.ts";
 import { createAgentCard } from "./widgets/chat-widgets.ts";
 import { buildBotOverview } from "./bots/bot-overview.ts";
@@ -1344,6 +1345,7 @@ import { createTemplateLinkRoutes, handleTemplateLinkPublic } from "./routes/tem
 import { TemplateLinks } from "./template-links.ts";
 import { pageOwnerFor, PublishedPages } from "./pages/published-pages.ts";
 import { createPublishedPageRoutes, handlePagesOriginRequest, type PageViewer } from "./routes/published-pages.ts";
+import { publicLinkReachable } from "./pages/page-slug.ts";
 import { createTeamBotFromThreadRoutes } from "./routes/team-bot-from-thread.ts";
 import { createBotWizardRoutes } from "./routes/bot-wizard.ts";
 import { createBotWizardStore } from "./bots/bot-wizard-store.ts";
@@ -13024,20 +13026,16 @@ function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }
   if (!viewer.computerOwner && !owner) return undefined;
   return store.primaryBotOf(owner) ?? store.bots.find((candidate) => !candidate.hidden && effectiveBotOwner(candidate) === owner);
 }
+const publishedPageOrigin = (req: IncomingMessage) =>
+  (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
 ROUTES.push(createPublishedPageRoutes({
   pages: publishedPages,
   owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
   isPerson: (auth) => IDENTITY.kind === "perspicax"
     ? auth.kind === "session" && Boolean(auth.session.principalId?.trim())
     : computerOwner(auth),
-  origin: (req) => (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1",
-  reachable: (origin) => {
-    try {
-      return !isLoopbackHost(new URL(origin).host);
-    } catch {
-      return false;
-    }
-  },
+  origin: publishedPageOrigin,
+  reachable: publicLinkReachable,
   // Revoke for organization admins (audited); on a one-person server its owner.
   isAdmin: (auth) => IDENTITY.kind === "perspicax" ? orgAdminCaller(auth) || callerCan(auth, "people.manage") : computerOwner(auth),
   mayActOn: (auth, owner) => IDENTITY.kind !== "perspicax" || mayActOnPerson(auth, owner),
@@ -24690,6 +24688,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       kind: input.kind as Parameters<typeof publishedPages.propose>[0]["kind"]
     }),
     getPage: (id) => publishedPages.get(id),
+    getPageByAddress: (address) => publishedPages.open(address)?.page,
+    pageOrigin: publishedPageOrigin,
     pageRecords: (body, caller) => pageRecordHost(publishedPages, pageStore, pageLive)(body, caller),
     pageSource: (pageId, n, range) => publishedPages.source(pageId, n, range),
     replyPage: (pageId, threadId, input) => publishedPages.reply(pageId, threadId, input),
@@ -25035,7 +25035,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       settleProposalByRule(bot as unknown as BotRecord, threadId, proposed, resolve),
     safetyArm,
     appendDecision: (row) => appendDecision(DATA_DIR, row as Parameters<typeof appendDecision>[1]),
-    submitRoutine: (input) => routineRequests.submit(input as unknown as Parameters<typeof routineRequests.submit>[0]),
+    submitRoutine: createRoutineTurnSubmit(routineRequests, {
+      privateThreads, groupByThread: (id) => store.groupByThread(id), turnStartFor, speaker: (id) => turnSpeakers.get(id) }),
     resolveRoutine: (args) => routineRequests.resolve(args),
     submitProfile: (input) => profileRequests.submit(input as unknown as Parameters<typeof profileRequests.submit>[0]),
     soulSorted: (botId) => soulSorter.flush(botId),

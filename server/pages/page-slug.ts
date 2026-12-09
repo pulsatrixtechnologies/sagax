@@ -9,6 +9,7 @@
 // HMAC-SHA256 under a key that never leaves the server. The slug address is
 // `/pages/view/<slug>` while the page has one; the token link stays as the
 // fallback (published-pages.ts `path`, and `tokenPath` in the summary).
+import { isLoopbackHost } from "../auth/request-auth.ts";
 import { PAGE_VIEW_PREFIX } from "../../shared/published-pages.ts";
 import { parsePageSlug, slugFromTitle } from "../../shared/page-slug.ts";
 import type { PageError, PageRecord, PageVersionRecord } from "./page-record-types.ts";
@@ -65,6 +66,25 @@ export function openReading(options: { pages: { open(token: string): { page: Pag
   // a comment form posts back to the address the page reads on (#6380)
   const back = opened?.page.slug ? `${PAGE_VIEW_PREFIX}${opened.page.slug}` : `${PAGE_VIEW_PREFIX}${address}`;
   return { opened, token, back };
+}
+
+export function publicLinkReachable(origin: string): boolean {
+  try {
+    return !isLoopbackHost(new URL(origin).host);
+  } catch {
+    return false;
+  }
+}
+
+/** Extract a reading address for this server without fetching the link. */
+export function pageAddressFromLink(link: string, origin: string): string {
+  try {
+    const url = new URL(link, origin);
+    if (url.origin !== new URL(origin).origin || !url.pathname.startsWith(PAGE_VIEW_PREFIX)) return "";
+    return decodeURIComponent(url.pathname.slice(PAGE_VIEW_PREFIX.length));
+  } catch {
+    return "";
+  }
 }
 
 /** The page and version a reading address opens, or null (#6380): its token

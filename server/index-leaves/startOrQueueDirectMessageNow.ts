@@ -15,6 +15,10 @@ async function startOrQueueDirectMessageNow(botId: string, threadId: string, tex
     threadBusy: host.threadBusy(botId, threadId),
     groupTurn: Boolean(host.activeGroupTurnForBot(botId)),
     parksBehindCoordination: host.parksBehindCoordination(botId, threadId),
+    // The queue is the only durable record of a parked send: when it
+    // already holds words, this send joins them instead of starting a
+    // second turn beside them (#7003).
+    queueHoldsWords: host.hasQueuedSteeredMessages(botId, threadId),
     // #3296: a stopping server would cut the turn; it waits for the next start
     restarting: host.isShuttingDown()
   });

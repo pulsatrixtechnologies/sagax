@@ -452,6 +452,13 @@ async function runSequencedBotSend(input: {
     if (preempt) preemptAtSafePoint(current.id, threadId);
     return { ok: true as const, queued: true as const, queueId: queued.id, threadId, ...(preempt ? { preempting: true as const } : {}) };
   }
+  // #7003: the #1194 opt-in parks a word behind the outstanding teammate
+  // work of a conversation whose thread reads free (no live turn, the
+  // assignments still out). This route never asked: only the start/queue
+  // seam below did, so the word started its own turn at once and the
+  // receipt said "started" for words the person chose to park. The same
+  // decision the seam makes, made here: the words wait in the queue.
+  if (parksBehindCoordination(bot.id, threadId)) return queueAfter();
   return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext);
 }
 

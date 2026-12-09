@@ -145,6 +145,11 @@ export interface AdmissionState {
    * turn started now would be cut by the stop: the words wait in the
    * durable queue and start as soon as the server is back. */
   restarting?: boolean;
+  /** The thread's 1:1 queue already holds waiting words. The queue is the
+   * only durable record of a parked send: without this, a send read as
+   * "not busy" starts a second turn beside the queued one instead of
+   * joining it, and the receipt says "started" for words that wait. */
+  queueHoldsWords?: boolean;
 }
 
 /** Why a steer the engine could otherwise take was parked instead: the
@@ -182,7 +187,7 @@ export function admit(
     }
     case "direct": {
       if (state.restarting) return { action: "queue", reason: "restart" };
-      if (state.atCapacity || state.threadBusy || state.groupTurn || state.parksBehindCoordination) {
+      if (state.atCapacity || state.threadBusy || state.groupTurn || state.parksBehindCoordination || state.queueHoldsWords) {
         // Capacity outranks a room turn in the receipt because the person
         // can fix it (finish a thread); coordination parking is reasonless.
         const reason = state.atCapacity ? "capacity" : state.groupTurn ? "group-turn" : undefined;

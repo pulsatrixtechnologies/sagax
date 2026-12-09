@@ -254,4 +254,6 @@ export interface BotsCoreRouteDeps {
   generateThreadTitle(instance: ProviderInstance, excerpt: string, kind: string, bot?: BotRecord): Promise<string | null | undefined>;
   /** #5367: compact this conversation now (sagax_settings thread.compact). */
   compactThread?(botId: string, threadId: string): Promise<{ ok: true } | { ok: false; status: number; error: string }>;
+  /** #6827: the Apple Watch display cards this person's snapshot carries, already filtered to the bots of this answer. Absent in tests that do not need it; the snapshot then carries `[]`. */
+  watchCards?(): Record<string, unknown>[];
 }

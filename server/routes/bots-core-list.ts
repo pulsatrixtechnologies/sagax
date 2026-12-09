@@ -70,6 +70,10 @@ export function createBotsCoreListRoutes(deps: BotsCoreRouteDeps): RouteHandler 
       return json(res, 200, {
         bots: listed,
         botQueuedMessages: threadKeyedForViewer(visible.everything ? queued : Object.fromEntries(Object.entries(queued).filter(([threadId]) => visible.thread(threadId))), viewerId),
+        // #6827: the watch draws the cards the account snapshot carries.
+        // Only the cards of the bots this answer lists, whatever else the
+        // snapshot holds for other people.
+        watchCards: (deps.watchCards?.() ?? []).filter((card) => shownBots.some((bot) => bot.id === card.botId)),
         sections: orgVisibleSections(visible.sections(store.sections), viewerId),
         groups: store.groups.filter((g) => visible.group(g.id) && groupVisible(g, viewerId)).map((g) => {
           // A person conversation opens on the thread this person has open

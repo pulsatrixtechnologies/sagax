@@ -1586,13 +1586,13 @@ export function loadConfig(): AppConfig {
   if (process.env.CEREBRAS_API_KEY?.trim()) cfg.cerebras.key = process.env.CEREBRAS_API_KEY;
   cfg.groq = { ...cfg.groq };
   // Keep the workspace key separate from an operator's OpenCode Groq key.
-  if (process.env.SAGAX_GROQ_API_KEY !== undefined) cfg.groq.key = process.env.SAGAX_GROQ_API_KEY;
+  if (process.env.SAGAX_GROQ_API_KEY?.trim()) cfg.groq.key = process.env.SAGAX_GROQ_API_KEY;
   cfg.meta = { ...cfg.meta };
   // Keep the workspace key separate from a Muse Code login's META_API_KEY.
-  if (process.env.SAGAX_META_API_KEY !== undefined) cfg.meta.key = process.env.SAGAX_META_API_KEY;
+  if (process.env.SAGAX_META_API_KEY?.trim()) cfg.meta.key = process.env.SAGAX_META_API_KEY;
   cfg.deepseek = { ...cfg.deepseek };
   // Keep the workspace key separate from an operator's ambient DEEPSEEK_API_KEY.
-  if (process.env.SAGAX_DEEPSEEK_API_KEY !== undefined) cfg.deepseek.key = process.env.SAGAX_DEEPSEEK_API_KEY;
+  if (process.env.SAGAX_DEEPSEEK_API_KEY?.trim()) cfg.deepseek.key = process.env.SAGAX_DEEPSEEK_API_KEY;
   cfg.xai = { ...cfg.xai };
   if (process.env.XAI_API_KEY?.trim()) cfg.xai.key = process.env.XAI_API_KEY;
   // Deliberately not ANTHROPIC_API_KEY: a key in the server's own env is
@@ -1612,16 +1612,16 @@ export function loadConfig(): AppConfig {
   if (process.env.OPENAI_COMPAT_PROVIDER !== undefined) cfg.openaiCompat.provider = process.env.OPENAI_COMPAT_PROVIDER;
   // BOX_TOKEN keeps its historical name; the provider is Boat.
   cfg.box = { ...cfg.box };
-  if (process.env.BOX_TOKEN !== undefined) cfg.box.token = process.env.BOX_TOKEN;
+  if (process.env.BOX_TOKEN?.trim()) cfg.box.token = process.env.BOX_TOKEN;
   cfg.opencodeGo = { ...cfg.opencodeGo };
   if (process.env.OPENCODE_API_KEY?.trim()) cfg.opencodeGo.apiKey = process.env.OPENCODE_API_KEY;
   cfg.tts = { ...cfg.tts };
-  if (process.env.SAGAX_TTS_KEY !== undefined) cfg.tts.key = process.env.SAGAX_TTS_KEY;
+  if (process.env.SAGAX_TTS_KEY?.trim()) cfg.tts.key = process.env.SAGAX_TTS_KEY;
   // A preset ElevenLabs voice (Cloud Pro sets one) is only a default: a voice or
   // another speech provider the person picked in Settings always wins.
   const presetVoice = process.env.SAGAX_TTS_DEFAULT_VOICE?.trim();
   if (presetVoice && !cfg.tts.voice?.trim() && (cfg.tts.provider ?? "elevenlabs") === "elevenlabs") cfg.tts.voice = presetVoice;
-  if (process.env.SAGAX_FISH_AUDIO_API_KEY !== undefined) cfg.tts.fishKey = process.env.SAGAX_FISH_AUDIO_API_KEY;
+  if (process.env.SAGAX_FISH_AUDIO_API_KEY?.trim()) cfg.tts.fishKey = process.env.SAGAX_FISH_AUDIO_API_KEY;
   // Grok voice runs on the xAI key (2026-10-14). A Grok voice key of an
   // older build (the file, or the env a desktop shell of that build
   // injects) fills the xAI key while none is saved, and is otherwise unused.
@@ -1629,11 +1629,11 @@ export function loadConfig(): AppConfig {
   if (legacyVoiceKey && !cfg.xai.key?.trim()) cfg.xai.key = legacyVoiceKey;
   delete cfg.tts.xaiKey;
   cfg.decider = { ...cfg.decider };
-  if (process.env.SAGAX_JEV_API_KEY !== undefined) cfg.decider.key = process.env.SAGAX_JEV_API_KEY;
+  if (process.env.SAGAX_JEV_API_KEY?.trim()) cfg.decider.key = process.env.SAGAX_JEV_API_KEY;
   cfg.live = { ...cfg.live };
   cfg.imageGen = { ...cfg.imageGen };
-  if (process.env.SAGAX_OPENAI_IMAGE_KEY !== undefined) cfg.imageGen.key = process.env.SAGAX_OPENAI_IMAGE_KEY;
-  if (process.env.SAGAX_CUSTOM_IMAGE_KEY !== undefined) cfg.imageGen.customApiKey = process.env.SAGAX_CUSTOM_IMAGE_KEY;
+  if (process.env.SAGAX_OPENAI_IMAGE_KEY?.trim()) cfg.imageGen.key = process.env.SAGAX_OPENAI_IMAGE_KEY;
+  if (process.env.SAGAX_CUSTOM_IMAGE_KEY?.trim()) cfg.imageGen.customApiKey = process.env.SAGAX_CUSTOM_IMAGE_KEY;
   // The sign-in allow-list: env is how a headless box or a container is
   // bootstrapped before anyone can reach Settings.
   const signInEnv = signInFromEnv();

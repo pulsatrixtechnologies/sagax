@@ -16908,6 +16908,7 @@
   "capabilities.reason.oauthOnComputer": "Un serveur sur ton propre ordinateur se connecte avec un jeton ou sans connexion : ce serveur ne peut pas ouvrir sa page de connexion.",
   "pages.apps.intro": "Tes apps publiées, les exemples dont tu peux partir et ce que tu n'as pas encore publié.",
   "pages.apps.published": "Publiées",
+  "pages.apps.shared": "Partagé",
   "pages.apps.publishedHint": "Partager, épingler ou désépingler, ouvrir dans une fenêtre, révoquer et supprimer, tout d'ici.",
   "pages.apps.unpublished": "Pas encore publié",
   "pages.apps.unpublishedHint": "Tes brouillons et les exemples dont tu es parti : rien ici n'est en ligne pour l'instant. Publie-en un depuis Partager.",

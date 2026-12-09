@@ -108,6 +108,8 @@ import { readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 
+import { discoverablePageGrant } from "../pages/page-reach.ts";
+import { publishedPageList } from "./published-page-list.ts";
 import type { PageError, PageRecord, PageVersionRecord, PublishedPages } from "../pages/published-pages.ts";
 import { pageMayEdit, pageOwnedBy, pageReadable, sharedLibraryVersion, viewerFromKey, viewerKey, type PageViewer } from "../pages/published-page-access.ts";
 export { pageMayEdit, pageOwnedBy, pageReadable, type PageViewer } from "../pages/published-page-access.ts";
@@ -320,10 +322,13 @@ function previewTarget(options: PublicPageOptions, rest: string): { page: PageRe
   return page && version ? { page, version } : null;
 }
 
-function canPreview(options: PublicPageOptions, target: { page: PageRecord; version: PageVersionRecord }, viewer: PageViewer, sample: boolean): boolean {
+function canPreview(options: PublicPageOptions, target: { page: PageRecord; version: PageVersionRecord }, viewer: PageViewer, sample: boolean, thumbnail = false): boolean {
   const { page, version } = target;
   if (!viewer || !ownerActive(options, page)) return false;
   if (sample || pageOwnedBy(page, viewer)) return true;
+  // The Shared section's thumbnail: the current version of a page shared with this person.
+  if (thumbnail && viewer.principalId && options.pages!.readingVersion(page)?.n === version.n
+    && discoverablePageGrant(page, viewer.principalId, options)) return true;
   return Boolean(viewer.principalId && sharedLibraryVersion(options.pages!, page) === version.n
     && options.mayUseBot?.(viewer.principalId, page.botId));
 }
@@ -333,7 +338,7 @@ const FRAME_SESSION_PREFIX = "session:";
 /** The wrapper: banner, then the page in its sandboxed frame. `preview` is
  * the app's preview of a version or of a published library share. */
 function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, method: string,
-  input: { page: PageRecord; version: PageVersionRecord; framePath: string; ticket: string; preview: boolean; annotate?: boolean; previewCapabilities?: boolean; commentPath?: string; look?: PreviewLook }): true {
+  input: { page: PageRecord; version: PageVersionRecord; framePath: string; ticket: string; preview: boolean; inLibrary?: boolean; annotate?: boolean; previewCapabilities?: boolean; commentPath?: string; look?: PreviewLook }): true {
   const separate = options.separate ?? null;
   const host = hostOf(req);
   // A host-source with a path: the frame may load this page's frame path and
@@ -350,6 +355,7 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
   const assets = input.preview ? null : options.readerAssets?.() ?? null;
   const openNonce = randomBytes(16).toString("base64url");
   const scriptSrc = assets ? `script-src 'self' 'nonce-${openNonce}'` : `script-src 'nonce-${openNonce}'`;
+  const embeddable = input.preview || input.inLibrary === true;
   const csp = [
     "default-src 'none'",
     scriptSrc,
@@ -360,10 +366,10 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
     `child-src ${frameSource}`,
     "base-uri 'none'",
     `form-action ${formAction}`,
-    input.preview ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+    embeddable ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
   ].join("; ");
   if (!input.preview) res.setHeader("cross-origin-opener-policy", "same-origin");
-  res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "x-frame-options": input.preview ? "SAMEORIGIN" : "DENY" });
+  res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "x-frame-options": embeddable ? "SAMEORIGIN" : "DENY" });
   const names = options.names(input.page);
   const lang = language(req);
   const viewer = input.preview ? null : options.viewer(req);
@@ -389,7 +395,7 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
     ...(input.preview ? {} : { reader: { boot: readerBoot({ page: input.page, version: input.version, viewer, lang, personName: names.personName, ...(meName ? { meName } : {}),
       ...(drawn?.bot ? { bot: drawn.bot } : {}),
       annotate: pageAnnotator(input.page, viewer, { policy: options.pages!.policy(), now: Date.now(), ...(options.teamsOf ? { teamsOf: (id: string) => options.teamsOf!(id) } : {}) }) !== null }), assets,
-      look: drawn?.look ?? null, botHex: drawn?.botHex ?? null } }),
+      look: drawn?.look ?? null, botHex: drawn?.botHex ?? null, embedded: input.inLibrary } }),
     annotate: input.annotate === true,
     ...(input.preview && input.look?.bare ? { bare: true } : {}),
     ...(input.preview && input.look?.theme ? { theme: input.look.theme } : {}),
@@ -402,12 +408,11 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
 function serveWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): true {
   const viewer = options.viewer(req);
   const { opened, token } = openReading(options, tokenAfter(path, PAGE_VIEW_PREFIX));
-  // nobody signed in: the same 404 for every reason, with a way to sign in
-  // and come back to this very link (#1486); never a hint the page exists
-  if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer)) return notFound(req, res, method, viewer ? undefined : options.signInPath?.(path));
-  const subject = `link:${opened.page.linkId!}`;
+  const inLibrary = query(req, "library") === "1";
+  if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer)
+    || (inLibrary && (!viewer?.principalId || !opened.page.botShared))) return notFound(req, res, method, viewer ? undefined : options.signInPath?.(path));
   const commentPath = readerCommentsOpen(options, opened.page) ? `${PAGE_COMMENT_PREFIX}${token}` : undefined;
-  return sendWrapper(options, req, res, method, { ...opened, framePath: `${PAGE_FRAME_PREFIX}${token}`, ticket: options.pages!.frameTicket(subject, viewerKey(viewer)), preview: false, ...(commentPath ? { commentPath } : {}) });
+  return sendWrapper(options, req, res, method, { ...opened, framePath: `${PAGE_FRAME_PREFIX}${token}`, ticket: options.pages!.frameTicket(`link:${opened.page.linkId!}`, viewerKey(viewer)), preview: false, inLibrary, ...(commentPath ? { commentPath } : {}) });
 }
 
 function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): true {
@@ -422,11 +427,11 @@ function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, r
     return { session, viewer: session === undefined ? options.viewer(req) : session?.viewer ?? null };
   };
   const { session, viewer } = readViewer();
-  if (!canPreview(options, target, viewer, Boolean(sample))) return notFound(req, res, method);
+  if (!canPreview(options, target, viewer, Boolean(sample), thumbnail)) return notFound(req, res, method);
   if (thumbnail) {
     return servePageThumbnail(options, req, res, method, target, language(req), () => {
       const current = sample ?? previewTarget(options, rest);
-      return current !== null && canPreview(options, current, readViewer().viewer, Boolean(sample));
+      return current !== null && canPreview(options, current, readViewer().viewer, Boolean(sample), true);
     }, () => notFound(req, res, method));
   }
   const subject = `preview:${target.page.id}:${target.version.n}`;
@@ -863,7 +868,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     const { url: _url, path: _path, tokenPath: _tokenPath, reachable: _reachable, dataRefresh: _dataRefresh, ...rest } = wire(page, req);
     return { ...rest, ownerId: page.ownerId ?? null };
   };
-  return async ({ req, res, path, method, auth, json, readBody }) => {
+  return async ({ req, res, url, path, method, auth, json, readBody }) => {
     // Organization admins: every page, and Revoke (audited). Never publish,
     // change access or read another person's content from here.
     if (path === "/api/admin/pages" || path.startsWith("/api/admin/pages/")) {
@@ -904,14 +909,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     res.setHeader("cache-control", "no-store");
     if (!deps.isPerson(auth)) return json(res, 403, { error: "Only a signed-in person manages published pages.", code: "person_only" });
     if (path === "/api/pages" && method === "GET") {
-      const owner = deps.owner(auth);
-      const shared = owner && deps.mayUseBot ? deps.pages.sharedFor(owner, (botId) => deps.mayUseBot!(owner, botId)) : [];
-      return json(res, 200, {
-        pages: [
-          ...deps.pages.list(owner).filter((page) => !page.conversationOnly || deps.ownerActive?.(page) !== false).map((page) => wire(page, req)),
-          ...shared.filter((page) => deps.ownerActive?.(page) !== false).map((page) => sharedWire(page, req, auth)),
-        ],
-      });
+      return json(res, 200, { pages: publishedPageList(deps, auth, url.searchParams.get("include") === "shared", (page) => wire(page, req)) });
     }
     if (path === "/api/pages/policy") return method === "GET" ? json(res, 200, deps.pages.policy()) : PASS;
     // the starter apps (#6381), in their own module

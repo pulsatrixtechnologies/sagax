@@ -675,7 +675,7 @@ export interface WrapperInput {
   /** A reading link (2026-10-28): the bar instead of the banner, what the
    * bar's script is told, and that script's built tags (null when this
    * server has no built UI: the bar then shows the title and the notice). */
-  reader?: { boot: ReaderBoot; assets: ReaderAssets | null; look?: PageLook | null; botHex?: string | null };
+  reader?: { boot: ReaderBoot; assets: ReaderAssets | null; look?: PageLook | null; botHex?: string | null; embedded?: boolean };
   /** A presentation's slide count, for its printed sheets. */
   slides?: number;
   /** Nonce for the wrapper's open-link listener (#1799). */
@@ -731,7 +731,8 @@ const READER_BAR_STYLE = "body{background:var(--sb-app)}iframe{background:transp
   + ".sagax-bar-dot{display:block;width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(0 0 0/.12)}"
   + ".sagax-bar-warn{display:inline-flex;align-items:center;gap:5px;color:var(--sb-ink-3)}.sagax-bar-warn svg{flex:none}"
   + ".sagax-bar-actions{grid-area:actions;display:flex;align-items:center;gap:8px}"
-  + "@media (max-width:640px){.sagax-bar{grid-template-areas:'title actions' 'by by';column-gap:10px;row-gap:4px;padding:8px 12px 10px 14px}.sagax-bar h1{align-self:center}.sagax-bar-actions{gap:6px}}";
+  + "@media (max-width:640px){.sagax-bar{grid-template-areas:'title actions' 'by by';column-gap:10px;row-gap:4px;padding:8px 12px 10px 14px}.sagax-bar h1{align-self:center}.sagax-bar-actions{gap:6px}}"
+  + ".sagax-bar[data-embedded-reader]{grid-template-areas:'by actions'}.sagax-bar[data-embedded-reader] .sagax-bar-by{align-self:center}";
 
 /** Download PDF prints the wrapper: only the page, at its whole height
  * (--sagax-print-height, which the bar's script keeps from the frame's size
@@ -751,12 +752,13 @@ export function slidesPrintStyle(slides: number): string {
  * drawn by the bar's script into its box (a dot in the bot's color until
  * then, or without script); the actions are drawn into the empty box on the
  * right. Pure. */
-export function readerBar(input: { title: string; botName: string; personName: string; lang: "fr" | "en"; botHex?: string | null }): string {
+export function readerBar(input: { title: string; botName: string; personName: string; lang: "fr" | "en"; botHex?: string | null; embedded?: boolean }): string {
   const line = readerByline({ bot: bannerName(input.botName), person: bannerName(input.personName), lang: input.lang });
   const hex = input.botHex && /^#[0-9a-f]{6}$/i.test(input.botHex) ? input.botHex : null;
   const mascot = `<span class="sagax-bar-mascot" id="${READER_MASCOT_ID}" aria-hidden="true">${hex ? `<span class="sagax-bar-dot" style="background:${hex}"></span>` : ""}</span>`;
   const who = line.bot ? `${escapeHtml(line.before)}<b>${escapeHtml(line.bot)}</b>${escapeHtml(line.after)}` : escapeHtml(line.before);
-  return `<header class="sagax-bar"><h1 title="${escapeHtml(input.title)}">${escapeHtml(input.title)}</h1>`
+  const title = input.embedded ? "" : `<h1 title="${escapeHtml(input.title)}">${escapeHtml(input.title)}</h1>`;
+  return `<header class="sagax-bar"${input.embedded ? " data-embedded-reader" : ""}>${title}`
     + `<p class="sagax-bar-by sagax-bar-note" role="note"><span class="sagax-bar-who">${mascot}<span>${who}</span></span>`
     + `<span class="sagax-bar-warn">${SHIELD_ICON}<span>${escapeHtml(line.warning)}</span></span></p>`
     + `<div class="sagax-bar-actions" id="${READER_ACTIONS_ID}"></div></header>`;
@@ -810,7 +812,7 @@ export function wrapperDocument(input: WrapperInput): string {
       ? (input.openNonce ? `<script nonce="${escapeHtml(input.openNonce)}">${PREVIEW_CAP_RELAY_SOURCE}</script>` : `<script>${PREVIEW_CAP_RELAY_SOURCE}</script>`)
       : "")
     + "</head><body>"
-    + (reader ? readerBar({ ...input, botHex: reader.botHex ?? null }) : bare ? "" : `<div class="sagax-banner" role="note">${escapeHtml(wrapperBanner(input))}</div>`)
+    + (reader ? readerBar({ ...input, botHex: reader.botHex ?? null, embedded: reader.embedded }) : bare ? "" : `<div class="sagax-banner" role="note">${escapeHtml(wrapperBanner(input))}</div>`)
     + `<iframe src="${escapeHtml(input.frameUrl)}" sandbox="${sandbox}" referrerpolicy="no-referrer" allow="" title="${escapeHtml(input.title)}"></iframe>`
     + (input.comments ? commentsSection(input.comments, input.lang, input.personName) : "")
     + (reader ? jsonBlock(READER_BOOT_ID, reader.boot) : "")

@@ -3,6 +3,7 @@ import type { Dispatch, RefObject } from "react";
 import { BotAvatar } from "../Avatar";
 import { Composer, interruptTurnAction } from "../Composer";
 import { PageBotStatus, pageBotStatusLine } from "../PageComposerParts";
+import { ArtifactPageSurface } from "../artifacts/ArtifactPageSurface";
 import { PageSurface } from "../PageViewer";
 import { PageOpenWindowItem } from "../PageOpenWindowItem";
 import { closePagePanel, renameOpenPage } from "@/lib/open-page";
@@ -65,6 +66,8 @@ export function ChatViewPagePanel({
     botId?: string;
     threadId?: string;
     openedAt?: number;
+    onReturn?: () => void;
+    artifact?: boolean;
   };
   pageChatSurface: PageChatSurface;
   setPageChatSurface: (surface: PageChatSurface) => void;
@@ -83,6 +86,48 @@ export function ChatViewPagePanel({
   setEditingId: (id: string | null) => void;
 }) {
   const approvalSlot = useApprovalLayer(pageCover ? 40 : 0);
+  const onClose = () => {
+    setPageChatSurface(PAGE_CHAT_SURFACE_DEFAULT);
+    if (openPage.onReturn) openPage.onReturn();
+    else closePagePanel(openPage.pageId);
+  };
+  const footer = pageCover ? (
+    <div
+      ref={composerDockRef}
+      data-composer-dock=""
+      data-page-stage-chat="docked"
+      className="pointer-events-none"
+    >
+      <div ref={approvalSlot} className="contents" />
+      <PageBotStatus
+        status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}
+        name={bot.name}
+        avatar={<BotAvatar bot={bot} primary={isViewersPrimaryBot(bot, viewerActorId(state.config))} state={stateForBot({ ...bot, messages })} agentState={agentStateForBot({ ...bot, messages })} size={22} />}
+        // D-20261204-015: the docked chat bar's Stop, on the line above it
+        onStop={canWrite === false ? undefined : () => {
+          const action = interruptTurnAction({ bot: profile }, profile.threadId);
+          if (action) dispatch(action);
+        }}
+      />
+      {canWrite === false ? (
+        <NewConversationInstead onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
+      ) : (
+        <Composer
+          key={bot.threadId}
+          bot={profile}
+          aboutPage={openPage.artifact ? undefined : openPage.title}
+          focusOnOpen={!openPage.onReturn}
+          replyTo={replyTo as never}
+          onClearReply={clearReply}
+          onConsumeReply={consumeReply as never}
+          onRestoreReply={restoreReply as never}
+          onEditLast={lastUserMessage && !lastUserMessageHasAttachments && !bot.busy && !lastUserMessage.id.startsWith("optimistic-")
+            ? () => setEditingId(lastUserMessage.id)
+            : undefined}
+        />
+      )}
+    </div>
+  ) : undefined;
   return (
     <div
       data-approval-layer={pageCover ? "" : undefined}
@@ -95,16 +140,18 @@ export function ChatViewPagePanel({
         pageCover ? "absolute inset-0 z-[6]" : "relative z-auto order-1 flex-1",
       )}
     >
-      <PageSurface
+      {openPage.artifact ? (
+        <ArtifactPageSurface key={openPage.pageId} artifactId={openPage.pageId} botId={bot.id}
+          title={openPage.title ?? ""} footer={footer} onClose={onClose} />
+      ) : <PageSurface
         key={openPage.pageId}
         pageId={openPage.pageId}
         {...(openPage.version !== undefined ? { version: openPage.version } : {})}
         initialTitle={openPage.title}
         {...(latestPageVersion !== undefined ? { latestVersion: latestPageVersion } : {})}
-        onClose={() => {
-          setPageChatSurface(PAGE_CHAT_SURFACE_DEFAULT);
-          closePagePanel(openPage.pageId);
-        }}
+        onClose={onClose}
+        focusClose={Boolean(openPage.onReturn)}
+        commentButton={Boolean(openPage.onReturn)}
         onChange={(next) => renameOpenPage(next.id, next.title)}
         className="h-full min-h-0"
         moreItems={(close) => <PageOpenWindowItem page={openPage} close={close} />}
@@ -131,44 +178,9 @@ export function ChatViewPagePanel({
           },
         } : {})}
         // The docked composer sits at the page's foot, on its ground with a
-        // bot chat's bottom fade. PageSurface keeps the last row clear of it.
-        footer={pageCover ? (
-          <div
-            ref={composerDockRef}
-            data-composer-dock=""
-            data-page-stage-chat="docked"
-            className="pointer-events-none"
-          >
-            <div ref={approvalSlot} className="contents" />
-            <PageBotStatus
-              status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}
-              name={bot.name}
-              avatar={<BotAvatar bot={bot} primary={isViewersPrimaryBot(bot, viewerActorId(state.config))} state={stateForBot({ ...bot, messages })} agentState={agentStateForBot({ ...bot, messages })} size={22} />}
-              // D-20261204-015: the docked chat bar's Stop, on the line above it
-              onStop={canWrite === false ? undefined : () => {
-                const action = interruptTurnAction({ bot: profile }, profile.threadId);
-                if (action) dispatch(action);
-              }}
-            />
-            {canWrite === false ? (
-              <NewConversationInstead onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
-            ) : (
-              <Composer
-                key={bot.threadId}
-                bot={profile}
-                aboutPage={openPage.title}
-                replyTo={replyTo as never}
-                onClearReply={clearReply}
-                onConsumeReply={consumeReply as never}
-                onRestoreReply={restoreReply as never}
-                onEditLast={lastUserMessage && !lastUserMessageHasAttachments && !bot.busy && !lastUserMessage.id.startsWith("optimistic-")
-                  ? () => setEditingId(lastUserMessage.id)
-                  : undefined}
-              />
-            )}
-          </div>
-        ) : undefined}
-      />
+        // bot chat's bottom fade. Both frames keep the last row clear of it.
+        footer={footer}
+      />}
     </div>
   );
 }

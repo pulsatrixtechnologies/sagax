@@ -21,8 +21,10 @@ Evidence and configuration matrix: `docs/verification/claude-artifacts.md`.
 
 A Page is personal by default. Share > "In the bot's Library" switches it to
 shared and back (`botShared` on the page, PATCH `{botShared}`; a draft is
-published first). Anyone who may use the bot (`bot.use`) reads it through its
-reading link (`pageReadable`, `mayUseBot`) and asks the bot to refresh it (the
+published first). Anyone who may use the bot (`bot.use`) reads it in the main stage using its reader (`pageReadable`, `mayUseBot`). The
+`library=1` reader can be framed on the app origin for a signed-in reader of
+a bot-shared page. The published link keeps its usual frame policy. The
+recipient can also ask the bot to refresh it (the
 Library row sends the bot a message with the page context; the store lets the
 bot propose a new version on a botShared page of the same bot). Its creator and
 the bot's owner remove it (DELETE on the page, `mayRemoveShared`). They list
@@ -56,26 +58,34 @@ Published pages is a full page of the content frame
 (`PublishedPagesPage`, src/components/PublishedPagesPage.tsx; activeView
 "pages", store action `showPublishedPages`). The account menu has an entry of
 its own for it, just above Help (`profileMenuItems`, key `pages`). The page
-has a back arrow and its title, then two sections of large cards (a still
+has a back arrow and its title, then sections of large cards (a still
 preview of the page, its name, one line, a "⋯"):
 
 - "Not published yet": the person's drafts, revoked and expired pages, then
   the samples in the same grid, each marked "Sample";
-- "Published": the pages that are online, or an empty state.
+- "Published": the person's pages that are online, or an empty state.
+- "Shared": live pages received through an invitation, collaborator access,
+  organization sharing or the Library of a bot the person may use. Each card
+  shows who shared the page and when, and opens its existing reading link.
+  The section is omitted when empty. A link with no assigned audience is
+  reachable by the link and stays out of this list.
 
-The grid reads its cached app list and samples on return, then refreshes
-them in the background. The Manage window revalidates cached preview paths.
+My apps requests `GET /api/pages?include=shared`, using the same page
+registry and list as the bot Library. The grid reads its cached own apps
+and samples on return, then refreshes them in the background. Received pages
+wait for that load to confirm access. The Manage window revalidates cached
+preview paths.
 The grid requests the shown version's image directly, without an API call for
 each version. The thumbnail route extends the preview address with
-`/thumbnail` and uses the same account check before serving a JPEG or an
-HTTP 304. The server caches each version and appearance, including light or
-dark theme and skin tokens. It draws a missing image once with the existing
+`/thumbnail` and checks access before serving a JPEG or an HTTP 304.
+Recipients can see a fixed image of the current published version while
+their grant is active. The server caches each version and appearance,
+including light or dark theme and skin tokens. It draws a missing image once with the existing
 headless widget renderer, the page's sandbox and no network or capability
 broker. A missing image shows the preview-unavailable state.
 
-A card of the person's own page says who made it (the person who shared it,
-else its bot) and its day; a press, or Open under its "⋯", opens the app in
-place of the list, in the main area (M-20261207-004, D-20261207-004): the
+A card of the person's own page shows its bot and day. A press, or Open under
+its "⋯", opens the app in place of the list, in the main area (M-20261207-004, D-20261207-004): the
 same `PageSurface` and bar as over a conversation (D-20261207-005), drawn
 over the list as the page covers a conversation (`data-my-apps-open-app`,
 the list `inert` under it, so its scroll is kept). What needs the
@@ -328,12 +338,18 @@ re-observe it. Captures: `node scripts/capture/page-chat-real.mjs`
 (gallery `src/gallery/page-chat-real.html`, real ChatView; `--tree` serves
 another checkout for before shots), `docs/screenshots/grok-convergence/real-chatview/`.
 
-No page is ever drawn in a window inside Sagax. From the bot's Library
-(Pinned, This week; « … » Open, Share…, Pin or Unpin, Delete…), Settings >
-Published pages and the open page's « ⋯ » > Open in a window, a page opens in
-its own system window (src/lib/page-windows.ts): the artifact window bridge
-with the id `page:<pageId>`, one window per page, its place kept; a browser
-gets a new tab. That window draws the same PageSurface (×, title, Share, « ⋯ »)
+Library row activation and the row menu's Open action resolve the item's bot
+and thread before opening the chat's page panel. The bot's composer stays
+available when the conversation allows writing. Return to chat and Escape
+restore the originating conversation, its draft, scroll and focus. Without an
+accessible thread, the main stage uses the same page bar and keeps the originating
+view underneath. A page shared by a different person uses the reading link in
+that stage. The artifact keeps its refresh, pin and version actions and the
+explicit side and system window options.
+
+The open page's « ⋯ » > Open in a window uses the artifact window bridge
+(`src/lib/page-windows.ts`) with the id `page:<pageId>`. Each page gets its
+own system window and keeps its place. A browser gets a new tab. That window draws the same PageSurface (×, title, Share, « ⋯ »)
 and asks the page again every 5 s for the bot's new version. On desktop it
 auto-fits to the page content (#2051: `src/lib/page-window-fit.ts`,
 `electron/artifact-window.mjs` + `artifact-window-preload.cjs`) until the

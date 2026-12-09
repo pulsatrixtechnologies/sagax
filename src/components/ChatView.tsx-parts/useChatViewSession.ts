@@ -115,8 +115,13 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
   // when the ChatView host is wide. Close restores the same scroll either way.
   // Split-view side chats never host the panel.
   const openPageAny = useOpenPage();
-  const openPage = side ? null : openPageFor(openPageAny, bot.id, undefined);
+  const openPage = side ? null : openPageFor(openPageAny, bot.id, openPageAny?.onReturn ? bot.threadId : undefined);
   usePagePanelHost(bot.id, !side);
+  const libraryPage = Boolean(openPage?.onReturn);
+  const libraryOpenedAt = libraryPage ? openPage?.openedAt : undefined;
+  useLayoutEffect(() => {
+    if (libraryOpenedAt !== undefined) setPageChatSurface(PAGE_CHAT_SURFACE_DEFAULT);
+  }, [libraryOpenedAt]);
   const pageBeside = pageBesideChat(Boolean(openPage), pageChatWide, pageChatSurface);
   const pageCover = pageCoversChat(Boolean(openPage), pageChatWide, pageChatSurface);
   // Closing the page gives focus back to what opened it (its card in the
@@ -126,12 +131,15 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
   const pageOpenerRef = useRef<HTMLElement | null>(null);
   const openPageKey = openPage?.pageId ?? null;
   useLayoutEffect(() => {
-    if (!openPageKey) return;
+    if (!openPageKey || libraryPage) return;
     const active = document.activeElement;
     pageOpenerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
-  }, [openPageKey]);
+  }, [openPageKey, libraryPage]);
   useEffect(() => {
-    if (openPageKey) return;
+    if (openPageKey) {
+      if (libraryPage) pageOpenerRef.current = null;
+      return;
+    }
     const opener = pageOpenerRef.current;
     pageOpenerRef.current = null;
     if (!opener) return;
@@ -140,7 +148,7 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
       opener.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [openPageKey]);
+  }, [openPageKey, libraryPage]);
   const composerDockRef = useRef<HTMLDivElement>(null);
   // The dock moves onto a covering page and back: re-measure each time.
   const composerDock = useComposerDockPad(composerDockRef, pageCover);

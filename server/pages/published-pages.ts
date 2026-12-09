@@ -39,11 +39,11 @@ import { sanitizePageLook, type PageLook } from "../../src/lib/page-look.ts";
 import { applyDesignSystem, BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM, DESIGN_SYSTEM_LIMITS, findDesignSystem, ownDesignSystemId, parseDesignTokens, type DesignSystem } from "../../src/lib/design-systems.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceSlice, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
-import { botMayRevisePage, pageSharedWithOthers, sameOwner } from "./page-reach.ts";
+import { addedPageInvites, botMayRevisePage, pageSharedWithOthers, sameOwner, sharedPagesFor } from "./page-reach.ts";
 export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./page-reach.ts";
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
-import { openAddress, pageSummaryLinks, pageVersions, setPageSlug, type PageAddressStore } from "./page-slug.ts";
+import { openAddress, pageSummaryLinks, pageVersions, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
 import { pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { pageDataSchedule } from "./page-data-refresh.ts";
 import type { PageDataRefreshRecord, PageError, PageRecord, PageVersionRecord } from "./page-record-types.ts";
@@ -54,6 +54,7 @@ import {
   DEFAULT_PAGES_POLICY,
   PAGE_FRAME_TICKET_MS,
   PAGE_LIMITS,
+  pageHasEditor,
   pageIsHtml,
   PAGE_VIEW_PREFIX,
   type PageAccess,
@@ -1014,21 +1015,15 @@ export class PublishedPages {
     });
   }
 
-  /** The published pages shared in the Library of the bots this person may
-   * use (#3128), never their own. `mayUse` decides per bot. */
-  sharedFor(principalId: string, mayUse: (botId: string) => boolean): PageRecord[] {
-    const me = principalId.toLowerCase();
-    const now = this.clock();
-    const verdict = new Map<string, boolean>();
-    return this.load()
-      .filter((page) => page.botShared === true && page.status === "published" && (page.ownerId ?? "").toLowerCase() !== me
-        && (page.expiresAt === null || page.expiresAt > now))
-      .filter((page) => {
-        if (!verdict.has(page.botId)) verdict.set(page.botId, mayUse(page.botId));
-        return verdict.get(page.botId) === true;
-      })
-      .map((page) => structuredClone(page))
-      .sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true) || b.updatedAt - a.updatedAt);
+  /** The live published pages another person shared. The caller supplies
+   * the audience check for its surface. */
+  sharedFor(principalId: string, mayRead: (page: PageRecord) => boolean): PageRecord[] {
+    return sharedPagesFor(this.load(), principalId, this.clock(), mayRead);
+  }
+
+  /** The version that may be served to a reader, using the store's clock. */
+  readingVersion(page: PageRecord): PageVersionRecord | null {
+    return publishedReadingVersion(page, this.clock());
   }
 
   /** The person's Share > Add people or groups: who else reads the page
@@ -1036,10 +1031,11 @@ export class PublishedPages {
   setInvites(id: string, invites: PageInvites, by?: string): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
       if (page.conversationOnly && (invites.people.length > 0 || invites.teams.length > 0)) return conversationOnlyPage();
-      const before = JSON.stringify(page.invites ?? { people: [], teams: [] });
-      if (before !== JSON.stringify(invites)) {
+      const before = page.invites ?? { people: [], teams: [] };
+      if (JSON.stringify(before) !== JSON.stringify(invites)) {
+        const addedInvites = addedPageInvites(before, invites);
         page.invites = { people: [...invites.people], teams: [...invites.teams] };
-        page.history.push({ at: now, action: "invite", ...(by ? { by } : {}) });
+        page.history.push({ at: now, action: "invite", addedInvites, ...(by ? { by } : {}) });
       }
       return page;
     });
@@ -1049,11 +1045,12 @@ export class PublishedPages {
   setEditors(id: string, editors: string[], by?: string): PageRecord | PageError {
     return this.mutate(id, (page, now) => {
       if (page.conversationOnly && editors.length > 0) return conversationOnlyPage();
-      const before = JSON.stringify(page.editors ?? []);
-      if (before !== JSON.stringify(editors)) {
+      const before = page.editors ?? [];
+      if (JSON.stringify(before) !== JSON.stringify(editors)) {
+        const addedEditors = editors.filter((id) => !pageHasEditor(before, id));
         if (editors.length) page.editors = [...editors];
         else delete page.editors;
-        page.history.push({ at: now, action: "editors", ...(by ? { by } : {}) });
+        page.history.push({ at: now, action: "editors", addedEditors, ...(by ? { by } : {}) });
       }
       return page;
     });
@@ -1099,6 +1096,9 @@ export class PublishedPages {
       for (const entry of page.versions) if (entry.state === "published" && entry.n !== version.n) entry.state = "proposed";
       version.state = "published";
       page.currentVersion = version.n;
+      if (page.status === "published" && page.access !== input.access) {
+        page.history.push({ at: now, action: "access", ...(input.by ? { by: input.by } : {}) });
+      }
       page.status = "published";
       page.access = input.access;
       page.expiresAt = input.expiresAt;

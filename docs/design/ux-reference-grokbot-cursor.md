@@ -1238,8 +1238,16 @@ compositeur posé, demander au bot sur un passage) n'est pas dessiné, jamais gr
 liste reste montée dessous : le × (« Retour à Mes apps ») et Échap ramènent à la liste,
 au même défilement, le focus sur la carte ; depuis une conversation, le × ramène à
 cette conversation. Aucun fil d'Ariane ni autre bouton de retour. La fenêtre Gérer
-(style, audience, mises à jour, versions) reste une fenêtre ; un exemple reste dans sa
-fenêtre d'aperçu.
+(style, audience, mises à jour, versions) reste une fenêtre. Un exemple s'ouvre
+dans la zone principale, comme une app (M-20261208-107).
+
+**Depuis la bibliothèque (M-20261209-017, D-20261209-041).** Le clic,
+l'activation au clavier et « Ouvrir » dans le menu placent la page ou l'artifact
+dans la conversation de son bot, avec la barre de page et le compositeur.
+La bibliothèque se ferme quand elle recouvre la page. « Retour au fil » ou Échap
+ramène à la conversation de départ, avec son défilement et son brouillon, et
+rétablit le focus. Si le fil est inaccessible, la même barre accompagne le
+lecteur dans la zone principale. Le côté et la fenêtre restent des choix du menu.
 
 **« Partagé » dans « Mes apps » (M-20261209-027).** Les pages reçues
 occupent leur propre section, après « Publiées », avec la même grille et les

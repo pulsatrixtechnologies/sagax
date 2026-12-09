@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Bot as BotIcon, Loader2, Plus } from "lucide-react";
 import type { Bot, Group } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
@@ -7,6 +7,8 @@ import { ChatView } from "@/components/ChatView";
 import { GroupView } from "@/components/GroupView";
 import { SplitWorkspace } from "@/components/SplitWorkspace";
 import { SideThreadPanel } from "@/components/SideThreadPanel";
+import { LibraryPageStage } from "@/components/LibraryPageStage";
+import { useLibraryNavigation } from "./useLibraryNavigation";
 import { useScreenPanelOpen } from "@/lib/screen-panel";
 import { ScreenPanelWindowHost } from "@/components/ScreenPanelWindowHost";
 import { ComposeToPicker } from "@/components/ComposeToPicker";
@@ -95,6 +97,8 @@ export function ShellLayout(shell: ShellNavigation) {
     openCalendarRoom,
     nativeViewOverlayOpen,
   } = shell;
+  const shellRef = useRef<HTMLDivElement>(null);
+  const { fallback: libraryPage, close: returnFromLibraryPage } = useLibraryNavigation(shell, shellRef);
   const profileFillsMain = !remoteClient && state.personaEditor !== null;
   // My profile (#6129, #6476): every Tools page and every view of the
   // profile shows inside its frame.
@@ -112,7 +116,7 @@ export function ShellLayout(shell: ShellNavigation) {
   const screenPanelOpen = useScreenPanelOpen();
 
   return (
-    <div className="flex h-full flex-col" data-app-shell="" onClickCapture={drawerOpen ? noteDrawerAction : undefined}>
+    <div ref={shellRef} className="flex h-full flex-col" data-app-shell="" onClickCapture={drawerOpen ? noteDrawerAction : undefined}>
       {/* Available on request from the sidebar and the app menus. Both sit outside the layout flow. */}
       <ReleaseNotesPrompt />
       {/* About: centred modal from Settings > About, the profile menu, the app menu. */}
@@ -138,6 +142,8 @@ export function ShellLayout(shell: ShellNavigation) {
         composeOpen={composeOpen}
         onCompose={toggleCompose}
       />
+      <div className="relative flex min-w-0 flex-1">
+      <div className="contents" data-library-background="" inert={libraryPage !== null}>
       <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
       {/* nothing answers this person on an organization server: say so above
           the conversation, with the way back to the first-run step */}
@@ -165,7 +171,7 @@ export function ShellLayout(shell: ShellNavigation) {
       ) : !remoteClient && localVmWorkspaceBotId ? (
         <LocalVmWorkspace
           primaryBotId={localVmWorkspaceBotId}
-          overlayOpen={nativeViewOverlayOpen}
+          overlayOpen={nativeViewOverlayOpen || libraryPage !== null}
           onClose={() => setLocalVmWorkspaceBotId(null)}
           onOpenComputer={openComputerFromWorkspace}
         />
@@ -255,6 +261,9 @@ export function ShellLayout(shell: ShellNavigation) {
       )}
       {!remoteClient && state.inspectorOpen && bot && <BotSurface key={bot.threadId} id={bot.id}>{(current) => <InspectorPanel bot={current} />}</BotSurface>}
       {!remoteClient && state.activityOpen && bot && <BotSurface key={`activity:${bot.id}`} id={bot.id}>{(current) => <ActivityPanel bot={current} />}</BotSurface>}
+      </div>
+      {libraryPage && <LibraryPageStage page={libraryPage} onClose={returnFromLibraryPage} />}
+      </div>
       {state.appSettingsOpen && <SettingsModal />}
       {!remoteClient && <ModelWindowHost />}
       {/* Restored centred windows: New bot wizard, Browse Bots, archived

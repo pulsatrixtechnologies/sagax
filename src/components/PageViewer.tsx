@@ -31,13 +31,13 @@
 // frame, and its fields are plain text (parseAnnotationMessage). Nothing
 // reaches a bot until the person presses Send.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { Check, Download, Ellipsis, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
+import { Check, Download, Ellipsis, Highlighter, History, Loader2, MessageSquare, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
-import { ChatEdgeFade } from "./ChatEdgeFade";
+import { PAGE_ROUND_BUTTON as ROUND, PageFullscreenButton, PageHeader, pageHandlesEscape } from "./PageHeader";
 import { ChatBottomEdge } from "./ChatHeaderBar";
 import { useHoverChrome, usePageBar } from "./artifacts/PageWindowChrome";
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
@@ -143,7 +143,6 @@ export function designSwatches(tokens: Record<string, string>): string[] {
 
 const BUTTON = "inline-flex items-center gap-1.5 rounded-lg border border-hairline/60 px-2.5 py-1 text-[12.5px] text-ink hover:bg-raised disabled:opacity-40";
 const PRIMARY = "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-accent-ink disabled:opacity-40";
-const ROUND = "flex size-9 shrink-0 items-center justify-center rounded-full border border-hairline/50 bg-raised text-ink shadow-sm hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 const PILL = "inline-flex h-9 items-center gap-1.5 rounded-full border border-hairline/50 bg-raised px-3.5 text-[13px] font-medium text-ink shadow-sm hover:bg-raised-hover disabled:opacity-40";
 
 const errorText = pageErrorText;
@@ -246,6 +245,8 @@ export interface PageSurfaceProps {
   onClose(): void;
   /** The X's name: where it goes back to (Back to chat unless said). */
   closeLabel?: string;
+  focusClose?: boolean;
+  commentButton?: boolean;
   onChange?(page: PublishedPageSummary): void;
   /** Extra entries of « ⋯ » (Open in a window). */
   moreItems?(close: () => void): ReactNode;
@@ -290,7 +291,7 @@ export interface PageAsk {
 
 export const PAGE_FOLLOW_MS = 5_000;
 
-export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, onChange, moreItems, chat, footer, ask, follow = false, className }: PageSurfaceProps) {
+export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, commentButton, onChange, moreItems, chat, footer, ask, follow = false, className }: PageSurfaceProps) {
   const { dispatch } = useStore();
   const policy = usePagesPolicy();
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
@@ -314,7 +315,6 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   // OS fullscreen of the page's window (#2043): Electron setFullScreen or the
   // Fullscreen API; the label follows enter/leave-full-screen.
   const { fullscreen, toggle: toggleFullscreen, set: setFullscreen } = useOsFullscreen();
-  const fullscreenLabel = fullscreen ? t("pages.exitFullscreen") : t("pages.fullscreen");
   // the person's skin goes with the theme: the page's default theme takes it
   const skin = useMemo(() => encodeSkinTokens(look.tokens), [look]);
 
@@ -500,19 +500,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      // OS fullscreen owns Escape first (#2043): leaving full screen must not
-      // also close the page.
-      if (fullscreen) return;
-      // the target may be the window or the document (focus nowhere):
-      // Escape still closes, it never throws
-      const target = event.target;
-      // The empty composer docked on the page (stage chat, lot 5) is the
-      // exception: there Escape is the way back to the chat, as from the
-      // page itself. Its own Escapes (menus, reply, stop) prevent default.
-      const emptyStageComposer = typeof HTMLTextAreaElement !== "undefined" && target instanceof HTMLTextAreaElement
-        && target.value === "" && target.closest("[data-page-stage-chat]") !== null;
-      if (!emptyStageComposer && typeof Element !== "undefined" && target instanceof Element && target.closest("input,textarea,select,[role=menu],dialog")) return;
+      if (fullscreen || rootRef.current?.closest("[inert]") || !pageHandlesEscape(event)) return;
       onClose();
     };
     window.addEventListener("keydown", onKey);
@@ -533,45 +521,18 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     title,
   );
   const canPin = Boolean(page?.botId && page?.threadId);
+  const commentsLabel = `${t("pages.comments.title")}${page?.comments ? ` (${page.comments})` : ""}`;
   const proposed = page && shown && shown.state === "proposed" && page.currentVersion !== shown.n;
 
   return (
     // The embedded page masks the conversation's drag regions before
     // adding its own strip and control exclusions in DOM order.
     <div ref={rootRef} data-page-surface={pageId} data-page-chrome={hideChrome ? (chrome.shown ? "shown" : "hidden") : undefined} {...chrome.rootProps} className={cn(!hideChrome && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
-      {/* The page shares the conversation's fade. Its frame scrolls
-          independently, so its first and last rows need room past both fades.
-          Only the controls catch the pointer. */}
-      {/* @container: on a narrow page (a phone, a split pane) Share keeps only
-          its icon. Three columns: the side ones never shrink under their
-          buttons and share what is left, so the title pill stays centred
-          while it can and is cut short before it runs under a button (390 px,
-          lot 5; the chat toggle and the pin sit on the right, #4099). */}
-      <header data-page-header className={cn("@container/pagehead pointer-events-none z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>:not([data-chat-edge-fade])]:pointer-events-auto", bar.header)}>
-        {bar.fade && <ChatEdgeFade edge="top" />}
-        {/* Keep the strip before the controls and within the bar, including
-            when the detached window hides its controls. */}
-        <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />
-        <div className="flex min-w-0 items-center gap-2 justify-self-start">
-          {/* In the page's own window the × is hidden, not disabled: the
-              system's window buttons already close the window (the traffic
-              lights on macOS, the window's close on Windows), so this one
-              only doubles them (M-20261207-067). It has no other role there:
-              Escape, the error screens' Close and the window's buttons still
-              close the window. In the main window it stays: it goes back
-              where the person came from, My apps or the conversation
-              (D-20261207-005). */}
-          {!hideChrome && (
-            <button type="button" data-page-close aria-label={closeLabel ?? t("pages.backToChat")} title={closeLabel ?? t("pages.backToChat")} onClick={onClose} className={cn(ROUND, "window-no-drag")}>
-              <X size={17} />
-            </button>
-          )}
-          {follow === true && refreshedAt !== null && <PageRefreshed at={refreshedAt} />}
-        </div>
-        <div className="window-no-drag flex min-w-0 max-w-full justify-self-center">
-          <PageTitlePill title={title} busy={busy} onRename={rename} />
-        </div>
-        <div className="flex items-center gap-2 justify-self-end">
+      <PageHeader className={bar.header} fade={bar.fade} onClose={hideChrome ? undefined : onClose} closeLabel={closeLabel}
+        focusClose={focusClose}
+        leading={follow === true && refreshedAt !== null ? <PageRefreshed at={refreshedAt} /> : undefined}
+        title={<PageTitlePill title={title} busy={busy} onRename={rename} />}
+        actions={<>
           {/* a narrow host can only cover: the toggle is hidden there, never
               greyed (an option that cannot work is not shown) */}
           {chat && !(chat.disabled === true && !chat.open) && (
@@ -585,6 +546,12 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               onClick={chat.onToggle}
             >
               {chat.open ? <PanelLeftClose size={17} /> : <MessageSquare size={17} />}
+            </button>
+          )}
+          {commentButton && page && (
+            <button type="button" data-page-comments="" aria-label={commentsLabel} title={commentsLabel}
+              aria-pressed={panel === "comments"} className={cn(ROUND, "window-no-drag")} onClick={() => toggle("comments")}>
+              <MessageSquare size={17} aria-hidden="true" />
             </button>
           )}
           {canPin && (
@@ -619,7 +586,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
                       version yet: the row stays out, it is not greyed. The
                       pin is the bar icon only, so it is not repeated here. */}
                   {shown && <MenuItem icon={<Download size={14} />} label={t("pages.download")} data-page-download-item="" onClick={() => { close(); void exportVersion(); }} />}
-                  <MenuItem icon={<MessageSquare size={14} />} label={`${t("pages.comments.title")}${page.comments ? ` (${page.comments})` : ""}`} onClick={() => { close(); toggle("comments"); }} />
+                  {!commentButton && <MenuItem icon={<MessageSquare size={14} />} label={commentsLabel} onClick={() => { close(); toggle("comments"); }} />}
                   {proposed && (
                     <MenuItem icon={<XCircle size={14} />} label={t("pages.decline")} onClick={() => {
                       close();
@@ -640,19 +607,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               )}
             </PopoverMenu>
           )}
-          {/* Full screen sits with Share in the toolbar (#2043): never over the page. */}
-          <button
-            type="button"
-            data-page-fullscreen
-            aria-pressed={fullscreen}
-            aria-label={fullscreenLabel}
-            title={fullscreenLabel}
-            disabled={!page}
-            className={cn(ROUND, "window-no-drag")}
-            onClick={() => toggleFullscreen()}
-          >
-            {fullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-          </button>
+          <PageFullscreenButton fullscreen={fullscreen} disabled={!page} toggle={toggleFullscreen} />
           {!page?.conversationOnly && <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" disabled={!page || version === null} className={cn(PILL, "window-no-drag @max-[34rem]/pagehead:px-2.5")} onClick={() => setSharing((open) => !open)}>
             <Share size={14} /><span className="@max-[34rem]/pagehead:sr-only">{t("pages.share")}</span>
           </button>}
@@ -660,8 +615,8 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
             <PageSharePopover page={page} version={version} linkOff={!policy.linkSharing} onChange={update} onClose={() => setSharing(false)}
               className="absolute right-3 top-[52px]" />
           )}
-        </div>
-      </header>
+        </>}
+      />
       {/* The embedded body box starts behind the bar because its columns
           reserve space with padding. Reset the inherited no-drag here so
           this later box leaves the strip intact. The detached body starts

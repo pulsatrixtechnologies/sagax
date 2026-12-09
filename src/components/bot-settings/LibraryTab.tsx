@@ -24,8 +24,8 @@ import type { ArtifactSummary } from "../../../shared/artifacts";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ArtifactRowGlyph, FileGlyph, PageRowGlyph } from "./LibraryGlyph";
 import { PageSharePopover } from "../PageShare";
-import { usePagesPolicy } from "../page-controls";
-import { openPage } from "@/lib/open-page";
+import { pageReadingUrl, usePagesPolicy } from "../page-controls";
+import { setLibraryPage } from "@/lib/library-page";
 import type { PublishedPageSummary } from "../../../shared/published-pages";
 import { ArtifactDialogs, artifactStatus, useArtifactActions, type ArtifactActions } from "../artifacts/ArtifactsSection";
 import { canOpenArtifactInOwnWindow } from "../artifacts/artifact-windows";
@@ -460,6 +460,11 @@ function FileRow({ threadId, file, advanced, openMenus, onOpen, onJump, onDownlo
 }
 
 function ArtifactLibraryRow({ artifact, actions, now, openMenus }: { artifact: ArtifactSummary; actions: ArtifactActions; now?: number; openMenus: boolean }) {
+  const opener = useRef<HTMLButtonElement>(null);
+  const open = () => {
+    if (artifact.popped) actions.closeWindow(artifact);
+    setLibraryPage({ kind: "artifact", artifactId: artifact.id, botId: artifact.botId, title: artifact.title, threadId: artifact.threadId, opener: opener.current });
+  };
   const status = artifactStatus(artifact, now);
   const pinned = artifact.favorite;
   const pinLabel = pinned ? t("botPanel.library.unpin") : t("botPanel.library.pin");
@@ -478,6 +483,7 @@ function ArtifactLibraryRow({ artifact, actions, now, openMenus }: { artifact: A
       openMenus={openMenus}
       menu={(close) => (
         <>
+          <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} onClick={() => { close(); open(); }} />
           <MenuItem icon={<Columns2 size={14} />} label={t("artifacts.openBeside")} onClick={() => { close(); actions.open(artifact); }} />
           <MenuItem icon={<AppWindow size={14} />} label={t("artifacts.openWindow")} onClick={() => { close(); actions.openWindow(artifact); }} />
           <MenuItem icon={pinned ? <PinOff size={14} /> : <Pin size={14} />} label={pinLabel} onClick={() => { close(); actions.toggleFavorite(artifact); }} />
@@ -492,7 +498,7 @@ function ArtifactLibraryRow({ artifact, actions, now, openMenus }: { artifact: A
       )}
     >
       {(content) => (
-        <button type="button" onClick={() => actions.open(artifact)} aria-label={t("artifacts.openAria", { title: artifact.title })} className={OPEN_BUTTON}>
+        <button ref={opener} type="button" onClick={open} aria-label={t("artifacts.openAria", { title: artifact.title })} className={OPEN_BUTTON}>
           {content}
         </button>
       )}
@@ -530,11 +536,7 @@ function RowPopover({ children }: { children: ReactNode }) {
   );
 }
 
-/** A page the bot made (2026-10-28): its icon and title; a click opens it
- * like its card in the chat does (openPage, src/lib/open-page.ts: beside the
- * chat on desktop or full screen on a phone when the conversation is on
- * screen, else a window of its own); « … » Open, Share…, Pin or Unpin,
- * Delete…. Share is the same popover as the open page's. */
+/** The row and its Open menu item resolve the same Library destination. Share uses the page popover. */
 function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }: {
   page: PublishedPageSummary;
   linkOff: boolean;
@@ -546,7 +548,8 @@ function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }:
   const [sharing, setSharing] = useState(false);
   const pinned = page.pinned === true;
   const pinLabel = pinned ? t("botPanel.library.unpin") : t("botPanel.library.pin");
-  const open = () => void openPage({ pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title });
+  const opener = useRef<HTMLButtonElement>(null);
+  const open = () => setLibraryPage({ kind: "page", pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title, opener: opener.current });
   return (
     <LibraryRow
       attr={{ "data-library-page": page.id }}
@@ -577,7 +580,7 @@ function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }:
       )}
     >
       {(content) => (
-        <button type="button" data-page-open onClick={open} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
+        <button ref={opener} type="button" data-page-open onClick={open} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
           {content}
         </button>
       )}
@@ -586,7 +589,7 @@ function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }:
 }
 
 /** A page someone else shared in this bot's Library (#3128): you read it
- * through its reading link and ask the bot to refresh it; its creator and the
+ * through the reader on the main stage and ask the bot to refresh it; its creator and the
  * bot's owner remove it. */
 function SharedPageRow({ page, openMenus, onRefresh, onDelete }: {
   page: PublishedPageSummary;
@@ -595,7 +598,11 @@ function SharedPageRow({ page, openMenus, onRefresh, onDelete }: {
   onDelete: (page: PublishedPageSummary) => void;
 }) {
   const name = page.title || t("pages.untitled");
-  const open = () => { if (page.url) window.open(page.url, "_blank", "noopener,noreferrer"); };
+  const link = pageReadingUrl(page.url);
+  const opener = useRef<HTMLButtonElement>(null);
+  const open = () => {
+    if (link) setLibraryPage({ kind: "reader", title: name, path: `${new URL(link).pathname}?library=1`, opener: opener.current });
+  };
   return (
     <LibraryRow
       attr={{ "data-library-page": page.id, "data-library-shared-page": page.id }}
@@ -608,14 +615,14 @@ function SharedPageRow({ page, openMenus, onRefresh, onDelete }: {
       openMenus={openMenus}
       menu={(close) => (
         <>
-          <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} disabled={!page.url} onClick={() => { close(); open(); }} />
+          <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} disabled={!link} onClick={() => { close(); open(); }} />
           <MenuItem icon={<RefreshCw size={14} />} label={t("pages.refreshShared")} onClick={() => { close(); onRefresh(page); }} />
           {page.canRemove === true && <MenuItem icon={<Trash2 size={14} />} label={t("pages.deleteMenu")} onClick={() => { close(); onDelete(page); }} />}
         </>
       )}
     >
       {(content) => (
-        <button type="button" data-page-open disabled={!page.url} onClick={open} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
+        <button ref={opener} type="button" data-page-open disabled={!link} onClick={open} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
           {content}
         </button>
       )}

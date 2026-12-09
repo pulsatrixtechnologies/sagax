@@ -5,7 +5,7 @@
 // into the person's own pages as a draft, which they edit and publish like any
 // page. Nothing is published from here.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -16,7 +16,7 @@ import type { PublishedPageSummary } from "../../shared/published-pages";
 import { pageErrorText } from "./page-controls";
 import { refreshPageRead, type CachedPageRead } from "./pages-session";
 import { PageFrame } from "./PageViewer";
-import { DialogFrame, DialogLayer, PILL } from "./SettingsPrimitives";
+import { PILL } from "./SettingsPrimitives";
 
 /** The catalog keys of each sample's card. A sample the catalog does not
  * know reads in the words it ships with. */
@@ -57,33 +57,29 @@ export function SampleWindow({ sample, src, theme, busy, onStart, onClose }: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // M-20261208-107: show the sample on the same in-place stage as an app.
   return (
-    <DialogLayer onBackdropMouseDown={onClose}>
-      <DialogFrame
-        titleId={titleId}
-        title={words.title}
-        subtitle={words.summary}
-        closeLabel={t("pages.apps.closeSample")}
-        onClose={onClose}
-        closeRef={closeRef}
-        frameProps={{ "data-page-sample-window": sample.id }}
-        className="h-[calc(100dvh-48px)] max-w-[1400px]"
-        footerDivider
-        footer={(
-          <div className="flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2">
-            <p data-page-sample-note className="mr-auto min-w-0 text-[11.5px] text-ink-tertiary">
-              {t("pages.apps.sampleData")}
-              {caps && <span data-page-sample-caps className="block">{caps}</span>}
-            </p>
-            <button type="button" data-page-sample-start disabled={busy} onClick={onStart} className={PILL}>
-              {busy ? <Loader2 size={12} className="animate-spin" /> : t("pages.apps.useAsStart")}
-            </button>
-          </div>
-        )}
-      >
-        <PageFrame src={src} title={words.title} theme={theme} className="min-h-0 w-full flex-1 rounded-lg border border-hairline/40" />
-      </DialogFrame>
-    </DialogLayer>
+    <div role="region" aria-labelledby={titleId} data-page-sample-window={sample.id} className="absolute inset-0 z-[6] flex min-h-0 min-w-0 flex-col bg-app">
+      <div className="flex min-h-11 shrink-0 items-center gap-3 border-b border-hairline/40 px-3">
+        <button ref={closeRef} type="button" aria-label={t("pages.apps.closeSample")} title={t("pages.apps.closeSample")} onClick={onClose}
+          className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70">
+          <X size={15} aria-hidden="true" />
+        </button>
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 py-2">
+          <h2 id={titleId} className="min-w-0 truncate text-[13px] font-medium text-ink">{words.title}</h2>
+          <span data-page-sample-mark className="shrink-0 rounded-full bg-ink/[0.07] px-2 py-px text-[11.5px] text-ink-secondary">{t("pages.apps.sample")}</span>
+          <p className="w-full text-[12px] text-ink-secondary">{words.summary}</p>
+          <p data-page-sample-note className="text-[12px] text-ink-secondary">
+            {t("pages.apps.sampleData")}
+            {caps && <span data-page-sample-caps className="block">{caps}</span>}
+          </p>
+        </div>
+        <button type="button" data-page-sample-start disabled={busy} onClick={onStart} className={PILL}>
+          {busy ? <Loader2 size={12} className="animate-spin" /> : t("pages.apps.useAsStart")}
+        </button>
+      </div>
+      <PageFrame src={src} title={words.title} theme={theme} className="min-h-0 w-full flex-1" />
+    </div>
   );
 }
 

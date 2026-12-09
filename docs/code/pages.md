@@ -177,12 +177,14 @@ src/components/PageSamplesGallery.tsx) is a card of that grid: a still
 thumbnail of that preview, its name in the reader's
 language (`pages.sample.<name>.title` and `.summary`; a sample the catalog
 does not know reads in the words it ships with) and the "Sample" mark on its
-line. A press, or Open under its "⋯", shows the sample full size in a window
-over the app, without a copy: there, what it is, the "Sample data" note and
-what it declares it uses (`capabilityLine`). Use as a start (under the "⋯"
-or in that window) is the person's gesture: the copy lands beside the drafts
-at once, and nothing is published by it. `POST /api/pages/samples/:id/copy`
-is in CLIENT_ALLOW (server/auth/client-allow.ts): a person copies a sample
+line. A press, or Open under its "⋯", opens the sample on the whole surface,
+over the list as an open app covers it and with the same `inert` under it
+(M-20261208-107), without a copy: a bar on top holds its close, its name, the
+"Sample" mark, what it is, the "Sample data" note and what it declares it uses
+(`capabilityLine`). Use as a start (under the "⋯" or in that bar) is the
+person's gesture: the copy lands beside the drafts at once, and nothing is
+published by it. `POST /api/pages/samples/:id/copy` is in CLIENT_ALLOW
+(server/auth/client-allow.ts): a person copies a sample
 for themselves. Tests: `server/pages/published-pages.test.ts` ("Published
 apps: the samples gallery"), `src/components/PublishedPagesPage.dom.test.ts`,
 `src/components/SidebarProfileMenu.test.ts`, `src/lib/page-app-samples.test.ts`.

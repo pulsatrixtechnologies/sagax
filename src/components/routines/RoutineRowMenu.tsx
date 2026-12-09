@@ -8,7 +8,7 @@ import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNo
 import { createPortal } from "react-dom";
 
 import type { Routine, RoutineRun } from "@/lib/routines";
-import { openRoutineRun, type Action, type AppState, type Bot } from "@/state/store";
+import type { Action, AppState, Bot } from "@/state/store";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { canRunRoutineNow } from "./RunNowButton";
 import { t } from "@/lib/i18n";
@@ -61,7 +61,11 @@ export function routineRowActions({ routine, bot, state, dispatch, close, onOpen
   const live = routineLiveRun(state.routineRuns, routine.id);
   return {
     ...(live && editable ? { onStop: () => { close(); dispatch({ type: "cancelRoutineRun", runId: live.id }); } } : {}),
-    ...(!live && canRunRoutineNow(state.config, routine, bot) ? { onRunNow: () => { close(); dispatch({ type: "runRoutine", routineId: routine.id, onStarted: (run) => { dispatch({ type: "routineRunPatched", run }); openRoutineRun(dispatch, { runId: run.id, routineId: routine.id, botId: run.botId }); } }); } } : {}),
+    // M-20261208-123: launching a run updates its record in the background.
+    ...(!live && canRunRoutineNow(state.config, routine, bot) ? { onRunNow: () => {
+      close();
+      dispatch({ type: "runRoutine", routineId: routine.id, onStarted: (run) => dispatch({ type: "routineRunPatched", run }) });
+    } } : {}),
     ...(editable ? { onToggle: () => { close(); dispatch({ type: "updateRoutine", routineId: routine.id, patch: { enabled: !routine.enabled } }); } } : {}),
     ...(editable && onRename ? { onRename: () => { close(false); onRename(); } } : {}),
     onOpen: () => { close(false); onOpen(); },

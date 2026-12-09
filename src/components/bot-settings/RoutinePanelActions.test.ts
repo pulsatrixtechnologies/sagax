@@ -29,7 +29,7 @@ const routine = (enabled: boolean) => ({
 }) as unknown as Routine;
 const noop = () => {};
 const panel = (enabled: boolean) => renderToStaticMarkup(createElement(RoutinePanelActions, {
-  routine: routine(enabled), bot, onStarted: noop, onToggle: noop, onDelete: noop,
+  routine: routine(enabled), bot, onToggle: noop, onDelete: noop,
 }));
 const buttons = (markup: string) => [...markup.matchAll(/<button[^>]*>.*?<\/button>/g)].map((match) => match[0]);
 const iconOf = (button: string) => /lucide-([a-z-]+)/.exec(button.replace(/lucide lucide-/, "lucide-"))?.[1];
@@ -82,7 +82,7 @@ describe("a routine's action bar", () => {
 
   it("a read-only routine keeps Run now and hides Check, Pause and Delete", () => {
     const readOnly = { ...routine(true), canEdit: false, canRun: true, redacted: true } as Routine;
-    const markup = renderToStaticMarkup(createElement(RoutinePanelActions, { routine: readOnly, bot, onStarted: noop, onToggle: noop, onDelete: noop }));
+    const markup = renderToStaticMarkup(createElement(RoutinePanelActions, { routine: readOnly, bot, onToggle: noop, onDelete: noop }));
     expect(markup).toContain("data-run-now");
     expect(markup).not.toContain("data-routine-check");
     expect(markup).not.toContain("data-routine-toggle");

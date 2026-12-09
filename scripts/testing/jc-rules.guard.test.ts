@@ -39,6 +39,8 @@ import { describe, expect, it } from "vitest";
 
 import { AttentionCard } from "@/components/AttentionCard";
 import { RoutineRunCard } from "@/components/RoutineRunCard";
+import { routineRowActions } from "@/components/routines/RoutineRowMenu";
+import type { Routine, RoutineRun } from "@/lib/routines";
 import { initialState, openRoutineRun, reducer, type Action, type Message } from "@/state/store";
 import type { PersonAttentionCard } from "../../shared/person-attention";
 import { FULL_ACCESS_MARKER, FULL_ACCESS_SURFACES } from "../../server/approvals/full-access-gate.ts";
@@ -105,22 +107,42 @@ const attention: PersonAttentionCard = {
 // the chat's message bar covered, the Close Chat pill at the bottom) and
 // has Continue in the conversation again, which opens the bot's one
 // conversation, never a thread.
-describe("#2272 a routine run opens as its window over the chat, from every entry point", () => {
+// M-20261208-123: explicitly opening a run keeps that route. Starting a
+// routine by hand publishes the running record and leaves the current view.
+describe("#2272 explicit opens use the run window; M-20261208-123 manual starts stay in place", () => {
   const ENTRY_POINTS = [
     "state/store/model.ts", // View run, notifications, Inbox links, unified thread links
     "components/ChatView.tsx-parts/chips.tsx", // the run card in the chat (#1383 leaf)
     "components/GroupView.tsx",
-    "components/RoutineCalendarPage.tsx", // the grid, the Runs list, Run now
+    "components/RoutineCalendarPage.tsx", // the grid and the Runs list
     "components/bot-settings/RoutinesSection.tsx", // a routine's panel, its Runs list
     "components/bot-settings/ActivitySection.tsx",
     "components/group-panel/GroupRoutinesSection.tsx",
-    "components/routines/RoutineRowMenu.tsx",
     "components/routines/RoutineFolders.tsx",
     "components/widget/widget-device.ts",
   ];
 
-  it("every entry point goes through openRoutineRun", () => {
+  it("every explicit run opener goes through openRoutineRun", () => {
     for (const name of ENTRY_POINTS) expect(readSrc(name), name).toContain("openRoutineRun(");
+  });
+
+  it("a manual start from the row updates the run without navigating", () => {
+    const actions: Action[] = [];
+    const menu = routineRowActions({
+      routine: { id: "routine-1", canRun: true } as Routine,
+      bot: undefined,
+      state: initialState,
+      dispatch: (action) => actions.push(action),
+      close: () => {},
+      onOpen: () => {},
+    });
+    menu.onRunNow?.();
+    const start = actions[0];
+    expect(start).toMatchObject({ type: "runRoutine", routineId: "routine-1" });
+    if (start?.type !== "runRoutine") throw new Error("Run now did not start the routine");
+    const run = { id: "run-1", routineId: "routine-1", status: "running" } as RoutineRun;
+    start.onStarted?.(run);
+    expect(actions.slice(1)).toEqual([{ type: "routineRunPatched", run }]);
   });
 
   it("openRoutineRun opens the run's window on the bot's chat, even when its report is not loaded", () => {

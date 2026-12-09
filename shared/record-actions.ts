@@ -22,6 +22,7 @@ export const RECORD_ACTIONS = [
   "time.add", "time.update", "time.remove",
   "expense.add", "expense.update", "expense.remove",
   "schedule.add", "schedule.update", "schedule.remove", "schedule.done",
+  "task.add", "task.update",
   "configuration.add", "configuration.remove",
   "attachment.add", "attachment.remove",
   "contact.add", "contact.update", "contact.remove",
@@ -98,6 +99,7 @@ const PLAN_KIND: Rule = { type: "one", of: RECORD_PLAN_KINDS };
 const CONTACT_FIELDS: Record<string, Rule> = { first_name: TEXT(RECORD_NAME_MAX, 1), last_name: TEXT(RECORD_NAME_MAX), title: TEXT(RECORD_NAME_MAX), phone: TEXT(RECORD_PHONE_MAX), email: TEXT(RECORD_EMAIL_MAX) };
 /** A company's site. */
 const SITE_FIELDS: Record<string, Rule> = { name: TEXT(RECORD_NAME_MAX, 1), address: TEXT(RECORD_NAME_MAX), city: TEXT(RECORD_NAME_MAX), phone: TEXT(RECORD_PHONE_MAX) };
+const TASK_FIELDS: Record<string, Rule> = { summary: TEXT(RECORD_SUBJECT_MAX, 1), notes: TEXT(RECORD_LINE_NOTE_MAX), done: { type: "flag" } };
 const NOTHING = { id: false, fields: {} } as const;
 
 /** Each action: whether it names an entry, the fields it may set, the ones it must. */
@@ -118,6 +120,8 @@ const SHAPES: Record<RecordActionName, { id: boolean; fields: Record<string, Rul
   "schedule.update": { id: true, fields: { kind: PLAN_KIND, member: ID, start: WHEN, end: WHEN, subject: TEXT(RECORD_SUBJECT_MAX), where: ID }, required: ["kind"] },
   "schedule.remove": { id: true, fields: { kind: PLAN_KIND }, required: ["kind"] },
   "schedule.done": { id: true, fields: { kind: PLAN_KIND, done: { type: "flag" } }, required: ["kind", "done"] },
+  "task.add": { id: false, fields: TASK_FIELDS, required: ["summary"] },
+  "task.update": { id: true, fields: TASK_FIELDS, some: true },
   "configuration.add": { id: false, fields: { configuration: ID }, required: ["configuration"] },
   "configuration.remove": { id: true, fields: {} },
   "attachment.add": { id: false, fields: { name: TEXT(RECORD_FILE_NAME_MAX, 1), content_type: TEXT(100), base64: { type: "base64" } }, required: ["name", "base64"] },
@@ -187,6 +191,7 @@ export function parseRecordAction(body: unknown, recordKind?: string): RecordAct
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const raw = body as { action?: unknown; id?: unknown; set?: unknown };
   if (!isRecordActionName(raw.action)) return null;
+  if ((raw.action === "task.add" || raw.action === "task.update") && recordKind !== "ticket") return null;
   const shape = SHAPES[raw.action];
   const id = raw.id === undefined ? undefined : typeof raw.id === "string" && ENTRY_ID.test(raw.id) && !/^\.+$/.test(raw.id) ? raw.id : null;
   if (id === null || Boolean(id) !== shape.id) return null;

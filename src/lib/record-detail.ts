@@ -44,7 +44,7 @@ export interface RecordChoice {
 
 /** The sections the record window reads: each is one console section. A ticket's first, then a company's and a contact's, then a board's and an invoice's (M-20261127-101). */
 export const DETAIL_SECTIONS = [
-  "notes", "schedule", "activities", "time", "expenses", "configurations", "attachments",
+  "notes", "schedule", "activities", "tasks", "time", "expenses", "configurations", "attachments",
   "sheet", "contacts", "tickets", "projects", "opportunities", "agreements", "sites", "finance", "stats", "history",
   "document", "payments",
 ] as const;
@@ -94,6 +94,12 @@ export interface ActivityRow {
 /** What an activity is, for its icon. */
 export const ACTIVITY_KINDS = ["task", "email", "call", "meeting", "other"] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+export interface TicketTask {
+  id?: string;
+  summary: string;
+  done: boolean;
+  notes: string;
+}
 export interface TimeRow {
   id?: string;
   date: string;
@@ -285,6 +291,7 @@ type Lines = {
   activities: ActivityRow[];
   time: TimeRow[];
   expenses: ExpenseRow[];
+  tasks: TicketTask[];
   configurations: ConfigurationRow[];
   attachments: AttachmentRow[];
   sheet: never[];
@@ -448,6 +455,10 @@ export function parseDetailPage(tab: DetailSection, raw: unknown, download: (id:
     case "notes": return { next, page: { tab, lines: rows.map(r => ({
       ...optional({ id: idOf(r.id), authorRef: refOf(r.author_ref), on: short(r.on, 80) || undefined, onRef: refOf(r.on_ref) }),
       author: text(r.author), date: localMoment(r.timestamp, r.date), timestamp: text(r.timestamp), kind: text(r.kind), body: text(r.text),
+    })) } };
+    case "tasks": return { next, page: { tab, lines: rows.map((r) => ({
+      ...optional({ id: idOf(r.id) }),
+      summary: text(r.summary), notes: text(r.notes), done: r.done === true,
     })) } };
     case "time": {
       const totals = totalsOf(isObject(raw) ? raw.totals : undefined);

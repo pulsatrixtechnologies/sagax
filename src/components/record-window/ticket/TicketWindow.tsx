@@ -2,8 +2,8 @@
 // RecordCard.tsx) around a ticket's own body. The fields column at the left
 // stays beside every tab (M-20261127-105, version A, TicketSide.tsx); the
 // tabs sit over the right side only (M-20261127-106) and stay out of what
-// scrolls (M-20261127-134), in this order: Notes (open first), Schedule, Time
-// & expenses, Configurations, Attachments, Data last (M-20261127-118,
+// scrolls (M-20261127-134), in this order: Notes (open first), Schedule, Tasks
+// (M-20261209-030), Time & expenses, Configurations, Attachments, Data last (M-20261127-118,
 // M-20261128-152, D-20261127-010). No Overview tab. A tab with nothing in it
 // where nothing can be added is hidden (M-20261127-143); Data holds figures,
 // not entries, so it is hidden only when the console says there is nothing
@@ -20,15 +20,17 @@ import { TicketAttachmentsTab, TicketConfigurationsTab } from "./TicketListTabs"
 import { TicketNotesTab } from "./TicketNotesTab";
 import { planRows, TicketPlanTab } from "./TicketPlanTab";
 import { TicketSide, type TicketHours } from "./TicketSide";
+import { TicketTasksTab } from "./TicketTasksTab";
 import { timeTotals, TicketTimeTab } from "./TicketTimeTab";
 
-export const TICKET_TABS = ["notes", "plan", "time", "configurations", "attachments", "data"] as const;
+export const TICKET_TABS = ["notes", "plan", "tasks", "time", "configurations", "attachments", "data"] as const;
 export type TicketTab = (typeof TICKET_TABS)[number];
 
 /** The sections a tab reads. */
 const READS: Record<TicketTab, readonly DetailSection[]> = {
   notes: ["notes"],
   plan: ["schedule", "activities"],
+  tasks: ["tasks"],
   time: ["time", "expenses"],
   configurations: ["configurations"],
   attachments: ["attachments"],
@@ -76,6 +78,7 @@ export function TicketWindow({ card, detail, type, now, onScheduleMe, onDispatch
   const tabs: RecordTab<TicketTab>[] = [
     { id: "notes", label: t("recordWindow.tabs.notes"), count: notes, floor: notesRead === undefined && floor("notes"), canAdd: detail.can("note.add") },
     { id: "plan", label: t("recordWindow.tabs.plan"), count: planCount, floor: !planKnown && floor("schedule", "activities"), canAdd: detail.can("schedule.add") },
+    { id: "tasks", label: t("recordWindow.tabs.tasks"), count: counts.tasks ?? detail.section("tasks").page?.lines.length ?? 0, floor: floor("tasks"), canAdd: detail.can("task.add", true) },
     { id: "time", label: t("recordWindow.tabs.time"), count: timeCount, floor: floor("time", "expenses"), canAdd: detail.can("time.add") || detail.can("expense.add") },
     { id: "configurations", label: t("recordWindow.tabs.configurations"), count: counts.configurations, floor: floor("configurations"), canAdd: detail.can("configuration.add") },
     { id: "attachments", label: t("recordWindow.tabs.attachments"), count: counts.attachments, floor: floor("attachments"), canAdd: detail.can("attachment.add") },
@@ -98,6 +101,7 @@ export function TicketWindow({ card, detail, type, now, onScheduleMe, onDispatch
         <div role="tabpanel" id={`${id}-panel-${tab}`} aria-labelledby={`${id}-tab-${tab}`} data-record-ticket-tab={tab}>
           {tab === "notes" && <TicketNotesTab detail={detail} />}
           {tab === "plan" && <TicketPlanTab detail={detail} type={type} onScheduleMe={onScheduleMe} onDispatch={onDispatch} />}
+          {tab === "tasks" && <TicketTasksTab detail={detail} />}
           {tab === "time" && <TicketTimeTab detail={detail} tz={card.tz} />}
           {tab === "configurations" && <TicketConfigurationsTab detail={detail} />}
           {tab === "attachments" && <TicketAttachmentsTab detail={detail} />}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Headless screenshots of the record window (M-20261127-101): the ticket
- * window in each tab (Notes, Schedule, Time & expenses, Configurations,
+ * window in each tab (Notes, Schedule, Tasks, Time & expenses, Configurations,
  * Attachments, Data), the note being written, the Schedule's + menu and its
  * completed entries, the window narrow (one column), a company's window in
  * each tab and a contact's (M-20261127-140), the company drawn from its card
@@ -120,6 +120,9 @@ try {
         await page.keyboard.press("Escape");
         await page.locator("[data-record-show-done]").click();
         await shot("ticket-plan-done");
+        await tab("tasks");
+        await page.waitForSelector("[data-record-tab-panel=tasks] [data-record-list]", { timeout: 15_000 });
+        await shot("ticket-tasks");
         await tab("time");
         await page.waitForSelector("[data-record-entry]", { timeout: 15_000 });
         await shot("ticket-time");

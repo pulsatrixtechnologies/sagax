@@ -96,6 +96,8 @@ export interface WidgetPayload {
   /** A Booking's slot press, until the calendar tool answers (shared/widget-booking.ts). */
   booking?: WidgetBookingState;
   codeChange?: WidgetCodeChange;
+  /** Server-issued reference to a live routine schedule. */
+  routineScheduleId?: string;
 }
 
 /** Where a book_slot press stands. `pending` while the bot's calendar tool runs, `booked` only

@@ -849,6 +849,7 @@ import { BrowserNetworkDebug } from "./browser/browser-network-debug.ts";
 import { createScreenFrameSource } from "./computer/screen-frame-source.ts";
 import { screenFrameHash } from "./computer/screen-frame-gate.ts";
 import { RoutineRequestService } from "./routines/routine-requests.ts";
+import { createRoutineScheduleCards } from "./index-leaves/routineScheduleCards.ts";
 import { createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
 import { directApply, learnedSkillRuleCandidate, reviewedSkillNeedsCard, UNDO_STALE } from "./direct-apply.ts";
 import { createAgentCard } from "./widgets/chat-widgets.ts";
@@ -21100,6 +21101,7 @@ const routineReadinessDeps: RoutineReadinessDeps = {
   },
   computers: (routine, run, signal) => routineReadinessComputers(routine, run, signal),
 };
+const { routineWallClockZone, routineScheduleForChat } = createRoutineScheduleCards(getLeafHost);
 routines = new RoutineManager({
   postsEachResult: (run) => routineEffectivePostResults(run),
   readiness: (routine, run, mode) => checkRoutineReadiness(routine, run, routineReadinessDeps, mode),
@@ -21142,11 +21144,7 @@ routines = new RoutineManager({
       : undefined;
     return languageOfPerson(person && isPrincipalId(person) ? person : undefined);
   },
-  timeZoneFor: (routine) => {
-    if (IDENTITY.kind !== "perspicax" || !routine.botId) return undefined;
-    const person = effectiveRunAs({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) });
-    return (person && isPrincipalId(person) ? botSettings.person(person).timeZone : null) ?? undefined;
-  },
+  timeZoneFor: routineWallClockZone,
   emit: (payload) => {
     // 2026-11-04: a dispatch pass refreshes its KPI dashboard, no model turn
     if (payload.kind === "routine.run" && payload.run && typeof payload.run === "object") refreshDispatchKpiAfterRun(payload.run as RoutineRun);
@@ -24629,6 +24627,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
         bot,
         threadId: cardThread,
         input: body,
+        routineSchedule: (id) => routineScheduleForChat(id, owning, person, cardRoom?.id),
         // a card raised in the run's room is not the run's own line
         // (#4238: nor one raised in the person's conversation)
         ...(runRoom || personThread ? {} : { authored }),
@@ -36055,6 +36054,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   viewerId: (auth) => channelFilterViewerId(auth),
   scopeCaller: (auth, viewerId) => routineScopeCaller(auth, viewerId),
   scopeDeps: (auth, visible, viewerId) => routineScopeDeps(auth, visible as VisibleSet, viewerId),
+  scheduleTimeZone: routineWallClockZone,
   needsRun: (auth, botId) => routineNeedsRun(auth, botId),
   needsRunBody: NEEDS_RUN,
   createRefused: (auth, botId) => routineCreateRefused(auth, botId),

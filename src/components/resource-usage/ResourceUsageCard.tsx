@@ -22,7 +22,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { CHART_PALETTE } from "../ChartBlock";
 import { MessageBoundary } from "../MessageBoundary";
-import { SURFACE } from "../widget/WidgetMessage";
+import { SURFACE } from "../widget/widget-frame-style";
 import { ResourceSpark, type SparkSeries } from "./ResourceSpark";
 import { CORE_BARS_MAX, fullness, latest, niceRateMax, percentRange, seriesOf, stats } from "./resource-usage-model";
 import { useOnScreen, useResourceUsage } from "./use-resource-usage";

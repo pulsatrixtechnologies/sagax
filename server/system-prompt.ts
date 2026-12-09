@@ -324,7 +324,7 @@ export function customMcpPrompt(
 
 /** What each built-in plugin is for, said to the bot when its turn mounts it. */
 export const BUILTIN_PROMPT: Readonly<Record<BuiltinPluginId, string>> = {
-  rea: `Sagax gives you REA (MCP server "rea", rea-agents ${REA_VERSION}): reverse engineering of native binaries, .NET assemblies, APKs and JS/Electron apps, plus runtime observation. When a task needs to know what a program or file really does (an unknown executable, a DLL, an app bundle, a crash, a protocol), use its tools instead of guessing from strings. Its first call can take a minute while npx fetches it. A Hopper license or demo window it reports is the person's to answer; never run rea-agents setup.`,
+  rea: `Sagax gives you REA (MCP server "rea", rea-agents ${REA_VERSION}): reverse engineering of native binaries, .NET assemblies, APKs and JS/Electron apps, plus runtime observation. When a task needs to know what a program or file really does (an unknown executable, a DLL, an app bundle, a crash, a protocol), use its tools instead of guessing from strings. On the desktop, the first call can take a minute while npx fetches it. A Hopper license or demo window it reports is the person's to answer; never run rea-agents setup.`,
 };
 /** The ```cw sentence, built from the validator's own constants
  * (shared/cw-widgets/schema.ts) so it never names a family, a view or a

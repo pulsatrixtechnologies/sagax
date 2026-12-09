@@ -75,6 +75,16 @@ describe("REA built-in mounts", () => {
     expect(custom.rea).toMatchObject({ command: "sandbox-relay", ref: { scope: "bot", key: "builtin:rea", name: "rea" } });
   });
 
+  it("resolves the organization relay to the image's REA executable", () => {
+    const bot = { id: "b1" };
+    const [rea] = host(bot, "perspicax").scopedPluginMcp(bot, "me");
+    expect(rea.spec).toEqual({
+      command: "/opt/sagax/rea/bin/node",
+      args: ["/opt/sagax/rea/bin/rea", "mcp"],
+      env: expect.objectContaining({ REA_MCP_INPUT_SCHEMA_PROFILE: "compact" }),
+    });
+  });
+
   it("hands each caller a fresh copy of the spec", () => {
     const [first] = builtinPluginMcp({});
     (first.spec as { args: string[] }).args.push("setup");

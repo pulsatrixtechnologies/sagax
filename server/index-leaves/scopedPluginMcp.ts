@@ -27,7 +27,7 @@ function scopedPluginMcp(bot: { id: string; ownerUserId?: unknown }, principal: 
   // Built-in plugins (REA) come last: an installed server keeps its name.
   // On the desktop a missing runtime (npx) keeps it off the turn; its row
   // says so. An organization runs it in the person's sandbox.
-  const builtin = builtinPluginMcp(bot, host.IDENTITY.kind === "perspicax" ? {} : { runtimeMissing });
+  const builtin = builtinPluginMcp(bot, host.IDENTITY.kind === "perspicax" ? { sandbox: true } : { runtimeMissing });
   return [...declared, ...candidates.flatMap<ScopedPluginMcp>((server) => {
     const chosen = selected.find((plugin) => plugin.scope === server.scope && plugin.name === server.plugin);
     if (!chosen) return [];

@@ -33,19 +33,20 @@ export function commandOnPath(command: string, env: NodeJS.ProcessEnv = process.
 }
 
 /** A fresh copy of a built-in's launch spec (callers may rewrite it). */
-export function builtinPluginSpec(plugin: BuiltinPlugin): McpServerSpec {
-  return { command: plugin.spec.command, args: [...plugin.spec.args], env: { ...plugin.spec.env } } as McpServerSpec;
+export function builtinPluginSpec(plugin: BuiltinPlugin, sandbox = false): McpServerSpec {
+  const { command, args, env } = sandbox ? plugin.sandboxSpec : plugin.spec;
+  return { command, args: [...args], env: { ...env } };
 }
 
 /** The built-in MCP servers this bot mounts: on for the bot, and, on the
  * desktop, a runtime to start them (an organization runs them in the
- * person's sandbox, whose relay answers a missing runtime itself). */
+ * person's sandbox, from its image). */
 export function builtinPluginMcp(
   bot: { builtinPlugins?: Record<string, boolean> } | null | undefined,
-  options: { runtimeMissing?: (plugin: BuiltinPlugin) => boolean } = {},
+  options: { sandbox?: boolean; runtimeMissing?: (plugin: BuiltinPlugin) => boolean } = {},
 ): BuiltinPluginMcp[] {
   return BUILTIN_PLUGINS.flatMap((plugin) => builtinPluginEnabled(bot, plugin.id) && !options.runtimeMissing?.(plugin)
-    ? [{ key: plugin.key, plugin: plugin.id, name: plugin.mcpName, spec: builtinPluginSpec(plugin), dir: "" as const, scope: "bot" as const }]
+    ? [{ key: plugin.key, plugin: plugin.id, name: plugin.mcpName, spec: builtinPluginSpec(plugin, options.sandbox), dir: "" as const, scope: "bot" as const }]
     : []);
 }
 

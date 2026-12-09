@@ -19,7 +19,9 @@ struct ChatWidgetMessageView: View {
     let fallback: AnyView
 
     var body: some View {
-        if case let .bot(bot) = chat, let payload = message.drawableWidget, let root = payload.root {
+        if let id = message.widget?.routineScheduleId {
+            RoutineScheduleWidgetView(routineId: id, fallback: fallback).id(id)
+        } else if case let .bot(bot) = chat, let payload = message.drawableWidget, let root = payload.root {
             // update_widget renumbers node ids: a new revision starts the card again
             ChatWidgetCard(botId: bot.id, threadId: chat.threadId, messageId: message.id, payload: payload, root: root)
                 .id("\(message.id)-\(payload.rev)")

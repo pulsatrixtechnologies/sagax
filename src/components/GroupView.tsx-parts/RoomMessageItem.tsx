@@ -12,6 +12,7 @@ import { SecretRequestCard } from "../SecretRequestCard";
 import { SignInRequestCard } from "../SignInRequestCard";
 import { MessageBoundary } from "../MessageBoundary";
 import { QuestionCard } from "../QuestionCard";
+import { RoutineScheduleWidget } from "../widget/RoutineScheduleWidget";
 import { ApprovalCard, approvalCardStaysInChat } from "../ApprovalCard";
 import { OptionCard } from "../OptionCard";
 import type { AccessNoticePlace } from "@/lib/access-notice";
@@ -230,6 +231,8 @@ export function RoomMessageItem({
       <RosterLine note={m.roster} />
     ) : m.kind === "routines" && m.routineToggle ? (
       <ConversationRoutineToggle message={m} />
+    ) : m.kind === "text" && m.widget?.routineScheduleId ? (
+      <RoutineScheduleWidget routineId={m.widget.routineScheduleId} fallbackText={m.text ?? ""} />
     ) : m.kind === "text" && (m.text || m.attachments?.length) ? (
       !user && isPureLeakedSystemHarnessMessage(m.text) && !m.attachments?.length ? null : (
         <RoomTextMessage

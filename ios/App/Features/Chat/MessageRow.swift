@@ -911,7 +911,9 @@ private struct OptionsCardBody: View {
     let splitForms: Bool
 
     var body: some View {
-        if message.card?.roleTransition != nil {
+        if let id = message.widget?.routineScheduleId, message.card?.undone != true {
+            RoutineScheduleWidgetView(routineId: id, fallback: AnyView(CardView(chat: chat, message: message))).id(id)
+        } else if message.card?.roleTransition != nil {
             // 2026-11-05 (the owner): no "Agit comme" card in the chat
             EmptyView()
         } else if message.card?.phoneCallConsent != nil {

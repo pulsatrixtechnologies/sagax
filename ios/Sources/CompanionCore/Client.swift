@@ -1541,6 +1541,10 @@ public struct CompanionClient: Sendable {
         return data
     }
 
+    public func routineSchedule(id: String, language: String) async throws -> RoutineScheduleDetail {
+        try await send(makeRequest("GET", "/api/routines/\(id)?schedule=1&lang=\(language)"), as: RoutineScheduleDetail.self)
+    }
+
     public func createRoutine(_ input: RoutineInput) async throws -> Routine {
         guard input.schedule.type != .unknown else {
             throw APIError.transport("Choose a supported schedule before saving this routine.")

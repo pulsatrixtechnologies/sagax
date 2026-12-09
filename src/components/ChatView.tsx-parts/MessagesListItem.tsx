@@ -455,7 +455,7 @@ export function MessagesListItem({
       return <MessageBoundary fallbackText={m.text ?? ""}><OutboundCard message={m} /></MessageBoundary>;
     }
     // a widget row whose tree never arrived still reads as its text
-    switch (m.kind === "widget" && !m.widget ? "text" : (isSuggestionsWidget(m.widget?.root) || isCodeChangeWidget(m.widget?.root)) ? "widget" : m.kind) {
+    switch (m.kind === "widget" && !m.widget ? "text" : (m.widget?.routineScheduleId || isSuggestionsWidget(m.widget?.root) || isCodeChangeWidget(m.widget?.root)) ? "widget" : m.kind) {
       case "access":
         // #3656: a row of the history, tied to the message that got no answer
         return accessPlace ? (

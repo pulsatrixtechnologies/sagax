@@ -7,6 +7,7 @@
 // Both tools arrive on the internal options-card route, whose handler calls
 // createAgentCard: a body with `tool` is a widget call, a body without one is
 // the Watcher's legacy options card, unchanged.
+import { routineScheduleWidgetId } from "../../shared/widget-routine-schedule.ts";
 import type { PageSourceChange, PageSourceDigest } from "../pages/published-pages.ts";
 import {
   parseWidgetInput, resolveWidgetAction, widgetActions, widgetAnswerProblem, widgetFields, widgetToText, WIDGET_LIMITS,
@@ -152,6 +153,7 @@ export function createAgentCard(args: {
   bot: { id: string; name: string; color: MausColor };
   threadId: string;
   input: unknown;
+  routineSchedule?: (id: string) => { text: string; widget: WidgetPayload } | undefined;
   /** Told the row a widget call wrote. The calling turn's own session made
    * it, so it must not be offered back to that session as a message it has
    * not seen (server/context/delta-context.ts Handoffs.authored). */
@@ -264,25 +266,41 @@ export function createAgentCard(args: {
       french: turnLanguage(lastPersonText(store.messagesFor(threadId)), args.personLanguage) === "fr", authored: args.authored,
     });
   }
-  const widget = canonicalWidget(input);
+  const routineId = routineScheduleWidgetId(input.widget);
+  const schedule = routineId ? args.routineSchedule?.(routineId) : undefined;
+  if (routineId && !schedule) return { ok: false, status: 404, error: "That routine schedule is unavailable in this conversation." };
+  const widget = schedule
+    ? { ok: true as const, root: schedule.widget.root, text: schedule.text, masked: false }
+    : canonicalWidget(input);
   if (!widget.ok) return widget;
   const suggestions = isSuggestionsWidget(widget.root);
-  if (room && !suggestions) return { ok: false, status: 409, error: ROOM_REFUSAL };
-  const kind = suggestions ? "text" : "widget";
+  if (room && !suggestions && !schedule) return { ok: false, status: 409, error: ROOM_REFUSAL };
+  const kind = suggestions || schedule ? "text" : "widget";
 
   if (input.tool === "show_widget") {
+    if (schedule) {
+      // A proposal already updated in this exchange is the current schedule card.
+      const exchange = store.messagesFor(threadId);
+      const ownCard = exchange.slice(exchange.findLastIndex(message => message.role === "user") + 1).findLast(message =>
+        message.widget?.routineScheduleId === routineId && !message.card?.undone &&
+        (room ? message.from?.botId === bot.id : !message.from || message.from.botId === bot.id));
+      if (ownCard) return { ok: true, messageId: ownCard.id };
+    }
     // Direct rows omit the author so they replay as the bot's own lines.
     const from = room ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {};
-    const message = store.appendMessage(threadId, { role: "bot", kind, text: widget.text, widget: { v: 1, root: widget.root }, ...from });
+    const message = store.appendMessage(threadId, { role: "bot", kind, text: widget.text, widget: schedule?.widget ?? { v: 1, root: widget.root }, ...from });
     args.authored?.(message.id);
     return { ok: true, messageId: message.id, ...(widget.masked ? { masked: true as const } : {}) };
   }
 
   const existing = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
   if (existing?.widget?.codeChange) return { ok: false, status: 409, error: "A code proposal is fixed once shown." };
-  if (!existing?.widget || (existing.kind !== "widget" && !isSuggestionsWidget(existing.widget.root)) ||
+  if (!existing?.widget || (existing.kind !== "widget" && !existing.widget.routineScheduleId && !isSuggestionsWidget(existing.widget.root)) ||
       (room ? existing.from?.botId !== bot.id : existing.from && existing.from.botId !== bot.id)) {
     return { ok: false, status: 404, error: NO_SUCH_WIDGET };
+  }
+  if (existing.widget.routineScheduleId && existing.widget.routineScheduleId !== routineId) {
+    return { ok: false, status: 409, error: "A routine schedule widget keeps its routine." };
   }
   if (existing.widget.settled) return { ok: false, status: 409, error: "The person already answered that widget. Show a new one." };
   // A new tree renumbers its nodes: the revision lets a press made on the old
@@ -291,7 +309,7 @@ export function createAgentCard(args: {
   const patched = store.patchMessage(threadId, existing.id, {
     ...(kind !== existing.kind ? { kind } : {}),
     text: widget.text,
-    widget: { v: 1, root: widget.root, rev },
+    widget: { ...(schedule?.widget ?? { v: 1, root: widget.root }), rev },
   });
   if (!patched) return { ok: false, status: 404, error: NO_SUCH_WIDGET };
   args.authored?.(patched.id);

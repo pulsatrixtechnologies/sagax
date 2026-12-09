@@ -7364,7 +7364,7 @@
   "botSettings.nav.skills": "Compétences",
   "computer.more": "Autres actions de l'ordinateur",
   "botPanel.moreOptions": "Plus d'options",
-  "routines.activeSchedule": "Active",
+  "routines.activeSchedule": "Actif",
   "routines.allStatuses": "Tous les états",
   "routines.continuityHelp": "Chaque exécution commence par le compte rendu de la précédente, pour que le bot sache ce qu'il a trouvé la dernière fois. Utile pour des vérifications comme l'assurance qualité ou la surveillance.",
   "routines.runOnStartupLabel": "Exécuter aussi au démarrage de Sagax",

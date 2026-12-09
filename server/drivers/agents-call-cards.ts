@@ -8,6 +8,7 @@ import { isCodeChangeWidget, parseCodeChangeInput } from "../../shared/widget-co
 // All three post to the one internal card route. server/widgets/chat-widgets.ts
 // (createAgentCard) tells them apart by the body's `tool` and is where a
 // widget is stored; the checks here only save a round trip.
+import { routineScheduleWidgetId } from "../../shared/widget-routine-schedule.ts";
 import { ASK_CHOICE_TOOL, parseAskChoiceInput, parseOptionsCardInput, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
 import { parsePageProposal } from "../../shared/published-pages.ts";
 import { parseWidgetInput, widgetAdvice } from "../../shared/widget.ts";
@@ -264,8 +265,9 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
   // trip and reads the same sentence either way.
   const widget = args.widget;
   const proposal = isCodeChangeWidget(widget);
-  const parsed = proposal ? parseCodeChangeInput(widget) : parseWidgetInput(widget);
-  if (!parsed.ok) return { text: parsed.error, isError: true };
+  const requested = routineScheduleWidgetId(widget);
+  const parsed = proposal ? parseCodeChangeInput(widget) : requested ? undefined : parseWidgetInput(widget);
+  if (parsed && !parsed.ok) return { text: parsed.error, isError: true };
   const updating = name === "update_widget";
   if (updating && (typeof args.widget_id !== "string" || !args.widget_id.trim())) {
     return { text: "widget_id: is required, the id show_widget returned.", isError: true };
@@ -284,7 +286,8 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
     : "";
   // What parses but misleads: a list with nothing to choose, a time or a date to type.
   if (proposal) return { text: `${updating ? "Updated" : "Shown as"} code proposal ${messageId}. The file is unchanged. End the turn without editing it. The person can apply or reject it on the card.` };
-  const advice = widgetAdvice(parsed.value as WidgetRoot);
+  if (requested) return { text: `Routine schedule shown as widget ${messageId}. It has its own controls and needs no reply.` };
+  const advice = parsed?.ok ? widgetAdvice(parsed.value as WidgetRoot) : undefined;
   return {
     text: (updating
       ? `Updated widget ${messageId}.`

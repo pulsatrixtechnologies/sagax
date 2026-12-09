@@ -690,3 +690,24 @@ describe("choose_page_target (#2048)", () => {
     })).toMatchObject({ ok: false, status: 409 });
   });
 });
+
+describe("routine schedule reference", () => {
+  it("stores only the server-provided schedule and updates the same widget", () => {
+    const fake = fakeStore();
+    const widget = { type: "Card", presentation: "routine_schedule", routineId: "routine-a", title: "Model title" };
+    const input = { tool: "show_widget", widget, fallback_text: "Model text" };
+    const args = { store: fake.store, bot: SCOUT, threadId: THREAD, input };
+    expect(createAgentCard(args)).toMatchObject({ ok: false, status: 404 });
+    expect(fake.rows(THREAD)).toHaveLength(0);
+    const routineSchedule = () => ({
+      text: "Library loans\nMonday at 9:00 AM",
+      widget: { v: 1 as const, root: { type: "Card", id: "n0", title: "Library loans" }, routineScheduleId: "routine-a" },
+    });
+    expect(createAgentCard({ ...args, routineSchedule })).toMatchObject({ ok: true, messageId: "m1" });
+    expect(createAgentCard({ ...args, routineSchedule, input: { tool: "update_widget", widget_id: "m1", widget } })).toMatchObject({ ok: true, messageId: "m1" });
+    expect(fake.rows(THREAD)).toEqual([expect.objectContaining({
+      kind: "text", text: "Library loans\nMonday at 9:00 AM",
+      widget: expect.objectContaining({ routineScheduleId: "routine-a", rev: 1 }),
+    })]);
+  });
+});

@@ -10,6 +10,7 @@ import {
 
 import { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";
 import { isSuggestionsWidget, suggestionsInput, suggestionsText } from "./widget-suggestions.ts";
+import type { WidgetNode, WidgetRoot } from "./widget-node.ts";
 
 export { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";
 
@@ -66,17 +67,7 @@ export interface WidgetButtonSpec {
   action: WidgetAction;
 }
 
-/** One canonical node. `id` is assigned here ("n1", "n2", ... in document
- * order) and is how a press names its button. Props are per type; see the spec. */
-export interface WidgetNode {
-  type: string;
-  id: string;
-  children?: WidgetNode[];
-  [prop: string]: unknown;
-}
-
-/** A canonical root: type "Card" or "ListView". */
-export type WidgetRoot = WidgetNode;
+export type { WidgetNode, WidgetRoot } from "./widget-node.ts";
 
 /** A widget that took its one answer: it folds to a line and takes no more presses. */
 export interface WidgetSettled {

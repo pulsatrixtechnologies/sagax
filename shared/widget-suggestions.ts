@@ -1,4 +1,4 @@
-import type { WidgetRoot } from "./widget.ts";
+import type { WidgetRoot } from "./widget-node.ts";
 import { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";
 
 export function isSuggestionsWidget(root: WidgetRoot | undefined): boolean {

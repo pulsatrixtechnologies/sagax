@@ -59,8 +59,8 @@ export function SampleWindow({ sample, src, theme, busy, onStart, onClose }: {
   }, [onClose]);
   // M-20261208-107: show the sample on the same in-place stage as an app.
   return (
-    <div role="region" aria-labelledby={titleId} data-page-sample-window={sample.id} className="absolute inset-0 z-[6] flex min-h-0 min-w-0 flex-col bg-app">
-      <div className="flex min-h-11 shrink-0 items-center gap-3 border-b border-hairline/40 px-3">
+    <div role="region" aria-labelledby={titleId} data-page-sample-window={sample.id} className="window-no-drag absolute inset-0 z-[6] flex min-h-0 min-w-0 flex-col bg-app">
+      <div className="window-drag flex min-h-11 shrink-0 items-center gap-3 border-b border-hairline/40 px-3">
         <button ref={closeRef} type="button" aria-label={t("pages.apps.closeSample")} title={t("pages.apps.closeSample")} onClick={onClose}
           className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70">
           <X size={15} aria-hidden="true" />

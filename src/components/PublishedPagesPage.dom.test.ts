@@ -253,6 +253,11 @@ describe("the published pages page", () => {
     const opened = document.querySelector('[data-page-sample-window="sample-service-desk"]')!;
     // M-20261208-107: the app stage covers the gallery without a modal.
     expect(opened.getAttribute("role")).toBe("region");
+    expect(opened.classList.contains("window-no-drag")).toBe(true);
+    const toolbar = opened.querySelector(":scope > .window-drag");
+    expect(toolbar?.querySelectorAll("button")).toHaveLength(2);
+    expect(toolbar?.querySelector("[data-page-sample-start]")).not.toBeNull();
+    expect(toolbar?.querySelector("iframe")).toBeNull();
     expect(host.querySelector("[data-my-apps-list]")!.hasAttribute("inert")).toBe(true);
     const frame = opened.querySelector("iframe[data-page-viewer-frame]") as HTMLIFrameElement;
     expect(frame.getAttribute("src")).toBe("/pages/preview/sample-service-desk/1?bare=1&theme=light");

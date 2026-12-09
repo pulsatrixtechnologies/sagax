@@ -128,9 +128,11 @@ const matches = (element: Element, selector: string) => {
  * attribute: happy-dom's CSSStyleDeclaration drops the Electron-only
  * property, so inline styles are checked on server markup; a rendered
  * useCaptionChrome().dragProps keeps its data-window-drag), else styles.css. */
-const region = (element: Element): "drag" | "no-drag" | null => {
+type Region = "drag" | "no-drag" | "none";
+const region = (element: Element): Region | null => {
   const inline = /(?:^|;)\s*-webkit-app-region:\s*([^;]+)/.exec(element.getAttribute("style") ?? "")?.[1].trim();
   if (inline === "drag" || inline === "no-drag") return inline;
+  if (element.classList.contains("[-webkit-app-region:initial]")) return "none";
   if (element.classList.contains("window-drag") || element.hasAttribute("data-window-drag")) return "drag";
   if (noDragSelectors.some((selector) => matches(element, selector))) return "no-drag";
   return null;
@@ -143,7 +145,7 @@ const markup = (node: ReactNode) => {
 };
 /** An element's -webkit-app-region as Blink computes it: its own, else its
  * parent's (the property inherits; headless Chromium reports it so). */
-const effective = (element: Element | null): "drag" | "no-drag" | null => {
+const effective = (element: Element | null): Region | null => {
   for (let node = element; node; node = node.parentElement) {
     const own = region(node);
     if (own) return own;
@@ -376,21 +378,42 @@ describe("a page's own window: its header keeps clear of the system's buttons an
     }
   });
 
-  it("a page over its conversation (the main window): the bar floats over the page with a bot chat's top fade, the app's column under it, no room, no strip, no drawn buttons", async () => {
+  it.each([
+    { where: "over its conversation", chatOpen: false },
+    { where: "beside its conversation", chatOpen: true },
+    { where: "from My apps", chatOpen: undefined },
+  ])("$where: the floating bar drags between its controls", async ({ chatOpen }) => {
     delete window.artifactWindowSelf;
     const { PageSurface } = await load("win32");
-    draw(createElement(PageSurface, { pageId: "abcdefgh12345678", onClose: () => {} } as never));
+    const chat = chatOpen === undefined ? undefined : { open: chatOpen, onToggle: vi.fn() };
+    draw(createElement(PageSurface, {
+      pageId: "abcdefgh12345678",
+      onClose: vi.fn(),
+      ...(chat ? { chat } : { follow: "quiet" }),
+    }));
     await flush();
     const header = host.querySelector("[data-page-header]") as HTMLElement;
+    const strip = header.querySelector("[data-page-drag]")!;
+    expect(effective(strip)).toBe("drag");
+    expect(span(strip)).toEqual(span(header));
     expect(header.className).not.toContain("pe-[140px]");
     expect(header.className).not.toContain("ps-20");
-    expect(host.querySelector("[data-page-drag]")).toBeNull();
     expect(host.querySelector("button[aria-label='Close']")).toBeNull();
-    expect((host.querySelector("[data-page-surface]") as HTMLElement).className).toContain("window-no-drag");
-    // the bar floats, as before; M-20261207-049: it carries a bot chat's top
-    // fade, whose band is the page's ground, so the app's column starts
-    // under the bar instead of at the top edge (the band would hide the app's
-    // first row); only the fade's short reach falls over the app
+    expect(effective(header.parentElement)).toBe("no-drag");
+    for (const selector of ["[data-page-close]", "[data-page-title]", "[data-page-pin-bar]", "[data-page-more]", "[data-page-fullscreen]", "[data-page-share]"]) {
+      expect(header.querySelector(selector), selector).not.toBeNull();
+    }
+    expect(Boolean(header.querySelector("[data-page-chat-toggle]"))).toBe(Boolean(chat));
+    for (const button of header.querySelectorAll("button")) {
+      expect(effective(button), button.outerHTML.slice(0, 80)).toBe("no-drag");
+      expect(after(strip, button)).toBe(true);
+    }
+    // The body overlaps the strip but must leave it intact in DOM order.
+    const body = host.querySelector("[data-page-body]")!;
+    expect(effective(body)).toBe("none");
+    expect(after(strip, body)).toBe(true);
+    expect(overlaps(span(strip), span(body))).toBe(true);
+    // Keep the floating layout and the app below the band (M-20261207-049).
     for (const name of ["absolute", "inset-x-0", "top-0"]) expect(header.classList.contains(name), name).toBe(true);
     for (const name of ["relative", "bg-app", "border-b"]) expect(header.classList.contains(name), name).toBe(false);
     expect(header.querySelector(':scope > [data-chat-edge-fade="top"]')).not.toBeNull();

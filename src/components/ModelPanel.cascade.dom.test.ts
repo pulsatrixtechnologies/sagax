@@ -343,6 +343,27 @@ describe("Custom", () => {
     expect(given.onPick).toHaveBeenCalledWith(expect.objectContaining({ instanceId: "claude-b", modelId: "opus", pinAccount: true }));
   });
 
+  // Review of #6748 (issue #6747): the cascade used to strip the local
+  // model's source line, so Custom > Local with a single source named neither
+  // the account (the level is skipped) nor the model's source. The source
+  // stays under the model when the account level is skipped; the flat list
+  // covered by ModelPicker.simple.test.ts before the mode menu showed it.
+  it("Local with one source keeps the source under the model when the account level is skipped", () => {
+    render({
+      sections: [...sections(), {
+        key: "computer", label: "Local",
+        rows: [row("deskstudioabc", "shared-model", { subtext: "Shared by Ada Nimbus" })],
+      }],
+    });
+    click('[data-mode-row="all"]');
+    click('[data-model-cascade-provider="local"]');
+    expect(panel()).toBe("models");
+    expect(panels()).toEqual(["root", "providers", "models"]);
+    const option = find("[data-model-option]");
+    expect(option.textContent).toContain("shared-model");
+    expect(option.querySelector("[data-model-panel-description]")?.textContent).toBe("Shared by Ada Nimbus");
+  });
+
   it("a provider with a single account skips the account panel, there and back", () => {
     render();
     click('[data-mode-row="all"]');

@@ -31,6 +31,18 @@ describe("viewer bot override store", () => {
     if (process.platform !== "win32") expect(statSync(join(dir, "viewer-bot-overrides.json")).mode & 0o777).toBe(0o600);
     expect(() => store.getAll("local-owner")).toThrow(/not a person/);
   });
+
+  it("keeps a viewer's mode and drops it when they pin a model", () => {
+    const dir = mkdtempSync(join(tmpdir(), "viewer-mode-"));
+    const store = createViewerBotOverrideStore(dir, () => 2000);
+    expect(store.put(ADA, "bot-1", { mode: "expert", model: null })).toMatchObject({ mode: "expert" });
+    expect(store.getOne(ADA, "bot-1")?.model).toBeUndefined();
+    expect(createViewerBotOverrideStore(dir).getOne(ADA, "bot-1")?.mode).toBe("expert");
+    expect(store.put(ADA, "bot-1", { mode: null, model: { instanceId: "grok", model: "grok-4" } })).toMatchObject({
+      model: { instanceId: "grok", model: "grok-4" },
+    });
+    expect(store.getOne(ADA, "bot-1")?.mode).toBeUndefined();
+  });
 });
 
 type Answer = { status: number; body: unknown };

@@ -228,10 +228,11 @@ export function RoutineList({ routines, viewerPrincipalId, runs, bots, loading, 
                 ) : <span data-routine-title className={cn("block truncate text-ink", leadingClock ? "text-[14px]/[18px]" : "text-[13px]/[18px]")}>{title}</span>}
                 {upcoming ? (
                   <span data-routine-when={when} title={[botName ? `${botName} · ${when}` : when, watchWords, fullWhen !== when ? fullWhen : null].filter(Boolean).join("\n")} className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
-                    {bot && <BotAvatar bot={bot} size={16} animated={false} />}
-                    {botName && <span data-routine-bot className="min-w-0 truncate">{botName}</span>}
-                    {botName && <span aria-hidden="true" className="shrink-0">·</span>}
-                    <span className="max-w-full shrink-0 truncate">{when}</span>
+                    {bot && <span aria-hidden="true" className="inline-flex shrink-0"><BotAvatar bot={bot} size={16} animated={false} /></span>}
+                    {/* M-20261208-075: the avatar says whose it is (its name is in the tooltip); the time keeps the line
+                        and ends with an ellipsis instead of being cut at the card's edge */}
+                    {botName && <span data-routine-bot className="sr-only">{botName}</span>}
+                    <span className="min-w-0 truncate">{when}</span>
                   </span>
                 ) : <span data-routine-when={whenLine} data-routine-paused={paused && !autoPaused ? "" : undefined} data-routine-watch={whenLine === watchWords ? "" : undefined} title={whenTitle || undefined} className="block truncate text-[12px] leading-4 text-ink-secondary">{showBot && botName && <span data-routine-bot className="inline-flex max-w-[40%] items-center gap-1 align-bottom">{bot && <BotAvatar bot={bot} size={14} animated={false} />}<span className="truncate">{botName}</span></span>}{showBot && botName && <span aria-hidden="true">{" · "}</span>}
                   {autoPaused

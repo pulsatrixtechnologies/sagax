@@ -128,7 +128,8 @@ export function RoutinesProfileCalendar({ m, CalendarGrid, query, loading, error
       </div>
       {error ? <p role="alert" className="text-[13px] text-danger">{t("routines.loadError")}</p>
         : loading ? <p role="status" className="text-[13px] text-ink-secondary">{t("routines.loading")}</p>
-        : items.length === 0 && <PageEmpty title={t(search ? "routinesOverview.noMatch" : "routines.upcoming.empty")}>{search ? t("routinesProfile.noMatchLine") : undefined}</PageEmpty>}
+        // M-20261208-075: an empty week is an empty grid, not a banner over it; only a search that finds nothing says so
+        : items.length === 0 && search && <PageEmpty title={t("routinesOverview.noMatch")}>{t("routinesProfile.noMatchLine")}</PageEmpty>}
       <div className={m.botsOpen ? "grid min-w-0 gap-3 @min-[800px]/profile:grid-cols-[minmax(0,1fr)_220px]" : "grid min-w-0"}>
         <div className="min-w-0">
           <div className="hidden h-[440px] min-w-0 @min-[560px]/profile:flex">

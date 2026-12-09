@@ -49,12 +49,14 @@ describe("upcoming routines", () => {
 });
 
 describe("the upcoming rows", () => {
-  it("reuse the list's row with the bot and the next run in words, no Active pill and no switch", () => {
+  it("keep the bot's accessible name and the next run in words, no Active pill and no switch", () => {
     vi.useFakeTimers({ now: NOW });
     const markup = renderToStaticMarkup(createElement(RoutineList, { variant: "upcoming", routines: [base], runs: [], bots: [bot], onOpen: vi.fn() }));
     expect(markup).toContain("data-routine-row");
     expect(markup).toContain("Morning brief");
-    expect(markup).toMatch(/data-routine-bot[^>]*>Scout</);
+    // M-20261208-075: the avatar and time fit the card while the bot name stays available.
+    expect(markup).toMatch(/data-routine-bot[^>]*class="sr-only"[^>]*>Scout</);
+    expect(markup).toMatch(/title="Scout · Today at 9:00/);
     expect(markup).toMatch(/data-routine-when="Today at 9:00/);
     expect(markup).not.toContain("data-routine-state");
     expect(markup).not.toContain(">Active<");

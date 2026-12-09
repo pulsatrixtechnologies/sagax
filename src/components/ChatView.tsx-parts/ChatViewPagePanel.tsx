@@ -104,7 +104,7 @@ export function ChatViewPagePanel({
         <div ref={approvalSlot} className="contents" />
       </ComposerWaitingOverlay>
       <div data-composer-waiting-gap="" className="relative flow-root">
-      <PageBotStatus
+        <PageBotStatus
           status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}
           name={bot.name}
           avatar={<BotAvatar bot={bot} primary={isViewersPrimaryBot(bot, viewerActorId(state.config))} state={stateForBot({ ...bot, messages })} agentState={agentStateForBot({ ...bot, messages })} size={22} />}

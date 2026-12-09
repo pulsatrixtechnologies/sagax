@@ -1,8 +1,13 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createXPostCard } from "./xPostCard.ts";
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1]), { headers: { "content-type": "image/png" } })));
+});
+afterEach(() => vi.unstubAllGlobals());
 
 function setup() {
   const messages = [{ id: "m1", role: "bot", text: "```x-post\n{}\n```", from: { botId: "b1", name: "Bot" } } as any];
@@ -14,7 +19,7 @@ function setup() {
   };
   const asked: any[] = [];
   const host: any = {
-    store, DATA_DIR: "/tmp/none", appendDecision: vi.fn(),
+    store, DATA_DIR: mkdtempSync(join(tmpdir(), "x-draft-")), appendDecision: vi.fn(),
     languageOfRequest: () => "en",
     emailDraftBot: () => ({ bot: { id: "b1", name: "Bot" } }),
     cwActionActor: () => ({ id: "actor" }),
@@ -110,7 +115,7 @@ describe("the X draft card's Post (#4638)", () => {
 
 describe("the posted card carries the account that posted (#4640)", () => {
   const dir = mkdtempSync(join(tmpdir(), "x-account-"));
-  function turn() {
+  function turn(dataDir = dir) {
     const rows: any[] = [];
     const store = {
       messagesFor: () => rows,
@@ -120,7 +125,7 @@ describe("the posted card carries the account that posted (#4640)", () => {
       botByThread: () => ({ id: "b1", name: "Bot", color: "#fff" }),
       bot: (id: string) => ({ id, name: "Bot", color: "#fff" }),
     };
-    const host: any = { store, DATA_DIR: dir, appendDecision: vi.fn(), languageOfRequest: () => "en", emailDraftBot: () => ({ bot: { id: "b1" } }) };
+    const host: any = { store, DATA_DIR: dataDir, appendDecision: vi.fn(), languageOfRequest: () => "en", emailDraftBot: () => ({ bot: { id: "b1" } }) };
     return { card: createXPostCard(() => host), rows, host };
   }
   const ME = JSON.stringify({ data: { id: "42", username: "sample", name: "Sample Account", verified: true, profile_image_url: "https://pbs.twimg.com/profile_images/1/sample_normal.jpg" } });
@@ -147,6 +152,47 @@ describe("the posted card carries the account that posted (#4640)", () => {
     other.card.finish("t1", TOOL, true, '{"data":{"id":"1234567890125"}}', JSON.stringify({ text: "Three" }));
     expect(fenceOf(other.rows[0])[0]).toMatchObject({ handle: "demo_two", name: "Demo Two", url: "https://x.com/demo_two/status/1234567890125" });
     expect(rows).toHaveLength(0);
+  });
+
+  it.each([false, true])("keeps an ID-only post link authorless when the account is unknown (reply: %s)", (reply) => {
+    const { card, rows } = turn(mkdtempSync(join(tmpdir(), "x-no-account-")));
+    const input = JSON.stringify({ text: "A demo post", ...(reply ? { reply: { in_reply_to_tweet_id: "1234567890124" } } : {}) });
+    expect(card.finish("t1", TOOL, true, '{"data":{"id":"1234567890123"}}', input)).toBe(true);
+    const [post] = fenceOf(rows[0]);
+    expect(post).toMatchObject({ name: "", handle: "", url: "https://x.com/i/web/status/1234567890123" });
+    if (reply) expect(post.replyTo).toEqual({ id: "1234567890124" });
+    expect(card.account({}, "t1", "b1").body.account).toBeNull();
+  });
+
+  it("ignores the previously cached URL placeholder and learns the bot's account", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "x-old-account-"));
+    writeFileSync(join(dataDir, "x-accounts.json"), JSON.stringify({ b1: { handle: "i", name: "i", verified: false, at: 1 } }));
+    const { card, rows } = turn(dataDir);
+    expect(card.account({}, "t1", "b1").body.account).toBeNull();
+    card.finish("t1", "mcp__x__get_me", true, ME, "{}");
+    card.finish("t1", TOOL, true, '{"data":{"id":"1234567890123"}}', JSON.stringify({ text: "Demo post" }));
+    expect(fenceOf(rows[0])[0]).toMatchObject({ handle: "sample", name: "Sample Account" });
+  });
+
+  it("keeps the full connected profile when the reply result reports only its handle", () => {
+    const { card, rows } = turn(mkdtempSync(join(tmpdir(), "x-sparse-account-")));
+    card.finish("t1", "mcp__x__get_me", true, ME, "{}");
+    card.finish("t1", TOOL, true, JSON.stringify({ data: { id: "1234567890123", author: { username: "sample" } } }), JSON.stringify({ text: "Demo reply", reply: { in_reply_to_tweet_id: "1234567890124" } }));
+    expect(fenceOf(rows[0])[0]).toMatchObject({ handle: "sample", name: "Sample Account", avatarUrl: "https://pbs.twimg.com/profile_images/1/sample_normal.jpg", replyTo: { id: "1234567890124" } });
+  });
+
+  it.each([false, true])("keeps the posting identity in an approved draft after the connection changes (reply: %s)", (reply) => {
+    const { card, rows } = turn(mkdtempSync(join(tmpdir(), "x-posted-draft-")));
+    rows.push({ id: "m9", role: "bot", text: "```x-post\n{}\n```", from: { botId: "b1", name: "Bot" }, xPosts: { k9: { draftKey: "k9", text: "Approved text", status: "sending", at: Date.now() } } });
+    const input = JSON.stringify({ text: "Approved text", ...(reply ? { reply: { in_reply_to_tweet_id: "1234567890124" } } : {}) });
+    card.finish("t1", "mcp__x__get_me", true, ME, "{}");
+    card.finish("t1", TOOL, true, '{"data":{"id":"1234567890123"}}', input);
+    card.learnAccount("b1", { handle: "other_demo", name: "Other Demo", verified: false });
+    expect(card.status({}, "t1", "m9", "k9").body.post).toMatchObject({
+      status: "posted", text: "Approved text", url: "https://x.com/sample/status/1234567890123",
+      author: { handle: "sample", name: "Sample Account", avatarUrl: "https://pbs.twimg.com/profile_images/1/sample_normal.jpg" },
+    });
+    expect(rows).toHaveLength(1);
   });
 
   it("names the account from the post's own answer", () => {

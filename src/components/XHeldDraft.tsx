@@ -40,6 +40,8 @@ export function XHeldDraft({ message, threadId, requestId, onDecided, onDecideFa
   return (
     <XDraftCard
       draft={draft}
+      threadId={threadId}
+      botId={message.from?.botId}
       held={{
         onDiscard: () => decide("deny"),
         onPost: (text, edited) => {

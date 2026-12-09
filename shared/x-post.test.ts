@@ -58,6 +58,7 @@ describe("the bot's X tool and the Post pass", () => {
   it("finds the published post's link in a tool answer", () => {
     expect(xPostUrlFromResult('{"url":"https://x.com/sample/status/1234567890123"}')).toBe("https://x.com/sample/status/1234567890123");
     expect(xPostUrlFromResult('{"data":{"id":"1234567890123"}}')).toBe("https://x.com/i/web/status/1234567890123");
+    expect(xPostUrlFromResult('{"data":{"id":"1234567890123"},"includes":{"users":[{"username":"demo_parent"}]}}')).toBe("https://x.com/i/web/status/1234567890123");
     expect(xPostUrlFromResult("no link")).toBeUndefined();
   });
 });
@@ -129,6 +130,22 @@ describe("who posted (#4640)", () => {
     expect(isXAccountTool("mcp__x__get_me")).toBe(true);
     expect(isXAccountTool("mcp__x__create_post")).toBe(false);
   });
+  it("does not turn the neutral status URL into the author of a stored post", () => {
+    const url = "https://x.com/i/web/status/1234567890123";
+    const post = { posted: true, text: "Demo reply", name: "i", handle: "i", url, replyTo: { id: "1234567890124" } };
+    expect(parseXPostsFence(JSON.stringify(post))?.[0]).toMatchObject({ name: "", handle: "", url, replyTo: post.replyTo });
+    expect(parseXPostsFence(JSON.stringify({ ...post, url: "https://x.com/i/status/1234567890123" }))?.[0]).toMatchObject({ name: "i", handle: "i" });
+  });
+
+  it("matches the reply's author rather than the first included user", () => {
+    const answer = { data: { author_id: "42" }, includes: { users: [
+      { id: "18", username: "demo_parent", name: "Demo Parent" },
+      { id: "42", username: "demo_studio", name: "Demo Studio" },
+    ] } };
+    expect(xAccountFromOutput(JSON.stringify(answer))).toMatchObject({ handle: "demo_studio", name: "Demo Studio" });
+    expect(xAccountFromOutput(JSON.stringify({ ...answer, data: { author_id: "99" } }))).toBeNull();
+  });
+
   it("reads a reply's target from the call and a posted card without an account yet", () => {
     expect(xReplyFromInput(JSON.stringify({ text: "hi", reply: { in_reply_to_tweet_id: "1234567890123" } }))).toEqual({ id: "1234567890123" });
     expect(xReplyFromInput(JSON.stringify({ text: "hi", reply_to_url: "https://x.com/example_two/status/1234567890123" }))).toEqual({ id: "1234567890123", handle: "example_two" });

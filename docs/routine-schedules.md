@@ -236,16 +236,14 @@ The last fingerprint and a small snapshot stay in
 excerpts go first, then the items). Deleting the routine deletes it; a new
 source starts a new baseline.
 
-A cloud computer that is asleep (the AKS server environments,
-`server/sandbox/sandbox-k8s-wake.ts`, or a solo cloud computer) is **not woken** by
-a watch: with `whenAsleep: skip` (default) the check reads only while it is
-awake and says "asleep: not checked" otherwise; the routine is not pre-woken
-before its due times either. With `whenAsleep: wake` (the person's choice,
-with its cost written under it) the check starts it in the background and
-the next check reads it; the routine is pre-woken like any routine, which
-keeps a cluster running for a routine that checks often. A tool watch
-never touches the computer. No engine is pre-warmed for a watch: its turn
-starts cold when something changed.
+With `whenAsleep: skip` (default), a watch reads a cloud computer only while
+it is awake and records "asleep: not checked" otherwise. With
+`whenAsleep: wake`, a scheduled watch starts the person's server environment
+at the due time and waits for it before starting the 15 s check. If the
+environment does not start within the sandbox call budget (9 min 30 s),
+the watch tries at the next scheduled occurrence. On a solo cloud computer,
+the watch requests startup in the background and the next check reads it.
+A tool watch never touches the computer. No engine is pre-warmed for a watch.
 
 Cost, measured with `pnpm bench:routine-watch` (one full check: read,
 fingerprint, compare, write the state; Apple M3 Max, Node 26, 30 samples):

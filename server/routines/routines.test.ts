@@ -7,6 +7,9 @@ import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { routineRunCard } from "./routine-run-card.ts";
 import { isRoutineProblemRun } from "../../shared/routines.ts";
 import { createRoutineWatchEvaluator, RoutineWatchStates } from "./routine-watch.ts";
+import { createRoutineWatchPlace } from "../index-leaves/routineWatchPlace.ts";
+import { SANDBOX_CALL_BUDGET_MS } from "../sandbox/user-sandbox-manager.ts";
+import { ROUTINE_WATCH_LIMITS } from "../../shared/routine-watch.ts";
 import { routineRepeatingRule } from "./routine-report.ts";
 
 /** #3695, #3990: a run of a routine that does not post each result reads its rule after the work;
@@ -5015,6 +5018,142 @@ describe("routine watch: runs only when something changes (2026-10-26)", () => {
     h.setNow(watched.nextRunAt!);
     await h.manager.tick();
     expect(h.started.map((started) => started.botId)).toEqual(["maus-2"]);
+  });
+
+  function remoteWatch(wake: () => Promise<boolean>, options: {
+    awake?: boolean; checkMs?: number; statusMs?: number; desktop?: boolean; whenAsleep?: "skip" | "wake";
+  } = {}) {
+    const h = harness(start);
+    const { awake = false, checkMs = 0, statusMs = 0, desktop = false, whenAsleep = "wake" } = options;
+    const exec = vi.fn(async () => {
+      if (checkMs) await new Promise<void>((resolve) => setTimeout(resolve, checkMs));
+      return { exitCode: 0, stdout: "job 3", truncated: false, timedOut: false };
+    });
+    const whenUp = vi.fn(wake);
+    const place = createRoutineWatchPlace(() => ({
+      store: { bot: (id: string) => ({ id }) },
+      IDENTITY: { kind: "perspicax" },
+      effectiveRunAs: () => "ada",
+      decideWorkplace: () => ({ target: desktop ? "user-desktop" : "user-sandbox" }),
+      desktopBridges: { connected: () => false },
+      sandboxBotFolder: () => null,
+      userSandbox: {
+        status: async () => {
+          if (statusMs) await new Promise<void>(resolve => setTimeout(resolve, statusMs));
+          return { state: awake ? "running" : "stopped" };
+        },
+        whenUp,
+        exec,
+      },
+    }));
+    h.options.evaluateWatch = createRoutineWatchEvaluator({
+      place, states: new RoutineWatchStates(join(dirs.at(-1)!, "watches")), now: () => Date.now(),
+      callTool: async () => { throw new Error("unexpected MCP call"); },
+    });
+    const routine = h.manager.create({
+      ...input(), autoPauseAfter: 1,
+      precheck: { ...watch, whenAsleep, firstRun: "wake" },
+    });
+    h.setNow(routine.nextRunAt!);
+    return { h, routine, exec, whenUp };
+  }
+
+  it("lets other routines start while a server environment wakes, then gives the check its own 15 s", async () => {
+    vi.useFakeTimers();
+    try {
+      const time = ROUTINE_WATCH_LIMITS.timeoutMs;
+      const { h, routine, exec, whenUp } = remoteWatch(
+        () => new Promise(resolve => setTimeout(() => resolve(true), time + 1_000)),
+        { checkMs: 2_000, statusMs: time + 1_000 },
+      );
+      h.setNow(start);
+      h.manager.create({ ...input(), name: "Plain", precheck: undefined, botId: "bot-2" });
+      h.setNow(routine.nextRunAt!);
+      await h.manager.tick();
+      await vi.advanceTimersByTimeAsync(time);
+      const waiting = h.manager.listRuns().find(run => run.botId === "maus-1");
+      expect(waiting, waiting?.error).toMatchObject({ status: "queued" });
+      expect(exec).not.toHaveBeenCalled();
+      expect(h.started.map(run => run.botId)).toEqual(["bot-2"]);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(whenUp).toHaveBeenCalledTimes(1);
+      expect(h.started.map(run => run.botId)).toEqual(["bot-2", "maus-1"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["refused", "rejected", "timed out"] as const)("tries at the next occurrence when waking the environment is %s", async (outcome) => {
+    vi.useFakeTimers();
+    try {
+      let available = false;
+      const { h, routine, exec, whenUp } = remoteWatch(async () => {
+        if (available) return true;
+        if (outcome === "rejected") throw new Error("Environment unavailable");
+        if (outcome === "timed out") {
+          await new Promise<void>(resolve => setTimeout(resolve, SANDBOX_CALL_BUDGET_MS + 1_000));
+          return true;
+        }
+        return false;
+      });
+      await h.manager.tick();
+      await vi.advanceTimersByTimeAsync(outcome === "timed out" ? SANDBOX_CALL_BUDGET_MS : 0);
+      const first = h.manager.listRuns()[0];
+      expect(first.status).toBe("blocked");
+      expect(first.error).toMatch(/server environment did not start.*next scheduled occurrence/i);
+      expect(first.error).not.toContain("propose_routine_action");
+      expect(h.manager.listRoutines()[0].enabled).toBe(true);
+      expect(exec).not.toHaveBeenCalled();
+      if (outcome === "timed out") await vi.advanceTimersByTimeAsync(1_000);
+      expect(exec).not.toHaveBeenCalled();
+      expect(whenUp).toHaveBeenCalledTimes(1);
+
+      available = true;
+      h.setNow(h.manager.listRoutines().find(item => item.id === routine.id)!.nextRunAt!);
+      await h.manager.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(exec).toHaveBeenCalledTimes(1);
+      expect(h.started).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the watch repair hint when the check itself exceeds 15 s on an awake environment", async () => {
+    vi.useFakeTimers();
+    try {
+      const time = ROUTINE_WATCH_LIMITS.timeoutMs;
+      const { h, exec } = remoteWatch(async () => true, { awake: true, checkMs: time + 1_000 });
+      await h.manager.tick();
+      await vi.advanceTimersByTimeAsync(time);
+      expect(exec).toHaveBeenCalledTimes(1);
+      expect(h.manager.listRuns()[0]).toMatchObject({
+        status: "failed",
+        error: expect.stringMatching(/Pre-check failed, the run did not start: The pre-check did not answer within 15 s.*propose_routine_action.*changes\.watch/),
+      });
+      expect(h.started).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.started).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { name: "a sleeping server environment with wake disabled", whenAsleep: "skip" as const },
+    { name: "a disconnected desktop even with wake enabled", desktop: true },
+  ])("skips $name", async ({ name: _name, ...options }) => {
+    const { h, exec, whenUp } = remoteWatch(async () => true, options);
+    await h.manager.tick();
+    await settle();
+    await h.manager.tick();
+    expect(h.manager.listRuns()[0]).toMatchObject({
+      status: "nothing_to_report",
+      quietReason: expect.stringContaining("is asleep: not checked"),
+    });
+    expect(whenUp).not.toHaveBeenCalled();
+    expect(exec).not.toHaveBeenCalled();
+    expect(h.started).toHaveLength(0);
   });
 
   it("a change wakes the run and its turn reads the note inside the data fence", async () => {

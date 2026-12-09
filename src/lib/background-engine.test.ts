@@ -186,6 +186,41 @@ describe("the shared wiring (mountGlyphField)", () => {
     unmount();
   });
 
+  it("starts the click effect only on the transcript background", () => {
+    const canvas = document.createElement("canvas");
+    const pane = document.createElement("div");
+    pane.innerHTML = `
+      <div role="log">
+        <div data-mid="reply"><div data-chat-bubble><span>Reply text</span></div></div>
+        <div data-mid="error"><div><span>Request failed</span><button>Retry</button></div></div>
+        <div data-virtual-row="live"><section><span>Run summary</span></section></div>
+        <div data-chat-bubble><span>Streaming reply</span></div>
+        <div data-background></div>
+      </div>
+    `;
+    document.body.append(canvas, pane);
+    const { e, calls } = engine();
+    const { unmount } = mountGlyphField(canvas, pane, e);
+    const retry = pane.querySelector("button")!;
+    const onRetry = vi.fn();
+    retry.addEventListener("click", onRetry);
+    try {
+      for (const content of pane.querySelectorAll("span, button")) {
+        expect(down(content)).toBe(true);
+        expect.soft(calls.ripple, content.textContent!).toBe(0);
+      }
+      retry.click();
+      expect(onRetry).toHaveBeenCalledOnce();
+
+      const beforeBackground = calls.ripple;
+      down(pane.querySelector("[data-background]")!);
+      down(pane);
+      expect(calls.ripple - beforeBackground).toBe(2);
+    } finally {
+      unmount();
+    }
+  });
+
   it("settles when the window loses focus", () => {
     const canvas = document.createElement("canvas");
     const pane = document.createElement("div");

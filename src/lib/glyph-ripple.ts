@@ -134,6 +134,11 @@ const NO_RIPPLE = [
   "[role='listbox']",
   "[role='option']",
   "[role='dialog']",
+  "[data-mid]",
+  "[data-virtual-row='live']",
+  "[data-chat-bubble]",
+  "[data-cloud-agents-card]",
+  "[data-step-failed]",
   "[data-no-glyph-ripple]",
 ].join(",");
 
@@ -144,9 +149,9 @@ export interface RippleClick {
   target: EventTarget | null;
 }
 
-/** Whether a pointerdown in the conversation pane starts a ring: the main
- * button of a mouse or pen, not touch (desktop only), never in a field, an
- * editable message, a menu or a dialog, never with reduced motion (the system
+/** Whether a pointerdown on the conversation background starts a ring: the main
+ * button of a mouse or pen, not touch (desktop only), never in transcript content,
+ * a field, a menu or a dialog, never with reduced motion (the system
  * setting or the app's own switch) and never in a hidden window. The listener
  * sits on the transcript's scroller, so the composer and the menus (siblings
  * or portals) never reach it in the first place; this is the second fence. */

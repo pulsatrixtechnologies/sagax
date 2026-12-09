@@ -48,7 +48,12 @@ suite("shared control transitions", () => {
   }, 60_000);
 
   afterAll(async () => {
-    try { await browser?.close(); } finally { await vite?.close(); }
+    try {
+      // Dispose of the page before requesting the browser shutdown.
+      await page?.close();
+    } finally {
+      try { await browser?.close(); } finally { await vite?.close(); }
+    }
   });
 
   it.each(["full", "system", "in-app"] as const)("uses the expected transitions with %s motion", async (preference) => {

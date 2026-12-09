@@ -24,6 +24,14 @@ const fixture = vi.hoisted(() => {
     approval: null as ComponentProps<typeof ApprovalModeSelector> | null,
   };
 });
+// Exercise both branches even though the product resolves old preferences to Advanced.
+const modeFixture = vi.hoisted(() => ({ advanced: true }));
+vi.mock("@/lib/interface-mode", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/interface-mode")>(),
+  useAdvancedMode: () => modeFixture.advanced,
+  setAdvancedMode: (enabled: boolean) => { modeFixture.advanced = enabled; },
+}));
+
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({

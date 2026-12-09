@@ -10,7 +10,11 @@ import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { SettingsText } from "../SettingsLink";
 
+// M-20261208-070: hide the help line from every origin page.
+export const SHOW_DEVELOPER_LINK = false;
+
 export function DeveloperLink({ bot }: { bot?: Bot }) {
+  if (!SHOW_DEVELOPER_LINK) return null;
   if (!bot) {
     return (
       <p data-developer-link="" className="px-1 text-[12px] text-ink-secondary">

@@ -17,6 +17,14 @@ const fixture = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
 }));
 
+// Keep exercising both interface branches after the app resolves legacy Simple to Advanced.
+const modeFixture = vi.hoisted(() => ({ advanced: true }));
+vi.mock("@/lib/interface-mode", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/interface-mode")>(),
+  useAdvancedMode: () => modeFixture.advanced,
+  setInterfaceMode: (mode: string) => { modeFixture.advanced = mode === "advanced"; },
+}));
+
 vi.mock("@/state/store", async (original) => ({
   ...await original<typeof import("@/state/store")>(),
   api: fixture.api,

@@ -23,6 +23,14 @@ import { nestedSurfaces, openFolds, rowsOffReference } from "./settings/nested-s
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// Exercise both branches even though the product resolves old preferences to Advanced.
+const modeFixture = vi.hoisted(() => ({ advanced: true }));
+vi.mock("@/lib/interface-mode", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/interface-mode")>(),
+  useAdvancedMode: () => modeFixture.advanced,
+  setAdvancedMode: (enabled: boolean) => { modeFixture.advanced = enabled; },
+}));
+
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false, reasonCode: "cua-driver-unavailable", message: "" } }, ready: true }),

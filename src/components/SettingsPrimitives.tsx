@@ -315,7 +315,7 @@ export function SettingsGroup({
   // a label that repeats the title of the bot page modal around it is kept for screen readers only
   const repeated = useRepeatsModalTitle(title);
   useLayoutEffect(() => (folded && register ? register(foldTitle) : undefined), [folded, register, foldTitle]);
-  const card = surface === "plain" ? `${PLAIN_CARD} empty:hidden` : "flex flex-col rounded-xl border-[0.5px] border-border bg-elevated py-1.5 empty:hidden";
+  const card = `${surface === "plain" ? PLAIN_CARD : SETTINGS_CARD_SURFACE} empty:hidden`;
   const section = (
     <section aria-labelledby={title ? headingId : undefined} data-settings-group={groupId} data-settings-advanced={advanced ? "" : undefined} className="flex flex-col gap-2 has-[>div:empty]:hidden">
       {((title && !repeated) || accessory) && (
@@ -566,9 +566,6 @@ export type PillOption<T extends string> = {
   triggerLabel?: string;
 };
 
-/** The reference design's borderless pill menu ("Follow System ⌄"): the current value
- * and a chevron; the choices open in a small list under it. A listbox, so
- * arrows, Home/End, Enter and Escape work as in a native select. */
 /** A page's own bottom bar (Cancel / Save) stays uncovered: the menu flips
  * above or shrinks before it reaches the bar (#2320). */
 function barFloor(anchor: HTMLElement): number | null {
@@ -622,6 +619,7 @@ export function PillSelect<T extends string>({
   /** The bot panel's Voice chat (#2125): a thin border around a compact pill. */
   bordered?: boolean;
 }) {
+  const plain = useSettingsSurface() === "plain"; // M-20261208-044: the bordered trigger belongs to Settings cards.
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -684,7 +682,7 @@ export function PillSelect<T extends string>({
         }}
         data-pill-select=""
         data-pill-mixed={mixed || value === undefined ? "" : undefined}
-        className={triggerClass ?? (fill ? TABLE_CELL_CONTROL : cn("inline-flex h-7 min-w-0 max-w-[min(240px,100%)] items-center gap-1 rounded-full px-2.5 text-[13px] leading-[18px] text-ink transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:bg-hover motion-reduce:transition-none", bordered && "h-6 border border-[var(--bot-panel-pill-border)] px-2", active && "bg-raised"))}
+        className={triggerClass ?? (fill ? TABLE_CELL_CONTROL : cn("inline-flex h-7 min-w-0 max-w-[min(240px,100%)] items-center gap-1 text-[13px] leading-[18px] text-ink transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:bg-hover motion-reduce:transition-none", plain ? "rounded-full px-2.5" : "rounded-lg border border-border px-2", bordered && "h-6 border border-[var(--bot-panel-pill-border)] px-2", active && "bg-raised"))}
       >
         {leading}
         <span className={cn("min-w-0 truncate", fill && "flex-1 text-left", (mixed || value === undefined) && "text-ink-secondary")}>{current?.color && <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full align-middle" style={{ background: current.color }} />}{shown}</span>
@@ -720,10 +718,10 @@ export function PillSelect<T extends string>({
               close(true);
             }
           }}
-          className="popover-surface flex w-max min-w-[180px] max-w-[min(18rem,calc(100vw-2rem))] flex-col gap-0.5 overflow-y-auto rounded-xl border-[0.5px] border-border bg-elevated p-1.5"
+          className={cn("popover-surface flex w-max min-w-[180px] max-w-[min(18rem,calc(100vw-2rem))] flex-col gap-0.5 overflow-y-auto rounded-xl p-1.5", plain ? "border-[0.5px] border-border bg-elevated" : "border border-[var(--settings-card-line)] bg-[var(--settings-card)]")}
         >
           {searchOn && (
-            <li role="presentation" className="sticky top-0 z-10 -mx-1.5 -mt-1.5 mb-0.5 bg-elevated px-1.5 pb-1 pt-1.5">
+            <li role="presentation" className={cn("sticky top-0 z-10 -mx-1.5 -mt-1.5 mb-0.5 px-1.5 pb-1 pt-1.5", plain ? "bg-elevated" : "bg-[var(--settings-card)]")}>
               <label className="flex h-8 items-center gap-2 rounded-lg border border-border bg-panel px-2.5 text-ink-secondary focus-within:ring-2 focus-within:ring-accent/50">
                 <Search size={14} aria-hidden="true" />
                 <input
@@ -845,10 +843,11 @@ export function DescribedRow({
   return (
     <div role="group" aria-labelledby={labelId} data-settings-row={rowId} data-settings-rowkind="described" data-settings-keywords={keywords} className={plain ? "px-4 py-2.5" : "px-3.5 py-2.5"}>
       <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-x-5 gap-y-2">
-        <div className={cn("flex min-w-0 flex-1 basis-[240px]", plain ? "items-start gap-3" : icon ? "items-center gap-3" : "items-start gap-2")}>
+        <div className={cn("flex min-w-0 flex-1 basis-[240px]", plain ? "items-start gap-3" : icon && iconClassName ? "items-center gap-3" : "items-start gap-2")}>
           {icon && (plain
             ? <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center text-ink-secondary [&>svg]:size-5">{icon}</span>
-            : <span aria-hidden="true" data-settings-icon="" className={cn(SETTINGS_ICON_TILE, iconClassName)}>{icon}</span>)}
+            // M-20261208-054: keep only tinted tiles that convey a kind, as in the Vault.
+            : iconClassName ? <span aria-hidden="true" data-settings-icon="" className={cn(SETTINGS_ICON_TILE, iconClassName)}>{icon}</span> : null)}
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <div id={labelId} className={cn("text-ink", plain ? "text-[14px] leading-5" : "text-[13px] leading-[18px]", labelClassName)}>{label}</div>
@@ -940,9 +939,8 @@ export function SettingsFoldSection({ cardId, groupId, defaultOpen = false, titl
  * "Call"), beside grey PILLs. */
 export const PRIMARY_PILL = `${PILL} ui-button-primary`;
 
-/** The rounded card a SettingsGroup draws around its rows, for a list of
- * rows that needs no grey heading (About's links). */
-export const GROUP_CARD = "flex flex-col overflow-clip rounded-xl border-[0.5px] border-border bg-elevated py-1.5";
+const SETTINGS_CARD_SURFACE = "flex flex-col rounded-xl border border-[var(--settings-card-line)] bg-[var(--settings-card)] py-1.5"; // M-20261208-102
+export const GROUP_CARD = `${SETTINGS_CARD_SURFACE} overflow-clip`;
 
 /** Settings' own window (SettingsModal): the dimmed layer and the
  * 900 x 700 sheet, shrinking with the app window. A window that must be

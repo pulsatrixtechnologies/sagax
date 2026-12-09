@@ -497,7 +497,7 @@ export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpe
       )}
       {has("connectors") && !active && macApps}
       {has("connectors") && !active && providers && (
-        <section className="mt-[30px] first:mt-0" id="plugins-providers" data-plugins-providers>
+        <section className="mt-[30px] first:mt-0 empty:hidden" id="plugins-providers" data-plugins-providers>
           {providers}
         </section>
       )}

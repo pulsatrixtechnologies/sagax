@@ -3,7 +3,7 @@
 // to every member in Simple and Advanced mode, holds the technical options
 // that were spread over Appearance, General, Usage, Experimental, About and
 // Backups. Each option lives there only; the old card ids and search words
-// land on Developer; each origin page keeps one discreet link.
+// land on Developer.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,15 +33,14 @@ vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capab
 
 const { SettingsModal, SECTIONS, sectionMatches } = await import("./SettingsModal");
 const { CARD_HOME, currentSettingsSection } = await import("@/lib/settings-sections");
+const { DeveloperBotCard } = await import("./settings/DeveloperBotCard");
 const lazy = await import("./lazy-settings-sections");
 const render = () => renderToStaticMarkup(createElement(SettingsModal));
 
 const DEVELOPER_CARDS = [
   "developer.conversation", "general.usage", "organization.roomTurns", "organization.mcpCalls",
   "general.loopGuard", "general.telemetry", "general.threadCleanup", "developer.diagnostics",
-  "general.diagnostics", "general.logs", "developer.devPods",
-  // #2658 (lot 2): the bot page's technical cards and the Claude Code switches
-  "developer.bot", "developer.claudeCode",
+  "general.diagnostics", "general.logs", "developer.claudeCode",
 ];
 
 // The settings pages load on demand; a static render shows a page only once its chunk is here.
@@ -70,10 +69,10 @@ describe("Settings > Developer (#2636)", () => {
     expect(html).toContain('data-settings-subpage="general.advanced"');
   });
 
-  it("holds every technical option in its own card, with a heading each", () => {
+  it("holds the visible technical options in their own cards with headings", () => {
     const html = render();
     for (const card of DEVELOPER_CARDS) expect(html, card).toContain(`data-settings-card="${card}"`);
-    for (const heading of ["Conversation", "Bots", "Loop guard", "OpenTelemetry", "Event log cleanup", "Diagnostics", "Context pods", "Per bot", "Claude Code"]) {
+    for (const heading of ["Conversation", "Bots", "Loop guard", "OpenTelemetry", "Event log cleanup", "Diagnostics", "Claude Code"]) {
       expect(html, heading).toMatch(new RegExp(`<h3[^>]*>${heading}</h3>`));
     }
     // nothing folds away on this page: it is the technical page
@@ -95,13 +94,13 @@ describe("Settings > Developer (#2636)", () => {
     fixture.config = { rooms: { turnTimeoutMinutes: 5 }, viewer: { operator: false, role: "member" } };
     const html = render();
     expect(html).toContain('data-settings-card="developer.conversation"');
-    expect(html).toContain('data-settings-card="developer.devPods"');
+    expect(html).not.toContain('data-settings-card="developer.devPods"');
     expect(html).not.toContain('data-settings-card="general.loopGuard"');
     expect(html).not.toContain('data-settings-card="general.telemetry"');
     expect(html).not.toContain('data-settings-card="organization.mcpCalls"');
   });
 
-  it("removes each option from its origin page; Usage keeps one discreet link to General > Advanced", () => {
+  it("keeps technical options and the direct help link off their origin pages", () => {
     const origins: Array<[AppSettingsSection, string[]]> = [
       ["appearance", ['data-settings-group="conversationAdvanced"', 'data-settings-row="runCard"', "Inspector button", "Turn timing"]],
       ["general", ['data-settings-card="general.loopGuard"', 'data-settings-card="general.telemetry"', 'data-settings-card="organization.mcpCalls"']],
@@ -113,8 +112,7 @@ describe("Settings > Developer (#2636)", () => {
       fixture.section = section;
       const html = render();
       for (const text of gone) expect(html, `${section}: ${text}`).not.toContain(text);
-      // M-20261127-068: Advanced sits at the end of General; only Usage keeps the link
-      expect(html.match(/data-developer-link=""/g)?.length ?? 0, section).toBe(section === "usage" ? 1 : 0);
+      expect(html, section).not.toContain('data-developer-link=""');
     }
     // Send feedback stays on About; Routines in conversation stays with the bot rules
     fixture.section = "about";
@@ -146,15 +144,16 @@ describe("Settings > Developer (#2636)", () => {
     expect(html).toContain('<option value="general" selected="">Général</option>');
     expect(html).toContain(">Avancé</li>");
     expect(html).toContain(">Garde-fou de boucle</h3>");
-    expect(html).toContain(">Par bot</h3>");
+    expect(html).not.toContain(">Par bot</h3>");
     expect(html).not.toMatch(/[–—]/);
   });
 
   // #2658 (lot 2): the bot page's technical cards (working folder, tool
   // selection, webhooks, always-allowed list, memory logs and embeddings,
   // export zip) and the Claude Code switches live on Developer only.
-  it("holds the per-bot technical cards behind a bot picker, with no bot yet", () => {
-    const html = render();
+  it("hides the per-bot controls, retaining their empty state in the card", () => {
+    expect(render()).not.toContain('data-settings-card="developer.bot"');
+    const html = renderToStaticMarkup(createElement(DeveloperBotCard));
     expect(html).toContain('data-settings-card="developer.bot"');
     expect(html).toContain('data-developer-bot-picker=""');
     expect(html).toContain("No bot yet");

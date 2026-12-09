@@ -23,7 +23,7 @@ import {
   McpReservedServers,
   McpServerEditor,
 } from "../McpServersPanel";
-import { DeveloperLink } from "../settings/DeveloperLink";
+import { DeveloperLink, SHOW_DEVELOPER_LINK } from "../settings/DeveloperLink";
 import { MyGithubSummary } from "../settings/MyConnectionsSettings";
 import { usePersonalMcp } from "../plugins/PersonalServers";
 import { productRows, VendorArt, vendorLine, vendorOnCount, worseState, type ProductRowsContext, type VendorPlugins } from "../plugins/ProductRows";
@@ -630,7 +630,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
               accounts={{ sections: accountSections, refreshing: harness.loading, onRefresh: () => void harness.load(true), onSetUp: setUpEngine, onOpen: openAccount }}
               providers={(
                 <AccountsView
-                  claudeCode={!organization && canEditConfig(state.config) ? <DeveloperLink /> : undefined}
+                  claudeCode={SHOW_DEVELOPER_LINK && !organization && canEditConfig(state.config) ? <DeveloperLink /> : undefined}
                 />
               )}
               forms={forKind !== "connectors" ? undefined

@@ -3083,9 +3083,11 @@ La montre conserve son apparence sombre sur le simulateur.
 
 #### Settings layout: one card level, sub-pages for long settings
 
-Every page uses the shared pieces of `SettingsPrimitives.tsx` (2026-10-18,
-The maintainer): `SettingsIntro` for the page's opening sentence (level with the
-title), `SettingsNotice` for its errors and messages (a one-row card),
+The rail starts with search. The Settings page title stays at the top with the
+round Close button and no shadow (M-20261208-084, M-20261208-086). The title lines
+up with the group labels and row text (M-20261208-090). The Vault explains its
+encryption beside its content. Shared pieces from `SettingsPrimitives.tsx` include
+`SettingsNotice` for errors and messages (a one-row card),
 `SettingsGroup` (grey heading, one card of rows), rows with the row insets
 (`DescribedRow`, `CompactRow`, `SettingsTextRow`, `FieldRow`), `FIELD`,
 `PILL` and `PRIMARY_PILL`. No page-made cards, inputs or buttons.
@@ -3101,12 +3103,22 @@ page is `appSettingsSubPage` in the store (`toggleAppSettings` with
 `subPage`; any other navigation clears it); register a page in `SUB_PAGES`
 in `SettingsModal.tsx`. About me was the first; it left the settings on
 2026-11-17 (the owner: the person's bots keep it, `sagax_settings`
-`account.aboutMe`), so General > More appearance is the example now. Tests: `src/components/SettingsSubPage.test.ts`,
+`account.aboutMe`). General keeps Mode and Accent as rows. More appearance
+holds the theme gallery and its customizations (M-20261208-042). Advanced
+follows Backups and storage inside System (D-20261208-043). The Mascots
+entry is hidden and its existing sub-page is available (M-20261208-049).
+Advanced applies to older Simple preferences. The switch, per-bot cards,
+Context pods and help link are hidden (M-20261208-050 to M-20261208-053,
+M-20261208-070). Release notes ends the Updates card (D-20261208-057).
+The About entry is hidden there (M-20261208-089). The account menu still
+opens the app version and licenses. Tests: `src/components/SettingsSubPage.test.ts`,
 `src/components/SettingsModal.serverMode.test.ts`.
 
 #### Settings split: Account, Security, Vault, Models, Voice (2026-10-28)
 
-Account keeps the account (who is signed in, name, photo, About me,
+The account card shows the signed-in organization on its own Team line
+when a name is available (M-20261208-044). Account keeps the account (who is
+signed in, name, photo, About me,
 language, time zone) and what General held (server, default bot, tours,
 Advanced). Security (`security`) holds the security keys, the approvals that
 need a key, the person's approval rules (`MyApprovalRules`, paged with

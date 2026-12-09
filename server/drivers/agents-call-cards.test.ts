@@ -47,9 +47,9 @@ describe("the widget tools in the catalog", () => {
     expect(show.description).toMatch(/\bNo passwords\./);
     expect(show.description).toContain('presentation:"suggestions"');
     expect(show.description).toContain("a tap sends the label immediately");
-    expect(show.description).toContain('presentation:"routine_schedule"');
+    expect(show.description).toContain("In rooms: text only, or a saved routine.");
     expect(ROOM_WIDGET_DESCRIPTIONS.get("show_widget")).toContain("Show follow-up choices as text in the room.");
-    expect(ROOM_WIDGET_DESCRIPTIONS.get("show_widget")).toContain("For a saved routine belonging to this room");
+    expect(ROOM_WIDGET_DESCRIPTIONS.get("show_widget")).toContain("In rooms: suggestions as text");
     const update = tools.get("update_widget")!;
     expect(update.inputSchema).toEqual({
       type: "object",

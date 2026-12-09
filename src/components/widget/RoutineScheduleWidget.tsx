@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarClock, Pause, Pencil, Play } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { activeLocale, t } from "@/lib/i18n";
+import { activeLocale, dateFieldLocale, t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { routineScheduleState, routineState } from "@/lib/routine-display";
 import type { Routine } from "@/lib/routines";
 import { flipRoutine } from "@/lib/routine-toggle";
 import { api, useStore } from "@/state/store";
+import { plainTimeZone } from "../../../shared/plain-time-zone";
 import { actionButtonClass } from "../ActionBar";
 import { RunNowButton } from "../routines/RunNowButton";
 import { WidgetCardFrame } from "./WidgetCardFrame";
@@ -47,8 +48,10 @@ export function RoutineScheduleWidget({ routineId, fallbackText, receipt }: {
     {receipt}
   </WidgetCardFrame>;
 
-  const date = new Intl.DateTimeFormat(lang, { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: detail.timeZone });
-  const time = new Intl.DateTimeFormat(lang, { hour: "numeric", minute: "2-digit", timeZoneName: "short", timeZone: detail.timeZone });
+  const locale = dateFieldLocale(lang);
+  const date = new Intl.DateTimeFormat(locale, { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: detail.timeZone });
+  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: detail.timeZone });
+  const zone = plainTimeZone(detail.timeZone, locale);
   const editable = routine.canEdit !== false && !routine.redacted;
   const quiet = cn(actionButtonClass("default", "persistent"), "flex-auto");
   const toggle = async () => {
@@ -73,11 +76,15 @@ export function RoutineScheduleWidget({ routineId, fallbackText, receipt }: {
       <p dir="auto" className="mb-4 mt-2 break-words text-sm leading-5 text-ink-secondary">{detail.summary}</p>
       <div className="text-[13px] font-medium text-ink">{t("routines.next")}</div>
       {detail.dates.length ? <ul className="mt-1 divide-y divide-hairline/40">
-        {detail.dates.map(at => <li key={at} className="py-2">
-          <time dateTime={new Date(at).toISOString()} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm tabular-nums text-ink">
-            <span>{date.format(at)}</span><span className="text-ink-secondary">{time.format(at)}</span>
-          </time>
-        </li>)}
+        {detail.dates.map(at => {
+          const clock = time.format(at);
+          const label = locale === "fr-CA" ? clock.replace(/ h 00$/, " h") : clock;
+          return <li key={at} className="py-2">
+            <time dateTime={new Date(at).toISOString()} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm tabular-nums text-ink">
+              <span>{date.format(at)}</span><span className="text-ink-secondary">{label}, {zone}</span>
+            </time>
+          </li>;
+        })}
       </ul> : <p className="mt-1 text-sm text-ink-secondary">{t("routines.noNextRun")}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {editable && <button type="button" className={quiet} onClick={() => void toggle()} disabled={toggling}>

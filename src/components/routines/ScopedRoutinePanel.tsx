@@ -47,12 +47,8 @@ function PanelFrame({ routine, runs, width, dispatch, onOpenRun }: {
 }) {
   const panelRef = useRef<HTMLElement>(null);
   const close = () => dispatch({ type: "toggleSettings", open: false });
-  // The bot panel this one stands in for closes on Escape (#6828); so does
-  // this one, through the same helper every other hand-rolled dialog uses.
-  // Keys are heard on the panel itself: an Escape a field inside already took
-  // stays with that field, and an Escape that reached a layer mounted above
-  // (the delete confirmation) cancels that layer only, never the panel.
-  useModalDialog(panelRef, close);
+  // Like the bot panel, let nested dialogs, React fields and menus see Escape first.
+  useModalDialog(panelRef, close, { escapeOnWindow: true });
   return (
     <aside
       ref={panelRef}

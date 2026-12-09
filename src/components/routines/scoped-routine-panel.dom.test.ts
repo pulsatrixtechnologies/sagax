@@ -4,14 +4,20 @@
 // this one does too. An Escape a field inside already took is left alone, and
 // an Escape that reached a layer mounted above (the delete confirmation)
 // cancels that layer only, never the panel.
-import { createElement } from "react";
+import { createElement, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Action } from "@/state/store";
 
+const { fieldKeyDown } = vi.hoisted(() => ({
+  fieldKeyDown: vi.fn((event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") event.preventDefault();
+  }),
+}));
+
 vi.mock("@/components/bot-settings/RoutinePanelPage", () => ({
-  RoutinePanelPage: () => null,
+  RoutinePanelPage: () => createElement("input", { onKeyDown: fieldKeyDown }),
   RoutinePanelActions: () => null,
 }));
 
@@ -38,7 +44,12 @@ const state = {
 };
 
 let root: Root | null = null;
-afterEach(() => { root?.unmount(); root = null; document.body.replaceChildren(); vi.clearAllMocks(); });
+afterEach(async () => {
+  await act(async () => { root?.unmount(); });
+  root = null;
+  document.body.replaceChildren();
+  vi.clearAllMocks();
+});
 
 async function render() {
   const source = { getState: () => state, subscribe: () => () => {}, dispatch } as never;
@@ -58,8 +69,15 @@ describe("the scoped routine panel closes on Escape (#6828)", () => {
     const el = await render();
     const panel = el.querySelector<HTMLElement>("[data-scoped-routine-panel]")!;
     expect(panel).not.toBeNull();
-    await act(async () => { panel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    expect(dispatch).toHaveBeenCalledWith({ type: "toggleSettings", open: false });
+    const windowKeyDown = vi.fn();
+    window.addEventListener("keydown", windowKeyDown);
+    try {
+      await act(async () => { panel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+      expect(dispatch).toHaveBeenCalledWith({ type: "toggleSettings", open: false });
+      expect(windowKeyDown).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener("keydown", windowKeyDown);
+    }
   });
 
   it("leaves an Escape a field inside already took to that field", async () => {
@@ -70,6 +88,16 @@ describe("the scoped routine panel closes on Escape (#6828)", () => {
     field.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
     field.dispatchEvent(taken);
     expect(taken.defaultPrevented).toBe(true);
+    expect(dispatch).not.toHaveBeenCalledWith({ type: "toggleSettings", open: false } satisfies Action);
+  });
+
+  it("keeps the panel open when a React field handles Escape", async () => {
+    const el = await render();
+    const field = el.querySelector<HTMLInputElement>("[data-scoped-routine-panel] input")!;
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    await act(async () => { field.dispatchEvent(escape); });
+    expect(fieldKeyDown).toHaveBeenCalledOnce();
+    expect(escape.defaultPrevented).toBe(true);
     expect(dispatch).not.toHaveBeenCalledWith({ type: "toggleSettings", open: false } satisfies Action);
   });
 

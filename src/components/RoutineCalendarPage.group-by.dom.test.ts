@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ api: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({ calls: [] })) }));
+vi.mock("@/lib/routines-calendar-availability", () => ({ ROUTINES_CALENDAR_ENABLED: true }));
 vi.mock("@/hooks/use-modal-dialog", () => ({ useModalDialog: () => {} }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/state/store", async (importOriginal) => ({

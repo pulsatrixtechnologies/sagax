@@ -1,11 +1,13 @@
 // My profile's view state (#6129, lot L1; #6476): showProfile and
 // profileBack, and every Tools page action naming the view it opened.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { PROFILE_VIEWS, profileViewPage, profileViewParent, type ProfileViewName } from "@/lib/profile-views";
 import { initialState, type Action, type AppState } from "./model";
 import { reducer } from "./reducer";
 import { currentProfileView, ownProfileShown, profilePersonId } from "./reduce-profile";
+
+vi.mock("@/lib/routines-calendar-availability", () => ({ ROUTINES_CALENDAR_ENABLED: true }));
 
 const on: AppState = { ...initialState, connected: true, hydrated: true, selectedId: "ada" };
 const run = (state: AppState, ...actions: Action[]) => actions.reduce(reducer, state);

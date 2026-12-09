@@ -12,9 +12,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
+import { profileHashTarget } from "@/lib/profile-views";
 import { dayLabel } from "@/lib/transcript-derivations";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import type { Action, AppState, Bot } from "@/state/store";
+
+const calendarAvailability = vi.hoisted(() => ({ enabled: undefined as boolean | undefined }));
+vi.mock("@/lib/routines-calendar-availability", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/routines-calendar-availability")>();
+  return { get ROUTINES_CALENDAR_ENABLED() { return calendarAvailability.enabled ?? original.ROUTINES_CALENDAR_ENABLED; } };
+});
 
 vi.mock("@/state/older-routine-runs", () => ({
   useRoutineRunsFrom: () => {},
@@ -103,10 +110,13 @@ function Harness({ first }: { first: AppState }) {
 const settle = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 0)); }); };
 async function mount(view: "routines" | "routines-logs" | "routines-calendar" | "routines-webhooks" | "routine-detail" = "routines", extra: Partial<AppState> = {}) {
   const first = start(extra);
-  served = { routines: first.routines, runs: first.routineRuns };
-  // a fresh page each time: a second mount in one test starts over
   const action: Action = { type: "showProfile", view, ...(view === "routine-detail" ? { routineId: "r1" } : {}) };
-  await act(async () => { root.render(createElement(Harness, { key: ++mounts, first: reducer(first, action) })); });
+  await mountState(reducer(first, action));
+}
+async function mountState(first: AppState) {
+  served = { routines: first.routines, runs: first.routineRuns };
+  // A fresh page each time: a second mount in one test starts over.
+  await act(async () => { root.render(createElement(Harness, { key: ++mounts, first })); });
   await settle();
   await settle();
 }
@@ -141,6 +151,7 @@ const press = async (init: KeyboardEventInit) => {
 const names = () => all("[data-routine-row] [data-card-row-open] > span:first-child").map((node) => node.textContent);
 
 beforeEach(() => {
+  calendarAvailability.enabled = undefined;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   setLocale("en");
@@ -210,7 +221,37 @@ describe("Routines in My profile: the frame and the title row", () => {
 });
 
 describe("Routines in My profile: the toolbar", () => {
+  function expectListWithoutCalendar() {
+    expect(all("[data-routines-tabs] [data-page-tab]").map((tab) => tab.getAttribute("data-page-tab"))).toEqual(["list", "logs"]);
+    expect(find('[data-page-tab="list"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(find('[data-routines-body="list"]')).not.toBeNull();
+    expect(find('[data-routines-body="calendar"], [data-calendar-upcoming]')).toBeNull();
+    expect(view()).toBe("routines");
+  }
+
+  it("falls back to List when the remembered view was Calendar", async () => {
+    await mountState(start({
+      activeView: "routines",
+      profileView: { view: "routines-calendar", nonce: 1 },
+      routinesFocus: { section: "schedule", view: "calendar", nonce: 1 },
+    }));
+
+    expectListWithoutCalendar();
+    await click('[data-page-tab="logs"]');
+    expect(view()).toBe("routines-logs");
+  });
+
+  it("opens a legacy Calendar link on List", async () => {
+    const target = profileHashTarget("#profile/routines-calendar");
+    expect(target).toEqual({ view: "routines-calendar" });
+    await mountState(reducer(start(), { type: "showProfile", ...target }));
+
+    expectListWithoutCalendar();
+    expect(state.profileView.view).toBe("routines");
+  });
+
   it("List, Calendar and Run logs are the segment; each one is a view of the profile", async () => {
+    calendarAvailability.enabled = true;
     await mount();
     expect(all("[data-page-toolbar] [data-page-tab]").map((tab) => tab.getAttribute("data-page-tab"))).toEqual(["list", "calendar", "logs"]);
     await click('[data-page-tab="logs"]');
@@ -223,6 +264,7 @@ describe("Routines in My profile: the toolbar", () => {
   });
 
   it("omits the Webhooks segment in the calendar and routes back to List", async () => {
+    calendarAvailability.enabled = true;
     await mount("routines-calendar");
     expect(view()).toBe("routines-calendar");
     expect(all("[data-routines-tabs] [data-page-tab]").map((tab) => tab.getAttribute("data-page-tab"))).toEqual(["list", "calendar", "logs"]);
@@ -241,6 +283,7 @@ describe("Routines in My profile: the toolbar", () => {
   });
 
   it("opens only problem runs from the badge in the calendar", async () => {
+    calendarAvailability.enabled = true;
     await mount("routines-calendar");
     expect(find('[data-page-tab="logs"] [data-page-tab-badge]')?.textContent).toBe("1");
     const actionsBeforePress = sent.length;
@@ -483,6 +526,8 @@ describe("Routines in My profile: the List", () => {
 });
 
 describe("Routines in My profile: the Calendar", () => {
+  beforeEach(() => { calendarAvailability.enabled = true; });
+
   it("shows the date controls, time zone and reset in the grid; the mini month changes the range", async () => {
     await mount("routines-calendar");
     expect(find('[data-page-tab="calendar"]')?.getAttribute("aria-pressed")).toBe("true");
@@ -780,6 +825,7 @@ describe("Webhooks in My profile", () => {
 });
 
 it("the calendar's New routine menu opens the profile webhook builder", async () => {
+  calendarAvailability.enabled = true;
   await mount("routines-calendar");
   await click('[aria-label="Create a webhook"]');
   expect(view()).toBe("routines-webhooks");

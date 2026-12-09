@@ -35,7 +35,16 @@ const fixture = vi.hoisted(() => ({
   refreshModels: vi.fn(),
 }));
 
-const answers = (path: string): unknown => {
+const answers = (path: string, init?: RequestInit): unknown => {
+  if (path === "/api/approval-rules/default") {
+    return { mode: init?.method === "PUT" ? JSON.parse(String(init.body)).mode : "auto" };
+  }
+  if (path === "/api/approval-rules/preview") {
+    return { draft: { behavior: "ask", tool: "Read", target: { kind: "any" }, botId: null }, missing: [], scope: {} };
+  }
+  if (path === "/api/approval-rules" && init?.method === "POST") {
+    return { rule: { id: "new-rule", behavior: "ask", tool: "Read", botId: null, description: "Read files", scope: {} } };
+  }
   if (path === "/api/approval-rules") return { rules: fixture.rules };
   if (path === "/api/security-keys") return { keys: [], classes: [], rpId: "localhost" };
   if (path === "/api/me/tool-grants") return { grants: [], adminOnlyAreas: [] };
@@ -50,7 +59,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   const state = () => ({ appSettingsSection: fixture.section, appSettingsSubPage: fixture.subPage, instances: fixture.instances, bots: [{ id: "bot-a", name: "Scout", modelSelection: { instanceId: "grok", model: "grok-4" } }], groups: [], config: fixture.config });
   return {
     ...actual,
-    api: vi.fn(async (path: string) => answers(path)),
+    api: vi.fn(async (path: string, init?: RequestInit) => answers(path, init)),
     useStore: () => ({ state: state(), dispatch: fixture.dispatch, refreshInstances: fixture.refreshInstances, refreshModels: fixture.refreshModels }),
     useStoreOptional: () => ({ state: state(), dispatch: fixture.dispatch }),
   };
@@ -173,11 +182,17 @@ describe("Settings split: every moved setting at its new place", () => {
     }
   });
 
-  it("Permissions holds the security keys, the approvals that need a key, the approval rules and My tool access, one page further", async () => {
+  it("Permissions shows the three rule groups and keeps security and tool access deep links working", async () => {
     await settings("security");
     expect(pane().querySelector("h2")?.textContent).toBe("Permissions");
     expect(pane().querySelector("[data-security-page]")).not.toBeNull();
-    for (const id of ["security.keys", "security.rules", "security.toolGrants"]) expect(card(id), id).not.toBeNull();
+    for (const id of ["security.keys", "security.rules"]) expect(card(id), id).not.toBeNull();
+    expect(card("security.toolGrants")).toBeNull();
+    expect(card("security.peopleToolAccess")).toBeNull();
+    expect(pane().textContent).not.toContain("Keep people apart");
+    expect([...pane().querySelectorAll("[data-approval-rules-sections] section[aria-labelledby] > div > div > h3")].map((heading) => heading.textContent))
+      .toEqual(["Always ask", "Allow without asking", "Always refuse"]);
+    expect(pane().querySelectorAll("[data-my-rule-row]")).toHaveLength(RULES.length);
     expect(card("credentials.items")).toBeNull();
     fixture.subPage = "security.keys";
     await settings("security");
@@ -194,6 +209,42 @@ describe("Settings split: every moved setting at its new place", () => {
     expect(group("myToolAccess")).not.toBeNull();
     expect(pane().textContent).toContain("My tool access");
     fixture.subPage = null;
+  });
+
+  it("previews the sentence and saves only the rule explicitly confirmed", async () => {
+    await settings("security");
+    await act(async () => { pane().querySelector<HTMLButtonElement>('[data-add-rule="ask"]')!.click(); });
+    const form = pane().querySelector<HTMLFormElement>("[data-add-rule-form]")!;
+    const input = form.querySelector<HTMLInputElement>("input")!;
+    const sentence = "Ask tool Read on any target for all my bots";
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, sentence);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(vi.mocked(api)).toHaveBeenCalledWith("/api/approval-rules/preview", {
+      method: "POST", body: JSON.stringify({ sentence }),
+    });
+    expect(form.textContent).toContain("Any target");
+    expect(form.textContent).toContain("All my bots");
+    expect(vi.mocked(api).mock.calls.filter(([path, init]) => path === "/api/approval-rules" && init?.method === "POST")).toHaveLength(0);
+    await act(async () => { form.querySelector<HTMLButtonElement>("[data-rule-confirm]")!.click(); });
+    expect(vi.mocked(api)).toHaveBeenCalledWith("/api/approval-rules", {
+      method: "POST", body: JSON.stringify({ behavior: "ask", botId: null, tool: "Read", target: { kind: "any" }, confirmed: true }),
+    });
+    expect(pane().querySelector('[data-settings-group="approval-rules-ask"]')?.textContent).toContain("Read files");
+  });
+
+  it("reads and writes the person's default approval mode with exactly three choices", async () => {
+    await settings("security");
+    const card = pane().querySelector("[data-approval-mode]")!;
+    expect(card.textContent).toContain("Approve for me");
+    await act(async () => { card.querySelector<HTMLButtonElement>("[data-pill-select]")!.click(); });
+    const options = [...document.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]')];
+    expect(options.map((option) => option.textContent?.trim())).toEqual(["Ask first", "Approve for me", "Full access"]);
+    await act(async () => { options[2]!.click(); });
+    expect(vi.mocked(api)).toHaveBeenCalledWith("/api/approval-rules/default", { method: "PUT", body: JSON.stringify({ mode: "full" }) });
+    expect(card.querySelector("[data-pill-select]")?.textContent).toContain("Full access");
   });
 
   it("Vault holds the items (New item, Import, Export) and the One-time card", async () => {

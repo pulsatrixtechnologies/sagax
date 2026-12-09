@@ -12,6 +12,7 @@ import { useUpdaterState } from "@/lib/updater";
 import { openUpdatePrompt, requestUpdateCheck } from "@/lib/update-prompt";
 import { generalAdvancedShown, isSoloDesktop } from "./settings/AdvancedSettings";
 import { LinkRow, PillSelect, type PillOption, SettingRow, SettingsAdvancedScope, SettingsGroup, SettingsPageActionsProvider, Switch } from "./SettingsPrimitives";
+import { ApprovalRulesSections } from "./settings/ApprovalRulesSections";
 import { GeneralPage } from "./settings/AppPage";
 import { DevicesPageEntry } from "./settings/BotWorkplaceSettings";
 import { DeveloperLink } from "./settings/DeveloperLink";
@@ -169,6 +170,12 @@ function AutoInstallAwayRow() {
     </SettingRow>
   );
 }
+
+// M-20261208-099: leave tool access available at its existing sub-page routes.
+const SHOW_MY_TOOL_ACCESS = false;
+const SHOW_PEOPLE_TOOL_ACCESS = false;
+// M-20261208-108: the saved choice continues to apply.
+const SHOW_PEOPLE_APART = false;
 
 export function SettingsModal() {
   const {
@@ -370,16 +377,16 @@ export function SettingsModal() {
             {/* Permissions (#4457, id "security"): Before acting, Privacy, Security, this computer */}
             {section === "security" && (
               <div className="flex min-w-0 flex-col gap-3" data-security-page="">
-                {allowed("security") && (
+                {allowed("security") && <ApprovalRulesSections />}
+                {allowed("security") && (SHOW_MY_TOOL_ACCESS || SHOW_PEOPLE_TOOL_ACCESS) && (
                   <SettingsGroup title={t("settings.permissions.beforeActing")} groupId="permissionsBeforeActing">
-                    <SubPageEntry id="security.rules" summary={t("settings.sub.rules.summary")} />
-                    <SubPageEntry id="security.toolGrants" summary={t("settings.sub.toolGrants.summary")} />
-                    <SubPageEntry id="security.peopleToolAccess" summary={t("settings.toolAccess.people.subtitle")} />
+                    {SHOW_MY_TOOL_ACCESS && <SubPageEntry id="security.toolGrants" summary={t("settings.sub.toolGrants.summary")} />}
+                    {SHOW_PEOPLE_TOOL_ACCESS && <SubPageEntry id="security.peopleToolAccess" summary={t("settings.toolAccess.people.subtitle")} />}
                   </SettingsGroup>
                 )}
                 <div data-settings-card="notifications.privacy">
                   <SettingsGroup title={t("settings.section.privacy")} groupId="privacy">
-                    {allowed("appearance") && <SidebarPeopleApartRow />}
+                    {SHOW_PEOPLE_APART && allowed("appearance") && <SidebarPeopleApartRow />}
                     {/* D-20261130-003: each person's own choice about their own
                         bots' files, so it needs no right to edit a section: the
                         row itself only shows where a person has their own settings. */}

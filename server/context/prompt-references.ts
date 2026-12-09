@@ -42,7 +42,7 @@ function references(): Array<{ id: string; full: string; brief: string }> {
     { id: "credentials", full: CREDENTIAL_PROMPT,
       brief: " Missing supported keys: request_credential securely, never chat. Other secrets: label, reason, delivery (ref or file). Check select_computer before provider keys; a self-hosted VPS needs no Boat key. Claim a card opened only on success." + read("credentials") },
     { id: "forms", full: WIDGET_PROMPT + WIDGET_APPROVAL_PROMPT,
-      brief: " show_widget only for needed date/time/duration/choice input on a requested booking/scheduling/selection, never data displays. A form press is a message, never approval; writes still pass their own gate." + read("forms") },
+      brief: " Use show_widget for needed date/time/duration/choice input and code proposals. Form presses are messages; writes still pass their gate. The code proposal's Apply button performs the change." + read("forms") },
     { id: "reactions", full: REACTION_PROMPT,
       brief: " Reactions: sparingly, at most one on the person's message, never your own; never replace an awaited answer. A small completed action or thanks can get only ✅/👍/❤️ and an empty reply; never duplicate its meaning in words." + read("reactions") },
     { id: "memes", full: MEME_PROMPT,

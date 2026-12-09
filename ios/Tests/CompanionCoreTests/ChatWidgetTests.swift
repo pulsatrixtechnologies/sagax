@@ -55,6 +55,24 @@ final class ChatWidgetTests: XCTestCase {
         XCTAssertEqual(root.children.count, 5)
     }
 
+    func testCodeProposalKeepsItsTextFallbackAndDecodesWhenRenderable() throws {
+        let source = """
+        {"id":"proposal","role":"bot","kind":"text","at":0,"text":"Proposed code change",
+         "widget":{"v":1,"root":{"id":"n1","type":"Card","presentation":"code_change",
+         "patch":"diff --git a/rate.ts b/rate.ts","path":"rate.ts","language":"TypeScript"},
+         "settled":{"ref":"cancel","label":"Code change rejected","tone":"cancel","at":0}}}
+        """
+        let decoder = JSONDecoder()
+        let row = try decoder.decode(Message.self, from: Data(source.utf8))
+        XCTAssertEqual(row.text, "Proposed code change")
+        XCTAssertEqual(row.drawableWidget?.root?.string("language"), "TypeScript")
+        XCTAssertEqual(row.drawableWidget?.settled?.tone, "cancel")
+        let missing = source.replacingOccurrences(of: #""path":"rate.ts","#, with: "")
+        let fallback = try decoder.decode(Message.self, from: Data(missing.utf8))
+        XCTAssertNil(fallback.drawableWidget)
+        XCTAssertEqual(fallback.text, row.text)
+    }
+
     func testActionsScopesAndDefaultsMatchTheServer() throws {
         let expectations = try JSONDecoder().decode([String: Expectation].self, from: fixture("widget-expectations"))
         let rows = try messages()

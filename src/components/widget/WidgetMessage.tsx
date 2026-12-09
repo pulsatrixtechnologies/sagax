@@ -16,6 +16,8 @@ import {
   widgetActions, widgetAppAction, widgetFields, widgetInitialValues, widgetScope, widgetString, type WidgetBookingState, type WidgetField, type WidgetNode, type WidgetPayload, type WidgetSettled,
   type WidgetValues,
 } from "../../../shared/widget";
+import { isCodeChangeWidget } from "../../../shared/widget-code-change";
+import { WidgetCodeChange } from "./WidgetCodeChange";
 import { isSuggestionsWidget } from "../../../shared/widget-suggestions";
 import { WidgetSuggestions } from "./WidgetSuggestions";
 import { ASK_QUIET_BUTTON, AskSettledLine, returnFocusToComposer } from "../AskCard";
@@ -69,10 +71,10 @@ export function WidgetMessage({ botId, threadId, message }: { botId: string; thr
   }
   // An update_widget renumbers node ids, and everything the card holds is tied to them or to the tree they name:
   // what was typed, a sent tick, a line folded ahead of the patch frame. A new revision starts the card again.
-  return <WidgetCard key={payload.rev ?? 0} botId={botId} threadId={threadId} messageId={message.id} payload={payload} />;
+  return <WidgetCard key={payload.rev ?? 0} botId={botId} threadId={threadId} messageId={message.id} payload={payload} fallback={message.text} />;
 }
 
-function WidgetCard({ botId, threadId, messageId, payload }: { botId: string; threadId?: string; messageId: string; payload: WidgetPayload }) {
+function WidgetCard({ botId, threadId, messageId, payload, fallback }: { botId: string; threadId?: string; messageId: string; payload: WidgetPayload; fallback?: string }) {
   const root = payload.root;
   const { flushBotPatches, dispatch } = useStore();
   const getState = useStoreGetter();
@@ -198,6 +200,13 @@ function WidgetCard({ botId, threadId, messageId, payload }: { botId: string; th
         return;
       }
       retry.current = undefined;
+      if (isCodeChangeWidget(root)) {
+        const patched = result.widgetMessage;
+        if (threadId && patched) dispatch({ type: "messagePatched", threadId, message: patched });
+        if (patched?.widget?.settled) setSettledHere(patched.widget.settled);
+        setPending(undefined);
+        return;
+      }
       if (entry.tone) {
         // taken: fold now, from what was pressed and sent, without waiting on the patch frame (if the frame came first, it rules)
         setSettledHere({ ref, label: entry.label, tone: entry.tone, at: Date.now(), sendId, ...(sending ? { values: sending } : {}) });
@@ -263,6 +272,14 @@ function WidgetCard({ botId, threadId, messageId, payload }: { botId: string; th
   };
   const confirm = actions.get("confirm");
   const cancel = actions.get("cancel");
+
+  if (isCodeChangeWidget(root)) {
+    return (
+      <WidgetFormProvider value={form}>
+        <WidgetCodeChange root={root} messageId={messageId} fallback={fallback} settled={settled} pending={pending} problem={shownProblem?.text} surface={SURFACE} />
+      </WidgetFormProvider>
+    );
+  }
 
   const card = (
     <WidgetFormProvider value={form}>

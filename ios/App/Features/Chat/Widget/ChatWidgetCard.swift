@@ -9,6 +9,7 @@
 // docs/superpowers/specs/2026-10-13-chat-widgets-design.md
 import CompanionCore
 import SwiftUI
+import UIKit
 
 /// The row for a widget message: the card, or the row's text when there is
 /// no tree this build can draw, or when it sits where a press cannot go.
@@ -188,13 +189,14 @@ struct ChatWidgetCard: View {
         _detailsForm = StateObject(wrappedValue: ChatWidgetForm(root: root, messageId: messageId))
     }
 
+    private var codeChange: Bool { root.string("presentation") == "code_change" }
     private var ink: ChatWidgetInk { .of(desktop) }
     private var settled: ChatWidgetSettled? { payload.settled ?? (rowSpoke ? nil : settledHere) }
 
     var body: some View {
         Group {
             // a booked card stays in place: its chosen time is the confirmation
-            if let settled, !root.containsBooking {
+            if let settled, !root.containsBooking, !codeChange {
                 settledLine(settled)
             } else {
                 card(form: form)
@@ -229,6 +231,39 @@ struct ChatWidgetCard: View {
                 form.settledRef = nil
             }
         }
+    }
+
+    private func codeChangeFile(_ patch: String, path: String) -> DiffFile? {
+        guard var file = parseUnifiedDiff(patch).first else { return nil }
+        file.path = path
+        return file
+    }
+
+    private func codeChangeActions(patch: String, rejected: Bool, form: ChatWidgetForm) -> some View {
+        ChatWidgetFlow(spacing: 8) {
+            if let settled {
+                Label(settled.label, systemImage: rejected ? "xmark" : "checkmark")
+                    .font(ink.font(13, .medium))
+                    .foregroundStyle(ink.secondary)
+            } else if let cancel = form.actions["cancel"] {
+                ChatWidgetButton(actionRef: "cancel", label: cancel.label, look: "outline", tall: true)
+            }
+            Button {
+                UIPasteboard.general.string = patch
+            } label: {
+                Label(String(localized: "Copy"), systemImage: "doc.on.doc")
+                    .font(ink.font(14, .medium))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            if settled == nil, let confirm = form.actions["confirm"] {
+                let label = form.pending == "confirm" ? root.string("applying") ?? confirm.label : confirm.label
+                ChatWidgetButton(actionRef: "confirm", label: label, look: "primary", tall: true)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
     }
 
     // MARK: - The card
@@ -287,7 +322,16 @@ struct ChatWidgetCard: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
                 }
-                if suggestions {
+                if codeChange, let patch = root.string("patch"), let path = root.string("path"),
+                   let file = codeChangeFile(patch, path: path) {
+                    let rejected = settled?.tone == "cancel"
+                    CodingDiffView(file: file, initiallyExpanded: !rejected, language: root.string("language"))
+                        .id(rejected)
+                        .padding(.top, headed ? 0 : 12)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 10)
+                    codeChangeActions(patch: patch, rejected: rejected, form: form)
+                } else if suggestions {
                     ChatWidgetSuggestions(root: root, compact: form.compact)
                 } else {
                     ChatWidgetBody(root: root, headed: headed)
@@ -321,7 +365,7 @@ struct ChatWidgetCard: View {
                         .onValueChange(of: proxy.size.width) { width in form.compact = width < 400 }
                 }
             )
-            if !form.settled, form.actions["confirm"] != nil || form.actions["cancel"] != nil {
+            if !codeChange, !form.settled, form.actions["confirm"] != nil || form.actions["cancel"] != nil {
                 ChatWidgetFlow(spacing: 8) {
                     if let confirm = form.actions["confirm"] {
                         ChatWidgetButton(actionRef: "confirm", label: confirm.label, look: "primary", tall: true)
@@ -431,8 +475,9 @@ struct ChatWidgetCard: View {
                 retry = nil
                 if let tone = entry.tone {
                     // taken: fold now from what was pressed and sent
+                    let label = codeChange ? root.string(ref == "confirm" ? "applied" : "rejected") ?? entry.label : entry.label
                     settledHere = ChatWidgetSettled(
-                        ref: ref, label: entry.label, tone: tone, at: Date().timeIntervalSince1970 * 1000,
+                        ref: ref, label: label, tone: tone, at: Date().timeIntervalSince1970 * 1000,
                         sendId: sendId, values: sending
                     )
                     form.settled = true

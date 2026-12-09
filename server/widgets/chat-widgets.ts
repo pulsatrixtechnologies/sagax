@@ -37,6 +37,8 @@ import {
 import type { AskFact, AskQuestion, AskQuestionOption } from "../../shared/ask-question.ts";
 import type { Message } from "../store.ts";
 import { askTextKey, closedAskCard, pendingKeyedCard, replacedAskCard } from "./ask-choice-keys.ts";
+import { isCodeChangeWidget } from "../../shared/widget-code-change.ts";
+import { postCodeChange, type CodeChangeScope } from "./code-change.ts";
 import { isSuggestionsWidget } from "../../shared/widget-suggestions.ts";
 import { BOOKING_ACTION } from "../../shared/widget-booking.ts";
 import { armBooking } from "./booking-outcome.ts";
@@ -165,6 +167,7 @@ export function createAgentCard(args: {
    * languageOfPerson): the card's default title falls back to it when the
    * conversation has no line of theirs yet. */
   personLanguage?: string | null;
+  codeChangeScope?(): CodeChangeScope | undefined;
   /** 2026-11-03 (a routine's choice card reached nobody): where the person
    * is not watching the conversation (a routine run's hidden task, an AI
    * client's hidden conversation), ask_choice is raised as a real question
@@ -251,6 +254,16 @@ export function createAgentCard(args: {
     return { ok: false, status: 400, error: "tool: must be show_widget or update_widget." };
   }
   const room = store.groupByThread(threadId);
+  if (isCodeChangeWidget(input.widget)) {
+    if (room) return { ok: false, status: 409, error: ROOM_REFUSAL };
+    const previous = input.tool === "update_widget" ? store.messagesFor(threadId).find((message) => message.id === input.widget_id) : undefined;
+    if (input.tool === "update_widget" && (!previous?.widget?.codeChange || previous.from)) return { ok: false, status: 404, error: NO_SUCH_WIDGET };
+    if (previous?.widget?.settled) return { ok: false, status: 409, error: "The person already answered that proposal." };
+    return postCodeChange({
+      store, threadId, root: input.widget, previous, scope: args.codeChangeScope?.(),
+      french: turnLanguage(lastPersonText(store.messagesFor(threadId)), args.personLanguage) === "fr", authored: args.authored,
+    });
+  }
   const widget = canonicalWidget(input);
   if (!widget.ok) return widget;
   const suggestions = isSuggestionsWidget(widget.root);
@@ -266,6 +279,7 @@ export function createAgentCard(args: {
   }
 
   const existing = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
+  if (existing?.widget?.codeChange) return { ok: false, status: 409, error: "A code proposal is fixed once shown." };
   if (!existing?.widget || (existing.kind !== "widget" && !isSuggestionsWidget(existing.widget.root)) ||
       (room ? existing.from?.botId !== bot.id : existing.from && existing.from.botId !== bot.id)) {
     return { ok: false, status: 404, error: NO_SUCH_WIDGET };

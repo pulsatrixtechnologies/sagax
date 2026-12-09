@@ -31,6 +31,7 @@ import {
   orchestratedSteerText,
   parallelOrWait,
 } from "../busy-routing.ts";
+import { decideCodeChange } from "../widgets/code-change.ts";
 import { prepareWidgetPress } from "../widgets/chat-widgets.ts";
 import { claudeActivityEvents } from "../engines/claude-activity.ts";
 import { cloudGuestSendRefusal } from "../cloud-thread-refusal.ts";
@@ -520,6 +521,23 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     const threadId = routeThreadId(bot, body.threadId);
     const notYours = cloudGuestSendRefusal(auth, threadId);
     if (notYours) return json(res, 403, { error: notYours });
+    if (pressed && typeof body.widgetAction === "object") {
+      const { messageId, ref, rev } = body.widgetAction;
+      const proposal = typeof messageId === "string" && store.taskByThread(bot.id, threadId)
+        ? store.messagesFor(threadId).find((message: Message) => message.id === messageId && message.role === "bot" && message.widget?.codeChange)
+        : undefined;
+      if (proposal) {
+        if ((rev ?? 0) !== (proposal.widget.rev ?? 0) || (ref !== "confirm" && ref !== "cancel")) {
+          return json(res, 409, { error: "This code proposal changed. Review it and press again." });
+        }
+        const principal = deps.codeChangePrincipal(auth);
+        const decision = decideCodeChange({
+          store, threadId, message: proposal, principal, scope: deps.codeChangeScope(bot, threadId, principal), ref, sendId: parseSendId(body.sendId),
+        });
+        return decision.ok ? json(res, 200, { ok: true, threadId, widgetMessage: decision.message })
+          : json(res, decision.status, { error: decision.error });
+      }
+    }
     // While the thread is on a live call, every send to it is a call turn,
     // marked or not (typed words, a retry, an old page): server state,
     // not only the page's mark (server/voice/voice-call-session.ts).

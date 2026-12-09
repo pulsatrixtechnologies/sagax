@@ -1,3 +1,5 @@
+import type { WidgetRoot } from "../../shared/widget.ts";
+import { isCodeChangeWidget, parseCodeChangeInput } from "../../shared/widget-code-change.ts";
 // The agents tools that draw a card in the chat: the Watcher's legacy options
 // card and the two widget tools (agents-widget-tools.ts). They live here
 // rather than in agents-call.ts, which is at its size ratchet; callTool hands
@@ -260,7 +262,9 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
   // The harness normalises the tree again and is the one that stores it;
   // checking here first means a malformed widget costs the model no round
   // trip and reads the same sentence either way.
-  const parsed = parseWidgetInput(args.widget);
+  const widget = args.widget;
+  const proposal = isCodeChangeWidget(widget);
+  const parsed = proposal ? parseCodeChangeInput(widget) : parseWidgetInput(widget);
   if (!parsed.ok) return { text: parsed.error, isError: true };
   const updating = name === "update_widget";
   if (updating && (typeof args.widget_id !== "string" || !args.widget_id.trim())) {
@@ -279,7 +283,8 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
     ? " Something in it read as a secret and was masked before it was stored. Never put secrets in a widget, and name a payload field key, token or password only when it holds one."
     : "";
   // What parses but misleads: a list with nothing to choose, a time or a date to type.
-  const advice = widgetAdvice(parsed.value);
+  if (proposal) return { text: `${updating ? "Updated" : "Shown as"} code proposal ${messageId}. The file is unchanged. End the turn without editing it. The person can apply or reject it on the card.` };
+  const advice = widgetAdvice(parsed.value as WidgetRoot);
   return {
     text: (updating
       ? `Updated widget ${messageId}.`

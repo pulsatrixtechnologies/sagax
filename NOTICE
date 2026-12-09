@@ -166,3 +166,9 @@ https://github.com/nexu-io/open-design (commit 829d4c638608), Copyright 2026 Ope
 Design contributors, used under the Apache License, Version 2.0
 (third_party/open-design/LICENSE). Only the :root token values were taken and
 reformatted; no other open-design code is included.
+
+The sandbox image bundles REA (npm rea-agents at REA_VERSION in
+shared/builtin-plugins.ts), https://github.com/morluto/rea, Copyright (c) 2026
+morluto, used under the MIT License. The package includes its license and
+third-party notices. The Node.js runtime bundled with REA carries its
+license in /opt/sagax/rea/NODE-LICENSE.

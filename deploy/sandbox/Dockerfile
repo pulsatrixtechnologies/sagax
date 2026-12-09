@@ -14,6 +14,16 @@
 # iptables ships here only for the provisioner's one-shot egress policy helper
 # (host network, NET_ADMIN); a sandbox itself never has NET_ADMIN, so the
 # binary is inert there.
+# REA 6.8 needs a newer Node than Debian trixie supplies. Keep its runtime
+# with the plugin so the workspace and the person's Node/npm stay independent.
+FROM node:24.22.1-trixie-slim@sha256:89c5244bc22a9bc3287d89ebc7e49b9cb5bb84cd40e6175ac3421d5a9f68b95a AS rea
+RUN --mount=type=bind,source=shared/builtin-plugins.ts,target=/tmp/builtin-plugins.ts \
+    set -eux; \
+    version="$(node --input-type=module -e 'import { REA_VERSION } from "/tmp/builtin-plugins.ts"; console.log(REA_VERSION)')"; \
+    npm install --global --prefix /opt/sagax/rea --engine-strict --no-audit --no-fund "rea-agents@${version}"; \
+    install -m 0755 /usr/local/bin/node /opt/sagax/rea/bin/node; \
+    install -m 0644 /usr/local/LICENSE /opt/sagax/rea/NODE-LICENSE
+
 FROM debian:trixie-slim
 
 ARG WITH_BROWSER=1
@@ -128,9 +138,18 @@ COPY deploy/sandbox/gtk-settings.ini /etc/xdg/gtk-3.0/settings.ini
 COPY deploy/sandbox/terminalrc /etc/xdg/xfce4/terminal/terminalrc
 RUN update-desktop-database -q /usr/share/applications 2>/dev/null || true
 
+COPY --from=rea /opt/sagax/rea /opt/sagax/rea
+
 ENV HOME=/workspace LANG=C.UTF-8 SAGAX_ENVIRONMENT=user-sandbox
 WORKDIR /workspace
 USER 1000:1000
+# Run the relay's real command as the sandbox user, with a mounted home and
+# no registry access. The test and its inputs stay out of the runtime image.
+RUN --network=none \
+    --mount=type=bind,source=deploy/sandbox/rea-smoke.mjs,target=/tmp/rea-smoke/deploy/sandbox/rea-smoke.mjs \
+    --mount=type=bind,source=shared/builtin-plugins.ts,target=/tmp/rea-smoke/shared/builtin-plugins.ts \
+    --mount=type=tmpfs,target=/workspace \
+    /opt/sagax/rea/bin/node /tmp/rea-smoke/deploy/sandbox/rea-smoke.mjs
 LABEL com.pulsatrix.sagax.sandbox.image="1"
 # tini as PID 1 reaps the processes commands leave behind (#4463)
 CMD ["tini", "--", "sleep", "infinity"]

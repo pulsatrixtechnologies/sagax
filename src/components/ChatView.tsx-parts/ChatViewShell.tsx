@@ -100,6 +100,7 @@ export function ChatViewShell(m: Record<string, any>) {
     <ExchangeColumnProvider node={exchangeColumnNode}>
     <Root
       ref={pageHostRef}
+      data-approval-column=""
       aria-label={side?.label}
       data-side-chat={side ? "" : undefined}
       data-page-beside={pageBeside ? "" : undefined}

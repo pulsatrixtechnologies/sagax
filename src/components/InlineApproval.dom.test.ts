@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Message } from "@/state/store";
-import { pendingApprovals } from "./PendingApproval";
+import { pendingApprovals, PendingApprovalBox } from "./PendingApproval";
 import { InlineApproval } from "./InlineApproval";
 
 const send = vi.hoisted(() => vi.fn());
@@ -45,6 +45,7 @@ afterEach(() => {
   if (root) flushSync(() => root.unmount());
   host.remove();
   send.mockClear();
+  vi.unstubAllGlobals();
 });
 
 it("shows the real arguments and sends a durable rule from its own Always allow button", () => {
@@ -65,5 +66,39 @@ it("shows the real arguments and sends a durable rule from its own Always allow 
 it("shows the expired state without active decision controls", () => {
   show(held(Date.now() - 1000));
   expect(host.textContent).toContain("Expired");
+  expect(host.querySelector("[data-approval-actions]")).toBeNull();
+});
+
+it("holds a custom rule decision while the durable write is in flight", async () => {
+  const base = held(Date.now() + 60_000);
+  const message = { ...base, id: "custom-approval", card: {
+    ...base.card!, ownerRule: undefined,
+    customRuleCandidate: { when: "Read monthly library reports", risks: [] },
+  } };
+  let saved!: (response: Response) => void;
+  const save = vi.fn((_path: string, _options?: RequestInit) => new Promise<Response>((resolve) => { saved = resolve; }));
+  vi.stubGlobal("fetch", save);
+  show(message);
+  const always = host.querySelector<HTMLButtonElement>("[data-always-allow]")!;
+  const once = host.querySelector<HTMLButtonElement>("[data-approval-actions] button:last-child")!;
+  flushSync(() => { always.click(); once.click(); });
+  expect(save).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(save.mock.calls[0]?.[1]?.body ?? "{}"))).toMatchObject({ behavior: "allow", when: "Read monthly library reports" });
+  expect(send).not.toHaveBeenCalled();
+  await act(async () => saved(new Response("{}", { headers: { "content-type": "application/json" } })));
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "decideRequest", behavior: "allow" }));
+  expect(host.querySelector("[data-approval-actions]")).toBeNull();
+});
+
+it("shares a decision with a task or routine head before the composer loads it", () => {
+  const pending = pendingApprovals([{ ...held(Date.now() + 60_000), id: "head-approval" }])[0]!;
+  const threadId = "report-thread";
+  document.body.append(host);
+  root = createRoot(host);
+  flushSync(() => root.render(createElement(PendingApprovalBox, { approvals: [pending], threadId, botFor: () => undefined, onCancelTurn: () => {} })));
+  const once = host.querySelector<HTMLButtonElement>("[data-approval-actions] button:last-child")!;
+  flushSync(() => { once.click(); once.click(); });
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "decideRequest", behavior: "allow" }));
+  flushSync(() => root.render(createElement(InlineApproval, { pending, threadId, bot })));
   expect(host.querySelector("[data-approval-actions]")).toBeNull();
 });

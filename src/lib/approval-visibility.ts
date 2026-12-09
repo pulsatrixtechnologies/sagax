@@ -1,84 +1,200 @@
-import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import type { Message } from "@/state/store";
 
-interface ApprovalLocation {
-  element: HTMLElement;
-  fallback: boolean;
-  visible: boolean;
-}
+const blocked = '[inert], [aria-hidden="true"], [hidden]';
+const column = "[data-approval-column]";
+const layer = "[data-approval-layer]";
+const rescue = "[data-approval-rescue]";
+const entryControl = 'textarea, [contenteditable="true"], [data-exchange-close-chat]';
 
-type Surface = { ids: readonly string[]; location: ApprovalLocation | undefined };
-const surfaces = new Map<RefObject<HTMLElement | null>, Surface>();
-const answered = new Set<string>();
+type Source = { element: HTMLElement; ids: readonly string[]; fallback: boolean };
+type Destination = { node: HTMLElement; floating?: boolean };
+type Location = { element: HTMLElement; fallback: boolean };
+const sources = new Map<HTMLElement, Source>();
+const layers = new Map<HTMLElement, number>();
+let answered = new Set<string>();
+const reserved = new Set<string>();
 const listeners = new Set<() => void>();
-interface ApprovalSurfaces {
-  locations: ReadonlyMap<string, ApprovalLocation>;
-  composers: ReadonlyMap<string, HTMLElement>;
-  answered: ReadonlySet<string>;
-}
-let snapshot: ApprovalSurfaces = { locations: new Map(), composers: new Map(), answered: new Set() };
+let frame: number | undefined;
+let snapshot = {
+  locations: new Map<string, Location>(),
+  destinations: new Map<HTMLElement, Destination>(),
+  jumps: new Map<string, HTMLElement>(),
+  answered,
+  modal: false,
+  staticMarkup: false,
+};
+const serverSnapshot = { ...snapshot, staticMarkup: true };
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
 
-function priority(location: ApprovalLocation) {
-  return location.fallback ? 0 : location.visible ? 2 : 1;
+function live(element: HTMLElement) {
+  return element.isConnected && !element.closest(blocked);
+}
+
+function hit(element: HTMLElement, edge: "top" | "middle" | "bottom") {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  if (width <= 0 || height <= 0) return null;
+  const inset = Math.min(8, height / 2);
+  const y = edge === "top" ? top + inset : edge === "bottom" ? top + height - inset : top + height / 2;
+  const document = element.ownerDocument;
+  const x = left + width / 2;
+  if (element.closest(rescue)) return document.elementFromPoint?.(x, y) ?? null;
+  return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue)) ?? null;
+}
+
+/** Hit testing accounts for clipping, stacking and overlays that have no slot. */
+function onScreen(element: HTMLElement) {
+  if (!element.contains(hit(element, "top")) || !element.contains(hit(element, "bottom"))) return false;
+  const actions = element.querySelectorAll<HTMLElement>('[data-approval-actions] button:not(:disabled)');
+  return Array.from(actions).every((button) => button.contains(hit(button, "middle")));
+}
+
+function frontLayers() {
+  const front = new Map<Element, { node: HTMLElement; rank: number }>();
+  for (const [node, rank] of layers) {
+    const scope = node.closest(column);
+    if (!scope || !live(node)) continue;
+    const current = front.get(scope);
+    if (!current || rank > current.rank || (rank === current.rank && current.node.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      front.set(scope, { node, rank });
+    }
+  }
+  return front;
+}
+
+function sameEntries<K, V>(before: Map<K, V>, after: Map<K, V>, equal: (a: V, b: V) => boolean) {
+  return before.size === after.size && [...after].every(([key, value]) => {
+    const old = before.get(key);
+    return old !== undefined && equal(old, value);
+  });
 }
 
 function publish() {
-  const next = new Map<string, ApprovalLocation>();
-  const listed = new Set<string>();
-  const composers = new Map<string, HTMLElement>();
-  for (const { ids, location } of surfaces.values()) for (const id of ids) {
-    listed.add(id);
-    if (!location || answered.has(id)) continue;
-    if (location.fallback && !composers.has(id)) composers.set(id, location.element);
-    const current = next.get(id);
-    if (!current || priority(location) > priority(current)) next.set(id, location);
+  const locations = new Map<string, Location>();
+  const destinations = new Map<HTMLElement, Destination>();
+  const jumps = new Map<string, HTMLElement>();
+  const front = frontLayers();
+  const modal = [...layers].some(([node, rank]) => rank === Infinity && live(node));
+  const choices = new Map<string, { source: Source; surface: Element | null; native: boolean }>();
+  for (const source of sources.values()) {
+    if (modal || !source.fallback) continue;
+    const { element } = source;
+    const scope = element.closest<HTMLElement>(column);
+    const sheet = scope && front.get(scope)?.node;
+    const surface = sheet ? sheet.closest(layer) ?? sheet.parentElement : scope;
+    const native = !sheet || Boolean(surface?.contains(element));
+    if (native && !live(element)) continue;
+    if (scope) {
+      const dock = sheet ? surface : element.closest("[data-composer-dock]") ?? element.parentElement;
+      const anchor = dock?.querySelector<HTMLElement>(entryControl);
+      const cover = anchor && hit(anchor, "middle");
+      if (dock && cover && !dock.contains(cover) && scope.contains(cover)) {
+        destinations.set(element, { node: scope, floating: true });
+      } else if (sheet && !native) {
+        destinations.set(element, { node: sheet });
+      }
+    }
+    for (const id of source.ids) {
+      if (!choices.has(id) || (native && !choices.get(id)?.native)) choices.set(id, { source, surface, native });
+    }
   }
-  for (const id of answered) if (!listed.has(id)) answered.delete(id);
-  snapshot = { locations: next, composers, answered: new Set(answered) };
+  for (const [id, { source }] of choices) if (!answered.has(id)) locations.set(id, source);
+  for (const source of sources.values()) {
+    const { element } = source;
+    if (modal || source.fallback || !live(element)) continue;
+    const scope = element.closest(column);
+    const sheet = scope && front.get(scope)?.node;
+    const surface = sheet ? sheet.closest(layer) ?? sheet.parentElement : scope;
+    if (sheet && !surface?.contains(element)) continue;
+    for (const id of source.ids) {
+      if (answered.has(id) || locations.get(id)?.fallback === false) continue;
+      const choice = choices.get(id);
+      if (!choice || (choice.surface === surface && onScreen(element))) {
+        locations.set(id, source);
+        jumps.delete(id);
+      } else if (choice.surface === surface && !destinations.get(choice.source.element)?.floating) {
+        jumps.set(id, element);
+      }
+    }
+  }
+  if (sameEntries(snapshot.locations, locations, (a, b) => a.element === b.element && a.fallback === b.fallback)
+    && sameEntries(snapshot.destinations, destinations, (a, b) => a.node === b.node && a.floating === b.floating)
+    && sameEntries(snapshot.jumps, jumps, (a, b) => a === b) && snapshot.modal === modal
+    && snapshot.answered === answered) return;
+  snapshot = { locations, destinations, jumps, answered, modal, staticMarkup: false };
   for (const listener of listeners) listener();
 }
 
-export function useApprovalLocations() {
-  return useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
+// A layer can arrive through a portal or move through CSS without changing
+// transcript geometry. Recheck while a pending surface is mounted.
+function sample() {
+  frame = undefined;
+  publish();
+  if (sources.size && frame === undefined) frame = requestAnimationFrame(sample);
 }
 
-// A composer can still hold the previous server list after another surface
-// answers. Keep that copy closed until the waiting lists and transcript catch up.
-export function setApprovalAnswered(messageId: string, settled: boolean) {
-  if (settled) answered.add(messageId);
-  else answered.delete(messageId);
+function update() {
+  publish();
+  if (sources.size && frame === undefined) frame = requestAnimationFrame(sample);
+  if (!sources.size && frame !== undefined) {
+    cancelAnimationFrame(frame);
+    frame = undefined;
+  }
+}
+
+/** A covering layer registers the slot where the underlying chat's cards go.
+ * Higher ranks follow the column's stacking order. Settings blocks the column. */
+export function useApprovalLayer(rank: number) {
+  return useCallback((element: HTMLElement | null) => {
+    if (!element) return;
+    layers.set(element, rank);
+    update();
+    return () => { layers.delete(element); update(); };
+  }, [rank]);
+}
+
+export function useApprovalLocations() {
+  return useSyncExternalStore(subscribe, () => snapshot, () => serverSnapshot);
+}
+
+export function approvalSurfaceKey(message: Message) {
+  return message.card?.approvalOrigin?.messageId ?? message.id;
+}
+
+// Rule saves can start before the response request. Hold the decision
+// across surface changes while the rule is being written.
+export function reserveApproval(id: string, source?: HTMLElement) {
+  publish();
+  if (snapshot.modal || answered.has(id) || reserved.has(id) || snapshot.locations.get(id)?.element !== source) return false;
+  reserved.add(id);
+  return true;
+}
+
+export function settleApproval(id: string) {
+  reserved.delete(id);
+  answered = new Set(answered).add(id);
   publish();
 }
 
-/** An on-screen transcript wins, then a reachable transcript to jump to,
- * then one composer. A page can keep the transcript mounted under [inert]. */
-export function useApprovalSurface(ref: RefObject<HTMLElement | null>, ids: readonly string[], fallback: boolean, visible = false) {
+export function reopenApproval(id: string) {
+  reserved.delete(id);
+  if (!answered.has(id)) return;
+  answered = new Set(answered);
+  answered.delete(id);
+  publish();
+}
+
+export function useApprovalSurface(ref: RefObject<HTMLElement | null>, ids: readonly string[], fallback: boolean) {
   const idKey = ids.join("\u0000");
-  useLayoutEffect(() => () => {
-    if (surfaces.delete(ref)) publish();
-  }, [ref]);
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!idKey || !element) {
-      if (surfaces.delete(ref)) publish();
-      return;
-    }
-    const ids = idKey.split("\u0000");
-    const location = { element, fallback, visible };
-    const update = () => {
-      surfaces.set(ref, { ids, location: element.closest("[inert]") ? undefined : location });
-      publish();
-    };
+    if (!idKey || !element) return;
+    sources.set(element, { element, ids: idKey.split("\u0000"), fallback });
     update();
-    const observer = new MutationObserver(update);
-    // IntersectionObserver reports geometry, including under a covering page.
-    for (let parent: HTMLElement | null = element; parent; parent = parent.parentElement) {
-      observer.observe(parent, { attributes: true, attributeFilter: ["inert"] });
-    }
-    return () => observer.disconnect();
-  }, [ref, idKey, fallback, visible]);
+    return () => { sources.delete(element); update(); };
+  }, [ref, idKey, fallback]);
 }

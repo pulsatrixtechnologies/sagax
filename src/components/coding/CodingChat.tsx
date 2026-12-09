@@ -78,6 +78,7 @@ import { useCodingPanelHost } from "@/lib/coding-panel-host";
 import { useTeamWorkRead } from "@/lib/use-team-work";
 import { teamQuietSince, teamStepMetaLine, teamStepOf, teamWorkAt } from "@/lib/team-work";
 import { PANEL_CARD, PANEL_LABEL, PANEL_ROW } from "@/lib/grouped-card";
+import { useApprovalLayer } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { formatTokens } from "@/lib/usage";
@@ -329,6 +330,7 @@ export function CodingChatSheet({ item, detail, messages, loaded, failed, hasMor
   const chat = useChatWindow();
   const chatColumnClassName = useChatColumnClass();
   const column = useExchangePortalHost();
+  const approvalSlot = useApprovalLayer(20);
   const shown = detail ?? item;
   const live = activityStatusActive(shown.status);
   const canStop = live && Boolean(onStop) && (detail?.canStop ?? item.canStop ?? false);
@@ -401,12 +403,14 @@ export function CodingChatSheet({ item, detail, messages, loaded, failed, hasMor
   const tokensLabel = tokens !== undefined && tokens > 0 ? formatTokens(tokens) : undefined;
   const panelHost = useCodingPanelHost(panelBotId ?? shown.botId);
 
+  const approvalReminder = <div ref={approvalSlot} className={cn(chatColumnClassName, "w-full px-5 empty:hidden")} />;
   const sheet = (
     <div
       className="absolute inset-0 z-20 flex min-h-0 flex-col bg-app"
       role="dialog"
       aria-modal="false"
       aria-label={t("codingChat.aria", { title })}
+      data-approval-layer=""
       data-testid="coding-chat"
       data-coding-status={shown.status}
     >
@@ -538,8 +542,10 @@ export function CodingChatSheet({ item, detail, messages, loaded, failed, hasMor
           </div>
         </div>
       )}
+      {!composer && approvalReminder}
       {composer ? (
         <div data-exchange-footer="" data-coding-actions data-coding-composer className="relative bg-app">
+          {approvalReminder}
           {composer}
         </div>
       ) : onSend && (

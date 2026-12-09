@@ -8,7 +8,7 @@
 // opens the bot's chat ("Open {bot}'s chat", never a thread, #2936).
 import { Hand, ExternalLink, GitFork } from "lucide-react";
 
-import { useApprovalLocations } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, useApprovalLocations } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePinnedHeldNearby } from "@/lib/pinned-waiting";
@@ -33,10 +33,10 @@ export function waitingKind(items: readonly (WaitingItem | WaitingNote)[]): "app
  * the head draws of `items`; its holder leaves its slot out when empty. */
 export function useWaitingNotPinned<T extends WaitingItem | WaitingNote>(items: readonly T[]): readonly T[] {
   const held = usePinnedHeldNearby();
-  const { locations, answered } = useApprovalLocations();
-  if (held.size === 0 && locations.size === 0 && answered.size === 0) return items;
+  const { locations, answered, modal } = useApprovalLocations();
+  if (held.size === 0 && locations.size === 0 && answered.size === 0 && !modal) return items;
   return items.filter((item) => item.kind === "approval"
-    ? !held.has(item.pending.message.id) && !locations.has(item.pending.message.id) && !answered.has(item.pending.message.id)
+    ? !modal && !held.has(item.pending.message.id) && !locations.has(approvalSurfaceKey(item.pending.message)) && !answered.has(approvalSurfaceKey(item.pending.message))
     : item.kind !== "question" || !held.has(item.message.id));
 }
 

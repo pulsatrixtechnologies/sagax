@@ -9,22 +9,25 @@ import { createAgentCard, type AgentCardStore } from "../../server/widgets/chat-
 import { ASK_CHOICE_TOOL, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseWidgetInput } from "../../shared/widget";
-import type { Bot, InstanceInfo, Message } from "@/state/store";
+import { mockApprovalGeometry } from "@/testing/approval-geometry";
+import { closePagePanel, openPagePanel } from "@/lib/open-page";
+import type { AppState, Bot, Group, InstanceInfo, Message } from "@/state/store";
 import type { ApprovalModeSelector } from "./ApprovalModeSelector";
 import type { ModelPicker } from "./ModelPicker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), waiting: [] as unknown[] }));
+const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), waiting: [] as unknown[], state: {} as Partial<AppState> }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({
-    state: { ...original.initialState, instances: [{ instanceId: "test", driverKind: "codex", displayName: "Test" } as InstanceInfo] },
+    state: { ...original.initialState, instances: [{ instanceId: "test", driverKind: "codex", displayName: "Test" } as InstanceInfo], ...fixture.state },
     dispatch: fixture.dispatch,
   }) };
 });
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
+  useCaptionChrome: () => ({}),
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false, reasonCode: "x", message: "" } }, ready: true }),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
@@ -46,6 +49,8 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: (_props: ComponentProps<typeof Mo
 vi.mock("./ApprovalModeSelector", () => ({ ApprovalModeSelector: (_props: ComponentProps<typeof ApprovalModeSelector>) => createElement("span") }));
 
 const { ChatView } = await import("./ChatView");
+const { SettingsModal } = await import("./SettingsModal");
+const { GroupView } = await import("./GroupView");
 
 const QUESTION = "Which webhooks should I pause?";
 const bot: Bot = {
@@ -80,9 +85,17 @@ function served(messages: Message[]) {
 
 let host: HTMLDivElement;
 let root: Root;
-async function render(messages: Message[]) {
-  fixture.waiting = served(messages);
-  await act(async () => { root.render(createElement(ChatView, { bot: { ...bot, messages } })); });
+let restoreGeometry: () => void;
+let visible: boolean;
+let width: number;
+async function render(messages: Message[], waiting = served(messages), storedMessages = messages) {
+  fixture.waiting = waiting;
+  const current = { ...bot, messages };
+  fixture.state.bots = [{ ...current, messages: storedMessages }];
+  await act(async () => { root.render([
+    createElement(ChatView, { key: "chat", bot: current }),
+    fixture.state.appSettingsOpen && createElement(SettingsModal, { key: "settings" }),
+  ]); });
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
 }
 const transcript = () => host.querySelector('[role="log"]')!;
@@ -90,8 +103,14 @@ const pinned = () => host.querySelector("[data-pinned-waiting]");
 
 beforeEach(() => {
   fixture.dispatch.mockClear();
+  fixture.state = {};
+  visible = true;
+  width = 1200;
+  restoreGeometry = mockApprovalGeometry({ visible: () => visible, width: () => width, cover: () => host.querySelector("[data-test-occluder]") });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(
-    JSON.stringify(String(url).includes("/api/approvals?waiting=1") ? { waiting: fixture.waiting } : {}),
+    JSON.stringify(String(url).includes("/api/approvals?waiting=1") ? { waiting: fixture.waiting }
+      : String(url).includes("/activity/item") ? { item: { children: [], id: "thread:task-thread", kind: "session", title: "Review notes", botId: bot.id, threadId: "task-thread", status: "completed", startedAt: 1, updatedAt: 2 } }
+      : String(url).endsWith("/api/pages/example-page") ? { page: { id: "example-page", title: "Notes", versions: [], status: "draft" } } : {}),
     { status: 200, headers: { "content-type": "application/json" } },
   )));
   host = document.createElement("div");
@@ -99,7 +118,8 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
-  await act(async () => root.unmount());
+  await act(async () => { root.unmount(); closePagePanel(); });
+  restoreGeometry();
   host.remove();
   vi.unstubAllGlobals();
 });
@@ -225,5 +245,134 @@ describe("an ask that waits is drawn once (#3681)", () => {
     expect(transcript().querySelector('[data-mid="q1"]')).not.toBeNull();
     expect(transcript().querySelector('[data-mid="a1"]')).not.toBeNull();
     expect(transcript().querySelector('[data-mid="q1"]')!.textContent).toContain("Alerts");
+  });
+});
+
+
+const frame = () => act(async () => { await new Promise((done) => requestAnimationFrame(done)); });
+
+function decisionsIn(selector: string) {
+  const rows = host.querySelectorAll("[data-approval-actions]");
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.closest(selector)).not.toBeNull();
+  expect(rows[0]!.closest('[inert], [aria-hidden="true"]')).toBeNull();
+  expect(rows[0]!.querySelectorAll("button:not(:disabled)").length).toBeGreaterThanOrEqual(2);
+  return rows[0]!;
+}
+
+describe("the foremost approval surface", () => {
+  it("uses the on-screen card, then restores buttons in the composer when it scrolls away", async () => {
+    await render([approval()]);
+    decisionsIn('[role="log"]');
+    visible = false;
+    await frame();
+    decisionsIn("[data-composer-dock] [data-approval-fallback]");
+    visible = true;
+    await frame();
+    decisionsIn('[role="log"]');
+  });
+
+  it.each(["unlisted-thread", "main", "task-thread", "routine-thread"])("answers an unloaded card for %s in its own thread", async (threadId) => {
+    const message = { ...approval(), id: `unloaded-${threadId}` };
+    await render([person], served([message]).map((item) => ({ ...item, threadId })));
+    const button = decisionsIn("[data-approval-fallback]").querySelector<HTMLButtonElement>("button:last-child")!;
+    await act(async () => { button.click(); button.click(); });
+    expect(fixture.dispatch.mock.calls.map(([action]) => action).filter((action) => action.type === "decideRequest"))
+      .toEqual([expect.objectContaining({ threadId, requestId: "req-a1", behavior: "allow" })]);
+    expect(host.querySelector("[data-approval-actions]")).toBeNull();
+  });
+
+  it("uses the real room transcript and falls back to the room composer", async () => {
+    fixture.state.bots = [bot];
+    const group: Group = {
+      id: "room", threadId: "room-thread", name: "Review group", memberIds: [bot.id],
+      defaultResponder: { kind: "member", botId: bot.id }, bulletin: "", unread: false,
+      createdAt: 1, messages: [approval()],
+    };
+    await act(async () => root.render(createElement(GroupView, { group })));
+    decisionsIn('[data-room-view] [role="log"]');
+    visible = false;
+    await frame();
+    decisionsIn("[data-room-view] [data-approval-fallback]");
+  });
+
+  it.each([1200, 390])("uses the real page dock in stage mode at %s px", async (size) => {
+    width = size;
+    await render([approval()]);
+    await act(async () => openPagePanel({ pageId: "example-page", title: "Notes", botId: bot.id, threadId: bot.threadId }));
+    decisionsIn("[data-page-panel] [data-page-stage-chat]");
+    const toggle = host.querySelector<HTMLButtonElement>("[data-page-chat-toggle]");
+    if (size === 390) expect(toggle).toBeNull();
+    else {
+      expect(toggle).not.toBeNull();
+      await act(async () => toggle!.click());
+      expect(host.querySelector("[data-page-beside]")).not.toBeNull();
+      decisionsIn('[data-chat-column] [role="log"]');
+    }
+    await act(async () => closePagePanel());
+    decisionsIn('[role="log"]');
+  });
+
+  it("moves the main approval into the real task composer and returns it on close", async () => {
+    const messages = [approval()];
+    await render(messages);
+    fixture.state.codingChat = { botId: bot.id, itemId: "thread:task-thread", threadId: "task-thread" };
+    await render(messages, [], []);
+    expect(host.querySelector('[data-testid="coding-chat"] textarea')).not.toBeNull();
+    decisionsIn('[data-testid="coding-chat"] [data-coding-composer]');
+    fixture.state.codingChat = null;
+    await render(messages);
+    decisionsIn('[role="log"]');
+  });
+
+  it("moves the main approval into the real routine run window and returns it on close", async () => {
+    const messages = [approval()];
+    await render(messages);
+    fixture.state.routineRunWindow = { runId: "run", routineId: "routine", botId: bot.id };
+    fixture.state.routineRuns = [{
+      id: "run", routineId: "routine", routineName: "Review notes", target: "bot", botId: bot.id,
+      status: "completed", scheduledFor: 1, threadId: "routine-thread", startedAt: 1, runOn: "cloud", manual: false, createdAt: 1,
+    }];
+    await render(messages);
+    decisionsIn('[data-testid="routine-run-window"]');
+    fixture.state.routineRunWindow = null;
+    await render(messages);
+    decisionsIn('[role="log"]');
+  });
+
+  it("withdraws the decisions while real Settings is open and restores them on close", async () => {
+    const messages = [approval()];
+    await render(messages);
+    fixture.state.appSettingsOpen = true;
+    fixture.state.appSettingsSection = "general";
+    await render(messages);
+    expect(host.querySelector('[aria-labelledby="app-settings-title"]')).not.toBeNull();
+    expect(host.querySelector("[data-approval-actions]")).toBeNull();
+    fixture.state.appSettingsOpen = false;
+    await render(messages);
+    decisionsIn('[role="log"]');
+  });
+
+  it("leaves buttons in the fallback under an aria-hidden ancestor", async () => {
+    await render([approval()]);
+    const log = transcript();
+    log.setAttribute("aria-hidden", "true");
+    await frame();
+    decisionsIn("[data-approval-fallback]");
+    log.removeAttribute("aria-hidden");
+    await frame();
+    decisionsIn('[role="log"]');
+  });
+
+  it("keeps a fallback even when an unregistered layer covers the chat and its composer", async () => {
+    await render([approval()]);
+    const cover = document.createElement("div");
+    cover.dataset.testOccluder = "";
+    host.querySelector("[data-chat-column]")!.append(cover);
+    await frame();
+    decisionsIn("[data-approval-rescue]");
+    cover.remove();
+    await frame();
+    decisionsIn('[role="log"]');
   });
 });

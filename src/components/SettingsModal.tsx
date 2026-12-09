@@ -32,6 +32,7 @@ import {
 import { openSettings } from "@/lib/settings-link";
 import { shortcutLabel } from "./ShortcutHint";
 import { SettingsPageProvider, SettingsSubPage } from "./SettingsSubPage";
+import { useApprovalLayer } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { canManageComputers } from "@/lib/viewer";
 import { focusSettingsSearchLabel } from "@/lib/settings-search";
@@ -192,10 +193,12 @@ export function SettingsModal() {
   const computerSettingsShown = !remoteActive && (organization || canManageComputers(state.config));
   // #4094: the header's action slot (the Vault's New item, top right)
   const [pageActions, setPageActions] = useState<HTMLDivElement | null>(null);
+  const approvalBlock = useApprovalLayer(Infinity);
 
   return (
     <SettingsPageProvider value={pageScope}>
     <div
+      ref={approvalBlock}
       // in: the backdrop fades and the sheet settles from 98% (starting:, the
       // first paint); out: a quick page cross-fade (navigate, "back")
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 transition-opacity duration-base ease-out-quint starting:opacity-0 motion-reduce:transition-none sm:p-6"

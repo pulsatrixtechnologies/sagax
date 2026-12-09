@@ -10,6 +10,7 @@
 import { memo, useState, type ReactNode } from "react";
 import { Bot as BotIcon, ChevronDown, ChevronLeft, ChevronRight, GitFork } from "lucide-react";
 import { api, useStore, type Bot, type Message } from "@/state/store";
+import { approvalSurfaceKey, reopenApproval, reserveApproval, settleApproval } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -444,6 +445,7 @@ export function PendingApprovalActions({
   canRemember = true,
   onDecided,
   onDecideFailed,
+  ruleDecision,
 }: {
   pending: Pending;
   threadId: string;
@@ -455,9 +457,10 @@ export function PendingApprovalActions({
   variant?: "composer" | "inbox" | "inline";
   canRemember?: boolean;
   /** told once an answer was sent (the Approvals screen shows what follows) */
-  onDecided?: (behavior: "allow" | "deny") => void;
+  onDecided?: (behavior: "allow" | "deny") => boolean | void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
   onDecideFailed?: () => void;
+  ruleDecision?: { reserve: () => boolean; settle: () => void; release: () => void };
 }) {
   const { dispatch } = useStore();
   const ownerOrAdmin = useOwnerOrAdmin();
@@ -487,8 +490,7 @@ export function PendingApprovalActions({
   // "Toujours permettre ceci": a custom rule in the person's words, saved
   // from this card, then this request allowed (2026-10-16)
   const candidate = !durableRequest && !pending.message.card?.adminApproval ? pending.message.card?.customRuleCandidate : undefined;
-  const decide = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder") => {
-    onDecided?.(behavior);
+  const sendDecision = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder") => {
     const where = pending.threadId ?? threadId;
     const requestId = pending.message.card?.approvalOrigin?.requestId ?? pending.requestId;
     // #4489: one dispatch. The existing receipt (Allowed once, Routine
@@ -520,6 +522,15 @@ export function PendingApprovalActions({
       ...(durableRequest ? {} : { resumes: true }),
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),
     });
+  };
+
+  const decide: typeof sendDecision = (...args) => {
+    if (onDecided?.(args[0]) !== false) sendDecision(...args);
+  };
+  const afterRuleSave = () => {
+    if (!ruleDecision) return decide("allow");
+    ruleDecision.settle();
+    sendDecision("allow");
   };
 
   // #3414: the answers are the chat's ask controls (AskCard), the same
@@ -576,7 +587,9 @@ export function PendingApprovalActions({
       bot={bot}
       keys={recipientKeys}
       className={secondary}
-      onSaved={() => decide("allow")}
+      onStart={ruleDecision?.reserve}
+      onSaved={afterRuleSave}
+      onFailed={ruleDecision?.release}
     />
   ) : alwaysAllow && ownerRuleFolder ? (
     <>
@@ -621,7 +634,9 @@ export function PendingApprovalActions({
       threadId={pending.threadId ?? threadId}
       requestId={pending.message.card?.approvalOrigin?.requestId ?? pending.requestId}
       className={secondary}
-      onSaved={() => decide("allow")}
+      onStart={ruleDecision?.reserve}
+      onSaved={afterRuleSave}
+      onFailed={ruleDecision?.release}
     />
   ) : !durableRequest && pending.allowSession ? (
     <button type="button" onClick={() => decide("allow", true)} title={t("approval.action.alwaysAllowSessionHint")} className={secondary} data-always-allow="">
@@ -727,11 +742,13 @@ export function PendingApprovalActions({
 /** "Toujours permettre" on a send card: the recipients join this bot's
  * allowed list, then this request is allowed once. The list screen is not
  * redrawn here. */
-function AlwaysAllowRecipients({ bot, keys, className, onSaved }: {
+function AlwaysAllowRecipients({ bot, keys, className, onStart, onSaved, onFailed }: {
   bot: Pick<Bot, "id" | "name" | "allowedRecipients">;
   keys: string[];
   className: string;
+  onStart?: () => boolean;
   onSaved: () => void;
+  onFailed?: () => void;
 }) {
   const store = useStore();
   const dispatch = store.dispatch;
@@ -754,6 +771,7 @@ function AlwaysAllowRecipients({ bot, keys, className, onSaved }: {
         data-always-allow=""
         data-always-allow-recipient=""
         onClick={() => {
+          if (onStart?.() === false) return;
           const current = bot.allowedRecipients ?? [];
           const next = [...current];
           for (const key of keys) if (!next.includes(key)) next.push(key);
@@ -771,7 +789,7 @@ function AlwaysAllowRecipients({ bot, keys, className, onSaved }: {
               dispatch({ type: "botPatched", bot: response.bot });
               onSaved();
             })
-            .catch((failure: unknown) => setError(readableError(failure)))
+            .catch((failure: unknown) => { onFailed?.(); setError(readableError(failure)); })
             .finally(() => setBusy(false));
         }}
       >
@@ -786,13 +804,15 @@ function AlwaysAllowRecipients({ bot, keys, className, onSaved }: {
  * rule the server proposed, 2026-10-16): one click saves it for this bot,
  * as proposed, then answers this request. No editor on the card
  * (2026-10-20): the rule can be changed in Settings > Security. */
-function AlwaysAllowCandidate({ candidate, bot, threadId, requestId, className, onSaved }: {
+function AlwaysAllowCandidate({ candidate, bot, threadId, requestId, className, onStart, onSaved, onFailed }: {
   candidate: NonNullable<NonNullable<Message["card"]>["customRuleCandidate"]>;
   bot: Pick<Bot, "id" | "name" | "allowedRecipients">;
   threadId: string;
   requestId: string;
   className: string;
+  onStart?: () => boolean;
   onSaved: () => void;
+  onFailed?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -805,6 +825,7 @@ function AlwaysAllowCandidate({ candidate, bot, threadId, requestId, className, 
         className={cn(className, "disabled:opacity-40")}
         data-always-allow=""
         onClick={() => {
+          if (onStart?.() === false) return;
           setBusy(true);
           setError(null);
           void api("/api/custom-rules", {
@@ -812,7 +833,7 @@ function AlwaysAllowCandidate({ candidate, bot, threadId, requestId, className, 
             body: JSON.stringify({ when: candidate.when, behavior: "allow", botId: bot.id, riskScope: candidate.risks, fromCard: { threadId, requestId } }),
           })
             .then(() => onSaved())
-            .catch((failure: unknown) => setError(customRuleError(failure)))
+            .catch((failure: unknown) => { onFailed?.(); setError(customRuleError(failure)); })
             .finally(() => setBusy(false));
         }}
       >
@@ -845,6 +866,12 @@ export function PendingApprovalBox({
   const index = stepperIndex(approvals, requestId);
   const pending = approvals[index];
   if (!pending) return null;
+  const key = approvalSurfaceKey(pending.message);
+  // Task and routine heads use this box while their composer has no copy.
+  // A stale click on this box yields as soon as that composer owns the card.
+  const reserve = () => reserveApproval(key);
+  const settle = () => settleApproval(key);
+  const release = () => reopenApproval(key);
   const readOnly = readOnlyApprovals(approvals);
   const go = (to: number) => setRequestId(approvals[to]?.requestId);
   return (
@@ -870,7 +897,12 @@ export function PendingApprovalBox({
           ? {
               count: readOnly.length,
               onAllow: () => {
-                for (const each of readOnly) dispatch({ type: "decideRequest", threadId: each.threadId ?? threadId, requestId: each.message.card?.approvalOrigin?.requestId ?? each.requestId, behavior: "allow" });
+                for (const each of readOnly) {
+                  const id = approvalSurfaceKey(each.message);
+                  if (!reserveApproval(id)) continue;
+                  settleApproval(id);
+                  dispatch({ type: "decideRequest", threadId: each.threadId ?? threadId, requestId: each.message.card?.approvalOrigin?.requestId ?? each.requestId, behavior: "allow", onError: () => reopenApproval(id) });
+                }
               },
             }
           : undefined}
@@ -880,6 +912,13 @@ export function PendingApprovalBox({
         pending={pending}
         threadId={threadId}
         bot={botFor(pending)}
+        onDecided={() => {
+          if (!reserve()) return false;
+          settle();
+          return true;
+        }}
+        onDecideFailed={release}
+        ruleDecision={{ reserve, settle, release }}
         // a parallel task's "cancel" stops that task, a bot-to-bot
         // conversation's stops that conversation's turn, never this one's
         onCancelTurn={pending.threadId && pending.threadId !== threadId && botFor(pending)

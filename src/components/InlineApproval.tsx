@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Timer } from "lucide-react";
-import { setApprovalAnswered, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
-import { useOnScreen } from "@/lib/on-screen";
+import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
@@ -16,24 +15,27 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   askerName?: string;
   groupId?: string;
   conversationBotId?: string;
-  fallback?: { cancel: () => void; decided: () => void; failed: () => void };
+  fallback?: { cancel: () => void; source: HTMLDivElement };
 }) {
   const { message } = pending;
   const dispatch = useStoreDispatch();
   const ref = useRef<HTMLDivElement>(null);
-  const onScreen = useOnScreen(ref);
-  useApprovalSurface(ref, fallback ? [] : [message.id], false, onScreen);
-  const { locations, answered } = useApprovalLocations();
-  const location = locations.get(message.id);
-  const canAnswer = !answered.has(message.id) && Boolean(fallback || !ref.current || location?.element === ref.current);
+  const key = approvalSurfaceKey(message);
+  useApprovalSurface(ref, fallback ? [] : [key], false);
+  const { locations, staticMarkup } = useApprovalLocations();
+  const surface = fallback?.source ?? ref.current;
+  const canAnswer = staticMarkup || Boolean(surface && locations.get(key)?.element === surface);
+  const reserve = () => {
+    const current = fallback?.source ?? ref.current;
+    return current ? reserveApproval(key, current) : false;
+  };
+  const settle = () => settleApproval(key);
   const decided = () => {
-    setApprovalAnswered(message.id, true);
-    fallback?.decided();
+    if (!reserve()) return false;
+    settle();
+    return true;
   };
-  const failed = () => {
-    setApprovalAnswered(message.id, false);
-    fallback?.failed();
-  };
+  const failed = () => reopenApproval(key);
   const [now, setNow] = useState(Date.now);
   const deadline = message.card?.expiresAt;
   const seconds = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
@@ -52,7 +54,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
   );
   return (
-    <div ref={ref} tabIndex={!fallback && canAnswer ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className="w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus">
+    <div ref={ref} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className="w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus">
       <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={canAnswer && skip} />
       {deadline !== undefined && seconds !== undefined && (
         <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">
@@ -64,7 +66,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
       )}
       {canAnswer && seconds !== 0 && (heldXDraftOf(message)
         ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
-        : <PendingApprovalActions variant="inline" canRemember={!fallback || Boolean(bot)} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} />)}
+        : <PendingApprovalActions variant="inline" canRemember={!fallback || Boolean(bot)} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />)}
     </div>
   );
 }

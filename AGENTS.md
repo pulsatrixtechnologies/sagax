@@ -94,7 +94,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Approvals and access
 
-- Answer approvals in the chat card. The reminder leads there or carries the card if the message is unavailable (D-20261208-096).
+- Answer approvals in the reachable chat card or in the frontmost surface's reminder (D-20261208-096).
 - Always allow saves an owner rule, listed and revocable in Settings > Security. Offer it on every approval card (2026-10-19, 2026-11-05).
 - Always allow excludes other people's environments, guest turns and questions. Step-up wins. Meeting join offers it for its provider (2026-10-19, 2026-11-26, #3367).
 - Full access has one gate, `server/approvals/full-access-gate.ts`. Fix all surfaces there. Register the surface and test it in `full-access-gate.regressions.test.ts` (2026-11-02, #1905).

@@ -11,7 +11,7 @@ await mkdir(out, { recursive: true });
 const origin = `http://127.0.0.1:${port}`;
 const gallery = `${origin}/src/gallery/page-actions.html`;
 const fixture = `${origin}/gallery/page-actions`;
-const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--config", "vite.gallery.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { stdio: ["ignore", "pipe", "pipe"] });
+const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--config", "scripts/capture/fixtures/page-actions/vite.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { stdio: ["ignore", "pipe", "pipe"] });
 let viteOutput = "";
 vite.stdout.on("data", (chunk) => { viteOutput += String(chunk); });
 vite.stderr.on("data", (chunk) => { viteOutput += String(chunk); });

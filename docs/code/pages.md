@@ -849,6 +849,9 @@ resolves the person's organization connector, applies their rules, and
 reserves a durable request before calling the product. A refresh only reads.
 An ambiguous response can be reconciled by a read without replaying the write.
 
+Use `node scripts/capture/page-actions.mjs <output-directory>` to run the
+headless gallery with an isolated simulated connector.
+
 Perspicax compares `expect` on a fresh vendor read before sending its PATCH.
 The two vendor operations are separate, so an edit made directly in the
 product between that read and PATCH can still race this update. Sagax

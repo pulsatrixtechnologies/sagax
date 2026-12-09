@@ -76,6 +76,10 @@ computer is a provider of nothing. A key that runs no engine for whoever
 pays for it (ElevenLabs, Fish, an OpenAI key with no OpenAI key engine, the
 person's own while the organization's key runs their turns) is a connection
 of its vendor that runs no model, so it never makes the vendor connected.
+A non-blank deployment variable takes precedence over the stored organization
+model key. An empty or whitespace-only variable leaves the stored key active. Sagax
+resolves a named Perspicax model server with one user identifier per request.
+
 The installation's ElevenLabs and Fish keys (config `tts`, the cloud plan's
 included voice too) enter the same way, read where the voice reads them
 (`installationVoiceKeys` in `server/index-leaves/voiceProviderKeys.ts`, under

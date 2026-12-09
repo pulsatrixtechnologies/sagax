@@ -1025,8 +1025,8 @@ export class PerspicaxDirectory {
   }
 
   private async fetchModelServers(sub: string): Promise<ModelServersResult> {
-    // `sub` as provider-keys/resolve takes it, `user` as the contract names it
-    const result = await this.linkPostJson(MODEL_SERVERS_RESOLVE_PATH, { sub, user: sub }, { timeoutMs: MODEL_SERVERS_TIMEOUT_MS, maxBytes: MODEL_SERVERS_MAX_BYTES, subject: sub });
+    // Perspicax accepts `user` and `sub` as aliases of the same field.
+    const result = await this.linkPostJson(MODEL_SERVERS_RESOLVE_PATH, { user: sub }, { timeoutMs: MODEL_SERVERS_TIMEOUT_MS, maxBytes: MODEL_SERVERS_MAX_BYTES, subject: sub });
     let servers: ModelServer[];
     if (result.ok) servers = parseModelServers(result.body);
     else if (result.error === "refused" && (result.status === 404 || result.status === 405)) servers = [];

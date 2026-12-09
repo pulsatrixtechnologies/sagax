@@ -581,7 +581,7 @@ describe("PerspicaxDirectory: roles and account MCP token exchange", () => {
     expect(first).toMatchObject({ ok: true, servers: [{ instanceId: "acme-models", apiKey: "test-server-key" }] });
     const resolveCalls = () => h.calls.filter((call) => call.url.endsWith("/api/v1/pulsabot/model-servers/resolve"));
     expect(resolveCalls()).toHaveLength(1);
-    expect(JSON.parse(resolveCalls()[0]!.body)).toMatchObject({ user: "BOB" });
+    expect(JSON.parse(resolveCalls()[0]!.body)).toEqual({ user: "BOB" });
     expect(await h.sync.resolveModelServers("BOB")).toEqual(first);
     expect(resolveCalls()).toHaveLength(1);
     expect(await h.sync.resolveModelServers("CAROL")).toEqual({ ok: true, servers: [] });

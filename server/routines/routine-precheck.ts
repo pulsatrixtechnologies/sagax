@@ -4,6 +4,7 @@ import { canonicalJson } from "../../shared/canonical-json.ts";
 import { ROUTINE_WATCH_LIMITS, ROUTINE_WATCH_OPS, type RoutineWatchPrecheck } from "../../shared/routine-watch.ts";
 import type { RoutineRunProactive } from "./routine-run-types.ts";
 import { watchToolRefusal } from "./routine-watch-tools.ts";
+import { watchRepairHint } from "./watch-tool-resolution.ts";
 
 /** A routine's optional pre-check: a deterministic test the scheduler runs
  * before a scheduled run starts any model turn. When it says there is
@@ -147,6 +148,19 @@ export type RoutinePrecheckVerdict =
 export const ROUTINE_PRECHECK_TIMEOUT_MS = 5_000;
 
 export class RoutinePrecheckError extends Error {}
+
+/** A scheduled watch could not start the server environment it reads. */
+export class RoutineWatchWakeError extends Error {}
+
+export type SettledPrecheck =
+  | { ok: true; verdict: RoutinePrecheckVerdict }
+  | { ok: false; error: string; wakeFailed?: true };
+
+export function precheckFailure(error: unknown, watch = false): Extract<SettledPrecheck, { ok: false }> {
+  if (error instanceof RoutineWatchWakeError) return { ok: false, error: error.message, wakeFailed: true };
+  const detail = error instanceof Error ? error.message : String(error);
+  return { ok: false, error: `Pre-check failed, the run did not start: ${detail}${watch ? " " + watchRepairHint : ""}` };
+}
 
 /** Validate a pre-check from a request; throws a readable error (a watch's
  * own reason when it has one, say a tool that writes). */

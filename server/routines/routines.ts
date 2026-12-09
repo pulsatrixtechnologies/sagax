@@ -65,11 +65,13 @@ import {
   loadRoutinePrecheck,
   parseRoutinePrecheck,
   runRoutinePrecheck,
+  precheckFailure,
   storedRoutinePrecheck,
   type RoutineCodePrecheck,
   type RoutinePrecheck,
   type RoutinePrecheckFacts,
   type RoutinePrecheckVerdict,
+  type SettledPrecheck,
 } from "./routine-precheck.ts";
 import { ROUTINE_WATCH_LIMITS, type RoutineWatchPrecheck } from "../../shared/routine-watch.ts";
 import { parseMailAlias } from "../../shared/routine-mail-alias.ts";
@@ -78,7 +80,6 @@ import { defaultNextCheck, expireGoal, goalPastDeadline, loadRoutineGoal, parseR
 import { loadRoutineModel, parseRoutineModel } from "../../shared/routine-model.ts";
 import { loadRoutineActAs, parseRoutineActAs } from "../../shared/routine-act-as.ts";
 import { canonicalJson } from "../../shared/canonical-json.ts";
-import { watchRepairHint } from "./watch-tool-resolution.ts";
 import { createRunGate } from "./routine-run-gate.ts";
 import { BUSY_START, composeExecutionPrompt, RoutinePassStarts } from "./routine-pass-commit.ts";
 import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
@@ -805,9 +806,8 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions {
    * runs under ROUTINE_PRECHECK_TIMEOUT_MS; a throw or timeout fails the run. */
   evaluatePrecheck?: (precheck: RoutinePrecheck, facts: RoutinePrecheckFacts) => Promise<RoutinePrecheckVerdict> | RoutinePrecheckVerdict;
   /** 2026-10-26: reads a watch pre-check (server/routines/routine-watch.ts). Runs
-   * beside the scheduler pass, never awaited by it, under
-   * ROUTINE_WATCH_LIMITS.timeoutMs; a throw or timeout fails the run.
-   * Absent: a watch fails its run (nothing can read it). */
+   * beside the scheduler pass. The evaluator bounds environment startup
+   * separately from the check. Absent: a watch fails its run. */
   evaluateWatch?: (routine: Routine, watch: RoutineWatchPrecheck, run: RoutineRun) => Promise<RoutinePrecheckVerdict>;
   /** 2026-11-05 (#2018): runs a code pre-check by name (routine-precheck.ts
    * ROUTINE_CODE_CHECKS), beside the pass like a watch, under
@@ -1499,7 +1499,7 @@ export class RoutineManager {
   /** 2026-10-26: run ids whose watch is being read beside the pass, and the
    * answers waiting for the next pass (server/routines/routine-watch.ts). */
   private readonly watchInFlight = new Set<string>();
-  private readonly watchSettled = new Map<string, { ok: true; verdict: RoutinePrecheckVerdict } | { ok: false; error: string }>();
+  private readonly watchSettled = new Map<string, SettledPrecheck>();
   /** A watch answered while a pass was going: one more pass after it. */
   private passAgain = false;
   /** Bots whose login engine is expired: their next starts wait for reconnect. */
@@ -3497,12 +3497,12 @@ export class RoutineManager {
     } else {
       const evaluate = this.options.evaluateWatch;
       reading = evaluate
-        ? runRoutinePrecheck(() => evaluate(cloneRoutine(routine), structuredClone(watch), cloneRun(run)), ROUTINE_WATCH_LIMITS.timeoutMs)
+        ? Promise.resolve().then(() => evaluate(cloneRoutine(routine), structuredClone(watch), cloneRun(run)))
         : Promise.reject(new Error("Watching for changes is not available on this server"));
     }
     void reading.then(
       (verdict) => ({ ok: true as const, verdict }),
-      (error: unknown) => ({ ok: false as const, error: `Pre-check failed, the run did not start: ${error instanceof Error ? error.message : String(error)}${isWatchPrecheck(watch) ? " " + watchRepairHint : ""}` }),
+      (error: unknown) => precheckFailure(error, isWatchPrecheck(watch)),
     ).then((settled) => {
       this.watchInFlight.delete(run.id);
       const live = this.runs.find((candidate) => candidate.id === run.id);
@@ -3780,7 +3780,7 @@ export class RoutineManager {
         if (triggerSource === "schedule" && run.retryAt === undefined) {
           const routine = this.routines.find((candidate) => candidate.id === run.routineId);
           if (routine?.precheck && !this.precheckPassed.has(run.id) && run.watchNote === undefined) {
-            let verdict: { ok: true; verdict: RoutinePrecheckVerdict } | { ok: false; error: string };
+            let verdict: SettledPrecheck;
             if (isWatchPrecheck(routine.precheck) || isCodePrecheck(routine.precheck)) {
               // A watch reads a file, a command or a tool: never inside the
               // pass. Its answer comes back for a later pass.
@@ -3797,7 +3797,8 @@ export class RoutineManager {
             // The run may have been cancelled while the pre-check ran.
             if (run.status !== "queued") continue;
             if (!verdict.ok) {
-              this.failRun(run, verdict.error);
+              if (verdict.wakeFailed) this.blockRun(run, verdict.error, null, true);
+              else this.failRun(run, verdict.error);
               continue;
             }
             if (!verdict.verdict.wake) {
@@ -5195,9 +5196,7 @@ export class RoutineManager {
     }).catch(reportBackgroundError);
   }
 
-  private async precheckRun(routine: Routine, precheck: RoutinePrecheck): Promise<
-    { ok: true; verdict: RoutinePrecheckVerdict } | { ok: false; error: string }
-  > {
+  private async precheckRun(routine: Routine, precheck: RoutinePrecheck): Promise<SettledPrecheck> {
     const mine = this.runs.filter((run) => run.routineId === routine.id &&
       (run.status === "completed" || run.status === "nothing_to_report"));
     let lastReportAt: number | undefined;
@@ -5213,8 +5212,7 @@ export class RoutineManager {
     try {
       return { ok: true, verdict: await runRoutinePrecheck(() => evaluate({ ...precheck }, facts)) };
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      return { ok: false, error: `Pre-check failed, the run did not start: ${detail}` };
+      return precheckFailure(error);
     }
   }
 

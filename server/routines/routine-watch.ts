@@ -24,9 +24,9 @@
 // turned false or its result changed.
 //
 // A cloud computer that is asleep is not woken by surprise: `whenAsleep`
-// `skip` (default) checks only while it is awake; `wake` starts it in the
-// background and the next check reads it. A tool watch never touches the
-// computer at all.
+// `skip` (default) checks only while it is awake. With `wake`, a scheduled
+// watch waits for the person's server environment before it checks. A tool
+// watch never touches the computer.
 import { spawnChild, whenStarted } from "../process/spawn-helper.ts";
 import { createHash, randomBytes } from "node:crypto";
 import jmespath from "jmespath";
@@ -47,7 +47,8 @@ import {
 } from "../../shared/routine-watch.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { pcShell, scrubHookEnv } from "../hooks/lifecycle-hooks.ts";
-import type { RoutinePrecheckVerdict } from "./routine-precheck.ts";
+import { runRoutinePrecheck, type RoutinePrecheckVerdict } from "./routine-precheck.ts";
+import { prepareWatchPlace, type WatchExecResult, type WatchPlace, type WatchRoutine } from "./routine-watch-place.ts";
 import { resolveWatchSource, UnmappedWatchBuiltin, watchRepairHint } from "./watch-tool-resolution.ts";
 import { watchToolRefusal } from "./routine-watch-tools.ts";
 import { defang } from "../../shared/defang.ts";
@@ -55,6 +56,7 @@ import { parseToolId } from "../../shared/approval-describe.ts";
 import { isUpstreamHandle, UPSTREAM_QUERY_TOOL_NAME } from "../mcp/mcp-shape.ts";
 
 export { canonicalJson };
+export type { WatchExecResult, WatchPlace, WatchRoutine } from "./routine-watch-place.ts";
 
 /** A pre-check the server builds for a routine it keeps (a Flow watch):
  * never stored, never edited, never sent. `when` is a JMESPath condition on
@@ -245,13 +247,6 @@ export function parseRemoteListing(stdout: string, path: string, maxFiles = L.ma
   if (rootIsFile) return { kind: "files", exists: true, entries: entries.filter((entry) => entry.path === "."), truncated: false };
   entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return { kind: "files", exists: true, entries, truncated };
-}
-
-export interface WatchExecResult {
-  exitCode: number | null;
-  stdout: string;
-  truncated: boolean;
-  timedOut: boolean;
 }
 
 /** A shell line on this machine, in `cwd`, with the scrubbed environment of
@@ -795,29 +790,6 @@ export function decideWatch(
 
 // ── the evaluator the scheduler calls ──────────────────────────────────
 
-export interface WatchRoutine {
-  id: string;
-  botId: string;
-  runAs?: string;
-  runOn?: string;
-}
-
-/** Where the routine's bot works, as the watch reaches it. */
-export type WatchPlace =
-  | { kind: "host"; cwd: string }
-  | {
-      kind: "remote";
-      /** A name for the screens and the logs ("Your server environment"). */
-      label: string;
-      /** Awake without waking it (a peek). */
-      awake(): Promise<boolean>;
-      /** Start it in the background, for `whenAsleep: wake`; absent: it
-       * cannot be started from here (the person's computer). */
-      wake?(): void;
-      exec(command: string, options: { timeoutMs: number; maxOutputBytes: number; signal: AbortSignal }): Promise<WatchExecResult>;
-    }
-  | { kind: "refuse"; reason: string };
-
 export interface RoutineWatchDeps {
   place(routine: WatchRoutine): Promise<WatchPlace> | WatchPlace;
   keepSource?(routine: WatchRoutine, before: RoutineWatchPrecheck, after: RoutineWatchPrecheck): void;
@@ -843,7 +815,10 @@ export async function readWatch(deps: RoutineWatchDeps, routine: WatchRoutine, w
   return readResolvedWatch(deps, routine, { ...watch, source }, signal);
 }
 
-async function readResolvedWatch(deps: RoutineWatchDeps, routine: WatchRoutine, watch: BuiltWatchPrecheck, signal: AbortSignal): Promise<{ probe: WatchProbe } | { skipped: string }> {
+async function readResolvedWatch(
+  deps: RoutineWatchDeps, routine: WatchRoutine, watch: BuiltWatchPrecheck, signal: AbortSignal,
+  prepared?: { place: WatchPlace; ready?: true },
+): Promise<{ probe: WatchProbe } | { skipped: string }> {
   const source = watch.source;
   const budget = { timeoutMs: L.timeoutMs - 1_000, maxOutputBytes: L.maxOutputBytes, signal };
   if (source.type === "tool") {
@@ -859,7 +834,8 @@ async function readResolvedWatch(deps: RoutineWatchDeps, routine: WatchRoutine, 
     if (truncated) text = Buffer.from(text).subarray(0, L.maxOutputBytes).toString("utf8");
     return { probe: { kind: "output", text, value: truncated ? undefined : value, truncated: truncated || fromHandle?.truncated === true } };
   }
-  const place = await deps.place(routine);
+  const place = prepared?.place ?? await deps.place(routine);
+  signal.throwIfAborted();
   if (place.kind === "refuse") throw new RoutineWatchError(place.reason);
   const files = (probe: WatchProbe) => {
     if (source.type === "files" && source.pattern && probe.kind === "files") {
@@ -894,13 +870,16 @@ async function readResolvedWatch(deps: RoutineWatchDeps, routine: WatchRoutine, 
     if (result.exitCode === null) throw new RoutineWatchError("The command could not start");
     return { probe: { kind: "output", text: result.stdout, exitCode: result.exitCode, truncated: result.truncated } };
   }
-  if (!(await place.awake())) {
-    if (watch.whenAsleep === "wake" && place.wake) {
-      place.wake();
+  if (!prepared?.ready && !(await place.awake())) {
+    signal.throwIfAborted();
+    if (watch.whenAsleep === "wake" && (place.wake || place.ensureReady)) {
+      if (place.ensureReady) void place.ensureReady().catch(() => false);
+      else place.wake?.();
       return { skipped: `${place.label} was asleep: starting it, the next check reads it` };
     }
     return { skipped: `${place.label} is asleep: not checked (checked while it is awake)` };
   }
+  signal.throwIfAborted();
   if (source.type === "files" && source.readBytes) {
     const folder = await place.exec("pwd -P", budget);
     const root = folder.stdout.replace(/\r?\n$/, "");
@@ -941,20 +920,24 @@ export function createRoutineWatchEvaluator(deps: RoutineWatchDeps): (routine: W
     if (previous && previous.configKey === watchConfigKey(watch) && now - previous.checkedAt < L.minIntervalMinutes * 60_000 - 30_000) {
       return { wake: false, reason: `Checked less than ${L.minIntervalMinutes} min ago` };
     }
+    const prepared = await prepareWatchPlace(() => deps.place(routine), watch);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), L.timeoutMs - 500);
     try {
-      const source = await resolvedWatchSource(deps, routine, watch, controller.signal);
-      const normalized = { ...watch, source };
-      if (watchConfigKey(normalized) !== watchConfigKey(watch)) deps.keepSource?.(routine, watch, normalized);
-      const read = await readResolvedWatch(deps, routine, normalized, controller.signal);
-      if ("skipped" in read) return { wake: false, reason: read.skipped };
-      const snapshot = snapshotOf(normalized, read.probe);
-      const prior = previous && previous.configKey === watchConfigKey(watch) && source.type === "tool"
-        ? { ...previous, configKey: watchConfigKey(normalized) } : previous;
-      const decision = decideWatch(normalized, prior, snapshot, deps.now());
-      deps.states.set(routine.id, decision.state);
-      return decision.verdict;
+      return await runRoutinePrecheck(async () => {
+        const source = await resolvedWatchSource(deps, routine, watch, controller.signal);
+        const normalized = { ...watch, source };
+        if (watchConfigKey(normalized) !== watchConfigKey(watch)) deps.keepSource?.(routine, watch, normalized);
+        const read = await readResolvedWatch(deps, routine, normalized, controller.signal, prepared);
+        controller.signal.throwIfAborted();
+        if ("skipped" in read) return { wake: false, reason: read.skipped };
+        const snapshot = snapshotOf(normalized, read.probe);
+        const prior = previous && previous.configKey === watchConfigKey(watch) && source.type === "tool"
+          ? { ...previous, configKey: watchConfigKey(normalized) } : previous;
+        const decision = decideWatch(normalized, prior, snapshot, deps.now());
+        deps.states.set(routine.id, decision.state);
+        return decision.verdict;
+      }, L.timeoutMs);
     } catch (error) {
       if (error instanceof UnmappedWatchBuiltin) return { wake: true, note: `Started without the saved pre-check. ${error.message} ${watchRepairHint}` };
       throw error;

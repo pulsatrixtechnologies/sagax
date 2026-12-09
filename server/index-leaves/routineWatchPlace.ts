@@ -20,8 +20,7 @@ function routineWatchPlace(routine: WatchRoutine) {
       return {
         kind: "remote", label: "Your server environment",
         awake: async () => Boolean(host.userSandbox) && (await host.userSandbox!.status(target.principal, bot.id)).state === "running",
-        // whenAsleep: wake is the person's own choice for this watch: its check starts the environment
-        wake: () => { void host.userSandbox?.whenUp(target.principal, bot.id); },
+        ensureReady: async () => await host.userSandbox?.whenUp(target.principal, bot.id) ?? false,
         exec: async (command, options) => {
           if (!host.userSandbox) return { exitCode: null, stdout: "", truncated: false, timedOut: false };
           // #4081: the check reads the bot's own Perspicax connection

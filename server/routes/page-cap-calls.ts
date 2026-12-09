@@ -369,7 +369,7 @@ export async function runPageConnectorCall(
     return { kind: "refuse", status: target.reason === "no_connector" || target.reason === "no_tool" ? 404 : 503, code: target.reason === "no_connector" || target.reason === "no_tool" ? "not_found" : "unavailable", extra: { error: said } };
   }
   const { account, entry, toolId, mcpTool, outbound } = target;
-  if (env.unattended || env.namedActionsOnly || env.caps.actions) {
+  if (env.namedActionsOnly || env.caps.actions || (env.unattended && !outbound)) {
     // A mixed connector can carry the actual verb in its arguments.
     const selectors = args as Record<string, unknown>;
     const acts = [selectors.method, selectors.operation, selectors.action]
@@ -389,7 +389,7 @@ export async function runPageConnectorCall(
     return { kind: "refuse", status: 403, code: "denied", extra: { reason: org ? "org_rule" : "person_rule", error: org ? (fr ? "Ton organisation refuse cet appel." : "Your organization refuses this call.") : (fr ? "Ta propre règle refuse cet appel." : "Your own rule refuses this call.") } };
   }
   // a change starts from the reader's own click in the page
-  if (outbound && body?.click !== true) return { kind: "refuse", status: 400, code: "bad_request", extra: { error: fr ? "Un changement part d'un clic dans la page." : "A change starts from a click in the page." } };
+  if (outbound && (body?.click !== true || env.unattended)) return { kind: "refuse", status: 400, code: "bad_request", extra: { error: fr ? "Un changement part d'un clic dans la page." : "A change starts from a click in the page." } };
   // as for their bot: a rule's Ask first, else a change below Full access
   // (or held at Full) asks; an Allow rule of theirs lets it run
   const card = verdict.rule === "ask" || (outbound && verdict.rule !== "allow" && !verdict.acts);

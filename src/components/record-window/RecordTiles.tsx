@@ -5,6 +5,7 @@
 // border (M-20261127-135); the one chosen carries the focus ring's accent. A
 // line's tone is a dot beside the words, the words staying in the secondary
 // ink (4.5:1 in every skin).
+import { SETTINGS_CARD_SURFACE } from "@/components/SettingsPrimitives";
 import type { ReactNode } from "react";
 import { TONE_DOT } from "@/components/RecordCard";
 import { cn } from "@/lib/cn";
@@ -30,19 +31,19 @@ export function RecordTiles<T extends string>({ tiles, selected, onSelect, label
         const on = tile.id === selected;
         const body = (
           <>
-            <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{tile.label}</span>
-            <span className="text-[22px] font-semibold leading-7 tabular-nums text-popover-ink" data-record-tile-value="">{tile.value}</span>
+            <span className="text-[13px] leading-[18px] text-ink-secondary">{tile.label}</span>
+            <span className="text-[22px] font-semibold leading-7 tabular-nums text-ink" data-record-tile-value="">{tile.value}</span>
             {tile.detail && (
-              <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-popover-ink-secondary">
+              <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
                 {tile.tone && <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[tile.tone])} />}
                 <span className="min-w-0 truncate">{tile.detail}</span>
               </span>
             )}
           </>
         );
-        const look = cn("flex min-w-0 flex-col items-start gap-0.5 rounded-xl bg-popover-field p-3 text-start", on && "ring-2 ring-accent/70");
+        const look = cn(`${SETTINGS_CARD_SURFACE} min-w-0 items-start gap-0.5 p-3 text-start`, on && "ring-2 ring-accent/70");
         return onSelect ? (
-          <button key={tile.id} type="button" aria-pressed={on} className={cn(look, "hover:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")} onClick={() => onSelect(tile.id)} data-record-tile={tile.id}>{body}</button>
+          <button key={tile.id} type="button" aria-pressed={on} className={cn(look, "hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")} onClick={() => onSelect(tile.id)} data-record-tile={tile.id}>{body}</button>
         ) : (
           <div key={tile.id} className={look} data-record-tile={tile.id}>{body}</div>
         );

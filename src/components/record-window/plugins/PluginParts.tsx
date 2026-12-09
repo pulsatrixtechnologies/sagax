@@ -4,6 +4,7 @@
 // button that asks a bot in the chat, a button that writes, a record's notes
 // and its files.
 // Painted from the popover tokens; no colour of its own.
+import { SETTINGS_CARD_SURFACE } from "@/components/SettingsPrimitives";
 import { useState, type ReactNode } from "react";
 import { Download, FileText, Sparkles } from "lucide-react";
 import { FieldValue, TONE_DOT } from "@/components/RecordCard";
@@ -42,7 +43,7 @@ export interface PluginContext {
 }
 
 /** A tone's words (a verdict, a fact), the frame's dot and chip being `TONE_DOT` and `FieldValue`'s state. */
-export const TONE_TEXT: Record<RecordTone, string> = { open: "text-popover-ink-secondary", waiting: "text-warning", done: "text-success", alert: "text-danger" };
+export const TONE_TEXT: Record<RecordTone, string> = { open: "text-ink-secondary", waiting: "text-warning", done: "text-success", alert: "text-danger" };
 
 /** A tone's dot: the frame's own fill (RecordCard.tsx `TONE_DOT`). */
 export function ToneDot({ tone, className }: { tone: RecordTone; className?: string }) {
@@ -65,10 +66,10 @@ export function Tiles({ tiles, columns = 4 }: { tiles: readonly ViewTile[]; colu
   return (
     <div className={cn("grid min-w-0 grid-cols-2 gap-3", columns === 4 && "@min-[44rem]:grid-cols-4")} data-record-tiles="">
       {tiles.map((tile) => (
-        <div key={tile.label} className="flex min-w-0 flex-col gap-1 rounded-xl bg-popover-field px-4 py-3" data-record-tile="">
-          <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{tile.label}</span>
+        <div key={tile.label} className={`${SETTINGS_CARD_SURFACE} min-w-0 gap-1 px-4 py-3`} data-record-tile="">
+          <span className="text-[13px] leading-[18px] text-ink-secondary">{tile.label}</span>
           <span dir="auto" className="break-words text-[20px] font-semibold leading-7">{tile.value}</span>
-          {tile.detail && <span dir="auto" className={cn("text-[13px] leading-[18px]", tile.tone && tile.tone !== "open" ? TONE_TEXT[tile.tone] : "text-popover-ink-secondary")}>{tile.detail}</span>}
+          {tile.detail && <span dir="auto" className={cn("text-[13px] leading-[18px]", tile.tone && tile.tone !== "open" ? TONE_TEXT[tile.tone] : "text-ink-secondary")}>{tile.detail}</span>}
         </div>
       ))}
     </div>
@@ -82,9 +83,9 @@ export function FactList({ facts, labelWidth = "8rem" }: { facts: readonly ViewF
     <dl className="grid min-w-0 gap-x-4 gap-y-2.5" style={{ gridTemplateColumns: `minmax(0, ${labelWidth}) minmax(0, 1fr)` }} data-record-facts="">
       {facts.map((fact) => (
         <div key={`${fact.label}-${fact.value}`} className="contents">
-          <dt className="text-[13px] leading-[22px] text-popover-ink-secondary">{fact.label}</dt>
+          <dt className="text-[13px] leading-[22px] text-ink-secondary">{fact.label}</dt>
           <dd className={cn("min-w-0 break-words", fact.tone && fact.tone !== "open" && TONE_TEXT[fact.tone])}>
-            {fact.code ? <code className="rounded-md bg-popover-hover px-1.5 py-0.5 font-mono text-[13px] leading-5 [overflow-wrap:anywhere]">{fact.value}</code>
+            {fact.code ? <code className="rounded-md bg-hover px-1.5 py-0.5 font-mono text-[13px] leading-5 [overflow-wrap:anywhere]">{fact.value}</code>
               : fact.ref ? <RecordName name={fact.value} recordRef={fact.ref} /> : <span dir="auto">{fact.value}</span>}
           </dd>
         </div>
@@ -101,12 +102,12 @@ export function Steps({ steps, now }: { steps: readonly ViewStep[]; now: number 
     <ol className="flex min-w-0 flex-col" data-record-steps="">
       {steps.map((step, index) => (
         <li key={step.id ?? `${index}-${step.text}`} className="relative flex min-w-0 gap-3 pb-4 last:pb-0" data-record-step={step.tone ?? "open"}>
-          {index < steps.length - 1 && <span aria-hidden="true" className="absolute start-[4px] top-4 bottom-0 w-px bg-popover-hairline" />}
-          <ToneDot tone={step.tone ?? "open"} className={cn("mt-[7px] size-2.5", !step.tone && "bg-popover-hairline")} />
+          {index < steps.length - 1 && <span aria-hidden="true" className="absolute start-[4px] top-4 bottom-0 w-px bg-[var(--settings-card-line)]" />}
+          <ToneDot tone={step.tone ?? "open"} className={cn("mt-[7px] size-2.5", !step.tone && "bg-[var(--settings-card-line)]")} />
           <span className="flex min-w-0 flex-col">
             <span dir="auto" className="break-words">{step.text}</span>
             {(step.when || step.at || step.detail) && (
-              <span className="text-[13px] leading-[18px] text-popover-ink-secondary">
+              <span className="text-[13px] leading-[18px] text-ink-secondary">
                 {[step.when ?? (step.at ? formatRelative(step.at, now, lang, undefined) : ""), step.detail].filter(Boolean).join(" · ")}
               </span>
             )}
@@ -126,7 +127,7 @@ export function AskButton({ label, prompt, ask, primary = false }: { label: stri
       <button type="button" className={primary ? RECORD_PRIMARY : RECORD_ACTION} title={t("recordWindow.plugin.askHint")} data-record-ask="" onClick={() => { ask(prompt); setAsked(true); }}>
         <Sparkles size={14} aria-hidden="true" />{label}
       </button>
-      {asked && <span role="status" className="text-[12px] leading-4 text-popover-ink-secondary">{t("recordWindow.plugin.asked")}</span>}
+      {asked && <span role="status" className="text-[12px] leading-4 text-ink-secondary">{t("recordWindow.plugin.asked")}</span>}
     </span>
   );
 }
@@ -182,8 +183,8 @@ export function PluginNotes({ detail, now }: { detail: PluginDetail; now: number
     <RecordPod title={t("recordWindow.tabs.notes")} count={detail.counts.notes ?? (state.data ? notes.length : undefined)}
       actions={detail.can("note.add") ? <RecordAddButton label={t("recordWindow.notes.new")} onAdd={() => setWriting(true)} /> : undefined} data-record-plugin-notes="">
       {writing && form()}
-      {!state.data ? <SectionStatus state={state} /> : !notes.length ? <p className="py-2 text-popover-ink-secondary">{t("recordWindow.notes.none")}</p> : (
-        <ul className="flex min-w-0 flex-col divide-y divide-popover-hairline">
+      {!state.data ? <SectionStatus state={state} /> : !notes.length ? <p className="py-2 text-ink-secondary">{t("recordWindow.notes.none")}</p> : (
+        <ul className="flex min-w-0 flex-col divide-y divide-[var(--settings-card-line)]">
           {notes.map((note, index) => (
             <li key={note.id ?? index} className="flex min-w-0 gap-3 py-3 first:pt-1" data-record-note="">
               {editing === note.id && form(note)}
@@ -191,7 +192,7 @@ export function PluginNotes({ detail, now }: { detail: PluginDetail; now: number
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span className="font-medium"><RecordName name={note.author} recordRef={note.authorRef} /></span>
-                  <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{note.when ?? (note.at ? formatRelative(note.at, now, lang, undefined) : "")}</span>
+                  <span className="text-[13px] leading-[18px] text-ink-secondary">{note.when ?? (note.at ? formatRelative(note.at, now, lang, undefined) : "")}</span>
                 </span>
                 <RecordMarkdown text={note.text} readImage={detail.readImage} />
               </div>
@@ -241,10 +242,10 @@ export function PluginFiles({ detail, section = "attachments", add = true }: { d
             toolbar={canAdd && !adding ? <RecordAddButton label={t("recordWindow.plugin.attach")} onAdd={() => setAdding(true)} /> : undefined}
             row={(row) => (
               <>
-                <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-popover-hover text-popover-ink-secondary"><FileText size={16} /></span>
+                <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-hover text-ink-secondary"><FileText size={16} /></span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <button type="button" className="min-w-0 break-all text-start font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={open(row)} data-record-attachment="">{row.name}</button>
-                  <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{[row.size, row.date, row.author].filter(Boolean).join(" · ")}</span>
+                  <span className="text-[13px] leading-[18px] text-ink-secondary">{[row.size, row.date, row.author].filter(Boolean).join(" · ")}</span>
                 </span>
                 <button type="button" className={RECORD_ACTION} onClick={open(row)} aria-label={t("recordWindow.attachments.open", { name: row.name })}><Download size={14} aria-hidden="true" />{t("recordWindow.attachments.openShort")}</button>
                 <RecordRowActions name={row.name} onRemove={detail.can("attachment.remove") ? () => detail.write({ action: "attachment.remove", id: row.id }) : undefined} />

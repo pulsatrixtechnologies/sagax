@@ -106,12 +106,12 @@ function EntryRow({ entry, detail, tz, onEdit }: { entry: Entry; detail: RecordD
   const remove = time ? "time.remove" as const : "expense.remove" as const;
   return (
     <li className="flex min-w-0 items-start gap-3 py-3" data-record-entry={entry.kind}>
-      <span aria-hidden="true" className={cn("mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-popover-hover", time ? "text-accent" : "text-warning")} title={t(time ? "recordWindow.time.timeEntry" : "recordWindow.time.expense")}>
+      <span aria-hidden="true" className={cn("mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-hover", time ? "text-accent-text" : "text-warning")} title={t(time ? "recordWindow.time.timeEntry" : "recordWindow.time.expense")}>
         {time ? <Clock size={16} /> : <Receipt size={16} />}
       </span>
       <div className="flex min-w-0 flex-1 flex-col">
         <span dir="auto" className="min-w-0 whitespace-pre-line break-words">{note || (time ? (row as TimeRow).hours : (row as ExpenseRow).amount)}</span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px] text-popover-ink-secondary">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px] text-ink-secondary">
           <RecordName name={row.member} recordRef={row.memberRef} />
           {sort && <><span aria-hidden="true">·</span><span>{sort}</span></>}
           {at && <><span aria-hidden="true">·</span><span className="tabular-nums">{at}</span></>}
@@ -165,8 +165,8 @@ export function TicketTimeTab({ detail, tz }: { detail: RecordDetail; tz?: strin
     <div className="flex min-w-0 flex-col gap-3 p-4" data-record-tab-panel="time">
       <RecordPod data-record-time-totals=""
         title={<span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          {totals.hours && <><span className="text-[18px] font-semibold tabular-nums" data-record-total-hours="">{totals.hours}</span>{totals.billable && <span className="text-[13px] font-normal text-popover-ink-secondary">{t("recordWindow.time.ofWhichBillable", { hours: totals.billable })}</span>}</>}
-          {totals.expenses && <><span aria-hidden="true" className="mx-1 h-4 w-px self-center bg-popover-hairline" /><span className="text-[18px] font-semibold tabular-nums" data-record-total-expenses="">{totals.expenses}</span><span className="text-[13px] font-normal text-popover-ink-secondary">{t("recordWindow.time.ofExpenses")}</span></>}
+          {totals.hours && <><span className="text-[18px] font-semibold tabular-nums" data-record-total-hours="">{totals.hours}</span>{totals.billable && <span className="text-[13px] font-normal text-ink-secondary">{t("recordWindow.time.ofWhichBillable", { hours: totals.billable })}</span>}</>}
+          {totals.expenses && <><span aria-hidden="true" className="mx-1 h-4 w-px self-center bg-[var(--settings-card-line)]" /><span className="text-[18px] font-semibold tabular-nums" data-record-total-expenses="">{totals.expenses}</span><span className="text-[13px] font-normal text-ink-secondary">{t("recordWindow.time.ofExpenses")}</span></>}
           {!totals.hours && !totals.expenses && <span>{t("recordWindow.tabs.time")}</span>}
         </span>}
         actions={<>
@@ -179,7 +179,7 @@ export function TicketTimeTab({ detail, tz }: { detail: RecordDetail; tz?: strin
             <div className="flex h-1.5 min-w-0 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={parts.map((billing) => `${billingLabel(billing)} ${totals.parts[billing]?.text ?? ""}`).join(", ")} data-record-billing-bar="">
               {parts.map((billing) => <span key={billing} className={cn("h-full rounded-full", BILLING_FILL[billing])} style={{ flexGrow: Math.max(0.001, totals.parts[billing]?.share ?? 0) }} />)}
             </div>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[18px] text-popover-ink-secondary">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[18px] text-ink-secondary">
               {parts.map((billing) => <li key={billing} className="flex items-center gap-1.5"><span aria-hidden="true" className={cn("size-2 rounded-sm", BILLING_FILL[billing])} />{billingLabel(billing)}{totals.parts[billing]?.text ? ` · ${totals.parts[billing]!.text}` : ""}</li>)}
             </ul>
           </div>
@@ -188,17 +188,17 @@ export function TicketTimeTab({ detail, tz }: { detail: RecordDetail; tz?: strin
       {form && <TimeForm key={`${form.kind}-${form.entry?.key ?? "new"}`} kind={form.kind} entry={form.entry} detail={detail} onDone={() => setForm(null)} />}
       <PillTabs tabs={SHOWN} tab={shown} onTab={setShown} ariaLabel={t("recordWindow.time.filter")} idPrefix={id} label={(key) => t(`recordWindow.time.show.${key}` as "recordWindow.time.show.all")} className="gap-y-1" data-record-time-filter="" />
       <div role="tabpanel" id={`${id}-panel-${shown}`} aria-labelledby={`${id}-tab-${shown}`} aria-busy={loading} className="flex min-w-0 flex-col gap-3">
-        {error ? <p role="status" className="py-2 text-popover-ink-secondary">{error}</p>
-          : loading ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordCard.loading")}</p>
+        {error ? <p role="status" className="py-2 text-ink-secondary">{error}</p>
+          : loading ? <p role="status" className="py-2 text-ink-secondary">{t("recordCard.loading")}</p>
           : days.length ? days.map((day) => (
             <RecordPod key={day.key} data-record-day={day.key} bodyClassName="-my-3"
-              title={<span className="flex items-baseline gap-2"><span>{day.day}</span><span className="text-[13px] font-normal text-popover-ink-secondary">{[day.weekday, day.hours ? `${decimal(day.hours)} h` : "", day.spent ? `${decimal(day.spent)}${unit ? ` ${unit}` : ""}` : ""].filter(Boolean).join(" · ")}</span></span>}>
-              <ul className="flex min-w-0 flex-col divide-y divide-popover-hairline">
+              title={<span className="flex items-baseline gap-2"><span>{day.day}</span><span className="text-[13px] font-normal text-ink-secondary">{[day.weekday, day.hours ? `${decimal(day.hours)} h` : "", day.spent ? `${decimal(day.spent)}${unit ? ` ${unit}` : ""}` : ""].filter(Boolean).join(" · ")}</span></span>}>
+              <ul className="flex min-w-0 flex-col divide-y divide-[var(--settings-card-line)]">
                 {day.entries.map((entry) => <EntryRow key={entry.key} entry={entry} detail={detail} tz={tz} onEdit={() => setForm({ kind: entry.kind === "time" ? "time" : "expense", entry })} />)}
               </ul>
             </RecordPod>
           ))
-          : <p className="py-2 text-popover-ink-secondary">{t("recordWindow.time.none")}</p>}
+          : <p className="py-2 text-ink-secondary">{t("recordWindow.time.none")}</p>}
       </div>
     </div>
   );

@@ -21,12 +21,12 @@ export function RecordName({ name, recordRef, className }: { name: string; recor
 
 /** A note's kind: discussion, internal or resolution, in the tone's tint under the popover ink. */
 export function NoteKindTag({ kind }: { kind: "discussion" | "internal" | "resolution" }) {
-  const tint = kind === "internal" ? "bg-warning/15" : kind === "resolution" ? "bg-success/15" : "bg-popover-hover";
-  return <span className={cn("inline-flex h-5 items-center rounded-md px-1.5 text-[12px] leading-4 text-popover-ink", tint)} data-note-kind={kind}>{t(`recordWindow.notes.${kind}` as "recordWindow.notes.internal")}</span>;
+  const tint = kind === "internal" ? "bg-warning/15" : kind === "resolution" ? "bg-success/15" : "bg-hover";
+  return <span className={cn("inline-flex h-5 items-center rounded-md px-1.5 text-[12px] leading-4 text-ink", tint)} data-note-kind={kind}>{t(`recordWindow.notes.${kind}` as "recordWindow.notes.internal")}</span>;
 }
 
-const BILLING_TINT: Record<RecordBilling, string> = { B: "bg-success/15", NC: "bg-warning/15", DNB: "bg-popover-hover" };
-export const BILLING_FILL: Record<RecordBilling, string> = { B: "bg-success", NC: "bg-warning", DNB: "bg-popover-ink-secondary" };
+const BILLING_TINT: Record<RecordBilling, string> = { B: "bg-success/15", NC: "bg-warning/15", DNB: "bg-hover" };
+export const BILLING_FILL: Record<RecordBilling, string> = { B: "bg-success", NC: "bg-warning", DNB: "bg-ink-secondary" };
 
 export function billingLabel(billing: RecordBilling): string {
   return t(billing === "B" ? "recordWindow.billing.billable" : billing === "NC" ? "recordWindow.billing.noCharge" : "recordWindow.billing.doNotBill");
@@ -41,7 +41,7 @@ export function BillingTag({ billing, onChange }: { billing?: RecordBilling; onC
   const id = useId();
   usePopoverDismiss(open, root, () => setOpen(false));
   if (!billing && !onChange) return null;
-  const tag = cn("inline-flex h-6 items-center gap-1 rounded-md px-2 text-[12px] font-medium leading-4 text-popover-ink", billing ? BILLING_TINT[billing] : "bg-popover-hover");
+  const tag = cn("inline-flex h-6 items-center gap-1 rounded-md px-2 text-[12px] font-medium leading-4 text-ink", billing ? BILLING_TINT[billing] : "bg-hover");
   if (!onChange) return <span className={tag} title={billing && billingLabel(billing)} data-billing={billing}>{billing}</span>;
   return (
     <span ref={root} className="relative inline-flex flex-col items-end" onKeyDown={(event) => { if (open && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); } }}>
@@ -60,7 +60,7 @@ export function BillingTag({ billing, onChange }: { billing?: RecordBilling; onC
                 setError("");
                 onChange(choice).catch((failure: unknown) => setError(actionFailure(failure))).finally(() => setBusy(false));
               }}>
-              <span className={cn("inline-flex h-5 min-w-9 items-center justify-center rounded px-1 text-[12px] font-medium text-popover-ink", BILLING_TINT[choice])}>{choice}</span>
+              <span className={cn("inline-flex h-5 min-w-9 items-center justify-center rounded px-1 text-[12px] font-medium text-ink", BILLING_TINT[choice])}>{choice}</span>
               <span>{billingLabel(choice)}</span>
             </button>
           ))}

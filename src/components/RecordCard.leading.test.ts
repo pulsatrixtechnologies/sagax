@@ -4,6 +4,9 @@ import { dirname } from "node:path";
 import { expect, it } from "vitest";
 import { cn } from "@/lib/cn";
 import { REF_PILL_CLASS } from "./ref-pill";
+import { DIALOG, SETTINGS_CARD_SURFACE, TABLE_CELL_CONTROL } from "./SettingsPrimitives";
+
+const SHARED_CLASSES: Record<string, string> = { REF_PILL_CLASS, SETTINGS_CARD_SURFACE, TABLE_CELL_CONTROL };
 
 type Path = {
   node: {
@@ -95,6 +98,11 @@ it("preserves every explicit line height in RecordCard class merges", () => {
         break;
       case "MemberExpression": {
         const object = child(path, "object");
+        const property = child(path, "property").node?.name;
+        if (!node.computed && object.node?.name === "DIALOG" && property) {
+          const classes = DIALOG[property as keyof typeof DIALOG];
+          if (typeof classes === "string") return [classes];
+        }
         const binding = path.scope.getBinding(object.node?.name ?? "")?.path;
         if (node.computed && binding?.node?.type === "VariableDeclarator") {
           const initializer = child(binding, "init");
@@ -105,7 +113,7 @@ it("preserves every explicit line height in RecordCard class merges", () => {
         break;
       }
       case "Identifier": {
-        if (node.name === "REF_PILL_CLASS") return [REF_PILL_CLASS];
+        if (node.name && Object.hasOwn(SHARED_CLASSES, node.name)) return [SHARED_CLASSES[node.name]!];
         const binding = path.scope.getBinding(node.name!)?.path;
         if (binding?.node?.type === "VariableDeclarator") return values(child(binding, "init"));
         if (binding?.node?.type === "ObjectPattern" && binding.parentPath.node?.type === "FunctionDeclaration") {

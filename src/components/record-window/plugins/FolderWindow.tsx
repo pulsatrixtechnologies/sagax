@@ -5,8 +5,7 @@
 // preview, and the path bar at the bottom. A folder opens in the same window
 // with a way back and forward (M-20261127-101); a file opens through the record's own
 // route. The search and a tag are the window's one filter (M-20261127-139).
-// The Finder's look is its own: its inks are the `--finder-*` tokens of the
-// stylesheet, never written here.
+// File and tag glyphs use the Finder tokens. Controls use the app's surface.
 //
 // The console's sections: `view` (path, places, siblings, summary) and
 // `items` (a file through `download`). No plugin serves folders yet: the
@@ -80,8 +79,8 @@ function Place({ place, tag, onTag }: { place: FolderPlace; tag?: FolderTag; onT
   const open = useOpenRef(place.ref);
   const Icon = PLACE_ICONS[place.icon ?? ""] ?? Folder;
   const on = place.current || (place.tag !== undefined && place.tag === tag);
-  const row = cn("flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-[13px] leading-5", on ? "bg-popover-hover text-popover-ink" : "text-popover-ink hover:bg-popover-hover/60");
-  const inner = <>{place.group === "tags" ? <TagDot tag={place.tag} /> : <Icon size={15} aria-hidden="true" className="shrink-0 [color:var(--finder-sidebar-glyph)]" />}<span dir="auto" className="min-w-0 truncate">{place.label}</span></>;
+  const row = cn("flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-[13px] leading-5", on ? "bg-hover text-ink" : "text-ink hover:bg-hover/60");
+  const inner = <>{place.group === "tags" ? <TagDot tag={place.tag} /> : <Icon size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />}<span dir="auto" className="min-w-0 truncate">{place.label}</span></>;
   if (place.group === "tags" && place.tag) return <li><button type="button" className={row} aria-pressed={on} onClick={() => onTag(on ? undefined : place.tag)} data-finder-place="tag">{inner}</button></li>;
   if (open && place.ref && !place.current) return <li><button type="button" className={row} onClick={() => open(place.ref!, place.label)} data-finder-place={place.group}>{inner}</button></li>;
   return <li><span className={row} aria-current={place.current ? "location" : undefined} data-finder-place={place.group}>{inner}</span></li>;
@@ -91,10 +90,10 @@ function Sidebar({ view, tag, onTag }: { view?: FolderView; tag?: FolderTag; onT
   const groups = (["favorites", "locations", "tags"] as const).map((group) => ({ group, places: (view?.places ?? []).filter((one) => one.group === group) })).filter((one) => one.places.length);
   if (!groups.length) return null;
   return (
-    <aside className="record-scroll hidden w-[190px] shrink-0 flex-col gap-3 overflow-y-auto border-e border-popover-hairline [background-color:var(--finder-sidebar)] px-2 py-3 @min-[40rem]:flex" aria-label={t("recordWindow.folder.sidebar")} data-finder-sidebar="">
+    <aside className="hidden w-[190px] shrink-0 flex-col gap-3 overflow-y-auto border-e border-[var(--settings-card-line)] bg-panel px-2 py-3 @min-[40rem]:flex" aria-label={t("recordWindow.folder.sidebar")} data-finder-sidebar="">
       {groups.map(({ group, places }) => (
         <div key={group} className="flex flex-col gap-0.5">
-          <h3 className="px-2 pb-0.5 text-[11px] font-semibold leading-4 text-popover-ink-secondary">{t(GROUP_TITLES[group])}</h3>
+          <h3 className="px-2 pb-0.5 text-[11px] font-semibold leading-4 text-ink-secondary">{t(GROUP_TITLES[group])}</h3>
           <ul className="flex flex-col gap-0.5">{places.map((place) => <Place key={`${group}-${place.label}`} place={place} tag={tag} onTag={onTag} />)}</ul>
         </div>
       ))}
@@ -127,16 +126,16 @@ function TagMenu({ tag, onTag }: { tag?: FolderTag; onTag: (tag: FolderTag | und
 /** The one filter: the words of the search, and a tag as a token in it. */
 function SearchField({ text, tag, onText, onTag }: { text: string; tag?: FolderTag; onText: (text: string) => void; onTag: (tag: FolderTag | undefined) => void }) {
   return (
-    <label className="flex h-8 min-w-0 max-w-56 flex-1 items-center gap-1.5 rounded-lg bg-popover-field px-2.5 focus-within:ring-2 focus-within:ring-focus" data-finder-search="">
-      <Search size={14} aria-hidden="true" className="shrink-0 text-popover-ink-secondary" />
+    <label className="flex h-8 min-w-0 max-w-56 flex-1 items-center gap-1.5 rounded-lg bg-inset px-2.5 focus-within:ring-2 focus-within:ring-focus" data-finder-search="">
+      <Search size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
       {tag && (
-        <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-popover-hover px-1.5 text-[12px]">
+        <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-hover px-1.5 text-[12px]">
           <TagDot tag={tag} className="size-2" />{t(`recordWindow.folder.tag.${tag}` as "recordWindow.folder.tag.red")}
           <button type="button" aria-label={t("recordWindow.folder.clearTag")} onClick={(event) => { event.preventDefault(); onTag(undefined); }}><X size={11} aria-hidden="true" /></button>
         </span>
       )}
       <input type="search" value={text} onChange={(event) => onText(event.target.value)} placeholder={t("recordWindow.folder.search")} aria-label={t("recordWindow.folder.searchIn")}
-        className="min-w-0 flex-1 bg-transparent text-[13px] leading-5 text-popover-ink placeholder:text-popover-placeholder focus-visible:outline-none" />
+        className="min-w-0 flex-1 bg-transparent text-[13px] leading-5 text-ink placeholder:text-ink-tertiary focus-visible:outline-none" />
     </label>
   );
 }
@@ -173,14 +172,14 @@ function ItemButton({ item, selected, onSelect, onFile, className, children }: {
   );
 }
 
-const SELECTED = "[background-color:var(--finder-selection)] [color:var(--finder-selection-ink)]";
+const SELECTED = "bg-selected text-ink";
 
 /** A folder of the path bar: the Finder's small words, opened in the window when the person may. */
 function PathCrumb({ label, crumbRef }: { label: string; crumbRef?: FolderView["path"][number]["ref"] }) {
   const open = useOpenRef(crumbRef);
   const inner = <><FinderIcon item={{ folder: true }} size={13} /><span className="whitespace-nowrap">{label}</span></>;
   return open && crumbRef
-    ? <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded hover:text-popover-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={() => open(crumbRef, label)} data-finder-crumb="">{inner}</button>
+    ? <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={() => open(crumbRef, label)} data-finder-crumb="">{inner}</button>
     : <span className="inline-flex shrink-0 items-center gap-1" data-finder-crumb="">{inner}</span>;
 }
 
@@ -191,13 +190,13 @@ function Preview({ ctx, item, onFile }: { ctx: PluginContext; item?: FolderItem;
     <div className="flex min-w-0 flex-col items-center gap-2 p-4 text-center" data-finder-preview="">
       <FinderIcon item={item} size={96} />
       <b dir="auto" className="break-words [overflow-wrap:anywhere]">{item.name}</b>
-      <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{[item.folder ? t("recordWindow.folder.folder") : item.type, item.size].filter(Boolean).join(" · ")}</span>
+      <span className="text-[13px] leading-[18px] text-ink-secondary">{[item.folder ? t("recordWindow.folder.folder") : item.type, item.size].filter(Boolean).join(" · ")}</span>
       <dl className="mt-2 grid w-full min-w-0 gap-x-3 gap-y-1.5 text-start text-[13px] [grid-template-columns:minmax(0,6rem)_minmax(0,1fr)]">
-        {item.modified && <><dt className="text-popover-ink-secondary">{t("recordWindow.folder.modifiedShort")}</dt><dd>{item.modified}</dd></>}
-        {item.shared && <><dt className="text-popover-ink-secondary">{t("recordWindow.folder.shared")}</dt><dd>{item.shared}</dd></>}
+        {item.modified && <><dt className="text-ink-secondary">{t("recordWindow.folder.modifiedShort")}</dt><dd>{item.modified}</dd></>}
+        {item.shared && <><dt className="text-ink-secondary">{t("recordWindow.folder.shared")}</dt><dd>{item.shared}</dd></>}
       </dl>
       <span className="mt-1 flex flex-wrap justify-center gap-2">
-        <button type="button" className={cn(RECORD_ACTION, "bg-popover-field")} onClick={onOpen}>{t("recordWindow.attachments.openShort")}</button>
+        <button type="button" className={cn(RECORD_ACTION, "bg-inset")} onClick={onOpen}>{t("recordWindow.attachments.openShort")}</button>
         {!item.folder && <AskButton ask={ctx.ask} label={t("recordWindow.folder.summarize")} prompt={t("recordWindow.folder.summarizePrompt", { name: itemInPrompt(item), record: ctx.link })} />}
       </span>
     </div>
@@ -239,7 +238,7 @@ function Finder({ ctx }: { ctx: PluginContext }) {
     { id: "type", label: t("recordCard.related.type"), width: 160, text: (row) => row.folder ? t("recordWindow.folder.folder") : row.type ?? "" },
   ];
   const content = (() => {
-    if (!shown.length) return <p role="status" className="p-4 text-popover-ink-secondary">{items.length ? t("recordWindow.noMatch") : t("recordWindow.folder.empty")}</p>;
+    if (!shown.length) return <p role="status" className="p-4 text-ink-secondary">{items.length ? t("recordWindow.noMatch") : t("recordWindow.folder.empty")}</p>;
     if (mode === "list") {
       return <div className="px-2 [&_th]:ps-2 [&_td]:ps-2"><RecordGrid type={ctx.type} grid="finder" filter={false} label={card.title} columns={columns} rows={shown} rowKey={(row) => row.id}
         rowAttributes={(row) => ({ className: selected?.id === row.id ? SELECTED : undefined, "data-finder-row": row.id })} /></div>;
@@ -248,15 +247,15 @@ function Finder({ ctx }: { ctx: PluginContext }) {
       return (
         <div className="flex h-full min-h-0" data-finder-columns="">
           {view && view.siblings.length > 0 && (
-            <ul className="record-scroll w-56 shrink-0 overflow-y-auto border-e border-popover-hairline p-1.5">
+            <ul className="w-56 shrink-0 overflow-y-auto border-e border-[var(--settings-card-line)] p-1.5">
               {view.siblings.map((one) => (
-                <li key={one.label} className={cn("flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-[13px]", one.current && "bg-popover-hover")}>
+                <li key={one.label} className={cn("flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-[13px]", one.current && "bg-hover")}>
                   <FinderIcon item={{ folder: true }} size={18} /><span className="min-w-0 flex-1 truncate"><RecordName name={one.label} recordRef={one.current ? undefined : one.ref} /></span><ChevronRight size={12} aria-hidden="true" />
                 </li>
               ))}
             </ul>
           )}
-          <ul className="record-scroll w-72 shrink-0 overflow-y-auto border-e border-popover-hairline p-1.5">
+          <ul className="w-72 shrink-0 overflow-y-auto border-e border-[var(--settings-card-line)] p-1.5">
             {shown.map((item) => (
               <li key={item.id}>
                 <ItemButton item={item} selected={selected?.id === item.id} onSelect={() => setChosen(item.id)} onFile={onFile} className={cn("flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-[13px]", selected?.id === item.id && SELECTED)}>
@@ -265,7 +264,7 @@ function Finder({ ctx }: { ctx: PluginContext }) {
               </li>
             ))}
           </ul>
-          <div className="record-scroll min-w-0 flex-1 overflow-y-auto"><Preview ctx={ctx} item={selected} onFile={onFile} /></div>
+          <div className="min-w-0 flex-1 overflow-y-auto"><Preview ctx={ctx} item={selected} onFile={onFile} /></div>
         </div>
       );
     }
@@ -274,7 +273,7 @@ function Finder({ ctx }: { ctx: PluginContext }) {
         {shown.map((item) => (
           <li key={item.id} className="min-w-0">
             <ItemButton item={item} selected={selected?.id === item.id} onSelect={() => setChosen(item.id)} onFile={onFile} className="group flex w-full min-w-0 flex-col items-center gap-1.5 rounded-lg p-1.5 text-center">
-              <span className={cn("flex h-16 w-20 items-center justify-center rounded-md", selected?.id === item.id && "bg-popover-hover")}><FinderIcon item={item} size={58} /></span>
+              <span className={cn("flex h-16 w-20 items-center justify-center rounded-md", selected?.id === item.id && "bg-hover")}><FinderIcon item={item} size={58} /></span>
               <span className={cn("inline-flex max-w-full items-start gap-1 rounded px-1 text-[13px] leading-[18px]", selected?.id === item.id && SELECTED)}><span dir="auto" className="line-clamp-2 min-w-0 break-words">{item.name}</span><TagDot tag={item.tag} className="mt-1" /></span>
             </ItemButton>
           </li>
@@ -286,16 +285,16 @@ function Finder({ ctx }: { ctx: PluginContext }) {
     <div className="flex min-h-0 flex-1" data-finder="">
       <Sidebar view={view} tag={tag} onTag={setTag} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b border-popover-hairline px-3 py-2" data-finder-toolbar="">
-          <span className="inline-flex rounded-lg bg-popover-field">
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b border-[var(--settings-card-line)] px-3 py-2" data-finder-toolbar="">
+          <span className="inline-flex rounded-lg bg-inset">
             <button type="button" className={RECORD_ICON_BUTTON} disabled={!back} onClick={back} data-finder-back="" aria-label={t("recordWindow.folder.back")} title={t("recordWindow.folder.back")}><ChevronLeft size={16} aria-hidden="true" /></button>
             <button type="button" className={RECORD_ICON_BUTTON} disabled={!ctx.forward} onClick={ctx.forward} aria-label={t("recordWindow.folder.forward")} title={t("recordWindow.folder.forward")} data-finder-forward=""><ChevronRight size={16} aria-hidden="true" /></button>
           </span>
           <b dir="auto" className="min-w-0 truncate text-[14px]">{card.title}</b>
-          <span className="ms-auto inline-flex rounded-lg bg-popover-field p-0.5" role="group" aria-label={t("recordWindow.folder.views")}>
+          <span className="ms-auto inline-flex rounded-lg bg-inset p-0.5" role="group" aria-label={t("recordWindow.folder.views")}>
             {VIEWS.map(({ id, icon: Icon }) => (
               <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)} aria-label={t(`recordWindow.folder.view.${id}` as "recordWindow.folder.view.icons")} title={t(`recordWindow.folder.view.${id}` as "recordWindow.folder.view.icons")}
-                className={cn("inline-flex size-7 items-center justify-center rounded-md text-popover-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus", mode === id && "bg-popover-hover text-popover-ink")} data-finder-view={id}>
+                className={cn("inline-flex size-7 items-center justify-center rounded-md text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus", mode === id && "bg-hover text-ink")} data-finder-view={id}>
                 <Icon size={15} aria-hidden="true" />
               </button>
             ))}
@@ -305,8 +304,8 @@ function Finder({ ctx }: { ctx: PluginContext }) {
           <SearchField text={text} tag={tag} onText={setText} onTag={setTag} />
         </div>
         {failed && <p role="status" className="px-4 pt-2 text-[13px] leading-[18px] text-danger">{t("recordCard.related.downloadFailed")}</p>}
-        <div className={cn("min-h-0 flex-1", mode === "columns" ? "overflow-hidden" : "record-scroll overflow-y-auto overscroll-contain")} data-finder-content={mode}>{content}</div>
-        <div className="flex min-w-0 shrink-0 items-center gap-1 border-t border-popover-hairline px-3 py-1.5 text-[12px] leading-4 text-popover-ink-secondary" data-finder-path="">
+        <div className={cn("min-h-0 flex-1", mode === "columns" ? "overflow-hidden" : "overflow-y-auto overscroll-contain")} data-finder-content={mode}>{content}</div>
+        <div className="flex min-w-0 shrink-0 items-center gap-1 border-t border-[var(--settings-card-line)] px-3 py-1.5 text-[12px] leading-4 text-ink-secondary" data-finder-path="">
           {view?.path.map((crumb, index) => (
             <span key={`${index}-${crumb.label}`} className="inline-flex min-w-0 items-center gap-1">
               {index > 0 && <ChevronRight size={11} aria-hidden="true" />}

@@ -591,7 +591,9 @@ export function PillSelect<T extends string>({
   active,
   triggerClass,
   leading,
+  triggerProps,
 }: {
+  triggerProps?: Pick<ComponentProps<"button">, "id" | "autoFocus">;
   /** An icon at the start of the closed control. */
   leading?: React.ReactNode;
   /** Replaces the pill look of the control (a chip of its row). */
@@ -663,6 +665,7 @@ export function PillSelect<T extends string>({
     <div ref={rootRef} className={fill ? "relative flex w-full min-w-0" : "relative inline-flex min-w-0 max-w-full justify-end"}>
       <button
         ref={triggerRef}
+        {...triggerProps}
         type="button"
         aria-label={ariaLabel}
         aria-haspopup="listbox"
@@ -939,14 +942,11 @@ export function SettingsFoldSection({ cardId, groupId, defaultOpen = false, titl
  * "Call"), beside grey PILLs. */
 export const PRIMARY_PILL = `${PILL} ui-button-primary`;
 
-const SETTINGS_CARD_SURFACE = "flex flex-col rounded-xl border border-[var(--settings-card-line)] bg-[var(--settings-card)] py-1.5"; // M-20261208-102
+export const SETTINGS_CARD_SURFACE = "flex flex-col rounded-xl border border-[var(--settings-card-line)] bg-[var(--settings-card)] py-1.5"; // M-20261208-102
 export const GROUP_CARD = `${SETTINGS_CARD_SURFACE} overflow-clip`;
+export const SETTINGS_WINDOW_SURFACE = "rounded-[20px] border border-border bg-app text-ink";
 
-/** Settings' own window (SettingsModal): the dimmed layer and the
- * 900 x 700 sheet, shrinking with the app window. A window that must be
- * exactly as big as Settings (the task windows, 2026-10-16) reuses these;
- * SettingsModal spells the same classes out (ActivitySection.test.ts keeps
- * the two equal). */
+/** Settings' dimensions and backdrop, also used by the task windows. */
 export const SETTINGS_WINDOW = {
   backdrop: "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 transition-opacity duration-base ease-out-quint starting:opacity-0 motion-reduce:transition-none sm:p-6",
   frame: "flex h-[min(700px,calc(100dvh-96px))] w-[min(900px,calc(100vw-40px))] overflow-hidden rounded-[14px] border border-border bg-app outline-none transition-[opacity,scale] duration-base ease-out-quint starting:scale-98 starting:opacity-0 motion-reduce:transition-none",

@@ -144,7 +144,7 @@ let frames: FrameRequestCallback[];
 let keyListeners: Set<(event: Partial<KeyboardEvent>) => void>;
 let observers: number;
 /** The ResizeObserver callbacks, and what each one watches. */
-let resizeWatch: { callback: () => void; targets: unknown[] }[];
+let resizeWatch: { callback: () => void; targets: unknown[]; boxes: (ResizeObserverBoxOptions | undefined)[] }[];
 let dispatched: unknown[];
 
 function mount(initial: Partial<Props> = {}) {
@@ -201,14 +201,15 @@ beforeEach(() => {
   });
   vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
   vi.stubGlobal("ResizeObserver", class {
-    watch: { callback: () => void; targets: unknown[] };
+    watch: { callback: () => void; targets: unknown[]; boxes: (ResizeObserverBoxOptions | undefined)[] };
     constructor(callback: () => void) {
       observers++;
-      this.watch = { callback, targets: [] };
+      this.watch = { callback, targets: [], boxes: [] };
       resizeWatch.push(this.watch);
     }
-    observe(target: unknown) {
+    observe(target: unknown, options?: ResizeObserverOptions) {
       this.watch.targets.push(target);
+      this.watch.boxes.push(options?.box);
     }
     disconnect() {
       resizeWatch = resizeWatch.filter((watch) => watch !== this.watch);
@@ -277,6 +278,28 @@ describe("transcript viewport", () => {
     const reading = scroller.scrollTop;
     view.rerender({ messages: rows(12) });
     expect(scroller.scrollTop).toBe(reading);
+  });
+
+  it("follows a late dock inset and keeps a reader's position after detaching", () => {
+    const view = mount({ messages: rows(30) });
+    const watch = resizeWatch.find(({ targets }) => targets.includes(view.current.transcriptRef.current))!;
+    const transcript = watch.targets.indexOf(view.current.transcriptRef.current);
+    expect(watch.boxes[transcript]).toBe("border-box");
+
+    // The content box is unchanged. The padding under the last row grows.
+    scroller.extra = 72;
+    watch.callback();
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -80, deltaX: 0 } as never));
+    scroller.scrollTop -= 100;
+    const reading = scroller.scrollTop;
+    scroller.extra += 72;
+    watch.callback();
+    expect(scroller.scrollTop).toBe(reading);
+
+    view.act(() => view.current.jumpToLatest());
+    expect(scroller.scrollTop).toBe(scroller.bottom);
   });
 
   it("keeps the bottom in view when the pane gets shorter, and a reader's rows still when it moves", () => {

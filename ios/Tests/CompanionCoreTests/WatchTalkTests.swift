@@ -4,6 +4,11 @@ import XCTest
 @testable import CompanionCore
 
 final class WatchTalkTests: XCTestCase {
+    func testOnlyWaitingShowsTypingInTheThread() {
+        XCTAssertEqual(WatchTalk.Phase.allCases.filter(\.showsTypingIndicator), [.waiting])
+        XCTAssertEqual(WatchTalk.Phase.allCases.filter(\.showsListeningDisk), [.listening, .hearing, .sending])
+    }
+
     func testCallIdIsAWatchCallTheServerAccepts() {
         let id = WatchTalk.callId()
         XCTAssertTrue(id.hasPrefix("watch-"))

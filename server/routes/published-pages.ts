@@ -98,6 +98,8 @@
 import { openReading, parseSlugField, patchSlug } from "../pages/page-slug.ts";
 import { readForm } from "./published-page-read-form.ts";
 import { pageAppSamples, SAMPLE_COPY } from "./page-app-samples.ts";
+import { servePageThumbnail } from "./published-page-thumbnail.ts";
+import type { ThumbnailCapture } from "../pages/page-thumbnails.ts";
 import { samplePreview } from "../pages/page-sample-preview.ts";
 import { pageExtras, type ExtrasContext, type Extra } from "./published-page-extras.ts";
 import { randomBytes } from "node:crypto";
@@ -129,6 +131,7 @@ import {
   PAGE_LIMITS,
   PAGE_PREVIEW_FRAME_PREFIX,
   PAGE_PREVIEW_PREFIX,
+  PAGE_THUMBNAIL_SUFFIX,
   PAGE_SCROLL_MAX,
   PAGE_VIEW_PREFIX,
   pageCsp,
@@ -199,6 +202,7 @@ export function viewerFromKey(key: string): PageViewer {
 
 export interface PublicPageOptions {
   pages: PublishedPages | null;
+  captureThumbnail?: ThumbnailCapture;
   viewer(req: IncomingMessage): PageViewer;
   /** The banner's names: the bot, and the person it published for. */
   names(page: PageRecord): { botName: string; personName: string };
@@ -439,12 +443,20 @@ function serveWrapper(options: PublicPageOptions, req: IncomingMessage, res: Ser
 }
 
 function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): true {
-  const rest = tokenAfter(path, PAGE_PREVIEW_PREFIX);
-  // a sample of the gallery (#6419) is nobody's page: anybody signed in previews it
+  const thumbnail = path.endsWith(PAGE_THUMBNAIL_SUFFIX);
+  const rest = tokenAfter(thumbnail ? path.slice(0, -PAGE_THUMBNAIL_SUFFIX.length) : path, PAGE_PREVIEW_PREFIX);
+  // A gallery sample is nobody's page: anybody signed in previews it.
   const sample = options.pages ? samplePreview(rest) : null;
   const target = sample ?? previewTarget(options, rest);
   const viewer = options.viewer(req);
-  if (!target || !ownerActive(options, target.page) || !(sample ? viewer !== null : pageOwnedBy(target.page, viewer))) return notFound(req, res, method);
+  const allowed = (page: PageRecord, reader: PageViewer) => ownerActive(options, page) && (sample ? reader !== null : pageOwnedBy(page, reader));
+  if (!target || !allowed(target.page, viewer)) return notFound(req, res, method);
+  if (thumbnail) {
+    return servePageThumbnail(options, req, res, method, target, language(req), () => {
+      const current = sample ?? previewTarget(options, rest);
+      return current !== null && allowed(current.page, options.viewer(req));
+    }, () => notFound(req, res, method));
+  }
   const subject = `preview:${target.page.id}:${target.version.n}`;
   // annotation mode: the page's person only, on their preview, never a reader's link
   const annotate = query(req, "annotate") === "1";

@@ -1,16 +1,15 @@
 # Sagax: standing rules
 
-Rules only. How the code works (files, routes, tests, history) lives in
-`docs/code/<domain>.md`; the appearance rules live in
-`docs/design/ux-reference-grokbot-cursor.md`, section 8. More specific
-`AGENTS.md` files override this one within their directories.
+Rules only. Code descriptions (files, routes, tests, history): `docs/code/<domain>.md`.
+Appearance rules: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
+Nested `AGENTS.md` files take precedence in their directories.
 
 ## How to add to this file
 
 - A rule is one or two lines, under its domain, ending with its date and issue: `(2026-11-10, #3292)`.
-- A description of code (what a file does, a route, a test list, how it was found) goes to `docs/code/<domain>.md`, never here.
+- Document code, routes, tests and findings in `docs/code/<domain>.md`.
 - No journal: no dated section, no fix log, no "what changed". The PR and the issue keep the history.
-- A rule that replaces another replaces its line; two lines never disagree.
+- Replace superseded rules in place. Keep rules consistent.
 - `scripts/testing/agents-md.guard.test.ts` fails a PR that makes this file grow past its ceiling, adds a dated heading or adds a paragraph that is not a short rule.
 
 ## Precedence
@@ -152,6 +151,7 @@ Rules only. How the code works (files, routes, tests, history) lives in
 - CarPlay template changes wait for acknowledgment or visible stack changes. After edits, run the scene and call controller tests in `SagaxAppTests` (see `docs/ios-carplay.md`, #6008).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
 - Apple Watch cards: the watch draws what a bot or the phone fills, in a stack in front of the kept bot's hub, in that bot's accent. An unknown template still shows its title (2026-12-08, #6826).
+- Apple Watch inbox: swipe or tap Later to browse pending cards locally. Reply opens the full card and its existing answer controls. In the chat, the typing dots appear during the push-to-talk wait.
 - An in-person meeting on the watch shows a red pill while it listens, and ends in the online notetaker's notes kept in the bot's memory; only the audio source differs (2026-11-20, #5130).
 
 ## People, groups and peers

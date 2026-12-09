@@ -16,6 +16,9 @@ import {
   type RoutineRequestStore,
   type RoutineToolDefinitionInput,
 } from "./routine-requests.ts";
+import { resolveTurnSpeaker, type TurnSpeaker } from "../engines/engine-access.ts";
+import { createTurnStartFor } from "../index-leaves/turnStartFor.ts";
+import { createRoutineTurnSubmit } from "./routine-turn-submit.ts";
 import { RoutineManager, type RoutineInput } from "./routines.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { JsonValue } from "../schema.ts";
@@ -2522,6 +2525,49 @@ describe("a bot's own routine changes", () => {
         schedule: { type: "weekly", time: "09:00", weekdays: ["monday"], windowEarlyMinutes: 5 },
       }),
     })).rejects.toThrow(/window/i);
+  });
+
+  it("keeps the requesting person on a bot-created routine and on its scheduled run", async () => {
+    const { service, routines, clock } = own();
+    const due = clock.now + 60_000;
+    const result = await service.submit({
+      botId: "bot-a", threadId: "ask-thread", actorPrincipalId: "pr_member",
+      proposal: createProposal({
+        instructions: "Refresh the dashboard.",
+        schedule: { type: "interval", everyMinutes: 15, anchorAt: new Date(due).toISOString() },
+      }),
+    });
+    const id = result.result!.resultId;
+    clock.now = due;
+    await routines.tick();
+    expect.soft(routines.getRoutine(id)).toMatchObject({ runAs: "pr_member", sourceThreadId: "ask-thread" });
+    expect(routines.listRuns()).toContainEqual(expect.objectContaining({ routineId: id, triggerSource: "schedule", runAs: "pr_member" }));
+  });
+
+  const routineTurnCases: Array<{ label: string; speaker: TurnSpeaker; lineage?: boolean; runAs?: string }> = [
+    { label: "a direct person's turn", speaker: { origin: "person", principalId: "pr_member" }, runAs: "pr_member" },
+    { label: "a bot-to-bot turn", speaker: { origin: "peer", principalId: "pr_peer_owner" } },
+    { label: "a turn descended from a routine", speaker: { origin: "person", principalId: "pr_member" }, lineage: true },
+    { label: "a personless webhook", speaker: resolveTurnSpeaker({ automationSource: "webhook" }) },
+    { label: "a personless connector", speaker: resolveTurnSpeaker({}) },
+    { label: "an operator turn", speaker: { origin: "operator" } },
+  ];
+  it.each(routineTurnCases)("sets the expected runAs for $label", async ({ speaker, lineage, runAs }) => {
+    const { service, routines } = own();
+    const threadId = "ask-thread";
+    const turnSpeakers = new Map([[threadId, speaker]]);
+    const turnRoutineLineage = new Set(lineage ? [threadId] : []);
+    const submit = createRoutineTurnSubmit(service, {
+      privateThreads: () => true,
+      groupByThread: () => undefined,
+      turnStartFor: createTurnStartFor(() => ({ turnSpeakers, turnRoutineLineage })),
+      speaker: (id) => turnSpeakers.get(id),
+    });
+    const result = await submit({ botId: "bot-a", threadId, proposal: createProposal() });
+    expect(result.state).toBe("applied");
+    const routine = routines.getRoutine(result.result!.resultId);
+    expect(routine).toBeDefined();
+    expect(routine?.runAs).toBe(runAs);
   });
 
   it("creates, updates, pauses, resumes and deletes its own routine at Ask with no open card", async () => {

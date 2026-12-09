@@ -23,7 +23,7 @@
 // resumed the bot after the run closed) is read by nobody. The bot's answer
 // there is mirrored into its conversation, linked to the run's task.
 
-import { personAttention, personAttentionText, type PersonAttention, type PersonAttentionCard, type PersonAttentionItem, type RunStatusNote } from "../../shared/person-attention.ts";
+import { personAttention, personAttentionText, type PersonAttention, type PersonAttentionCard, type PersonAttentionItem, runStatusReason, withoutStatementNeedsInput, type RunStatusNote } from "../../shared/person-attention.ts";
 import type { WireMessage, WireTask } from "../../shared/wire.ts";
 import { withoutRoutineMarkers, withRunMarkers } from "../../shared/routine-result.ts";
 import { routineRowLogLine } from "../routines/routine-report.ts";
@@ -239,8 +239,8 @@ export function relayPersonAttention<B extends AttentionBot>(
   // for that bot: the runtime parks the work and wakes it with the question
   if (found.kind === "question" && betweenOwnBots(deps, bot.id, threadId, task)) return { posted: false, reason: "for-opener" };
   const run = deps.routineRun(threadId);
-  // the routine's own card reports it (with these items)
-  if (input.runTurn || (run && ACTIVE_RUN.has(run.status))) return { posted: false, reason: "run-reports" };
+  // The run card reports the active turn and late failures.
+  if (input.runTurn || (run && (ACTIVE_RUN.has(run.status) || found.kind === "failure"))) return { posted: false, reason: "run-reports" };
   const target = deps.conversation(bot, threadId);
   if (!target) return { posted: false, reason: "no-conversation" };
   if (target === threadId) return { posted: false, reason: "own-conversation" };
@@ -352,7 +352,7 @@ export function mirrorLateRunReply<B extends AttentionBot>(
   if (!task || task.confidential === true) return false;
   const { text, last, runStatus, runQuiet } = turnWords(deps.messages(threadId), input.turnId);
   // #3515: run markers are read by the one shared strip, as routine output
-  const words = withoutRoutineMarkers(text).trim();
+  const words = withoutStatementNeedsInput(withoutRoutineMarkers(text)).trim() || (runStatus ? runStatusReason(runStatus) : "");
   if (!last || !words) return false;
   const target = deps.conversation(bot, threadId);
   if (!target || target === threadId) return false;

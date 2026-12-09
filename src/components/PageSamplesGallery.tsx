@@ -14,6 +14,7 @@ import type { PageAppSampleCard } from "@/lib/page-app-samples";
 import { capabilityLine } from "@/lib/page-capabilities-line";
 import type { PublishedPageSummary } from "../../shared/published-pages";
 import { pageErrorText } from "./page-controls";
+import { refreshPageRead, type CachedPageRead } from "./pages-session";
 import { PageFrame } from "./PageViewer";
 import { DialogFrame, DialogLayer, PILL } from "./SettingsPrimitives";
 
@@ -89,8 +90,8 @@ export function SampleWindow({ sample, src, theme, busy, onStart, onClose }: {
 /** The samples and what a person does with them: the list (null while it
  * loads), the one opened full size, and Use as a start, which hands the new
  * page to `onCopied`. */
-export function useSamples(onCopied: (page: PublishedPageSummary) => void) {
-  const [samples, setSamples] = useState<PageAppSampleCard[] | null>(null);
+export function useSamples(cache: CachedPageRead<PageAppSampleCard[]>, onCopied: (page: PublishedPageSummary) => void) {
+  const [samples, setSamples] = useState<PageAppSampleCard[] | null>(cache.value ?? null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -99,11 +100,11 @@ export function useSamples(onCopied: (page: PublishedPageSummary) => void) {
   copied.current = onCopied;
   useEffect(() => {
     let live = true;
-    api<{ samples: PageAppSampleCard[] }>("/api/pages/samples")
-      .then((answer) => { if (live) setSamples(answer.samples); })
-      .catch((cause) => { if (live) { setSamples([]); setError(pageErrorText(cause)); } });
+    refreshPageRead(cache, () => api<{ samples: PageAppSampleCard[] }>("/api/pages/samples").then((answer) => answer.samples))
+      .then((answer) => { if (live) setSamples(answer); })
+      .catch((cause) => { if (live) { setSamples(cache.value ?? []); setError(pageErrorText(cause)); } });
     return () => { live = false; };
-  }, []);
+  }, [cache]);
   const start = useCallback(async (sample: PageAppSampleCard) => {
     setBusy(sample.id);
     setError("");

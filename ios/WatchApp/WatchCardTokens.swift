@@ -5,6 +5,7 @@ enum WatchCardTokens {
     static let canvas = Color.black
     static let ink = Color.white
     static let inkMuted = Color(SkinColor(0x8E8E93))
+    static let surface = Color(SkinColor(0x222222))
     static let received = Color.white
     static let receivedInk = Color.black
     static let receivedMuted = Color(SkinColor(0x58585D))
@@ -21,9 +22,11 @@ enum WatchCardTokens {
     static let indicator = Font.system(size: 6)
     static let caption = Font.system(size: 13, weight: .medium, design: .rounded)
 
-    static func palette(for bot: Bot) -> SkinPalette {
+    static func palette(for bot: Bot) -> SkinPalette { palette(forAccent: bot.color) }
+
+    static func palette(forAccent color: String?) -> SkinPalette {
         SkinID.black.palette.withBotAccent(
-            MausColors.hex(for: bot.color).flatMap(SkinColor.init(css:)),
+            color.flatMap(MausColors.hex(for:)).flatMap(SkinColor.init(css:)),
             panel: SkinColor(0x000000)
         )
     }
@@ -32,5 +35,20 @@ enum WatchCardTokens {
 extension Color {
     init(_ value: SkinColor) {
         self.init(.sRGB, red: value.red, green: value.green, blue: value.blue, opacity: value.alpha)
+    }
+}
+
+struct WatchCardControlStyle: ButtonStyle {
+    let fill: Color
+    var ink = WatchCardTokens.ink
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(WatchCardTokens.caption)
+            .foregroundStyle(ink)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: WatchCardTokens.controlTarget)
+            .background(fill.opacity(configuration.isPressed ? 0.75 : 1), in: Capsule())
+            .contentShape(Capsule())
     }
 }

@@ -9,15 +9,14 @@
  * call ends, the state turns into posted (with the link) or failed. */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { X_POST_PASS_MS, isXAccountTool, isXurlWhoAmI, isXMediaHost, isXPostTool, normalizeXDraft, parseXPostsFence, xAccountFromOutput, xAvatarSized, xDraftKey, xPostCallMatches, xPostInstruction, xPostTextOfInput, xPostUrlFromResult, xReplyFromInput, type XAccount, type XBrowserPost, type XPostRequest } from "../../shared/x-post.ts";
+import { X_POST_PASS_MS, isXAccountTool, isXurlWhoAmI, isXMediaHost, isXPostTool, normalizeXDraft, parseXPostsFence, xAccountFromOutput, xAvatarSized, xDraftKey, xHandleFromPostUrl, xPostCallMatches, xPostInstruction, xPostTextOfInput, xPostUrlFromResult, xReplyFromInput, type XAccount, type XBrowserPost, type XPostRequest } from "../../shared/x-post.ts";
 export type Host = Record<string, any>;
 
 interface Pass { threadId: string; botId: string; messageId: string; draftKey: string; text: string; handle?: string; expires: number }
 
 /** What is kept about the posting account of one bot: its identity and a small copy of its picture. */
-interface KnownAccount extends XAccount { avatarData?: string; at: number }
+interface KnownAccount extends XAccount { avatarData?: string; source?: "profile" | "url"; at: number }
 const AVATAR_MAX_BYTES = 60_000;
-const X_TOOL_WORD = /(^|[^a-z])(x|twitter)([^a-z]|$)/;
 
 export function createXPostCard(getHost: () => Host): any {
   const passes: Pass[] = [];
@@ -43,11 +42,19 @@ export function createXPostCard(getHost: () => Host): any {
   };
 
   /** Keep who the bot posts as, and fetch its picture once so the card never waits on X's CDN. */
-  function remember(host: Host, botId: string, account: XAccount) {
+  function remember(host: Host, botId: string, account: XAccount, source: KnownAccount["source"] = "profile") {
     const all = accounts(host);
     const before = all[botId];
+    if (before?.handle.toLowerCase() === account.handle.toLowerCase()) {
+      account = {
+        ...account,
+        name: account.name === account.handle ? before.name : account.name,
+        avatarUrl: account.avatarUrl ?? before.avatarUrl,
+        verified: account.verified || (account.name === account.handle && !account.avatarUrl && before.verified),
+      };
+    }
     const sameAvatar = before && before.handle === account.handle && before.avatarUrl === account.avatarUrl;
-    all[botId] = { ...account, ...(sameAvatar && before.avatarData ? { avatarData: before.avatarData } : {}), at: Date.now() };
+    all[botId] = { ...account, source, ...(sameAvatar && before.avatarData ? { avatarData: before.avatarData } : {}), at: Date.now() };
     save(host);
     if (!sameAvatar || !before?.avatarData) void cacheAvatar(host, botId, account);
   }
@@ -70,8 +77,9 @@ export function createXPostCard(getHost: () => Host): any {
   /** The account a bot posts as, with its cached picture, or null when nothing is known yet. */
   function accountOf(host: Host, botId: string | undefined) {
     const row = botId ? accounts(host)[botId] : undefined;
-    if (!row) return null;
-    const { at: _at, avatarData, ...account } = row;
+    // This exact stub was written by older builds for the neutral /i/web/status links.
+    if (!row || (!row.source && row.handle === "i" && row.name === "i" && !row.avatarUrl && !row.verified)) return null;
+    const { at: _at, source: _source, avatarData, ...account } = row;
     return { ...account, ...(avatarData ? { avatarData } : {}) };
   }
   /** GET the posting account of a thread's bot. */
@@ -91,8 +99,9 @@ export function createXPostCard(getHost: () => Host): any {
       if (mine) remember(host, botId, mine);
       return;
     }
-    if (!ok || !botId || !X_TOOL_WORD.test(` ${tool.toLowerCase().replace(/__+/g, " ").replace(/[^a-z0-9]+/g, " ")} `)) return;
-    const found = xAccountFromOutput(output, isXAccountTool(tool));
+    const whoAmI = isXAccountTool(tool);
+    if (!ok || !botId || (!whoAmI && !isXPostTool(tool))) return;
+    const found = xAccountFromOutput(output, whoAmI);
     if (found) remember(host, botId, found);
   }
   const live = () => {
@@ -188,7 +197,7 @@ export function createXPostCard(getHost: () => Host): any {
       state = "failed";
       error = fr(host, auth) ? "Le robot n'a pas publié ce post à temps. Réessaie." : "The bot did not post this in time. Try again.";
     }
-    return { status: 200, body: { post: { status: state, text: request.text, ...(request.url ? { url: request.url } : {}), ...(error ? { error } : {}), at: request.at } } };
+    return { status: 200, body: { post: { status: state, text: request.text, ...(request.url ? { url: request.url } : {}), ...(request.author ? { author: request.author } : {}), ...(error ? { error } : {}), at: request.at } } };
   }
 
   /** The bot's own tool call is the approved text: use its pass once. */
@@ -216,9 +225,7 @@ export function createXPostCard(getHost: () => Host): any {
    * (nothing but tool rows between them) join the same message: the chat draws them as a stack. */
   function showPosted(host: Host, threadId: string, from: any, text: string, url: string | undefined, input?: string) {
     const botId = from?.botId;
-    // #5553: the status URL names the posting account when whoami never ran
-    if (botId && url) learnHandleFromUrl(host, botId, url);
-    const who = accountOf(host, botId);
+    const who = postedAuthor(host, botId, url);
     const id = url ? /status\/(\d{5,25})/.exec(url)?.[1] : undefined;
     const reply = xReplyFromInput(input);
     const parent = parentOf(host, threadId, reply?.id);
@@ -266,9 +273,12 @@ export function createXPostCard(getHost: () => Host): any {
     for (const row of host.store.messagesFor(threadId)) {
       for (const request of Object.values(row.xPosts ?? {}) as XPostRequest[]) {
         if (request.status !== "sending" || !xPostCallMatches(request.text, tool, input)) continue;
-        const url = xPostUrlFromResult(output, accountOf(host, row.from?.botId ?? host.store.botByThread(threadId)?.id)?.handle);
-        if (ok) patchState(host, threadId, row.id, request.draftKey, { status: "posted", ...(url ? { url } : {}) });
-        else patchState(host, threadId, row.id, request.draftKey, { status: "failed", error: String(output ?? "").replace(/\s+/g, " ").slice(0, 300) || "The X tool refused the post." });
+        const postingBotId = speaker?.botId ?? row.from?.botId ?? host.store.botByThread(threadId)?.id;
+        const url = xPostUrlFromResult(output, accountOf(host, postingBotId)?.handle);
+        if (ok) {
+          const author = postedAuthor(host, postingBotId, url);
+          patchState(host, threadId, row.id, request.draftKey, { status: "posted", ...(url ? { url } : {}), ...(author ? { author } : {}) });
+        } else patchState(host, threadId, row.id, request.draftKey, { status: "failed", error: String(output ?? "").replace(/\s+/g, " ").slice(0, 300) || "The X tool refused the post." });
         // a held call's message is the approval card, not a draft fence: show the post on its own card
         if (ok && !String(row.text ?? "").includes("```x-post")) showPosted(host, threadId, row.from, request.text, url, input);
         return true;
@@ -299,24 +309,31 @@ export function createXPostCard(getHost: () => Host): any {
     const rows = host.store.messagesFor(threadId);
     // told once: a card (or a draft state) already holds this post
     if (rows.slice(-40).some((row: any) => String(row.text ?? "").includes(`"id":"${found.id}"`) || Object.values(row.xPosts ?? {}).some((request: any) => request?.url === found.url))) return;
-    learnHandleFromUrl(host, botId, found.url);
     const normal = (value: string) => value.replace(/\s+/g, " ").trim();
     for (const row of rows) {
       for (const request of Object.values(row.xPosts ?? {}) as XPostRequest[]) {
         if (request.status !== "sending" || (found.text && normal(request.text) !== normal(found.text))) continue;
         drop(threadId, request.draftKey);
-        patchState(host, threadId, row.id, request.draftKey, { status: "posted", url: found.url });
+        const author = postedAuthor(host, botId, found.url);
+        patchState(host, threadId, row.id, request.draftKey, { status: "posted", url: found.url, ...(author ? { author } : {}) });
         return;
       }
     }
     if (!found.text) return;
     showPosted(host, threadId, { botId: bot.id, name: bot.name, ...(bot.color ? { color: bot.color } : {}) }, found.text, found.url);
   }
-  /** The link names the account that posted: enough for the card when the page showed no menu. */
-  function learnHandleFromUrl(host: Host, botId: string, url: string) {
-    const handle = /^https:\/\/x\.com\/([A-Za-z0-9_]{1,15})\//.exec(url)?.[1];
-    if (!handle || accounts(host)[botId]?.handle?.toLowerCase() === handle.toLowerCase()) return;
-    if (!accounts(host)[botId]) remember(host, botId, { handle, name: handle, verified: false });
+  /** Reuse the learned identity, or the handle carried by a named status link. */
+  function postedAuthor(host: Host, botId: string | undefined, url: string | undefined): XAccount | undefined {
+    const account = accountOf(host, botId);
+    const handle = xHandleFromPostUrl(url);
+    if (account && (!handle || account.handle.toLowerCase() === handle.toLowerCase())) {
+      const { avatarData: _cachedPicture, ...author } = account;
+      return author;
+    }
+    if (!handle) return undefined;
+    const named = { handle, name: handle, verified: false };
+    if (botId && !account) remember(host, botId, named, "url");
+    return named;
   }
 
   return { post, discard, status, takePass, finish, account, learnAccount, browserPost, key: xDraftKey };

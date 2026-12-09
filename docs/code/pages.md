@@ -56,12 +56,22 @@ Published pages is a full page of the content frame
 (`PublishedPagesPage`, src/components/PublishedPagesPage.tsx; activeView
 "pages", store action `showPublishedPages`). The account menu has an entry of
 its own for it, just above Help (`profileMenuItems`, key `pages`). The page
-has a back arrow and its title, then two sections of large cards (a live
-drawing of the page, its name, one line, a "⋯"):
+has a back arrow and its title, then two sections of large cards (a still
+preview of the page, its name, one line, a "⋯"):
 
 - "Not published yet": the person's drafts, revoked and expired pages, then
   the samples in the same grid, each marked "Sample";
 - "Published": the pages that are online, or an empty state.
+
+The grid reads its cached app list and samples on return, then refreshes
+them in the background. The Manage window revalidates cached preview paths.
+The grid requests the shown version's image directly, without an API call for
+each version. The thumbnail route extends the preview address with
+`/thumbnail` and uses the same account check before serving a JPEG or an
+HTTP 304. The server caches each version and appearance, including light or
+dark theme and skin tokens. It draws a missing image once with the existing
+headless widget renderer, the page's sandbox and no network or capability
+broker. A missing image shows the preview-unavailable state.
 
 A card of the person's own page says who made it (the person who shared it,
 else its bot) and its day; a press, or Open under its "⋯", opens the app in
@@ -158,14 +168,13 @@ unknown sample is a 404.
 A sample is previewed through the same wrapper and the same sandboxed frame
 as a version of a person's page (`server/pages/page-sample-preview.ts`):
 `/pages/preview/sample-<id>/1` frames `/pages/preview-frame/sample-<id>/1`
-under the same CSP, frame ticket and desktop guard; there is no second way
-to draw a page. It is nobody's page and the same for everyone, so anybody
+under the same CSP, frame ticket and desktop guard. It is nobody's page and the same for everyone, so anybody
 signed in to the server previews it; nobody signed in gets the same 404 as
 for any page.
 
 A sample's card (`useSamples` and `SampleWindow`,
-src/components/PageSamplesGallery.tsx) is a card of that grid: a live
-thumbnail (that preview, scaled down and inert), its name in the reader's
+src/components/PageSamplesGallery.tsx) is a card of that grid: a still
+thumbnail of that preview, its name in the reader's
 language (`pages.sample.<name>.title` and `.summary`; a sample the catalog
 does not know reads in the words it ships with) and the "Sample" mark on its
 line. A press, or Open under its "⋯", shows the sample full size in a window

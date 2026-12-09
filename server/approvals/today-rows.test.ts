@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { attentionSettled, settlePersonRequestCard, todayRows, type TodayDeps, type TodayMessage } from "./today-rows.ts";
 import type { PersonAttentionCard } from "../../shared/person-attention.ts";
+import { createProjectMessages } from "../index-leaves/projectMessages.ts";
 import { closePersonRequest } from "./waiting-card-skip.ts";
 import type { Message } from "../store.ts";
 import { filterInbox, DEFAULT_INBOX_FILTERS } from "../../shared/approvals-inbox.ts";
@@ -37,6 +38,30 @@ describe("todayRows (#2689)", () => {
     expect(attentionSettled({ id: "m1", at: 100, attention: card() }, [{ id: "u", at: 50, role: "user" }])).toBe(false);
     // the reply went into the thread the bot asked in
     expect(todayRows(deps({ conv: [{ id: "m1", at: 100, attention: card() }], work: [{ id: "r", at: 120, role: "user" }] }))).toHaveLength(0);
+  });
+
+  it("keeps older routine statements in the transcript without listing them as waiting", () => {
+    const statement = "The saved report is unavailable.";
+    const routine = { routineRunId: "run", routineName: "Daily inventory" };
+    const report = { runId: "run", routineId: "routine", routineName: "Daily inventory", status: "completed", summary: "Daily inventory stopped early." };
+    const rows = [
+      { id: "statement", at: 100, kind: "text", attention: card({ ...routine, kind: "question", items: [{ text: statement }] }) },
+      { id: "failure", at: 101, kind: "routine.run", routineRun: report, attention: card({ ...routine, kind: "failure", items: [{ text: statement }] }) },
+      { id: "question", at: 102, attention: card({ ...routine, kind: "question", items: [{ text: "Which report should I use?" }] }) },
+      { id: "choice", at: 103, attention: card({ ...routine, kind: "question", items: [{ text: "Choose a report." }], choices: ["Sales", "Inventory"] }) },
+    ];
+    expect(todayRows(deps({ conv: rows })).map((row) => row.messageId)).toEqual(["question", "choice"]);
+    const project = createProjectMessages(() => ({
+      privateRowHidden: () => false,
+      scopeApprovalMessage: (_thread: string, message: TodayMessage) => message,
+      markDeadThreadChip: (message: TodayMessage) => message,
+    }));
+    expect(project("conv", rows, {})).toEqual([
+      { id: "statement", at: 100, kind: "text", text: statement },
+      { id: "failure", at: 101, kind: "routine.run", routineRun: { ...report, summary: report.summary + "\n\n" + statement } },
+      rows[2], rows[3],
+    ]);
+    expect(rows[0]?.attention).toBeDefined();
   });
 
   it("shows nothing from a conversation that is not the viewer's", () => {

@@ -38,7 +38,7 @@ type Axis = "y" | "x";
 /** Lowest level of a thumb: over a scroller that sits in the page's own flow. */
 export const THUMB_BASE_LAYER = 1;
 /** Open overlays a scrollbar never paints over (menus, listboxes, popovers). */
-export const OVERLAY_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"]:not(dialog), [data-task-picker-menu], [popover]:popover-open';
+const OVERLAY_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"]:not(dialog), [data-task-picker-menu]';
 
 /** z-index of the stacking context `style` makes, or null when it makes none. */
 function contextLayer(style: CSSStyleDeclaration, parent: CSSStyleDeclaration | null): number | null {
@@ -70,15 +70,17 @@ export function scrollerLayer(el: Element, host: Element, win: Window): number {
 interface Box { left: number; top: number; right: number; bottom: number }
 const crosses = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
+export function queryOpenOverlays(doc: Document): NodeListOf<Element> {
+  try {
+    return doc.querySelectorAll(`${OVERLAY_SELECTOR}, [popover]:popover-open`);
+  } catch {
+    return doc.querySelectorAll(OVERLAY_SELECTOR);
+  }
+}
+
 /** Whether an open overlay that `scroller` is not part of covers `box`. */
 export function overlayCovers(doc: Document, scroller: Element, box: Box): boolean {
-  let overlays: NodeListOf<Element>;
-  try {
-    overlays = doc.querySelectorAll(OVERLAY_SELECTOR);
-  } catch {
-    overlays = doc.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"]:not(dialog), [data-task-picker-menu]');
-  }
-  for (const overlay of overlays) {
+  for (const overlay of queryOpenOverlays(doc)) {
     if (overlay.contains(scroller)) continue;
     const rect = overlay.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0 && crosses(rect, box)) return true;

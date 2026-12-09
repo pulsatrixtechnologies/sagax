@@ -1241,6 +1241,11 @@ cette conversation. Aucun fil d'Ariane ni autre bouton de retour. La fenêtre G�
 (style, audience, mises à jour, versions) reste une fenêtre ; un exemple reste dans sa
 fenêtre d'aperçu.
 
+**Vignettes de « Mes apps » (M-20261208-106, M-20261208-109).** Une image
+fixe de la version affichée illustre chaque app et chaque exemple dans le thème
+et l'habillage en cours. Si l'image manque, l'état « Aperçu indisponible » reste
+dans la vignette. Ouvrir la carte charge l'app ou l'exemple en entier.
+
 **Les fondus d'un chat de bot (M-20261207-049, #6671).** Une app ouverte en page (depuis
 « Mes apps » ou sa conversation) a les mêmes fondus qu'un chat de bot, par le même
 composant (`ChatEdgeFade`) : sous la barre du haut, une bande du fond de la page puis

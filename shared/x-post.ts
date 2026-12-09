@@ -166,6 +166,7 @@ export interface XPostRequest {
   status: XPostStatus;
   /** The published post, when the tool said where it is. */
   url?: string;
+  author?: XAccount;
   error?: string;
   at: number;
 }
@@ -228,7 +229,7 @@ export function xPostUrlFromResult(output: string | undefined, handle?: string):
   const direct = /https:\/\/(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d{5,25}/i.exec(output);
   if (direct) return direct[0];
   const id = /"(?:rest_id|tweet_id|post_id|id|id_str)"\s*:\s*"?(\d{5,25})"?/i.exec(output)?.[1];
-  const user = (handle ?? /"(?:screen_name|username)"\s*:\s*"([A-Za-z0-9_]{1,15})"/i.exec(output)?.[1])?.replace(/^@/, "");
+  const user = handle?.replace(/^@/, "");
   if (id && user) return `https://x.com/${user}/status/${id}`;
   if (id) return `https://x.com/i/web/status/${id}`;
   return undefined;
@@ -314,6 +315,11 @@ const handleOf = (value: unknown): string | undefined => {
   return raw && /^[A-Za-z0-9_]{1,15}$/.test(raw) ? raw : undefined;
 };
 
+/** A status link may name its author. The neutral /i/web/status link never does. */
+export function xHandleFromPostUrl(url: string | undefined): string | undefined {
+  return url && isXSitePage(url) ? /^\/([A-Za-z0-9_]{1,15})\/status\/\d{5,25}(?:\/|$)/.exec(new URL(url).pathname)?.[1] : undefined;
+}
+
 /** One post out of a card's own fields or an X API v2 object (with its author,
  * media and referenced post resolved from `includes` when given). */
 export function readXPost(value: unknown, includes?: Row, depth = 0): XPostView | null {
@@ -348,14 +354,16 @@ export function readXPost(value: unknown, includes?: Row, depth = 0): XPostView 
     typeof author?.is_blue_verified === "boolean" ? author.is_blue_verified : undefined,
   ) ?? Boolean(verifiedType && verifiedType !== "none");
   const avatarUrl = httpsUrl(first(value.avatarUrl, value.avatar, value.profile_image_url, author?.avatarUrl, author?.profile_image_url, author?.profile_image_url_https));
+  // Older cards stored the routing segment of an ID-only status URL as their author.
+  const legacyPlaceholder = posted && name === "i" && handle === "i" && !avatarUrl && !verified && stated && new URL(stated).pathname.startsWith("/i/web/status/");
   const createdAt = text(first(value.createdAt, value.created_at, value.date));
   const metrics = readMetrics(value);
   const replyTo = depth === 0 ? readReplyTo(value, includes, users, depth) : undefined;
   return {
     ...(id ? { id } : {}),
     ...(url ? { url } : {}),
-    name: name.slice(0, 80),
-    handle: handle ?? "",
+    name: legacyPlaceholder ? "" : name.slice(0, 80),
+    handle: legacyPlaceholder ? "" : handle ?? "",
     verified,
     ...(avatarUrl ? { avatarUrl } : {}),
     ...(createdAt ? { createdAt } : {}),
@@ -488,7 +496,11 @@ export function xAccountFromOutput(output: string | undefined, whoAmI = false): 
   if (!isRow(parsed)) return null;
   const data = isRow(parsed.data) ? parsed.data : undefined;
   const users = isRow(parsed.includes) && Array.isArray(parsed.includes.users) ? (parsed.includes.users as unknown[]) : [];
-  const candidates: unknown[] = whoAmI ? [data, parsed, parsed.user, parsed.account] : [users[0], data?.author, data?.user, parsed.author, parsed.user, parsed.core && isRow(parsed.core) ? (parsed.core.user_results as Row | undefined)?.result : undefined];
+  const authorId = data?.author_id ?? parsed.author_id;
+  const includedAuthor = authorId === undefined
+    ? (users.length === 1 ? users[0] : undefined)
+    : users.find((user) => isRow(user) && String(user.id) === String(authorId));
+  const candidates: unknown[] = whoAmI ? [data, parsed, parsed.user, parsed.account] : [data?.author, data?.user, parsed.author, parsed.user, includedAuthor, parsed.core && isRow(parsed.core) ? (parsed.core.user_results as Row | undefined)?.result : undefined];
   for (const candidate of candidates) {
     const direct = readXAccount(candidate);
     if (direct) return direct;

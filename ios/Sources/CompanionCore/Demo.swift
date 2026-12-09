@@ -88,6 +88,30 @@ public final class DemoServer: @unchecked Sendable {
         seedDemoFiles(language: language, now: now)
     }
 
+    #if os(watchOS) && DEBUG
+    /// Replace Pixel's demo thread before the watch fixture starts. The app
+    /// still fetches its transcript and pending requests through the client.
+    public func seedWatchChat(user: String, reply: String) {
+        setWatchMessages([
+            Message(id: "watch-demo-user", role: .user, kind: .text, at: 1, text: user),
+            Message(id: "watch-demo-reply", role: .bot, kind: .text, at: 2, text: reply, parentId: "watch-demo-user"),
+        ])
+    }
+
+    public func seedWatchQuestion(title: String, prompt: String, options: [String]) {
+        let card = OptionCard(title: title, subtitle: prompt, options: options,
+                              requestId: "watch-demo-question", requestType: "question")
+        setWatchMessages([Message(id: "watch-demo-card", role: .bot, kind: .options, at: 1, card: card)])
+    }
+
+    private func setWatchMessages(_ messages: [Message]) {
+        lock.lock(); defer { lock.unlock() }
+        guard let index = bots.firstIndex(where: { $0.id == "demo-pixel" }) else { return }
+        bots[index].messages = messages
+        bots[index].activeLeafId = messages.last?.id
+    }
+    #endif
+
     /// The fleet the app hydrates from on entering the demo.
     public var fleet: Fleet {
         lock.lock(); defer { lock.unlock() }

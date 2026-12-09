@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** projectMessages (#1388). Pure move from server/index.ts. */
+import { isRoutineStatementAttention } from "../../shared/person-attention.ts";
 export type Host = Record<string, any>;
 
 export function createProjectMessages(getHost: () => Host): any {
@@ -19,8 +20,22 @@ function projectMessages<T>(threadId: string, messages: T[], viewer: ApprovalVie
     });
   }
   const next = messages.map((message) => {
+    const original = message;
+    const attention = message?.attention;
+    if (attention && isRoutineStatementAttention(attention)) {
+      const { attention: _attention, ...report } = message;
+      const statement = attention.items.map((item) => item.text).join("\n");
+      const run = message.routineRun;
+      if (run) {
+        const alreadyReported = [run.summary, run.error, run.problems].some((line) => line?.includes(statement));
+        const summary = alreadyReported ? run.summary : [run.summary, statement].filter(Boolean).join("\n\n");
+        message = { ...report, routineRun: { ...run, summary } };
+      } else {
+        message = { ...report, text: statement };
+      }
+    }
     const projected = host.markDeadThreadChip(host.scopeApprovalMessage(threadId, message, viewer), host.threadStillExists);
-    if (projected !== message) changed = true;
+    if (projected !== original) changed = true;
     return projected;
   });
   return changed ? next : messages;

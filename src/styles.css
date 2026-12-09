@@ -610,9 +610,10 @@
   --menu-row-hover: color-mix(in srgb, var(--color-ink) 6%, transparent);
   --menu-row-active: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --menu-shadow: none;
-  /* The composer's edge while it holds focus: a step above the hairline,
-     still soft, 3:1 against the field so a keyboard user sees it. */
-  --composer-focus-edge: color-mix(in srgb, var(--color-ink) 45%, transparent);
+  /* A small lightness step on the same hairline, including in high contrast.
+     More light ink brightens the edge on dark skins. */
+  --composer-focus-alpha-step: 0.10;
+  --composer-focus-edge: rgb(from var(--menu-hairline) r g b / calc(alpha + var(--composer-focus-alpha-step)));
   /* A card that floats over the conversation (the record card, #4572): the
      reference's popup shadow (three layers, `0 3px 8px`, `0 2px 5px`,
      `0 1px 1px`, in its fixed black at 12%) plus one wide soft lift, and the
@@ -626,6 +627,8 @@
    popup shadow (three soft layers at 7% of the ink). */
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"]) {
   --menu-hairline: color-mix(in srgb, var(--color-ink) 12%, transparent);
+  /* Less dark ink brightens the edge on light skins. */
+  --composer-focus-alpha-step: -0.07;
   --menu-glyph: color-mix(in srgb, var(--color-ink) 66%, transparent);
   --menu-shadow: 0 3px 8px 0 color-mix(in srgb, var(--color-ink) 7%, transparent), 0 2px 5px 0 color-mix(in srgb, var(--color-ink) 7%, transparent), 0 1px 1px 0 color-mix(in srgb, var(--color-ink) 7%, transparent);
   /* a light page takes the shadow alone: the fill stays the menus' */
@@ -2568,7 +2571,10 @@
 /* The chat header's top fade (ChatEdgeFade) belongs to skins where the
    header floats over the transcript. Here the header is the flat navy band,
    so that fade would paint the light chat ground over the band (#3039). */
-[data-skin="pulsatrix-light"] .content-topbar > [data-chat-edge-fade="top"] {
+[data-skin="pulsatrix-light"] [data-page-body] {
+  --chat-top-fade-clearance: 0px;
+}
+[data-skin="pulsatrix-light"] :is(.content-topbar, [data-page-header]) > [data-chat-edge-fade="top"] {
   display: none;
 }
 /* The phone drawer button sits on that navy band whenever the page has one,
@@ -3928,12 +3934,17 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   --color-ultracode-glow: color-mix(in srgb, var(--color-ultracode) 22%, transparent);
 }
 .ultracode-chrome {
-  border-color: color-mix(in srgb, var(--color-ultracode) 38%, var(--color-border)) !important;
+  --ultracode-composer-edge: color-mix(in srgb, var(--color-ultracode) 38%, var(--color-border));
+  border-color: var(--ultracode-composer-edge) !important;
   box-shadow:
     0 2px 8px -1px #0000000d,
     0 1px 2px #00000008,
     0 0 0 1px color-mix(in srgb, var(--color-ultracode) 12%, #e4e4e40a),
     0 0 28px -6px var(--color-ultracode-glow);
+}
+.ultracode-chrome:focus-within {
+  border-color: oklch(from var(--ultracode-composer-edge) calc(l + 0.06) c h) !important;
+  box-shadow: var(--menu-shadow);
 }
 .ultracode-effort-chip {
   color: var(--color-ultracode-ink);
@@ -5606,7 +5617,6 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --color-pane-edge: color-mix(in srgb, var(--color-ink) 55%, transparent);
   /* the menu family's edge (menus, composer, pinned cards) follows */
   --menu-hairline: color-mix(in srgb, var(--color-ink) 55%, transparent);
-  --composer-focus-edge: var(--color-ink);
 }
 /* #4599: the sidebar stands apart from the main pane in every skin: its edge
    is the skin's own sidebar hairline (a real 1px line); with high contrast the
@@ -5627,16 +5637,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    (ComposerEditor); #5435 briefly renamed it to data-surface and the
    rectangle came back (#5444 / M-20261127-059). */
 :is(:root[data-contrast="high"], :root) [data-tour="composer"] textarea:focus,
-:is(:root[data-contrast="high"], :root) [data-tour="composer"] textarea:focus-visible {
+:is(:root[data-contrast="high"], :root) [data-tour="composer"] textarea:focus-visible,
+:is(#activity-steer, [data-coding-followup] textarea):is(:focus, :focus-visible) {
   outline: none;
   outline-offset: 0;
   border-color: transparent;
-}
-/* High contrast keeps a clearly visible keyboard focus: the pill itself, not
-   the text, draws it in the primary ink (a rounded ring, no layout shift). */
-:root[data-contrast="high"] [data-tour="composer"]:focus-within {
-  border-color: var(--color-ink);
-  box-shadow: 0 0 0 1.5px var(--color-ink);
 }
 /* Text size: the whole interface scales, so fixed pixel sizes follow. The
    desktop app zooms the window itself (data-zoom-native); this is the

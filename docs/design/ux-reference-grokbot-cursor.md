@@ -1249,10 +1249,11 @@ dans la vignette. Ouvrir la carte charge l'app ou l'exemple en entier.
 **Les fondus d'un chat de bot (M-20261207-049, #6671).** Une app ouverte en page (depuis
 « Mes apps » ou sa conversation) a les mêmes fondus qu'un chat de bot, par le même
 composant (`ChatEdgeFade`) : sous la barre du haut, une bande du fond de la page puis
-un fondu de 24 px sur l'app ; en bas, un fondu de 16 px au-dessus du bord, ou au-dessus
-du compositeur posé, qui repose sur le fond sous l'app comme dans le chat. L'app
-commence sous la barre : la bande ne cache jamais sa première rangée (ses onglets, son
-en-tête), seul le fondu passe dessus, et aucun fondu ne prend un clic. La fenêtre
+un fondu de 24 px. Le fondu du bas monte de 16 px au-dessus du bord ou du compositeur.
+Le cadre défilant garde le dégagement des deux fondus pour laisser ses première et
+dernière rangées lisibles (M-20261209-018). En Pulsatrix Light, le fondu du haut est
+masqué comme dans le chat et son dégagement est retiré. Les fondus laissent passer
+les clics. La fenêtre
 propre d'une page garde sa rangée avec un filet (M-20261207-027), comme la fenêtre
 propre d'un chat : pas de fondu.
 
@@ -2282,10 +2283,12 @@ Rules that hold at every width:
   account menu's edge: `.menu-edge` / `.menu-surface`, a 0.5px hairline at 10%
   of the ink (12% in light) and `--menu-shadow` (none in dark, three soft
   layers in light), through `MENU_BOX` / `MENU_SURFACE` in
-  `src/components/menu-look.tsx`. The composer's focus steps to
-  `--composer-focus-edge` (45% of the ink); high contrast sets
-  `--menu-hairline` to 55% so menus, composer and pinned cards strengthen
-  together. Test: `src/components/menu-look.test.ts`.
+  `src/components/menu-look.tsx`. At focus, the composer uses one slightly
+  lighter edge derived from `--menu-hairline` (D-20261209-031). High contrast
+  starts from the same 55% hairline as menus and pinned cards. In Hibou 98,
+  the focused edit field uses a single lighter edge in place of its resting
+  bevel. Tests: `src/components/menu-look.test.ts` and
+  `src/components/Composer.focus.test.ts`.
 - Account menu (owner's configuration, re-measured 2026-11-13, #4157):
   opens above the avatar, aligned on its start edge, at least 228px wide;
   16px corners, 6px padding, 32px rows 2px apart with 8px inside each side,

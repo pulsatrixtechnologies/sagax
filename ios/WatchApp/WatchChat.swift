@@ -33,7 +33,6 @@ struct WatchChat: View {
     @State private var sending = false
     @State private var unsent: Draft?
     @State private var showTextInput = false
-    @State private var fallbackSuggestions: [String] = []
     @StateObject private var talk = WatchTalkModel()
     @ObservedObject private var meeting = WatchMeeting.shared
     @ObservedObject private var call = WatchCallModel.shared
@@ -51,87 +50,60 @@ struct WatchChat: View {
 
     /// The bot's conversation on the watch, as on the phone's single stream.
     static func home(of bot: Bot) -> String { SingleStream.home(of: bot) ?? bot.mainThreadId ?? bot.threadId }
-    private var palette: SkinPalette {
-        SkinID.black.palette.withBotAccent(MausColors.hex(for: bot.color).flatMap(SkinColor.init(css:)))
+    private var palette: SkinPalette { WatchCardTokens.palette(for: bot) }
+
+    private var suggestion: String? {
+        guard let message = messages.last?.message, message.role == .bot, message.card == nil,
+              talk.phase == .idle, unsent == nil, !readFailed else { return nil }
+        return String(localized: "Thanks!")
     }
 
     var body: some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(messages) { line in
-                        let message = line.message
-                        if message.card != nil {
-                            WatchMessageCard(bot: bot, threadId: line.threadId, message: message, session: session) {
-                                history[line.threadId] = nil
-                                await refresh()
-                            }
-                                .id(message.id)
-                        } else if let text = message.text {
-                            bubble(text, fromUser: message.role == .user)
-                                .id(message.id)
-                        }
-                    }
-                    if readFailed {
-                        Text("Couldn’t load this conversation.")
-                        Button("Retry") { Task { await refresh() } }
-                    } else if messages.isEmpty {
-                        if loaded { Text("Start the conversation.") } else { ProgressView() }
-                    }
-                    if let unsent {
-                        Text(verbatim: unsent.text).foregroundStyle(.secondary)
-                        Button("Retry sending") { Task { await send(unsent) } }
-                    }
-                    VStack(spacing: 4) {
-                        HStack(spacing: 6) {
-                            Button("Reply") { compose(suggestions: [
-                                String(localized: "Thanks!"), String(localized: "Continue"), String(localized: "Tell me more")
-                            ]) }
-                            WatchTalkButton(talk: talk, dictate: { compose(suggestions: nil) }, release: {
-                                let identity = session.identity
-                                talk.release(bot: bot, threadId: activeThreadId, client: session.client,
-                                             sameSession: { session.identity == identity }) { await refresh() }
-                            })
-                        }
-                        WatchTalkStatus(talk: talk)
-                        // #5649: continuous call beside hold-to-talk (live home)
-                        if isLiveHome, call.offered || call.isActive {
-                            NavigationLink(value: WatchDestination.call(bot.id)) {
-                                Label(call.isActive ? "On a call" : "Call", systemImage: "phone.fill")
+        VStack(spacing: WatchCardTokens.compactSpace) {
+            ZStack {
+                transcript
+                    .opacity(talk.phase.showsListeningDisk ? 0 : 1)
+                    .accessibilityHidden(talk.phase.showsListeningDisk)
+                    .allowsHitTesting(!talk.phase.showsListeningDisk)
+
+                if talk.phase.showsListeningDisk {
+                    ScrollView {
+                        VStack(spacing: WatchCardTokens.compactSpace) {
+                            WatchListeningDisk(accent: Color(palette.accent))
+                            WatchTalkStatus(talk: talk)
+                            if let words = talk.transcribedWords {
+                                Text(verbatim: words)
+                                    .font(WatchCardTokens.body)
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: .infinity)
                             }
                         }
-                        // #5650 / #5130: Listen. Start only on live home; a
-                        // live meeting stays reachable from a past open.
-                        if meeting.isLive(botId: bot.id) {
-                            NavigationLink {
-                                WatchMeetingView(bot: bot, threadId: meeting.queue?.threadId ?? activeThreadId, session: session)
-                            } label: {
-                                WatchMeetingPill(compact: true)
-                            }
-                            .buttonStyle(.plain)
-                        } else if isLiveHome, talk.available {
-                            NavigationLink {
-                                WatchMeetingView(bot: bot, threadId: activeThreadId, session: session)
-                            } label: {
-                                Label(WatchListen.Copy.title, systemImage: "record.circle")
-                            }
-                        }
+                        .padding(.horizontal, WatchCardTokens.smallSpace)
                     }
-                    .disabled(sending)
-                    .id("composer")
                 }
-                .padding(.horizontal, 3)
             }
-            .onChange(of: messages.last?.id) {
-                if !messages.isEmpty { reader.scrollTo("composer", anchor: .bottom) }
+
+            if !talk.phase.showsListeningDisk, !talk.phase.showsTypingIndicator {
+                WatchTalkStatus(talk: talk)
             }
+
+            HStack(spacing: WatchCardTokens.smallSpace) {
+                Button("Reply") { compose() }
+                    .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface))
+                WatchTalkButton(talk: talk, accent: Color(palette.accent), accentInk: Color(palette.accentInk),
+                                dictate: { compose() }, release: {
+                    let identity = session.identity
+                    talk.release(bot: bot, threadId: activeThreadId, client: session.client,
+                                 sameSession: { session.identity == identity }) { await refresh() }
+                })
+            }
+            .disabled(sending)
         }
+        .padding(.horizontal, WatchCardTokens.compactSpace)
+        .background(WatchCardTokens.canvas.ignoresSafeArea())
         .sheet(isPresented: $showTextInput) {
             List {
                 TextFieldLink("Reply") { text in submitInput(text) }
-                ForEach(fallbackSuggestions, id: \.self) { text in
-                    Button(text) { submitInput(text) }
-                }
             }
         }
         .navigationTitle(bot.name)
@@ -153,16 +125,101 @@ struct WatchChat: View {
         }
     }
 
+    private var transcript: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: WatchCardTokens.compactSpace) {
+                    ForEach(messages) { line in
+                        let message = line.message
+                        if message.card != nil {
+                            WatchMessageCard(bot: bot, threadId: line.threadId, message: message, session: session) {
+                                history[line.threadId] = nil
+                                await refresh()
+                            }
+                            .id(message.id)
+                        } else if let text = message.text {
+                            bubble(text, fromUser: message.role == .user)
+                                .id(message.id)
+                        }
+                    }
+                    if readFailed {
+                        Text("Couldn’t load this conversation.")
+                        Button("Retry") { Task { await refresh() } }
+                    } else if messages.isEmpty {
+                        if loaded { Text("Start the conversation.") } else { ProgressView() }
+                    }
+                    if let unsent {
+                        Text(verbatim: unsent.text).foregroundStyle(.secondary)
+                        Button("Retry sending") { Task { await send(unsent) } }
+                    }
+                    if let suggestion {
+                        Button {
+                            Task { await send(Draft(text: suggestion, threadId: activeThreadId)) }
+                        } label: {
+                            Text(verbatim: suggestion)
+                                .font(WatchCardTokens.caption)
+                                .foregroundStyle(WatchCardTokens.receivedInk)
+                                .padding(.horizontal, WatchCardTokens.space)
+                                .padding(.vertical, WatchCardTokens.compactSpace)
+                                .background(WatchCardTokens.received, in: Capsule())
+                                .frame(minHeight: WatchCardTokens.controlTarget)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .disabled(sending)
+                    }
+                    if talk.phase.showsTypingIndicator {
+                        WatchTypingIndicator(accent: Color(palette.accent))
+                    }
+                    Color.clear.frame(height: 0).id("latest")
+                    conversationLinks
+                        .padding(.top, WatchCardTokens.inset)
+                }
+            }
+            .onChange(of: messages.last?.id) {
+                if !messages.isEmpty { reader.scrollTo("latest", anchor: .bottom) }
+            }
+            .onChange(of: talk.phase.showsTypingIndicator) { _, showing in
+                if showing { reader.scrollTo("latest", anchor: .bottom) }
+            }
+        }
+    }
+
+    @ViewBuilder private var conversationLinks: some View {
+        // Continuous call and Listen keep their existing entry points.
+        if isLiveHome, call.offered || call.isActive {
+            NavigationLink(value: WatchDestination.call(bot.id)) {
+                Label(call.isActive ? "On a call" : "Call", systemImage: "phone.fill")
+            }
+        }
+        if meeting.isLive(botId: bot.id) {
+            NavigationLink {
+                WatchMeetingView(bot: bot, threadId: meeting.queue?.threadId ?? activeThreadId, session: session)
+            } label: {
+                WatchMeetingPill(compact: true)
+            }
+            .buttonStyle(.plain)
+        } else if isLiveHome, talk.available {
+            NavigationLink {
+                WatchMeetingView(bot: bot, threadId: activeThreadId, session: session)
+            } label: {
+                Label(WatchListen.Copy.title, systemImage: "record.circle")
+            }
+        }
+    }
+
     private func bubble(_ text: String, fromUser: Bool) -> some View {
         let markdown = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
         return Text(markdown ?? AttributedString(text))
-            .font(.callout)
-            .foregroundStyle(Color(fromUser ? palette.bubbleUserText : palette.bubbleAssistantText))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color(fromUser ? palette.bubbleUser : palette.bubbleAssistant),
-                        in: RoundedRectangle(cornerRadius: 12))
-            .padding(fromUser ? .leading : .trailing, 10)
+            .font(.footnote)
+            .fontDesign(.rounded)
+            .foregroundStyle(fromUser ? WatchCardTokens.receivedInk : WatchCardTokens.ink)
+            .padding(.horizontal, WatchCardTokens.space)
+            .padding(.vertical, WatchCardTokens.compactSpace)
+            .background(fromUser ? WatchCardTokens.received : WatchCardTokens.surface,
+                        in: RoundedRectangle(cornerRadius: WatchCardTokens.radius))
+            .padding(fromUser ? .leading : .trailing, WatchCardTokens.space)
             .frame(maxWidth: .infinity, alignment: fromUser ? .trailing : .leading)
     }
 
@@ -224,15 +281,14 @@ struct WatchChat: View {
         }
     }
 
-    @MainActor private func compose(suggestions: [String]?) {
+    @MainActor private func compose() {
         guard let controller = WKApplication.shared().visibleInterfaceController else {
-            fallbackSuggestions = suggestions ?? []
             showTextInput = true
             return
         }
         let identity = session.identity
         let destination = activeThreadId
-        controller.presentTextInputController(withSuggestions: suggestions, allowedInputMode: .plain) { result in
+        controller.presentTextInputController(withSuggestions: nil, allowedInputMode: .plain) { result in
             guard let text = (result?.first as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !text.isEmpty else { return }
             Task { @MainActor in
@@ -278,6 +334,8 @@ struct WatchChat: View {
 /// person and bot (WatchTalk.offersHold) it is the dictation button only.
 private struct WatchTalkButton: View {
     @ObservedObject var talk: WatchTalkModel
+    let accent: Color
+    let accentInk: Color
     let dictate: () -> Void
     let release: () -> Void
     @State private var pressedAt: Date?
@@ -289,9 +347,9 @@ private struct WatchTalkButton: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.body.weight(.semibold))
-            .foregroundStyle(listening ? Color.white : Color.primary)
-            .frame(maxWidth: talk.available ? .infinity : 44, minHeight: 44)
-            .background(Capsule().fill(listening ? Color.red : Color.gray.opacity(0.28)))
+            .foregroundStyle(accentInk)
+            .frame(width: WatchCardTokens.controlTarget, height: WatchCardTokens.controlTarget)
+            .background(accent, in: Capsule())
             .contentShape(Capsule())
             .gesture(DragGesture(minimumDistance: 0).updating($touching) { _, state, _ in state = true })
             .onChange(of: touching) { _, now in now ? pressed() : released() }
@@ -305,8 +363,6 @@ private struct WatchTalkButton: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { dictate() }
     }
-
-    private var listening: Bool { talk.phase == .listening }
 
     private var symbol: String {
         switch talk.phase {
@@ -355,8 +411,8 @@ private struct WatchTalkStatus: View {
     var body: some View {
         if let line {
             line
-                .font(.caption2)
-                .foregroundStyle(talk.phase == .idle ? Color.orange : Color.secondary)
+                .font(WatchCardTokens.caption)
+                .foregroundStyle(talk.phase == .idle ? Color.red : WatchCardTokens.inkMuted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
         }
@@ -369,9 +425,63 @@ private struct WatchTalkStatus: View {
             return Text("Listening… let go to send") + Text(verbatim: " " + VoiceNoteRecording.clock(talk.recorder.seconds))
         case .hearing: return Text("Transcribing…")
         case .sending: return Text("Sending…")
-        case .waiting: return Text("Waiting for the answer…")
+        case .waiting: return nil
         case .speaking: return Text("Reading the answer. Tap to stop.")
         case .idle: return talk.problem.map { Text($0) }
         }
+    }
+}
+
+private struct WatchTypingIndicator: View {
+    let accent: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: WatchCardTokens.compactSpace) {
+            ForEach(0..<3) { index in
+                Image(systemName: "circle.fill")
+                    .font(WatchCardTokens.indicator)
+                    .foregroundStyle(index == 1 ? accent : WatchCardTokens.inkMuted)
+                    .symbolEffect(.pulse, options: .repeating, isActive: index == 1 && !reduceMotion)
+            }
+        }
+        .padding(.horizontal, WatchCardTokens.space)
+        .padding(.vertical, WatchCardTokens.smallSpace)
+        .background(WatchCardTokens.surface, in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Waiting for the answer…")
+    }
+}
+
+private struct WatchListeningDisk: View {
+    let accent: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                for (ring, count) in [12, 18, 24].enumerated() {
+                    let radius = size.width * (0.25 + Double(ring) * 0.105)
+                    for dot in 0..<count {
+                        let angle = 2 * Double.pi * Double(dot) / Double(count)
+                        let x = center.x + cos(angle) * radius
+                        let y = center.y + sin(angle) * radius
+                        let dotShape = Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2))
+                        context.fill(dotShape, with: .color(dot.isMultiple(of: 3) ? accent : WatchCardTokens.inkMuted))
+                    }
+                }
+            }
+            Circle()
+                .strokeBorder(accent.opacity(0.45), lineWidth: 2)
+                .frame(width: 28, height: 28)
+            Image(systemName: "circle.fill")
+                .font(.system(size: 20))
+                .foregroundStyle(accent)
+                .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+        }
+        .frame(width: 68, height: 68)
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
     }
 }

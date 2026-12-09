@@ -12,6 +12,19 @@
 import Foundation
 
 public enum WatchTalk {
+    public enum Phase: CaseIterable, Equatable {
+        case idle, listening, hearing, sending, waiting, speaking
+
+        public var showsTypingIndicator: Bool { self == .waiting }
+
+        public var showsListeningDisk: Bool {
+            switch self {
+            case .listening, .hearing, .sending: true
+            case .idle, .waiting, .speaking: false
+            }
+        }
+    }
+
     /// A call id of the watch: never `ptt-`, which the server answers as a
     /// phone Push to Talk push (server/push/ptt.ts).
     public static let callPrefix = "watch-"

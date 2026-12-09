@@ -494,6 +494,13 @@ For an isolated visual fixture, launch the installed Debug watch app with `-watc
 
 The other fixtures of the Watch stack: `-watch-demo pick` opens the bot chooser (#5648), `-watch-demo chat` the Talk screen (`-watch-demo-talk listening|hearing|waiting|speaking` draws one step of it), `-watch-demo listen` or `-watch-demo listen-chat` the Listen screen (#5650), `-watch-demo history` the conversation history of the kept bot (#5651). Add `-AppleLanguages "(fr)"` or `-AppleLanguages "(en)"` to the same launch to shoot the fixture in that language. Watch captures are dark only: the watchOS simulator runtime has no appearance style, so `xcrun simctl ui <watch-udid> appearance light` fails with "Runtime does not support userInterfaceStyle" and `UIUserInterfaceStyle Light` in the built `SagaxWatch.app/Info.plist` changes nothing.
 
+For the watch inbox, `-watch-demo inbox` shows two pending cards. Swipe
+horizontally or use Later to browse them. Reply opens the full pending card
+with its existing controls. Launch `-watch-demo inbox-reply` to capture that
+screen headlessly. In the chat fixture, capture `-watch-demo chat` for the
+local reply suggestion and add `-watch-demo-talk waiting` for the typing dots
+or `-watch-demo-talk listening` for the listening disk.
+
 The display card fixture uses `-watch-demo card-hero`. The demo fleet sends a
 synthetic confirmation; the watch decodes it, colors it with the sending bot's
 accent and links its Talk button to that bot's chat. The grid button leads to

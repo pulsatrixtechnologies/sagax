@@ -65,8 +65,13 @@ const api = async (method: string, path: string, body?: unknown, expectedStatus?
   else expect(r.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
   return result;
 };
-async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean): Promise<T> {
-  const end = Date.now() + 20_000;
+// A turn's waits may take as long as the test's own declared timeout (#6881):
+// on a loaded windows-latest runner the first request and the select_computer
+// continuation each passed 20 s before arriving, so a turn wait gives up at
+// TURN_WAIT_MS, just under the 60 s each test declares.
+const TURN_WAIT_MS = 50_000;
+async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean, budgetMs = 20_000): Promise<T> {
+  const end = Date.now() + budgetMs;
   for (;;) {
     const value = await read();
     if (accept(value)) return value;
@@ -89,7 +94,7 @@ const nativeToolNames = (threadId: string): string[] => {
   }
   return [...names];
 };
-const idle = (botId: string) => until(() => api("GET", "/api/bots?messages=0"), s => !s.bots.find((b: any) => b.id === botId)?.busy);
+const idle = (botId: string, budgetMs = 20_000) => until(() => api("GET", "/api/bots?messages=0"), s => !s.bots.find((b: any) => b.id === botId)?.busy, budgetMs);
 
 beforeAll(async () => {
   fixtureHome = mkdtempSync(join(tmpdir(), "omb-openai-vm-"));
@@ -190,11 +195,13 @@ describe("openai-compat Local VM tools", () => {
     vmState({ containers: [] });
     requests.length = 0;
     const { bot } = await api("POST", "/api/bots", { name: "openai strict vm" });
-    await api("PATCH", `/api/bots/${bot.id}`, { computer: "vm" });
+    // REA is not what this fixture tests and its npx fetch stalls the first
+    // turn of every fresh windows runner for the whole startup budget (#6881).
+    await api("PATCH", `/api/bots/${bot.id}`, { computer: "vm", builtinPlugins: { rea: false } });
     await api("PATCH", `/api/bots/${bot.id}/model`, { instanceId: "openaiCompat", model: "fixture-model" });
     await api("POST", `/api/bots/${bot.id}/messages`, { text: "Take a screenshot of the desktop." });
-    await until(() => requests.length, count => count >= 1);
-    await idle(bot.id);
+    await until(() => requests.length, count => count >= 1, TURN_WAIT_MS);
+    await idle(bot.id, TURN_WAIT_MS);
     expect(toolNames(requests[0])).toContain("computer_screenshot");
     expect(toolNames(requests[0])).toContain("agents_select_computer");
     // The same list must land in the native tee: #1856 could not be
@@ -209,6 +216,7 @@ describe("openai-compat Local VM tools", () => {
     requests.length = 0;
     pendingSelect = null;
     const { bot } = await api("POST", "/api/bots", { name: "openai select vm" });
+    await api("PATCH", `/api/bots/${bot.id}`, { builtinPlugins: { rea: false } });
     await api("PATCH", `/api/bots/${bot.id}/model`, { instanceId: "openaiCompat", model: "fixture-model" });
     pendingSelect = { surface: "vm" };
     await api("POST", `/api/bots/${bot.id}/messages`, { text: "Open a browser on my Local VM." });
@@ -217,7 +225,7 @@ describe("openai-compat Local VM tools", () => {
     // nothing, as on Claude and Codex: the turn ends after the tool result,
     // and the continuation reconnects on the VM.
     try {
-      await until(() => requests.length, count => count >= 3);
+      await until(() => requests.length, count => count >= 3, TURN_WAIT_MS);
     } catch (error) {
       const state = await api("GET", "/api/bots");
       const current = state.bots.find((item: any) => item.id === bot.id);
@@ -227,7 +235,7 @@ describe("openai-compat Local VM tools", () => {
       }, null, 2));
       throw error;
     }
-    await idle(bot.id);
+    await idle(bot.id, TURN_WAIT_MS);
     const continuation = requests[2];
     expect(toolNames(continuation), JSON.stringify({ tools: toolNames(continuation), requests: requests.length })).toContain("computer_screenshot");
     // #6204: the select_computer move is over. The continuation re-mounts
@@ -242,13 +250,13 @@ describe("openai-compat Local VM tools", () => {
   it("mounts the Local VM for a claudeAgent control on the same surface", async () => {
     vmState({ containers: [] });
     const { bot } = await api("POST", "/api/bots", { name: "claude strict vm" });
-    await api("PATCH", `/api/bots/${bot.id}`, { computer: "vm" });
+    await api("PATCH", `/api/bots/${bot.id}`, { computer: "vm", builtinPlugins: { rea: false } });
     await api("POST", `/api/bots/${bot.id}/messages`, { text: "Take a screenshot of the desktop." });
     const dump = await until((): { mcpConfig?: { mcpServers?: Record<string, { env?: Record<string, string> }> } } | null => {
       if (!existsSync(dumpFile)) return null;
       try { return JSON.parse(readFileSync(dumpFile, "utf8")); } catch { return null; }
-    }, Boolean);
-    await idle(bot.id);
+    }, Boolean, TURN_WAIT_MS);
+    await idle(bot.id, TURN_WAIT_MS);
     expect(dump!.mcpConfig?.mcpServers?.computer).toBeTruthy();
     expect(String(dump!.mcpConfig!.mcpServers!.computer.env?.SAGAX_CONTROL_URL ?? "")).toContain("127.0.0.1");
   }, 60_000);

@@ -56,6 +56,36 @@ final class PinnedWaitingTests: XCTestCase {
         try JSONDecoder().decode(WaitingPayload.self, from: Data(payloadJSON.utf8))
     }
 
+    func testWatchStackBrowsesInOrderAndKeepsTheSelectedCardAcrossRefreshes() throws {
+        let entries = PinnedWaiting.entries(try payload()) { _ in nil }
+        let first = try XCTUnwrap(entries.first)
+        let last = try XCTUnwrap(entries.last)
+        let stack = WatchWaitingStack(entries: entries, selected: nil)
+
+        XCTAssertEqual(stack.current, first)
+        XCTAssertEqual(stack.adjacentID(goingForward: true), entries[1].id)
+        XCTAssertEqual(stack.adjacentID(goingForward: false), last.id)
+
+        let refreshed = WatchWaitingStack(entries: Array(entries.dropFirst()), selected: last.id)
+        XCTAssertEqual(refreshed.current, last)
+        XCTAssertEqual(refreshed.adjacentID(goingForward: true), entries[1].id)
+        XCTAssertEqual(refreshed.entries, Array(entries.dropFirst()))
+    }
+
+    func testWatchStackFindsNotificationTargetAndFallsBackWhenItLeaves() throws {
+        let entries = PinnedWaiting.entries(try payload()) { _ in nil }
+        let target = try XCTUnwrap(entries.first { $0.item.messageId == "m2" })
+        XCTAssertEqual(WatchWaitingStack.focusedEntry(in: entries, matching: "q1"), target)
+        XCTAssertEqual(WatchWaitingStack.focusedEntry(in: entries, matching: "m2"), target)
+        XCTAssertNil(WatchWaitingStack.focusedEntry(in: entries, matching: "missing"))
+
+        let remaining = entries.filter { $0.id != target.id }
+        let refreshed = WatchWaitingStack(entries: remaining, selected: target.id)
+        XCTAssertEqual(refreshed.current, remaining.first)
+        XCTAssertNil(WatchWaitingStack(entries: [target], selected: nil).adjacentID(goingForward: true))
+        XCTAssertNil(WatchWaitingStack(entries: [], selected: target.id).current)
+    }
+
     func testEveryKindFromEveryTopicIsPinnedOldestFirst() throws {
         let entries = PinnedWaiting.entries(try payload()) { _ in nil }
         // the question of an earlier topic first; the row the phone cannot read is left out

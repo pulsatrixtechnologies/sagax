@@ -91,11 +91,13 @@ describe("Settings rail (#4457)", () => {
     expect([...at].sort((x, y) => x - y)).toEqual(at);
   });
 
-  it("Permissions holds Before acting, Privacy and Security", () => {
+  it("Permissions holds Approvals, Privacy and Security", () => {
     fixture.section = "security";
     const html = render();
-    for (const group of ["permissionsBeforeActing", "privacy", "permissionsSecurity"]) expect(html, group).toContain(`data-settings-group="${group}"`);
-    for (const row of ["security.rules", "security.toolGrants", "security.keys"]) expect(html, row).toContain(`data-settings-card="${row}"`);
+    for (const group of ["approval-mode", "privacy", "permissionsSecurity"]) expect(html, group).toContain(`data-settings-group="${group}"`);
+    for (const row of ["security.rules", "security.keys"]) expect(html, row).toContain(`data-settings-card="${row}"`);
+    expect(html).not.toContain('data-settings-card="security.toolGrants"');
+    expect(html).not.toContain('data-settings-card="security.peopleToolAccess"');
     expect(html).toContain(">Permissions</h2>");
   });
 

@@ -106,12 +106,17 @@ describe("Settings: seven entries (#4457)", () => {
     expect(settingsTarget("voice", "voice.microphone")).toEqual({ section: "general" });
   });
 
-  it("every sub-page belongs to a page of the rail, has its content, and a row opens it", () => {
+  it("every sub-page belongs to a page of the rail and has a row or a direct entry", () => {
     const content = read("components/settings/settings-sub-pages.tsx");
     const sources = walk(join(src, "components")).filter((path) => path.endsWith(".tsx") && !path.includes(".test.")).map((path) => readFileSync(path, "utf8")).join("\n");
     for (const [id, info] of Object.entries(SETTINGS_SUB_PAGES)) {
       expect(RAIL_PAGES as readonly string[], id).toContain(info.section);
       expect(content, id).toContain(`"${id}": {`);
+      if (id === "security.rules") {
+        expect(read("components/SettingsModal.tsx")).toContain("<ApprovalRulesSections />");
+        expect(content).toMatch(/"security.rules": \{[\s\S]*?<MyApprovalRules \/>/);
+        continue;
+      }
       // a "▸" row (SubPageEntry) or an Edit row (openSubPage) on its page
       expect(sources.includes(`<SubPageEntry id="${id}"`) || sources.includes(`openSubPage("${id}")`) || id === "account.crop" || id === "usage.traces", id).toBe(true);
     }

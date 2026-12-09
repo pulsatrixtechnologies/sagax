@@ -12,9 +12,8 @@ import WatchKit
 /// like any reply.
 @MainActor
 final class WatchTalkModel: ObservableObject {
-    enum Phase: Equatable { case idle, listening, hearing, sending, waiting, speaking }
-
-    @Published private(set) var phase = Phase.idle
+    @Published private(set) var phase = WatchTalk.Phase.idle
+    @Published private(set) var transcribedWords: String?
     /// Holding to talk is offered: a speech to text engine of the person
     /// (xAI or OpenAI) hears them for this bot (WatchTalk.offersHold).
     /// Otherwise the mic is the system's dictation only.
@@ -51,7 +50,7 @@ final class WatchTalkModel: ObservableObject {
     #if DEBUG
     /// `-watch-demo-talk listening|hearing|waiting|speaking`: the demo chat
     /// drawn in that step, for a capture (the demo has no voice).
-    private static var demoPhase: Phase? {
+    private static var demoPhase: WatchTalk.Phase? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let option = arguments.firstIndex(of: "-watch-demo-talk"), arguments.indices.contains(option + 1) else { return nil }
         switch arguments[option + 1] {
@@ -71,6 +70,7 @@ final class WatchTalkModel: ObservableObject {
         readback?.cancel()
         MessageSpeaker.shared.stop()
         problem = nil
+        transcribedWords = nil
         phase = .listening
         recorder.start(mode: .hold)
     }
@@ -128,6 +128,7 @@ final class WatchTalkModel: ObservableObject {
                 }
                 let baseline: Set<String>
                 if visibleTurn == turn {
+                    transcribedWords = words
                     phase = .sending
                     baseline = Set((try? await transcript(threadId, client: client))?.map(\.id) ?? [])
                 } else {

@@ -726,6 +726,8 @@ usage.prices.subtitle
 usage.prices.title
 usage.subtitle
 usage.title
+usageDetail.back
+usageDetail.noSession
 vm.setup.create
 voice.grok.missingKey
 voice.grok.ready

@@ -131,8 +131,10 @@ export function ComputerCareSettings({ part = "care", after }: {
   const [cleaning, setCleaning] = useState(false);
   const [freed, setFreed] = useState<number | null>(null);
 
+  // main skips view (it only reads it in the schedule branch), but not this probe: without
+  // it, a person with no environment sees the Recover/Reset card drawn from a row that is
+  // itself empty, where part="care" hid the whole card on the same 403/409/404.
   useEffect(() => {
-    if (part === "main") return;
     const controller = new AbortController();
     fetch("/api/computer/maintenance", { signal: controller.signal })
       .then(async (response) => {
@@ -142,7 +144,7 @@ export function ComputerCareSettings({ part = "care", after }: {
       })
       .catch((e) => { if (!controller.signal.aborted) setError(readableError(e)); });
     return () => controller.abort();
-  }, [part]);
+  }, []);
 
   const save = useCallback(async (next: Partial<MaintenanceSchedule>) => {
     if (!view) return;
@@ -206,7 +208,13 @@ export function ComputerCareSettings({ part = "care", after }: {
     }
   };
 
-  if (unavailable && part !== "main") return null;
+  // Nothing to care for here (no environments, not the owner): the whole card hides, main
+  // included, as before. `after` (the row that opens Advanced) still belongs to LocalComputerSection's
+  // part="main" branch, not to this card, so it is drawn here regardless of this probe.
+  if (unavailable && part !== "schedule") {
+    if (part === "main") return <>{after}</>;
+    return null;
+  }
   const schedule = view?.schedule;
   const selectedBytes = preview?.items.filter((item) => selected.has(item.id)).reduce((sum, item) => sum + item.bytes, 0) ?? 0;
 

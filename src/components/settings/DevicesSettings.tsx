@@ -85,6 +85,10 @@ export function DevicesSettings({ listOnly = false }: { /** Only the list (the C
           </div>
         )}
         {rows.error && <SettingsTextRow tone="danger" live>{rows.error}</SettingsTextRow>}
+        {/* A paired phone's control (Allow computer view, Allow browser, Unpair) fails through c.error, which
+            only AddDeviceGroup and RemoteAccessGroup draw, both gone in listOnly: show it here too, or a failed
+            change or unpair leaves no reason on the page. */}
+        {listOnly && actionError && <SettingsTextRow tone="danger" live>{actionError}</SettingsTextRow>}
         {listOnly && <SubPageEntry id="computer.devices" summary={t("settings.sub.devices.summary")} />}
       </SettingsGroup>
 

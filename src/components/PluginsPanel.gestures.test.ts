@@ -669,6 +669,37 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-detail-primary]")?.textContent).toBe("Install for Rocket");
   });
 
+  it("going back cancels the panel's pending look for the opener row: it never outlives the panel (#6986)", async () => {
+    await open();
+    await go("installed");
+    await kind("plugins");
+    const row = [...document.querySelectorAll<HTMLElement>("[data-installed-entry] button[aria-label]")].find((button) => button.textContent?.includes("GitHub"))!;
+    row.focus();
+    await click(row);
+    expect($("[data-plugins-subpage]")).not.toBeNull();
+    // Scheduled looks are captured instead of run: what stays pending is exactly the panel's poll.
+    const pending = new Map<number, { fn: (...args: unknown[]) => void }>();
+    let nextId = 1;
+    const schedule = vi.spyOn(window, "setTimeout").mockImplementation(((fn: (...args: unknown[]) => void) => {
+      const id = nextId++;
+      pending.set(id, { fn });
+      return id;
+    }) as typeof window.setTimeout);
+    const cancel = vi.spyOn(window, "clearTimeout");
+    try {
+      await act(async () => { $("[data-plugins-back]")!.click(); });
+      const looks = [...pending.entries()].filter(([, entry]) => entry.fn.name === "look");
+      expect(looks).toHaveLength(1);
+      // A look left running fires once the panel's window is gone and throws
+      // there: closing the panel cancels its pending look.
+      await act(async () => root.unmount());
+      expect(cancel.mock.calls.some(([id]) => looks.some(([lookId]) => id === lookId))).toBe(true);
+    } finally {
+      schedule.mockRestore();
+      cancel.mockRestore();
+    }
+  });
+
   it("Manage > engine accounts: Claude beside Grok when its connectors cannot be read, with why and Connect Claude", async () => {
     harness = { manageUrl: "https://claude.ai/customize/connectors", claude: { available: false, reason: "not_signed_in", connectors: [] }, codex: { available: false } };
     await open();

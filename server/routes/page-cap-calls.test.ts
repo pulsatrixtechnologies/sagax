@@ -407,6 +407,14 @@ describe("connector.call (lot 7): the reader's own connectors", () => {
   const read = { connector: "GitHub", tool: "search_issues", arguments: { q: "bug" } };
   const change = { connector: "GitHub", tool: "create_issue", arguments: { title: "x" } };
 
+  it("keeps dispatch through a mixed connector tool read-only after adopting actions", async () => {
+    const { routes, hubCall } = withConnectors({ caps: { ...CONNECTORS, actions: [] } });
+    const path = "/api/pages/page-1/connector?version=1";
+    expect(await call(routes, as("person-a"), path, "POST", { ...read, arguments: { method: "GET" } })).toMatchObject({ status: 200 });
+    expect(await call(routes, as("person-a"), path, "POST", { ...read, click: true, arguments: { method: "PATCH" } })).toMatchObject({ status: 403, body: { code: "not_declared" } });
+    expect(hubCall).toHaveBeenCalledTimes(1);
+  });
+
   it("calls with the reader's own account, never the page owner's: B's answer is B's", async () => {
     const { routes, hubCall } = withConnectors();
     const b = await call(routes, B, "/api/pages/page-1/connector", "POST", read);

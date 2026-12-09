@@ -254,7 +254,7 @@ export const GUIDES: Guide[] = [
     title: "Publish an app to share",
     where: "bot tool propose_page; manage in the account menu > My apps (Mes apps)",
     keywords: "app apps application page web publier publish partager share lien link site html canevas canvas mes apps my apps",
-    text: "The bot proposes it with propose_page; the person reviews it on the card and decides whether to publish and who sees it (only them, the organization, or anyone with the link). Not available in rooms. Published apps are managed, shared or revoked in My apps, in the account menu.",
+    text: "The bot proposes it with propose_page; the person reviews it on the card and decides whether to publish and who sees it (only them, the organization, or anyone with the link). Not available in rooms. Published apps are managed, shared or revoked in My apps, in the account menu. For named edits from a private ConnectWise page, see the page-actions guide.",
     refs: ["tool:propose_page"],
   },
   {

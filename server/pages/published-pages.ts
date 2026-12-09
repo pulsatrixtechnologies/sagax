@@ -44,7 +44,7 @@ export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./p
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
 import { openAddress, pageSummaryLinks, pageVersions, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
-import { inheritedActionConsent, pageActionFingerprint } from "./page-action-consent.ts";
+import { inheritedActionConsent, publishPageVersion, type PagePublicationInput } from "./page-action-consent.ts";
 import { pageActionDeclarationValid, pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { pageDataSchedule } from "./page-data-refresh.ts";
 import type { PageDataRefreshRecord, PageError, PageRecord, PageVersionRecord } from "./page-record-types.ts";
@@ -1094,36 +1094,10 @@ export class PublishedPages {
 
   /** The person's Publish: make `version` the one readers get, with who can
    * see it and until when. Mints a reading link when there is none. */
-  publish(id: string, input: { version: number; access: PageAccess; expiresAt: number | null; by?: string; actionFingerprint?: string }): PageRecord | PageError {
-    return this.mutate(id, (page, now) => {
-      if (page.conversationOnly) return conversationOnlyPage();
-      const version = page.versions.find((entry) => entry.n === input.version);
-      if (!version) return refuse(404, "no_version", "This version does not exist.");
-      if (version.state === "declined") return refuse(409, "declined", "This version was declined.");
-      const actions = this.capabilities(id, version.n)?.actions ?? [];
-      if (actions.length) {
-        const fingerprint = pageActionFingerprint(actions);
-        const owner = page.ownerId?.toLowerCase() ?? "owner";
-        const consent = input.actionFingerprint === fingerprint && (input.by?.toLowerCase() ?? "owner") === owner
-          ? { by: owner, fingerprint, author: version.botId ?? page.botId, at: now }
-          : inheritedActionConsent(page, actions, this.capabilities(id)?.actions ?? []);
-        if (!consent) return refuse(409, "action_consent", "Review this version's actions in Share, then publish.");
-        version.actionConsent = consent;
-        page.namedActionsOnly = true;
-      }
-      for (const entry of page.versions) if (entry.state === "published" && entry.n !== version.n) entry.state = "proposed";
-      version.state = "published";
-      page.currentVersion = version.n;
-      if (page.status === "published" && page.access !== input.access) {
-        page.history.push({ at: now, action: "access", ...(input.by ? { by: input.by } : {}) });
-      }
-      page.status = "published";
-      page.access = input.access;
-      page.expiresAt = input.expiresAt;
-      page.linkId ??= randomBytes(16).toString("base64url");
-      page.history.push({ at: now, action: "publish", version: version.n, ...(input.by ? { by: input.by } : {}) });
-      return page;
-    });
+  publish(id: string, input: PagePublicationInput): PageRecord | PageError {
+    return this.mutate(id, (page, now) => page.conversationOnly
+      ? conversationOnlyPage()
+      : publishPageVersion(page, input, now, (n) => this.capabilities(id, n)?.actions ?? []));
   }
 
   /** The person's Decline on a proposal: it can never be published. */

@@ -1,3 +1,4 @@
+import { connectorCallActs } from "../../shared/connector-call.ts";
 // The calls of a page's capability bridge that keep or act on something
 // (#3413 lots 3 to 7, shared/page-capabilities.ts). server/routes/page-data.ts
 // has already checked the reader (signed in, may read the page) and chosen the
@@ -368,7 +369,13 @@ export async function runPageConnectorCall(
     return { kind: "refuse", status: target.reason === "no_connector" || target.reason === "no_tool" ? 404 : 503, code: target.reason === "no_connector" || target.reason === "no_tool" ? "not_found" : "unavailable", extra: { error: said } };
   }
   const { account, entry, toolId, mcpTool, outbound } = target;
-  if (outbound && (env.namedActionsOnly || env.caps.actions)) return { kind: "refuse", status: 403, code: "not_declared" };
+  if (env.namedActionsOnly || env.caps.actions) {
+    // A mixed connector can carry the actual verb in its arguments.
+    const selectors = args as Record<string, unknown>;
+    const acts = [selectors.method, selectors.operation, selectors.action]
+      .some((selector) => typeof selector === "string" && connectorCallActs(selector));
+    if (outbound || acts) return { kind: "refuse", status: 403, code: "not_declared" };
+  }
   const summary = `${entry.name}: ${toolId} (${account.label})`;
   const journal = (decision: "auto-approved" | "user-approved" | "auto-denied", source: "connector-read" | "full-access" | "user" | "custom-rule" | "custom-rule-deny") => {
     try {

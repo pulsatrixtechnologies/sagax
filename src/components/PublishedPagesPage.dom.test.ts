@@ -39,7 +39,7 @@ vi.mock("@/state/store", () => ({
     calls.push({ path, init });
     if (path === "/api/pages/policy") return { linkSharing: true, readerComments: true };
     if (path === "/api/pages/samples") return { samples };
-    if (path === "/api/pages") { await listBarrier; return { pages: myPages }; }
+    if (path === "/api/pages?include=shared") { await listBarrier; return { pages: myPages }; }
     const one = /^\/api\/pages\/([\w-]+)$/.exec(path);
     if (one && !init?.method) return { page: (myPages as Array<{ id: string }>).find((entry) => entry.id === one[1]) };
     const version = /^\/api\/pages\/([\w-]+)\/versions\/(\d+)$/.exec(path);
@@ -164,6 +164,46 @@ describe("the published pages page", () => {
     expect(host.querySelectorAll('[data-page-app="draftPage1"]')).toHaveLength(1);
   });
 
+  it("shows received pages separately with a fixed preview, byline and only Open", async () => {
+    const sharedAt = Date.UTC(2026, 10, 20, 15);
+    const url = "https://sagax.example.com/pages/view/demo";
+    myPages = [live(), draft(), page("sharedPage1", {
+      title: "Workshop schedule", currentVersion: 3, sharedBy: "Ada", sharedAt, url,
+    }), page("expiredPage1", { sharedBy: "Ada", expired: true })];
+    await mount();
+    const shared = host.querySelector('[data-pages-section="shared"]')!;
+    const card = shared.querySelector('[data-page-app="sharedPage1"]')!;
+    expect(shared.querySelector("h2")!.textContent).toBe("Shared");
+    expect(card.querySelector("[data-page-tile-title]")!.textContent).toBe("Workshop schedule");
+    expect(card.querySelector("[data-page-tile-line]")!.textContent).toContain("Shared by Ada");
+    expect(card.querySelector("time")!.dateTime).toBe(new Date(sharedAt).toISOString());
+    expect(card.querySelector("img")!.getAttribute("src")).toBe("/pages/preview/sharedPage1/3/thumbnail?theme=light&appearance=application");
+    expect(host.querySelectorAll('[data-page-app="sharedPage1"]')).toHaveLength(1);
+    expect(host.querySelector('[data-page-app="expiredPage1"]')).toBeNull();
+
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    try {
+      await click(card.querySelector("[data-page-tile-open]"));
+      const menu = await more(card);
+      const actions = [...menu.querySelectorAll("[data-page-tile-action]")];
+      expect(actions.map((button) => button.getAttribute("data-page-tile-action"))).toEqual(["open"]);
+      await click(actions[0]!);
+      expect(open.mock.calls).toEqual(Array.from({ length: 2 }, () => [url, "_blank", "noopener,noreferrer"]));
+    } finally {
+      open.mockRestore();
+    }
+
+    await act(async () => { root!.render(null); });
+    myPages = [live()];
+    let finish!: () => void;
+    listBarrier = new Promise<void>((resolve) => { finish = resolve; });
+    await act(async () => { root!.render(createElement(PublishedPagesPage)); });
+    expect(section("published").querySelector('[data-page-app="livePage01"]')).not.toBeNull();
+    expect(host.querySelector('[data-pages-section="shared"]')).toBeNull();
+    await act(async () => { finish(); });
+    expect(host.querySelector('[data-pages-section="shared"]')).toBeNull();
+  });
+
   it("says who shared a page and what became of its link on the card's line", () => {
     const at = Date.UTC(2026, 10, 20, 15);
     const day = new Date(at).toLocaleDateString("en", { dateStyle: "medium" });
@@ -215,7 +255,7 @@ describe("the published pages page", () => {
     expect(host.querySelector('[data-page-sample="sample-service-desk"] img')).not.toBeNull();
     await act(async () => { release(); });
     expect(image()).toBe("/pages/preview/draftPage1/4/thumbnail?theme=light&appearance=application");
-    expect(calls.filter((call) => call.path === "/api/pages")).toHaveLength(2);
+    expect(calls.filter((call) => call.path === "/api/pages?include=shared")).toHaveLength(2);
     expect(calls.filter((call) => call.path === "/api/pages/samples")).toHaveLength(2);
     expect(host.querySelector("[data-my-apps-list] iframe")).toBeNull();
   });

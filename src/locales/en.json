@@ -16926,6 +16926,7 @@
   "capabilities.reason.oauthOnComputer": "A server on your own computer signs in with a token or not at all: this server cannot open its sign-in page.",
   "pages.apps.intro": "Your published apps, the samples to start from, and what you have not published yet.",
   "pages.apps.published": "Published",
+  "pages.apps.shared": "Shared",
   "pages.apps.publishedHint": "Share, Pin or Unpin, open in a window, revoke and delete from here.",
   "pages.apps.unpublished": "Not published yet",
   "pages.apps.unpublishedHint": "Your drafts and the samples you started from: nothing here is online yet. Publish one from its Share.",

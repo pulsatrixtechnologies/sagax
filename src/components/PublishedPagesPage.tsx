@@ -1,10 +1,11 @@
 // Published pages, a full page of the content frame (activeView "pages";
 // store action showPublishedPages, from the account menu and from Connect
-// apps > Pages). A back arrow and the title, then two sections of large cards
+// apps > Pages). A back arrow and the title, then sections of large cards
 // (a still preview of the page, its name, one line, a "⋯"):
 //   Not published yet: the person's drafts and the samples, each sample
 //     marked "Sample" (Open, Use as a start);
 //   Published: what is online, or an empty state.
+//   Shared: pages others shared with this person, opened through their reading link.
 // A card of the person's own page opens it in place of the list, in the main
 // area, through the same surface and bar as from a conversation (PageSurface,
 // src/components/PageViewer.tsx; M-20261207-004, D-20261207-004,
@@ -57,7 +58,7 @@ export function pageTileLine(page: Pick<PublishedPageSummary, "sharedBy" | "stat
 
 /** One large card: the drawing, the name, one line, the "⋯". The drawing is
  * an image of the page's sandboxed preview; a press on it opens the page. */
-function PageTile({ id, sample, title, hint, line, src, openLabel, onOpen, menu }: {
+function PageTile({ id, sample, title, hint, line, src, openLabel, onOpen, disabled = false, menu }: {
   id: string;
   sample: boolean;
   title: string;
@@ -66,6 +67,7 @@ function PageTile({ id, sample, title, hint, line, src, openLabel, onOpen, menu 
   src: string | null;
   openLabel: string;
   onOpen(): void;
+  disabled?: boolean;
   menu(close: () => void): ReactNode;
 }) {
   const [failedSrc, setFailedSrc] = useState<string>();
@@ -81,7 +83,7 @@ function PageTile({ id, sample, title, hint, line, src, openLabel, onOpen, menu 
             onLoad={() => setLoadedSrc(src)}
             onError={() => setFailedSrc(src)} />
         )}
-        <button type="button" data-page-tile-open aria-label={openLabel} title={hint} disabled={sample && !src} onClick={onOpen}
+        <button type="button" data-page-tile-open aria-label={openLabel} title={hint} disabled={disabled || (sample && !src)} onClick={onOpen}
           className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" />
       </div>
       <div className="flex items-start gap-2 border-t border-hairline/40 px-3 pb-2.5 pt-2.5">
@@ -104,7 +106,7 @@ function OwnTile({ page, bot, look, installed, onOpen: open, onManage, onInstall
       sample={false}
       title={page.title}
       line={pageTileLine(page, bot, installed === true)}
-      src={version === null ? null : previewSrc(`${PAGE_PREVIEW_PREFIX}${page.id}/${version}`, { ...look, appearance: pageFrameAppearance(page), thumbnail: true })}
+      src={tileThumbnail(page, version, look)}
       openLabel={t("pages.cardOpen", { title: page.title })}
       onOpen={open}
       menu={(close) => {
@@ -124,6 +126,40 @@ function OwnTile({ page, bot, look, installed, onOpen: open, onManage, onInstall
   );
 }
 
+function tileThumbnail(page: PublishedPageSummary, version: number | null, look: Look) {
+  return version === null ? null : previewSrc(`${PAGE_PREVIEW_PREFIX}${page.id}/${version}`, {
+    ...look, appearance: pageFrameAppearance(page), thumbnail: true,
+  });
+}
+
+function SharedTile({ page, look }: { page: PublishedPageSummary; look: Look }) {
+  const title = page.title || t("pages.untitled");
+  const at = page.sharedAt ?? page.updatedAt;
+  const byline = t("pages.sharedBy", { name: page.sharedBy ?? "" });
+  const open = () => { if (page.url) window.open(page.url, "_blank", "noopener,noreferrer"); };
+  return (
+    <PageTile
+      id={page.id}
+      sample={false}
+      title={title}
+      line={
+        <span className="flex min-w-0 items-baseline gap-1">
+          <span className="truncate" title={byline}>{byline}</span>
+          <span aria-hidden="true">·</span>
+          <time className="shrink-0" dateTime={new Date(at).toISOString()}>{pageDay(at)}</time>
+        </span>
+      }
+      src={tileThumbnail(page, page.currentVersion, look)}
+      openLabel={t("pages.cardOpen", { title })}
+      onOpen={open}
+      disabled={!page.url}
+      menu={(close) => (
+        <PageMenuItem icon={Maximize2} data-page-tile-action="open" disabled={!page.url} onClick={() => { close(); open(); }}>{t("pages.apps.open")}</PageMenuItem>
+      )}
+    />
+  );
+}
+
 export function PublishedPagesPage() {
   const cache = usePagesSession();
   return <PublishedPagesList key={cache.principal ?? ""} cache={cache} />;
@@ -139,6 +175,9 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
     cache.pages.value = next;
     setPagesState(next);
   };
+  // A cached own app can paint immediately. A received share first needs
+  // revalidation because its owner can revoke access between visits.
+  const [sharesChecked, setSharesChecked] = useState(false);
   const [error, setError] = useState("");
   const [managed, setManaged] = useState<Managed | null>(null);
   // the app open in place of the list (its id), or none
@@ -151,8 +190,23 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
 
   useEffect(() => {
     let live = true;
-    refreshPageRead(cache.pages, () => api<{ pages: PublishedPageSummary[] }>("/api/pages").then((answer) => answer.pages))
-      .then(() => { if (live) setPagesState(cache.pages.value ?? []); })
+    const previous = cache.pages.value;
+    refreshPageRead(cache.pages, async () => {
+      const answer = await api<{ pages: PublishedPageSummary[] }>("/api/pages?include=shared");
+      const current = cache.pages.value;
+      if (current && current !== previous) {
+        // Keep local changes to own apps while accepting the server's fresh access decisions.
+        cache.pages.value = [...current.filter((page) => page.sharedBy === undefined),
+          ...answer.pages.filter((page) => page.sharedBy !== undefined)];
+      }
+      return answer.pages;
+    })
+      .then(() => {
+        if (live) {
+          setPagesState(cache.pages.value ?? []);
+          setSharesChecked(true);
+        }
+      })
       .catch((cause) => {
         if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
           delete cache.pages.value;
@@ -194,8 +248,10 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
   const back = () => dispatch({ type: "showChat" });
   const botName = (id: string) => state.bots?.find((bot) => bot.id === id)?.name ?? null;
   const online = (page: PublishedPageSummary) => page.status === "published" && !page.expired;
-  const published = (pages ?? []).filter(online);
-  const unpublished = (pages ?? []).filter((page) => !online(page));
+  const ownPages = (pages ?? []).filter((page) => page.sharedBy === undefined);
+  const published = ownPages.filter(online);
+  const unpublished = ownPages.filter((page) => !online(page));
+  const shared = sharesChecked ? (pages ?? []).filter((page) => page.sharedBy !== undefined && online(page)) : [];
   const samples = gallery.samples ?? [];
   const sampleSrc = (path: string) => previewSrc(path, { bare: true, ...look });
   const openedSrc = gallery.opened ? sampleSrc(gallery.opened.previewPath ?? "") : null;
@@ -288,6 +344,13 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
           )}
           {published.length > 0 && <ul data-page-tiles className={GRID}>{published.map(tile)}</ul>}
         </PageSection>
+        {shared.length > 0 && (
+          <PageSection title={t("pages.apps.shared")} data-pages-section="shared">
+            <ul data-page-tiles className={GRID}>
+              {shared.map((page) => <SharedTile key={page.id} page={page} look={look} />)}
+            </ul>
+          </PageSection>
+        )}
       </PageBody>
       </div>
       {opened && (

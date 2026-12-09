@@ -198,7 +198,8 @@ async function call(handler: ReturnType<typeof routes>, auth: RequestAuth, metho
     if (body !== undefined) req.push(JSON.stringify(body));
     req.push(null);
   });
-  await handler({ req, res, url: new URL(`http://x${path}`), path, method, auth, json, readBody });
+  const url = new URL(`http://x${path}`);
+  await handler({ req, res, url, path: url.pathname, method, auth, json, readBody });
   const answer = await done;
   return { status: answer.status, body: answer.body ? JSON.parse(answer.body) as Record<string, any> : null };
 }
@@ -899,6 +900,37 @@ describe("still app previews", () => {
     expect((await hit({ ...reopened, viewer: () => null }, path, headers)).status).toBe(404);
     expect((await hit({ ...reopened, ownerActive: () => false }, path, headers)).status).toBe(404);
     expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves a recipient's still image for the live version and rechecks access on cache hits", async () => {
+    const { pages } = store();
+    const { id } = published(pages, "private", alice.principalId);
+    pages.setInvites(id, { people: [bob.principalId], teams: [] });
+    expect(pages.propose({ pageId: id, ownerId: alice.principalId, botId: "bot1", threadId: "t1", title: "Next draft", kind: "html", content: "<h1>Draft</h1>" }).ok).toBe(true);
+    const captureThumbnail = vi.fn(async () => Buffer.from("preview"));
+    const opts = { ...options(pages, bob), captureThumbnail };
+    const path = `/pages/preview/${id}/1/thumbnail`;
+    const first = await hit(opts, path);
+    expect(first.status).toBe(200);
+    expect((await hit(opts, `/pages/preview/${id}/1`)).status).toBe(404);
+    expect((await hit(opts, `/pages/preview/${id}/2/thumbnail`)).status).toBe(404);
+    const headers = { "if-none-match": String(first.headers.etag) };
+    expect((await hit(opts, path, headers)).status).toBe(304);
+    pages.setInvites(id, { people: [], teams: [] });
+    expect((await hit(opts, path, headers)).status).toBe(404);
+    pages.update(id, { access: "org" });
+    expect((await hit(opts, path, headers)).status).toBe(304);
+    pages.update(id, { expiresAt: now });
+    expect((await hit(opts, path, headers)).status).toBe(404);
+    expect(captureThumbnail).toHaveBeenCalledTimes(1);
+
+    pages.update(id, { expiresAt: null });
+    const revoking = vi.fn(async () => {
+      pages.revoke(id);
+      return Buffer.from("preview");
+    });
+    expect((await hit({ ...opts, captureThumbnail: revoking }, `${path}?theme=dark`)).status).toBe(404);
+    expect(revoking).toHaveBeenCalledTimes(1);
   });
 
   it("captures each version and look separately and keeps the sample available to signed-in viewers", async () => {
@@ -2342,7 +2374,8 @@ describe("a Page shared in the bot's Library (#3128)", () => {
     const { page } = proposed(pages, "pr_a");
     pages.publish(page.id, { version: 1, access: "private", expiresAt: null });
     pages.setBotShared(page.id, true);
-    const may = (botId: string) => botId === "bot1";
+    // Shared discovery now supplies a page-level audience predicate. This test still exercises the bot Library audience.
+    const may = (entry: PageRecord) => entry.botShared === true && entry.botId === "bot1";
     expect(pages.sharedFor("pr_b", may).map((p) => p.id)).toEqual([page.id]);
     expect(pages.sharedFor("PR_A", may)).toEqual([]);
     expect(pages.sharedFor("pr_b", () => false)).toEqual([]);
@@ -2365,5 +2398,70 @@ describe("a Page shared in the bot's Library (#3128)", () => {
     pages.setBotShared(page.id, true);
     expect(refresh("bot1").ok).toBe(true);
     expect(refresh("bot2").ok).toBe(false);
+  });
+});
+
+describe("received pages in My apps", () => {
+  it("lists the current grants to a person, their team, their bot and their organization", async () => {
+    let clock = now;
+    const { dir } = store();
+    const pages = new PublishedPages(dir, () => clock);
+    const alice = session("pr_alice");
+    const bob = session("pr_bob");
+    const carol = session("pr_carol");
+    const handler = createPublishedPageRoutes({
+      pages,
+      owner: (auth) => auth.kind === "session" ? auth.session.principalId : undefined,
+      isPerson: (auth) => auth.kind === "session" && Boolean(auth.session.principalId),
+      reader: (auth) => auth.kind === "session" && auth.session.principalId && auth.session.principalId !== "pr_outside"
+        ? { principalId: auth.session.principalId, computerOwner: false } : null,
+      teamsOf: (id) => id === "pr_bob" ? ["team_ops"] : [],
+      mayUseBot: (id, bot) => id === "pr_bob" && bot === "bot1",
+      ownerActive: (page) => page.ownerId !== "pr_disabled",
+      personName: (id) => id === "pr_alice" ? "Ada" : "",
+      origin: () => "https://sagax.example.com",
+      reachable: () => true,
+      now: () => now,
+    });
+    const invite = published(pages, "private", "pr_alice").id;
+    await call(handler, alice, "POST", `/api/pages/${invite}/invite`, { people: ["pr_bob", "pr_other"], teams: [] });
+    clock += 10;
+    await call(handler, alice, "POST", `/api/pages/${invite}/invite`, { people: ["pr_bob", "pr_other", "pr_third"], teams: [] });
+    expect(pages.edit(invite, { kind: "html", content: "<h1>Unpublished draft</h1>" }).ok).toBe(true);
+    const team = published(pages, "private", "pr_alice").id;
+    pages.setInvites(team, { people: [], teams: ["team_ops"] });
+    const bot = published(pages, "private", "pr_alice").id;
+    pages.setBotShared(bot, true);
+    const org = published(pages, "org", "pr_alice").id;
+    const editor = published(pages, "private", "pr_alice").id;
+    pages.setEditors(editor, ["pr_bob"]);
+    published(pages, "link", "pr_alice");
+    published(pages, "org", "pr_disabled");
+    const revoked = published(pages, "org", "pr_alice").id;
+    pages.revoke(revoked, "pr_alice");
+    const expired = published(pages, "org", "pr_alice").id;
+    pages.update(expired, { expiresAt: now });
+    const list = async (auth: RequestAuth, suffix = "?include=shared") => {
+      const answer = await call(handler, auth, "GET", "/api/pages" + suffix);
+      expect(answer.status).toBe(200);
+      return answer.body!.pages as import("../../shared/published-pages.ts").PublishedPageSummary[];
+    };
+
+    const received = await list(bob);
+    expect(received.map((page) => page.id).sort()).toEqual([invite, team, bot, org, editor].sort());
+    expect(received.find((page) => page.id === invite)).toMatchObject({
+      sharedBy: "Ada", sharedAt: now, canRemove: false, versions: [{ n: 1 }], url: expect.any(String),
+    });
+    expect(received.find((page) => page.id === invite)).not.toHaveProperty("invites");
+    expect(received.find((page) => page.id === editor)).not.toHaveProperty("editors");
+    expect((await list(carol)).map((page) => page.id)).toEqual([org]);
+    expect(await list(session("pr_outside"))).toEqual([]);
+    expect((await list(alice)).every((page) => page.sharedBy === undefined)).toBe(true);
+    expect((await list(bob, "")).map((page) => page.id)).toEqual([bot]);
+    expect((await call(handler, bob, "PATCH", `/api/pages/${invite}`, { title: "Changed" })).status).toBe(404);
+    expect((await call(handler, bob, "DELETE", `/api/pages/${invite}`)).status).toBe(404);
+
+    await call(handler, alice, "POST", `/api/pages/${invite}/invite`, { people: [], teams: [] });
+    expect((await list(bob)).map((page) => page.id)).not.toContain(invite);
   });
 });

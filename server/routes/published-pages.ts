@@ -108,6 +108,8 @@ import { readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 
+import { discoverablePageGrant, namedPageGrant } from "../pages/page-reach.ts";
+import { publishedPageList } from "./published-page-list.ts";
 import type { PageError, PageRecord, PageVersionRecord, PublishedPages } from "../pages/published-pages.ts";
 import { pageMayEdit, pageOwnedBy, pageReadable, sharedLibraryVersion, viewerFromKey, viewerKey, type PageViewer } from "../pages/published-page-access.ts";
 export { pageMayEdit, pageOwnedBy, pageReadable, type PageViewer } from "../pages/published-page-access.ts";
@@ -320,10 +322,13 @@ function previewTarget(options: PublicPageOptions, rest: string): { page: PageRe
   return page && version ? { page, version } : null;
 }
 
-function canPreview(options: PublicPageOptions, target: { page: PageRecord; version: PageVersionRecord }, viewer: PageViewer, sample: boolean): boolean {
+function canPreview(options: PublicPageOptions, target: { page: PageRecord; version: PageVersionRecord }, viewer: PageViewer, sample: boolean, thumbnail = false): boolean {
   const { page, version } = target;
   if (!viewer || !ownerActive(options, page)) return false;
   if (sample || pageOwnedBy(page, viewer)) return true;
+  // The Shared section's thumbnail: the current version of a page shared with this person.
+  if (thumbnail && viewer.principalId && options.pages!.readingVersion(page)?.n === version.n
+    && discoverablePageGrant(page, viewer.principalId, options)) return true;
   return Boolean(viewer.principalId && sharedLibraryVersion(options.pages!, page) === version.n
     && options.mayUseBot?.(viewer.principalId, page.botId));
 }
@@ -422,11 +427,11 @@ function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, r
     return { session, viewer: session === undefined ? options.viewer(req) : session?.viewer ?? null };
   };
   const { session, viewer } = readViewer();
-  if (!canPreview(options, target, viewer, Boolean(sample))) return notFound(req, res, method);
+  if (!canPreview(options, target, viewer, Boolean(sample), thumbnail)) return notFound(req, res, method);
   if (thumbnail) {
     return servePageThumbnail(options, req, res, method, target, language(req), () => {
       const current = sample ?? previewTarget(options, rest);
-      return current !== null && canPreview(options, current, readViewer().viewer, Boolean(sample));
+      return current !== null && canPreview(options, current, readViewer().viewer, Boolean(sample), true);
     }, () => notFound(req, res, method));
   }
   const subject = `preview:${target.page.id}:${target.version.n}`;
@@ -863,7 +868,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     const { url: _url, path: _path, tokenPath: _tokenPath, reachable: _reachable, dataRefresh: _dataRefresh, ...rest } = wire(page, req);
     return { ...rest, ownerId: page.ownerId ?? null };
   };
-  return async ({ req, res, path, method, auth, json, readBody }) => {
+  return async ({ req, res, url, path, method, auth, json, readBody }) => {
     // Organization admins: every page, and Revoke (audited). Never publish,
     // change access or read another person's content from here.
     if (path === "/api/admin/pages" || path.startsWith("/api/admin/pages/")) {
@@ -904,14 +909,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     res.setHeader("cache-control", "no-store");
     if (!deps.isPerson(auth)) return json(res, 403, { error: "Only a signed-in person manages published pages.", code: "person_only" });
     if (path === "/api/pages" && method === "GET") {
-      const owner = deps.owner(auth);
-      const shared = owner && deps.mayUseBot ? deps.pages.sharedFor(owner, (botId) => deps.mayUseBot!(owner, botId)) : [];
-      return json(res, 200, {
-        pages: [
-          ...deps.pages.list(owner).filter((page) => !page.conversationOnly || deps.ownerActive?.(page) !== false).map((page) => wire(page, req)),
-          ...shared.filter((page) => deps.ownerActive?.(page) !== false).map((page) => sharedWire(page, req, auth)),
-        ],
-      });
+      return json(res, 200, { pages: publishedPageList(deps, auth, url.searchParams.get("include") === "shared", (page) => wire(page, req)) });
     }
     if (path === "/api/pages/policy") return method === "GET" ? json(res, 200, deps.pages.policy()) : PASS;
     // the starter apps (#6381), in their own module

@@ -35,11 +35,10 @@ export interface PageAddressStore {
 
 /** The live page and its current version, or null: revoked, never
  * published, or past its expiry. */
-function opened(page: PageRecord, clock: number): { page: PageRecord; version: PageVersionRecord } | null {
+export function publishedReadingVersion(page: PageRecord, clock: number): PageVersionRecord | null {
   if (page.status !== "published" || page.currentVersion === null || !page.linkId) return null;
   if (page.expiresAt !== null && page.expiresAt <= clock) return null;
-  const version = page.versions.find((entry) => entry.n === page.currentVersion);
-  return version ? { page: structuredClone(page), version: { ...version } } : null;
+  return page.versions.find((entry) => entry.n === page.currentVersion) ?? null;
 }
 
 /** The `slug` field of a PATCH body (#6380): checked, or absent. Pure. */
@@ -100,7 +99,8 @@ export function openAddress(store: PageAddressStore, address: string): { page: P
   const page = linkId
     ? pages.find((entry) => entry.linkId === linkId)
     : slug?.ok && slug.value !== null ? pages.find((entry) => entry.slug === slug.value && entry.linkId !== undefined) : undefined;
-  return page ? opened(page, store.clock()) : null;
+  const version = page ? publishedReadingVersion(page, store.clock()) : null;
+  return page && version ? { page: structuredClone(page), version: { ...version } } : null;
 }
 
 /** The person's choice for the page's address (#6380): a slug of their own,

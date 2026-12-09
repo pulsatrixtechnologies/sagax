@@ -56,26 +56,34 @@ Published pages is a full page of the content frame
 (`PublishedPagesPage`, src/components/PublishedPagesPage.tsx; activeView
 "pages", store action `showPublishedPages`). The account menu has an entry of
 its own for it, just above Help (`profileMenuItems`, key `pages`). The page
-has a back arrow and its title, then two sections of large cards (a still
+has a back arrow and its title, then sections of large cards (a still
 preview of the page, its name, one line, a "⋯"):
 
 - "Not published yet": the person's drafts, revoked and expired pages, then
   the samples in the same grid, each marked "Sample";
-- "Published": the pages that are online, or an empty state.
+- "Published": the person's pages that are online, or an empty state.
+- "Shared": live pages received through an invitation, collaborator access,
+  organization sharing or the Library of a bot the person may use. Each card
+  shows who shared the page and when, and opens its existing reading link.
+  The section is omitted when empty. A link with no assigned audience is
+  reachable by the link and stays out of this list.
 
-The grid reads its cached app list and samples on return, then refreshes
-them in the background. The Manage window revalidates cached preview paths.
+My apps requests `GET /api/pages?include=shared`, using the same page
+registry and list as the bot Library. The grid reads its cached own apps
+and samples on return, then refreshes them in the background. Received pages
+wait for that load to confirm access. The Manage window revalidates cached
+preview paths.
 The grid requests the shown version's image directly, without an API call for
 each version. The thumbnail route extends the preview address with
-`/thumbnail` and uses the same account check before serving a JPEG or an
-HTTP 304. The server caches each version and appearance, including light or
-dark theme and skin tokens. It draws a missing image once with the existing
+`/thumbnail` and checks access before serving a JPEG or an HTTP 304.
+Recipients can see a fixed image of the current published version while
+their grant is active. The server caches each version and appearance,
+including light or dark theme and skin tokens. It draws a missing image once with the existing
 headless widget renderer, the page's sandbox and no network or capability
 broker. A missing image shows the preview-unavailable state.
 
-A card of the person's own page says who made it (the person who shared it,
-else its bot) and its day; a press, or Open under its "⋯", opens the app in
-place of the list, in the main area (M-20261207-004, D-20261207-004): the
+A card of the person's own page shows its bot and day. A press, or Open under
+its "⋯", opens the app in place of the list, in the main area (M-20261207-004, D-20261207-004): the
 same `PageSurface` and bar as over a conversation (D-20261207-005), drawn
 over the list as the page covers a conversation (`data-my-apps-open-app`,
 the list `inert` under it, so its scroll is kept). What needs the

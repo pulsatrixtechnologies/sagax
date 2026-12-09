@@ -932,9 +932,14 @@ changes. Doc: `docs/routine-schedules.md` ("Only when something changes").
   gets, the plugin hooks' rule (`chooseHookTarget`): the person's server
   environment or computer on an organization server (never the server
   itself), the bot's cloud computer, Local VM or folder on a solo server.
-  An asleep computer is not woken (`whenAsleep: skip`, default) unless the
-  person chose `wake`. Tools: the bot's remote MCP servers, else Perspicax
-  as the run-as person (`perspicaxReadAlone`, shared with artifacts).
+  An asleep computer is skipped by default. With `whenAsleep: wake`, a
+  scheduled watch waits for the person's server environment through
+  `UserSandboxManager.whenUp` (up to the existing sandbox call budget,
+  9 min 30 s) before starting its 15 s pre-check. If the environment does
+  not start, that occurrence is blocked and the watch tries at the next
+  scheduled occurrence. A disconnected desktop still skips the check.
+  Tools: the bot's remote MCP servers, else Perspicax as the run-as person
+  (`perspicaxReadAlone`, shared with artifacts).
 - The person sets it on their own bots, no admin: the routine modal
   (`src/components/routines/WatchFields.tsx`, Check now =
   `POST /api/routines/watch-check`, same rights as saving), `sagax_settings`

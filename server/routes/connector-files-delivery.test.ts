@@ -95,7 +95,11 @@ async function attach(capability: Capability, path: string) {
     messageFileRoots: () => [join(DATA_ROOT, "bot-folder")],
     dataDir: () => process.env.SAGAX_DATA_DIR!,
     isActive: () => true,
+    isPerspicax: () => true,
+    turnSpeaker: () => personOf(capability),
+    attachmentWords: (_threadId: string, state: { name: string }) => state.name,
     appendMessage: (_threadId: string, message: unknown) => { posted.push(message as never); return { id: "m" }; },
+    patchAttachment: (_threadId: string, _id: string, patch: object) => { Object.assign(posted[0]!, patch); return true; },
     personPlaceFile: async (turn: Capability, wanted: string, maxBytes: (name: string) => number) => {
       const bytes = computers.get(personOf(turn))!.get(wanted);
       if (!bytes) return null;

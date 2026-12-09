@@ -64,6 +64,8 @@ export interface InternalSessionsDeps {
   awaitingAnswer(threadId: string): boolean;
   activeDirect(threadId: string): boolean;
   appendMessage(threadId: string, message: unknown): unknown;
+  patchAttachment(threadId: string, messageId: string, patch: Partial<import("../store.ts").Message>): boolean;
+  attachmentWords(principal: string, state: import("../../shared/attachment-delivery.ts").AttachmentDelivery): string;
   patchTask(botId: string, threadId: string, patch: { unread?: boolean }): void;
   setTaskClosedBy(botId: string, threadId: string, closedBy: { botId: string; name: string; at: number }): void;
   roomPostEligibility(bot: InternalSessionsBot, group: InternalSessionsGroup): { ok: true } | { ok: false; status: number; error: string };

@@ -626,7 +626,74 @@ private struct TextKindRow: View {
         if message.role != .user, let via = message.relayVia {
             RelayViaLabel(via: via)
         }
-        TextBubble(message: message, chat: chat, tailed: endsRun, showingSource: showingSource, openLink: openLink, cwAsk: askCw)
+        if let delivery = message.attachmentDelivery, delivery.status == "copying" || delivery.status == "failed", !showingSource {
+            AttachmentDeliveryRow(message: message, delivery: delivery, threadId: chat.threadId)
+        } else {
+            var display: Message {
+                guard message.attachmentDelivery?.status == "ready", !showingSource else { return message }
+                var copy = message
+                copy.text = nil
+                return copy
+            }
+            TextBubble(message: display, chat: chat, tailed: endsRun, showingSource: showingSource, openLink: openLink, cwAsk: askCw)
+        }
+    }
+}
+
+private struct AttachmentDeliveryRow: View {
+    @Environment(\.themePalette) private var themePalette
+    let message: Message
+    let delivery: MessageAttachmentDelivery
+    let threadId: String
+    @State private var retrying = false
+    @State private var expired = false
+    private var session: Session { SessionHub.session }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { details; retry }
+            VStack(alignment: .leading, spacing: 6) { details; retry }
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Theme.inset, in: Capsule())
+        .accessibilityElement(children: .contain)
+    }
+
+    private var details: some View {
+        HStack(spacing: 6) {
+            if delivery.status == "failed" {
+                Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.danger).accessibilityHidden(true)
+            } else {
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+            }
+            Text(verbatim: message.text ?? delivery.name).foregroundStyle(Theme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var retry: some View {
+        if delivery.status == "failed", delivery.canRetry == true, !expired,
+           session.account?.canWrite(in: threadId) != false, let client = session.settingsClient {
+            Button("Retry") {
+                retrying = true
+                Task {
+                    defer { retrying = false }
+                    do {
+                        try await client.retryAttachment(threadId: threadId, messageId: message.id)
+                    } catch APIError.status(code: 409, message: _) {
+                        expired = true
+                    } catch {
+                        session.actionError = error.localizedDescription
+                    }
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(retrying)
+        }
     }
 }
 

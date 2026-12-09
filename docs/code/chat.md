@@ -151,6 +151,16 @@ or a sentence (`withFailureWords`). Tests: `shared/person-attention.test.ts`,
 `server/drivers/claude/stream-content.test.ts`. Captures
 `node scripts/capture/needs-you-card.mjs`.
 
+## Attachments delivered by a bot
+
+`attach_file` updates its own text message as the authorized source is
+copied into the chat attachment store. The text carries the filename and
+state for clients that read only the message. The desktop and phone reuse
+the conversation's gallery for the completed file. A transient copy error
+can be retried by the person who started that turn while the same turn
+capability remains live. The client supplies the message ID. The server
+reuses the original source checks for that file.
+
 ## Native resumable attachments (2026-10-31)
 
 The iOS composer and Share extension use `CompanionCore/AttachmentUpload.swift`

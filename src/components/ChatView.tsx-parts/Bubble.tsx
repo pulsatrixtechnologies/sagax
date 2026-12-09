@@ -182,7 +182,7 @@ export const Bubble = memo(function Bubble({
   // a sign-in card's text is only the fallback for clients without the card
   const rawText = peer ? peer.body : message.connectorSetup && message.role !== "user" ? "" : (message.text ?? "");
   // a bot's leaked internal system lines never reach the reader
-  const text = user ? rawText : stripLeakedSystemHarnessMessages(rawText);
+  const text = user ? rawText : message.attachmentDelivery && !viewRaw ? "" : stripLeakedSystemHarnessMessages(rawText);
   // #4507: `text` never holds a record address; a bot's reply draws its
   // record chips from `recordText`, everything else (copy, export, quote,
   // search) keeps reading `text`
@@ -211,7 +211,7 @@ export const Bubble = memo(function Bubble({
   const hasAttachments = Boolean(cited?.citations.length || (attachments && (attachments.images.length || attachments.files.length)));
   // A message that is only attachments is just the files: no bubble around them.
   const attachmentsOnly = !webhookView && !replyTarget && !visibleText.trim() &&
-    (user ? hasAttachments : generatedPaths.length + linkedFiles.length > 0);
+    (user ? hasAttachments : Boolean(message.attachmentDelivery) || generatedPaths.length + linkedFiles.length > 0);
   const remoteCard = !user && Boolean(message.remoteSession || message.resourceUsage || message.connectorSetup);
   // A remote computer's card and its terminal sit one above the other: both
   // take the transcript column and, without text, no bubble padding, so they
@@ -402,7 +402,7 @@ export const Bubble = memo(function Bubble({
               )}
             </>
           ) : (
-            <MessageBoundary key={viewRaw ? "raw" : "rendered"} fallbackText={text || t("chat.generatedImage")}>
+            <MessageBoundary key={viewRaw ? "raw" : "rendered"} fallbackText={text || (message.attachmentDelivery && message.text) || t("chat.generatedImage")}>
               {voiceNotes.length > 0 && (
                 <div className={cn("flex flex-col", (text || generatedPaths.length > 0 || linkedFiles.length > 0) && "mb-2")}>
                   {voiceNotes.map((note) => (
@@ -414,7 +414,7 @@ export const Bubble = memo(function Bubble({
               {!user && message.resourceUsage && <ResourceUsageCard view={message.resourceUsage} />}
               {!user && message.connectorSetup && <ConnectorSetupCard threadId={threadId} view={message.connectorSetup} />}
               {message.terminalEmbed && <TerminalChatEmbed embed={message.terminalEmbed} owner={{ botId, threadId, messageId: message.id }} />}
-              {!group && <AttachmentGallery images={generatedPaths} files={linkedFiles} message={{ threadId, messageId: message.id }} className={text ? undefined : "mb-0"} eager={eagerAttachments} />}
+              {!group && <AttachmentGallery images={generatedPaths} files={linkedFiles} delivery={message.attachmentDelivery} beneath={Boolean(message.attachmentDelivery && linkedFiles.length && !generatedPaths.length)} message={{ threadId, messageId: message.id }} className={text ? undefined : "mb-0"} eager={eagerAttachments} />}
               {viewRaw && text ? (
                 <div data-citation-source={message.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}><RawMarkdownView text={text} /></div>
               ) : text ? (

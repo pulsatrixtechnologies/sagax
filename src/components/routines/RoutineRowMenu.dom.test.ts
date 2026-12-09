@@ -87,6 +87,12 @@ describe("a routine's row menu", () => {
     expect(document.querySelector("[data-routine-move-to],[data-routine-remove-folder]")).toBeNull();
     click('[data-routine-action="run-now"]');
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "runRoutine", routineId: "r1" }));
+    // M-20261208-123: a successful manual launch updates the run and stays in this view.
+    const start = fixture.dispatch.mock.calls.find(([action]) => action.type === "runRoutine")![0];
+    const run = { id: "new-run", routineId: "r1", botId: "ada", status: "running" };
+    fixture.dispatch.mockClear();
+    start.onStarted(run);
+    expect(fixture.dispatch.mock.calls).toEqual([[{ type: "routineRunPatched", run }]]);
   });
 
   it("offers Stop instead of Run now while a run is in flight, and Resume for a paused routine", async () => {

@@ -34,7 +34,7 @@ const routine = (id: string) => ({
   schedule: { type: "daily", time: "09:00", weekdays: [1] }, nextRunAt: null, createdAt: 1, updatedAt: 1, timeoutMinutes: 30,
 }) as unknown as Routine;
 const noop = () => {};
-const bar = (id: string) => createElement(RoutinePanelActions, { routine: routine(id), bot, onStarted: noop, onToggle: noop, onDelete: noop });
+const bar = (id: string) => createElement(RoutinePanelActions, { routine: routine(id), bot, onToggle: noop, onDelete: noop });
 
 let root: Root | null = null;
 afterEach(() => { root?.unmount(); root = null; document.body.replaceChildren(); });

@@ -231,6 +231,7 @@ public struct ChatWidgetPayload: Hashable, Sendable, Codable {
     public var rev: Int
     public var settled: ChatWidgetSettled?
     public var booking: ChatWidgetBookingState?
+    public var routineScheduleId: String? { raw.object?["routineScheduleId"]?.string }
     /// Kept whole so a re-encoded message (the app's cache) loses nothing.
     private var raw: WidgetJSON
 
@@ -491,7 +492,7 @@ public extension Message {
         guard let widget, let root = widget.root else { return nil }
         let presentation = root.string("presentation")
         let codeChange = presentation == "code_change" && root.string("patch") != nil && root.string("path") != nil
-        guard kind == .widget || (kind == .text && root.type == "Card" && (presentation == "suggestions" || codeChange)) else { return nil }
+        guard kind == .widget || (kind == .text && (widget.routineScheduleId != nil || root.type == "Card" && (presentation == "suggestions" || codeChange))) else { return nil }
         return widget
     }
 }

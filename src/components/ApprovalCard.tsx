@@ -4,6 +4,7 @@
 // approval is a decision about one concrete action, so it shows the tool
 // and the actual command/path in monospace, and the choices carry their
 // own behavior instead of being matched by their label text.
+import { RoutineScheduleWidget } from "./widget/RoutineScheduleWidget";
 import { useState } from "react";
 import { BookOpen, Check, ShieldCheck, Undo2, X } from "lucide-react";
 import { api, ApiError, useStore, type Bot, type Message, type OptionCardData } from "@/state/store";
@@ -291,11 +292,13 @@ function AppliedChangeLine({
   name,
   threadId,
   summary,
+  compact = false,
 }: {
   card: OptionCardData;
   name: string;
   threadId?: string;
   summary: { line: string; canUndo: boolean };
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [undoing, setUndoing] = useState(false);
@@ -316,11 +319,11 @@ function AppliedChangeLine({
   return (
     <div className="w-full max-w-[840px] text-[13px] text-ink-secondary" data-applied-change={name}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {undone ? <Undo2 size={14} className="shrink-0" /> : <Check size={14} className="shrink-0 text-success" />}
-        <span className="min-w-0 break-words">
+        {!compact && (undone ? <Undo2 size={14} className="shrink-0" /> : <Check size={14} className="shrink-0 text-success" />)}
+        {!compact && <span className="min-w-0 break-words">
           {summary.line}
           {undone && <span> · {t("approval.applied.undone")}</span>}
-        </span>
+        </span>}
         {!undone && summary.canUndo && threadId && (
           <button
             type="button"
@@ -384,6 +387,11 @@ export function ApprovalCard({
   const applied = card.autoApplied === true && card.answered === "allow" && !card.held
     ? appliedChange(card, bot?.name ?? t("approval.someone"))
     : undefined;
+  const schedule = message.widget?.routineScheduleId;
+  if (schedule && card.answered === "allow" && !card.undone) {
+    return <RoutineScheduleWidget key={schedule} routineId={schedule} fallbackText={message.text ?? card.subtitle ?? ""}
+      receipt={applied && <AppliedChangeLine compact card={card} name={bot?.name ?? t("approval.someone")} threadId={threadId} summary={applied} />} />;
+  }
   if (applied) return <AppliedChangeLine card={card} name={bot?.name ?? t("approval.someone")} threadId={threadId} summary={applied} />;
   const pending = pendingApprovals([message])[0];
   if (pending) {

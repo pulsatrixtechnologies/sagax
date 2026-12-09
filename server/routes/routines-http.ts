@@ -27,6 +27,8 @@ import {
   routineRunReceipt,
 } from "./routine-run-internal.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { routineScheduleCardZone, routineScheduleDates } from "../routines/routine-schedule-card.ts";
+import { cardLocale, routineScheduleSummary } from "../routines/routine-schedule-copy.ts";
 import { historyWriterOf } from "../history-writer.ts";
 import { readRoutineHistory, recordRoutineChange } from "../routines/routine-history.ts";
 
@@ -38,6 +40,7 @@ export interface RoutinesHttpVisible {
 
 export interface RoutinesHttpDeps {
   listRoutines(): Routine[];
+  scheduleTimeZone?(routine: Routine): string | undefined;
   check?(routine: Routine): Promise<RoutineReadinessAnswer>;
   listRuns(from?: number, to?: number): RoutineRun[];
   /** #3581: a finished run's whole report (its task's last message), when
@@ -299,6 +302,18 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
         if (!deps.check) return json(res, 503, { error: "Routine checks are unavailable" });
         res.setHeader("cache-control", "no-store");
         return json(res, 200, await deps.check(target));
+      }
+      if (url.searchParams.has("schedule")) {
+        res.setHeader("cache-control", "no-store");
+        const scope = deps.scopeDeps(auth, visible, viewerId);
+        const language = cardLocale(url.searchParams.get("lang"));
+        const timeZone = routineScheduleCardZone(target, deps.scheduleTimeZone?.(target));
+        return json(res, 200, {
+          routine: { ...deps.onWire(target), canEdit: scope.canEdit(target), canRun: scope.canRun(target) },
+          summary: routineScheduleSummary(target, timeZone, language),
+          dates: routineScheduleDates(target, Date.now(), timeZone),
+          timeZone,
+        });
       }
       const latest = deps.listRuns().filter(run => run.routineId === target.id).sort((a, b) => b.createdAt - a.createdAt)[0];
       const scope = deps.scopeDeps(auth, visible, viewerId);

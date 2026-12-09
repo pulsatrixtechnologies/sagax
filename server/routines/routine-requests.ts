@@ -1,10 +1,12 @@
+import { routineScheduleCard, routineScheduleCardZone, routineScheduleDates, type RoutineScheduleCard } from "./routine-schedule-card.ts";
+import { asRequestSchedule, cardLocale, formatInstant, routineScheduleSummary, scheduleText, type CardLocale } from "./routine-schedule-copy.ts";
+export { scheduleText } from "./routine-schedule-copy.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { z } from "zod";
 
-import { cronScheduleLabel } from "../../shared/cron-label.ts";
-import { plainClock, plainTimeZone, plainWeekdays } from "../../shared/plain-time-zone.ts";
+import { plainTimeZone } from "../../shared/plain-time-zone.ts";
 import { normalizeCronSchedule, nextCronRuns } from "../../shared/routine-schedule.ts";
 import { presentTiming, storedTiming } from "../../shared/routine-timing.ts";
 import { isTriggerSchedule } from "../../shared/routines.ts";
@@ -495,6 +497,7 @@ export interface RoutineRequestMessage {
 /** Kept narrow so the domain can be tested without constructing the full app store. */
 export interface RoutineRequestStore {
   messagesFor(threadId: string): RoutineRequestMessage[];
+  groupByThread?(threadId: string): { id: string } | undefined | null;
   appendMessage(
     threadId: string,
     message: {
@@ -507,7 +510,7 @@ export interface RoutineRequestStore {
   patchMessage(
     threadId: string,
     messageId: string,
-    patch: { card: RoutineRequestOptionCard },
+    patch: { card: RoutineRequestOptionCard } & Partial<RoutineScheduleCard>,
   ): RoutineRequestMessage | null;
 }
 
@@ -1175,123 +1178,6 @@ function nextForOperation(operation: RoutineRequestOperation, manager: RoutineMa
   return schedule.type === "once" ? nextOccurrence(schedule, now) : manager.nextExactStart(schedule, now, current);
 }
 
-/** The card's language: French for any "fr" tag, else English. */
-export type CardLocale = "en" | "fr";
-export function cardLocale(language: string | null | undefined): CardLocale {
-  return language?.trim().toLowerCase().startsWith("fr") ? "fr" : "en";
-}
-
-const FR_WEEKDAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-
-/** plainWeekdays in the card's language. */
-function weekdaysText(weekdays: readonly number[], locale: CardLocale): string {
-  if (locale === "en") return plainWeekdays(weekdays);
-  const days = [...weekdays].sort((a, b) => a - b).join(",");
-  return days === "0,1,2,3,4,5,6" ? "tous les jours" : days === "1,2,3,4,5" ? "en semaine" : weekdays.map((day) => FR_WEEKDAYS[day]).join(", ");
-}
-
-/** "09:00" as the card's reader writes it: "9:00", or "9 h 00" in French. */
-function clockText(time: string, locale: CardLocale): string {
-  if (locale === "en") return plainClock(time);
-  const [hour, minute] = time.split(":");
-  return `${Number(hour)} h ${minute ?? "00"}`;
-}
-
-function formatInstant(at: number, timeZone: string, locale: CardLocale = "en"): string {
-  try {
-    return new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-US", {
-      timeZone,
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(at));
-  } catch {
-    return new Date(at).toISOString();
-  }
-}
-
-function timingPhrase(schedule: RoutineRequestSchedule): string {
-  if (schedule.type === "once" || schedule.type === "limit_reset" || isTriggerSchedule(schedule) || schedule.timing !== "flexible") return "";
-  return ` (-${schedule.windowEarlyMinutes ?? 0}/+${schedule.windowLateMinutes ?? 0} min)`;
-}
-
-export function scheduleText(schedule: RoutineRequestSchedule, timeZone: string, locale: CardLocale = "en"): string {
-  const fr = locale === "fr";
-  const phrase = timingPhrase(schedule);
-  const around = fr ? "vers l’heure" : "around the time";
-  if (schedule.type === "cron") {
-    // The card says it in words; the expression stays under the hood (2026-10-29).
-    const label = cronScheduleLabel(schedule, locale);
-    return phrase ? `${label} · ${around}${phrase}` : label;
-  }
-  if (schedule.type === "limit_reset") {
-    if (fr) {
-      return schedule.repeat === "every_reset"
-        ? `Chaque fois que la limite d’utilisation de ${schedule.engine} se réinitialise`
-        : `Quand la limite d’utilisation de ${schedule.engine} se réinitialise`;
-    }
-    return schedule.repeat === "every_reset"
-      ? `Each time the ${schedule.engine} usage limit resets`
-      : `When the ${schedule.engine} usage limit resets`;
-  }
-  const zone = plainTimeZone(timeZone, locale);
-  if (schedule.type === "once") return `${formatInstant(schedule.at, timeZone, locale)} ${zone}`;
-  if (schedule.type === "interval") {
-    const restricted = intervalHasRestrictions(schedule);
-    const every = fr ? `Toutes les ${schedule.everyMinutes} minutes` : `Every ${schedule.everyMinutes} minutes`;
-    const cadence = schedule.anchorAt === undefined
-      ? restricted
-        ? fr
-          ? `${every}, cadence lancée à la confirmation; première exécution au prochain moment permis`
-          : `${every}, cadence starting at confirmation; first run is the next allowed time`
-        : fr
-          ? `${every}, à partir d’un intervalle après la confirmation`
-          : `${every}, starting one interval after confirmation`
-      : fr
-        ? `${every}, à partir du ${formatInstant(schedule.anchorAt, timeZone, locale)} ${zone}`
-        : `${every}, anchored at ${formatInstant(schedule.anchorAt, timeZone, locale)} ${zone}`;
-    const restrictions = [
-      schedule.weekdays?.length
-        ? `${fr ? "le" : "on"} ${weekdaysText(schedule.weekdays, locale)} (${zone})`
-        : null,
-      schedule.window ? `${fr ? "entre" : "during"} ${clockText(schedule.window.start, locale)}-${clockText(schedule.window.end, locale)} ${zone}` : null,
-      schedule.endsAt !== undefined ? `${fr ? "jusqu’au" : "until"} ${formatInstant(schedule.endsAt, timeZone, locale)} ${zone}` : null,
-    ].filter((part): part is string => part !== null);
-    const text = restrictions.length ? `${cadence} · ${restrictions.join(" · ")}` : cadence;
-    return phrase ? `${text} · ${around}${phrase}` : text;
-  }
-  if (schedule.type === "webhook") {
-    return fr
-      ? "Déclencheur : webhook entrant (l’URL et la clé te sont montrées après l’approbation)"
-      : "Trigger: incoming webhook (URL and key are shown to you after approval)";
-  }
-  if (schedule.type === "event" && schedule.source === "perspicax") {
-    const watched = schedule.resources.join(", ");
-    return fr
-      ? `Déclencheur : un changement dans un produit (${watched}), dit par Perspicax`
-      : `Trigger: a change in a product (${watched}), told by Perspicax`;
-  }
-  if (schedule.type === "event" && schedule.source === "github") {
-    const events = githubEventScheduleLabel(schedule).slice("GitHub: ".length);
-    return fr
-      ? `Déclencheur : événements GitHub (${events}); l’URL et le secret du webhook GitHub te sont montrés après l’approbation`
-      : `Trigger: GitHub events (${events}); the GitHub webhook URL and secret are shown to you after approval`;
-  }
-  if (schedule.type === "event") {
-    return fr
-      ? "Déclencheur : courriel entrant (la configuration de la boîte t’est montrée après l’approbation)"
-      : "Trigger: incoming email (the mailbox setup is shown to you after approval)";
-  }
-  const days = weekdaysText(schedule.weekdays, locale);
-  if (fr) {
-    return phrase
-      ? `${days} vers ${clockText(schedule.time, locale)}${phrase} ${zone}`
-      : `${days} à ${clockText(schedule.time, locale)} ${zone}`;
-  }
-  return phrase
-    ? `${days} around ${plainClock(schedule.time)}${phrase} ${zone}`
-    : `${days} at ${plainClock(schedule.time)} ${zone}`;
-}
-
 /** One plain sentence describing how often a routine will actually run, so
  * the approval card states the consequence rather than just the schedule. */
 export function consequenceLine(schedule: RoutineRequestSchedule, continuity = false, locale: CardLocale = "en"): string {
@@ -1355,20 +1241,6 @@ function frenchConsequenceLine(schedule: RoutineRequestSchedule, continuity: boo
   const days = schedule.weekdays.length;
   const cadence = days === 7 ? "tous les jours" : days === 1 ? "un jour par semaine" : `${days} jours par semaine`;
   return `S’exécutera ${cadence}; ${session}.${window}`;
-}
-
-/** A stored routine's schedule as a request names it: a limit-reset time is the engine's, never part of the request. */
-function asRequestSchedule(schedule: RoutineSchedule): RoutineRequestSchedule | undefined {
-  if (schedule.type === "limit_reset") return { type: "limit_reset", engine: schedule.engine, repeat: schedule.repeat };
-  if (schedule.type === "interval") {
-    return {
-      ...schedule,
-      ...(schedule.weekdays ? { weekdays: [...schedule.weekdays] } : {}),
-      ...(schedule.window ? { window: { ...schedule.window } } : {}),
-    };
-  }
-  if (schedule.type === "daily") return { ...schedule, weekdays: [...schedule.weekdays] };
-  return { ...schedule };
 }
 
 function effectiveDefinition(operation: RoutineRequestOperation, manager: RoutineManager): RoutineRequestDefinition | null {
@@ -1518,6 +1390,11 @@ function cardCopy(
   const deferredRestrictedInterval = deferredInterval &&
     definition.schedule.type === "interval" &&
     intervalHasRestrictions(definition.schedule);
+  const proposedSchedule = operation.action === "create" && definition.schedule.type !== "cron" && nextRunAt !== null && !deferredInterval
+    ? asSchedule(definition.schedule, now) : undefined;
+  const previewDates = proposedSchedule
+    ? routineScheduleDates({ schedule: proposedSchedule, nextRunAt, enabled: !createsPaused }, now, scheduleTimeZone)
+    : [];
   const nextDescription = remainsPaused
     ? "None — this routine remains paused"
     : createsPaused
@@ -1565,7 +1442,9 @@ function cardCopy(
       `Nom : ${name}`,
       ...(forBot ? [`Pour : @${redactSecretsInText(forBot.name)}, chaque exécution utilise le moteur et les permissions de ce bot`] : []),
       `Horaire : ${whenText}`,
-      `Prochaine exécution : ${nextDescriptionFr}`,
+      ...(previewDates.length > 1
+        ? [`Prochaines dates prévues : ${previewDates.map(at => formatInstant(at, scheduleTimeZone, locale)).join(" · ")}`]
+        : [`Prochaine exécution : ${nextDescriptionFr}`]),
       ...(definition.schedule.type === "cron" && nextRunAt !== null && operation.action !== "run_now" && !createsPaused
         ? [`3 prochaines exécutions (${plainTimeZone(scheduleTimeZone, locale)}) : ${nextCronRuns(definition.schedule, nextRunAt - 1, 3).map((at) => formatInstant(at, scheduleTimeZone, locale)).join(" · ")}`]
         : []),
@@ -1597,7 +1476,9 @@ function cardCopy(
       `Name: ${name}`,
       ...(forBot ? [`For: @${redactSecretsInText(forBot.name)} — each run uses that bot's engine and permissions`] : []),
       `Schedule: ${when}`,
-      `Next run: ${nextDescription}`,
+      ...(previewDates.length > 1
+        ? [`Upcoming scheduled dates: ${previewDates.map(at => formatInstant(at, scheduleTimeZone)).join(" · ")}`]
+        : [`Next run: ${nextDescription}`]),
       ...(definition.schedule.type === "cron" && nextRunAt !== null && operation.action !== "run_now" && !createsPaused
         ? [`Next 3 runs (${plainTimeZone(scheduleTimeZone)}): ${nextCronRuns(definition.schedule, nextRunAt - 1, 3).map((at) => formatInstant(at, scheduleTimeZone)).join(" · ")}`]
         : []),
@@ -2401,8 +2282,13 @@ export class RoutineRequestService {
       appliedAt,
       resultId,
     };
+    const target = payload.operation.action === "create" ? ownedRoutine(this.routines, resultId, payload.operation.forBot?.botId ?? payload.botId) : undefined;
+    const group = this.store.groupByThread?.(threadId);
+    const schedule = target && !isTriggerSchedule(target.schedule) && (!group || target.groupId === group.id)
+      ? this.appliedScheduleCard(target, payload.botId, threadId, appliedAt) : undefined;
     const settled = this.store.patchMessage(threadId, messageId, {
       card: { ...card, answered: "allow", held: undefined, routineRequest: applied },
+      ...schedule,
     });
     if (!settled) throw new RoutineRequestError("This routine confirmation card is no longer available", 409);
     this.forgetSettledReceipt(payload, messageId);
@@ -2415,6 +2301,12 @@ export class RoutineRequestService {
       resultId,
       ...(copiesKey ? { ownerCopiesKey: true as const } : {}),
     };
+  }
+
+  private appliedScheduleCard(routine: Routine, botId: string, threadId: string, at: number) {
+    const language = cardLocale(this.language?.(botId, threadId));
+    const zone = routineScheduleCardZone(routine, this.timeZone());
+    return routineScheduleCard(routine, routineScheduleSummary(routine, zone, language), at, zone, language);
   }
 
   private forgetSettledReceipt(payload: RoutineRequestCardData, messageId: string): void {

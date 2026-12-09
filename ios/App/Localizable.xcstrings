@@ -54028,6 +54028,16 @@
         }
       }
     },
+    "No next run scheduled": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune prochaine exécution planifiée"
+          }
+        }
+      }
+    },
     "No runs match these filters.": {
       "localizations": {
         "en": {

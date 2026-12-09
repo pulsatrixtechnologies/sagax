@@ -4036,6 +4036,10 @@ final class Session: ObservableObject {
         }
     }
 
+    func loadRoutineSchedule(id: String, french: Bool) async -> RoutineScheduleDetail? {
+        try? await client?.routineSchedule(id: id, language: french ? "fr" : "en")
+    }
+
     /// Create a routine, or save an edit of `original`. An edit sends only
     /// the fields that changed (`RoutinePatch`): the phone's editor shows a
     /// subset of a routine and must never clear what it does not show.

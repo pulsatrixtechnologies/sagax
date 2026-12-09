@@ -713,6 +713,15 @@ use the side panel (`presentation="panel"`). Gallery
 `src/gallery/routines-in-sidebar.html`, captures
 `node scripts/capture/routines-in-sidebar.mjs`.
 
+## Routine schedules in chat
+
+`show_widget` takes a Card with `presentation: "routine_schedule"` and the
+saved `routineId`. A confirmed creation uses its existing proposal message.
+Clients with the widget load the schedule from the routine detail endpoint
+with `?schedule=1`. The scheduler supplies the dates in the routine's time
+zone. The card uses the existing routine actions and opens the routine editor
+for changes.
+
 ## A routine's schedule in words (2026-10-29)
 
 The routine editor never shows cron. Repeat lists Once, Every hour, Every

@@ -4,6 +4,7 @@ import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
 import { callTool, type ToolCallContext } from "./agents-call.ts";
 import { availableTools, type CatalogProfile } from "./agents-catalog.ts";
 import type { HarnessClient } from "./agents-client.ts";
+import { ROOM_WIDGET_DESCRIPTIONS } from "./agents-widget-tools.ts";
 
 const PROFILE: CatalogProfile = { externalRuntime: false, coordinating: false, ownThreadCreation: false, skillAuthoring: false, sharedComputers: false, voiceNotes: false, cloudHome: false, chief: false, botId: "bot-scout" };
 
@@ -46,7 +47,9 @@ describe("the widget tools in the catalog", () => {
     expect(show.description).toMatch(/\bNo passwords\./);
     expect(show.description).toContain('presentation:"suggestions"');
     expect(show.description).toContain("a tap sends the label immediately");
-    expect(show.description).toMatch(/Only suggestions work in rooms, as text\.$/);
+    expect(show.description).toContain('presentation:"routine_schedule"');
+    expect(ROOM_WIDGET_DESCRIPTIONS.get("show_widget")).toContain("Show follow-up choices as text in the room.");
+    expect(ROOM_WIDGET_DESCRIPTIONS.get("show_widget")).toContain("For a saved routine belonging to this room");
     const update = tools.get("update_widget")!;
     expect(update.inputSchema).toEqual({
       type: "object",

@@ -3396,11 +3396,11 @@ only; the iOS app (native) has none. Keep these rules, covered by
 - Colours: `--color-ink` and `--glyph-ripple-tint` (the skin's accent, a
   blue on Midnight whose accent is grey), read as resolved colours from the
   canvas; opacities per scheme in `LEVELS`.
-- A ring starts on a main-button mouse or pen pointerdown on the transcript
-  scroller (a message or empty space, the dock's empty margins included),
-  never in the composer (outside the scroller), a field, an edited message,
-  a menu, a dialog or `[data-no-glyph-ripple]`. The click is never stopped
-  or delayed (passive listener).
+- A ring starts on a main-button mouse or pen pointerdown in empty space on
+  the transcript scroller, including the dock's empty margins. Message
+  bubbles, transcript cards and errors, fields, menus, dialogs and
+  `[data-no-glyph-ripple]` fence the effect. The composer is outside the
+  scroller. The click is never stopped or delayed (passive listener).
 - Reduced motion (the system setting or the app's `data-reduced-motion`,
   `prefersReducedMotion()`): the still field stays, no wave and no glow.
 - Colour and intensity: the layer sets the canvas's border colour to the

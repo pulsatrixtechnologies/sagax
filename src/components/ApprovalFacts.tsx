@@ -1,4 +1,4 @@
-import type { ToolApprovalView } from "./ApprovalCard";
+import type { ToolApprovalView } from "./approval-card-display";
 import { TechnicalDetails } from "./ApprovalParts";
 import { t } from "@/lib/i18n";
 import { redactSecretsInText } from "../../shared/redact";

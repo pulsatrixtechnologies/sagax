@@ -930,7 +930,7 @@
     },
     {
       "name": "show_widget",
-      "description": "Show follow-up choices as text in the room. For relevant follow-up choices in a reply, use {type:\"Card\",presentation:\"suggestions\",chips:[{label,icon}],cards:[{label,icon,description}]}. Give three chips and two cards, with distinct labels that read as requests. Icons use widget names like search, mail, chart and calendar. The person can reply with a choice. For a saved routine belonging to this room, use {type:\"Card\",presentation:\"routine_schedule\",routineId}.",
+      "description": "Show follow-up choices as text in the room. For relevant follow-up choices in a reply, use {type:\"Card\",presentation:\"suggestions\",chips:[{label,icon}],cards:[{label,icon,description}]}. Give three chips and two cards, with distinct labels that read as requests. Icons use widget names like search, mail, chart and calendar. The person can reply with a choice. In rooms: suggestions as text, or a saved routine {type:\"Card\",presentation:\"routine_schedule\",routineId}.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

@@ -4,6 +4,7 @@
 // binary (`<cli> --version`, same PATH a real turn uses); a failed probe
 // asks before registering: the classic miss is a path the terminal sees
 // but this GUI app can't.
+import { SHOW_MODELS_ADVANCED } from "./settings/provider-settings-visibility";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 
@@ -494,6 +495,7 @@ export function useModelsVoiceAccess() {
  * Advanced fold with the active models, what Auto would choose now, the
  * prompt cache and the optional computers. Providers, web search and
  * image generation live in Providers. */
+
 export function EnginesSettings() {
   const { state } = useStore();
   const { installation } = useModelsVoiceAccess();
@@ -505,28 +507,30 @@ export function EnginesSettings() {
       <BotModelsSettings />
       {/* M-20261125-074: the person's own modes (the model of Fast and Expert, Heavy's experts) */}
       <ModesSettings />
-      {/* #2175: a heading with a disclosure, its content sibling groups: never a card in a card */}
-      <SettingsFoldSection cardId="models.advanced" groupId="models-advanced" title={t("models.advanced.title")} description={t("models.advanced.help")}>
-        <div className="flex flex-col gap-6" data-models-advanced="">
-          <ModelSwitchesSettings />
-          {/* #2080 (L1): out of Voice, it changes every reply's text */}
-          <SettingsGroup title={t("models.replies.title")} groupId="models-replies">
-            <DescribedRow label={t("voice.noDashes.title")} description={t("voice.noDashes.short")} rowId="voiceNoDashes">
-              <Switch checked={noDashes} aria-label={t("voice.noDashes.title")} onClick={() => setVoiceDashes(!noDashes)} />
-            </DescribedRow>
-          </SettingsGroup>
-          {installation && (boatComputerEnabled(state.config) || vpsComputerEnabled(state.config)) && (
-            <div data-settings-card="connections.integrations">
-              <SettingsGroup title={t("keys.integrations.title")} groupId="integrations">
-                <div className="flex flex-col gap-4 px-3.5 py-2.5">
-                  {boatComputerEnabled(state.config) && <ApiKeyRow section="box" />}
-                  {vpsComputerEnabled(state.config) && <VpsConnection />}
-                </div>
-              </SettingsGroup>
-            </div>
-          )}
-        </div>
-      </SettingsFoldSection>
+      {/* M-20261208-087: the Advanced section of this page (active models, no dashes in replies, integrations) is hidden. */}
+      {SHOW_MODELS_ADVANCED && (
+        <SettingsFoldSection cardId="models.advanced" groupId="models-advanced" title={t("models.advanced.title")} description={t("models.advanced.help")}>
+          <div className="flex flex-col gap-6" data-models-advanced="">
+            <ModelSwitchesSettings />
+            {/* #2080 (L1): out of Voice, it changes every reply's text */}
+            <SettingsGroup title={t("models.replies.title")} groupId="models-replies">
+              <DescribedRow label={t("voice.noDashes.title")} description={t("voice.noDashes.short")} rowId="voiceNoDashes">
+                <Switch checked={noDashes} aria-label={t("voice.noDashes.title")} onClick={() => setVoiceDashes(!noDashes)} />
+              </DescribedRow>
+            </SettingsGroup>
+            {installation && (boatComputerEnabled(state.config) || vpsComputerEnabled(state.config)) && (
+              <div data-settings-card="connections.integrations">
+                <SettingsGroup title={t("keys.integrations.title")} groupId="integrations">
+                  <div className="flex flex-col gap-4 px-3.5 py-2.5">
+                    {boatComputerEnabled(state.config) && <ApiKeyRow section="box" />}
+                    {vpsComputerEnabled(state.config) && <VpsConnection />}
+                  </div>
+                </SettingsGroup>
+              </div>
+            )}
+          </div>
+        </SettingsFoldSection>
+      )}
     </div>
   );
 }

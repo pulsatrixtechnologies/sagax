@@ -1,3 +1,4 @@
+import { SHOW_NEW_BOT_DEFAULTS, SHOW_FAST_DECISIONS } from "./provider-settings-visibility";
 import type { ReactNode } from "react";
 import type { AppSettingsSection } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -75,15 +76,17 @@ const SUB_PAGE_CONTENT: Record<SettingsSubPageId, { render: (scope: SettingsPage
   "providers.models": {
     render: (scope) => (
       <div className="flex min-w-0 flex-col gap-6">
-        {/* #5987: the defaults for new bots, from the hidden Models card of Providers */}
-        <div data-settings-card="providers.newBotDefaults">
-          <SettingsGroup groupId="providersNewBotDefaults">
-            <NewBotDefaultsRow />
-          </SettingsGroup>
-        </div>
+        {/* M-20261208-095: the Defaults for new bots card is hidden; M-20261208-096: so is Fast decisions. */}
+        {SHOW_NEW_BOT_DEFAULTS && (
+          <div data-settings-card="providers.newBotDefaults">
+            <SettingsGroup groupId="providersNewBotDefaults">
+              <NewBotDefaultsRow />
+            </SettingsGroup>
+          </div>
+        )}
         <EnginesSettings />
         {/* Decision model (2026-10-14): a group of Models, shown while its experiment is on. */}
-        {scope.allowed("decisionModel") && <DecisionModelSettings />}
+        {SHOW_FAST_DECISIONS && scope.allowed("decisionModel") && <DecisionModelSettings />}
       </div>
     ),
   },

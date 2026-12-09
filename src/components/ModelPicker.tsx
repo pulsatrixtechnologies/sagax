@@ -2,6 +2,7 @@
 // applies to every thread of the bot. Connection controls live in Providers
 // (lot 7: the full window is gone; Auto chain and recovery live in Settings).
 // Model and effort travel through the same action from the chip and composer.
+import { SHOW_MODELS_ADVANCED } from "./settings/provider-settings-visibility";
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Monitor } from "lucide-react";
@@ -278,7 +279,7 @@ export function ModelPicker({
   const railNeedsSetup = Boolean(railInstance && (needsCli(railInstance) || railInstance.policy));
 
   const openProviders = () => { closeAll(); dispatch({ type: "toggleAppSettings", open: true, section: "providers" }); };
-  // Settings > Models > Advanced > Active models, from the menu's footer row.
+  // M-20261208-087: the footer follows the visibility of its Settings destination.
   const openActiveModels = () => { closeAll(); requestSettingsCard("models.advanced"); dispatch({ type: "toggleAppSettings", open: true, section: "engines" }); };
   const turnedOff = turnedOffCount(pickerInstances, switches);
   // One menu everywhere (#2050 two-pane menu retired): the settings surfaces
@@ -518,7 +519,7 @@ export function ModelPicker({
       triggerRef={triggerRef}
       inComposer={inComposer}
       turnedOff={turnedOff}
-      openActiveModels={openActiveModels}
+      openActiveModels={SHOW_MODELS_ADVANCED ? openActiveModels : undefined}
       onManage={onManage}
       engineMark={engineMark}
       runsWith={choose || viewerLocal ? undefined : runsWith}

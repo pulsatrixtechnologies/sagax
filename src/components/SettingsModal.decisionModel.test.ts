@@ -58,21 +58,20 @@ const render = async () => {
 };
 
 describe("Settings → Decision model", () => {
-  it("is never a menu entry, and always a card of Models (#2093)", async () => {
+  it("keeps Fast decisions hidden while legacy links open the models sub-page", async () => {
     fixture.section = "engines";
     const on = await render();
     expect(on).not.toContain('<option value="decisionModel">');
-    expect(on).toContain('data-settings-card="engines.decisionModel"');
-    expect(on).toContain("A fast decision model that picks");
-    expect(on).toContain("Fast decisions");
+    expect(on).not.toContain('data-settings-card="engines.decisionModel"');
+    expect(on).not.toContain("A fast decision model that picks");
+    expect(on).not.toContain("Fast decisions");
 
-    // an old link to the section opens the page that holds the card
+    // An old link still opens Advanced models.
     fixture.section = "decisionModel";
     const panel = await render();
-    // #4457: Models is Providers > Models and context size
     expect(panel).toContain('<option value="providers" selected="">');
     expect(panel).toContain('data-settings-subpage="providers.models"');
-    expect(panel).toContain("A fast decision model that picks");
+    expect(panel).not.toContain("A fast decision model that picks");
   });
 
   it("leaves Experimental without Decision model or browser (on Models / Computer); VPS and Boat stay gone", async () => {

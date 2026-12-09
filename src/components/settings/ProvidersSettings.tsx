@@ -5,6 +5,7 @@
 // provider's page (ProviderPage.tsx), where everything else lives. "Add a
 // provider" is one list in two columns (the reference's Connect Apps grid),
 // then one step. Other services and Advanced stay as they were.
+import { SHOW_CLOUD_AGENT_KEYS } from "./provider-settings-visibility";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight, KeyRound, Plus, Search } from "lucide-react";
 
@@ -26,7 +27,7 @@ import { ImageGenerationSettings, imageProviderLabel } from "./ImageGenerationSe
 import { MemesSettings } from "./MemesSettings";
 import { WebSearchSettings } from "./WebSearchSettings";
 import { SavedKeysResetNotice } from "../SavedKeysReset";
-import { DescribedRow, ExternalLinkPill, HelpTip, InlineFold, PILL, SettingsFoldSection, SettingsGroup, peekRequestedSettingsCard } from "../SettingsPrimitives";
+import { DescribedRow, ExternalLinkPill, HelpTip, InlineFold, PILL, SettingsGroup, peekRequestedSettingsCard } from "../SettingsPrimitives";
 import { useSettingsCardOpen } from "../settings-card-state";
 import { SettingsEmpty, StatusText } from "./SettingsPatterns";
 import { PLUGINS } from "../plugins/plugins-style";
@@ -260,6 +261,7 @@ function AddProvider({ list, onClose }: { list: ProviderList; onClose: () => voi
 /** The cards of Other services (under Advanced since #4457). */
 const SERVICES_CARDS = new Set(["providers.services", "connections.image", "connections.webSearch"]);
 
+
 export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
   const { state, dispatch } = useStore();
   const list = useProviderList();
@@ -371,41 +373,34 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
                     <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-ink-tertiary transition-colors group-hover/add:text-ink motion-reduce:transition-none" />
                   </button>
                 </div>
+                {/* M-20261208-064, M-20261208-065: the bots' models, a row of this same card, drawn as its rows are */}
+                <ModelsPageRow />
               </>
             )}
         </SettingsGroup>
       </div>
-      {/* #5987 (the owner, 2026-11-30): "What serves what" (#5180) and the Models card are hidden; "Models and context size" is a row of Advanced */}
-      {/* #4457: the Voice card, between Accounts and Advanced */}
+      {/* #4457: the Voice card follows Accounts. */}
       {children}
-      {/* Advanced (#2295): the person's cloud agent keys and the connectors of
-          their provider accounts, one section per provider (#4408). Never a
-          card in a card. The link to the person's bots in the xAI provider's
-          bot app is a line of that provider (#4329). */}
-      <SettingsFoldSection cardId="providers.advanced" groupId="providers-advanced" title={t("providers.advanced.title")} description={t("providers.advanced.help")}>
-        <div className="flex flex-col gap-6" data-providers-advanced="">
-          {/* #5987: "Models and context size", from the hidden Models card */}
-          <ModelsPageRow />
-          {/* Other services (from Models, 2026-11-05; #4457 under Advanced): web search (the person's own key) and image generation */}
-          <div data-settings-card="providers.services">
-            <SettingsGroup title={t("providers.services.title")} groupId="providers-services">
-              <WebSearchSettings bare />
-              <MemesSettings bare />
-              {list.installation
-                ? <div data-settings-card="connections.image"><ImageGenerationSettings keysLink={list.manageKeys} /></div>
-                : (
-                  <DescribedRow label={t("imageGen.title")} description={imageProviderLabel(imageGen?.provider)} rowId="providers.imageGen" />
-                )}
-            </SettingsGroup>
-          </div>
-          {list.manageKeys && (
-            <SettingsGroup groupId="providers-cloud-agents">
-              <CloudAgentKeys />
-            </SettingsGroup>
-          )}
-          <HarnessConnectorsSection />
-        </div>
-      </SettingsFoldSection>
+      {/* M-20261208-062: services and connectors are directly on this page. */}
+      {/* Other services: web search (the person's own key) and image generation */}
+      <div data-settings-card="providers.services">
+        <SettingsGroup title={t("providers.services.title")} groupId="providers-services">
+          <WebSearchSettings bare />
+          <MemesSettings bare />
+          {list.installation
+            ? <div data-settings-card="connections.image"><ImageGenerationSettings keysLink={list.manageKeys} /></div>
+            : (
+              <DescribedRow label={t("imageGen.title")} description={imageProviderLabel(imageGen?.provider)} rowId="providers.imageGen" />
+            )}
+        </SettingsGroup>
+      </div>
+      {/* M-20261208-094: the Cloud coding agents card is hidden. */}
+      {SHOW_CLOUD_AGENT_KEYS && list.manageKeys && (
+        <SettingsGroup groupId="providers-cloud-agents">
+          <CloudAgentKeys />
+        </SettingsGroup>
+      )}
+      <HarnessConnectorsSection />
       {/* a key asked for from another page with no line here yet */}
       <ProviderKeyDialog hidden={Boolean(editingKey && list.rows.some((row) => row.keyRow === editingKey && row.payer !== "org"))} />
     </div>

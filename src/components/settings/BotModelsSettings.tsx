@@ -12,6 +12,7 @@
 // engine and the backup model per bot even before any bot has one.
 // "Defaults for new bots" is read-only in an organization (set there, folded
 // under Advanced; no shortcut to Perspicax since 2026-11-05), editable solo.
+import { SHOW_BACKUP_COLUMN } from "./provider-settings-visibility";
 import { Fragment, useCallback, useMemo, useRef, useState, useId, type ReactNode } from "react";
 import { ChevronDown, TriangleAlert, X } from "lucide-react";
 
@@ -53,6 +54,18 @@ import { RunsWith, runsWithShown, useBotsRunsWith, type RunsWithChoice } from ".
 // the two controls side by side, each with its column name above it.
 // (Class names spelled out whole: Tailwind finds them in the source.)
 const ROW_GRIDS = {
+  selectBackup: "grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-2.5 px-3 @min-[36rem]:grid-cols-[1.25rem_minmax(8rem,1fr)_minmax(12rem,2fr)]",
+  backup: "grid grid-cols-[minmax(0,1fr)] items-center gap-x-2.5 px-3 @min-[36rem]:grid-cols-[minmax(8rem,1fr)_minmax(12rem,2fr)]",
+  // #4329 lot 6: a "Runs with" column after Model · effort, while a bot has
+  // a choice to make. It is as wide as its widest word (every cell holds the
+  // same RunsWithSizer), never cut; the room comes from Bot and Model ·
+  // effort, so Backup keeps its width. The minimums fit 36rem, checkbox
+  // included.
+  selectRunsWith: "grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-2.5 px-3 @min-[36rem]:grid-cols-[1.25rem_minmax(5rem,0.6fr)_minmax(10rem,1.4fr)_max-content]",
+  runsWith: "grid grid-cols-[minmax(0,1fr)] items-center gap-x-2.5 px-3 @min-[36rem]:grid-cols-[minmax(5rem,0.6fr)_minmax(10rem,1.4fr)_max-content]",
+} as const;
+
+const ROW_GRIDS_WITH_BACKUP = {
   selectBackup: "grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-2.5 px-3 @min-[36rem]:grid-cols-[1.25rem_minmax(8rem,1fr)_minmax(12rem,2fr)_minmax(7rem,1fr)]",
   backup: "grid grid-cols-[minmax(0,1fr)] items-center gap-x-2.5 px-3 @min-[36rem]:grid-cols-[minmax(8rem,1fr)_minmax(12rem,2fr)_minmax(7rem,1fr)]",
   // #4329 lot 6: a "Runs with" column after Model · effort, while a bot has
@@ -63,6 +76,7 @@ const ROW_GRIDS = {
   selectRunsWith: "grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-2.5 px-3 @min-[36rem]:grid-cols-[1.25rem_minmax(5rem,0.6fr)_minmax(10rem,1.4fr)_max-content_minmax(7rem,1fr)]",
   runsWith: "grid grid-cols-[minmax(0,1fr)] items-center gap-x-2.5 px-3 @min-[36rem]:grid-cols-[minmax(5rem,0.6fr)_minmax(10rem,1.4fr)_max-content_minmax(7rem,1fr)]",
 } as const;
+
 type Backup = NonNullable<Bot["fallback"]>[number];
 
 /** The backups this viewer may still use: an engine the organization no
@@ -397,7 +411,8 @@ export function BotModelsSettings() {
   const runsWithColumn = [...runsWith.values()].some(runsWithShown);
   // the words that can stand in the column, its title included: they size it
   const runsWithWords = [...new Set([t("model.runsWith"), ...[...runsWith.values()].filter(runsWithShown).flatMap((choices) => choices.map((choice) => choice.label))])];
-  const grid = ROW_GRIDS[editing ? (runsWithColumn ? "selectRunsWith" : "selectBackup") : (runsWithColumn ? "runsWith" : "backup")];
+  const rowGrids = SHOW_BACKUP_COLUMN ? ROW_GRIDS_WITH_BACKUP : ROW_GRIDS;
+  const grid = rowGrids[editing ? (runsWithColumn ? "selectRunsWith" : "selectBackup") : (runsWithColumn ? "runsWith" : "backup")];
   const headingSpan = editing ? (runsWithColumn ? "@min-[36rem]:col-span-4" : "@min-[36rem]:col-span-3") : "col-span-full";
 
   const stopEditing = useCallback(() => {
@@ -473,7 +488,7 @@ export function BotModelsSettings() {
                   <RunsWithSizer words={runsWithWords} />
                 </span>
               )}
-              <span data-bot-models-col="backup" className="hidden truncate px-2 @min-[36rem]:block">{t("botModels.col.backup")}</span>
+              {SHOW_BACKUP_COLUMN && <span data-bot-models-col="backup" className="hidden truncate px-2 @min-[36rem]:block">{t("botModels.col.backup")}</span>}
             </div>
             {groups.map((group) => {
               const ids = group.bots.map((bot) => bot.id);
@@ -556,15 +571,17 @@ export function BotModelsSettings() {
                             )}
                           </Cell>
                           {runsWithColumn && <BotRunsWithCell bot={full} choices={runsWith.get(row.id) ?? []} mayEdit={mayEdit} words={runsWithWords} />}
-                          <Cell label={t("botModels.col.backup")} data-bot-models-backup-cell={row.id}>
-                            {mayBackup ? (
-                              <BotBackupCell bot={full} disabled={Boolean(full.busy)} />
-                            ) : (
-                              <span data-bot-models-backup={row.id} className={READ_ONLY_CELL} title={backups || undefined}>
-                                {backups || t("botModels.backup.none")}
-                              </span>
-                            )}
-                          </Cell>
+                          {SHOW_BACKUP_COLUMN && (
+                            <Cell label={t("botModels.col.backup")} data-bot-models-backup-cell={row.id}>
+                              {mayBackup ? (
+                                <BotBackupCell bot={full} disabled={Boolean(full.busy)} />
+                              ) : (
+                                <span data-bot-models-backup={row.id} className={READ_ONLY_CELL} title={backups || undefined}>
+                                  {backups || t("botModels.backup.none")}
+                                </span>
+                              )}
+                            </Cell>
+                          )}
                         </div>
                       </div>
                     );
@@ -586,7 +603,7 @@ export function BotModelsSettings() {
             onClear={() => setSelected(new Set())}
             onDone={stopEditing}
             actions={[
-              { label: t("botModels.bulk.setBackup"), onClick: () => setPickingBackup(true) },
+              ...(SHOW_BACKUP_COLUMN ? [{ label: t("botModels.bulk.setBackup"), onClick: () => setPickingBackup(true) }] : []),
               {
                 label: selected.size === 1 ? t("botModels.bulk.setModelForOne") : t("botModels.bulk.setModelFor", { count: selected.size }),
                 onClick: () => bulkMenu.current?.toggle(null),

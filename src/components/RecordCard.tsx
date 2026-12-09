@@ -363,7 +363,7 @@ export function PersonLine({ role, label, name, detail, personRef, labelled = fa
   const edits = useContext(EditContext);
   const roomy = useContext(RoomyContext);
   const edit = role ? edits?.[role] : undefined;
-  const who = edit ? <RecordFieldSelect edit={edit} current={name} label={label ?? name} triggerClass={roomy ? ROOMY_FIELD_SELECT : undefined} /> : personRef && open ? <RecordRefChip name={name} refTo={personRef} onOpen={open} /> : <span dir="auto" className={roomy ? "min-w-0 break-words" : "min-w-0 truncate"}>{name}</span>;
+  const who = edit ? <RecordFieldSelect edit={edit} current={name} label={label ?? name} quiet={roomy} triggerClass={roomy ? ROOMY_FIELD_SELECT : undefined} /> : personRef && open ? <RecordRefChip name={name} refTo={personRef} onOpen={open} /> : <span dir="auto" className={roomy ? "min-w-0 break-words" : "min-w-0 truncate"}>{name}</span>;
   const opener = edit && personRef && open && <button type="button" onClick={() => open(personRef, name)} aria-label={t("recordCard.open")} className="text-popover-ink-secondary hover:text-popover-ink"><ArrowUpRight size={roomy ? 16 : 14} /></button>;
   const more = detail && <span dir="ltr" className="shrink-0 whitespace-nowrap text-popover-ink-secondary [unicode-bidi:isolate]">{detail}</span>;
   if (roomy) {
@@ -440,7 +440,7 @@ export function FieldValue({ field, label, now, lang, tz }: { field: RecordField
   const roomy = useContext(RoomyContext);
   const edit = field.editKey ? edits?.[field.editKey] : undefined;
   if (edit) return <span className="inline-flex min-w-0 items-center gap-1">
-    <RecordFieldSelect edit={edit} current={field.value} label={label} triggerClass={roomy ? ROOMY_FIELD_SELECT : undefined} />
+    <RecordFieldSelect edit={edit} current={field.value} label={label} quiet={roomy} triggerClass={roomy ? ROOMY_FIELD_SELECT : undefined} />
     {open && field.ref && <button type="button" aria-label={t("recordCard.open")} onClick={() => open(field.ref!, field.value)}><ArrowUpRight size={14} /></button>}
   </span>;
   switch (field.type) {
@@ -531,7 +531,7 @@ function Facts({ card, now, lang, part = "all", chipRows = [], lead = [], tail =
   ]);
   Object.entries(edits ?? {}).filter(([key]) => !placed.has(key)).forEach(([key, edit], index) => {
     const label = t(`recordCard.edit.${key}` as "recordCard.edit.board");
-    rows.push({ key: `edit-${key}`, label, value: <RecordFieldSelect edit={edit} current={t("recordCard.edit.notSet")} label={label} triggerClass={roomy ? ROOMY_FIELD_UNSET : undefined} />, gap: dateCount > 0 && index === 0 && !(card.fields ?? []).length });
+    rows.push({ key: `edit-${key}`, label, value: <RecordFieldSelect edit={edit} current={t("recordCard.edit.notSet")} label={label} quiet={roomy} triggerClass={roomy ? ROOMY_FIELD_UNSET : undefined} />, gap: dateCount > 0 && index === 0 && !(card.fields ?? []).length });
   });
   rows.push(...tail);
   const shown = part === "all" ? rows : part === "dates" ? rows.slice(0, dateCount) : rows.slice(dateCount).map((row) => ({ ...row, gap: false }));
@@ -751,14 +751,14 @@ function RecordTitle({ title, edit }: { title: string; edit: RecordTitleEdit }) 
       <div className="shrink-0 px-5 pb-4 pt-2">
         <button
           type="button"
-          className={cn(DIALOG.title, "group -mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 text-start hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")}
+          className={cn(DIALOG.title, "-mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 text-start hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")}
           title={t("recordCard.title.edit")}
           aria-label={`${t("recordCard.title.edit")}: ${shown}`}
           onClick={() => { setDraft(shown); setError(""); setEditing(true); }}
           data-record-title=""
         >
           <span dir="auto" className="break-words">{shown}</span>
-          <Pencil size={16} aria-hidden="true" className="ms-2 inline-block align-[-2px] text-popover-ink-secondary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 touch:opacity-100" />
+          <Pencil size={16} aria-hidden="true" className="ms-2 inline-block align-[-2px] text-popover-ink-secondary" />
         </button>
       </div>
     );

@@ -3878,6 +3878,10 @@ with its id; the rest is an agent's choice, named as such.
   app ground, shared dialog title, close and footer, Settings card fill and
   hairline, app fields, pickers, pill tabs and buttons. Each record keeps
   its layout, tones and data. The app scrollbar follows the skin.
+- **In-place field pickers read as text at rest** (D-20261209-051): the
+  shared quiet picker reveals its frame, fill and chevron on row hover,
+  keyboard focus or while open. Its height stays fixed. Unset values stay
+  muted, and the title pencil and record-opening arrows stay visible.
 - **Add, edit and remove sit at the right** (M-20261127-122,
   M-20261127-126); an input zone opens only on a click on + and every entry
   is edited or removed (M-20261127-110); removing asks once, in place.

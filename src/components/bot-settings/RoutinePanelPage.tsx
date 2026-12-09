@@ -91,10 +91,10 @@ export function RoutinePanelPage({ routine, bot, bots, runs, lockedBotId, defaul
         routine={routine}
         runs={runs}
         onOpenRun={openRun}
-        retry={<RunNowButton routine={routine} bot={bot} retryLabel className="rounded px-1 py-0.5 text-xs font-medium text-ink-secondary hover:bg-hover aria-disabled:text-ink-tertiary" onStarted={onOpenRun} />}
+        retry={<RunNowButton routine={routine} bot={bot} retryLabel className="rounded px-1 py-0.5 text-xs font-medium text-ink-secondary hover:bg-hover aria-disabled:text-ink-tertiary" />}
         onClearRuns={() => void clearRoutineRuns(routine, confirm, dispatch).catch(() => { /* the runs stay listed */ })}
       />,
-      actions: <RoutinePanelActions key={routine.id} readiness={readiness} routine={routine} bot={bot} onStarted={onOpenRun} onToggle={toggle} onDelete={() => void remove()} />,
+      actions: <RoutinePanelActions key={routine.id} readiness={readiness} routine={routine} bot={bot} onToggle={toggle} onDelete={() => void remove()} />,
     }}
   />;
 }
@@ -102,11 +102,10 @@ export function RoutinePanelPage({ routine, bot, bots, runs, lockedBotId, defaul
 /** The bar under a routine's page in the side panel (2026-11-03, JC):
  * [Run now] [Check routine] [Disable or Enable] [Delete]; Delete asks first.
  * 2026-11-06 (JC, one pane): no Edit, the page itself is editable. */
-export function RoutinePanelActions({ routine, bot, onStarted, onToggle, onDelete, readiness: externalReadiness }: {
+export function RoutinePanelActions({ routine, bot, onToggle, onDelete, readiness: externalReadiness }: {
   routine: Routine;
   readiness?: RoutineReadinessControl;
   bot: Bot | undefined;
-  onStarted: (run: RoutineRun) => void;
   onToggle: () => void;
   onDelete: () => void;
 }) {
@@ -123,7 +122,8 @@ export function RoutinePanelActions({ routine, bot, onStarted, onToggle, onDelet
   return <div className="flex flex-col">
     {alertText && <p role="alert" className="px-4 pb-1 text-[13px] text-danger">{alertText}</p>}
     <ActionBar data-routine-detail-actions="">
-    <RunNowButton routine={routine} bot={bot} panelLabel className={actionButtonClass("primary", "persistent")} labelClassName="whitespace-nowrap" onStarted={(run) => { setRunError(null); onStarted(run); }} onError={(cause) => setRunError({ routineId: routine.id, text: readableError(cause) })} />
+    {/* M-20261208-123: starting a run leaves the current view open. */}
+    <RunNowButton routine={routine} bot={bot} panelLabel className={actionButtonClass("primary", "persistent")} labelClassName="whitespace-nowrap" onStarted={() => { setRunError(null); }} onError={(cause) => setRunError({ routineId: routine.id, text: readableError(cause) })} />
     {writable && canRunRoutineNow(state.config, routine, bot) && <ActionButton fold="icon" icon={<ClipboardCheck size={15} />} label={t(readiness.checking ? "routineReadiness.checking" : "routineReadiness.action")} disabled={readiness.checking} onClick={() => void readiness.check()} data-routine-check="" />}
     {writable && <ActionButton fold="icon" icon={routine.enabled ? <Pause size={15} /> : <CirclePlay size={15} />} label={routine.enabled ? t("routines.disable") : t("routines.enable")} onClick={onToggle} data-routine-toggle="" />}
     {writable && <ActionButton fold="icon" icon={<Trash2 size={15} />} label={t("common.delete")} danger onClick={onDelete} data-routine-delete="" />}

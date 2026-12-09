@@ -851,8 +851,8 @@ export function EventDetails({
       type: "runRoutine",
       routineId: routine.id,
       // Prefer subsequent SSE records over this response, which may already be stale.
-      // The run it started opens in the chat (#2098); the routine stays here.
-      onStarted: (started) => { setSubmittedRun(undefined); openRunInChat(started); },
+      // M-20261208-123: a run started by hand runs in the background; its conversation is not opened.
+      onStarted: () => { setSubmittedRun(undefined); },
       onError: (cause) => setError(readableError(cause)),
       onSettled: () => {
         runNowPending.current = false;

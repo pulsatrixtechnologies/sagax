@@ -54,14 +54,19 @@ describe("notices when an organization account cannot serve (D-20261207-043)", (
     };
     const engine = `claude-notice-${account.id}`;
     const label = JSON.stringify(["org-account", "organization", "primary"]);
-    const resetsAt = Date.UTC(2026, 11, 8, 18);
+    // A reset in the future, so the refusal never expires and the test does
+    // not age out of its own moment (#6845).
+    const resetsAt = Date.now() + 90 * 60_000;
+    const reset = new Date(resetsAt);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const resetsLabel = `${reset.getUTCFullYear()}-${pad(reset.getUTCMonth() + 1)}-${pad(reset.getUTCDate())} ${pad(reset.getUTCHours())}:${pad(reset.getUTCMinutes())} UTC`;
     noteEngineRefusal({ engine, account: label, cause: "usage_limit", at: Date.now(), resetsAt });
     const bot = { id: "bot_nimbus", name: "Nimbus" };
     noteOrgBotAccountProbe(host, bot, { ok: true, orgBotAccount: account.id }, engine, label);
     noteOrgBotAccountProbe(host, bot, { ok: true, orgBotAccount: account.id }, engine, label);
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify.mock.calls[0]![0].body).toContain("usage limit");
-    expect(notify.mock.calls[0]![0].body).toContain("2026-12-08 18:00 UTC");
+    expect(notify.mock.calls[0]![0].body).toContain(resetsLabel);
     expect(notify.mock.calls[0]![0].audience).toEqual([ERIN]);
     clearEngineRefusal(engine, label);
     notify.mockClear();

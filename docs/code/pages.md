@@ -449,10 +449,17 @@ the agents tool `propose_page`; the person publishes it from its card
 (`shared/published-pages.ts`, store `server/pages/published-pages.ts`, renderer
 `server/pages/published-pages-render.ts`, routes `server/routes/published-pages.ts`,
 UI `src/components/PublishedPages.tsx`: the chat card and Settings > Pages
-publiées). On iPhone, Settings > Pages > Snapshot frames that version's
-preview wrapper only (`ios/Sources/CompanionCore/PagePreview.swift`): the
-same `/pages/preview/<id>/<n>` path the desktop frames, and its
-preview-frame, on the API origin. Another host or path is not loaded.
+publiées). On iPhone and iPad, My Apps > Open frames that version's
+preview wrapper (`ios/Sources/CompanionCore/PagePreview.swift`): the
+same `/pages/preview/<id>/<n>` path the desktop frames. The native wrapper
+authenticates with the paired session's bearer. Its sandboxed iframe uses
+the existing five-minute preview ticket scoped to that page, version and
+session. The frame checks that the session and page access are still valid.
+The app also supports a separately configured frame origin. Only the
+preview's exact subframe path can use it, as pinned by the wrapper's CSP.
+`sagax://page/<id>` opens the same native surface as the libraries and My Apps.
+A bot-library share opens the live published version for members who can
+use the bot. Proposed versions stay with the page owner.
 Keep these rules, covered by `server/pages/published-pages.test.ts`,
 `server/pages/published-pages.e2e.test.ts`, `server/pages/published-pages-prelude.test.ts`,
 `src/components/PublishedPages.test.ts` and `electron/page-frame-guard.node-test.mjs`
@@ -564,7 +571,8 @@ Keep these rules, covered by `server/pages/published-pages.test.ts`,
   wrappers stay on the app origin (they check the reader's session).
 - The app's preview is the reader's path, never a srcdoc: `GET
   /api/pages/:id/versions/:n` answers `previewPath`
-  (`/pages/preview/<id>/<n>`, the page's person only, any version state),
+  (`/pages/preview/<id>/<n>`, any version for the owner, or the live published
+  version for a bot-library recipient),
   the same no-script wrapper with a preview banner ("Aperçu d'une page
   proposée par ... : ceci n'est pas un écran Sagax ..."), framed by the app
   (`frame-ancestors 'self'`), which frames `/pages/preview-frame/<id>/<n>`

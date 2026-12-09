@@ -269,8 +269,16 @@ struct PageWebView: UIViewRepresentable {
                 // the demo's document only: no other address
                 return decisionHandler(url.scheme == "about" ? .allow : .cancel)
             }
-            guard let apiBase, PagePreview.allows(url, apiBase: apiBase) else { return decisionHandler(.cancel) }
-            decisionHandler(.allow)
+            guard let apiBase else { return decisionHandler(.cancel) }
+            if PagePreview.allows(url, apiBase: apiBase) { return decisionHandler(.allow) }
+            // The authenticated wrapper's CSP chooses the separate pages origin.
+            // A link, new window or main-frame navigation never uses this exception.
+            if navigationAction.targetFrame?.isMainFrame == false,
+               case let .request(request) = loaded, let wrapper = request.url,
+               PagePreview.allowsFrame(url, of: wrapper) {
+                return decisionHandler(.allow)
+            }
+            decisionHandler(.cancel)
         }
 
         /// No window the page opens (target=_blank, window.open).

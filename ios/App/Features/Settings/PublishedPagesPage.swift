@@ -98,7 +98,7 @@ struct PublishedPagesPage: View {
                 .accessibilityIdentifier("published-page-access.\(page.id)")
                 if let url = page.url, RichBlocks.isSafeHttpUrl(url), let link = URL(string: url) {
                     HStack {
-                        Link(String(localized: "Open"), destination: link)
+                        Link(String(localized: "Open in browser"), destination: link)
                         Button(String(localized: "Copy the link")) {
                             UIPasteboard.general.string = url
                             copied = page.id

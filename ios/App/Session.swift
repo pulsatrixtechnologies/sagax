@@ -351,6 +351,11 @@ final class Session: ObservableObject {
         didSet { if case let .bot(bot)? = pendingChat { freshTopics[bot.id] = nil } }
     }
     @Published private(set) var pendingInbox = false
+    @Published var linkedPage: LinkedPage?
+
+    struct LinkedPage: Identifiable {
+        let id: String
+    }
     /// A chat-widget button that names a place in Sagax (open_page,
     /// open_routine, open_run). ChatListView / DesktopShell / ChatView open
     /// the matching surface and consume this.
@@ -1275,6 +1280,8 @@ final class Session: ObservableObject {
             openChat(threadId: threadId)
         case let .bot(id):
             openBot(id: id)
+        case let .page(id):
+            linkedPage = LinkedPage(id: id)
         case .inbox:
             pendingInbox = true
         }
@@ -1686,6 +1693,7 @@ final class Session: ObservableObject {
         restorePending = false
         pendingNotification = nil
         pendingWidgetDestination = nil
+        linkedPage = nil
         pendingPanelDoor = nil
         pairingInvite = CompanionPairingInvitePolicy.nextInvite(
             current: pairingInvite,
@@ -1738,6 +1746,7 @@ final class Session: ObservableObject {
         endLinger()
         pendingNotification = nil
         pendingWidgetDestination = nil
+        linkedPage = nil
         pendingPanelDoor = nil
         screenWatchers = 0
         client = nil

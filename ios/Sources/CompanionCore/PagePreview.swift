@@ -19,6 +19,16 @@ public enum PagePreview {
         return isPreview(url.path) || isFrame(url.path)
     }
 
+    /// The wrapper's CSP pins the origin and path of its frame. Allow a
+    /// separate pages origin only for this wrapper's exact subframe path.
+    public static func allowsFrame(_ url: URL, of wrapper: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              url.host != nil, url.user == nil, url.password == nil,
+              isPreview(wrapper.path) else { return false }
+        let versionPath = wrapper.path.dropFirst("/pages/preview/".count)
+        return url.path == "/pages/preview-frame/\(versionPath)"
+    }
+
     private static func isPreview(_ path: String) -> Bool {
         path.range(of: #"^/pages/preview/[A-Za-z0-9_-]{8,40}/\d{1,4}$"#, options: .regularExpression) != nil
     }

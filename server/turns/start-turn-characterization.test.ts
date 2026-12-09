@@ -87,7 +87,11 @@ describe("startTurn characterization (#1388 w4 step 3)", () => {
     expect(body).toMatch(/await prepareValidateStartTurn\(state\)/);
     expect(startTurnSrc).toMatch(/createPrepareValidateStartTurn\(host, prepareAdmitStartTurn\)/);
     expect(startTurnSrc).toMatch(/createPrepareAdmitStartTurn\(host, prepareClaimStartTurn\)/);
-    expect(prepareValidate).toMatch(/return admit\(state\)/);
+    // #6876: admit now returns through a local so the refused-account
+    // unattended note can be awaited after it, before dispatch; the chain
+    // admit -> claim must stay the last step of the leaf.
+    expect(prepareValidate).toMatch(/const prepared = await admit\(state\)/);
+    expect(prepareValidate).toMatch(/return prepared;/);
     const holdAt = prepareValidate.indexOf("holdDirectMachineTurn(");
     const claimAt = prepareValidate.indexOf("assertTurnAdmission(");
     expect(holdAt).toBeGreaterThan(-1);

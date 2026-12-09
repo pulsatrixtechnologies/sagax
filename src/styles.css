@@ -3340,6 +3340,52 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   outline: none;
 }
 
+/* Replace the bottom fade while a question floats over the dock. The blur
+   samples only the strip above the card and the gap before the composer. */
+[data-chat-bottom-edge]:has(> [data-composer-dock] > [data-composer-waiting-overlay] [data-pinned-waiting]),
+[data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {
+  > [data-chat-edge-fade="bottom"] {
+    display: none;
+  }
+}
+
+[data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {
+  > [data-composer-waiting-overlay]::before,
+  > [data-composer-waiting-gap]::before {
+    @apply pointer-events-none absolute inset-x-0 bg-app/75 backdrop-blur;
+    content: "";
+  }
+
+  > [data-composer-waiting-overlay]::before {
+    @apply bottom-full h-12;
+    mask-image: linear-gradient(to bottom, transparent, black 35%);
+  }
+
+  > [data-composer-waiting-gap]::before {
+    /* Include the pinned card's mb-2, even if there is no activity row. */
+    @apply -top-2 bottom-0 -z-10;
+  }
+
+  > [data-composer-waiting-gap] + [data-composer-waiting-gap]::before {
+    @apply top-0;
+  }
+
+  > [data-composer-shell] {
+    background-color: var(--color-app);
+  }
+
+  > [data-composer-waiting-gap] {
+    [data-page-bot-status] {
+      @apply border-transparent bg-transparent shadow-none backdrop-filter-none;
+    }
+
+    .turn-presence > div:not(:hover, :focus-within) > :not([data-turn-stop]),
+    [data-page-bot-status]:not(:hover, :focus-within) > [role="status"] {
+      @apply opacity-50 blur-xs;
+    }
+  }
+}
+
 /* Text fields already sit in a bordered card (the composer pill especially).
    Chromium treats a pointer click as :focus-visible on inputs, so the
    global ring above becomes a sharp blue rectangle inside the rounded

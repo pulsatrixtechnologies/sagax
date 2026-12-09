@@ -229,7 +229,7 @@ export function ComposerShell({
     } />
   ) : null;
   return (
-    <div className={composerShellClass} style={composerBottomSpaceStyle}>
+    <div data-composer-shell="" className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}
       <ComposerNotices
         dictationError={dictation.error}

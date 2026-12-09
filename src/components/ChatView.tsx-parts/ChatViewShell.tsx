@@ -314,24 +314,28 @@ export function ChatViewShell(m: Record<string, any>) {
       <div ref={composerDockRef} data-composer-dock="" className="pointer-events-none absolute inset-x-0 bottom-0 z-[3]">
       <ChatEdgeFade edge="bottom" />
       <ComposerWaitingOverlay targetRef={waitingOverlay.targetRef} />
-      {confidential && <ConfidentialBanner position="bottom" className="mb-1" />}
-      {/* Optional beside: bot status above the side-pane composer. */}
-      {pageBeside && openPage && (
-        <PageBotStatus
-          status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}
-          name={bot.name}
-          avatar={<BotAvatar bot={bot} primary={isViewersPrimaryBot(bot, viewerActorId(state.config))} state={stateForBot({ ...bot, messages })} agentState={agentStateForBot({ ...bot, messages })} size={22} />}
-        />
+      {(confidential || (pageBeside && openPage) || (runCard && !railFits)) && (
+        <div data-composer-waiting-gap="" className="relative flow-root">
+          {confidential && <ConfidentialBanner position="bottom" className="mb-1" />}
+          {/* Optional beside: bot status above the side-pane composer. */}
+          {pageBeside && openPage && (
+            <PageBotStatus
+              status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}
+              name={bot.name}
+              avatar={<BotAvatar bot={bot} primary={isViewersPrimaryBot(bot, viewerActorId(state.config))} state={stateForBot({ ...bot, messages })} agentState={agentStateForBot({ ...bot, messages })} size={22} />}
+            />
+          )}
+          {/* The pane is too narrow for the side column: the card would cover the
+              messages, so it joins the dock. The transcript pad (measured from the
+              dock) then keeps the last message clear of it. */}
+          {runCard && !railFits && <div data-run-card-docked="">{runCard}</div>}
+        </div>
       )}
-      {/* The pane is too narrow for the side column: the card would cover the
-          messages, so it joins the dock. The transcript pad (measured from the
-          dock) then keeps the last message clear of it. */}
-      {runCard && !railFits && <div data-run-card-docked="">{runCard}</div>}
       {/* JC 2026-11-06: the working line (dots or mascot, phrase, timer) sits
           at the bottom of the chat, just above the composer, on the message
           column, whatever the scroll. Part of the dock, so the transcript pad
           (measured from the dock) keeps the last message clear of it. */}
-      <div data-turn-presence-slot="" className="px-4 [&:not(:has(.turn-presence))]:hidden">
+      <div data-turn-presence-slot="" data-composer-waiting-gap="" className="relative px-4 [&:not(:has(.turn-presence))>div]:hidden">
         <div className={cn(chatColumnClassName, "pb-1.5")}>
           <TurnPresence
             ultracode={ultracodeFromSelection(bot.modelSelection)}

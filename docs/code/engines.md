@@ -121,6 +121,14 @@ owner's accounts when the owner pays for the people who write to the bot). Tests
 `startup-model-catalog.test.ts`, `resolve-model-account.test.ts`,
 `ios/Tests/CompanionCoreTests/ModelMenuTests.swift`.
 
+The desktop model menu groups connection instances of a provider by the
+provider-reported sign-in email in solo mode, or by the viewer's shared sign-in
+reported by `/api/me/engines` on an organization server. The account has the
+union of its models. A shared model uses an available route when another is
+held. When routes use different payers, the account and model rows name the
+payers, and each model route remains pickable. Coverage is in
+`buildSections.providers.test.ts`.
+
 ## Switching between a person's accounts of one provider (#5014, 2026-11-19)
 
 M-20261119-016, D-20261119-048, D-20261119-050. When a model is offered by

@@ -2,6 +2,7 @@ import { useApprovalLayer } from "@/lib/approval-visibility";
 import type { Dispatch, RefObject } from "react";
 import { BotAvatar } from "../Avatar";
 import { Composer, interruptTurnAction } from "../Composer";
+import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { PageBotStatus, pageBotStatusLine } from "../PageComposerParts";
 import { ArtifactPageSurface } from "../artifacts/ArtifactPageSurface";
 import { PageSurface } from "../PageViewer";
@@ -85,6 +86,7 @@ export function ChatViewPagePanel({
   lastUserMessageHasAttachments: boolean;
   setEditingId: (id: string | null) => void;
 }) {
+  const waitingOverlay = useComposerWaitingOverlay();
   const approvalSlot = useApprovalLayer(pageCover ? 40 : 0);
   const onClose = () => {
     setPageChatSurface(PAGE_CHAT_SURFACE_DEFAULT);
@@ -96,9 +98,11 @@ export function ChatViewPagePanel({
       ref={composerDockRef}
       data-composer-dock=""
       data-page-stage-chat="docked"
-      className="pointer-events-none"
+      className="pointer-events-none relative"
     >
-      <div ref={approvalSlot} className="contents" />
+      <ComposerWaitingOverlay targetRef={waitingOverlay.targetRef}>
+        <div ref={approvalSlot} className="contents" />
+      </ComposerWaitingOverlay>
       <PageBotStatus
         status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}
         name={bot.name}
@@ -116,6 +120,7 @@ export function ChatViewPagePanel({
           key={bot.threadId}
           bot={profile}
           aboutPage={openPage.artifact ? undefined : openPage.title}
+          waitingOverlay={waitingOverlay.target}
           focusOnOpen={!openPage.onReturn}
           replyTo={replyTo as never}
           onClearReply={clearReply}
@@ -153,7 +158,8 @@ export function ChatViewPagePanel({
         focusClose={Boolean(openPage.onReturn)}
         commentButton={Boolean(openPage.onReturn)}
         onChange={(next) => renameOpenPage(next.id, next.title)}
-        className="h-full min-h-0"
+        className="h-full min-h-0 [container-type:size]"
+        scrollEndInset={waitingOverlay.height}
         moreItems={(close) => <PageOpenWindowItem page={openPage} close={close} />}
         // The optional side transcript (the reference's canvas chat pane) is
         // the top bar's chat toggle (#4099); the page still covers the chat

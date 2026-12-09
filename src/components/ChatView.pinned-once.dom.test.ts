@@ -147,6 +147,20 @@ describe("an ask that waits is drawn once (#3681)", () => {
     expect(transcript().textContent).toContain("I will wait for you.");
   });
 
+  it("moves the same waiting surfaces to the dock overlay when a page covers the chat", async () => {
+    const messages = [person, words, question(), approval(), after];
+    await render(messages);
+    expect(pinned()?.closest("[data-composer-waiting-overlay]")).toBe(host.querySelector("[data-composer-waiting-overlay]"));
+    decisionsIn('[role="log"]');
+
+    await act(async () => openPagePanel({ pageId: "example-page", title: "Notes", botId: bot.id, threadId: bot.threadId }));
+    await frame();
+    const overlay = "[data-page-panel] [data-composer-waiting-overlay]";
+    expect(host.querySelectorAll("[data-pinned-waiting]")).toHaveLength(1);
+    expect(pinned()).toBe(host.querySelector(`${overlay} [data-pinned-waiting]`));
+    decisionsIn(overlay);
+  });
+
   it("pages three unanswered chat choices above the composer", async () => {
     const tickets: Message[] = [];
     const store: AgentCardStore = {

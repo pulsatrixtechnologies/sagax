@@ -317,19 +317,22 @@ async function handleBotAlwaysAllow(env: BotsMutateEnv): Promise<boolean> {
       env.json(env.res, stepUpRefusal.status, stepUpRefusal.body);
       return true;
     }
-    env.store.patchTask(bot.id, bot.threadId, {
-      alwaysAllow: [...new Set([...(bot.alwaysAllow ?? []), allowKey])].slice(0, 200)
-    });
-    // An exact read-shaped provider tool grant belongs to the bot, not only to
-    // the conversation where the card appeared: a later task inherits it.
-    // #4525: so is the ArtifactData grant, read as the consent agreement
-    // by every later conversation and routine of the bot.
-    if (allowKey.startsWith("provider-tool:") || allowKey === ARTIFACT_DATA_TOOL) {
-      const owner = env.store.bot(bot.id);
-      if (owner) env.store.patchBot(bot.id, { alwaysAllow: [...new Set([...(owner.alwaysAllow ?? []), allowKey])].slice(0, 200) });
+    // Provider tool grants and ArtifactData also belong to the bot, so
+    // later conversations inherit them.
+    const inherits = allowKey.startsWith("provider-tool:") || allowKey === ARTIFACT_DATA_TOOL;
+    const owner = env.store.bot(bot.id);
+    const botGrants: string[] = owner?.alwaysAllow ?? [];
+    const taskGrants: string[] = env.store.taskByThread(bot.id, bot.threadId)?.alwaysAllow ?? [];
+    const addToBot = inherits && !botGrants.includes(allowKey);
+    const addToTask = !botGrants.includes(allowKey) && !taskGrants.includes(allowKey);
+    if ((addToBot && botGrants.length >= 200) || (addToTask && taskGrants.length >= 200)) {
+      env.json(env.res, 409, { error: "This bot has reached its Always allow limit." });
+      return true;
     }
+    if (addToTask) env.store.patchTask(bot.id, bot.threadId, { alwaysAllow: [...taskGrants, allowKey] });
+    if (addToBot) env.store.patchBot(bot.id, { alwaysAllow: [...botGrants, allowKey] });
     const live = env.directTurnBots.get(bot.threadId);
-    if (live) live.alwaysAllow = [...new Set([...(live.alwaysAllow ?? []), allowKey])].slice(0, 200);
+    if (live && !live.alwaysAllow?.includes(allowKey)) live.alwaysAllow = [...(live.alwaysAllow ?? []), allowKey];
     const updated = env.store.bot(bot.id)!;
     const visible = env.wireBot(updated);
     env.broadcast({ kind: "bot", bot: visible });

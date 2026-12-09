@@ -132,13 +132,35 @@ describe("bots-mutate routes", () => {
     deps.store.messagesFor = (threadId: string) => [threadId === "work" ? original : mirror];
     deps.store.botByThread = () => worker;
     deps.store.bot = () => worker;
+    deps.store.taskByThread = () => ({ threadId: "work", alwaysAllow: ["library:read", "library:search"] });
     const { ctx, json } = context("/api/bots/osprey/always-allow", "POST", { threadId: "thread-1", allowKey: "origin:card" });
     await createBotsMutateRoutes(deps)(ctx);
     expect(json).toHaveBeenCalledWith(ctx.res, 200, expect.anything());
     expect(deps.approvalAnswerRefusal).toHaveBeenCalledWith(ctx.auth, "work", "provider-request");
     expect(deps.alwaysAllowStepUpGate).toHaveBeenCalledWith("pr_osprey", "worker", "work", "provider-request", "mcp:read", undefined);
     expect(deps.store.patchTask).toHaveBeenCalledOnce();
-    expect(deps.store.patchTask).toHaveBeenCalledWith("worker", "work", { alwaysAllow: ["mcp:read"] });
+    expect(deps.store.patchTask).toHaveBeenCalledWith("worker", "work", { alwaysAllow: ["library:read", "library:search", "mcp:read"] });
+  });
+
+  it("appends the room approval to the latest bot grants", async () => {
+    const key = "library:export";
+    const before = { ...bot, alwaysAllow: ["library:read"] };
+    const fresh = { ...bot, alwaysAllow: ["library:read", "library:search"] };
+    const pending = { bot, threadId: "room-thread", card: { requestId: "demo-request", allowKey: key } };
+    const patchBot = vi.fn((_id: string, patch: object) => ({ ...fresh, ...patch }));
+    const deps = baseDeps({ alwaysAllowStepUpGate: vi.fn(() => null), pendingApprovalCards: () => [pending] });
+    const { ctx, json } = context("/api/bots/osprey", "PATCH", { alwaysAllow: { add: key } }, { origin: "http://fixture" });
+    const known: Record<string, unknown> = { ...deps, ...ctx, store: { ...deps.store, bot: () => fresh, patchBot } };
+    const env = new Proxy(known, { get: (target, name: string) => name in target ? target[name] : vi.fn(() => undefined) }) as BotsMutateEnv;
+    const state = {
+      ...createBotPatchState(["/api/bots/osprey", "osprey"] as unknown as RegExpMatchArray),
+      body: { alwaysAllow: { add: key } }, existingBot: before, profile: { patch: {} },
+    };
+    expect(await buildBotPatchAccess(env, state)).toBe(false);
+    await commitBotPatch(env, state);
+    expect(deps.alwaysAllowStepUpGate).toHaveBeenCalledWith("pr_osprey", bot.id, pending.threadId, pending.card.requestId, key, undefined);
+    expect(patchBot).toHaveBeenCalledWith(bot.id, { alwaysAllow: ["library:read", "library:search", key] }, expect.anything());
+    expect(json).toHaveBeenCalledWith(ctx.res, 200, expect.anything());
   });
 
   // M-20261129-059 (2026-11-29): a bot moved from This computer to Auto

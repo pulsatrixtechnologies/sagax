@@ -89,9 +89,7 @@ export function ComposerShell({
   const viewerLocal = bot ? viewerLocalBotSettings(config, bot) : false;
   const viewerOverride = useViewerBotOverride(bot?.id ?? "", viewerLocal);
   const pickerBot = viewerLocal && bot ? botWithViewerSettings(bot, viewerOverride) : bot;
-  // the placeholder speaks of what is pinned right now: an approval, or a
-  // question that typing answers (#3214)
-  const pinnedApproval = pinned.current?.kind === "approval" ? pinned.current.pending : undefined;
+  // A pinned question can take an answer typed in the composer.
   const pinnedQuestions = pinned.current?.kind === "question" ? openQuestions : [];
   const { draftId: draftIdValue, text, attachments, attachmentPending, failedSends, channelMode,
     editText, editAttachments, addAttachments, removeAttachment, displayPasteInChatBox,
@@ -367,7 +365,7 @@ export function ComposerShell({
             onKeyDown={onKeyDown}
             micHold={voice.micHold}
             dictation={dictation}
-            approval={pinnedApproval}
+            approval={undefined}
             openQuestions={pinnedQuestions}
             attachmentPending={attachmentPending}
             recording={recording}

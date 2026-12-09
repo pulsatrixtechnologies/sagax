@@ -105,7 +105,7 @@ export function useComposerSession({
     ? [group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)]
     : bot ? [bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)] : [];
   const waitingItems = useServerWaitingItems(group ? undefined : bot?.id, waitingThreads, waitingStamp(group ?? bot), Boolean(group));
-  const pinned = usePinnedWaiting(waitingItems, threadId, shownMessages, approvals);
+  const pinned = usePinnedWaiting(waitingItems, threadId, shownMessages, approvals, true);
   // #3681: what the pinned card holds, the conversation of this view does
   // not draw while it waits (src/lib/pinned-waiting.ts)
   usePublishPinnedHold(pinned.items);

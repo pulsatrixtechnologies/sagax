@@ -33,6 +33,7 @@ import { AccessNoticeRow } from "../AccessCard";
 import { SecretRequestCard } from "../SecretRequestCard";
 import { SignInRequestCard } from "../SignInRequestCard";
 import { GithubConnectCard } from "../GithubConnectCard";
+import { pendingApprovals } from "../PendingApproval";
 import { optionsCardRow } from "../OptionsCardRow";
 import { BriefItemsFeedback } from "../WakeFeedback";
 import { MessageBoundary, UnknownMessageCard, isUnknownMessageKind } from "../MessageBoundary";
@@ -469,12 +470,13 @@ export function MessagesListItem({
         return m.secret ? <SecretRequestCard botId={botId} threadId={threadId} message={m} /> : null;
       case "signin":
         return m.signIn ? <SignInRequestCard botId={botId} botName={botName} threadId={threadId} message={m} /> : null;
-      case "options":
-        if (m.relayVia) {
-          const card = optionsCardRow({ message: m, transcript, botId, botName, threadId });
-          return card && <><RelayProvenance message={m} bots={bots} self={bots.find((candidate) => candidate.id === botId)} />{card}</>;
-        }
-        return optionsCardRow({ message: m, transcript, botId, botName, threadId });
+      case "options": {
+        const approvalBot = m.card?.approvalOrigin
+          ? bots.find((candidate) => candidate.id === m.from?.botId)
+          : bots.find((candidate) => candidate.id === botId) ?? { id: botId, name: botName };
+        const row = optionsCardRow({ message: m, transcript, botId, botName, threadId, approvalBot });
+        return row && m.relayVia ? <><RelayProvenance message={m} bots={bots} self={bots.find((candidate) => candidate.id === botId)} />{row}</> : row;
+      }
       case "widget":
         // bot-authored and persisted: one that throws while drawing falls back to its text
         return <MessageBoundary fallbackText={m.text ?? ""}><WidgetMessage botId={botId} threadId={threadId} message={m} /></MessageBoundary>;
@@ -628,7 +630,7 @@ export function MessagesListItem({
   })();
   if (!row) return divider && <div key={m.id} className="contents">{divider}</div>;
   return (
-    <VirtualRow key={m.id} rowKey={rowKey} eager={eager} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
+    <VirtualRow key={m.id} rowKey={rowKey} eager={eager || (m.kind === "options" && pendingApprovals([m]).length > 0)} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
       {newDay && <TranscriptDate at={m.at} />}
       {divider}
       <div className="contents" data-mid={m.id}>

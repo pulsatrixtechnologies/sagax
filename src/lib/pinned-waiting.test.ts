@@ -76,6 +76,12 @@ describe("the pinned row draws the server's items (#3543)", () => {
     const listed: ServedWaitingItem = { ...first!, id: "req_live", messageId: "m-live", threadId: "conv", message: live };
     const after = pinnedItemsFrom([listed], "conv", [live], [pending]);
     expect(after.map((item) => [item.kind, item.item])).toEqual([["approval", listed]]);
+    const projected = { ...live, card: { ...live.card!, title: "Review the report before running the command" } };
+    const remote = { ...listed, message: projected, threadId: "other-thread" };
+    const [fromServer] = pinnedItemsFrom([remote], "conv", [], [{ ...pending, threadId: remote.threadId }]);
+    expect(fromServer).toMatchObject({ kind: "approval", pending: { message: projected } });
+    const [fromLive] = pinnedItemsFrom([{ ...remote, message: undefined }], "conv", [], [{ ...pending, threadId: remote.threadId }]);
+    expect(fromLive).toMatchObject({ kind: "approval", pending: { message: live } });
   });
 
   it("drops an item the conversation on screen already shows settled, before the list is read again", () => {

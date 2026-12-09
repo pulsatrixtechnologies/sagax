@@ -150,8 +150,8 @@ export function RoomMessageItem({
     ) : m.kind === "options" && m.card?.requestId && m.card.tool ? (
       approvalCardStaysInChat(m.card) ? (
         <div className="flex justify-start">
-          <MessageBoundary fallbackText={m.card.subtitle || m.card.title || ""}>
-            <ApprovalCard bot={memberOf(m.from?.botId)} message={m} threadId={group.threadId} />
+          <MessageBoundary fallbackText={m.text || m.card.plain?.line || m.card.subtitle || m.card.title || ""}>
+            <ApprovalCard bot={memberOf(m.from?.botId) ?? m.from} message={m} threadId={group.threadId} inline={{ bot: memberOf(m.from?.botId) ?? memberOf(group.busyBotId ?? undefined), groupId: group.id }} />
           </MessageBoundary>
         </div>
       ) : null

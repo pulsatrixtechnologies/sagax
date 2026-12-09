@@ -1,5 +1,4 @@
 import type { Action, Bot, OptionCardData } from "./model";
-import { currentTaskBot } from "./model";
 import { api } from "./api";
 import { readableError } from "@/lib/plain-error";
 import { singleStreamTurnField } from "@/lib/thread-preferences";
@@ -206,16 +205,15 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
           void waitForExecutionSettings(executionBotsBeforeAction, action.threadId)
             .then(async () => {
               if (action.alwaysAllow) {
-                const bot = stateRef.current.bots.find((candidate) => candidate.id === action.alwaysAllow?.botId);
-                // a bot-to-bot conversation (even one left out of tasks) keeps
-                // its grant on that thread, never the whole bot
-                const owner = bot?.tasks?.some((task) => task.threadId === action.threadId)
-                  || bot?.waitingApprovals?.some((row) => row.threadId === action.threadId);
-                const next = [...new Set([...(bot ? currentTaskBot(bot, action.threadId).alwaysAllow ?? [] : []), action.alwaysAllow.key])];
-                // Finish saving the grant before releasing the bot.
-                await api(owner ? `/api/bots/${action.alwaysAllow.botId}/always-allow` : `/api/bots/${action.alwaysAllow.botId}`, {
-                  method: owner ? "POST" : "PATCH",
-                  body: JSON.stringify(owner ? { threadId: action.threadId, allowKey: action.alwaysAllow.key } : { alwaysAllow: next }),
+                const { botId, key } = action.alwaysAllow;
+                const bot = stateRef.current.bots.find((candidate) => candidate.id === botId);
+                // Task grants stay with their conversation. A room's grant
+                // belongs to the bot. Both append to the server's list.
+                const task = !bot || bot.tasks?.some((entry) => entry.threadId === action.threadId)
+                  || bot.waitingApprovals?.some((row) => row.threadId === action.threadId);
+                await api(task ? `/api/bots/${botId}/always-allow` : `/api/bots/${botId}`, {
+                  method: task ? "POST" : "PATCH",
+                  body: JSON.stringify(task ? { threadId: action.threadId, allowKey: key } : { alwaysAllow: { add: key } }),
                 });
               }
               const response = await respond();

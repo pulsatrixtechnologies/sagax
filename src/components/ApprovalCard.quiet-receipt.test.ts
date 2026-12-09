@@ -33,7 +33,7 @@ describe("quiet approval receipt", () => {
   });
 
   it("draws the call's own words on the line, with no Always allowed and no check; both open in the details", () => {
-    const closed = render(createElement(ApprovalCard, { bot: { name: "Scout" }, message: message({ answered: "allow", ruleSaved: { id: "r", behavior: "allow", description: "View tickets" } }) }));
+    const closed = render(createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Scout" }, message: message({ answered: "allow", ruleSaved: { id: "r", behavior: "allow", description: "View tickets" } }) }));
     expect(closed).toContain('data-testid="approval-receipt-quiet"');
     expect(closed).not.toContain("Always allowed");
     expect(closed).not.toContain("text-success");
@@ -41,9 +41,9 @@ describe("quiet approval receipt", () => {
   });
 
   it("keeps the pill for a person's own answer, a refusal and an expiry", () => {
-    expect(render(createElement(ApprovalCard, { bot: { name: "Scout" }, message: message({ answered: "allow" }) }))).toContain("Allowed once");
-    expect(render(createElement(ApprovalCard, { bot: { name: "Scout" }, message: message({ answered: "deny" }) }))).toContain('data-status-pill="danger"');
-    expect(render(createElement(ApprovalCard, { bot: { name: "Scout" }, message: message({ expired: true }) }))).toContain('data-testid="approval-receipt"');
+    expect(render(createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Scout" }, message: message({ answered: "allow" }) }))).toContain("Allowed once");
+    expect(render(createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Scout" }, message: message({ answered: "deny" }) }))).toContain('data-status-pill="danger"');
+    expect(render(createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Scout" }, message: message({ expired: true }) }))).toContain('data-testid="approval-receipt"');
   });
 });
 
@@ -51,16 +51,16 @@ describe("a card an Ask first rule held", () => {
   it("names the organization's rule on its waiting line", () => {
     const notice = { id: "orule_1", when: "anything that reads the help desk", behavior: "ask" as const, botId: null, outcome: "held" as const, org: true as const };
     expect(heldByRuleLine({ customRule: notice })).toEqual({ label: "Paused by your organization's \"Ask first\" rule", target: "« anything that reads the help desk »" });
-    const html = render(createElement(ApprovalCard, { bot: { name: "Scout" }, message: message({ customRule: notice }) }));
-    expect(html).toContain("data-held-by-rule");
+    const html = render(createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Scout" }, message: message({ customRule: notice }) }));
+    expect(html).toContain('data-custom-rule-notice="held"');
     expect(html).toContain("Paused by your organization");
     expect(html).toContain("anything that reads the help desk");
   });
 
   it("names the person's own Ask first rule; a plain card keeps its usual line", () => {
-    const html = render(createElement(ApprovalCard, { bot: { name: "Scout" }, message: message({ heldRule: { description: "View tickets" } }) }));
+    const html = render(createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Scout" }, message: message({ heldRule: { description: "View tickets" } }) }));
     expect(html).toContain("Paused by your");
     expect(html).toContain("« View tickets »");
-    expect(render(createElement(ApprovalCard, { bot: { name: "Scout" }, message: message({}) }))).toContain("Waiting for your approval");
+    expect(render(createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Scout" }, message: message({}) }))).toContain("data-approval-actions");
   });
 });

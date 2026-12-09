@@ -78,7 +78,7 @@ export function ChatView({ bot: stored, side }: { bot: Bot; side?: SideChat }) {
     pendingQueued: session.pendingQueued,
     canWrite: session.canWrite,
     openPage: session.openPage,
-    pageStage: session.pageStage,
+    pageCover: session.pageCover,
     composerDockHeight: session.composerDock.height,
     liveTurns: transcript.liveTurns,
   });

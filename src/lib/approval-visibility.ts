@@ -1,0 +1,273 @@
+import { useCallback, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import type { Message } from "@/state/store";
+
+const blocked = '[inert], [aria-hidden="true"], [hidden]';
+const column = "[data-approval-column]";
+const layer = "[data-approval-layer]";
+const rescue = "[data-approval-rescue]";
+const entryControl = 'textarea, [contenteditable="true"], [data-exchange-close-chat]';
+
+type Source = { element: HTMLElement; ids: readonly string[]; fallback: boolean };
+type Destination = { node: HTMLElement; floating?: boolean };
+type Location = { element: HTMLElement; fallback: boolean };
+const sources = new Map<HTMLElement, Source>();
+const layers = new Map<HTMLElement, number>();
+let answered = new Set<string>();
+const reserved = new Set<string>();
+const listeners = new Set<() => void>();
+let frame: number | undefined;
+let stopWatching: (() => void) | undefined;
+let resizeObserver: ResizeObserver | undefined;
+const motion = new Set<Animation>();
+let snapshot = {
+  locations: new Map<string, Location>(),
+  destinations: new Map<HTMLElement, Destination>(),
+  jumps: new Map<string, HTMLElement>(),
+  answered,
+  modal: false,
+  staticMarkup: false,
+};
+const serverSnapshot = { ...snapshot, staticMarkup: true };
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function live(element: HTMLElement) {
+  return element.isConnected && !element.closest(blocked);
+}
+
+function hit(element: HTMLElement) {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  if (width <= 0 || height <= 0) return null;
+  const document = element.ownerDocument;
+  const x = left + width / 2;
+  const y = top + height / 2;
+  if (element.closest(rescue)) return document.elementFromPoint?.(x, y) ?? null;
+  return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue)) ?? null;
+}
+
+/** Probe the real controls at their laid-out positions. The inactive set
+ * keeps its geometry, but stays invisible and inert outside this sync read. */
+function onScreen(element: HTMLElement) {
+  const group = element.querySelector<HTMLElement>("[data-approval-buttons]");
+  if (!group) return false;
+  const buttons = group.querySelectorAll<HTMLElement>(
+    'button:not(:disabled):not([data-x-draft] button), [data-x-discard]:not(:disabled), [data-x-post-button]:not(:disabled)',
+  );
+  if (!buttons.length) return false;
+  const inert = group.hasAttribute("inert");
+  if (inert) group.removeAttribute("inert");
+  try {
+    return Array.from(buttons).every((button) => button.contains(hit(button)));
+  } finally {
+    if (inert) group.setAttribute("inert", "");
+  }
+}
+
+function frontLayers() {
+  const front = new Map<Element, { node: HTMLElement; rank: number }>();
+  for (const [node, rank] of layers) {
+    const scope = node.closest(column);
+    if (!scope || !live(node)) continue;
+    const current = front.get(scope);
+    if (!current || rank > current.rank || (rank === current.rank && current.node.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      front.set(scope, { node, rank });
+    }
+  }
+  return front;
+}
+
+function sameEntries<K, V>(before: Map<K, V>, after: Map<K, V>, equal: (a: V, b: V) => boolean) {
+  return before.size === after.size && [...after].every(([key, value]) => {
+    const old = before.get(key);
+    return old !== undefined && equal(old, value);
+  });
+}
+
+function publish({ deferFallback = false } = {}) {
+  const locations = new Map<string, Location>();
+  const destinations = new Map<HTMLElement, Destination>();
+  const jumps = new Map<string, HTMLElement>();
+  const front = frontLayers();
+  const modal = [...layers].some(([node, rank]) => rank === Infinity && live(node));
+  const choices = new Map<string, { source: Source; surface: Element | null; native: boolean }>();
+  for (const source of sources.values()) {
+    if (modal || !source.fallback) continue;
+    const { element } = source;
+    const scope = element.closest<HTMLElement>(column);
+    const sheet = scope && front.get(scope)?.node;
+    const surface = sheet ? sheet.closest(layer) ?? sheet.parentElement : scope;
+    const native = !sheet || Boolean(surface?.contains(element));
+    if (native && !live(element)) continue;
+    if (scope) {
+      const dock = sheet ? surface : element.closest("[data-composer-dock]") ?? element.parentElement;
+      const anchor = dock?.querySelector<HTMLElement>(entryControl);
+      const cover = anchor && hit(anchor);
+      if (dock && cover && !dock.contains(cover) && scope.contains(cover)) {
+        destinations.set(element, { node: scope, floating: true });
+      } else if (sheet && !native) {
+        destinations.set(element, { node: sheet });
+      }
+    }
+    for (const id of source.ids) {
+      if (!choices.has(id) || (native && !choices.get(id)?.native)) choices.set(id, { source, surface, native });
+    }
+  }
+  for (const [id, { source }] of choices) {
+    if (!answered.has(id) && (!deferFallback || snapshot.locations.get(id)?.element === source.element)) locations.set(id, source);
+  }
+  for (const source of sources.values()) {
+    const { element } = source;
+    if (modal || source.fallback || !live(element)) continue;
+    const scope = element.closest(column);
+    const sheet = scope && front.get(scope)?.node;
+    const surface = sheet ? sheet.closest(layer) ?? sheet.parentElement : scope;
+    if (sheet && !surface?.contains(element)) continue;
+    for (const id of source.ids) {
+      if (answered.has(id) || locations.get(id)?.fallback === false) continue;
+      const choice = choices.get(id);
+      if (!choice || (choice.surface === surface && onScreen(element))) {
+        locations.set(id, source);
+        jumps.delete(id);
+      } else if (choice.surface === surface && !destinations.get(choice.source.element)?.floating) {
+        jumps.set(id, element);
+      }
+    }
+  }
+  if (sameEntries(snapshot.locations, locations, (a, b) => a.element === b.element && a.fallback === b.fallback)
+    && sameEntries(snapshot.destinations, destinations, (a, b) => a.node === b.node && a.floating === b.floating)
+    && sameEntries(snapshot.jumps, jumps, (a, b) => a === b) && snapshot.modal === modal
+    && snapshot.answered === answered) return;
+  snapshot = { locations, destinations, jumps, answered, modal, staticMarkup: false };
+  for (const listener of listeners) listener();
+}
+
+function requestSample() {
+  if (frame === undefined) frame = requestAnimationFrame(() => {
+    frame = undefined;
+    publish();
+    for (const animation of motion) {
+      if (animation.playState !== "running") motion.delete(animation);
+    }
+    if (motion.size && stopWatching) requestSample();
+  });
+}
+
+// An approval can move with its scroller, a portal, a resize, or an
+// animating overlay. Coalesce those changes and leave a static chat idle.
+function watchLayout() {
+  const listener = () => requestSample();
+  const events = ["scroll", "resize", "load", "transitionend", "transitioncancel", "animationend", "animationcancel"];
+  for (const event of events) window.addEventListener(event, listener, true);
+  const moving = (event: Event) => {
+    if (!(event.target instanceof Element)) return;
+    for (const animation of event.target.getAnimations()) {
+      const effect = animation.effect;
+      if (!(effect instanceof KeyframeEffect) || !Number.isFinite(effect.getComputedTiming().endTime)) continue;
+      if (effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) =>
+        /^(transform|translate|rotate|scale|width|height|minWidth|maxWidth|minHeight|maxHeight|inset|top|left|right|bottom|margin|padding|grid|clip|visibility|zIndex)/.test(property)))) {
+        motion.add(animation);
+      }
+    }
+    requestSample();
+  };
+  window.addEventListener("transitionstart", moving, true);
+  window.addEventListener("animationstart", moving, true);
+  const mutations = new MutationObserver((entries) => {
+    if (entries.some(({ target, attributeName }) =>
+      attributeName !== "inert" || !(target as Element).hasAttribute("data-approval-buttons"))) requestSample();
+  });
+  mutations.observe(document.documentElement, {
+    subtree: true, childList: true, characterData: true,
+    attributeFilter: ["class", "style", "inert", "aria-hidden", "hidden", "open"],
+  });
+  resizeObserver = new ResizeObserver(listener);
+  document.fonts?.addEventListener("loadingdone", listener);
+  return () => {
+    for (const event of events) window.removeEventListener(event, listener, true);
+    window.removeEventListener("transitionstart", moving, true);
+    window.removeEventListener("animationstart", moving, true);
+    motion.clear();
+    mutations.disconnect();
+    resizeObserver?.disconnect();
+    resizeObserver = undefined;
+    document.fonts?.removeEventListener("loadingdone", listener);
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+  };
+}
+
+function update() {
+  const pending = [...sources.values()].some(({ ids }) => ids.some((id) => !answered.has(id)));
+  if (pending) {
+    stopWatching ??= watchLayout();
+    resizeObserver?.disconnect();
+    for (const { element } of sources.values()) {
+      resizeObserver?.observe(element);
+      const scope = element.closest(column) ?? element.parentElement;
+      if (scope) resizeObserver?.observe(scope);
+    }
+    requestSample();
+  } else {
+    stopWatching?.();
+    stopWatching = undefined;
+  }
+  // Let the transcript finish its first scroll and layout before adding a
+  // reminder. Existing surfaces still withdraw synchronously when covered.
+  publish({ deferFallback: pending });
+}
+
+/** A covering layer registers the slot where the underlying chat's cards go.
+ * Higher ranks follow the column's stacking order. Settings blocks the column. */
+export function useApprovalLayer(rank: number) {
+  return useCallback((element: HTMLElement | null) => {
+    if (!element) return;
+    layers.set(element, rank);
+    update();
+    return () => { layers.delete(element); update(); };
+  }, [rank]);
+}
+
+export function useApprovalLocations() {
+  return useSyncExternalStore(subscribe, () => snapshot, () => serverSnapshot);
+}
+
+export function approvalSurfaceKey(message: Message) {
+  return message.card?.approvalOrigin?.messageId ?? message.id;
+}
+
+// Rule saves can start before the response request. Hold the decision
+// across surface changes while the rule is being written.
+export function reserveApproval(id: string, source?: HTMLElement) {
+  publish();
+  if (snapshot.modal || answered.has(id) || reserved.has(id) || snapshot.locations.get(id)?.element !== source) return false;
+  reserved.add(id);
+  return true;
+}
+
+export function settleApproval(id: string) {
+  reserved.delete(id);
+  answered = new Set(answered).add(id);
+  update();
+}
+
+export function reopenApproval(id: string) {
+  reserved.delete(id);
+  if (!answered.has(id)) return;
+  answered = new Set(answered);
+  answered.delete(id);
+  update();
+}
+
+export function useApprovalSurface(ref: RefObject<HTMLElement | null>, ids: readonly string[], fallback: boolean) {
+  const idKey = ids.join("\u0000");
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!idKey || !element) return;
+    sources.set(element, { element, ids: idKey.split("\u0000"), fallback });
+    update();
+    return () => { sources.delete(element); update(); };
+  }, [ref, idKey, fallback]);
+}

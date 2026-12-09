@@ -65,6 +65,8 @@ struct ChatView: View {
         return Binding(get: { model.text }, set: { if model.text != $0 { model.text = $0 } })
     }
     @State var revealedMessageId: String?
+    @State var visibleApprovalIds: Set<String> = []
+    @State var approvalViewport: CGRect = .zero
     /// Rows and conversation lines kept between renders (#3017, L01).
     @State var layoutMemo = TranscriptLayoutMemo()
     /// The row the "New" line sits above, set when an unread chat opens.
@@ -291,10 +293,14 @@ struct ChatView: View {
     var focusTarget: String? {
         guard let id = session.focusedMessageId else { return nil }
         let transcript = messages
-        if let hit = layoutMemo.focus, hit.id == id, hit.messages == transcript { return hit.found ? id : nil }
-        let found = transcript.contains(where: { $0.id == id })
-        layoutMemo.focus = (id, transcript, found)
-        return found ? id : nil
+        let found: Bool
+        if let hit = layoutMemo.focus, hit.id == id, hit.messages == transcript {
+            found = hit.found
+        } else {
+            found = transcript.contains(where: { $0.id == id })
+            layoutMemo.focus = (id, transcript, found)
+        }
+        return found || earlierApprovals.contains(where: { $0.message.id == id }) ? id : nil
     }
 
     /// #3689: the asks the pinned card over the composer holds while they
@@ -367,6 +373,11 @@ struct ChatView: View {
         // non-terminating type substitution") when archiving Release.
         AnyView(screen)
         .environment(\.chatLatency, session.chatLatency)
+        .environment(\.inlineApprovalViewport, approvalViewport)
+        .environment(\.inlineApprovalVisibility, session.account?.canWrite(in: threadId) == false ? nil : { id, visible in
+            if visible { visibleApprovalIds.insert(id) }
+            else { visibleApprovalIds.remove(id) }
+        })
         // "Use bot color as accent": this bot's colour while its chat is open
         .modifier(OpenBotAccent(color: current.isBot ? current.color : nil, name: current.isBot ? current.name : nil))
         // The iPad desktop shell: the exchange is a page over the chat
@@ -1014,6 +1025,7 @@ struct ChatView: View {
                 // iPad desktop: an open find bar sits in the column's flow,
                 // so the transcript is cut under it (ChatView.tsx)
                 .modifier(DesktopFindClip(open: desktopChat != nil && finder.isOpen && session.surfaceGate.allows(.findInConversation)))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { approvalViewport = $0 }
                 .overlay(alignment: .top) {
                     // the desktop's header floats over the transcript, unfaded
                     if desktopChat == nil {
@@ -1148,9 +1160,13 @@ struct ChatView: View {
                 // focus (a routine run's card) gets its page after the focus
                 // is set, and the jump must still land then
                 .task(id: focusTarget) {
-                    guard let focused = session.focusedMessageId,
-                          messages.contains(where: { $0.id == focused })
-                    else { return }
+                    guard let focused = focusTarget else { return }
+                    if !messages.contains(where: { $0.id == focused }) {
+                        follow.pause()
+                        proxy.scrollTo(focused, anchor: .center)
+                        session.consumeFocus(focused)
+                        return
+                    }
                     // #3689: an ask the pinned card holds is not drawn here
                     // while it waits: the jump lands on the words before it
                     let messageId = PinnedWaiting.focus(messages, messageId: focused, held: pinnedHeld)

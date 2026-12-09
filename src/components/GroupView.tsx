@@ -185,7 +185,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
     // (src/lib/view-transitions.ts), it opens in place like a 1:1.
     // data-room-bubble: my bubble keeps the skin's accent, or the brand's when
     // the skin's is a neutral (src/styles/skin-bubble.css, roomBubbleColors).
-    <Root data-room-view="" data-room-bubble="" className="app-glow relative flex h-full min-w-0 flex-1 bg-app" aria-label={pane?.label} data-side-chat={pane ? "" : undefined}>
+    <Root data-room-view="" data-room-bubble="" data-approval-column="" className="app-glow relative flex h-full min-w-0 flex-1 bg-app" aria-label={pane?.label} data-side-chat={pane ? "" : undefined}>
       <ExchangeColumnProvider node={exchangeColumnNode}>
       <div ref={exchangeColumnRef} className="relative isolate flex min-w-0 flex-1 flex-col">
       {!pane && <GroupCallOverlay group={group} members={members} />}

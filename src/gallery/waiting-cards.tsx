@@ -95,7 +95,7 @@ function Pair({ id, label, children }: { id: string; label: string; children: Re
     <section data-variant={id} className="grid grid-cols-2 gap-6 p-4">
       <div className="flex flex-col items-start gap-2">
         <div className="text-[11px] text-ink-tertiary">{FR ? "Voisine conforme : carte d'approbation (#3414)" : "Conforming neighbour: approval card (#3414)"}</div>
-        <ApprovalCard bot={{ name: "Atlas" }} message={NEIGHBOUR} />
+        <ApprovalCard threadId="example" bot={{ name: "Atlas" }} message={NEIGHBOUR} />
       </div>
       <div className="flex flex-col items-start gap-2">
         <div className="text-[11px] text-ink-tertiary">{label}</div>
@@ -127,8 +127,8 @@ function Preview() {
           <div className="w-full max-w-[600px]"><PendingApprovalBox approvals={pendingApprovals([approval("a")])} threadId="t" botFor={() => BOT} onCancelTurn={noop} /></div>
         </Pair>
         <Pair id="approval-folded" label={FR ? "Approbation, passée puis expirée" : "Approval, skipped then expired"}>
-          <ApprovalCard bot={BOT} message={approval("a2", { answered: "skipped", skipped: true })} />
-          <ApprovalCard bot={BOT} message={approval("a3", { expired: true })} />
+          <ApprovalCard threadId="example" bot={BOT} message={approval("a2", { answered: "skipped", skipped: true })} />
+          <ApprovalCard threadId="example" bot={BOT} message={approval("a3", { expired: true })} />
         </Pair>
         <Pair id="choice" label={FR ? "Question à choix" : "Choice question"}>
           <QuestionCard threadId="t" bot={BOT} message={question("c", FR ? ["Oui, mets-les en pause", "Non, garde-les actifs"] : ["Yes, pause them", "No, keep them on"])} />

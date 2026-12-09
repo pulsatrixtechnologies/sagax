@@ -7,7 +7,7 @@
  * #4204: case=window opens a team bot's task over the chat (CodingChat,
  * its own composer and pinned card) while that bot's question waits: drawn
  * once, on the window's pinned card, never also in a "Waiting on you" head.
- * ?lang=fr|en&skin=<id>&case=question|two|approval|answered|room|window */
+ * ?lang=fr|en&skin=<id>&case=question|two|approval|approval-tail|answered|room|window */
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { loadLocale } from "../lib/i18n";
@@ -63,7 +63,8 @@ function approval(answered?: "allow"): Message {
   return {
     id: "a1", role: "bot", kind: "options", at: at + 180_000, text: "", from,
     card: { requestId: "req-a1", tool: "mcp__sagax-environment__run_command", mcpTool: "mcp__sagax-environment__run_command", title: "", subtitle: COMMAND,
-      toolInput: JSON.stringify({ command: COMMAND }), options: ["Allow", "Deny"], ...(answered ? { answered } : {}) },
+      toolInput: JSON.stringify({ command: COMMAND }), options: ["Allow", "Deny"],
+      ...(which === "approval-tail" ? { allowSession: true } : {}), ...(answered ? { answered } : {}) },
   } as unknown as Message;
 }
 const person: Message = { id: "u1", role: "user", kind: "text", at, text: fr ? "Prépare la migration de ce soir." : "Get tonight's migration ready." };
@@ -80,6 +81,10 @@ const taskMessages: Message[] = [
 ];
 const taskItem = { id: `thread:${taskThread}`, kind: "session", botId: "iris", botName: "Iris", title: fr ? "Trier le tableau de soutien" : "Sort the help desk board", status: "waiting", startedAt: at, updatedAt: at + 60_000, threadId: taskThread, steps: [], stepsTruncated: false, files: [], children: [], canStop: false };
 
+const history = Array.from({ length: 24 }, (_, index): Message => ({
+  id: `history-${index}`, role: index % 2 === 0 ? "user" : "bot", kind: "text",
+  at: at - (24 - index) * 60_000, text: `Review note ${index + 1} for the migration.`,
+}));
 const messages: Message[] = windowed ? [person, words, after]
   : which === "tickets" ? [person, ...[101, 102, 103].map((ticket): Message => ({
     id: `ticket-${ticket}`, role: "bot", kind: "options", at: at + ticket * 1000,
@@ -87,6 +92,7 @@ const messages: Message[] = windowed ? [person, words, after]
       subtitle: fr ? "Que veux-tu faire?" : "What would you like to do?", options: fr ? ["Je m’en occupe", "Me le rappeler demain"] : ["I'll handle it", "Remind me tomorrow"] },
   }))]
   : which === "two" ? [person, words, question(), second(), after]
+  : which === "approval-tail" ? [...history, person, words, approval()]
   : which === "approval" ? [person, words, approval(), after]
   : which === "answered" ? [person, words, question(CHOICES[1]), approval("allow"), after]
   : [person, words, question(), after];

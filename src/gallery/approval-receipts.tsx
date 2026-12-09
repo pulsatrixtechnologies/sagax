@@ -38,7 +38,7 @@ function Gallery() {
   return (
     <div className="min-h-screen bg-canvas p-6 text-ink">
       <div className="mx-auto flex max-w-[760px] flex-col gap-2" data-shot="approval-receipts">
-        {rows.map((message) => <ApprovalCard key={message.id} bot={bot} message={message} />)}
+        {rows.map((message) => <ApprovalCard threadId="example" key={message.id} bot={bot} message={message} />)}
         <PendingApprovalBox approvals={[pending]} threadId="thread-main" botFor={() => bot} onCancelTurn={() => {}} />
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { useApprovalLayer } from "@/lib/approval-visibility";
 import type { Dispatch, RefObject } from "react";
 import { BotAvatar } from "../Avatar";
 import { Composer, interruptTurnAction } from "../Composer";
@@ -41,7 +42,6 @@ export function ChatViewPagePanel({
   setPageChatSurface,
   pageChatWide,
   pageCover,
-  pageStage,
   composerDockRef,
   messages,
   latestPageVersion,
@@ -70,7 +70,6 @@ export function ChatViewPagePanel({
   setPageChatSurface: (surface: PageChatSurface) => void;
   pageChatWide: boolean;
   pageCover: boolean;
-  pageStage: boolean;
   composerDockRef: RefObject<HTMLDivElement | null>;
   messages: Message[];
   latestPageVersion: number | undefined;
@@ -83,8 +82,10 @@ export function ChatViewPagePanel({
   lastUserMessageHasAttachments: boolean;
   setEditingId: (id: string | null) => void;
 }) {
+  const approvalSlot = useApprovalLayer(pageCover ? 40 : 0);
   return (
     <div
+      data-approval-layer={pageCover ? "" : undefined}
       data-page-panel={openPage.pageId}
       data-page-surface-mode={pageChatSurface}
       className={cn(
@@ -132,13 +133,14 @@ export function ChatViewPagePanel({
         // The docked composer sits at the page's foot, on its ground with a
         // bot chat's bottom fade over the app's last row (PageSurface puts it
         // in ChatBottomEdge, M-20261207-049): the app ends above it.
-        footer={pageStage ? (
+        footer={pageCover ? (
           <div
             ref={composerDockRef}
             data-composer-dock=""
             data-page-stage-chat="docked"
             className="pointer-events-none"
           >
+            <div ref={approvalSlot} className="contents" />
             <PageBotStatus
               status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}
               name={bot.name}

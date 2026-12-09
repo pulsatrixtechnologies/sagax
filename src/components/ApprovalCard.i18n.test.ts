@@ -48,15 +48,12 @@ describe("German approval cards", () => {
     setLocale("de");
     const { message } = commandApproval();
 
-    const markup = renderToStaticMarkup(createElement(ApprovalCard, {
-      bot: { name: "Mochi" } as Bot,
-      message,
-    }));
-
-    // one card per request (2026-10-15): the composer's box asks, the
-    // thread keeps a waiting line
-    expect(markup).toContain("data-approval-waiting");
-    expect(markup).not.toContain("Mochi möchte einen Befehl ausführen");
+    const markup = renderToStaticMarkup(createElement(StoreProvider, { children: createElement(ApprovalCard, {
+      threadId: "example-thread", bot: { name: "Mochi" }, message,
+    }) }));
+    expect(markup).toContain('data-inline-approval="approval-card"');
+    expect(markup).toContain("Mochi");
+    expect(markup).toContain("Einmal erlauben");
     const { pending } = commandApproval();
     const strip = renderToStaticMarkup(createElement(PendingApprovalPanel, { pending, count: 1, index: 0, bot: { name: "Mochi" } as Bot }));
     expect(strip).toContain("Mochi möchte einen Befehl ausführen");
@@ -66,7 +63,7 @@ describe("German approval cards", () => {
     setLocale("de");
     const { message } = commandApproval("deny");
 
-    const markup = renderToStaticMarkup(createElement(ApprovalCard, { message }));
+    const markup = renderToStaticMarkup(createElement(ApprovalCard, { threadId: "example-thread", message }));
 
     expect(markup).toContain("Abgelehnt");
   });
@@ -164,15 +161,12 @@ describe("Brazilian Portuguese approval cards", () => {
     setLocale("pt-BR");
     const { message } = commandApproval();
 
-    const markup = renderToStaticMarkup(createElement(ApprovalCard, {
-      bot: { name: "Mochi" } as Bot,
-      message,
-    }));
-
-    // one card per request (2026-10-15): the composer's box asks, the
-    // thread keeps a waiting line
-    expect(markup).toContain("data-approval-waiting");
-    expect(markup).not.toContain("Mochi quer executar um comando");
+    const markup = renderToStaticMarkup(createElement(StoreProvider, { children: createElement(ApprovalCard, {
+      threadId: "example-thread", bot: { name: "Mochi" }, message,
+    }) }));
+    expect(markup).toContain('data-inline-approval="approval-card"');
+    expect(markup).toContain("Mochi");
+    expect(markup).toContain("Permitir uma vez");
     const { pending } = commandApproval();
     const strip = renderToStaticMarkup(createElement(PendingApprovalPanel, { pending, count: 1, index: 0, bot: { name: "Mochi" } as Bot }));
     expect(strip).toContain("Mochi quer executar um comando");
@@ -182,7 +176,7 @@ describe("Brazilian Portuguese approval cards", () => {
     setLocale("pt-BR");
     const { message } = commandApproval("deny");
 
-    const markup = renderToStaticMarkup(createElement(ApprovalCard, { message }));
+    const markup = renderToStaticMarkup(createElement(ApprovalCard, { threadId: "example-thread", message }));
 
     expect(markup).toContain("Negado");
   });

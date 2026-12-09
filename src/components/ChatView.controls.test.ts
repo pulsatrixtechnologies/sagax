@@ -416,8 +416,12 @@ describe("thread control placement", () => {
       expect(markup).toContain("1Password");
       expect(markup).toContain("boom");
       expect(markup).toContain("Messaged Ada");
-      expect(markup).toContain("Allow once");
-      expect(markup).toContain("run a command");
+      // The approval keeps its action and command under the bot's name
+      // in the conversation card, even when the ordinary tool chips are hidden.
+      expect(markup).toContain('data-inline-approval="ask"');
+      expect(markup).toContain('data-approval-title=""><span aria-live="polite">Run a command</span>');
+      expect(markup).toContain('data-approval-command="">ls</code>');
+      expect(markup).toMatch(/data-approval-actions="inline"[\s\S]*?Allow once<\/button>/);
       expect(markup).toContain("a.json");
       expect(markup).toContain("done");
     } finally {

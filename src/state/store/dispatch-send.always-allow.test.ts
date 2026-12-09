@@ -1,10 +1,12 @@
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock("./api", async (original) => ({ ...await original<typeof import("./api")>(), api }));
 
 import { dispatchSendEffects } from "./dispatch-send";
 import type { DispatchEnv } from "./dispatch-types";
+
+beforeEach(() => { api.mockReset(); });
 
 it("a failed durable Always allow save leaves the request open and reports the error on the card", async () => {
   api.mockRejectedValue(new Error("Approval rule storage is unavailable."));
@@ -34,5 +36,24 @@ it("a failed durable Always allow save leaves the request open and reports the e
     settle: { answered: undefined, alwaysAllowed: undefined, ruleSaveError: "Approval rule storage is unavailable." },
     resumes: true,
   });
-  expect(api).toHaveBeenCalledExactlyOnceWith("/api/bots/bot-nimbus", expect.objectContaining({ method: "PATCH" }));
+  expect(api).toHaveBeenCalledExactlyOnceWith("/api/bots/bot-nimbus/always-allow", expect.objectContaining({ method: "POST" }));
+});
+
+it.each([true, false])("appends a grant before answering (task: %s)", async (task) => {
+  const bot = { id: "bot-nimbus", alwaysAllow: ["library:read", "library:search"], tasks: task ? [{ threadId: "demo-thread" }] : [] };
+  const key = "library:export";
+  api.mockResolvedValue({});
+  dispatchSendEffects({
+    type: "decideRequest", threadId: "demo-thread", requestId: "demo-approval", behavior: "allow", alwaysAllow: { botId: bot.id, key },
+  }, {
+    stateRef: { current: { bots: [bot] } }, waitForExecutionSettings: async () => {}, showError: vi.fn(), executionBotsBeforeAction: [],
+  } as unknown as DispatchEnv);
+
+  await expect.poll(() => api.mock.calls.length).toBe(2);
+  expect(api.mock.calls[0]).toEqual(task
+    ? ["/api/bots/bot-nimbus/always-allow", { method: "POST", body: JSON.stringify({ threadId: "demo-thread", allowKey: key }) }]
+    : ["/api/bots/bot-nimbus", { method: "PATCH", body: JSON.stringify({ alwaysAllow: { add: key } }) }]);
+  expect(api.mock.calls[1]).toEqual(["/api/threads/demo-thread/respond", {
+    method: "POST", body: JSON.stringify({ requestId: "demo-approval", behavior: "allow" }),
+  }]);
 });

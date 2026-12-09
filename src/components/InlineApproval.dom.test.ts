@@ -1,0 +1,118 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import type { Message } from "@/state/store";
+import { pendingApprovals, PendingApprovalBox } from "./PendingApproval";
+import { InlineApproval } from "./InlineApproval";
+
+const send = vi.hoisted(() => vi.fn());
+vi.mock("@/state/store", async (original) => ({
+  ...await original<typeof import("@/state/store")>(),
+  useStore: () => ({ dispatch: send }),
+}));
+vi.mock("@/state/store-selector", async (original) => ({
+  ...await original<typeof import("@/state/store-selector")>(),
+  useStoreDispatch: () => send,
+}));
+vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
+vi.mock("@/lib/org-approval-policy", () => ({
+  useOrgApprovalPolicy: () => ({ alwaysAllow: true, orgRules: 0 }),
+  noteOrgAlwaysAllowOff: () => {},
+}));
+
+const bot = { id: "example-bot", name: "Ledger Agent" };
+const held = (expiresAt: number): Message => ({
+  id: "approval", role: "bot", kind: "options", at: 1,
+  card: {
+    title: "Approval needed", subtitle: "Read a report", tool: "library.read",
+    toolInput: '{"reportName":"June report","copies":3}',
+    options: ["Allow", "Deny"], requestId: "request", expiresAt,
+    ownerRule: { tool: "library.read", scope: { report: "June report" }, description: "Read the June report" },
+  },
+});
+
+const host = document.createElement("div");
+let root: ReturnType<typeof createRoot>;
+function show(message: Message) {
+  document.body.append(host);
+  root = createRoot(host);
+  flushSync(() => root.render(createElement(InlineApproval, { pending: pendingApprovals([message])[0]!, threadId: "report-thread", bot })));
+}
+
+afterEach(() => {
+  if (root) flushSync(() => root.unmount());
+  host.remove();
+  send.mockClear();
+  vi.unstubAllGlobals();
+});
+
+it("shows the real arguments and sends a durable rule from its own Always allow button", () => {
+  const expiry = Date.now() + 60_000;
+  show(held(expiry));
+  expect(host.textContent).toContain("Ledger Agent");
+  expect(host.textContent).toContain("June report");
+  expect(host.querySelector("time")?.dateTime).toEqual(new Date(expiry).toISOString());
+  const always = host.querySelector<HTMLButtonElement>("[data-always-allow]");
+  expect(always?.closest("[data-inline-approval]")).toBeTruthy();
+  flushSync(() => always!.click());
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    type: "decideRequest", threadId: "report-thread", requestId: "request", behavior: "allow", rule: "allow",
+    settle: expect.objectContaining({ ruleSaved: expect.objectContaining({ behavior: "allow" }) }),
+  }));
+});
+
+it("focuses the team setup dismissal when its inline actions become live", () => {
+  const message = held(Date.now() + 60_000);
+  show({ ...message, id: "team-setup", card: {
+    ...message.card!, options: ["Apply", "Cancel"], teamSetupRequest: {
+      version: 1, requestId: "request", botId: bot.id, threadId: "report-thread",
+      reason: "Set up a review team", createdAt: 1, requesterRevision: "1",
+      operations: [], newTeams: ["Review"],
+    },
+  } });
+  const dismiss = host.querySelector("[data-approval-actions] button");
+  expect(dismiss?.textContent).toBe("Cancel");
+  expect(document.activeElement).toBe(dismiss);
+});
+
+it("shows the expired state without active decision controls", () => {
+  show(held(Date.now() - 1000));
+  expect(host.textContent).toContain("Expired");
+  expect(host.querySelector("[data-approval-actions]")).toBeNull();
+});
+
+it("holds a custom rule decision while the durable write is in flight", async () => {
+  const base = held(Date.now() + 60_000);
+  const message = { ...base, id: "custom-approval", card: {
+    ...base.card!, ownerRule: undefined,
+    customRuleCandidate: { when: "Read monthly library reports", risks: [] },
+  } };
+  let saved!: (response: Response) => void;
+  const save = vi.fn((_path: string, _options?: RequestInit) => new Promise<Response>((resolve) => { saved = resolve; }));
+  vi.stubGlobal("fetch", save);
+  show(message);
+  const always = host.querySelector<HTMLButtonElement>("[data-always-allow]")!;
+  const once = host.querySelector<HTMLButtonElement>("[data-approval-actions] button:last-child")!;
+  flushSync(() => { always.click(); once.click(); });
+  expect(save).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(save.mock.calls[0]?.[1]?.body ?? "{}"))).toMatchObject({ behavior: "allow", when: "Read monthly library reports" });
+  expect(send).not.toHaveBeenCalled();
+  await act(async () => saved(new Response("{}", { headers: { "content-type": "application/json" } })));
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "decideRequest", behavior: "allow" }));
+  expect(host.querySelector("[data-approval-actions]")).toBeNull();
+});
+
+it("shares a decision with a task or routine head before the composer loads it", () => {
+  const pending = pendingApprovals([{ ...held(Date.now() + 60_000), id: "head-approval" }])[0]!;
+  const threadId = "report-thread";
+  document.body.append(host);
+  root = createRoot(host);
+  flushSync(() => root.render(createElement(PendingApprovalBox, { approvals: [pending], threadId, botFor: () => undefined, onCancelTurn: () => {} })));
+  const once = host.querySelector<HTMLButtonElement>("[data-approval-actions] button:last-child")!;
+  flushSync(() => { once.click(); once.click(); });
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "decideRequest", behavior: "allow" }));
+  flushSync(() => root.render(createElement(InlineApproval, { pending, threadId, bot })));
+  expect(host.querySelector("[data-approval-actions]")).toBeNull();
+});

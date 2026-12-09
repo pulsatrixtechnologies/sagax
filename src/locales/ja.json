@@ -51,6 +51,7 @@
   "usage.breakdown.segmentAria": "ターンの内訳",
   "usage.breakdown.chartAria": "1日あたりのターン",
   "settings.section.usage": "使用状況",
+  "settings.account.team": "チーム",
   "settings.profile.title": "プロフィール",
   "settings.profile.subtitle": "サイドバーに表示されます。入力するそばから保存されます。",
   "settings.profile.name": "あなたの名前",

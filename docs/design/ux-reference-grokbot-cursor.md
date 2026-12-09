@@ -3114,7 +3114,9 @@ M-20261208-070). Tests: `src/components/SettingsSubPage.test.ts`,
 
 #### Settings split: Account, Security, Vault, Models, Voice (2026-10-28)
 
-Account keeps the account (who is signed in, name, photo, About me,
+The account card shows the signed-in organization on its own Team line
+when a name is available (M-20261208-044). Account keeps the account (who is
+signed in, name, photo, About me,
 language, time zone) and what General held (server, default bot, tours,
 Advanced). Security (`security`) holds the security keys, the approvals that
 need a key, the person's approval rules (`MyApprovalRules`, paged with

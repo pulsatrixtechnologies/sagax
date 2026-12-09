@@ -179,8 +179,6 @@ function AutoInstallAwayRow() {
 // M-20261208-099: leave tool access available at its existing sub-page routes.
 const SHOW_MY_TOOL_ACCESS = false;
 const SHOW_PEOPLE_TOOL_ACCESS = false;
-// M-20261208-108: the saved choice continues to apply.
-const SHOW_PEOPLE_APART = false;
 
 export function SettingsModal() {
   const {

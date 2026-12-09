@@ -151,11 +151,11 @@ describe("who gets the welcome flow", () => {
     expect(gate({ hosted: false, canSave: true, cloudHome: true }).tree?.type).toBe(GuidedFirstRun);
   });
 
-  it("gives a hosted member a note instead, and nothing that writes the workspace config", async () => {
+  it("leaves the first hosted member tip to the sidebar and keeps the explicit replay note", async () => {
     const { tree, html } = gate({ hosted: true, canSave: false });
-    expect(tree?.type).toBe(SharedWorkspaceHint);
-    expect(html).toContain("Your team&#x27;s shared Sagax");
-    expect(html).not.toContain("role=\"dialog\"");
+    // D-20261208-035: the initial tip is now in the sidebar stack.
+    expect(tree).toBeNull();
+    expect(html).toBe("");
     fixture.values = [];
     const hint = render(() => SharedWorkspaceHint({ replay: false, onClose: vi.fn() }));
     const gotIt = (hint.tree!.props.children as Node[]).flatMap(function all(node): Node[] {
@@ -182,7 +182,7 @@ describe("who gets the welcome flow", () => {
 
   it("never opens the flow for a hosted member, even when the admin has not finished it", () => {
     store.state = { ...store.state, config: {} };
-    expect(gate({ hosted: true, canSave: false }).tree?.type).toBe(SharedWorkspaceHint);
+    expect(gate({ hosted: true, canSave: false }).tree).toBeNull();
     store.state = { ...store.state, welcomeOpen: true };
     const replay = gate({ hosted: true, canSave: false }).tree!;
     expect(replay.type).toBe(SharedWorkspaceHint);
@@ -205,7 +205,7 @@ describe("who gets the welcome flow", () => {
 
   it("treats a hosted workspace opened inside the desktop app like a browser", () => {
     vi.stubGlobal("window", REMOTE_PAGE);
-    expect(gate({ hosted: true, canSave: false }).tree?.type).toBe(SharedWorkspaceHint);
+    expect(gate({ hosted: true, canSave: false }).tree).toBeNull();
     const admin = gate({ hosted: true, canSave: true }).tree!;
     expect(admin.type).toBe(WelcomeFlow);
     expect(admin.props.hosted).toBe(true);

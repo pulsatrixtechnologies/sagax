@@ -101,7 +101,7 @@ export function updateView(s: UpdaterState | null, follow: UpdateFollow): Update
   return "problem-card";
 }
 
-export function UpdateBanner() {
+export function UpdateBanner({ noticesInStack = false }: { noticesInStack?: boolean } = {}) {
   // The updater learns how many bots work: a restart warns or waits for them.
   useReportUpdateActivity();
   const s = useUpdaterState();
@@ -113,8 +113,11 @@ export function UpdateBanner() {
   // the sidebar's update button asks for the dialog again after "Later"
   const requests = useUpdatePromptRequests();
   useEffect(() => {
-    if (requests > 0) setDismissed(null);
-  }, [requests]);
+    if (requests > 0) {
+      setDismissed(null);
+      if (noticesInStack) setFollow("done");
+    }
+  }, [requests, noticesInStack]);
 
   // The person's "Check for updates": follow it in the dialog. An update
   // already found (downloading, ready) is shown as it is, never checked again.
@@ -145,6 +148,8 @@ export function UpdateBanner() {
 
   const view = updateView(s, follow);
   if (!s || view === "none") return null;
+  // D-20261208-035: the passive offer and failures appear in the sidebar.
+  if (noticesInStack && !follow && (s.status === "downloaded" || s.status === "error")) return null;
   const key = `${s.status}:${s.version ?? ""}`;
   if (!follow && dismissed === key) return null;
 

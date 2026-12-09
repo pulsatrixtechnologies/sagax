@@ -145,10 +145,9 @@ import {
 } from "./SidebarThreadRow";
 import { SIDEBAR_RAIL_WIDTH, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { botListItemPointerIntent } from "@/lib/sidebar-selection";
-import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 import { PulsatrixMark } from "./PulsatrixMark";
 
-import { SidebarFoot, SidebarRailFoot } from "./SidebarFoot";
+import { SidebarFoot, SidebarFootExtras, SidebarRailFoot } from "./SidebarFoot";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
 import { useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
@@ -2629,7 +2628,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             if (target) openBotThread(dispatch, target, threadId, showThreads);
           }}
         />
-        <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
+        <SidebarFootExtras density={density} />
         {density === "icons" ? (
           <>
             {/* the wide foot's row, stacked: the avatar and the apps grid */}

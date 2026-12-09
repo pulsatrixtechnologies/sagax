@@ -64,7 +64,7 @@ export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
   // without admin scope is often the owner's own phone or browser, so it
   // gets no new note: the tour it cannot save simply does not open itself.
   if (hostedMember(viewer)) {
-    return remoteClient ? null : (
+    return remoteClient || !state.welcomeOpen ? null : (
       <SharedWorkspaceHint
         replay={state.welcomeOpen}
         onClose={() => {

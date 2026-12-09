@@ -18,7 +18,7 @@ export function sharedHintDismissed(): boolean {
   }
 }
 
-function rememberDismissed(): void {
+export function rememberSharedHintDismissed(): void {
   try {
     localStorage.setItem(DISMISSED_KEY, "1");
   } catch {
@@ -38,7 +38,7 @@ export function SharedWorkspaceHint({
   const titleId = useId();
   if (dismissed && !replay) return null;
   const close = () => {
-    rememberDismissed();
+    rememberSharedHintDismissed();
     setDismissed(true);
     onClose();
   };

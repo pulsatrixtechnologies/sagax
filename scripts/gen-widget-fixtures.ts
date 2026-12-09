@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { isSuggestionsWidget } from "../shared/widget-suggestions.ts";
 import { WIDGET_SAMPLES } from "../shared/widget-samples.ts";
 import { parseWidgetInput, widgetActions, widgetFields, widgetInitialValues, widgetScope, widgetToText, type WidgetPayload } from "../shared/widget.ts";
 
@@ -18,7 +19,7 @@ const messages: unknown[] = [];
 const expectations: Record<string, unknown> = {};
 
 function widgetMessage(id: string, payload: WidgetPayload, at: number) {
-  return { id, at, role: "bot", kind: "widget", text: widgetToText(payload.root), widget: payload };
+  return { id, at, role: "bot", kind: isSuggestionsWidget(payload.root) ? "text" : "widget", text: widgetToText(payload.root), widget: payload };
 }
 
 Object.entries(WIDGET_SAMPLES).forEach(([name, input], index) => {

@@ -385,5 +385,44 @@
         }
       }
     }
+  },
+  "widget-suggestions": {
+    "pressable": [
+      "n2",
+      "n3",
+      "n4",
+      "n5",
+      "n6"
+    ],
+    "onDevice": [],
+    "settles": [
+      "n2",
+      "n3",
+      "n4",
+      "n5",
+      "n6"
+    ],
+    "scopes": {
+      "n2": {
+        "fields": [],
+        "initial": {}
+      },
+      "n3": {
+        "fields": [],
+        "initial": {}
+      },
+      "n4": {
+        "fields": [],
+        "initial": {}
+      },
+      "n5": {
+        "fields": [],
+        "initial": {}
+      },
+      "n6": {
+        "fields": [],
+        "initial": {}
+      }
+    }
   }
 }

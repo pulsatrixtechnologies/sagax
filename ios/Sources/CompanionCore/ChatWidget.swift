@@ -488,7 +488,8 @@ public enum ChatWidgetRules {
 public extension Message {
     /// A widget row with a tree this build can draw.
     var drawableWidget: ChatWidgetPayload? {
-        guard kind == .widget, let widget, widget.root != nil else { return nil }
+        guard let widget, let root = widget.root else { return nil }
+        guard kind == .widget || (kind == .text && root.type == "Card" && root.string("presentation") == "suggestions") else { return nil }
         return widget
     }
 }

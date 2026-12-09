@@ -16,6 +16,8 @@ import {
   widgetActions, widgetAppAction, widgetFields, widgetInitialValues, widgetScope, widgetString, type WidgetBookingState, type WidgetField, type WidgetNode, type WidgetPayload, type WidgetSettled,
   type WidgetValues,
 } from "../../../shared/widget";
+import { isSuggestionsWidget } from "../../../shared/widget-suggestions";
+import { WidgetSuggestions } from "./WidgetSuggestions";
 import { ASK_QUIET_BUTTON, AskSettledLine, returnFocusToComposer } from "../AskCard";
 import { WidgetBody } from "./WidgetBody";
 import { WIDGET_COMPACT_BELOW, widgetActionUrl, WidgetButton, WidgetFormProvider, WidgetGlyph, type WidgetForm } from "./WidgetControls";
@@ -233,8 +235,9 @@ function WidgetCard({ botId, threadId, messageId, payload }: { botId: string; th
   const meta = widgetString(root, "meta");
   const status = root.status && typeof root.status === "object" ? root.status as { text?: unknown; icon?: unknown } : {};
   const statusText = typeof status.text === "string" ? status.text : undefined;
+  const suggestions = isSuggestionsWidget(root);
   const headed = Boolean(title || caption || meta || statusText);
-  const name = title ?? statusText ?? t("widget.aria.card");
+  const name = title ?? statusText ?? t(suggestions ? "widget.aria.suggestions" : "widget.aria.card");
   const form: WidgetForm = {
     uid,
     values,
@@ -273,7 +276,7 @@ function WidgetCard({ botId, threadId, messageId, payload }: { botId: string; th
         data-widget-compact={compact || undefined}
         className={cn("w-full text-start", WIDTH[widgetString(root, "size") ?? "lg"] ?? WIDTH.lg)}
       >
-        <div className={cn(SURFACE, pending !== undefined && "opacity-[0.55]")}>
+        <div className={cn(!suggestions && SURFACE, pending !== undefined && "opacity-[0.55]")}>
           {headed && (
             // the header of a question card (AskCard): the ask in 15px, a line on why in 13px, a quiet count on the right
             <div className={cn("flex items-start gap-3 px-4 pt-3.5", kids(root).length ? "pb-3" : "pb-3.5")}>
@@ -290,7 +293,7 @@ function WidgetCard({ botId, threadId, messageId, payload }: { botId: string; th
               {meta && <span dir="auto" className="mt-1 shrink-0 whitespace-nowrap text-[12px] leading-4 tabular-nums text-ink-tertiary">{meta}</span>}
             </div>
           )}
-          <WidgetBody root={root} headed={headed} />
+          {suggestions ? <WidgetSuggestions root={root} /> : <WidgetBody root={root} headed={headed} />}
           {shownProblem && (
             // the reason sits inside the card, in the server's own sentence, and the card stays live
             <div id={errorId} role="alert" className="mx-4 flex items-start gap-2 border-t border-ink/[0.12] pb-3.5 pt-3 text-[13px] leading-[18px] text-danger">

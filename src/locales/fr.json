@@ -6878,6 +6878,7 @@
   "botPanel.rules.kind.externalMessage": "Messages externes",
   "botPanel.rules.error": "Impossible d'enregistrer la règle : {error}",
   "widget.aria.card": "Carte de ton bot",
+  "widget.aria.suggestions": "Suggestions pour la suite",
   "widget.showAll": "Tout afficher ({count})",
   "widget.required": "{label} est requis.",
   "widget.sending": "Envoi",

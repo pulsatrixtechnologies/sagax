@@ -5,6 +5,7 @@ import { redactSecretsInText } from "../../shared/redact.ts";
 import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
 import { WIDGET_LIMITS, widgetActions, widgetToText, type WidgetNode, type WidgetPayload } from "../../shared/widget.ts";
 import { createAgentCard, prepareWidgetPress, reopenCancelledPress, type AgentCardStore } from "./chat-widgets.ts";
+import { promptWithReply } from "../messages/replies.ts";
 import type { Message } from "../store.ts";
 
 const THREAD = "thread-scout";
@@ -97,15 +98,52 @@ describe("show_widget", () => {
     expect(fake.rows(THREAD)[0]).toMatchObject({ text: "Deploy finished.", widget: { root: { type: "Card", children: [{ type: "Text", value: "Deploy finished." }] } } });
   });
 
-  it("is refused in a room, before anything is read or written", () => {
+  it("refuses other widget presentations in rooms without writing a message", () => {
     const fake = fakeStore(["thread-room"]);
     expect(show(fake, WIDGET_SAMPLES.pullRequests, {}, "thread-room")).toEqual({
-      ok: false, status: 409, error: "Widgets are not available in rooms yet. Answer in text.",
+      ok: false, status: 409, error: "Only suggestions widgets are available in rooms. Answer in text.",
     });
     expect(createAgentCard({ store: fake.store, bot: SCOUT, threadId: "thread-room", input: { tool: "update_widget", widget_id: "m1", widget: WIDGET_SAMPLES.pullRequests } }))
       .toMatchObject({ ok: false, status: 409 });
     expect(fake.appendMessage).not.toHaveBeenCalled();
     expect(fake.patchMessage).not.toHaveBeenCalled();
+  });
+
+  it("stores suggestions as readable text and submits the selected request from the current revision", () => {
+    const fake = fakeStore();
+    const row = shown(fake, "suggestions");
+    expect(row).toMatchObject({ kind: "text", text: expect.stringContaining("Open questions and scheduling conflicts") });
+    expect(row.text?.split("\n")).toHaveLength(5);
+    const updated = createAgentCard({
+      store: fake.store, bot: SCOUT, threadId: THREAD,
+      input: { tool: "update_widget", widget_id: row.id, widget: WIDGET_SAMPLES.suggestions },
+    });
+    expect(updated).toEqual({ ok: true, messageId: row.id });
+    const sendId = "suggestions-send";
+    const click = { messageId: row.id, ref: "n5", rev: 1 };
+    expect(prepareWidgetPress(fake.store, THREAD, { ...click, rev: 0 }, sendId)).toMatchObject({ ok: false, status: 409 });
+    const press = prepareWidgetPress(fake.store, THREAD, click, sendId);
+    expect(press).toMatchObject({ ok: true, text: "Summarize this week’s work", settles: true, action: { type: "suggest" } });
+    if (!press.ok) throw new Error(press.error);
+    expect(promptWithReply(press.text, { ...row, widgetPress: { label: press.label, action: press.action } }))
+      .toContain("Handle the selected request as their next message.");
+    press.settle("queue-1");
+    expect(prepareWidgetPress(fake.store, THREAD, click, sendId)).toMatchObject({ ok: true, settles: false, text: press.text });
+    expect(prepareWidgetPress(fake.store, THREAD, click, "second-send")).toMatchObject({ ok: false, status: 409 });
+    reopenCancelledPress(fake.store, THREAD, "queue-1");
+    expect(prepareWidgetPress(fake.store, THREAD, click, "second-send")).toMatchObject({ ok: true, settles: true });
+  });
+
+  it("projects suggestions as the author's text in a room, and only that author can revise them", () => {
+    const threadId = "thread-room";
+    const fake = fakeStore([threadId]);
+    expect(show(fake, WIDGET_SAMPLES.suggestions, {}, threadId)).toEqual({ ok: true, messageId: "m1" });
+    expect(fake.rows(threadId)[0]).toMatchObject({ kind: "text", from: { botId: SCOUT.id }, text: expect.stringContaining("Draft a follow-up") });
+    const input = { tool: "update_widget", widget_id: "m1", widget: WIDGET_SAMPLES.suggestions };
+    expect(createAgentCard({ store: fake.store, bot: { ...SCOUT, id: "other" }, threadId, input })).toMatchObject({ ok: false, status: 404 });
+    expect(prepareWidgetPress(fake.store, threadId, { messageId: "m1", ref: "n2" }, "send")).toMatchObject({ ok: false, status: 404 });
+    expect(createAgentCard({ store: fake.store, bot: SCOUT, threadId, input })).toEqual({ ok: true, messageId: "m1" });
+    expect(fake.rows(threadId)).toHaveLength(1);
   });
 
   it("answers malformed input with the parser's sentence and posts nothing", () => {

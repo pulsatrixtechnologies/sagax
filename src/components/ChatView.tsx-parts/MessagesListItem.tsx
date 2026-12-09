@@ -36,6 +36,7 @@ import { GithubConnectCard } from "../GithubConnectCard";
 import { optionsCardRow } from "../OptionsCardRow";
 import { BriefItemsFeedback } from "../WakeFeedback";
 import { MessageBoundary, UnknownMessageCard, isUnknownMessageKind } from "../MessageBoundary";
+import { isSuggestionsWidget } from "../../../shared/widget-suggestions";
 import { WidgetMessage } from "../widget/WidgetMessage";
 import { AppMessage } from "../AppMessage";
 import { ConversationRoutineToggle } from "../RoutineToggleLine";
@@ -452,7 +453,7 @@ export function MessagesListItem({
       return <MessageBoundary fallbackText={m.text ?? ""}><OutboundCard message={m} /></MessageBoundary>;
     }
     // a widget row whose tree never arrived still reads as its text
-    switch (m.kind === "widget" && !m.widget ? "text" : m.kind) {
+    switch (m.kind === "widget" && !m.widget ? "text" : isSuggestionsWidget(m.widget?.root) ? "widget" : m.kind) {
       case "access":
         // #3656: a row of the history, tied to the message that got no answer
         return accessPlace ? (

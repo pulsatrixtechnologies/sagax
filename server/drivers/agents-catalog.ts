@@ -13,7 +13,7 @@
 import { WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
 import { agentToolAnnotations } from "../tools/agent-tool-policy.ts";
 import { PAGE_TOOL_DEFINITIONS } from "./agents-page-tools.ts";
-import { WIDGET_TOOL_DEFINITIONS } from "./agents-widget-tools.ts";
+import { ROOM_WIDGET_DESCRIPTIONS, WIDGET_TOOL_DEFINITIONS } from "./agents-widget-tools.ts";
 import { APP_TOOL_DEFINITIONS } from "./agents-app-tools.ts";
 import { PHONE_CALL_OWNER_TOOL_SPEC, PLACE_PHONE_CALL_TOOL_SPEC } from "../../shared/outbound-call.ts";
 import { PHONE_LINE_CONTACT_TOOL_SPEC } from "../../shared/phone-line-contacts.ts";
@@ -361,13 +361,12 @@ const ROOM_REPLACED_TOOLS = new Set(["ask_bot", "delegate_bot", "check_delegatio
 // Absent from a real room only (profile.room), never from a person's direct
 // chat, which coordinates too: a page belongs to one person's conversation,
 // and the route refuses it in a room (chat-widgets.ts proposePageCard).
-// Widgets and live HTML apps are one-to-one too (chat-widgets.ts and
-// chat-apps.ts refuse a room): offered where they work, not where they fail.
+// Live HTML apps are one-to-one. Suggestions widgets project their text in rooms.
 // run_with_engine starts a thread of the bot itself, which a room turn cannot
 // (startTurn: the bot is already working in that room).
 // Waits are one-to-one only (routes/waits.ts): a room holds no wait.
 // #4100: listening is never started in a room, so a room has none to read (listening_read)
-const ROOM_ABSENT_TOOLS = new Set(["propose_page", "page_comments", "page_records", "choose_page_target", "show_widget", "update_widget", "show_html", "update_html", "run_with_engine", "listening_read", ...WAIT_TOOL_NAMES]);
+const ROOM_ABSENT_TOOLS = new Set(["propose_page", "page_comments", "page_records", "choose_page_target", "show_html", "update_html", "run_with_engine", "listening_read", ...WAIT_TOOL_NAMES]);
 // 2026-10-28: what a teammate's turn one hop away (profile.peerHop) is not
 // shown: every tool that would start another bot's turn, a job of its own,
 // or an agent-API prompt. The routes refuse these past one hop
@@ -731,7 +730,12 @@ function coreCatalogTools(profile: CatalogProfile) {
       const properties = Object.fromEntries(Object.entries(tool.inputSchema.properties).filter(([key]) => key !== "for_bot_id"));
       return { ...tool, description: tool.description.replace(CHIEF_PROFILE_TARGET, ""), inputSchema: { ...tool.inputSchema, properties } };
     });
-  const PLACE_TOOLS = profile.room === true ? ROLE_TOOLS.filter((tool) => !ROOM_ABSENT_TOOLS.has(tool.name)) : ROLE_TOOLS;
+  const PLACE_TOOLS = profile.room === true
+    ? ROLE_TOOLS.filter((tool) => !ROOM_ABSENT_TOOLS.has(tool.name)).map((tool) => {
+      const description = ROOM_WIDGET_DESCRIPTIONS.get(tool.name);
+      return description ? { ...tool, description } : tool;
+    })
+    : ROLE_TOOLS;
   return profile.externalRuntime
     ? BOT_SCOPED_TOOLS.filter(tool => EXTERNAL_TOOL_NAMES.has(tool.name))
     : profile.coordinating

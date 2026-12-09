@@ -13,6 +13,9 @@ export function voiceLanguageCode(base: string, hint?: string): string | undefin
 
 // Function words and common question words keep a noun or a name from
 // deciding on its own. Entries cover the voice catalog's Latin scripts.
+// The words are listed as one text split into a Set below (the -ez test
+// only reads the text of such a split), and carry no accent marks: the
+// Set compares accented words after foldCallText.
 const LATIN_CUES = Object.entries({
   ca: "amb com dels dones aquesta aquest podem pots pero perque setmana tenir avui que",
   cs: "muzes muzete jsem jsme ktere ktery zitra dnes moje prosim neco kdy kde podle",
@@ -22,7 +25,7 @@ const LATIN_CUES = Object.entries({
   es: "puedes podria podrias quiero tenemos por favor para las los del una unos hoy manana tarde agenda revisar como cuando donde que esta",
   fi: "mita miten miksi milloin tanaan huomenna voitko haluan minulla sinulla kylla olen ovat",
   fil: "ang mga iyong aking kayo kung para paano maaari pwede hindi bukas ngayon natin gusto",
-  fr: "quel quelle quels quelles quoi pourquoi quand comment est sont je tu nous vous avec dans des les une cette peux peut pourrais pour sur chez pas mon mes ton tout monde bonjour merci",
+  fr: "quel quelle quels quelles quoi pourquoi quand comment est sont je tu nous avec dans des les une cette peux peut pourrais pour sur chez pas mon mes ton tout monde bonjour merci",
   id: "apakah bisa saya kami kamu tolong tidak besok hari jadwal karena sedang ada yang dengan",
   it: "cosa dove quando come posso puoi vorrei domani oggi degli della delle nello nella grazie perche",
   ms: "adakah boleh saya awak tolong tidak esok hari jadual kerana sedang ada yang dengan",

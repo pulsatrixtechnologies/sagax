@@ -131,8 +131,7 @@ export function ChatViewPagePanel({
           },
         } : {})}
         // The docked composer sits at the page's foot, on its ground with a
-        // bot chat's bottom fade over the app's last row (PageSurface puts it
-        // in ChatBottomEdge, M-20261207-049): the app ends above it.
+        // bot chat's bottom fade. PageSurface keeps the last row clear of it.
         footer={pageCover ? (
           <div
             ref={composerDockRef}

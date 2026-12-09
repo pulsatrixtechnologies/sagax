@@ -1249,10 +1249,11 @@ dans la vignette. Ouvrir la carte charge l'app ou l'exemple en entier.
 **Les fondus d'un chat de bot (M-20261207-049, #6671).** Une app ouverte en page (depuis
 « Mes apps » ou sa conversation) a les mêmes fondus qu'un chat de bot, par le même
 composant (`ChatEdgeFade`) : sous la barre du haut, une bande du fond de la page puis
-un fondu de 24 px sur l'app ; en bas, un fondu de 16 px au-dessus du bord, ou au-dessus
-du compositeur posé, qui repose sur le fond sous l'app comme dans le chat. L'app
-commence sous la barre : la bande ne cache jamais sa première rangée (ses onglets, son
-en-tête), seul le fondu passe dessus, et aucun fondu ne prend un clic. La fenêtre
+un fondu de 24 px. Le fondu du bas monte de 16 px au-dessus du bord ou du compositeur.
+Le cadre défilant garde le dégagement des deux fondus pour laisser ses première et
+dernière rangées lisibles (M-20261209-018). En Pulsatrix Light, le fondu du haut est
+masqué comme dans le chat et son dégagement est retiré. Les fondus laissent passer
+les clics. La fenêtre
 propre d'une page garde sa rangée avec un filet (M-20261207-027), comme la fenêtre
 propre d'un chat : pas de fondu.
 

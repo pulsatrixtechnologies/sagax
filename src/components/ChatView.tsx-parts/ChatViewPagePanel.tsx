@@ -149,7 +149,7 @@ export function ChatViewPagePanel({
     >
       {openPage.artifact ? (
         <ArtifactPageSurface key={openPage.pageId} artifactId={openPage.pageId} botId={bot.id}
-          title={openPage.title ?? ""} footer={footer} onClose={onClose} />
+          title={openPage.title ?? ""} footer={footer} scrollEndInset={waitingOverlay.height} onClose={onClose} />
       ) : <PageSurface
         key={openPage.pageId}
         pageId={openPage.pageId}

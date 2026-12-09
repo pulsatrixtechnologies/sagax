@@ -132,6 +132,7 @@ export function GroupPanel({
   members,
   roster,
   advanced,
+  showAdvanced = true,
   canEdit,
   canAddBot = false,
   onLeave,
@@ -148,6 +149,8 @@ export function GroupPanel({
   /** Default responder, @all, turn limit, working folder and Manage members,
    * rendered by GroupView; null for a remote client. Members > Advanced. */
   advanced: ReactNode;
+  /** Whether the disclosure and all of its contents are visible. */
+  showAdvanced?: boolean;
   /** The viewer may bring a bot in (a Suggestions row opens Members). */
   canAddBot?: boolean;
   /** Leave group, at the bottom of Members; absent when the viewer cannot leave. */
@@ -327,11 +330,13 @@ export function GroupPanel({
                 {t("groupPanel.leave")}
               </button>
             )}
-            <AdvancedDisclosure groupId={group.id}>
-              {advanced}
-              {/* #1137: who pays for the replies of the viewer's own bots here */}
-              <GroupBotPayers group={group} />
-            </AdvancedDisclosure>
+            {showAdvanced && (
+              <AdvancedDisclosure groupId={group.id}>
+                {advanced}
+                {/* #1137: who pays for the replies of the viewer's own bots here */}
+                <GroupBotPayers group={group} />
+              </AdvancedDisclosure>
+            )}
           </div>
         )}
 

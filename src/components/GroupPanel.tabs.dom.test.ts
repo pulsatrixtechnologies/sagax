@@ -187,6 +187,14 @@ describe("group panel Members", () => {
     expect(host.querySelector("[data-responder-select]")).not.toBeNull();
   });
 
+  it("hides the whole Advanced disclosure when disabled (M-20261208-085)", () => {
+    render({ showAdvanced: false });
+    openTab("members");
+    expect(host.querySelector("[data-roster]")).not.toBeNull();
+    expect(host.querySelector("[data-group-advanced-toggle]")).toBeNull();
+    expect(host.querySelector("[data-responder-select]")).toBeNull();
+  });
+
   it("has no Leave group when the viewer cannot leave", () => {
     render({ onLeave: undefined });
     openTab("members");
@@ -214,10 +222,18 @@ describe("lead on a bot's row", () => {
     expect(row("Osprey").querySelector("[data-lead-badge]")?.textContent).toBe("Lead");
     expect(row("Osprey").querySelector("[data-make-lead]")).toBeNull();
     expect(row("Wren").querySelector("[data-lead-badge]")).toBeNull();
-    const make = row("Wren").querySelector<HTMLButtonElement>("[data-make-lead]")!;
+    // M-20261208-085: the action is in the row's context menu and is keyboard reachable.
+    expect(document.querySelector("[data-make-lead]")).toBeNull();
+    flushSync(() => row("Wren").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    const make = document.querySelector<HTMLButtonElement>("[data-make-lead]")!;
     expect(make.getAttribute("aria-label")).toBe("Make Wren the lead");
     flushSync(() => make.click());
     expect(onSetLead).toHaveBeenCalledWith("wren");
+    flushSync(() => row("Wren").dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true })));
+    expect(document.activeElement).toBe(document.querySelector("[data-make-lead]"));
+    flushSync(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(document.querySelector("[data-make-lead]")).toBeNull();
+    expect(document.activeElement).toBe(row("Wren"));
   });
 
   it("shows the lead but offers no change to someone who cannot set it", () => {

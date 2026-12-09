@@ -222,6 +222,9 @@ struct RootView: View {
                     )) {
                         TermsAcceptanceSheet().environmentObject(session)
                     }
+                    .fullScreenCover(item: $session.linkedPage) { page in
+                        PageFullScreen(pageId: page.id).environmentObject(session)
+                    }
                     .onAppear {
                         hasSeenWelcome = true
                         // This is either an existing pairing or a new pairing

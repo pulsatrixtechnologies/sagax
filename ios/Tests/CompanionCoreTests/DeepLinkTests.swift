@@ -40,6 +40,18 @@ final class DeepLinkTests: XCTestCase {
         XCTAssertNil(CompanionDeepLink.parse(try XCTUnwrap(URL(string: "other://bot/b-41"))))
     }
 
+    func testPageLinkUsesThePageIDContract() throws {
+        XCTAssertEqual(CompanionDeepLink.parse(try XCTUnwrap(URL(string: "sagax://page/Rk3_x-9QpZ"))), .page(id: "Rk3_x-9QpZ"))
+        XCTAssertEqual(CompanionDeepLink.parse(try XCTUnwrap(URL(string: "SAGAX://page/Rk3_x-9QpZ/"))), .page(id: "Rk3_x-9QpZ"))
+        for raw in [
+            "sagax://page/short", "sagax://page/Rk3_x-9QpZ/extra", "sagax://page/Rk3_x%2F9QpZ",
+            "sagax://page/Rk3_x-9QpZ?token=fixture", "sagax://page/Rk3_x-9QpZ#preview",
+            "https://page/Rk3_x-9QpZ",
+        ] {
+            XCTAssertNil(CompanionDeepLink.parse(try XCTUnwrap(URL(string: raw))), raw)
+        }
+    }
+
     func testParsesInboxLinksAndTheTodoAlias() throws {
         XCTAssertEqual(CompanionDeepLink.parse(try XCTUnwrap(URL(string: "sagax://inbox"))), .inbox)
         XCTAssertEqual(CompanionDeepLink.parse(try XCTUnwrap(URL(string: "sagax://todo"))), .inbox)

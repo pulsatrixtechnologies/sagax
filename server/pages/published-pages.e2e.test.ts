@@ -93,6 +93,46 @@ it("serves a published page in its wrapper and sandboxed frame, and stops at onc
   }
 }, 120_000);
 
+it("serves a draft to the paired app's bearer and its cookie-free iframe over HTTP", async () => {
+  const fixture = await launchVerificationServer();
+  try {
+    const { url, dataDir } = fixture.info;
+    const post = (path: string, body: object) => fetch(url + path, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    const opened = await post("/api/auth/pairing", {});
+    expect(opened.status).toBe(200);
+    const { credential } = await opened.json() as { credential: string };
+    const paired = await post("/api/pair", { credential, deviceName: "Phone" });
+    expect(paired.status).toBe(200);
+    const { token } = await paired.json() as { token: string };
+    const pages = new PublishedPages(dataDir);
+    const draft = pages.propose({ botId: "b1", threadId: "t1", title: "Demo", kind: "html", content: "<p>Draft page on the phone</p>" });
+    if (!draft.ok) throw new Error(draft.error);
+    // A forwarded request cannot inherit the fixture's local desktop identity.
+    const forwarded = { "x-forwarded-proto": "http", "x-forwarded-for": "192.0.2.1" };
+    const authorized = { ...forwarded, authorization: `Bearer ${token}` };
+    const metadata = await fetch(`${url}/api/pages/${draft.page.id}/versions/1`, { headers: authorized });
+    expect(metadata.status).toBe(200);
+    const { version: { previewPath } } = await metadata.json() as { version: { previewPath: string } };
+    const previewURL = `${url}${previewPath}?bare=1&theme=dark&y=42`;
+    const anonymous = await fetch(previewURL, { headers: { ...forwarded, "accept-language": "en" } });
+    expect(anonymous.status).toBe(404);
+    expect(await anonymous.text()).toContain("This page does not exist, is no longer published");
+    const wrapper = await fetch(previewURL, { headers: { ...authorized, "sec-fetch-dest": "document" } });
+    expect(wrapper.status).toBe(200);
+    expect(wrapper.headers.get("set-cookie")).toBeNull();
+    const html = await wrapper.text();
+    expect(html.includes(token)).toBe(false);
+    const src = /<iframe src="([^"]+)"/.exec(html)![1]!.replace(/&amp;/g, "&");
+    const frame = await fetch(url + src, { headers: { ...forwarded, "sec-fetch-dest": "iframe" } });
+    expect(frame.status).toBe(200);
+    expect(await frame.text()).toContain("<p>Draft page on the phone</p>");
+  } finally {
+    await fixture.close();
+  }
+}, 120_000);
+
 it("lot R8 through the real server: rename, the person's edit (secrets out), comments, annotation preview and the public-link switch", async () => {
   const fixture = await launchVerificationServer();
   try {

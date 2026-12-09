@@ -28,8 +28,9 @@
 //   GET    /api/pages/:id                   { page }
 //   GET    /api/pages/:id/versions/:n       { version: { n, kind, title, state, previewPath } }
 //          previewPath: /pages/preview/<id>/<n>, the wrapper the app frames
-//   GET    /pages/preview/<id>/<n>          (before the gate) the page's person
-//          only: the same wrapper (banner) framing /pages/preview-frame/...
+//   GET    /pages/preview/<id>/<n>          (before the gate) the owner's
+//          preview or a bot-library recipient's published version, in the
+//          same wrapper framing /pages/preview-frame/...
 //   GET    /api/admin/pages                 organization admins: every page
 //   POST   /api/admin/pages/:id/revoke      organization admins (audited)
 //   POST   /api/pages/:id/publish           { version, access, expiresAt|null }
@@ -108,6 +109,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 
 import type { PageError, PageRecord, PageVersionRecord, PublishedPages } from "../pages/published-pages.ts";
+import { pageMayEdit, pageOwnedBy, pageReadable, sharedLibraryVersion, viewerFromKey, viewerKey, type PageViewer } from "../pages/published-page-access.ts";
+export { pageMayEdit, pageOwnedBy, pageReadable, type PageViewer } from "../pages/published-page-access.ts";
 import { LINK_SHARING_OFF, pageErrorBody, READER_COMMENTS_OFF, failed } from "../pages/published-pages-answers.ts";
 import { commentAnswerDocument, escapeHtml, pageDocument, parseReaderAssets, splitSlides, wrapperDocument, type ReaderAssets } from "../pages/published-pages-render.ts";
 import type { ReaderBoot } from "../../shared/page-reader.ts";
@@ -135,8 +138,6 @@ import {
   PAGE_SCROLL_MAX,
   PAGE_VIEW_PREFIX,
   pageCsp,
-  pageHasEditor,
-  pageInvites,
   parsePageEditors,
   parsePageTitle,
   validExpiry,
@@ -149,61 +150,18 @@ import { PASS, type RouteHandler } from "./table.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { parsePageDataRefresh, setPageDataRefresh } from "../pages/page-data-refresh.ts";
 
-/** Who is reading: null for nobody signed in. `principalId` is the person
- * on an organization server; `computerOwner` is the owner of a one-person
- * server (its other paired sessions are not). */
-export type PageViewer = { principalId?: string; computerOwner: boolean } | null;
-
-/** Whether this reader may read this page. While the organization's switch
- * for public links is off, a page shared by link reads as "org". A page
- * shared with "People you invite" (`private`) reads for its person, its
- * editors (#1704), and the people and teams they invited (`teamsOf`: the
- * reader's teams). Pure. */
-export function pageReadable(page: Pick<PageRecord, "access" | "ownerId" | "invites" | "editors"> & { botShared?: boolean; botId?: string }, viewer: PageViewer, policy?: PagesPolicy, teamsOf?: (principalId: string) => readonly string[], mayUseBot?: (principalId: string, botId: string) => boolean): boolean {
-  if (page.access === "link" && policy?.linkSharing !== false) return true;
-  if (!viewer) return false;
-  if (page.access === "org" || page.access === "link") return true;
-  if (page.ownerId === undefined) return viewer.computerOwner;
-  if ((viewer.principalId ?? "").toLowerCase() === page.ownerId.toLowerCase()) return true;
-  const principalId = viewer.principalId;
-  if (pageHasEditor(page.editors, principalId)) return true;
-  // #3128: a page shared in its bot's Library reads for whoever uses the bot
-  if (page.botShared === true && principalId && page.botId && mayUseBot?.(principalId, page.botId)) return true;
-  return Boolean(principalId) && pageInvites(page.invites, principalId, principalId && teamsOf ? teamsOf(principalId) : []);
-}
-
-/** Whether this reader is the page's own person (the preview). Pure. */
-export function pageOwnedBy(page: Pick<PageRecord, "ownerId">, viewer: PageViewer): boolean {
-  return pageReadable({ access: "private", ownerId: page.ownerId }, viewer);
-}
-
-/** Whether this reader may change the page (#1704): its person, or someone
- * on its editors list. Pure. */
-export function pageMayEdit(page: Pick<PageRecord, "ownerId" | "editors">, viewer: PageViewer): boolean {
-  if (pageOwnedBy(page, viewer)) return true;
-  return pageHasEditor(page.editors, viewer?.principalId);
-}
-
 const readableBy = (options: PublicPageOptions, page: PageRecord, viewer: PageViewer) =>
   pageReadable(page, viewer, options.pages!.policy(), options.teamsOf ? (id) => options.teamsOf!(id) : undefined, options.mayUseBot);
-
-/** A viewer as a frame ticket carries it, and back. Pure. */
-export function viewerKey(viewer: PageViewer): string {
-  if (!viewer) return "anon";
-  if (viewer.principalId) return `p:${viewer.principalId.toLowerCase()}`;
-  return viewer.computerOwner ? "owner" : "member";
-}
-export function viewerFromKey(key: string): PageViewer {
-  if (key === "owner") return { computerOwner: true };
-  if (key === "member") return { computerOwner: false };
-  if (key.startsWith("p:") && key.length > 2) return { principalId: key.slice(2), computerOwner: false };
-  return null;
-}
 
 export interface PublicPageOptions {
   pages: PublishedPages | null;
   captureThumbnail?: ThumbnailCapture;
   viewer(req: IncomingMessage): PageViewer;
+  /** A paired app authenticates the wrapper; its iframe has no bearer header. */
+  previewSessions?: {
+    fromRequest(req: IncomingMessage): { id: string; viewer: NonNullable<PageViewer> } | null | undefined;
+    viewerForFrame(id: string): PageViewer;
+  };
   /** The banner's names: the bot, and the person it published for. */
   names(page: PageRecord): { botName: string; personName: string };
   /** False when the page's person was disabled or deleted: nothing of theirs
@@ -362,10 +320,20 @@ function previewTarget(options: PublicPageOptions, rest: string): { page: PageRe
   return page && version ? { page, version } : null;
 }
 
+function canPreview(options: PublicPageOptions, target: { page: PageRecord; version: PageVersionRecord }, viewer: PageViewer, sample: boolean): boolean {
+  const { page, version } = target;
+  if (!viewer || !ownerActive(options, page)) return false;
+  if (sample || pageOwnedBy(page, viewer)) return true;
+  return Boolean(viewer.principalId && sharedLibraryVersion(options.pages!, page) === version.n
+    && options.mayUseBot?.(viewer.principalId, page.botId));
+}
+
+const FRAME_SESSION_PREFIX = "session:";
+
 /** The wrapper: banner, then the page in its sandboxed frame. `preview` is
- * the app's own preview of a version (its person only; framed by the app). */
+ * the app's preview of a version or of a published library share. */
 function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, method: string,
-  input: { page: PageRecord; version: PageVersionRecord; framePath: string; ticket: string; preview: boolean; annotate?: boolean; commentPath?: string; look?: PreviewLook }): true {
+  input: { page: PageRecord; version: PageVersionRecord; framePath: string; ticket: string; preview: boolean; annotate?: boolean; previewCapabilities?: boolean; commentPath?: string; look?: PreviewLook }): true {
   const separate = options.separate ?? null;
   const host = hostOf(req);
   // A host-source with a path: the frame may load this page's frame path and
@@ -416,7 +384,7 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
     openNonce,
     preview: input.preview,
     // #3413: the preview of a version that declares capabilities relays them to the app's broker
-    ...(input.preview && pageCapabilitiesAny(options.pages?.capabilities(input.page.id, input.version.n)) ? { capsRelay: true } : {}),
+    ...(input.previewCapabilities && pageCapabilitiesAny(options.pages?.capabilities(input.page.id, input.version.n)) ? { capsRelay: true } : {}),
     ...(!input.preview && input.version.kind === "presentation" ? { slides: splitSlides(options.pages?.content(input.page.id, input.version.n) ?? "").length } : {}),
     ...(input.preview ? {} : { reader: { boot: readerBoot({ page: input.page, version: input.version, viewer, lang, personName: names.personName, ...(meName ? { meName } : {}),
       ...(drawn?.bot ? { bot: drawn.bot } : {}),
@@ -448,19 +416,25 @@ function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, r
   // A gallery sample is nobody's page: anybody signed in previews it.
   const sample = options.pages ? samplePreview(rest) : null;
   const target = sample ?? previewTarget(options, rest);
-  const viewer = options.viewer(req);
-  const allowed = (page: PageRecord, reader: PageViewer) => ownerActive(options, page) && (sample ? reader !== null : pageOwnedBy(page, reader));
-  if (!target || !allowed(target.page, viewer)) return notFound(req, res, method);
+  if (!target) return notFound(req, res, method);
+  const readViewer = () => {
+    const session = options.previewSessions?.fromRequest(req);
+    return { session, viewer: session === undefined ? options.viewer(req) : session?.viewer ?? null };
+  };
+  const { session, viewer } = readViewer();
+  if (!canPreview(options, target, viewer, Boolean(sample))) return notFound(req, res, method);
   if (thumbnail) {
     return servePageThumbnail(options, req, res, method, target, language(req), () => {
       const current = sample ?? previewTarget(options, rest);
-      return current !== null && allowed(current.page, options.viewer(req));
+      return current !== null && canPreview(options, current, readViewer().viewer, Boolean(sample));
     }, () => notFound(req, res, method));
   }
   const subject = `preview:${target.page.id}:${target.version.n}`;
-  // annotation mode: the page's person only, on their preview, never a reader's link
-  const annotate = query(req, "annotate") === "1";
-  return sendWrapper(options, req, res, method, { ...target, framePath: `${PAGE_PREVIEW_FRAME_PREFIX}${rest}`, ticket: options.pages!.frameTicket(subject, viewerKey(viewer)), preview: true, annotate, look: previewLook(req) });
+  const binding = session ? `${FRAME_SESSION_PREFIX}${session.id}` : viewerKey(viewer);
+  // A library recipient can read the published version; annotation stays with its owner.
+  const interactivePreview = Boolean(sample) || pageOwnedBy(target.page, viewer);
+  const annotate = interactivePreview && query(req, "annotate") === "1";
+  return sendWrapper(options, req, res, method, { ...target, framePath: `${PAGE_PREVIEW_FRAME_PREFIX}${rest}`, ticket: options.pages!.frameTicket(subject, binding), preview: true, previewCapabilities: interactivePreview, annotate, look: previewLook(req) });
 }
 
 /** Whether a published page takes and shows reader comments: its person
@@ -704,16 +678,20 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
     subject = target ? `link:${target.page.linkId!}` : "";
   }
   const bound = target ? pages.verifyFrameTicket(subject, query(req, "t")) : null;
-  if (!target || bound === null || !ownerActive(options, target.page)) return notFound(req, res, method);
-  const reader = options.separate ? viewerFromKey(bound) : options.viewer(req);
+  if (!target || bound === null) return notFound(req, res, method);
+  const reader = preview && bound.startsWith(FRAME_SESSION_PREFIX)
+    ? options.previewSessions?.viewerForFrame(bound.slice(FRAME_SESSION_PREFIX.length)) ?? null
+    : options.separate ? viewerFromKey(bound) : options.viewer(req);
   if (options.separate && reader && options.viewerActive && !options.viewerActive(reader)) return notFound(req, res, method);
-  const allowed = sample ? reader !== null : preview ? pageOwnedBy(target.page, reader) : readableBy(options, target.page, reader);
+  const allowed = preview
+    ? canPreview(options, target, reader, Boolean(sample))
+    : ownerActive(options, target.page) && readableBy(options, target.page, reader);
   const content = !allowed ? null : sample ? sample.content : pages.content(target.page.id, target.version.n);
   if (content === null) return notFound(req, res, method);
   const ancestors = options.separate ? options.separate.appOrigin.origin : "'self'";
   // the app's own scripts (annotation, keeping the place) and its theme: the
   // preview only (its person), never a reading link
-  const annotating = preview && query(req, "a") === "1";
+  const annotating = preview && (sample || pageOwnedBy(target.page, reader)) && query(req, "a") === "1";
   const keepRaw = preview ? query(req, "k") : "";
   const keepScroll = /^\d{1,8}$/.test(keepRaw) && Number(keepRaw) <= PAGE_SCROLL_MAX ? Number(keepRaw) : undefined;
   const themeRaw = preview ? query(req, "c") : "";
@@ -863,9 +841,10 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     return owner === undefined || (page.ownerId ?? "").toLowerCase() === owner.toLowerCase();
   };
   // #3128: a page someone shared in the Library of a bot this person uses
-  const sharedWith = (auth: RequestAuth, page: PageRecord) => {
+  const sharedVersionFor = (auth: RequestAuth, page: PageRecord) => {
     const owner = deps.owner(auth);
-    return Boolean(owner) && page.botShared === true && page.status === "published" && !mine(auth, page) && Boolean(deps.mayUseBot?.(owner!, page.botId));
+    if (!owner || mine(auth, page) || deps.ownerActive?.(page) === false || !deps.mayUseBot?.(owner, page.botId)) return undefined;
+    return sharedLibraryVersion(deps.pages, page);
   };
   const sharedFields = (auth: RequestAuth, page: PageRecord) => ({
     sharedBy: (page.ownerId && deps.personName?.(page.ownerId)) || "?",
@@ -874,6 +853,10 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
   const wire = (page: PageRecord, req: IncomingMessage) => {
     const origin = deps.origin(req);
     return deps.pages.summary(page, origin, deps.reachable(origin));
+  };
+  const sharedWire = (page: PageRecord, req: IncomingMessage, auth: RequestAuth) => {
+    const summary = wire(page, req);
+    return { ...summary, ...sharedFields(auth, page), dataRefresh: undefined, versions: summary.versions.filter(({ n }) => n === page.currentVersion) };
   };
   // An admin's view of a page: never its link or path (they carry the token).
   const adminWire = (page: PageRecord, req: IncomingMessage) => {
@@ -926,7 +909,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return json(res, 200, {
         pages: [
           ...deps.pages.list(owner).filter((page) => !page.conversationOnly || deps.ownerActive?.(page) !== false).map((page) => wire(page, req)),
-          ...shared.map((page) => ({ ...wire(page, req), ...sharedFields(auth, page), dataRefresh: undefined })),
+          ...shared.filter((page) => deps.ownerActive?.(page) !== false).map((page) => sharedWire(page, req, auth)),
         ],
       });
     }
@@ -989,21 +972,26 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     if (!match) return PASS;
     const page = deps.pages.get(match[1]!);
     const owned = page ? mine(auth, page) : false;
-    const shared = page ? sharedWith(auth, page) : false;
+    const sharedVersion = page && !owned ? sharedVersionFor(auth, page) : undefined;
     const action = match[2];
     const versionPath = match[3];
     const deleting = method === "DELETE" && !action && versionPath === undefined;
-    if (!page || (!owned && !shared) || (page.conversationOnly && !(owned && deleting) && deps.ownerActive?.(page) === false)) {
+    if (!page || (!owned && sharedVersion === undefined) || (page.conversationOnly && !(owned && deleting) && deps.ownerActive?.(page) === false)) {
       return json(res, 404, { error: "This page does not exist.", code: "not_found" });
     }
     if (deleting && (owned || deps.mayRemoveShared?.(auth, page))) {
       deps.pages.remove(page.id);
       return json(res, 200, { ok: true });
     }
-    // #3128: recipients can read a shared page.
-    if (shared) {
-      if (method === "GET" && !action && versionPath === undefined) return json(res, 200, { page: { ...wire(page, req), ...sharedFields(auth, page) } });
-      return json(res, 403, { error: "This page is shared by someone else: you can read it and ask its bot to refresh it.", code: "shared_page" });
+    // A library recipient sees only the live version, like the desktop's reading link.
+    if (!owned) {
+      if (method === "GET" && !action && versionPath === undefined) return json(res, 200, { page: sharedWire(page, req, auth) });
+      if (method === "GET" && versionPath !== undefined && Number(versionPath) !== sharedVersion) {
+        return json(res, 404, { error: "This version does not exist.", code: "no_version" });
+      }
+      if (method !== "GET" || versionPath === undefined) {
+        return json(res, 403, { error: "This page is shared by someone else: you can read it and ask its bot to refresh it.", code: "shared_page" });
+      }
     }
     const answer = (result: PageRecord | PageError) => failed(result)
       ? json(res, result.status, { error: result.error, code: result.code })

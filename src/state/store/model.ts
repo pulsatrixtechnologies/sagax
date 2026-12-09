@@ -1700,7 +1700,7 @@ export type Action =
   /** Archive, snooze, pin or file one thread of a person conversation (the
    * same fields as a bot thread's updateTask). */
   | { type: "updateGroupTask"; groupId: string; threadId: string; patch: GroupTaskUpdatePatch; /** Called once the server answered (Archive all / Delete all wait on it, src/lib/bulk-threads.ts). */ onSettled?: (ok: boolean) => void }
-  | { type: "interruptGroup"; groupId: string; threadId?: string; onError?: () => void }
+  | { type: "interruptGroup"; groupId: string; threadId?: string; goalRunId?: string; onError?: () => void }
   /** Hold or release a room member for the current turn (POST /api/groups/<id>/holds). */
   | { type: "setGroupHold"; groupId: string; botId: string; held: boolean }
   | { type: "instances"; instances: InstanceInfo[] }

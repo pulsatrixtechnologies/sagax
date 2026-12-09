@@ -65,6 +65,29 @@ describe("GoalRunCard", () => {
     expect(markup).toContain('aria-valuenow="3"');
   });
 
+  it("shows the turn budget without a progress bar before any step is observed", () => {
+    const starting = message("working");
+    starting.goalRun = { ...starting.goalRun!, turnCount: 0, steps: [] };
+    const markup = renderToStaticMarkup(createElement(GoalRunCard, { message: starting }));
+    expect(markup).toContain("0 of 12 turns");
+    expect(markup).not.toContain('role="progressbar"');
+  });
+
+  it("shows observed steps and counts only the declared plan", () => {
+    const observed = message("working");
+    observed.goalRun!.steps = [
+      { id: "turn-1", label: "Coordinate", status: "completed", durationMs: 1_000 },
+      { id: "turn-2", label: "Check the ledger", status: "running", planned: true },
+      { id: "plan-2", label: "Write the summary", status: "upcoming", planned: true },
+    ];
+    const markup = renderToStaticMarkup(createElement(GoalRunCard, { message: observed }));
+    expect(markup).toContain("0 of 2 planned steps completed");
+    expect(markup).toContain("Working: ");
+    expect(markup).toContain("Upcoming: ");
+    expect(markup.match(/<time /g)).toHaveLength(1);
+    expect(markup).toContain('dateTime="PT1S"');
+  });
+
   it.each([
     ["completed", "Completed"],
     ["needs-input", "Needs your input"],
@@ -94,9 +117,9 @@ describe("GoalRunCard", () => {
   it("keeps only the action that fits the state in view", () => {
     const noop = () => {};
     const working = renderToStaticMarkup(createElement(GoalRunCard, { message: message("working"), onStop: noop, onRunAgain: noop }));
-    // a running goal: no Run again, Stop lives in the menu
+    // Stop is the primary action on a live card; Run again belongs to history.
     expect(working).not.toContain('data-goal-run-action="run-again"');
-    expect(working).not.toContain('data-goal-run-action="stop"');
+    expect(working).toContain('data-goal-run-action="stop"');
     expect(working).toContain("data-goal-run-more");
 
     const paused = renderToStaticMarkup(createElement(GoalRunCard, { message: message("paused"), onStop: noop, onRunAgain: noop }));

@@ -89,18 +89,23 @@ extension CompanionClient {
 
     // MARK: Rooms
 
-    public func interruptRoomRequest(groupId: String, threadId: String?) throws -> URLRequest {
+    public func interruptRoomRequest(groupId: String, threadId: String?, goalRunId: String? = nil) throws -> URLRequest {
         guard Self.validRouteID(groupId) else { throw APIError.badURL }
+        var body: [String: String] = [:]
         if let threadId {
             guard Self.validRouteID(threadId) else { throw APIError.badURL }
-            return try makeRequest("POST", "/api/groups/\(groupId)/interrupt", body: ["threadId": threadId])
+            body["threadId"] = threadId
         }
-        return try makeRequest("POST", "/api/groups/\(groupId)/interrupt", body: [:])
+        if let goalRunId {
+            guard threadId != nil, !goalRunId.isEmpty else { throw APIError.badURL }
+            body["goalRunId"] = goalRunId
+        }
+        return try makeRequest("POST", "/api/groups/\(groupId)/interrupt", body: body)
     }
 
     /// Stop the room's running turn on this thread (`interruptGroup`).
-    public func interruptRoom(groupId: String, threadId: String?) async throws {
-        try await send(interruptRoomRequest(groupId: groupId, threadId: threadId))
+    public func interruptRoom(groupId: String, threadId: String?, goalRunId: String? = nil) async throws {
+        try await send(interruptRoomRequest(groupId: groupId, threadId: threadId, goalRunId: goalRunId))
     }
 
     // MARK: Compact

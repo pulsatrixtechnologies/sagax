@@ -12,6 +12,7 @@ async function runGoalWorkerOnRuntime(args: {
   skillAuthoringClaim: { claimed: boolean };
   instructions: string;
   assignment: string;
+  planStep?: string;
 }): Promise<{ ran: boolean; replyText: string; outcome?: GroupMemberTurnOutcome; stopReason?: string | null }> {
   const host = getHost();
   const { operation, worker } = args;
@@ -29,6 +30,8 @@ async function runGoalWorkerOnRuntime(args: {
     operation,
     skillAuthoringClaim: args.skillAuthoringClaim,
     coordinator: false,
+    assignment: args.assignment,
+    planStep: args.planStep,
     instructions: args.instructions
   });
 

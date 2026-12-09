@@ -1,5 +1,7 @@
 // @ts-nocheck
 /** finishGroupGoalRun (#1388). Pure move from server/index.ts. */
+import { goalSteps, goalRunText } from "../groups/group-goal-steps.ts";
+
 export type Host = Record<string, any>;
 
 export function createFinishGroupGoalRun(getHost: () => Host): any {
@@ -12,6 +14,7 @@ function finishGroupGoalRun(   groupId: string,   operation: GroupTurnOperation,
   run.finished = true;
   const finishedAt = Date.now();
   const safeDetail = host.redactSecretsInText(detail.trim()).slice(0, 500);
+  const steps = goalSteps(run, status);
   const card: GroupGoalRunCardData = {
     runId: run.runId,
     goal: host.redactSecretsInText(run.goal),
@@ -22,7 +25,8 @@ function finishGroupGoalRun(   groupId: string,   operation: GroupTurnOperation,
     maxTurns: run.maxTurns,
     detail: safeDetail,
     startedAt: run.startedAt,
-    finishedAt
+    finishedAt,
+    steps
   };
   // A calendar-triggered team goal reuses its RoutineRun id for this card.
   // Manual goals have unrelated ids, so the manager safely ignores them.
@@ -74,7 +78,7 @@ function finishGroupGoalRun(   groupId: string,   operation: GroupTurnOperation,
         ? "reached its limit"
         : status;
   host.store.patchMessage(operation.threadId, run.cardMessageId, {
-    text: `Goal ${fallbackState}: ${card.detail || card.goal}`,
+    text: goalRunText(fallbackState, card.goal, card.detail, steps),
     goalRun: card
   });
 

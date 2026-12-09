@@ -3720,6 +3720,10 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "fr": {
+      "goalRun.action.stopping": "bbe8574175aba84f29afa398a91f00ad7598ff0b98e3ae1ddc5473d1b8c0b0ee",
+      "goalRun.steps.label": "bd94cd19caaa471e6a0e53d45cbde3d32b1af50a10948f53b2d18560099780b7",
+      "goalRun.steps.upcoming": "5f1a2542e4e4ca5ed784e15fb756dbfc32f4b68ae08bc1d44f957761566c8c41",
+      "goalRun.steps.progress": "bd5e79bd376f89fe6170e24cb0d7a19b863c053926352df4e51b581214660869",
       "achievements.toast.group.kicker": "e99295f0d4a3e3805ac2e29fcebfa49f145f5c9a04a8e2d60f24e48150216dd9",
       "achievements.toast.group.more": "1a2612705dd797842beda42948a2979b5b6c763ee71acf4f87868f5c2c254420",
       "achievements.toast.group.open": "f3568aa295c0b7ba575c00ae18b9db8ca923024b441b1e9c540763cf4483166f",

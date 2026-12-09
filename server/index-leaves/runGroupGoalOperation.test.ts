@@ -144,7 +144,12 @@ describe("a goal run stuck on one assignment (review of #5708)", () => {
 
     expect(team.finished).toEqual([{ status: "completed", detail: "Draft verified after the parser fix.", turnCount: 10 }]);
     expect(team.handedOut).toEqual(["Verify the draft", "Verify the draft", "Fix the parser", "Verify the draft"]);
-    expect(team.progress).toHaveLength(1);
+    // Plans are published immediately, alongside the existing replan notice.
+    expect(team.progress).toEqual([
+      "Next step",
+      "The same assignment came back, so Lead is writing a new plan (plan 1 of 2).",
+      "Next step",
+    ]);
   });
 });
 

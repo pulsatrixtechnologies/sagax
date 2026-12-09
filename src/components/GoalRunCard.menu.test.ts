@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// The goal card's "…" menu (owner, 2026-10-16): Show details and Copy goal
-// first, Stop last, in red, under a separator; the menu closes on choice.
+// The details and copy menu remains available when Stop moves onto the live card.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,19 +56,20 @@ function openMenu() {
 }
 
 describe("goal card menu", () => {
-  it("groups the secondary actions and puts Stop last, in red", () => {
+  it("groups the secondary actions and keeps Stop reachable on the card", () => {
     const onStop = vi.fn();
     mount("working", { onStop });
     expect(host.textContent).toContain("En cours");
     expect(host.textContent).toContain("Tour 3 sur 12");
     expect(host.textContent).toContain("Dernière étape :");
-    const items = openMenu();
-    expect(items.map((item) => item.textContent)).toEqual(["Voir le détail", "Copier l'objectif", "Arrêter l'objectif"]);
-    const stop = items.at(-1)!;
-    expect(stop.className).toContain("text-danger");
-    expect(host.querySelector('[data-goal-run-menu] [role="separator"]')).not.toBeNull();
+    expect(openMenu().map((item) => item.textContent)).toEqual(["Voir le détail", "Copier l'objectif"]);
+    const stop = host.querySelector<HTMLButtonElement>('[data-goal-run-action="stop"]')!;
+    expect(stop.textContent).toBe("Arrêter l'objectif");
     act(() => stop.click());
     expect(onStop).toHaveBeenCalledTimes(1);
+    expect(stop.disabled).toBe(true);
+    act(() => onStop.mock.calls[0]![0]());
+    expect(stop.disabled).toBe(false);
   });
 
   it("offers no Stop once the goal is over, and Resume in view when paused", () => {

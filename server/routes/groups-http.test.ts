@@ -350,6 +350,27 @@ describe("createGroupsHttpRoutes", () => {
     expect(result.sent).toEqual({ status: 200, body: { ok: true } });
   });
 
+  it("rejects a stale or queued goal card before interrupting room work", async () => {
+    const stopGroupThreads = vi.fn(async () => undefined);
+    const deps = baseDeps({
+      stopGroupThreads,
+      activeGroupOperations: () => [
+        { threadId: "t-g1", goalRun: { runId: "current", finished: false } },
+        { threadId: "t-g1", goalRun: { runId: "next", finished: false } },
+      ],
+    });
+    const interrupt = (goalRunId: string) => call(deps, {
+      method: "POST",
+      path: "/api/groups/g1/interrupt",
+      body: { threadId: "t-g1", goalRunId },
+    });
+    expect((await interrupt("old")).sent?.status).toBe(409);
+    expect((await interrupt("next")).sent?.status).toBe(409);
+    expect(stopGroupThreads).not.toHaveBeenCalled();
+    expect((await interrupt("current")).sent?.status).toBe(200);
+    expect(stopGroupThreads).toHaveBeenCalledWith(expect.objectContaining({ id: "g1" }), ["t-g1"]);
+  });
+
   it("404s an unknown group on PATCH via updateChannel", async () => {
     const updateChannel = vi.fn(() => {
       throw Object.assign(new Error("no such room"), { status: 404 });

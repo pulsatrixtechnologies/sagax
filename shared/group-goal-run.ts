@@ -10,6 +10,17 @@ export type GroupGoalRunStatus =
   | "stopped"
   | "failed";
 
+export type GroupGoalStepStatus = "running" | "completed" | "upcoming" | "failed" | "stopped";
+
+export interface GroupGoalStep {
+  id: string;
+  label: string;
+  status: GroupGoalStepStatus;
+  by?: string;
+  durationMs?: number;
+  planned?: boolean;
+}
+
 export interface GroupGoalRunCardData {
   runId: string;
   goal: string;
@@ -21,4 +32,5 @@ export interface GroupGoalRunCardData {
   detail?: string;
   startedAt: number;
   finishedAt?: number;
+  steps?: GroupGoalStep[];
 }

@@ -527,7 +527,11 @@ shows it; the system prompt says so (`WIDGET_SELF_CHECK_PROMPT`).
   The prompt drops the email fence and `POST /email-drafts` answers 409
   `email_drafts_off`. A draft card says who it was created for.
 - A goal card in a room with more than one goal says "Goal n of total",
-  lists the earlier goals, and can show the full goal text.
+  lists the earlier goals, and can show the full goal text. Its steps come
+  from started member turns and the coordinator's standing plan. A measured
+  duration covers one started turn through its return. The active card's Stop
+  carries the goal run ID through the room interrupt. The message text keeps
+  the step list for clients without the card.
 - Always allow on a send card (email draft, a plain message send, or
   ask_bot / delegate_bot) adds that recipient to the bot's allowed list.
   It does not replace the Permissions list screen.

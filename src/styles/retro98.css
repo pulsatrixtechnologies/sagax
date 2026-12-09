@@ -661,6 +661,16 @@
   background: #fff;
   box-shadow: var(--r98-field) !important;
 }
+[data-skin="retro98"] :is([data-activity-steer], [data-coding-followup]) > .menu-edge:focus-within {
+  border-color: var(--menu-hairline);
+}
+[data-skin="retro98"] :is([data-tour="composer"] .mention-editor:focus-within, #activity-steer:focus, [data-coding-followup] textarea:focus) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-composer-ring) 88%, var(--color-composer)) !important;
+  outline: none !important;
+}
+[data-skin="retro98"] [data-tour="composer"] .mention-editor textarea:focus-visible {
+  outline: none !important;
+}
 [data-skin="retro98"] [data-tour="composer"] .mention-editor textarea,
 [data-skin="retro98"] [data-tour="composer"] .mention-editor .mention-editor-mirror {
   padding: 2px !important;

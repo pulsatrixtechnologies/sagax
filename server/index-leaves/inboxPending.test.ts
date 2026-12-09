@@ -123,6 +123,9 @@ function fixture(bots: number, topics: number, perConversation: number): Fixture
     cardRequesterKey: () => undefined,
     cardAnswerRefusal: () => null,
     approvalAnswerRefusal: () => null,
+    adminApprovalCheck: () => null,
+    viewerMayAnswerOnThread: () => true,
+    primaryBotPlace: () => null,
     teamMemoryMemberMayAnswer: () => false,
     projectMessages: (_threadId: string, messages: Message[]) => messages,
     approvalTypeOf,
@@ -234,7 +237,7 @@ describe("lot S1: a surface bot's cards and rows are never on Today", () => {
     expect(kinds(host)).toEqual(["proposal:open-offer", "question:open-q", "request:open-input"]);
   });
 
-  it("a server command card the existing rule gives an admin: the admin decides it, its owner sees it waits on an admin, a team manager sees nothing", () => {
+  it("a server command card reaches the admin who can decide it", () => {
     const { host } = fixture(5, 1, 0);
     const store: Store = host.store;
     const surface = store.bots[3]!;
@@ -244,15 +247,54 @@ describe("lot S1: a surface bot's cards and rows are never on Today", () => {
     store.patchMessage(threadId, "open-perm", { card: { ...row.card!, adminApproval: true } });
     Object.assign(host, { IDENTITY: { kind: "perspicax" }, inboxPersonName: () => "Bob", orgAdminNames: () => ["Ann"], plainPersonName: () => true });
     const perm = (viewer: string) => host.inboxPending(AUTH, { principalId: viewer }).find((item: { requestId?: string }) => item.requestId === "req-perm");
-    // its owner: waiting on an admin, not theirs to decide
-    expect(perm(PERSON)).toMatchObject({ scope: "org", decidable: false, waitingOn: "admin" });
+    expect(perm(PERSON)).toBeUndefined();
     // an organization admin: theirs to decide, the card as is
-    host.orgAdminCaller = () => true;
+    host.adminApprovalCheck = () => "admin";
     expect(perm("pr_admin")).toMatchObject({ scope: "org", decidable: true });
     // a team manager of the owner: nothing
-    host.orgAdminCaller = () => false;
+    host.adminApprovalCheck = () => "refused";
     host.managedTeamIds = () => new Set(["team-1"]);
     host.principals = { byId: () => ({ teams: [{ id: "team-1" }] }) };
     expect(perm("pr_manager")).toBeUndefined();
   });
+});
+
+it("keeps an addressed approval and an answerable team card in the recipient's inbox", () => {
+  try {
+    const { host, store } = fixture(5, 1, 0);
+    const admin = "pr_admin";
+    const sourceBot = store.bots[3]!;
+    const homeBot = store.bots[2]!;
+    const sourceThread = store.tasks(sourceBot.id).find((task) => task.title === "Topic 0")!.threadId;
+    const homeThread = store.tasks(homeBot.id).find((task) => task.title === "Topic 0")!.threadId;
+    const original = host.readOneMessage(sourceThread, "open-perm") as Message;
+    store.patchMessage(sourceThread, original.id, { card: { ...original.card!, destinationAnswerer: admin, approvalDestination: { threadId: homeThread, messageId: "view" } } });
+    messageDb.insertMessage(homeThread, { ...original, id: "view", card: {
+      ...original.card!, requestId: "origin:open-perm", destinationAnswerer: admin,
+      approvalOrigin: { threadId: sourceThread, messageId: original.id, requestId: "req-perm" },
+    } });
+    const teamCard = { ...original.card!, requestId: "team-req", teamMemoryRequest: { section: "design", entryId: "entry" } };
+    messageDb.insertMessage(sourceThread, { ...original, id: "team-card", card: teamCard } as Message);
+    Object.assign(host, {
+      channelFilterViewerId: () => admin,
+      cardAnswererId: (_bot: unknown, _thread: string, card: Message["card"]) => card?.destinationAnswerer ?? PERSON,
+      botThreadReadable: (_bot: unknown, thread: string) => thread === homeThread,
+      viewerMayAnswerOnThread: () => true,
+      teamMemoryMemberMayAnswer: (_thread: string, card: Message["card"]) => Boolean(card?.teamMemoryRequest),
+      teamMemoryThreadReadable: () => true,
+      originApprovals: { sourceFor: () => ({ threadId: sourceThread, requestId: "req-perm" }) },
+    });
+    const list = () => host.inboxPending(AUTH, { principalId: admin });
+    expect(list()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ requestId: "req-perm", chatTarget: { botId: homeBot.id, threadId: homeThread, cardId: "view" } }),
+      expect.objectContaining({ requestId: "team-req", scope: "team", decidable: true }),
+    ]));
+    host.viewerMayAnswerOnThread = (thread: string) => thread === homeThread;
+    expect(list()).not.toEqual(expect.arrayContaining([expect.objectContaining({ requestId: "team-req" })]));
+    host.originApprovals.sourceFor = () => false;
+    expect(list()).not.toEqual(expect.arrayContaining([expect.objectContaining({ requestId: "req-perm" })]));
+  } finally {
+    messageDb.closeMessageDb();
+    rmSync(DATA_DIR, { recursive: true, force: true });
+  }
 });

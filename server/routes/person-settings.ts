@@ -22,13 +22,17 @@ export interface PersonSettingsRouteDeps {
   saved?(principalId: string, before: PersonSettings, after: PersonSettings): void;
 }
 
+function settingsForWire({ ignoredApprovals: _ignoredApprovals, ...settings }: PersonSettings) {
+  return settings;
+}
+
 export function createPersonSettingsRoutes(deps: PersonSettingsRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path !== PERSON_SETTINGS_PATH) return PASS;
     res.setHeader("cache-control", "no-store");
     const principalId = deps.principal(auth);
     if (!principalId) return json(res, 404, { error: "Your own Experimental settings are kept on an organization server." });
-    if (method === "GET") return json(res, 200, deps.store.get(principalId));
+    if (method === "GET") return json(res, 200, settingsForWire(deps.store.get(principalId)));
     if (method !== "PATCH") return PASS;
     const body = await readBody(req).catch(() => undefined);
     if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "Send { features }, { browserProfiles } or { pendingApprovalExpireDays }." });
@@ -52,7 +56,7 @@ export function createPersonSettingsRoutes(deps: PersonSettingsRouteDeps): Route
       if (allowPersonalCredentialWhenActingAs !== undefined) deps.store.setAllowPersonalCredentialWhenActingAs(principalId, allowPersonalCredentialWhenActingAs);
       const after = deps.store.get(principalId);
       deps.saved?.(principalId, before, after);
-      return json(res, 200, after);
+      return json(res, 200, settingsForWire(after));
     } catch (error) {
       if (error instanceof PersonSettingsError) return json(res, error.status, { error: error.message });
       throw error;

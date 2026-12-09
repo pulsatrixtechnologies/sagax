@@ -3,11 +3,11 @@
 export type Host = Record<string, any>;
 
 export function createAdminApprovalCheck(getHost: () => Host): any {
-function adminApprovalCheck(auth: RequestAuth, threadId: string, requestId: string) {
+function adminApprovalCheck(auth: RequestAuth, threadId: string, requestId: string, knownCard?: NonNullable<Message["card"]>) {
   const host = getHost();
 
   if (host.IDENTITY.kind !== "perspicax") return null;
-  const card = host.store.messagesFor(threadId).find((row) => row.card?.requestId === requestId)?.card;
+  const card = knownCard ?? host.store.messagesFor(threadId).find((row) => row.card?.requestId === requestId)?.card;
   // Security review 2026-10-19: a holder's server-command card is checked
   // again at the answer: an admin, or someone who still holds host.commands.
   if (card?.serverCommandHolder && !card.answered && !card.dismissed && !card.expired

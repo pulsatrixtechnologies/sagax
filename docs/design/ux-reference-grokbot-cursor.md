@@ -4821,3 +4821,12 @@ ce sont des sections de Mon profil.
   rangée devient une capsule). Mesures prises sur Réglages et sur une liste
   SwiftUI native en simulateur iOS 27, le 2026-12-04 ; la hauteur de 44 pt
   suit la consigne, Réglages d'iOS 26 et 27 dessinant 52 pt.
+
+### Today inbox
+
+Keep Waiting, History and Journal in the existing page segment. Waiting
+lists the requests the person can answer, with the Organization, Team and
+bot filters. Use the existing filter chip for Ignored, and the standard
+secondary button for Ignore and Restore in the row and detail. Ignored
+requests stay available in their filter and leave the Waiting and profile
+menu counts.

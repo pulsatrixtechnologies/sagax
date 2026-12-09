@@ -53,6 +53,7 @@ export interface JournalInput {
   /** the person may read this bot's row in this thread (their own bot, their
    * confidential thread) */
   owns(botId: string | undefined, threadId: string): boolean;
+  seesDecision?(row: DecisionRow): boolean;
   botName(botId: string): string | undefined;
   /** a rule's words from its id, per the source that wrote it */
   rule(source: string, ruleId: string, botId: string): JournalRuleInfo | undefined;
@@ -120,7 +121,7 @@ export function buildJournal(input: JournalInput): { rows: JournalRow[]; truncat
   const groups = new Map<string, DecisionRow[]>();
   input.decisions.forEach((row, index) => {
     if (!row.botId || OUTCOME[row.decision] === undefined || OUTCOME[row.decision] === null) return;
-    if (!input.owns(row.botId, row.threadId)) return;
+    if (!(input.seesDecision?.(row) ?? input.owns(row.botId, row.threadId))) return;
     const key = row.requestId ? `${row.threadId}:${row.requestId}` : `row:${index}:${row.at}`;
     const group = groups.get(key);
     if (group) group.push(row);
@@ -217,14 +218,15 @@ export function buildJournal(input: JournalInput): { rows: JournalRow[]; truncat
     const tool = audit.action.slice("agents.".length);
     const guard = guardOf(after);
     const requestId = typeof after.requestId === "string" ? after.requestId : undefined;
+    const threadId = typeof after.threadId === "string" ? after.threadId : "";
     const outcome = typeof after.outcome === "string" ? after.outcome : "";
     // the card's own rows: the guard's verdict joins the card's entry
     if (outcome === "card" || outcome === "declined" || outcome === "expired") {
       const entry = requestId ? byRequest.get(requestId) : undefined;
-      if (entry && guard) entry.guard = guard;
+      if (entry && guard && entry.botId === callerBotId && (!threadId || threadId === entry.threadId)
+        && input.owns(callerBotId, entry.threadId)) entry.guard = guard;
       continue;
     }
-    const threadId = typeof after.threadId === "string" ? after.threadId : "";
     if (!input.owns(callerBotId, threadId)) continue;
     const at = Date.parse(audit.at);
     const run = runRows.find((candidate) => candidate.row.botId === callerBotId && candidate.row.tool.replace(/^mcp__/, "").endsWith(`agents__${tool}`)

@@ -61,6 +61,14 @@ describe("a person's own Experimental settings (#1098)", () => {
     expect((await setup(null).call("GET")).status).toBe(404);
   });
 
+  it("keeps ignored approval keys out of general settings responses", async () => {
+    const { store, call } = setup();
+    store.setIgnoredApproval("alex", "thread:request", true);
+    expect((await call("GET")).body).not.toHaveProperty("ignoredApprovals");
+    expect((await call("PATCH", { features: { showToolCalls: true } })).body).not.toHaveProperty("ignoredApprovals");
+    expect(store.get("alex").ignoredApprovals).toEqual(["thread:request"]);
+  });
+
   it("stores learned routing for the person who turned it on", () => {
     const { store } = setup();
     expect(store.get("alex").learnedRouting).toBeUndefined();

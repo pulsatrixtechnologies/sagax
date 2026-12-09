@@ -420,6 +420,7 @@ export function PendingApprovalActions({
   onDecided,
   onDecideFailed,
   ruleDecision,
+  answerAddress,
 }: {
   pending: Pending;
   threadId: string;
@@ -435,6 +436,7 @@ export function PendingApprovalActions({
   onDecided?: (behavior: "allow" | "deny") => boolean | void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
   onDecideFailed?: () => void;
+  answerAddress?: { threadId: string; requestId: string };
   ruleDecision?: { reserve: () => boolean; settle: () => void; release: () => void };
 }) {
   const { dispatch } = useStore();
@@ -466,8 +468,8 @@ export function PendingApprovalActions({
   // from this card, then this request allowed (2026-10-16)
   const candidate = !durableRequest && !pending.message.card?.adminApproval ? pending.message.card?.customRuleCandidate : undefined;
   const sendDecision = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder") => {
-    const where = pending.threadId ?? threadId;
-    const requestId = pending.message.card?.approvalOrigin?.requestId ?? pending.requestId;
+    const where = answerAddress?.threadId ?? pending.threadId ?? threadId;
+    const requestId = answerAddress?.requestId ?? pending.message.card?.approvalOrigin?.requestId ?? pending.requestId;
     // #4489: one dispatch. The existing receipt (Allowed once, Routine
     // confirmed, Declined) stays in the thread at the click and the pin
     // drops it; the waiting turn shows working again (a durable request
@@ -515,7 +517,7 @@ export function PendingApprovalActions({
   const quiet = "rounded-md px-1 py-1 text-[12.5px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline";
   // Organization server: a command on the server asked by a member's bot
   // waits for an organization admin; its owner can only stop the turn.
-  if (pending.message.card?.adminApproval && ownerOrAdmin !== true) {
+  if (variant !== "inbox" && pending.message.card?.adminApproval && ownerOrAdmin !== true) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 pt-2">
         <button type="button" onClick={onCancelTurn} className={quiet}>

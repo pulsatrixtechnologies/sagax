@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { statSync } from "node:fs";
 import { buildJournal } from "../action-journal.ts";
 import { readAdminActivityRange } from "../activity/admin-activity.ts";
+import { inboxDecisionVisible } from "../approvals/inbox-activity.ts";
 import { actorLabel } from "../decision-log.ts";
 export type Host = Record<string, any>;
 
@@ -18,18 +19,10 @@ function journalRowsFor(viewer: InboxViewer, days: number): { rows: JournalRow[]
   const to = new Date();
   const from = new Date(to.getTime() - days * 24 * 60 * 60_000);
   const owned = new Map<string, boolean>();
-  // the person's own bots and their own confidential threads, never anyone
-  // else's (no multi-person view here: that stays in Perspicax)
   const owns = (botId: string | undefined, threadId: string) => {
-    if (!botId) return false;
     const key = `${botId}|${threadId}`;
-    let mine = owned.get(key);
-    if (mine === undefined) {
-      const bot = host.store.bot(botId);
-      mine = Boolean(bot) && host.cardAnswererId(bot!, threadId || undefined, undefined) === viewer.principalId;
-      owned.set(key, mine);
-    }
-    return mine;
+    if (!owned.has(key)) owned.set(key, host.inboxOwnsActivity(viewer, botId, threadId));
+    return owned.get(key)!;
   };
   const threads: Array<{ botId: string; threadId: string; mtime: number }> = [];
   for (const bot of host.store.bots) {
@@ -53,6 +46,7 @@ function journalRowsFor(viewer: InboxViewer, days: number): { rows: JournalRow[]
   const own = host.customRules.rulesOf(viewer.principalId);
   const built = buildJournal({
     decisions: readDecisionRange(DATA_DIR, { from, to }),
+    seesDecision: (row) => inboxDecisionVisible(row, viewer.principalId, owns, (threadId) => store.isConfidentialThread(threadId)),
     // #3545: only the agent tools' rows are opened, never the whole window
     agentAudit: readAdminActivityRange(DATA_DIR, { from, to }, { action: (action) => action.startsWith("agents.") }),
     runs,

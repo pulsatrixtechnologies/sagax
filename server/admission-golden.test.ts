@@ -47,6 +47,9 @@ describe("admission golden tables", () => {
     expect(admit("direct", {}, { parksBehindCoordination: true, groupTurn: true })).toEqual({ action: "queue", reason: "group-turn" });
     // The whole-bot busy flag alone does not park an ordinary direct send.
     expect(admit("direct", {}, { botBusy: true })).toEqual({ action: "start" });
+    // #7003: words already waiting in the thread's queue park the next
+    // send beside them, even while the thread reads as free.
+    expect(admit("direct", {}, { queueHoldsWords: true })).toEqual({ action: "queue" });
   });
 
   it("room: a working channel always queues; it never auto-steers", () => {

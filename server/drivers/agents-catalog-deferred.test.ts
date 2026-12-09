@@ -127,7 +127,11 @@ describe("deferred rare agents tools", () => {
       // (#6638) named psm1 and psd1; the bytes are recovered from the
       // description: the psm1/psd1 pair dropped, the stray "and" before the
       // last list item dropped. Goldens regenerated.
-      { name: "direct", env: DIRECT, maxTools: 30, maxBytes: 36_028 },
+      // 2026-12-09 (#7019): +107 B for the routine schedule card of show_widget
+      // (#6988), which added 175 B to the direct listing. 68 B came back from
+      // update_widget, which dropped its "provide the complete new suggestions"
+      // clause. Measured at 36,135 B.
+      { name: "direct", env: DIRECT, maxTools: 30, maxBytes: 36_135 },
       { name: "everything", env: EVERYTHING, maxTools: 66, maxBytes: 66_000 },
     ];
     for (const budget of budgets) {

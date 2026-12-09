@@ -222,6 +222,26 @@ describe("createRoutinesHttpRoutes", () => {
     });
   });
 
+  it("serves scheduler dates and action permissions only for a visible routine", async () => {
+    const first = Date.UTC(2090, 0, 2, 14);
+    const saved = { ...routine, enabled: true, nextRunAt: first, schedule: { type: "cron", expression: "0 9 * * *", timeZone: "America/Toronto" } };
+    const listRoutines = () => [saved as ReturnType<RoutinesHttpDeps["listRoutines"]>[number]];
+    const scope = deps().scopeDeps(member, { everything: true, bot: () => true, group: () => true }, undefined);
+    const query = { path: "/api/routines/r1", search: "?schedule=1&lang=fr" };
+    const read = createRoutinesHttpRoutes(deps({ listRoutines, scopeDeps: () => ({ ...scope, canEdit: () => false }) }));
+    const available = call(read, query);
+    await available.run();
+    expect(available.sent[0]).toMatchObject({ status: 200, body: {
+      routine: { id: "r1", canEdit: false, canRun: true },
+      dates: [first, first + 86_400_000, first + 2 * 86_400_000],
+      timeZone: "America/Toronto",
+    } });
+    const hidden = createRoutinesHttpRoutes(deps({ listRoutines, routineSeenBy: () => false }));
+    const refused = call(hidden, query);
+    await refused.run();
+    expect(refused.sent[0]).toEqual({ status: 404, body: { error: "no such routine" } });
+  });
+
   it("POST /api/routines refuses without run right", async () => {
     const route = createRoutinesHttpRoutes(deps({ needsRun: () => true }));
     const { sent, run } = call(route, { path: "/api/routines", method: "POST", body: { botId: "b1" } });

@@ -92,13 +92,20 @@ const store = {
   state: { bots: [] }, dispatch: () => {}, flushBotPatches: async () => null,
 } as unknown as ReturnType<typeof useStore>;
 
+const { RoutineScheduleGallery } = await import("./rich-routine-schedule");
+const only = params.get("only");
 createRoot(document.getElementById("root")!).render(
-  <BotEditorStore value={store}>
-    <div className="min-h-screen bg-app px-4 py-8 text-ink">
-      <div className="mx-auto max-w-[622px] space-y-6 p-3">
-        <div data-gallery-suggestions><WidgetMessage botId="gallery" threadId="gallery" message={message} /></div>
-        <div data-gallery-code-change><WidgetMessage botId="gallery" threadId="gallery" message={proposal} /></div>
-      </div>
-    </div>
-  </BotEditorStore>,
+  <div className="min-h-screen bg-app">
+    {only !== "routine" && (
+      <BotEditorStore value={store}>
+        <div className="bg-app px-4 py-8 text-ink">
+          <div className="mx-auto max-w-[622px] space-y-6 p-3">
+            <div data-gallery-suggestions><WidgetMessage botId="gallery" threadId="gallery" message={message} /></div>
+            <div data-gallery-code-change><WidgetMessage botId="gallery" threadId="gallery" message={proposal} /></div>
+          </div>
+        </div>
+      </BotEditorStore>
+    )}
+    {(!only || only === "routine") && <RoutineScheduleGallery />}
+  </div>,
 );

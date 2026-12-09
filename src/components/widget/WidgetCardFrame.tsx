@@ -2,14 +2,12 @@
 // the transcript: the same width steps, surface, header and error line as a
 // declarative widget (WidgetMessage), with the content left to the caller.
 // The MCP Apps host (a `ui://` resource in a sandboxed iframe) is meant to
-// sit in it, so both kinds of card look and fold the same way. Sagax only:
-// WidgetMessage itself stays as upstream wrote it and only lends its WIDTH
-// and SURFACE here.
+// sit in it, so both kinds of card share the same width and surface.
 import type { ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { MessageBoundary } from "../MessageBoundary";
-import { SURFACE, WIDTH } from "./WidgetMessage";
+import { SURFACE, WIDTH } from "./widget-frame-style";
 
 export interface WidgetCardFrameProps {
   /** What a screen reader calls the card. Defaults to the title. */

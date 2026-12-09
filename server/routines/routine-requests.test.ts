@@ -47,11 +47,11 @@ class MemoryStore implements RoutineRequestStore {
   patchMessage(
     threadId: string,
     messageId: string,
-    patch: { card: RoutineRequestOptionCard },
+    patch: Parameters<RoutineRequestStore["patchMessage"]>[2],
   ): RoutineRequestMessage | null {
     const message = this.messagesFor(threadId).find((candidate) => candidate.id === messageId);
     if (!message) return null;
-    message.card = patch.card;
+    Object.assign(message, patch);
     return message;
   }
 }
@@ -2852,5 +2852,25 @@ describe("the /goal line on routine cards (#4098)", () => {
     expect(replaced.detail).not.toContain("Queue at zero");
     service.resolve({ botId: "bot-a", threadId: "thread-a", requestId: replaced.requestId, behavior: "allow" });
     expect(routines.listRoutines()[0]!.goal).toMatchObject({ text: "Backlog under 10" });
+  });
+});
+
+describe("routine schedule in chat", () => {
+  it("keeps the existing confirmation message and attaches the real schedule after approval", async () => {
+    const { service, store, routines } = harness();
+    const botId = "bot-a";
+    const threadId = "thread-a";
+    const proposal = await service.propose({ botId, threadId, proposal: createProposal() });
+    expect(proposal.detail).toContain("Upcoming scheduled dates:");
+    expect(store.messagesFor(threadId)[0]).not.toHaveProperty("widget");
+    const result = service.resolve({ botId, threadId, requestId: proposal.requestId, behavior: "allow" });
+    const routine = routines.listRoutines()[0]!;
+    expect(result).toMatchObject({ state: "applied", resultId: routine.id });
+    expect(store.messagesFor(threadId)).toEqual([
+      expect.objectContaining({
+        id: proposal.messageId, text: expect.stringContaining("Next dates"),
+        widget: expect.objectContaining({ routineScheduleId: routine.id }),
+      }),
+    ]);
   });
 });

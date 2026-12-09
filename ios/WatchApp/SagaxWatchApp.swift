@@ -31,7 +31,7 @@ struct SagaxWatchApp: App {
 }
 
 #if DEBUG
-private enum WatchDemo {
+enum WatchDemo {
     static var screen: String? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let option = arguments.firstIndex(of: "-watch-demo"),
@@ -47,10 +47,25 @@ private enum WatchDemo {
         return arguments[option + 1]
     }
 
-    static let server = DemoServer(
-        language: DemoLanguage(identifier: Bundle.main.preferredLocalizations.first),
-        watchCards: cards
-    )
+    static let server: DemoServer = {
+        let server = DemoServer(
+            language: DemoLanguage(identifier: Bundle.main.preferredLocalizations.first),
+            watchCards: cards
+        )
+        switch screen {
+        case "chat":
+            server.seedWatchChat(user: String(localized: "Draft ready?"),
+                                 reply: String(localized: "Cover added."))
+        case "inbox", "inbox-reply":
+            server.seedWatchQuestion(title: String(localized: "Review the draft"),
+                                     prompt: String(localized: "Which layout should I keep?"),
+                                     options: [String(localized: "Single column"), String(localized: "Two columns")])
+        default: break
+        }
+        return server
+    }()
+
+    static var opensInboxReply: Bool { screen == "inbox-reply" }
 
     private static var cards: [WatchDisplayCard] {
         guard screen == "card-hero", let card = WatchDisplayCard(
@@ -131,7 +146,7 @@ private struct WatchHome: View {
             .navigationDestination(for: WatchDestination.self) { destination in
                 switch destination {
                 case .waiting:
-                    WatchWaitingInbox(session: session)
+                    WatchWaitingInbox(session: session, bots: rows.map(\.bot))
                 case .chat(let id, let threadId):
                     if let bot = rows.first(where: { $0.id == id })?.bot {
                         WatchChat(bot: bot, threadId: threadId, session: session)
@@ -187,7 +202,7 @@ private struct WatchHome: View {
                     // instead of only the list (#5651).
                     choose(pixel.id)
                     path = [.history(pixel.id), .chat(pixel.id, threadId: past.threadId)]
-                } else if WatchDemo.screen == "inbox" {
+                } else if ["inbox", "inbox-reply"].contains(WatchDemo.screen ?? "") {
                     path = [.waiting]
                 } else if ["hub", "card-hero", "card-empty"].contains(WatchDemo.screen ?? ""), let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
                     choose(pixel.id)

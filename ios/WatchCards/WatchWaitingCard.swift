@@ -144,3 +144,47 @@ struct WatchWaitingCard: View {
         }
     }
 }
+
+/// A glance at the pending item. Reply opens its full card, where the
+/// existing answer controls and any required review stay together.
+struct WatchWaitingPreview: View {
+    let entry: PinnedWaitingEntry
+    let hasMore: Bool
+
+    private var title: String {
+        if !entry.item.title.isEmpty { return entry.item.title }
+        return entry.message.card?.questions.first?.question ?? entry.item.text
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: WatchCardTokens.compactSpace) {
+            Text(verbatim: title)
+                .font(WatchCardTokens.body)
+                .foregroundStyle(WatchCardTokens.receivedInk)
+                .lineLimit(3)
+            if !entry.item.text.isEmpty, entry.item.text != title {
+                Text(verbatim: entry.item.text)
+                    .font(WatchCardTokens.caption)
+                    .foregroundStyle(WatchCardTokens.receivedMuted)
+                    .lineLimit(2)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+        .padding(WatchCardTokens.space)
+        .background(WatchCardTokens.received, in: RoundedRectangle(cornerRadius: WatchCardTokens.radius))
+        .rotationEffect(.degrees(hasMore ? -4 : 0))
+        .padding(.trailing, hasMore ? WatchCardTokens.space : 0)
+        .padding(.vertical, WatchCardTokens.compactSpace)
+        .background(alignment: .trailing) {
+            if hasMore {
+                RoundedRectangle(cornerRadius: WatchCardTokens.radius)
+                    .fill(WatchCardTokens.surface)
+                    .padding(.leading, WatchCardTokens.space)
+                    .padding(.vertical, WatchCardTokens.smallSpace)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}

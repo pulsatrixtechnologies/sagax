@@ -369,7 +369,7 @@ export async function runPageConnectorCall(
     return { kind: "refuse", status: target.reason === "no_connector" || target.reason === "no_tool" ? 404 : 503, code: target.reason === "no_connector" || target.reason === "no_tool" ? "not_found" : "unavailable", extra: { error: said } };
   }
   const { account, entry, toolId, mcpTool, outbound } = target;
-  if (env.namedActionsOnly || env.caps.actions) {
+  if (env.unattended || env.namedActionsOnly || env.caps.actions) {
     // A mixed connector can carry the actual verb in its arguments.
     const selectors = args as Record<string, unknown>;
     const acts = [selectors.method, selectors.operation, selectors.action]

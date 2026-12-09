@@ -415,6 +415,16 @@ describe("connector.call (lot 7): the reader's own connectors", () => {
     expect(hubCall).toHaveBeenCalledTimes(1);
   });
 
+  it("never replays a mixed connector write during a refresh", async () => {
+    const { deps, hubCall } = withConnectors({ full: true });
+    const outcome = await runPageConnectorCall(deps, {
+      caps: { ...BASE, ...CONNECTORS }, version: 1, scopeId: "page-1", person: "person-a",
+      viewer: { principalId: "person-a", computerOwner: false }, lang: "en", unattended: true,
+    }, { ...read, arguments: { operation: "update" } });
+    expect(outcome).toMatchObject({ kind: "refuse", code: "not_declared" });
+    expect(hubCall).not.toHaveBeenCalled();
+  });
+
   it("calls with the reader's own account, never the page owner's: B's answer is B's", async () => {
     const { routes, hubCall } = withConnectors();
     const b = await call(routes, B, "/api/pages/page-1/connector", "POST", read);

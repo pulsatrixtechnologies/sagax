@@ -365,7 +365,7 @@ function previewTarget(options: PublicPageOptions, rest: string): { page: PageRe
 /** The wrapper: banner, then the page in its sandboxed frame. `preview` is
  * the app's own preview of a version (its person only; framed by the app). */
 function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, method: string,
-  input: { page: PageRecord; version: PageVersionRecord; framePath: string; ticket: string; preview: boolean; annotate?: boolean; commentPath?: string; look?: PreviewLook }): true {
+  input: { page: PageRecord; version: PageVersionRecord; framePath: string; ticket: string; preview: boolean; inLibrary?: boolean; annotate?: boolean; commentPath?: string; look?: PreviewLook }): true {
   const separate = options.separate ?? null;
   const host = hostOf(req);
   // A host-source with a path: the frame may load this page's frame path and
@@ -382,6 +382,7 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
   const assets = input.preview ? null : options.readerAssets?.() ?? null;
   const openNonce = randomBytes(16).toString("base64url");
   const scriptSrc = assets ? `script-src 'self' 'nonce-${openNonce}'` : `script-src 'nonce-${openNonce}'`;
+  const embeddable = input.preview || input.inLibrary === true;
   const csp = [
     "default-src 'none'",
     scriptSrc,
@@ -392,10 +393,10 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
     `child-src ${frameSource}`,
     "base-uri 'none'",
     `form-action ${formAction}`,
-    input.preview ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+    embeddable ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
   ].join("; ");
   if (!input.preview) res.setHeader("cross-origin-opener-policy", "same-origin");
-  res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "x-frame-options": input.preview ? "SAMEORIGIN" : "DENY" });
+  res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "x-frame-options": embeddable ? "SAMEORIGIN" : "DENY" });
   const names = options.names(input.page);
   const lang = language(req);
   const viewer = input.preview ? null : options.viewer(req);
@@ -434,12 +435,11 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
 function serveWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): true {
   const viewer = options.viewer(req);
   const { opened, token } = openReading(options, tokenAfter(path, PAGE_VIEW_PREFIX));
-  // nobody signed in: the same 404 for every reason, with a way to sign in
-  // and come back to this very link (#1486); never a hint the page exists
-  if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer)) return notFound(req, res, method, viewer ? undefined : options.signInPath?.(path));
-  const subject = `link:${opened.page.linkId!}`;
+  const inLibrary = query(req, "library") === "1";
+  if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer)
+    || (inLibrary && (!viewer?.principalId || !opened.page.botShared))) return notFound(req, res, method, viewer ? undefined : options.signInPath?.(path));
   const commentPath = readerCommentsOpen(options, opened.page) ? `${PAGE_COMMENT_PREFIX}${token}` : undefined;
-  return sendWrapper(options, req, res, method, { ...opened, framePath: `${PAGE_FRAME_PREFIX}${token}`, ticket: options.pages!.frameTicket(subject, viewerKey(viewer)), preview: false, ...(commentPath ? { commentPath } : {}) });
+  return sendWrapper(options, req, res, method, { ...opened, framePath: `${PAGE_FRAME_PREFIX}${token}`, ticket: options.pages!.frameTicket(`link:${opened.page.linkId!}`, viewerKey(viewer)), preview: false, inLibrary, ...(commentPath ? { commentPath } : {}) });
 }
 
 function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): true {

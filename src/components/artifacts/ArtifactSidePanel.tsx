@@ -2,7 +2,7 @@
 // / settings (`app-docked-panel`, shared width key). Detach opens the system
 // window and closes the panel; Agrandir uses the existing full-screen layer.
 // Its round controls draw the chat header's glyph (CIRCLE_ICON, M-20261127-179).
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { AppWindow, LoaderCircle, Maximize2, RefreshCw, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -16,7 +16,7 @@ import { ArtifactFrame, openArtifactFullscreen } from "./ArtifactFrame";
 import { ArtifactStatusLine } from "./ArtifactsSection";
 import { canOpenArtifactInOwnWindow, openArtifactInOwnWindow } from "./artifact-windows";
 
-export function ArtifactSidePanel({ botId, artifactId, title }: { botId: string; artifactId: string; title: string }) {
+export function ArtifactSidePanel({ botId, artifactId, title, onBack }: { botId: string; artifactId: string; title: string; onBack?: () => void }) {
   const { dispatch } = useStore();
   const dockedPanel = useDockedPanelWidth();
   const { artifact, error } = useArtifact(botId, artifactId);
@@ -24,7 +24,7 @@ export function ArtifactSidePanel({ botId, artifactId, title }: { botId: string;
   const [refreshing, setRefreshing] = useState(false);
   const shownTitle = artifact?.title || title;
 
-  const close = () => dispatch({ type: "openArtifactPanel", panel: null });
+  const close = onBack ?? (() => dispatch({ type: "openArtifactPanel", panel: null }));
   const detach = () => {
     void openArtifactInOwnWindow({
       id: artifactId,
@@ -38,22 +38,20 @@ export function ArtifactSidePanel({ botId, artifactId, title }: { botId: string;
     openArtifactFullscreen(artifact);
   };
 
-  return (
-    <aside
-      role="dialog"
-      aria-label={t("artifacts.sidePanelAria", { title: shownTitle })}
-      data-artifact-side-panel={artifactId}
-      style={{ width: dockedPanel.width }}
-      className="app-docked-panel animate-panel-in relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-app outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return;
-        const target = event.target as HTMLElement;
-        if (target.closest("textarea, input, [role=menu]")) return;
-        close();
-      }}
-    >
-      <DockedPanelResizeHandle label={t("computer.resizeAria")} panel={dockedPanel} />
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("textarea, input, [role=menu]")) return;
+    if (onBack) event.preventDefault();
+    close();
+  };
+
+  const content = (
+    <>
       <div data-artifact-side-panel-header="" className="content-topbar flex min-h-[52px] shrink-0 items-center gap-2 px-3 py-2.5">
+        {onBack && <button type="button" data-page-close="" onClick={close} aria-label={t("pages.backToChat")} title={t("pages.backToChat")} className={CIRCLE_BUTTON}>
+          <X {...CIRCLE_ICON} aria-hidden="true" />
+        </button>}
         <span dir="auto" className={SCREEN_PANEL_TITLE}>{shownTitle}</span>
         {artifact?.source && (
           <button
@@ -93,7 +91,7 @@ export function ArtifactSidePanel({ botId, artifactId, title }: { botId: string;
         >
           <Maximize2 {...CIRCLE_ICON} aria-hidden="true" />
         </button>
-        <button
+        {!onBack && <button
           type="button"
           data-artifact-side-panel-close=""
           onClick={close}
@@ -102,7 +100,7 @@ export function ArtifactSidePanel({ botId, artifactId, title }: { botId: string;
           className={CIRCLE_BUTTON}
         >
           <X {...CIRCLE_ICON} aria-hidden="true" />
-        </button>
+        </button>}
       </div>
       <div className="content-card-body flex min-h-0 flex-1 flex-col overflow-hidden">
         {artifact && (
@@ -122,6 +120,26 @@ export function ArtifactSidePanel({ botId, artifactId, title }: { botId: string;
           )}
         </div>
       </div>
+    </>
+  );
+  if (onBack) {
+    return (
+      <section aria-label={shownTitle} className="relative flex h-full min-w-0 flex-col bg-app" onKeyDown={onKeyDown}>
+        {content}
+      </section>
+    );
+  }
+  return (
+    <aside
+      role="dialog"
+      aria-label={t("artifacts.sidePanelAria", { title: shownTitle })}
+      data-artifact-side-panel={artifactId}
+      style={{ width: dockedPanel.width }}
+      className="app-docked-panel animate-panel-in relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-app outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!"
+      onKeyDown={onKeyDown}
+    >
+      <DockedPanelResizeHandle label={t("computer.resizeAria")} panel={dockedPanel} />
+      {content}
     </aside>
   );
 }

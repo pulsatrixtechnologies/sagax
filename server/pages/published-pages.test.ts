@@ -2209,6 +2209,34 @@ describe("a Page shared in the bot's Library (#3128)", () => {
     expect((pages.setBotShared(page.id, false, "pr_a") as { botShared?: boolean }).botShared).toBeUndefined();
   });
 
+  it("embeds the signed-in Library reader on the app origin while keeping the ordinary link unframeable", async () => {
+    const { pages } = store();
+    const { id, path } = published(pages, "private", "pr_a");
+    pages.setBotShared(id, true);
+    const as = (principalId: string) => ({
+      ...options(pages, { principalId, computerOwner: false }),
+      mayUseBot: (reader: string, botId: string) => reader === "pr_b" && botId === "bot1",
+    });
+
+    const ordinary = await hit(as("pr_b"), path);
+    expect(ordinary.headers["x-frame-options"]).toBe("DENY");
+    const framedPath = `${path}?library=1`;
+    const wrapper = await hit(as("pr_b"), framedPath);
+    expect(wrapper.status).toBe(200);
+    expect(wrapper.headers["x-frame-options"]).toBe("SAMEORIGIN");
+    expect(wrapper.headers["content-security-policy"]).toContain("frame-ancestors 'self'");
+    expect(wrapper.body).toMatch(/<iframe src="[^"]+" sandbox="allow-scripts"/);
+    expect((await hit(as("pr_b"), frameSrc(wrapper.body), { "sec-fetch-dest": "iframe" })).status).toBe(200);
+    expect((await hit(as("pr_c"), framedPath)).status).toBe(404);
+    const publicPage = published(pages, "link", "pr_a");
+    pages.setBotShared(publicPage.id, true);
+    expect((await hit(options(pages, null), publicPage.path)).status).toBe(200);
+    expect((await hit(options(pages, null), `${publicPage.path}?library=1`)).status).toBe(404);
+
+    pages.setBotShared(id, false);
+    expect((await hit(as("pr_a"), framedPath)).status).toBe(404);
+  });
+
   it("members of the bot read it, others and its own person's list do not see it twice", () => {
     const { pages } = store();
     const { page } = proposed(pages, "pr_a");

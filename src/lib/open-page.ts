@@ -8,7 +8,7 @@
 //   openPage(page, "window")  in a window of its own (src/lib/page-windows.ts)
 //
 // Every place that opens a page calls openPage: the card in the chat, the
-// chip over a message, the Library, Settings > Pages, the open page's
+// chip over a message, Settings > Pages, the open page's
 // « Open in a window ». Both destinations draw the same PageSurface
 // (src/components/PageViewer.tsx), so a page looks and closes the same
 // everywhere. The desktop app's single frame hook (electron/page-frames.mjs)
@@ -18,8 +18,7 @@
 // (beside the page on desktop, under it on a phone), so closing the page
 // puts the person back exactly where they were. A ChatView says it can host
 // the panel for its bot (registerPagePanelHost); without a host on screen,
-// asking for the panel would have shown nothing (the Library of a bot whose
-// conversation is not on screen), so the page opens in its own window
+// asking for the panel would have shown nothing, so the page opens in its own window
 // instead. Each page also keeps the place its reader last scrolled to (only
 // a number, in memory for this window), so a page the bot changes, or a page
 // opened again, is drawn at the same place.

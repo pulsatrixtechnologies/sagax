@@ -500,7 +500,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || rootRef.current?.closest("[data-library-background][inert]")) return;
       // OS fullscreen owns Escape first (#2043): leaving full screen must not
       // also close the page.
       if (fullscreen) return;

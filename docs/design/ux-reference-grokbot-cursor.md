@@ -1238,8 +1238,13 @@ compositeur posé, demander au bot sur un passage) n'est pas dessiné, jamais gr
 liste reste montée dessous : le × (« Retour à Mes apps ») et Échap ramènent à la liste,
 au même défilement, le focus sur la carte ; depuis une conversation, le × ramène à
 cette conversation. Aucun fil d'Ariane ni autre bouton de retour. La fenêtre Gérer
-(style, audience, mises à jour, versions) reste une fenêtre ; un exemple reste dans sa
-fenêtre d'aperçu.
+(style, audience, mises à jour, versions) reste une fenêtre. Un exemple s'ouvre
+dans la zone principale, comme une app (M-20261208-107).
+
+**Depuis la bibliothèque (M-20261209-017).** Le clic, l'activation au clavier et
+« Ouvrir » dans le menu placent la page ou l'artifact dans la même zone principale,
+sur toute sa largeur. « Retour au fil » ou Échap ramène à la conversation montée,
+au même défilement, avec son brouillon. « Ouvrir sur le côté » garde le volet droit.
 
 **Vignettes de « Mes apps » (M-20261208-106, M-20261208-109).** Une image
 fixe de la version affichée illustre chaque app et chaque exemple dans le thème

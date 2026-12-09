@@ -29,6 +29,7 @@ import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../shared/pub
 import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, RowMenu } from "./content-page";
 import { useCaptionChrome } from "./DesktopCapabilities";
 import { pageErrorText, pageFrameAppearance, previewSrc, usePagesPolicy } from "./page-controls";
+import { PageStage } from "./PageStage";
 import { SampleWindow, sampleWords, useSamples } from "./PageSamplesGallery";
 import { PageManageDialog, PageShareLayer, shownVersion, type PageLook as Look } from "./PageManageDialog";
 import { PageOpenWindowItem } from "./PageOpenWindowItem";
@@ -297,7 +298,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
         // composer, ask about a passage) is not drawn. It follows the bot's
         // new versions as the app's own window did, quietly: the bar stays
         // the conversation's.
-        <div data-my-apps-open-app={opened.id} className="absolute inset-0 z-[6] flex min-h-0 min-w-0 flex-col bg-app">
+        <PageStage data-my-apps-open-app={opened.id}>
           <PageSurface
             key={opened.id}
             pageId={opened.id}
@@ -309,7 +310,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
             className="h-full min-h-0"
             moreItems={(close) => <PageOpenWindowItem page={{ pageId: opened.id, botId: opened.botId, threadId: opened.threadId, title: opened.title }} close={close} />}
           />
-        </div>
+        </PageStage>
       )}
       {gallery.opened && openedSrc && (
         <SampleWindow sample={gallery.opened} src={openedSrc} theme={look.theme} busy={gallery.busy === gallery.opened.id} onStart={() => void gallery.start(gallery.opened!)} onClose={gallery.close} />

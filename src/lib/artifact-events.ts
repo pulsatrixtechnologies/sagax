@@ -10,8 +10,8 @@ export interface ArtifactsEventDetail {
 }
 
 /** Asks the app-wide artifact host (ArtifactsHost.tsx) to show one artifact
- * beside the chat (docked right panel). Palette, Outputs and Library primary
- * click use this. */
+ * beside the chat (docked right panel). Palette, Outputs and the explicit
+ * Library menu action use this. */
 export const OPEN_ARTIFACT_EVENT = "sagax-open-artifact";
 
 /** Same host: open the artifact in its own system window (or a browser tab). */

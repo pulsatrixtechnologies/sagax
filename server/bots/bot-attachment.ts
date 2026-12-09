@@ -61,6 +61,8 @@ export interface SaveBotAttachmentInput {
    * guest path when `guest` is supplied. */
   path: string;
   name?: string;
+  onBytes?: (copied: number, total: number) => void;
+  onStart?: () => void;
   /** Host directories the bot may read from (its working folder, workspace). */
   roots: readonly string[];
   /** The bot's mounted Local VM, if any. */
@@ -101,6 +103,7 @@ export async function saveBotAttachment(input: SaveBotAttachmentInput): Promise<
       { name: file.name, bytes: file.bytes, read: file.read, stream: () => file.stream({ start: 0, autoClose: false }) },
       input.name,
       requested,
+      input,
     );
   } finally {
     await file.handle.close().catch(() => undefined);
@@ -116,9 +119,9 @@ export function botAttachmentMaxBytes(fileName: string): number {
 
 /** #5138: a file read from the person's own place (their computer or their
  * server environment), handed to the chat with the same checks. */
-export async function saveBotAttachmentBytes(input: { fileName: string; bytes: Buffer; name?: string }): Promise<SavedBotAttachment> {
+export async function saveBotAttachmentBytes(input: { fileName: string; bytes: Buffer; name?: string; onStart?: () => void }): Promise<SavedBotAttachment> {
   const bytes = input.bytes;
-  return storeBotAttachment({ name: basename(input.fileName.replace(/\\/g, "/")), bytes: bytes.length, read: async () => bytes, stream: async function* () { yield bytes; } }, input.name);
+  return storeBotAttachment({ name: basename(input.fileName.replace(/\\/g, "/")), bytes: bytes.length, read: async () => bytes, stream: async function* () { yield bytes; } }, input.name, undefined, input);
 }
 
 /** Copy one source into the private attachment store, as an image or a file. */
@@ -126,12 +129,14 @@ async function storeBotAttachment(
   file: { name: string; bytes: number; read: () => Promise<Buffer>; stream: () => AsyncIterable<Uint8Array> },
   requestedName: string | undefined,
   source?: string,
+  progress?: Pick<SaveBotAttachmentInput, "onStart" | "onBytes">,
 ): Promise<SavedBotAttachment> {
   const mime = mimeFor(file.name);
   const name = displayNameFor(requestedName, file.name);
   const from = source?.trim() ? { source: source.trim() } : {};
   if (extensionForMime(mime)) {
     if (file.bytes > imageMaxBytes()) throw statusError(413, `image exceeds ${imageMaxBytes()} bytes`);
+    progress?.onStart?.();
     const saved = saveImage(await file.read(), mime);
     // The name lets the reply's inline picture of this file show the copy (deliveredCopy).
     return { attachment: { kind: "image", path: saved.path, mime: saved.mime, name, ...from }, bytes: saved.bytes };
@@ -145,7 +150,16 @@ async function storeBotAttachment(
   // Same per-kind ceilings as an upload: 1 GiB videos, 250 MiB otherwise.
   const maximum = maxBytesForFileMime(mime);
   if (file.bytes > maximum) throw statusError(413, `file exceeds ${maximum} bytes`);
-  const saved = await saveFile(file.stream(), name || basename(file.name), mime, {
+  progress?.onStart?.();
+  const stream = async function* () {
+    let copied = 0;
+    for await (const chunk of file.stream()) {
+      yield chunk;
+      copied += chunk.length;
+      progress?.onBytes?.(copied, file.bytes);
+    }
+  };
+  const saved = await saveFile(stream(), name || basename(file.name), mime, {
     expectedBytes: file.bytes,
     ...(plainArchive ? { extraMimes: BOT_ARCHIVE_DOWNLOAD_MIMES } : {}),
   });

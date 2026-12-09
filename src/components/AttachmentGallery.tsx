@@ -23,6 +23,8 @@ import {
   type MessageAttachmentContext,
   type PreviewImage,
 } from "./AttachmentPreview";
+import type { AttachmentDelivery } from "../../shared/attachment-delivery";
+import { AttachmentDeliveryChip } from "./AttachmentDeliveryChip";
 import { MemeImage } from "./MemeImage";
 import { foldMoreLabel } from "./ShowMoreFold";
 
@@ -161,6 +163,8 @@ export function splitMessageAttachments(attachments: readonly MessageAttachmentE
           ...(attachment.meme?.provider ? { memeProvider: attachment.meme.provider } : {}),
           ...(attachment.meme?.caption ? { memeCaption: attachment.meme.caption } : {}),
         });
+      } else if (attachment.name) {
+        images.push({ path: attachment.path, name: attachment.name, private: true });
       } else {
         images.push(attachment.path);
       }
@@ -202,10 +206,11 @@ export function replyAttachmentGroup(text: string, attachments: readonly Message
 
 /** Group/room rows can share the gallery without parsing every old message
  * on unrelated state updates. Preserve the message's original attachment array. */
-export function MessageAttachmentGallery({ text, attachments = NO_GENERATED_ATTACHMENTS, message, eager, className }: {
+export function MessageAttachmentGallery({ text, attachments = NO_GENERATED_ATTACHMENTS, message, delivery, eager, className }: {
   text: string;
   attachments?: readonly MessageAttachmentEntry[];
   message: MessageAttachmentContext;
+  delivery?: AttachmentDelivery;
   eager?: boolean;
   className?: string;
 }) {
@@ -214,7 +219,7 @@ export function MessageAttachmentGallery({ text, attachments = NO_GENERATED_ATTA
     () => [...attached.files, ...collectMessageFiles(text, [...attached.images.map(imagePathOf), ...attached.files.map((file) => file.path)])],
     [text, attached],
   );
-  return <AttachmentGallery images={attached.images} files={files} message={message} eager={eager} className={className} />;
+  return <AttachmentGallery images={attached.images} files={files} message={message} delivery={delivery} beneath={Boolean(delivery && files.length && !attached.images.length)} eager={eager} className={className} />;
 }
 
 export type MessageVideoSource =
@@ -488,25 +493,25 @@ const PdfViewer = lazy(() => import("./PdfViewer"));
 /** A PDF is a document card: its name and its kind. A click opens it in the
  * app's own viewer (pdf.js: pages, zoom, search); the download button saves
  * a copy to open in the person's own reader. */
-function PdfAttachment({ file, message }: { file: GalleryFile; message: MessageAttachmentContext }) {
+function PdfAttachment({ file, message, compact = false }: { file: GalleryFile; message: MessageAttachmentContext; compact?: boolean }) {
   const save = useLocalFileSave(file.path, file.name, message);
   const [viewer, setViewer] = useState<HTMLElement | null>(null);
   return (
-    <div className="flex w-72 max-w-full items-stretch overflow-hidden rounded-xl border border-hairline/30 bg-inset/60">
+    <div className={cn("flex max-w-full items-stretch overflow-hidden", compact ? "h-7 max-w-64 rounded-full bg-ink/[0.06]" : "w-72 rounded-xl border border-hairline/30 bg-inset/60")}>
       <button
         type="button"
         onClick={(event) => setViewer(event.currentTarget)}
         aria-label={t("pdf.preview", { name: file.name })}
         title={t("pdf.preview", { name: file.name })}
-        className="flex min-w-0 flex-1 items-center gap-3 p-2.5 text-left transition-colors hover:bg-raised/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 motion-reduce:transition-none"
+        className={cn("flex min-w-0 flex-1 items-center text-left transition-colors hover:bg-raised/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 motion-reduce:transition-none", compact ? "gap-1.5 px-2.5" : "gap-3 p-2.5")}
       >
-        <span className="relative flex h-12 w-10 shrink-0 flex-col items-center justify-center rounded-md border border-hairline/40 bg-panel text-danger">
+        {compact ? <FileText size={14} className="shrink-0 text-danger" aria-hidden="true" /> : <span className="relative flex h-12 w-10 shrink-0 flex-col items-center justify-center rounded-md border border-hairline/40 bg-panel text-danger">
           <FileText size={18} aria-hidden="true" />
           <span className="mt-0.5 text-[8.5px] font-bold tracking-wider">PDF</span>
-        </span>
+        </span>}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[12.5px] font-medium text-ink">{file.name}</span>
-          <span role={save.state === "failed" ? "alert" : undefined} className={cn("block text-[11px]", save.state === "failed" ? "text-danger" : "text-ink-secondary")}>
+          <span role={save.state === "failed" ? "alert" : undefined} className={cn(compact ? "sr-only" : "block text-[11px]", save.state === "failed" ? "text-danger" : "text-ink-secondary")}>
             {save.state === "failed" ? save.reason : save.state === "saving" ? t("attach.downloading") : save.state === "saved" ? t("attach.downloaded") : t("attach.pdfDocument")}
           </span>
         </span>
@@ -515,9 +520,9 @@ function PdfAttachment({ file, message }: { file: GalleryFile; message: MessageA
         type="button"
         onClick={() => void save.save()}
         disabled={save.state === "saving"}
-        aria-label={t("attach.saveAria", { name: file.name })}
+        aria-label={t(save.state === "failed" ? "attach.retrySaveAria" : "attach.saveAria", { name: file.name })}
         title={save.state === "saved" && save.savedTo ? t("attach.savedTo", { path: save.savedTo }) : t("attach.pdfOpen", { name: file.name })}
-        className="flex w-10 shrink-0 items-center justify-center border-s border-hairline/30 text-ink-secondary transition-colors hover:bg-raised/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 disabled:cursor-wait motion-reduce:transition-none"
+        className={cn("flex shrink-0 items-center justify-center border-s border-hairline/30 text-ink-secondary transition-colors hover:bg-raised/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 disabled:cursor-wait motion-reduce:transition-none", compact ? "w-7" : "w-10")}
       >
         {save.state === "saving" ? <LoaderCircle size={14} className="animate-spin" />
           : save.state === "saved" ? <Check size={14} className="text-success" />
@@ -563,10 +568,11 @@ function MoreTile({ count, onClick, className }: { count: number; onClick: () =>
   );
 }
 
-export function AttachmentGallery({ images = [], files = [], message, eager = false, beneath = false, align = "start", className }: {
+export function AttachmentGallery({ images = [], files = [], message, delivery, eager = false, beneath = false, align = "start", className }: {
   images?: Array<string | TranscriptImageAttachment>;
   files?: GalleryFile[];
   message?: MessageAttachmentContext;
+  delivery?: AttachmentDelivery;
   eager?: boolean;
   /** The compact group under a reply's text: image thumbnails and file
    * pills in wrapping rows, then "+N more". */
@@ -618,6 +624,7 @@ export function AttachmentGallery({ images = [], files = [], message, eager = fa
     }
     return result;
   }, [images, files, message]);
+  if (delivery && delivery.status !== "ready") return <AttachmentDeliveryChip key={message?.messageId} message={message} delivery={delivery} />;
   if (!items.length) return null;
   const pictured = items.some((item) => item.kind === "image" || item.kind === "video");
   const limit = beneath && !pictured ? BENEATH_FILES_LIMIT : ATTACHMENT_FIRST_SET;
@@ -687,7 +694,9 @@ export function AttachmentGallery({ images = [], files = [], message, eager = fa
           <div className={cn("flex max-w-full flex-wrap items-start gap-1.5", align === "end" && "justify-end")}>
             {rest.map((item) => item.kind === "audio" && message
               ? <AudioAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={message} />
-              : (item.kind === "file" || item.kind === "pdf") && <AttachedFileChip key={item.key} file={item.file} linked={item.file.linked} message={message} compact />)}
+              : item.kind === "pdf" && message && delivery?.status === "ready"
+                ? <PdfAttachment key={item.key} file={item.file} message={message} compact />
+                : (item.kind === "file" || item.kind === "pdf") && <AttachedFileChip key={item.key} file={item.file} linked={item.file.linked} message={message} compact />)}
             {hidden > 0 && !moreTile && (
               <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="inline-flex h-7 items-center rounded-full px-2.5 text-[13px] leading-none text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
                 {expanded ? t("attach.showLess") : t("attach.moreCount", { count: hidden })}

@@ -128,7 +128,7 @@ export function RoomTextMessage({
     if (focusedSearch && collapsible) setExpanded(true);
   }, [focusedSearch, collapsible, focus?.nonce]);
   const speakerBot = members.find((member) => member.id === m.from?.botId);
-  const botText = rawText;
+  const botText = m.attachmentDelivery && !viewRaw ? "" : rawText;
   // #4507: record chips draw from `recordText`; `text` stays the plain words
   const markdownText = m.recordText ? recordTextOf({ text: rawText, recordText: m.recordText }) ?? botText : botText;
   const pin = roomPin(group, m, dispatch);
@@ -319,7 +319,7 @@ export function RoomTextMessage({
               )}
             </>
           ) : (
-            <MessageBoundary key={viewRaw ? "raw" : "rendered"} fallbackText={botText || t("chat.generatedImage")}>
+            <MessageBoundary key={viewRaw ? "raw" : "rendered"} fallbackText={botText || (m.attachmentDelivery && m.text) || t("chat.generatedImage")}>
               {(m.attachments ?? []).some((attachment) => attachment.kind === "audio") && (
                 <div className={cn("flex flex-col", (m.text || (m.attachments ?? []).some((attachment) => attachment.kind === "image")) && "mb-2")}>
                   {m.attachments!.filter((attachment): attachment is VoiceNoteAttachment => attachment.kind === "audio").map((note) => (
@@ -327,7 +327,7 @@ export function RoomTextMessage({
                   ))}
                 </div>
               )}
-              {!botText.trim() && <MessageAttachmentGallery text={botText} attachments={m.attachments} message={{ threadId: group.threadId, messageId: m.id }} className={m.text ? undefined : "mb-0"} eager={eager} />}
+              {!botText.trim() && <MessageAttachmentGallery text={botText} attachments={m.attachments} delivery={m.attachmentDelivery} message={{ threadId: group.threadId, messageId: m.id }} className={m.text ? undefined : "mb-0"} eager={eager} />}
               {viewRaw && botText ? (
                 <div data-citation-source={m.id} data-citation-owner-type="group" data-citation-owner={group.id} data-citation-thread={group.threadId}><RawMarkdownView text={botText} /></div>
               ) : botText ? (

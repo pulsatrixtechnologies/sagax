@@ -1037,9 +1037,9 @@ export interface WireMessage extends WaitLineField {
   };
   /** Durable provider output stored by the harness; renderers receive only
    * the allowlisted /api/attachments URL. `file` entries are documents, audio
-   * and video a bot attached with attach_file; they are opened through the
-   * message-scoped file route, never by path. */
+   * and video delivered by attach_file through the message-scoped file route. */
   attachments?: WireAttachment[];
+  attachmentDelivery?: import("./attachment-delivery.ts").AttachmentDelivery;
   card?: OptionCardData;
   /** A /feedback question, card or status (#2618, #3299): which step of
    * which report it belongs to, so the next answer knows what it answers. */

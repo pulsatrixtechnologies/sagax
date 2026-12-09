@@ -1647,6 +1647,11 @@ public struct CompanionClient: Sendable {
         ).bots
     }
 
+    /// Retry the server's own attachment attempt on the same message.
+    public func retryAttachment(threadId: String, messageId: String) async throws {
+        try await send(try makeRequest("POST", "/api/threads/\(threadId)/messages/\(messageId)/attachment-retry"))
+    }
+
     /// Ask for one ConnectWise change. The server writes an approval card;
     /// this call does not write to ConnectWise.
     @discardableResult

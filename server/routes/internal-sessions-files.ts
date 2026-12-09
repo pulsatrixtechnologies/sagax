@@ -1,6 +1,8 @@
 // attach-file and vm-exec for internal session routes (#1383).
 import { ATTACHMENTS_DIR, deleteAttachment } from "../attachments/attachments.ts";
-import { attachForTurn, botAttachmentMaxBytes, saveBotAttachment, saveBotAttachmentBytes } from "../bots/bot-attachment.ts";
+import { botAttachmentMaxBytes, saveBotAttachment, saveBotAttachmentBytes, type SaveBotAttachmentInput } from "../bots/bot-attachment.ts";
+import type { Message } from "../store.ts";
+import { createAttachmentDelivery } from "../bots/attachment-delivery.ts";
 import { VM_WORKSPACE_GUEST } from "../computer/container-computer.ts";
 import type { InternalRouteContext } from "./internal-route.ts";
 import type { InternalSessionsBot, InternalSessionsDeps } from "./internal-sessions-types.ts";
@@ -25,58 +27,54 @@ export async function handleInternalSessionsFiles(
     const requestedName = typeof body.name === "string" ? body.name : undefined;
     try {
       const vm = await deps.attachmentVm(capability);
-      // The cap is an anti-loop limit for automated turns; the person's
-      // own request attaches what they asked for.
-      const outcome = await attachForTurn(capability, deps.personDirectTurn(from, threadId) ? Number.POSITIVE_INFINITY : MAX_ATTACHED_FILES_PER_TURN, {
-        save: async () => {
-          try {
-            // The agents capability carries no VM; the thread's claimed desktop does.
-            return await saveBotAttachment({
-              path: requestedPath,
-              name: requestedName,
-              // The attachment store is not a source: only the bot's own files are.
-              roots: deps.messageFileRoots(from.id, threadId).filter((root) => root !== ATTACHMENTS_DIR),
-              ...(vm ? { guest: { root: VM_WORKSPACE_GUEST, host: vm.workspaceDir } } : {}),
-              // A file this turn saved where the person asked, outside those
-              // folders: one copy, so it opens from chat on any device. The
-              // data dir holds every bot's memory and the app's own state.
-              ...(capability.deliversSavedFiles && capability.turnStartedAt !== undefined
-                ? { savedThisTurn: { since: capability.turnStartedAt, refuse: [deps.dataDir()] } }
-                : {}),
-            });
-          } catch (error) {
-            // #5138 (M-20261120-008): not a file here: the person's own
-            // place (their computer, their server environment), where a
-            // file a connector returned was saved
-            const status = (error as { status?: unknown }).status;
-            const code = (error as { code?: unknown }).code;
-            if (!deps.personPlaceFile || !(status === 404 || code === "outside_workspace")) throw error;
-            const placed = await deps.personPlaceFile(capability, requestedPath, botAttachmentMaxBytes);
-            if (!placed) throw error;
-            return saveBotAttachmentBytes({ fileName: placed.name, bytes: placed.bytes, ...(requestedName ? { name: requestedName } : {}) });
-          }
-        },
-        // The copy is awaited: the turn may have been stopped, replaced or
-        // deleted, or the bot removed from the room, before it finished.
-        stillLive: () => deps.isActive({ ...capability, ...(vm ? { localVmTarget: vm } : {}) }) &&
-          deps.ownsThread(from.id, threadId) !== null,
-        publish: (saved) => {
-          deps.appendMessage(threadId, {
-            role: "bot",
-            kind: "text",
-            text: "",
-            attachments: [saved.attachment],
-            ...(source.group ? { from: { botId: from.id, name: from.name, color: from.color } } : {}),
+      const max = deps.personDirectTurn(from, threadId) ? Number.POSITIVE_INFINITY : MAX_ATTACHED_FILES_PER_TURN;
+      const save = async (progress: Pick<SaveBotAttachmentInput, "onStart" | "onBytes">) => {
+        try {
+          return await saveBotAttachment({
+            path: requestedPath,
+            name: requestedName,
+            ...progress,
+            // The attachment store is never a source.
+            roots: deps.messageFileRoots(from.id, threadId).filter((root) => root !== ATTACHMENTS_DIR),
+            ...(vm ? { guest: { root: VM_WORKSPACE_GUEST, host: vm.workspaceDir } } : {}),
+            ...(capability.deliversSavedFiles && capability.turnStartedAt !== undefined
+              ? { savedThisTurn: { since: capability.turnStartedAt, refuse: [deps.dataDir()] } }
+              : {}),
           });
+        } catch (error) {
+          // #5138: the connector may have saved the file in the person's own place.
+          const { status, code } = error as { status?: unknown; code?: unknown };
+          if (!deps.personPlaceFile || !(status === 404 || code === "outside_workspace")) throw error;
+          const placed = await deps.personPlaceFile(capability, requestedPath, botAttachmentMaxBytes);
+          if (!placed) throw error;
+          return saveBotAttachmentBytes({ fileName: placed.name, bytes: placed.bytes, onStart: progress.onStart, ...(requestedName ? { name: requestedName } : {}) });
+        }
+      };
+      const active = () => deps.isActive({ ...capability, ...(vm ? { localVmTarget: vm } : {}) }) &&
+        deps.ownsThread(from.id, threadId) !== null;
+      const discard = (saved: Awaited<ReturnType<typeof save>>) => deleteAttachment(saved.attachment.path);
+      const append = (patch: Pick<Message, "text" | "attachmentDelivery" | "attachments">) =>
+        deps.appendMessage(threadId, {
+          role: "bot", kind: "text", ...patch,
+          ...(source.group ? { from: { botId: from.id, name: from.name, color: from.color } } : {}),
+        }) as { id: string };
+      const person = deps.isPerspicax() ? deps.turnSpeaker(threadId) ?? deps.vaultPrincipal(threadId) ?? "" : deps.localPrincipalId();
+      const principal = person.trim().toLowerCase();
+      const outcome = await createAttachmentDelivery({
+        name: requestedName?.trim() || requestedPath,
+        threadId,
+        principal,
+        turn: capability, max, append, save, active, discard,
+        words: (state) => deps.attachmentWords(principal, state),
+        patch: (id, change) => {
+          if (!deps.patchAttachment(threadId, id, change) && change.attachments) throw Object.assign(new Error("The delivery message is gone."), { status: 410 });
         },
-        // Each save gets its own stored file, so an unpublished one is ours to remove.
-        discard: (saved) => deleteAttachment(saved.attachment.path),
-      });
+      })();
       if (outcome.status === "limit") {
         return json(res, 429, { error: `You already attached ${MAX_ATTACHED_FILES_PER_TURN} files this turn. Put the rest in one document or archive summary instead.` });
       }
       if (outcome.status === "ended") {
-        return json(res, 409, { error: "This turn ended before the file could be attached, so nothing was posted." });
+        return json(res, 409, { error: "This turn ended before the file could be attached." });
       }
       const { saved } = outcome;
       const label = saved.attachment.kind === "file"

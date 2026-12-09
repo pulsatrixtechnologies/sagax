@@ -512,6 +512,7 @@ import { createEmailSendPasses, sendWithMailer } from "./mail/email-draft-send.t
 import { mailConnectorsOf, type EmailConnector, type EmailSendRequestCard } from "../shared/email-draft-send.ts";
 import { builtinAgentToolName, memberOwnScopeTool, unknownAgentToolRefusal } from "./people/member-tool-scope.ts";
 import { serverApprovalWords } from "./approvals/approval-words.ts";
+import { attachmentDeliveryWords } from "./bots/attachment-delivery-words.ts";
 import { settleRoutineForm } from "./routines/routine-run-widget.ts";
 import { finalAlternative, finalConfirmation, finalConfirmationOptions } from "./approvals/final-confirmation.ts";
 import { personLanguageOf } from "./people/person-language.ts";
@@ -24935,7 +24936,6 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     taskSurfacePin: (botId, threadId) => honouredPin(store.taskByThread(botId, threadId)),
     notify
   }),
-
   createInternalSessionsRoutes({
     summarizeRecall: async (bot, query, sessions) => {
       const engine = botTextEngine(bot.id, "session-summary");
@@ -24950,20 +24950,20 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     isConfidentialThread: (threadId) => store.isConfidentialThread(threadId),
     ownsThread: (botId, threadId) => {
       const owner = connectorThread(botId, threadId);
-      if (!owner) return null;
-      return { group: owner.group ? owner.group as NonNullable<ReturnType<Parameters<typeof createInternalSessionsRoutes>[0]["groupByThread"]>> : undefined };
+      return owner ? { group: (owner.group ?? undefined) as NonNullable<ReturnType<Parameters<typeof createInternalSessionsRoutes>[0]["groupByThread"]>> | undefined } : null;
     },
     threadBusy,
     awaitingAnswer: (threadId) => coordinator.awaitingAnswer(threadId),
     activeDirect: (threadId) => coordinator.activeDirect(threadId),
     appendMessage: (threadId, message) => store.appendMessage(threadId, message as never),
+    patchAttachment: (threadId, messageId, patch) => Boolean((store.botByThread(threadId) || store.groupByThread(threadId)) && store.patchMessage(threadId, messageId, patch)),
+    attachmentWords: (principal, state) => attachmentDeliveryWords(languageOfPerson(principal || undefined), state),
     patchTask: (botId, threadId, patch) => store.patchTask(botId, threadId, patch),
     setTaskClosedBy: (botId, threadId, closedBy) => store.setTaskClosedBy(botId, threadId, closedBy),
     roomPostEligibility: (bot, group) => roomPostEligibility(bot as unknown as BotRecord, group as unknown as GroupRecord),
     attachmentVm: (capability) => attachmentVmForTurn(capability as InternalCapability) as unknown as Promise<import("./routes/internal-sessions.ts").InternalSessionsVm | undefined>,
     personDirectTurn: (bot, threadId) => personDirectTurn(bot as unknown as BotRecord, threadId),
     messageFileRoots: (botId, threadId) => messageFileRootsForThread(botId, threadId),
-    // #5138: attach_file also reads a file of the person's own place
     personPlaceFile: (capability, path, maxBytes) => personPlaces.readFromPersonPlace(capability, path, maxBytes),
     dataDir: () => DATA_DIR,
     isActive: (capability) => internalCapabilityIsActive(capability as InternalCapability),

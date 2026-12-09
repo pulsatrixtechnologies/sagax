@@ -1,5 +1,4 @@
-// "What's new" after an update. Once per version, never on a fresh install
-// and never in a dev build. A centred window (DialogLayer) over the app.
+// Release notes opened from the sidebar announcement or on request.
 // About > Release notes, the account menu and the command palette open the
 // browser again through requestReleaseNotes, before or after the update.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +15,8 @@ import {
   seenReleaseRecord,
   whatsNewDecision,
 } from "@/lib/release-notes";
-import { subscribeReleaseNotes, type ReleaseNotesMode } from "@/lib/release-notes-ui";
+import { requestReleaseNotes, subscribeReleaseNotes, type ReleaseNotesMode } from "@/lib/release-notes-ui";
+import { useStoreSelector } from "@/state/store-selector";
 import { useStore } from "@/state/store";
 import { ReleaseNotesBody, ReleaseNotesMarkdown, ReleaseVersionHeading } from "./ReleaseNotesMarkdown";
 import { DialogFrame, DialogLayer, PILL, PillSelect } from "./SettingsPrimitives";
@@ -46,9 +46,33 @@ function writeSeen(version: string, previous: string | null): void {
   }
 }
 
+/** D-20261208-035: new versions are announced in the sidebar. */
+export function useWhatsNewNotice() {
+  const config = useStoreSelector((state) => state.config);
+  const { capabilities, ready } = useDesktopCapabilities();
+  const decided = useRef(false);
+  const [due, setDue] = useState<{ version: string; previous: string | null } | null>(null);
+  useEffect(() => {
+    if (decided.current || !config || !ready) return;
+    decided.current = true;
+    const version = appVersion();
+    const seen = readSeen();
+    const decision = whatsNewDecision({
+      version,
+      dev: capabilities.host.packaged !== true,
+      seenVersion: seen,
+      previouslyInstalled: releaseNotesPriorInstall(config.onboarding),
+    });
+    if (decision.show) setDue({ version, previous: seen });
+    else if (decision.seenVersion && decision.seenVersion !== seen) writeSeen(decision.seenVersion, seen);
+  }, [config, ready, capabilities.host.packaged]);
+  if (!due) return null;
+  const dismiss = () => { writeSeen(due.version, due.previous); setDue(null); };
+  return { version: due.version, dismiss, open: () => { dismiss(); requestReleaseNotes(); } };
+}
+
 export function ReleaseNotesPrompt() {
   const { state, dispatch } = useStore();
-  const { capabilities, ready } = useDesktopCapabilities();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<ReleaseNotesMode>("current");
   const [picked, setPicked] = useState(appVersion());
@@ -63,27 +87,7 @@ export function ReleaseNotesPrompt() {
   };
   const openWithRef = useRef(openWith);
   openWithRef.current = openWith;
-  const decided = useRef(false);
   const closeRef = useRef<HTMLButtonElement>(null);
-
-  // Decide once, after the real config and desktop capabilities are both
-  // known. A later write in this same launch (the welcome screen setting
-  // launchMode) must not flip a fresh install into What's new.
-  useEffect(() => {
-    if (decided.current) return;
-    if (state.config == null || !ready) return;
-    decided.current = true;
-    const version = appVersion();
-    const seen = readSeen();
-    const decision = whatsNewDecision({
-      version,
-      dev: capabilities.host.packaged !== true,
-      seenVersion: seen,
-      previouslyInstalled: releaseNotesPriorInstall(state.config.onboarding),
-    });
-    if (decision.seenVersion && decision.seenVersion !== seen) writeSeen(decision.seenVersion, seen);
-    if (decision.show) openWithRef.current("current");
-  }, [state.config, ready, capabilities.host.packaged]);
 
   useEffect(() => subscribeReleaseNotes((next) => openWithRef.current(next)), []);
 

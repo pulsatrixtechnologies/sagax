@@ -36,7 +36,6 @@ import {
   ArrowLeftRight,
   BookOpen,
   Building2,
-  CalendarClock,
   Check,
   Gauge,
   Info,
@@ -79,18 +78,15 @@ import { openExternalLink } from "@/lib/app-links";
 import { canViewUsage } from "@/lib/viewer";
 import { ShortcutHint } from "./ShortcutHint";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 import { useUpdaterState, type UpdaterState } from "@/lib/updater";
 import { openUpdatePrompt, requestUpdateCheck } from "@/lib/update-prompt";
 import { brand } from "../lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAchievements } from "@/lib/achievements";
-import { isRoutineProblemRun } from "@/lib/routines";
-import { useShowRoutinesBadge } from "@/lib/routines-badge-preferences";
 import { useAccountMenuAbove } from "@/lib/account-menu-above";
 import { watchSavedServers } from "@/lib/account-menu";
-import { activeRoutineCount } from "@/lib/active-routines";
-import { viewerActorId } from "@/lib/viewer";
 import { achievementTitleName } from "./achievements/MemberCard";
 import { formatPoints } from "./achievements/AchievementsPage";
 import "./achievements/achievements.css";
@@ -566,10 +562,11 @@ function FootAvatar({ url, initials, size }: { url?: string | null; initials: st
   );
 }
 
-export function SidebarProfileMenu({ avatarOnly = false, withName = false, places = [], memberLine = true }: {
+export function SidebarProfileMenu({ avatarOnly = false, withName = false, places = [], memberLine = true, noticesInStack = false }: {
   /** just the avatar, for the collapsed (icons) rail; the name moves to the
    * tooltip and the menu keeps its width */
   avatarOnly?: boolean;
+  noticesInStack?: boolean;
   /** with avatarOnly: the wide foot's rounded pill, the avatar then the
    * name (the foot's own update and routines buttons stay beside it) */
   withName?: boolean;
@@ -676,7 +673,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     if (lockedServer) void Promise.resolve(leaveBridge?.setName?.({ label })).then(done, () => {});
     else void Promise.resolve(window.ogb?.environments?.setName?.(id, { label })).then(done, () => {});
   };
-  const updateWaits = update?.phase === "downloaded";
+  const updateWaits = !noticesInStack && update?.phase === "downloaded";
   const uiCustomize = useUiCustomize();
   const storedLayout = useUiLayout();
   const accountUsageHidden = uiCustomize.active
@@ -743,7 +740,8 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   // avatar's dot is left for a waiting update (the reference's dot: the
   // menu's first row offers it) and a failed one.
   const footPill = avatarOnly && update !== null && footPillCovers(update.phase);
-  const noteworthy = update && updateNoteworthy(update.phase, update.pending) && !footPill ? update : null;
+  const stackOffersUpdate = noticesInStack && (update?.phase === "downloaded" || update?.phase === "error");
+  const noteworthy = update && updateNoteworthy(update.phase, update.pending) && !footPill && !stackOffersUpdate ? update : null;
   // a place in the menu asking for attention while the menu is folded away
   const placeAttention = places.some((item) => item.attention);
 
@@ -757,7 +755,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   const dotAt = avatarOnly && withName ? { left: 2, size: 36 } : avatarOnly ? { left: 0, size: 36 } : { left: 0, size: 40 };
   const openApprovals = () => dispatch({ type: "showApprovals" });
   const approvalsDotLabel = t("sidebar.profile.openApprovals", { count: approvalsWaiting });
-  const approvalsDot = approvalsWaiting > 0 ? (
+  const approvalsDot = approvalsWaiting > 0 && !noticesInStack ? (
     <button
       type="button"
       data-avatar-approvals={approvalsWaiting}
@@ -1021,46 +1019,5 @@ export function GamertagButton({ points, label, size, slot, root, onOpen }: { po
       <Trophy size={size} strokeWidth={2.4} aria-hidden="true" />
       <span>{points}</span>
     </button>
-  );
-}
-
-/** The active routines count (calendar icon and number) that opens
- * Automations, while "Show active routines" is on and one runs. Beside the
- * name in the wide row, and to the right of Connect apps in the reference design's foot
- * (2026-10-16: it had vanished with the avatar-only foot). A failed run
- * not seen yet turns its label into a warning. */
-export function SidebarRoutinesBadge() {
-  const dispatch = useStoreDispatch();
-  const activeRoutines = useStoreSelector((current) => activeRoutineCount(current.routines, current.bots, viewerActorId(current.config)));
-  const badgeEnabled = useShowRoutinesBadge();
-  const routineAttention = useStoreSelector((current) => current.routineRuns.some((run) => isRoutineProblemRun(run) && !run.seenAt));
-  if (!badgeEnabled || activeRoutines <= 0) return null;
-  const routinesLabel = t(
-    routineAttention
-      ? (activeRoutines === 1 ? "sidebar.profile.activeRoutinesOneAttention" : "sidebar.profile.activeRoutinesAttention")
-      : (activeRoutines === 1 ? "sidebar.profile.activeRoutinesOne" : "sidebar.profile.activeRoutines"),
-    { count: activeRoutines },
-  );
-  return (
-    // the right edge of the row, vertically centred against the avatar
-    <div className="flex shrink-0 items-center" data-routines-line="">
-      <button
-        type="button"
-        data-active-routines={activeRoutines}
-        data-attention={routineAttention ? "" : undefined}
-        title={routinesLabel}
-        aria-label={routinesLabel}
-        onClick={(event) => {
-          event.stopPropagation();
-          dispatch({ type: "showRoutines" });
-        }}
-        className={cn(
-          "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[14px] font-medium leading-[20px] tabular-nums text-accent-text hover:bg-sidebar-hover",
-        )}
-      >
-        <CalendarClock size={18} strokeWidth={2.2} aria-hidden="true" />
-        <span>{activeRoutines}</span>
-      </button>
-    </div>
   );
 }

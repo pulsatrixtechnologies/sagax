@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { StoreProvider } from "@/state/store";
 import { shallowEqual, useStoreSelector } from "@/state/store-selector";
-import { useWelcomeViewer } from "@/components/onboarding/welcome-viewer";
+import { useWelcomeViewer, WelcomeViewerContext } from "@/components/onboarding/welcome-viewer";
 import { lazyScreen } from "@/components/lazy-screen";
 import { LiveCallHost } from "@/components/LiveCallHost";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
@@ -103,7 +103,7 @@ function Application() {
         <ConfirmProvider>
           <UiCustomizeProvider>
             <ThreadRefsProvider>
-              <Shell />
+              <WelcomeViewerContext.Provider value={viewer}><Shell /></WelcomeViewerContext.Provider>
             </ThreadRefsProvider>
             <UiCustomizeChrome />
             <UiCustomizeContextMenu />

@@ -25,7 +25,7 @@ import { NoEngines } from "@/components/NoEngines";
 import { OrgEngineNotice } from "@/components/OrgEngineSetup";
 import { RetroAssistantHost } from "@/components/RetroAssistantHost";
 import { AchievementToaster } from "@/components/achievements/AchievementToaster";
-import { canOpenPersonalHere, ConnectionNotice, LaunchOpenPersonal } from "@/components/ConnectionNotice";
+import { canOpenPersonalHere, LaunchOpenPersonal } from "@/components/ConnectionNotice";
 import { MyChromeIndicator } from "@/components/MyChromeIndicator";
 import { HostControlIndicator } from "@/components/HostControlIndicator";
 import { FloatingBotsHost } from "@/components/FloatingBotsHost";
@@ -113,13 +113,13 @@ export function ShellLayout(shell: ShellNavigation) {
 
   return (
     <div className="flex h-full flex-col" data-app-shell="" onClickCapture={drawerOpen ? noteDrawerAction : undefined}>
-      {/* What's new is a centred window above the update dialog. Both sit outside the layout flow. */}
+      {/* Available on request from the sidebar and the app menus. Both sit outside the layout flow. */}
       <ReleaseNotesPrompt />
       {/* About: centred modal from Settings > About, the profile menu, the app menu. */}
       <AboutPrompt />
       {/* The terms of use, once per account (App Store 1.2). */}
       <TermsGate />
-      <UpdateBanner />
+      <UpdateBanner noticesInStack />
       {/* A bot driving the person's own Chrome: who, where, and Stop. */}
       <MyChromeIndicator />
       {/* A bot controlling this computer's own screen: who, and Stop. */}
@@ -291,8 +291,6 @@ export function ShellLayout(shell: ShellNavigation) {
       <TeamBotFromThreadHost />
       <RetroAssistantHost />
       <AchievementToaster />
-      {/* #2013: server updating or unreachable, Perspicax unreachable, Reconnected */}
-      <ConnectionNotice />
       <CallEngineHost />
       <FloatingBotsHost />
       <RetroBootSlot />

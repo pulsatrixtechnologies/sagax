@@ -85,12 +85,12 @@ export function BoardData({ rows, weeks, stats, owners, now }: {
           <ul className="flex flex-col gap-2.5">
             {owners.map((owner) => (
               <li key={owner.key} className="flex min-w-0 items-center gap-2.5" data-board-owner-row={owner.key}>
-                {owner.row.owner ? <RecordAvatar name={owner.name} /> : <span aria-hidden="true" className="inline-block size-7 shrink-0 rounded-full border border-dashed border-popover-ink-secondary" />}
-                <span className="w-40 min-w-0 shrink-0 truncate text-[13px] text-popover-ink-secondary" title={owner.name}><RecordName name={owner.name} recordRef={owner.row.owner ? owner.row.ownerRef : undefined} /></span>
-                <span role="img" aria-label={`${owner.name}: ${formatNumber(owner.count)}`} className="h-2 min-w-8 flex-1 overflow-hidden rounded-full bg-popover-hover">
+                {owner.row.owner ? <RecordAvatar name={owner.name} /> : <span aria-hidden="true" className="inline-block size-7 shrink-0 rounded-full border border-dashed border-ink-secondary" />}
+                <span className="w-40 min-w-0 shrink-0 truncate text-[13px] text-ink-secondary" title={owner.name}><RecordName name={owner.name} recordRef={owner.row.owner ? owner.row.ownerRef : undefined} /></span>
+                <span role="img" aria-label={`${owner.name}: ${formatNumber(owner.count)}`} className="h-2 min-w-8 flex-1 overflow-hidden rounded-full bg-hover">
                   <span className="block h-full rounded-full bg-accent" style={{ width: `${(owner.count / most) * 100}%` }} />
                 </span>
-                <span className="w-8 shrink-0 text-end text-[13px] tabular-nums text-popover-ink-secondary">{formatNumber(owner.count)}</span>
+                <span className="w-8 shrink-0 text-end text-[13px] tabular-nums text-ink-secondary">{formatNumber(owner.count)}</span>
               </li>
             ))}
           </ul>
@@ -103,7 +103,7 @@ export function BoardData({ rows, weeks, stats, owners, now }: {
             <div className="flex h-2.5 min-w-0 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={aged.map((bucket) => `${t(`recordWindow.board.data.age.${bucket}` as "recordWindow.board.data.age.fresh")} ${formatNumber(ages[bucket])}`).join(", ")}>
               {aged.map((bucket) => <span key={bucket} className={cn("h-full rounded-full", AGE_FILL[bucket])} style={{ flexGrow: ages[bucket] }} />)}
             </div>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[18px] text-popover-ink-secondary">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[18px] text-ink-secondary">
               {aged.map((bucket) => <li key={bucket} className="flex items-center gap-1.5" data-board-age={bucket}><span aria-hidden="true" className={cn("size-2 rounded-sm", AGE_FILL[bucket])} />{t(`recordWindow.board.data.age.${bucket}` as "recordWindow.board.data.age.fresh")} · {formatNumber(ages[bucket])}</li>)}
             </ul>
           </div>
@@ -112,7 +112,7 @@ export function BoardData({ rows, weeks, stats, owners, now }: {
       {stats?.firstResponse && (
         <RecordPod title={t("recordWindow.board.data.firstResponse")} data-board-data="first-response">
           <span className="text-[22px] font-semibold leading-7 tabular-nums">{stats.firstResponse.text}</span>
-          {stats.firstResponse.detail && <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{stats.firstResponse.detail}</span>}
+          {stats.firstResponse.detail && <span className="text-[13px] leading-[18px] text-ink-secondary">{stats.firstResponse.detail}</span>}
         </RecordPod>
       )}
     </div>

@@ -33,7 +33,7 @@ const SPECS: Record<PluginWindowKind, PluginWindowSpec> = {
   folder: FOLDER_WINDOW,
 };
 
-const SCROLL = "record-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain";
+const SCROLL = "min-h-0 flex-1 overflow-y-auto overscroll-contain";
 
 /** The layout of a plugin's record window, or undefined for a record that has none (or no card yet). */
 export function usePluginWindow({ record, label, card, now, ask, compose, back, forward, onChanged }: {

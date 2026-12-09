@@ -31,7 +31,7 @@ export function Panel({ name, children }: { name: string; children: ReactNode })
 
 /** A section not read yet, or not read: one quiet line. */
 export function SectionStatus({ state }: { state: { error: string } }) {
-  return <p role="status" className="py-2 text-popover-ink-secondary">{state.error || t("recordCard.loading")}</p>;
+  return <p role="status" className="py-2 text-ink-secondary">{state.error || t("recordCard.loading")}</p>;
 }
 
 /** A labelled + at the right ("+ New contact"). */
@@ -41,7 +41,7 @@ export function AddAction({ label, onAdd, name }: { label: string; onAdd: () => 
 
 /** A small fact with its icon (a phone, an address, a count). */
 export function Mini({ icon, children, title }: { icon: ReactNode; children: ReactNode; title?: string }) {
-  return <span className="inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-popover-hover px-2.5 text-[13px] leading-[18px]" title={title}><span aria-hidden="true" className="shrink-0 text-popover-ink-secondary">{icon}</span><span dir="auto" className="min-w-0 truncate">{children}</span></span>;
+  return <span className="inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-hover px-2.5 text-[13px] leading-[18px]" title={title}><span aria-hidden="true" className="shrink-0 text-ink-secondary">{icon}</span><span dir="auto" className="min-w-0 truncate">{children}</span></span>;
 }
 
 /** The values a form changed, so an edit sends only what the person changed. */
@@ -68,7 +68,7 @@ function AccountNote({ note, detail, when }: { note: TicketNote; detail: RecordD
         <RecordAvatar name={name} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="font-medium"><RecordName name={name} recordRef={note.authorRef} /></span>
-          <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px] text-popover-ink-secondary">
+          <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px] text-ink-secondary">
             <span>{whenWords(note.timestamp && Number.isFinite(Date.parse(note.timestamp)) ? note.timestamp : undefined, note.date, when)}</span>
             {note.on && <>· {t("recordWindow.account.noteOn")} <RecordName name={note.on} recordRef={note.onRef} /></>}
           </span>
@@ -124,19 +124,19 @@ function ContactCard({ row, detail, onEdit }: { row: ContactRow; detail: RecordD
         <span className="[&>[data-record-avatar]]:size-11"><RecordAvatar name={row.name} size="lg" /></span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="min-w-0 font-medium"><RecordName name={row.name} recordRef={row.ref} /></span>
-          {row.title && <span dir="auto" className="break-words text-[13px] leading-[18px] text-popover-ink-secondary">{row.title}</span>}
+          {row.title && <span dir="auto" className="break-words text-[13px] leading-[18px] text-ink-secondary">{row.title}</span>}
         </span>
         <RecordRowActions name={row.name} onEdit={row.id && detail.can("contact.update") ? onEdit : undefined}
           onRemove={row.id && detail.can("contact.remove") ? () => detail.write({ action: "contact.remove", id: row.id! }) : undefined} />
       </div>
-      {row.roles.length > 0 && <span className="flex flex-wrap gap-1.5">{row.roles.map((role) => <span key={role} className="inline-flex h-6 items-center rounded-full bg-popover-hover px-2.5 text-[13px] leading-[18px]">{role}</span>)}</span>}
+      {row.roles.length > 0 && <span className="flex flex-wrap gap-1.5">{row.roles.map((role) => <span key={role} className="inline-flex h-6 items-center rounded-full bg-hover px-2.5 text-[13px] leading-[18px]">{role}</span>)}</span>}
       {(row.phone || row.email) && (
         <span className="flex min-w-0 flex-wrap gap-1.5">
           {row.phone && <Mini icon={<Phone size={13} />}>{row.phone}</Mini>}
           {row.email && <Mini icon={<Mail size={13} />} title={row.email}>{row.email}</Mini>}
         </span>
       )}
-      {(row.portal || row.inactive) && <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{[row.portal && t("recordWindow.account.portal", { state: row.portal }), row.inactive && t("recordWindow.account.inactive")].filter(Boolean).join(" · ")}</span>}
+      {(row.portal || row.inactive) && <span className="text-[13px] leading-[18px] text-ink-secondary">{[row.portal && t("recordWindow.account.portal", { state: row.portal }), row.inactive && t("recordWindow.account.inactive")].filter(Boolean).join(" · ")}</span>}
     </>
   );
 }
@@ -199,21 +199,21 @@ function ActivityLine({ row, detail, tz, onEdit }: { row: ActivityRow; detail: R
   return (
     <>
       <DateBlock at={row.at} tz={tz} />
-      <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-popover-hover text-popover-ink-secondary" title={row.type}><Icon size={15} /></span>
-      <span className={cn("flex min-w-0 flex-1 flex-col", done && "text-popover-ink-secondary")}>
+      <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-hover text-ink-secondary" title={row.type}><Icon size={15} /></span>
+      <span className={cn("flex min-w-0 flex-1 flex-col", done && "text-ink-secondary")}>
         <span dir="auto" className="break-words font-medium">{row.subject}</span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-[13px] leading-[18px] text-popover-ink-secondary">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-[13px] leading-[18px] text-ink-secondary">
           {[!row.at && row.date, row.type].filter(Boolean).join(" · ")}
           {row.contact && <>{row.type ? ` ${t("recordWindow.account.with")}` : ""} <RecordName name={row.contact} recordRef={row.contactRef} /></>}
         </span>
       </span>
       {row.assigned && <span title={row.assigned} className="shrink-0"><RecordAvatar name={row.assigned} /><span className="sr-only">{t("recordWindow.schedule.assigned")}: {row.assigned}</span></span>}
       {row.id && detail.can("schedule.done") ? (
-        <button type="button" className={cn(RECORD_ACTION, done && "bg-transparent text-popover-ink-secondary hover:bg-popover-hover")} data-record-mark-done={done ? "reopen" : "done"}
+        <button type="button" className={cn(RECORD_ACTION, done && "bg-transparent text-ink-secondary hover:bg-hover")} data-record-mark-done={done ? "reopen" : "done"}
           onClick={() => { void detail.write({ action: "schedule.done", id: row.id!, set: { kind: "activity", done: !done } }); }}>
           {done ? <RotateCcw size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}{t(done ? "recordWindow.schedule.reopen" : "recordWindow.account.done")}
         </button>
-      ) : done ? <span className="shrink-0 text-[13px] text-popover-ink-secondary">{t("recordWindow.account.done")}</span> : null}
+      ) : done ? <span className="shrink-0 text-[13px] text-ink-secondary">{t("recordWindow.account.done")}</span> : null}
       <RecordRowActions name={row.subject} onEdit={row.id && detail.can("schedule.update") ? onEdit : undefined}
         onRemove={row.id && detail.can("schedule.remove") ? () => detail.write({ action: "schedule.remove", id: row.id!, set: { kind: "activity" } }) : undefined} />
     </>
@@ -235,7 +235,7 @@ export function AccountActivitiesTab({ detail, when }: { detail: RecordDetail; w
   const { open, done } = activityGroups(filterRecordRows(rows, columns, value));
   const group = (title: string, list: ActivityRow[], name: string) => list.length > 0 && (
     <RecordPod title={title} count={list.length} data-record-activities={name}>
-      <ul className="flex min-w-0 flex-col divide-y divide-popover-hairline">
+      <ul className="flex min-w-0 flex-col divide-y divide-[var(--settings-card-line)]">
         {list.map((row, index) => (
           <li key={row.id ?? `${row.subject}-${index}`} className="flex min-w-0 items-center gap-3 py-2.5" data-record-activity={row.done ? "done" : "open"}>
             <ActivityLine row={row} detail={detail} tz={when.tz} onEdit={() => setForm({ row: planRowOf(row) })} />
@@ -252,8 +252,8 @@ export function AccountActivitiesTab({ detail, when }: { detail: RecordDetail; w
       </div>
       {form && <PlanForm key={form.row?.key ?? "new"} kind="activity" row={form.row} detail={detail} onDone={() => setForm(null)} />}
       {!state.page ? <SectionStatus state={state} />
-        : !rows.length ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordWindow.account.noActivity")}</p>
-        : !open.length && !done.length ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordWindow.noMatch")}</p>
+        : !rows.length ? <p role="status" className="py-2 text-ink-secondary">{t("recordWindow.account.noActivity")}</p>
+        : !open.length && !done.length ? <p role="status" className="py-2 text-ink-secondary">{t("recordWindow.noMatch")}</p>
         : <>{group(t("recordWindow.account.upcoming"), open, "open")}{group(t("recordWindow.account.doneGroup"), done, "done")}</>}
     </Panel>
   );
@@ -300,26 +300,26 @@ export function AccountConfigurationsTab({ kind, detail }: { kind: AccountKind; 
           onSubmit={async (values) => { await detail.write({ action: "configuration.add", set: { configuration: String(values.configuration ?? "") } }); setAdding(false); }} />
       )}
       {!state.page ? <SectionStatus state={state} />
-        : !rows.length ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordCard.related.empty")}</p>
-        : !kept.length ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordWindow.noMatch")}</p>
+        : !rows.length ? <p role="status" className="py-2 text-ink-secondary">{t("recordCard.related.empty")}</p>
+        : !kept.length ? <p role="status" className="py-2 text-ink-secondary">{t("recordWindow.noMatch")}</p>
         : [...groups].map(([type, list]) => {
           const Icon = CONFIGURATION_ICON[list[0]?.icon ?? "other"];
           return (
-            <RecordPod key={type} title={<span className="inline-flex items-center gap-2"><Icon size={15} aria-hidden="true" className="text-popover-ink-secondary" />{type}</span>} count={list.length} data-record-configuration-group={type}>
-              <ul className="flex min-w-0 flex-col divide-y divide-popover-hairline">
+            <RecordPod key={type} title={<span className="inline-flex items-center gap-2"><Icon size={15} aria-hidden="true" className="text-ink-secondary" />{type}</span>} count={list.length} data-record-configuration-group={type}>
+              <ul className="flex min-w-0 flex-col divide-y divide-[var(--settings-card-line)]">
                 {list.map((row, index) => {
                   const RowIcon = CONFIGURATION_ICON[row.icon ?? "other"];
                   return (
                     <li key={row.id ?? `${row.name}-${index}`} className="flex min-w-0 flex-wrap items-center gap-3 py-2.5" data-record-configuration="">
-                      <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-popover-hover text-popover-ink-secondary"><RowIcon size={15} /></span>
+                      <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-hover text-ink-secondary"><RowIcon size={15} /></span>
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="min-w-0 font-medium"><RecordName name={row.name} recordRef={row.ref} /></span>
-                        {(row.detail || row.status) && <span dir="auto" className="break-words text-[13px] leading-[18px] text-popover-ink-secondary">{[row.detail, row.status].filter(Boolean).join(" · ")}</span>}
+                        {(row.detail || row.status) && <span dir="auto" className="break-words text-[13px] leading-[18px] text-ink-secondary">{[row.detail, row.status].filter(Boolean).join(" · ")}</span>}
                       </span>
                       {row.site && <Mini icon={<MapPin size={13} />}>{row.site}</Mini>}
                       {row.seen && (
-                        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] leading-[18px] text-popover-ink-secondary" data-record-seen={row.online ? "online" : ""}>
-                          <span aria-hidden="true" className={cn("size-2 rounded-full", row.online ? "bg-success" : "bg-popover-ink-secondary/50")} />{row.seen}
+                        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary" data-record-seen={row.online ? "online" : ""}>
+                          <span aria-hidden="true" className={cn("size-2 rounded-full", row.online ? "bg-success" : "bg-ink-secondary/50")} />{row.seen}
                         </span>
                       )}
                       <RecordRowActions name={row.name} onRemove={kind === "contact" && row.id && detail.can("configuration.remove") ? () => detail.write({ action: "configuration.remove", id: row.id! }) : undefined} />
@@ -369,11 +369,11 @@ export function AccountAttachmentsTab({ detail }: { detail: RecordDetail }) {
           toolbar={detail.can("attachment.add") && !adding ? <AddAction name="attachment" label={t("recordWindow.account.attach")} onAdd={() => setAdding(true)} /> : undefined}
           row={(row) => (
             <div className="flex min-w-0 items-start gap-3" data-record-attachment-card="">
-              <span aria-hidden="true" className="inline-flex h-10 w-11 shrink-0 items-center justify-center rounded-lg bg-popover-hover text-[11px] font-semibold tracking-wide">{fileKind(row.name) || <Download size={15} />}</span>
+              <span aria-hidden="true" className="inline-flex h-10 w-11 shrink-0 items-center justify-center rounded-lg bg-hover text-[11px] font-semibold tracking-wide">{fileKind(row.name) || <Download size={15} />}</span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <button type="button" className="min-w-0 break-all text-start font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={row.download} data-record-attachment="">{row.name}</button>
-                <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{[row.size, row.date].filter(Boolean).join(" · ")}</span>
-                {row.author && <span dir="auto" className="text-[13px] leading-[18px] text-popover-ink-secondary">{t("recordWindow.account.addedBy", { name: row.author })}</span>}
+                <span className="text-[13px] leading-[18px] text-ink-secondary">{[row.size, row.date].filter(Boolean).join(" · ")}</span>
+                {row.author && <span dir="auto" className="text-[13px] leading-[18px] text-ink-secondary">{t("recordWindow.account.addedBy", { name: row.author })}</span>}
               </span>
               <RecordRowActions name={row.name} onRemove={row.id && detail.can("attachment.remove") ? () => detail.write({ action: "attachment.remove", id: row.id }) : undefined} />
             </div>
@@ -416,15 +416,15 @@ export function AccountSitesTab({ detail }: { detail: RecordDetail }) {
           row={(row) => (
             <>
               <div className="flex min-w-0 items-start gap-3">
-                <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-popover-hover text-popover-ink-secondary"><MapPin size={15} /></span>
+                <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-hover text-ink-secondary"><MapPin size={15} /></span>
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                   <span dir="auto" className="font-medium">{row.name}</span>
-                  {row.main && <span className="inline-flex h-6 items-center rounded-full bg-popover-hover px-2.5 text-[13px] leading-[18px]">{t("recordWindow.account.mainSite")}</span>}
+                  {row.main && <span className="inline-flex h-6 items-center rounded-full bg-hover px-2.5 text-[13px] leading-[18px]">{t("recordWindow.account.mainSite")}</span>}
                 </span>
                 <RecordRowActions name={row.name} onEdit={row.id && detail.can("site.update") ? () => setForm({ row }) : undefined}
                   onRemove={row.id && detail.can("site.remove") ? () => detail.write({ action: "site.remove", id: row.id! }) : undefined} />
               </div>
-              {(row.address || row.city) && <span dir="auto" className="flex flex-col"><span>{row.address}</span><span className="text-[13px] leading-[18px] text-popover-ink-secondary">{row.city}</span></span>}
+              {(row.address || row.city) && <span dir="auto" className="flex flex-col"><span>{row.address}</span><span className="text-[13px] leading-[18px] text-ink-secondary">{row.city}</span></span>}
               <span className="flex min-w-0 flex-wrap gap-1.5">
                 {row.phone && <Mini icon={<Phone size={13} />}>{row.phone}</Mini>}
                 {row.contacts !== undefined && <Mini icon={<Users size={13} />}>{t("recordWindow.account.contactsCount", { count: row.contacts })}</Mini>}
@@ -453,10 +453,10 @@ export function ContactHistoryTab({ detail, when }: { detail: RecordDetail; when
           <RecordList label={t("recordWindow.account.tabs.history")} columns={columns} rows={state.page.lines} rowKey={(row) => `${row.at ?? row.date}-${row.text}`}
             row={(row) => (
               <>
-                <span aria-hidden="true" className="size-2.5 shrink-0 self-start rounded-full bg-popover-accent mt-2" />
+                <span aria-hidden="true" className="size-2.5 shrink-0 self-start rounded-full bg-accent mt-2" />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span dir="auto" className="break-words">{row.who ? <><span className="font-medium">{row.who}</span> {row.text}</> : row.text}</span>
-                  <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{whenWords(row.at, row.date, when)}</span>
+                  <span className="text-[13px] leading-[18px] text-ink-secondary">{whenWords(row.at, row.date, when)}</span>
                 </span>
               </>
             )} />

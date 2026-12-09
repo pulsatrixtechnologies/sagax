@@ -24,7 +24,7 @@ function Volume({ volume, big = false }: { volume: BackupVolume; big?: boolean }
       <RecordPod data-record-volume="">
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="text-[24px] font-semibold leading-8">{volume.name}</span>
-          <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{[volume.label, volume.fs].filter(Boolean).join(" · ")}</span>
+          <span className="text-[13px] leading-[18px] text-ink-secondary">{[volume.label, volume.fs].filter(Boolean).join(" · ")}</span>
         </div>
         <ShareValue label={volume.name} value={volume.used} share={volume.share} />
       </RecordPod>
@@ -47,14 +47,14 @@ function Overview({ ctx }: { ctx: PluginContext }) {
     <>
       <Tiles tiles={view.tiles} />
       {view.days.length > 0 && (
-        <RecordPod title={t("recordWindow.backup.days", { count: view.days.length })} actions={view.daysSummary ? <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{view.daysSummary}</span> : undefined} data-record-backup-days="">
+        <RecordPod title={t("recordWindow.backup.days", { count: view.days.length })} actions={view.daysSummary ? <span className="text-[13px] leading-[18px] text-ink-secondary">{view.daysSummary}</span> : undefined} data-record-backup-days="">
           <ol className="flex min-w-0 gap-1" aria-label={t("recordWindow.backup.days", { count: view.days.length })}>
             {view.days.map((day) => (
               <li key={day.day} title={[day.day, day.label].filter(Boolean).join(" · ")} aria-label={[day.day, day.label].filter(Boolean).join(" · ")}
-                className={cn("h-6 min-w-1 flex-1 rounded-[4px]", day.tone === "open" ? "bg-popover-hover" : cn(TONE_DOT[day.tone], "opacity-80"))} data-record-day={day.tone} />
+                className={cn("h-6 min-w-1 flex-1 rounded-[4px]", day.tone === "open" ? "bg-hover" : cn(TONE_DOT[day.tone], "opacity-80"))} data-record-day={day.tone} />
             ))}
           </ol>
-          {view.daysNote && <p dir="auto" className="mt-2 text-[13px] leading-[18px] text-popover-ink-secondary">{view.daysNote}</p>}
+          {view.daysNote && <p dir="auto" className="mt-2 text-[13px] leading-[18px] text-ink-secondary">{view.daysNote}</p>}
         </RecordPod>
       )}
       {(view.volumes.length > 0 || view.vault.length > 0) && (
@@ -90,12 +90,12 @@ function Points({ ctx }: { ctx: PluginContext }) {
         toolbar={<WriteButton detail={ctx.detail} action={{ action: "backup.run" }} label={t("recordWindow.backup.run")} />}
         row={(row) => (
           <>
-            <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-popover-hover text-popover-ink-secondary"><Clock size={16} /></span>
+            <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-hover text-ink-secondary"><Clock size={16} /></span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span dir="auto">{row.when}</span>
-              <span className="text-[13px] leading-[18px] text-popover-ink-secondary">{[row.kind, row.size].filter(Boolean).join(" · ")}</span>
+              <span className="text-[13px] leading-[18px] text-ink-secondary">{[row.kind, row.size].filter(Boolean).join(" · ")}</span>
             </span>
-            {row.verified && <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-popover-hover px-2.5 text-[13px] leading-[18px]" data-record-verified=""><Check size={13} aria-hidden="true" className="text-success" />{t("recordWindow.backup.verified")}</span>}
+            {row.verified && <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-hover px-2.5 text-[13px] leading-[18px]" data-record-verified=""><Check size={13} aria-hidden="true" className="text-success" />{t("recordWindow.backup.verified")}</span>}
             <AskButton ask={ctx.ask} label={t("recordWindow.backup.restore")} prompt={t("recordWindow.backup.restorePrompt", { point: row.when, record: ctx.link })} />
           </>
         )} />

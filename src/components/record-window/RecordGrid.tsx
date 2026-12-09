@@ -8,6 +8,7 @@
 //   Alt with an arrow key on a focused head) and resize (drag a head's right
 //   edge, the arrow keys on it), kept per person and per type of window.
 // - `RecordList`: rows of any shape under the same filter.
+import { SETTINGS_CARD_SURFACE } from "@/components/SettingsPrimitives";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { DataFilter, type DataFilterValue } from "@/components/data/DataFilter";
 import { cn } from "@/lib/cn";
@@ -59,7 +60,7 @@ export function RecordFilter<R>({ columns, value, onChange, shown, total }: {
   return (
     <div className="flex min-w-0 items-center gap-2" data-record-filter="">
       <DataFilter columns={named} value={value} onChange={onChange} />
-      {value.text.trim() && <span className="text-[13px] leading-[18px] text-popover-ink-secondary" data-record-filter-count="">{t("recordWindow.filtered", { shown, total })}</span>}
+      {value.text.trim() && <span className="text-[13px] leading-[18px] text-ink-secondary" data-record-filter-count="">{t("recordWindow.filtered", { shown, total })}</span>}
     </div>
   );
 }
@@ -130,7 +131,7 @@ export function RecordGrid<R>({ type, grid, columns, rows, rowKey, rowAttributes
                     draggable={!column.fixed}
                     tabIndex={column.fixed ? undefined : 0}
                     title={column.fixed ? undefined : t("recordWindow.columnHint")}
-                    className={cn("relative select-none pb-2 pe-3 pt-1 text-start align-bottom text-[13px] font-normal leading-[18px] text-popover-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus data-[over]:shadow-[inset_2px_0_0_var(--color-accent)]", !column.fixed && "cursor-grab", column.className)}
+                    className={cn("relative select-none pb-2 pe-3 pt-1 text-start align-bottom text-[13px] font-normal leading-[18px] text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus data-[over]:shadow-[inset_2px_0_0_var(--color-accent)]", !column.fixed && "cursor-grab", column.className)}
                     onDragStart={(event) => { moving.current = column.id; event.dataTransfer?.setData("text/plain", column.id); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; }}
                     onDragOver={(event) => { if (!moving.current || column.fixed) return; event.preventDefault(); setOver(column.id); }}
                     onDragLeave={() => setOver((now) => (now === column.id ? null : now))}
@@ -193,7 +194,7 @@ export function RecordGrid<R>({ type, grid, columns, rows, rowKey, rowAttributes
               {visible.map((row) => {
                 const { className, ...attributes } = rowAttributes?.(row) ?? {};
                 return (
-                  <tr key={rowKey(row)} className={cn("border-t border-popover-hairline", className)} {...attributes}>
+                  <tr key={rowKey(row)} className={cn("border-t border-[var(--settings-card-line)]", className)} {...attributes}>
                     {shownColumns.map((column) => (
                       <td key={column.id} className={cn("break-words py-2.5 pe-3 align-middle", column.className)}>{column.cell ? column.cell(row) : column.text(row)}</td>
                     ))}
@@ -204,7 +205,7 @@ export function RecordGrid<R>({ type, grid, columns, rows, rowKey, rowAttributes
           </table>
         </div>
       ) : (
-        <p className="py-2 text-popover-ink-secondary" role="status">{rows.length ? t("recordWindow.noMatch") : empty ?? t("recordCard.related.empty")}</p>
+        <p className="py-2 text-ink-secondary" role="status">{rows.length ? t("recordWindow.noMatch") : empty ?? t("recordCard.related.empty")}</p>
       )}
     </div>
   );
@@ -212,9 +213,9 @@ export function RecordGrid<R>({ type, grid, columns, rows, rowKey, rowAttributes
 
 /** How a list lays its entries: rows parted by a hairline, blocks one under the other, or blocks side by side. */
 const LIST_LAYOUT = {
-  rows: { list: "flex min-w-0 flex-col divide-y divide-popover-hairline", item: "flex min-w-0 items-center gap-3 py-2.5" },
-  stack: { list: "flex min-w-0 flex-col gap-2.5", item: "flex min-w-0 flex-col gap-2 rounded-xl bg-popover-field p-3.5" },
-  cards: { list: "grid min-w-0 grid-cols-1 gap-3 @min-[40rem]:grid-cols-2 @min-[64rem]:grid-cols-3 @min-[84rem]:grid-cols-4", item: "flex min-w-0 flex-col gap-2.5 rounded-xl bg-popover-field p-4" },
+  rows: { list: "flex min-w-0 flex-col divide-y divide-[var(--settings-card-line)]", item: "flex min-w-0 items-center gap-3 py-2.5" },
+  stack: { list: "flex min-w-0 flex-col gap-2.5", item: `${SETTINGS_CARD_SURFACE} min-w-0 gap-2 p-4` },
+  cards: { list: "grid min-w-0 grid-cols-1 gap-3 @min-[40rem]:grid-cols-2 @min-[64rem]:grid-cols-3 @min-[84rem]:grid-cols-4", item: `${SETTINGS_CARD_SURFACE} min-w-0 gap-2.5 p-4` },
 } as const;
 
 /** Entries of any shape under the one filter (a ticket's attachments, its configurations; a company's contacts as cards). */
@@ -241,7 +242,7 @@ export function RecordList<R>({ columns, rows, rowKey, row, toolbar, empty, labe
           {kept.map((one) => <li key={rowKey(one)} className={LIST_LAYOUT[layout].item}>{row(one)}</li>)}
         </ul>
       ) : (
-        <p className="py-2 text-popover-ink-secondary" role="status">{rows.length ? t("recordWindow.noMatch") : empty ?? t("recordCard.related.empty")}</p>
+        <p className="py-2 text-ink-secondary" role="status">{rows.length ? t("recordWindow.noMatch") : empty ?? t("recordCard.related.empty")}</p>
       )}
     </div>
   );

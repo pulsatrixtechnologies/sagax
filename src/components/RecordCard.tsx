@@ -35,8 +35,7 @@
 // agreement are the same renderer over different data. The layout is the data's:
 // a kind with a text, a list or an activity is the two-pane landscape card, a
 // kind with none is the narrower single-pane card. It paints
-// from the popover tokens and the menu family's surface; nothing here writes
-// a colour, a radius or a shadow of its own. Measured on the reference app
+// from the popover tokens on hover and shares Settings' controls when opened. Measured on the reference app
 // (docs/design/ux-reference-grokbot-cursor.md, "Record card").
 //
 // Parts of the skeleton pulse and the notes rail are adapted from Arc,
@@ -60,9 +59,11 @@ import { recordWindowType } from "@/lib/record-window-layout";
 import { RecordFieldSelect, type RecordFieldEdit } from "./RecordFieldSelect";
 import { RecordMarkdown } from "./RecordMarkdown";
 import { MISS, missSentence } from "./record-card-miss";
+import { RECORD_ICON_BUTTON } from "./record-window/RecordBlocks";
 import { RecordWindow } from "./record-window/RecordWindow";
 import { RecordSplit } from "./record-window/RecordSplit";
 import { ServiceIcon } from "@/components/plugins/PluginParts";
+import { DIALOG, DialogCloseButton, PILL, PRIMARY_PILL, SETTINGS_CARD_SURFACE, TABLE_CELL_CONTROL } from "./SettingsPrimitives";
 import { REF_PILL_CLASS } from "@/components/ref-pill";
 import type { RecordCard as Card, RecordField, RecordLevel, RecordRef, RecordTone } from "../../shared/record-cards";
 
@@ -151,15 +152,14 @@ const ICON_BUTTON = "inline-flex size-7 shrink-0 items-center justify-center rou
 // Roomy actions keep a 20px line height alongside their 14px font size.
 const ROOMY_BUTTON = "h-8 gap-2 px-2.5 text-[14px]";
 const ROOMY_ACTION_STYLE = `items-center whitespace-nowrap rounded-lg leading-5 ${BUTTON_INTERACTION}`;
-const ROOMY_OPEN_ACTION = `inline-flex ${ROOMY_ACTION_STYLE} text-popover-accent ${ROOMY_BUTTON} min-w-0 shrink`;
-const ROOMY_ASK_ACTION = `inline-flex shrink-0 ${ROOMY_ACTION_STYLE} text-popover-ink ${ROOMY_BUTTON}`;
-const ROOMY_PRIMARY_ACTION = `inline-flex shrink-0 ${ROOMY_ACTION_STYLE} text-popover-accent ${ROOMY_BUTTON}`;
+const ROOMY_OPEN_ACTION = `${PILL} min-w-0 shrink`;
+const ROOMY_ASK_ACTION = `${PILL} shrink-0`;
+const ROOMY_PRIMARY_ACTION = `${PRIMARY_PILL} shrink-0`;
 const ROOMY_NOTES_TOGGLE = `inline-flex shrink-0 ${ROOMY_ACTION_STYLE} ${ROOMY_BUTTON} -ms-2 justify-start text-popover-ink-secondary`;
-const ROOMY_ICON_BUTTON = "size-8";
 // The 28px picker fits a 22px line with -3px block margins. A relative -8px inline offset
 // leaves the full width for wrapping long values.
-export const ROOMY_FIELD_UNSET = "relative -start-2 -my-[3px] inline-flex min-h-7 min-w-0 max-w-full items-center gap-1 rounded-lg px-2 py-[3px] text-start text-[15px] leading-[22px] text-popover-ink hover:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-popover-hover disabled:opacity-50 [&>span]:whitespace-normal [&>span]:break-words";
-export const ROOMY_FIELD_SELECT = `${ROOMY_FIELD_UNSET} [&>span]:text-popover-ink`;
+export const ROOMY_FIELD_UNSET = cn(TABLE_CELL_CONTROL, "h-auto min-h-7 border border-border bg-inset py-1 [&>span]:whitespace-normal [&>span]:break-words");
+export const ROOMY_FIELD_SELECT = `${ROOMY_FIELD_UNSET} [&>span]:text-ink`;
 
 /** Card controls enter the tab order when the card is pinned as a dialog. */
 const EditContext = createContext<RecordCardProps["edits"]>(undefined);
@@ -238,7 +238,7 @@ const LEVEL_GLYPH: Record<RecordLevel, string> = {
 
 function Chip({ className, children, title, role, label }: { className: string; children: ReactNode; title?: string; role?: "img"; label?: string }) {
   const roomy = useContext(RoomyContext);
-  return <span title={title} role={role} aria-label={label} className={cn(roomy ? "inline-flex min-w-0 max-w-full items-center rounded-full text-popover-ink h-6 gap-1.5 px-2.5 text-[13px] leading-[18px]" : "inline-flex h-5 min-w-0 max-w-full items-center gap-1 rounded-full px-2 text-[12px] leading-4 text-popover-ink", className)}>{children}</span>;
+  return <span title={title} role={role} aria-label={label} className={cn(roomy ? "ui-chip text-ink" : "inline-flex h-5 min-w-0 max-w-full items-center gap-1 rounded-full px-2 text-[12px] leading-4 text-popover-ink", className)}>{children}</span>;
 }
 
 function Bar({ className }: { className: string }) {
@@ -540,7 +540,7 @@ function Facts({ card, now, lang, part = "all", chipRows = [], lead = [], tail =
     // every fact under a label that reads (13px in the secondary ink), its value at the chat's size, 10px between rows
     return (
       // (every first line is one 22px line, so a label and its value sit on the same line whatever the value is: words, a chip, a picker)
-      <dl className={cn("grid grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)] items-start gap-x-4 gap-y-2.5 text-[15px] leading-[22px]", pairs && "@min-[40rem]:grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)_minmax(5.5rem,auto)_minmax(0,1fr)]")} data-record-facts>
+      <dl className={cn(SETTINGS_CARD_SURFACE, "grid grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)] items-start gap-x-4 gap-y-2 px-4 py-3 text-[13px] leading-[18px]", pairs && "@min-[40rem]:grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)_minmax(5.5rem,auto)_minmax(0,1fr)]")} data-record-facts>
         {shown.map((row) => (
           <div key={row.key} className="contents">
             <dt data-fit-row={`f-${row.key}`} className="max-w-[12rem] break-words text-[13px] text-popover-ink-secondary">{row.label}</dt>
@@ -679,13 +679,13 @@ function Head({ card, label, kindName, product, onClose, onBack, pinned, trail, 
   const edits = useContext(EditContext);
   const roomy = useContext(RoomyContext);
   // a head chip that is a picker: the chip's own height and words
-  const pill = roomy ? "h-6 rounded-full px-2.5" : "h-5 rounded-full";
+  const pill = roomy ? "ui-chip h-7 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" : cn(BUTTON_BASE, "h-5 rounded-full");
   const kind = card?.kind.name ?? kindName ?? t("recordCard.kindFallback");
   const shown = shortLabel ?? card?.number ?? label;
   // a number that is the title, or begins it (a company's or a project's name), is said once; a GUID never
   const hidden = isGuid(shown) || (!shortLabel && card ? card.title.trim().toLowerCase().startsWith(shown.trim().toLowerCase()) : false);
   return (
-    <div className={cn("relative flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2.5", pinned && onClose && "pe-9", roomy && "gap-x-2.5 gap-y-1.5 px-6 pt-5", roomy && onClose && "pe-14")} data-record-head>
+    <div className={cn("relative flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2.5", pinned && onClose && "pe-9", roomy && "gap-x-2 gap-y-1 px-5 pt-4", roomy && onClose && "pe-12")} data-record-head>
       {roomy && trail && trail.length > 1 && <RecordBreadcrumb trail={trail} tabIndex={tab} />}
       {onBack && (
         <button type="button" tabIndex={tab} className={cn(ICON_BUTTON, "-ms-1.5 -my-1 size-6", roomy && "-ms-2 size-8")} aria-label={t("recordCard.back")} title={t("recordCard.back")} onClick={onBack}>
@@ -693,21 +693,17 @@ function Head({ card, label, kindName, product, onClose, onBack, pinned, trail, 
         </button>
       )}
       <RecordProductMark product={card ? { name: card.product.name, iconUrl: product?.iconUrl } : product} iconUrl={card?.product.icon?.url} className={roomy ? MARK_ROOMY : MARK} />
-      <span className={cn("min-w-0 shrink-0", roomy ? "text-popover-ink-secondary text-[13px] leading-6" : "text-[12px] leading-5 text-popover-ink-secondary")}>{kind}</span>
-      {!hidden && <span dir="ltr" className={cn(shortLabel ? "min-w-24 flex-1 truncate" : "shrink-0 font-mono", roomy ? "[unicode-bidi:isolate] text-[14px] leading-6" : "text-[13px] leading-5 [unicode-bidi:isolate]")} title={shown}>{shown}</span>}
+      <span className={cn("min-w-0 shrink-0", roomy ? DIALOG.subtitle : "text-[12px] leading-5 text-popover-ink-secondary")}>{kind}</span>
+      {!hidden && <span dir="ltr" className={cn(shortLabel ? "min-w-24 flex-1 truncate" : roomy ? "shrink-0 tabular-nums" : "shrink-0 font-mono", roomy ? "[unicode-bidi:isolate] text-[13px] leading-[18px]" : "text-[13px] leading-5 [unicode-bidi:isolate]")} title={shown}>{shown}</span>}
       <span className={cn("ms-auto flex max-w-full flex-wrap items-center justify-end gap-1", roomy && "gap-1.5")}>
-        {edits?.status && card?.state ? <RecordFieldSelect edit={edits.status} current={card.state.label} leading={<span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[card.state.tone])} />} label={t("recordCard.related.status")} triggerClass={cn(BUTTON_BASE, pill, TONE_CLASS[card.state.tone])} /> : card?.state && <Chip className={cn(TONE_CLASS[card.state.tone], "shrink-0")} title={card.state.label}><span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[card.state.tone])} /><span className="truncate">{card.state.label}</span></Chip>}
-        {edits?.priority && card?.priority ? <RecordFieldSelect edit={edits.priority} current={card.priority.label} leading={(card.priority.level === "urgent" || card.priority.level === "high") && <TriangleAlert size={12} aria-hidden="true" className={LEVEL_GLYPH[card.priority.level]} />} label={t("recordCard.edit.priority")} triggerClass={cn(BUTTON_BASE, pill, LEVEL_CLASS[card.priority.level])} /> : card?.priority && <PriorityChip priority={card.priority} />}
+        {edits?.status && card?.state ? <RecordFieldSelect edit={edits.status} current={card.state.label} leading={<span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[card.state.tone])} />} label={t("recordCard.related.status")} triggerClass={cn(pill, TONE_CLASS[card.state.tone])} /> : card?.state && <Chip className={cn(TONE_CLASS[card.state.tone], "shrink-0")} title={card.state.label}><span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[card.state.tone])} /><span className="truncate">{card.state.label}</span></Chip>}
+        {edits?.priority && card?.priority ? <RecordFieldSelect edit={edits.priority} current={card.priority.label} leading={(card.priority.level === "urgent" || card.priority.level === "high") && <TriangleAlert size={12} aria-hidden="true" className={LEVEL_GLYPH[card.priority.level]} />} label={t("recordCard.edit.priority")} triggerClass={cn(pill, LEVEL_CLASS[card.priority.level])} /> : card?.priority && <PriorityChip priority={card.priority} />}
         {chips.map((chip, index) => (
           <Chip key={index} className={cn(TONE_CLASS[chip.tone], "shrink-0")} title={chip.label}><span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[chip.tone])} /><span className="min-w-0 truncate">{chip.label}</span></Chip>
         ))}
         {skeleton && <Bar className={roomy ? "h-6 w-20 rounded-full" : "h-5 w-16 rounded-full"} />}
       </span>
-      {pinned && onClose && (
-        <button type="button" tabIndex={tab} className={cn(ICON_BUTTON, "absolute end-1.5 top-2", roomy && "end-3 top-3.5 size-8")} aria-label={t("recordCard.close")} title={t("recordCard.close")} onClick={onClose}>
-          <X size={roomy ? 16 : 14} aria-hidden="true" />
-        </button>
-      )}
+      {pinned && onClose && <DialogCloseButton label={t("recordCard.close")} onClick={onClose} />}
     </div>
   );
 }
@@ -752,10 +748,10 @@ function RecordTitle({ title, edit }: { title: string; edit: RecordTitleEdit }) 
   };
   if (!editing) {
     return (
-      <div className="shrink-0 px-6 pb-5 pt-2">
+      <div className="shrink-0 px-5 pb-4 pt-2">
         <button
           type="button"
-          className="group -mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 text-start text-[20px] font-semibold leading-7 hover:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className={cn(DIALOG.title, "group -mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 text-start hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")}
           title={t("recordCard.title.edit")}
           aria-label={`${t("recordCard.title.edit")}: ${shown}`}
           onClick={() => { setDraft(shown); setError(""); setEditing(true); }}
@@ -768,7 +764,7 @@ function RecordTitle({ title, edit }: { title: string; edit: RecordTitleEdit }) 
     );
   }
   return (
-    <form className="flex shrink-0 flex-col gap-1 px-6 pb-5 pt-2" onSubmit={(event) => { event.preventDefault(); void save(); }} data-record-title-form="">
+    <form className="flex shrink-0 flex-col gap-1 px-5 pb-4 pt-2" onSubmit={(event) => { event.preventDefault(); void save(); }} data-record-title-form="">
       <div className="flex items-start gap-1">
         <textarea
           autoFocus
@@ -779,7 +775,7 @@ function RecordTitle({ title, edit }: { title: string; edit: RecordTitleEdit }) 
           dir="auto"
           aria-label={t("recordCard.title.label")}
           aria-invalid={error ? true : undefined}
-          className="-mx-2 min-w-0 flex-1 resize-none rounded-lg bg-popover-field px-2 text-[20px] font-semibold leading-7 text-popover-ink [field-sizing:content] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"
+          className={cn(DIALOG.title, "-mx-2 min-w-0 flex-1 resize-none rounded-lg bg-inset px-2 [field-sizing:content] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60")}
           onChange={(event) => setDraft(event.target.value)}
           onFocus={(event) => event.currentTarget.select()}
           onKeyDown={(event) => {
@@ -795,10 +791,10 @@ function RecordTitle({ title, edit }: { title: string; edit: RecordTitleEdit }) 
           }}
           data-record-title-input=""
         />
-        <button type="submit" className={cn(ICON_BUTTON, ROOMY_ICON_BUTTON)} disabled={saving || !value} aria-label={t("recordCard.title.save")} title={t("recordCard.title.save")} data-record-title-save="">
+        <button type="submit" className={RECORD_ICON_BUTTON} disabled={saving || !value} aria-label={t("recordCard.title.save")} title={t("recordCard.title.save")} data-record-title-save="">
           {saving ? <RotateCw size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Check size={16} aria-hidden="true" />}
         </button>
-        <button type="button" className={cn(ICON_BUTTON, ROOMY_ICON_BUTTON)} disabled={saving} aria-label={t("recordCard.title.cancel")} title={t("recordCard.title.cancel")} onClick={leave} data-record-title-cancel="">
+        <button type="button" className={RECORD_ICON_BUTTON} disabled={saving} aria-label={t("recordCard.title.cancel")} title={t("recordCard.title.cancel")} onClick={leave} data-record-title-cancel="">
           <X size={16} aria-hidden="true" />
         </button>
       </div>
@@ -862,7 +858,7 @@ function Actions({ card, read, copy, onAsk, split, roomy, loading, copyName }: {
   const clockText = (card.asOf ?? (read.at ? new Date(read.at).toISOString() : undefined));
   const upToDate = clockText ? t("recordCard.upToDate", { time: formatClock(clockText, lang, card.tz) }) : "";
   return (
-    <div className={cn("flex shrink-0 flex-nowrap items-center gap-x-0.5 border-t border-popover-hairline px-1.5 py-1", roomy && "gap-x-1 px-4 py-2.5")} data-record-actions>
+    <div className={roomy ? cn(DIALOG.footer, DIALOG.footerDivided, "justify-start px-4 py-2") : "flex shrink-0 flex-nowrap items-center gap-x-0.5 border-t border-popover-hairline px-1.5 py-1"} data-record-actions>
       {openUrl && (
         // plain words (M-20261119-084): the product's long name is no part of the action
         <button type="button" tabIndex={tab} className={roomy ? ROOMY_OPEN_ACTION : cn(BUTTON_PRIMARY, "min-w-0 shrink")} onClick={() => { void openExternalLink(openUrl); }} {...first} data-record-open>
@@ -873,13 +869,13 @@ function Actions({ card, read, copy, onAsk, split, roomy, loading, copyName }: {
         // the label stays for the wide card; narrow, or the hovered left-pane-only card, an icon with its tooltip
         <button type="button" tabIndex={tab} className={roomy ? ROOMY_ASK_ACTION : cn(BUTTON, "px-1.5")} onClick={onAsk} aria-label={t("recordCard.ask")} title={t("recordCard.askTitle")} data-record-ask {...(openUrl ? {} : first)}>
           <MessageSquareText size={icon} aria-hidden="true" className="shrink-0" />
-          <span className={split || roomy ? "@max-[34rem]:hidden" : "hidden"}>{t("recordCard.ask")}</span>
+          <span className={roomy ? undefined : split ? "@max-[34rem]:hidden" : "hidden"}>{t("recordCard.ask")}</span>
         </button>
       )}
-      <CopyNumber text={copy} copyName={copyName} className={cn(ICON_BUTTON, roomy && ROOMY_ICON_BUTTON)} first={!openUrl && !onAsk} />
-      <span className={cn("ms-auto flex shrink-0 items-center", roomy ? "ps-1 text-popover-ink-secondary gap-1.5 text-[13px] leading-[18px]" : "gap-0.5 ps-1 text-[12px] leading-4 text-popover-ink-secondary")}>
-        {clockText && <time dateTime={clockText} className={cn("whitespace-nowrap", split || roomy ? "@max-[34rem]:hidden" : "hidden")}>{upToDate}</time>}
-        <button type="button" tabIndex={tab} className={cn(ICON_BUTTON, roomy && ROOMY_ICON_BUTTON)} aria-label={upToDate ? `${t("recordCard.refresh")}. ${upToDate}` : t("recordCard.refresh")} title={upToDate ? `${upToDate} (${t("recordCard.refresh")})` : t("recordCard.refresh")} onClick={read.refresh} data-record-refresh>
+      <CopyNumber text={copy} copyName={copyName} className={roomy ? RECORD_ICON_BUTTON : ICON_BUTTON} first={!openUrl && !onAsk} />
+      <span className={cn("ms-auto flex shrink-0 items-center", roomy ? "ps-1 text-ink-secondary gap-1.5 text-[13px] leading-[18px]" : "gap-0.5 ps-1 text-[12px] leading-4 text-popover-ink-secondary")}>
+        {clockText && <time dateTime={clockText} className={cn("whitespace-nowrap", !roomy && (split ? "@max-[34rem]:hidden" : "hidden"))}>{upToDate}</time>}
+        <button type="button" tabIndex={tab} className={roomy ? RECORD_ICON_BUTTON : ICON_BUTTON} aria-label={upToDate ? `${t("recordCard.refresh")}. ${upToDate}` : t("recordCard.refresh")} title={upToDate ? `${upToDate} (${t("recordCard.refresh")})` : t("recordCard.refresh")} onClick={read.refresh} data-record-refresh>
           <RotateCw size={icon} aria-hidden="true" className={cn(loading && "animate-spin motion-reduce:animate-none")} />
         </button>
       </span>
@@ -969,9 +965,9 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     const chips = [...(card?.chips ?? []), ...(card ? layout?.chips ?? [] : [])];
     const title = card && (titleEdit
       ? <RecordTitle key={`${record.product}/${record.kind}/${record.id}`} title={card.title} edit={titleEdit} />
-      : <p dir="auto" className={cn("shrink-0 break-words px-6 pb-4 pt-2 text-[20px] font-semibold leading-7", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
+      : <p dir="auto" className={cn(DIALOG.title, "shrink-0 break-words px-5 pb-4 pt-2", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
     const body = (() => {
-      if (missBody) return <div className="record-scroll min-h-0 flex-1 overflow-y-auto">{missBody}</div>;
+      if (missBody) return <div className="min-h-0 flex-1 overflow-y-auto">{missBody}</div>;
       if (!card) {
         // loading: a skeleton on each side
         const pane = "flex min-w-0 flex-col gap-4 px-6 py-5";
@@ -1014,7 +1010,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
         </div>
       );
       // each side scrolls on its own (M-20261127-124); a record with nothing to say has its facts only
-      if (!right) return <div className="record-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain" data-record-side="left">{facts}</div>;
+      if (!right) return <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-record-side="left">{facts}</div>;
       return (
         <RecordSplit
           type={type}
@@ -1034,7 +1030,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     // they are a title, a skeleton only when the chip gives just a number (M-20261129-031)
     const words = chipTitle(label);
     const loadingTitle = words
-      ? <p dir="auto" className="shrink-0 break-words px-6 pb-4 pt-2 text-[20px] font-semibold leading-7" title={words}>{words}</p>
+      ? <p dir="auto" className={cn(DIALOG.title, "shrink-0 break-words px-5 pb-4 pt-2")} title={words}>{words}</p>
       : <div className="shrink-0 px-6 pb-5 pt-2.5"><Bar className="h-7 w-3/5" /></div>;
     const ancestry = schedule?.trail.map(({ label, ref }) => {
       const open = openerFor({ open: onOpenRecord, can: canOpenRecord }, ref);
@@ -1046,7 +1042,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
           frameRef={wrap}
           data={data}
           busy={card ? loading : !miss}
-          head={<>{head(!card && !miss, narrowHead ? chips.slice(0, 1) : chips)}{title ?? (!card && !miss ? loadingTitle : <div className="pb-4" />)}{ancestry?.length ? <RecordBreadcrumb trail={ancestry} compact /> : null}</>}
+          head={<>{head(!card && !miss, narrowHead && !layout ? chips.slice(0, 1) : chips)}{title ?? (!card && !miss ? loadingTitle : <div className="pb-4" />)}{ancestry?.length ? <RecordBreadcrumb trail={ancestry} compact /> : null}</>}
           tabs={card ? layout?.tabs : undefined}
           foot={card ? <Actions card={card} read={read} copy={copy} copyName={Boolean(schedule)} onAsk={onAsk} split={split} roomy loading={loading} /> : undefined}
         >
@@ -1085,7 +1081,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     }
 
     const chips = card.chips ?? [];
-    const headChips = narrowHead ? chips.slice(0, 1) : chips;
+    const headChips = narrowHead && !layout ? chips.slice(0, 1) : chips;
     const chipRows = narrowHead ? chips.slice(1) : [];
     const people = card.people ?? [];
     const owner = people.find((person) => person.role === "owner");

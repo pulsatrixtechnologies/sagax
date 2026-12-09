@@ -185,10 +185,10 @@ describe("the record window's size and place (M-20261127-147)", () => {
 });
 
 describe("the record window reads (M-20261127-124)", () => {
-  it("keeps the head, the title, the pills and the foot, at the chat's size", () => {
+  it("keeps the head, the title, the pills and the foot on the Settings window surface", () => {
     const edit = { load: async () => [], save: async () => {} };
     show({ raw: ticketCard(NOW, "fr"), edits: { status: edit, priority: edit, board: edit } });
-    expect(frame().className).toContain("text-[15px]");
+    expect(frame().className).toContain("rounded-[20px] border border-border bg-app text-ink");
     const text = host.textContent ?? "";
     for (const words of ["Billet", "#481516", "Imprimante de l'accueil hors ligne depuis lundi", "En cours", "Priorité 2 - Élevée", "Acme Fabrication", "Ada Lindqvist", "418 555-0142", "Noor Haddad", "L'imprimante du comptoir ne répond plus", "À jour à"]) expect(text).toContain(words);
     expect(host.querySelectorAll("[data-record-window-head] [data-pill-select]")).toHaveLength(2);
@@ -297,13 +297,16 @@ describe("the shared blocks (D-20261127-009)", () => {
     expect(cancel).toHaveBeenCalled();
   });
 
-  it("starts a required choice on a disabled \"Choose\" so even the only choice can be picked", async () => {
+  it("starts a required choice on a placeholder so even the only choice can be picked", async () => {
     const submit = vi.fn(async () => {});
     act(() => root.render(createElement(RecordEntryForm, { fields: [{ key: "configuration", label: "Configuration", kind: "choice", required: true, choices: [{ value: "31", label: "Poste du comptoir" }] }], submitLabel: "Ajouter", onSubmit: submit, onCancel: () => {} })));
-    const select = host.querySelector<HTMLSelectElement>("select")!;
-    expect([...select.options].map((option) => [option.textContent, option.disabled])).toEqual([["Choisir…", true], ["Poste du comptoir", false]]);
+    const trigger = host.querySelector<HTMLButtonElement>("[data-pill-select]")!;
+    expect(trigger.textContent).toBe("Choisir…");
     expect(host.querySelector<HTMLButtonElement>("[data-record-form-submit]")!.disabled).toBe(true);
-    act(() => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "31"); select.dispatchEvent(new Event("change", { bubbles: true })); });
+    act(() => trigger.click());
+    const options = [...document.querySelectorAll<HTMLElement>("[role=option]")];
+    expect(options.map((option) => option.textContent)).toEqual(["Poste du comptoir"]);
+    act(() => options[0]!.click());
     await act(async () => host.querySelector<HTMLButtonElement>("[data-record-form-submit]")!.click());
     expect(submit).toHaveBeenCalledWith({ configuration: "31" });
   });

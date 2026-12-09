@@ -89,8 +89,8 @@ function AccountBody(props: AccountWindowProps) {
     }
   })();
   return (
-    <div className="record-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain" role="tabpanel" id={`${idPrefix}-panel-${current}`} aria-labelledby={`${idPrefix}-tab-${current}`} data-record-account-tab={current}>
-      {detail?.countError && <p role="status" className="px-5 pt-3 text-[13px] leading-[18px] text-popover-ink-secondary">{detail.countError}</p>}
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="tabpanel" id={`${idPrefix}-panel-${current}`} aria-labelledby={`${idPrefix}-tab-${current}`} data-record-account-tab={current}>
+      {detail?.countError && <p role="status" className="px-5 pt-3 text-[13px] leading-[18px] text-ink-secondary">{detail.countError}</p>}
       {panel}
     </div>
   );

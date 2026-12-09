@@ -140,7 +140,7 @@ function MarkDone({ row, detail }: { row: PlanRow; detail: RecordDetail }) {
   const [error, setError] = useState("");
   return (
     <span className="inline-flex flex-col items-end">
-      <button type="button" disabled={busy} aria-busy={busy || undefined} className={cn(RECORD_ACTION, "h-7 bg-transparent px-2 hover:bg-popover-hover")} data-record-mark-done={row.done ? "reopen" : "done"}
+      <button type="button" disabled={busy} aria-busy={busy || undefined} className={cn(RECORD_ACTION, "h-7 bg-transparent px-2 hover:bg-hover")} data-record-mark-done={row.done ? "reopen" : "done"}
         onClick={() => {
           if (busy || !row.id) return;
           setBusy(true);
@@ -174,7 +174,7 @@ export function TicketPlanTab({ detail, type, onScheduleMe, onDispatch }: {
     { id: "type", label: t("recordWindow.schedule.type"), width: 120, text: (row) => scheduleKindLabel(row.kind), cell: (row) => <ScheduleTypeChip kind={row.kind} /> },
     { id: "who", label: t("recordWindow.schedule.who"), width: 200, text: (row) => `${row.title} ${row.detail ?? ""}`,
       cell: (row) => <ScheduleCell done={row.done} title={<RecordName name={row.title} recordRef={row.titleRef} />} detail={row.detail ? <RecordName name={row.detail} recordRef={row.detailRef} /> : undefined} /> },
-    { id: "when", label: t("recordWindow.schedule.when"), kind: "date", text: (row) => row.when, cell: (row) => <span className={cn("tabular-nums", row.done && "text-popover-ink-secondary")}>{row.when}</span> },
+    { id: "when", label: t("recordWindow.schedule.when"), kind: "date", text: (row) => row.when, cell: (row) => <span className={cn("tabular-nums", row.done && "text-ink-secondary")}>{row.when}</span> },
     { id: "where", label: t("recordWindow.schedule.where"), width: 112, text: (row) => row.where },
     {
       id: "actions", label: "", fixed: true, width: 216, text: () => "", className: "text-end",
@@ -200,11 +200,11 @@ export function TicketPlanTab({ detail, type, onScheduleMe, onDispatch }: {
           {canAdd && <RecordAddButton<RecordPlanKind> label={t("recordWindow.schedule.add")} choices={RECORD_PLAN_KINDS.map((kind) => ({ id: kind, label: scheduleKindLabel(kind) }))} onAdd={(kind) => { setEditing(null); setAdding(kind ?? "resource"); }} />}
         </>}
       >
-        {asked && <p role="status" className="text-[13px] leading-[18px] text-popover-ink-secondary" data-record-bot-asked="">{t(asked === "me" ? "recordWindow.schedule.meAsked" : "recordWindow.schedule.dispatchAsked")}</p>}
+        {asked && <p role="status" className="text-[13px] leading-[18px] text-ink-secondary" data-record-bot-asked="">{t(asked === "me" ? "recordWindow.schedule.meAsked" : "recordWindow.schedule.dispatchAsked")}</p>}
         {adding && <PlanForm kind={adding} detail={detail} onDone={() => setAdding(null)} />}
         {editing && editing.kind && <PlanForm key={editing.key} kind={editing.kind} row={editing} detail={detail} onDone={() => setEditing(null)} />}
-        {error ? <p role="status" className="py-2 text-popover-ink-secondary">{error}</p>
-          : loading ? <p role="status" className="py-2 text-popover-ink-secondary">{t("recordCard.loading")}</p>
+        {error ? <p role="status" className="py-2 text-ink-secondary">{error}</p>
+          : loading ? <p role="status" className="py-2 text-ink-secondary">{t("recordCard.loading")}</p>
           : <RecordGrid type={type} grid="plan" label={t("recordWindow.tabs.plan")} columns={columns} rows={rows} rowKey={(row) => row.key}
               rowAttributes={(row) => ({ "data-plan-row": row.kind, "data-plan-done": row.done ? "" : undefined })}
               empty={t("recordWindow.schedule.none")} />}

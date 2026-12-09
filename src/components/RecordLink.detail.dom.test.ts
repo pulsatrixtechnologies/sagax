@@ -39,10 +39,16 @@ const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
 const windowTabs = () => [...document.querySelectorAll<HTMLElement>("[data-record-tab]")];
 const tab = (name: string) => document.querySelector<HTMLElement>(`[data-record-tab="${name}"]`)!;
 const writes = () => calls.filter((call) => call.method === "POST").map((call) => JSON.parse(call.body!));
-const setValue = (node: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) => {
-  const proto = node instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : node instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+const setValue = (node: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+  const proto = node instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(node, value);
-  node.dispatchEvent(new Event(node instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+  node.dispatchEvent(new Event("input", { bubbles: true }));
+};
+const noteKind = (scope: ParentNode) => scope.querySelector<HTMLButtonElement>("[data-record-composer-kind] [data-pill-select]")!;
+const setNoteKind = async (trigger: HTMLButtonElement, label: string) => {
+  await act(async () => trigger.click());
+  const option = [...document.querySelectorAll<HTMLElement>("[role=option]")].find((one) => one.textContent === label)!;
+  await act(async () => option.click());
 };
 const detailCalls = (section: string) => calls.filter((call) => call.url.includes("/detail") && call.url.includes(`section=${section}`));
 /** every read of the detail route, as its section and page: what opening the record costs */
@@ -249,7 +255,7 @@ describe("the ticket window through its chip", () => {
     expect(card()!.querySelector("[data-record-note-filters]")!.parentElement!.querySelector("[data-record-note-new]")).not.toBeNull();
     await act(async () => card()!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
     const zone = card()!.querySelector<HTMLFormElement>("[data-record-composer]")!;
-    await act(async () => setValue(zone.querySelector("select")!, "internal"));
+    await setNoteKind(noteKind(zone), "Internal");
     await typeNote("  Roller replaced  ");
     await act(async () => zone.querySelector<HTMLElement>("[data-record-sheet-save]")!.click());
     await settle();
@@ -394,9 +400,9 @@ describe("the ticket window through its chip", () => {
     expect(sheet.querySelector("[data-markdown-editor='record-note'] [role=toolbar]")).not.toBeNull();
     expect(markdownText(sheetEditor())).toBe(stored);
     // the kind stays beside the editor; saved unchanged, the text goes out the same, no escape added
-    const kind = sheet.querySelector<HTMLSelectElement>("[data-record-composer-kind]")!;
-    expect(kind.value).toBe("internal");
-    await act(async () => setValue(kind, "discussion"));
+    const kind = noteKind(sheet);
+    expect(kind.textContent).toBe("Internal");
+    await setNoteKind(kind, "Discussion");
     await act(async () => sheet.querySelector<HTMLElement>("[data-record-sheet-save]")!.click());
     await settle();
     expect(writes()).toEqual([{ action: "note.update", id: "1", set: { text: stored, kind: "discussion" } }]);
@@ -456,7 +462,7 @@ describe("the ticket window through its chip", () => {
     // nothing typed: Escape leaves the sheet, the window stays
     await act(async () => card()!.querySelector<HTMLElement>("[data-record-note-new]")!.click());
     expect(sheet()!.querySelector("h2")!.textContent).toBe("New note");
-    await key(sheet()!.querySelector("[data-record-composer-kind]")!, "Escape");
+    await key(noteKind(sheet()!), "Escape");
     expect(sheet()).toBeNull();
     expect(card()).not.toBeNull();
     // something typed: Escape in the editor asks, in the window; Escape again goes back to the text

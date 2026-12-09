@@ -91,7 +91,7 @@ export function TicketWindow({ card, detail, type, now, onScheduleMe, onDispatch
       rightHead={
         <>
           <RecordWindowTabs tabs={tabs} tab={tab} onTab={setTab} label={t("recordWindow.tabs.label")} idPrefix={id} />
-          {detail.countError && <p role="status" className="px-4 pt-2 text-[13px] leading-[18px] text-popover-ink-secondary">{detail.countError}</p>}
+          {detail.countError && <p role="status" className="px-4 pt-2 text-[13px] leading-[18px] text-ink-secondary">{detail.countError}</p>}
         </>
       }
       right={

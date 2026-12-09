@@ -2568,7 +2568,10 @@
 /* The chat header's top fade (ChatEdgeFade) belongs to skins where the
    header floats over the transcript. Here the header is the flat navy band,
    so that fade would paint the light chat ground over the band (#3039). */
-[data-skin="pulsatrix-light"] .content-topbar > [data-chat-edge-fade="top"] {
+[data-skin="pulsatrix-light"] [data-page-body] {
+  --chat-top-fade-clearance: 0px;
+}
+[data-skin="pulsatrix-light"] :is(.content-topbar, [data-page-header]) > [data-chat-edge-fade="top"] {
   display: none;
 }
 /* The phone drawer button sits on that navy band whenever the page has one,

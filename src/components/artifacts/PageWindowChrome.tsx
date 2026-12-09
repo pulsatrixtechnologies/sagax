@@ -21,8 +21,9 @@
 //     it keeps clear of the system's buttons.
 //   - the bar's controls hide until the pointer is over the window (#2336,
 //     useHoverChrome); the row, the system's buttons and the strip stay.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
+import { CHAT_EDGE_FADE_PX } from "../ChatEdgeFade";
 import { useCaptionChrome, useDesktopCapabilities, WindowDragStrip } from "../DesktopCapabilities";
 import { WindowCaptionButtons } from "../WindowCaptionButtons";
 import { cn } from "@/lib/cn";
@@ -62,14 +63,13 @@ function usePageWindowInset(): string | undefined {
 }
 
 /** Where a page's bar sits, as classes for PageSurface: the bar itself
- * (`header`), the page's column (`column`), the side panel (`side`), and
- * whether the bar and the page's foot carry a bot chat's fades (`fade`).
+ * (`header`), the body's columns (`column`) and edge clearance
+ * (`bodyStyle`), and whether the bar and foot carry the chat's fades (`fade`).
  * Over its conversation, from My apps and in a browser tab the bar floats as
  * a bot chat's header does, with that chat's fades (ChatEdgeFade,
- * M-20261207-049): its band is the page's ground, so the app's column starts
- * under the bar and only the fade's short reach falls over the app's first
- * row; the side panel's first line starts past that reach. In the page's own
- * window (`own`) it is a row above the app, the height of the main window's
+ * M-20261207-049). PageSurface reserves the fade's reach for both columns.
+ * In the page's own window (`own`) it is a row above the app, the height of
+ * the main window's
  * bars (h-14, --app-topbar-height), on the window's ground with a hairline
  * under it as a chat's own window has (no fade there): the app's frame
  * starts under it and nothing in the page's column has to keep clear of it.
@@ -77,11 +77,19 @@ function usePageWindowInset(): string | undefined {
  * stays. */
 export function usePageBar(own: boolean, shown: boolean) {
   const inset = usePageWindowInset();
-  if (!own) return { header: "absolute inset-x-0 top-0", column: "pt-14", side: "pt-20", fade: true };
+  if (!own) return {
+    header: "absolute inset-x-0 top-0",
+    column: "pt-14",
+    bodyStyle: {
+      paddingTop: `var(--chat-top-fade-clearance, ${CHAT_EDGE_FADE_PX.top}px)`,
+      "--page-bottom-fade": `${CHAT_EDGE_FADE_PX.bottom}px`,
+    } as CSSProperties,
+    fade: true,
+  };
   return {
     header: cn("relative shrink-0 border-b border-hairline/40 bg-app [&>*]:transition-opacity [&>*]:duration-150 motion-reduce:[&>*]:transition-none", !shown && "[&>*]:opacity-0", inset),
     column: undefined,
-    side: undefined,
+    bodyStyle: undefined,
     fade: false,
   };
 }

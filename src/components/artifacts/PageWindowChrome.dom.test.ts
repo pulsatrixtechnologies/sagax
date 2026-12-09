@@ -17,6 +17,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Window } from "happy-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAT_EDGE_FADE_PX } from "../ChatEdgeFade";
 
 let summary: Record<string, unknown>;
 // the app was deleted: its own address answers 404 not_found
@@ -184,7 +185,12 @@ const height = (element: Element): number => {
   return row && element.children.length ? Math.max(...[...element.children].map(height)) : Infinity;
 };
 const marginTop = (element: Element) => (element.classList.contains("mt-14") ? 56 : 0);
-const paddingTop = (element: Element) => (element.classList.contains("pt-14") ? 56 : 0);
+const paddingTop = (element: Element) => {
+  if (element.classList.contains("pt-14")) return 56;
+  // Without a skin loaded, the page's CSS variable uses the fade reach.
+  const clearance = /padding-top:\s*var\(--chat-top-fade-clearance, (\d+)px\)/.exec(element.getAttribute("style") ?? "");
+  return Number(clearance?.[1] ?? 0);
+};
 const outOfFlow = (element: Element) => element.classList.contains("absolute") || element.classList.contains("fixed");
 function span(element: Element): Span {
   const parent = element.parentElement!;
@@ -413,11 +419,12 @@ describe("a page's own window: its header keeps clear of the system's buttons an
     expect(effective(body)).toBe("none");
     expect(after(strip, body)).toBe(true);
     expect(overlaps(span(strip), span(body))).toBe(true);
-    // Keep the floating layout and the app below the band (M-20261207-049).
+    // The bar floats and uses the chat fade. The frame clears both the band
+    // and its fade so that the first row stays readable (M-20261209-018).
     for (const name of ["absolute", "inset-x-0", "top-0"]) expect(header.classList.contains(name), name).toBe(true);
     for (const name of ["relative", "bg-app", "border-b"]) expect(header.classList.contains(name), name).toBe(false);
     expect(header.querySelector(':scope > [data-chat-edge-fade="top"]')).not.toBeNull();
-    expect(span(host.querySelector("[data-page-viewer-frame]")!).top).toBe(56);
+    expect(span(host.querySelector("[data-page-viewer-frame]")!).top).toBe(56 + CHAT_EDGE_FADE_PX.top);
     expect(span(header)).toEqual({ top: 0, bottom: 56 });
   });
 });

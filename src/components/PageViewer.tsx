@@ -539,12 +539,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     // The embedded page masks the conversation's drag regions before
     // adding its own strip and control exclusions in DOM order.
     <div ref={rootRef} data-page-surface={pageId} data-page-chrome={hideChrome ? (chrome.shown ? "shown" : "hidden") : undefined} {...chrome.rootProps} className={cn(!hideChrome && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
-      {/* floats over the page as a bot chat's header does, with its fade
-          (M-20261207-049): the band is the page's ground, the app's column
-          starts under it, and only the fade's short reach falls over the
-          app's first row; only the round buttons and the pill catch the
-          pointer, never the fade. In the page's own window, a row above it
-          (usePageBar). */}
+      {/* The page shares the conversation's fade. Its frame scrolls
+          independently, so its first and last rows need room past both fades.
+          Only the controls catch the pointer. */}
       {/* @container: on a narrow page (a phone, a split pane) Share keeps only
           its icon. Three columns: the side ones never shrink under their
           buttons and share what is left, so the title pill stays centred
@@ -669,7 +666,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           reserve space with padding. Reset the inherited no-drag here so
           this later box leaves the strip intact. The detached body starts
           below the bar and excludes the app from the window's drag regions. */}
-      <div data-page-body className={cn("flex min-h-0 flex-1", hideChrome ? "window-no-drag" : "[-webkit-app-region:initial]")}>
+      <div data-page-body className={cn("flex min-h-0 flex-1", hideChrome ? "window-no-drag" : "[-webkit-app-region:initial]")} style={bar.bodyStyle}>
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", bar.column)}>
           {(annotating || error || capsShown) && !gone && !(failed && !src) && (
             <div>
@@ -683,7 +680,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           ) : failed && !src ? (
             <PageUnavailable kind="failed" detail={error} onClose={onClose} />
           ) : src ? (
-            <PageFrame src={src} frameRef={frameRef} title={t("pages.previewTitle", { title })} theme={theme} className="min-h-0 w-full flex-1" />
+            <PageFrame src={src} frameRef={frameRef} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
           ) : (
             <div className="flex flex-1 items-center justify-center"><Loader2 size={16} className="animate-spin text-ink-secondary" /></div>
           )}
@@ -710,12 +707,12 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           )}
           {ask && edited && !gone && <PageEditUndo botName={ask.botName} busy={busy} onUndo={() => void undoEdit()} onClose={() => setEdited(null)} />}
           {/* the page's foot as a bot chat's (M-20261207-049): the docked
-              composer sits on the ground under the app, never over it, and
-              the fade rises above it, or above the bottom edge without one */}
+              composer sits below the frame's fade clearance. Without a
+              composer, the fade rises above the bottom edge. */}
           {bar.fade ? <ChatBottomEdge className="z-[3]">{footer}</ChatBottomEdge> : footer}
         </div>
         {page && panel && (
-          <aside data-page-side={panel} className={cn("flex w-[min(380px,40vw)] shrink-0 flex-col gap-3 overflow-y-auto border-l border-hairline/40 bg-panel p-3 text-[12.5px]", bar.side)}>
+          <aside data-page-side={panel} className={cn("flex w-[min(380px,40vw)] shrink-0 flex-col gap-3 overflow-y-auto border-l border-hairline/40 bg-panel p-3 text-[12.5px]", bar.column)}>
             {panel === "annotate" && (
               <AnnotationPanel annotations={annotations} setAnnotations={setAnnotations} sent={sent} busy={busy}
                 message={annotationPrompt({ title, version: version ?? 0, items: annotations, lang: document.documentElement.lang.startsWith("en") ? "en" : "fr" })}

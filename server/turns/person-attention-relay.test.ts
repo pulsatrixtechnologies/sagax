@@ -198,6 +198,40 @@ function withRunCard(w: ReturnType<typeof world>, postsResults = false, run: Rec
 }
 
 describe("mirrorLateRunReply (#3581: one result, one card)", () => {
+  it.each(["", "RUN_STATUS: failed: The saved report is unavailable.\n"])("keeps the open choice and updates the existing routine report for a late statement (status: %j)", (status) => {
+    const w = withRunCard(world({ run: { id: "run-1", routineName: "Hourly pass", status: "completed" } }), true);
+    const choice: WireMessage = {
+      id: "choice", at: 1, role: "bot", kind: "options",
+      card: { requestId: "ask-1", requestType: "question", title: "Choose the report", subtitle: "Which report should I use?", options: ["Sales", "Inventory", "Returns", "Archive"] },
+    };
+    w.threads.set("main", [choice, { id: "report", at: 2, role: "bot", kind: "routine.run",
+      routineRun: { runId: "run-1", routineId: "rt-1", routineName: "Hourly pass", scheduledFor: 1, status: "completed" } }]);
+    const statement = "The saved report is unavailable.";
+    w.say("run", status + "NEEDS INPUT: " + statement);
+    const turn = { bot: ATLAS, threadId: "run", turnId: "turn-1", ok: true };
+    expect(relayPersonAttention(turn, w.deps)).toEqual({ posted: false, reason: status ? "run-reports" : "no-signal" });
+    expect(mirrorLateRunReply(turn, w.deps)).toBe(true);
+    expect(mirrorLateRunReply(turn, w.deps)).toBe(false);
+    expect(w.threads.get("main")).toEqual([choice, expect.objectContaining({
+      id: "report", kind: "routine.run", routineRun: expect.objectContaining({ summary: statement }),
+    })]);
+    expect(w.threads.get("main")!.some((row) => row.attention)).toBe(false);
+    expect(w.notified).toHaveLength(1);
+  });
+
+  it("uses the routine report for a late failure whose status is its only text", () => {
+    const w = withRunCard(world({ run: { id: "run-1", routineName: "Hourly pass", status: "completed" } }), true);
+    w.say("run", "RUN_STATUS: failed: The saved report is unavailable.");
+    const turn = { bot: ATLAS, threadId: "run", turnId: "turn-1", ok: true };
+    expect(relayPersonAttention(turn, w.deps)).toEqual({ posted: false, reason: "run-reports" });
+    expect(mirrorLateRunReply(turn, w.deps)).toBe(true);
+    expect(w.threads.get("main")).toEqual([expect.objectContaining({
+      kind: "routine.run", routineRun: expect.objectContaining({ problems: "The saved report is unavailable." }),
+    })]);
+    expect(routineRunRowOutOfChat(w.threads.get("main")![0]!)).toBe(false);
+    expect(w.notified).toEqual([expect.objectContaining({ body: "The saved report is unavailable." })]);
+  });
+
   it("puts the bot's late answer onto the run's own card in the chat: patched in place, no new row, once", () => {
     const w = withRunCard(world({ run: { id: "run-1", routineName: "Hourly pass", status: "completed" } }), true);
     w.threads.set("main", [{ id: "card", at: 1, role: "bot", kind: "routine.run", text: "Hourly pass: waiting on Nova.", routineRun: { runId: "run-1", routineId: "rt-1", routineName: "Hourly pass", status: "completed", summary: "Waiting on Nova." } } as WireMessage]);

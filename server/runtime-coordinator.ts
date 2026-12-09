@@ -10,6 +10,7 @@
 // record and every decision. A host method that throws is logged and read
 // as "not now" by the Runtime, so nothing here wraps it again.
 import { join } from "node:path";
+import { needsInputText } from "../shared/person-attention.ts";
 
 import type { BeginTurnRequest, Coordinator, CoordinatorHost, CoordinatorOptions, HandedOutOutcome, HandedOver, HandoffCount, HandoffView, HostTurnResult, LiveHandoffEdge, RoomAddress } from "./runtime/coordinator-types.ts";
 import type { WorkOrigin } from "./peers/peer-provenance.ts";
@@ -51,7 +52,6 @@ const KEY_REUSED = "that idempotency key was already used for a different reques
 const BRIEF_MAX = 12_000;
 /** The runtime's own depth refusal, mapped onto the legacy words. */
 const RUNTIME_DEPTH = /^Assignment depth limit reached/;
-const NEEDS_INPUT = /^needs input:/i;
 
 /** The legacy watchdog owns per-turn stalls in this release: the runtime's
  * window is set out of the way, not off. */
@@ -63,16 +63,13 @@ const PRUNE_AFTER_MS = 30 * 24 * 60 * 60_000;
 const PRUNE_EVERY_MS = 24 * 60 * 60_000;
 
 /** The question a turn ended on, when its last non-empty line opens with
- * `NEEDS INPUT:`; undefined otherwise, or when nothing follows the marker. */
+ * `NEEDS INPUT:`; undefined when it does not carry a question. */
 export function needsInputQuestion(text: string): string | undefined {
   const lines = text.split(/\r?\n/);
   let last = lines.length - 1;
   while (last >= 0 && lines[last]!.trim() === "") last -= 1;
   if (last < 0) return undefined;
-  const line = lines[last]!.trim();
-  if (!NEEDS_INPUT.test(line)) return undefined;
-  const question = [line.slice("NEEDS INPUT:".length), ...lines.slice(last + 1)].join("\n").trim();
-  return question || undefined;
+  return needsInputText(lines[last]!);
 }
 
 /** What a finished turn hands back to whoever sent it the work: its reply,

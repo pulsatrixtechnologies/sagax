@@ -41,11 +41,12 @@ describe("the widget tools in the catalog", () => {
       },
       required: ["widget"],
     });
-    // what matters, not the exact sentences (#4518): used unasked, no
-    // password asked there, never in a room
+    // Pin the model-facing instructions for both forms and suggestions.
     expect(show.description).toMatch(/^Show an interactive widget in this chat\. Use it yourself, unasked,/);
     expect(show.description).toMatch(/\bNo passwords\./);
-    expect(show.description).toMatch(/Not available in rooms\.$/);
+    expect(show.description).toContain('presentation:"suggestions"');
+    expect(show.description).toContain("a tap sends the label immediately");
+    expect(show.description).toMatch(/Only suggestions work in rooms, as text\.$/);
     const update = tools.get("update_widget")!;
     expect(update.inputSchema).toEqual({
       type: "object",

@@ -9244,6 +9244,7 @@
   "botPanel.rules.kind.externalMessage": "External messages",
   "botPanel.rules.error": "Could not save the rule: {error}",
   "widget.aria.card": "Card from your bot",
+  "widget.aria.suggestions": "Suggested follow-ups",
   "widget.showAll": "Show all ({count})",
   "widget.required": "{label} is required.",
   "widget.sending": "Sending",

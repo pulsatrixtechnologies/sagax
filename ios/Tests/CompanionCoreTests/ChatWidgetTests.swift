@@ -46,10 +46,19 @@ final class ChatWidgetTests: XCTestCase {
         XCTAssertEqual(broken.text, "A widget this build cannot read")
     }
 
+    func testSuggestionsAreReadableAsTextAndDrawableAsAWidget() throws {
+        let row = try XCTUnwrap(try messages().first { $0.id == "widget-suggestions" })
+        XCTAssertEqual(row.kind, .text)
+        XCTAssertTrue(row.text?.contains("Open questions and scheduling conflicts") == true)
+        let root = try XCTUnwrap(row.drawableWidget?.root)
+        XCTAssertEqual(root.string("presentation"), "suggestions")
+        XCTAssertEqual(root.children.count, 5)
+    }
+
     func testActionsScopesAndDefaultsMatchTheServer() throws {
         let expectations = try JSONDecoder().decode([String: Expectation].self, from: fixture("widget-expectations"))
         let rows = try messages()
-        XCTAssertEqual(expectations.count, 12)
+        XCTAssertEqual(expectations.count, 13)
         for (id, expected) in expectations {
             let root = try XCTUnwrap(rows.first { $0.id == id }?.widget?.root, id)
             let actions = ChatWidgetRules.actions(root)

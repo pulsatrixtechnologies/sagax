@@ -894,6 +894,49 @@
       }
     },
     {
+      "name": "show_widget",
+      "description": "Show follow-up choices as text in the room. For relevant follow-up choices in a reply, use {type:\"Card\",presentation:\"suggestions\",chips:[{label,icon}],cards:[{label,icon,description}]}. Give three chips and two cards, with distinct labels that read as requests. Icons use widget names like search, mail, chart and calendar. The person can reply with a choice.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "widget": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The widget tree."
+          },
+          "fallback_text": {
+            "type": "string",
+            "description": "Optional plain-text version for clients that cannot draw widgets. Written for you when omitted."
+          }
+        },
+        "required": [
+          "widget"
+        ]
+      }
+    },
+    {
+      "name": "update_widget",
+      "description": "Revise the suggestions in place. Use the widget_id from show_widget and provide the complete new suggestions.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "widget_id": {
+            "type": "string"
+          },
+          "widget": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "widget_id",
+          "widget"
+        ]
+      }
+    },
+    {
       "name": "save_artifact",
       "description": "Save a widget the person wants to keep, pin or watch as an artifact: a page kept private for them, in your Files tab under Artifacts. With source and interval_seconds it refreshes itself, with no turn of yours: the same kind of refresh a page can propose through a <script type=\"application/sagax-capabilities+json\">. They cannot edit its settings; they ask you. It stays inside Sagax, for this person. Returns its id.",
       "inputSchema": {

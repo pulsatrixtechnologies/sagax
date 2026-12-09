@@ -3,6 +3,7 @@
   "achievements.toast.group.more": "і ще {count}",
   "achievements.toast.group.open": "Переглянути досягнення",
   "achievements.toast.group.title": "Відкрито досягнень: {count} (+{points})",
+  "widget.aria.suggestions": "Пропозиції щодо наступних кроків",
   "model.engines.aria": "Рушії",
   "model.engines.all": "Усі",
   "model.manage": "Керувати моделями",

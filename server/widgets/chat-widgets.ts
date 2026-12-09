@@ -37,6 +37,7 @@ import {
 import type { AskFact, AskQuestion, AskQuestionOption } from "../../shared/ask-question.ts";
 import type { Message } from "../store.ts";
 import { askTextKey, closedAskCard, pendingKeyedCard, replacedAskCard } from "./ask-choice-keys.ts";
+import { isSuggestionsWidget } from "../../shared/widget-suggestions.ts";
 import { BOOKING_ACTION } from "../../shared/widget-booking.ts";
 import { armBooking } from "./booking-outcome.ts";
 import { resolveAddressee, roomPeopleLine, type RoomPerson } from "../rooms/room-ask-cards.ts";
@@ -45,7 +46,7 @@ import type { PeerOutcomeItem } from "../../shared/peer-outcome.ts";
 
 export type { AgentCardResult, AgentCardStore } from "./chat-card-types.ts";
 
-const ROOM_REFUSAL = "Widgets are not available in rooms yet. Answer in text.";
+const ROOM_REFUSAL = "Only suggestions widgets are available in rooms. Answer in text.";
 const NO_SUCH_WIDGET = "No widget with that id in this conversation.";
 /** ask_choice where nobody watches, when its question card could not be raised. */
 export const QUESTION_NOT_RAISED = "The question card could not be shown to the person. Nothing is waiting for them: do not say a card is shown. Ask again, or end the run saying what you need from them.";
@@ -136,7 +137,7 @@ function canonicalWidget(input: Record<string, unknown>): CanonicalWidget {
   if (!stillDistinct(root)) {
     return { ok: false, status: 400, error: "widget: two actions or fields read the same once secrets were removed; give each a plain, distinct label and name." };
   }
-  const text = clip(redactSecretsInText(given?.trim() || widgetToText(root)));
+  const text = clip(redactSecretsInText((!isSuggestionsWidget(root) && given?.trim()) || widgetToText(root)));
   // The bot is told when the scrub changed what it wrote: a payload field it named `key` for an id reads back masked.
   return { ok: true, root, text: text || EMPTY_FALLBACK, masked: stable(root) !== stable(parsed.value) };
 }
@@ -249,29 +250,35 @@ export function createAgentCard(args: {
   if (input.tool !== "show_widget" && input.tool !== "update_widget") {
     return { ok: false, status: 400, error: "tool: must be show_widget or update_widget." };
   }
-  if (store.groupByThread(threadId)) return { ok: false, status: 409, error: ROOM_REFUSAL };
+  const room = store.groupByThread(threadId);
+  const widget = canonicalWidget(input);
+  if (!widget.ok) return widget;
+  const suggestions = isSuggestionsWidget(widget.root);
+  if (room && !suggestions) return { ok: false, status: 409, error: ROOM_REFUSAL };
+  const kind = suggestions ? "text" : "widget";
 
   if (input.tool === "show_widget") {
-    const widget = canonicalWidget(input);
-    if (!widget.ok) return widget;
-    // No `from`: in a direct thread a bot-authored row that carries one is
-    // replayed as another bot's line (directContext in server/index.ts).
-    const message = store.appendMessage(threadId, { role: "bot", kind: "widget", text: widget.text, widget: { v: 1, root: widget.root } });
+    // Direct rows omit the author so they replay as the bot's own lines.
+    const from = room ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {};
+    const message = store.appendMessage(threadId, { role: "bot", kind, text: widget.text, widget: { v: 1, root: widget.root }, ...from });
     args.authored?.(message.id);
     return { ok: true, messageId: message.id, ...(widget.masked ? { masked: true as const } : {}) };
   }
 
   const existing = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
-  if (!existing || existing.kind !== "widget" || !existing.widget || (existing.from && existing.from.botId !== bot.id)) {
+  if (!existing?.widget || (existing.kind !== "widget" && !isSuggestionsWidget(existing.widget.root)) ||
+      (room ? existing.from?.botId !== bot.id : existing.from && existing.from.botId !== bot.id)) {
     return { ok: false, status: 404, error: NO_SUCH_WIDGET };
   }
   if (existing.widget.settled) return { ok: false, status: 409, error: "The person already answered that widget. Show a new one." };
-  const widget = canonicalWidget(input);
-  if (!widget.ok) return widget;
   // A new tree renumbers its nodes: the revision lets a press made on the old
   // one be told apart (prepareWidgetPress).
   const rev = (existing.widget.rev ?? 0) + 1;
-  const patched = store.patchMessage(threadId, existing.id, { text: widget.text, widget: { v: 1, root: widget.root, rev } });
+  const patched = store.patchMessage(threadId, existing.id, {
+    ...(kind !== existing.kind ? { kind } : {}),
+    text: widget.text,
+    widget: { v: 1, root: widget.root, rev },
+  });
   if (!patched) return { ok: false, status: 404, error: NO_SUCH_WIDGET };
   args.authored?.(patched.id);
   return { ok: true, messageId: patched.id, ...(widget.masked ? { masked: true as const } : {}) };
@@ -618,7 +625,8 @@ function proposePageCard(args: Parameters<typeof createAgentCard>[0], input: Rec
 
 /** The widget's stored payload, when the row is a widget of this thread. */
 function storedWidget(store: Pick<AgentCardStore, "messagesFor">, threadId: string, messageId: string): WidgetPayload | undefined {
-  return store.messagesFor(threadId).find((message) => message.id === messageId && message.kind === "widget")?.widget;
+  return store.messagesFor(threadId).find((message) => message.id === messageId &&
+    (message.kind === "widget" || (message.kind === "text" && !message.from && isSuggestionsWidget(message.widget?.root))))?.widget;
 }
 
 export type WidgetPress =
@@ -720,7 +728,7 @@ export function prepareWidgetPress(
  * is no longer in the queue, so its cancel fails and this is never called. */
 export function reopenCancelledPress(store: Pick<AgentCardStore, "messagesFor" | "patchMessage">, threadId: string, queueId: string): void {
   const waiting = store.messagesFor(threadId).filter((message) =>
-    message.kind === "widget" && message.widget?.settled?.queueId === queueId);
+    message.widget?.settled?.queueId === queueId);
   for (const message of waiting) {
     const { settled: _settled, booking: _booking, ...live } = message.widget!;
     store.patchMessage(threadId, message.id, { widget: live });

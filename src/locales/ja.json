@@ -3,6 +3,7 @@
   "achievements.toast.group.more": "ほか {count} 件",
   "achievements.toast.group.open": "実績を見る",
   "achievements.toast.group.title": "{count} 件の実績を解除 (+{points})",
+  "widget.aria.suggestions": "次のアクションの提案",
   "model.engines.aria": "エンジン",
   "model.engines.all": "すべて",
   "model.manage": "モデルを管理",

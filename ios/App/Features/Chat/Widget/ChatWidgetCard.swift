@@ -239,6 +239,7 @@ struct ChatWidgetCard: View {
         let meta = root.string("meta")
         let status = root["status"]?.object
         let statusText = status?["text"]?.string
+        let suggestions = root.string("presentation") == "suggestions"
         let headed = title != nil || caption != nil || meta != nil || statusText != nil
         return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
@@ -286,7 +287,11 @@ struct ChatWidgetCard: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
                 }
-                ChatWidgetBody(root: root, headed: headed)
+                if suggestions {
+                    ChatWidgetSuggestions(root: root, compact: form.compact)
+                } else {
+                    ChatWidgetBody(root: root, headed: headed)
+                }
                 if let problemText = form.problem?.text ?? bookingProblem(settled: settled) {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "exclamationmark.circle")
@@ -306,8 +311,8 @@ struct ChatWidgetCard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ink.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(ink.ring, lineWidth: 1))
+            .background(suggestions ? Color.clear : ink.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(suggestions ? Color.clear : ink.ring, lineWidth: 1))
             .opacity(form.pending != nil ? 0.55 : 1)
             .background(
                 GeometryReader { proxy in

@@ -107,7 +107,7 @@ export function widgetActionUrl(entry: WidgetActionEntry | undefined): string | 
 
 /** One pressable action: a Button node, or the confirm and cancel under the
  * card. It shows its own press: a spinner while it is sent, a tick after. */
-export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block = false, disabled = false }: {
+export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block = false, disabled = false, suggestion }: {
   actionRef: string;
   label?: string;
   look: string;
@@ -115,11 +115,16 @@ export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block
   iconEnd?: unknown;
   block?: boolean;
   disabled?: boolean;
+  suggestion?: { description?: string };
 }) {
   const form = useWidgetForm();
   const entry = form.actions.get(actionRef);
   const pending = form.pendingRef === actionRef;
   const sent = form.sentRef === actionRef;
+  const description = suggestion?.description;
+  const icon = pending ? <LoaderCircle aria-hidden="true" size={14} className="shrink-0 animate-spin" />
+    : sent ? <Check aria-hidden="true" size={14} className="shrink-0" />
+      : iconStart ? <WidgetGlyph name={iconStart} size={14} /> : null;
   return (
     <button
       type="button"
@@ -134,12 +139,13 @@ export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block
         event.stopPropagation();
         form.press(actionRef);
       }}
-      className={cn(BUTTON, BUTTON_LOOK[look] ?? BUTTON_LOOK.secondary, block && "flex w-full", !label && "w-9 px-0")}
+      className={cn(BUTTON, BUTTON_LOOK[look] ?? BUTTON_LOOK.secondary, block && "flex w-full", !label && "w-9 px-0",
+        suggestion && "h-auto min-h-8 max-w-full whitespace-normal text-start font-normal",
+        description && "flex w-full flex-col items-start gap-1.5 rounded-[18px] bg-card p-4 inset-ring inset-ring-composer-ring")}
     >
-      {pending ? <LoaderCircle aria-hidden="true" size={14} className="shrink-0 animate-spin" />
-        : sent ? <Check aria-hidden="true" size={14} className="shrink-0" />
-          : iconStart ? <WidgetGlyph name={iconStart} size={14} /> : null}
-      {label && <span dir="auto" className="min-w-0 truncate">{label}</span>}
+      {description ? <span className="mb-1.5 grid size-7 place-items-center rounded-lg bg-accent/[0.15] text-accent-text">{icon}</span> : icon}
+      {label && <span dir="auto" className={cn("min-w-0", suggestion ? "break-words [overflow-wrap:anywhere]" : "truncate")}>{label}</span>}
+      {description && <span dir="auto" className="text-[13px] leading-snug text-ink-secondary [overflow-wrap:anywhere]">{description}</span>}
       {iconEnd ? <WidgetGlyph name={iconEnd} size={14} /> : null}
     </button>
   );

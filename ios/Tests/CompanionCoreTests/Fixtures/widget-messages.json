@@ -2048,6 +2048,80 @@
       }
     },
     {
+      "id": "widget-suggestions",
+      "at": 1791930012000,
+      "role": "bot",
+      "kind": "text",
+      "text": "- Find overdue tasks\n- Draft a follow-up\n- Find invoices over \\$500\n- Summarize this week’s work: Completed work and tasks at risk\n- Prepare for the planning call: Open questions and scheduling conflicts",
+      "widget": {
+        "v": 1,
+        "root": {
+          "type": "Card",
+          "id": "n1",
+          "presentation": "suggestions",
+          "children": [
+            {
+              "type": "Button",
+              "id": "n2",
+              "label": "Find overdue tasks",
+              "iconStart": "search",
+              "submit": true,
+              "onClickAction": {
+                "type": "suggest"
+              },
+              "style": "primary"
+            },
+            {
+              "type": "Button",
+              "id": "n3",
+              "label": "Draft a follow-up",
+              "iconStart": "mail",
+              "submit": true,
+              "onClickAction": {
+                "type": "suggest"
+              },
+              "style": "primary"
+            },
+            {
+              "type": "Button",
+              "id": "n4",
+              "label": "Find invoices over $500",
+              "iconStart": "document",
+              "submit": true,
+              "onClickAction": {
+                "type": "suggest"
+              },
+              "style": "primary"
+            },
+            {
+              "type": "Button",
+              "id": "n5",
+              "label": "Summarize this week’s work",
+              "description": "Completed work and tasks at risk",
+              "iconStart": "chart",
+              "submit": true,
+              "onClickAction": {
+                "type": "suggest"
+              },
+              "style": "primary"
+            },
+            {
+              "type": "Button",
+              "id": "n6",
+              "label": "Prepare for the planning call",
+              "description": "Open questions and scheduling conflicts",
+              "iconStart": "calendar",
+              "submit": true,
+              "onClickAction": {
+                "type": "suggest"
+              },
+              "style": "primary"
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "widget-settled",
       "at": 1791930020000,
       "role": "bot",

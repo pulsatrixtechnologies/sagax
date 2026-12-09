@@ -296,6 +296,29 @@ describe("widget actions", () => {
     expect(widgetFields(fields).map((entry) => entry.label)).toEqual(["pick", "who", "Agree to all"]);
   });
 
+  it("validates the complete suggestions presentation and builds its own submit actions", () => {
+    const chips = [
+      { label: "Find open tasks", icon: "search", onClickAction: { type: "open_url", payload: { url: "https://example.com" } } },
+      { label: "Draft an update", icon: "mail" },
+      { label: "List due dates", icon: "calendar" },
+    ];
+    const cards = [
+      { label: "Summarize the week", icon: "chart", description: "Work done and outstanding" },
+      { label: "Plan tomorrow", icon: "calendar", description: "Time for important tasks" },
+    ];
+    const input = { type: "Card", presentation: "suggestions", chips, cards };
+    const root = parsed(input);
+    const actions = widgetActions(root);
+    expect(actions).toHaveLength(5);
+    expect(actions.every(({ action, tone, client }) => action.type === "suggest" && tone === "submit" && !client)).toBe(true);
+    expect(resolveWidgetAction({ v: 1, root }, actions[0].ref, {})).toMatchObject({ text: "Find open tasks" });
+    expect(refusal({ ...input, chips: chips.slice(1) })).toContain("needs three chips and two cards");
+    expect(refusal({ ...input, chips: [chips[0], chips[0], chips[2]] })).toContain("two actions are both labelled");
+    expect(refusal({ ...input, chips: [{ ...chips[0], icon: "unknown" }, ...chips.slice(1)] })).toContain("supported widget icon");
+    expect(refusal({ ...input, cards: [{ ...cards[0], description: " " }, cards[1]] })).toContain("widget.cards[0].description");
+    expect(refusal({ ...input, chips: [{ ...chips[0], label: "First\nSecond" }, ...chips.slice(1)] })).toContain("widget.chips[0].label");
+  });
+
   it("sends a long answer whole, keeps a disabled field as drawn, and will not press a disabled button", () => {
     const root = parsed({ type: "Card", children: [
       { type: "Label", value: "Notes", fieldName: "notes" }, { type: "Textarea", name: "notes" },

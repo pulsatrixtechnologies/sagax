@@ -145,6 +145,7 @@ it("shows, replaces and answers a widget on a bot's own conversation, once per p
     expect(await card({ tool: "update_widget", widget_id: draft.messageId, widget: WIDGET_SAMPLES.buildStatus }, 409, token))
       .toEqual({ error: "The person already answered that widget. Show a new one." });
     const next = await card({ tool: "show_widget", widget: WIDGET_SAMPLES.buildStatus, fallback_text: "  Build 25 is uploading.  " }, 201, token);
+    const suggestions = await card({ tool: "show_widget", widget: WIDGET_SAMPLES.suggestions }, 201, token);
     writeFileSync(gate, "finish");
     await settledTurn();
     expect((await control("wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "20")).status).toBe("settled");
@@ -164,6 +165,21 @@ it("shows, replaces and answers a widget on a bot's own conversation, once per p
     const exported = await (await fetch(`${fixture.info.url}/api/threads/${bot.threadId}/export`, { headers: { origin: fixture.info.url } })).text();
     expect(exported).toContain(`**Scout:**\n\n${shown.text}\n`);
     expect(exported).toContain("Create routine\nRuns on: Every day");
+
+    const menu = after.find((message) => message.id === suggestions.messageId);
+    expect(menu).toMatchObject({ kind: "text", text: expect.stringContaining("Open questions and scheduling conflicts") });
+    const request = "Find overdue tasks";
+    const suggestionPress = {
+      threadId: bot.threadId,
+      sendId: "suggestion-press-0123456789",
+      widgetAction: { messageId: menu.id, ref: "n2", rev: 0 },
+    };
+    const selected = await api("POST", `/api/bots/${bot.id}/messages`, suggestionPress, 202);
+    expect(selected.message).toMatchObject({ role: "user", kind: "text", text: request, replyToId: menu.id });
+    await expect.poll(turnPrompt, { timeout: 15_000 }).toContain(`--- end widget ---\nCurrent message:\n${request}`);
+    expect(turnPrompt()).toContain("Handle the selected request as their next message.");
+    expect((await api("POST", `/api/bots/${bot.id}/messages`, suggestionPress, 202)).message.id).toBe(selected.message.id);
+    await settledTurn();
   } finally {
     const evidencePath = `${fixture.info.logPath}.chat-widgets.json`;
     writeFileSync(evidencePath, JSON.stringify(evidence, null, 2));

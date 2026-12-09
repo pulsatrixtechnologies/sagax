@@ -257,4 +257,17 @@ export const WIDGET_SAMPLES: Record<string, unknown> = {
       },
     ],
   },
+  suggestions: {
+    type: "Card",
+    presentation: "suggestions",
+    chips: [
+      { label: "Find overdue tasks", icon: "search" },
+      { label: "Draft a follow-up", icon: "mail" },
+      { label: "Find invoices over $500", icon: "document" },
+    ],
+    cards: [
+      { label: "Summarize this week’s work", icon: "chart", description: "Completed work and tasks at risk" },
+      { label: "Prepare for the planning call", icon: "calendar", description: "Open questions and scheduling conflicts" },
+    ],
+  },
 };

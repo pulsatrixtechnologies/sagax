@@ -440,9 +440,17 @@ describe("the published pages page", () => {
     await click(host.querySelector('[data-page-app="draftPage1"] [data-page-tile-open]'));
     expect(host.querySelector('[data-my-apps-open-app="draftPage1"] [data-page-surface="draftPage1"]')).not.toBeNull();
     await click(host.querySelector("[data-page-close]"));
+    // the sample shares the app's open state, so closing the app first must
+    // not consume the focus return the sample's X owes its own card (#6944)
+    expect(host.querySelector('[data-page-sample="sample-service-desk"] [data-page-tile-open]')).not.toBeNull();
     await click(host.querySelector('[data-page-sample="sample-service-desk"] [data-page-tile-open]'));
     expect(document.querySelector('[data-page-sample-window="sample-service-desk"]')).not.toBeNull();
     expect(host.querySelector("[data-my-apps-open-app]")).toBeNull();
+    // and the sample's X gives the focus back to the sample's card
+    await click(document.querySelector('[data-page-sample-window="sample-service-desk"] button'));
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); });
+    expect(document.querySelector('[data-page-sample-window]')).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('[data-page-sample="sample-service-desk"] [data-page-tile-open]'));
   });
 
   it("installs an app on this computer from its \"⋯\" and its Manage window where the desktop app can, and says so on its card (#6601)", async () => {

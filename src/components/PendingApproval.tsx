@@ -15,7 +15,7 @@ import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody } from "@/components/ProposalBody";
-import { adminWaitingLine, adminWaitsOnServerRight, adminWillAnswerLine, approvalProposalTitle, heldByRuleLine, toolApprovalView, toolLabel } from "./ApprovalCard";
+import { adminWaitingLine, adminWaitsOnServerRight, adminWillAnswerLine, approvalProposalTitle, heldByRuleLine, toolApprovalView, toolLabel } from "./approval-card-text";
 import { ApprovalFacts } from "./ApprovalFacts";
 import { ApprovalHeading, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";

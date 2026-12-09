@@ -2117,6 +2117,40 @@ describe("credential env preference", () => {
     expect(loadConfig().xai?.key).toBe("env-xai");
   });
 
+  it.each([
+    ["xai", "XAI_API_KEY", undefined],
+    ["anthropic", "SAGAX_ANTHROPIC_API_KEY", undefined],
+    ["openai", "SAGAX_OPENAI_API_KEY", undefined],
+    ["openaiCompat", "OPENAI_COMPAT_API_KEY", undefined],
+    ["openrouter", "SAGAX_OPENROUTER_API_KEY", undefined],
+    ["mistral", "MISTRAL_API_KEY", undefined],
+    ["cerebras", "CEREBRAS_API_KEY", undefined],
+    ["opencodeGo", "OPENCODE_API_KEY", undefined],
+    ["groq", "SAGAX_GROQ_API_KEY", undefined],
+    ["meta", "SAGAX_META_API_KEY", undefined],
+    ["deepseek", "SAGAX_DEEPSEEK_API_KEY", undefined],
+    ["box", "BOX_TOKEN", undefined],
+    ["tts", "SAGAX_TTS_KEY", undefined],
+    ["tts", "SAGAX_FISH_AUDIO_API_KEY", "fishKey"],
+    ["decider", "SAGAX_JEV_API_KEY", undefined],
+    ["imageGen", "SAGAX_OPENAI_IMAGE_KEY", undefined],
+    ["imageGen", "SAGAX_CUSTOM_IMAGE_KEY", "customApiKey"],
+  ] as const)("keeps the saved %s key when the environment override is blank", (provider, variable, field) => {
+    const savedField = field ?? (provider === "opencodeGo" ? "apiKey"
+      : provider === "box" ? "token" : "key");
+    saveConfig({ [provider]: { [savedField]: "fixture-file-key" } });
+    try {
+      for (const blank of ["", "  "]) {
+        vi.stubEnv(variable, blank);
+        expect(loadConfig()[provider]).toMatchObject({ [savedField]: "fixture-file-key" });
+      }
+      vi.stubEnv(variable, "fixture-env-key");
+      expect(loadConfig()[provider]).toMatchObject({ [savedField]: "fixture-env-key" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("syncCredentialEnv keeps process.env in step with a credential save", () => {
     process.env.XAI_API_KEY = "boot-injected";
     process.env.BOX_TOKEN = "boot-injected";

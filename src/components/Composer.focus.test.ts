@@ -34,12 +34,12 @@ describe("composer focus ring after a send", () => {
     expect(rule).toMatch(/outline-offset:\s*0/);
   });
 
-  it("keeps a visible focus on the pill in high contrast, drawn in the primary ink", () => {
-    const start = css.indexOf(':root[data-contrast="high"] [data-tour="composer"]:focus-within');
-    expect(start).toBeGreaterThan(composer);
-    const rule = css.slice(start, css.indexOf("}", start));
-    expect(rule).toContain("border-color: var(--color-ink)");
-    expect(rule).toMatch(/box-shadow:\s*0 0 0 1\.5px var\(--color-ink\)/);
+  it("uses one focus border derived from the resting hairline, including in high contrast", () => {
+    expect(editor).toContain("focus-within:border-[var(--composer-focus-edge)]");
+    expect(css.match(/--composer-focus-edge:[^;]+;/g)).toEqual([
+      "--composer-focus-edge: rgb(from var(--menu-hairline) r g b / calc(alpha + var(--composer-focus-alpha-step)));",
+    ]);
+    expect(css).not.toContain(':root[data-contrast="high"] [data-tour="composer"]:focus-within');
   });
 
   it("keeps the DOM hook that the CSS selectors name (data-tour, not data-surface)", () => {

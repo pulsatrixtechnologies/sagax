@@ -2283,10 +2283,12 @@ Rules that hold at every width:
   account menu's edge: `.menu-edge` / `.menu-surface`, a 0.5px hairline at 10%
   of the ink (12% in light) and `--menu-shadow` (none in dark, three soft
   layers in light), through `MENU_BOX` / `MENU_SURFACE` in
-  `src/components/menu-look.tsx`. The composer's focus steps to
-  `--composer-focus-edge` (45% of the ink); high contrast sets
-  `--menu-hairline` to 55% so menus, composer and pinned cards strengthen
-  together. Test: `src/components/menu-look.test.ts`.
+  `src/components/menu-look.tsx`. At focus, the composer uses one slightly
+  lighter edge derived from `--menu-hairline` (D-20261209-031). High contrast
+  starts from the same 55% hairline as menus and pinned cards. In Hibou 98,
+  the focused edit field uses a single lighter edge in place of its resting
+  bevel. Tests: `src/components/menu-look.test.ts` and
+  `src/components/Composer.focus.test.ts`.
 - Account menu (owner's configuration, re-measured 2026-11-13, #4157):
   opens above the avatar, aligned on its start edge, at least 228px wide;
   16px corners, 6px padding, 32px rows 2px apart with 8px inside each side,

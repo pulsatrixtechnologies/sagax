@@ -196,7 +196,7 @@ const SUB_PAGES_DEFINED = {
   "security.keys": { section: "security", titleKey: "security.keys.title", gate: "security" },
   "security.system": { section: "security", titleKey: "settings.sub.systemPermissions", gate: "permissions" },
   // Providers
-  "providers.models": { section: "providers", titleKey: "settings.sub.modelsAndContext", gate: "engines" },
+  "providers.models": { section: "providers", titleKey: "settings.sub.botModels", gate: "engines" },
   "providers.voice": { section: "providers", titleKey: "settings.sub.liveCalls", gate: "voice" },
   // Usage
   "usage.traces": { section: "usage", titleKey: "usage.trace.title", gate: "usage" },

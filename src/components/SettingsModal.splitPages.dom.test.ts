@@ -320,7 +320,7 @@ describe("Settings split: every moved setting at its new place", () => {
     expect(document.activeElement).not.toBe(first);
   });
 
-  it("Voice holds the microphone, the voice engine and Live calls; Models keeps the bot models and the Advanced fold, Providers the image generation", async () => {
+  it("Voice holds the microphone, the voice engine and Live calls; Advanced keeps the bot models, Providers the image generation", async () => {
     // #4457: Voice and Models are sub-pages of Providers; the microphone is General > System
     const title = () => host.querySelector('[data-settings-subpage] [aria-current="page"]')?.textContent;
     await settings("voice");
@@ -330,10 +330,10 @@ describe("Settings split: every moved setting at its new place", () => {
     expect(card("connections.audio")).toBeNull();
     expect(pane().querySelector("[data-keys-section]")).toBeNull();
     await settings("engines");
-    expect(title()).toBe("Models and context size");
+    expect(title()).toBe("Advanced");
     // 2026-11-05 (option B): image generation and web search moved to Providers > Other services
     expect(card("connections.image"), "connections.image").toBeNull();
-    expect(card("models.advanced"), "models.advanced").not.toBeNull();
+    expect(card("models.advanced"), "models.advanced").toBeNull();
     // 2026-10-30 (Providers, lot 1): the former engines list moved to Providers
     expect(card("engines.legacy"), "engines.legacy").toBeNull();
     // 2026-10-30: Engines and Keys are the former view, folded until asked for

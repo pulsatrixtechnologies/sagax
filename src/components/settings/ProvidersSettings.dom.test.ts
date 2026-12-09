@@ -10,6 +10,12 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const visibility = vi.hoisted(() => ({ providerAdvanced: false }));
+vi.mock("./provider-settings-visibility", async (original) => ({
+  ...await original<typeof import("./provider-settings-visibility")>(),
+  get SHOW_PROVIDER_ADVANCED() { return visibility.providerAdvanced; },
+}));
+
 import type { InstanceInfo } from "@/state/store";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { setLocale } from "@/lib/i18n";
@@ -162,6 +168,7 @@ const ORG = { org: { name: "Example", identity: { kind: "perspicax" as const, is
 const TOOL_NAMES = ["Codex", "Claude Code", "Grok", "Gemini CLI", "OpenAI-compatible"];
 
 beforeEach(() => {
+  visibility.providerAdvanced = false;
   setLocale("en");
   resetSettingsCards();
   fixture.org = null;
@@ -191,7 +198,7 @@ afterEach(() => {
 });
 
 describe("Settings > Providers: the short list (#4329 B1)", () => {
-  it("draws one row per provider, Other services and Advanced, and Add a provider as the list's last row, drawn as a row (#4376)", async () => {
+  it("draws Other services directly and keeps the Advanced models row in Accounts after Add a provider", async () => {
     fixture.instances = [instance("mistral", "mistral", "Mistral")];
     await render();
     expect(host.querySelector("[data-settings-intro]")).toBeNull();
@@ -204,13 +211,17 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     const services = host.querySelector('[data-settings-card="providers.services"]')!;
     expect(services.textContent).toContain("Web search");
     expect(services.querySelector('[data-settings-card="connections.image"]'), "image generation editable in solo").not.toBeNull();
-    expect(host.querySelector('[data-settings-card="providers.advanced"]')).not.toBeNull();
+    expect(host.querySelector('[data-settings-card="providers.advanced"]')).toBeNull();
+    expect(host.querySelector('[data-settings-group="providers-cloud-agents"]')).toBeNull();
     const add = host.querySelector<HTMLElement>('[data-settings-card="providers.list"] [data-add-provider-row] [data-add-provider-open]')!;
     expect(add.className, "a row of the list, not a pill of another kind").not.toContain("ui-button");
     expect(add.className).toContain("rounded-2xl");
     expect(add.className).toContain("min-h-16");
     expect(add.textContent).toBe("Add a provider");
     expect(row.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const models = host.querySelector<HTMLElement>('[data-settings-card="providers.list"] [data-models-page-open]')!;
+    expect(models.textContent).toContain("Advanced");
+    expect(add.compareDocumentPosition(models) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // the old Model servers for pi card is gone from the page: each server is a row
     expect(host.querySelector('[data-settings-card="providers.modelServers"]')).toBeNull();
   });
@@ -388,6 +399,7 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
 
   // #5948 review 2, points 3 and 4
   it("keeps an installation ElevenLabs key's Voice while the served list loads and from an older server whose list says none", async () => {
+    visibility.providerAdvanced = true;
     fixture.config = { ...fixture.config, tts: { keys: { elevenlabs: true, fish: false } } };
     const brings = async () => {
       await page("elevenlabs");
@@ -459,6 +471,7 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
   });
 
   it("says in a sign-in's Advanced what it does besides chat, read off the served list (#5742)", async () => {
+    visibility.providerAdvanced = true;
     fixture.instances = [instance("grok", "grokAgent", "Grok", { access: "subscription" })];
     await page("xai");
     await click(host.querySelector('[data-settings-card="providers.page.advanced.xai"] button[aria-expanded]'));
@@ -565,6 +578,7 @@ describe("Add a provider (#4329 B2): one list, then one step", () => {
 
 describe("One provider's page (#4329 B3)", () => {
   it("a key-only provider: its API key section, its models in place, Advanced folded; no Accounts, no Runs with (#4376)", async () => {
+    visibility.providerAdvanced = true;
     fixture.instances = [instance("mistral", "mistral", "Mistral")];
     await page("mistral");
     const root = host.querySelector<HTMLElement>('[data-provider-page="mistral"]')!;
@@ -602,7 +616,16 @@ describe("One provider's page (#4329 B3)", () => {
     expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ section: "engines" }));
   });
 
+  it("keeps a provider's Advanced card hidden even when an old link asks for it", async () => {
+    fixture.instances = [instance("mistral", "mistral", "Mistral")];
+    requestSettingsCard("providers.advanced.mistral");
+    await page("mistral");
+    expect(host.querySelector("[data-provider-page-advanced]")).toBeNull();
+    expect(host.querySelector('[data-settings-group="provider-models"]')).not.toBeNull();
+  });
+
   it("opens Advanced when an old link asked for a row's card", async () => {
+    visibility.providerAdvanced = true;
     fixture.instances = [instance("mistral", "mistral", "Mistral")];
     requestSettingsCard("providers.advanced.mistral");
     await page("mistral");
@@ -610,6 +633,7 @@ describe("One provider's page (#4329 B3)", () => {
   });
 
   it("lists every account of OpenAI by email or plan name, never the tool's name, until Advanced", async () => {
+    visibility.providerAdvanced = true;
     fixture.instances = [
       instance("codex", "codex", "Codex", { access: "subscription", snapshot: { state: "available", authenticated: true, account: { email: "ada@example.com" } } }),
       instance("chatgpt", "codex", "ChatGPT plan", { access: "subscription", snapshot: { state: "available", authenticated: false } }),
@@ -627,6 +651,7 @@ describe("One provider's page (#4329 B3)", () => {
   });
 
   it("removes a second Claude account from its own row, never from Advanced too (#4415)", async () => {
+    visibility.providerAdvanced = true;
     const account = (configDir: string, isDefault: boolean) => ({ configDir, signInCommand: "claude auth login", signInShell: "sh" as const, isDefault });
     fixture.instances = [
       instance("claude", "claudeAgent", "Claude Code", { access: "subscription", claudeAccount: account("~/.claude", true), snapshot: { state: "available", authenticated: true, account: { email: "ada@example.com" } } }),
@@ -646,6 +671,7 @@ describe("One provider's page (#4329 B3)", () => {
   });
 
   it("draws no empty block in Advanced for an account with nothing of its own to show", async () => {
+    visibility.providerAdvanced = true;
     fixture.instances = [
       instance("claude", "claudeAgent", "Claude Code", { access: "subscription", snapshot: { state: "available", authenticated: true, account: { email: "ada@example.com" } } }),
       instance("claude-alex", "claudeAgent", "Claude alex", { access: "subscription", snapshot: { state: "available", authenticated: true, account: { email: "alex@example.com" } } }),
@@ -678,6 +704,7 @@ describe("One provider's page (#4329 B3)", () => {
   });
 
   it("says what belongs to the tool once per tool: one connectors sentence and one CLI path fold for two Claude accounts", async () => {
+    visibility.providerAdvanced = true;
     fixture.instances = [
       instance("claude", "claudeAgent", "Claude Code", { access: "subscription", cliDefault: "claude", snapshot: { state: "available", authenticated: true, version: "2.1.0", account: { email: "ada@example.com" } } }),
       instance("claude-alex", "claudeAgent", "Claude alex", { access: "subscription", cliDefault: "claude", snapshot: { state: "available", authenticated: true, version: "2.1.0", account: { email: "alex@example.com" } } }),

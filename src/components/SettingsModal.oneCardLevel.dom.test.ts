@@ -9,6 +9,12 @@ import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+const visibility = vi.hoisted(() => ({ advanced: false }));
+vi.mock("./settings/provider-settings-visibility", async (original) => ({
+  ...await original<typeof import("./settings/provider-settings-visibility")>(),
+  get SHOW_MODELS_ADVANCED() { return visibility.advanced; },
+}));
+
 import type { Action, AppSettingsSection } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
@@ -66,6 +72,7 @@ beforeAll(async () => {
   await Promise.all(Object.values(lazy).map((screen) => (screen as { preload?: () => Promise<unknown> }).preload?.()));
 });
 afterEach(() => {
+  visibility.advanced = false;
   act(() => root.unmount());
   host.remove();
 });
@@ -131,6 +138,7 @@ describe("Settings keep one card level (#2175)", () => {
   }
 
   it("Models > Advanced is a heading with a disclosure whose content unfolds beside it, not a card of cards", async () => {
+    visibility.advanced = true;
     setAdvancedMode(true);
     await mount("");
     const node = await page("engines");

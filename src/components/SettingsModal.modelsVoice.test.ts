@@ -11,6 +11,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+const visibility = vi.hoisted(() => ({ fastDecisions: false }));
+vi.mock("./settings/provider-settings-visibility", async (original) => ({
+  ...await original<typeof import("./settings/provider-settings-visibility")>(),
+  get SHOW_FAST_DECISIONS() { return visibility.fastDecisions; },
+}));
+
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 import { setLocale } from "@/lib/i18n";
 import type { ConfigStatus } from "@/state/store";
@@ -82,6 +88,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  visibility.fastDecisions = false;
   vi.unstubAllGlobals();
   setLocale("en");
 });
@@ -130,13 +137,12 @@ describe("Settings > Models and voice", () => {
     expect(cardsMatching("cloud coding")).toContain("connections.cloudAgents");
   });
 
-  it("is the Voice card of Providers between Accounts and Advanced; the Models card and What serves what are hidden (#5987): no Integrations, no Models and accounts", async () => {
+  it("keeps Voice after Accounts, with the Advanced models row inside Accounts; the Models card and What serves what are hidden (#5987): no Integrations, no Models and accounts", async () => {
     const { SECTIONS } = await import("./SettingsModal");
     expect(SECTIONS.map((entry) => entry.id)).not.toContain("connections");
     const html = await page("providers");
-    // Accounts, Voice (who speaks, Live calls ▸), then Advanced, which holds Models and context size ▸
-    expect(html).toMatch(/data-settings-card="providers\.list"[\s\S]*data-voice-providers="person"[\s\S]*data-settings-card="providers\.advanced"[\s\S]*data-settings-card="providers\.models"/);
-    expect(part(html, 'data-settings-card="providers.models"')).toContain(">Models and context size</span>");
+    expect(html).toMatch(/data-settings-card="providers\.list"[\s\S]*data-settings-card="providers\.models"[\s\S]*data-voice-providers="person"/);
+    expect(part(html, 'data-settings-card="providers.models"')).toContain(">Advanced</span>");
     // #5987 (the owner, 2026-11-30): neither block is drawn on the page
     expect(html).not.toContain('data-settings-card="providers.serves"');
     expect(html).not.toContain("What serves what");
@@ -145,14 +151,14 @@ describe("Settings > Models and voice", () => {
     expect(html).not.toContain('data-experimental-feature="llmThreadTitles"');
     expect(html).toContain('data-settings-card="providers.voice"');
     expect(html).toContain(">Live calls</span>");
-    // Other services sit under Advanced
-    expect(html).toMatch(/data-settings-card="providers\.advanced"[\s\S]*data-settings-card="providers\.services"/);
+    expect(html).not.toContain('data-settings-card="providers.advanced"');
+    expect(html).toContain('data-settings-card="providers.services"');
     expect(html).not.toContain("Models and voice");
     expect(html).not.toContain(">Integrations<");
     expect(html).not.toContain("Models and accounts");
     setLocale("fr");
     const fr = await page("providers");
-    expect(fr).toContain(">Modèles et taille du contexte</span>");
+    expect(fr).toContain(">Avancé</span>");
     expect(fr).toContain(">Appels en direct</span>");
     expect(fr).not.toContain("Modèles et voix");
     expect(fr).not.toContain(">Intégrations<");
@@ -168,12 +174,11 @@ describe("Settings > Models and voice", () => {
   it("keeps models and voice choices while retiring duplicate account and key views", async () => {
     const models = await page();
     expect(models).toContain("data-bot-models-page");
-    // 2026-11-05 (option B): Auto's explainer sits in the Advanced fold; the
-    // link to Providers and image generation left the page (Providers > Other services)
-    expect(models).toContain('data-settings-card="models.advanced"');
+    expect(models).not.toContain('data-settings-card="models.advanced"');
+    expect(models).not.toContain('data-settings-card="providers.newBotDefaults"');
+    expect(models).not.toContain('data-settings-card="engines.decisionModel"');
     expect(models).not.toContain("data-auto-model-explainer");
-    // #2080 (L1): "No long dashes" changes every reply: Models > Advanced, not Voice
-    expect(models).toContain('data-settings-row="voiceNoDashes"');
+    expect(models).not.toContain('data-settings-row="voiceNoDashes"');
     expect(models).not.toContain("data-open-providers");
     expect(models).not.toContain('data-settings-card="connections.image"');
     for (const retired of ["data-engines-list", "data-keys-section", "data-legacy-toggle", "data-provider-key="]) expect(models).not.toContain(retired);
@@ -204,6 +209,7 @@ describe("Settings > Models and voice", () => {
   // of its own. #2202: the experiment flag no longer gates it, the card is
   // always there for someone who can edit the configuration.
   it("holds Decision model as a card of Models, flag or not", async () => {
+    visibility.fastDecisions = true;
     let html = await page();
     expect(html).toContain('data-settings-card="engines.decisionModel"');
     fixture.config = baseConfig({ features: { decisionModel: true } });
@@ -215,6 +221,7 @@ describe("Settings > Models and voice", () => {
   });
 
   it("opens the card from an old Decision model link", async () => {
+    visibility.fastDecisions = true;
     fixture.config = baseConfig({ features: { decisionModel: true } });
     fixture.section = "decisionModel";
     const html = await page();

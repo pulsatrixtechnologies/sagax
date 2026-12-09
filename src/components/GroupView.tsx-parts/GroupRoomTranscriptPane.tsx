@@ -16,6 +16,7 @@ import { TurnPresence } from "../TurnPresence";
 import { TranscriptAnnouncer } from "../TranscriptAnnouncer";
 import { JumpToLatestPill } from "../JumpToLatestPill";
 import { Composer, interruptTurnAction } from "../Composer";
+import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { appendDraftAttachments } from "@/lib/drafts";
 import { groupResponseHint, jevRoomRoutingOn } from "@/lib/group-routing";
@@ -118,9 +119,10 @@ export function GroupRoomTranscriptPane({
   const chatColumnClassName = useChatColumnClass();
   // #3681: the room's composer tells its transcript what its pinned card holds
   const [pinnedHold] = useState(createPinnedHold);
+  const waitingOverlay = useComposerWaitingOverlay();
   return (
     <PinnedHoldContext value={pinnedHold}>
-    <div className="relative min-h-0 flex-1">
+    <div className="relative min-h-0 flex-1 [container-type:size]">
       <div
         ref={scrollRef}
         data-transcript-viewport=""
@@ -213,19 +215,21 @@ export function GroupRoomTranscriptPane({
           )}
           </ConversationGalleryProvider>
         </div>
+        <div aria-hidden style={{ height: waitingOverlay.height }} />
       </div>
 
       <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />
 
       {!following && (
-        <JumpToLatestPill room onClick={jumpToLatest} bottom={composerDockHeight + 16} scrollRef={scrollRef} />
+        <JumpToLatestPill room onClick={jumpToLatest} bottom={composerDockHeight + waitingOverlay.height + 16} scrollRef={scrollRef} />
       )}
 
       <div ref={composerDockRef} data-composer-dock="" className="absolute inset-x-0 bottom-0 z-[3]">
       <ChatEdgeFade edge="bottom" />
+      <ComposerWaitingOverlay targetRef={waitingOverlay.targetRef} />
       {/* JC 2026-11-06: the working line sits just above the composer, on the
           message column, whatever the scroll (as in ChatView). */}
-      <div data-turn-presence-slot="" className="px-4 [&:not(:has(.turn-presence))]:hidden">
+      <div data-turn-presence-slot="" data-composer-waiting-gap="" className="relative px-4 [&:not(:has(.turn-presence))>div]:hidden">
         <div className={cn(chatColumnClassName, "pb-1.5")}>
           {(speaker || presenceVisible) && (
             <TurnPresence
@@ -253,6 +257,7 @@ export function GroupRoomTranscriptPane({
         key={group.threadId}
         group={group}
         members={members}
+        waitingOverlay={waitingOverlay.target}
         nudgePeer={peer ? { ...peer, threadId: stored.threadId } : peer}
         nudgeGroup={roomNudge}
         replyTo={replyTo}

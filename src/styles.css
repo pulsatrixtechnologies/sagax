@@ -3386,6 +3386,15 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   }
 }
 
+@supports not (backdrop-filter: blur(1px)) {
+  [data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {
+    > [data-composer-waiting-overlay]::before,
+    > [data-composer-waiting-gap]::before {
+      @apply bg-app/95;
+    }
+  }
+}
+
 /* Text fields already sit in a bordered card (the composer pill especially).
    Chromium treats a pointer click as :focus-visible on inputs, so the
    global ring above becomes a sharp blue rectangle inside the rounded

@@ -23,7 +23,7 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
-const { Transcript } = await import("./GroupView");
+const { GroupView, Transcript } = await import("./GroupView");
 const { createPinnedHold, PinnedHoldContext } = await import("@/lib/pinned-waiting");
 
 const QUESTION = "Which release should we ship?";
@@ -65,6 +65,25 @@ afterEach(() => {
 });
 
 describe("a room's waiting ask is drawn once (#3681)", () => {
+  it("keeps one live card in the dock overlay and retains the transcript and its dock padding", async () => {
+    flushSync(() => root.render(createElement(GroupView, { group: { ...room, messages: [words] } })));
+    const log = host.querySelector<HTMLElement>("[role=log]")!;
+    const preceding = log.querySelector('[data-mid="words"]');
+    const pad = log.style.paddingBottom;
+    expect(preceding).not.toBeNull();
+    expect(host.querySelector("[data-pinned-waiting]")).toBeNull();
+
+    flushSync(() => root.render(createElement(GroupView, { group: { ...room, messages: [words, ask()] } })));
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll("[data-pinned-waiting]")).toHaveLength(1);
+      expect(host.querySelector("[data-composer-dock] > [data-composer-waiting-overlay] > [data-pinned-waiting]")).not.toBeNull();
+      expect(log.querySelector('[data-mid="q1"]')).toBeNull();
+    });
+    expect(log.querySelector('[data-mid="words"]')).toBe(preceding);
+    expect(log.style.paddingBottom).toBe(pad);
+    expect(log.nextElementSibling?.getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("draws no card for an ask the room's pinned card holds; the bot's words stay", () => {
     render([words, ask()], ["q1"]);
     expect(host.textContent).toContain("One choice before I go on.");

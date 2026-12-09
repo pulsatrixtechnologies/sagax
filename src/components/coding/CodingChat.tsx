@@ -84,6 +84,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { formatTokens } from "@/lib/usage";
 import { avatarBot, useExchangePortalHost } from "../BotExchangeChip";
 import { Composer } from "../Composer";
+import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { TurnPresence } from "../TurnPresence";
 import { DevPodsPanel } from "../dev-pods/DevPods";
 
@@ -280,7 +281,7 @@ export interface CodingChatSheetProps {
   waiting?: ReactNode;
   /** The chat's composer aimed at the task's thread (CodingChat); the plain
    * follow-up field stands in without it (tests, galleries). */
-  composer?: ReactNode;
+  composer?: (waitingOverlay: HTMLDivElement | null) => ReactNode;
   /** The dev pods as sections of the bot panel (#2285), put in its Coding
    * tab under the "This session" card; Connectors too (#2599). */
   side?: ReactNode;
@@ -352,6 +353,7 @@ export function CodingChatSheet({ item, detail, messages, loaded, failed, hasMor
   const [titleOpen, setTitleOpen] = useState(false);
   const tokens = useMemo(() => codingTokens(messages), [messages]);
   const scroller = useRef<HTMLDivElement>(null);
+  const waitingOverlay = useComposerWaitingOverlay();
   const pinned = useRef(true);
 
   useEffect(() => {
@@ -406,7 +408,7 @@ export function CodingChatSheet({ item, detail, messages, loaded, failed, hasMor
   const approvalReminder = <div ref={approvalSlot} className={cn(chatColumnClassName, "w-full px-5 empty:hidden")} />;
   const sheet = (
     <div
-      className="absolute inset-0 z-20 flex min-h-0 flex-col bg-app"
+      className="absolute inset-0 z-20 flex min-h-0 flex-col bg-app [container-type:size]"
       role="dialog"
       aria-modal="false"
       aria-label={t("codingChat.aria", { title })}
@@ -523,12 +525,14 @@ export function CodingChatSheet({ item, detail, messages, loaded, failed, hasMor
           {rows.filter((row) => row.kind === "line" || keptSteps.has(row.id) || row.id === reveal?.rowId)
             .map((row) => <Row key={row.id} row={row} bot={party} bots={bots} reveal={reveal} live={live} />)}
         </div>
+        {composer && <div aria-hidden style={{ height: waitingOverlay.height }} />}
       </div>
       </div>
 
       {/* The chat's bottom fade rises over the transcript's end, above
           whatever the window docks there (ChatBottomEdge). */}
-      <ChatBottomEdge data-coding-bottom="">
+      <ChatBottomEdge data-coding-bottom="" data-composer-dock={composer ? "" : undefined}>
+      {composer && <ComposerWaitingOverlay targetRef={waitingOverlay.targetRef} />}
       {waiting && <div className="max-h-[40vh] bg-app overflow-y-auto overscroll-contain px-5 pb-2"><div className={chatColumnClassName}>{waiting}</div></div>}
 
       <ChangesBand files={files} tests={tests} place={place} onJump={jump} />
@@ -546,7 +550,7 @@ export function CodingChatSheet({ item, detail, messages, loaded, failed, hasMor
       {composer ? (
         <div data-exchange-footer="" data-coding-actions data-coding-composer className="relative bg-app">
           {approvalReminder}
-          {composer}
+          {composer(waitingOverlay.target)}
         </div>
       ) : onSend && (
         <div data-exchange-footer="" data-coding-actions className="flex justify-center bg-app px-4 py-3">
@@ -676,7 +680,9 @@ function CodingChatWindow({ target, onClose }: { target: CodingChatTarget; onClo
     : undefined;
   // The chat's own composer ("Message <bot>", +, microphone, voice) aimed at
   // the task's thread; a person who may not write there keeps the plain field.
-  const composer = taskBot ? <Composer key={threadId} bot={{ ...taskBot, busy: live }} /> : undefined;
+  const composer = taskBot ? (waitingOverlay: HTMLDivElement | null) => (
+    <Composer key={threadId} bot={{ ...taskBot, busy: live }} waitingOverlay={waitingOverlay} />
+  ) : undefined;
 
   const common = {
     item,

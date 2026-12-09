@@ -196,7 +196,7 @@ function Ready() {
               onStop={live ? () => {} : undefined}
               onSend={async () => {}}
               side={<DevPodsPanel bot={bot} messages={messages} computerStart={undefined} dispatch={dispatch} />}
-              composer={<Composer bot={{ ...bot, busy: live }} />}
+              composer={(waitingOverlay) => <Composer bot={{ ...bot, busy: live }} waitingOverlay={waitingOverlay} />}
             />
             </ChatWindowProvider>
           )}

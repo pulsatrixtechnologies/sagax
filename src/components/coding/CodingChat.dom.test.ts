@@ -326,7 +326,7 @@ describe("CodingChatSheet", () => {
 
   it("draws the composer it is given, and the side content in the bot panel, not over the transcript", () => {
     mountSheet("finished", {
-      composer: createElement("div", { "data-test-given-composer": "" }),
+      composer: () => createElement("div", { "data-test-given-composer": "" }),
       side: createElement("div", { "data-test-given-pods": "" }),
     });
     expect(column.querySelector("[data-coding-composer] [data-test-given-composer]")).not.toBeNull();
@@ -349,7 +349,7 @@ describe("CodingChatSheet", () => {
   });
 
   it("puts the working line just above the composer while the task runs, never in the transcript (the owner 2026-11-06)", () => {
-    mountSheet("running", { composer: createElement("div", { "data-test-given-composer": "" }) });
+    mountSheet("running", { composer: () => createElement("div", { "data-test-given-composer": "" }) });
     const lines = column.querySelectorAll(".turn-presence");
     expect(lines).toHaveLength(1);
     expect(lines[0]!.closest("[role=log]")).toBeNull();

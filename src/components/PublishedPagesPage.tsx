@@ -1,7 +1,7 @@
 // Published pages, a full page of the content frame (activeView "pages";
 // store action showPublishedPages, from the account menu and from Connect
 // apps > Pages). A back arrow and the title, then two sections of large cards
-// (a live drawing of the page, its name, one line, a "⋯"):
+// (a still preview of the page, its name, one line, a "⋯"):
 //   Not published yet: the person's drafts and the samples, each sample
 //     marked "Sample" (Open, Use as a start);
 //   Published: what is online, or an empty state.
@@ -24,15 +24,16 @@ import { isBackShortcut } from "@/lib/back-shortcut";
 import { activeLocale, t } from "@/lib/i18n";
 import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
 import { encodeSkinTokens } from "@/lib/page-theme";
-import { api, useStore } from "@/state/store";
-import type { PublishedPageSummary } from "../../shared/published-pages";
+import { api, ApiError, useStore } from "@/state/store";
+import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../shared/published-pages";
 import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, RowMenu } from "./content-page";
 import { useCaptionChrome } from "./DesktopCapabilities";
-import { pageErrorText, previewSrc, usePagesPolicy } from "./page-controls";
+import { pageErrorText, pageFrameAppearance, previewSrc, usePagesPolicy } from "./page-controls";
 import { SampleWindow, sampleWords, useSamples } from "./PageSamplesGallery";
-import { PageManageDialog, PageShareLayer, shownVersion, usePagePreviewPath, type PageLook as Look } from "./PageManageDialog";
+import { PageManageDialog, PageShareLayer, shownVersion, type PageLook as Look } from "./PageManageDialog";
 import { PageOpenWindowItem } from "./PageOpenWindowItem";
-import { PageFrame, PageSurface } from "./PageViewer";
+import { refreshPageRead, usePagesSession } from "./pages-session";
+import { PageSurface } from "./PageViewer";
 import { useWidgetTheme } from "./WidgetFrame";
 
 /** What a card's "⋯" opened over the page: the Manage window (on its delete
@@ -55,29 +56,30 @@ export function pageTileLine(page: Pick<PublishedPageSummary, "sharedBy" | "stat
 }
 
 /** One large card: the drawing, the name, one line, the "⋯". The drawing is
- * the page's own sandboxed preview, inert; a press on it opens the page. */
-function PageTile({ id, sample, title, hint, line, src, look, openLabel, onOpen, menu }: {
+ * an image of the page's sandboxed preview; a press on it opens the page. */
+function PageTile({ id, sample, title, hint, line, src, openLabel, onOpen, menu }: {
   id: string;
   sample: boolean;
   title: string;
   hint?: string;
   line: ReactNode;
-  /** undefined while the preview address loads, null when there is none */
-  src: string | null | undefined;
-  look: Look;
+  src: string | null;
   openLabel: string;
   onOpen(): void;
   menu(close: () => void): ReactNode;
 }) {
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const [loadedSrc, setLoadedSrc] = useState<string>();
+  const showing = src && src !== failedSrc;
   return (
     <li {...{ [sample ? "data-page-sample" : "data-page-app"]: id }} className="relative flex min-w-0 flex-col rounded-2xl border border-hairline/50 bg-card shadow-sm transition-shadow hover:shadow-md">
       <div data-page-thumb className="relative aspect-[16/10] overflow-hidden rounded-t-2xl bg-app">
-        {src ? (
-          <PageFrame src={src} theme={look.theme} thumbnail className="pointer-events-none absolute left-0 top-0 h-[400%] w-[400%] origin-top-left scale-[0.25]" />
-        ) : src === null ? (
-          <div data-page-thumb-unavailable className="flex h-full items-center justify-center text-[12px] text-ink-tertiary">{t("pages.previewUnavailableShort")}</div>
-        ) : (
-          <div className="flex h-full items-center justify-center"><Loader2 size={14} className="animate-spin text-ink-secondary" /></div>
+        {(!showing || loadedSrc !== src) && <div data-page-thumb-unavailable className="flex h-full items-center justify-center text-[12px] text-ink-tertiary">{t("pages.previewUnavailableShort")}</div>}
+        {showing && (
+          <img key={src} src={src} alt="" loading="lazy" decoding="async" referrerPolicy="same-origin" width={1280} height={800}
+            className="pointer-events-none absolute inset-0 size-full object-cover"
+            onLoad={() => setLoadedSrc(src)}
+            onError={() => setFailedSrc(src)} />
         )}
         <button type="button" data-page-tile-open aria-label={openLabel} title={hint} disabled={sample && !src} onClick={onOpen}
           className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" />
@@ -93,17 +95,16 @@ function PageTile({ id, sample, title, hint, line, src, look, openLabel, onOpen,
   );
 }
 
-/** A page of the person as a card: its latest version drawn live. */
+/** A page of the person as a card: its shown version as a still preview. */
 function OwnTile({ page, bot, look, installed, onOpen: open, onManage, onInstall }: { page: PublishedPageSummary; bot: string | null; look: Look; installed: boolean | null; onOpen(): void; onManage(intent: Managed["intent"]): void; onInstall(on: boolean): void }) {
-  const path = usePagePreviewPath(page.id, shownVersion(page));
+  const version = shownVersion(page);
   return (
     <PageTile
       id={page.id}
       sample={false}
       title={page.title}
       line={pageTileLine(page, bot, installed === true)}
-      src={path ? previewSrc(path, { bare: true, ...look, appearance: page.appearance === "own" ? "own" : "application" }) : path}
-      look={look}
+      src={version === null ? null : previewSrc(`${PAGE_PREVIEW_PREFIX}${page.id}/${version}`, { ...look, appearance: pageFrameAppearance(page), thumbnail: true })}
       openLabel={t("pages.cardOpen", { title: page.title })}
       onOpen={open}
       menu={(close) => {
@@ -124,27 +125,43 @@ function OwnTile({ page, bot, look, installed, onOpen: open, onManage, onInstall
 }
 
 export function PublishedPagesPage() {
+  const cache = usePagesSession();
+  return <PublishedPagesList key={cache.principal ?? ""} cache={cache} />;
+}
+
+function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSession> }) {
   const { state, dispatch } = useStore();
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const policy = usePagesPolicy();
-  const [pages, setPages] = useState<PublishedPageSummary[] | null>(null);
+  const [pages, setPagesState] = useState<PublishedPageSummary[] | null>(cache.pages.value ?? null);
+  const setPages = (update: (pages: PublishedPageSummary[]) => PublishedPageSummary[]) => {
+    const next = update(cache.pages.value ?? []);
+    cache.pages.value = next;
+    setPagesState(next);
+  };
   const [error, setError] = useState("");
   const [managed, setManaged] = useState<Managed | null>(null);
   // the app open in place of the list (its id), or none
   const [openApp, setOpenApp] = useState<string | null>(null);
   const installed = useInstalledApps();
-  const gallery = useSamples((page) => setPages((current) => [...(current ?? []), page]));
+  const gallery = useSamples(cache.samples, (page) => setPages((current) => [...current, page]));
   const mainRef = useRef<HTMLElement>(null);
   const widget = useWidgetTheme(mainRef);
   const look = useMemo<Look>(() => ({ theme: widget.scheme, skin: encodeSkinTokens(widget.tokens) }), [widget]);
 
   useEffect(() => {
     let live = true;
-    api<{ pages: PublishedPageSummary[] }>("/api/pages")
-      .then((answer) => { if (live) setPages(answer.pages); })
-      .catch((cause) => { if (live) { setPages([]); setError(pageErrorText(cause)); } });
+    refreshPageRead(cache.pages, () => api<{ pages: PublishedPageSummary[] }>("/api/pages").then((answer) => answer.pages))
+      .then(() => { if (live) setPagesState(cache.pages.value ?? []); })
+      .catch((cause) => {
+        if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
+          delete cache.pages.value;
+          cache.previews.clear();
+        }
+        if (live) { setPagesState(cache.pages.value ?? []); setError(pageErrorText(cause)); }
+      });
     return () => { live = false; };
-  }, []);
+  }, [cache]);
   // The page takes focus so Escape and Cmd/Ctrl+[ work at once.
   useEffect(() => { mainRef.current?.focus({ preventScroll: true }); }, []);
   // a window closed: the focus goes back to the "⋯" of its card (the page
@@ -190,7 +207,7 @@ export function PublishedPagesPage() {
   );
   const managedPage = managed ? (pages ?? []).find((entry) => entry.id === managed.id) : undefined;
   const closeManaged = () => setManaged(null);
-  const changed = (next: PublishedPageSummary) => setPages((current) => (current ?? []).map((entry) => (entry.id === next.id ? next : entry)));
+  const changed = (next: PublishedPageSummary) => setPages((current) => current.map((entry) => (entry.id === next.id ? next : entry)));
   const opened = openApp ? (pages ?? []).find((entry) => entry.id === openApp) : undefined;
   const loading = <div className="py-2"><Loader2 size={14} className="animate-spin text-ink-secondary" /></div>;
 
@@ -247,8 +264,7 @@ export function PublishedPagesPage() {
                     title={words.title}
                     hint={words.summary}
                     line={<span data-page-sample-mark>{t("pages.apps.sample")}</span>}
-                    src={sampleSrc(sample.previewPath ?? "")}
-                    look={look}
+                    src={previewSrc(sample.previewPath ?? "", { ...look, thumbnail: true })}
                     openLabel={t("pages.apps.openSample", { title: words.title })}
                     onOpen={() => gallery.open(sample.id)}
                     menu={(close) => <>
@@ -288,7 +304,7 @@ export function PublishedPagesPage() {
             follow="quiet"
             closeLabel={t("settings.subPage.back", { section: t("settings.section.pages") })}
             onClose={() => setOpenApp(null)}
-            onChange={(next) => setPages((current) => (current ?? []).map((entry) => (entry.id === next.id ? { ...entry, ...next } : entry)))}
+            onChange={(next) => setPages((current) => current.map((entry) => (entry.id === next.id ? { ...entry, ...next } : entry)))}
             className="h-full min-h-0"
             moreItems={(close) => <PageOpenWindowItem page={{ pageId: opened.id, botId: opened.botId, threadId: opened.threadId, title: opened.title }} close={close} />}
           />
@@ -303,7 +319,7 @@ export function PublishedPagesPage() {
         <PageManageDialog key={`${managedPage.id}:${managed.intent}`} page={managedPage} look={look} linkOff={!policy.linkSharing}
           initial={managed.intent === "delete" ? "delete" : undefined}
           onChange={changed}
-          onRemoved={(id) => { setManaged(null); setPages((current) => (current ?? []).filter((entry) => entry.id !== id)); }}
+          onRemoved={(id) => { setManaged(null); setPages((current) => current.filter((entry) => entry.id !== id)); }}
           onClose={closeManaged} />
       ))}
     </main>

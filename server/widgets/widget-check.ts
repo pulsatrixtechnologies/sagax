@@ -278,6 +278,46 @@ export class WidgetRenderer {
     return run;
   }
 
+  // Queue one capture at a time on the checker's browser so widget audits
+  // can run between captures, even when a gallery requests many images.
+  private captures: Promise<unknown> = Promise.resolve();
+
+  captureDocument(document: () => string | null, view: { width: number; height: number; scheme: "light" | "dark" }): Promise<Buffer | null> {
+    const run = this.captures.then(() => {
+      const capture = this.queue.then(() => this.captureNow(document, view));
+      this.queue = capture.catch(() => undefined);
+      return capture;
+    });
+    this.captures = run.catch(() => undefined);
+    return run;
+  }
+
+  private async captureNow(document: () => string | null, view: { width: number; height: number; scheme: "light" | "dark" }): Promise<Buffer | null> {
+    if (!this.available) return null;
+    if (this.options.memoryOk && !this.options.memoryOk()) {
+      await this.close();
+      return null;
+    }
+    const html = document();
+    if (html === null) return null;
+    let session: Session | undefined;
+    this.armIdle(false);
+    try {
+      session = await this.open();
+      await this.draw(session, html, view);
+      const { cdp, sessionId } = session;
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 72 }, sessionId) as { data: string };
+      const reset = await cdp.send("Page.navigate", { url: "about:blank" }, sessionId);
+      if (reset.errorText) await this.close(session);
+      return Buffer.from(data, "base64");
+    } catch {
+      if (session) await this.close(session);
+      return null;
+    } finally {
+      this.armIdle(true);
+    }
+  }
+
   private waiting = 0;
 
   private async withDeadline(code: string): Promise<WidgetCheckResult> {
@@ -435,25 +475,9 @@ export class WidgetRenderer {
         if (entry?.level === "error" && entry.text) scriptError(entry.text.slice(0, 200));
       }
     };
-    await cdp.send("Emulation.setDeviceMetricsOverride", { width: view.width, height: WIDGET_MAX_HEIGHT, deviceScaleFactor: 1, mobile: false }, sessionId);
-    await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: view.scheme }] }, sessionId);
     const html = widgetHostPage(code, view.scheme, geistFace(this.options.staticDir));
-    cdp.listeners.add(listener);
     try {
-      const loaded = new Promise<void>((resolve) => {
-        const onLoad = (event: CdpEvent) => {
-          if (event.sessionId === sessionId && event.method === "Page.loadEventFired") {
-            cdp.listeners.delete(onLoad);
-            resolve();
-          }
-        };
-        cdp.listeners.add(onLoad);
-        setTimeout(() => { cdp.listeners.delete(onLoad); resolve(); }, 4_000).unref?.();
-      });
-      await cdp.send("Page.navigate", { url: `data:text/html;base64,${Buffer.from(html).toString("base64")}` }, sessionId, 8_000);
-      await loaded;
-      // two frames and a beat: the widget's first paint, its height report
-      await cdp.send("Runtime.evaluate", { expression: "new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(r,180)})})})", awaitPromise: true }, sessionId, 4_000);
+      await this.draw(session, html, { ...view, height: WIDGET_MAX_HEIGHT }, listener);
       const { frameTree } = await cdp.send("Page.getFrameTree", {}, sessionId) as { frameTree: { childFrames?: Array<{ frame: { id: string; url?: string } }> } };
       const frame = frameTree.childFrames?.[0]?.frame;
       if (!frame) throw new Error("the widget frame did not load");
@@ -470,6 +494,31 @@ export class WidgetRenderer {
       return { defects: [...scripts, ...found], height: Number(height.result?.value ?? 0) || 200 };
     } finally {
       cdp.listeners.delete(listener);
+    }
+  }
+
+  private async draw({ cdp, sessionId }: Session, html: string, view: { width: number; height: number; scheme: "light" | "dark" },
+    listener?: (event: CdpEvent) => void): Promise<void> {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: view.width, height: view.height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: view.scheme }] }, sessionId);
+    if (listener) cdp.listeners.add(listener);
+    let onLoad: (event: CdpEvent) => void;
+    let timer: NodeJS.Timeout;
+    const loaded = new Promise<void>((resolve) => {
+      onLoad = (event) => { if (event.sessionId === sessionId && event.method === "Page.loadEventFired") resolve(); };
+      cdp.listeners.add(onLoad);
+      timer = setTimeout(resolve, 4_000);
+      timer.unref?.();
+    });
+    try {
+      const navigation = await cdp.send("Page.navigate", { url: `data:text/html;base64,${Buffer.from(html).toString("base64")}` }, sessionId, 8_000);
+      if (navigation.errorText) throw new Error("Chrome could not open the render document.");
+      await loaded;
+      // Two animation frames and a beat for the first paint.
+      await cdp.send("Runtime.evaluate", { expression: "new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(r,180)})})})", awaitPromise: true }, sessionId, 4_000);
+    } finally {
+      cdp.listeners.delete(onLoad!);
+      clearTimeout(timer!);
     }
   }
 

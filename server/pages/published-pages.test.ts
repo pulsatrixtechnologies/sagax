@@ -746,6 +746,57 @@ describe("the app's preview (review of #646, round 2)", () => {
   });
 });
 
+describe("still app previews", () => {
+  const alice = { principalId: "pr_alice", computerOwner: false };
+  const bob = { principalId: "pr_bob", computerOwner: false };
+
+  it("authorizes every hit, including conditional requests to an image already captured", async () => {
+    const { pages, dir } = store();
+    const { page } = proposed(pages, alice.principalId);
+    const path = `/pages/preview/${page.id}/1/thumbnail?theme=dark`;
+    const capture = vi.fn(async () => Buffer.from("dark preview"));
+    const opts = { ...options(pages, alice), captureThumbnail: capture };
+    expect((await hit({ ...opts, viewer: () => bob }, path)).status).toBe(404);
+    expect(capture).not.toHaveBeenCalled();
+    const [first, concurrent] = await Promise.all([hit(opts, path), hit(opts, path)]);
+    expect(first).toEqual(concurrent);
+    expect(first.headers).toMatchObject({ "cache-control": "private, no-cache", vary: "Accept-Language", etag: expect.any(String) });
+    expect(first.body).toBe("dark preview");
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ scheme: "dark" }));
+    const headers = { "if-none-match": String(first.headers.etag) };
+    const reopened = { ...opts, pages: new PublishedPages(dir, () => now) };
+    expect((await hit(reopened, path, headers)).status).toBe(304);
+    expect((await hit({ ...reopened, viewer: () => bob }, path, headers)).status).toBe(404);
+    expect((await hit({ ...reopened, viewer: () => null }, path, headers)).status).toBe(404);
+    expect((await hit({ ...reopened, ownerActive: () => false }, path, headers)).status).toBe(404);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("captures each version and look separately and keeps the sample available to signed-in viewers", async () => {
+    const { pages } = store();
+    const { page } = proposed(pages, alice.principalId);
+    expect(pages.propose({ pageId: page.id, ownerId: alice.principalId, botId: "bot1", threadId: "t1", title: "Rapport", kind: "html", content: "<h1>Version two</h1>" })).toMatchObject({ ok: true, version: { n: 2 } });
+    const capture = vi.fn(async () => Buffer.from("preview"));
+    const opts = { ...options(pages, alice), captureThumbnail: capture };
+    const path = `/pages/preview/${page.id}/1/thumbnail`;
+    const skin = encodeSkinTokens({ "--color-panel": "#112233" });
+    for (const variant of [
+      `${path}?theme=light`, `${path}?theme=dark`, `${path}?theme=dark&appearance=own`,
+      `${path}?theme=dark&skin=${skin}`, `/pages/preview/${page.id}/2/thumbnail?theme=light`,
+    ]) {
+      expect((await hit(opts, variant)).status).toBe(200);
+      expect((await hit(opts, variant)).status).toBe(200);
+    }
+    expect(capture).toHaveBeenCalledTimes(5);
+    const sample = "/pages/preview/sample-service-desk/1/thumbnail?theme=light";
+    expect((await hit({ ...opts, viewer: () => null }, sample)).status).toBe(404);
+    expect((await hit(opts, sample)).status).toBe(200);
+    expect((await hit({ ...opts, viewer: () => bob }, sample)).status).toBe(200);
+    expect(capture).toHaveBeenCalledTimes(6);
+  });
+});
+
 describe("the app's own look of its preview (2026-10-28, the page view)", () => {
   const alice: PageViewer = { principalId: "pr_alice", computerOwner: false };
 

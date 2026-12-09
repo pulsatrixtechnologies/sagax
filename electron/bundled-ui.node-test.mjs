@@ -151,6 +151,20 @@ test("a published page's address is the server's, never the app shell (0.8.11: t
   assert.equal(ui.pageDocument(request(`${ORG}/api/bots`)), false);
 });
 
+test("a still preview carries the session only for a request from the bundled page", async () => {
+  const credentials = [];
+  const handle = ui.createBundledUiHandler({
+    origin: () => ORG,
+    fetch: async (_input, init) => { credentials.push(init.credentials); return new Response(null, { status: 200 }); },
+    readFile: async () => { throw new Error("a server image is not bundled"); },
+  });
+  const path = `${ORG}/pages/preview/abcdefgh12/1/thumbnail?theme=dark`;
+  await handle(request(path, { referrer: `${ORG}/` }));
+  await handle(request(path, { referrer: "https://elsewhere.example/" }));
+  await handle(request(path));
+  assert.deepEqual(credentials, ["include", "omit", "omit"]);
+});
+
 test("a page frame a window loads as an iframe tells the server so; nothing else does (0.8.12: blank card and page)", async () => {
   let clock = 1_000;
   const frames = ui.createPageFrameLoads({ now: () => clock, ttlMs: 30_000 });

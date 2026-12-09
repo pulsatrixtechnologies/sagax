@@ -101,7 +101,7 @@ function Gallery() {
       <div data-gallery-sample="usage" style={{ width }}>
         <div className="flex min-w-0 flex-col gap-6">
           <PlanUsageView report={report} loading={false} now={NOW} onRefresh={() => {}} favorite={{ id: scenario ? "work-a" : "claude", onToggle: () => {} }} leading={<SpendCapRow data={cap} now={NOW} />} />
-          <UsageBreakdown usage={usage} initialSegment="source" detail={{ total: usage.month, byBot: usage.byBot, byModel: usage.byModel, byEngine }} engineName={(driver) => ENGINE_NAMES[driver] ?? null} />
+          <UsageBreakdown usage={usage} initialSegment="provider" detail={{ total: usage.month, byBot: usage.byBot, byModel: usage.byModel, byEngine }} engineName={(driver) => ENGINE_NAMES[driver] ?? null} />
         </div>
       </div>
     </div>

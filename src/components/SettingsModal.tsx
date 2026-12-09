@@ -344,7 +344,8 @@ export function SettingsModal() {
             {/* #2080: the page title at 20px and, under it, the page's one
                 sentence (introKey), on every page; the pages draw no intro. */}
             <div data-settings-page-header="" className="flex items-start gap-3 px-4 pt-2 sm:px-8 sm:pt-6">
-              <div className="min-w-0 flex-1">
+              {/* M-20261208-090: align Usage with the shared heading and row insets. */}
+              <div className={cn("min-w-0 flex-1", section === "usage" && "ps-3.5")}>
                 <h2 className="hidden text-[20px] font-semibold leading-7 tracking-[-0.012em] text-ink sm:block">
                   {sectionLabelKey ? t(sectionLabelKey) : null}
                 </h2>

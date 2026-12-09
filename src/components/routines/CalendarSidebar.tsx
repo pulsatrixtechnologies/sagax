@@ -1,7 +1,7 @@
 import { CalendarClock } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useId, useState } from "react";
 import { RightRailPanel } from "@/components/RightRail";
-import { ProfileCard } from "@/components/profile-card";
+import { PROFILE_CARD_ROWS } from "@/components/profile-card";
 import { t } from "@/lib/i18n";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import type { Bot } from "@/state/store";
@@ -54,16 +54,24 @@ export const CalendarSidebar = memo(function CalendarSidebar({ anchor, onSelectD
       error={error}
       onOpen={onOpenRoutine}
       emptyText={t(filteredOut ? "routines.upcoming.emptyFiltered" : "routines.upcoming.empty")}
-          />
+    />
   );
+  const headingId = useId();
+  // M-20261208-075: the card starts level with the calendar grid (no label above it), the month first, then
+  // what runs next under its own small heading, and the drag hint last, in the quietest type.
   if (profile) return (
     <aside aria-label={t("routines.upcoming.sidebar")} data-calendar-upcoming="" className="min-w-0">
-      <ProfileCard title={t("routines.upcoming.title")} groupId="calendar-upcoming"
-        accessory={<span className="text-[12px] tabular-nums text-ink-secondary">{routines.length}</span>}>
+      <section aria-labelledby={headingId} data-settings-group="calendar-upcoming" className={PROFILE_CARD_ROWS}>
         <MiniMonth profile anchor={anchor} onSelect={onSelectDate} />
-        <p data-calendar-drag-hint="" className="hidden px-4 pb-3 text-[12px] leading-relaxed text-ink-secondary @min-[560px]/profile:block">{t("routines.upcoming.dragHint")}</p>
-        <div className="max-h-80 overflow-y-auto border-t border-hairline/40 px-2 py-2">{list}</div>
-      </ProfileCard>
+        <div className="flex min-h-0 flex-col">
+          <div className="flex items-center justify-between px-4 pb-1 pt-3">
+            <h3 id={headingId} className="text-[13px] font-normal leading-[18px] text-ink-secondary">{t("routines.upcoming.title")}</h3>
+            <span className="text-[12px] tabular-nums text-ink-secondary">{routines.length}</span>
+          </div>
+          <div className="max-h-64 overflow-y-auto px-2 pb-2">{list}</div>
+          <p data-calendar-drag-hint="" className="hidden px-4 pb-3 pt-1 text-[12px] leading-4 text-ink-tertiary @min-[560px]/profile:block">{t("routines.upcoming.dragHint")}</p>
+        </div>
+      </section>
     </aside>
   );
   return (

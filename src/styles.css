@@ -5954,3 +5954,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --finder-page: #ffffff;
   --finder-page-fold: #d8d8d8;
 }
+
+/* M-20261208-102: a Settings card as the reference measures it on the window's ground: its fill and its one
+   solid line (the card's edge and the lines between its rows), from the ink and the ground so every skin
+   follows. Measured on the reference: ground #121212, fill #1f1f1f, line #2c2c2c. */
+:root {
+  --settings-card: color-mix(in srgb, var(--color-ink) 5.7%, var(--color-app));
+  --settings-card-line: color-mix(in srgb, var(--color-ink) 11.5%, var(--color-app));
+}

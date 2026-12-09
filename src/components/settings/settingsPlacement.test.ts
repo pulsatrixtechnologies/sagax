@@ -18,12 +18,12 @@ describe("Settings placement (the owner 2026-11-08)", () => {
     for (const needle of ["ModelsDeveloperCards", "OrgGrokBridgePolicy", "OrgGithubApp", "resetOnly", 'part="schedule"', "InterfaceModeRow"]) {
       expect(dev, needle).toContain(needle);
     }
-    // #4457: the release notes are What's new on Updates, About its sub-page there
+    // D-20261208-057: Release notes opens the version browser from Updates.
     expect(dev).not.toContain("requestReleaseNotes");
     const modal = read("../SettingsModal.tsx");
-    for (const needle of ['data-settings-card="updates.links"', 'requestReleaseNotes("browse")', '<SubPageEntry id="updates.about"']) expect(modal, needle).toContain(needle);
+    for (const needle of ['rowId="releaseNotes"', 'requestReleaseNotes("browse")', '<SubPageEntry id="updates.about"']) expect(modal, needle).toContain(needle);
     expect(modal).not.toContain('<SubPageEntry id="updates.advanced"');
-    // M-20261127-068: Advanced is a row at the end of General
+    // D-20261208-043: Advanced is the last row of General > System
     const general = read("./AppPage.tsx");
     expect(general).toContain('<SubPageEntry id="general.advanced"');
     expect(general).toContain('t("settings.sub.advanced.summary")');

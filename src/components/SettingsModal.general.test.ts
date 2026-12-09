@@ -1,7 +1,7 @@
 // Settings > General laid out as the reference design's (0.5.6, the owner): grey headings
 // over cards of compact rows, Language as a pill menu, Updates on a page of
 // its own. #4457 (the owner 2026-11-16): General holds Account, Appearance
-// (with Language and Time zone), Notifications, Mascots and System.
+// (with Language and Time zone), Notifications and System.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,18 +47,19 @@ afterEach(() => {
 });
 
 describe("Settings > General, the reference design's layout", () => {
-  it("draws Account, Appearance, Notifications, Mascots, then System (#4457)", () => {
+  it("draws Account, Appearance, Notifications, then System (#4457)", () => {
     const html = render();
-    const order = ["account", "generalAppearance", "generalNotifications", "generalMascots", "generalSystem"].map((group) => `data-settings-group="${group}"`);
+    const order = ["account", "generalAppearance", "generalNotifications", "generalSystem"].map((group) => `data-settings-group="${group}"`);
     const at = order.map((text) => html.indexOf(text));
     expect(at.every((value) => value >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
-    for (const heading of ["Appearance", "Notifications", "Mascots", "System"]) expect(html, heading).toMatch(new RegExp(`<h3[^>]*text-ink-secondary[^>]*>${heading}</h3>`));
+    for (const heading of ["Appearance", "Notifications", "System"]) expect(html, heading).toMatch(new RegExp(`<h3[^>]*text-ink-secondary[^>]*>${heading}</h3>`));
+    expect(html).not.toContain('data-settings-group="generalMascots"');
     // no group title "Language and region" any more: the rows sit on Appearance
     expect(html).not.toContain('data-settings-group="languageRegion"');
   });
 
-  it("Language is a borderless pill menu, not a native select, with no help line, beside the theme", () => {
+  it("Language is a select button, not a native select, with no help line, beside the theme", () => {
     const html = render();
     const card = html.slice(html.indexOf('data-settings-group="generalAppearance"'), html.indexOf('data-settings-group="generalNotifications"'));
     expect(card).toContain('data-settings-row="language"');

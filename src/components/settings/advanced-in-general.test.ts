@@ -1,5 +1,5 @@
-// M-20261127-068: Advanced (former Developer) is a row at the end of General,
-// gone from Updates beside About. Same label, summary and destination.
+// M-20261127-068: Advanced (former Developer) is the last row of General > System,
+// and stays off Updates. Same label, summary and destination.
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -52,19 +52,20 @@ afterEach(() => {
 });
 
 describe("Advanced on General (M-20261127-068)", () => {
-  it("pins Advanced at the end of General with the same summary, and nowhere on Updates", () => {
+  it("pins Advanced at the end of System with the same summary, and nowhere on Updates", () => {
     fixture.section = "general";
     const general = render();
     expect(general).toContain('data-settings-card="general.advanced"');
     expect(general).toContain("Advanced mode, diagnostics, logs, experimental features");
     expect(general).toMatch(/data-settings-card="general\.advanced"[\s\S]*Advanced/);
-    const cards = [...general.matchAll(/data-settings-card="([^"]+)"/g)].map((match) => match[1]);
+    const system = general.slice(general.indexOf('data-settings-group="generalSystem"')).split("</section>", 1)[0];
+    const cards = [...system.matchAll(/data-settings-card="([^"]+)"/g)].map((match) => match[1]);
     expect(cards.at(-1)).toBe("general.advanced");
 
     fixture.section = "updates";
     const updates = render();
-    expect(updates).toContain('data-settings-card="updates.about"');
-    expect(updates).toContain("License, source and app tour");
+    expect(updates).not.toContain('data-settings-card="updates.about"');
+    expect(updates).not.toContain("License, source and app tour");
     expect(updates).not.toContain('data-settings-card="updates.advanced"');
     expect(updates).not.toContain('data-settings-card="general.advanced"');
     expect(updates).not.toContain("Advanced mode, diagnostics, logs, experimental features");
@@ -78,12 +79,12 @@ describe("Advanced on General (M-20261127-068)", () => {
     expect(canonicalSubPageId("general.advanced")).toBe("general.advanced");
   });
 
-  it("the General page source lists Advanced after System, and Updates no longer does", () => {
+  it("the General page source lists Advanced after Backups and storage in System, and Updates no longer does", () => {
     const general = read("./AppPage.tsx");
     expect(general.indexOf('id="general.backups"')).toBeLessThan(general.indexOf('id="general.advanced"'));
     expect(general).toContain('summary={t("settings.sub.advanced.summary")}');
     const modal = read("../SettingsModal.tsx");
-    expect(modal).toContain('<SubPageEntry id="updates.about"');
+    expect(modal).toMatch(/SHOW_UPDATES_ABOUT && \(\s+<SettingsGroup[^>]*>\s+<SubPageEntry id="updates.about"/);
     expect(modal).not.toContain('<SubPageEntry id="updates.advanced"');
   });
 });

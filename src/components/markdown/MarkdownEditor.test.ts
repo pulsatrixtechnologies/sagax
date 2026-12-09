@@ -12,6 +12,14 @@ import { setLocale } from "@/lib/i18n";
 import { setInterfaceMode } from "@/lib/interface-mode";
 import { MarkdownEditor, loadMarkdownEditorCore, shortcutLabel, type MarkdownEditorProps } from "./MarkdownEditor";
 
+// Keep exercising both toolbar layouts after the app resolves legacy Simple to Advanced.
+const modeFixture = vi.hoisted(() => ({ advanced: true }));
+vi.mock("@/lib/interface-mode", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/interface-mode")>(),
+  useAdvancedMode: () => modeFixture.advanced,
+  setInterfaceMode: (mode: string) => { modeFixture.advanced = mode === "advanced"; },
+}));
+
 let host: HTMLDivElement;
 let root: Root;
 

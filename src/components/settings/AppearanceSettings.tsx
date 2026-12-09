@@ -344,16 +344,6 @@ function FreshTopicRow() {
   );
 }
 
-/** The open bot's colour as the app's accent (src/lib/bot-accent.ts). */
-function BotAccentRow() {
-  const enabled = useBotAccentEnabled();
-  return (
-    <DescribedRow label={t("settings.botAccent.title")} description={t("settings.botAccent.subtitle")} rowId="botAccent">
-      <Switch checked={enabled} aria-label={t("settings.botAccent.title")} onClick={() => setBotAccentEnabled(!enabled)} />
-    </DescribedRow>
-  );
-}
-
 export function HdMascotsRow({ characters = HD_CHARACTERS }: { characters?: readonly string[] }) {
   const enabled = useHdMascots();
   if (characters.length === 0) return null;
@@ -625,7 +615,7 @@ function ThemeCustomizeRows() {
         label={t("settings.theme.customize")}
         description={t("settings.theme.customizeSummary")}
         rowId="themeCustomize"
-        below={open ? <div className="mt-2"><SkinPicker modeFirst={false} showFamilies={false} customizeOpen /><FontRow /></div> : null}
+        below={open ? <div className="mt-2"><SkinPicker only="themes" showFamilies={false} customizeOpen /><FontRow /></div> : null}
       >
         <DisclosurePill open={open} onToggle={() => setOpen((value) => !value)} label={t("settings.theme.customize")}>
           {t(open ? "settings.appearance.hide" : "settings.appearance.show")}
@@ -711,19 +701,36 @@ function MessageBarLayoutFold() {
   );
 }
 
-/** General > Appearance (#4457): the theme and accent rows, at the top of
- * the card; Language, Time zone and the keyboard rows follow them there. */
+/** M-20261208-044: one accent choice for the theme or the open bot. */
+function AccentChoiceRow() {
+  const enabled = useBotAccentEnabled();
+  return (
+    <CompactRow label={t("settings.accent.title")} rowId="botAccent" keywords={t("settings.botAccent.title")}>
+      <PillSelect
+        value={enabled ? "bot" : "theme"}
+        ariaLabel={t("settings.accent.title")}
+        onChange={(next) => setBotAccentEnabled(next === "bot")}
+        options={[
+          { value: "theme", label: t("settings.accent.theme") },
+          { value: "bot", label: t("settings.accent.bot"), hint: t("settings.botAccent.subtitle") },
+        ]}
+      />
+    </CompactRow>
+  );
+}
+
+/** General > Appearance (M-20261208-042): one line per choice, no picture. The themes, their colours and the
+ * rest of the look are in More appearance. */
 export function AppearanceThemeRows() {
   return (
     <div data-settings-card="appearance.skin" className="flex flex-col">
-      <SkinPicker modeFirst customizeOpen={false} />
-      <BotAccentRow />
+      <SkinPicker only="mode" />
+      <AccentChoiceRow />
     </div>
   );
 }
 
-/** General > Permissions > Privacy (#4457): Keep people apart (it sat in
- * Appearance > Sidebar). */
+/** Permissions > Privacy: keep this control available behind the page flag. */
 export function SidebarPeopleApartRow() {
   const peopleApart = useSidebarPeopleApart();
   return <SwitchLine label={t("settings.sidebarPeopleApart.title")} ariaLabel={t("settings.sidebarPeopleApart.show")} checked={peopleApart} onChange={setSidebarPeopleApart} rowId="sidebarPeopleApart" />;
@@ -753,6 +760,7 @@ export function AppearanceSettings() {
     <>
       <div data-settings-card="appearance.customize">
         <SettingsGroup title={t("settings.theme.title")} groupId="theme">
+          <div className="px-3 pb-1 pt-2"><SkinPicker only="themes" customizeOpen={false} /></div>
           <ThemeCustomizeRows />
           <BackgroundChooseRow />
           <AppIconRow />

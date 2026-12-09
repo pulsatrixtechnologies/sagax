@@ -9,9 +9,9 @@
 // page's plain pill buttons (30px), the rows placed as measured on the
 // reference (avatar 22px under the card's edge, Team 65px under its centre). On a solo install with no organization
 // the Team row is hidden and the card is one row. The server's address and
-// "Managed by your organization" are the tooltip of the organization's name
-// (the address also stays on the Computer page); with a Perspicax profile
-// link the name opens it ("Edit in Perspicax", in the same tooltip).
+// "Managed by your organization" are in the person's name tooltip
+// (the address also stays on the Computer page). The name opens the
+// Perspicax profile when available ("Edit in Perspicax", in the same tooltip).
 //
 // On an organization server (Pulsatrix Perspicax) the name and email are
 // Perspicax's and read-only; the signed-in person changes their own photo
@@ -30,6 +30,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { serverModeBridge } from "@/lib/launch";
 import { clearAnimatedAvatar } from "@/lib/achievements";
+import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { managedProfile } from "@/lib/profile-management";
 import { useStore, type ConfigStatus } from "@/state/store";
 import { InitialsAvatar } from "../Avatar";
@@ -50,7 +51,7 @@ function host(origin: string): string {
   }
 }
 
-/** The tooltip of the organization's name on the Team row: the server's
+/** The tooltip of the person's name: the server's
  * address, then "Managed by your organization" and, with a Perspicax
  * profile link, "Edit in Perspicax". */
 export function accountServerDetails(input: { origin?: string | null; managed?: boolean; editable?: boolean }): string {
@@ -73,6 +74,7 @@ export function AccountCard({ lockedServer }: { lockedServer: LockedServer | nul
   // own photo here; it is written to Perspicax as them (OwnAvatarField).
   const ownPhotoPrincipal = photo?.kind === "perspicax" ? photo.principalId : null;
   const workspace = useDesktopWorkspace();
+  const organizationName = usePerspicaxOrg()?.org.name?.trim() || lockedServer?.orgName?.trim();
 
   const action = lockedServer || workspace.available
     ? (
@@ -91,6 +93,7 @@ export function AccountCard({ lockedServer }: { lockedServer: LockedServer | nul
       role="group"
       aria-label={t("settings.profile.title")}
       data-settings-card="general.account"
+      className="@container"
     >
       {operator
         ? <OperatorIdentity action={action} details={details} serverHost={serverHost} />
@@ -113,6 +116,13 @@ export function AccountCard({ lockedServer }: { lockedServer: LockedServer | nul
             ) : undefined}
           />
         )}
+      {/* M-20261208-044: the current organization has its own line below the identity. */}
+      {organizationName && (
+        <div className="flex items-baseline gap-2 px-4 pb-3 pt-1 text-[13px] leading-[18px]" data-account-team="">
+          <span className="text-ink-secondary">{t("settings.account.team")}</span>
+          <span title={organizationName} className="min-w-0 truncate font-medium text-ink">{organizationName}</span>
+        </div>
+      )}
       <div className="px-4"><OwnAvatarStatusLine status={photoStatus} /></div>
       {signOutFailed && <p role="alert" className="px-4 pb-3 text-[12px] text-danger">{t("settings.serverMode.signOutFailed")}</p>}
       {workspace.error && <p role="alert" className="px-4 pb-3 text-[12px] text-danger">{workspace.error}</p>}
@@ -150,6 +160,10 @@ function CopyEmailButton({ state, copy }: ReturnType<typeof useCopyFeedback>) {
   );
 }
 
+// M-20261208-044: keep the identity readable when the account actions need their own line.
+const ACCOUNT_IDENTITY = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2 px-4 py-[15px] text-left @min-[30rem]:flex";
+const ACCOUNT_ACTIONS = "col-span-2 flex flex-wrap items-center justify-end gap-2 @min-[30rem]:ml-auto @min-[30rem]:shrink-0";
+
 function ReadOnlyIdentity({ name, email, avatarUrl, avatar, action, details, serverHost, editUrl }: {
   name: string;
   /** The tooltip of the name: the server's address, "Managed by your organization", "Edit in Perspicax". */
@@ -164,7 +178,7 @@ function ReadOnlyIdentity({ name, email, avatarUrl, avatar, action, details, ser
   action: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3.5 px-4 py-[15px] text-left" data-testid="account-identity">
+    <div className={ACCOUNT_IDENTITY} data-testid="account-identity">
       {avatar ?? (avatarUrl ? (
         <img src={avatarUrl} alt="" width={44} height={44} className="size-11 shrink-0 rounded-full object-cover" />
       ) : (
@@ -186,7 +200,7 @@ function ReadOnlyIdentity({ name, email, avatarUrl, avatar, action, details, ser
           : <div title={details || undefined} data-account-server={serverHost} className="truncate text-[13px] font-medium leading-[18px] text-ink">{profileLabel({ name, email })}</div>}
         <EmailLine email={email} />
       </div>
-      {action && <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2" data-account-action="">{action}</div>}
+      {action && <div className={ACCOUNT_ACTIONS} data-account-action="">{action}</div>}
     </div>
   );
 }
@@ -304,7 +318,7 @@ function OperatorIdentity({ action, details, serverHost }: { action: React.React
   };
 
   return (
-    <div className="flex items-center gap-3.5 px-4 py-[15px]" data-testid="account-identity">
+    <div className={ACCOUNT_IDENTITY} data-testid="account-identity">
       <div ref={avatarRootRef} className="relative shrink-0">
         <button
           ref={avatarButtonRef}
@@ -331,7 +345,7 @@ function OperatorIdentity({ action, details, serverHost }: { action: React.React
           {email.trim() && <OperatorCopyEmail email={email.trim()} />}
         </div>
       </div>
-      {action && <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2" data-account-action="">{action}</div>}
+      {action && <div className={ACCOUNT_ACTIONS} data-account-action="">{action}</div>}
     </div>
   );
 }

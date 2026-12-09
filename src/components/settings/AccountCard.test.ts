@@ -26,12 +26,12 @@ vi.mock("../DesktopWorkspaceSwitcher", () => ({ useDesktopWorkspace: () => ({ av
 
 const { AccountCard } = await import("./AccountCard");
 
-const LOCKED = { active: true as const, id: "w1", name: "Pulsatrix", origin: "https://bot.example.test" };
+const LOCKED = { active: true as const, id: "w1", name: "Example Org", origin: "https://bot.example.test" };
 let host: HTMLDivElement;
 let root: Root;
 let calls: Array<{ path: string; method?: string; body: unknown }>;
 
-async function mount(lockedServer: typeof LOCKED | null) {
+async function mount(lockedServer: Parameters<typeof AccountCard>[0]["lockedServer"]) {
   await act(async () => { root.render(createElement(AccountCard, { lockedServer })); });
 }
 const button = (text: string) => [...host.querySelectorAll("button")].find((node) => node.textContent?.includes(text) || node.getAttribute("aria-label") === text);
@@ -41,8 +41,8 @@ beforeEach(() => {
   setLocale("en");
   resetPersonLabelsForTests();
   fixture.dispatch.mockReset();
-  fixture.org = { org: { name: "Pulsatrix" } };
-  fixture.viewer = { principalId: "pr_owner", name: "Alex Martin", email: "owner@example.com", profileManagedBy: "perspicax", profileManageUrl: "https://px.example.test/console/me" };
+  fixture.org = { org: { name: "Example Org" } };
+  fixture.viewer = { principalId: "pr_owner", name: "Alex Example", email: "owner@example.com", profileManagedBy: "perspicax", profileManageUrl: "https://px.example.test/console/me" };
   calls = [];
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -62,23 +62,22 @@ afterEach(async () => {
 });
 
 describe("Settings > General account card", () => {
-  it("organization: one identity row, the person's name holds the server and the managed note in its tooltip, no Team row", async () => {
+  it("shows the organization below the identity and keeps the server details in the name tooltip", async () => {
     vi.stubGlobal("ogb", undefined);
     await mount(LOCKED);
     const card = host.querySelector('[data-settings-card="general.account"]')!;
     expect(card).not.toBeNull();
     // the identity row is the reference's two lines: name, then email
     const identity = card.querySelector('[data-testid="account-identity"]')!.textContent ?? "";
-    expect(identity.indexOf("Alex Martin")).toBeLessThan(identity.indexOf("owner@example.com"));
+    expect(identity.indexOf("Alex Example")).toBeLessThan(identity.indexOf("owner@example.com"));
     expect(identity).not.toContain("Add a label");
     expect(card.querySelector("[data-my-label]")).toBeNull();
-    // one row: no Team row any more (the owner 2026-11-17)
-    expect([...card.children].filter((node) => node.textContent).map((node) => node.getAttribute("data-testid"))).toEqual(["account-identity"]);
-    expect(card.querySelector("[data-account-team]")).toBeNull();
-    expect(card.textContent).not.toContain("Team");
-    expect(card.textContent).not.toContain("Pulsatrix");
+    expect(card.querySelector("[data-account-team]")?.textContent).toBe("TeamExample Org");
+    const visibleRows = [...card.children].filter((node) => node.textContent);
+    expect(visibleRows[0]?.getAttribute("data-testid")).toBe("account-identity");
+    expect(visibleRows[1]?.hasAttribute("data-account-team")).toBe(true);
     const name = card.querySelector<HTMLButtonElement>("[data-account-server]")!;
-    expect(name.textContent).toBe("Alex Martin");
+    expect(name.textContent).toBe("Alex Example");
     expect(name.getAttribute("title")).toBe("Connected to bot.example.test · Managed by your organization · Edit in Perspicax");
     expect(card.querySelector("[data-server-connected]")).toBeNull();
     expect(card.textContent).not.toContain("Server");
@@ -87,6 +86,18 @@ describe("Settings > General account card", () => {
     expect(button("Sign out")?.closest("[data-account-action]")).not.toBeNull();
     expect(card.querySelector("[data-account-help]")).toBeNull();
     expect(button("Copy email")).toBeDefined();
+  });
+
+  it("uses the saved organization name when the organization response is unavailable", async () => {
+    fixture.org = null;
+    await mount({ ...LOCKED, orgName: "Example Team" });
+    expect(host.querySelector("[data-account-team]")?.textContent).toBe("TeamExample Team");
+  });
+
+  it("shows the connected organization without the desktop bridge", async () => {
+    await mount(null);
+    expect(host.querySelector("[data-account-team]")?.textContent).toBe("TeamExample Org");
+    expect(button("Sign out")).toBeUndefined();
   });
 
   it("the person's name opens the Perspicax profile", async () => {
@@ -125,7 +136,7 @@ describe("Settings > General account card", () => {
     setLocale("fr");
     await mount(LOCKED);
     const text = host.textContent ?? "";
-    expect(text).not.toContain("Équipe");
+    expect(host.querySelector("[data-account-team]")?.textContent).toBe("ÉquipeExample Org");
     expect(text).not.toContain("Serveur");
     expect(text).toContain("Se déconnecter");
     expect(host.querySelector("[data-account-server]")?.getAttribute("title")).toBe("Connecté à bot.example.test · Géré par ton organisation · Modifier dans Perspicax");

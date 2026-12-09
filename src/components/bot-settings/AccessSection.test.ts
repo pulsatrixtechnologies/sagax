@@ -90,15 +90,15 @@ describe("an organization member", () => {
   });
 });
 
-describe("AccessSection technical options live in Settings > Developer only", () => {
-  it("renders none of the Developer cards, only one discreet link", () => {
+describe("AccessSection hides the technical cards and the Developer link", () => {
+  it("renders neither the Developer cards nor the link", () => {
     const markup = render(makeBot({ alwaysAllow: ["shell.run"] }));
     for (const label of ["Tool selection", "Webhooks", "Always allowed", "Working folder", "Engine tools"]) {
       expect(markup, label).not.toContain(`>${label}<`);
     }
     expect(markup).not.toContain("shell.run");
     expect(markup).not.toContain('data-bot-webhooks=""');
-    expect(markup.match(/data-developer-link/g) ?? []).toHaveLength(1);
+    expect(markup).not.toContain("data-developer-link");
   });
 });
 

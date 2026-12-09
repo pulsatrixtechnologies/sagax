@@ -57,6 +57,7 @@ describe("Settings rail (#4457)", () => {
     const rail = nav(html);
     for (const label of ["General", "Computer", "Permissions", "Vault", "Providers", "Usage", "Updates"]) expect(rail, label).toContain(`${label}</button>`);
     expect(rail).not.toContain("data-settings-nav-group");
+    expect(rail).not.toContain(">Settings</div>");
     for (const heading of ["Personal", "AI", "Installation", "App"]) expect(rail, heading).not.toContain(`>${heading}</div>`);
     // Organization is off the rail
     expect(rail).not.toContain('data-settings-nav-row="organization"');
@@ -80,14 +81,15 @@ describe("Settings rail (#4457)", () => {
     expect(nav(render())).toContain("Plus dans Perspicax");
   });
 
-  it("General holds Account, Appearance, Notifications, Mascots and System, with its rows one page further", () => {
+  it("General holds Account, Appearance, Notifications and System, with its rows one page further", () => {
     const html = render();
-    for (const group of ["account", "generalAppearance", "generalNotifications", "generalMascots", "generalSystem"]) expect(html, group).toContain(`data-settings-group="${group}"`);
-    for (const row of ["general.appearance", "general.notifications", "general.mascots", "general.backups"]) expect(html, row).toContain(`data-settings-card="${row}"`);
+    for (const group of ["account", "generalAppearance", "generalNotifications", "generalSystem"]) expect(html, group).toContain(`data-settings-group="${group}"`);
+    for (const row of ["general.appearance", "general.notifications", "general.backups"]) expect(html, row).toContain(`data-settings-card="${row}"`);
+    expect(html).not.toContain('data-settings-card="general.mascots"');
     // the owner 2026-11-17: About me left the settings (the bots keep it)
     expect(html).not.toContain('data-settings-card="general.aboutMe"');
     // the order of the cards
-    const at = ["account", "generalAppearance", "generalNotifications", "generalMascots", "generalSystem"].map((group) => html.indexOf(`data-settings-group="${group}"`));
+    const at = ["account", "generalAppearance", "generalNotifications", "generalSystem"].map((group) => html.indexOf(`data-settings-group="${group}"`));
     expect([...at].sort((x, y) => x - y)).toEqual(at);
   });
 
@@ -99,9 +101,10 @@ describe("Settings rail (#4457)", () => {
     expect(html).not.toContain('data-settings-card="security.toolGrants"');
     expect(html).not.toContain('data-settings-card="security.peopleToolAccess"');
     expect(html).toContain(">Permissions</h2>");
+    expect(html).not.toContain('data-settings-row="sidebarPeopleApart"');
   });
 
-  it("Providers holds the Models row inside Accounts, then Voice; Updates holds What's new and About; Advanced is on General", async () => {
+  it("Providers holds the Models row inside Accounts, then Voice; Updates holds Release notes; Advanced is on General", async () => {
     const { ProvidersModelsVoice, ProvidersSettings } = await import("./lazy-settings-sections");
     await Promise.all([ProvidersModelsVoice.preload(), ProvidersSettings.preload()]);
     fixture.section = "providers";
@@ -113,21 +116,26 @@ describe("Settings rail (#4457)", () => {
     expect(providers).not.toContain('data-settings-card="providers.advanced"');
     fixture.section = "updates";
     const updates = render();
-    expect(updates).toContain('data-settings-card="updates.links"');
-    expect(updates).toContain('data-settings-card="updates.about"');
+    const updateCard = updates.slice(updates.indexOf('data-settings-group="updates"')).split("</section>", 1)[0];
+    const updateRows = [...updateCard.matchAll(/<[^>]+data-settings-rowkind="[^"]+"[^>]*>/g)];
+    expect(updateRows.at(-1)?.[0]).toContain('data-link-row="releaseNotes"');
+    expect(updates).not.toContain('data-settings-card="updates.about"');
+    expect(updates).not.toContain("About and advanced options");
     expect(updates).not.toContain('data-settings-card="updates.advanced"');
     expect(updates).not.toContain('data-settings-card="general.advanced"');
     fixture.section = "general";
     const general = render();
     expect(general).toContain('data-settings-card="general.advanced"');
-    // Advanced is the last settings card on General
-    const lastCard = [...general.matchAll(/data-settings-card="([^"]+)"/g)].map((match) => match[1]).at(-1);
-    expect(lastCard).toBe("general.advanced");
+    const system = general.slice(general.indexOf('data-settings-group="generalSystem"')).split("</section>", 1)[0];
+    const cards = [...system.matchAll(/data-settings-card="([^"]+)"/g)].map((match) => match[1]);
+    expect(cards.at(-1)).toBe("general.advanced");
   });
 
-  it("keeps Updates on the web (About), with no updater", () => {
+  it("keeps Updates and Release notes on the web with no updater", () => {
     vi.stubGlobal("window", {});
     expect(railRows(render())).toContain("updates");
+    fixture.section = "updates";
+    expect(render()).toContain('data-link-row="releaseNotes"');
   });
 
   it("the search finds each moved option on the page that holds it now", () => {

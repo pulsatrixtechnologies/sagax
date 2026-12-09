@@ -5,7 +5,7 @@
  * Experimental, About and Backups. #2729 (JC 2026-11-08): the Experimental
  * page itself is a card here now (Experimental features), shown to whoever may
  * flip a switch of it (server.experimental, or their own on an organization). Each option lives here only, under a
- * heading of its own; the origin pages keep one discreet link (DeveloperLink).
+ * heading of its own.
  * Open to every member, in Simple and Advanced mode: nothing folds here, it
  * is the technical page. The installation's options (timeouts, loop guard,
  * OpenTelemetry, event log cleanup) stay with those who may edit the config,
@@ -46,13 +46,19 @@ function SwitchLine({ label, checked, onChange, rowId, ariaLabel }: { label: str
   );
 }
 
+// M-20261208-053: Advanced is on, and the mode switch is hidden.
+const SHOW_INTERFACE_MODE = false;
+// M-20261208-050, M-20261208-051: keep the per-bot settings behind this flag.
+const SHOW_PER_BOT = false;
+// M-20261208-052: keep the Context pods preferences behind this flag.
+const SHOW_CONTEXT_PODS = false;
+
 export function DeveloperSettings({ remoteActive }: { remoteActive: boolean }) {
   const { state } = useStore();
   const editConfig = canEditConfig(state.config);
   const runCard = useShowRunCard();
   const inspector = useShowInspectorButton();
   const turnTiming = useShowTurnTiming();
-  const devPods = useDevPodPrefs().enabled;
   // Claude Code on this computer: a solo installation only (as Connect apps showed it).
   const organization = usePerspicaxOrg();
   // Diagnostics and logs: this computer's, or the server's when the config allows it (as About did).
@@ -112,15 +118,14 @@ export function DeveloperSettings({ remoteActive }: { remoteActive: boolean }) {
       <ServerEnvironmentCard resetOnly />
       {/* Scheduled update (was Computer): same switch and pickers */}
       <ComputerCareSettings part="schedule" />
-      {/* Interface: Advanced mode (on by default), moved from General */}
-      <div data-settings-card="developer.interface">
-        <SettingsGroup title={t("settings.general.interface")} groupId="generalInterface">
-          <InterfaceModeRow />
-        </SettingsGroup>
-      </div>
-      {/* #4457: Release notes are What's new on Updates again, About its own sub-page there */}
-      {/* Per bot (#2658): the bot page's technical cards, one bot at a time */}
-      <DeveloperBotCard />
+      {SHOW_INTERFACE_MODE && (
+        <div data-settings-card="developer.interface">
+          <SettingsGroup title={t("settings.general.interface")} groupId="generalInterface">
+            <InterfaceModeRow />
+          </SettingsGroup>
+        </div>
+      )}
+      {SHOW_PER_BOT && <DeveloperBotCard />}
       {/* Claude Code on this computer (#2658, was Connect apps > Installed) */}
       {!organization && editConfig && (
         <div data-settings-card="developer.claudeCode">
@@ -139,14 +144,20 @@ export function DeveloperSettings({ remoteActive }: { remoteActive: boolean }) {
       )}
       {/* Experimental features (#2729, was the Experimental page): same switches, same count */}
       {showExperimental && <ExperimentalSettings />}
-      {/* Context pods (was Experimental > Developer) */}
-      <div data-settings-card="developer.devPods">
-        <SettingsGroup title={t("settings.developer.devPods")} groupId="developerDevPods">
-          <DescribedRow label={t("settings.experimental.devPods")} description={t("settings.experimental.devPodsDescription")} rowId="devPods">
-            <Switch checked={devPods} aria-label={t("settings.experimental.devPodsAria")} onClick={() => setDevPodsEnabled(!devPods)} />
-          </DescribedRow>
-        </SettingsGroup>
-      </div>
+      {SHOW_CONTEXT_PODS && <ContextPodsGroup />}
+    </div>
+  );
+}
+
+function ContextPodsGroup() {
+  const devPods = useDevPodPrefs().enabled;
+  return (
+    <div data-settings-card="developer.devPods">
+      <SettingsGroup title={t("settings.developer.devPods")} groupId="developerDevPods">
+        <DescribedRow label={t("settings.experimental.devPods")} description={t("settings.experimental.devPodsDescription")} rowId="devPods">
+          <Switch checked={devPods} aria-label={t("settings.experimental.devPodsAria")} onClick={() => setDevPodsEnabled(!devPods)} />
+        </DescribedRow>
+      </SettingsGroup>
     </div>
   );
 }

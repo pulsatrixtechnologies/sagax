@@ -79,7 +79,7 @@ export interface InternalRoomsStore {
   patchTask(botId: string, threadId: string, patch: Record<string, unknown>): void;
   patchGroup(groupId: string, patch: Record<string, unknown>): InternalRoomsGroup | null | undefined;
   patchBot(botId: string, patch: Record<string, unknown>): InternalRoomsBot | null | undefined;
-  createBot(input: Record<string, unknown>, opts?: { seedMessages?: boolean }): InternalRoomsBot;
+  createBot(input: Record<string, unknown>, opts?: { seedMessages?: boolean; approvalMode?: string }): InternalRoomsBot;
   setTaskOpenedBy(botId: string, threadId: string, openedBy: Record<string, unknown>): void;
   projectBotForTask(botId: string, threadId: string): { modelSelection?: ModelSelection } | null | undefined;
   workThread(botId: string, fromBotId: string, fromThreadId: string): InternalRoomsTask | null | undefined;

@@ -2,8 +2,9 @@
 // The bot panel cannot mount (there is no bot record, and none is invented).
 // The same routine page still opens, with the scope's own record and runs,
 // so a read-only or redacted routine stays that way.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BOT_PANEL_BOUNDS, useDockedPanelWidth } from "@/components/DockedPanelResize";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { RoutinePanelPage } from "@/components/lazy-routine-editor";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import { openRoutineRun, type AppState } from "@/state/store";
@@ -33,19 +34,34 @@ function ScopedRoutinePanel() {
     dispatch({ type: "botActivityOpened" });
   }, [target, dispatch]);
   if (!held) return null;
-  const close = () => dispatch({ type: "toggleSettings", open: false });
   const openRun = (run: RoutineRun) => openRoutineRun(dispatch, { runId: run.id, routineId: run.routineId, botId: run.botId ?? held.routine.botId });
+  return <PanelFrame routine={held.routine} runs={held.runs} width={docked.width} dispatch={dispatch} onOpenRun={openRun} />;
+}
+
+function PanelFrame({ routine, runs, width, dispatch, onOpenRun }: {
+  routine: Routine;
+  runs: RoutineRun[];
+  width: number;
+  dispatch: ReturnType<typeof useStoreDispatch>;
+  onOpenRun: (run: RoutineRun) => void;
+}) {
+  const panelRef = useRef<HTMLElement>(null);
+  const close = () => dispatch({ type: "toggleSettings", open: false });
+  // Like the bot panel, let nested dialogs, React fields and menus see Escape first.
+  useModalDialog(panelRef, close, { escapeOnWindow: true });
   return (
     <aside
+      ref={panelRef}
       role="dialog"
-      aria-label={held.routine.name}
-      data-scoped-routine-panel={held.routine.id}
-      style={{ width: docked.width }}
+      aria-label={routine.name}
+      tabIndex={-1}
+      data-scoped-routine-panel={routine.id}
+      style={{ width }}
       className="app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!"
     >
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-0 z-20 flex flex-col bg-panel">
-          <RoutinePanelPage routine={held.routine} bot={undefined} bots={[]} runs={held.runs} onOpenRun={openRun} onBack={close} onDismiss={close} onDeleted={close} />
+          <RoutinePanelPage routine={routine} bot={undefined} bots={[]} runs={runs} onOpenRun={onOpenRun} onBack={close} onDismiss={close} onDeleted={close} />
         </div>
       </div>
     </aside>

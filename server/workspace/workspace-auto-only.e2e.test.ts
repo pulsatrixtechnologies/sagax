@@ -1,6 +1,6 @@
-// This computer, the Local VM and the cloud computer are saved through the
-// HTTP API. The browser still arrives as Auto. Off stays a restriction.
-// A conversation is still not pinned to a place.
+// This computer, the Local VM, the cloud computer and the browser are saved
+// through the HTTP API. Off stays a restriction. A conversation is still not
+// pinned to a place.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../../scripts/control-omb.ts";
@@ -21,7 +21,7 @@ describe("Workspace is always Auto over HTTP", () => {
   }, 60_000);
   afterAll(async () => { await session?.close(); });
 
-  it("saves this computer, the Local VM and the cloud computer, reads the browser as Auto, and keeps Off", async () => {
+  it("saves this computer, the Local VM, the cloud computer and the browser, and keeps Off", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     for (const place of ["local", "cloud", "vm"] as const) {
       // Auto on this computer still needs the warning the desktop sends.
@@ -29,9 +29,11 @@ describe("Workspace is always Auto over HTTP", () => {
       expect(patched.status, place).toBe(200);
       expect(patched.body.bot.computer, place).toBe(place);
     }
+    // Writing the browser keeps the browser place: it is not an order and
+    // does not read as Auto (#6766).
     const browser = await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser" });
     expect(browser.status).toBe(200);
-    expect(browser.body.bot).not.toHaveProperty("computer");
+    expect(browser.body.bot.computer).toBe("browser");
     const off = await api("PATCH", `/api/bots/${bot.id}`, { computer: "off" });
     expect(off.status).toBe(200);
     expect(off.body.bot.computer).toBe("off");

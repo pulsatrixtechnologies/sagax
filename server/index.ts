@@ -13554,6 +13554,7 @@ const engineLogins = IDENTITY.kind === "perspicax"
     // Only that account's, and only on a real change (never a reach probe);
     // a call still running finishes with its real result.
     onSignInChanged: (person, change) => {
+      if ("signedIn" in change && change.signedIn) clearEngineRefusal(change.instanceId, refusalAccount("subscription", person, change.slot), Date.now(), true);
       void retireConnectorHosts(connectorHub, connectorRegistry, person, change).catch(reportBackgroundError);
     }
   })
@@ -37339,7 +37340,7 @@ ROUTES.push(createBotsMutateRoutes({
   autoPayerKey,
   autoPickForTurn,
   autoRefusalsFor,
-  personPaysEngine,
+  orgEngineInput, refusalAccount, turnSlotFor,
   botEditsNeedOwner,
   botRecoveryBackups,
   botRunning,

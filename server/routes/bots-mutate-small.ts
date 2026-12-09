@@ -2,7 +2,7 @@
 // Never imports server/index.ts.
 import { accountHoldsFrom, markHeldModes } from "../../shared/account-hold.ts";
 import type { AutoModelEntry, AutoModelExcluded } from "../../shared/auto-model.ts";
-import { refusalIsTheirs } from "../agent-model-health.ts";
+import { resolveEngineAccess } from "../engines/engine-credentials.ts";
 import { activeEngineRefusals } from "../engines/engine-refusals.ts";
 import type { BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import { requirePinnedClientThread } from "./bots-mutate-helpers.ts";
@@ -170,9 +170,17 @@ async function handleBotAutoModel(env: BotsMutateEnv): Promise<boolean> {
       excluded,
       refusals: [...holdIds].flatMap((id) => {
         const active = activeEngineRefusals(id, now);
-        if (env.IDENTITY.kind !== "perspicax" || active.length === 0) return active;
-        const personal = env.personPaysEngine(payer, id);
-        return active.filter((row) => refusalIsTheirs(row.account, payer, personal));
+        if (active.length === 0) return active;
+        const instance = env.registry.get(id);
+        const plan = instance && env.IDENTITY.kind === "perspicax"
+          ? resolveEngineAccess(env.orgEngineInput(bot, instance, speaker))
+          : null;
+        // Match the credential and slot that would pay the next turn. The
+        // same payer can move from a refused subscription to a working key.
+        const account = instance && plan?.ok !== false
+          ? env.refusalAccount(plan?.via ?? "server", plan?.payerPrincipalId, env.turnSlotFor(bot, instance))
+          : undefined;
+        return active.filter((row) => row.account === undefined || row.account === account);
       }),
       stillOffered: new Set(engines.map((engine: { instanceId: string }) => engine.instanceId)),
     });

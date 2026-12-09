@@ -889,9 +889,17 @@ inline in `server/index.ts` (upstream has `server/routes/bot-messages.ts`),
 so a press (`widgetAction` on `POST /api/bots/:id/messages`) is handled
 there.
 
-- A press or a submitted form is the person's next message, a reply to the
-  widget row, never an approval: a write it leads to still goes through the
-  bot's approval cards (`WIDGET_APPROVAL_PROMPT`).
+- A generic press or a submitted form is the person's next message, a reply to the
+  widget row. A write it leads to still goes through the bot's approval cards
+  (`WIDGET_APPROVAL_PROMPT`).
+- A code proposal uses `show_widget` with `{type:"Card", presentation:"code_change", path, before, after, caption?}`.
+  The path is relative to the direct conversation's project folder on the host.
+  The server verifies that `before` matches once, builds the unified diff, and
+  saves the proposal with a text fallback. `update_widget` can revise a pending
+  proposal in place. Apply checks the saved file version and performs the
+  replacement. Reject settles the same row. Neither action starts a turn.
+  The desktop and iOS cards reuse the Coding diff. Gallery example in
+  `src/gallery/rich-answers.html`.
 - #4440: a widget the person could never answer is refused to the bot with
   one sentence (`widgetAnswerProblem` in `shared/widget.ts`, checked when
   `server/widgets/chat-widgets.ts` stores a tree): a Button with no

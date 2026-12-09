@@ -596,18 +596,7 @@ export function codingTokens(messages: readonly Message[]): number | undefined {
   return any ? total : undefined;
 }
 
-/** The extension's grammar for the syntax colours (ChatMarkdown's ids). */
-export function languageOf(path: string): string {
-  const name = path.split("/").at(-1)?.toLowerCase() ?? "";
-  if (name === "dockerfile") return "dockerfile";
-  if (name === "makefile") return "makefile";
-  const ext = name.includes(".") ? name.split(".").at(-1)! : "";
-  const map: Record<string, string> = {
-    mjs: "javascript", cjs: "javascript", mts: "typescript", cts: "typescript",
-    h: "c", hpp: "cpp", hh: "cpp", jsonl: "json", yml: "yaml", zsh: "bash", env: "bash",
-  };
-  return map[ext] ?? ext;
-}
+export { languageOf } from "../../shared/code-language.ts";
 
 // --- step rows (#2099; #3581, lot 5) ----------------------------------------
 // A call is the chat's own step row (StepRow), the same row as in the main

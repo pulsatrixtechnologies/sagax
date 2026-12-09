@@ -852,6 +852,7 @@ import { RoutineRequestService } from "./routines/routine-requests.ts";
 import { createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
 import { directApply, learnedSkillRuleCandidate, reviewedSkillNeedsCard, UNDO_STALE } from "./direct-apply.ts";
 import { createAgentCard } from "./widgets/chat-widgets.ts";
+import { createCodeChangeHost } from "./index-leaves/codeChangeHost.ts";
 import { buildBotOverview } from "./bots/bot-overview.ts";
 import { ProfileRequestService } from "./profiles/profile-requests.ts";
 import { ModelRequestService } from "./models/model-requests.ts";
@@ -8405,6 +8406,7 @@ const settleProposalByRule = createSettleProposalByRule(getLeafHost);
 const saveOwnerRuleFromCard = createSaveOwnerRuleFromCard(getLeafHost);
 const revokeLegacyKey = createRevokeLegacyKey(getLeafHost);
 const memberFolderRoots = createMemberFolderRoots(getLeafHost);
+const { threadFolderForSkills, codeChangeScopeForTurn, codeChangeScope, codeChangePrincipal } = createCodeChangeHost(getLeafHost);
 const orgFullAccessRefusalFor = createOrgFullAccessRefusalFor(getLeafHost);
 const auditApprovalModeChange = createAuditApprovalModeChange(getLeafHost);
 const rulesHoldTurn = createRulesHoldTurn(getLeafHost);
@@ -10075,12 +10077,6 @@ const availableSkills = () => mergeSkills(bundledSkills, loadUserSkills(join(DAT
 // bot records stay inert until it is on.
 const listBotSkills = (bot: BotRecord) =>
   skillsLibraryEnabled(cfg) ? resolveBotSkills(bot.id, bot.assignedSkills) : listSkills(bot.id);
-/** Folder a thread's turns run in, as the store pins it; null when pinned to none. */
-function threadFolderForSkills(bot: BotRecord, threadId: string): string | null {
-  const task = store.taskByThread(bot.id, threadId);
-  if (task && "cwd" in task && task.cwd !== undefined) return task.cwd;
-  return bot.cwd ?? join(TASK_WORKSPACES_DIR, bot.id, threadId);
-}
 function listNativeSkillsForTurn(
   bot: BotRecord,
   threadId: string,
@@ -24647,6 +24643,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
         // #4250 (S7): a run's keyed card learns from the person's answers
         ...(() => { const learning = room ? undefined : routineAnswerLearning(threadId); return learning ? { answerLearning: learning } : {}; })(),
         proposePage: proposePage as Parameters<typeof createAgentCard>[0]["proposePage"],
+        codeChangeScope: () => codeChangeScopeForTurn(owning, threadId),
         // #1905: a may-I ask_choice under Full access is answered, not drawn
         approvalLevel: sourceApprovalMode(bot.id, threadId),
         personLanguage: languageOfPerson(person ?? undefined),
@@ -36177,6 +36174,7 @@ try {
 setInterval(() => { void feedbackService.tick().catch(() => {}); }, 5 * 60_000).unref();
 ROUTES.push(createFeedbackRoutes({ dataDir: DATA_DIR, service: feedbackService, actorPrincipalId }));
 ROUTES.push(createBotsMessagesRoutes({
+  codeChangeScope, codeChangePrincipal,
   feedback: feedbackService,
   // #3471: a waiting card skipped (never a deny): closed, the turn told
   skipWaitingCard: (threadId: string, requestId: string) => waitingCardSkip.skipCard(threadId, requestId),

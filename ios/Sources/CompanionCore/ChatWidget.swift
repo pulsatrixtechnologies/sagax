@@ -489,7 +489,9 @@ public extension Message {
     /// A widget row with a tree this build can draw.
     var drawableWidget: ChatWidgetPayload? {
         guard let widget, let root = widget.root else { return nil }
-        guard kind == .widget || (kind == .text && root.type == "Card" && root.string("presentation") == "suggestions") else { return nil }
+        let presentation = root.string("presentation")
+        let codeChange = presentation == "code_change" && root.string("patch") != nil && root.string("path") != nil
+        guard kind == .widget || (kind == .text && root.type == "Card" && (presentation == "suggestions" || codeChange)) else { return nil }
         return widget
     }
 }

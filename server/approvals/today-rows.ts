@@ -25,7 +25,7 @@
 // leaves with it.
 import type { InboxApproval } from "../../shared/approvals-inbox.ts";
 import { inboxKey } from "../../shared/approvals-inbox.ts";
-import type { PersonAttentionCard } from "../../shared/person-attention.ts";
+import { isRoutineStatementAttention, type PersonAttentionCard } from "../../shared/person-attention.ts";
 import type { WireMessage } from "../../shared/wire.ts";
 
 export const ATTENTION_PREFIX = "attention:";
@@ -177,7 +177,7 @@ export function todayRows(deps: TodayDeps): InboxApproval[] {
       const asks = pairedAsks(asksAround(read, task.threadId, open));
       const cards = open.filter((row) => {
         if (row.inputRequest) return inputRequestOpen(row) && !asks.cardOf.has(row.id);
-        if (!row.attention) return false;
+        if (!row.attention || isRoutineStatementAttention(row.attention)) return false;
         // #3512: the ask closed with its input request (answered, expired, skipped)
         const paired = asks.rowOf.get(row.id);
         if (paired && !inputRequestOpen(paired)) return false;

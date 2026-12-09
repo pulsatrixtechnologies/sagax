@@ -50,6 +50,14 @@ describe("personAttention", () => {
     expect(personAttention("[HUMAIN] do this\nNEEDS INPUT: and that?")?.kind).toBe("human");
   });
 
+  it("leaves statements in the report even when they carry the input marker", () => {
+    const statement = "NEEDS INPUT: The saved report is unavailable.";
+    expect(personAttention(statement)).toBeUndefined();
+    expect(personAttention(statement, { state: "failed", reason: "The saved report is unavailable." })?.kind).toBe("failure");
+    expect(personAttention(statement + "\nNEEDS INPUT: **Which report should I use？**")?.items)
+      .toEqual([{ text: "**Which report should I use？**" }]);
+  });
+
   it("never guesses from ordinary words", () => {
     expect(personAttention("The human resources ticket 100201 is closed. Do you need anything?")).toBeUndefined();
     expect(personAttention("Atlas mentioned [HUMAIN] in passing inside a sentence.")).toBeUndefined();

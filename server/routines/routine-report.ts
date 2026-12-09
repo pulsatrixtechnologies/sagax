@@ -23,7 +23,7 @@ import {
   findStructure, meaningfulLine, routineSaysNothing, withoutRoutineMarkers,
   QUIET_MARKER_LINE, ROUTINE_NOTES_STATUS, ROUTINE_QUIET_MARKER, RUN_STATUS_NOTES_LINE, ROUTINE_SAME_PROBLEM_MARKER, ROUTINE_STATUS_MARKER, SAME_PROBLEM_LINE,
 } from "../../shared/routine-result.ts";
-import { fencedLines, personAttention, RUN_STATUS_PROBLEM_LINE } from "../../shared/person-attention.ts";
+import { fencedLines, personAttention, RUN_STATUS_PROBLEM_LINE, withoutStatementNeedsInput } from "../../shared/person-attention.ts";
 import { stripChatSpecialTokens } from "../../shared/chat-special-tokens.ts";
 import { chatPlace, routineRunSignal } from "../../shared/chat-relevance.ts";
 import { ROUTINE_PROBLEM_STREAK_TOLD } from "../../shared/routine-repeat.ts";
@@ -175,7 +175,7 @@ export function routineReportOutcome(output: string | undefined): RoutineReportO
     outcome.quiet = false;
     outcome.completedWithNotes = true;
   }
-  if (outcome.report) outcome.report = withoutRoutineMarkers(routineReportProse(outcome.report));
+  if (outcome.report) outcome.report = withoutRoutineMarkers(routineReportProse(withoutStatementNeedsInput(outcome.report)));
   if (sameProblem) outcome.sameProblem = true;
   return outcome;
 }

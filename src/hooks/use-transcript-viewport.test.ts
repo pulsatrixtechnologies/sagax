@@ -737,6 +737,29 @@ describe("transcript viewport", () => {
     expect(dispatched).toEqual([{ type: "loadOlderMessages", threadId: "thread" }]);
   });
 
+  it("loads older history on a strong upward gesture at the bottom of a page that never overflows, and not on a bounce (#6909)", () => {
+    // The server pages older history: a short first page leaves the pane with
+    // nothing to scroll, so follow never leaves on its own. The reader who
+    // pulls up to read back must still get the next page.
+    const view = mount({ messages: rows(4), hasMore: true });
+    expect(scroller.scrollHeight).toBeLessThan(scroller.clientHeight);
+    // A bounce at the bottom of a page that fits the pane is not a request.
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -8, deltaX: 0 } as never));
+    expect(dispatched).toEqual([]);
+
+    // The reader pulling up to read back is one. The load is the one that
+    // the overflow cases assert on.
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -80, deltaX: 0 } as never));
+    expect(dispatched).toEqual([{ type: "loadOlderMessages", threadId: "thread" }]);
+
+    // While the page is in flight the store holds the request, so another
+    // strong gesture does not ask for a second one.
+    store.state.loadingOlder = { thread: true };
+    view.rerender({});
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -80, deltaX: 0 } as never));
+    expect(dispatched).toHaveLength(1);
+  });
+
   it("automatically loads older messages from server when at top of window and hasMore is true", () => {
     const view = mount({ messages: rows(50), hasMore: true });
     expect(view.current.hiddenCount).toBe(0);

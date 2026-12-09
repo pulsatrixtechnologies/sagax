@@ -24,6 +24,7 @@ public enum CompanionDeepLink: Equatable, Sendable {
     /// `sagax://bot/<id>`: a bot's (or a room's) current conversation, the
     /// link the desktop's and this app's "Copy link to this bot" make.
     case bot(id: String)
+    case page(id: String)
     /// Cross-bot work that needs the person (`sagax://inbox`; `sagax://todo` is kept as an alias).
     case inbox
 
@@ -40,6 +41,13 @@ public enum CompanionDeepLink: Equatable, Sendable {
                 return singleSegment(url).map { .chat(threadId: $0) }
             case "bot":
                 return singleSegment(url).map { .bot(id: $0) }
+            case "page":
+                guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                      parts.query == nil, parts.fragment == nil, parts.user == nil, parts.password == nil, parts.port == nil,
+                      parts.percentEncodedPath.hasPrefix("/") else { return nil }
+                let path = parts.percentEncodedPath.dropFirst()
+                let id = String(path.hasSuffix("/") ? path.dropLast() : path)
+                return PublishedPagesRules.validID(id) ? .page(id: id) : nil
             default:
                 return nil
             }

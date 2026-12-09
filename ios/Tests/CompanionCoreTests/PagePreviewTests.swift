@@ -2,6 +2,18 @@ import XCTest
 @testable import CompanionCore
 
 final class PagePreviewTests: XCTestCase {
+    func testSeparateOriginFrameKeepsTheExactPreviewPath() throws {
+        let wrapper = try XCTUnwrap(URL(string: "https://app.example.com/pages/preview/page_id_1/2?bare=1"))
+        func allows(_ raw: String) throws -> Bool {
+            PagePreview.allowsFrame(try XCTUnwrap(URL(string: raw)), of: wrapper)
+        }
+        XCTAssertTrue(try allows("https://pages.example.net/pages/preview-frame/page_id_1/2?t=fixture"))
+        XCTAssertFalse(try allows("https://pages.example.net/pages/preview-frame/page_id_1/3?t=fixture"))
+        XCTAssertFalse(try allows("https://pages.example.net/pages/preview-frame/page_id_2/2?t=fixture"))
+        XCTAssertFalse(try allows("https://pages.example.net/pages/view/page_id_1/2"))
+        XCTAssertFalse(try allows("file:///pages/preview-frame/page_id_1/2"))
+    }
+
     func testOnlyTheServersOwnPreviewPathIsFramed() {
         XCTAssertEqual(PagePreview.src("/pages/preview/abcdefgh/2"), "/pages/preview/abcdefgh/2")
         XCTAssertEqual(PagePreview.src("/pages/preview/abcdefgh/2?annotate=1"), "/pages/preview/abcdefgh/2")

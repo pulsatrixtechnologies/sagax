@@ -1,10 +1,12 @@
 // @ts-nocheck
 /** publishedPageOptions (#1388). Pure move from server/index.ts. */
 import { readerAssetsFrom } from "../routes/published-pages.ts";
+import { createPublishedPagePreviewSessions } from "./publishedPageViewer.ts";
 import { OIDC_START_PATH } from "../auth/oidc-login.ts";
 export type Host = Record<string, any>;
 
 export function createPublishedPageOptions(getHost: () => Host): any {
+const previewSessions = createPublishedPagePreviewSessions(getHost);
 function publishedPageOptions() {
   const host = getHost();
   const { personDisplayName } = host;
@@ -12,6 +14,7 @@ function publishedPageOptions() {
   return {
     pages: host.publishedPages,
     viewer: host.publishedPageViewer,
+    previewSessions,
     captureThumbnail: (html, view) => host.widgetRenderer.captureDocument(html, view),
     names: (page) => {
       const botName = host.store.bot(page.botId)?.name?.trim() || "un bot";

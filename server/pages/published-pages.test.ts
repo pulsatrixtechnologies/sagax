@@ -19,6 +19,9 @@ import { PageLive } from "./page-live.ts";
 import { setPageSlug } from "./page-slug.ts";
 import { bannerName, escapeHtml, FRAME_PRELUDE, jsonBlock, markdownToHtml, OPEN_BRIDGE_SOURCE, pageDocument, parseReaderAssets, REPORT_SIZE_SOURCE, SLIDE_PRINT_MM, STATE_BRIDGE_SOURCE, WRAPPER_OPEN_SOURCE, wrapperBanner, ANNOTATE_BRIDGE_SOURCE, SELECTION_BRIDGE_SOURCE } from "./published-pages-render.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { SessionRegistry } from "../auth/sessions.ts";
+import { createPublishedPageOptions } from "../index-leaves/publishedPageOptions.ts";
+import { createPublishedPageViewer } from "../index-leaves/publishedPageViewer.ts";
 import {
   createPublishedPageRoutes,
   handlePagesOriginRequest,
@@ -743,6 +746,131 @@ describe("the app's preview (review of #646, round 2)", () => {
     expect((await hit(options(pages, alice), src, { "sec-fetch-dest": "document" })).status).toBe(404);
     // a reading ticket never opens a preview frame, nor the other way round
     expect((await hit(options(pages, alice), src.replace("/pages/preview-frame/", "/pages/frame/"), { "sec-fetch-dest": "iframe" })).status).toBe(404);
+  });
+});
+
+describe("the native preview with a paired session", () => {
+  function fixture(separate: PublicPageOptions["separate"] = null) {
+    const { pages, dir } = store();
+    const sessions = new SessionRegistry({ file: join(dir, "sessions.json"), now: () => now });
+    const people = new Map(["pr_alice", "pr_bob", "pr_charlie"].map((id) => [id, { id, kind: "human", consoleDisabled: false }]));
+    const host = {
+      publishedPages: pages, sessions, SESSION_COOKIE: "page_test_session",
+      IDENTITY: { kind: "perspicax", publicOrigin: "https://sagax.example.com" },
+      principals: { byId: (id: string) => people.get(id) },
+      store: { bot: () => ({ name: "Scout" }) },
+      personDisplayName: () => "Alice",
+      pagesSeparation: () => separate,
+    };
+    const opts: PublicPageOptions = createPublishedPageOptions(() => ({
+      ...host, publishedPageViewer: createPublishedPageViewer(() => host),
+    }))();
+    return { pages, sessions, people, opts };
+  }
+
+  const frameHeaders = { "sec-fetch-dest": "iframe" };
+  const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+
+  it.each(["draft", "private", "org", "link"] as const)("draws an owned %s page without a browser cookie", async (access) => {
+    const { pages, sessions, opts } = fixture();
+    const { page } = proposed(pages, "pr_alice");
+    if (access !== "draft") pages.publish(page.id, { version: 1, access, expiresAt: null });
+    const paired = sessions.issue({ label: "Phone", principalId: "pr_alice", scopes: ["client"] });
+    const preview = `/pages/preview/${page.id}/1?bare=1&theme=dark&y=42`;
+    const headers = { "accept-language": "en", "sec-fetch-dest": "document", "x-forwarded-proto": "https" };
+    const anonymous = await hit(opts, preview, headers);
+    expect(anonymous.status).toBe(404);
+    expect(anonymous.body).toContain("This page does not exist, is no longer published");
+    const browser = await hit(opts, preview, { ...headers, cookie: `page_test_session=${paired.token}` });
+    expect(browser.status).toBe(200);
+    const proxiedBrowser = await hit(opts, preview, {
+      ...headers, cookie: `page_test_session=${paired.token}`, authorization: "Basic Zml4dHVyZQ==",
+    });
+    expect(proxiedBrowser.status).toBe(200);
+    expect((await hit(opts, frameSrc(browser.body), { "sec-fetch-dest": "iframe" })).status).toBe(404);
+    const wrapper = await hit(opts, preview, { ...headers, ...bearer(paired.token) });
+    expect(wrapper.status).toBe(200);
+    expect(wrapper.body.includes(paired.token)).toBe(false);
+    const src = frameSrc(wrapper.body);
+    const frame = await hit(opts, src, frameHeaders);
+    expect(frame.status).toBe(200);
+    expect(frame.body).toContain("<h1>Rapport</h1>");
+    expect(String(frame.headers["content-security-policy"])).toMatch(/; sandbox allow-scripts$/);
+    expect((await hit(opts, src, { "sec-fetch-dest": "document" })).status).toBe(404);
+    expect((await hit(opts, src.replace(/t=[^&]+/, "t=invalid"), frameHeaders)).status).toBe(404);
+    const other = proposed(pages, "pr_alice").page;
+    expect((await hit(opts, src.replace(page.id, other.id), frameHeaders)).status).toBe(404);
+    expect((await hit(opts, preview.replace("/1?", "/2?"), { ...headers, ...bearer(paired.token) })).status).toBe(404);
+    const adminOnly = sessions.issue({ label: "Admin", principalId: "pr_alice", scopes: ["admin"] });
+    expect((await hit(opts, preview, bearer(adminOnly.token))).status).toBe(404);
+    const guest = sessions.issue({ label: "Guest", scopes: ["client"] });
+    expect((await hit(opts, preview, bearer(guest.token))).status).toBe(404);
+    if (access === "private") {
+      const pageLink = pages.path(pages.get(page.id)!.linkId!);
+      expect((await hit(opts, pageLink, bearer(paired.token))).status).toBe(404);
+    }
+    sessions.revoke(paired.session.id);
+    expect((await hit(opts, src, frameHeaders)).status).toBe(404);
+    sessions.close();
+  });
+
+  it("honors the separate frame origin and rechecks the paired viewer there", async () => {
+    const separate = { pagesOrigin: new URL("https://pages.example.net"), appOrigin: new URL("https://sagax.example.com") };
+    const { pages, sessions, people, opts } = fixture(separate);
+    const { page } = proposed(pages, "pr_alice");
+    const paired = sessions.issue({ label: "Tablet", principalId: "pr_alice", scopes: ["client"] });
+    const wrapper = await hit(opts, `/pages/preview/${page.id}/1`, bearer(paired.token));
+    expect(wrapper.status).toBe(200);
+    const frame = new URL(frameSrc(wrapper.body));
+    expect(frame.origin).toBe(separate.pagesOrigin.origin);
+    const path = frame.pathname + frame.search;
+    expect((await hit(opts, path, frameHeaders)).status).toBe(404);
+    const headers = { ...frameHeaders, host: frame.host };
+    expect((await hit(opts, path, headers)).status).toBe(200);
+    people.get("pr_alice")!.consoleDisabled = true;
+    expect((await hit(opts, path, headers)).status).toBe(404);
+    sessions.close();
+  });
+
+  it("shows the live private library share to a bot member and keeps drafts and removed shares closed", async () => {
+    const { pages, sessions, opts } = fixture();
+    const { page } = proposed(pages, "pr_alice");
+    const mayUseBot = (id: string, botId: string) => id === "pr_bob" && botId === page.botId;
+    const publicOptions = { ...opts, mayUseBot };
+    const api = createPublishedPageRoutes({
+      pages, mayUseBot, isPerson: () => true,
+      owner: (auth) => auth.kind === "session" ? auth.session.principalId : undefined,
+      origin: () => "https://sagax.example.com", reachable: () => true,
+    });
+    pages.publish(page.id, { version: 1, access: "private", expiresAt: null });
+    pages.setBotShared(page.id, true);
+    const draft = pages.propose({
+      botId: page.botId, threadId: page.threadId, pageId: page.id, ownerId: "pr_alice",
+      title: "Pending revision", kind: "html", content: "<h1>Draft</h1>",
+    });
+    expect(draft.ok).toBe(true);
+    const path = `/api/pages/${page.id}`;
+    expect((await call(api, session("pr_bob"), "GET", path)).body?.page.versions.map(({ n }: { n: number }) => n)).toEqual([1]);
+    expect((await call(api, session("pr_bob"), "GET", `${path}/versions/2`)).status).toBe(404);
+    expect((await call(api, session("pr_charlie"), "GET", `${path}/versions/1`)).status).toBe(404);
+    const version = await call(api, session("pr_bob"), "GET", `${path}/versions/1`);
+    expect(version.status).toBe(200);
+    const preview = version.body?.version.previewPath as string;
+    const bob = sessions.issue({ label: "Tablet", principalId: "pr_bob", scopes: ["client"] });
+    const charlie = sessions.issue({ label: "Phone", principalId: "pr_charlie", scopes: ["client"] });
+    expect((await hit(publicOptions, preview, bearer(charlie.token))).status).toBe(404);
+    expect((await hit(publicOptions, preview.replace(/1$/, "2"), bearer(bob.token))).status).toBe(404);
+    const wrapper = await hit(publicOptions, preview + "?annotate=1", bearer(bob.token));
+    expect(wrapper.status).toBe(200);
+    const src = frameSrc(wrapper.body);
+    expect(src).not.toContain("&a=1");
+    const frame = await hit(publicOptions, src, frameHeaders);
+    expect(frame.status).toBe(200);
+    expect(frame.body).toContain("<h1>Rapport</h1>");
+    expect((await hit({ ...publicOptions, mayUseBot: () => false }, src, frameHeaders)).status).toBe(404);
+    pages.setBotShared(page.id, false);
+    expect((await hit(publicOptions, src, frameHeaders)).status).toBe(404);
+    sessions.close();
   });
 });
 

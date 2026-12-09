@@ -676,6 +676,13 @@ public struct InputRequestCardData: Codable, Hashable, Sendable {
     public var isOpen: Bool { answered != true && expired != true }
 }
 
+public struct MessageAttachmentDelivery: Codable, Hashable, Sendable {
+    public let name: String
+    public let status: String
+    public let percent: Int?
+    public let canRetry: Bool?
+}
+
 public struct Message: Codable, Hashable, Identifiable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case text, options, activity, screen, video, secret
@@ -789,6 +796,7 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     public var mime: String?
     /// Agent-generated images carried on a text reply, including late message patches.
     public var attachments: [MessageImageAttachment]?
+    public var attachmentDelivery: MessageAttachmentDelivery? = nil
     /// `kind == .access`: why the turn could not run.
     public var access: AccessCard? = nil
     /// `kind == .goalRun`: the room goal's receipt.

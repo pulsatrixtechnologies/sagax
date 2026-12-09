@@ -553,6 +553,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // the route refuses a client session anywhere else.
   { methods: ["DELETE"], path: /^\/api\/groups\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/threads\/[\w-]+\/messages\/[\w-]+\/reactions$/ },
+  { methods: ["POST"], path: /^\/api\/threads\/[\w-]+\/messages\/[\w-]+\/attachment-retry$/ },
   // read receipts: the positions a person may see, and their own (server/messages/read-receipts.ts)
   { methods: ["GET", "POST"], path: /^\/api\/threads\/[\w-]+\/read$/ },
   // attachments

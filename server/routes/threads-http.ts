@@ -8,6 +8,7 @@
 import { messageMediaSource } from "../media/message-media-link.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import { retryAttachmentDelivery } from "../bots/attachment-delivery.ts";
 import { deliveredCopy } from "../bots/bot-attachment.ts";
 import type { ApprovalViewer } from "../approvals/approval-audience.ts";
 import {
@@ -234,6 +235,19 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       pushHub.noteRead(viewer, threadId);
       return json(res, 200, { read: store.threadReads(threadId)[viewer] ?? null });
     }
+    m = path.match(/^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/attachment-retry$/);
+    if (m && method === "POST") {
+      const [, threadId, messageId] = m;
+      const person = personParticipant(actorPrincipalId(auth));
+      const exists = store.botByThread(threadId) || store.groupByThread(threadId);
+      const window = person && exists ? messageWindow(threadId, messageId, 1, viewerForApproval(auth)) : null;
+      const visible = Boolean((window as { messages?: Message[] } | null)?.messages?.some((row) => row.id === messageId && row.attachmentDelivery));
+      if (!visible) return json(res, 404, { error: "no such message" });
+      const retried = await retryAttachmentDelivery(threadId, messageId, person);
+      if (!retried) return json(res, 409, { error: "attachment_retry_unavailable" });
+      return json(res, 200, { ok: true });
+    }
+
     // scrollback: the page before a message the client already holds
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages$/);
     if (m && method === "GET") {

@@ -1,10 +1,13 @@
 // @ts-nocheck
 /** slimMessage (#1388). Pure move from server/index.ts. */
+import { projectAttachmentDelivery } from "../bots/attachment-delivery.ts";
+
 export type Host = Record<string, any>;
 
 export function createSlimMessage(getHost: () => Host): any {
 function slimMessage(message: Message) {
   const host = getHost();
+  message = projectAttachmentDelivery(message);
 
   // a ConnectWise widget stored on an ordinary read before 2026-10-20 stays a
   // row for every client, phone builds included (shared/cw-widgets/tool-call.ts)

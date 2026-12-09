@@ -1241,6 +1241,12 @@ cette conversation. Aucun fil d'Ariane ni autre bouton de retour. La fenêtre G�
 (style, audience, mises à jour, versions) reste une fenêtre ; un exemple reste dans sa
 fenêtre d'aperçu.
 
+**« Partagé » dans « Mes apps » (M-20261209-027).** Les pages reçues
+occupent leur propre section, après « Publiées », avec la même grille et les
+mêmes vignettes fixes. La carte affiche le titre, le nom de la personne qui
+a partagé la page et la date. La vignette et l'action « Ouvrir » mènent au
+lecteur existant. La section disparaît quand elle est vide.
+
 **Vignettes de « Mes apps » (M-20261208-106, M-20261208-109).** Une image
 fixe de la version affichée illustre chaque app et chaque exemple dans le thème
 et l'habillage en cours. Si l'image manque, l'état « Aperçu indisponible » reste

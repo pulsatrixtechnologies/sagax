@@ -440,6 +440,8 @@ export interface PublishedPageSummary {
   /** #3128: on a page someone else shared, the name of the person who made
    * it. Absent on the person's own pages. */
   sharedBy?: string;
+  /** When this page was shared, from its publication and sharing history. */
+  sharedAt?: number;
   /** #3128: on a page someone else shared, whether you may remove it (its
    * creator, the bot's owner). */
   canRemove?: boolean;

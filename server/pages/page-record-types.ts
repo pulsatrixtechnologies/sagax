@@ -42,6 +42,9 @@ export interface PageHistoryEntry {
   action: "propose" | "publish" | "decline" | "access" | "expiry" | "revoke" | "rename" | "edit" | "reader-comments" | "reader-comment" | "reader-comment-approve" | "reader-comment-remove" | "audience" | "pin" | "live" | "keep" | "invite" | "editors" | "bot-share" | "appearance" | "slug";
   version?: number;
   by?: string;
+  /** The grants added by this share change, when recorded. */
+  addedInvites?: PageInvites;
+  addedEditors?: string[];
 }
 
 export interface PageRecord {

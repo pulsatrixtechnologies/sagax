@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import { requiredScope, routePermission, type RequestAuth } from "../auth/request-auth.ts";
-import { appendUsage, type UsageTrigger } from "../usage/usage-ledger.ts";
+import { appendUsage, type UsageRow, type UsageTrigger } from "../usage/usage-ledger.ts";
 import { createUsageRoutes, ownUsageViewer } from "./usage.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -24,7 +24,7 @@ describe("GET /api/me/usage", () => {
   const servers: Server[] = [];
   beforeEach(async () => {
     dataDir = mkdtempSync(join(tmpdir(), "sagax-me-usage-"));
-    const turn = (botId: string, costUsd: number, trigger: UsageTrigger) => appendUsage(dataDir, {
+    const turn = (botId: string, costUsd: number, trigger: UsageTrigger, access?: UsageRow["access"]) => appendUsage(dataDir, {
       at: "2026-10-14T12:00:00.000Z",
       botId,
       botName: botId,
@@ -35,10 +35,11 @@ describe("GET /api/me/usage", () => {
       input: 10,
       output: 5,
       costUsd,
+      access,
       trigger,
     });
-    await turn("ada-bot", 1, { kind: "user", principalId: ADA, email: "ada@example.test" });
-    await turn("ada-bot", 2, { kind: "user", principalId: ADA, email: "ada@example.test" });
+    await turn("ada-bot", 1, { kind: "user", principalId: ADA, email: "ada@example.test" }, "owner-key");
+    await turn("ada-bot", 2, { kind: "user", principalId: ADA, email: "ada@example.test" }, "subscription");
     await turn("ada-routine", 0.5, { kind: "routine", routineId: "r1", runAsPrincipalId: ADA });
     await turn("bob-bot", 40, { kind: "user", principalId: BOB, email: "bob@example.test" });
     await turn("bob-routine", 7, { kind: "routine", routineId: "r2", runAsPrincipalId: BOB });
@@ -93,6 +94,9 @@ describe("GET /api/me/usage", () => {
     expect(mine.status).toBe(200);
     expect(mine.body.total.turns).toBe(3);
     expect(mine.body.total.costUsd).toBeCloseTo(3.5);
+    expect(mine.body.total.apiCostUsd).toBe(1);
+    expect(mine.body.groups.find((group: { label: string }) => group.label === "ada-bot")?.apiCostUsd).toBe(1);
+    expect(mine.body.groups.find((group: { label: string }) => group.label === "ada-routine")).not.toHaveProperty("apiCostUsd");
     expect(mine.body.groups.map((group: { label: string }) => group.label).sort()).toEqual(["ada-bot", "ada-routine"]);
   });
 

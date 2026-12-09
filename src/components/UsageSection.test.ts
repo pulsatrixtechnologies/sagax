@@ -103,7 +103,7 @@ describe("what Settings > Usage asks the server", () => {
 
 describe("the page's order (#4095: the reference's groups)", () => {
   // #4445: the "My plan" card that held only the renewal is gone.
-  it("draws Usage limits, the bots' usage, then Detail, each a grey title over one card; no My plan", () => {
+  it("draws My plans, the bots' usage, then Detail, each a grey title over one card; no My plan", () => {
     const usage: PersonalUsage = { month: summary(3, 1), previous: summary(1, 1), days30: summary(3, 1), byBot: summary(3, 1), byModel: summary(3, 1) };
     const html = renderToStaticMarkup(createElement("div", null,
       createElement(UsagePlan, { usage, error: null }),
@@ -116,7 +116,7 @@ describe("the page's order (#4095: the reference's groups)", () => {
     const order = ["usage-limits", "usage-breakdown", "detail"].map((id) => html.indexOf(`data-settings-group="${id}"`));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    for (const title of ["Usage limits", "Your bots&#x27; usage", "Detail"]) expect(html).toContain(`>${title}</h3>`);
+    for (const title of ["My plans", "Your bots&#x27; usage", "Detail"]) expect(html).toContain(`>${title}</h3>`);
     // nothing folds the breakdown or the plan any more: they are groups of their own
     expect(html).not.toContain("usage.planDetail");
     expect(html).not.toMatch(/data-settings-card="usage.breakdown" data-open/);
@@ -226,7 +226,7 @@ describe("Plan card", () => {
       report: { providers: [provider({})] }, loading: false, now: NOW.getTime(),
       onRefresh: () => {},
     }));
-    expect(html.indexOf('data-plan-window-kind="fiveHour"')).toBeLessThan(html.indexOf('data-plan-window-kind="weekly"'));
+    expect(html.indexOf('data-plan-window-kind="weekly"')).toBeLessThan(html.indexOf('data-plan-window-kind="fiveHour"'));
     expect(html).toContain('aria-valuenow="10"');
     expect(html).toContain('aria-valuenow="40"');
     expect(html).toContain(">10\u00a0%</span>");
@@ -237,9 +237,9 @@ describe("Plan card", () => {
     expect(html).toMatch(/data-limit-footer=""[^>]*tabular-nums|tabular-nums[^>]*data-limit-footer=""/);
     expect(html).toContain("Session de 5 h");
     expect(html).toContain(">Semaine<");
-    expect(html).toContain("Se renouvelle le ");
+    expect(html).toMatch(/Remise à zéro dans|Se renouvelle le /);
     expect(html).not.toContain(">Détails<");
-    expect(html).toContain(">Limites d&#x27;utilisation</h3>");
+    expect(html).toContain(">Mes forfaits</h3>");
   });
 
   // #4418: the short window and the week, nothing else.
@@ -289,14 +289,14 @@ describe("Detail", () => {
   });
 });
 
-describe("Cycle précédent and the by-source view", () => {
+describe("Cycle précédent and the by-provider view", () => {
   it("names last month in full, first to last day", () => {
     expect(previousCyclePeriod(NOW)).toEqual({ from: "2026-09-01", to: "2026-09-30" });
     expect(previousCyclePeriod(new Date("2026-01-05T00:00:00Z"))).toEqual({ from: "2025-12-01", to: "2025-12-31" });
     expect(previousCyclePeriod(new Date("2026-03-31T00:00:00Z"))).toEqual({ from: "2026-02-01", to: "2026-02-28" });
   });
 
-  it("asks for last month by day, bot, model and source, only the person's own", async () => {
+  it("asks for last month by day, bot, model and provider, only the person's own", async () => {
     const get = vi.fn(async (_path: string) => summary(4, 2));
     const usage: PersonalUsage = { month: summary(1, 1), previous: summary(1, 1), days30: summary(1, 1), byBot: summary(1, 1), byModel: summary(1, 1) };
     const detail = await loadCycleDetail("previous", usage, NOW, get as never);
@@ -306,7 +306,7 @@ describe("Cycle précédent and the by-source view", () => {
     expect(detail.byEngine).not.toBeNull();
   });
 
-  it("keeps the current cycle's own lists and asks only for the by-source one; an older server just loses that list", async () => {
+  it("keeps the current cycle's own lists and asks only for the by-provider one; an older server just loses that list", async () => {
     const usage: PersonalUsage = { month: summary(1, 1), previous: summary(1, 1), days30: summary(1, 1), byBot: summary(7, 1), byModel: summary(1, 1) };
     const get = vi.fn(async (_path: string) => { throw new ApiError("bad", 400, { error: "groupBy must be one of bot" }); });
     const detail = await loadCycleDetail("current", usage, NOW, get as never);
@@ -315,10 +315,10 @@ describe("Cycle précédent and the by-source view", () => {
     expect(detail.byEngine).toBeNull();
   });
 
-  it("shows last month's cost, its month name, no trend, and a by-source list", () => {
+  it("shows last month's cost, its month name, no trend, and a by-provider list", () => {
     const usage: PersonalUsage = { month: summary(9, 4), previous: summary(3, 2), days30: summary(9, 4), byBot: summary(9, 4), byModel: summary(9, 4) };
     const detail = {
-      total: summary(12.5, 6),
+      total: { ...summary(12.5, 6), total: { ...summary(12.5, 6).total, apiCostUsd: 12.5 } },
       byBot: summary(12.5, 6, [{ key: "bot:a", label: "Ada", turns: 6, costUsd: 12.5 }]),
       byModel: summary(12.5, 6),
       byEngine: summary(12.5, 6, [{ key: "engine:claudeAgent", label: "claudeAgent", turns: 6, costUsd: 12.5 }]),
@@ -328,19 +328,19 @@ describe("Cycle précédent and the by-source view", () => {
     expect(html).not.toContain("$9.00");
     expect(html).not.toContain("data-usage-trend");
     expect(html).not.toContain("This month");
-    expect(html).toContain('data-usage-list="source"');
-    expect(html).toContain("By source");
+    expect(html).toContain('data-usage-list="provider"');
+    expect(html).toContain("By provider");
     // the chart's right arrow comes back to this cycle; the left one is spent
     const button = (name: string) => html.match(new RegExp(`<button[^>]*data-usage-chart-${name}=""[^>]*>`))?.[0] ?? "";
     expect(button("next")).not.toContain('disabled=""');
     expect(button("prev")).toContain('disabled=""');
   });
 
-  it("the current cycle still shows the trend and the daily chart", () => {
+  it("the current cycle hides the trend and keeps the daily chart", () => {
     const usage: PersonalUsage = { month: summary(9, 4), previous: summary(3, 2), days30: summary(9, 4), byBot: summary(9, 4), byModel: summary(9, 4) };
     const html = renderToStaticMarkup(createElement(UsageBreakdown, { usage, onCycle: () => {} }));
-    expect(html).toContain("$9.00");
-    expect(html).toContain("data-usage-trend");
+    expect(html).not.toContain("$9.00");
+    expect(html).not.toContain("data-usage-trend");
     expect(html).toContain("This month");
     expect(html).toContain("data-usage-chart-card");
   });
@@ -409,40 +409,40 @@ describe("Limite de dépenses", () => {
 // their own, the breakdown and plan folded, an engine's error in red.
 describe("the reference's Usage page (#4095)", () => {
   const usage: PersonalUsage = {
-    month: summary(30, 9), previous: summary(20, 6), days30: summary(30, 9, [{ key: "day:2026-10-13", label: "2026-10-13", turns: 9, costUsd: 30 }]),
-    byBot: summary(30, 9, [{ key: "b1", label: "Scout", turns: 6, costUsd: 20 }, { key: "b2", label: "Atlas", turns: 3, costUsd: 10 }]),
-    byModel: summary(30, 9, [{ key: "m1", label: "Model one", turns: 9, costUsd: 30 }]),
+    month: summary(30, 9), previous: summary(20, 6), days30: summary(30, 9, [{ key: "day:2026-10-13", label: "2026-10-13", turns: 9, costUsd: 30, apiCostUsd: 30 }]),
+    byBot: summary(30, 9, [{ key: "b1", label: "Scout", turns: 6, costUsd: 20, apiCostUsd: 20 }, { key: "b2", label: "Atlas", turns: 3, costUsd: 10, apiCostUsd: 10 }]),
+    byModel: summary(30, 9, [{ key: "m1", label: "Model one", turns: 9, costUsd: 30, apiCostUsd: 30 }]),
   };
-  const detail = { total: usage.month, byBot: usage.byBot, byModel: usage.byModel, byEngine: summary(30, 9, [{ key: "e1", label: "Engine one", turns: 9, costUsd: 30 }]) };
+  const detail = { total: usage.month, byBot: usage.byBot, byModel: usage.byModel, byEngine: summary(30, 9, [{ key: "e1", label: "Engine one", turns: 9, costUsd: 30, apiCostUsd: 30 }]) };
 
-  it("heads the bots' usage with the large cost and a segmented control: by source, by bot, by model", () => {
+  it("heads the bots' usage with large turns and a segmented control: by provider, by bot, by model", () => {
     const html = renderToStaticMarkup(createElement(UsageBreakdown, { usage, detail }));
     // #5987, the reference's usage card: the headline figure, the period in grey under it, then the rest
-    expect(html).toMatch(/text-\[26px\][^>]*data-usage-cycle-cost="">\$30\.00</);
+    expect(html).toMatch(/text-\[26px\][^>]*data-usage-cycle-turns="">9 turns</);
     // #6016: headline period matches the chart (last 30 days), not the calendar month alone
     expect(html).toMatch(/data-usage-period="">This month · \w+ \d+ to \w+ \d+, \d{4}</);
     const periodMatch = html.match(/data-usage-period="">This month · ([^<]+)</);
     const chartRange = html.match(/data-usage-chart-range=""[^>]*>([^<]+)</);
     expect(periodMatch?.[1]).toBe(chartRange?.[1]);
-    expect(html).toMatch(/data-usage-rest="">9 turns · <span data-usage-trend="50"/);
-    expect(html.indexOf("data-usage-cycle-cost")).toBeLessThan(html.indexOf("data-usage-period"));
-    expect(html.indexOf("data-usage-period")).toBeLessThan(html.indexOf("data-usage-rest"));
+    expect(html).not.toContain("data-usage-trend");
+    expect(html.indexOf("data-usage-cycle-turns")).toBeLessThan(html.indexOf("data-usage-period"));
+    expect(html).not.toContain("data-usage-rest");
     expect(html).toContain('role="group" class=');
     expect(html.match(/aria-pressed=/g)).toHaveLength(3);
-    expect(html.indexOf(">By source<")).toBeLessThan(html.indexOf(">By bot<"));
+    expect(html.indexOf(">By provider<")).toBeLessThan(html.indexOf(">By bot<"));
     expect(html.indexOf(">By bot<")).toBeLessThan(html.indexOf(">By model<"));
     // the coloured share bar, then a legend row per group with its share, then the chart
     expect(html).toContain("data-usage-share-bar");
-    expect(html).toContain('data-usage-list="source"');
+    expect(html).toContain('data-usage-list="provider"');
     expect(html).toContain("Engine one");
     expect(html.indexOf("data-usage-share-bar")).toBeLessThan(html.indexOf("data-usage-chart-card"));
     // one thin bar; the legend in equal columns (two when narrow, three otherwise), a coloured square per group
     expect(html).toMatch(/data-usage-share-bar="" class="[^"]*\bh-1\.5\b/);
-    expect(html).toMatch(/data-usage-list="source" class="[^"]*grid-cols-2[^"]*@\[520px\]:grid-cols-3/);
+    expect(html).toMatch(/data-usage-list="provider" class="[^"]*grid-cols-2[^"]*@\[520px\]:grid-cols-3/);
     expect(html).toMatch(/data-usage-swatch="" class="[^"]*rounded-\[2px\]/);
     // the period's chart is an area on the shared chart's grid, with day labels; no bars
     const today = new Date().toISOString().slice(0, 10);
-    const charted = renderToStaticMarkup(createElement(UsageBreakdown, { usage: { ...usage, days30: summary(30, 9, [{ key: `day:${today}`, label: today, turns: 9, costUsd: 30 }]) }, detail }));
+    const charted = renderToStaticMarkup(createElement(UsageBreakdown, { usage: { ...usage, days30: summary(30, 9, [{ key: `day:${today}`, label: today, turns: 9, costUsd: 30, apiCostUsd: 30 }]) }, detail }));
     expect(charted).toContain('data-usage-chart-area=""');
     expect(charted).toContain('data-usage-chart-days=""');
     expect(charted).not.toContain("rounded-t-[4px]");
@@ -450,10 +450,10 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html).toContain(">By model<");
   });
 
-  it("by source: the app's engine names, never a raw id; an unpriced engine says it is included and stays out of the share", () => {
+  it("by provider: the app's engine names, never a raw id; unpriced turns count toward shares without dollar amounts", () => {
     const byEngine = summary(30, 9, [
-      { key: "engine:piAgent", label: "piAgent", turns: 7, costUsd: null },
-      { key: "engine:claudeAgent", label: "claudeAgent", turns: 5, costUsd: 30 },
+      { key: "engine:piAgent", label: "piAgent", turns: 7, costUsd: 25, estimatedUsd: 25 },
+      { key: "engine:claudeAgent", label: "claudeAgent", turns: 5, costUsd: 30, apiCostUsd: 30 },
       { key: "engine:xai-voice", label: "xai-voice", turns: 38, costUsd: null },
       { key: "engine:openai-compat", label: "openai-compat", turns: 2, costUsd: null },
     ]);
@@ -463,12 +463,12 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html).toContain("xAI Voice");
     expect(html).toContain(">Pi<");
     expect(html).toContain("OpenAI-compatible");
-    expect(html).toContain("$30.00 · 100%");
-    // the unpriced ones: their turns and "Included in the plan", no percent
-    expect(html.match(/Included in the plan/g)).toHaveLength(3);
+    expect(html).toContain("5 turns · 10%");
+    expect(html).toContain("$30.00");
+    expect(html).not.toContain("$25.00");
     expect(html).toContain("38 turns");
-    // by cost, then turns: Claude Code first, then xAI Voice (38), Pi (7), the compatible server (2)
-    const order = ["Claude Code", "xAI Voice", ">Pi<", "OpenAI-compatible"].map((name) => html.indexOf(name));
+    // The largest groups by turns come first, even when unpriced.
+    const order = ["xAI Voice", ">Pi<", "Claude Code", "OpenAI-compatible"].map((name) => html.indexOf(name));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
@@ -476,18 +476,20 @@ describe("the reference's Usage page (#4095)", () => {
     const bots = renderToStaticMarkup(createElement(UsageBreakdown, { usage, detail, initialSegment: "bot" }));
     expect(bots).toContain('data-usage-list="bot"');
     expect(bots).toContain("Scout");
-    expect(bots).toContain("$20.00 · 67%");
+    expect(bots).toContain("6 turns · 67%");
+    expect(bots).toContain("$20.00");
     expect(bots).toContain("6 turns");
     const models = renderToStaticMarkup(createElement(UsageBreakdown, { usage, detail, initialSegment: "model" }));
     expect(models).toContain('data-usage-list="model"');
     expect(models).toContain("Model one");
-    // an older server without the by-source list offers the two others
+    // an older server without the by-provider list offers the two others
     const older = renderToStaticMarkup(createElement(UsageBreakdown, { usage, detail: { ...detail, byEngine: null } }));
+    expect(older).not.toContain(">By provider<");
     expect(older).not.toContain(">By source<");
     expect(older).toContain('data-usage-list="bot"');
   });
 
-  it("draws each engine window as a large percent with its bar and reset line, the refresh in the group's title row, an engine in error as a quiet line with Try again", () => {
+  it("draws each engine window as a large percent with its bar and reset line, only the first account and no refresh control", () => {
     const html = renderToStaticMarkup(createElement(PlanUsageView, {
       report: { providers: [
         { id: "claude", name: "Claude", driver: "claude", plan: "Max", ok: true, error: null, state: "windows", fiveHour: { available: true, remainingPercent: 66, usedPercent: 34, resetsAt: "2026-10-14T18:00:00Z" }, weekly: { available: true, remainingPercent: 54, usedPercent: 46, resetsAt: "2026-10-18T18:00:00Z" } },
@@ -495,18 +497,15 @@ describe("the reference's Usage page (#4095)", () => {
       ] },
       loading: false, now: NOW.getTime(), onRefresh: () => {},
     }));
-    const title = html.indexOf(">Usage limits</h3>");
-    const card = html.indexOf("data-settings-surface");
+    const title = html.indexOf(">My plans</h3>");
     expect(title).toBeGreaterThanOrEqual(0);
-    expect(html.indexOf("data-plan-refresh")).toBeGreaterThan(title);
-    expect(html.indexOf("data-plan-refresh")).toBeLessThan(card);
+    expect(html).not.toContain("data-plan-refresh");
+    expect(html).toContain("Show all 2 accounts");
+    expect(html).not.toContain('data-plan-row="grok"');
     expect(html.match(/data-limit-figure=""/g)).toHaveLength(2);
     expect(html).toContain(">34%</span>");
     expect(html).toContain(">46%</span>");
     expect(html.match(/data-limit-footer=""/g)).toHaveLength(2);
-    const error = html.slice(html.indexOf('data-plan-state="error"'));
-    expect(error).toContain("Could not reach Grok");
-    expect(error).not.toMatch(/^[^<]*<p[^>]*text-danger/);
-    expect(html).toMatch(/aria-label="Try again"[^>]*data-plan-retry=""/);
+    expect(html.indexOf('data-plan-window-kind="weekly"')).toBeLessThan(html.indexOf('data-plan-window-kind="fiveHour"'));
   });
 });

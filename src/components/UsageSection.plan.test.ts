@@ -9,6 +9,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import type { PlanProvider, PlanUsageReport } from "@/lib/plan-usage";
 
@@ -31,7 +32,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
       if (scene.cap) return scene.cap;
       throw new Error("not found");
     }
-    return { groups: [], total: { key: "total", label: "Total", turns: 4, costUsd: 12 } };
+    return { groups: [], total: { key: "total", label: "Total", turns: 4, costUsd: 12, apiCostUsd: 12 } };
   }),
   useStore: () => ({ state: { instances: [], bots: [], config: scene.config }, dispatch: () => {} }),
 }));
@@ -84,7 +85,7 @@ const roles = [
   { name: "admin solo", org: null, config: { viewer: { role: "owner" } } },
 ];
 
-describe("Réglages > Utilisation : Limites d'utilisation en tête de page", () => {
+describe("Réglages > Utilisation : Mes forfaits en tête de page", () => {
   for (const role of roles) {
     it(`${role.name} : Forfait avec la session de 5 heures et la semaine`, async () => {
       scene.org = role.org;
@@ -96,10 +97,11 @@ describe("Réglages > Utilisation : Limites d'utilisation en tête de page", () 
       expect(html.indexOf('data-settings-card="usage.plan"')).toBeGreaterThanOrEqual(0);
       expect(page.querySelector("[data-usage-cycle-cost]")?.textContent).toContain("12,00");
       const card = page.querySelector('[data-settings-card="usage.plan"]')!;
-      expect(card.textContent).toContain("Limites d'utilisation");
+      expect(card.textContent).toContain("Mes forfaits");
       expect(card.querySelector('[data-plan-row="claude"]')).not.toBeNull();
       expect(card.querySelector('[data-plan-window-kind="fiveHour"]')?.textContent).toContain("Session de 5 h");
-      expect(card.querySelector('[data-plan-window-kind="weekly"]')?.textContent).toContain("Se renouvelle le ");
+      expect(card.querySelector('[data-plan-window-kind="weekly"] [data-limit-footer]')?.textContent).toMatch(/\d/);
+      expect(card.querySelector("[data-plan-refresh]")).toBeNull();
       expect(card.textContent).toContain("27 % utilisé");
       expect(card.textContent).not.toContain("restant");
       expect(card.textContent).toContain("40 % utilisé");
@@ -147,7 +149,7 @@ describe("Réglages > Utilisation : Limites d'utilisation en tête de page", () 
     expect(card.querySelector('[data-plan-status="none"]')).not.toBeNull();
   });
 
-  it("fournisseur en erreur (429) : la ligne reste avec la raison et Réessayer (#1774)", async () => {
+  it("fournisseur en erreur (429) : la ligne reste avec la raison pendant la reprise automatique (#1774)", async () => {
     scene.org = ORG;
     scene.config = { viewer: { role: "admin" } };
     scene.plan = { providers: [{ ...claude, state: "error", ok: false, plan: null, failure: { kind: "http", status: 429 } }] };
@@ -155,7 +157,7 @@ describe("Réglages > Utilisation : Limites d'utilisation en tête de page", () 
     const row = page.querySelector('[data-plan-row="claude"]');
     expect(row).not.toBeNull();
     expect(row!.querySelector('[data-plan-state="error"]')?.textContent).toMatch(/limite les requêtes/);
-    expect(row!.querySelector("[data-plan-retry]")?.getAttribute("aria-label")).toBe("Réessayer");
+    expect(row!.querySelector("[data-plan-retry]")).toBeNull();
     expect(page.querySelector('[data-plan-status]')).toBeNull();
   });
 });
@@ -165,17 +167,15 @@ describe("Réglages > Utilisation : Limites d'utilisation en tête de page", () 
 // limit). Each is now said once: the cost as the bots' usage large figure,
 // the renewal on the spending limit's row (#4445: My plan is gone).
 describe("Réglages > Utilisation : chaque état dit une seule fois (#4095)", () => {
-  it("le coût du mois et le renouvellement n'apparaissent qu'une fois, limite de dépenses comprise", async () => {
+  it("les tours et le coût API restent visibles quand la limite de dépenses est cachée", async () => {
     scene.org = null;
     scene.config = { viewer: { role: "owner" } };
     scene.cap = { supported: true, minUsd: 1, cap: { month: "2026-10", monthlyUsd: 50, spentUsd: 12, percent: 24, warn: false, exceeded: false } };
     const page = await mount();
-    expect(page.querySelector('[data-usage-bar="cap"]')).not.toBeNull();
+    expect(page.querySelector('[data-usage-bar="cap"]')).toBeNull();
     expect(page.querySelectorAll("[data-usage-cost], [data-usage-cycle-cost]")).toHaveLength(1);
-    const text = page.textContent ?? "";
-    expect(text.match(/Se renouvelle le 1er/g)).toHaveLength(1);
+    expect(page.querySelector("[data-usage-cycle-turns]")?.textContent).toBe("4 tours");
+    expect(vi.mocked(api).mock.calls.some(([path]) => path === "/api/me/spend-cap")).toBe(false);
     expect(page.querySelector('[data-settings-card="usage.headline"]')).toBeNull();
-    const cap = page.querySelector('[data-settings-row="cap-state"]')!;
-    expect(cap.textContent).toContain("Se renouvelle le 1er");
   });
 });

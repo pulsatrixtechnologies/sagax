@@ -12,6 +12,7 @@ export interface PersonalUsageGroup {
   turns: number;
   costUsd: number | null;
   estimatedUsd?: number | null;
+  apiCostUsd?: number;
 }
 
 export interface PersonalUsageSummary {

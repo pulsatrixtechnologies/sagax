@@ -53,9 +53,9 @@ function Row({ line, tokens, numbers }: { line: DiffLine; tokens?: CodeToken[]; 
   );
 }
 
-export function CodingDiffFile({ file, open: forced }: { file: DiffFile; open?: number }) {
+export function CodingDiffFile({ file, open: forced, language, initiallyOpen }: { file: DiffFile; open?: number; language?: string; initiallyOpen?: boolean }) {
   const total = file.hunks.reduce((sum, hunk) => sum + hunk.lines.length, 0);
-  const [open, setOpen] = useState(total <= DIFF_OPEN_MAX_LINES);
+  const [open, setOpen] = useState(initiallyOpen ?? (total <= DIFF_OPEN_MAX_LINES));
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
   // A jump from the Changes band opens it (each jump a new nonce).
   useEffect(() => { if (forced !== undefined) setOpen(true); }, [forced]);
@@ -73,9 +73,12 @@ export function CodingDiffFile({ file, open: forced }: { file: DiffFile; open?: 
       >
         {open ? <ChevronDown size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" /> : <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />}
         <FileCode2 size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-        <span className="min-w-0 flex-1 truncate font-mono text-[12px]" title={file.path}>
-          {dir && <span className="text-ink-tertiary">{dir}</span>}
-          <span className="text-ink">{name}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-mono text-[12px]" title={file.path}>
+            {dir && <span className="text-ink-tertiary">{dir}</span>}
+            <span className="text-ink">{name}</span>
+          </span>
+          {language && <span className="block truncate text-[11px] text-ink-secondary">{language}</span>}
         </span>
         {file.status !== "modified" && <span data-coding-diff-status={file.status} className="shrink-0 rounded-md bg-control px-1.5 text-[11px] text-ink-secondary">{t(`code.diff.status.${file.status}` as "code.diff.status.added")}</span>}
         <span className="shrink-0 font-mono text-[11.5px] tabular-nums">

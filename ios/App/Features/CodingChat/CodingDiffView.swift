@@ -6,6 +6,7 @@ struct CodingDiffView: View {
     @Environment(\.themePalette) var themePalette
     let file: DiffFile
     var initiallyExpanded: Bool = true
+    var language: String?
 
     @State private var expanded = true
 
@@ -18,19 +19,27 @@ struct CodingDiffView: View {
                     Image(systemName: "doc.text")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.textSecondary)
-                    Text(verbatim: file.path)
-                        .font(Theme.Font.code)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if file.added > 0 {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: file.path)
+                            .font(Theme.Font.code)
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if let language {
+                            Text(verbatim: language)
+                                .font(Theme.Font.label)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if language != nil || file.added > 0 {
                         Text(verbatim: "+\(file.added)")
                             .font(Theme.Font.label)
                             .foregroundStyle(Theme.success)
                             .monospacedDigit()
                     }
-                    if file.removed > 0 {
+                    if language != nil || file.removed > 0 {
                         Text(verbatim: "-\(file.removed)")
                             .font(Theme.Font.label)
                             .foregroundStyle(Theme.danger)

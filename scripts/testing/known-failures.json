@@ -174,16 +174,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/voice/voice-fast-turn.e2e.test.ts",
-      "test": "a barge-in cuts the answer being written, and lines said meanwhile become one turn answering the newest",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/thread-capacity-api.test.ts",
       "test": "per-bot thread capacity through an isolated HTTP fixture > dispatches a hand-off into a free slot without waiting for whole-bot idle, and holds the next at capacity",
       "platforms": [

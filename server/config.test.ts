@@ -2117,6 +2117,30 @@ describe("credential env preference", () => {
     expect(loadConfig().xai?.key).toBe("env-xai");
   });
 
+  it.each([
+    ["xai", "XAI_API_KEY"],
+    ["anthropic", "SAGAX_ANTHROPIC_API_KEY"],
+    ["openai", "SAGAX_OPENAI_API_KEY"],
+    ["openaiCompat", "OPENAI_COMPAT_API_KEY"],
+    ["openrouter", "SAGAX_OPENROUTER_API_KEY"],
+    ["mistral", "MISTRAL_API_KEY"],
+    ["cerebras", "CEREBRAS_API_KEY"],
+    ["opencodeGo", "OPENCODE_API_KEY"],
+  ] as const)("keeps the saved %s key when the environment override is blank", (provider, variable) => {
+    const field = provider === "opencodeGo" ? "apiKey" : "key";
+    saveConfig({ [provider]: { [field]: "fixture-file-key" } });
+    try {
+      for (const blank of ["", "  "]) {
+        vi.stubEnv(variable, blank);
+        expect(loadConfig()[provider]).toMatchObject({ [field]: "fixture-file-key" });
+      }
+      vi.stubEnv(variable, "fixture-env-key");
+      expect(loadConfig()[provider]).toMatchObject({ [field]: "fixture-env-key" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("syncCredentialEnv keeps process.env in step with a credential save", () => {
     process.env.XAI_API_KEY = "boot-injected";
     process.env.BOX_TOKEN = "boot-injected";

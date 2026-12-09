@@ -1573,17 +1573,17 @@ export function loadConfig(): AppConfig {
       lastIgnoredConfigWarning = "";
     }
   }
-  // Env wins over the file for every credential. The desktop shell keeps
-  // these secrets OS-encrypted and hands them to this process as env at
-  // spawn, leaving config.json without the plaintext field — so the file
-  // value is the dev-mode (no desktop shell) fallback, not the primary.
+  // Env credentials take precedence. A blank model-engine variable supplies
+  // no override for a stored key. The desktop shell keeps credentials
+  // OS-encrypted and passes them as env at spawn, leaving no plaintext
+  // credential in config.json.
   // Anything that saves a credential mid-session must keep process.env in
   // step (syncCredentialEnv below), or the value injected at boot would
   // shadow the save until the next launch.
   cfg.mistral = { ...cfg.mistral };
-  if (process.env.MISTRAL_API_KEY !== undefined) cfg.mistral.key = process.env.MISTRAL_API_KEY;
+  if (process.env.MISTRAL_API_KEY?.trim()) cfg.mistral.key = process.env.MISTRAL_API_KEY;
   cfg.cerebras = { ...cfg.cerebras };
-  if (process.env.CEREBRAS_API_KEY !== undefined) cfg.cerebras.key = process.env.CEREBRAS_API_KEY;
+  if (process.env.CEREBRAS_API_KEY?.trim()) cfg.cerebras.key = process.env.CEREBRAS_API_KEY;
   cfg.groq = { ...cfg.groq };
   // Keep the workspace key separate from an operator's OpenCode Groq key.
   if (process.env.SAGAX_GROQ_API_KEY !== undefined) cfg.groq.key = process.env.SAGAX_GROQ_API_KEY;
@@ -1594,19 +1594,19 @@ export function loadConfig(): AppConfig {
   // Keep the workspace key separate from an operator's ambient DEEPSEEK_API_KEY.
   if (process.env.SAGAX_DEEPSEEK_API_KEY !== undefined) cfg.deepseek.key = process.env.SAGAX_DEEPSEEK_API_KEY;
   cfg.xai = { ...cfg.xai };
-  if (process.env.XAI_API_KEY !== undefined) cfg.xai.key = process.env.XAI_API_KEY;
+  if (process.env.XAI_API_KEY?.trim()) cfg.xai.key = process.env.XAI_API_KEY;
   // Deliberately not ANTHROPIC_API_KEY: a key in the server's own env is
   // never the workspace key, so an operator's stray variable cannot flip
   // every Claude bot onto pay-as-you-go billing.
   cfg.anthropic = { ...cfg.anthropic };
-  if (process.env.SAGAX_ANTHROPIC_API_KEY !== undefined) cfg.anthropic.key = process.env.SAGAX_ANTHROPIC_API_KEY;
+  if (process.env.SAGAX_ANTHROPIC_API_KEY?.trim()) cfg.anthropic.key = process.env.SAGAX_ANTHROPIC_API_KEY;
   if (process.env.SAGAX_ANTHROPIC_API_URL !== undefined) cfg.anthropic.url = process.env.SAGAX_ANTHROPIC_API_URL;
   cfg.openai = { ...cfg.openai };
-  if (process.env.SAGAX_OPENAI_API_KEY !== undefined) cfg.openai.key = process.env.SAGAX_OPENAI_API_KEY;
+  if (process.env.SAGAX_OPENAI_API_KEY?.trim()) cfg.openai.key = process.env.SAGAX_OPENAI_API_KEY;
   cfg.openrouter = { ...cfg.openrouter };
-  if (process.env.SAGAX_OPENROUTER_API_KEY !== undefined) cfg.openrouter.key = process.env.SAGAX_OPENROUTER_API_KEY;
+  if (process.env.SAGAX_OPENROUTER_API_KEY?.trim()) cfg.openrouter.key = process.env.SAGAX_OPENROUTER_API_KEY;
   cfg.openaiCompat = { ...cfg.openaiCompat };
-  if (process.env.OPENAI_COMPAT_API_KEY !== undefined) cfg.openaiCompat.key = process.env.OPENAI_COMPAT_API_KEY;
+  if (process.env.OPENAI_COMPAT_API_KEY?.trim()) cfg.openaiCompat.key = process.env.OPENAI_COMPAT_API_KEY;
   if (process.env.OPENAI_COMPAT_URL !== undefined) cfg.openaiCompat.url = process.env.OPENAI_COMPAT_URL;
   if (process.env.OPENAI_COMPAT_MODEL !== undefined) cfg.openaiCompat.model = process.env.OPENAI_COMPAT_MODEL;
   if (process.env.OPENAI_COMPAT_PROVIDER !== undefined) cfg.openaiCompat.provider = process.env.OPENAI_COMPAT_PROVIDER;
@@ -1614,7 +1614,7 @@ export function loadConfig(): AppConfig {
   cfg.box = { ...cfg.box };
   if (process.env.BOX_TOKEN !== undefined) cfg.box.token = process.env.BOX_TOKEN;
   cfg.opencodeGo = { ...cfg.opencodeGo };
-  if (process.env.OPENCODE_API_KEY !== undefined) cfg.opencodeGo.apiKey = process.env.OPENCODE_API_KEY;
+  if (process.env.OPENCODE_API_KEY?.trim()) cfg.opencodeGo.apiKey = process.env.OPENCODE_API_KEY;
   cfg.tts = { ...cfg.tts };
   if (process.env.SAGAX_TTS_KEY !== undefined) cfg.tts.key = process.env.SAGAX_TTS_KEY;
   // A preset ElevenLabs voice (Cloud Pro sets one) is only a default: a voice or

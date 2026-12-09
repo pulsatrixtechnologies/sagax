@@ -129,7 +129,7 @@ export interface PageCapCallDeps {
      * organization's, and their one Full access decision. */
     verdict(viewer: NonNullable<PageViewer>, call: { tool: string; mcpTool: string; summary: string; input: string; readOnly: boolean }): PageActVerdict;
     /** Every call, in the reader's action journal. */
-    journal?(input: { viewer: NonNullable<PageViewer>; pageId: string; mcpTool: string; summary: string; decision: "auto-approved" | "user-approved" | "auto-denied"; source: "connector-read" | "full-access" | "user" | "custom-rule" | "custom-rule-deny" }): void;
+    journal?(input: { viewer: NonNullable<PageViewer>; pageId: string; mcpTool: string; summary: string; decision: "auto-approved" | "user-approved" | "auto-denied"; source: "connector-read" | "full-access" | "user" | "custom-rule" | "custom-rule-deny" | "publication" }): void;
   };
   /** #6378: a connector read the page's own person just made, which their
    * page's data schedule runs again. */
@@ -157,6 +157,7 @@ export interface PageCapCallContext {
   who: { by: string; owner: boolean };
   role: StateRole;
   caps: PageCapabilities | null;
+  namedActionsOnly?: boolean;
   version: number | undefined;
   lang: "fr" | "en";
 }
@@ -293,6 +294,7 @@ export function createPageCapCalls(deps: PageCapCallDeps): { handle(ctx: PageCap
     const body = await ctx.readBody(ctx.req) as Record<string, unknown> | null;
     const outcome = await runPageConnectorCall(deps, {
       caps: ctx.caps,
+      namedActionsOnly: ctx.namedActionsOnly,
       version: ctx.version,
       scopeId: ctx.page.id,
       person: ctx.who.by,
@@ -334,6 +336,7 @@ export async function runPageConnectorCall(
   deps: Pick<PageCapCallDeps, "connectors" | "approvals">,
   env: {
     caps: PageCapabilities | null;
+    namedActionsOnly?: boolean;
     version: number | undefined;
     scopeId: string;
     person: string;
@@ -365,6 +368,7 @@ export async function runPageConnectorCall(
     return { kind: "refuse", status: target.reason === "no_connector" || target.reason === "no_tool" ? 404 : 503, code: target.reason === "no_connector" || target.reason === "no_tool" ? "not_found" : "unavailable", extra: { error: said } };
   }
   const { account, entry, toolId, mcpTool, outbound } = target;
+  if (outbound && (env.namedActionsOnly || env.caps.actions)) return { kind: "refuse", status: 403, code: "not_declared" };
   const summary = `${entry.name}: ${toolId} (${account.label})`;
   const journal = (decision: "auto-approved" | "user-approved" | "auto-denied", source: "connector-read" | "full-access" | "user" | "custom-rule" | "custom-rule-deny") => {
     try {

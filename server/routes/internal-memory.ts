@@ -10,7 +10,9 @@ import { z } from "zod";
 import { applySuggestion, commentsForModel, parseThreadText, suggestable } from "../../shared/page-threads.ts";
 import type { MausColor } from "../../shared/wire.ts";
 import { sameAudience } from "../bots/bot-visibility.ts";
-import { PAGE_LIMITS, type PageReplace } from "../../shared/published-pages.ts";
+import { pageCapabilitiesOf } from "../../shared/page-capabilities.ts";
+import type { PageAction } from "../../shared/page-actions.ts";
+import { PAGE_LIMITS, pageIsHtml, parsePageProposal, type PageKind, type PageReplace } from "../../shared/published-pages.ts";
 import { PAGE_SOURCE_READ_BYTES, botMayRevisePage, pageOwnerFor, pageSourceDigest, pageSourceRange, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "../pages/published-pages.ts";
 import { pageAddressFromLink } from "../pages/page-slug.ts";
 import type { PageRecordsCaller } from "../pages/page-records.ts";
@@ -111,6 +113,7 @@ export interface InternalMemoryDeps {
     designSystem?: string;
     designTokens?: unknown;
   }): { ok: true; page: { id: string; conversationOnly?: true }; version: { n: number; bytes?: number; sha256?: string } } | { ok: false; status: 400 | 404 | 409; error: string };
+  validatePageActions?(principalId: string | undefined, botId: string, actions: readonly PageAction[]): Promise<boolean>;
   getPage(id: string): InternalMemoryPage | null | undefined;
   getPageByAddress?(address: string): InternalMemoryPage | null | undefined;
   pageOrigin?(req: IncomingMessage): string;
@@ -323,63 +326,79 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
       // #4490: the bot's own card is held to the card rules, once per turn
       const refusal = botCardRefusal(body, `${capability.threadId}:${capability.generation}`);
       if (refusal) return json(res, 400, { error: refusal });
+      const preparePage = (proposal: Parameters<Parameters<InternalMemoryDeps["createCard"]>[0]["proposePage"]>[0]) => {
+        if (deps.isConfidentialThread(capability.threadId)) {
+          return { ok: false as const, status: 409 as const, error: "This is a confidential thread: no page is proposed from it. Give the result here in the conversation instead." };
+        }
+        // #3488: a file of the calling bot's own workspace, read by the
+        // server byte for byte (never another bot's, never out of it)
+        const { path: file, replace, ...rest } = proposal;
+        const owning = deps.botByThread(capability.threadId) ?? sender;
+        const ownerId = deps.isPerspicax() ? pageOwnerFor(deps.taskByThread(owning.id, capability.threadId), deps.botOwner(owning)) : undefined;
+        let raw = rest.content;
+        let kind = rest.kind;
+        if (replace) {
+          // #4099: the words of a passage changed in a page this proposal
+          // may revise (the rule of propose, so another person's page is
+          // never read), found once in its latest version
+          const page = rest.pageId ? deps.getPage(rest.pageId) : null;
+          const latest = page && botMayRevisePage(page, { botId: sender.id, threadId: capability.threadId, ownerId }) ? page.versions.at(-1) : undefined;
+          const read = page && latest ? deps.pageSource(page.id, latest.n) : null;
+          if (!read) return { ok: false as const, status: 404 as const, error: "page_id: no page of this conversation has that id. Leave it out to propose a new page." };
+          if (!suggestable(read.version.kind)) return { ok: false as const, status: 400 as const, error: "replace: Markdown and presentation pages only; send the whole page in content." };
+          const applied = applySuggestion(read.content, { quote: replace.quote, prefix: "", suffix: "" }, replace.with);
+          if (!applied.ok) {
+            return { ok: false as const, status: 400 as const, error: applied.reason === "ambiguous"
+              ? "replace: these words are in the page more than once; quote more of them, or send the whole page in content."
+              : "replace: these words are not in the latest version as written (page_comments action source reads it); or send the whole page in content." };
+          }
+          raw = applied.content;
+          // the page keeps its own kind: a passage never turns a document
+          // into a deck, nor the reverse, whatever kind the bot sent
+          kind = read.version.kind;
+        }
+        if (file !== undefined) {
+          try {
+            // #3612: plugins/<name>/... as workspace_read reads it (the
+            // calling bot's plugins for the person of this turn)
+            raw = readWorkspaceSourceFile(sender.id, file, PAGE_LIMITS.contentBytes, deps.scopedPluginFolders(sender, readerPerson(capability.threadId))).content;
+          } catch (error) {
+            if (error instanceof WorkspacePathError) return { ok: false as const, status: error.status === 404 ? 404 as const : 400 as const, error: `path: ${error.message}` };
+            throw error;
+          }
+          if (!raw.trim()) return { ok: false as const, status: 400 as const, error: `path: ${file} is empty.` };
+        }
+        const content = redactSecretsInText(raw);
+        return { ok: true as const, raw, input: {
+          ...rest,
+          kind,
+          title: redactSecretsInText(proposal.title),
+          content,
+          botId: sender.id,
+          threadId: capability.threadId,
+          ...(ownerId !== undefined ? { ownerId } : {}),
+        } };
+      };
+      const parsed = body && typeof body === "object" && "tool" in body && body.tool === "propose_page" ? parsePageProposal(body) : null;
+      const prepared = parsed?.ok ? preparePage(parsed.value) : null;
+      if (prepared?.ok && pageIsHtml(prepared.input.kind as PageKind)) {
+        const actions = pageCapabilitiesOf(prepared.input.content)?.actions ?? [];
+        if (actions.length && !await deps.validatePageActions?.(prepared.input.ownerId, sender.id, actions)) {
+          return json(res, 400, { error: "actions: the page owner's connector does not serve the required read and expected-value update." });
+        }
+        deps.requireActive(capability);
+      }
       const result = deps.createCard({
         bot: sender,
         threadId: capability.threadId,
         body,
         authored: (id) => deps.authored(capability.threadId, capability.generation, id),
         proposePage: (proposal) => {
-          if (deps.isConfidentialThread(capability.threadId)) {
-            return { ok: false as const, status: 409 as const, error: "This is a confidential thread: no page is proposed from it. Give the result here in the conversation instead." };
-          }
-          // #3488: a file of the calling bot's own workspace, read by the
-          // server byte for byte (never another bot's, never out of it)
-          const { path: file, replace, ...rest } = proposal;
-          const owning = deps.botByThread(capability.threadId) ?? sender;
-          const ownerId = deps.isPerspicax() ? pageOwnerFor(deps.taskByThread(owning.id, capability.threadId), deps.botOwner(owning)) : undefined;
-          let raw = rest.content;
-          let kind = rest.kind;
-          if (replace) {
-            // #4099: the words of a passage changed in a page this proposal
-            // may revise (the rule of propose, so another person's page is
-            // never read), found once in its latest version
-            const page = rest.pageId ? deps.getPage(rest.pageId) : null;
-            const latest = page && botMayRevisePage(page, { botId: sender.id, threadId: capability.threadId, ownerId }) ? page.versions.at(-1) : undefined;
-            const read = page && latest ? deps.pageSource(page.id, latest.n) : null;
-            if (!read) return { ok: false as const, status: 404 as const, error: "page_id: no page of this conversation has that id. Leave it out to propose a new page." };
-            if (!suggestable(read.version.kind)) return { ok: false as const, status: 400 as const, error: "replace: Markdown and presentation pages only; send the whole page in content." };
-            const applied = applySuggestion(read.content, { quote: replace.quote, prefix: "", suffix: "" }, replace.with);
-            if (!applied.ok) {
-              return { ok: false as const, status: 400 as const, error: applied.reason === "ambiguous"
-                ? "replace: these words are in the page more than once; quote more of them, or send the whole page in content."
-                : "replace: these words are not in the latest version as written (page_comments action source reads it); or send the whole page in content." };
-            }
-            raw = applied.content;
-            // the page keeps its own kind: a passage never turns a document
-            // into a deck, nor the reverse, whatever kind the bot sent
-            kind = read.version.kind;
-          }
-          if (file !== undefined) {
-            try {
-              // #3612: plugins/<name>/... as workspace_read reads it (the
-              // calling bot's plugins for the person of this turn)
-              raw = readWorkspaceSourceFile(sender.id, file, PAGE_LIMITS.contentBytes, deps.scopedPluginFolders(sender, readerPerson(capability.threadId))).content;
-            } catch (error) {
-              if (error instanceof WorkspacePathError) return { ok: false as const, status: error.status === 404 ? 404 as const : 400 as const, error: `path: ${error.message}` };
-              throw error;
-            }
-            if (!raw.trim()) return { ok: false as const, status: 400 as const, error: `path: ${file} is empty.` };
-          }
-          const content = redactSecretsInText(raw);
-          const proposed = deps.proposePublishedPage({
-            ...rest,
-            kind,
-            title: redactSecretsInText(proposal.title),
-            content,
-            botId: sender.id,
-            threadId: capability.threadId,
-            ...(ownerId !== undefined ? { ownerId } : {}),
-          });
+          const ready = prepared ?? preparePage(proposal);
+          if (!ready.ok) return ready;
+          const { raw, input } = ready;
+          const { content } = input;
+          const proposed = deps.proposePublishedPage(input);
           if (!proposed.ok) return proposed;
           // #3488: what was stored against what the bot gave (its file or
           // its text); every step that changed it on the way is named
@@ -387,7 +406,7 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
           const stored = proposed.version.sha256 && proposed.version.bytes !== undefined ? { bytes: proposed.version.bytes, sha256: proposed.version.sha256 } : pageSourceDigest(content);
           const changedBy = [
             ...(content !== raw ? ["secret_masked" as const] : []),
-            ...(stored.sha256 !== pageSourceDigest(content).sha256 && rest.kind === "design" ? ["design_system_applied" as const] : []),
+            ...(stored.sha256 !== pageSourceDigest(content).sha256 && input.kind === "design" ? ["design_system_applied" as const] : []),
           ];
           return {
             ok: true, pageId: proposed.page.id, version: proposed.version.n, ...stored,

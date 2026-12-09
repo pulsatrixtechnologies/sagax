@@ -134,7 +134,7 @@ export function createPageDataRefreshHost(getHost: () => Host) {
         for (const entry of pageLive.people(pageId)) {
           if (owner && entry.id.toLowerCase() !== owner) continue;
           for (const name of caps?.data ?? []) pageLive.data(pageId, entry.id, name);
-          for (const connector of Object.keys(caps?.connectors ?? {})) pageLive.connector(pageId, entry.id, connector);
+          for (const connector of new Set([...Object.keys(caps?.connectors ?? {}), ...(caps?.actions?.length ? ["perspicax"] : [])])) pageLive.connector(pageId, entry.id, connector);
         }
       },
       log: (line) => console.warn(line),

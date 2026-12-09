@@ -28,7 +28,7 @@ const config = boot();
 watchPageState(document.querySelector("iframe"), config);
 // what the page may ask of Sagax (#3413): the broker answers its messages with
 // this reader's own session; a page that declares nothing is unchanged
-const capabilities = config ? watchPageCapabilities(document.querySelector("iframe"), { ...(config.pageId ? { pageId: config.pageId } : {}), signedIn: Boolean(config.me), lang: config.lang }) : null;
+const capabilities = config ? watchPageCapabilities(document.querySelector("iframe"), { ...(config.pageId ? { pageId: config.pageId } : {}), version: config.version, signedIn: Boolean(config.me), lang: config.lang }) : null;
 const mount = document.getElementById(READER_ACTIONS_ID);
 if (config && mount) {
   createRoot(mount).render(<StrictMode><ReaderActions boot={config} broker={capabilities?.broker ?? null} /></StrictMode>);

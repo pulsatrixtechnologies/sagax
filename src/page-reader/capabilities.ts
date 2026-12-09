@@ -1,3 +1,5 @@
+import { PAGE_ACTION_REQUEST_ID, type PageActionResult } from "../../shared/page-actions";
+import { sendPageAction } from "./action-queue";
 // The wrapper's broker for a page's capabilities (#3413, lot 1b,
 // shared/page-capabilities.ts). The page's script (a sandboxed frame: no
 // network, no cookie, opaque origin) posts `sagax-cap` messages to its
@@ -332,6 +334,7 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
   const approvals = new Map<number, (choice: ApprovalChoice) => void>();
   const asking = new Map<string, Promise<ApprovalChoice>>();
   const pendingLinks = new Map<number, string>();
+  const actionRequests = new Map<string, Promise<PageActionResult>>();
 
   const post = (message: Record<string, unknown>) => {
     // an opaque origin cannot be named: the target is that one window
@@ -370,7 +373,7 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
     if (!body.refresh) return;
     set({ refresh: body.refresh });
     for (const name of state.reads.map((entry) => entry.name)) post({ type: CAP_EVENT_MESSAGE, cap: "data", name });
-    for (const name of Object.keys(state.caps?.connectors ?? {})) post({ type: CAP_EVENT_MESSAGE, cap: "connector", name });
+    for (const name of new Set([...Object.keys(state.caps?.connectors ?? {}), ...(state.caps?.actions?.length ? ["perspicax"] : [])])) post({ type: CAP_EVENT_MESSAGE, cap: "connector", name });
   };
 
   const askFirst = (name: string, shown?: string, how: Pick<PendingApproval, "by" | "always"> = { by: "org", always: true }): Promise<ApprovalChoice> => {
@@ -406,7 +409,7 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
       // the server names what a call wants to do (lot 7: the connector, its tool, the reader's account)
       // who asks, and whether Always allow may be kept, as the server said
       const by = said?.by === "person" || said?.by === "page" ? said.by : "org";
-      const choice = await askFirst(key, label ?? (typeof said?.label === "string" ? said.label.slice(0, 160) : undefined), { by, always: said?.always !== false });
+      const choice = await askFirst(key, label ?? (typeof said?.label === "string" ? said.label.slice(0, key.startsWith("action:") ? 2_000 : 160) : undefined), { by, always: said?.always !== false });
       await deps.api(`/api/pages/${encodeURIComponent(deps.pageId!)}/data-approvals/${encodeURIComponent(approvalId)}?lang=${deps.lang}`, { method: "POST", body: { answer: choice === "decline" ? "deny" : choice } });
       const read = !key.includes(":") && key !== "model";
       if (choice === "decline") throw Object.assign(new Error(deps.lang === "fr" ? (read ? "Tu as refusé cette lecture." : "Tu as refusé cette demande.") : (read ? "You declined this read." : "You declined this request.")), { code: "denied", reason: "declined", status: 403 });
@@ -584,7 +587,8 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
       const fromClick = event.userActivation?.isActive === true;
       await (started ??= load());
       const storeCap = request.cap.startsWith("store.");
-      const source = request.cap === "data.read" ? request.args?.name : storeCap ? request.args?.collection : request.cap === "connector.call" ? request.args?.connector : undefined;
+      const actionCap = request.cap.startsWith("actions.");
+      const source = request.cap === "data.read" || actionCap ? request.args?.name : storeCap ? request.args?.collection : request.cap === "connector.call" ? request.args?.connector : undefined;
       const tool = request.cap === "connector.call" ? request.args?.tool : undefined;
       if (request.cap === "connector.call" && (typeof source !== "string" || typeof tool !== "string")) {
         answer(id, { ok: false, error: "bad_request", message: "A connector and a tool are needed." });
@@ -629,6 +633,41 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
           if (question === null) answer(id, { ok: false, error: "bad_request", message: "A question needs a prompt." });
           else if (question === "too_large") answer(id, { ok: false, error: "too_large", message: "This question is too long for a page." });
           else answer(id, { ok: true, value: await withAskFirst("model", deps.lang === "fr" ? "une question à un modèle" : "a question to a model", () => deps.api(route("model"), { method: "POST", body: question })) });
+        } else if (actionCap) {
+          const mode = request.cap.slice("actions.".length);
+          const input = request.args ?? {};
+          const requestId = typeof input.requestId === "string" ? input.requestId : "";
+          const send = <T,>(path: string, body: Record<string, unknown>) => deps.api<T>(route(`actions/${path}`), { method: "POST", body });
+          const status = () => send<PageActionResult | null>("status", { requestId });
+          receivedData = true;
+          if (mode === "read") {
+            const value = await withAskFirst(`action-read:${String(source)}:${String(input.rowId)}`, undefined, () => send("read", input));
+            answer(id, { ok: true, value });
+          } else if (!PAGE_ACTION_REQUEST_ID.test(requestId) || (mode === "run" && !fromClick)) {
+            answer(id, { ok: false, error: "bad_request", message: deps.lang === "fr" ? "Enregistre depuis le bouton de la ligne." : "Save from the row's button." });
+          } else if (mode === "status") {
+            answer(id, { ok: true, value: [...actionRequests.keys()].some((key) => key.startsWith(`${requestId}:`)) ? { requestId, state: "pending" } : await status() });
+          } else {
+            // Compare the payload as well as the key. The server repeats this check.
+            const queued = JSON.stringify(input);
+            const queueKey = `${requestId}:${queued}`;
+            let pending = actionRequests.get(queueKey);
+            if (!pending) {
+              const frame = event.source;
+              const run = () => {
+                if (deps.frame() !== frame) return Promise.resolve({ requestId, state: "refused" as const, reason: "page_closed" });
+                return withAskFirst(`action:${requestId}`, undefined, () => send<PageActionResult>("run", { ...input, click: true }));
+              };
+              pending = sendPageAction(run, () => deps.frame() === frame, { requestId, state: "refused", reason: "page_closed" }).finally(() => actionRequests.delete(queueKey));
+              actionRequests.set(queueKey, pending);
+            }
+            try {
+              answer(id, { ok: true, value: await pending });
+            } catch (cause) {
+              const failure = capFailure(cause);
+              answer(id, { ok: true, value: { requestId, state: "refused", reason: failure.reason ?? failure.error, message: failure.message } });
+            }
+          }
         } else if (request.cap === "connector.call") {
           // lot 7: the reader's own connector; a change only from their click
           const call = { connector: source as string, tool: tool as string, arguments: request.args?.arguments && typeof request.args.arguments === "object" ? request.args.arguments : {}, click: fromClick };
@@ -674,7 +713,8 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
       post({ type: CAP_EVENT_MESSAGE, cap: "store", name });
     },
     connectorChanged(name) {
-      if (!state.caps?.connectors || !Object.prototype.hasOwnProperty.call(state.caps.connectors, name)) return;
+      const actionReads = name === "perspicax" && state.caps?.actions?.length;
+      if (!actionReads && !Object.hasOwn(state.caps?.connectors ?? {}, name)) return;
       post({ type: CAP_EVENT_MESSAGE, cap: "connector", name });
     },
     refocused() {
@@ -718,12 +758,13 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
  * data (capture phase, before the inline handler), turns the live stream's
  * `data` event and the window's focus into one read again each, and starts
  * by asking the server what this version declares. No timer. */
-export function watchPageCapabilities(frame: HTMLIFrameElement | null, input: { pageId?: string; signedIn: boolean; lang: "fr" | "en" }): { broker: CapabilityBroker; stop(): void } | null {
+export function watchPageCapabilities(frame: HTMLIFrameElement | null, input: { pageId?: string; version?: number; signedIn: boolean; lang: "fr" | "en" }): { broker: CapabilityBroker; stop(): void } | null {
   if (!frame) return null;
   const broker = createCapabilityBroker({
     frame: () => frame.contentWindow,
     api: <T,>(path: string, init?: { method: "POST" | "PUT" | "DELETE"; body?: unknown }) => readerApi<T>(path, init),
     ...(input.pageId ? { pageId: input.pageId } : {}),
+    ...(input.version !== undefined ? { version: input.version } : {}),
     signedIn: input.signedIn,
     lang: input.lang,
     openUrl: (url) => { window.open(url, "_blank", "noopener,noreferrer"); },

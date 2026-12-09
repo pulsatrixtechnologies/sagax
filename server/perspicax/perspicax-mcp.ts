@@ -357,6 +357,8 @@ export interface PerspicaxRoutineSession {
   tools: ReadonlySet<string>;
   /** The served tools Perspicax marks read-only (readOnlyHint, or known reads). */
   readOnly: ReadonlySet<string>;
+  schemas: ReadonlyMap<string, Json>;
+  callExact(name: string, args: Json): Promise<PerspicaxToolAnswer>;
   call(name: string, args: Record<string, unknown>): Promise<PerspicaxToolAnswer>;
 }
 
@@ -934,7 +936,7 @@ export class PerspicaxMcp {
    * #4304: `via` "session" backs it with the person's own sign-in instead
    * (what they do themselves outside any turn, such as End call on a live
    * call's card). */
-  async withRoutineSession<T>(principalId: string, botId: string, signal: AbortSignal, fn: (session: PerspicaxRoutineSession) => Promise<T>, via: Entry["source"] = "delegation"): Promise<T | null> {
+  async withRoutineSession<T>(principalId: string, botId: string, signal: AbortSignal, fn: (session: PerspicaxRoutineSession) => Promise<T>, via: Entry["source"] = "delegation", confirm?: (message: string) => Promise<"allow" | "deny" | "timeout">): Promise<T | null> {
     const principal = principalId.trim();
     const link = this.options.link();
     const subject = principal ? this.options.subjectOf(principal) : null;
@@ -952,7 +954,21 @@ export class PerspicaxMcp {
         headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${exchanged.token}`, ...(session ? { "mcp-session-id": session } : {}) },
         body: JSON.stringify({ jsonrpc: "2.0", ...(method === "notifications/initialized" ? {} : { id }), method, params }) });
       session = response.headers.get("mcp-session-id") ?? session;
-      const text = await response.text();
+      const onRequest = confirm ? async (frame: Json) => {
+        const params = isObject(frame.params) ? frame.params : {};
+        const message = typeof params.message === "string" ? params.message.trim() : "";
+        const decision = frame.method === "elicitation/create" && message && isGoForm(params.requestedSchema)
+          ? await confirm(message.slice(0, 2_000)).catch(() => "deny")
+          : "deny";
+        const result = frame.method === "ping" ? {} : decision === "allow"
+          ? { action: "accept", content: { decision: "allow" } }
+          : { action: decision === "timeout" ? "cancel" : "decline" };
+        const ack = await this.fetcher(link.mcpEndpoint(), { method: "POST", redirect: "error", signal, headers: {
+          "content-type": "application/json", authorization: `Bearer ${exchanged.token}`, ...(session ? { "mcp-session-id": session } : {}),
+        }, body: JSON.stringify({ jsonrpc: "2.0", id: frame.id, result }) });
+        await ack.body?.cancel();
+      } : undefined;
+      const text = await readBounded(response, PERSPICAX_RELAY_MAX_BYTES, onRequest);
       if (!response.ok) throw new Error(`Perspicax watch HTTP ${response.status}`);
       if (method === "notifications/initialized") return {};
       const body = parseMcpBody(text, id);
@@ -960,19 +976,23 @@ export class PerspicaxMcp {
       return body;
     };
     try {
-      await rpc("initialize", { protocolVersion: PERSPICAX_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: `Sagax proactive watch (${botId}; ${randomUUID()})`, version: this.options.version } });
+      await rpc("initialize", { protocolVersion: PERSPICAX_PROTOCOL_VERSION, capabilities: confirm ? { elicitation: { form: {} } } : {}, clientInfo: { name: `Sagax proactive watch (${botId}; ${randomUUID()})`, version: this.options.version } });
       await rpc("notifications/initialized", {});
       // every page, with the read-only marks of each (a partial catalog decides no name)
-      const readCatalog = async (): Promise<{ names: Set<string>; readOnly: Set<string> }> => {
+      const readCatalog = async (): Promise<{ names: Set<string>; readOnly: Set<string>; schemas: Map<string, Json> }> => {
         const pages: Json[] = [];
+        const schemas = new Map<string, Json>();
         const names = new Set(await readToolPages(async (cursor) => {
           const body = await rpc("tools/list", cursor ? { cursor } : {});
           const result = isObject(body.result) ? body.result : null;
           if (!result || !Array.isArray(result.tools)) throw new Error("Perspicax watch returned an invalid tool list.");
           pages.push(body);
+          for (const tool of result.tools.filter(isObject)) {
+            if (typeof tool.name === "string" && isObject(tool.inputSchema)) schemas.set(tool.name, tool.inputSchema);
+          }
           return { names: result.tools.filter(isObject).map((tool) => String(tool.name)), nextCursor: result.nextCursor };
         }));
-        return { names, readOnly: new Set([...pages.flatMap((page) => perspicaxReadOnlyToolsOf(page)), ...[...names].filter((name) => PERSPICAX_READ_ONLY_TOOLS.has(name))]) };
+        return { names, schemas, readOnly: new Set([...pages.flatMap((page) => perspicaxReadOnlyToolsOf(page)), ...[...names].filter((name) => PERSPICAX_READ_ONLY_TOOLS.has(name))]) };
       };
       const first = await readCatalog();
       const tools = first.names;
@@ -1017,7 +1037,11 @@ export class PerspicaxMcp {
           return { ok: false, code: "unreachable", error: error instanceof Error ? error.message.slice(0, 160) : "Perspicax is unavailable" };
         }
       };
-      return await fn({ tools, readOnly, call });
+      const callExact = async (name: string, args: Json): Promise<PerspicaxToolAnswer> => {
+        if (!tools.has(name)) return { ok: false, code: "profile_not_mounted", error: "This tool is no longer served." };
+        return read(await rpc("tools/call", { name, arguments: args }));
+      };
+      return await fn({ tools, readOnly, schemas: first.schemas, callExact, call });
     } finally {
       if (session) await this.fetcher(link.mcpEndpoint(), { method: "DELETE", redirect: "error", signal: AbortSignal.timeout(200), headers: { authorization: `Bearer ${exchanged.token}`, "mcp-session-id": session } }).then(response => response.body?.cancel()).catch(reportBackgroundError);
       void link.revokeExchanged(exchanged.token).catch(reportBackgroundError);

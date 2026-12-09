@@ -34,7 +34,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
       {target && (
         <button type="button" data-approval-reminder="" onClick={() => {
           if (!target.isConnected || target.closest('[inert], [aria-hidden="true"]')) return;
-          target.scrollIntoView({ block: "center" });
+          (target.querySelector("[data-approval-buttons]") ?? target).scrollIntoView({ block: "center" });
           target.focus({ preventScroll: true });
         }} className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-composer px-3 text-[12px] text-ink-secondary ring-1 ring-composer-ring hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
           <CornerLeftUp size={13} aria-hidden="true" />

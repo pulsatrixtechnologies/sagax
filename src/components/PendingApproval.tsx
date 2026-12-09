@@ -436,6 +436,10 @@ function OrgAlwaysAllowOff() {
   );
 }
 
+function focusTeamSetupDismiss(button: HTMLButtonElement | null) {
+  button?.focus();
+}
+
 export function PendingApprovalActions({
   pending,
   threadId,
@@ -443,6 +447,7 @@ export function PendingApprovalActions({
   onCancelTurn,
   variant = "composer",
   canRemember = true,
+  active = true,
   onDecided,
   onDecideFailed,
   ruleDecision,
@@ -456,6 +461,7 @@ export function PendingApprovalActions({
    * the same remembered grants as the composer's row */
   variant?: "composer" | "inbox" | "inline";
   canRemember?: boolean;
+  active?: boolean;
   /** told once an answer was sent (the Approvals screen shows what follows) */
   onDecided?: (behavior: "allow" | "deny") => boolean | void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
@@ -712,14 +718,14 @@ export function PendingApprovalActions({
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={variant}>
+    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined}>
       {appLine}
       {riskHint}
       <div className={cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>
         <button
           type="button"
           onClick={() => decide("deny")}
-          autoFocus={isTeamSetup}
+          ref={active && isTeamSetup ? focusTeamSetupDismiss : undefined}
           className={cn(ASK_CHIP, variant === "inline" ? "me-auto bg-ink/[0.07] text-ink" : "border-transparent bg-ink/[0.07] text-danger hover:bg-danger/10")}
         >
           {denyLabel}

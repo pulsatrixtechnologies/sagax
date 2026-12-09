@@ -21,7 +21,6 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const dispatch = useStoreDispatch();
   const ref = useRef<HTMLDivElement>(null);
   const key = approvalSurfaceKey(message);
-  useApprovalSurface(ref, fallback ? [] : [key], false);
   const { locations, staticMarkup } = useApprovalLocations();
   const surface = fallback?.source ?? ref.current;
   const canAnswer = staticMarkup || Boolean(surface && locations.get(key)?.element === surface);
@@ -39,6 +38,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const [now, setNow] = useState(Date.now);
   const deadline = message.card?.expiresAt;
   const seconds = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
+  useApprovalSurface(ref, fallback || seconds === 0 ? [] : [key], false);
   useEffect(() => {
     if (deadline === undefined || seconds === 0) return;
     const timer = setTimeout(() => setNow(Date.now()), Math.min(1000, Math.max(0, deadline - Date.now())));
@@ -64,9 +64,13 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
           </time>
         </div>
       )}
-      {canAnswer && seconds !== 0 && (heldXDraftOf(message)
-        ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
-        : <PendingApprovalActions variant="inline" canRemember={!fallback || Boolean(bot)} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />)}
+      {(!fallback || canAnswer) && seconds !== 0 && (
+        <div data-approval-buttons="" inert={!canAnswer} className="[&[inert]]:invisible">
+          {heldXDraftOf(message)
+            ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
+            : <PendingApprovalActions variant="inline" active={canAnswer} canRemember={!fallback || Boolean(bot)} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
+        </div>
+      )}
     </div>
   );
 }

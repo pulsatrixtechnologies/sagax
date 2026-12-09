@@ -3013,8 +3013,8 @@ Electron restart (no HMR); launch-test them before committing.
 
 La carte nomme le bot, montre les faits de l'appel ainsi que l'échéance du
 serveur quand elle existe. Les actions de décision restent dans la carte.
-Quand elle sort de l'écran, le composeur affiche la même carte avec ses actions et
-un lien vers le message chargé. Si le fil est couvert, les actions suivent le
+Si un de ses boutons actifs est hors de portée, le composeur affiche la même carte
+avec ses actions et un lien vers les boutons de la carte chargée. Si le fil est couvert, les actions suivent le
 composeur en avant-plan ou le rappel de la fenêtre. Les Réglages les suspendent
 jusqu'à leur fermeture.
 

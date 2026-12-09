@@ -16,7 +16,7 @@ export function mockApprovalGeometry({ visible, width, cover }: {
     const card = this.closest(transcript);
     if (!card) return original.call(this);
     const offset = visible() ? 100 + Array.from(document.querySelectorAll(transcript)).indexOf(card) * 100 : -500;
-    const buttons = Array.from(card.querySelectorAll("[data-approval-actions] button"));
+    const buttons = Array.from(card.querySelectorAll("[data-approval-buttons] button"));
     const index = buttons.indexOf(this);
     return index === -1 ? new DOMRect(0, offset, 200, 80) : new DOMRect(index * 20, offset + 48, 20, 20);
   });
@@ -24,7 +24,7 @@ export function mockApprovalGeometry({ visible, width, cover }: {
     elementsFromPoint: { configurable: true, value: (x: number, y: number) => {
       const covering = cover?.();
       if (covering && x >= 0 && y >= 0) return [covering];
-      return y < 0 ? [] : Array.from(document.querySelectorAll(`${transcript} [data-approval-actions] button, ${transcript}`))
+      return y < 0 ? [] : Array.from(document.querySelectorAll(`${transcript} [data-approval-buttons] button, ${transcript}`))
         .filter((element) => {
           const rect = element.getBoundingClientRect();
           return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;

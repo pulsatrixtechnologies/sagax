@@ -16,6 +16,9 @@ let answered = new Set<string>();
 const reserved = new Set<string>();
 const listeners = new Set<() => void>();
 let frame: number | undefined;
+let stopWatching: (() => void) | undefined;
+let resizeObserver: ResizeObserver | undefined;
+const motion = new Set<Animation>();
 let snapshot = {
   locations: new Map<string, Location>(),
   destinations: new Map<HTMLElement, Destination>(),
@@ -35,22 +38,32 @@ function live(element: HTMLElement) {
   return element.isConnected && !element.closest(blocked);
 }
 
-function hit(element: HTMLElement, edge: "top" | "middle" | "bottom") {
+function hit(element: HTMLElement) {
   const { left, top, width, height } = element.getBoundingClientRect();
   if (width <= 0 || height <= 0) return null;
-  const inset = Math.min(8, height / 2);
-  const y = edge === "top" ? top + inset : edge === "bottom" ? top + height - inset : top + height / 2;
   const document = element.ownerDocument;
   const x = left + width / 2;
+  const y = top + height / 2;
   if (element.closest(rescue)) return document.elementFromPoint?.(x, y) ?? null;
   return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue)) ?? null;
 }
 
-/** Hit testing accounts for clipping, stacking and overlays that have no slot. */
+/** Probe the real controls at their laid-out positions. The inactive set
+ * keeps its geometry, but stays invisible and inert outside this sync read. */
 function onScreen(element: HTMLElement) {
-  if (!element.contains(hit(element, "top")) || !element.contains(hit(element, "bottom"))) return false;
-  const actions = element.querySelectorAll<HTMLElement>('[data-approval-actions] button:not(:disabled)');
-  return Array.from(actions).every((button) => button.contains(hit(button, "middle")));
+  const group = element.querySelector<HTMLElement>("[data-approval-buttons]");
+  if (!group) return false;
+  const buttons = group.querySelectorAll<HTMLElement>(
+    'button:not(:disabled):not([data-x-draft] button), [data-x-discard]:not(:disabled), [data-x-post-button]:not(:disabled)',
+  );
+  if (!buttons.length) return false;
+  const inert = group.hasAttribute("inert");
+  if (inert) group.removeAttribute("inert");
+  try {
+    return Array.from(buttons).every((button) => button.contains(hit(button)));
+  } finally {
+    if (inert) group.setAttribute("inert", "");
+  }
 }
 
 function frontLayers() {
@@ -73,7 +86,7 @@ function sameEntries<K, V>(before: Map<K, V>, after: Map<K, V>, equal: (a: V, b:
   });
 }
 
-function publish() {
+function publish({ deferFallback = false } = {}) {
   const locations = new Map<string, Location>();
   const destinations = new Map<HTMLElement, Destination>();
   const jumps = new Map<string, HTMLElement>();
@@ -91,7 +104,7 @@ function publish() {
     if (scope) {
       const dock = sheet ? surface : element.closest("[data-composer-dock]") ?? element.parentElement;
       const anchor = dock?.querySelector<HTMLElement>(entryControl);
-      const cover = anchor && hit(anchor, "middle");
+      const cover = anchor && hit(anchor);
       if (dock && cover && !dock.contains(cover) && scope.contains(cover)) {
         destinations.set(element, { node: scope, floating: true });
       } else if (sheet && !native) {
@@ -102,7 +115,9 @@ function publish() {
       if (!choices.has(id) || (native && !choices.get(id)?.native)) choices.set(id, { source, surface, native });
     }
   }
-  for (const [id, { source }] of choices) if (!answered.has(id)) locations.set(id, source);
+  for (const [id, { source }] of choices) {
+    if (!answered.has(id) && (!deferFallback || snapshot.locations.get(id)?.element === source.element)) locations.set(id, source);
+  }
   for (const source of sources.values()) {
     const { element } = source;
     if (modal || source.fallback || !live(element)) continue;
@@ -129,21 +144,79 @@ function publish() {
   for (const listener of listeners) listener();
 }
 
-// A layer can arrive through a portal or move through CSS without changing
-// transcript geometry. Recheck while a pending surface is mounted.
-function sample() {
-  frame = undefined;
-  publish();
-  if (sources.size && frame === undefined) frame = requestAnimationFrame(sample);
+function requestSample() {
+  if (frame === undefined) frame = requestAnimationFrame(() => {
+    frame = undefined;
+    publish();
+    for (const animation of motion) {
+      if (animation.playState !== "running") motion.delete(animation);
+    }
+    if (motion.size && stopWatching) requestSample();
+  });
+}
+
+// An approval can move with its scroller, a portal, a resize, or an
+// animating overlay. Coalesce those changes and leave a static chat idle.
+function watchLayout() {
+  const listener = () => requestSample();
+  const events = ["scroll", "resize", "load", "transitionend", "transitioncancel", "animationend", "animationcancel"];
+  for (const event of events) window.addEventListener(event, listener, true);
+  const moving = (event: Event) => {
+    if (!(event.target instanceof Element)) return;
+    for (const animation of event.target.getAnimations()) {
+      const effect = animation.effect;
+      if (!(effect instanceof KeyframeEffect) || !Number.isFinite(effect.getComputedTiming().endTime)) continue;
+      if (effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) =>
+        /^(transform|translate|rotate|scale|width|height|minWidth|maxWidth|minHeight|maxHeight|inset|top|left|right|bottom|margin|padding|grid|clip|visibility|zIndex)/.test(property)))) {
+        motion.add(animation);
+      }
+    }
+    requestSample();
+  };
+  window.addEventListener("transitionstart", moving, true);
+  window.addEventListener("animationstart", moving, true);
+  const mutations = new MutationObserver((entries) => {
+    if (entries.some(({ target, attributeName }) =>
+      attributeName !== "inert" || !(target as Element).hasAttribute("data-approval-buttons"))) requestSample();
+  });
+  mutations.observe(document.documentElement, {
+    subtree: true, childList: true, characterData: true,
+    attributeFilter: ["class", "style", "inert", "aria-hidden", "hidden", "open"],
+  });
+  resizeObserver = new ResizeObserver(listener);
+  document.fonts?.addEventListener("loadingdone", listener);
+  return () => {
+    for (const event of events) window.removeEventListener(event, listener, true);
+    window.removeEventListener("transitionstart", moving, true);
+    window.removeEventListener("animationstart", moving, true);
+    motion.clear();
+    mutations.disconnect();
+    resizeObserver?.disconnect();
+    resizeObserver = undefined;
+    document.fonts?.removeEventListener("loadingdone", listener);
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+  };
 }
 
 function update() {
-  publish();
-  if (sources.size && frame === undefined) frame = requestAnimationFrame(sample);
-  if (!sources.size && frame !== undefined) {
-    cancelAnimationFrame(frame);
-    frame = undefined;
+  const pending = [...sources.values()].some(({ ids }) => ids.some((id) => !answered.has(id)));
+  if (pending) {
+    stopWatching ??= watchLayout();
+    resizeObserver?.disconnect();
+    for (const { element } of sources.values()) {
+      resizeObserver?.observe(element);
+      const scope = element.closest(column) ?? element.parentElement;
+      if (scope) resizeObserver?.observe(scope);
+    }
+    requestSample();
+  } else {
+    stopWatching?.();
+    stopWatching = undefined;
   }
+  // Let the transcript finish its first scroll and layout before adding a
+  // reminder. Existing surfaces still withdraw synchronously when covered.
+  publish({ deferFallback: pending });
 }
 
 /** A covering layer registers the slot where the underlying chat's cards go.
@@ -177,7 +250,7 @@ export function reserveApproval(id: string, source?: HTMLElement) {
 export function settleApproval(id: string) {
   reserved.delete(id);
   answered = new Set(answered).add(id);
-  publish();
+  update();
 }
 
 export function reopenApproval(id: string) {
@@ -185,7 +258,7 @@ export function reopenApproval(id: string) {
   if (!answered.has(id)) return;
   answered = new Set(answered);
   answered.delete(id);
-  publish();
+  update();
 }
 
 export function useApprovalSurface(ref: RefObject<HTMLElement | null>, ids: readonly string[], fallback: boolean) {

@@ -63,6 +63,20 @@ it("shows the real arguments and sends a durable rule from its own Always allow 
   }));
 });
 
+it("focuses the team setup dismissal when its inline actions become live", () => {
+  const message = held(Date.now() + 60_000);
+  show({ ...message, id: "team-setup", card: {
+    ...message.card!, options: ["Apply", "Cancel"], teamSetupRequest: {
+      version: 1, requestId: "request", botId: bot.id, threadId: "report-thread",
+      reason: "Set up a review team", createdAt: 1, requesterRevision: "1",
+      operations: [], newTeams: ["Review"],
+    },
+  } });
+  const dismiss = host.querySelector("[data-approval-actions] button");
+  expect(dismiss?.textContent).toBe("Cancel");
+  expect(document.activeElement).toBe(dismiss);
+});
+
 it("shows the expired state without active decision controls", () => {
   show(held(Date.now() - 1000));
   expect(host.textContent).toContain("Expired");

@@ -114,6 +114,7 @@ async function renderItems(items: ServedWaitingItem[], approvals: Pending[] = []
   const tree: ReactNode = createElement(BotEditorStore, { value: value as never, children: createElement(Harness, { items, approvals, room, inline }) });
   await act(async () => { root!.render(tree); });
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+  await flush();
 }
 
 async function render(approvals: Pending[], questions: Message[], requests: Message[] = [], topics: Array<{ threadId: string; messages: Message[] }> = [], room?: Room) {
@@ -680,12 +681,13 @@ describe("the composer with inline approvals", () => {
     const item = served(pending.message, "task-thread");
     await renderItems([item], [], undefined, { transcript: pending, taskHead: pending });
     const target = host.querySelector<HTMLElement>("[data-chat-column] [data-inline-approval]")!;
-    const scroll = vi.spyOn(target, "scrollIntoView");
+    const scroll = vi.spyOn(target.querySelector("[data-approval-buttons]")!, "scrollIntoView");
     expect(host.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
     await act(async () => host.querySelector<HTMLButtonElement>("[data-approval-reminder]")!.click());
     expect(scroll).toHaveBeenCalledWith({ block: "center" });
     expect(document.activeElement).toBe(target);
     viewport.visible = true;
+    window.dispatchEvent(new Event("scroll"));
     await renderItems([item], [], undefined, { transcript: pending, taskHead: pending });
     await flush();
     expect(host.querySelector("[data-approval-reminder]")).toBeNull();

@@ -12,8 +12,8 @@
 //
 //   1. allow a live card once — it settles, exactly one decision is logged,
 //      and no "Couldn't deliver" message appears;
-//   2. respond again with the same requestId — still ok, and the transcript
-//      gains no "Couldn't deliver" message;
+//   2. answer with the opposite decision from a second client — no effect.
+//      Both live clients see the first decision in their transcript;
 //   3. respond with a requestId that was never issued — the message DOES
 //      appear, so the same guard still tells the truth about a genuinely
 //      unknown request.
@@ -26,6 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { DecisionRow } from "./decision-log.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { openSse } from "./testing/sse.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
@@ -111,7 +112,7 @@ posixOnly("a replayed respond for a settled card", () => {
     await removeTempDir(home);
   });
 
-  it("appends no couldn't-deliver message on replay, but still reports an unknown request", async () => {
+  it("settles both live clients on the first decision and still reports an unknown request", async () => {
     const created = await api("POST", "/api/bots", { name: "Replayed" });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const bot = created.body.bot as { id: string; threadId: string };
@@ -119,28 +120,38 @@ posixOnly("a replayed respond for a settled card", () => {
     const patched = await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "grok", model: "fake-model" }, approvalMode: "ask" });
     expect(patched.status).toBe(200);
 
-    const sent = await api("POST", `/api/bots/${bot.id}/messages`, { text: "run it", threadId: bot.threadId });
-    expect(sent.status, JSON.stringify(sent.body)).toBe(202);
-    const card = await openCard(bot.threadId);
-    expect(card, `no approval card appeared:\n${log.slice(-2_000)}`).not.toBeNull();
-    const requestId = card.card.requestId as string;
+    const firstClient = await openSse(`${BASE}/api/events`);
+    try {
+      const secondClient = await openSse(`${BASE}/api/events`);
+      try {
+        const sent = await api("POST", `/api/bots/${bot.id}/messages`, { text: "run it", threadId: bot.threadId });
+        expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+        const card = await openCard(bot.threadId);
+        expect(card, `no approval card appeared:\n${log.slice(-2_000)}`).not.toBeNull();
+        const requestId = card.card.requestId as string;
+        const isCardFrame = (frame: any) => frame.threadId === bot.threadId && frame.message?.card?.requestId === requestId;
+        const clients = [firstClient, secondClient];
+        await Promise.all(clients.map((client) => client.until((frame) => isCardFrame(frame) && !frame.message.card.answered)));
 
-    const first = await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId, behavior: "allow" });
-    expect(first.status, JSON.stringify(first.body)).toBe(200);
-    expect(first.body.outcome).not.toBe("unavailable");
-    const settled = await waitFor(async () =>
-      (await messages(bot.threadId)).find((m) => m.card?.requestId === requestId && m.card.answered) ?? null);
-    expect(settled?.card.answered).toBe("allow");
-    expect(await undelivered(bot.threadId)).toHaveLength(0);
+        const first = await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId, behavior: "allow" });
+        expect(first.status, JSON.stringify(first.body)).toBe(200);
+        expect(first.body.outcome).not.toBe("unavailable");
 
-    // The replay: a double-tap, a second tab, or a retried request. The route
-    // stays honest — ok, nothing delivered — but the transcript must not cry
-    // failure under a card that already shows its answer.
-    const replay = await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId, behavior: "allow" });
-    expect(replay.status, JSON.stringify(replay.body)).toBe(200);
-    expect(replay.body.outcome).toBe("unavailable");
-    expect(await undelivered(bot.threadId)).toHaveLength(0);
-    expect(await userDecisionsFor(requestId)).toHaveLength(1);
+        const replay = await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId, behavior: "deny" });
+        expect(replay.status, JSON.stringify(replay.body)).toBe(200);
+        expect(replay.body.outcome).toBe("unavailable");
+        const settled = await Promise.all(clients.map((client) =>
+          client.until((frame) => frame.kind === "message.patch" && isCardFrame(frame) && frame.message.card.answered)));
+        expect(settled.map((frame) => frame.message.card.answered)).toEqual(["allow", "allow"]);
+        expect((await messages(bot.threadId)).find((m) => m.card?.requestId === requestId)?.card.answered).toBe("allow");
+        expect(await userDecisionsFor(requestId)).toHaveLength(1);
+        expect(await undelivered(bot.threadId)).toHaveLength(0);
+      } finally {
+        secondClient.close();
+      }
+    } finally {
+      firstClient.close();
+    }
 
     // Control: a requestId that was never issued is a genuine miss, and the
     // message still says so — the replay guard did not silence it.

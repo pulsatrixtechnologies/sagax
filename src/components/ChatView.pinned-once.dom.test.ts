@@ -17,7 +17,10 @@ import type { ModelPicker } from "./ModelPicker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), waiting: [] as unknown[], state: {} as Partial<AppState> }));
+const fixture = vi.hoisted(() => ({
+  dispatch: vi.fn(), waiting: [] as unknown[], state: {} as Partial<AppState>,
+  canWrite: null as boolean | null, threadMessages: {} as Record<string, Message[]>, side: false,
+}));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({
@@ -40,7 +43,7 @@ vi.mock("./SidebarPopoverMenu", async (importOriginal) => ({
   ...await importOriginal<typeof import("./SidebarPopoverMenu")>(),
   SidebarPopoverMenu: (props: { renderTrigger: (state: { open: boolean }) => unknown }) => props.renderTrigger({ open: false }),
 }));
-vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => null }));
+vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => fixture.canWrite }));
 vi.mock("./CitationUI", async (importOriginal) => ({
   ...await importOriginal<typeof import("./CitationUI")>(),
   CitationSelectionToolbar: () => createElement("span"),
@@ -75,10 +78,10 @@ const approval = (card: Record<string, unknown> = {}): Message => ({
 const after: Message = { id: "after", role: "bot", kind: "text", at: 5_000, text: "I will wait for you.", from };
 
 /** The server's own list (GET /api/approvals?waiting=1) for the open asks. */
-function served(messages: Message[]) {
+function served(messages: Message[], threadId = "main") {
   return messages.filter((message) => message.card?.requestId && !message.card.answered && !message.card.expired).map((message) => ({
     id: message.card!.requestId, kind: message.card!.questionRequest ? "question" : "approval", botId: "bot", botName: "Atlas",
-    threadId: "main", messageId: message.id, at: message.at, ageMs: 0, title: "", text: "", options: [],
+    threadId, messageId: message.id, at: message.at, ageMs: 0, title: "", text: "", options: [],
     answerWith: "option", freeText: false, skippable: true, message,
   }));
 }
@@ -90,13 +93,14 @@ let visible: boolean;
 let width: number;
 async function render(messages: Message[], waiting = served(messages), storedMessages = messages) {
   fixture.waiting = waiting;
-  const current = { ...bot, messages };
+  const current = { ...bot, threadId: fixture.side ? "side-thread" : bot.threadId, messages };
   fixture.state.bots = [{ ...current, messages: storedMessages }];
   await act(async () => { root.render([
-    createElement(ChatView, { key: "chat", bot: current }),
+    createElement(ChatView, { key: "chat", bot: current, side: fixture.side ? { header: "Side conversation", label: "Side conversation" } : undefined }),
     fixture.state.appSettingsOpen && createElement(SettingsModal, { key: "settings" }),
   ]); });
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+  await frame();
 }
 const transcript = () => host.querySelector('[role="log"]')!;
 const pinned = () => host.querySelector("[data-pinned-waiting]");
@@ -104,12 +108,16 @@ const pinned = () => host.querySelector("[data-pinned-waiting]");
 beforeEach(() => {
   fixture.dispatch.mockClear();
   fixture.state = {};
+  fixture.threadMessages = {};
+  fixture.canWrite = null;
+  fixture.side = false;
   visible = true;
   width = 1200;
   restoreGeometry = mockApprovalGeometry({ visible: () => visible, width: () => width, cover: () => host.querySelector("[data-test-occluder]") });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(
     JSON.stringify(String(url).includes("/api/approvals?waiting=1") ? { waiting: fixture.waiting }
-      : String(url).includes("/activity/item") ? { item: { children: [], id: "thread:task-thread", kind: "session", title: "Review notes", botId: bot.id, threadId: "task-thread", status: "completed", startedAt: 1, updatedAt: 2 } }
+      : String(url).includes("/activity/item") ? { item: { children: [], id: "thread:task-thread", kind: "session", title: "Review notes", botId: bot.id, threadId: "task-thread", status: fixture.threadMessages["task-thread"] ? "waiting" : "completed", startedAt: 1, updatedAt: 2 } }
+      : String(url).includes("/messages") ? { messages: fixture.threadMessages[String(url).split("/")[3]!] ?? [], hasMore: false }
       : String(url).endsWith("/api/pages/example-page") ? { page: { id: "example-page", title: "Notes", versions: [], status: "draft" } } : {}),
     { status: 200, headers: { "content-type": "application/json" } },
   )));
@@ -251,6 +259,11 @@ describe("an ask that waits is drawn once (#3681)", () => {
 
 const frame = () => act(async () => { await new Promise((done) => requestAnimationFrame(done)); });
 
+async function scrollFrame() {
+  await act(async () => { transcript().dispatchEvent(new Event("scroll")); });
+  await frame();
+}
+
 function decisionsIn(selector: string) {
   const rows = host.querySelectorAll("[data-approval-actions]");
   expect(rows).toHaveLength(1);
@@ -265,10 +278,10 @@ describe("the foremost approval surface", () => {
     await render([approval()]);
     decisionsIn('[role="log"]');
     visible = false;
-    await frame();
+    await scrollFrame();
     decisionsIn("[data-composer-dock] [data-approval-fallback]");
     visible = true;
-    await frame();
+    await scrollFrame();
     decisionsIn('[role="log"]');
   });
 
@@ -292,7 +305,7 @@ describe("the foremost approval surface", () => {
     await act(async () => root.render(createElement(GroupView, { group })));
     decisionsIn('[data-room-view] [role="log"]');
     visible = false;
-    await frame();
+    await scrollFrame();
     decisionsIn("[data-room-view] [data-approval-fallback]");
   });
 
@@ -337,6 +350,50 @@ describe("the foremost approval surface", () => {
     decisionsIn('[data-testid="routine-run-window"]');
     fixture.state.routineRunWindow = null;
     await render(messages);
+    decisionsIn('[role="log"]');
+  });
+
+  it.each(["task-thread", "routine-thread"])("answers the sheet's own pending approval for %s exactly once", async (threadId) => {
+    const message = { ...approval(), id: `own-${threadId}` };
+    fixture.threadMessages[threadId] = [message];
+    const routine = threadId === "routine-thread";
+    if (routine) {
+      fixture.state.routineRunWindow = { runId: "run", routineId: "routine", botId: bot.id };
+      fixture.state.routineRuns = [{
+        id: "run", routineId: "routine", routineName: "Review notes", target: "bot", botId: bot.id,
+        status: "waiting", scheduledFor: 1, threadId, startedAt: 1, runOn: "cloud", manual: false, createdAt: 1,
+      }];
+    } else {
+      fixture.state.codingChat = { botId: bot.id, itemId: `thread:${threadId}`, threadId };
+    }
+    await render([person], served([message], threadId));
+    const surface = routine ? '[data-testid="routine-run-window"]' : '[data-testid="coding-chat"]';
+    const controls = decisionsIn(surface);
+    await act(async () => {
+      const allow = controls.querySelector<HTMLButtonElement>("button:last-child")!;
+      allow.click();
+      allow.click();
+    });
+    expect(fixture.dispatch.mock.calls.map(([action]) => action).filter((action) => action.type === "decideRequest"))
+      .toEqual([expect.objectContaining({ threadId, requestId: "req-a1", behavior: "allow" })]);
+    expect(host.querySelector("[data-approval-actions]")).toBeNull();
+  });
+
+  it("keeps the side conversation's decision in its own transcript or composer", async () => {
+    fixture.side = true;
+    const message = { ...approval(), id: "side-approval" };
+    await render([message], served([message], "side-thread"));
+    decisionsIn('[data-side-chat] [role="log"]');
+    visible = false;
+    await scrollFrame();
+    decisionsIn("[data-side-chat] [data-approval-fallback]");
+  });
+
+  it("keeps one set of loaded approval buttons when the legacy read-only composer is forced", async () => {
+    fixture.canWrite = false;
+    await render([{ ...approval(), id: "read-only-approval" }]);
+    expect(host.querySelector('[data-testid="cloud-guest-composer"]')).not.toBeNull();
+    expect(host.querySelector("[data-composer-dock] textarea")).toBeNull();
     decisionsIn('[role="log"]');
   });
 

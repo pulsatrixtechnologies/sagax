@@ -94,14 +94,15 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Approvals and access
 
-- Every approval card offers Always allow, which saves an owner rule the person lists and revokes in Settings > Security; never a card without it (2026-10-19, 2026-11-05).
-- Always allow never answers for another person's environment, a guest's turn or a question, and never a security key the person chose (step-up wins); a meeting join card offers it for that provider (2026-10-19, 2026-11-26, #3367).
-- Full access is one decision, `server/approvals/full-access-gate.ts`: never fix a Full card on one surface alone; add the surface to the gate and a regression to `full-access-gate.regressions.test.ts` (2026-11-02, #1905).
-- Full acts without asking: never a typed GO or a confirmation; only Refuse and Ask first rules, isolation, sensitive paths, the shared server and a real question hold a call (2026-10-28).
-- Approve for me and ask-before-contact never invent a may-I card (2026-10-30, #1819).
-- A blocking decision is a card; its answer is a question answered, never a permission to write (2026-11-04, #1984).
-- On the owner route the owner's rules, then the bot's mode, answer before a card: deny wins, then ask, then allow (2026-10-14).
-- A custom auto-review rule: an organization rule never allows, and an allow never covers a destructive, irreversible, money or external-send call the rule does not tick (2026-10-16).
+- Answer approvals in the reachable chat card or in the frontmost surface's reminder (D-20261208-096).
+- Always allow saves an owner rule, listed and revocable in Settings > Security. Offer it on every approval card (2026-10-19, 2026-11-05).
+- Always allow excludes other people's environments, guest turns and questions. Step-up wins. Meeting join offers it for its provider (2026-10-19, 2026-11-26, #3367).
+- Full access has one gate, `server/approvals/full-access-gate.ts`. Fix all surfaces there. Register the surface and test it in `full-access-gate.regressions.test.ts` (2026-11-02, #1905).
+- Full needs no GO or confirmation. Only Refuse, Ask first, isolation, sensitive paths, the shared server and real questions hold a call (2026-10-28).
+- Approve for me and ask-before-contact never add a permission card (2026-10-30, #1819).
+- A blocking decision is a card. Its answer resolves a question and grants no write permission (2026-11-04, #1984).
+- Before showing a card on the owner route, apply owner rules then bot mode: deny, ask, allow (2026-10-14).
+- Org auto-review rules never allow. A custom allow must explicitly cover destructive, irreversible, money and external-send calls (2026-10-16).
 - Peer approvals come back to the human's chat; a confidential thread never relays (2026-11-04).
 
 ## Routines

@@ -35,7 +35,7 @@ describe("Allow rule receipt", () => {
     expect(approvalPill({ answered: "allow" })?.label).toBe("Allowed once");
     expect(approvalPill({ answered: "deny" })?.label).toBe("Denied");
     const message = { id: "m2", role: "bot", kind: "options", card: { ...card, answered: "allow", customRuleSaved: saved } } as unknown as Message;
-    const html = render(createElement(ApprovalCard, { bot: { name: "Dispatch" }, message }));
+    const html = render(createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Dispatch" }, message }));
     expect(html).toContain("Always allowed");
     expect(html).not.toContain("Allowed once");
   });
@@ -55,13 +55,13 @@ describe("Allow rule receipt", () => {
   // ordinary step line, and "Always allowed" lives in its details only.
   it("reads as the call's step line, never Always allowed on the line; the rule opens under it", () => {
     const message = { id: "m1", role: "bot", kind: "options", card: { ...card, answered: "allow", alwaysAllowed: card.allowKey } } as unknown as Message;
-    const html = render(createElement(ApprovalCard, { bot: { name: "Dispatch" }, message }));
+    const html = render(createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Dispatch" }, message }));
     expect(html).toContain('data-testid="approval-receipt-quiet"');
     expect(html).not.toContain("Always allowed");
     expect(html).not.toContain('data-status-pill="success"');
     expect(html).toContain('aria-expanded="false"');
     const once = { ...message, card: { ...message.card!, alwaysAllowed: undefined } } as Message;
-    expect(render(createElement(ApprovalCard, { bot: { name: "Dispatch" }, message: once }))).toContain("Allowed once");
+    expect(render(createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Dispatch" }, message: once }))).toContain("Allowed once");
     // the opened receipt (ApprovalCard.single-card.test.ts) shows the rule
   });
 });

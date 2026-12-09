@@ -49,7 +49,7 @@ export function ChatViewShell(m: Record<string, any>) {
     side, bot, profile, storeBots, engine, state, dispatch,
     showInspector, advanced, remoteClient, showThreads, confidential, privateHint,
     exchangeColumnNode, exchangeColumnRef, pageHostRef, pageChatWide, pageChatSurface, setPageChatSurface,
-    openPage, pageBeside, pageCover, pageStage, pageOpenerRef, composerDockRef, composerDock,
+    openPage, pageBeside, pageCover, pageOpenerRef, composerDockRef, composerDock,
     backgroundEffect, canWrite, computerStarting, findOpen, setFindOpen,
     replyTo, clearReply, consumeReply, restoreReply, selectReply,
     autoPauseSettled, resumeAutoPaused,
@@ -100,6 +100,7 @@ export function ChatViewShell(m: Record<string, any>) {
     <ExchangeColumnProvider node={exchangeColumnNode}>
     <Root
       ref={pageHostRef}
+      data-approval-column=""
       aria-label={side?.label}
       data-side-chat={side ? "" : undefined}
       data-page-beside={pageBeside ? "" : undefined}
@@ -302,9 +303,8 @@ export function ChatViewShell(m: Record<string, any>) {
           request can restore the old task without spilling into the newly
           selected one. ArrowUp-to-edit stays gated on busy because editing
           rewinds the thread, which a live turn forbids (the server 409s it).
-          Stage mode docks this composer on the page (measured HTML path);
-          beside keeps it in the side column. */}
-      {!pageStage && (
+          A covering page docks this composer on the page. */}
+      {!pageCover && (
       <div ref={composerDockRef} data-composer-dock="" className="pointer-events-none absolute inset-x-0 bottom-0 z-[3]">
       <ChatEdgeFade edge="bottom" />
       {confidential && <ConfidentialBanner position="bottom" className="mb-1" />}
@@ -385,7 +385,6 @@ export function ChatViewShell(m: Record<string, any>) {
           setPageChatSurface={setPageChatSurface}
           pageChatWide={pageChatWide}
           pageCover={pageCover}
-          pageStage={pageStage}
           composerDockRef={composerDockRef}
           messages={messages}
           latestPageVersion={latestPageVersion}

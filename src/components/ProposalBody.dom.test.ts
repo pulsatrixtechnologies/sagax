@@ -77,7 +77,7 @@ describe("ProposalBody", () => {
         skillRequest: skill,
       },
     };
-    flushSync(() => root.render(createElement(ApprovalCard, { message })));
+    flushSync(() => root.render(createElement(ApprovalCard, { threadId: "example-thread", message })));
     const row = host.querySelector("[data-proposal-receipt]");
     expect(row).not.toBeNull();
     expect(host.querySelector("[data-proposal-card]")).toBeNull();

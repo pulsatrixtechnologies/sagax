@@ -34,7 +34,7 @@ export function useChatViewPresence({
   pendingQueued,
   canWrite,
   openPage,
-  pageStage,
+  pageCover,
   composerDockHeight,
   liveTurns,
 }: {
@@ -56,7 +56,7 @@ export function useChatViewPresence({
   pendingQueued: Record<string, unknown[] | undefined>;
   canWrite: boolean | null | undefined;
   openPage: { pageId: string } | null | undefined;
-  pageStage: boolean;
+  pageCover: boolean;
   composerDockHeight: number;
 }) {
   const { noticing } = useBotUnread(bot);
@@ -243,9 +243,9 @@ export function useChatViewPresence({
   const chatWindow = useMemo<ChatWindowContextValue | null>(() => (side && !side.panel ? null : {
     panelOpen: panelPillOpen,
     onTogglePanel: () => togglePanelRef.current(),
-    composerInset: pageStage ? 0 : composerDockHeight,
+    composerInset: pageCover ? 0 : composerDockHeight,
     sentKey: windowSentKey,
-  }), [side, panelPillOpen, pageStage, composerDockHeight, windowSentKey]);
+  }), [side, panelPillOpen, pageCover, composerDockHeight, windowSentKey]);
 
   return {
     editingId, setEditingId, startEdit, cancelEdit, submitEdit,

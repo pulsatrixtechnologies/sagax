@@ -208,7 +208,6 @@ extension ChatView {
         if sendingMessage { return String(localized: "Sending…") }
         if dictation.isListening { return String(localized: "Listening…") }
         // Composer.tsx: an open approval stays open while the person writes
-        if !dockApprovals.isEmpty { return String(localized: "Answer the approval above, or write something else: it stays open") }
         let name = PeopleDirectory.shared.name(current, session: session)
         // composer-placeholder.ts: a group says who answers
         // ("Message Peer Managers · Ara responds")

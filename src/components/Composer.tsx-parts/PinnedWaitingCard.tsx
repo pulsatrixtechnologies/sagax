@@ -54,7 +54,7 @@ const FOLDED_TEXT_MAX = 72;
  * the server's list for this conversation, `threadId` the conversation on
  * screen, `fresh` its transcript in the store and `approvals` its live
  * approvals, which add who asked (src/lib/pinned-waiting.ts). */
-export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId = "", fresh: readonly Message[] = [], approvals: readonly Pending[] = []) {
+export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId = "", fresh: readonly Message[] = [], approvals: readonly Pending[] = [], inlineApprovals = false) {
   // #4438: an item answered here leaves at once, before the server's list
   // is read again, even when its card lives where the store has not loaded
   // it; the list dropping it forgets it, a failed answer brings it back
@@ -64,7 +64,9 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const [hiddenHere, setHiddenHere] = useState<ReadonlySet<string>>(() => new Set());
   const answered = stillListed(answeredHere, served);
   const hidden = stillListed(hiddenHere, served);
-  const items = pinnedItemsFrom(served, threadId, fresh, approvals, answered).filter((item) => !hidden.has(item.key));
+  const waiting = pinnedItemsFrom(served, threadId, fresh, approvals, answered).filter((item) => !hidden.has(item.key));
+  const approvalItems = inlineApprovals ? waiting.filter((item) => item.kind === "approval") : [];
+  const items = inlineApprovals ? waiting.filter((item) => item.kind !== "approval") : waiting;
   // the item is remembered by key, not by position: one answered ahead of
   // it must not move the person to another request
   const [place, setPlace] = useState<{ key: string; at: number } | undefined>(undefined);
@@ -75,6 +77,7 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const index = found >= 0 ? found : Math.min(place?.at ?? 0, Math.max(0, items.length - 1));
   return {
     items,
+    approvalItems,
     index,
     current: items[index],
     go: (to: number) => {

@@ -45,15 +45,15 @@ afterEach(() => {
 });
 
 function mount(message: Message) {
-  act(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(ApprovalCard, { bot: { name: "Rocket" }, message }) })));
+  act(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(ApprovalCard, { threadId: "example-thread", bot: { name: "Rocket" }, message }) })));
 }
 
 describe("one approval card per request", () => {
-  it("shows a waiting line, not a second card, while the request waits", () => {
+  it("shows one actionable conversation card while the request waits", () => {
     mount(twilioAsk());
-    expect(host.querySelectorAll("[data-step-row]")).toHaveLength(1);
-    expect(host.textContent).toBe("En attente de ton autorisation");
-    expect(host.querySelector("button")).toBeNull();
+    expect(host.querySelectorAll("[data-inline-approval]")).toHaveLength(1);
+    expect(host.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
+    expect(host.querySelector("[data-always-allow]")).not.toBeNull();
   });
 
   it("turns into a one-line receipt that opens on the saved rule and the full request", () => {

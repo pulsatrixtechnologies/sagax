@@ -16,7 +16,6 @@ import { useExchangeColumn } from "../BotExchangeChip";
 import {
   pageBesideChat,
   pageCoversChat,
-  pageStageComposer,
   usePageChatHostWide,
   PAGE_CHAT_SURFACE_DEFAULT,
   type PageChatSurface,
@@ -120,7 +119,6 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
   usePagePanelHost(bot.id, !side);
   const pageBeside = pageBesideChat(Boolean(openPage), pageChatWide, pageChatSurface);
   const pageCover = pageCoversChat(Boolean(openPage), pageChatWide, pageChatSurface);
-  const pageStage = pageStageComposer(Boolean(openPage), pageChatSurface);
   // Closing the page gives focus back to what opened it (its card in the
   // transcript, a Library row). Captured at open, before the cover makes the
   // chat inert; given back from this (parent) effect, whose frame runs after
@@ -144,8 +142,8 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
     return () => cancelAnimationFrame(frame);
   }, [openPageKey]);
   const composerDockRef = useRef<HTMLDivElement>(null);
-  // The dock moves onto the page in stage mode and back: re-measure each time.
-  const composerDock = useComposerDockPad(composerDockRef, pageStage);
+  // The dock moves onto a covering page and back: re-measure each time.
+  const composerDock = useComposerDockPad(composerDockRef, pageCover);
   // Settings > Appearance > Background effects (main conversation only)
   const shownEffect = useBackgroundEffectShown();
   const backgroundEffect = side ? null : shownEffect;
@@ -179,7 +177,7 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
     headerDragProps, headerNoDragStyle, controlsShiftStyle, macInset, browser,
     panelOpen, pillPanelOpen, perspicaxOrg, confidential, privateHint,
     exchangeColumnNode, exchangeColumnRef, pageHostRef, pageChatWide,
-    pageChatSurface, setPageChatSurface, openPageAny, openPage, pageBeside, pageCover, pageStage,
+    pageChatSurface, setPageChatSurface, openPageAny, openPage, pageBeside, pageCover,
     pageOpenerRef, openPageKey, composerDockRef, composerDock, backgroundEffect, canWrite,
     computerStarting, findOpen, setFindOpen, replyTo, selectReply, clearReply, consumeReply, restoreReply,
   };

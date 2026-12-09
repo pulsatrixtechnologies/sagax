@@ -23,6 +23,7 @@ export type BotPatchState = {
   normalizedSelection: ModelSelection | undefined;
   profile: any;
   patch: Record<string, unknown>;
+  alwaysAllowToAdd?: string;
   section: string | null | undefined;
   computerSpecified: boolean;
   /** I2: the bot's next team overrides, when this request changes them. */

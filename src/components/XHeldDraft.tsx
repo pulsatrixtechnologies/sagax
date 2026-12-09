@@ -18,14 +18,15 @@ export function XHeldDraft({ message, threadId, requestId, onDecided, onDecideFa
   /** where the answer goes (the conversation the call was made in) */
   threadId: string;
   requestId: string;
-  onDecided?: (behavior: "allow" | "deny") => void;
+  onDecided?: (behavior: "allow" | "deny") => boolean | void;
   onDecideFailed?: () => void;
 }) {
   const { dispatch } = useStore();
   const draft = heldXDraftOf(message);
   if (!draft) return null;
-  const decide = (behavior: "allow" | "deny", denyMessage?: string) => {
-    onDecided?.(behavior);
+  const decide = (behavior: "allow" | "deny", denyMessage?: string, beforeSend?: () => void) => {
+    if (onDecided?.(behavior) === false) return;
+    beforeSend?.();
     dispatch({
       type: "decideRequest",
       threadId,
@@ -46,12 +47,13 @@ export function XHeldDraft({ message, threadId, requestId, onDecided, onDecideFa
         onDiscard: () => decide("deny"),
         onPost: (text, edited) => {
           if (!edited) return decide("allow");
-          // the held call carries the old text: refuse it, and post the edited one through the draft route
-          void api(`/api/threads/${encodeURIComponent(threadId)}/x-posts/post`, {
-            method: "POST",
-            body: JSON.stringify({ botId: message.from?.botId, messageId: message.id, draftKey: xDraftKey(draft.text), draft: { text } }),
-          }).catch(() => onDecideFailed?.());
-          decide("deny", "Denied by the user: they edited the post and are sending you the new text.");
+          // the held call carries the old text: post the edited draft, then refuse the held call
+          decide("deny", "Denied by the user: they edited the post and are sending you the new text.", () => {
+            void api(`/api/threads/${encodeURIComponent(threadId)}/x-posts/post`, {
+              method: "POST",
+              body: JSON.stringify({ botId: message.from?.botId, messageId: message.id, draftKey: xDraftKey(draft.text), draft: { text } }),
+            }).catch(() => onDecideFailed?.());
+          });
         },
       }}
     />

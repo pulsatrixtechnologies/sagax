@@ -536,6 +536,8 @@
   "approval.action.update": "अपडेट करें",
   "approval.action.enable": "चालू करें",
   "approval.action.confirm": "पुष्टि करें",
+  "approval.card.expiresIn": "{time} में समाप्त होगा",
+  "approval.card.reviewPending": "लंबित मंज़ूरी देखें",
   "approval.action.allowOnce": "एक बार अनुमति दें",
   "sidebar.preview.waitingOnTeammate": "किसी साथी का इंतज़ार…",
   "task.waitingOnTeammate": "साथी का इंतज़ार",

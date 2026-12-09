@@ -253,6 +253,8 @@
   "appearance.tile.locked": "{name}, locked. {hint}",
   "approval.action.allowAllReadOnly": "Allow all read-only ({count})",
   "approval.action.allowAllReadOnlyHint": "Allows only the waiting requests that just read data",
+  "approval.card.expiresIn": "Expires in {time}",
+  "approval.card.reviewPending": "Review pending approval",
   "approval.action.allowOnce": "Allow once",
   "approval.action.alwaysAllow": "Always allow",
   "approval.whyRisk": "I'm asking because none of your rules covers this kind: {kinds}. \"Always allow\" creates a rule that covers it.",

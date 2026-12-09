@@ -1,3 +1,4 @@
+import { StoreProvider } from "@/state/store";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -58,23 +59,23 @@ describe("human approval card", () => {
     expect(html).not.toContain("mcp perspicax");
   });
 
-  it("leaves one quiet waiting line in the thread while the box above the composer asks (Owner, 2026-10-15)", () => {
+  it("shows a single conversation card with its facts and decision buttons", () => {
     setLocale("fr");
-    const html = renderToStaticMarkup(createElement(ApprovalCard, { bot, message: ask("a", TOOL, ARGS) }));
-    expect(html).toContain("En attente de ton autorisation");
-    expect(html).toContain("data-step-row");
+    const html = renderToStaticMarkup(createElement(StoreProvider, { children: createElement(ApprovalCard, {
+      threadId: "example-thread", bot, message: ask("a", TOOL, ARGS),
+    }) }));
+    expect(html).toContain('data-inline-approval="a"');
     expect(html).toContain('data-tour="approval"');
-    // the request is not shown a second time
-    expect(html).not.toContain("Autoriser Quasar");
-    expect(html).not.toContain("Lecture seule");
-    expect(html).not.toContain("Voir la demande complète");
-    expect(html).not.toContain("<button");
+    expect(html).toContain("Quasar");
+    expect(html).toContain("Lecture seule");
+    expect(html).toContain("amartin");
+    expect(html).toContain("data-approval-actions");
   });
 
   it("reads as a one-line receipt once settled, with the details behind it", () => {
     const message = ask("a", TOOL, ARGS);
     message.card!.answered = "allow";
-    const html = renderToStaticMarkup(createElement(ApprovalCard, { bot, message }));
+    const html = renderToStaticMarkup(createElement(ApprovalCard, { threadId: "example-thread", bot, message }));
     expect(html).toContain('data-testid="approval-receipt"');
     expect(html).toContain("Allowed once");
     expect(html).toContain("View the schedule in Acme Desk");

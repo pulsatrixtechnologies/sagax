@@ -536,6 +536,8 @@
   "approval.action.update": "Actualizar",
   "approval.action.enable": "Activar",
   "approval.action.confirm": "Confirmar",
+  "approval.card.expiresIn": "Vence en {time}",
+  "approval.card.reviewPending": "Revisar la aprobación pendiente",
   "approval.action.allowOnce": "Permitir una vez",
   "sidebar.preview.waitingOnTeammate": "Esperando a un compañero…",
   "task.waitingOnTeammate": "Esperando a un compañero",

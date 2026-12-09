@@ -104,6 +104,8 @@
   "approval.action.update": "Aktualisieren",
   "approval.action.enable": "Aktivieren",
   "approval.action.confirm": "Bestätigen",
+  "approval.card.expiresIn": "Läuft in {time} ab",
+  "approval.card.reviewPending": "Ausstehende Genehmigung prüfen",
   "approval.action.allowOnce": "Einmal erlauben",
   "approval.held.native": "Der Anbieter verlangt für diese Aktion deine Freigabe.",
   "approval.held.sandbox": "Das ändert die Sandbox des Anbieters, deshalb kann nur Voller Zugriff es automatisch genehmigen.",

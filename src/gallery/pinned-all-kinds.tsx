@@ -191,7 +191,7 @@ function Gallery() {
           <>
             <Bubble>{fr ? "Orla : la sauvegarde de nuit a deux copies complètes." : "Orla: the nightly backup has two full copies."}</Bubble>
             {which === "approval"
-              ? <div className={CHAT_BUBBLE_WIDTH_CLASS.fit}><ApprovalCard bot={bot} message={oldApproval} /></div>
+              ? <div className={CHAT_BUBBLE_WIDTH_CLASS.fit}><ApprovalCard threadId="example" bot={bot} message={oldApproval} /></div>
               : which === "offer"
                 ? <div className={CHAT_BUBBLE_WIDTH_CLASS.fit}><OptionCard botId={bot.id} threadId="topic-1" message={briefOffer} /></div>
                 : <div className={CHAT_BUBBLE_WIDTH_CLASS.fit}><QuestionCard threadId="topic-1" bot={{ id: bot.id, name: bot.name }} message={oldChoice} /></div>}

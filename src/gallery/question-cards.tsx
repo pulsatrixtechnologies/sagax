@@ -219,7 +219,7 @@ function Preview() {
           <OptionCard botId="preview-bot" threadId="t" message={{ id: "s2", role: "bot", kind: "options", at: 1, card: { title: "Relancer Paul pour la facture", subtitle: "Suggestion du jour, gratuite. Je m'en occupe ?", options: ["Fais-le", "Pas maintenant"], proactiveProposal: { id: "pp-s2" }, answered: "Pas maintenant", answeredText: "Pas maintenant", feedback: "less" } } as Message} />
         </Row>
         <ChoiceRow id="choice-neighbour" label="Carte d'approbation compacte (#3414), la voisine conforme">
-          <ApprovalCard bot={{ name: "Atlas" }} message={ROUTINE_NEIGHBOUR} />
+          <ApprovalCard threadId="example" bot={{ name: "Atlas" }} message={ROUTINE_NEIGHBOUR} />
         </ChoiceRow>
         <ChoiceRow id="choice-card" label="Carte de choix (#3457), repliée">
           <ProactiveChoiceCard card={CHOICE} onAnswer={noAnswer} onNever={noNever} />

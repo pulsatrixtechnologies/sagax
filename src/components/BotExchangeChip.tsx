@@ -14,6 +14,7 @@ import { botBubbleVars } from "@/lib/bubble-colors";
 import { chatBubbleWidth, useChatBubbleWidthClasses, useChatColumnClass } from "@/lib/chat-bubble-width";
 import { prefersWideBubble } from "@/lib/rich-blocks";
 import { runCorners } from "@/lib/room-authors";
+import { useApprovalLayer } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { CHAT_PILL_AVATAR_PX, CHAT_PILL_TEXT_CLASS, useChatWindow, WindowHeaderPill } from "./BotHeaderPill";
 import { CHAT_UNDER_BAR_PAD, ChatBottomEdge, ChatHeaderBar } from "./ChatHeaderBar";
@@ -152,6 +153,7 @@ export function ExchangeSheet({
   const chatColumnClassName = useChatColumnClass();
   const bubbleWidths = useChatBubbleWidthClasses();
   const column = useExchangePortalHost();
+  const approvalSlot = useApprovalLayer(20);
   // #2149 (JC 2026-11-06): the chat stays reachable under the window, its
   // composer included; a message sent there brings the chat back.
   // #3245: only a routine run's window does; a bot-to-bot sheet covers the
@@ -261,6 +263,7 @@ export function ExchangeSheet({
         windowed ? "inset-x-0 top-0" : "inset-0",
       )}
       style={windowed ? { bottom: composerInset } : undefined}
+      data-approval-layer=""
       data-exchange-chrome={chrome}
       role="dialog"
       aria-modal="false"
@@ -294,6 +297,7 @@ export function ExchangeSheet({
           {subjectInHeader && shownSubject && <div data-exchange-meta className="w-full max-w-[min(92%,36rem)] px-4 text-center text-[12px] text-ink-secondary">{subjectText(false)}</div>}
         </div>
       )}
+      <div ref={approvalSlot} className={cn(chatColumnClassName, "w-full px-4 empty:hidden")} />
       {/* The same pane and column as a 1:1 chat (ChatView): the gutter, the
           chat column, Geist at 13px, the Markdown renderer and the bubble
           widths, so the lines use the room a wider window gives. The scroll

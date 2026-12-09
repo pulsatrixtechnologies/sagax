@@ -33425,6 +33425,28 @@
         }
       }
     },
+    "Expires in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expires in %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expire dans %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expira em %@"
+          }
+        }
+      }
+    },
     "Expires in %lld min": {
       "localizations": {
         "en": {
@@ -71459,6 +71481,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Retomando…"
+          }
+        }
+      }
+    },
+    "Review pending approval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review pending approval"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir l’approbation en attente"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar aprovação pendente"
           }
         }
       }

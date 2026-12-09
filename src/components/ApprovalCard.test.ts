@@ -1,13 +1,20 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { adminWaitingLine, adminWaitsOnServerRight, adminWillAnswerLine, ApprovalCard, approvalCardStaysInChat } from "./ApprovalCard";
 import { approvalWho } from "./PerspicaxOrgSettings";
 import { pendingApprovals, PendingApprovalPanel, spokenApprovalPrompt, type Pending } from "./PendingApproval";
-import type { Bot, Message } from "@/state/store";
+import { StoreProvider, type Bot, type Message } from "@/state/store";
 import { skillRequestBehavior } from "../../shared/skill-request";
 import { SkillRequestPreview } from "./SkillRequestPreview";
+
+const viewer = vi.hoisted(() => ({ admin: false }));
+vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => viewer.admin }));
+
+function renderApproval(props: Parameters<typeof ApprovalCard>[0]) {
+  return renderToStaticMarkup(createElement(StoreProvider, { children: createElement(ApprovalCard, props) }));
+}
 
 const routineRequest = {
   version: 1 as const,
@@ -54,12 +61,12 @@ describe("ApprovalCard decided by voice", () => {
   });
 
   it("says a card was decided by voice on a Live call", () => {
-    expect(renderToStaticMarkup(createElement(ApprovalCard, { message: bash("allow", "call") }))).toMatch(/Allowed.*by voice/);
-    expect(renderToStaticMarkup(createElement(ApprovalCard, { message: bash("deny", "call") }))).toMatch(/Denied.*by voice/);
+    expect(renderApproval({ threadId: "example-thread", message: bash("allow", "call") })).toMatch(/Allowed.*by voice/);
+    expect(renderApproval({ threadId: "example-thread", message: bash("deny", "call") })).toMatch(/Denied.*by voice/);
   });
 
   it("says nothing extra for a tap", () => {
-    expect(renderToStaticMarkup(createElement(ApprovalCard, { message: bash("allow") }))).not.toContain("by voice");
+    expect(renderApproval({ threadId: "example-thread", message: bash("allow") })).not.toContain("by voice");
   });
 
   it("says automatic review is in progress while the reviewer has the card (lot A1b)", () => {
@@ -77,7 +84,7 @@ describe("ApprovalCard decided by voice", () => {
         reviewing: true,
       },
     };
-    const html = renderToStaticMarkup(createElement(ApprovalCard, { message }));
+    const html = renderApproval({ threadId: "example-thread", message });
     expect(html).toContain("Automatic review in progress");
     expect(html).toContain('data-auto-review="pending"');
     expect(openRequestHtml(message)).toContain("Automatic review in progress");
@@ -101,7 +108,7 @@ describe("ApprovalCard routine proposals", () => {
       },
     };
 
-    const markup = renderToStaticMarkup(createElement(ApprovalCard, { message }));
+    const markup = renderApproval({ threadId: "example-thread", message });
     expect(markup).toContain("Wants to schedule a routine");
     expect(markup).toContain("Weekdays at 09:00");
   });
@@ -126,7 +133,7 @@ describe("ApprovalCard routine proposals", () => {
       },
     };
 
-    const markup = renderToStaticMarkup(createElement(ApprovalCard, { message }));
+    const markup = renderApproval({ threadId: "example-thread", message });
     expect(markup).toContain("Delete “Daily inbox”?");
     expect(markup).toContain("Routine deleted");
   });
@@ -151,7 +158,7 @@ describe("ApprovalCard routine proposals", () => {
       },
     };
 
-    const markup = renderToStaticMarkup(createElement(ApprovalCard, { message }));
+    const markup = renderApproval({ threadId: "example-thread", message });
     expect(markup).toContain("Routine run queued");
     expect(markup).not.toContain("Routine started");
   });
@@ -212,7 +219,7 @@ describe("ApprovalCard profile proposals", () => {
       card: card(),
     };
 
-    const html = renderToStaticMarkup(createElement(ApprovalCard, { bot, message }));
+    const html = renderApproval({ threadId: "example-thread", bot, message });
     expect(html).toContain("wants to update its profile");
     // the internal tool id is not shown on a proposal
     expect(html).not.toContain("update_profile");
@@ -229,7 +236,7 @@ describe("ApprovalCard profile proposals", () => {
       card: card("allow"),
     };
 
-    expect(renderToStaticMarkup(createElement(ApprovalCard, { bot, message }))).toContain("Profile updated");
+    expect(renderApproval({ threadId: "example-thread", bot, message })).toContain("Profile updated");
   });
 
   it("names the actual target in the header when a Chief proposes for a peer", () => {
@@ -247,7 +254,7 @@ describe("ApprovalCard profile proposals", () => {
       card: crossCard,
     };
 
-    const html = renderToStaticMarkup(createElement(ApprovalCard, { bot, message }));
+    const html = renderApproval({ threadId: "example-thread", bot, message });
     expect(html).toContain("Scout wants to update @Peer");
     expect(html).toContain("profile</span>");
     expect(html).not.toContain("wants to update its profile");
@@ -318,7 +325,7 @@ describe("ApprovalCard learned skills", () => {
       },
     };
 
-    const markup = renderToStaticMarkup(createElement(ApprovalCard, { message }));
+    const markup = renderApproval({ threadId: "example-thread", message });
     expect(markup).toContain("enable a learned skill");
     expect(markup).toContain("file-expense");
     expect(markup).toContain("Files an expense in the company portal.");
@@ -368,7 +375,7 @@ describe("ApprovalCard learned skills", () => {
       },
     };
 
-    expect(renderToStaticMarkup(createElement(ApprovalCard, { message }))).toContain("update a learned skill");
+    expect(renderApproval({ threadId: "example-thread", message })).toContain("update a learned skill");
     expect(renderToStaticMarkup(createElement(SkillRequestPreview, { request: message.card!.skillRequest! }))).toContain("replacing the current version");
     const spoken = spokenApprovalPrompt(
       { message, requestId: "skill-update-request", tool: "stage_skill", detail: message.card!.subtitle },
@@ -377,7 +384,7 @@ describe("ApprovalCard learned skills", () => {
     expect(spoken).toContain("Should I update it?");
 
     message.card!.answered = "allow";
-    expect(renderToStaticMarkup(createElement(ApprovalCard, { message }))).toContain("Skill updated");
+    expect(renderApproval({ threadId: "example-thread", message })).toContain("Skill updated");
   });
 
   it("keeps an old persisted skill card readable but deny-only", () => {
@@ -407,13 +414,13 @@ describe("ApprovalCard learned skills", () => {
       },
     };
 
-    const markup = renderToStaticMarkup(createElement(ApprovalCard, { message }));
+    const markup = renderApproval({ threadId: "example-thread", message });
     expect(markup).toContain("created by an older build");
     expect(markup).toContain("cannot be safely applied");
     expect(markup).toContain("create the skill again");
 
     message.card!.skillRequest!.action = "update";
-    expect(renderToStaticMarkup(createElement(ApprovalCard, { message })))
+    expect(renderApproval({ threadId: "example-thread", message }))
       .toContain("propose the update again");
   });
 });
@@ -498,7 +505,7 @@ describe("ApprovalCard expired proposals", () => {
   const bot = { id: "bot-1", name: "Scout" } as never as Bot;
 
   it("marks a dead proposal as expired instead of waiting for an answer", () => {
-    const html = renderToStaticMarkup(createElement(ApprovalCard, { bot, message: expiredMessage() }));
+    const html = renderApproval({ threadId: "example-thread", bot, message: expiredMessage() });
     expect(html).toContain("Expired. Ask for a fresh proposal");
     expect(html).not.toContain("Waiting for your confirmation below");
     expect(html).not.toContain("data-tour=\"approval\"");
@@ -552,15 +559,14 @@ describe("ApprovalCard outbound holds", () => {
     expect(html).not.toContain("LINEAR CREATE LINEAR COMMENT");
     expect(html).not.toContain("LINEAR_CREATE_LINEAR_COMMENT");
     expect(html).toContain("issueId");
-    // the thread only says it waits: the request is not shown twice
-    const line = renderToStaticMarkup(createElement(ApprovalCard, { bot, message: outboundMessage() }));
-    expect(line).toContain("Waiting for your approval");
-    expect(line).not.toContain("Send to Linear?");
+    const line = renderApproval({ threadId: "example-thread", bot, message: outboundMessage() });
+    expect(line).toContain("data-approval-actions");
+    expect(line).toContain("Create linear comment");
   });
 
   it("keeps the settled status line", () => {
     // a one-line receipt once answered (#455), the request one click away
-    const html = renderToStaticMarkup(createElement(ApprovalCard, { bot, message: outboundMessage("allow") }));
+    const html = renderApproval({ threadId: "example-thread", bot, message: outboundMessage("allow") });
     expect(html).toContain("Allowed once");
     expect(html).toContain("Send to Linear");
     expect(html).toContain('data-testid="approval-receipt"');
@@ -607,7 +613,7 @@ describe("ApprovalCard for a change that applied on its own", () => {
   const routineCard = (operation: NonNullable<NonNullable<Message["card"]>["routineRequest"]>["operation"], undo?: object) => applied({
     routineRequest: { ...routineRequest, operation, resultId: "routine-1", ...(undo ? { undo } : {}) } as NonNullable<Message["card"]>["routineRequest"],
   });
-  const render = (message: Message) => renderToStaticMarkup(createElement(ApprovalCard, { bot: { name: "Scout" }, message, threadId: "thread-1" }));
+  const render = (message: Message) => renderApproval({ bot: { name: "Scout" }, message, threadId: "thread-1" });
 
   it("keeps an auto-applied Undo receipt in the chat even when dismissed (#1982)", () => {
     const card = applied({}).card!;
@@ -734,11 +740,12 @@ describe("ApprovalCard rule proposals (propose_rule)", () => {
       at: 1,
       card: ruleCard(),
     };
-    const html = renderToStaticMarkup(createElement(ApprovalCard, { bot, message }));
+    const html = renderApproval({ threadId: "example-thread", bot, message });
     expect(html).toContain("Add this approval rule?");
     expect(html).toContain("read files in Documents");
     expect(html).toContain("Allow automatically");
-    expect(html).toContain("Waiting for your confirmation below");
+    expect(html).toContain("data-approval-actions");
+    expect(html).toContain(">Confirm</button>");
     expect(html).not.toContain("data-approval-waiting");
   });
 
@@ -750,7 +757,7 @@ describe("ApprovalCard rule proposals (propose_rule)", () => {
       at: 1,
       card: ruleCard("allow"),
     };
-    expect(renderToStaticMarkup(createElement(ApprovalCard, { bot, message }))).toContain("Approval rule saved");
+    expect(renderApproval({ threadId: "example-thread", bot, message })).toContain("Approval rule saved");
   });
 
   it("records Approval rule removed for a remove proposal", () => {
@@ -767,7 +774,7 @@ describe("ApprovalCard rule proposals (propose_rule)", () => {
       },
     };
     const message: Message = { id: "rule-remove", role: "bot", kind: "options", at: 1, card };
-    expect(renderToStaticMarkup(createElement(ApprovalCard, { bot, message }))).toContain("Approval rule removed");
+    expect(renderApproval({ threadId: "example-thread", bot, message })).toContain("Approval rule removed");
   });
 
   it("speaks the card title for a rule proposal and labels the dock as Confirm", () => {
@@ -812,7 +819,7 @@ describe("a card waiting for an organization admin (2026-10-08)", () => {
       id: "m-admin", role: "bot", kind: "options", at: 1,
       card: { title: "Approval needed", subtitle: "agents__vm_exec", options: ["Allow", "Deny"], requestId: "r-admin", requestType: "permission", tool: "other", adminApproval: true, adminNames: ["Alice"] },
     } as unknown as Message;
-    const html = renderToStaticMarkup(createElement(ApprovalCard, { bot: { name: "Sprout" }, message }));
+    const html = renderApproval({ threadId: "example-thread", bot: { name: "Sprout" }, message });
     expect(html).toContain("This command runs on the organization&#x27;s server: waiting for an admin to approve it.");
     expect(html).toContain("On the bot&#x27;s own computer (its server environment, Local VM or cloud computer) it needs no admin.");
     expect(html).toContain("An admin (Alice) gets it as a card in the chat of their Primary Bot.");
@@ -823,10 +830,16 @@ describe("a card waiting for an organization admin (2026-10-08)", () => {
       card: { title: "Approval needed", subtitle: "agents__vm_exec", options: ["Allow", "Deny"], requestId: "admin:m-admin", requestType: "permission", tool: "other", adminApproval: true,
         approvalOrigin: { threadId: "t-member", messageId: "m-admin", requestId: "r-admin", admin: true } },
     } as unknown as Message;
-    const html = renderToStaticMarkup(createElement(ApprovalCard, { bot: { name: "Sprout" }, message }));
-    expect(html).toContain('data-approval-waiting="admin:m-admin"');
-    expect(html).not.toContain("waiting for an admin");
-    expect(html).not.toContain("Primary Bot");
+    viewer.admin = true;
+    try {
+      const html = renderApproval({ threadId: "example-thread", bot: { name: "Sprout" }, message });
+      expect(html).toContain('data-inline-approval="m-view"');
+      expect(html).toContain("data-approval-actions");
+      expect(html).not.toContain("waiting for an admin");
+      expect(html).not.toContain("Primary Bot");
+    } finally {
+      viewer.admin = false;
+    }
   });
   it("the pinned card of the admin names the member's bot and the person it is for, once (#4451 review)", () => {
     const message = {

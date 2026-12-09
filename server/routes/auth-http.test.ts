@@ -276,6 +276,15 @@ describe("createAuthSessionRoutes", () => {
     expect(call.sent[0]?.body).toMatchObject({ kind: "session", id: "sess-1" });
   });
 
+  it("does not advertise legacy read-only conversations to a signed-in member", async () => {
+    const route = createAuthSessionRoutes(sessionDeps({ hostedWorkspace: true }));
+    const call = authedCtx("/api/auth/session");
+    await route(call.context);
+    expect(call.sent[0]).toMatchObject({ status: 200, body: { kind: "session", hosted: true } });
+    expect(call.sent[0]?.body).not.toHaveProperty("cloudGuest");
+    expect(call.sent[0]?.body).not.toHaveProperty("openedThreads");
+  });
+
   it("stream-ticket loopback returns null ticket", async () => {
     const route = createAuthSessionRoutes(sessionDeps());
     const call = authedCtx("/api/auth/stream-ticket", "POST", loopback);

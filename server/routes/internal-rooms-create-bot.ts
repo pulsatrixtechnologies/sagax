@@ -28,7 +28,6 @@ export async function handleCreateBot(call: InternalRoomsCall): Promise<typeof P
     checkedModelSelection,
     memberOwnedInOrg,
     memberFolderRefusal,
-    settleMemberAutoLevels,
     effectiveBotOwner,
     IDENTITY,
     hostedModels,
@@ -146,13 +145,14 @@ export async function handleCreateBot(call: InternalRoomsCall): Promise<typeof P
         // a bot made it: it cannot make more (server/bots/bot-creation.ts)
         createdByBot: createdByBotMark(chief, Date.now()),
       },
-      { seedMessages: false },
+      // #6896: the bot a bot makes is locked down like a Primary Bot's, so
+      // it starts on Ask by name: a level restored after creation (the old
+      // patchBot) is no longer the level #4200 projects (approvalModeFor
+      // reads autoApprove on its own, and the organization's member
+      // settle has been a no-op since 2026-10-26).
+      { seedMessages: false, approvalMode: "ask" },
     );
-    // a member's Primary Bot never makes a bot on a level the
-    // organization refuses for members' bots
-    settleMemberAutoLevels([created.id]);
     const safeBot = store.patchBot(created.id, {
-      autoApprove: false,
       approvePeerComms: false,
     })!;
     internalCapability.createdBots += 1;

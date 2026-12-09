@@ -656,6 +656,36 @@ credits included). The watch has no speech recognizer of its own (no Speech
 framework on watchOS). Tests: `ios/Tests/CompanionCoreTests/WatchTalkTests.swift`.
 Debug captures: `-watch-demo chat -watch-demo-talk <step>`.
 
+## Apple Watch: the inbox is a card stack, the wait shows typing (2026-12-08, #6915)
+
+The watch inbox (`ios/WatchCards/WatchWaitingInbox.swift`) shows one pending
+card at a time. `WatchWaitingStack`
+(`ios/Sources/CompanionCore/WatchWaitingStack.swift`) orders the entries the
+server list gave (`PinnedWaiting.entries`, unchanged); browsing never
+answers, dismisses or reorders a card on the server. A horizontal swipe past
+16 pt or the Later button moves to the next card, wrapping at the end; with
+one card left, Later closes the inbox. VoiceOver's adjust actions move the
+same way. The selected card survives a refresh, and one a notification named
+(`WatchNotificationHandler.focusedCard`) is focused when it arrives
+(`WatchWaitingStack.focusedEntry`). Each card is a `WatchWaitingPreview`
+(glance at the title and text, tilted when more cards wait); Reply opens
+`WatchWaitingDetail`, the full `WatchWaitingCard` with its existing answer
+controls. The inbox reloads every 12 s while active; a slow answer to an
+older reload is dropped (`reloadID`). Tests:
+`ios/Tests/CompanionCoreTests/PinnedWaitingTests.swift`.
+
+In a bot's chat, the phase moved to `WatchTalk.Phase` with
+`showsTypingIndicator` (only `waiting`) and `showsListeningDisk`
+(`listening`, `hearing`, `sending`): during the push-to-talk wait
+`WatchTypingIndicator` (the typing dots) draws in the conversation, and while
+the listening disk shows the transcript steps aside. The words transcribed so
+far ride the phase model (`WatchTalkModel.transcribedWords`) and display
+beside the disk. The quick reply under a bot's message is one chip
+(`suggestion`, "Thanks!"), sent as a normal draft. Tests:
+`ios/Tests/CompanionCoreTests/WatchTalkTests.swift`. Debug captures:
+`-watch-demo inbox|inbox-reply`, `-watch-demo-talk waiting` (see
+`ios/TESTING.md`).
+
 ## Apple Watch: an in-person meeting (2026-11-20, #5130)
 
 D-20261120-005. From a bot's chat on the watch, Meeting opens

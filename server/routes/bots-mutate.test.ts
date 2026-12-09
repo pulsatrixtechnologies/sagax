@@ -7,6 +7,7 @@ import { buildBotPatchProfile } from "./bots-mutate-patch-build-profile.ts";
 import { buildBotPatchAccess } from "./bots-mutate-patch-build-access.ts";
 import { commitBotPatch } from "./bots-mutate-patch-commit.ts";
 import { createBotPatchState, type BotPatchState, type BotsMutateEnv } from "./bots-mutate-helpers.ts";
+import type { EngineCredentialInput } from "../engines/engine-credentials.ts";
 import { forgetToolKeepInMemory, readToolKeep, setToolAlwaysListed, toolKeepTurn } from "../tools/tool-keep.ts";
 
 function context(path: string, method = "GET", body: unknown = {}, headers: Record<string, string> = {}) {
@@ -288,35 +289,70 @@ describe("bots-mutate routes", () => {
 
 // M-20261126-101: the menu's preview reads the limits as the turn's pick does
 describe("GET /api/bots/:id/auto-model", () => {
-  it("keeps the connected payer's models clear of another account's refusal on the same instance", async () => {
+  it.each([
+    { name: "the same subscription", refusedVia: "subscription", refusedPayer: "pr_owner", refusedSlot: "primary", access: "subscription", held: true },
+    { name: "another person's subscription", refusedVia: "subscription", refusedPayer: "pr_colleague", refusedSlot: "primary", access: "subscription", held: false },
+    { name: "another sign-in slot", refusedVia: "subscription", refusedPayer: "pr_owner", refusedSlot: "second", access: "subscription", held: false },
+    { name: "a subscription replaced by a personal key", refusedVia: "subscription", refusedPayer: "pr_owner", refusedSlot: "primary", access: "key", held: false },
+    { name: "the same subscription out of credit", refusedVia: "subscription", refusedPayer: "pr_owner", refusedSlot: "primary", access: "subscription", held: true, outOfCredits: true },
+    { name: "the same personal key", refusedVia: "key", refusedPayer: "pr_owner", refusedSlot: "primary", access: "key", held: true },
+    { name: "the same organization subscription", refusedVia: "org-account", refusedPayer: "organization", refusedSlot: "primary", access: "org-account", held: true },
+    { name: "an organization subscription replaced by its key", refusedVia: "org-account", refusedPayer: "organization", refusedSlot: "primary", access: "org-key", held: false },
+    { name: "the same organization key", refusedVia: "org-key", refusedPayer: "organization", refusedSlot: "primary", access: "org-key", held: true },
+  ])("scopes the menu's refusal for $name", async ({ refusedVia, refusedPayer, refusedSlot, access, held, outOfCredits }) => {
     const instanceId = "demo-shared";
-    const other = JSON.stringify(["subscription", "pr_other", "primary"]);
-    const own = JSON.stringify(["subscription", "pr_viewer", "primary"]);
-    const at = Date.now();
-    const engines = [{ instanceId, displayName: "Demo provider", models: { options: [
+    const driverKind = "grokAgent";
+    const engine = { instanceId, driverKind, displayName: "Demo provider", models: { options: [
       { id: "demo-small", label: "Demo Small" },
       { id: "demo-medium", label: "Demo Medium" },
       { id: "demo-large", label: "Demo Large" },
-    ] } }];
+    ] } };
+    const pick = { instanceId, model: "demo-small" };
+    const modes = {
+      auto: { pick }, fast: { pick }, expert: { pick }, heavy: { pick, team: [pick] },
+    };
     const route = createBotsMutateRoutes(baseDeps({
       IDENTITY: { kind: "perspicax" },
-      autoEnginesFor: () => engines,
-      autoPayerKey: () => "pr_viewer",
-      personPaysEngine: () => true,
+      requestedTaskBot: (id: string) => ({ ...bot, id, modelSelection: { ...pick, auto: false } }),
+      registry: { get: () => engine },
+      autoEnginesFor: () => [engine],
+      autoPayerKey: () => "pr_owner",
+      personPaysEngine: () => access === "subscription" || access === "key",
+      autoPickForTurn: () => ({ pick: { chain: [] }, modes }),
+      refusalAccount: (via: string, payer = "organization", slot = "primary") =>
+        JSON.stringify([via === "owner-key" || via === "speaker-key" ? "key" : via, payer, slot]),
+      turnSlotFor: () => "primary",
+      orgEngineInput: (): EngineCredentialInput => ({
+        identity: "perspicax",
+        owner: { principalId: "pr_owner", sub: "demo-owner" },
+        speaker: { origin: "person", principalId: "pr_colleague" },
+        payerMode: "owner",
+        instance: { instanceId, driver: driverKind, installed: true },
+        subscriptionSignedIn: () => access === "subscription",
+        hasKey: () => access === "key",
+        keyBacked: access === "org-key",
+        ...(access === "org-account" ? { orgAccountAvailable: true, orgAccountPrincipalId: "pr_holder" } : {}),
+      }),
     }));
-    const preview = async () => {
-      const { ctx, json } = context("/api/bots/osprey/auto-model");
-      await dispatchRoutes([route], ctx);
-      return json.mock.calls[0]?.[2];
-    };
-    noteEngineRefusal({ engine: instanceId, account: other, cause: "signed_out", at });
+    const account = JSON.stringify([refusedVia, refusedPayer, refusedSlot]);
+    const cause = outOfCredits ? "credits" : "signed_out";
+    noteEngineRefusal({ engine: instanceId, account, cause, at: Date.now() });
+    const kind = cause === "signed_out" ? "subscription" : cause;
     try {
-      expect(await preview()).not.toHaveProperty("holds");
-      noteEngineRefusal({ engine: instanceId, account: own, cause: "credits", at });
-      expect(await preview()).toMatchObject({ holds: [{ instanceId, kind: "credits" }] });
+      for (const botId of ["osprey", "wren"]) {
+        const { ctx, json } = context(`/api/bots/${botId}/auto-model`);
+        await dispatchRoutes([route], ctx);
+        const response = json.mock.calls[0]?.[2];
+        if (held) {
+          expect(response.holds).toEqual([{ instanceId, kind }]);
+          for (const mode of Object.values(response.modes)) expect(mode).toHaveProperty("held", { kind });
+        } else {
+          expect(response).not.toHaveProperty("holds");
+          for (const mode of Object.values(response.modes)) expect(mode).not.toHaveProperty("held");
+        }
+      }
     } finally {
-      clearEngineRefusal(instanceId, other);
-      clearEngineRefusal(instanceId, own);
+      clearEngineRefusal(instanceId, account);
     }
   });
 

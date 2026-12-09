@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Message } from "@/state/store";
-import { composerShouldRefocus, composerTakesFocusOnOpen, replyTargetTakesFocus } from "@/lib/composer-attachments";
+import { composerShouldRefocus, replyTargetTakesFocus } from "@/lib/composer-attachments";
+import { DESKTOP_WINDOW_FOCUS_EVENT, focusComposerAutomatically } from "@/lib/composer-focus";
 import type { ComposerModelMenuControl } from "../ModelPicker";
 
 export function useComposerFocus({
@@ -33,41 +34,42 @@ export function useComposerFocus({
       input.setSelectionRange(at, at);
     });
   }, []);
-  // The composer is keyed by thread, so mounting means a thread was just
-  // opened: put the caret at the end of its draft so the person can type
-  // without clicking the box first. Touch screens are skipped — focusing
-  // there pops the on-screen keyboard over the conversation.
   const focusOnOpenRef = useRef(focusOnOpen);
-  useEffect(() => {
-    if (!focusOnOpenRef.current) return;
-    if (window.matchMedia?.("(hover: none) and (pointer: coarse)").matches) return;
-    const frame = requestAnimationFrame(() => {
+  focusOnOpenRef.current = focusOnOpen;
+  const frameRef = useRef<number | null>(null);
+  const queueFocus = useCallback((fromWindow: boolean) => {
+    if (frameRef.current !== null) {
+      if (fromWindow) return;
+      cancelAnimationFrame(frameRef.current);
+    }
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null;
       const input = inputRef.current;
-      if (!input || input.disabled || !composerTakesFocusOnOpen(document.activeElement, input)) return;
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
+      if (input) focusComposerAutomatically(input, fromWindow);
     });
-    return () => cancelAnimationFrame(frame);
   }, []);
-  // Choosing a message to reply to means typing the reply comes next, so the
-  // caret follows the new target the same way it does when a thread opens.
-  // A reply restored with the thread is the open effect's; the ref starts on
-  // it so the two never both run.
+  useEffect(() => {
+    if (focusOnOpenRef.current) queueFocus(false);
+    const onWindowFocus = () => queueFocus(true);
+    window.addEventListener("focus", onWindowFocus);
+    window.addEventListener(DESKTOP_WINDOW_FOCUS_EVENT, onWindowFocus);
+    return () => {
+      window.removeEventListener("focus", onWindowFocus);
+      window.removeEventListener(DESKTOP_WINDOW_FOCUS_EVENT, onWindowFocus);
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    };
+  }, [draftId, queueFocus]);
+
+  // A restored reply belongs to the open effect. A new reply target shares
+  // the same focus path so the person can type as soon as they choose Reply.
   const replyToId = replyTo?.id ?? null;
-  const focusedReplyRef = useRef(replyToId);
+  const focusedReplyRef = useRef({ draftId, replyToId });
   useEffect(() => {
     const previous = focusedReplyRef.current;
-    focusedReplyRef.current = replyToId;
-    if (!replyTargetTakesFocus(previous, replyToId)) return;
-    if (window.matchMedia?.("(hover: none) and (pointer: coarse)").matches) return;
-    const frame = requestAnimationFrame(() => {
-      const input = inputRef.current;
-      if (!input || input.disabled || !composerTakesFocusOnOpen(document.activeElement, input)) return;
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [replyToId]);
+    focusedReplyRef.current = { draftId, replyToId };
+    if (previous.draftId === draftId && replyTargetTakesFocus(previous.replyToId, replyToId)) queueFocus(false);
+  }, [draftId, queueFocus, replyToId]);
   const mentionListRef = useRef<HTMLDivElement>(null);
   const commandListRef = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);

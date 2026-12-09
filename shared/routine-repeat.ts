@@ -175,6 +175,8 @@ export function routineRunPostsResult(
 type RunRowFacts = {
   kind: string;
   attention?: unknown;
+  lateRunReplyOf?: string;
+  runStatus?: unknown;
   routineRun?: {
     status?: string;
     wakeTopic?: string | null;
@@ -230,7 +232,7 @@ export function routineRunRowOutOfChat(message: RunRowFacts, counted?: ReadonlyS
  * (and its works again), a routine that paused itself. */
 function alwaysDrawn(message: RunRowFacts, counted?: ReadonlySet<string>): boolean {
   const run = message.routineRun;
-  return Boolean(message.attention || run?.goalStatus || startedByPerson(run, counted) || run?.repeat?.streak || run?.recovered?.streak
+  return Boolean(message.attention || (message.lateRunReplyOf && message.runStatus) || run?.goalStatus || startedByPerson(run, counted) || run?.repeat?.streak || run?.recovered?.streak
     || (run?.autoPausedAfter ?? 0) > 0);
 }
 

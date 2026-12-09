@@ -71,7 +71,7 @@ function plain(text: string): string {
 /** Sentences that end with a question mark ("?" then a space, a quote, a
  * bracket or the end), outside code and links. */
 export function questionCount(text: string): number {
-  return (plain(text).replace(QUOTED_TEXT, " ").match(/\?(?=\s|$|["'”»)\]])/g) ?? []).length;
+  return (plain(text).replace(QUOTED_TEXT, " ").match(/[?？](?=\s|$|["'”»)\]*_])/g) ?? []).length;
 }
 
 function listLines(text: string): string[] {

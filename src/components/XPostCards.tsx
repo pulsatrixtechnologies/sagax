@@ -29,6 +29,7 @@ import {
   xCount,
   xCounter,
   xDraftKey,
+  xHandleFromPostUrl,
   xPostText,
   type XAccount,
   type XDraft,
@@ -85,32 +86,31 @@ function XAvatar({ url, fallbackUrl, name, size = 40 }: { url?: string; fallback
   );
 }
 
-// The account a bot posts as, asked once per conversation and bot (#4640).
+// Share concurrent reads of the bot's saved account. A later card can see newly learned identity.
 const accountReads = new Map<string, Promise<XAccountView | null>>();
 type XAccountView = XAccount & { avatarData?: string };
 function useXAccount(threadId: string | undefined, botId: string | undefined, wanted = true): XAccountView | null {
-  const [account, setAccount] = useState<XAccountView | null>(null);
+  const path = threadId && wanted ? `/api/threads/${encodeURIComponent(threadId)}/x-account${botId ? `?botId=${encodeURIComponent(botId)}` : ""}` : undefined;
+  const [result, setResult] = useState<{ path: string; account: XAccountView | null }>();
   useEffect(() => {
-    if (!threadId || !wanted) return;
-    const key = `${threadId}:${botId ?? ""}`;
-    let read = accountReads.get(key);
+    if (!path) return;
+    let read = accountReads.get(path);
     if (!read) {
-      read = api<{ account: XAccountView | null }>(`/api/threads/${encodeURIComponent(threadId)}/x-account${botId ? `?botId=${encodeURIComponent(botId)}` : ""}`).then((body) => body.account).catch(() => null);
-      accountReads.set(key, read);
-      // a missing account is asked again next time: the tool may tell it later
-      void read.then((value) => { if (!value) accountReads.delete(key); });
+      read = api<{ account: XAccountView | null }>(path).then((body) => body.account ?? null).catch(() => null);
+      accountReads.set(path, read);
+      void read.then(() => accountReads.delete(path));
     }
     let live = true;
-    void read.then((value) => { if (live) setAccount(value); });
+    void read.then((account) => { if (live) setResult({ path, account }); });
     return () => { live = false; };
-  }, [threadId, botId, wanted]);
-  return account;
+  }, [path]);
+  return result && result.path === path ? result.account : null;
 }
 
 /** A published post with the account that posted it: what the post lacks is filled in.
  * A URL-learned placeholder (name === handle, no avatar) yields to the connected account. */
 export function withAccount(post: XPostView, account: XAccountView | null): XPostView {
-  if (!account || !post.posted) return post;
+  if (!account || !post.posted || (post.handle && post.handle.toLowerCase() !== account.handle.toLowerCase())) return post;
   const placeholder = Boolean(post.handle) && post.name === post.handle && !post.avatarUrl;
   const handle = post.handle || account.handle;
   const name = placeholder && account.name ? account.name : (post.name || account.name);
@@ -392,7 +392,7 @@ export function XPostItem({ post, divider = false, card = false, accountPicture,
     card ? "x-post relative rounded-2xl border border-[var(--x-quote-line)] bg-[var(--x-bg)] pb-1.5 text-left shadow-sm" : divider && "border-t border-[var(--x-line)]",
     className,
   );
-  const label = t("rich.x.post.aria", { name: post.name || post.handle, handle: post.handle });
+  const label = post.handle ? t("rich.x.post.aria", { name: post.name || post.handle, handle: post.handle }) : post.name || t("rich.x.you");
   const url = post.url;
   if (!url) return <article data-x-post="" data-x-posted={post.posted ? "" : undefined} aria-label={label} style={style} className={frame}>{inner}</article>;
   // the whole post opens on x.com; the links inside it keep their own target
@@ -582,14 +582,16 @@ function XPostListComponent({ posts, threadId, botId }: { posts: XPostView[]; th
   const mine = posts.some((post) => post.posted);
   const account = useXAccount(threadId, botId, mine);
   const filled = mine ? posts.map((post) => withAccount(post, account)) : posts;
-  const picture = account?.avatarData;
-  if (mine && filled.length > 1 && filled.every((post) => post.posted)) return <XPostStack posts={filled} accountPicture={picture} />;
+  const picture = (post: XPostView) => post.posted && post.handle.toLowerCase() === account?.handle.toLowerCase() ? account?.avatarData : undefined;
+  if (mine && filled.length > 1 && filled.every((post) => post.posted)) {
+    return <XPostStack posts={filled} accountPicture={filled.every((post) => picture(post)) ? account?.avatarData : undefined} />;
+  }
   if (filled.length === 1) {
-    return <section data-x-posts="" aria-label={t("rich.x.list.aria", { count: "1" })} className="x-post my-2 min-w-0 max-w-[36rem] text-left"><XPostCard post={filled[0]!} accountPicture={picture} /></section>;
+    return <section data-x-posts="" aria-label={t("rich.x.list.aria", { count: "1" })} className="x-post my-2 min-w-0 max-w-[36rem] text-left"><XPostCard post={filled[0]!} accountPicture={picture(filled[0]!)} /></section>;
   }
   return (
     <section data-x-posts="" aria-label={t("rich.x.list.aria", { count: String(posts.length) })} className="x-post my-2 min-w-0 overflow-hidden rounded-2xl border border-[var(--x-quote-line)] bg-[var(--x-bg)] pb-2 text-left shadow-sm">
-      {filled.map((post, index) => <XPostItem key={post.id ?? `${post.handle}-${index}`} post={post} divider={index > 0} accountPicture={picture} />)}
+      {filled.map((post, index) => <XPostItem key={post.id ?? `${post.handle}-${index}`} post={post} divider={index > 0} accountPicture={picture(post)} />)}
     </section>
   );
 }
@@ -600,6 +602,7 @@ export const XPostList = memo(XPostListComponent, (previous, next) => previous.t
 
 interface PostState {
   status: XPostStatus | "asking";
+  author?: XAccount;
   text?: string;
   url?: string;
   error?: string;
@@ -610,10 +613,10 @@ function useDraftPost(threadId: string | undefined, messageId: string | undefine
   const read = useCallback(async () => {
     if (!threadId || !messageId) return;
     try {
-      const body = await api<{ post: { status: XPostStatus; text?: string; url?: string; error?: string } | null }>(
+      const body = await api<{ post: PostState | null }>(
         `/api/threads/${encodeURIComponent(threadId)}/x-posts/${encodeURIComponent(messageId)}/${encodeURIComponent(draftKey)}`,
       );
-      if (body.post) setState({ status: body.post.status, ...(body.post.text ? { text: body.post.text } : {}), ...(body.post.url ? { url: body.post.url } : {}), ...(body.post.error ? { error: body.post.error } : {}) });
+      if (body.post) setState(body.post);
     } catch {
       // a read that fails keeps what the card shows
     }
@@ -681,13 +684,14 @@ function XDraftCardComponent({ draft: written, pending = false, threadId, botId,
   const { copied, copy } = useCopyFeedback();
   const key = xDraftKey(written.text);
   const { state, act } = useDraftPost(threadId, messageId, key);
-  const account = useXAccount(threadId, botId, !held);
+  const account = useXAccount(threadId, botId);
   const postedAt = useRef(new Date().toISOString());
   const [edited, setEdited] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const text = edited ?? written.text;
-  const name = written.name ?? account?.name ?? written.handle ?? account?.handle ?? "";
-  const handle = written.handle ?? account?.handle;
+  const draftAuthor = account ?? written;
+  const handle = draftAuthor.handle;
+  const name = draftAuthor.name ?? handle ?? "";
   const counter = xCounter(text);
   const busy = held ? held.busy === true : state?.status === "asking" || state?.status === "sending";
   const settled = !held && (state?.status === "posted" || state?.status === "discarded");
@@ -711,10 +715,13 @@ function XDraftCardComponent({ draft: written, pending = false, threadId, botId,
 
   const header = (
     <header className="flex items-start gap-3">
-      <XAvatar url={written.avatarUrl ?? account?.avatarUrl} fallbackUrl={account?.avatarData} name={name} />
+      <XAvatar url={draftAuthor.avatarUrl} fallbackUrl={account?.avatarData} name={name} />
       <div className="flex min-w-0 flex-1 flex-col justify-center self-center leading-5">
         <span className="text-[15px] font-bold text-ink">{t("rich.x.draft.title")}</span>
-        {handle && <span className="truncate text-[13px] text-ink-secondary">@{handle}</span>}
+        {(handle || name) && <div className="flex min-w-0 gap-1 text-[13px] text-ink-secondary">
+          {name && name !== handle && <span className="truncate">{name}</span>}
+          {handle && <span className="truncate">@{handle}</span>}
+        </div>}
       </div>
       <button
         type="button"
@@ -732,20 +739,21 @@ function XDraftCardComponent({ draft: written, pending = false, threadId, botId,
   // the published post: the card turns into the post as the account that posted it, one card, opening on x.com
   if (state?.status === "posted") {
     const posted: XPostView = {
-      name: written.name ?? account?.name ?? "",
-      handle: handle ?? "",
-      verified: written.name || written.handle ? false : account?.verified ?? false,
-      ...(written.avatarUrl ?? account?.avatarUrl ? { avatarUrl: written.avatarUrl ?? account?.avatarUrl } : {}),
+      name: state.author?.name ?? "",
+      handle: state.author?.handle ?? xHandleFromPostUrl(state.url) ?? "",
+      verified: state.author?.verified ?? false,
+      ...(state.author?.avatarUrl ? { avatarUrl: state.author.avatarUrl } : {}),
       createdAt: postedAt.current,
       text: state.text ?? text,
       media: [],
       posted: true,
       ...(state.url ? { url: state.url } : {}),
     };
-    const merged = account && handle === account.handle ? { ...posted, verified: account.verified } : posted;
+    const merged = withAccount({ ...posted, name: posted.name || posted.handle }, account);
+    const picture = merged.handle.toLowerCase() === account?.handle.toLowerCase() ? account?.avatarData : undefined;
     return (
       <section data-x-draft="posted" className="x-post my-2 min-w-0 max-w-[36rem] text-left">
-        <XPostCard post={merged} accountPicture={account?.avatarData} />
+        <XPostCard post={merged} accountPicture={picture} />
       </section>
     );
   }

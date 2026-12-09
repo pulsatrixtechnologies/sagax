@@ -15,6 +15,8 @@
 // - the run contract's own failure line (`RUN_STATUS: failed|partial: <why>`).
 // Undefined when there is none: the turn stays where it is.
 
+import { questionCount } from "./card-rules.ts";
+
 export type PersonAttentionKind = "human" | "question" | "failure";
 
 export interface PersonAttentionItem {
@@ -56,6 +58,22 @@ function tagText(match: RegExpExecArray): string {
 
 const QUESTION_LINE = /^\s*[*_`]*NEEDS INPUT\s*:[*_`]*\s*(.+)$/i;
 const BARE_NEEDS_INPUT = /^\s*[*_`]*NEEDS INPUT\s*:?\s*[*_`]*\s*$/i;
+
+/** A prose marker has no structured choices, so its words must ask a question. */
+export function needsInputText(line: string): string | undefined {
+  const text = QUESTION_LINE.exec(line)?.[1]?.trim();
+  return text && /[\p{L}\p{N}]/u.test(text) && questionCount(text) ? text : undefined;
+}
+
+/** Keep a mislabelled statement in the routine's report as plain prose. */
+export function withoutStatementNeedsInput(text: string): string {
+  if (!/NEEDS INPUT/i.test(text)) return text;
+  const lines = text.split(/\r?\n/);
+  const fenced = fencedLines(lines);
+  return lines.map((line, index) =>
+    fenced[index] || needsInputText(line) ? line : QUESTION_LINE.exec(line)?.[1]?.trim() || line,
+  ).join("\n");
+}
 
 /** #3007: a line that is only the runtime's question marker, with no
  * question after it, says nothing to the person (the card beside it asks):
@@ -222,7 +240,11 @@ export function personAttention(text: string | undefined, runStatus?: RunStatusN
   const lines = raw.split(/\r?\n/);
   const human = unique([...taggedItems(lines), ...jsonCandidates(raw).flatMap((value) => jsonItems(value))]);
   if (human.length) return { kind: "human", items: human };
-  const questions = unique(lines.map((line) => QUESTION_LINE.exec(line)?.[1]).filter((line): line is string => Boolean(line?.trim())).map((line) => item(line)!).filter(Boolean));
+  const fenced = fencedLines(lines);
+  const questions = unique(lines.flatMap((line, index) => {
+    const text = fenced[index] ? undefined : needsInputText(line);
+    return text ? [item(text)!] : [];
+  }));
   if (questions.length) return { kind: "question", items: questions };
   // #3515: a stored row carries its status line as data (runStatus); a
   // text that never went through the store still has the line itself
@@ -264,6 +286,14 @@ export interface PersonAttentionCard extends PersonAttention {
   closed?: "skipped" | "expired";
   /** #2694: the person's feedback on it (Today box or chat). */
   feedback?: "up" | "down" | "less" | "never";
+}
+
+/** Older run rows can still carry statements projected as questions. */
+export function isRoutineStatementAttention(card: PersonAttentionCard): boolean {
+  return Boolean(card.routineRunId && (card.kind === "question" || card.kind === "failure")
+    && !attentionChoices(card).length
+    // A clipped question may have lost its question mark.
+    && !card.items.some(({ text }) => questionCount(text) || text.endsWith("…")));
 }
 
 /** One line for a client that does not draw the card, and for the push. */

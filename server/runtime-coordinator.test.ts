@@ -194,6 +194,7 @@ describe("needsInputQuestion", () => {
     expect(needsInputQuestion("needs input:   staging or prod?")).toBe("staging or prod?");
     expect(needsInputQuestion("NEEDS INPUT: first line\nsecond line")).toBeUndefined();
     expect(needsInputQuestion("All done. NEEDS INPUT: not at line start")).toBeUndefined();
+    expect(needsInputQuestion("NEEDS INPUT: The saved report is unavailable.")).toBeUndefined();
     expect(needsInputQuestion("NEEDS INPUT:")).toBeUndefined();
     expect(needsInputQuestion("")).toBeUndefined();
     expect(needsInputQuestion("Done.")).toBeUndefined();

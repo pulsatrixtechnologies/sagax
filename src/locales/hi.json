@@ -29,6 +29,8 @@
   "approval.held.sandbox": "इससे प्रदाता का सैंडबॉक्स बदलता है, इसलिए इसे अपने आप सिर्फ़ पूर्ण पहुँच मंज़ूर कर सकती है।",
   "approval.held.undeliveredFull": "पूर्ण पहुँच यह मंज़ूरी नहीं पहुँचा सकी।",
   "approval.held.undelivered": "मेरी ओर से मंज़ूरी दें इसका जवाब नहीं दे सका।",
+  "computer.group.where": "बॉट कहाँ काम करते हैं",
+  "settings.sub.computerAdvanced.summary": "बॉट के काम की जगह, डिस्क की जगह बचाना और अंतर्निहित ब्राउज़र",
   "settings.title": "सेटिंग्स",
   "settings.search": "खोजें",
   "settings.searchAria": "सेटिंग्स में खोजें",

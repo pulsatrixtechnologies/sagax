@@ -13,8 +13,8 @@ import { Link2 } from "lucide-react";
 import { activeLocale, t } from "@/lib/i18n";
 import { myDevices, setComputerAccess, readWorkplace, useDesktopBridgeStatus, writeWorkplace, type DesktopBridgeActivity, type DesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { DEFAULT_BOT_WORKPLACE, type BotWorkplace } from "../../../shared/bot-workplace";
-import { DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
-import { SubPageEntry } from "./sub-page-entry";
+import { DescribedRow, PillSelect, Switch } from "../SettingsPrimitives";
+import { DevicesSettings } from "./DevicesSettings";
 
 function when(ms: number): string {
   return new Intl.DateTimeFormat(activeLocale(), { dateStyle: "short", timeStyle: "short" }).format(new Date(ms));
@@ -105,9 +105,7 @@ export function BotWorkplaceSettings({ status: given }: { status?: DesktopBridge
  * access beside it. This page keeps the row that opens it. */
 export function DevicesPageEntry() {
   return (
-    <SettingsGroup groupId="manageDevices">
-      <SubPageEntry id="computer.devices" cardId="computer.devices"
-        summary={t("settings.sub.devices.summary")} />
-    </SettingsGroup>
+    // M-20261208-054: as the reference, the devices are listed on this page, not one page further.
+    <DevicesSettings listOnly />
   );
 }

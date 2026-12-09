@@ -29,6 +29,8 @@
   "approval.held.sandbox": "这会更改提供方的沙箱，因此只有完全访问才能自动批准。",
   "approval.held.undeliveredFull": "完全访问未能送达这次批准。",
   "approval.held.undelivered": "代我批准无法回应这一条。",
+  "computer.group.where": "机器人工作的地方",
+  "settings.sub.computerAdvanced.summary": "机器人的工作位置、磁盘空间节省和内置浏览器",
   "settings.title": "设置",
   "settings.search": "搜索",
   "settings.searchAria": "搜索设置",

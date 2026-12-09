@@ -11,6 +11,7 @@ import {
   DecisionModelSettings,
   DeveloperSettings,
   EnginesSettings,
+  LocalComputerSection,
   MascotsPage,
   NotificationSettings,
   ProviderPage,
@@ -63,6 +64,7 @@ function ShortcutsPage() {
 const SUB_PAGE_CONTENT: Record<SettingsSubPageId, { render: (scope: SettingsPageScope) => ReactNode; inline?: false }> = {
   "account.crop": { render: () => <AvatarCropPage />, inline: false },
   "computer.devices": { render: () => <DevicesSettings /> },
+  "computer.advanced": { render: () => <LocalComputerSection part="advanced" /> },
   "general.appearance": { render: () => <AppearanceSettings /> },
   "general.notifications": { render: (scope) => <NotificationSettings organization={scope.organization} /> },
   "general.mascots": { render: () => <MascotsPage /> },

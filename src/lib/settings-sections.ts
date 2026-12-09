@@ -189,6 +189,8 @@ const SUB_PAGES_DEFINED = {
   // Computer (#6086): the person's devices, the way to add one and remote
   // access, one page further; it holds what the former Remote access page held
   "computer.devices": { section: "computer", titleKey: "settings.sub.devices" },
+  // M-20261208-057, D-20261208-042: where the bots work, the disk saver and the browser, one page further
+  "computer.advanced": { section: "computer", titleKey: "organization.advanced" },
   // Permissions
   "security.rules": { section: "security", titleKey: "myRules.title", gate: "security" },
   "security.toolGrants": { section: "security", titleKey: "myToolAccess.title", gate: "security" },
@@ -247,6 +249,16 @@ const SECTION_PLACE: Partial<Record<AppSettingsSection, { section: AppSettingsSe
 /** Cards that sit on a sub-page of their page (#4457), by card id. A link to
  * one opens that sub-page, where the card is. */
 const CARD_SUB_PAGE: Readonly<Record<string, SettingsSubPageId>> = {
+  // D-20261208-042: existing links follow the controls into Computer > Advanced.
+  "computer.browser": "computer.advanced",
+  "computer.browserProfiles": "computer.advanced",
+  "computer.diskSaver": "computer.advanced",
+  "computer.main": "computer.advanced",
+  "computer.isolation": "computer.advanced",
+  "computer.setup": "computer.advanced",
+  "computer.safety": "computer.advanced",
+  "computer.orgLocalVm": "computer.advanced",
+  "computer.orgServerEnvironment": "computer.advanced",
   "security.keys": "security.keys",
   security: "security.keys",
   myApprovalRules: "security.rules",

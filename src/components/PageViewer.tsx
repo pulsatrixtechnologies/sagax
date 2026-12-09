@@ -536,13 +536,8 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const proposed = page && shown && shown.state === "proposed" && page.currentVersion !== shown.n;
 
   return (
-    // window-no-drag: the page covers the conversation's header, a window
-    // drag region in the desktop app (styles.css). Without it the drag region
-    // under the page took every click on × and the round buttons (0.8.11:
-    // no way out of a page). The page runs to the top edge, so none of it
-    // drags the window. Not in a window of its own: no header is under it
-    // there, the bar is a row above the app and its strip drags the window
-    // (M-20261207-027); the app's column below it is no-drag (the body).
+    // The embedded page masks the conversation's drag regions before
+    // adding its own strip and control exclusions in DOM order.
     <div ref={rootRef} data-page-surface={pageId} data-page-chrome={hideChrome ? (chrome.shown ? "shown" : "hidden") : undefined} {...chrome.rootProps} className={cn(!hideChrome && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
       {/* floats over the page as a bot chat's header does, with its fade
           (M-20261207-049): the band is the page's ground, the app's column
@@ -557,8 +552,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           lot 5; the chat toggle and the pin sit on the right, #4099). */}
       <header data-page-header className={cn("@container/pagehead pointer-events-none z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>:not([data-chat-edge-fade])]:pointer-events-auto", bar.header)}>
         {bar.fade && <ChatEdgeFade edge="top" />}
-        {/* #2336/#6379: no native title bar. The strip is always there, hidden header or not: a page window moves by grabbing anywhere along its top; every control after it is no-drag (M-20261207-027). */}
-        {hideChrome && <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />}
+        {/* Keep the strip before the controls and within the bar, including
+            when the detached window hides its controls. */}
+        <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />
         <div className="flex min-w-0 items-center gap-2 justify-self-start">
           {/* In the page's own window the × is hidden, not disabled: the
               system's window buttons already close the window (the traffic
@@ -669,9 +665,11 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           )}
         </div>
       </header>
-      {/* the app's column: never a drag region, so nothing drawn before it
-          in the document (a window's drag strip) can take its clicks */}
-      <div data-page-body className="window-no-drag flex min-h-0 flex-1">
+      {/* The embedded body box starts behind the bar because its columns
+          reserve space with padding. Reset the inherited no-drag here so
+          this later box leaves the strip intact. The detached body starts
+          below the bar and excludes the app from the window's drag regions. */}
+      <div data-page-body className={cn("flex min-h-0 flex-1", hideChrome ? "window-no-drag" : "[-webkit-app-region:initial]")}>
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", bar.column)}>
           {(annotating || error || capsShown) && !gone && !(failed && !src) && (
             <div>

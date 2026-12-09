@@ -141,6 +141,6 @@ describe("own page window: chrome until hover (#2336)", () => {
     expect(surface().dataset.pageChrome).toBeUndefined();
     expect(header().className).not.toContain("opacity-0");
     expect(host.querySelector("[data-page-refreshed]")).toBeNull();
-    expect(host.querySelector("[data-page-drag]")).toBeNull();
+    expect(header().querySelector("[data-page-drag]")?.classList.contains("window-drag")).toBe(true);
   });
 });

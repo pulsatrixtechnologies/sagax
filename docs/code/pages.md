@@ -21,8 +21,10 @@ Evidence and configuration matrix: `docs/verification/claude-artifacts.md`.
 
 A Page is personal by default. Share > "In the bot's Library" switches it to
 shared and back (`botShared` on the page, PATCH `{botShared}`; a draft is
-published first). Anyone who may use the bot (`bot.use`) reads it through its
-reading link (`pageReadable`, `mayUseBot`) and asks the bot to refresh it (the
+published first). Anyone who may use the bot (`bot.use`) reads it in the main stage using its reader (`pageReadable`, `mayUseBot`). The
+`library=1` reader can be framed on the app origin for a signed-in reader of
+a bot-shared page. The published link keeps its usual frame policy. The
+recipient can also ask the bot to refresh it (the
 Library row sends the bot a message with the page context; the store lets the
 bot propose a new version on a botShared page of the same bot). Its creator and
 the bot's owner remove it (DELETE on the page, `mayRemoveShared`). They list
@@ -328,12 +330,18 @@ re-observe it. Captures: `node scripts/capture/page-chat-real.mjs`
 (gallery `src/gallery/page-chat-real.html`, real ChatView; `--tree` serves
 another checkout for before shots), `docs/screenshots/grok-convergence/real-chatview/`.
 
-No page is ever drawn in a window inside Sagax. From the bot's Library
-(Pinned, This week; « … » Open, Share…, Pin or Unpin, Delete…), Settings >
-Published pages and the open page's « ⋯ » > Open in a window, a page opens in
-its own system window (src/lib/page-windows.ts): the artifact window bridge
-with the id `page:<pageId>`, one window per page, its place kept; a browser
-gets a new tab. That window draws the same PageSurface (×, title, Share, « ⋯ »)
+Library row activation and the row menu's Open action resolve the item's bot
+and thread before opening the chat's page panel. The bot's composer stays
+available when the conversation allows writing. Return to chat and Escape
+restore the originating conversation, its draft, scroll and focus. Without an
+accessible thread, the main stage uses the same page bar and keeps the originating
+view underneath. A page shared by a different person uses the reading link in
+that stage. The artifact keeps its refresh, pin and version actions and the
+explicit side and system window options.
+
+The open page's « ⋯ » > Open in a window uses the artifact window bridge
+(`src/lib/page-windows.ts`) with the id `page:<pageId>`. Each page gets its
+own system window and keeps its place. A browser gets a new tab. That window draws the same PageSurface (×, title, Share, « ⋯ »)
 and asks the page again every 5 s for the bot's new version. On desktop it
 auto-fits to the page content (#2051: `src/lib/page-window-fit.ts`,
 `electron/artifact-window.mjs` + `artifact-window-preload.cjs`) until the

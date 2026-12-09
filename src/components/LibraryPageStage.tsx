@@ -1,0 +1,52 @@
+import { useEffect, useRef } from "react";
+
+import type { LibraryPage } from "@/lib/library-page";
+import { ArtifactPageSurface } from "./artifacts/ArtifactPageSurface";
+import { EmbeddedLibraryPage } from "./EmbeddedLibraryPage";
+import { PageOpenWindowItem } from "./PageOpenWindowItem";
+import { PageSurface } from "./PageViewer";
+
+export function LibraryPageStage({ page, onClose }: { page: LibraryPage; onClose(): void }) {
+  return (
+    <main data-library-stage="" className="absolute inset-0 z-[41] flex min-h-0 min-w-0 flex-col bg-app">
+      {page.kind === "page" ? (
+        <PageSurface key={page.pageId} pageId={page.pageId} initialTitle={page.title} follow="quiet" onClose={onClose} focusClose commentButton
+          moreItems={(close) => <PageOpenWindowItem page={page} close={close} />} />
+      ) : page.kind === "artifact" ? (
+        <ArtifactPageSurface key={page.artifactId} {...page} onClose={onClose} />
+      ) : (
+        <LibraryReader key={page.path} {...page} onClose={onClose} />
+      )}
+    </main>
+  );
+}
+
+function LibraryReader({ title, path, onClose }: { title: string; path: string; onClose(): void }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    const element = frame.current;
+    if (!element) return;
+    const relayEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !(event.target as Element | null)?.closest?.("input,textarea,select,dialog")) {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      }
+    };
+    let reader: Document | null = null;
+    const attach = () => {
+      reader?.removeEventListener("keydown", relayEscape);
+      reader = element.contentDocument;
+      reader?.addEventListener("keydown", relayEscape);
+    };
+    attach();
+    element.addEventListener("load", attach);
+    return () => {
+      element.removeEventListener("load", attach);
+      reader?.removeEventListener("keydown", relayEscape);
+    };
+  }, []);
+  return (
+    <EmbeddedLibraryPage title={title} onClose={onClose}>
+      <iframe ref={frame} className="min-h-0 flex-1" src={path} title={title} allow="" referrerPolicy="no-referrer" />
+    </EmbeddedLibraryPage>
+  );
+}

@@ -123,6 +123,7 @@ export function GroupRoomTranscriptPane({
     <div className="relative min-h-0 flex-1">
       <div
         ref={scrollRef}
+        data-transcript-viewport=""
         className="h-full overflow-x-hidden overflow-y-auto px-4 [overflow-anchor:none]"
         {...scrollHandlers}
       >

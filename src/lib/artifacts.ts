@@ -24,6 +24,15 @@ export function fetchArtifact(botId: string, id: string): Promise<Artifact> {
   return api<{ artifact: Artifact }>(one(botId, id)).then((body) => body.artifact);
 }
 
+export function fetchArtifactVersions(botId: string, id: string): Promise<number[]> {
+  return api<{ artifact: Pick<Artifact, "rev">; versions?: { rev: number }[] }>(`${one(botId, id)}?versions=1`)
+    .then(({ artifact, versions }) => [...(versions ?? []).map((version) => version.rev), artifact.rev]);
+}
+
+export function restoreArtifactVersion(botId: string, id: string, rev: number): Promise<unknown> {
+  return api(one(botId, id), { method: "POST", body: JSON.stringify({ restoreRev: rev }) });
+}
+
 export function setArtifactFlags(botId: string, id: string, flags: { favorite?: boolean; popped?: boolean }): Promise<ArtifactSummary> {
   return api<{ artifact: ArtifactSummary }>(one(botId, id), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(flags) })
     .then((body) => body.artifact);
@@ -105,7 +114,7 @@ export function useAllArtifacts(enabled = true): ArtifactList {
 }
 
 /** The open artifact with its document and data, kept current. */
-export function useArtifact(botId: string, id: string): { artifact: Artifact | null; error: boolean; gone: boolean } {
+export function useArtifact(botId: string, id: string): { artifact: Artifact | null; error: boolean; gone: boolean; reload(): void } {
   const [artifact, setArtifact] = useState<Artifact | null>(null);
   const [error, setError] = useState(false);
   const [gone, setGone] = useState(false);
@@ -133,7 +142,7 @@ export function useArtifact(botId: string, id: string): { artifact: Artifact | n
     if (detail.deleted && detail.artifactId === id) setGone(true);
     else load();
   }, botId);
-  return { artifact, error, gone };
+  return { artifact, error, gone, reload: load };
 }
 
 // ---------------------------------------------------------------------------

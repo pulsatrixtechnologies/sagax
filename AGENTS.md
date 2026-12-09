@@ -205,7 +205,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Artifacts
 
-- An artifact opens beside the chat in the shared docked panel or in its own Electron window; Detach and Dock to side switch between them; never bring back the internal floating panel removed on 2026-10-28 (2026-11-27).
+- Library pages and artifacts open over their bot's conversation, with return to the previous chat. Without an accessible thread they open in the main reader. Side and window remain explicit actions (2026-12-09, D-20261209-041).
 
 ## Pages
 

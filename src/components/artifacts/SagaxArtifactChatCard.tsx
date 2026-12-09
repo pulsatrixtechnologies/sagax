@@ -9,15 +9,14 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Columns2, AppWindow, Share2 } 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { openArtifact, openArtifactWindow } from "@/lib/artifact-events";
-import { api, type Message } from "@/state/store";
+import { fetchArtifactVersions, restoreArtifactVersion } from "@/lib/artifacts";
+import type { Message } from "@/state/store";
 
 const FLASH_MS = 2_500;
 const TOOL =
   "flex size-7 shrink-0 items-center justify-center rounded-full text-ink-tertiary transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-40";
 const CHIP =
   "inline-flex h-7 items-center gap-1.5 rounded-full border border-hairline/50 bg-raised px-2.5 text-[12.5px] font-medium text-ink hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-40";
-
-type VersionRow = { rev: number };
 
 function useUpdatedFlash(rev: number): boolean {
   const [flash, setFlash] = useState(false);
@@ -35,7 +34,7 @@ function useUpdatedFlash(rev: number): boolean {
 export function SagaxArtifactChatCard({ message, botId }: { message: Message; botId: string }) {
   const ref = message.artifactCard!;
   const flash = useUpdatedFlash(ref.rev);
-  const [versions, setVersions] = useState<VersionRow[] | null>(null);
+  const [versions, setVersions] = useState<number[] | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState("");
@@ -44,23 +43,15 @@ export function SagaxArtifactChatCard({ message, botId }: { message: Message; bo
     let live = true;
     setVersions(null);
     setViewing(null);
-    api<{ artifact: { rev: number }; versions?: VersionRow[] }>(
-      `/api/bots/${encodeURIComponent(botId)}/artifacts/${encodeURIComponent(ref.artifactId)}?versions=1`,
-    )
-      .then((answer) => {
-        if (!live) return;
-        const earlier = answer.versions ?? [];
-        setVersions([...earlier.map((row) => ({ rev: row.rev })), { rev: answer.artifact.rev }]);
-      })
-      .catch(() => {
-        if (live) setVersions([{ rev: ref.rev }]);
-      });
+    void fetchArtifactVersions(botId, ref.artifactId)
+      .then((revisions) => { if (live) setVersions(revisions); })
+      .catch(() => { if (live) setVersions([ref.rev]); });
     return () => {
       live = false;
     };
   }, [botId, ref.artifactId, ref.rev]);
 
-  const revs = versions?.map((row) => row.rev) ?? [ref.rev];
+  const revs = versions ?? [ref.rev];
   const lastIndex = Math.max(0, revs.length - 1);
   const index = viewing === null ? lastIndex : Math.min(lastIndex, Math.max(0, viewing));
   const shown = revs[index] ?? ref.rev;
@@ -81,17 +72,10 @@ export function SagaxArtifactChatCard({ message, botId }: { message: Message; bo
     setRestoring(true);
     setRestoreError("");
     try {
-      await api(`/api/bots/${encodeURIComponent(botId)}/artifacts/${encodeURIComponent(ref.artifactId)}`, {
-        method: "POST",
-        body: JSON.stringify({ restoreRev: rev }),
-      });
+      await restoreArtifactVersion(botId, ref.artifactId, rev);
       setViewing(null);
       setVersions(null);
-      const answer = await api<{ artifact: { rev: number }; versions?: VersionRow[] }>(
-        `/api/bots/${encodeURIComponent(botId)}/artifacts/${encodeURIComponent(ref.artifactId)}?versions=1`,
-      );
-      const earlier = answer.versions ?? [];
-      setVersions([...earlier.map((row) => ({ rev: row.rev })), { rev: answer.artifact.rev }]);
+      setVersions(await fetchArtifactVersions(botId, ref.artifactId));
     } catch {
       setRestoreError(t("artifacts.chatCard.restoreFailed"));
       setViewing(clamped);

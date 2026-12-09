@@ -81,6 +81,8 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "versions/": "pageVersion",
   "custom-rules/": "customRule",
   "approval-rules/": "approvalRule",
+  // PUT /api/approval-rules/default/:botId makes that bot follow its owner.
+  "default/": "bot",
   "sets/": "ruleSet",
   "skills/": "skill",
   "projects/": "project",

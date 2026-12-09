@@ -18,7 +18,7 @@
 //   skip      a person who never signed in has no delegation: the run is
 //             skipped with #149's neutral line, the routine is not paused
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -145,6 +145,7 @@ posixOnly("routine modal: Runs as", () => {
     idp.profiles = [PROFILE];
     for (const user of [ALICE, BOB, CAROL, ERIN]) idp.profilesBySub.set(user.sub, [PROFILE.id]);
     idp.providerKeys.set(`${ALICE.sub}/anthropic`, ALICE_KEY);
+    for (const member of [BOB, CAROL]) idp.providerKeys.set(`${member.sub}/anthropic`, "sk-ant-test-member-runas00");
     idp.directoryPeople = [ALICE, BOB, CAROL, DAVE, MIA, ERIN, FRANK].map((user) => idp.personOf(user));
     idp.directoryPeople.push({ ...idp.personOf(ROBOT), kind: "service" as const });
     idp.directoryTeams = [
@@ -166,7 +167,13 @@ posixOnly("routine modal: Runs as", () => {
           driver: "claudeAgent",
           environment: {
             FAKE_CLAUDE_DUMP: join(home, "claude-dump.json"),
-            FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "perspicax", tool: "api_list", arguments: {} }]),
+            FAKE_CLAUDE_MCP_CALLS: JSON.stringify([
+              { server: "perspicax", tool: "api_list", arguments: {} },
+              { server: "agents", tool: "propose_routine", when: "CREATE_DASHBOARD_REFRESH", arguments: {
+                name: "Refresh dashboard", instructions: "Refresh the dashboard.", enabled: false, schedule: { type: "interval", every_minutes: 15 },
+              } },
+              { server: "agents", tool: "run_routine", when: "RERUN_DASHBOARD_REFRESH", arguments: { routine_id: "$PROMPT_ID" } },
+            ]),
             FAKE_CLAUDE_MCP_DUMP: join(home, "mcp-dump.json"),
           },
           config: { cli: FAKE_CLAUDE, fullAuto: true },
@@ -335,5 +342,55 @@ posixOnly("routine modal: Runs as", () => {
     const routine = (await api("GET", "/api/routines", alice)).body.routines.find((r: { id: string }) => r.id === routineId);
     expect(routine.suspended).toBeUndefined();
     expect(routine.runAs).toEqual({ principalId: ids.erin, name: "Erin" });
+  }, 90_000);
+
+  it("lets a member's bot rerun the routine it created for them and refuses another member", async () => {
+    const newThread = async (auth: Auth, title: string): Promise<string> => {
+      const created = await api("POST", `/api/bots/${botId}/tasks`, auth, { title });
+      expect(created.status, created.text).toBe(201);
+      return created.body.task.threadId;
+    };
+    const send = (threadId: string, text: string) => api("POST", `/api/bots/${botId}/messages`, bob, { threadId, text });
+    const thread = await newThread(bob, "Set up dashboard");
+    const creation = await send(thread, "CREATE_DASHBOARD_REFRESH");
+    expect(creation.status, creation.text).toBe(202);
+    const result = await waitFor(async () => {
+      const messages = (await api("GET", `/api/threads/${thread}/messages`, bob)).body.messages ?? [];
+      return messages.find((message: { text?: string }) => message.text?.includes("mcp:propose_routine:"));
+    }, 35_000);
+    expect(result.text).toContain("mcp:propose_routine:ok");
+    const listed = (await api("GET", "/api/routines", alice)).body.routines;
+    const routine = listed.find((r: { name: string }) => r.name === "Refresh dashboard");
+    expect(routine).toBeDefined();
+    const carol = await signIn(CAROL);
+    const foreignThread = await newThread(carol, "Request dashboard refresh");
+    const foreignRerun = await api("POST", `/api/bots/${botId}/messages`, carol, {
+      threadId: foreignThread,
+      text: `RERUN_DASHBOARD_REFRESH PROMPT_ID=${routine.id}`,
+    });
+    expect(foreignRerun.status, foreignRerun.text).toBe(202);
+    const refusal = await waitFor(async () => {
+      const messages = (await api("GET", `/api/threads/${foreignThread}/messages`, carol)).body.messages ?? [];
+      return messages.find((message: { text?: string }) => message.text?.includes("mcp:run_routine:"));
+    }, 35_000);
+    expect(refusal.text).toContain("mcp:run_routine:error");
+    const refusedCalls = JSON.parse(readFileSync(join(home, "mcp-dump.json"), "utf8")).calls;
+    expect(refusedCalls).toContainEqual(expect.objectContaining({
+      tool: "run_routine", ok: false, text: expect.stringContaining("Only the bot's owner"),
+    }));
+    const allRuns = (await api("GET", "/api/routines", alice)).body.runs as Run[];
+    expect(allRuns.some((run) => run.routineId === routine.id)).toBe(false);
+
+    const rerunThread = await newThread(bob, "Start dashboard refresh");
+    const rerun = await send(rerunThread, `RERUN_DASHBOARD_REFRESH PROMPT_ID=${routine.id}`);
+    expect(rerun.status, rerun.text).toBe(202);
+    const receipt = await waitFor(async () => {
+      const messages = (await api("GET", `/api/threads/${rerunThread}/messages`, bob)).body.messages ?? [];
+      return messages.find((message: { text?: string }) => message.text?.includes("mcp:run_routine:"));
+    }, 35_000);
+    expect.soft(receipt.text).toContain("mcp:run_routine:ok");
+    const calls = JSON.parse(readFileSync(join(home, "mcp-dump.json"), "utf8")).calls;
+    expect.soft(calls).toContainEqual(expect.objectContaining({ tool: "run_routine", ok: true, text: expect.stringContaining("Started") }));
+    expect(routine.runAs).toMatchObject({ principalId: ids.bob });
   }, 90_000);
 });

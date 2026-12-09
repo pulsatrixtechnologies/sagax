@@ -12,7 +12,9 @@ import type { MausColor } from "../../shared/wire.ts";
 import { sameAudience } from "../bots/bot-visibility.ts";
 import { PAGE_LIMITS, type PageReplace } from "../../shared/published-pages.ts";
 import { PAGE_SOURCE_READ_BYTES, botMayRevisePage, pageOwnerFor, pageSourceDigest, pageSourceRange, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "../pages/published-pages.ts";
+import { pageAddressFromLink } from "../pages/page-slug.ts";
 import type { PageRecordsCaller } from "../pages/page-records.ts";
+import type { IncomingMessage } from "node:http";
 import { redactSecretsInText } from "../redact.ts";
 import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../memory/team-memory.ts";
 import { TOOL_RESULT_MAX_CHARS } from "../tools/tool-results.ts";
@@ -110,6 +112,8 @@ export interface InternalMemoryDeps {
     designTokens?: unknown;
   }): { ok: true; page: { id: string; conversationOnly?: true }; version: { n: number; bytes?: number; sha256?: string } } | { ok: false; status: 400 | 404 | 409; error: string };
   getPage(id: string): InternalMemoryPage | null | undefined;
+  getPageByAddress?(address: string): InternalMemoryPage | null | undefined;
+  pageOrigin?(req: IncomingMessage): string;
   /** Records a page of this conversation's person keeps (#6437). */
   pageRecords(body: unknown, caller: PageRecordsCaller): { status: number; body: Record<string, unknown> };
   /** #3488: one version's stored source, whole or one slice
@@ -194,13 +198,15 @@ async function answerPageComments(deps: InternalMemoryDeps, ctx: InternalRouteCo
   const threadId = capability.threadId;
   if (deps.groupByThread(threadId)) return json(res, 409, { error: "Pages are not available in rooms." });
   if (deps.isConfidentialThread(threadId)) return json(res, 409, { error: "This is a confidential thread: no page is read or answered from it." });
-  const page = typeof body?.page_id === "string" ? deps.getPage(body.page_id) : null;
+  const action = body?.action;
+  const reference = typeof body?.page_id === "string" ? body.page_id.trim() : "";
+  const page = deps.getPage(reference) ?? (action === "source" && deps.pageOrigin && deps.getPageByAddress
+    ? deps.getPageByAddress(pageAddressFromLink(reference, deps.pageOrigin(res.req))) : null);
   const owning = deps.botByThread(threadId) ?? sender;
   const person = deps.isPerspicax() ? pageOwnerFor(deps.taskByThread(owning.id, threadId), deps.botOwner(owning)) : undefined;
   const theirs = Boolean(page) && page!.botId === sender.id
     && (page!.threadId === threadId || (!page!.conversationOnly && (page!.ownerId ?? "").toLowerCase() === (person ?? "").toLowerCase()));
   if (!page || !theirs) return json(res, 404, { error: "page_id: no page of yours for this person has that id." });
-  const action = body?.action;
   const by = `bot:${sender.id}`;
   const list = () => {
     const fresh = deps.getPage(page.id)!;

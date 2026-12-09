@@ -19,6 +19,7 @@
 // - Advanced, folded each time the page opens: who pays, the tool by its
 //   name with its version, location and updates, a server's address, the
 //   model list problem, the identifier.
+import { SHOW_PROVIDER_ADVANCED } from "./provider-settings-visibility";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Copy, Cpu, KeyRound, Pencil, Server } from "lucide-react";
 
@@ -347,6 +348,7 @@ function ConnectionAdvanced({ row, list, speakers }: { row: ProviderRow; list: P
   );
 }
 
+
 /** Advanced of the page: folded each time the page opens, unless a link
  * asked for one of its cards. */
 function PageAdvanced({ providerId, children }: { providerId: string; children: ReactNode }) {
@@ -354,6 +356,8 @@ function PageAdvanced({ providerId, children }: { providerId: string; children: 
     const card = peekRequestedSettingsCard();
     return Boolean(card && ((card.startsWith("providers.advanced.") && !card.startsWith("providers.advanced.connectors")) || card === "providers.linkedGrokBot.advanced"));
   });
+  // M-20261208-092: this Advanced card (who pays, the tool's path and updates, the identifier) is hidden.
+  if (!SHOW_PROVIDER_ADVANCED) return null;
   return (
     <SettingsGroup groupId="provider-advanced">
       <div data-settings-card={`providers.page.advanced.${providerId}`} data-open={open ? "true" : "false"}>

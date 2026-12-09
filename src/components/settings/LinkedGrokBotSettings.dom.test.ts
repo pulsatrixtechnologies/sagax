@@ -16,10 +16,16 @@ import { setLocale } from "@/lib/i18n";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const fixture = vi.hoisted(() => ({
+  showProviderAdvanced: false,
   instances: [] as InstanceInfo[],
   link: null as null | GrokBridgeLinkView,
   puts: [] as unknown[],
   dispatch: vi.fn(),
+}));
+
+vi.mock("./provider-settings-visibility", async (original) => ({
+  ...await original<typeof import("./provider-settings-visibility")>(),
+  get SHOW_PROVIDER_ADVANCED() { return fixture.showProviderAdvanced; },
 }));
 
 const answers = (path: string, init?: { method?: string; body?: string }): unknown => {
@@ -113,6 +119,7 @@ function visibleText(scope: Element): string {
 }
 
 beforeEach(() => {
+  fixture.showProviderAdvanced = false;
   setLocale("en");
   resetSettingsCards();
   fixture.dispatch = vi.fn();
@@ -266,11 +273,13 @@ describe("the xAI provider's page: the bots link block", () => {
     expect(host.querySelector('[data-bots-link-block] [data-bots-link-action="disconnect"]')).not.toBeNull();
   });
 
-  it("no xAI account: the page still holds the linked bots link", async () => {
+  it.each([false, true])("no xAI account: keeps the bots link with provider Advanced set to %s", async (showAdvanced) => {
+    fixture.showProviderAdvanced = showAdvanced;
     fixture.link = linked;
     await page();
     expect(host.querySelector('[data-provider-page="xai"] [data-bots-link-block]')).not.toBeNull();
-    expect(host.querySelector('[data-provider-page="xai"] [data-provider-page-advanced] [data-settings-card="providers.linkedGrokBot.advanced"]')).not.toBeNull();
+    const details = host.querySelector('[data-provider-page="xai"] [data-provider-page-advanced] [data-settings-card="providers.linkedGrokBot.advanced"]');
+    expect(Boolean(details)).toBe(showAdvanced);
   });
 
   it("no xAI account, not linked, the organization allows it: the page shows the Connect step", async () => {
@@ -289,6 +298,7 @@ describe("the xAI provider's page: the bots link block", () => {
   });
 
   it("one Advanced on the page: the link's technical fields are its titled part of it", async () => {
+    fixture.showProviderAdvanced = true;
     fixture.instances = [grok()];
     fixture.link = linked;
     await page();
@@ -303,6 +313,7 @@ describe("the xAI provider's page: the bots link block", () => {
   });
 
   it("an old link to the link's Advanced opens the page's Advanced on it", async () => {
+    fixture.showProviderAdvanced = true;
     fixture.instances = [grok()];
     fixture.link = linked;
     requestSettingsCard("providers.linkedGrokBot.advanced");

@@ -8,6 +8,13 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const visibility = vi.hoisted(() => ({ backup: false, advanced: false }));
+vi.mock("./provider-settings-visibility", async (original) => ({
+  ...await original<typeof import("./provider-settings-visibility")>(),
+  get SHOW_BACKUP_COLUMN() { return visibility.backup; },
+  get SHOW_MODELS_ADVANCED() { return visibility.advanced; },
+}));
+
 import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => {
@@ -145,6 +152,8 @@ function boxesOverlap(
 }
 
 beforeEach(() => {
+  visibility.backup = false;
+  visibility.advanced = false;
   setLocale("en");
   fixture.dispatch.mockReset();
   fixture.api.mockReset();
@@ -187,8 +196,9 @@ describe("BotModelsSettings page", () => {
     // One shared list (legacy data-bot-models-table marker kept for captures).
     expect(container.querySelectorAll("[data-bot-models-table]")).toHaveLength(1);
     expect(container.querySelectorAll("[data-bot-models-list]")).toHaveLength(1);
-    // Bot, Model · effort, Backup (a bot has one); no checkbox column outside Edit several.
-    expect(container.querySelectorAll("[data-bot-models-col]")).toHaveLength(3);
+    // M-20261208-098: neither Backup nor the edit-only checkbox has a column here.
+    expect([...container.querySelectorAll("[data-bot-models-col]")].map((cell) => cell.getAttribute("data-bot-models-col")))
+      .toEqual(["bot", "model"]);
     expect(container.querySelector("[data-bot-models-select]")).toBeNull();
     expect(container.querySelector('[data-bot-models-row="bot-scout"]')?.getAttribute("data-bot-models-section-of")).toBe("Clients");
     expect(container.querySelector('[data-bot-models-row="bot-lab"]')?.getAttribute("data-bot-models-section-of")).toBe("unassigned");
@@ -214,7 +224,8 @@ describe("BotModelsSettings page", () => {
     expect(headers?.textContent).toContain("Bot");
     expect(headers?.textContent).not.toContain("All bots");
     expect(headers?.textContent).toContain("Model · effort");
-    expect(headers?.textContent).toContain("Backup");
+    expect(headers?.querySelector('[data-bot-models-col="backup"]')).toBeNull();
+    expect(container.querySelector("[data-bot-models-backup-cell]")).toBeNull();
     expect(headers?.textContent).not.toContain("Account");
     expect(headers?.querySelector('[data-bot-models-col="select"]')).toBeNull();
     // Section headings use the Settings group heading type, no band.
@@ -246,7 +257,7 @@ describe("BotModelsSettings page", () => {
     expect(bar()?.closest('[data-settings-group="bot-models-table"]')).toBeNull();
     expect(bar()?.querySelectorAll(".ui-button-primary")).toHaveLength(1);
     expect(bulkChange()?.textContent).toContain("Set model for 1 bot");
-    expect(barButton("Set backup")).not.toBeNull();
+    expect(barButton("Set backup")).toBeNull();
     // Escape closes the mode: no checkbox, no bar.
     act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
@@ -290,6 +301,7 @@ describe("BotModelsSettings page", () => {
   });
 
   it("keeps Backup model choosable on a bot that already has a fallback engine", async () => {
+    visibility.backup = true;
     act(() => root.render(createElement(BotModelsSettings)));
     await flush();
     const cell = container.querySelector<HTMLElement>('[data-bot-models-backup-cell="bot-scout"]');
@@ -304,7 +316,8 @@ describe("BotModelsSettings page", () => {
     expect(panel?.querySelector('[aria-label="Add a fallback engine"]')).not.toBeNull();
   });
 
-  it("always shows the Backup column: server default marked, empty cell says None and opens the engine/model editor", async () => {
+  it("with Backup enabled, shows the column: server default marked, empty cell says None and opens the engine/model editor", async () => {
+    visibility.backup = true;
     const scout = fixture.state.bots[0] as { fallback?: unknown };
     const savedFallback = scout.fallback;
     const config = fixture.state.config as Record<string, unknown>;
@@ -364,6 +377,10 @@ describe("BotModelsSettings page", () => {
     await flush();
     const menu = document.querySelector("[data-model-menu]");
     expect(menu, "the selector opened").not.toBeNull();
+    // M-20261208-087: the Advanced fold is hidden, so the menu carries no Active models row.
+    expect(menu?.querySelector("[data-model-active-models]")).toBeNull();
+    // #6748: this page's picker is the mode menu, whose foot holds no Providers row at its root.
+    expect(menu?.querySelector("[data-model-edit]")).toBeNull();
     expect(menu?.querySelector("[data-model-panes]"), "one column, the chat bar menu").toBeNull();
     expect(menu?.querySelector('[data-mode-row="fast"]'), "the mode menu, same as the message bar").not.toBeNull();
     expect(menu?.querySelector("[data-model-settings-effort]"), "effort is a mode row, not a bar").toBeNull();
@@ -384,6 +401,7 @@ describe("BotModelsSettings page", () => {
   });
 
   it("offers the Active models link inside the selector, opening the Advanced fold", async () => {
+    visibility.advanced = true;
     act(() => root.render(createElement(BotModelsSettings)));
     await flush();
     editSeveral();
@@ -402,6 +420,7 @@ describe("BotModelsSettings page", () => {
   });
 
   it("sets a backup for every selected bot from the bulk bar", async () => {
+    visibility.backup = true;
     act(() => root.render(createElement(BotModelsSettings)));
     await flush();
     editSeveral();
@@ -423,6 +442,7 @@ describe("BotModelsSettings page", () => {
   });
 
   it("keeps control boxes non-overlapping at 640px and 900px (mocked layout)", async () => {
+    visibility.backup = true;
     act(() => root.render(createElement(BotModelsSettings)));
     await flush();
 
@@ -493,7 +513,8 @@ describe("BotModelsSettings page", () => {
       act(() => root.render(createElement(BotModelsSettings)));
       await flush();
       const headers = container.querySelector("[data-bot-models-cols]")!;
-      expect(headers.querySelectorAll("[data-bot-models-col]")).toHaveLength(4);
+      expect([...headers.querySelectorAll("[data-bot-models-col]")].map((cell) => cell.getAttribute("data-bot-models-col")))
+        .toEqual(["bot", "model", "runs-with"]);
       expect(headers.querySelector('[data-bot-models-col="runs-with"] > span:not([data-runs-with-sizer])')!.textContent).toBe("Runs with");
       const cell = container.querySelector<HTMLElement>('[data-bot-models-runs-with-cell="bot-scout"]')!;
       const pill = cell.querySelector<HTMLButtonElement>("button[data-pill-select]")!;
@@ -519,6 +540,7 @@ describe("BotModelsSettings page", () => {
   // it (title, rows, empty cells) holds the same words, so it comes out the
   // same on each row's grid; Backup keeps its share.
   it("sizes the Runs with column to its widest word on every row, Backup keeping its share", async () => {
+    visibility.backup = true;
     const before = fixture.state.instances;
     fixture.state.instances = [...before, {
       instanceId: "pi", displayName: "pi", driverKind: "piAgent", access: "custom",

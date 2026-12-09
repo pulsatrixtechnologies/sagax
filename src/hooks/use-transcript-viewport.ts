@@ -294,7 +294,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
-        if (entry?.isIntersecting && !followRef.current) {
+        if (entry?.isIntersecting) {
           triggerAutoEarlier();
         }
       },
@@ -357,7 +357,12 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
         // line does not open above the fold.
         if (canScrollUp() && (!atEnd() || e.deltaY <= -UPWARD_WHEEL_DETACH)) setBottomFollow(false);
         const el = scrollRef.current;
-        if (el && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) {
+        // While following, only a real upward move asks for history: a
+        // thread whose page never overflows keeps following, so the bounce
+        // filter above never switched follow off, yet the reader who wants
+        // to read back must still be able to. A thread that fits the pane
+        // cannot detach follow on this gesture either (nothing moved).
+        if (el && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD && (!followRef.current || e.deltaY <= -UPWARD_WHEEL_DETACH)) {
           triggerAutoEarlier();
         }
       } else if (atEnd()) {
@@ -372,7 +377,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
       if (y > touchY.current + 4) {
         if (canScrollUp() && !nestedCanScrollUp(e.target, scrollRef.current)) setBottomFollow(false);
         const el = scrollRef.current;
-        if (el && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) {
+        // As the wheel: while following, only a real upward swipe asks for
+        // history (a tap or a resting finger is not one).
+        if (el && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD && (!followRef.current || touchY.current - y > UPWARD_WHEEL_DETACH)) {
           triggerAutoEarlier();
         }
       } else if (atEnd()) {

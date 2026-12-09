@@ -65,7 +65,8 @@ export function useBottomFollowResize(
       if (followBottomGrowth(scroller, followingRef.current)) return;
       if (shift) scroller.scrollTop += shift;
     });
-    observer.observe(transcript);
+    // Dock padding is part of the scroll height but outside the content box.
+    observer.observe(transcript, { box: "border-box" });
     // the pane's own box: its height changes when something around it shows
     observer.observe(scroller);
     return () => observer.disconnect();

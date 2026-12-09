@@ -1,4 +1,8 @@
 {
+  "achievements.toast.group.kicker": "{count} 件の実績を解除",
+  "achievements.toast.group.more": "ほか {count} 件",
+  "achievements.toast.group.open": "実績を見る",
+  "achievements.toast.group.title": "{count} 件の実績を解除 (+{points})",
   "model.engines.aria": "エンジン",
   "model.engines.all": "すべて",
   "model.manage": "モデルを管理",

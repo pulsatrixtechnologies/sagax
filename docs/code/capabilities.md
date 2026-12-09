@@ -364,11 +364,13 @@ engineering of binaries, .NET assemblies, APKs and JS/Electron bundles,
 plus runtime observation.
 
 - One constant: `shared/builtin-plugins.ts` (`REA_VERSION`, `REA_PLUGIN`).
-  The launch is `npx -y rea-agents@<REA_VERSION> mcp` with
-  `REA_MCP_INPUT_SCHEMA_PROFILE=compact`; `REA_MCP_OUTPUT_SCHEMA_PROFILE`
-  stays unset (6.8.0 takes only `full` or `off`, exits at start on
-  anything else, and `off` fails at start too, #3181). Bumping REA = that constant,
-  its NOTICE line, a smoke run of `npx -y rea-agents@<ver> --help`.
+  The desktop uses `npx -y rea-agents@<REA_VERSION> mcp`. The sandbox runs
+  the version and Node runtime baked into `/opt/sagax/rea` by
+  `deploy/sandbox/Dockerfile`, outside the mounted workspace. Both use
+  `REA_MCP_INPUT_SCHEMA_PROFILE=compact` and leave
+  `REA_MCP_OUTPUT_SCHEMA_PROFILE` unset (#3181). When bumping REA, check the
+  Node requirement and NOTICE, and rebuild the image to run the offline
+  MCP startup smoke test.
 - Never interactive: `npx -y` and `npm_config_yes` answer npm, the update
   notifier is off, and the Hopper first-run demo/license dialog is a macOS
   window REA waits for a bounded time (`REA_HOPPER_DEMO_DIALOG_TIMEOUT_MS`,

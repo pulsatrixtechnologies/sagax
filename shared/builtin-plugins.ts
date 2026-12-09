@@ -12,6 +12,8 @@ export const REA_VERSION = "6.8.0";
 
 export type BuiltinPluginId = "rea";
 
+type BuiltinStdioSpec = { command: string; args: string[]; env: Record<string, string> };
+
 export interface BuiltinPlugin {
   id: BuiltinPluginId;
   /** the capability and mount key (`plugin:bot:<key>` in the list) */
@@ -25,10 +27,18 @@ export interface BuiltinPlugin {
   description: string;
   homepage: string;
   /** the stdio launch, never interactive */
-  spec: { command: string; args: string[]; env: Record<string, string> };
+  spec: BuiltinStdioSpec;
+  /** the equivalent launch from the server environment image */
+  sandboxSpec: BuiltinStdioSpec;
   /** the runtime the command needs, said when it is missing */
   runtime: { command: string; label: string };
 }
+
+const REA_MCP_ENV = {
+  REA_MCP_INPUT_SCHEMA_PROFILE: "compact",
+  REA_HOPPER_DEMO_DIALOG_TIMEOUT_MS: "10000",
+  NO_UPDATE_NOTIFIER: "1",
+};
 
 /** Non-interactive by construction:
  * - `npx -y` answers npm's install prompt;
@@ -53,14 +63,19 @@ export const REA_PLUGIN: BuiltinPlugin = {
     command: "npx",
     args: ["-y", `rea-agents@${REA_VERSION}`, "mcp"],
     env: {
-      REA_MCP_INPUT_SCHEMA_PROFILE: "compact",
-      REA_HOPPER_DEMO_DIALOG_TIMEOUT_MS: "10000",
+      ...REA_MCP_ENV,
       npm_config_yes: "true",
       npm_config_update_notifier: "false",
       npm_config_fund: "false",
       npm_config_audit: "false",
-      NO_UPDATE_NOTIFIER: "1",
     },
+  },
+  // Absolute paths keep both the runtime and the entry point on the image,
+  // even when the persistent workspace already contains npm files or shims.
+  sandboxSpec: {
+    command: "/opt/sagax/rea/bin/node",
+    args: ["/opt/sagax/rea/bin/rea", "mcp"],
+    env: REA_MCP_ENV,
   },
   runtime: { command: "npx", label: "Node.js 22.23+ (npx)" },
 };

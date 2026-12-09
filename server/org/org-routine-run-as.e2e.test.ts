@@ -24,6 +24,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { WireMessage } from "../../shared/wire.ts";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "../testing/fake-oidc-provider.ts";
 import { freePortBlock } from "../testing/ports.ts";
@@ -145,6 +146,7 @@ posixOnly("routine modal: Runs as", () => {
     idp.profiles = [PROFILE];
     for (const user of [ALICE, BOB, CAROL, ERIN]) idp.profilesBySub.set(user.sub, [PROFILE.id]);
     idp.providerKeys.set(`${ALICE.sub}/anthropic`, ALICE_KEY);
+    for (const member of [BOB, CAROL]) idp.providerKeys.set(`${member.sub}/anthropic`, "sk-ant-test-member-runas00");
     idp.directoryPeople = [ALICE, BOB, CAROL, DAVE, MIA, ERIN, FRANK].map((user) => idp.personOf(user));
     idp.directoryPeople.push({ ...idp.personOf(ROBOT), kind: "service" as const });
     idp.directoryTeams = [
@@ -166,8 +168,14 @@ posixOnly("routine modal: Runs as", () => {
           driver: "claudeAgent",
           environment: {
             FAKE_CLAUDE_DUMP: join(home, "claude-dump.json"),
-            FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "perspicax", tool: "api_list", arguments: {} }]),
-            FAKE_CLAUDE_MCP_DUMP: join(home, "mcp-dump.json"),
+            FAKE_CLAUDE_MCP_ROWS: "1",
+            FAKE_CLAUDE_MCP_CALLS: JSON.stringify([
+              { server: "perspicax", tool: "api_list", arguments: {} },
+              { server: "agents", tool: "propose_routine", when: "CREATE_DASHBOARD_REFRESH", arguments: {
+                name: "Refresh dashboard", instructions: "Refresh the dashboard.", enabled: false, schedule: { type: "interval", every_minutes: 15 },
+              } },
+              { server: "agents", tool: "run_routine", when: "RERUN_DASHBOARD_REFRESH", arguments: { routine_id: "$PROMPT_ID" } },
+            ]),
           },
           config: { cli: FAKE_CLAUDE, fullAuto: true },
         },
@@ -335,5 +343,54 @@ posixOnly("routine modal: Runs as", () => {
     const routine = (await api("GET", "/api/routines", alice)).body.routines.find((r: { id: string }) => r.id === routineId);
     expect(routine.suspended).toBeUndefined();
     expect(routine.runAs).toEqual({ principalId: ids.erin, name: "Erin" });
+  }, 90_000);
+
+  it("lets a member's bot rerun the routine it created for them and refuses another member", async () => {
+    const newThread = async (auth: Auth, title: string): Promise<string> => {
+      const created = await api("POST", `/api/bots/${botId}/tasks`, auth, { title });
+      expect(created.status, created.text).toBe(201);
+      return created.body.task.threadId;
+    };
+    const send = (threadId: string, text: string) => api("POST", `/api/bots/${botId}/messages`, bob, { threadId, text });
+    const rerunResult = (threadId: string, auth: Auth) => waitFor(async () => {
+      const response = await api("GET", `/api/threads/${threadId}/messages`, auth);
+      expect(response.status, response.text).toBe(200);
+      const messages = response.body.messages as WireMessage[];
+      return messages.find((message) => message.kind === "activity" &&
+        message.tool?.name === "mcp__agents__run_routine" && message.tool.ok !== undefined)?.tool;
+    }, 35_000);
+    const thread = await newThread(bob, "Set up dashboard");
+    const creation = await send(thread, "CREATE_DASHBOARD_REFRESH");
+    expect(creation.status, creation.text).toBe(202);
+    const result = await waitFor(async () => {
+      const messages = (await api("GET", `/api/threads/${thread}/messages`, bob)).body.messages ?? [];
+      return messages.find((message: { text?: string }) => message.text?.includes("mcp:propose_routine:"));
+    }, 35_000);
+    expect(result.text).toContain("mcp:propose_routine:ok");
+    const listed = (await api("GET", "/api/routines", alice)).body.routines;
+    const routine = listed.find((r: { name: string }) => r.name === "Refresh dashboard");
+    expect(routine).toBeDefined();
+    const carol = await signIn(CAROL);
+    const foreignThread = await newThread(carol, "Request dashboard refresh");
+    const foreignRerun = await api("POST", `/api/bots/${botId}/messages`, carol, {
+      threadId: foreignThread,
+      text: `RERUN_DASHBOARD_REFRESH PROMPT_ID=${routine.id}`,
+    });
+    expect(foreignRerun.status, foreignRerun.text).toBe(202);
+    expect(await rerunResult(foreignThread, carol)).toMatchObject({
+      ok: false, output: expect.stringContaining("Only the bot's owner"),
+    });
+    const runList = await api("GET", "/api/routines", alice);
+    expect(runList.status, runList.text).toBe(200);
+    const allRuns = runList.body.runs as Run[];
+    expect(allRuns.some((run) => run.routineId === routine.id)).toBe(false);
+
+    const rerunThread = await newThread(bob, "Start dashboard refresh");
+    const rerun = await send(rerunThread, `RERUN_DASHBOARD_REFRESH PROMPT_ID=${routine.id}`);
+    expect(rerun.status, rerun.text).toBe(202);
+    expect(await rerunResult(rerunThread, bob)).toMatchObject({
+      ok: true, output: expect.stringContaining("Started"),
+    });
+    expect(routine.runAs).toMatchObject({ principalId: ids.bob });
   }, 90_000);
 });

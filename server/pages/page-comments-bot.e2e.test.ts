@@ -51,9 +51,17 @@ posixOnly("page comments and the page's bot e2e", () => {
           driver: "claudeAgent",
           environment: {
             FAKE_CLAUDE_PROMPTS: prompts,
+            FAKE_CLAUDE_MCP_DUMP: join(home, "mcp-calls.json"),
+            FAKE_CLAUDE_MCP_DUMP_CALLS_ONLY: "1",
             FAKE_CLAUDE_MCP_CALLS: JSON.stringify([
               { server: "agents", tool: "page_comments", when: "ANSWER_THE_COMMENT", arguments: { page_id: "$PROMPT_ID", action: "reply", thread_id: "$PROMPT_ID2", text: "Ajouté dans la version 2." } },
               { server: "agents", tool: "page_comments", when: "ANSWER_ANOTHER", arguments: { page_id: "$PROMPT_ID", action: "list" } },
+              { server: "agents", tool: "propose_page", when: "MAKE_DASHBOARD", arguments: { title: "Dashboard", kind: "html", content: "<p>Dashboard fixture</p>" } },
+              { server: "agents", tool: "propose_routine", when: "SET_DASHBOARD_TIMER", arguments: {
+                name: "Refresh dashboard", instructions: "REFRESH_DASHBOARD", enabled: false, schedule: { type: "interval", every_minutes: 15 },
+              } },
+              { server: "agents", tool: "run_routine", when: "START_DASHBOARD_TIMER", arguments: { routine_id: "$PROMPT_ID" } },
+              { server: "agents", tool: "page_comments", when: "REFRESH_DASHBOARD", arguments: { page_id: "/pages/view/dashboard", action: "source" } },
             ]),
           },
           config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" },
@@ -130,4 +138,39 @@ posixOnly("page comments and the page's bot e2e", () => {
     const otherMessages = (await api("GET", `/api/threads/${other.threadId}/messages?limit=50`)).body.messages ?? [];
     expect(JSON.stringify(otherMessages)).toContain("mcp:page_comments:error");
   }, 90_000);
+
+  it("reads its published page from its scheduled routine and reruns it on demand", async () => {
+    const bot = (await api("POST", "/api/bots")).body.bot as { id: string; threadId: string };
+    await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-fake" } });
+    const proposed = await api("POST", `/api/bots/${bot.id}/messages`, { text: "MAKE_DASHBOARD", threadId: bot.threadId });
+    expect(proposed.status).toBe(202);
+    let pageId = "";
+    await waitFor(async () => {
+      const history = await api("GET", `/api/threads/${bot.threadId}/messages`);
+      pageId = history.body.messages?.find((row: { pagePublish?: { title: string } }) => row.pagePublish?.title === "Dashboard")?.pagePublish?.pageId ?? "";
+      return Boolean(pageId);
+    }, "the bot's page proposal");
+    expect((await api("POST", `/api/pages/${pageId}/publish`, { version: 1, access: "private", expiresAt: null })).status).toBe(200);
+    expect((await api("PATCH", `/api/pages/${pageId}`, { slug: "dashboard" })).status).toBe(200);
+    const setup = await api("POST", `/api/bots/${bot.id}/messages`, { text: "SET_DASHBOARD_TIMER", threadId: bot.threadId });
+    expect(setup.status).toBe(202);
+    let routineId = "";
+    await waitFor(async () => {
+      const list = await api("GET", "/api/routines");
+      routineId = list.body.routines?.find((routine: { name: string }) => routine.name === "Refresh dashboard")?.id ?? "";
+      return Boolean(routineId);
+    }, "the bot's routine");
+    const enabled = await api("PATCH", `/api/routines/${routineId}`, {
+      enabled: true, schedule: { type: "interval", everyMinutes: 15, anchorAt: Date.now() + 5_000 },
+    });
+    expect(enabled.status, JSON.stringify(enabled.body)).toBe(200);
+    await waitFor(async () => ((await api("GET", "/api/routines")).body.runs ?? [])
+      .some((run: { routineId: string; status: string }) => run.routineId === routineId && run.status === "completed"), "the scheduled refresh");
+    const calls = JSON.parse(readFileSync(join(home, "mcp-calls.json"), "utf8")).calls;
+    expect(calls).toContainEqual(expect.objectContaining({ tool: "page_comments", ok: true, text: expect.stringContaining("Dashboard fixture") }));
+    const rerun = await api("POST", `/api/bots/${bot.id}/messages`, { text: `START_DASHBOARD_TIMER PROMPT_ID=${routineId}`, threadId: bot.threadId });
+    expect(rerun.status).toBe(202);
+    await waitFor(async () => ((await api("GET", "/api/routines")).body.runs ?? [])
+      .some((run: { routineId: string; manual: boolean }) => run.routineId === routineId && run.manual), "the bot's manual rerun");
+  }, 60_000);
 });

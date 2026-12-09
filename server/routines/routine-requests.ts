@@ -562,6 +562,7 @@ export interface ProposeRoutineRequestArgs {
   primaryAsked?: boolean;
   botId: string;
   threadId: string;
+  actorPrincipalId?: string;
   /** Untrusted model output; normalized by routineProposalSchema in propose(). */
   proposal: unknown;
   /** Room cards retain the member attribution used by every other bot message. */
@@ -1960,7 +1961,6 @@ export class RoutineRequestService {
     const proposal = await this.prepare(args, true);
     return { ...proposal, state: proposal.result ? "applied" as const : "pending" as const };
   }
-
   private async prepare(args: ProposeRoutineRequestArgs, submitted = false): Promise<RoutineProposalResult & {
     result?: Extract<ResolveRoutineRequestResult, { state: "applied" }>;
     /** Why it applied without a person. */
@@ -2060,7 +2060,7 @@ export class RoutineRequestService {
     let result: ResolveRoutineRequestResult;
     try {
       const background = this.personTurn ? !this.personTurn(threadId) : false;
-      result = this.resolve({ botId, threadId, requestId, behavior: "allow", ...(background ? { background } : {}) });
+      result = this.resolve({ botId, threadId, requestId, behavior: "allow", actorPrincipalId: operation.action === "create" ? args.actorPrincipalId : undefined, ...(background ? { background } : {}) });
     } catch (error) {
       result = { claimed: true, state: "invalid", error: error instanceof Error ? error.message : String(error), status: error instanceof RoutineRequestError ? error.status : 400 };
     }

@@ -1,4 +1,8 @@
 {
+  "achievements.toast.group.kicker": "{count} logros desbloqueados",
+  "achievements.toast.group.more": "y {count} más",
+  "achievements.toast.group.open": "Ver logros",
+  "achievements.toast.group.title": "{count} logros desbloqueados (+{points})",
   "model.engines.aria": "Motores",
   "model.engines.all": "Todos",
   "model.manage": "Gestionar modelos",

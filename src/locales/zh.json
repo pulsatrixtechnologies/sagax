@@ -1,4 +1,8 @@
 {
+  "achievements.toast.group.kicker": "已解锁 {count} 项成就",
+  "achievements.toast.group.more": "另有 {count} 项",
+  "achievements.toast.group.open": "查看成就",
+  "achievements.toast.group.title": "已解锁 {count} 项成就 (+{points})",
   "model.engines.aria": "引擎",
   "model.engines.all": "全部",
   "model.manage": "管理模型",

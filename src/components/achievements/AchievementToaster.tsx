@@ -2,7 +2,9 @@
 // the kicker and the name in the middle, the points on the right, and what it
 // unlocked with a small preview), centred at three quarters of the window.
 // One at a time from the queue (src/lib/achievement-toasts.ts), never while
-// the person types, still under reduced motion, with the fanfare when the
+// the person types, still under reduced motion. Several unlocks that arrive
+// together show as one banner (their count, their names, their points added
+// up), with one animation and one sound (M-20261208-039), with the fanfare when the
 // person's sound switch, this computer's mute and the audio gate all allow
 // it. With the app in the background (and the setting on) the OS shows a
 // notification instead. One banner, one sound.
@@ -10,7 +12,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } fro
 import { Trophy, X } from "lucide-react";
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
 import { rarityForPoints } from "../../../shared/achievements";
-import { achievementToasts, TOAST_SHOW_MS } from "@/lib/achievement-toasts";
+import { achievementToasts, toastShowMs } from "@/lib/achievement-toasts";
 import { achievementsState, displayReward, flushAchievementEvents, loadAchievements, localized, reportAchievement, saveAchievementSettings } from "@/lib/achievements";
 import { grokAccountLinked, setGrokAccountLinked } from "@/lib/grok-account";
 import { useMyEngines } from "@/lib/perspicax-org";
@@ -33,7 +35,8 @@ function inBackground(): boolean {
   return typeof document !== "undefined" && (document.hidden || !document.hasFocus());
 }
 
-function nativeNotification(id: string): boolean {
+function nativeNotification(id: string, group: readonly string[] = [id]): boolean {
+  if (group.length > 1) return nativeGroupNotification(group);
   const item = ACHIEVEMENTS.find((candidate) => candidate.id === id);
   const settings = achievementsState().snapshot?.settings;
   if (!item || !settings?.native || typeof Notification === "undefined" || Notification.permission !== "granted") return false;
@@ -43,6 +46,26 @@ function nativeNotification(id: string): boolean {
     new Notification(t("achievements.toast.title", { points: item.points }), {
       body: [localized(item.name), line ?? ""].filter(Boolean).join("\n"),
       tag: `sagax-achievement:${id}`,
+      ...(notificationSoundsEnabled() ? {} : { silent: true }),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function groupItems(group: readonly string[]) {
+  return group.map((id) => ACHIEVEMENTS.find((candidate) => candidate.id === id)).filter((item) => item !== undefined);
+}
+
+function nativeGroupNotification(group: readonly string[]): boolean {
+  const items = groupItems(group);
+  const settings = achievementsState().snapshot?.settings;
+  if (!items.length || !settings?.native || typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+  try {
+    new Notification(t("achievements.toast.group.title", { count: items.length, points: items.reduce((sum, item) => sum + item.points, 0) }), {
+      body: items.map((item) => localized(item.name)).join("\n"),
+      tag: `sagax-achievement-group:${items[0].id}`,
       ...(notificationSoundsEnabled() ? {} : { silent: true }),
     });
     return true;
@@ -87,6 +110,41 @@ export function AchievementToast({ id, leaving, onDismiss, onOpen }: { id: strin
             </Suspense>
           </span>
         )}
+      </button>
+      <button type="button" className="achievement-toast-close" aria-label={t("achievements.toast.dismiss")} onClick={onDismiss}>
+        <X size={12} />
+      </button>
+    </div>
+  );
+}
+
+/** How many names the grouped banner spells out before « and N more ». */
+const GROUP_NAMES = 3;
+
+/** Several unlocks earned together, as one pill: their count, their names, their points added up. */
+export function AchievementGroupToast({ ids, leaving, onDismiss, onOpen }: { ids: readonly string[]; leaving: boolean; onDismiss: () => void; onOpen?: () => void }) {
+  const items = groupItems(ids);
+  if (!items.length) return null;
+  // the banner wears the color of the rarest one
+  const top = items.reduce((best, item) => (item.points > best.points ? item : best), items[0]);
+  const names = items.slice(0, GROUP_NAMES).map((item) => localized(item.name)).join(", ");
+  const more = items.length - GROUP_NAMES;
+  const points = items.reduce((sum, item) => sum + item.points, 0);
+  return (
+    <div className="achievement-toast" data-tier={rarityForPoints(top.points)} data-group={items.length} data-leaving={leaving ? "" : undefined} data-achievement-toast={ids.join(" ")} role="status" aria-live="polite">
+      <button type="button" className="achievement-toast-open cursor-pointer" data-achievement-open={top.id} title={t("achievements.toast.group.open")} onClick={onOpen}>
+        <span className="achievement-toast-badge" aria-hidden="true">
+          <Trophy size={20} strokeWidth={2.2} />
+        </span>
+        <span className="achievement-toast-text">
+          <span className="achievement-toast-kicker">
+            <Trophy size={11} aria-hidden="true" />
+            {t("achievements.toast.group.kicker", { count: items.length })}
+          </span>
+          <span className="achievement-toast-name">{names}</span>
+          {more > 0 && <span className="achievement-toast-reward">{t("achievements.toast.group.more", { count: more })}</span>}
+        </span>
+        <span className="achievement-toast-points">+{points}</span>
       </button>
       <button type="button" className="achievement-toast-close" aria-label={t("achievements.toast.dismiss")} onClick={onDismiss}>
         <X size={12} />
@@ -154,7 +212,7 @@ export function AchievementToaster() {
     const tryNext = () => {
       if (!achievementToasts.ready(Date.now(), lastTyped.current)) return false;
       const next = achievementToasts.advance();
-      if (next && inBackground() && nativeNotification(next)) {
+      if (next && inBackground() && nativeNotification(next, achievementToasts.snapshot().group)) {
         // the OS showed it; the in-app pill still greets the person on return
       } else if (next) {
         playUnlockFanfare({
@@ -172,12 +230,13 @@ export function AchievementToaster() {
     return () => clearInterval(timer);
   }, [queue]);
 
-  // each toast stays a few seconds, then slides out
+  // a banner stays a few seconds (a little longer when it stands for several), then slides out
   useEffect(() => {
     if (queue.current === null) return;
     setLeaving(false);
-    const out = setTimeout(() => setLeaving(true), TOAST_SHOW_MS);
-    const gone = setTimeout(() => achievementToasts.dismiss(), TOAST_SHOW_MS + 320);
+    const stay = toastShowMs(achievementToasts.snapshot().group.length);
+    const out = setTimeout(() => setLeaving(true), stay);
+    const gone = setTimeout(() => achievementToasts.dismiss(), stay + 320);
     return () => {
       clearTimeout(out);
       clearTimeout(gone);
@@ -187,11 +246,22 @@ export function AchievementToaster() {
   if (queue.current === null) return null;
   return (
     <div className="achievement-toaster" data-achievement-toaster="">
-      <AchievementToast key={queue.current} id={queue.current} leaving={leaving} onDismiss={() => achievementToasts.dismiss()} onOpen={() => {
-        const action = achievementToastOpen(queue.current ?? "");
-        if (action) dispatch(action);
-        achievementToasts.dismiss();
-      }} />
+      {queue.group.length > 1 ? (
+        <AchievementGroupToast key={queue.current} ids={queue.group} leaving={leaving} onDismiss={() => achievementToasts.dismiss()} onOpen={() => {
+          // the journal, on the rarest of the group
+          const items = groupItems(queue.group);
+          const top = items.reduce((best, item) => (item.points > best.points ? item : best), items[0]);
+          const action = top ? achievementToastOpen(top.id) : null;
+          if (action) dispatch(action);
+          achievementToasts.dismiss();
+        }} />
+      ) : (
+        <AchievementToast key={queue.current} id={queue.current} leaving={leaving} onDismiss={() => achievementToasts.dismiss()} onOpen={() => {
+          const action = achievementToastOpen(queue.current ?? "");
+          if (action) dispatch(action);
+          achievementToasts.dismiss();
+        }} />
+      )}
     </div>
   );
 }

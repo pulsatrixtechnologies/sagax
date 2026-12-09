@@ -1,4 +1,8 @@
 {
+  "achievements.toast.group.kicker": "{count} उपलब्धियाँ अनलॉक हुईं",
+  "achievements.toast.group.more": "और {count} अन्य",
+  "achievements.toast.group.open": "उपलब्धियाँ देखें",
+  "achievements.toast.group.title": "{count} उपलब्धियाँ अनलॉक हुईं (+{points})",
   "model.engines.aria": "इंजन",
   "model.engines.all": "सभी",
   "model.manage": "मॉडल प्रबंधित करें",

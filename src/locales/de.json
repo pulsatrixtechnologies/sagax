@@ -1,4 +1,8 @@
 {
+  "achievements.toast.group.kicker": "{count} Erfolge freigeschaltet",
+  "achievements.toast.group.more": "und {count} weitere",
+  "achievements.toast.group.open": "Erfolge ansehen",
+  "achievements.toast.group.title": "{count} Erfolge freigeschaltet (+{points})",
   "model.engines.aria": "Engines",
   "model.engines.all": "Alle",
   "model.manage": "Modelle verwalten",

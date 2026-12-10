@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // D-20261207-013: the account menu's order and hairlines. Usage at the top,
-// alone; a hairline; My profile and My apps; a hairline; Settings and Help
+// alone; a hairline; My profile, My apps and Inbox; a hairline; Settings and Help
 // (Archived bots after them when there are any); a hairline; the foot
 // (Switch account or organization, Sign out) unchanged. A row that is not
 // there for a person (Usage hidden, no foot, no archived bot) leaves no
@@ -38,6 +38,7 @@ const HR = "---";
 const layout = (menu: SidebarMenuItem[]) => menu.flatMap((item) => (item.separatorBefore ? [HR, item.key] : [item.key]));
 
 const menu = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}, places: SidebarMenuItem[] = []) => footerMenuItems(places, profileMenuItems({
+  pendingCount: 0,
   usagePercent: 98,
   usageRows: [],
   monthCost: null,
@@ -54,22 +55,22 @@ const menu = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}, place
 const switchTargets = [{ id: "local", name: "This computer", local: true, active: true }, { id: "acme", name: "Acme", local: false, active: false }];
 
 describe("the account menu's order and hairlines (D-20261207-013)", () => {
-  it("is Usage alone, My profile and My apps, Settings and Help, then the foot", () => {
+  it("is Usage alone, My profile, My apps and Inbox, Settings and Help, then the foot", () => {
     expect(layout(menu({ switchTargets, signOut: true }))).toEqual([
-      "usage", HR, "my-profile", "pages", HR, "settings", "help", HR, "switch-organization", "sign-out",
+      "usage", HR, "my-profile", "pages", "inbox", HR, "settings", "help", HR, "switch-organization", "sign-out",
     ]);
   });
 
   it("keeps Archived bots just above the foot's hairline, after Help", () => {
     expect(layout(menu({ switchTargets, signOut: true }, [archived]))).toEqual([
-      "usage", HR, "my-profile", "pages", HR, "settings", "help", "archived", HR, "switch-organization", "sign-out",
+      "usage", HR, "my-profile", "pages", "inbox", HR, "settings", "help", "archived", HR, "switch-organization", "sign-out",
     ]);
-    expect(layout(menu({}, [archived]))).toEqual(["usage", HR, "my-profile", "pages", HR, "settings", "help", "archived"]);
+    expect(layout(menu({}, [archived]))).toEqual(["usage", HR, "my-profile", "pages", "inbox", HR, "settings", "help", "archived"]);
   });
 
   it("leaves no hairline at the top when Usage is hidden, nor at the end without a foot", () => {
-    expect(layout(menu({ hideAccountUsage: true }))).toEqual(["my-profile", "pages", HR, "settings", "help"]);
-    expect(layout(menu())).toEqual(["usage", HR, "my-profile", "pages", HR, "settings", "help"]);
+    expect(layout(menu({ hideAccountUsage: true }))).toEqual(["my-profile", "pages", "inbox", HR, "settings", "help"]);
+    expect(layout(menu())).toEqual(["usage", HR, "my-profile", "pages", "inbox", HR, "settings", "help"]);
   });
 
   it("keeps Get Sagax on mobile just above My apps, and Switch account in a business session", () => {
@@ -79,13 +80,13 @@ describe("the account menu's order and hairlines (D-20261207-013)", () => {
       signOut: true,
     });
     expect(layout(business)).toEqual([
-      "usage", HR, "my-profile", "mobile", "pages", HR, "settings", "help", HR, "switch-account", "sign-out",
+      "usage", HR, "my-profile", "mobile", "pages", "inbox", HR, "settings", "help", HR, "switch-account", "sign-out",
     ]);
-    expect(layout(menu({ signOut: true }))).toEqual(["usage", HR, "my-profile", "pages", HR, "settings", "help", HR, "sign-out"]);
+    expect(layout(menu({ signOut: true }))).toEqual(["usage", HR, "my-profile", "pages", "inbox", HR, "settings", "help", HR, "sign-out"]);
   });
 
   it("never draws a hairline first, last or twice in a row, whatever rows are there", () => {
-    const order = ["usage", "my-profile", "mobile", "pages", "settings", "help", "archived", "switch-organization", "sign-out"];
+    const order = ["usage", "my-profile", "mobile", "pages", "inbox", "settings", "help", "archived", "switch-organization", "sign-out"];
     for (const hideAccountUsage of [false, true]) for (const mobile of [false, true]) for (const places of [[], [archived]])
       for (const targets of [[], switchTargets]) for (const signOut of [false, true]) {
         const rows = layout(menu({ hideAccountUsage, mobile, switchTargets: targets, signOut }, places));
@@ -126,11 +127,11 @@ describe("the account menu as drawn, and its keyboard order", () => {
     resetUiLayoutStoreForTests();
   });
 
-  it("draws Usage alone, then My profile and My apps, then Settings, Help and Archived bots", () => {
+  it("draws Usage alone, then My profile, My apps and Inbox, then Settings, Help and Archived bots", () => {
     const panel = render([archived]);
-    expect(drawn(panel)).toEqual(["usage", HR, "my-profile", "pages", HR, "settings", "help", "archived"]);
+    expect(drawn(panel)).toEqual(["usage", HR, "my-profile", "pages", "inbox", HR, "settings", "help", "archived"]);
     // Tab and the arrow keys' shared helper walk the rows in that same order
-    expect(ownMenuItems(panel).map((node) => node.dataset.menuKey)).toEqual(["usage", "my-profile", "pages", "settings", "help", "archived"]);
+    expect(ownMenuItems(panel).map((node) => node.dataset.menuKey)).toEqual(["usage", "my-profile", "pages", "inbox", "settings", "help", "archived"]);
   });
 
   it("starts on My profile with no hairline above it while Usage is hidden", () => {
@@ -138,6 +139,6 @@ describe("the account menu as drawn, and its keyboard order", () => {
     hidden.zones.sidebar.hidden = [...hidden.zones.sidebar.hidden, "accountUsage"];
     setUiLayout(hidden);
     const panel = render([]);
-    expect(drawn(panel)).toEqual(["my-profile", "pages", HR, "settings", "help"]);
+    expect(drawn(panel)).toEqual(["my-profile", "pages", "inbox", HR, "settings", "help"]);
   });
 });

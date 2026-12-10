@@ -179,9 +179,10 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
   const noop = () => {};
   const handlers = {
     onSettings: noop, onShortcuts: noop, onReleaseNotes: noop, onAbout: noop,
-    onViewUsage: noop, onPages: noop, onSwitch: noop, onRename: noop, onAddOrganization: noop, onSignOut: noop, onMobile: noop,
+    onViewUsage: noop, onPages: noop, onInbox: noop, onSwitch: noop, onRename: noop, onAddOrganization: noop, onSignOut: noop, onMobile: noop,
   };
   const items = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
+    pendingCount: 0,
     usagePercent: 42,
     usageRows: [planRow({ weekly: openWindow(42) })],
     monthCost: "$3.10",
@@ -195,13 +196,13 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     ...patch,
   });
 
-  it("is Usage, My profile, My apps, Settings, then Help, in that order (D-20261207-013)", () => {
+  it("is Usage, My profile, My apps, Inbox, Settings, then Help, in that order (D-20261207-013)", () => {
     // M-20261129-029: Customize left the account menu for the right-click entry.
-    expect(items().map((entry) => entry.key)).toEqual(["usage", "my-profile", "pages", "settings", "help"]);
+    expect(items().map((entry) => entry.key)).toEqual(["usage", "my-profile", "pages", "inbox", "settings", "help"]);
   });
 
   it("hides the Usage row when hideAccountUsage is set (#5443)", () => {
-    expect(items({ hideAccountUsage: true }).map((entry) => entry.key)).toEqual(["my-profile", "pages", "settings", "help"]);
+    expect(items({ hideAccountUsage: true }).map((entry) => entry.key)).toEqual(["my-profile", "pages", "inbox", "settings", "help"]);
   });
 
   it("has an entry of its own for My apps, with an icon, under My profile, that opens the page", () => {
@@ -212,7 +213,7 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     expect(entry.label).toBe("My apps");
     expect(entry.icon).toBeTruthy();
     expect(entry.submenu).toBeUndefined();
-    expect(menu.map((item) => item.key).slice(0, 5)).toEqual(["usage", "my-profile", "mobile", "pages", "settings"]);
+    expect(menu.map((item) => item.key).slice(0, 6)).toEqual(["usage", "my-profile", "mobile", "pages", "inbox", "settings"]);
     entry.onSelect!();
     expect(opened).toBe(1);
     // lit while its page is the one on screen
@@ -224,7 +225,7 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     const labels = items().flatMap((entry) => [entry.key, entry.label]);
     for (const gone of ["approvals", "code", "Approvals", "Code"]) expect(labels).not.toContain(gone);
     expect(SOURCE).not.toMatch(/showCode|data-menu-count="approvals"/);
-    // the avatar's approvals dot is the one way in from the foot
+    // The avatar dot and Inbox share the existing Today action.
     expect(SOURCE.match(/showApprovals/g)).toHaveLength(1);
   });
 
@@ -233,7 +234,7 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
   it("shows one My profile row in Tools' place, with the tour's anchor and no submenu", () => {
     let opened = 0;
     const menu = items({ myProfile: { active: true, onOpen: () => { opened += 1; } } });
-    expect(menu.map((entry) => entry.key)).toEqual(["usage", "my-profile", "pages", "settings", "help"]);
+    expect(menu.map((entry) => entry.key)).toEqual(["usage", "my-profile", "pages", "inbox", "settings", "help"]);
     const row = menu.find((entry) => entry.key === "my-profile")!;
     expect(row).toMatchObject({ label: "My profile", tourId: "nav-automations", active: true });
     expect(row.submenu).toBeUndefined();

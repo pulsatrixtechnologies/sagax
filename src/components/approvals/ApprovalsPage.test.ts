@@ -21,7 +21,10 @@ const fixture = vi.hoisted(() => ({
 
 vi.mock("@/lib/org-approval-policy", () => ({ useOrgApprovalPolicy: () => ({ alwaysAllow: true, orgRules: 0 }), noteOrgAlwaysAllowOff: () => {} }));
 vi.mock("../DesktopCapabilities", async (importOriginal) => ({ ...(await importOriginal<typeof import("../DesktopCapabilities")>()), WindowDragStrip: () => null }));
-vi.mock("@/components/Avatar", () => ({ BotAvatar: ({ bot }: { bot: { name: string } }) => createElement("span", { "data-avatar": bot.name }) }));
+vi.mock("@/components/Avatar", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/Avatar")>()),
+  BotAvatar: ({ bot }: { bot: { name: string } }) => createElement("span", { "data-avatar": bot.name }),
+}));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return {
@@ -51,6 +54,7 @@ vi.mock("@/state/store", async (importOriginal) => {
         fixture.payload = { ...fixture.payload, pending: fixture.payload.pending.filter((entry) => !keys.has(entry.key)) };
         return { decision: body.decision, answered: keys.size, results: [...keys].map((key) => ({ key, ok: true })) };
       }
+      if (path === "/api/approvals?count=1") return { count: fixture.payload.pending.length };
       if (path.startsWith("/api/approvals")) return fixture.payload;
       throw new Error(`unexpected ${path}`);
     },
@@ -58,6 +62,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 
 const { ApprovalsPage } = await import("./ApprovalsPage");
+const { SidebarProfileMenu } = await import("../SidebarProfileMenu");
 const { setLocale } = await import("@/lib/i18n");
 
 function permission(id: string, botId: string, botName: string, ageMin: number, command: string, patch: Partial<InboxApproval> = {}): InboxApproval {
@@ -385,4 +390,29 @@ it("answers a named request at the recipient's linked card", async () => {
   expect(fixture.dispatch).toContainEqual(expect.objectContaining({
     type: "decideRequest", threadId: "recipient-thread", requestId: "origin:linked", behavior: "deny",
   }));
+});
+
+it("shows one count on the avatar dot, the Inbox row and the Today header, and an ignored item leaves all three", async () => {
+  fixture.payload = { ...fixture.payload, pending: fixture.payload.pending.slice(0, 2) };
+  await act(async () => {
+    root.render(createElement("div", null, createElement(SidebarProfileMenu, { avatarOnly: true }), createElement(ApprovalsPage)));
+  });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const dot = () => host.querySelector("[data-avatar-approvals]")?.getAttribute("data-avatar-approvals") ?? null;
+  const row = () => host.querySelector('[data-menu-key="inbox"] [data-menu-value]')?.textContent ?? null;
+  const header = () => host.querySelector('[data-page-tab="pending"]')?.textContent;
+  const countReads = () => fixture.calls.filter(({ path }) => path === "/api/approvals?count=1").length;
+  await click(host.querySelector('button[aria-haspopup="menu"]'));
+
+  // the dot and the row read the same hook: one fetch, however many places show it
+  expect([dot(), row(), header()]).toEqual(["2", "2", "Waiting (2)"]);
+  expect(countReads()).toBe(1);
+
+  await click(host.querySelector("[data-key] [data-inbox-ignore]"));
+  expect([dot(), row(), header()]).toEqual(["1", "1", "Waiting (1)"]);
+
+  await click(host.querySelector("[data-key] [data-inbox-ignore]"));
+  // nothing is shown at zero
+  expect([dot(), row(), header()]).toEqual([null, null, "Waiting (0)"]);
+  expect(host.querySelector('[data-menu-key="inbox"]')?.textContent).toBe("Inbox");
 });

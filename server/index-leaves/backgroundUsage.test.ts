@@ -46,7 +46,7 @@ describe("background usage (D-20261210-017)", () => {
     expect(host.botOneShotText).toHaveBeenCalledWith(bot, instance, expect.any(Function));
     expect(generateText.mock.calls[0]![1]).toMatchObject({ access: { via: "subscription" } });
     expect(rows.map(({ row }) => row.trigger)).toEqual([{ kind: "bot", botId: "b1" }, { kind: "bot", botId: "b1" }]);
-    expect(rows.every(({ row }) => /^title-/.test(String(row.threadId)))).toBe(true);
+    expect(rows.every(({ row }) => String(row.threadId).startsWith("title-"))).toBe(true);
     expect(new Set(rows.map(({ row }) => row.threadId)).size).toBe(2);
   });
 

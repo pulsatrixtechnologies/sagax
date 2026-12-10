@@ -203,7 +203,7 @@ describe("parsing a review", () => {
 });
 
 describe("whether the review runs (D-20261210-017)", () => {
-  const config = (features?: Record<string, unknown>) => ({ ...(features ? { features } : {}) }) as Parameters<typeof skillReviewRuns>[0];
+  const config = (features?: Record<string, unknown>) => (features ? { features } : {}) as Parameters<typeof skillReviewRuns>[0];
   it("is off by default, as features.skillReview is documented, whatever the bot's own switch says", () => {
     expect(skillReviewRuns(config(), {})).toBe(false);
     expect(skillReviewRuns(config({}), { skillLearning: true })).toBe(false);

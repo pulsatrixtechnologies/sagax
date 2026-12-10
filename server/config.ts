@@ -15,7 +15,7 @@ import { stripOpenAiEndpointSuffix } from "../shared/openai-compat-url.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { mergeOpenAiCompatDefaults } from "./config-openai-compat.ts";
 import { OPENCODE_PROVIDER_ENV, PROVIDER_CREDENTIAL_ENV } from "./provider-credential-env.ts";
-import { ensureOwnerOnlyAcl } from "./owner-only-acl.ts";
+import { ensureOwnerOnlyDataDir } from "./owner-only-acl.ts";
 import { settledFileCache, settledFileStamp } from "./settled-file.ts";
 import { applyStoredEngineEnv } from "./engines/engine-api-keys.ts";
 import { migrateConfigPlaintextKeys, readOnboardingEngineKey } from "./engines/onboarding-engine-key.ts";
@@ -1393,8 +1393,8 @@ export function ensureDirs() {
   for (const dir of [DATA_DIR, EVENTS_DIR, NATIVE_DIR]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     // #5258: on Windows, mode bits are meaningless; lock each data folder to
-    // the owner, SYSTEM and Administrators with inheritance from the parent off.
-    ensureOwnerOnlyAcl(dir, { directory: true });
+    // the owner, SYSTEM and Administrators, inheritance off (ensureOwnerOnlyDataDir).
+    ensureOwnerOnlyDataDir(dir);
   }
   migrateLegacyFeatureFlags();
   migrateLegacyNewBotEffort();

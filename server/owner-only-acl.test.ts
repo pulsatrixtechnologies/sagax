@@ -1,10 +1,12 @@
+import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   aclOutputIsOwnerOnly,
   ensureOwnerOnlyAcl,
+  ensureOwnerOnlyDataDir,
   icaclsExecutable,
   isOwnerOnlyProtected,
   modeRequestsOwnerOnly,
@@ -115,6 +117,118 @@ describe("ensureOwnerOnlyAcl (#5258)", () => {
     calls.length = 0;
     ensureOwnerOnlyAcl(String.raw`C:\sagax-data\config.json`);
     expect(calls[0]!.slice(2).every((grant) => grant.endsWith(":F"))).toBe(true);
+  });
+});
+
+describe("ensureOwnerOnlyDataDir: a data folder at start", () => {
+  const me = userInfo().username;
+  const LOCKED = [
+    `C:\\sagax-data DESKTOP\\${me}:(OI)(CI)(F)`,
+    String.raw`              NT AUTHORITY\SYSTEM:(OI)(CI)(F)`,
+    String.raw`              BUILTIN\Administrators:(OI)(CI)(F)`,
+    "Successfully processed 1 files; Failed processing 0 files",
+  ].join("\n");
+  // a Windows in French names SYSTEM and Administrators in its own words
+  const LOCKED_FR = [
+    `C:\\sagax-data DESKTOP\\${me}:(OI)(CI)(F)`,
+    String.raw`              AUTORITE NT\Système:(OI)(CI)(F)`,
+    String.raw`              BUILTIN\Administrateurs:(OI)(CI)(F)`,
+    "1 fichiers correctement traités ; échec du traitement de 0 fichiers",
+  ].join("\n");
+  const INHERITED = [
+    `C:\\sagax-data DESKTOP\\${me}:(I)(OI)(CI)(F)`,
+    String.raw`              NT AUTHORITY\SYSTEM:(I)(OI)(CI)(F)`,
+    String.raw`              BUILTIN\Administrators:(I)(OI)(CI)(F)`,
+    "Successfully processed 1 files; Failed processing 0 files",
+  ].join("\n");
+  const stopped = () => Object.assign(new Error("spawnSync icacls.exe ETIMEDOUT"), { code: "ETIMEDOUT", signal: "SIGTERM" });
+  const reads = (args: string[]) => args.length === 1;
+
+  it("is a no-op off Windows", () => {
+    const calls: string[][] = [];
+    setOwnerOnlyAclTestHooks({ platform: "darwin", runner: (args) => { calls.push(args); return ""; } });
+    ensureOwnerOnlyDataDir(join(tmpdir(), "unused"));
+    expect(calls).toEqual([]);
+  });
+
+  it("only reads a folder that already carries the policy as its own entries, in any Windows language", () => {
+    for (const current of [LOCKED, LOCKED_FR]) {
+      const calls: string[][] = [];
+      setOwnerOnlyAclTestHooks({ platform: "win32", runner: (args) => { calls.push(args); return current; } });
+      ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`);
+      // one read, no grant, no inheritance change: nothing under the folder is walked
+      expect(calls).toEqual([[String.raw`C:\sagax-data`]]);
+    }
+  });
+
+  it("applies the policy, grants first, when the entries are inherited from the parent", () => {
+    const calls: string[][] = [];
+    setOwnerOnlyAclTestHooks({ platform: "win32", runner: (args) => { calls.push(args); return reads(args) ? INHERITED : ""; } });
+    ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`);
+    expect(calls.map((args) => args[1])).toEqual([undefined, "/grant:r", "/inheritance:r"]);
+    expect(calls[1]!.slice(2).every((grant) => grant.endsWith(":(OI)(CI)F"))).toBe(true);
+  });
+
+  it("applies the policy when someone else has access, or when the folder cannot be read", () => {
+    const another = LOCKED.replace(`${me}:(OI)`, "SomeoneElse:(OI)");
+    const fourth = `${LOCKED_FR}\n              Tout le monde:(OI)(CI)(F)`;
+    const everyoneReads = `${LOCKED}\n              Everyone:(OI)(CI)(RX)`;
+    for (const current of [everyoneReads, fourth, another, null]) {
+      const calls: string[][] = [];
+      setOwnerOnlyAclTestHooks({ platform: "win32", runner: (args) => {
+        calls.push(args);
+        if (!reads(args)) return "";
+        if (current === null) throw new Error("cannot read");
+        return current;
+      } });
+      ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`);
+      expect(calls.map((args) => args[1])).toEqual([undefined, "/grant:r", "/inheritance:r"]);
+    }
+  });
+
+  it("goes on with the start when a call is stopped at its time limit, and finishes in the background", () => {
+    for (const slow of ["/grant:r", "/inheritance:r"]) {
+      const later: string[][][] = [];
+      setOwnerOnlyAclTestHooks({
+        platform: "win32",
+        runner: (args) => {
+          if (reads(args)) return INHERITED;
+          if (args[1] === slow) throw stopped();
+          return "";
+        },
+        background: (calls) => { later.push(calls); },
+      });
+      expect(() => ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`)).not.toThrow();
+      // the same two calls, whole and in order, with no time limit this time
+      expect(later).toHaveLength(1);
+      expect(later[0]!.map((args) => args[1])).toEqual(["/grant:r", "/inheritance:r"]);
+      expect(later[0]!.every((args) => args[0] === String.raw`C:\sagax-data`)).toBe(true);
+    }
+  });
+
+  it("still stops the start on any other failure, and starts nothing in the background", () => {
+    const later: string[][][] = [];
+    setOwnerOnlyAclTestHooks({
+      platform: "win32",
+      runner: (args) => { if (reads(args)) return INHERITED; throw new Error("access denied"); },
+      background: (calls) => { later.push(calls); },
+    });
+    expect(() => ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`)).toThrow("access denied");
+    expect(later).toEqual([]);
+  });
+
+  it.runIf(process.platform === "win32")("on Windows: locks a new folder once, then only reads it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-acl-start-"));
+    dirs.push(dir);
+    writeFileSync(join(dir, "fixture.txt"), "existing");
+    ensureOwnerOnlyDataDir(dir);
+    expect(isOwnerOnlyProtected(dir, "directory")).toBe(true);
+    const calls: string[][] = [];
+    const real = execFileSync;
+    setOwnerOnlyAclTestHooks({ runner: (args) => { calls.push(args); return real(icaclsExecutable(), args, { encoding: "utf8", windowsHide: true }); } });
+    ensureOwnerOnlyDataDir(dir);
+    expect(calls).toEqual([[dir]]);
+    expect(readFileSync(join(dir, "fixture.txt"), "utf8")).toBe("existing");
   });
 });
 

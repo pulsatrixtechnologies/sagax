@@ -9,6 +9,7 @@ import { runControlOmb } from "../control-omb.ts";
 import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 import { jsLiteral } from "./js-literal.mjs";
+import { openProfileView, openTeamMenuJs } from "./ui-click.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -66,18 +67,15 @@ type BotRecord = {
       modelSelection: bot.modelSelection, tasks: bot.tasks.map(task => ({ threadId: task.threadId, title: task.title, modelSelection: task.modelSelection })) });
     const teamSelector = (name: string) => `[data-team-key=${JSON.stringify(name)}]`;
     const cardOrder = (name: string) => evaluate(`[...document.querySelectorAll(${jsLiteral(`${teamSelector(name)} [data-bot-id]`)})].map(card => card.dataset.botId)`);
-    const manage = (name: string) => evaluate(`(() => {
-      const summary = document.querySelector(${jsLiteral(`${teamSelector(name)} summary`)});
-      if (!summary) throw new Error('Missing team controls');
-      if (!summary.parentElement.open) summary.click();
-      return summary.parentElement.open;
-    })()`);
-    const messages = async (id: string) => (await control("messages", "--bot", id, "--limit", "10")).messages;
-    const openMap = async () => {
-      await click("Tools");
-      await click("Team map");
-      await expect.poll(() => evaluate("Boolean(document.querySelector('[data-team-canvas]'))"), { timeout: 10_000 }).toBe(true);
+    // Inside My profile a team's "..." is a button with an anchored menu, no
+    // longer a native details (#6476): open it as the other team smokes do.
+    const manage = async (name: string) => {
+      await expect.poll(() => evaluate(openTeamMenuJs(name)), { timeout: 10_000 }).toBe(true);
     };
+    const messages = async (id: string) => (await control("messages", "--bot", id, "--limit", "10")).messages;
+    // Team map opens from My profile, which stands where the account menu's
+    // Tools submenu was (#6476, #6552).
+    const openMap = () => openProfileView({ click, snapshot, evaluate }, "team-map");
     const view = () => evaluate(`(() => {
       const canvas = document.querySelector('[data-team-canvas]');
       const world = canvas.querySelector('[data-canvas-world]');
@@ -157,8 +155,14 @@ type BotRecord = {
     // explains paid creation, but cannot allocate anything until connected.
     const beforeComputers = await api("GET", "/api/team-computers");
     expect(beforeComputers.configured).toBe(false);
-    await evaluate("document.querySelector('summary[aria-label=\"Add to team map\"]').focus(); true");
-    await ui("press", "--keys", "Enter");
+    // The Add menu is a native details: the pinned browser gives its summary
+    // no ref, so the DOM focuses and presses it as the other team smokes do.
+    await expect.poll(() => evaluate(`(() => {
+      const menu = document.querySelector("[data-team-map-add]");
+      if (!menu) return false;
+      if (!menu.open) menu.querySelector("summary").click();
+      return menu.open;
+    })()`), { timeout: 10_000 }).toBe(true);
     await click("Cloud computer");
     await expect.poll(snapshot).toContain("Connect your Boat account before creating a cloud computer.");
     await expect.poll(snapshot).toContain("Your Boat plan and usage charges apply.");
@@ -224,12 +228,12 @@ type BotRecord = {
     expect((await savedBot(dana.id)).section).toBe("Delivery");
     await click("Close team dialog");
     await expect.poll(focused).toBe("Manage Engineering team");
-    await evaluate("document.querySelectorAll('[data-team-key] details').forEach(details => { details.open = false; }); true");
 
     // General has an empty persisted section key. Its menu, picker and Save
-    // are keyboard accessible, and closing the dialog restores its summary.
-    await evaluate(`document.querySelector(${jsLiteral(`${teamSelector("")} summary`)}).focus(); true`);
-    await ui("press", "--keys", "Enter");
+    // are keyboard accessible: open it as the other team smokes do (an
+    // outside press closes the anchored menu), then drive it by keyboard.
+    await evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1 })); true");
+    await manage("");
     await tabTo("Move bots to General");
     await ui("press", "--keys", "Enter");
     await expect.poll(snapshot).toContain('dialog "Move bots to General"');

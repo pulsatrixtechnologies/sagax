@@ -40,7 +40,7 @@ import {
 /** The answer half of request.opened: an automatic answer, a hold, or the card the person sees. */
 export function presentRequestOpened(event: any, ctx: any, host: any, s: any): void {
   const { bot, pushMessage, routineRun } = ctx;
-  const { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, ownerRuleCandidate, ownerRuleFolderCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict } = s;
+  const { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict } = s;
       if (verdict?.approve && asker && event.requestId) {
         const instance = event.providerInstanceId
           ? host.registry.get(event.providerInstanceId)
@@ -244,7 +244,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
             : undefined,
           ...(event.pageTargetChoice ? { pageTargetChoice: event.pageTargetChoice } : {}),
           commandAllowlist: command ?? undefined,
-          ...(gateAllowKey && !strictCard && grantsOffered && !guestDriven && !gateGrantBlocked ? { allowKey: gateAllowKey } : toolAllowKey ? { allowKey: toolAllowKey } : {}),
+          ...(!alwaysHolds ? {} : gateAllowKey && !strictCard && grantsOffered && !guestDriven && !gateGrantBlocked ? { allowKey: gateAllowKey } : toolAllowKey ? { allowKey: toolAllowKey } : {}),
           // Provider-owned session grants remain separate from exact commands.
           // a member's bot is approved one action at a time: a session rule
           // (Claude's own suggestion) could reach past its workspace, except
@@ -252,7 +252,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           // a guest's turn either: an "always" for it would outlive it.
           // Review of #943: never on an outward call (a send, an engine
           // connector's write): each one is approved on its own card.
-          allowSession: permission && event.allowSession && !event.requiresExplicitApproval && !strictCard && grantsOffered && !guestDriven && !destinationAnswerer && !foreignDestination && safetyEffect?.kind !== "hold"
+          allowSession: permission && alwaysHolds && event.allowSession && !event.requiresExplicitApproval && !strictCard && grantsOffered && !guestDriven && !destinationAnswerer && !foreignDestination && safetyEffect?.kind !== "hold"
             && event.outbound !== true && !host.isOutboundTool(event.mcpTool ?? event.tool) ? true : undefined,
           ...(adminApproval ? { adminApproval: true } : {}),
           // #4449: why it waits, so the waiting line says the true reason
@@ -284,7 +284,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           ...(permission && customNotice && (customNotice.outcome === "held" || customNotice.outcome === "risk") ? { customRule: customNotice } : {}),
           // "Toujours permettre ceci": never on an admin card, a guest's
           // turn, a safety hold, a sandbox widening or under an ask rule
-          ...(permission && customReview && !adminApproval && !guestDriven && safetyEffect?.kind !== "hold" && !event.requiresExplicitApproval && customDecision?.kind !== "ask"
+          ...(permission && alwaysHolds && customReview && !adminApproval && !guestDriven && safetyEffect?.kind !== "hold" && !event.requiresExplicitApproval && customDecision?.kind !== "ask"
             ? (() => {
               const candidate = customRuleCandidate(customReview.facts, host.languageOfPerson(cardAnswerer), serverHome(), host.ruleProductsOf(asker?.id));
               return candidate ? { customRuleCandidate: candidate } : {};

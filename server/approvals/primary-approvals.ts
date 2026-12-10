@@ -287,7 +287,10 @@ export function createPrimaryApprovals(deps: PrimaryApprovalsDeps) {
     note(turn, card);
     deps.audit(turn, card, decision);
     const done = decision === "deny" || decision === "always_deny" ? "Denied" : decision === "answer" ? "Answered" : "Allowed";
-    const rule = decision === "always_allow" || decision === "always_allow_this" ? ", and the rule is saved in their Settings > Security" : decision === "always_deny" ? ", and the deny rule is saved" : "";
+    // [M-20261204-039] a card with no rule of its own (card.always "session")
+    // keeps the engine's allow for this session only: never say a rule is saved
+    const rule = decision === "always_allow" && card.always === "session" ? ", for the rest of this session only (the engine keeps it, no rule is saved)"
+      : decision === "always_allow" || decision === "always_allow_this" ? ", and the rule is saved in their Settings > Security" : decision === "always_deny" ? ", and the deny rule is saved" : "";
     return ok(`${done} for the person: ${cardWords(card)}${rule}. The card reads "via ${turn.botName}". Tell the person which card it was.`);
   }
 

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** handleRequestOpened (#1388). Pure move from server/index.ts bus.subscribe. */
+import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { TASK_WORKSPACES_DIR } from "../workspace/workspace.ts";
 import { toolChangesRules } from "../../shared/step-up.ts";
 import { mcpAllowKey } from "../../shared/approval-describe.ts";
@@ -754,7 +755,10 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // card that is not held keeps its program for this bot (2026-10-21).
       // #2091: a call with no readable arguments keeps the whole tool, and a
       // cross-person or guest card offers its rule like every other one.
-      const ownerRuleCandidate = (owner?.kind === "card" && owner.reason !== "admin") || (strictCall && !baseVerdict?.approve)
+      // [M-20261204-039] never an Always allow that the next call would not
+      // meet: a rule in words that asks first, or the organization's switch off
+      const alwaysHolds = alwaysAllowHolds({ customDecision, ownSandbox: ownSandboxCall });
+      const ownerRuleCandidate = alwaysHolds && ((owner?.kind === "card" && owner.reason !== "admin") || (strictCall && !baseVerdict?.approve))
         ? cardRuleCandidate({
           tool: ownerTool,
           ...(typeof event.input === "string" ? { input: event.input } : {}),
@@ -821,5 +825,5 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         });
         return;
       }
-      presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, ownerRuleCandidate, ownerRuleFolderCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict });
+      presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict });
 }

@@ -124,6 +124,14 @@ it.skipIf(process.platform === "win32")("scopes Today and live approval traffic 
     expect(await list(a, "?count=1")).toEqual({ count: 1 });
     expect((await answer(a, alpha.threadId, alphaRequest.id)).status).toBe(200);
     expect((await answer(b, beta.threadId, betaRequest.id)).status).toBe(200);
+    // An answer returns before its decision row and its seal are on disk
+    // (appendDecision is fire-and-forget, one queue per data folder). Wait for
+    // both people's, so each check below reads a log that also holds the other
+    // person's decision.
+    for (const [mine, own, ownBot] of [[a, alphaRequest, alpha], [b, betaRequest, beta]] as const) {
+      await expect.poll(async () => ids((await list(mine, "?history=1")).history), { timeout: 10_000 }).toContain(own.id);
+      await expect.poll(async () => (await api("GET", "/api/approvals/journal?export=1", mine)).body.entries.map((link: { botId: string }) => link.botId), { timeout: 10_000 }).toContain(ownBot.id);
+    }
     for (const [mine, own, foreign, ownBot, foreignBot, search] of [
       [a, alphaRequest, betaRequest, alpha, beta, "cirrus"],
       [b, betaRequest, alphaRequest, beta, alpha, "nimbus"],

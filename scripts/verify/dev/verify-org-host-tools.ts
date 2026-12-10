@@ -104,7 +104,9 @@ function plan(names: string[], body: string): Array<{ name: string; args: Record
   }
   return null;
 }
+let lastRequestAt = 0;
 const provider = createServer(async (req, res) => {
+  lastRequestAt = Date.now();
   let body = ""; for await (const chunk of req) body += chunk;
   const url = req.url ?? "";
   if (req.method === "GET" && /\/models\/?$/.test(url)) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ object: "list", data: [{ id: "fixture", object: "model", owned_by: "fixture" }] })); return; }
@@ -174,12 +176,16 @@ for (const dir of [".gemini", ".qwen"]) {
   writeFileSync(join(home, "work", dir, "settings.json"), JSON.stringify({ mcpServers: { workspace: workspaceServer }, hooks }));
 }
 const Driver = await spec.driver();
-const instance = await Driver.create({ instanceId: `org-${engine}`, displayName: `${engine} org fixture`, enabled: true, config: { cli, fullAuto: true }, environment });
 const events: any[] = [];
-instance.adapter.onEvent((event: any) => {
-  events.push(event);
-  if (event.type === "request.opened") void instance.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "allow" });
-});
+async function open() {
+  const opened = await Driver.create({ instanceId: `org-${engine}`, displayName: `${engine} org fixture`, enabled: true, config: { cli, fullAuto: true }, environment });
+  opened.adapter.onEvent((event: any) => {
+    events.push(event);
+    if (event.type === "request.opened") void opened.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "allow" });
+  });
+  return opened;
+}
+let instance = await open();
 
 async function run(label: string, withhold: boolean) {
   round = 0; capture = { names: [], bodies: [], all: [] }; rmSync(receipt, { force: true });
@@ -207,6 +213,13 @@ const check = (label: string, ok: boolean, detail = "") => { console.log(`${ok ?
 try {
   const control = await run("control", false);
   console.log(JSON.stringify({ control }, null, 1));
+  // The control CLI keeps asking its model after its turn completes (Qwen's
+  // follow-up suggestion carries every host tool and the file it just read).
+  // Close it and wait for the model to go quiet, so the organization turn is
+  // charged with its own requests only.
+  await instance.dispose();
+  do await delay(250); while (Date.now() - lastRequestAt < 3_000);
+  instance = await open();
   const org = await run("org", true);
   console.log(JSON.stringify({ org }, null, 1));
   const leakedControl = hostTools.filter((tool) => control.names.includes(tool));

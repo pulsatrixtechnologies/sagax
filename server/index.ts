@@ -35785,7 +35785,7 @@ ROUTES.push(createLiveRoutes({
     const bot = store.bot(botId);
     if (!bot) return null;
     const target = threadId ?? bot.threadId;
-    if (store.botByThread(target)?.id !== bot.id) return null;
+    if (store.botByThread(target)?.id !== bot.id || !connectorThread(bot.id, target)) return null;
     return { botId: bot.id, botName: bot.name, threadId: target };
   },
   settings: () => liveSettingsFor(cfg),

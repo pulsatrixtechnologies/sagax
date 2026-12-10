@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { setOrgApprovalPolicySource } from "../rules/custom-rules-org.ts";
-import { alwaysAllowHolds } from "./always-allow-holds.ts";
+import { alwaysAllowHolds, askRuleReplacedBy } from "./always-allow-holds.ts";
 
 afterEach(() => setOrgApprovalPolicySource(null));
 
@@ -20,5 +20,25 @@ describe("alwaysAllowHolds", () => {
   ])("%s", (_name, input, switchOn, holds) => {
     setOrgApprovalPolicySource(() => ({ alwaysAllow: switchOn }));
     expect(alwaysAllowHolds(input)).toBe(holds);
+  });
+});
+
+// the matched ask rule is withheld only when the saved allow would not replace it
+describe("askRuleReplacedBy", () => {
+  const ask = { id: "r1" };
+  const store = (found: { id: string } | undefined) => ({ matchingRule: (input: any) => { seen.push(input); return found; } });
+  const seen: any[] = [];
+  it("offered when the store's matchingRule returns the ask rule (same bot, tool, scope)", () => {
+    expect(askRuleReplacedBy(store(ask), ask, "me", "bot1", { tool: "t", scope: { a: "1" } })).toBe(true);
+    expect(seen.at(-1)).toMatchObject({ ownerId: "me", botId: "bot1", tool: "t", behavior: "allow" });
+  });
+  it("withheld when the identity differs (a person-wide ask rule: no match)", () => {
+    expect(askRuleReplacedBy(store(undefined), ask, "me", "bot1", { tool: "t", scope: {} })).toBe(false);
+    expect(askRuleReplacedBy(store({ id: "other" }), ask, "me", "bot1", { tool: "t", scope: {} })).toBe(false);
+  });
+  it("withheld with no candidate; sagax_settings with no target saves person-wide", () => {
+    expect(askRuleReplacedBy(store(ask), ask, "me", "bot1", undefined)).toBe(false);
+    askRuleReplacedBy(store(ask), ask, "me", "bot1", { tool: "sagax_settings", scope: {} });
+    expect(seen.at(-1).botId).toBeNull();
   });
 });

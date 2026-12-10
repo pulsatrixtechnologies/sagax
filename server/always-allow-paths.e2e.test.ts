@@ -13,9 +13,11 @@
 //                               hold: an organization's Ask first or its
 //                               switch turned off leaves the card without it
 //   the receipt                 the answered card says "Always allowed"
-//   the person's own rules      a structured ask rule (Settings > Security) and
-//                               a rule in words that asks: no Always allow on
-//                               the card, Allow once and Deny work
+//   the person's own rules      a person-wide structured ask rule and a rule
+//                               in words that asks: no Always allow on the
+//                               card, Allow once and Deny work; a same-bot
+//                               structured ask rule is replaced by the allow
+//                               (Always allow offered and holds)
 //   the other stores            the command allowlist, the legacy per-bot
 //                               grant (allowKey) and a folder scope hold on
 //                               the next call
@@ -239,9 +241,6 @@ const NIMBUS_RULE = "tool nimbus__create_entries";
 
 describe("the person's own ask rules never offer an Always allow that cannot hold (M-20261204-039)", () => {
   const rows: Array<[string, (env: Lab) => Promise<void>]> = [
-    ["a structured ask rule (Settings > Security)", async (env) => {
-      await env.api("POST", "/api/approval-rules", { confirmed: true, botId: env.bot.id, behavior: "ask", tool: NIMBUS, target: { kind: "any" } }, 201);
-    }],
     ["a person-wide structured ask rule (an Always allow saved for one bot would never win over it)", async (env) => {
       await env.api("POST", "/api/approval-rules", { confirmed: true, botId: null, behavior: "ask", tool: NIMBUS, target: { kind: "any" } }, 201);
     }],
@@ -271,6 +270,31 @@ describe("the person's own ask rules never offer an Always allow that cannot hol
       expect(again.answer()).toBeUndefined();
       await env.api("POST", `/api/threads/${again.threadId}/respond`, { requestId: again.id, behavior: "deny" });
       await expect.poll(() => again.answer()?.behavior, { timeout: 10_000 }).toBe("deny");
+    } finally { await env.close(); }
+  }, 90_000);
+});
+
+// This pins main's behaviour: a structured ask rule with the SAME bot, tool and
+// scope as the allow that Always allow saves is REPLACED in place (one row), so
+// the next call does not ask. It is how a person turns their own ask rule into
+// an allow from the card; the card must keep offering it.
+describe("a structured ask rule the saved allow replaces keeps Always allow (M-20261204-039)", () => {
+  it("offered; answered; the same call again does not ask; one row for the tool (the ask rule replaced)", async () => {
+    const env = await lab();
+    try {
+      await env.api("POST", "/api/approval-rules", { confirmed: true, botId: env.bot.id, behavior: "ask", tool: NIMBUS, target: { kind: "any" } }, 201);
+      const first = await env.ask(NIMBUS, { text: "one" });
+      await env.shown(first.threadId, first.id);
+      const offered = await env.card(first.threadId, first.id);
+      expect(offered.ownerRule, "Always allow is offered").toBeTruthy();
+      await env.api("POST", `/api/threads/${first.threadId}/respond`, { requestId: first.id, behavior: "allow", rule: "allow" });
+      await expect.poll(() => first.answer()?.behavior, { timeout: 10_000 }).toBe("allow");
+      const again = await env.ask(NIMBUS, { text: "two" });
+      await expect.poll(() => again.answer()?.behavior, { timeout: 10_000 }).toBe("allow");
+      expect(await env.card(again.threadId, again.id)).toBeUndefined();
+      const rows = ((await env.api("GET", "/api/approval-rules")).rules as any[]).filter((rule) => /nimbus/i.test(rule.tool));
+      expect(rows.length, "one row for the tool").toBe(1);
+      expect(rows[0].behavior).toBe("allow");
     } finally { await env.close(); }
   }, 90_000);
 });

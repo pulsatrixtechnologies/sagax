@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** requestCwAction (#1388). Pure move from server/index.ts. */
+import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { ruleCandidateFor, scopeKeepable, WHOLE_CALL_KEY, wholeCallDigest } from "../approvals/owner-approval.ts";
 import { approvalPlain } from "../../shared/approval-describe.ts";
 import { approvalAnswerStatus, approvalAudience } from "../approvals/approval-audience.ts";
@@ -77,7 +78,8 @@ async function requestCwAction(auth: RequestAuth, threadId: string, body: Record
       toolInput: card.toolInput,
       ...(plain ? { plain } : {}),
       cwActionRequest: card.cwActionRequest,
-      ownerRule: candidate
+      // [M-20261204-039] never an Always allow the answer would be refused
+      ...(alwaysAllowHolds({}) ? { ownerRule: candidate } : {})
     }
   });
   if (kept?.behavior === "allow") {

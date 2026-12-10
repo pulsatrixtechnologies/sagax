@@ -192,4 +192,18 @@ describe("primaryAnswerable", () => {
     // 2026-10-20 (owner): the person's own confidential thread's card is theirs
     expect(primaryAnswerable({ decidable: true, scope: "mine", confidential: true } as { decidable: boolean; scope: string })).toBe(true);
   });
+
+  // [M-20261204-039] an Always allow that only the engine keeps for its session
+  // is never told as a saved rule
+  it("says an engine's session allow is not a saved rule, and a rule card says it is", async () => {
+    const session = harness([card({ always: "session", alwaysScope: undefined })]);
+    const kept = await session.run({ action: "answer", decision: "always_allow", quote: "Toujours permettre pour Ottoline" });
+    expect(session.calls[0]).toEqual({ kind: "respond", body: { behavior: "allow", always: true } });
+    expect(String(kept.body.text)).toContain("this session only");
+    expect(String(kept.body.text)).not.toContain("the rule is saved");
+    const rule = harness([card()]);
+    const saved = await rule.run({ action: "answer", decision: "always_allow", quote: "Toujours permettre pour Ottoline" });
+    expect(rule.calls[0]).toEqual({ kind: "respond", body: { behavior: "allow", rule: "allow" } });
+    expect(String(saved.body.text)).toContain("the rule is saved");
+  });
 });

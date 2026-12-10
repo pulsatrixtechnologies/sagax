@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** botActs (#1388). Pure move from server/index.ts. */
+import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { createBotActService } from "../bots/bot-act.ts";
 import { requiredScope, routePermissions } from "../auth/request-auth.ts";
 export type Host = Record<string, any>;
@@ -68,7 +69,7 @@ function botActs() {
           tool: "act",
           botActRequest: { id: requestId },
           // 2026-10-19: what Always allow keeps on this card
-          ...(rule ? { ownerRule: { tool: rule.tool, scope: rule.scope, description: rule.description } } : {})
+          ...(rule && alwaysAllowHolds({}) ? { ownerRule: { tool: rule.tool, scope: rule.scope, description: rule.description } } : {})
         }
       });
       return { messageId: message.id };

@@ -309,10 +309,11 @@ extension ChatView {
                 }
             }
         }
-        // the dock is `px-4` (the transcript `px-4`), both at most 960
+        // the dock is `px-4` (the transcript `px-4`), both at most 960, and
+        // keeps `--composer-bottom-space` under the pill (chatComposerShellClass)
         .frame(maxWidth: DesktopShellRules.chatColumn)
         .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+        .padding(.bottom, DesktopChatMetrics.composerBottomSpace)
         .frame(maxWidth: .infinity)
         .task(id: commandLoadKey) { await loadCommands() }
         .task(id: heldSends.isEmpty) {

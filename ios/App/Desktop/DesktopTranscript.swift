@@ -41,11 +41,26 @@ extension EnvironmentValues {
     }
 }
 
-/// The transcript's numbers: 13/20 text, bubbles padded 12 x 7 with 18 pt
-/// corners, 8 pt between paragraphs, 4 between list items, lists 20 in.
+/// The transcript's numbers: 15/22 text (`CHAT_BUBBLE_TEXT_CLASS`,
+/// src/lib/chat-bubble-width.ts, #4093; `.chat-bubble-type` line-height 22px
+/// in src/styles.css), bubbles padded 12 x 7 with 18 pt corners, 8 pt
+/// between paragraphs, 4 between list items, lists 20 in. [M-20261209-044]
 enum DesktopChatMetrics {
-    static let textSize: CGFloat = 13
-    static let lineHeight: CGFloat = 20
+    static let textSize: CGFloat = 15
+    static let lineHeight: CGFloat = 22
+    /// Inline code (`.ui-code-chip`): 0.92 em of the text around it, padded
+    /// 0.3 em on each side.
+    static let codeSize: CGFloat = textSize * 0.92
+    static let codePad: CGFloat = codeSize * 0.3
+    /// The system face whose three-per-em space is `codePad` wide (4.0 pt
+    /// at 12.235).
+    static let codePadFontSize: CGFloat = 12.235 * codePad / 4
+    /// The message bar's field: 14/20 (`.chat-input-text`), and the room the
+    /// dock keeps under the pill (`--composer-bottom-space`, 48 px unless the
+    /// person chose another in Settings > Appearance > Conversation, #5238).
+    static let composerTextSize: CGFloat = 14
+    static let composerLineHeight: CGFloat = 20
+    static let composerBottomSpace: CGFloat = 48
     static let bubbleRadius: CGFloat = 18
     static let bubblePadding = EdgeInsets(top: 7, leading: 12, bottom: 7, trailing: 12)
     static let paragraphGap: CGFloat = 8
@@ -79,10 +94,17 @@ enum DesktopChatMetrics {
         return "\(day) \(time)"
     }
 
-    /// The line spacing that turns the face's natural line into 20 pt.
+    /// The line spacing that turns the face's natural line into 22 pt.
     static func lineSpacing(_ theme: DesktopTheme) -> CGFloat {
         max(0, lineHeight - theme.uiFont(textSize).lineHeight)
     }
+
+    /// The same for the message bar's 14/20 field.
+    static func composerLineSpacing(_ theme: DesktopTheme) -> CGFloat {
+        max(0, composerLineHeight - theme.uiFont(composerTextSize).lineHeight)
+    }
+
+    static func composerHalfLeading(_ theme: DesktopTheme) -> CGFloat { (composerLineSpacing(theme) * 2).rounded(.down) / 4 }
 
     /// Half of it above and below a block, as CSS centres the line box.
     /// SwiftUI rounds a text's height up to the pixel (Geist 13: 20 n - 3.1
@@ -97,7 +119,7 @@ enum DesktopChatMetrics {
     /// `min(94 %, 780, 100 % - 82)`.
     static func wideCap(column: CGFloat) -> CGFloat { max(120, min(column * 0.94, 780, column - 82)) }
 
-    /// True when some line of this text is wider than `width` at 13 pt
+    /// True when some line of this text is wider than `width` at the text size
     /// (markdown marks stripped roughly): the bubble then wraps.
     static func wraps(_ text: String, in width: CGFloat, theme: DesktopTheme) -> Bool {
         guard width > 0 else { return false }
@@ -120,7 +142,7 @@ enum DesktopChatMetrics {
     }
 }
 
-/// A text block at the desktop's line box: 20 pt lines, the half leading
+/// A text block at the desktop's line box: 22 pt lines, the half leading
 /// above and below. Nothing on the phone.
 struct DesktopLineBox: ViewModifier {
     let theme: DesktopTheme?

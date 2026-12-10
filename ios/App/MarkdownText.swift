@@ -61,7 +61,7 @@ struct MarkdownText: View {
     @State private var revealed: Set<String> = []
     /// The footnote a tapped reference opened.
     @State private var openFootnote: MarkdownFootnote?
-    /// iPad desktop shell: 13/20 text, 8 pt paragraphs, 4 pt list items.
+    /// iPad desktop shell: 15/22 text, 8 pt paragraphs, 4 pt list items.
     @Environment(\.desktopChatText) private var desktop
     /// Find in conversation: the landed hit's words in this message.
     @Environment(\.desktopFindHighlight) private var findHighlight
@@ -387,12 +387,13 @@ struct MarkdownText: View {
         if let desktop {
             // `list-disc pl-5`: the disc in the 20 pt gutter, the text at 20
             HStack(alignment: .firstTextBaseline, spacing: 0) {
+                // the disc grows with the text (4.5 at 13 pt, 5.2 at 15)
                 Circle()
                     .fill(desktop.ink)
-                    .frame(width: 4.5, height: 4.5)
-                    .alignmentGuide(.firstTextBaseline) { d in d.height + 2.6 }
-                    .padding(.leading, 3)
-                    .padding(.trailing, DesktopChatMetrics.listIndent - 7.5)
+                    .frame(width: 5.2, height: 5.2)
+                    .alignmentGuide(.firstTextBaseline) { d in d.height + 3 }
+                    .padding(.leading, 2.6)
+                    .padding(.trailing, DesktopChatMetrics.listIndent - 7.8)
                     .accessibilityHidden(true)
                 inline(text, tail: tail)
                     .font(bodyFont)
@@ -488,27 +489,28 @@ struct MarkdownText: View {
                     attributed[run.range].font = font
                 }
             }
-            // Code spans: SF Mono 12 on the bubble itself, no chip.
+            // Code spans: the mono face on the bubble itself, no chip; on the
+            // desktop shell at 0.92 em of the text (`.ui-code-chip`).
             for run in attributed.runs where run.inlinePresentationIntent?.contains(.code) == true {
-                attributed[run.range].font = desktop != nil ? Theme.mono(12) : Theme.Font.code
-                if desktop != nil { attributed[run.range].tracking = DesktopChatMetrics.monoTracking(12) }
+                attributed[run.range].font = desktop != nil ? Theme.mono(DesktopChatMetrics.codeSize) : Theme.Font.code
+                if desktop != nil { attributed[run.range].tracking = DesktopChatMetrics.monoTracking(DesktopChatMetrics.codeSize) }
                 if let desktop { attributed[run.range].backgroundColor = desktop.inset }
             }
             if let desktop {
-                // `px-1` on the desktop's code chip: 4 pt each side. Geist
+                // the desktop's code chip is padded 0.3 em each side. Geist
                 // has no fixed-width spaces (they fall back) and every space
-                // of the mono face is a 7.2 cell: a three-per-em space of
-                // the system face at 12.235 pt is 4.0 wide.
+                // of the mono face is a whole cell: a three-per-em space of
+                // the system face at 12.235 pt is 4.0 wide, scaled to the pad.
                 let ranges = attributed.runs.filter { $0.inlinePresentationIntent?.contains(.code) == true }.map(\.range)
                 // A word joiner glues each pad to its chip: a line may break
                 // before the chip, never between a pad and the code (the pad
                 // would hang at the previous line's end).
                 for range in ranges.reversed() {
                     var leading = AttributedString("\u{2004}\u{2060}")
-                    leading.font = .system(size: 12.235)
+                    leading.font = .system(size: DesktopChatMetrics.codePadFontSize)
                     leading.backgroundColor = desktop.inset
                     var trailing = AttributedString("\u{2060}\u{2004}")
-                    trailing.font = .system(size: 12.235)
+                    trailing.font = .system(size: DesktopChatMetrics.codePadFontSize)
                     trailing.backgroundColor = desktop.inset
                     attributed.insert(trailing, at: range.upperBound)
                     attributed.insert(leading, at: range.lowerBound)
@@ -522,8 +524,8 @@ struct MarkdownText: View {
             }
             if desktop != nil {
                 // SwiftUI draws a `.code` intent in the environment's size
-                // (13) whatever the run's font says: drop the intent so the
-                // run's SF Mono 12 holds (the desktop's `text-[12px]`).
+                // whatever the run's font says: drop the intent so the run's
+                // own mono size holds (the desktop's 0.92 em).
                 for run in attributed.runs where run.inlinePresentationIntent?.contains(.code) == true {
                     var intent = run.inlinePresentationIntent ?? []
                     intent.remove(.code)

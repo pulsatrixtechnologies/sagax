@@ -302,14 +302,16 @@ struct DesktopComposerPill: View {
     }
 
     private var field: some View {
-        TextField("", text: $draft, prompt: Text(prompt).foregroundColor(theme.inkSecondary), axis: .vertical)
+        // `.chat-input-text` 14/20; the hint in `--composer-placeholder`
+        // (38 % of the ink, 40 % on the light skins, #4152)
+        TextField("", text: $draft, prompt: Text(prompt).foregroundColor(theme.ink.opacity(theme.dark ? 0.38 : 0.40)), axis: .vertical)
             .lineLimit(1...6)
-            .font(theme.font(DesktopChatMetrics.textSize))
-            .lineSpacing(DesktopChatMetrics.lineSpacing(theme))
+            .font(theme.font(DesktopChatMetrics.composerTextSize))
+            .lineSpacing(DesktopChatMetrics.composerLineSpacing(theme))
             .foregroundStyle(theme.ink)
             .tint(theme.focus)
             .padding(.leading, 3)
-            .padding(.vertical, 6 + DesktopChatMetrics.halfLeading(theme))
+            .padding(.vertical, 6 + DesktopChatMetrics.composerHalfLeading(theme))
             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             .focused(focused)
             .allowsHitTesting(!inputLocked)

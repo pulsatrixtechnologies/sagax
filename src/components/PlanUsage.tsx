@@ -19,6 +19,7 @@ import { ChevronDown, RotateCw, Star } from "lucide-react";
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { useAccountIdentity } from "@/lib/use-account-identity";
 import { accountLimitRows, accountRowName, planRows, type PlanProvider, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
 import { usageLocale } from "@/lib/usage-personal";
 import { toggleUsageFavorite, useUsageFavorite } from "@/lib/usage-favorite";
@@ -464,7 +465,8 @@ function planStatus({ report, loading, failed, unavailable }: Pick<PlanUsageView
 /** My plans: the favorite or nearest-to-limit account, with the full list
  * available beneath it. When no account can be shown, the card says why. */
 export function PlanUsageView({ report, loading, now, failed = false, unavailable = false, favorite, leading }: PlanUsageViewProps) {
-  const rows = unavailable ? [] : orderAccountRows(accountLimitRows(report), favorite?.id ?? null);
+  const identity = useAccountIdentity();
+  const rows = unavailable ? [] : orderAccountRows(accountLimitRows(report, identity), favorite?.id ?? null);
   const status = rows.length === 0 ? planStatus({ report, loading, failed, unavailable }) : null;
   const [showAll, setShowAll] = useState(false);
   // M-20261208-090: My plans uses the shared settings heading.

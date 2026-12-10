@@ -278,7 +278,7 @@ describe("which accounts can serve (no second verdict)", () => {
     const accounts = servingAccounts({ rows: [bare], engine: "claude", driver: "claude", limits: [blockedAt("claude", SAT)], now: NOW });
     expect(accounts).toMatchObject([{ id: "claude-row", serving: true, blocked: true, backAt: Date.parse(SAT) }]);
     // two such rows: which one serves is not known, none takes the engine's verdict
-    const two = servingAccounts({ rows: [bare, { ...bare, id: "claude-row-2" }], engine: "claude", driver: "claude", limits: [blockedAt("claude", SAT)], now: NOW });
+    const two = servingAccounts({ rows: [bare, { ...bare, id: "claude-row-2", name: "claude-row-2@acme.test" }], engine: "claude", driver: "claude", limits: [blockedAt("claude", SAT)], now: NOW });
     expect(two.map((account) => account.blocked)).toEqual([false, false]);
   });
 
@@ -334,6 +334,15 @@ describe("the usage table lists one line per account (D-20261208-033, M-20261209
       expect(lines[0]).toMatchObject({ id: "home-2", weekly: 62, fiveHour: 20 });
       expect(lines[0]!.row?.instanceIds.sort()).toEqual(["home", "home-2"]);
     }
+  });
+
+  it("the composer pill lists two sign-ins of one address as one serving line [M-20261209-024]", () => {
+    const lines = servingAccounts({ rows: [row("home", 1, 11), row("home-2", 2, 22), row("other", 3, 33)], engine: "home-2", driver: "claude", identity: sameAddress, now: NOW });
+    expect(lines).toHaveLength(2);
+    const merged = lines.filter((line) => line.serving);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]!.row?.instanceIds.sort()).toEqual(["home", "home-2"]);
+    expect(lines.find((line) => !line.serving)?.id).toBe("other");
   });
 
   it("two readings that are both fresh keep the first listed; two stale ones keep the later refresh", () => {

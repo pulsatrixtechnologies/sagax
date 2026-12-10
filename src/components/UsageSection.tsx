@@ -5,6 +5,7 @@ import { t, activeLocale } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { canViewUsage } from "@/lib/viewer";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
+import { useAccountIdentity } from "@/lib/use-account-identity";
 import { accountLimitRows } from "@/lib/plan-usage";
 import type { LocaleKey } from "@/locales";
 import {
@@ -181,7 +182,8 @@ export function UsageSection() {
   const plan = usePlanUsage(planShown);
   // #2757: the history follows each reading of the windows above.
   const planHistory = usePlanHistory(planShown, plan.report?.fetchedAt ? Date.parse(plan.report.fetchedAt) || 0 : 0);
-  const hasPlan = !plan.unavailable && accountLimitRows(plan.report).length > 0;
+  const identity = useAccountIdentity();
+  const hasPlan = !plan.unavailable && accountLimitRows(plan.report, identity).length > 0;
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <UsagePlan

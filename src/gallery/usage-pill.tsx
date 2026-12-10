@@ -52,7 +52,8 @@ const THREE_BLOCKED: PlanRow[] = [row("bots", "ada.bots@acme.test", "claude", nu
 const count = params.get("accounts") ?? "3";
 const state = params.get("state") ?? "free";
 const blocked = state === "blocked" || state === "local";
-const rows = state === "extra" ? [row("bots", "ada.bots@acme.test", "claude", null, 12, 100, 55)]
+const TWIN: PlanRow[] = [row("bots", "ada@acme.test", "claude", null, 12, 41), row("bots-2", "ada@acme.test", "claude", null, 12, 41), TEN[2]!];
+const rows = count === "twin" ? TWIN : state === "extra" ? [row("bots", "ada.bots@acme.test", "claude", null, 12, 100, 55)]
   : count === "10" ? TEN : count === "1" ? (blocked ? [THREE_BLOCKED[0]!] : [TEN[0]!]) : blocked ? THREE_BLOCKED : THREE;
 /** The mocked limit report: a week at 100% blocks, unless Extra Usage still has room. */
 const limitsOf = (list: PlanRow[]): EngineLimit[] => list.map((entry) => ({
@@ -62,6 +63,7 @@ const limitsOf = (list: PlanRow[]): EngineLimit[] => list.map((entry) => ({
 const accountsOf = (list: PlanRow[]) => servingAccounts({
   rows: list, serves: [...list.map((entry) => entry.id), ...(state === "local" ? ["local"] : [])], engine: "bots", limits: limitsOf(list),
   engineName: (engine) => (engine === "local" ? "Ollama" : engine), now: NOW,
+  identity: { of: (id) => ({ email: id.startsWith("bots") ? "ada@acme.test" : undefined }) },
 });
 
 /** The mock-up's four situations, as sums: all is well, 3 accounts full of 10,

@@ -303,8 +303,8 @@ export function listedPlanRows(report: PlanUsageReport | null): PlanRow[] {
  * signed-in account and an API key (no plan windows) show nothing there:
  * connecting and keys live in Providers. A signed-in account whose read
  * failed stays, with its reason and Try again (#1774). */
-export function accountLimitRows(report: PlanUsageReport | null): PlanRow[] {
-  return oneRowPerAccount(planRows(report).filter((row) => row.access === "subscription" && row.state !== "signed-out"));
+export function accountLimitRows(report: PlanUsageReport | null, identity: RowIdentity = {}): PlanRow[] {
+  return oneRowPerAccount(planRows(report).filter((row) => row.access === "subscription" && row.state !== "signed-out"), identity);
 }
 
 /** What a place that knows the person's sign-ins tells about an instance, so

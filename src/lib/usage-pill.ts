@@ -160,10 +160,13 @@ export function servingAccounts(input: {
   limits?: readonly EngineLimit[];
   engineName?: (engine: string) => string;
   now?: number;
+  /** What the person's sign-ins say, so two of one address are one line [M-20261209-024]. */
+  identity?: RowIdentity;
 }): UsageAccount[] {
   const now = input.now ?? Date.now();
   const limits = input.limits ?? [];
-  const metered = input.rows.filter((row) => row.state === "windows");
+  // one line per account, as the account menu's table: the merged row keeps every instance id
+  const metered = oneRowPerAccount(input.rows.filter((row) => row.state === "windows"), input.identity);
   const own = metered.filter((row) => {
     const ids = idsOf(row);
     return ids.length ? Boolean(input.engine) && ids.includes(input.engine!) : Boolean(input.driver) && row.driver === input.driver;

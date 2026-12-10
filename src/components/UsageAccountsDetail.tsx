@@ -74,7 +74,7 @@ function AccountRow({ account, columns, favorite }: { account: UsageAccount; col
   const measures = columns.map((column) => column.measure(account));
   const fullest = measures.reduce<(typeof measures)[number] | null>((best, measure) =>
     measure.percent !== null && (best?.percent == null || measure.percent >= best.percent) ? measure : best, null);
-  const reset = fullest?.resetsAt != null ? t("usageDetail.resets", { time: resetClock(fullest.resetsAt) }) : null;
+  const reset = fullest?.resetsAt != null ? t("usageDetail.resets", { time: resetClock(fullest.resetsAt).replace(/\s/g, "\u00a0") }) : null;
   const note = account.row?.note ?? account.row?.message;
   const alert = account.blocked || account.row?.state === "error" || !!note;
   const status = note ?? (account.blocked ? t(account.held ? "usageDetail.limiting" : "usageDetail.limitReached") : null);

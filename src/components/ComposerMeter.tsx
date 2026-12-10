@@ -30,6 +30,7 @@
 // Never a banner above the chat. The rules are src/lib/usage-pill.ts and
 // src/lib/composer-meter.ts; the pill itself is UsagePill.tsx, reusable
 // outside the chat bar.
+import { useAccountIdentity } from "@/lib/use-account-identity";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
@@ -242,7 +243,8 @@ export function ComposerMeter({ bot, threadId }: { bot: Bot; threadId: string })
   // kept meanwhile; a model chosen by hand is another pool (#5421 review H3)
   const preview = useAutoModelStatus(bot.id, threadId, pill, selection.auto === true ? "auto" : selection.instanceId, open === "usage");
   const labels = labelsOf(preview);
-  const accounts = servingAccounts({ rows, serves: preview?.serves, engine, driver: limit?.driver, limits, engineName: (id) => labels.get(id) ?? engineName(id) });
+  const identity = useAccountIdentity();
+  const accounts = servingAccounts({ rows, serves: preview?.serves, engine, driver: limit?.driver, limits, engineName: (id) => labels.get(id) ?? engineName(id), identity });
   const detail = useEngineLimitDetail({ limit, weekly: weeklyLimitNotice(rowsForEngine(rows, engine, limit?.driver)), botId: bot.id, threadId, messages: own ? bot.messages : undefined });
   // the serving engine has no plan window: its figure is its own limit's, said by its line
   const serving = accounts.find((account) => account.serving);

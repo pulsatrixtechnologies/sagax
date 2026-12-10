@@ -8,7 +8,9 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useEngineLimits } from "@/lib/limit-resets";
 import { toggleUsageFavorite, useUsageFavorite } from "@/lib/usage-favorite";
+import { listedPlanRows } from "@/lib/plan-usage";
 import { accountDetails } from "@/lib/usage-pill";
+import { useAccountIdentity } from "@/lib/use-account-identity";
 import { usePlanRows } from "./ChatUsageNotices";
 import { MENU_FIT_ROW, MENU_SURFACE } from "./menu-look";
 import { UsageAccountsDetail } from "./UsageAccountsDetail";
@@ -17,7 +19,8 @@ import { UsageAccountsDetail } from "./UsageAccountsDetail";
 export function UsageTrayDetailHost() {
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
-  const rows = usePlanRows(open);
+  const rows = usePlanRows(open, [], listedPlanRows);
+  const identity = useAccountIdentity();
   const limits = useEngineLimits(open);
   const favorite = useUsageFavorite();
 
@@ -40,7 +43,7 @@ export function UsageTrayDetailHost() {
   }, [open]);
 
   if (!open) return null;
-  const accounts = accountDetails(rows, limits);
+  const accounts = accountDetails(rows, limits, Date.now(), identity);
   return (
     <div className="pointer-events-none fixed inset-0 z-[60]" data-usage-tray-detail-host="">
       <div

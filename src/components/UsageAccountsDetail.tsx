@@ -13,6 +13,8 @@ const CELL = "px-1 py-1.5 text-right align-middle";
 interface UsageColumn {
   id: string;
   label: string;
+  /** The session's length, for a session column. */
+  hours?: number;
   measure: (account: UsageAccount) => { percent: number | null; resetsAt?: number };
 }
 
@@ -20,12 +22,13 @@ function usageColumns(accounts: readonly UsageAccount[]): UsageColumn[] {
   const hours = [...new Set(accounts.filter((account) => account.fiveHour !== null).map((account) => account.hours))].sort((a, b) => a - b);
   const columns = hours.map((length): UsageColumn => ({
     id: "session-" + length,
+    hours: length,
     label: t("usageDetail.session", { hours: length }),
     measure: (account) => ({ percent: account.hours === length ? account.fiveHour : null, resetsAt: account.fiveHourResetsAt }),
   }));
   const hasOther = accounts.some((account) => account.otherWindow);
   // Keep the common columns visible when figures have not loaded for any account.
-  if (!columns.length) columns.push({ id: "session-5", label: t("usageDetail.session", { hours: 5 }), measure: () => ({ percent: null }) });
+  if (!columns.length) columns.push({ id: "session-5", hours: 5, label: t("usageDetail.session", { hours: 5 }), measure: () => ({ percent: null }) });
   columns.push({
     id: "week",
     label: t("usageDetail.week"),
@@ -56,6 +59,15 @@ function Meter({ label, percent, blocked, resetsAt }: { label: string; percent: 
       {date && <TipBubble id={tipId}>{t("usage.headline.renews", { date })}</TipBubble>}
     </TipHost>
   );
+}
+
+/** An empty cell is a dash for the eye; the sentence it stands for ("no 5h
+ * limit") is its accessible text and its hover. Said only where the account
+ * has a figure elsewhere: with none, the line under its name says so once. */
+function NoFigure({ label }: { label: string | null }) {
+  return label
+    ? <span role="img" aria-label={label} title={label} className="text-ink-tertiary">-</span>
+    : <span aria-hidden="true" className="text-ink-tertiary">-</span>;
 }
 
 function AccountRow({ account, columns, favorite }: { account: UsageAccount; columns: UsageColumn[]; favorite?: PlanUsageViewProps["favorite"] }) {
@@ -92,7 +104,7 @@ function AccountRow({ account, columns, favorite }: { account: UsageAccount; col
         const { percent, resetsAt } = measures[index]!;
         return <td key={column.id} data-usage-col={column.id} className={CELL}>
           {percent === null
-            ? <span className="text-ink-tertiary">-</span>
+            ? <NoFigure label={column.hours !== undefined && fullest !== null ? t("usageDetail.noSession", { hours: column.hours }) : null} />
             : <Meter label={`${account.name} · ${column.label}`} percent={percent} blocked={account.blocked} resetsAt={resetsAt} />}
         </td>;
       })}

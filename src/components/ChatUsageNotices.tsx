@@ -11,16 +11,17 @@ export const OPEN_REFRESH_MS = 60_000;
  * Usage: read once, then every ten minutes; read again when a detail opens
  * and every minute while it stays open (`detailOpen`, D-20261125-014). Empty
  * when the report cannot be read. `initial`: rows its owner already has, shown
- * until the first read answers. */
-export function usePlanRows(detailOpen = false, initial: PlanRow[] = []): PlanRow[] {
+ * until the first read answers. `keep`: which rows of the report (the usage
+ * table keeps the ones whose read failed too: listedPlanRows). */
+export function usePlanRows(detailOpen = false, initial: PlanRow[] = [], keep: (report: PlanUsageReport | null) => PlanRow[] = connectedPlanRows): PlanRow[] {
   const [rows, setRows] = useState<PlanRow[]>(initial);
   useEffect(() => {
     let alive = true;
-    const load = () => { void api<PlanUsageReport>("/api/plan-usage").then((report) => { if (alive) setRows(connectedPlanRows(report)); }, () => {}); };
+    const load = () => { void api<PlanUsageReport>("/api/plan-usage").then((report) => { if (alive) setRows(keep(report)); }, () => {}); };
     load();
     const timer = window.setInterval(load, detailOpen ? OPEN_REFRESH_MS : PLAN_USAGE_REFRESH_MS);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [detailOpen]);
+  }, [detailOpen, keep]);
   return rows;
 }
 

@@ -21,6 +21,7 @@ import { modelLabel } from "./helpers";
 import { providerCatalog } from "../../../shared/provider-catalog";
 import { canonicalModelId, COMPUTER_PROVIDER_ID, providerOfInstance, providerOfModel, splitEngine, type ProviderRef } from "../../../shared/model-provider";
 import { accountWords } from "../../../shared/model-accounts";
+import { accountIdentityKey } from "../../../shared/account-identity";
 import { autoOptimizeOf } from "../../../shared/model-auto-optimize";
 import { isModelServerOption } from "../../../shared/model-server-option";
 import type { EngineLimit } from "../../../shared/limit-reset";
@@ -360,9 +361,9 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       const vendor = pool.ref.kind === "vendor" && providerOfInstance(instance)?.id === pool.ref.id;
       // On an organization server the snapshot may be the server's own
       // sign-in. Use the viewer's explicit shared sign-in there.
-      const signIn = vendor && orgMode ? mine.get(instance.instanceId)?.sharesSignInWith ?? instance.instanceId : undefined;
-      const email = vendor && !orgMode ? instance.snapshot.account?.email?.trim().toLowerCase() : undefined;
-      const key = signIn ? `sign-in:${signIn}` : email ? `email:${email}` : `instance:${instance.instanceId}`;
+      const key = vendor
+        ? accountIdentityKey({ instanceId: instance.instanceId, email: instance.snapshot.account?.email, sharesSignInWith: mine.get(instance.instanceId)?.sharesSignInWith, orgMode })
+        : `instance:${instance.instanceId}`;
       const group = groups.get(key);
       if (group) group.push(instance);
       else groups.set(key, [instance]);

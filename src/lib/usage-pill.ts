@@ -27,7 +27,7 @@
 // serve, nothing is called blocked.
 import { t } from "@/lib/i18n";
 import { clockLocale } from "@/lib/limit-failover";
-import { accountRowName, accountRowParts, type PlanRow, type PlanWindow } from "@/lib/plan-usage";
+import { accountRowName, accountRowParts, oneRowPerAccount, type PlanRow, type PlanWindow, type RowIdentity } from "@/lib/plan-usage";
 import { resetClockText } from "../../shared/limit-failover";
 import { nearLimit, type EngineLimit } from "../../shared/limit-reset";
 
@@ -203,9 +203,11 @@ export function allAccounts(rows: readonly PlanRow[], limits: readonly EngineLim
   return rows.filter((row) => row.state === "windows").map((row) => accountOfRow(row, undefined, limits, now));
 }
 
-/** In the detail, keep connected accounts whose usage read has no figures. */
-export function accountDetails(rows: readonly PlanRow[], limits: readonly EngineLimit[] = [], now = Date.now()): UsageAccount[] {
-  return rows.filter((row) => row.state !== "signed-out").map((row) => accountOfRow(row, undefined, limits, now));
+/** The usage table's lines: one per account, by the one identity rule
+ * (oneRowPerAccount), a signed-out one never, one whose read has no figures
+ * or failed kept with its reason. */
+export function accountDetails(rows: readonly PlanRow[], limits: readonly EngineLimit[] = [], now = Date.now(), identity: RowIdentity = {}): UsageAccount[] {
+  return oneRowPerAccount(rows.filter((row) => row.state !== "signed-out"), identity).map((row) => accountOfRow(row, undefined, limits, now));
 }
 
 export interface UsageWindowSum {

@@ -317,9 +317,16 @@ describe("Usage limits: one row per account, a failed read inside its row", () =
     expect(html).not.toMatch(/data-plan-retry=""[^>]*>Try again</);
   });
 
+  // the fixture rows named the same instance, which is one sign-in (the one identity
+  // rule, shared/account-identity.ts); two accounts are two instances with no address in common
   it("two accounts that both have figures stay two rows", () => {
-    const two: PlanUsageReport = { providers: [row({ id: "a", name: "Work", state: "windows", ok: true, weekly: week }), row({ id: "b", name: "Work", state: "windows", ok: true, weekly: { ...week, usedPercent: 40 } })] };
+    const two: PlanUsageReport = { providers: [row({ id: "a", instanceId: "a", name: "Work", state: "windows", ok: true, weekly: week }), row({ id: "b", instanceId: "b", name: "Work", state: "windows", ok: true, weekly: { ...week, usedPercent: 40 } })] };
     expect(renderCompact(two).match(/data-plan-name=""/g)).toHaveLength(2);
+  });
+
+  it("one address on two instances with different figures is one row, even under two names (M-20261209-024)", () => {
+    const one: PlanUsageReport = { providers: [row({ id: "a", instanceId: "a", name: "ada@acme.test", state: "windows", ok: true, weekly: week }), row({ id: "b", instanceId: "b", name: "ada@acme.test", state: "windows", ok: true, weekly: { ...week, usedPercent: 40 } })] };
+    expect(renderCompact(one).match(/data-plan-name=""/g)).toHaveLength(1);
   });
 
   it("a failed refresh keeps the last figures with the time they were read, and the line says so", () => {

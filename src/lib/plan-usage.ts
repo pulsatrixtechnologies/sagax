@@ -2,6 +2,7 @@
 // state per row (server/usage/plan-usage.ts). Pure, so the card's states are
 // tested without a server.
 import { t } from "@/lib/i18n";
+import { accountIdentityKey } from "../../shared/account-identity";
 
 /** How often GET /api/plan-usage is read again in the background (the chat
  * bar's notices, the menu bar's icon). One minute is kept for a usage detail
@@ -290,6 +291,13 @@ export function connectedPlanRows(report: PlanUsageReport | null): PlanRow[] {
   return planRows(report).filter((row) => row.state === "windows" || row.state === "no-windows");
 }
 
+/** The usage table's rows: every account the person is signed in to, the
+ * ones whose read failed included (their reason says so), never a signed-out
+ * one (the sidebar's reconnect notice says that, once). */
+export function listedPlanRows(report: PlanUsageReport | null): PlanRow[] {
+  return planRows(report).filter((row) => row.state !== "signed-out");
+}
+
 /** Settings > Usage > Usage limits (#4418): one line per account the person
  * is signed in to, under the name they gave it. A provider with no
  * signed-in account and an API key (no plan windows) show nothing there:
@@ -299,19 +307,47 @@ export function accountLimitRows(report: PlanUsageReport | null): PlanRow[] {
   return oneRowPerAccount(planRows(report).filter((row) => row.access === "subscription" && row.state !== "signed-out"));
 }
 
-/** The same account listed twice (two instances on one login: one read
- * failed or has no window, the other has figures) is one row: the one with
- * figures, carrying the other's failure as its note. Two rows that both have
- * figures stay two. */
-export function oneRowPerAccount(rows: PlanRow[]): PlanRow[] {
-  const keyOf = (row: PlanRow) => `${row.driver}|${row.name.trim().toLowerCase()}`;
+/** What a place that knows the person's sign-ins tells about an instance, so
+ * two rows on one address are one account (shared/account-identity.ts). */
+export interface RowIdentity {
+  orgMode?: boolean;
+  of?: (instanceId: string) => { email?: string | null; sharesSignInWith?: string | null } | undefined;
+}
+
+/** The identity keys of a row: one per instance it stands for, by the one rule
+ * (shared/account-identity.ts), per provider (the same address signed in at two
+ * providers is two accounts). The row's own name stands for the address when
+ * it is one and the instance is not known. A key's row is its own account. */
+export function rowAccountKeys(row: PlanRow, identity: RowIdentity = {}): string[] {
+  const ids = row.instanceIds?.length ? row.instanceIds : [row.instanceId ?? row.id];
+  const named = row.name.includes("@") ? row.name : null;
+  return ids.map((instanceId) => {
+    if (row.access === "api-key") return `${row.driver}|key:${instanceId}`;
+    const known = identity.of?.(instanceId);
+    return `${row.driver}|${accountIdentityKey({ instanceId, email: known?.email ?? named, sharesSignInWith: known?.sharesSignInWith, orgMode: identity.orgMode })}`;
+  });
+}
+
+const readAt = (row: PlanRow) => (row.asOf ? Date.parse(row.asOf) || 0 : Number.POSITIVE_INFINITY);
+
+/** The same account listed twice (two sign-ins of one address, or two
+ * instances on one login) is one row, by the one identity rule. Which reading
+ * stays: the one with figures over one without; between two with figures, the
+ * most recently refreshed (a reading kept from an earlier refresh carries the
+ * time it was taken, `asOf`; a fresh one is newer than any of those; two fresh
+ * ones are as new as each other, so the first listed stays). The other
+ * reading is not drawn: its instances and ids join the row (a bot on it, the
+ * star), its failure becomes the row's note when the row has none. */
+export function oneRowPerAccount(rows: PlanRow[], identity: RowIdentity = {}): PlanRow[] {
   const hasFigures = (row: PlanRow) => row.state === "windows";
   const out: PlanRow[] = [];
+  const keys: string[][] = [];
   for (const row of rows) {
-    const at = out.findIndex((kept) => keyOf(kept) === keyOf(row) && (!hasFigures(kept) || !hasFigures(row)));
-    if (at < 0) { out.push(row); continue; }
+    const mine = rowAccountKeys(row, identity);
+    const at = keys.findIndex((kept) => kept.some((key) => mine.includes(key)));
+    if (at < 0) { out.push(row); keys.push(mine); continue; }
     const kept = out[at]!;
-    const primary = hasFigures(row) && !hasFigures(kept) ? row : kept;
+    const primary = hasFigures(row) !== hasFigures(kept) ? (hasFigures(row) ? row : kept) : readAt(row) > readAt(kept) ? row : kept;
     const other = primary === row ? kept : row;
     const failedOther = other.state === "error" ? other : null;
     out[at] = {
@@ -322,6 +358,7 @@ export function oneRowPerAccount(rows: PlanRow[]): PlanRow[] {
       note: primary.note ?? (hasFigures(primary) ? failedOther?.message ?? null : null),
       rateLimited: primary.rateLimited || (hasFigures(primary) && !!failedOther?.rateLimited),
     };
+    keys[at] = [...new Set([...keys[at]!, ...mine])];
   }
   return out;
 }

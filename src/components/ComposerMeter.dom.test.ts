@@ -370,7 +370,10 @@ describe("the usage pill of the message bar", () => {
     await click(half("usage"));
     expect(detailOf().querySelector('[data-usage-col="session-5"]')?.textContent).toBe("-");
     expect(detailOf().querySelector("[data-usage-percent]")?.textContent).toBe("89%");
+    // the sentence is the dash's accessible text and its hover, not visible text
     expect(detailOf().textContent).not.toContain("no 5h limit");
+    expect(detailOf().querySelector('[data-usage-col="session-5"] [role="img"]')?.getAttribute("aria-label")).toBe("no 5h limit");
+    expect(detailOf().querySelector('[data-usage-col="session-5"] [role="img"]')?.getAttribute("title")).toBe("no 5h limit");
     expect(detailOf().querySelector('[data-usage-col="back"]')).toBeNull();
   });
 

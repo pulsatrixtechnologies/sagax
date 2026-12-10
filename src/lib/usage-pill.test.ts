@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { EngineLimit } from "../../shared/limit-reset";
 import { setLocale } from "./i18n";
 import type { PlanRow, PlanWindow } from "./plan-usage";
-import { accountsUsage, allAccounts, backText, resetClock, servingAccounts, usageCumul, usageDetailLayout, usagePill, type UsageAccount } from "./usage-pill";
+import { accountDetails, accountsUsage, allAccounts, backText, resetClock, servingAccounts, usageCumul, usageDetailLayout, usagePill, type UsageAccount } from "./usage-pill";
 
 const NOW = Date.parse("2026-11-26T19:35:00Z");
 const SAT = "2026-11-29T02:00:00Z"; // Saturday 21:00 in Toronto
@@ -316,5 +316,49 @@ describe("the detail's rows (M-20261126-095)", () => {
     const rows = servingAccounts({ rows: [], serves: ["local", "claude-2"], engine: "local", driver: "local", limits: [{ ...blockedAt("claude-2", SAT), driver: "claude", name: "Claude (work)" } as never], engineName: (engine) => (engine === "local" ? "Ollama" : engine), now: NOW });
     expect(rows.find((entry) => entry.id === "engine:local")).toMatchObject({ provider: "Ollama", account: "" });
     expect(rows.find((entry) => entry.id === "engine:claude-2")).toMatchObject({ provider: "Claude", account: "(work)" });
+  });
+});
+
+// M-20261209-024: two accounts shown for one. The usage table reads the one
+// identity rule (shared/account-identity.ts), as the model menu does.
+describe("the usage table lists one line per account (D-20261208-033, M-20261209-024)", () => {
+  const sameAddress = { of: (id: string) => ({ email: id.startsWith("home") ? "Ada@Acme.test" : id === "other" ? "sam@acme.test" : undefined }) };
+
+  it("two sign-ins of one address with different figures are one line: the most recently refreshed reading", () => {
+    const stale = row("home", 10, 30, { name: "Home", asOf: "2026-11-26T18:00:00Z", note: "Could not reach Claude: network error" });
+    const fresh = row("home-2", 20, 62, { name: "Work laptop" });
+    // either order: the fresh reading stays, the other's ids join the line
+    for (const rows of [[stale, fresh], [fresh, stale]]) {
+      const lines = accountDetails(rows, [], NOW, sameAddress);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ id: "home-2", weekly: 62, fiveHour: 20 });
+      expect(lines[0]!.row?.instanceIds.sort()).toEqual(["home", "home-2"]);
+    }
+  });
+
+  it("two readings that are both fresh keep the first listed; two stale ones keep the later refresh", () => {
+    expect(ids(accountDetails([row("home", 1, 11), row("home-2", 2, 22)], [], NOW, sameAddress))).toEqual(["home"]);
+    const early = row("home", 1, 11, { asOf: "2026-11-26T10:00:00Z" });
+    const late = row("home-2", 2, 22, { asOf: "2026-11-26T12:00:00Z" });
+    expect(ids(accountDetails([early, late], [], NOW, sameAddress))).toEqual(["home-2"]);
+  });
+
+  it("two addresses, or one address at two providers, stay two lines", () => {
+    expect(ids(accountDetails([row("home", 1, 11), row("other", 2, 22)], [], NOW, sameAddress))).toEqual(["home", "other"]);
+    expect(accountDetails([row("home", 1, 11), row("home-2", 2, 22, { driver: "codex" })], [], NOW, sameAddress)).toHaveLength(2);
+  });
+
+  it("on an organization server the shared sign-in decides, not the address", () => {
+    const org = { orgMode: true, of: (id: string) => ({ email: "ada@acme.test", sharesSignInWith: id === "chatgpt" ? "codex" : id }) };
+    const two = [row("codex", 1, 11, { name: "Codex" }), row("chatgpt", 2, 22, { name: "ChatGPT plan" })];
+    expect(accountDetails(two, [], NOW, org)).toHaveLength(1);
+    expect(accountDetails([row("a", 1, 11, { name: "A" }), row("b", 2, 22, { name: "B" })], [], NOW, org)).toHaveLength(2);
+  });
+
+  it("a signed-out account is not listed; one whose read failed is, with its reason", () => {
+    const failed = row("w", null, null, { state: "error", message: "Could not reach Claude: network error" });
+    const lines = accountDetails([row("a", 1, 11), failed, row("s", null, null, { state: "signed-out" })], [], NOW);
+    expect(ids(lines)).toEqual(["a", "w"]);
+    expect(lines[1]!.row?.message).toBe("Could not reach Claude: network error");
   });
 });

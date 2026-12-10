@@ -22,6 +22,17 @@ const sameSamples = (actual: Float32Array, expected: Float32Array): void => {
   expect(Array.from(actual)).toStrictEqual(Array.from(expected));
 };
 
+/** Byte chunks laid back to back in order, the reference for the byte join. */
+const joinedBytes = (chunks: Uint8Array[]): Uint8Array => {
+  const joined = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+  let at = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return joined;
+};
+
 /** A stream handing on the given chunks in order, then closing. */
 const chunkedStream = (chunks: Uint8Array[]): ReadableStream<Uint8Array> =>
   new ReadableStream<Uint8Array>({
@@ -92,7 +103,7 @@ describe("readPcm over a stream cut into any chunks", () => {
       fc.asyncProperty(
         fc.array(fc.uint8Array({ minLength: 0, maxLength: 64 }), { minLength: 0, maxLength: 12 }),
         async (chunks) => {
-          sameBytes(await readPcm(chunkedStream(chunks)), concat(chunks.map((c) => Float32Array.from(c))));
+          sameBytes(await readPcm(chunkedStream(chunks)), joinedBytes(chunks));
         },
       ),
     );
@@ -126,7 +137,7 @@ describe("firstChunk: the audio handed on, with a call when its first bytes arri
           const out = await readPcm(firstChunk(chunkedStream(chunks), () => { calls += 1; }));
           const expected = chunks.some((c) => c.byteLength > 0) ? 1 : 0;
           expect(calls).toBe(expected);
-          sameBytes(out, concat(chunks.map((c) => Float32Array.from(c))));
+          sameBytes(out, joinedBytes(chunks));
         },
       ),
     );

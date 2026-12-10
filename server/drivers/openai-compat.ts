@@ -17,6 +17,9 @@ import {
 } from "../../shared/azure-openai.ts";
 import { atWorkspaceServer, stripOpenAiEndpointSuffix } from "../../shared/openai-compat-url.ts";
 import { announcedModels, chatCapable, LOCAL_MODEL_STREAMS, localModelStreams, type AnnouncedModels, type LocalModelStream } from "../../shared/local-model-engines.ts";
+import { announcedModelEffortFacts, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
+import { NATIVE_EFFORT_LEVELS } from "../../shared/ultracode-effort.ts";
+import type { EffortLevel } from "../../shared/model-selection.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
 const DRIVER_KIND = "openai-compat";
@@ -232,6 +235,14 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     /** The sockets its hearing and its speaking model announce, by use
      * (shared/local-model-engines.ts LOCAL_MODEL_STREAMS). */
     let streams: Partial<Record<keyof typeof LOCAL_MODEL_STREAMS, LocalModelStream[]>> = {};
+    /** The reasoning efforts the server's own list announces per model (its
+     * row's `reasoning.efforts`): what Effort offers for that model, and the
+     * only case where a request names an effort to this server, since a
+     * strict server refuses a field it does not know. OpenAI and Azure keep
+     * their own table; the Anthropic transport carries no such field. */
+    const announcedEfforts = new Map<string, ModelEffortFacts & { effortLevels: readonly EffortLevel[] }>();
+    const readsAnnouncedEfforts = !openai && !azure && config.protocol !== "anthropic";
+    let syncEffortLevels = (): void => {};
     /** Models OpenAI refused for a conversation (openai-chat.ts): they leave
      * the catalog, so neither the picker nor Auto offers them again. Loaded
      * from the durable store (#1696) so a restart does not retry them. */
@@ -376,16 +387,20 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         }
         const seen = new Set<string>();
         const options: ModelCatalog["options"] = [];
+        announcedEfforts.clear();
         for (const row of rows) {
           const id = typeof row.id === "string" ? row.id : "";
           if (!id || seen.has(id)) continue;
           seen.add(id);
           const published = publishedContextWindow(row);
+          const efforts = readsAnnouncedEfforts ? announcedModelEffortFacts(row) : {};
+          if (efforts.effortLevels?.length) announcedEfforts.set(id, { ...efforts, effortLevels: efforts.effortLevels });
           options.push(withEffort({
             id,
             label: typeof row.name === "string" && row.name.trim() ? row.name : id,
             // The endpoint's own window wins over the hardcoded table.
             ...(published ? { contextWindow: published } : {}),
+            ...(announcedEfforts.has(id) ? { effortLevels: [...efforts.effortLevels!], ...(efforts.defaultEffort ? { defaultEffort: efforts.defaultEffort } : {}) } : {}),
             // A server on this network is marked for what it is (custom, never
             // a mode's pick). A provider's own cloud catalog stays official.
             ...(localNetwork ? localRow : config.catalog === "openai" || config.personal ? {} : { custom: true }),
@@ -398,6 +413,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         }
         // A successful image-only or speech-only catalog also recovers from an outage.
         issue = undefined;
+        syncEffortLevels();
         if (!options.length) return;
         if (config.model && !options.some((model) => model.id === config.model)) {
           options.unshift({ id: config.model, label: config.model, custom: true, ...localRow });
@@ -423,7 +439,11 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       const current = listed();
       return {
         ...current, ...(issue ? { issue } : {}), ...(Object.keys(announced).length ? { uses: announced } : {}),
-        options: current.options.map((option) => ({ ...option, label: config.modelNames?.[option.id] || option.label })),
+        options: current.options.map((option) => ({
+          ...option, label: config.modelNames?.[option.id] || option.label,
+          // Once one model announces its efforts, a model that announces none takes none.
+          ...(announcedEfforts.size && !option.effortLevels ? { effortLevels: [] } : {}),
+        })),
       };
     };
 
@@ -464,6 +484,11 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         reasoningModel: (model: string) => isOpenAIReasoningModel(underlying(model)),
         effortLevels: OPENAI_EFFORT_LEVELS,
       } : {}),
+      ...(readsAnnouncedEfforts ? {
+        chatEffortBody: (model: string, effort: EffortLevel | undefined) =>
+          effort && announcedEfforts.get(model)?.effortLevels.includes(effort) ? { reasoning_effort: effort } : {},
+        modelEffort: (model: string) => announcedEfforts.get(model),
+      } : {}),
       requestBody: (model, messages, stream) => ({
         model,
         messages,
@@ -502,6 +527,14 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         }),
       },
     });
+    // The Effort menu and a turn's effort read the engine's levels: here they
+    // are the ones the server's models announce, and none until one does.
+    syncEffortLevels = () => {
+      const levels = NATIVE_EFFORT_LEVELS.filter((level) => [...announcedEfforts.values()].some((facts) => facts.effortLevels.includes(level)));
+      if (levels.length) runtime.adapter.capabilities.effortLevels = levels;
+      else if (readsAnnouncedEfforts) delete runtime.adapter.capabilities.effortLevels;
+    };
+    syncEffortLevels();
     if (!openai && !azure && config.protocol !== "anthropic") {
       runtime.mediaEndpoint = (use) => {
         const model = announced[use]?.[0];

@@ -1138,7 +1138,12 @@ Two surfaces, one list (2026-10-12, after Cursor's composer menu):
   `models_cache.json`; grok-4.5 has no X-High), Codex's `model/list`
   `supportedReasoningEfforts`, Claude Code's initialize
   `supportedEffortLevels` (written into `STATIC_CLAUDE_MODELS`: Haiku 4.5
-  takes none). `[]` means no effort control, absent means the driver's
+  takes none), and an OpenAI-compatible server's own `/v1/models` row
+  (`reasoning: { efforts: [...], default: "..." }`, read by
+  `announcedModelEffortFacts`): the turn then names the person's level as
+  `reasoning_effort`, a helper call (a title, a summary) runs at the lowest
+  reasoning level, and a server that announces nothing is sent no effort.
+  `[]` means no effort control, absent means the driver's
   `capabilities.effortLevels`. Every surface reads them through
   `shared/model-capabilities.ts` only (iOS: `ModelEffort.swift`): Effort
   offers only those levels, Default names the model's own ("Default

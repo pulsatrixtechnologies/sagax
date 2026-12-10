@@ -16,6 +16,11 @@ type PreviewTarget = { page: PageRecord; version: PageVersionRecord; content?: s
 export type ThumbnailCapture = (document: () => string | null, view: { width: number; height: number; scheme: PageTheme }) => Promise<Buffer | null>;
 
 const VIEW = { width: 1280, height: 800 };
+/** Part of every still's cache key. Raise it when the outer document changes
+ * what is drawn: stills made before are then never read again, and the next
+ * request draws a new one. 2: the outer document declares utf-8 (accents were
+ * drawn as "FermÃ©s" before). */
+const STILL_FORMAT = 2;
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 
 export class PageThumbnails {
@@ -34,7 +39,7 @@ export class PageThumbnails {
     // Samples ship at /1. Their bundled content identifies revisions across upgrades.
     const sampleRevision = target.content === undefined ? "" : digest(target.content);
     const skin = look.skin;
-    const variant = digest(JSON.stringify([scheme, appearance, encodeSkinTokens(skin), lang, sampleRevision]));
+    const variant = digest(JSON.stringify([scheme, appearance, encodeSkinTokens(skin), lang, sampleRevision, STILL_FORMAT]));
     const folder = this.folder(page.id, version.n);
     const file = join(folder, `${variant}.jpg`);
     const known = this.pending.get(file);
@@ -45,7 +50,7 @@ export class PageThumbnails {
       const html = pageDocument({ kind: version.kind, title: version.title, content, lang }, {
         meta: true, theme: scheme, ...(skin ? { skin } : {}), appearance, font: geistFace(),
       });
-      return `<!doctype html><meta name="color-scheme" content="${scheme}"><style>body{margin:0}iframe{display:block;width:100vw;height:100vh;border:0}</style><iframe sandbox="${pageFrameSandbox(version.kind)}" srcdoc="${escapeHtml(html)}"></iframe>`;
+      return `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="${scheme}"><style>body{margin:0}iframe{display:block;width:100vw;height:100vh;border:0}</style><iframe sandbox="${pageFrameSandbox(version.kind)}" srcdoc="${escapeHtml(html)}"></iframe>`;
     }, { ...VIEW, scheme }), () => target.content !== undefined || source() !== null).finally(() => this.pending.delete(file));
     this.pending.set(file, work);
     return work;

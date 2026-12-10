@@ -4,7 +4,7 @@ import { PERSPICAX_READ_ONLY_TOOLS } from "../drivers/acp/grok-read-only-tools.t
 import { closeNamesSentence, closeServedNames, readToolPages, resolveServedTool } from "../mcp/mcp-tool-resolve.ts";
 import { classifyProactiveActionKind } from "../proactive/proactive.ts";
 import { isObject, perspicaxReadOnlyToolsOf, readBounded, type Json, type PerspicaxToolAnswer } from "./mcp-relay-protocol.ts";
-import type { PerspicaxMcpLink } from "./perspicax-mcp.ts";
+import type { PerspicaxMcpLink } from "./perspicax-mcp-link.ts";
 import { isGoForm, parseMcpBody, unknownToolText, withCloseNames } from "./perspicax-mcp-helpers.ts";
 import { PERSPICAX_RELAY_MAX_BYTES } from "./perspicax-mcp-rules.ts";
 

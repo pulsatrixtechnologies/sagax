@@ -64,7 +64,8 @@ import { MiB, warmResources, type WarmResourceBudget, type WarmResourceLease } f
 import { voiceToolCall } from "../telephony-guard.ts";
 import { placeArgsFromVoiceCall } from "../../shared/outbound-call.ts";
 import type { SubjectTokenOutcome } from "../auth/idp-session.ts";
-import type { ExchangeResult } from "./perspicax-link.ts";
+import type { PerspicaxMcpLink } from "./perspicax-mcp-link.ts";
+export type { PerspicaxMcpLink } from "./perspicax-mcp-link.ts";
 import { PERSPICAX_READ_ONLY_TOOLS } from "../drivers/acp/grok-read-only-tools.ts";
 import { journalCatalog, relayMemoryJournal } from "./memory-journal.ts";
 import { executionKey, WriteOnce } from "../write-once.ts";
@@ -114,13 +115,6 @@ export interface PerspicaxMountedConnection { name: "Perspicax" }
 export interface PerspicaxTurnPlan {
   mounted: PerspicaxMountedConnection[];
   unavailable: Array<{ name: string; reason: PerspicaxUnavailableReason; detail?: string }>;
-}
-
-/** The link client calls this module needs (PerspicaxDirectory). */
-export interface PerspicaxMcpLink {
-  exchangeToken(subjectToken: string): Promise<ExchangeResult>;
-  revokeExchanged(token: string): Promise<boolean>;
-  mcpEndpoint(): string;
 }
 
 export interface PerspicaxMcpOptions {

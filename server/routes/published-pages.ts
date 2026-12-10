@@ -675,6 +675,8 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
     ...(preview ? { selection: true } : {}),
     // #3413: the capabilities this version declares (null: today's frame)
     capabilities: sample ? pageCapabilitiesOf(sample.content) : pages.capabilities(target.page.id, target.version.n),
+    // a page that refreshes itself: its data bridge, its data for its person only
+    ...(target.page.selfRefresh ? { sourceData: pageOwnedBy(target.page, reader) ? options.sourceData?.(target.page) ?? null : null } : {}),
     ...(theme ? { theme } : {}),
     ...(skin ? { skin } : {}),
     ...(schemes ? { schemes } : {}),

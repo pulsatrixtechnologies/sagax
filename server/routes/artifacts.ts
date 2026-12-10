@@ -8,10 +8,10 @@
 //   POST   /api/bots/:id/artifacts/:aid         { restoreRev } puts that document back
 //   PATCH  /api/bots/:id/artifacts/:aid         { favorite?, popped? }  nothing else
 //   DELETE /api/bots/:id/artifacts/:aid
-//   POST   /api/bots/:id/artifacts/:aid/refresh run its source now (artifact-refresh.ts)
+//   POST   /api/bots/:id/artifacts/:aid/refresh run its source now (page-source-refresh.ts)
 //   GET    /api/bots/:id/artifacts/:aid/thumbnail a still of it, for its card in My apps
 //          (artifact-thumbnail.ts; ?theme=&skin= as a page's preview takes them)
-//   POST   /api/artifacts/watch                 { ids } these are on screen (artifact-refresh.ts)
+//   POST   /api/artifacts/watch                 { ids } these are on screen (page-source-refresh.ts)
 //
 // The bot's tools (server/drivers/agents-call-artifacts.ts), behind the
 // per-turn capability, so in INTERNAL_ROUTES:

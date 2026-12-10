@@ -8,8 +8,10 @@ type ListDeps = Pick<PublishedPageRouteDeps, "pages" | "owner" | "reader" | "own
 
 export function publishedPageList(deps: ListDeps, auth: RequestAuth, includeShared: boolean, summary: (page: PageRecord) => PublishedPageSummary): PublishedPageSummary[] {
   const owner = deps.owner(auth);
+  // a page that refreshes itself is listed once, by the catalogue
+  // (page-catalog.ts) and by the older clients' artifact list
   const owned = deps.pages.list(owner)
-    .filter((page) => !page.conversationOnly || deps.ownerActive?.(page) !== false)
+    .filter((page) => !page.selfRefresh && (!page.conversationOnly || deps.ownerActive?.(page) !== false))
     .map(summary);
   const viewer = deps.reader?.(auth)?.principalId;
   if (!viewer || !owner) return owned;

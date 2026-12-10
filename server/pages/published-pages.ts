@@ -1185,6 +1185,14 @@ export class PublishedPages {
     return true;
   }
 
+  /** page-source-store.ts: one change of the index and its contents (null drops one). */
+  change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T {
+    const pages = this.snapshot();
+    const out = work(pages, (id, n, content) => (content === null ? this.dropContent(id, n) : this.writeContent(id, n, content)));
+    this.save(pages);
+    return out;
+  }
+
   removeConversationDrafts(threadIds: readonly string[]): void {
     const deleted = new Set(threadIds);
     for (const page of this.load()) {

@@ -847,7 +847,7 @@ A bot saves a widget as an artifact (`save_artifact`, `update_artifact`,
 - The widget renders in the chat widgets' sandbox (`allow-scripts` only,
   opaque origin, the no-network CSP). Data reaches it by `postMessage`
   (`sagax-artifact-data`); the bridge accepts only its parent.
-- A refresh is never a model turn. `server/artifacts/artifact-refresh.ts` re-runs a
+- A refresh is never a model turn. `server/pages/page-source-refresh.ts` re-runs a
   source only while the artifact is open (a watch lease) or a favorite, two
   at once, 30 seconds each, and pauses it after 3 failures in a row.
 - `server/artifacts/artifact-sources.ts` decides what may run with nobody there, on

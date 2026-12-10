@@ -12,6 +12,7 @@
 // with a permanent banner that embeds the page in a frame sandboxed to
 // scripts only, whose navigation the wrapper's `frame-src` limits to the
 // page's own frame path.
+import { artifactBridge } from "../../src/lib/artifact-document.ts";
 import { PAGE_APPLICATION_BRIDGE_CSS, pageThemeStyle } from "../../src/lib/page-theme.ts";
 import type { WidgetThemeTokens } from "../../src/lib/widget-kit.ts";
 import { READER_ACTIONS_ID, READER_BOOT_ID, READER_MASCOT_ID, readerByline, type ReaderBoot } from "../../shared/page-reader.ts";
@@ -658,7 +659,7 @@ function stampHtmlRoot(html: string, attrs: Readonly<Record<string, string>>): s
   });
 }
 
-export function pageDocument(input: { kind: PageKind; title: string; content: string; lang?: string }, options: { meta?: boolean; annotateNonce?: string; keepScroll?: number; nonce?: string; theme?: PageTheme; skin?: WidgetThemeTokens; schemes?: Partial<Record<PageTheme, WidgetThemeTokens>>; font?: string; reportSize?: boolean; selection?: boolean; capabilities?: PageCapabilities | null; appearance?: PageAppearance } = {}): string {
+export function pageDocument(input: { kind: PageKind; title: string; content: string; lang?: string }, options: { meta?: boolean; annotateNonce?: string; keepScroll?: number; nonce?: string; theme?: PageTheme; skin?: WidgetThemeTokens; schemes?: Partial<Record<PageTheme, WidgetThemeTokens>>; font?: string; reportSize?: boolean; selection?: boolean; capabilities?: PageCapabilities | null; appearance?: PageAppearance; sourceData?: { value: unknown; at: number } | null } = {}): string {
   const meta = options.meta ? `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(pageCsp(input.kind, { meta: true }))}">` : "";
   // Our own scripts: open-link bridge on every served frame (#1799);
   // annotation and place-keeping on the app's preview only. Markdown and
@@ -694,8 +695,12 @@ export function pageDocument(input: { kind: PageKind; title: string; content: st
   // (beside the state in a reading frame, alone in the app's preview); one
   // that declares none gets exactly the frame it always had
   const caps = pageCapabilitiesAny(options.capabilities) ? options.capabilities : null;
+  // M-20261210-003: a page that refreshes itself reads its source's data as
+  // its document always did (window.sagax.data, onData); that bridge comes
+  // first and is its window.sagax. Its data is its own person's only.
+  const source = options.sourceData === undefined ? "" : artifactBridge(options.sourceData?.value ?? null, options.sourceData?.at ?? null);
   const bridge = options.reportSize ? `<script>${stateBridgeSource(caps)}</script>` : caps ? `<script>${capabilityBridgeSource(caps)}</script>` : "";
-  const head = `${meta}${FRAME_PRELUDE}${openBridge}${bridge}${scheme}${theme}`;
+  const head = `${meta}${FRAME_PRELUDE}${openBridge}${source}${bridge}${scheme}${theme}`;
   const content = stampHtmlRoot(neuterPageHtml(input.content), rootAttrs);
   const doctype = /^\s*<!doctype[^>]*>/i.exec(content);
   const page = doctype

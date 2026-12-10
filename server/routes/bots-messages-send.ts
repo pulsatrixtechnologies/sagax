@@ -32,6 +32,7 @@ import {
   parallelOrWait,
 } from "../busy-routing.ts";
 import { decideCodeChange } from "../widgets/code-change.ts";
+import { pressQuiz } from "../widgets/quiz-press.ts";
 import { prepareWidgetPress } from "../widgets/chat-widgets.ts";
 import { claudeActivityEvents } from "../engines/claude-activity.ts";
 import { cloudGuestSendRefusal } from "../cloud-thread-refusal.ts";
@@ -530,6 +531,11 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     if (notYours) return json(res, 403, { error: notYours });
     if (pressed && typeof body.widgetAction === "object") {
       const { messageId, ref, rev } = body.widgetAction;
+      // A quiz is answered only in a thread of this bot: the thread id comes from the request.
+      const quiz = store.taskByThread(bot.id, threadId)
+        ? pressQuiz({ store, threadId, messageId, ref, rev, values: body.widgetAction.values, sendId: parseSendId(body.sendId) })
+        : undefined;
+      if (quiz) return json(res, quiz.status, quiz.body);
       const proposal = typeof messageId === "string" && store.taskByThread(bot.id, threadId)
         ? store.messagesFor(threadId).find((message: Message) => message.id === messageId && message.role === "bot" && message.widget?.codeChange)
         : undefined;

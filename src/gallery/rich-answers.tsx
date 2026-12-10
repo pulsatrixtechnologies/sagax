@@ -93,10 +93,11 @@ const store = {
 } as unknown as ReturnType<typeof useStore>;
 
 const { RoutineScheduleGallery } = await import("./rich-routine-schedule");
+const { QuizGallery } = await import("./rich-quiz");
 const only = params.get("only");
 createRoot(document.getElementById("root")!).render(
   <div className="min-h-screen bg-app">
-    {only !== "routine" && (
+    {only !== "routine" && only !== "quiz" && (
       <BotEditorStore value={store}>
         <div className="bg-app px-4 py-8 text-ink">
           <div className="mx-auto max-w-[622px] space-y-6 p-3">
@@ -107,5 +108,6 @@ createRoot(document.getElementById("root")!).render(
       </BotEditorStore>
     )}
     {(!only || only === "routine") && <RoutineScheduleGallery />}
+    {(!only || only === "quiz") && <QuizGallery />}
   </div>,
 );

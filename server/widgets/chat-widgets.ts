@@ -40,6 +40,8 @@ import type { Message } from "../store.ts";
 import { askTextKey, closedAskCard, pendingKeyedCard, replacedAskCard } from "./ask-choice-keys.ts";
 import { isCodeChangeWidget } from "../../shared/widget-code-change.ts";
 import { postCodeChange, type CodeChangeScope } from "./code-change.ts";
+import { isQuizWidget } from "../../shared/widget-quiz.ts";
+import { postQuiz } from "./quiz.ts";
 import { isSuggestionsWidget } from "../../shared/widget-suggestions.ts";
 import { BOOKING_ACTION } from "../../shared/widget-booking.ts";
 import { armBooking } from "./booking-outcome.ts";
@@ -256,6 +258,11 @@ export function createAgentCard(args: {
     return { ok: false, status: 400, error: "tool: must be show_widget or update_widget." };
   }
   const room = store.groupByThread(threadId);
+  if (isQuizWidget(input.widget)) {
+    if (room || input.tool !== "show_widget") return { ok: false, status: 409, error: room ? ROOM_REFUSAL : "A quiz is fixed once shown. Show a new one." };
+    return postQuiz({ store, threadId, root: input.widget, authored: args.authored,
+      french: turnLanguage(lastPersonText(store.messagesFor(threadId)), args.personLanguage) === "fr" });
+  }
   if (isCodeChangeWidget(input.widget)) {
     if (room) return { ok: false, status: 409, error: ROOM_REFUSAL };
     const previous = input.tool === "update_widget" ? store.messagesFor(threadId).find((message) => message.id === input.widget_id) : undefined;
@@ -294,6 +301,7 @@ export function createAgentCard(args: {
   }
 
   const existing = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
+  if (existing?.widget?.quiz) return { ok: false, status: 409, error: "A quiz is fixed once shown. Show a new one." };
   if (existing?.widget?.codeChange) return { ok: false, status: 409, error: "A code proposal is fixed once shown." };
   if (!existing?.widget || (existing.kind !== "widget" && !existing.widget.routineScheduleId && !isSuggestionsWidget(existing.widget.root)) ||
       (room ? existing.from?.botId !== bot.id : existing.from && existing.from.botId !== bot.id)) {

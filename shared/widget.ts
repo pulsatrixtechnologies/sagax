@@ -11,6 +11,7 @@ import {
 import { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";
 import { isSuggestionsWidget, suggestionsInput, suggestionsText } from "./widget-suggestions.ts";
 import type { WidgetCodeChange } from "./widget-code-change.ts";
+import type { WidgetQuizKey } from "./widget-quiz.ts";
 import type { WidgetNode, WidgetRoot } from "./widget-node.ts";
 
 export { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";
@@ -96,6 +97,8 @@ export interface WidgetPayload {
   /** A Booking's slot press, until the calendar tool answers (shared/widget-booking.ts). */
   booking?: WidgetBookingState;
   codeChange?: WidgetCodeChange;
+  /** A quiz's right answers. Server only: stripped before the row leaves the server (server/widgets/quiz.ts). */
+  quiz?: WidgetQuizKey;
   /** Server-issued reference to a live routine schedule. */
   routineScheduleId?: string;
 }

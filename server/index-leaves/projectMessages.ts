@@ -2,6 +2,7 @@
 /** projectMessages (#1388). Pure move from server/index.ts. */
 import { isRoutineStatementAttention } from "../../shared/person-attention.ts";
 import { projectAttachmentDelivery } from "../bots/attachment-delivery.ts";
+import { stripQuizKey } from "../widgets/quiz.ts";
 export type Host = Record<string, any>;
 
 export function createProjectMessages(getHost: () => Host): any {
@@ -35,7 +36,7 @@ function projectMessages<T>(threadId: string, messages: T[], viewer: ApprovalVie
         message = { ...report, text: statement };
       }
     }
-    const projected = host.markDeadThreadChip(host.scopeApprovalMessage(threadId, projectAttachmentDelivery(message), viewer), host.threadStillExists);
+    const projected = host.markDeadThreadChip(host.scopeApprovalMessage(threadId, stripQuizKey(projectAttachmentDelivery(message)), viewer), host.threadStillExists);
     if (projected !== original) changed = true;
     return projected;
   });

@@ -22,7 +22,7 @@ describe("a turn its engine's sign-in refused before it started", () => {
   });
 
   it("holds nothing for a model of a computer listed under it", () => {
-    note(bot("demo-desk::demo-local-7b"), { origin: "person" }, ENGINE);
+    note(bot("deskab12cd::demo-local-7b"), { origin: "person" }, ENGINE);
     expect(activeEngineRefusal(ENGINE, ACCOUNT, Date.now())).toBeUndefined();
   });
 });

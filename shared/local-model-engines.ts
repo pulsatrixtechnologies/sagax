@@ -9,6 +9,7 @@
 //   through the desktop bridge (server/desktop/desktop-local-models.ts). The bridge
 //   carries /v1/models and /v1/chat/completions, and /v1/messages only to a
 //   loopback server the desktop probed as speaking the Anthropic protocol.
+import { isDesktopHostId } from "./desktop-local-models.ts";
 
 export type LocalModelKind = "loopback" | "desktop";
 
@@ -54,6 +55,37 @@ export function isDesktopModelId(id: string | null | undefined): boolean {
   if (!id) return false;
   const sep = id.indexOf("::");
   return sep > 0 && /^desk[a-z0-9]{3,24}$/.test(id.slice(0, sep));
+}
+
+/** Loopback servers a computer's row is named with (`host::model` in
+ * server/drivers/local-inject.ts). A cloud provider set in an engine config
+ * is not one of these. A test keeps this set equal to that file's hosts. */
+export const LOOPBACK_COMPUTER_HOSTS: ReadonlySet<string> = new Set([
+  "dwarfstar",
+  "llamaserver",
+  "bonsai",
+  "omlx",
+  "ollama",
+  "local_ollama",
+  "exo",
+  "lmstudio",
+  "unsloth",
+  "unsloth_api",
+]);
+
+const COMPUTER_MODEL_ID = /^[\w][\w./:+-]*$/;
+
+/** True when `id` is named the way a computer's row is: `host::model`, and the
+ * host is a loopback server or a desktop id. A different provider part is a
+ * cloud row. */
+export function isComputerRowId(id: string | null | undefined): boolean {
+  if (!id) return false;
+  const sep = id.indexOf("::");
+  if (sep <= 0) return false;
+  const host = id.slice(0, sep);
+  const model = id.slice(sep + 2);
+  if (!COMPUTER_MODEL_ID.test(model)) return false;
+  return LOOPBACK_COMPUTER_HOSTS.has(host) || isDesktopHostId(host);
 }
 
 /** How long an answer about this person's local models stays fresh: a model

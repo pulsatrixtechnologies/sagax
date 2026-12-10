@@ -43,6 +43,16 @@ export function encodeCodexSelection(provider: string, model: string): string {
   return `${provider}${SEP}${model}`;
 }
 
+/** Picker id for a row read from the engine config. The built-in cloud
+ * provider is a bare id: decodeCodexSelection already reads a bare id as
+ * that provider, and a stored `openai::<model>` from before still decodes.
+ * A qualified id would be taken for a model on a computer. Any other
+ * provider stays qualified, so a local server that reuses a cloud slug
+ * does not fall back to the built-in provider. */
+function codexCatalogRowId(provider: string, model: string): string {
+  return provider === OFFICIAL_CODEX_PROVIDER ? model : encodeCodexSelection(provider, model);
+}
+
 export function decodeCodexSelection(id: string | null | undefined): {
   model: string | null;
   modelProvider: string | null;
@@ -472,7 +482,7 @@ export async function readCodexModelCatalog(
   const options = official.options.map((option) => ({ ...option }));
   const seen = new Set(options.map((option) => option.id));
   for (const extra of extras) {
-    const id = encodeCodexSelection(extra.provider, extra.model);
+    const id = codexCatalogRowId(extra.provider, extra.model);
     if (seen.has(id)) continue;
     seen.add(id);
     options.push({
@@ -483,10 +493,7 @@ export async function readCodexModelCatalog(
   }
 
   const configured = main.model && main.modelProvider
-    ? main.modelProvider === OFFICIAL_CODEX_PROVIDER &&
-      official.options.some((option) => option.id === main.model)
-      ? main.model
-      : encodeCodexSelection(main.modelProvider, main.model)
+    ? codexCatalogRowId(main.modelProvider, main.model)
     : main.model && seen.has(main.model)
       ? main.model
       : null;

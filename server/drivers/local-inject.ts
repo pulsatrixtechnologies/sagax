@@ -10,7 +10,7 @@ import type { ModelCatalog } from "../contracts.ts";
 import { desktopModelApiKey } from "../desktop/desktop-model-grant.ts";
 import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
 import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
-import { chatCapable, localModelLabels, withServerHints } from "../../shared/local-model-engines.ts";
+import { chatCapable, isComputerRowId, localModelLabels, withServerHints } from "../../shared/local-model-engines.ts";
 
 export interface LocalHost {
   id: string;
@@ -143,13 +143,10 @@ export function decodeInjectId(id: string | null | undefined): { host: string; m
 
 /** A model served by a local or computer-shared server (`host::model`),
  * whether or not that host is registered right now: a computer that went
- * offline drops its host, and its failures are still a local model's. */
+ * offline drops its host, and its failures are still a local model's.
+ * The same naming isComputerModel reads. */
 export function isLocalModelId(id: string | null | undefined): boolean {
-  if (!id) return false;
-  const sep = id.indexOf(INJECT_SEP);
-  if (sep <= 0) return false;
-  const host = id.slice(0, sep);
-  return (HOST_BY_ID.has(host) || DESKTOP_HOSTS.has(host) || isDesktopHostId(host)) && MODEL_ID.test(id.slice(sep + INJECT_SEP.length));
+  return isComputerRowId(id);
 }
 
 export function localHost(id: string): LocalHost | undefined {

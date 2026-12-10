@@ -397,6 +397,7 @@ import { reviewedSkillSha256 } from "../shared/skill-request.ts";
 import { checkPersonQuote, personWordsForTurn } from "../shared/primary-request.ts";
 import { sessionIdlePolicy } from "./drivers/session-idle.ts";
 import { wireCodexSessionLifecycle } from "./drivers/codex/lifecycle.ts";
+import { forgetThreadInEngines, wireThreadForgetting } from "./drivers/thread-forget.ts";
 import { serveStaticUi } from "./static-ui.ts";
 import { PageLive } from "./pages/page-live.ts";
 import { commentsForModel } from "../shared/page-threads.ts";
@@ -14869,6 +14870,7 @@ const groupWithThread = (group: GroupRecord, viewer?: ApprovalViewer) => {
 const withdrawnApprovalNotices = new Set<string>();
 const sentThreads = new Map<string, string>();
 wireCodexSessionLifecycle(store, () => registry.instances());
+wireThreadForgetting(store, () => registry.instances());
 for (const record of [...store.bots, ...store.groups]) sentThreads.set(record.id, record.threadId);
 function pageIfThreadChanged(id: string, threadId: string) {
   if (sentThreads.get(id) === threadId) return {};
@@ -15762,11 +15764,12 @@ function threadEngineKeys(botId: string, threadId: string): string[] {
   const logged = eventLogSessionIds(join(EVENTS_DIR, `${threadId}.ndjson`));
   return task ? taskEngineKeys(task, [folder], logged) : [...threadKeys(threadId, [folder]), ...logged];
 }
-/** Close the thread's idle engine processes before its files go. */
+/** Close the thread's idle engine processes before its files go, and drop what a driver kept in memory of what its turns sent. */
 function releaseThreadEngines(threadId: string): void {
   for (const instance of registry.instances()) {
     try { instance.adapter.releaseWarmSession?.(threadId); } catch { /* already closed */ }
   }
+  forgetThreadInEngines(() => registry.instances(), threadId, "thread");
 }
 /** Purge the keys' engine files now, with every purge left to retry, in one
  * pass. What could not be done (a database an engine holds, a file that

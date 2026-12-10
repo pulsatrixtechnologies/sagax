@@ -643,6 +643,8 @@ export interface ProviderAdapter {
   /** Close an idle warm process on this thread. A process whose turn is
    * already running is left alone. */
   releaseWarmSession?(threadId: ThreadId): void;
+  /** Drop what is kept in memory of what the thread's turns sent: it was deleted or its sessions are forgotten ("thread"), or one of its messages was removed ("message"). */
+  forgetThread?(threadId: ThreadId, gone: "thread" | "message"): void;
   /** Size on disk of the saved session a resume of this cursor would load
    * (Claude's session file), for server/auth/stale-session.ts. Undefined when the
    * engine cannot tell, or when a live process already holds that session

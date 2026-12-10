@@ -100,8 +100,67 @@ describe("writing the lock", () => {
   });
 
   it("refuses a bump that does not match the lock", () => {
-    expect(() => applyBumps(text, [{ id: "claude", from: "0.0.0", to: "99.0.0", integrity: INTEGRITY }])).toThrow("no \"version\": \"0.0.0\"");
+    expect(() => applyBumps(text, [{ id: "claude", from: "0.0.0", to: "99.0.0", integrity: INTEGRITY }])).toThrow("its entry has no version to move");
     expect(() => applyBumps(text, [{ id: "nobody", from: "1.0.0", to: "2.0.0", integrity: INTEGRITY }])).toThrow("not in the lock");
+  });
+
+  // #5959 point 3: a refusal names the entry's index with a fixed reason.
+  // The plan is a download from a job that ran third-party releases, so the
+  // message holds nothing the plan wrote: no id, no version, no escape code.
+  it("names a refused entry by its index, with a fixed reason", () => {
+    const claude = lock.engines.find((engine) => engine.id === "claude");
+    const codex = lock.engines.find((engine) => engine.id === "codex");
+    const junk = ["99.0.0", String.fromCharCode(27), "[2J", String.fromCharCode(10), "pwned"].join("");
+    const refused = [
+      [[{ id: "nobody", from: "1.0.0", to: "2.0.0", integrity: INTEGRITY }], 0, /^plan entry 0: not in the lock$/],
+      [[{ id: "claude", from: "0.0.0", to: "99.0.0", integrity: INTEGRITY }], 0, /^plan entry 0: its entry has no version to move$/],
+      [
+        [
+          { id: "claude", from: claude.version, to: "99.0.0", integrity: INTEGRITY },
+          { id: "codex", from: codex.version, to: "99.0.0", integrity: INTEGRITY },
+          { id: "pi", from: "0.0.1", to: "99.0.0", integrity: INTEGRITY },
+        ],
+        2,
+        /^plan entry 2: its entry has no version to move$/,
+      ],
+      // an entry of the lock that carries no integrity of its own (a native
+      // engine), named by its own index
+      [
+        [
+          { id: "claude", from: claude.version, to: "99.0.0", integrity: INTEGRITY },
+          { id: "grok", from: lock.engines.find((engine) => engine.id === "grok").version, to: "98.0.0", integrity: INTEGRITY },
+        ],
+        1,
+        /^plan entry 1: its entry has no integrity$/,
+      ],
+    ];
+    // oxlint-disable-next-line no-control-regex -- the refusal must hold no control character
+    const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+    for (const [bumps, index, why] of refused) {
+      let message = "";
+      try {
+        applyBumps(text, bumps);
+      } catch (error) {
+        message = error.message;
+      }
+      expect(message, `entry ${index}`).toMatch(why);
+      expect(message, `entry ${index}`).not.toMatch(/\d+\.\d+\.\d+/);
+      expect(message, `entry ${index}`).not.toMatch(CONTROL);
+    }
+    // an id that is not in the lock is named by its index, never printed back
+    let message = "";
+    try {
+      applyBumps(text, [
+        { id: "claude", from: claude.version, to: "99.0.0", integrity: INTEGRITY },
+        { id: junk, from: claude.version, to: "99.0.0", integrity: INTEGRITY },
+        { id: "nobody", from: codex.version, to: "99.0.0", integrity: INTEGRITY },
+      ]);
+    } catch (error) {
+      message = error.message;
+    }
+    expect(message).toMatch(/^plan entry 1: not in the lock$/);
+    expect(message).not.toContain(junk);
+    expect(() => applyBumps(text, [])).not.toThrow();
   });
 });
 

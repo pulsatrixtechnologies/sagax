@@ -6,6 +6,7 @@
 // Types, pure helpers and the sliced reducer live under ./store/.
 // This file re-exports the public API and hosts StoreProvider.
 
+import { resetWritingLive } from "@/lib/writing-live";
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { forgetConversation, readLastConversation, rememberConversation } from "@/lib/last-conversation";
 import { selectionListed } from "@/lib/selection-fallback";
@@ -699,6 +700,7 @@ function StreamRoot({
   // transcript and the next turn's deltas prepend onto it (#1749).
   const resetStreams = () => {
     deltaBuffer.reset();
+    resetWritingLive();
     setStream(EMPTY_STREAM);
   };
   apiRef.current = { clearStream, flushDeltas, resetStreams, deltaBuffer };

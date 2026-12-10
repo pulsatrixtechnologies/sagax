@@ -33,6 +33,10 @@ import {
 } from "../busy-routing.ts";
 import { decideCodeChange } from "../widgets/code-change.ts";
 import { pressQuiz } from "../widgets/quiz-press.ts";
+import { DOCUMENT_FORM_CORRECT } from "../../shared/widget-document-form.ts";
+import { correctDocumentField } from "../widgets/document-form.ts";
+import { comparisonColumns } from "../../shared/widget-comparison.ts";
+import { comparisonRow, decideComparison, wholeRunAnswer } from "../widgets/comparison.ts";
 import { prepareWidgetPress } from "../widgets/chat-widgets.ts";
 import { claudeActivityEvents } from "../engines/claude-activity.ts";
 import { cloudGuestSendRefusal } from "../cloud-thread-refusal.ts";
@@ -529,6 +533,14 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     const threadId = routeThreadId(bot, body.threadId);
     const notYours = cloudGuestSendRefusal(auth, threadId);
     if (notYours) return json(res, 403, { error: notYours });
+    // A correction on a document form is kept for the field; it starts no turn and reaches the bot only with Create.
+    if (pressed && typeof body.widgetAction === "object" && body.widgetAction.ref === DOCUMENT_FORM_CORRECT) {
+      // only a thread of the bot in the URL: messagesFor is keyed by thread id alone
+      const form = store.taskByThread(bot.id, threadId) && store.messagesFor(threadId).find((message: Message) => message.id === body.widgetAction.messageId && message.role === "bot" && message.widget?.documentForm);
+      if (!form) return json(res, 404, { error: "That form is not in this conversation." });
+      const kept = correctDocumentField({ store, threadId, message: form, values: body.widgetAction.values });
+      return kept.ok ? json(res, 200, { ok: true, threadId, widgetMessage: kept.message }) : json(res, kept.status, { error: kept.error });
+    }
     if (pressed && typeof body.widgetAction === "object") {
       const { messageId, ref, rev } = body.widgetAction;
       // A quiz is answered only in a thread of this bot: the thread id comes from the request.
@@ -539,6 +551,23 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
       const proposal = typeof messageId === "string" && store.taskByThread(bot.id, threadId)
         ? store.messagesFor(threadId).find((message: Message) => message.id === messageId && message.role === "bot" && message.widget?.codeChange)
         : undefined;
+      const comparison = !proposal && typeof messageId === "string" && store.taskByThread(bot.id, threadId)
+        ? comparisonRow(store, threadId, messageId) : undefined;
+      if (comparison) {
+        if ((rev ?? 0) !== (comparison.widget?.rev ?? 0) || typeof ref !== "string") {
+          return json(res, 409, { error: "This comparison changed. Review it and press again." });
+        }
+        const decision = await decideComparison({
+          store, threadId, message: comparison, ref, sendId: parseSendId(body.sendId),
+          stopRun: (runThread) => stopDirectThreadByPerson(bot.id, runThread),
+          // a run's thread is read only when it is a thread of this bot
+          wholeAnswer: (runThread) => store.taskByThread(bot.id, runThread)
+            ? wholeRunAnswer(store.messagesFor(runThread), comparisonColumns(comparison.widget?.root).find((column) => column.threadId === runThread)?.text ?? "")
+            : undefined,
+        });
+        return decision.ok ? json(res, 200, { ok: true, threadId, widgetMessage: decision.message })
+          : json(res, decision.status, { error: decision.error });
+      }
       if (proposal) {
         if ((rev ?? 0) !== (proposal.widget.rev ?? 0) || (ref !== "confirm" && ref !== "cancel")) {
           return json(res, 409, { error: "This code proposal changed. Review it and press again." });

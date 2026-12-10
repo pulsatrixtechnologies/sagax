@@ -60,6 +60,29 @@ export const WIDGET_PRESENTATIONS: readonly WidgetPresentationHelp[] = [
     help:
       `A quiz the person takes one question at a time, direct chat only. {type:"Card",presentation:"quiz",title?,questions:[{question,options,answer,explanation?}]}. 1 to 20 questions; question is at most 300 characters; options is a list of 2 to 6 texts of at most 120 characters each; answer is the index (from 0) of the right option; explanation (at most 500 characters) is shown once the person answered; title is at most 120 characters. The card grades each answer itself, shows the correction and keeps the score: end the turn after showing it and never repeat the answers in text. A quiz is fixed once shown: update_widget is refused, show a new one.`,
   },
+  {
+    name: "document_form",
+    where: "direct",
+    shape: `{type:"Card",presentation:"document_form",target:{tool,what,where},document?,pages?:{read,total?},fields:[{name,label,value,source?:{page,passage},choices?:[{label,value}]}],result?}: target: the action Create runs, what it adds, where; 1 to 20 fields: a distinct name (up to 64 letters, digits, . - _), a label (up to 80 characters), a text value; passage up to 240 characters; direct chat only.`,
+    help:
+      `A form you fill in from the pages of a document you are reading, direct chat only. {type:"Card",presentation:"document_form",target:{tool,what,where},document?,pages?:{read,total?},fields:[{name,label,value,source?:{page,passage},choices?:[{label,value}]}],result?}. target is required: tool is the name of the connector action Create will run, what and where say in plain words what it adds and where (each at most 80 characters); the card shows them to the person and they cannot change once it is shown: for another target, show a new form. 1 to 20 fields, each with a distinct name (at most 64 letters, digits, . - _), a label (at most 80 characters), the extracted value as text (at most 2000 characters) and, when you know it, source {page, passage} (the page at most 80 characters, the passage at most 240); choices (1 to 20 distinct {label, value}, a label at most 80 characters, a value at most 200) turns a field into a list. document is the document's short name, pages says how many pages you have read of how many. Revise it with update_widget as you read more pages: a field the person corrected keeps their value. Create is their press and arrives as their next message, one line per field, "name (label): value": a list field gives the chosen option's value, and a field the person emptied reads (empty), or (vide) in French. Call the target's connector action with exactly those values, an emptied field left empty, then call update_widget with result {state:"created",label?,url?} (an https address) or {state:"failed",error}. A result is refused before the person pressed Create. If your turn ends with no result, the card comes back to the person as failed, with why.`,
+  },
+  {
+    name: "comparison",
+    tool: "run_with_engine",
+    where: "direct",
+    shape: `run_with_engine also:[{engine,model?}]: 1 to 2 more runs besides engine and message (2 to 3 in all, no engine and model twice), each with an engine id as a refusal lists them and an optional model; only when the person asks to compare, direct chat only.`,
+    help:
+      `The same request answered on several engines or models side by side, only when the person asks to compare, in a direct chat. Not a show_widget card: call run_with_engine with engine, message and also: [{engine,model?}], 1 to 2 more runs (2 to 3 in all, never the same engine and model twice; engine ids as a refusal lists them, model optional). The server opens one thread per run, draws one card with each answer, its model, duration and cost, and fills it as each run ends. End your turn with one short line and do not answer for them: the person reads the columns and presses Prefer on one, which keeps that whole answer as the reply, folds the others and stops runs still going.`,
+  },
+  {
+    name: "writing",
+    hint: "real writing only",
+    where: "direct",
+    shape: `{type:"Card",presentation:"writing",phases:[{label,state:"waiting"|"active"|"done"}]}: 2 to 6 phases, each label at most 48 characters, at most one active; only for real writing, direct chat only.`,
+    help:
+      `The phases of a piece of real writing (a document, an article, an email draft) you are producing, direct chat only. Never for a short answer or a reply that needs no phases. {type:"Card",presentation:"writing",phases:[{label,state:"waiting"|"active"|"done"}]}. 2 to 6 phases, each label at most 48 characters, at most one active. Show it before you start, then call show_widget again with the new states as each phase starts and ends, finishing with every phase done. It appears on your live reply and nothing is stored: write the piece itself as your reply.`,
+  },
 ];
 
 const SHOW_WIDGET_PRESENTATIONS = WIDGET_PRESENTATIONS.filter((entry) => !entry.tool);

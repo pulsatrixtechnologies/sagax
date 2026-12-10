@@ -11,6 +11,10 @@ import {
   type BotsMessagesRouteDeps,
 } from "./bots-messages.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import type { Message } from "../store.ts";
+import { postDocumentForm } from "../widgets/document-form.ts";
+import { postComparison, settleColumn } from "../widgets/comparison.ts";
+import { widgetActions } from "../../shared/widget.ts";
 
 type Sent = { status: number; body: unknown };
 
@@ -303,5 +307,129 @@ describe("createBotsMessagesRoutes", () => {
       body: { text: "hi" },
     });
     expect(result.sent?.status).toBe(404);
+  });
+  describe("a correction on a document form (D-20261209-003)", () => {
+    /** Two threads with one form each: t1 is this bot's, t-other is a thread of someone else's bot. */
+    function formDeps() {
+      const rows = new Map<string, Message[]>([["t1", []], ["t-other", []]]);
+      const patchMessage = vi.fn((threadId: string, id: string, patch: Partial<Message>) => {
+        const list = rows.get(threadId) ?? [];
+        const at = list.findIndex((row) => row.id === id);
+        if (at < 0) return null;
+        list[at] = { ...list[at]!, ...patch } as Message;
+        return list[at]!;
+      });
+      const cards = {
+        groupByThread: () => undefined,
+        messagesFor: (threadId: string) => rows.get(threadId) ?? [],
+        appendMessage: (threadId: string, message: Partial<Message>) => {
+          const row = { ...message, id: `form-${threadId}`, at: 1 } as Message;
+          rows.get(threadId)!.push(row);
+          return row;
+        },
+        patchMessage,
+      };
+      for (const threadId of rows.keys()) {
+        const shown = postDocumentForm({
+          store: cards as never, threadId, french: false,
+          root: { type: "Card", presentation: "document_form", target: { tool: "create_order", what: "an order", where: "the order system" }, fields: [{ name: "vendor", label: "Vendor", value: "Northwind" }] } as never,
+        });
+        if (!shown.ok) throw new Error(shown.error);
+      }
+      patchMessage.mockClear();
+      const deps = baseDeps({
+        store: {
+          ...baseDeps().store, messagesFor: cards.messagesFor, patchMessage,
+          taskByThread: (botId: string, threadId: string) => (botId === "b1" && threadId === "t1" ? { threadId: "t1", title: "Chat" } : null),
+        },
+        // a named thread comes back as is when it is not a task of this bot (routeThreadIdUnguarded)
+        routeThreadId: (_bot: unknown, threadId: unknown) => (typeof threadId === "string" ? threadId : "t1"),
+        delegatedRequest: () => false,
+      });
+      return { deps, rows, patchMessage };
+    }
+    const correct = (threadId: string, values: Record<string, string>) =>
+      ({ threadId, sendId: "send-1", widgetAction: { messageId: `form-${threadId}`, ref: "correct", rev: 0, values } });
+
+    it("404s on a thread that is not this bot's: nothing written, nothing returned", async () => {
+      const { deps, rows, patchMessage } = formDeps();
+      const before = structuredClone(rows.get("t-other"));
+      const result = await call(deps, { body: correct("t-other", { vendor: "Changed by someone else" }) });
+      expect(result.sent?.status).toBe(404);
+      expect(result.sent?.body).toEqual({ error: "That form is not in this conversation." });
+      expect(patchMessage).not.toHaveBeenCalled();
+      expect(rows.get("t-other")).toEqual(before);
+      expect(deps.startOrQueueDirectMessage).not.toHaveBeenCalled();
+    });
+
+    it("keeps the correction on the person's own thread and starts no turn", async () => {
+      const { deps, rows, patchMessage } = formDeps();
+      const result = await call(deps, { body: correct("t1", { vendor: "Northwind Books Ltd" }) });
+      expect(result.sent?.status).toBe(200);
+      expect(patchMessage).toHaveBeenCalledExactlyOnceWith("t1", "form-t1", expect.anything());
+      const body = result.sent?.body as { ok: boolean; threadId: string; widgetMessage: Message };
+      expect(body).toMatchObject({ ok: true, threadId: "t1", widgetMessage: { id: "form-t1" } });
+      expect(body.widgetMessage.widget?.documentForm?.corrections).toEqual({ vendor: "Northwind Books Ltd" });
+      expect(rows.get("t1")![0]!.text).toContain("Vendor: Northwind Books Ltd");
+      expect(rows.get("t-other")![0]!.text).toContain("Vendor: Northwind");
+      expect(deps.startOrQueueDirectMessage).not.toHaveBeenCalled();
+      expect(deps.startTurn).not.toHaveBeenCalled();
+    });
+
+    it("refuses a correction the form cannot keep, with the reason", async () => {
+      const { deps, patchMessage } = formDeps();
+      const result = await call(deps, { body: correct("t1", { nope: "x" }) });
+      expect(result.sent?.status).toBe(400);
+      expect(patchMessage).not.toHaveBeenCalled();
+    });
+  });
+  describe("Prefer on a comparison (D-20261209-005)", () => {
+    const whole = `Kept answer. ${"more ".repeat(400)}Its last words.`;
+    const cut = whole.slice(0, 300);
+    /** A comparison in t1 whose first answer was cut to its share; `runThread` is where that run's whole answer lives. */
+    function compareDeps(runThread: string) {
+      const rows = new Map<string, Message[]>([["t1", []], [runThread, [
+        { id: "u1", role: "user", kind: "text", text: "the request" }, { id: "b1", role: "bot", kind: "text", text: whole },
+      ] as Message[]]]);
+      const cards = {
+        messagesFor: (threadId: string) => rows.get(threadId) ?? [],
+        appendMessage: (threadId: string, message: Record<string, unknown>) => { const row = { ...message, id: "cmp" } as Message; rows.get(threadId)!.push(row); return row; },
+        patchMessage: (threadId: string, id: string, patch: Partial<Message>) => {
+          const list = rows.get(threadId) ?? [];
+          const at = list.findIndex((row) => row.id === id);
+          if (at < 0) return null;
+          list[at] = { ...list[at]!, ...patch } as Message;
+          return list[at]!;
+        },
+      };
+      const posted = postComparison({ store: cards, threadId: "t1", prompt: "p", french: false, columns: [
+        { id: "run1", engine: "Eng", model: "m-a", state: "running", threadId: runThread }, { id: "run2", engine: "Eng", model: "m-b", state: "running", threadId: "t-run2" },
+      ] });
+      if (!posted.ok) throw new Error(posted.error);
+      settleColumn(cards, "t1", "cmp", "run1", { state: "done", text: cut, truncated: true });
+      settleColumn(cards, "t1", "cmp", "run2", { state: "done", text: "Short." });
+      const deps = baseDeps({
+        store: { ...baseDeps().store, ...cards, taskByThread: (botId: string, threadId: string) => (botId === "b1" && (threadId === "t1" || threadId === "t-run1") ? { threadId, title: "Chat" } : null) },
+        routeThreadId: (_bot: unknown, threadId: unknown) => (typeof threadId === "string" ? threadId : "t1"),
+        delegatedRequest: () => false,
+      });
+      const ref = widgetActions(rows.get("t1")![0]!.widget!.root)[0]!.ref;
+      return { deps, rows, press: { threadId: "t1", sendId: "5f0c2c1e-6d0a-4f5e-9a51-2f6f3f0c9b11", widgetAction: { messageId: "cmp", ref, rev: 0 } } };
+    }
+
+    it("makes the run's whole answer the conversation's answer, read from the run's own thread", async () => {
+      const { deps, rows, press } = compareDeps("t-run1");
+      const result = await call(deps, { body: press });
+      expect(result.sent?.status).toBe(200);
+      expect(rows.get("t1")![0]!.text).toBe(whole);
+      expect((result.sent!.body as { widgetMessage: Message }).widgetMessage.text).toBe(whole);
+    });
+
+    it("never reads a thread that is not this bot's: the answer stays the column's share", async () => {
+      const { deps, rows, press } = compareDeps("t-foreign");
+      const result = await call(deps, { body: press });
+      expect(result.sent?.status).toBe(200);
+      expect(rows.get("t1")![0]!.text).toBe(cut);
+    });
   });
 });

@@ -2,13 +2,18 @@
  * (2026-10-29, src/components/LiveReply.tsx): a 1:1 conversation and a room,
  * each caught mid-answer (a finished table, a code block still open). Not
  * shipped in the app. ?lang=<code>&skin=<id>&cut=<0..1> (how much of the
- * answer has arrived; 1 shows it whole). */
+ * answer has arrived; 1 shows it whole).
+ * D-20261209-004, writing in progress: ?shot=writing draws a piece of writing
+ * whose bot declared its phases: the first phase running (nothing measured
+ * yet), the second running after a measured first one, and the same reply with
+ * no phases declared (the plain bubble). The states are simulated here. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { LiveReply } from "../components/LiveReply";
 import { CHAT_COLUMN_CLASS } from "../lib/chat-bubble-width";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
+import { setWritingLive } from "../lib/writing-live";
 import { StreamingPreview } from "../state/store";
 import "../styles.css";
 
@@ -40,7 +45,44 @@ function Conversation({ threadId, room }: { threadId: string; room?: boolean }) 
   );
 }
 
-createRoot(document.getElementById("root")!).render(
+const draft = fr
+  ? "Objet : mise à jour du projet\n\nBonjour à toute l'équipe,\n\nVoici où nous en sommes cette semaine. La migration des données est terminée et les vérifications sont en cours. Nous prévoyons la bascule jeudi matin, avec une fenêtre de trente minutes.\n\nJe reviens vers vous après la bascule."
+  : "Subject: project update\n\nHi everyone,\n\nHere is where we stand this week. The data migration is finished and the checks are under way. We plan the switchover for Thursday morning, with a thirty-minute window.\n\nI will write again after the switchover.";
+const phaseLabels = fr ? ["Plan", "Rédaction", "Relecture"] : ["Outline", "Draft", "Review"];
+const FIRST = Date.now() - 18_000;
+setWritingLive("first", [
+  { label: phaseLabels[0]!, state: "active" }, { label: phaseLabels[1]!, state: "waiting" }, { label: phaseLabels[2]!, state: "waiting" },
+], FIRST);
+setWritingLive("second", [
+  { label: phaseLabels[0]!, state: "done", durationMs: 9_000 }, { label: phaseLabels[1]!, state: "active" }, { label: phaseLabels[2]!, state: "waiting" },
+], Date.now() - 42_000);
+
+function WritingConversation({ threadId }: { threadId: string }) {
+  return (
+    <section className="w-[680px] rounded-2xl bg-app px-5 py-5">
+      <div className={CHAT_COLUMN_CLASS}>
+        <div className="flex justify-end">
+          <p className="max-w-[80%] rounded-[18px] bg-bubble-user px-3 py-[7px] text-[13px] leading-5 text-ink">{fr ? "Écris la mise à jour du projet pour l'équipe." : "Write the project update for the team."}</p>
+        </div>
+        <LiveReply threadId={threadId} botId="gallery" />
+      </div>
+    </section>
+  );
+}
+
+if (params.get("shot") === "writing") {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <StreamingPreview streaming={{ first: draft.slice(0, 40), second: draft.slice(0, Math.round(draft.length * cut)), plain: draft.slice(0, Math.round(draft.length * cut)) }}>
+        <main data-shot="writing" className="flex w-fit flex-col items-start gap-4 bg-panel p-6">
+          <WritingConversation threadId="first" />
+          <WritingConversation threadId="second" />
+          <WritingConversation threadId="plain" />
+        </main>
+      </StreamingPreview>
+    </StrictMode>,
+  );
+} else createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <StreamingPreview streaming={{ direct: partial, room: partial }}>
       <main data-shot="live" className="flex w-fit flex-col items-start gap-4 bg-panel p-6">

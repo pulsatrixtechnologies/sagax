@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
+import { systemPromptReference } from "../context/prompt-references.ts";
 import { callTool, type ToolCallContext } from "./agents-call.ts";
 import { availableTools, type CatalogProfile } from "./agents-catalog.ts";
 import type { HarnessClient } from "./agents-client.ts";
@@ -239,5 +240,39 @@ describe("page_records (#6437)", () => {
     const refused = harness({ ok: false, status: 404, body: { error: "page_id: no page of yours for this person has that id." } });
     const answer = await callTool("page_records", { page_id: "x", collection: "rows", action: "list" }, refused.context);
     expect(answer).toMatchObject({ isError: true, text: "page_id: no page of yours for this person has that id." });
+  });
+});
+
+describe("show_widget presentation writing (D-20261209-004)", () => {
+  const phases = [{ label: "Outline", state: "done" }, { label: "Draft", state: "active" }];
+
+  // The shape left the loaded description for the on-demand reference
+  // (shared/widget-presentations.ts, D-20261206-086: the catalog byte budgets
+  // are frozen); the guard "real writing only, never a short answer" stays
+  // visible upfront and complete in the reference.
+  it("is told for a real piece of writing and never a short answer, the shape being read on demand", () => {
+    const show = availableTools(PROFILE).find((tool) => tool.name === "show_widget")!;
+    expect(show.description).toContain("writing (real writing only)");
+    expect(show.description).toContain('sagax_help "prompt:widget-cards"');
+    const help = systemPromptReference("prompt:widget-cards")!;
+    expect(help).toContain('presentation:"writing"');
+    expect(help).toContain("Never for a short answer");
+  });
+
+  it("sends the phases to the harness and does not read back a stored message", async () => {
+    const { apiResponse, context } = harness({ ok: true, status: 200, body: { messageId: "" } });
+    const widget = { type: "Card", presentation: "writing", phases };
+    const result = await callTool("show_widget", { widget }, context);
+    expect(apiResponse).toHaveBeenCalledWith("/api/internal/options-card", expect.objectContaining({ method: "POST", body: JSON.stringify({ tool: "show_widget", widget }) }));
+    expect(result.isError).toBeUndefined();
+    expect(result.text).toContain("Nothing is stored");
+    expect(result.text).not.toContain("widget_id");
+  });
+
+  it("refuses malformed phases before any round trip", async () => {
+    const { apiResponse, context } = harness();
+    const result = await callTool("show_widget", { widget: { type: "Card", presentation: "writing", phases: [phases[0]] } }, context);
+    expect(result.isError).toBe(true);
+    expect(apiResponse).not.toHaveBeenCalled();
   });
 });

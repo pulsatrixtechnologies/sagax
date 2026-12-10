@@ -3,6 +3,7 @@
  * store, and the inspector panel cannot drift; server/contracts.ts and
  * server/threads/thread-events.ts re-export these under their historical names. */
 import type { AskQuestion } from "./ask-question.ts";
+import type { WritingPhase } from "./writing-phases.ts";
 
 export type DriverKind = string;
 export type InstanceId = string;
@@ -65,6 +66,9 @@ export type RuntimeEvent = RuntimeEventBase &
      * `steerId` the harness gave Adapter.steer). */
     | { type: "steer.received"; steerId: string }
     | { type: "turn.started" }
+    /** The phases a bot declared for the piece of writing it is producing
+     * (shared/writing-phases.ts); live only, never stored. */
+    | { type: "writing.phases"; phases: WritingPhase[] }
     | {
         type: "turn.retrying";
         /** 1-based: the retry about to be launched (1 = first relaunch). */

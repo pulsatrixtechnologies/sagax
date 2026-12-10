@@ -215,6 +215,24 @@ iOS already drew it (`ChatLiveTail`); it now follows the same key
 `server/streaming-reply.e2e.test.ts` (fake CLI deltas end to end),
 `PersonPreferencesTests`. Captures `node scripts/capture/live-reply.mjs`.
 
+Writing in progress (D-20261209-004). A bot producing a real piece of writing
+(a document, an article, an email draft) may declare its phases with
+`show_widget {type:"Card",presentation:"writing",phases:[{label,state}]}`
+(`shared/writing-phases.ts`). Nothing is stored: the server
+(`server/widgets/writing-phases.ts`) stamps when it first saw a phase active
+and done and sends a live `writing.phases` runtime event; the store
+(`src/lib/writing-live.ts`) keeps it until `turn.started` or `turn.completed`,
+and `LiveReply` draws `LiveWritingPhases` at the top of its bubble: the bot's
+phases, a duration only for a phase seen from start to end, the time the active
+phase has run on this page, and the words received. No bar, no percentage, no
+phase guessed from a silence or a length: a reply that declares nothing keeps
+the plain bubble, and Stop is the working line's, as before. Clients that do
+not know the event (iPhone, iPad, older web) show the plain live bubble. Tests:
+`shared/writing-phases.test.ts`, `server/widgets/writing-phases.test.ts`,
+`src/components/LiveReply.writing.dom.test.ts`,
+`src/state/store/fold-live-frame.writing.dom.test.ts`. Captures:
+`node scripts/capture/live-reply.mjs` (`?shot=writing`).
+
 ## A reply is never an error (2026-10-29)
 
 A bot's reply always reads as a reply, its Markdown whole. Claude Code can
@@ -896,6 +914,15 @@ there.
 - A generic press or a submitted form is the person's next message, a reply to the
   widget row. A write it leads to still goes through the bot's approval cards
   (`WIDGET_APPROVAL_PROMPT`).
+- A comparison of answers (D-20261209-005) is `run_with_engine` with `also: [{engine, model?}]`
+  (1 to 3 more), asked for by the person only. `POST /api/internal/compare-engines`
+  (`server/routes/internal-rooms-compare.ts`) opens one thread of the bot per run, draws one
+  card (`presentation:"comparison"`, `shared/widget-comparison.ts`) and fills each column as its
+  run settles: state, answer, wall-clock duration and the cost the engine declared (absent when
+  none). Prefer and Stop are presses answered by `server/widgets/comparison.ts` through
+  `widgetAction`, starting no turn. Prefer keeps that answer: it becomes the row's text, which the
+  next turns read, the card settles, the other answers fold and stay readable, and runs still
+  going are stopped. A client with no card reads that text. Gallery: `rich-answers.html?only=comparison`.
 - A code proposal uses `show_widget` with `{type:"Card", presentation:"code_change", path, before, after, caption?}`.
   The path is relative to the direct conversation's project folder on the host.
   The server verifies that `before` matches once, builds the unified diff, and

@@ -39,9 +39,14 @@ import type { AskFact, AskQuestion, AskQuestionOption } from "../../shared/ask-q
 import type { Message } from "../store.ts";
 import { askTextKey, closedAskCard, pendingKeyedCard, replacedAskCard } from "./ask-choice-keys.ts";
 import { isCodeChangeWidget } from "../../shared/widget-code-change.ts";
+import type { RuntimeEvent } from "../../shared/runtime-events.ts";
+import { isWritingWidget } from "../../shared/writing-phases.ts";
+import { postWriting } from "./writing-phases.ts";
 import { postCodeChange, type CodeChangeScope } from "./code-change.ts";
 import { isQuizWidget } from "../../shared/widget-quiz.ts";
 import { postQuiz } from "./quiz.ts";
+import { DOCUMENT_FORM_ACTION, isDocumentFormWidget } from "../../shared/widget-document-form.ts";
+import { postDocumentForm, pressDocumentForm } from "./document-form.ts";
 import { isSuggestionsWidget } from "../../shared/widget-suggestions.ts";
 import { BOOKING_ACTION } from "../../shared/widget-booking.ts";
 import { armBooking } from "./booking-outcome.ts";
@@ -172,6 +177,8 @@ export function createAgentCard(args: {
    * conversation has no line of theirs yet. */
   personLanguage?: string | null;
   codeChangeScope?(): CodeChangeScope | undefined;
+  /** Sends a live runtime event to the open conversation (writing phases). */
+  publishRuntime?(event: RuntimeEvent): void;
   /** 2026-11-03 (a routine's choice card reached nobody): where the person
    * is not watching the conversation (a routine run's hidden task, an AI
    * client's hidden conversation), ask_choice is raised as a real question
@@ -263,6 +270,10 @@ export function createAgentCard(args: {
     return postQuiz({ store, threadId, root: input.widget, authored: args.authored,
       french: turnLanguage(lastPersonText(store.messagesFor(threadId)), args.personLanguage) === "fr" });
   }
+  if (isWritingWidget(input.widget)) {
+    if (room) return { ok: false, status: 409, error: ROOM_REFUSAL };
+    return postWriting({ threadId, root: input.widget, publish: args.publishRuntime });
+  }
   if (isCodeChangeWidget(input.widget)) {
     if (room) return { ok: false, status: 409, error: ROOM_REFUSAL };
     const previous = input.tool === "update_widget" ? store.messagesFor(threadId).find((message) => message.id === input.widget_id) : undefined;
@@ -270,6 +281,15 @@ export function createAgentCard(args: {
     if (previous?.widget?.settled) return { ok: false, status: 409, error: "The person already answered that proposal." };
     return postCodeChange({
       store, threadId, root: input.widget, previous, scope: args.codeChangeScope?.(),
+      french: turnLanguage(lastPersonText(store.messagesFor(threadId)), args.personLanguage) === "fr", authored: args.authored,
+    });
+  }
+  if (isDocumentFormWidget(input.widget)) {
+    if (room) return { ok: false, status: 409, error: ROOM_REFUSAL };
+    const previous = input.tool === "update_widget" ? store.messagesFor(threadId).find((message) => message.id === input.widget_id) : undefined;
+    if (input.tool === "update_widget" && (!previous?.widget?.documentForm || previous.from)) return { ok: false, status: 404, error: NO_SUCH_WIDGET };
+    return postDocumentForm({
+      store, threadId, root: input.widget, previous,
       french: turnLanguage(lastPersonText(store.messagesFor(threadId)), args.personLanguage) === "fr", authored: args.authored,
     });
   }
@@ -303,6 +323,7 @@ export function createAgentCard(args: {
   const existing = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
   if (existing?.widget?.quiz) return { ok: false, status: 409, error: "A quiz is fixed once shown. Show a new one." };
   if (existing?.widget?.codeChange) return { ok: false, status: 409, error: "A code proposal is fixed once shown." };
+  if (existing?.widget?.documentForm) return { ok: false, status: 409, error: "A document form is revised with presentation document_form." };
   if (!existing?.widget || (existing.kind !== "widget" && !existing.widget.routineScheduleId && !isSuggestionsWidget(existing.widget.root)) ||
       (room ? existing.from?.botId !== bot.id : existing.from && existing.from.botId !== bot.id)) {
     return { ok: false, status: 404, error: NO_SUCH_WIDGET };
@@ -743,10 +764,15 @@ export function prepareWidgetPress(
   // What the person had in the fields, kept for the read-only Details view.
   // Cancel sends none, and a widget with no fields has none to keep.
   const sent = Object.keys(resolved.values).length > 0 ? { values: resolved.values } : {};
+  // a document form's Create is written from what the person has on the card, and waits for its outcome as a Booking does
+  const form = action.type === DOCUMENT_FORM_ACTION && payload.documentForm !== undefined;
+  const text = form
+    ? pressDocumentForm({ store, threadId, messageId, widget: payload, values: resolved.values, label, keep: !retry && !payload.settled })
+    : resolved.text;
   return {
     ok: true,
     messageId,
-    text: resolved.text,
+    text,
     label,
     action,
     settles: Boolean(tone) && !retry && !device,
@@ -758,7 +784,7 @@ export function prepareWidgetPress(
       if (retry || !tone || !current || current.settled) return;
       const settled: WidgetSettled = { ref, label, tone, at: Date.now(), ...(sendId ? { sendId } : {}), ...sent, ...(queueId ? { queueId } : {}) };
       // a time pressed on a Booking waits for the calendar tool (booking-outcome.ts): pending, never booked yet
-      if (action.type === BOOKING_ACTION) armBooking(threadId);
+      if (action.type === BOOKING_ACTION || form) armBooking(threadId);
       const { booking: _earlier, ...rest } = current;
       store.patchMessage(threadId, messageId, { widget: { ...rest, settled, ...(action.type === BOOKING_ACTION ? { booking: { state: "pending" as const, at: Date.now() } } : {}) } });
     },

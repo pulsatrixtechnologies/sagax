@@ -61,6 +61,8 @@ export interface InternalRoomsTask {
   autoApprove?: boolean;
   alwaysAllow?: unknown[];
   autoWorkspace?: unknown;
+  /** What the thread's turns declared they cost. */
+  usage?: { costUsd?: number | null };
 }
 
 export interface InternalRoomsStore {
@@ -74,6 +76,7 @@ export interface InternalRoomsStore {
   isConfidentialThread(threadId: string): boolean;
   appendMessage(threadId: string, message: Record<string, unknown>): { id: string; [key: string]: unknown };
   messagesFor(threadId: string): readonly Message[];
+  patchMessage(threadId: string, messageId: string, patch: Partial<Message>): Message | null;
   createTask(...args: unknown[]): InternalRoomsTask | null | undefined;
   deleteTask(botId: string, threadId: string): void;
   patchTask(botId: string, threadId: string, patch: Record<string, unknown>): void;

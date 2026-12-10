@@ -247,7 +247,7 @@ import { createSideJobs, helperSelection } from "./side-jobs.ts";
 import { CompanyMemoryCache, companyTextForBots } from "./memory/memory-company.ts";
 import { COMPANY_TOPIC } from "./memory/memory-dream.ts";
 import { procedureSignal, recordProcedure } from "./memory/memory-procedures.ts";
-import { bookingWatchFiles, createBookingOutcome } from "./widgets/booking-outcome.ts";
+import { bookingWatchFiles, createBookingOutcome } from "./widgets/booking-outcome.ts"; import { forgetWritingAtTurnEdge } from "./widgets/writing-phases.ts";
 import { appendAboutMe, commitLearned, planLearned } from "./profiles/profile-learned.ts";
 import { createPersonAboutMe, type AboutMeOwner } from "./profiles/person-about-me.ts";
 import { archivedAgent, canAccessBot, canAccessTeam, primaryCovers, canReachPeer, peerAllowed, peerName, peerRosterSystemPrompt, peerInScope, reachablePeers, sameOwnerBots, setPeerScope, setPrimaryCover, setSameOwner, roomPeerRosterSystemPrompt, roomRosterLine, uniquePeerName, PEER_ACCESS_HELP } from "./peers/peer-roster.ts";
@@ -12191,7 +12191,7 @@ bus.subscribe((event: RuntimeEvent) => {
 });
 // A Booking card is booked only when the person's calendar tool confirms it (server/widgets/booking-outcome.ts).
 const bookingOutcome = createBookingOutcome(store, Date.now, bookingWatchFiles(DATA_DIR));
-bus.subscribe((event: RuntimeEvent) => bookingOutcome.observe(event));
+bus.subscribe((event: RuntimeEvent) => bookingOutcome.observe(event)); bus.subscribe(forgetWritingAtTurnEdge); // a turn's writing stamps end with it (server/widgets/writing-phases.ts)
 // a restart keeps a pressed time pending and watched (booking-outcome.ts); one no resumed turn takes over settles after a short wait
 bookingOutcome.restore();
 // its sweep runs on the minute timer below (#4250 timer budget)
@@ -24625,7 +24625,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
         // #4250 (S7): a run's keyed card learns from the person's answers
         ...(() => { const learning = room ? undefined : routineAnswerLearning(threadId); return learning ? { answerLearning: learning } : {}; })(),
         proposePage: proposePage as Parameters<typeof createAgentCard>[0]["proposePage"],
-        codeChangeScope: () => codeChangeScopeForTurn(owning, threadId),
+        codeChangeScope: () => codeChangeScopeForTurn(owning, threadId), publishRuntime: (event) => broadcast({ kind: "runtime", event }),
         // #1905: a may-I ask_choice under Full access is answered, not drawn
         approvalLevel: sourceApprovalMode(bot.id, threadId),
         personLanguage: languageOfPerson(person ?? undefined),

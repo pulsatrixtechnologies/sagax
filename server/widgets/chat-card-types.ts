@@ -34,6 +34,8 @@ export type AgentCardResult =
        * this question of the routine, not by Full access. */
       answered?: { choice: string; question: string; standing?: true };
       waitsForPerson?: true;
+      /** show_widget presentation writing: phases sent live, no message stored. */
+      live?: true;
       /** #4205: ask_choice with a key that had a pending card: replaced in
        * place. `retired`: how many cards a retire closed (0 or 1). `holds`
        * false: the card was raised with wait false and holds nothing. */

@@ -36,6 +36,7 @@ import { currentCall } from "@/lib/call";
 import { singleStreamTurnField } from "@/lib/thread-preferences";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
+import { clearWritingLive, setWritingLive } from "@/lib/writing-live";
 
 export type FoldLiveFrameCtx = {
   rawDispatch: (action: Action) => void;
@@ -274,10 +275,14 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
             // turn.completed, stale live text would otherwise prepend onto
             // this answer (#1749).
             clearStream(event.threadId);
+            clearWritingLive(event.threadId);
           } else if (event.type === "turn.completed") {
             // flush any buffered tail before clearing so no tokens are lost
             flushDeltas();
             clearStream(event.threadId);
+            clearWritingLive(event.threadId);
+          } else if (event.type === "writing.phases") {
+            setWritingLive(event.threadId, event.phases);
           }
           break;
         }

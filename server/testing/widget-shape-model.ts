@@ -7,6 +7,7 @@
 const FILL: Record<string, unknown> = {
   label: "Option", description: "One line", path: "a.ts", before: "x", after: "y", routineId: "r-1", name: "total", value: "120.00",
   question: "Which one?", options: ["First", "Second"], answer: 0,
+  tool: "create_record", what: "a record", where: "the product",
 };
 const ICONS = ["search", "mail", "chart", "calendar"];
 

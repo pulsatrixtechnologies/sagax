@@ -108,7 +108,10 @@ it.skipIf(process.platform === "win32")("a failed run in a person's conversation
     const turn = await w.dump(incidents);
     expect(JSON.stringify(turn)).toContain("Incident report from Sagax");
     expect(JSON.stringify(turn)).toContain(`The request there was: \\"${REQUEST}\\"`);
-    expect(JSON.stringify(turn)).toContain(theirs);
+    // D-20261210-012: that Primary Bot cannot run a thread of a bot that is only shared with its person, so its
+    // report asks for no retry and gives no thread id to retry (the assertion on that id went with it)
+    expect(JSON.stringify(turn)).not.toContain(`retry_thread with bot_id \\"${shared.id}\\"`);
+    expect(JSON.stringify(turn)).toContain("the run failed in their conversation with Shared and that they can ask again there");
 
     // the owner's Primary Bot gains nothing: no incident thread, and nothing the owner reads names the person's conversation
     expect(await w.incidentsOf(a, chief.id)).toBeUndefined();
@@ -124,7 +127,10 @@ it.skipIf(process.platform === "win32")("a failed run in a person's conversation
     const ownersIncidents = (await w.incidentsOf(a, chief.id))!;
     await expect.poll(async () => (await w.messages(a, ownersIncidents)).some((m) => m.kind === "activity" && (m.tool?.name ?? "").startsWith("Incident: Shared's run ")
       && m.threadRef?.threadId === mine), { timeout: 10_000 }).toBe(true);
-    expect(JSON.stringify(await w.dump(ownersIncidents))).toContain("Count the lighthouse lamps");
+    const ownersTurn = JSON.stringify(await w.dump(ownersIncidents));
+    expect(ownersTurn).toContain("Count the lighthouse lamps");
+    expect(ownersTurn).toContain(`retry_thread with bot_id \\"${shared.id}\\" and thread_id \\"${mine}\\"`);
+    expect(ownersTurn).not.toContain("they can ask again there");
     // and the person reads nothing of the owner's
     const personReads = await w.reads(b);
     expect(personReads).not.toContain("lighthouse lamps");

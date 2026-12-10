@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const problems = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 vi.mock("../org/org-problem-log.ts", () => ({
@@ -6,6 +6,7 @@ vi.mock("../org/org-problem-log.ts", () => ({
   problemReason: () => "failed",
 }));
 
+import { setSameOwner } from "../peers/peer-roster.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { createReportIncident } from "./reportIncident.ts";
 
@@ -118,21 +119,29 @@ function orgWorld(options: { memberHasPrimary?: boolean; sharedIsPrimary?: boole
     startTurn: async (botId: string, text: string, turn: { threadId: string }) => { turns.push({ botId, text, threadId: turn.threadId }); },
     incidentRefused: vi.fn(),
   };
+  // whose bots are one person's, as an organization server sets it: what retry_thread reads (canAccessBot)
+  setSameOwner((a, b) => ownerOf(a as { ownerUserId?: string }) === ownerOf(b as { ownerUserId?: string }));
   const reportIncident = createReportIncident(() => host);
   const fail = (threadId: string, kind: "failed" | "could-not-start" = "failed") => reportIncident({ kind, bot: shared, threadId, detail: "the run ended without a result" });
   return { fail, turns, appended, notified };
 }
 
 describe("reportIncident: a shared bot's failure is reported to the person whose conversation it is (D-20261210-003)", () => {
+  afterEach(() => setSameOwner(null));
+
   it("a person's own conversation with a bot shared with them: their Primary Bot gets the report, the owner's gets nothing", () => {
     const { fail, turns, appended, notified } = orgWorld({ memberHasPrimary: true });
     fail("t-beck");
     expect(turns.map((turn) => [turn.botId, turn.threadId])).toEqual([["chief-beck", "chief-beck-incidents"]]);
-    // the same content as any report: the title, the request, the last reply and the means to act on the thread
+    // the same content as any report: the title, the request and the last reply
     expect(turns[0]!.text).toContain("#Harbor survey");
     expect(turns[0]!.text).toContain("request in t-beck");
     expect(turns[0]!.text).toContain("reply in t-beck");
-    expect(turns[0]!.text).toContain('thread_id "t-beck"');
+    // D-20261210-012: retry_thread refuses a bot that is only shared with the person, so this report asks for no
+    // retry (the assertion on its thread_id went with that instruction): the person asks again themselves
+    expect(turns[0]!.text).not.toMatch(/retry/i);
+    expect(turns[0]!.text).not.toContain("thread_id");
+    expect(turns[0]!.text).toContain("Tell the person in one or two plain sentences that the run failed in their conversation with Shared and that they can ask again there, then stop.");
     expect(appended.map((line) => [line.threadId, line.row.threadRef?.threadId])).toEqual([["chief-beck-incidents", "t-beck"]]);
     expect(notified).toEqual([]);
   });
@@ -164,6 +173,8 @@ describe("reportIncident: a shared bot's failure is reported to the person whose
       fail(threadId);
       expect(turns.map((turn) => turn.botId)).toEqual(["chief-ada"]);
       expect(turns[0]!.text).toContain(`request in ${threadId}`);
+      // the owner's Primary Bot reaches the bot: its report asks for the retry, as before (D-20261210-012)
+      expect(turns[0]!.text).toContain(`2. Otherwise call retry_thread with bot_id "shared" and thread_id "${threadId}" to resume that thread where it stopped;`);
       expect(appended.map((line) => line.threadId)).toEqual(["chief-ada-incidents"]);
       expect(notified).toEqual([]);
     }

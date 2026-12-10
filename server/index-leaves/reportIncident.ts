@@ -7,6 +7,7 @@ import { deliverableNotification } from "../notify.ts";
 import { appendProblem, problemReason } from "../org/org-problem-log.ts";
 import { chiefForBot, chiefForPerson, incidentChip, INCIDENTS_THREAD_TITLE, incidentText } from "../peers/incidents.ts";
 import { incidentIsOps } from "../peers/ops-incidents.ts";
+import { canAccessBot } from "../peers/peer-roster.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { OPS_INCIDENTS_THREAD_TITLE } from "../../shared/signal-levels.ts";
 import { CONFIDENTIAL_INCIDENT_TEXT } from "../threads/confidential-threads.ts";
@@ -130,7 +131,9 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
     tool: { name: incidentChip(incident), ok: false },
     threadRef: { botId: bot.id, threadId, title: task?.title ?? (group ? group.name : `${bot.name}'s conversation`) }
   });
-  const text = incidentText(incident, count);
+  // The report asks for a retry only where retry_thread would accept one:
+  // the person rule that route applies (D-20261210-012).
+  const text = incidentText(incident, count, canAccessBot(chief, bot));
   // the report carries the broken bot's name as its provenance: it is about
   // that bot's work and nobody was at the keyboard; `incident` marks it as
   // the harness's report about that thread (turnAnswers, incidentRefused)

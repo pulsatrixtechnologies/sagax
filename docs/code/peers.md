@@ -158,7 +158,10 @@ peer threads reached the whole organization. Keep these rules, covered by
   conversation (D-20261210-003; `server/index-leaves/reportIncident.ts`,
   tests `reportIncident.test.ts` and `server/peers/incidents-shared-bot.e2e.test.ts`).
   That Primary Bot's `retry_thread` on a bot of another person is still
-  refused by the person rule (`canAccessBot`).
+  refused by the person rule (`canAccessBot`), so its report, read through
+  that same rule, asks for no retry: it tells the person that the run failed
+  in their conversation with the bot and that they can ask again there
+  (D-20261210-012). Where the rule accepts the retry, the report is unchanged.
 - `orgPeerInScope` refuses an empty owner, but index.ts never passes one:
   `effectiveBotOwner` gives a bot with no recorded owner to the local
   operator, so such a bot is in the operator's scope, not shut out.

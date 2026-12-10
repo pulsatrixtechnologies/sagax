@@ -1,0 +1,91 @@
+// @vitest-environment happy-dom
+// M-20261209-042: reconnect, routine failure and update error notices stay closed once closed.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const fx = vi.hoisted(() => ({ engines: null as unknown, runs: [] as unknown[], update: null as unknown }));
+
+vi.mock("@/state/store-selector", () => ({
+  useStoreSelector: (select: (state: unknown) => unknown) => select({ activeView: "chat", welcomeOpen: false, appSettingsOpen: false, bots: [], routineRuns: fx.runs }),
+  useStoreDispatch: () => () => {},
+  shallowEqual: (a: unknown, b: unknown) => a === b,
+}));
+vi.mock("@/lib/connection-notice", () => ({ useConnectionNotice: () => null }));
+vi.mock("./ConnectionNotice", () => ({ canOpenPersonalHere: () => false, connectionNoticeText: (kind: string) => kind, openPersonal: () => {} }));
+vi.mock("./ReleaseNotesPrompt", () => ({ useWhatsNewNotice: () => null }));
+vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fx.update }));
+vi.mock("@/lib/limit-resets", () => ({ useEngineLimits: () => [], limitLine: () => "" }));
+vi.mock("@/lib/perspicax-org", () => ({ useMyEngines: () => fx.engines }));
+vi.mock("@/lib/routines", () => ({ isRoutineProblemRun: () => true }));
+vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => {}, requestUpdateCheck: () => {} }));
+vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => {} }));
+
+import { SidebarNoticeStack } from "./SidebarNoticeStack";
+
+const engine = (expired: boolean) => ({ instanceId: "e1", displayName: "Acct", myTurns: expired ? "expired" : "ok" });
+const runs = (...ids: string[]) => ids.map((id) => ({ id }));
+
+let host: HTMLDivElement;
+let root: Root;
+const render = () => act(async () => root.render(createElement(SidebarNoticeStack, { rail: false })));
+const remount = async () => { await act(async () => root.unmount()); root = createRoot(host); await render(); };
+const titles = () => [...host.querySelectorAll(".sb-notice-title")].map((node) => node.textContent);
+const closeTop = () => act(async () => host.querySelector<HTMLButtonElement>(".sb-notice-close")!.click());
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  window.localStorage.clear();
+  fx.engines = []; fx.runs = []; fx.update = null;
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it("reconnect: stays closed through a reload gap and a restart, shows again after being connected", async () => {
+  fx.engines = [engine(true)];
+  await render();
+  expect(titles()).toEqual(["Acct"]);
+  await closeTop();
+  fx.engines = null; await render();
+  fx.engines = [engine(true)]; await render();
+  expect(titles()).toEqual([]);
+  await remount();
+  expect(titles()).toEqual([]);
+  fx.engines = [engine(false)]; await render();
+  fx.engines = [engine(true)]; await render();
+  expect(titles()).toEqual(["Acct"]);
+});
+
+it("routine failures: stays closed on the same set after a restart, shows for a new failed run", async () => {
+  fx.runs = runs("a", "b");
+  await render();
+  expect(titles()).toHaveLength(1);
+  await closeTop();
+  await remount();
+  expect(titles()).toEqual([]);
+  fx.runs = runs("a", "b", "c"); await render();
+  expect(titles()).toHaveLength(1);
+});
+
+it("update error: stays closed after a restart, shows for another version or status", async () => {
+  fx.update = { status: "error", version: "1.2.3" };
+  await render();
+  expect(titles()).toHaveLength(1);
+  await closeTop();
+  await remount();
+  expect(titles()).toEqual([]);
+  fx.update = { status: "error", version: "1.2.4" }; await render();
+  expect(titles()).toHaveLength(1);
+});
+
+it("works without storage: closes for this session and never throws", async () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("denied"); });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("denied"); });
+  fx.update = { status: "error", version: "1.2.3" };
+  await render();
+  expect(titles()).toHaveLength(1);
+  await closeTop();
+  expect(titles()).toEqual([]);
+});

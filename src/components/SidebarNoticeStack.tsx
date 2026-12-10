@@ -3,7 +3,7 @@ import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Bell, CircleAlert, KeyRound, Lightbulb, Sparkles, X } from "lucide-react";
 import { useConnectionNotice } from "@/lib/connection-notice";
 import { limitLine, useEngineLimits } from "@/lib/limit-resets";
-import { dismissLimitNotice, limitNoticeDismissed } from "@/lib/limit-notice-dismissals";
+import { dismissLimitNotice, dismissNotice, forgetNotice, limitNoticeDismissed, noticeDismissed } from "@/lib/limit-notice-dismissals";
 import { useMyEngines } from "@/lib/perspicax-org";
 import { useUpdaterState } from "@/lib/updater";
 import { openUpdatePrompt, requestUpdateCheck } from "@/lib/update-prompt";
@@ -68,20 +68,23 @@ function useSidebarNotices(): Notice[] {
       action: { label: t("sidebar.notices.review"), run: () => dispatch({ type: "showApprovals" }) },
       dismiss: () => hide(id) });
   }
-  if (failures.length) {
-    const id = `routines:${failures.join(",")}`;
+  const persist = (id: string) => () => { dismissNotice(id); hide(id); };
+  const failuresId = `routines:${failures.join(",")}`;
+  if (failures.length && !noticeDismissed(failuresId)) {
+    const id = failuresId;
     notices.push({ id, family: "fix", title: t(failures.length === 1 ? "myProfile.routines.failedOne" : "myProfile.routines.failed", { count: failures.length }),
       suspended: view === "routines" || profileRoutines,
       action: { label: t("routines.logs"), run: () => dispatch({ type: "showRoutines", section: "logs", runStatus: "problems" }) },
-      dismiss: () => hide(id) });
+      dismiss: persist(id) });
   }
   for (const engine of engines ?? []) {
     if (engine.sharesSignInWith || (engine.myTurns !== "expired" && !engine.subscription?.expired
       && !engine.accounts?.some((account) => account.signedIn && account.expired))) continue;
     const id = `account:${engine.instanceId}`;
+    if (noticeDismissed(id)) continue;
     notices.push({ id, family: "wait", title: engine.displayName, body: t("providers.summary.reconnect"), suspended: settings,
       action: { label: t("providers.do.signInAgain"), run: () => dispatch({ type: "toggleAppSettings", open: true, section: "providers" }) },
-      dismiss: () => hide(id) });
+      dismiss: persist(id) });
   }
   for (const limit of limits) {
     // Closed per account and window, kept across refreshes and restarts (M-20261209-042); the id is the account.
@@ -91,15 +94,16 @@ function useSidebarNotices(): Notice[] {
       action: { label: t("settings.section.usage"), run: () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }) },
       dismiss: () => { dismissLimitNotice(limit); hide(id); } });
   }
-  if (update?.status === "downloaded" || update?.status === "error") {
+  const updateId = update ? `update:${update.status}:${update.version ?? ""}` : "";
+  if ((update?.status === "downloaded" || update?.status === "error") && !(update.status === "error" && noticeDismissed(updateId))) {
     const ready = update.status === "downloaded";
-    const id = `update:${update.status}:${update.version ?? ""}`;
+    const id = updateId;
     notices.push({ id, family: ready ? "new" : "fix",
       title: ready ? t("releaseNotes.readyTitle") : t("updates.problem.failedTitle"),
       body: ready ? t("releaseNotes.updateReady", { version: update.version ?? "" }) : undefined,
       action: { label: t(ready ? "releaseNotes.update" : "updates.problem.retry"),
         run: () => { hide(id); if (ready) openUpdatePrompt(); else requestUpdateCheck(); } },
-      dismiss: () => hide(id) });
+      dismiss: ready ? () => hide(id) : persist(id) });
   }
   if (release) {
     notices.push({ id: `release:${release.version}`, family: "new", title: t("releaseNotes.whatsNew", { version: release.version }),
@@ -110,6 +114,10 @@ function useSidebarNotices(): Notice[] {
     notices.push({ id: "shared-workspace", family: "tip", title: t("onboarding.shared.title"),
       body: t("onboarding.shared.body"), action: { label: t("onboarding.spot.gotIt"), run: dismiss }, dismiss });
   }
+  // An account connected again ends its reconnect dismissal; only a loaded list counts, never a reload gap.
+  const connectedIds = JSON.stringify((engines ?? []).filter((engine) => !(engine.sharesSignInWith || engine.myTurns === "expired"
+    || engine.subscription?.expired || engine.accounts?.some((account) => account.signedIn && account.expired))).map((engine) => engine.instanceId));
+  useEffect(() => { for (const id of JSON.parse(connectedIds) as string[]) forgetNotice(`account:${id}`); }, [connectedIds]);
   // Remember dismissal only while the matching occurrence is present.
   const currentIds = JSON.stringify(notices.map((notice) => notice.id));
   useEffect(() => {

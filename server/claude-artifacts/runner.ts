@@ -17,7 +17,7 @@ import { basename, join } from "node:path";
 import { isArtifactConsentRefusal } from "../../shared/claude-chat-blocks.ts";
 import { oneShotIsolationArgs, type ClaudeCliVersion } from "../drivers/claude.ts";
 import { claudeAccountEmail } from "../drivers/claude/helpers.ts";
-import { readPinnedToolCall, runPinnedClaudeCall, type PinnedClaudeChild, type PinnedClaudeSpawn } from "./pinned-call.ts";
+import { readPinnedToolCall, runPinnedClaudeCall, type PinnedClaudeChild, type PinnedClaudeSpawn, type PinnedToolResult } from "./pinned-call.ts";
 
 export const CLAUDE_ARTIFACT_TOOLS = ["Artifact", "ArtifactData", "ArtifactComments"] as const;
 export type ClaudeArtifactTool = typeof CLAUDE_ARTIFACT_TOOLS[number];
@@ -108,16 +108,20 @@ function isUpdatePublish(tool: ClaudeArtifactTool, input: Record<string, unknown
  * the tool's own ask: an artifact of another claude.ai account. */
 const DONT_ASK_DENIAL = /^Permission to use Artifact(Data|Comments)? has been denied because Claude Code is running in don't ask mode/;
 
+/** What the result of one artifact tool call means (also each read of the
+ * comments session, comments-batch.ts). */
+export function claudeArtifactCallResult(result: PinnedToolResult, tool: ClaudeArtifactTool, accountEmail?: string): ClaudeArtifactRunResult {
+  const { text, isError, structured } = result;
+  if (isArtifactConsentRefusal(text) || DONT_ASK_DENIAL.test(text.trim())) return { ok: false, blocked: "other_account", ...(accountEmail ? { account: accountEmail } : {}) };
+  if (isError) return { ok: false, error: text.trim().slice(0, 2_000) || `${tool} failed` };
+  return { ok: true, result: structured === undefined ? text : structured, text };
+}
+
 /** The result of the one `tool` call in a stream-json transcript. */
 export function parseClaudeArtifactStream(stdout: string, tool: ClaudeArtifactTool, accountEmail?: string, action?: string): ClaudeArtifactRunResult {
   const reading = readPinnedToolCall(stdout, (use) => use.name === tool
     && (action === undefined || ((use.input as { action?: unknown } | undefined)?.action ?? "publish") === action));
-  if (reading.result) {
-    const { text, isError, structured } = reading.result;
-    if (isArtifactConsentRefusal(text) || DONT_ASK_DENIAL.test(text.trim())) return { ok: false, blocked: "other_account", ...(accountEmail ? { account: accountEmail } : {}) };
-    if (isError) return { ok: false, error: text.trim().slice(0, 2_000) || `${tool} failed` };
-    return { ok: true, result: structured === undefined ? text : structured, text };
-  }
+  if (reading.result) return claudeArtifactCallResult(reading.result, tool, accountEmail);
   const finalText = reading.finalText;
   if (isArtifactConsentRefusal(finalText)) return { ok: false, blocked: "other_account", ...(accountEmail ? { account: accountEmail } : {}) };
   const reason = finalText.trim().slice(0, 2_000);

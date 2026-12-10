@@ -31,6 +31,8 @@ struct DesktopMenuEntry: Identifiable {
     var disabled = false
     /// A keycap hint at the trailing edge ("⌘ /").
     var shortcut: String?
+    /// A quiet figure at the trailing edge ("44%" beside Usage).
+    var value: String?
     /// `data-tour` id so the guided tour can point at this row.
     var tourAnchor: String?
     var kind: Kind
@@ -230,6 +232,9 @@ struct DesktopMenuPanel: View {
             }
             DesktopLineText(text: entry.title, size: 13, color: tint, lineHeight: 18)
             Spacer(minLength: 0)
+            if let value = entry.value {
+                DesktopLineText(text: value, size: 13, color: theme.inkSecondary, lineHeight: 18)
+            }
             if let shortcut = entry.shortcut {
                 DesktopLineText(text: shortcut, size: 11, color: theme.inkSecondary, lineHeight: 11)
                     .padding(.horizontal, 6)
@@ -342,6 +347,11 @@ struct DesktopMenuLayer: View {
             }
         }
         .ignoresSafeArea()
+        // the Usage figure is read again each time the account menu opens
+        // (useAccountMenuData, SidebarProfileMenu.tsx)
+        .onValueChange(of: model.menu?.kind == .profile) { opened in
+            if opened { Task { await model.refreshAccountUsage(session) } }
+        }
     }
 
     /// Kept 8 pt inside the window, as `BotContextMenu` clamps it.
@@ -659,67 +669,95 @@ struct DesktopSidebarMenus {
 
     // MARK: Account (SidebarProfileMenu)
 
-    /// SidebarProfileMenu.tsx `accountMenuItems` (2026-10-28): Usage ›,
-    /// Get Sagax on mobile, Help › (Keyboard shortcuts, Release notes,
-    /// About), Settings, Tools › (Automations, Memory, Team map,
-    /// Achievements, and Browse Bots while Templates is on), then the
-    /// archived bots. The desktop's update row and its account switching
-    /// are the Mac app's (the iPad updates through the App Store).
+    /// SidebarProfileMenu.tsx `accountMenuItems` (D-20261207-013), in the
+    /// Mac's order with a hairline before each later group that has rows:
+    ///   Usage ›  (the percent at the right)
+    ///   My profile, My apps          (Get Sagax on mobile stays out, as on the
+    ///                                 Mac, until a store link exists)
+    ///   Settings, Help ›
+    ///   Archived bots ›
+    ///   Switch account ›, Sign out
+    /// The Mac's update rows are the Mac app's (the iPad updates through the
+    /// App Store). The Inbox row PR #7057 adds on the Mac is pending until
+    /// that PR is on main. [M-20261209-044]
     func profile() -> [DesktopMenuEntry] {
-        var out: [DesktopMenuEntry] = []
+        var groups: [[DesktopMenuEntry]] = []
+        // group 1: Usage
         if DesktopSettingsSection.available(for: gate).contains(.usage) {
-            out.append(DesktopMenuEntry(id: "usage", title: String(localized: "Usage"), icon: .gauge, kind: .submenu([
+            groups.append([DesktopMenuEntry(id: "usage", title: String(localized: "Usage"), icon: .gauge,
+                                            value: model.accountUsagePercent.map { "\($0)%" },
+                                            kind: .submenu([
                 DesktopMenuEntry(id: "view-usage", title: String(localized: "View usage"), kind: .action {
                     model.settingsSection = .usage
                     model.modal = .settings
                 }),
-            ])))
+            ]))])
         }
-        // The desktop's phone row: here it opens Pair devices, where another
-        // phone or iPad pairs with the same computer.
-        if DesktopSettingsSection.available(for: gate).contains(.companion) {
-            out.append(DesktopMenuEntry(id: "phone", title: String(localized: "Get Sagax on mobile"), icon: .smartphone, kind: .action {
-                model.settingsSection = .companion
-                model.modal = .settings
+        // group 2: My profile (it keeps the tour's anchor that Routines had), My apps
+        var mine = [DesktopMenuEntry(id: "my-profile", title: String(localized: "My profile"), icon: .user, tourAnchor: "nav-automations", kind: .action {
+            model.show(.profile)
+        })]
+        if session.connection != nil {
+            mine.append(DesktopMenuEntry(id: "pages", title: String(localized: "My apps"), icon: .appsGrid, kind: .action {
+                model.modal = .myApps
             }))
         }
-        out.append(DesktopMenuEntry(id: "help", title: String(localized: "Help"), icon: .bookOpen, kind: .submenu([
-            DesktopMenuEntry(id: "shortcuts", title: String(localized: "Keyboard shortcuts"), icon: .keyboard, shortcut: "⌘ /", kind: .action {
-                model.modal = .shortcuts
+        groups.append(mine)
+        // group 3: Settings, Help
+        groups.append([
+            DesktopMenuEntry(id: "settings", title: String(localized: "Settings"), icon: .settings, kind: .action {
+                model.modal = .settings
             }),
-            DesktopMenuEntry(id: "releaseNotes", title: String(localized: "Release notes"), icon: .fileText, kind: .action {
-                model.modal = .releaseNotes
-            }),
-            DesktopMenuEntry(id: "about", title: String(localized: "About"), icon: .info, kind: .action {
-                model.modal = .about
-            }),
-        ])))
-        out.append(DesktopMenuEntry(id: "settings", title: String(localized: "Settings"), icon: .settings, kind: .action {
-            model.modal = .settings
-        }))
-        // My profile (#6129, #6476) where Tools was: Routines, Memory, Team map,
-        // Achievements and My computers are its views. It keeps the tour's
-        // anchor that Routines had, as on the desktop.
-        out.append(DesktopMenuEntry(id: "my-profile", title: String(localized: "My profile"), icon: .user, tourAnchor: "nav-automations", kind: .action {
-            model.show(.profile)
-        }))
-        // Browse Bots (Templates, Experimental features), until L15 moves it to Connect apps
+            DesktopMenuEntry(id: "help", title: String(localized: "Help"), icon: .bookOpen, kind: .submenu([
+                DesktopMenuEntry(id: "shortcuts", title: String(localized: "Keyboard shortcuts"), icon: .keyboard, shortcut: "⌘ /", kind: .action {
+                    model.modal = .shortcuts
+                }),
+                DesktopMenuEntry(id: "releaseNotes", title: String(localized: "Release notes"), icon: .fileText, kind: .action {
+                    model.modal = .releaseNotes
+                }),
+                DesktopMenuEntry(id: "about", title: String(localized: "About"), icon: .info, kind: .action {
+                    model.modal = .about
+                }),
+            ])),
+        ])
+        // Browse Bots (Templates, Experimental features): an iPad-only row the
+        // Mac moved to Connect apps (IPAD ONLY SH-111, kept until L10)
         if DesktopSidebarFlags.shared.features?.templates == true, gate.allows(.browseBots) {
-            out.append(DesktopMenuEntry(id: "templates", title: String(localized: "Browse Bots"), icon: .library, kind: .action {
+            groups[2].append(DesktopMenuEntry(id: "templates", title: String(localized: "Browse Bots"), icon: .library, kind: .action {
                 model.modal = .templates
             }))
         }
-        // an admin restores every archived bot, a member their own (2026-10-26)
+        // group 4: Archived bots (an admin restores every archived bot, a member their own, 2026-10-26)
         let archived = DesktopBotArchive.archived(session.state.bots).filter { gate.allows(.botOwnerExtras, bot: $0) }
         if !archived.isEmpty {
-            // Archived bots (the desktop's account place): each one restores.
             let children = archived.map { bot in
                 DesktopMenuEntry(id: "restore.\(bot.id)", title: String(localized: "Restore \(bot.name)"), kind: .action {
                     Task { await DesktopBotArchiving.set(bot, archived: false, session: session, model: model) }
                 })
             }
-            out.append(.divider("archived"))
-            out.append(DesktopMenuEntry(id: "archived", title: String(localized: "Archived bots"), icon: .archive, kind: .submenu(children)))
+            groups.append([DesktopMenuEntry(id: "archived", title: String(localized: "Archived bots"), icon: .archive, kind: .submenu(children))])
+        }
+        // group 5: Switch account ›, Sign out (the Mac's foot)
+        var foot: [DesktopMenuEntry] = []
+        if session.connections.count > 1 {
+            let targets = session.connections.map { connection in
+                DesktopMenuEntry(id: "switch.\(connection.id)", title: connection.name, icon: connection.id == session.connection?.id ? .check : nil, kind: .action {
+                    if connection.id != session.connection?.id { session.switchComputer(to: connection.id) }
+                })
+            }
+            foot.append(DesktopMenuEntry(id: "switch-account", title: String(localized: "Switch account"), icon: .arrowLeftRight, kind: .submenu(targets)))
+        }
+        if gate.scope != .sidecar {
+            foot.append(DesktopMenuEntry(id: "sign-out", title: String(localized: "Sign out"), icon: .logOut, kind: .action {
+                session.signOut()
+            }))
+        }
+        if !foot.isEmpty { groups.append(foot) }
+        // a hairline opens each later group that has rows
+        var out: [DesktopMenuEntry] = []
+        for (index, group) in groups.enumerated() where !group.isEmpty {
+            if !out.isEmpty { out.append(.divider("group\(index)")) }
+            out.append(contentsOf: group)
         }
         return out
     }

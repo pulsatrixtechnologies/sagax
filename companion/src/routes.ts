@@ -305,6 +305,17 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // person's own preferences and server environment (an organization server
   // only; a personal computer answers 404), and pinning a room.
   { method: "GET", path: /^\/api\/usage$/ },
+  // M-20261209-044, D-20261209-056 (iPad L1): the account menu's Usage figure
+  // (the plan windows of the owner's own subscriptions) and its My apps row
+  // (the owner's own published pages, as a server-paired client may). The page
+  // routes keep the owner check the harness makes on every call.
+  { method: "GET", path: /^\/api\/plan-usage$/ },
+  { method: "GET", path: /^\/api\/pages$/ },
+  { method: "GET", path: /^\/api\/pages\/[\w-]+$/ },
+  { method: "PATCH", path: /^\/api\/pages\/[\w-]+$/ },
+  { method: "DELETE", path: /^\/api\/pages\/[\w-]+$/ },
+  { method: "GET", path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
+  { method: "POST", path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/soul$/ },
   { method: "DELETE", path: /^\/api\/bots\/[\w-]+$/ },
   { method: "GET", path: /^\/api\/mcp\/servers$/ },

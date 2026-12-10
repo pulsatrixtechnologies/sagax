@@ -80023,7 +80023,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Déconnecter"
+            "value": "Se déconnecter"
           }
         },
         "pt-BR": {
@@ -125044,6 +125044,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "● 1 en cours"
+          }
+        }
+      }
+    },
+    "It feels empty in here.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C'est bien vide ici."
+          }
+        }
+      }
+    },
+    "You should create a new bot.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crée un nouveau bot pour commencer."
+          }
+        }
+      }
+    },
+    "Switch account": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer de compte"
+          }
+        }
+      }
+    },
+    "Switch organization": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer d'organisation"
+          }
+        }
+      }
+    },
+    "Cost this month": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coût ce mois-ci"
           }
         }
       }

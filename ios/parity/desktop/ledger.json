@@ -56,11 +56,11 @@
     "DesktopShell.swift",
     "DesktopSidebarPlaces.swift"
    ],
-   "verdict": "PARTIAL",
-   "lot": "L1",
+   "verdict": "SAME",
+   "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "80 vs 88. The iPad parity references (surfaces.mjs says \"80 pt icon rail\") predate the Mac change (#4093). Row geometry in the rail (54 pt squares) is the same."
+   "verifiedAt": "1ef1a82390",
+   "note": "Rail width 88 (DesktopShellRules.railWidth, DesktopSidebarEdge.railWidth). (was: 80 vs 88. The iPad parity references (surfaces.mjs says \"80 pt icon rail\") predate the Mac change (#4093). Row geometry in the rail (54 pt squares) is the same.)"
   },
   {
    "id": "SH-004",
@@ -244,8 +244,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad empty state has different words, no Create a bot button, no connecting spinner, no NoEngines or OrgEngineNotice card (not found)."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: with no bots the main column draws the Mac empty state (bot glyph, \"It feels empty in here.\", \"You should create a new bot.\", Create a bot) in DesktopEmptyMain. Still missing: connecting spinner, NoEngines and OrgEngineNotice cards. (was: iPad empty state has different words, no Create a bot button, no connecting spinner, no NoEngines or OrgEngineNotice card (not found).)"
   },
   {
    "id": "SH-015",
@@ -571,11 +571,11 @@
    "swift": [
     "DesktopSidebar.swift"
    ],
-   "verdict": "PARTIAL",
-   "lot": "L1",
+   "verdict": "SAME",
+   "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad still draws the old rail head. The Mac moved New to the foot (bare, no disc) and dropped Search from the rail."
+   "verifiedAt": "1ef1a82390",
+   "note": "The rail head is an 8 pt spacer; New moved to the rail foot (DesktopRailHead). (was: iPad still draws the old rail head. The Mac moved New to the foot (bare, no disc) and dropped Search from the rail.)"
   },
   {
    "id": "SH-035",
@@ -646,11 +646,11 @@
    "swift": [
     "DesktopSidebar.swift"
    ],
-   "verdict": "PARTIAL",
-   "lot": "L1",
+   "verdict": "SAME",
+   "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad draws the older design: leading chevron, 12/16 text, no folded count (its own comment says no count), marks only when folded. Mac marks also only when folded. Alt+Up/Down reorder missing (SH-042)."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: section header as the Mac: name 13/18 alone, marks then one 16 pt seat; on touch the chevron stays in the seat (the Mac hides the count on touch). (was: iPad draws the older design: leading chevron, 12/16 text, no folded count (its own comment says no count), marks only when folded. Mac marks also only when folded. Alt+Up/Down reorder missing (SH-042))"
   },
   {
    "id": "SH-040",
@@ -1140,8 +1140,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad rail avatar opens **Settings** directly (`railAccount`), not the account menu. No New in the foot, no routines. Expand control exists."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: rail foot is expand, bare New, apps button, avatar chip; the avatar opens the account menu. Missing: routines badge (SH-067), update pill (App Store). (was: iPad rail avatar opens **Settings** directly (`railAccount`), not the account menu. No New in the foot, no routines. Expand control exists.)"
   },
   {
    "id": "SH-071",
@@ -1352,8 +1352,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad opens upward as a custom panel. No docked \"above my name\" mode. Order and hairlines differ (see header of this section)."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: order and hairline groups as the Mac (usage / my-profile, pages / settings, help / archived / switch, sign-out). No docked \"above my name\" mode. PENDING: the Inbox row PR #7057 adds on the Mac was not on origin/main when L1 was written; add its twin when it lands. (was: iPad opens upward as a custom panel. No docked \"above my name\" mode. Order and hairlines differ (see header of this section).)"
   },
   {
    "id": "SH-101",
@@ -1384,8 +1384,8 @@
    "alsoLots": [
     "L9"
    ],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad: label and the single \"View usage\" item that opens Settings > Usage. No percent, no per-account rows, no month cost, no star. Server gap: `/api/plan-usage` is not in companion/src/routes.ts; client sessions get it only with the `orgDirectory` feature (server/auth/client-allow.ts:800). Swift side exists (Sources/CompanionCore/PlanUsage.swift)."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: the percent beside Usage (highest plan, weekly window) read from GET /api/plan-usage each time the menu opens (route widened on the sidecar, companion/test/routes.test.ts). Still missing: per-account rows and month cost in the submenu (L9). (was: iPad: label and the single \"View usage\" item that opens Settings > Usage. No percent, no per-account rows, no month cost, no star. Server gap: `/api/plan-usage` is not in companion/src/routes.ts; clie)"
   },
   {
    "id": "SH-103",
@@ -1401,8 +1401,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Placed above Switch organization on the Mac (hairline before). On iPad it is last, as a submenu of restore items. No count, no window, no delete."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: Archived bots now sits in the Mac position (own group before the foot). Still a submenu of Restore items: no count, no window, no delete. (was: Placed above Switch organization on the Mac (hairline before). On iPad it is last, as a submenu of restore items. No count, no window, no delete.)"
   },
   {
    "id": "SH-104",
@@ -1430,11 +1430,11 @@
    "swift": [
     "DesktopMenu.swift"
    ],
-   "verdict": "PARTIAL",
-   "lot": "L1",
+   "verdict": "SAME",
+   "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Different action. On an iPad \"Get Sagax on mobile\" cannot mean downloading it, so the intent needs a decision."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: the Mac hides \"Get Sagax on mobile\" while SAGAX_MOBILE_URL is null (src/lib/account-menu.ts); the iPad hides it too (Pair devices stays in Settings). (was: Different action. On an iPad \"Get Sagax on mobile\" cannot mean downloading it, so the intent needs a decision.)"
   },
   {
    "id": "SH-106",
@@ -1447,11 +1447,11 @@
     "Features/Settings/PublishedPagesPage.swift",
     "SettingsTreePages.swift"
    ],
-   "verdict": "MISSING",
+   "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Not in the Desktop account menu."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: My apps row in the Mac position; it opens the phone UI PublishedPagesPage in a sheet. The Mac page look is L11. Routes widened on the sidecar (/api/pages). (was: Not in the Desktop account menu.)"
   },
   {
    "id": "SH-107",
@@ -1497,11 +1497,11 @@
     "ios/App/PairingView.swift",
     "ios/Sources/CompanionCore/ConnectionRegistry.swift"
    ],
-   "verdict": "MISSING",
+   "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "The iPad keeps several connections (ConnectionRegistry) but the account menu has no switcher."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: Switch account lists the saved connections (switchComputer); no rename, no Add organization. (was: The iPad keeps several connections (ConnectionRegistry) but the account menu has no switcher.)"
   },
   {
    "id": "SH-110",
@@ -1511,11 +1511,11 @@
     "SidebarProfileMenu.tsx"
    ],
    "swift": [],
-   "verdict": "MISSING",
-   "lot": "L1",
+   "verdict": "SAME",
+   "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Settings holds disconnect flows. Not compared."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: Sign out (server pairings only, as the Mac shows it in organization mode) removes the connection from this device. (was: Settings holds disconnect flows. Not compared.)"
   },
   {
    "id": "SH-111",
@@ -2951,8 +2951,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad: 22 pt mascot, name 15 regular with the title STACKED below it at 12 secondary (\"never Name · Title on one line\", dated 2026-11-06). Mac code now (dated 2026-11-12/13, #4093, #4163) is one line 14/20 medium, 24 px mascot. No chevron on the iPad pill. Confidential mark exists on both (`ConfidentialMark`). Tap toggles the panel on both."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: pill as the Mac: avatar 24, \"Name \u00b7 Title\" on one line 14/20 medium, 7.5 and 13.5 paddings. Still missing: the hover chevron. (was: iPad: 22 pt mascot, name 15 regular with the title STACKED below it at 12 secondary (\"never Name \u00b7 Title on one line\", dated 2026-11-06). Mac code now (dated 2026-11-12/13, #4093, #4163) is one line 1)"
   },
   {
    "id": "CV-H03",
@@ -4026,8 +4026,8 @@
    "alsoLots": [
     "L4"
    ],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Measured in `desktop-1376x1032-03-main.json`; wraps below 30 rem like `@max-[30rem]/composer`; placeholders ported (room hint via `desktopRoomHint`). Harness ids `chat-composer-draft`. The \"Message about {page}\" placeholder absent."
+   "verifiedAt": "1ef1a82390",
+   "note": "L1: pill edge is one 0.5 pt line, one subtle step on focus, as the Mac (D-20261209-031); pinned by src/components/ios-composer-edge.test.ts. (was: Measured in `desktop-1376x1032-03-main.json`; wraps below 30 rem like `@max-[30rem]/composer`; placeholders ported (room hint via `desktopRoomHint`). Harness ids `chat-composer-draft`. The \"Message ab)"
   },
   {
    "id": "CV-C02",
@@ -6054,7 +6054,7 @@
    "lot": "L11",
    "alsoLots": [],
    "verifiedAt": "c7a6c324f8",
-   "note": "iPad: \"Loading files…\", \"Couldn't load this chat's files.\" + Retry, empty text identical. Two strings differ. Mac shows loading while either files or artifacts load; iPad only checks files."
+   "note": "iPad: \"Loading files\u2026\", \"Couldn't load this chat's files.\" + Retry, empty text identical. Two strings differ. Mac shows loading while either files or artifacts load; iPad only checks files."
   },
   {
    "id": "LB-011",
@@ -11271,7 +11271,7 @@
    "lot": "L6",
    "alsoLots": [],
    "verifiedAt": "c7a6c324f8",
-   "note": "iPad has hero, name · title, privacy, owner, Primary badge; \"no description line\" (file header). Banner edit panel (`BotBannerEditPanel`, 11 of 17 strings absent) not found."
+   "note": "iPad has hero, name \u00b7 title, privacy, owner, Primary badge; \"no description line\" (file header). Banner edit panel (`BotBannerEditPanel`, 11 of 17 strings absent) not found."
   },
   {
    "id": "ST-153",

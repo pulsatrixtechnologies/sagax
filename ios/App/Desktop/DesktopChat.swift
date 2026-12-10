@@ -452,9 +452,9 @@ struct DesktopChatHeader: View {
     /// 8 leading and 14 trailing. No sharing pill and no gear above the chat:
     /// sharing lives in the bot panel, the pill already toggles it.
     private func botChatHeader(bot: Bot) -> some View {
-        DesktopHeaderPill(trailing: 14, action: openProfile) {
-            ChatAvatarView(chat: chat, size: 22, state: MausState.forChat(chat, in: session), background: theme.chrome)
-                .frame(width: 22, height: 22)
+        DesktopHeaderPill(trailing: 13.5, leading: 7.5, action: openProfile) {
+            ChatAvatarView(chat: chat, size: 24, state: MausState.forChat(chat, in: session), background: theme.chrome)
+                .frame(width: 24, height: 24)
             nameAndLabel(bot: bot)
             if ConfidentialBanner.shows(for: chat) {
                 ConfidentialMark()
@@ -466,25 +466,26 @@ struct DesktopChatHeader: View {
         .accessibilityIdentifier("desktop-chat-pill")
     }
 
-    /// The name, then the title BELOW it (the owner 2026-11-06: never "Name · Title"
-    /// on one line, `PillName`): the name in 15 regular ink, the title in 12
-    /// secondary grey, each truncated on its own line.
+    /// "Name · Title" on ONE line (BotHeaderPill.tsx `PillName`, #4093, #4163):
+    /// 14/20 medium, the name, the dot and the title in the same primary ink;
+    /// the title gives way first, then the name. [M-20261209-044]
     private func nameAndLabel(bot: Bot) -> some View {
         let tag = bot.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return VStack(alignment: .leading, spacing: 0) {
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(verbatim: bot.name)
-                .font(theme.font(15, .regular))
-                .foregroundColor(theme.ink)
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .layoutPriority(1)
             if !tag.isEmpty {
+                Text(verbatim: "·").accessibilityHidden(true)
                 Text(verbatim: tag)
-                    .font(theme.font(12, .regular))
-                    .foregroundColor(theme.inkSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
         }
+        .font(theme.font(14, .medium))
+        .foregroundColor(theme.ink)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("desktop-bot-header-text")
     }
@@ -669,6 +670,8 @@ struct DesktopNewTopicButton: View {
 struct DesktopHeaderPill<Content: View>: View {
     @Environment(\.desktopTheme) private var theme
     let trailing: CGFloat
+    /// The Mac's chat pill starts 7.5 before its avatar (`pl-[7.5px]`).
+    var leading: CGFloat = 8
     var hitHeight: CGFloat = 40
     let action: () -> Void
     @ViewBuilder let content: () -> Content
@@ -676,7 +679,7 @@ struct DesktopHeaderPill<Content: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8, content: content)
-                .padding(.leading, 8)
+                .padding(.leading, leading)
                 .padding(.trailing, trailing)
                 .frame(height: 40)
                 .background(theme.elevated, in: Capsule())

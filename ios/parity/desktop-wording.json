@@ -1855,5 +1855,11 @@
   "roles.object.projects": "roles.object.projects",
   "roles.object.agreements": "roles.object.agreements",
   "roles.object.configurations": "roles.object.configurations",
-  "roles.object.invoices": "roles.object.invoices"
+  "roles.object.invoices": "roles.object.invoices",
+  "It feels empty in here.": "app.empty.title",
+  "You should create a new bot.": "app.empty.body",
+  "Switch account": "sidebar.account.switchAccount",
+  "Switch organization": "sidebar.account.switchOrganization",
+  "Sign out": "settings.serverMode.signOut",
+  "Cost this month": "sidebar.account.monthCost"
 }

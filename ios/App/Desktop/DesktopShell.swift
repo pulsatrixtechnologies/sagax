@@ -88,7 +88,7 @@ enum DesktopShellRules {
     static let dockMinWidth: CGFloat = 1024
     static let sidebarWidth: CGFloat = 280
     /// The collapsed sidebar: the icon rail (SIDEBAR_RAIL_WIDTH).
-    static let railWidth: CGFloat = 80
+    static let railWidth: CGFloat = 88
     /// Bot panel like the reference app (`BOT_PANEL_BOUNDS` fallback 308, #2141).
     static let panelWidth: CGFloat = 308
     /// The desktop's title band: the top inset of the sidebar and the panel.
@@ -111,6 +111,8 @@ enum DesktopShellRules {
 final class DesktopShellModel: ObservableObject {
     enum Modal: String, Identifiable {
         case settings, search, newBot, newGroup, teamMap, automations, memory, plugins, templates, about, shortcuts, achievements
+        /// My apps (the account menu): the person's published pages.
+        case myApps
         /// The release notes dialog: browsing (the account menu) or What's new after an update.
         case releaseNotes, whatsNew
 
@@ -174,6 +176,9 @@ final class DesktopShellModel: ObservableObject {
         if save { UserDefaults.standard.set(Double(panelWidth), forKey: Self.panelWidthKey) }
     }
     @Published var modal: Modal?
+    /// The Usage figure beside the account menu's Usage row, read each time
+    /// the menu opens (PlanUsageRules.accountMenuPercent); nil until known.
+    @Published var accountUsagePercent: Int?
     /// The chat bar's mode menu (I3), over the whole window.
     @Published var modelPickerOpen = false
     /// The chat chip opened it. Manage models is offered only then (#6163).
@@ -319,6 +324,13 @@ final class DesktopShellModel: ObservableObject {
     }
 
     /// A sidebar place: its page in the main column.
+    /// GET /api/plan-usage, plain (the server's own cache answers); the figure
+    /// stays nil where the pairing does not serve it.
+    func refreshAccountUsage(_ session: Session) async {
+        guard let client = session.settingsClient else { return }
+        accountUsagePercent = PlanUsageRules.accountMenuPercent(try? await client.planUsage())
+    }
+
     func show(_ page: DesktopPage) {
         menu = nil
         self.page = page
@@ -778,9 +790,11 @@ struct DesktopContent: View {
         } else {
             ZStack {
                 DesktopAppGlow()
-                Text("Pick a conversation in the sidebar.")
-                    .font(theme.font(13))
-                    .foregroundStyle(theme.inkSecondary)
+                if session.state.bots.isEmpty { DesktopEmptyMain() } else {
+                    Text("Pick a conversation in the sidebar.")
+                        .font(theme.font(13))
+                        .foregroundStyle(theme.inkSecondary)
+                }
             }
         }
     }
@@ -1208,6 +1222,13 @@ private struct DesktopShellPresenter: ViewModifier {
             DesktopTemplatesSheet { model.modal = nil }
         case .about, .shortcuts, .releaseNotes, .whatsNew:
             EmptyView()
+        case .myApps:
+            NavigationStack {
+                PublishedPagesPage()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { model.modal = nil } }
+                    }
+            }
         case .achievements:
             NavigationStack {
                 AchievementsPage()
@@ -1323,5 +1344,46 @@ struct DesktopChatNotice: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityIdentifier("desktop-chat-notice")
+    }
+}
+
+/// The Mac's empty main column (ShellLayout.tsx, `app.empty.*`): a 28 pt bot,
+/// "It feels empty in here." at 15, "You should create a new bot." at 13, and
+/// a Create a bot button when the person may create bots. [M-20261209-044]
+struct DesktopEmptyMain: View {
+    @Environment(\.desktopTheme) private var theme
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var model: DesktopShellModel
+
+    var body: some View {
+        VStack(spacing: 12) {
+            DesktopIconView(icon: .bot, size: 28)
+                .foregroundStyle(theme.inkSecondary)
+            VStack(spacing: 4) {
+                Text("It feels empty in here.")
+                    .font(theme.font(15))
+                    .foregroundStyle(theme.ink)
+                Text("You should create a new bot.")
+                    .font(theme.font(13))
+                    .foregroundStyle(theme.inkSecondary)
+            }
+            .multilineTextAlignment(.center)
+            if session.surfaceGate.allows(.createBot) {
+                Button { model.modal = .newBot } label: {
+                    HStack(spacing: 6) {
+                        DesktopIconView(icon: .plus, size: 14)
+                        Text("Create a bot").font(theme.font(13, .medium))
+                    }
+                    .foregroundStyle(theme.ink)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(theme.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.hairline, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("desktop-empty-create-bot")
+            }
+        }
+        .accessibilityIdentifier("desktop-empty-main")
     }
 }

@@ -4,6 +4,7 @@ label of ios/parity/desktop-wording.json (en and fr, and pt-BR when the
 desktop has it): `python3 ios/parity/desktop-wording-sync.py`. The check is
 src/components/ios-desktop-wording.test.ts."""
 import json
+import os
 import re
 from pathlib import Path
 
@@ -15,8 +16,11 @@ locales = {lang: json.loads((ROOT / "src" / "locales" / f"{name}.json").read_tex
 doc = json.loads(CATALOG.read_text())
 strings = doc["strings"]
 changed = 0
+# WORDING_ONLY="Label one|Label two" syncs just those labels (a lot that adds
+# a few, without rewriting every label the catalog has drifted on)
+only = set(filter(None, os.environ.get("WORDING_ONLY", "").split("|")))
 for key, desktop_key in mapping.items():
-    if key == "//":
+    if key == "//" or (only and key not in only):
         continue
     entry = strings.setdefault(key, {})
     for lang, table in locales.items():
@@ -37,6 +41,6 @@ for key, desktop_key in mapping.items():
             changed += 1
     if not entry.get("localizations"):
         entry.pop("localizations", None)
-doc["strings"] = dict(sorted(strings.items()))
+doc["strings"] = strings if only else dict(sorted(strings.items()))
 CATALOG.write_text(json.dumps(doc, indent=2, ensure_ascii=False, separators=(",", ": ")) + "\n")
 print(f"{changed} values written")

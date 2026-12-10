@@ -21,6 +21,14 @@ enum DesktopComposerMenu: Equatable {
 }
 
 struct DesktopComposerPill: View {
+    /// The pill's edge alpha over the skin's ink (`--menu-hairline` plus
+    /// `--composer-focus-alpha-step`, src/styles.css).
+    static func edgeAlpha(dark: Bool, focused: Bool) -> Double {
+        let rest = dark ? 0.10 : 0.12
+        guard focused else { return rest }
+        return rest + (dark ? 0.10 : -0.07)
+    }
+
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var shell: DesktopShellModel
@@ -102,12 +110,16 @@ struct DesktopComposerPill: View {
         .padding(.vertical, 6)
         .frame(minHeight: 44)
         .background(theme.composer, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .padding(1)
+        // The Mac's pill (COMPOSER_PILL, `menu-edge`): one 0.5 pt line of the
+        // menus' hairline (10 % of the ink, 12 % on the light skins), and on
+        // focus the same line one small step lighter (`--composer-focus-edge`:
+        // +0.10 alpha on dark skins, -0.07 on light ones). No second ring,
+        // no glow. [D-20261209-031] [M-20261209-044]
         .overlay(
-            RoundedRectangle(cornerRadius: 23, style: .continuous)
-                .strokeBorder(theme.borderStrong, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(theme.ink.opacity(Self.edgeAlpha(dark: theme.dark, focused: focused.wrappedValue)), lineWidth: 0.5)
         )
-        .shadow(color: .black.opacity(0.05), radius: 4, y: 2)
+        .shadow(color: theme.dark ? .clear : theme.ink.opacity(0.07), radius: 4, y: 2)
         // the guided tour's first step (`data-tour="composer"`)
         .desktopTourAnchor("composer")
         .overlay(alignment: .topLeading) {

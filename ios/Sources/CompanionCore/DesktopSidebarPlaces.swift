@@ -53,11 +53,11 @@ public enum DesktopSidebarPlaces {
 }
 
 /// The sidebar's edge (`sidebarDragTarget`, src/lib/sidebar-preferences.ts):
-/// a drag narrower than the snap width collapses it to the 80 pt rail, past
+/// a drag narrower than the snap width collapses it to the 88 pt rail, past
 /// it the width is held to 240 to 400. There is no collapse button: the
 /// edge (drag, double tap), ⌘\ and Settings > Appearance go in and out.
 public enum DesktopSidebarEdge {
-    public static let railWidth: Double = 80
+    public static let railWidth: Double = 88
     public static let minWidth: Double = 240
     public static let maxWidth: Double = 400
     public static let defaultWidth: Double = 280

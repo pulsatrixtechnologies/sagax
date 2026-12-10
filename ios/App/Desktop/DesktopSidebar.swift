@@ -165,17 +165,13 @@ struct DesktopSidebarHead: View {
     }
 }
 
-/// The rail's head (`flex-col gap-2 px-2 pb-2 pt-1`): Search and New, the
-/// same 36 pt circles, one above the other.
+/// The rail's head: an 8 px spacer. Since M-20261130-140 the Mac's rail holds
+/// no control at the top: New and the apps button sit in its foot
+/// (Sidebar.tsx, `density === "icons"`), and Search is the palette's round
+/// button of the full sidebar.
 struct DesktopRailHead: View {
     var body: some View {
-        VStack(spacing: 8) {
-            DesktopSearchButton()
-            DesktopNewButton()
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
+        Color.clear.frame(height: 8)
     }
 }
 
@@ -458,21 +454,22 @@ struct DesktopSectionHeader: View {
         let header = Button {
             withAnimation(.snappy(duration: 0.2)) { prefs.toggleCollapsed(session, section.id) }
         } label: {
-            // SidebarSectionHeader.tsx: a 12 pt chevron (› folded, ⌄ open)
-            // at 80 %, 6 pt, the name 12/16 in the secondary ink, then the
-            // attention marks; no item count (#1664). h-[30px] px-2 pt-2 pb-1.5.
+            // SidebarSectionHeader.tsx (#4093): the name alone, 13/18 regular,
+            // sentence case; at the row end one 16 pt seat: the row count while
+            // folded, replaced by the chevron on hover or focus (a touch screen
+            // has no hover: the chevron stays, `touch:opacity-100`), after the
+            // attention marks. h-[30px] px-2 pt-2 pb-1.5.
             HStack(spacing: 6) {
-                DesktopIconView(icon: .chevronRight, size: 12, strokeWidth: 2)
-                    .rotationEffect(.degrees(collapsed ? 0 : 90))
-                    .opacity(0.8)
-                DesktopLineText(text: section.title, size: 12, weight: .regular,
-                             color: hovering ? theme.sidebarInk : theme.sidebarInkSecondary, lineHeight: 16)
-                if collapsed { attentionMarks }
+                DesktopLineText(text: section.title, size: 13, weight: .regular,
+                             color: hovering ? theme.sidebarInk : theme.sidebarInkSecondary, lineHeight: 18)
                 Spacer(minLength: 0)
+                if collapsed { attentionMarks }
+                DesktopIconView(icon: .chevronRight, size: 14, strokeWidth: 2)
+                    .rotationEffect(.degrees(collapsed ? 0 : 90))
+                    .frame(minWidth: 16, minHeight: 16)
             }
             .foregroundStyle(hovering ? theme.sidebarInk : theme.sidebarInkSecondary)
-            .padding(.leading, 12)
-            .padding(.trailing, 8)
+            .padding(.horizontal, 8)
             .padding(.top, 8)
             .padding(.bottom, 6)
             .frame(height: 30)
@@ -661,10 +658,9 @@ struct DesktopSidebarFooter: View {
                 .accessibilityLabel(Text("Collapse or expand the sidebar"))
                 .accessibilityIdentifier("desktop-sidebar-expand")
             }
-            if icons, DesktopSettingsSection.available(for: session.surfaceGate).contains(.companion) {
-                AnyView(DesktopRailPhoneButton())
-            }
             if icons {
+                // the Mac's rail foot: expand, a bare New, the apps button, the avatar
+                AnyView(railNew)
                 if session.connection != nil { capabilitiesButton }
                 AnyView(railAccount)
             } else {
@@ -750,16 +746,53 @@ struct DesktopSidebarFooter: View {
         DesktopFootCapabilitiesButton { model.menu = nil; model.modal = .plugins }
     }
 
+    /// The rail's avatar chip opens the account menu, as on the Mac
+    /// (SidebarRailFoot), to the right of the rail.
     private var railAccount: some View {
-        Button { model.modal = .settings } label: {
-            initialsCircle
-                .frame(width: 44, height: 40)
-                .contentShape(Rectangle())
+        GeometryReader { geometry in
+            Button {
+                let frame = geometry.frame(in: .named(desktopShellSpace))
+                model.menu = model.menu?.kind == .profile
+                    ? nil
+                    : DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: frame.maxX + 8, y: frame.maxY), opensUp: true)
+            } label: {
+                initialsCircle
+                    .frame(width: 44, height: 40)
+                    .overlay {
+                        if model.menu?.kind == .profile { Circle().strokeBorder(theme.accent.opacity(0.6), lineWidth: 2).frame(width: 36, height: 36) }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(DesktopSidebarRowButtonStyle())
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(DesktopSidebarRowButtonStyle())
-        .frame(maxWidth: .infinity)
-        .accessibilityLabel(Text("App settings"))
+        .frame(height: 40)
+        .accessibilityLabel(Text(verbatim: displayName))
+        .accessibilityHint(Text("Opens the account menu"))
         .accessibilityIdentifier("desktop-sidebar-account")
+    }
+
+    /// The rail's bare New (no disc): a 20 pt plus on a 36 pt row; the
+    /// compose-to picker opens beside the rail.
+    private var railNew: some View {
+        GeometryReader { geometry in
+            Button {
+                let frame = geometry.frame(in: .named(desktopShellSpace))
+                model.menu = model.menu?.kind == .new
+                    ? nil
+                    : DesktopMenuRequest(kind: .new, anchor: CGPoint(x: frame.maxX + 8, y: frame.maxY), opensUp: true)
+            } label: {
+                DesktopIconView(icon: .plus, size: 20)
+                    .foregroundStyle(theme.sidebarInkSecondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(DesktopHoverFill(radius: 8, fill: \.sidebarHover))
+        }
+        .frame(height: 36)
+        .accessibilityLabel(Text("New"))
+        .accessibilityIdentifier("desktop-sidebar-new")
     }
 
     private var initialsCircle: some View {

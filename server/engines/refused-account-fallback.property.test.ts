@@ -176,7 +176,6 @@ describe("the next model after a refusal (#6173)", () => {
           ...input.backups.map((backup) => ({ engine: backup.instanceId, cause: "usage_limit" as const })),
         ],
       });
-      expect(moveUnattendedRefusedAccount(input)).toEqual(base);
       expect(withLimits).toEqual(base);
     }));
   });

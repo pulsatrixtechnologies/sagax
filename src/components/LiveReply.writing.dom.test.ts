@@ -40,6 +40,32 @@ describe("LiveReply with declared writing phases", () => {
     draw();
     expect(host.querySelector("[data-live-reply]")).toBeTruthy();
     expect(host.querySelector("[data-live-writing]")).toBeNull();
+    // and before its first word an ordinary reply draws nothing at all, as it always did
+    draw({});
+    expect(host.innerHTML).toBe("");
+    draw({ [THREAD]: "   " });
+    expect(host.innerHTML).toBe("");
+  });
+
+  it("draws the phases as soon as they are declared, before the first word", () => {
+    draw({});
+    act(() => setWritingLive(THREAD, [{ label: "Outline", state: "active" }, { label: "Draft", state: "waiting" }]));
+    const card = host.querySelector("[data-live-reply] [data-chat-bubble] [data-live-writing]")!;
+    expect(card).toBeTruthy();
+    expect([...card.querySelectorAll("li")].map((li) => li.getAttribute("data-phase-state"))).toEqual(["active", "waiting"]);
+    // no word yet: no count, no empty text under the phases, no rule setting them apart from nothing
+    expect(card.querySelector("[data-writing-words]")).toBeNull();
+    expect(host.querySelector("[data-chat-bubble]")!.children).toHaveLength(1);
+    expect(card.className).not.toContain("border-b");
+    // the first words arrive under the same phases, in the same bubble
+    draw();
+    expect(host.querySelectorAll("[data-live-reply]")).toHaveLength(1);
+    expect(host.querySelector("[data-live-writing]")!.className).toContain("border-b");
+    expect(host.querySelector("[data-chat-bubble]")!.textContent).toContain("first paragraph");
+    // a turn that ends before any word takes the phases away with it
+    draw({});
+    act(() => clearWritingLive(THREAD));
+    expect(host.innerHTML).toBe("");
   });
 
   it("shows the declared phases, the measured duration and the words received", () => {

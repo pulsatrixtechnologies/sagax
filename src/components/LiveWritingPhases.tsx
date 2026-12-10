@@ -16,7 +16,8 @@ export function countWords(text: string): number {
   return found ? found.length : 0;
 }
 
-export function LiveWritingPhases({ writing, words, now: fixedNow }: { writing: WritingLive; words: number; now?: number }) {
+/** `alone`: no word has arrived yet, so nothing sits under the phases to be set apart from. */
+export function LiveWritingPhases({ writing, words, now: fixedNow, alone = false }: { writing: WritingLive; words: number; now?: number; alone?: boolean }) {
   const running = writing.phases.some((phase) => phase.state === "active");
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => {
@@ -27,7 +28,7 @@ export function LiveWritingPhases({ writing, words, now: fixedNow }: { writing: 
   }, [running, fixedNow]);
   const now = fixedNow ?? tick;
   return (
-    <div data-live-writing="" role="group" aria-label={t("chat.writing.phases")} className="mb-2 flex flex-col gap-1 border-b border-hairline/40 pb-2 text-[12px] leading-4">
+    <div data-live-writing="" role="group" aria-label={t("chat.writing.phases")} className={cn("flex flex-col gap-1 text-[12px] leading-4", !alone && "mb-2 border-b border-hairline/40 pb-2")}>
       <ol className="flex flex-col gap-1">
         {writing.phases.map((phase, index) => {
           const since = writing.activeSince[index];

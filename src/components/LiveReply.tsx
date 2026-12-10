@@ -64,18 +64,21 @@ export function LiveReply({
   const text = enabled && !hidden ? liveReplyText(raw) : "";
   // #4437: every text is a bubble from its first word
   const visible = Boolean(text.trim());
+  // a piece of writing the bot declared in phases keeps its phases in the
+  // bubble, from the moment they are declared (the bot declares them before
+  // its first word); any other reply is the plain bubble (D-20261209-004)
+  const declared = useWritingLive(threadId);
+  const writing = enabled && !hidden ? declared : undefined;
+  const shown = visible || writing !== undefined;
   useLayoutEffect(() => {
-    if (visible && shownRef) shownRef.current = true;
-  }, [visible, shownRef]);
+    if (shown && shownRef) shownRef.current = true;
+  }, [shown, shownRef]);
   const blocks = useMemo(() => (visible ? splitLiveMarkdown(text) : []), [visible, text]);
   const wide = useMemo(() => visible && prefersWideBubble(text), [visible, text]);
-  // a piece of writing the bot declared in phases keeps its phases in the
-  // bubble; any other reply is the plain bubble (D-20261209-004)
-  const writing = useWritingLive(threadId);
   const words = useMemo(() => (writing && visible ? countWords(text) : 0), [writing, visible, text]);
   const bubbleWidths = useChatBubbleWidthClasses();
   const roomFit = useChatRoomFitClass();
-  if (!visible) return null;
+  if (!shown) return null;
   return (
     <div data-live-reply="" className="flex w-full flex-col items-start">
       {label && <div className="mb-1 ps-1 text-[12px] font-medium text-ink-secondary">{label}</div>}
@@ -87,13 +90,15 @@ export function LiveReply({
           room && !wide ? roomFit : bubbleWidths[wide ? "wide" : "fit"],
         )}
       >
-        {writing && <LiveWritingPhases writing={writing} words={words} />}
-        <div className="flex min-w-0 flex-col gap-2">
-          {blocks.map((block, index) => (
-            // a block's index is its identity: finished blocks never change
-            <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} pendingFileAccess={room} />
-          ))}
-        </div>
+        {writing && <LiveWritingPhases writing={writing} words={words} alone={!visible} />}
+        {visible && (
+          <div className="flex min-w-0 flex-col gap-2">
+            {blocks.map((block, index) => (
+              // a block's index is its identity: finished blocks never change
+              <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} pendingFileAccess={room} />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

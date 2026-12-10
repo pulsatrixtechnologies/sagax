@@ -2,6 +2,9 @@
 // the phases of a piece of writing, the server stamps the ones it sees change
 // and sends them live to the open bubble (src/components/LiveReply.tsx). No
 // message is stored: the bubble becomes the normal answer when the turn ends.
+// The stamps belong to one turn: a turn's start and its end (finished, stopped
+// or failed) drop the conversation's track, so the next turn that declares the
+// same labels never shows a duration it did not spend.
 import { randomUUID } from "node:crypto";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import { advanceWriting, parseWritingInput, type WritingTrack } from "../../shared/writing-phases.ts";
@@ -29,4 +32,9 @@ export function postWriting(args: {
     type: "writing.phases", phases: next.phases,
   });
   return { ok: true, messageId: "", live: true };
+}
+
+/** A turn of the conversation started or ended: its stamps are not the next turn's. */
+export function forgetWritingAtTurnEdge(event: RuntimeEvent): void {
+  if (event.type === "turn.started" || event.type === "turn.completed") tracks.delete(event.threadId);
 }

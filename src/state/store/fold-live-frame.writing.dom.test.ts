@@ -37,4 +37,26 @@ describe("folding writing.phases", () => {
     expect(seen.at(-1)).toBeUndefined();
     act(() => root.unmount());
   });
+
+  it.each([
+    ["stopped by the person", { ok: false, stopReason: "interrupted" }],
+    ["cancelled", { ok: false, stopReason: "cancelled" }],
+    ["failed", { ok: false, stopReason: "error" }],
+    ["failed with no reason given", { ok: false }],
+  ])("clears the phases when the turn completes not ok: %s", (_name, ending) => {
+    resetWritingLive();
+    const seen: Array<string | undefined> = [];
+    function Probe() { seen.push(useWritingLive("th")?.phases.map((phase) => phase.state).join(",")); return null; }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() => root.render(createElement(Probe)));
+    act(() => foldLiveFrame(runtime({ type: "writing.phases", phases: [{ label: "A", state: "done", durationMs: 4000 }, { label: "B", state: "active" }] }), ctx()));
+    expect(seen.at(-1)).toBe("done,active");
+    // another conversation's turn ending leaves these alone
+    act(() => foldLiveFrame(runtime({ type: "turn.completed", threadId: "th_other", ...ending }), ctx()));
+    expect(seen.at(-1)).toBe("done,active");
+    act(() => foldLiveFrame(runtime({ type: "turn.completed", ...ending }), ctx()));
+    expect(seen.at(-1)).toBeUndefined();
+    act(() => root.unmount());
+  });
 });

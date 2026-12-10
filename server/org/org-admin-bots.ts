@@ -85,7 +85,7 @@ export interface BotsDeps {
   importPackage(document: unknown, input: { ownerPrincipalId: string; name?: string }): Promise<{ botId: string; warnings: string[] }>;
   /** The bot as a sagax.bot zip (server/bots/bot-zip.ts): its size before
    * compression and a writer that streams it. */
-  exportZip?(botId: string, options: { conversations: boolean; sharing: boolean }): { filename: string; bytes: number; write(sink: (chunk: Buffer) => Promise<void>): Promise<{ bytes: number; redacted: number }> };
+  exportZip?(botId: string, options: { conversations: boolean; sharing: boolean }, viewerPrincipalId: string): { filename: string; bytes: number; write(sink: (chunk: Buffer) => Promise<void>): Promise<{ bytes: number; redacted: number }> };
   /** A zip (or an older package file) uploaded as the request body: its
    * preview, or a new bot of `ownerPrincipalId`. */
   importZip?(request: IncomingMessage, input: { ownerPrincipalId: string; name?: string; conversations: boolean; sharing: boolean; preview: boolean }):
@@ -430,7 +430,8 @@ export function botsRoutes(deps: BotsDeps): ConsoleRoute[] {
         if (format === "zip") {
           if (!deps.exportZip) return fail(404, "not_found", "This server does not export bot zips.");
           const options = { conversations: ctx.url.searchParams.get("conversations") === "1", sharing: ctx.url.searchParams.get("sharing") === "1" };
-          const zip = deps.exportZip(entry.bot.id, options);
+          // of its conversations, only the console person's own (D-20261210-004)
+          const zip = deps.exportZip(entry.bot.id, options, ctx.viewer.principalId);
           if (zip.bytes > BOT_ZIP_MAX_BYTES) return fail(413, "too_large", "This bot is larger than 512 MB. Export it without conversations.");
           return {
             status: 200,

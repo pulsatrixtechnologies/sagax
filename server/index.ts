@@ -1644,6 +1644,7 @@ import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
+import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
 import { createBotActs } from "./index-leaves/botActs.ts";
 import { createPreviewSystemPrompt } from "./index-leaves/previewSystemPrompt.ts";
@@ -8117,6 +8118,7 @@ const latestFailedTurnCause = createLatestFailedTurnCause(getLeafHost);
 const turnAnswers = createTurnAnswers(getLeafHost);
 const incidentRefused = createIncidentRefused(getLeafHost);
 const reportIncident = createReportIncident(getLeafHost);
+const botZipAccess = createBotZipAccess(getLeafHost);
 const drainDelegationWakes = createDrainDelegationWakes(getLeafHost);
 const markTaskContextExternallyUpdated = createMarkTaskContextExternallyUpdated(getLeafHost);
 const directContext = createDirectContext(getLeafHost);
@@ -33156,8 +33158,8 @@ const orgBotsDeps: BotsDeps = {
     return { document: exported.document, filename: exported.filename, redacted: exported.redacted, skipped: exported.skipped };
   },
   // The canonical bot zip (server/bots/bot-zip.ts), for "Copy to another server".
-  exportZip: (botId, options) => {
-    const plan = planBotZip(botZipHost, botId, options);
+  exportZip: (botId, options, viewerPrincipalId) => {
+    const plan = planBotZip(botZipHost, botId, options, botZipAccess.readsAsPerson(botId, viewerPrincipalId));
     return { filename: plan.filename, bytes: plan.bytes, write: (sink) => writeBotZip(plan, sink) };
   },
   importZip: async (request, input) => {
@@ -33343,12 +33345,8 @@ const botZipHost: BotZipHost = {
 ROUTES.push(createBotZipRoutes({
   host: botZipHost,
   stagingDir: join(DATA_DIR, "tmp", "bot-imports"),
-  mayExport: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    const level = viewerBotLevel(auth, bot);
-    return level === "owner" || level === "manage" || orgAdminCaller(auth);
-  },
+  mayExport: botZipAccess.mayExport,
+  reads: botZipAccess.reads,
   importer: (auth) => {
     const principalId = creatingBotOwnerId(auth);
     if (auth.kind === "session" && !principalId) return null;

@@ -6,7 +6,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.t
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
 import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
-import { dismissOverlays, openSettingsSubPageJs } from "./ui-click.ts";
+import { dismissOverlays } from "./ui-click.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env })) || process.env.SAGAX_UI_E2E === "1";
@@ -45,10 +45,16 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
       if (!button) throw new Error('Missing fixture bot'); button.click(); return true;
     })()`);
     };
+    // #6954 stopped drawing the per-bot card of General > Advanced, the one
+    // screen with a bot's tool selection (M-20261208-050, M-20261208-051: the
+    // card stays in code). The fixture page draws that same card, so this
+    // opens it there instead of through Settings; nothing else changed.
     const openTools = async (name: string) => {
-      await click("Open app settings");
-      await expect.poll(() => evaluate(openSettingsSubPageJs("General", "general.advanced"))).toBe(true);
-      await expect.poll(() => evaluate("Boolean(document.querySelector('[data-developer-bot-picker] button'))")).toBe(true);
+      await expect.poll(() => evaluate(`(() => {
+        if (document.querySelector('[data-developer-bot-picker] button')) return true;
+        [...document.querySelectorAll('main > button')].find(button => button.textContent.trim() === 'Show per-bot settings')?.click();
+        return false;
+      })()`)).toBe(true);
       await evaluate("document.querySelector('[data-developer-bot-picker] button').click(); true");
       await expect.poll(() => evaluate(`[...document.querySelectorAll('[role=option]')].some(option => option.textContent.trim() === ${JSON.stringify(name)})`)).toBe(true);
       await evaluate(`[...document.querySelectorAll('[role=option]')].find(option => option.textContent.trim() === ${JSON.stringify(name)}).click(); true`);

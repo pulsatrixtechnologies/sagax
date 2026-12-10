@@ -9,7 +9,7 @@ import { runControlOmb } from "../control-omb.ts";
 import { request } from "../mcp-server.ts";
 import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
 import { chooseStartFromJs, NEW_BOT_ROOT_JS, openNewBotDialog, openTemplatesCatalog, START_FROM, startFromGroupsJs } from "./compose-flow.ts";
-import { openAccountMenu, clickAccessible, openSettingsSubPageJs } from "./ui-click.ts";
+import { clickAccessible } from "./ui-click.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -55,43 +55,20 @@ describe("Preset bots in the real renderer", () => {
         text: "---\nname: follow-up\ndescription: Write a short follow-up.\n---\n\n# Follow-up\n" }],
       routines: [],
     } });
-    // Capture the saved file instead of letting the headless browser download it.
-    await evaluate(`(() => {
-      URL.createObjectURL = (blob) => { window.__presetBlob = blob; return "blob:preset-fixture"; };
-      HTMLAnchorElement.prototype.click = function () { window.__presetDownload = this.download; };
-      return true;
-    })()`);
-
-    // Settings > Providers > Defaults for new bots > Share as preset…: counts
-    // from the server, then Save file. The card left the Models page for
-    // Developer on 2026-11-08 (ModelsDeveloperCards, EnginesSettings.tsx), and
-    // it was a row of Providers > Models from #4457 (NewBotDefaultsRow), and
-    // #5987 hid that card: it opens the "Models and context size" page.
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain('button "You"');
-    await openAccountMenu({ click, snapshot });
-    await click("Settings");
-    await expect.poll(() => evaluate(openSettingsSubPageJs("Providers", "providers.models")), { timeout: 10_000 }).toBe(true);
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Share as preset…");
-    // The Providers page paints in steps: a click that lands while it still
-    // lays out opens nothing, so click again until the share dialog shows.
-    const shareShown = async () => (await snapshot()).includes("What's in the file");
-    await expect.poll(async () => {
-      if (!(await shareShown())) await click("Share as preset…");
-      return shareShown();
-    }, { timeout: 20_000, interval: 1_000 }).toBe(true);
-    let dialog = await snapshot();
-    for (const line of ["Share New bot defaults as a preset", "follow-up", "Never included: model choices, folders, computers, approval levels"]) expect(dialog).toContain(line);
-    await ui("screenshot", "--out", evidence("share"));
-    await click("Save file");
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Saved sky-1.0.0.openmaus.json");
-    await evaluate("window.__presetBlob.text().then((text) => { window.__presetText = text; }); true");
-    await expect.poll(async () => typeof (await evaluate("window.__presetText")), { timeout: 5_000 }).toBe("string");
-    const saved = JSON.parse(await evaluate("window.__presetText") as string);
-    expect(await evaluate("window.__presetDownload")).toBe("sky-1.0.0.openmaus.json");
+    // The preset file of my New bot defaults. Its dialog opened from the
+    // "Defaults for new bots" card of Providers > Models, which #6923 hid
+    // (M-20261208-095: the card stays in code and is not drawn), so no screen
+    // offers "Share as preset…" today. The file comes from the request that
+    // dialog sends (presetShareBody in SharePresetDialog.tsx, whose own tests
+    // cover what the dialog shows); everything after it is still driven on
+    // screen. The dialog steps come back here with the card.
+    const shared = await api("/api/teams/export", "POST", { format: "package", version: 2, kind: "library", name: "Sky", presetName: "Sky", includeMemory: true });
+    expect(shared.filename).toBe("sky-1.0.0.openmaus.json");
+    const saved = shared.document;
     expect(saved.package).toMatchObject({ id: "sky", agents: [], presets: [{ key: "new-bot-defaults", name: "Sky", skills: ["follow-up"], seed: { memory: { "MEMORY.md": "- Customers first.\n" } } }] });
     expect(JSON.stringify(saved)).not.toMatch(/"approvalMode"|"modelSelection"|"enabled"/);
-    await click("Done");
-    await click("Close settings");
+    await expect.poll(snapshot, { timeout: 10_000 }).toContain('button "You"');
+    await evaluate(`window.__presetText = ${JSON.stringify(`${JSON.stringify(saved, null, 2)}\n`)}; true`);
 
     // Browse Bots → Import the file: preset bots for New bot, no team.
     await openTemplatesCatalog(catalog);

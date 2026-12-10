@@ -292,6 +292,10 @@ enum IPadParityScreen: String, CaseIterable {
     case myProfileRemote = "my-profile-remote" // Lands with L23
     case myProfileRemoteSessions = "my-profile-remote-sessions" // Lands with L23
     case myProfileBrowseBots = "my-profile-browse-bots" // Reserved, removed in L26
+    // L1: the December foot, rail and pinned waiting card
+    case mainRail = "main-rail"
+    case mainFootNotices = "main-foot-notices"
+    case chatPinnedWaiting = "chat-pinned-waiting"
 
     /// Accepts the id, or a capture file stem ("03-main", "desktop-1366x1024-03-main").
     init?(argument: String) {

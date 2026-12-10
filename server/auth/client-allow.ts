@@ -464,8 +464,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // lot 7: a page calls the reader's own connector (declaration, Deny and
   // Ask first, the reader's level and click checked there)
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/connector$/ },
-  // lot 4: a page's question to a model, on the reader's own account (checked there)
-  { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/model$/ },
+  // lot 4: a page's question to a model, on the reader's own account (checked there); [D-20261209-043] its actions: the owner, the published version and the consent (checked there)
+  { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:model|actions\/(?:read|run|status))$/ },
   { methods: ["PATCH"], path: /^\/api\/bots\/[\w-]+\/cards\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/secret-cards\/[\w-]+\/(?:resume|dismiss)$/ },
   // #4185: a product key card's Save. The handler lets through only the

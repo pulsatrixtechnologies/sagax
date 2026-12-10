@@ -1342,6 +1342,7 @@ import { createBotTaskStore } from "./bots/bot-task-list.ts";
 import { botTasksFrameAllowed, sameBotTaskOwner } from "../shared/bot-task-list.ts";
 import { createArtifactRefresher } from "./pages/page-source-refresh.ts";
 import { createPageSourceStore, joinArtifactStores } from "./pages/page-source-store.ts";
+import { migrateStoredArtifacts } from "./pages/page-source-migration.ts";
 import { createArtifactThumbnails } from "./artifacts/artifact-thumbnail.ts";
 import { createArtifactSourceRunner, isDispatchKpi, toolResultValue } from "./artifacts/artifact-sources.ts";
 import { createDispatchKpiService, dispatchRoutineMatches, DISPATCH_KPI_TOOL, parseDispatchKpiArgs } from "./artifacts/dispatch-kpi.ts";
@@ -9237,9 +9238,11 @@ if (securityKeys.store.removedOutside) {
 }
 const securityKeyCeremonies = securityKeyCeremonyRoutes({ keys: securityKeys });
 // Pages that refresh themselves (server/pages/page-source-store.ts): records of the
-// page registry, answering the artifact store's interface; the stored artifacts
-// (artifacts.json) are read beside them until they move. Clients get ids only
-// and fetch the change with their own rights.
+// page registry, answering the artifact store's interface; an artifact that could
+// not move stays in artifacts.json, read beside them. Clients get ids only.
+// The stored artifacts move into the registry once (server/pages/page-source-migration.ts).
+try { migrateStoredArtifacts({ file: join(DATA_DIR, "artifacts.json"), sources: join(DATA_DIR, "page-sources.json"), pages: publishedPages }); }
+catch (error) { console.error(`[pages] The stored artifacts could not move into the pages: ${error instanceof Error ? error.message : "error"}; they are read as before.`); }
 const artifactStore = joinArtifactStores(
   createPageSourceStore({ pages: publishedPages, file: join(DATA_DIR, "page-sources.json"), onChange: (frame) => broadcast({ ...frame }) }),
   createArtifactStore({ file: join(DATA_DIR, "artifacts.json"), onChange: (frame) => broadcast({ ...frame }) }));

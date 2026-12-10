@@ -339,14 +339,16 @@ export function createPageSourceStore(options: {
   };
 }
 
-/** Two stores read as one while the stored artifacts wait for their move
- * (page-source-migration.ts): new pages go to the page registry; an id
- * answers from the store that holds it. */
+/** The page registry, with what is left of artifacts.json beside it: an
+ * artifact that could not move (page-source-migration.ts). New pages go to
+ * the registry; an id answers from the store that holds it. */
 export function joinArtifactStores(pages: ArtifactStore, earlier: ArtifactStore): ArtifactStore {
   const holder = (id: string) => (pages.get(id) ? pages : earlier);
+  // an artifact already moved is the page's, never listed twice
+  const notMoved = (list: Artifact[]) => list.filter((artifact) => !pages.get(artifact.id));
   return {
-    list: (botId) => [...pages.list(botId), ...earlier.list(botId)],
-    all: () => [...pages.all(), ...earlier.all()],
+    list: (botId) => [...pages.list(botId), ...notMoved(earlier.list(botId))],
+    all: () => [...pages.all(), ...notMoved(earlier.all())],
     get: (id) => pages.get(id) ?? earlier.get(id),
     create(botId, threadId, input, owner) {
       if (earlier.list(botId).length + pages.list(botId).length >= ARTIFACT_LIMITS.perBot) {

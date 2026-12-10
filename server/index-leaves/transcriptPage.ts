@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** transcriptPage (#1388). Pure move from server/index.ts. */
+import { stripQuizKey } from "../widgets/quiz.ts";
 export type Host = Record<string, any>;
 
 export function createTranscriptPage(getHost: () => Host): any {
@@ -7,7 +8,7 @@ function transcriptPage(threadId: string, limit: number | undefined, before?: st
   const host = getHost();
 
   if (limit === undefined) {
-    return { messages: host.store.messagesFor(threadId), activeLeafId: host.store.activeLeaf(threadId) };
+    return { messages: host.store.messagesFor(threadId).map(stripQuizKey), activeLeafId: host.store.activeLeaf(threadId) };
   }
   if (!before) {
     const tail = host.store.messagesTail(threadId, limit);

@@ -53,6 +53,13 @@ export const WIDGET_PRESENTATIONS: readonly WidgetPresentationHelp[] = [
     help:
       `A saved routine's schedule, with its own controls. {type:"Card",presentation:"routine_schedule",routineId}. routineId is the id of a routine saved in this conversation (letters, digits, - and _, at most 128 characters); never write labels, dates or buttons yourself. It needs no reply. The only card besides suggestions that a room accepts.`,
   },
+  {
+    name: "quiz",
+    where: "direct",
+    shape: `{type:"Card",presentation:"quiz",title?,questions:[{question,options,answer,explanation?}]}: 1 to 20 questions; question up to 300 characters; options a list of 2 to 6 texts of up to 120 characters each; answer the index (from 0) of the right option; explanation up to 500 characters; title up to 120. Direct chat only, show_widget only.`,
+    help:
+      `A quiz the person takes one question at a time, direct chat only. {type:"Card",presentation:"quiz",title?,questions:[{question,options,answer,explanation?}]}. 1 to 20 questions; question is at most 300 characters; options is a list of 2 to 6 texts of at most 120 characters each; answer is the index (from 0) of the right option; explanation (at most 500 characters) is shown once the person answered; title is at most 120 characters. The card grades each answer itself, shows the correction and keeps the score: end the turn after showing it and never repeat the answers in text. A quiz is fixed once shown: update_widget is refused, show a new one.`,
+  },
 ];
 
 const SHOW_WIDGET_PRESENTATIONS = WIDGET_PRESENTATIONS.filter((entry) => !entry.tool);

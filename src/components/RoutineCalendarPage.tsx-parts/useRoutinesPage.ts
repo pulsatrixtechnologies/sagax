@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useRightRailOpen } from "@/components/RightRail";
 import { useDismissMenus } from "@/components/content-page";
+import { ROUTINES_CALENDAR_ENABLED } from "@/lib/routines-calendar-availability";
 import { useRoutineScope } from "@/lib/use-routine-scope";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { upcomingRoutines } from "@/lib/routine-display";
@@ -62,7 +63,8 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const filtersMenuRef = useRef<HTMLDetailsElement>(null);
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const [section, setSection] = useState<"calendar" | "logs" | "webhooks">(state.routinesFocus?.section === "logs" || state.routinesFocus?.section === "webhooks" ? state.routinesFocus.section : "calendar");
-  const [scheduleView, setScheduleView] = useState<"calendar" | "list">(state.routinesFocus?.view ?? "list");
+  const [requestedScheduleView, setScheduleView] = useState<"calendar" | "list">(state.routinesFocus?.view ?? "list");
+  const scheduleView = ROUTINES_CALENDAR_ENABLED ? requestedScheduleView : "list";
   const profileDetail = useStoreSelector((current) => current.profileView?.view === "routine-detail");
   // Open details keep their record when a status change moves it out of the List filter.
   const scoped = useRoutineScope({ config: state.config, routines: state.routines ?? [], runs: state.routineRuns ?? [],

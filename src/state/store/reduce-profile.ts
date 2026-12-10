@@ -13,7 +13,7 @@
 // the tab it was opened from, so back lands on it.
 import type { ProfileTab } from "@/lib/my-profile";
 import {
-  isProfilePage, legacyProfileView, profileViewPage, profileViewParent, type ProfileViewName,
+  availableProfileView, isProfilePage, legacyProfileView, profileViewPage, profileViewParent, type ProfileViewName,
 } from "@/lib/profile-views";
 import { applyRoutineSidePanel } from "@/lib/routine-side-panel";
 import { viewerActorId } from "@/lib/viewer";
@@ -97,7 +97,7 @@ function achievementsTab(state: AppState, fresh: boolean): AppState {
 export function currentProfileView(state: Pick<AppState, "activeView" | "profileView" | "routinesFocus" | "achievementsFocus">): ProfileViewName | null {
   const page = state.activeView;
   if (!isProfilePage(page)) return null;
-  return profileViewPage(state.profileView.view) === page ? state.profileView.view : legacyProfileView({ ...state, activeView: page });
+  return profileViewPage(state.profileView.view) === page ? availableProfileView(state.profileView.view) : legacyProfileView({ ...state, activeView: page });
 }
 
 /** The colleague whose profile page shows (D-20261207-003), or null on the viewer's own My profile and off it. */
@@ -115,7 +115,7 @@ export function ownProfileShown(state: Pick<AppState, "activeView" | "profileVie
 export function reduceProfile(state: AppState, action: Action, reduce: ReduceFn): AppState | undefined {
   switch (action.type) {
     case "showProfile": {
-      const asked = action.view ?? "profile";
+      const asked = availableProfileView(action.view ?? "profile");
       // routine-detail stays in the view table for released apps. It is no
       // longer a page: the list opens, and the routine's own link opens the
       // existing side panel (followToolsPageView).

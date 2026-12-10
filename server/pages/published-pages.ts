@@ -44,7 +44,8 @@ export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./p
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
 import { openAddress, pageSummaryLinks, pageVersions, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
-import { pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
+import { inheritedActionConsent, publishPageVersion, type PagePublicationInput } from "./page-action-consent.ts";
+import { pageActionDeclarationValid, pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { pageDataSchedule } from "./page-data-refresh.ts";
 import type { PageDataRefreshRecord, PageError, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 export type { PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
@@ -512,6 +513,10 @@ export class PublishedPages {
     }
     // #4507: a page is read outside the chat: a bot's record link keeps its label only
     if (!input.author) input = { ...input, content: withoutRecordLinks(input.content) };
+    if (pageIsHtml(input.kind) && !pageActionDeclarationValid(input.content)) {
+      return refuse(400, "bad_actions", "Invalid page actions. Check for duplicate declarations or names, and check the tool, resource, targets, fields and expected-value requirement.");
+    }
+    const nextActions = pageIsHtml(input.kind) ? pageCapabilitiesOf(input.content)?.actions ?? [] : [];
     const pages = this.snapshot();
     const now = this.clock();
     const { bytes, sha256 } = pageSourceDigest(input.content);
@@ -576,7 +581,9 @@ export class PublishedPages {
     // The person already published this page and allowed it to stay current.
     // The new version replaces the published one. Access, audience, expiry
     // and the link stay as the person left them.
-    if (page.keepUpdated === true && page.status === "published" && page.currentVersion !== null) {
+    const inherited = nextActions.length ? inheritedActionConsent(page, nextActions, this.capabilities(page.id)?.actions ?? []) : undefined;
+    if (page.keepUpdated === true && page.status === "published" && page.currentVersion !== null && (!nextActions.length || inherited)) {
+      if (inherited) version.actionConsent = inherited;
       for (const entry of page.versions) if (entry.state === "published" && entry.n !== version.n) entry.state = "proposed";
       version.state = "published";
       const outgoing = page.currentVersion;
@@ -1087,25 +1094,10 @@ export class PublishedPages {
 
   /** The person's Publish: make `version` the one readers get, with who can
    * see it and until when. Mints a reading link when there is none. */
-  publish(id: string, input: { version: number; access: PageAccess; expiresAt: number | null; by?: string }): PageRecord | PageError {
-    return this.mutate(id, (page, now) => {
-      if (page.conversationOnly) return conversationOnlyPage();
-      const version = page.versions.find((entry) => entry.n === input.version);
-      if (!version) return refuse(404, "no_version", "This version does not exist.");
-      if (version.state === "declined") return refuse(409, "declined", "This version was declined.");
-      for (const entry of page.versions) if (entry.state === "published" && entry.n !== version.n) entry.state = "proposed";
-      version.state = "published";
-      page.currentVersion = version.n;
-      if (page.status === "published" && page.access !== input.access) {
-        page.history.push({ at: now, action: "access", ...(input.by ? { by: input.by } : {}) });
-      }
-      page.status = "published";
-      page.access = input.access;
-      page.expiresAt = input.expiresAt;
-      page.linkId ??= randomBytes(16).toString("base64url");
-      page.history.push({ at: now, action: "publish", version: version.n, ...(input.by ? { by: input.by } : {}) });
-      return page;
-    });
+  publish(id: string, input: PagePublicationInput): PageRecord | PageError {
+    return this.mutate(id, (page, now) => page.conversationOnly
+      ? conversationOnlyPage()
+      : publishPageVersion(page, input, now, (n) => this.capabilities(id, n)?.actions ?? []));
   }
 
   /** The person's Decline on a proposal: it can never be published. */

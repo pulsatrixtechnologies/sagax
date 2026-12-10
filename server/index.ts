@@ -1261,6 +1261,7 @@ import { teamWorkClearSteps } from "../shared/team-work.ts";
 import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts";
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
+import { pageActionsHost, pageReaderBotOf, validatePageActions } from "./index-leaves/pageActionsHost.ts";
 import { pageOrgRule, startPageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { pageRecordHost } from "./pages/page-records.ts";
@@ -12963,7 +12964,7 @@ const pageReaderConnectors = {
       context: bot ? ruleProductsOf(bot.id) : {},
     });
   },
-  journal: ({ viewer, pageId, mcpTool, summary, decision, source }: { viewer: { principalId?: string; computerOwner?: boolean }; pageId: string; mcpTool: string; summary: string; decision: "auto-approved" | "user-approved" | "auto-denied"; source: "connector-read" | "full-access" | "user" | "custom-rule" | "custom-rule-deny" }) => {
+  journal: ({ viewer, pageId, mcpTool, summary, decision, source }: { viewer: { principalId?: string; computerOwner?: boolean }; pageId: string; mcpTool: string; summary: string; decision: "auto-approved" | "user-approved" | "auto-denied"; source: "connector-read" | "full-access" | "user" | "custom-rule" | "custom-rule-deny" | "publication" }) => {
     const bot = pageReaderBot(viewer);
     appendDecision(DATA_DIR, { threadId: bot?.threadId ?? `page:${pageId}`, ...(bot ? { botId: bot.id, botName: bot.name } : {}), tool: mcpTool, summary: `A page: ${summary}`, decision, source });
   },
@@ -13000,6 +13001,7 @@ ROUTES.push(createPageDataRoutes({
       return engine.generateText(text, { noThinking: true });
     },
   },
+  actions: pageActionsHost({ dataDir: DATA_DIR, mcp: () => perspicaxMcp, invalidate: (pageId, person) => pageLive.connector(pageId, person, "perspicax"), bot: pageReaderBot, thread: botMainThread, hold: confirmHeldCard }),
   // #3413 lot 7, and a chat app's connector.call (R6): the same hub,
   // verdict, approvals and journal. A chat app is not a second path.
   connectors: pageReaderConnectors,
@@ -13022,9 +13024,7 @@ ROUTES.push(createAppConnectorRoutes({
 /** The reader's own Primary Bot (else their first visible bot), #3413: whose
  * engine answers a page's model question and whose level a page's change follows. */
 function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }): BotRecord | undefined {
-  const owner = viewer.computerOwner ? "" : (viewer.principalId ?? "").trim().toLowerCase();
-  if (!viewer.computerOwner && !owner) return undefined;
-  return store.primaryBotOf(owner) ?? store.bots.find((candidate) => !candidate.hidden && effectiveBotOwner(candidate) === owner);
+  return pageReaderBotOf(store, effectiveBotOwner, viewer);
 }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
@@ -13037,6 +13037,7 @@ ROUTES.push(createPublishedPageRoutes({
   origin: publishedPageOrigin,
   reachable: publicLinkReachable,
   // Revoke for organization admins (audited); on a one-person server its owner.
+  mayConsentActions: (auth) => !!pageReaderFor(auth) && !(auth.kind === "session" && isBotActSession(auth.session)),
   isAdmin: (auth) => IDENTITY.kind === "perspicax" ? orgAdminCaller(auth) || callerCan(auth, "people.manage") : computerOwner(auth),
   mayActOn: (auth, owner) => IDENTITY.kind !== "perspicax" || mayActOnPerson(auth, owner),
   audit: (auth, req, row) => appendAdminAction(DATA_DIR, { category: "security", ...row, actor: adminActorFor(auth, req) }),
@@ -24686,6 +24687,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       ...input,
       kind: input.kind as Parameters<typeof publishedPages.propose>[0]["kind"]
     }),
+    validatePageActions: validatePageActions(() => perspicaxMcp),
     getPage: (id) => publishedPages.get(id),
     getPageByAddress: (address) => publishedPages.open(address)?.page,
     pageOrigin: publishedPageOrigin,

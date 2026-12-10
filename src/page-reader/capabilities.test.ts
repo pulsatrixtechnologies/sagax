@@ -1018,3 +1018,20 @@ describe("connector.call (#3413 lot 7)", () => {
     expect(openUrl).not.toHaveBeenCalled();
   });
 });
+
+describe("action runs (page actions, lot 1)", () => {
+  const caps = { capabilities: { data: [], viewer: false, open: false, actions: [{ name: "renameTicket", label: "Rename", connector: "perspicax", tool: "cw_psa_write", operation: "update", resource: "service/tickets", targets: [42, 43], fields: { summary: "string" }, precondition: "expect" }] }, reads: [] };
+  const run = (ctx: ReturnType<typeof setup>, n: number, active = true) => ctx.broker.onMessage({
+    source: ctx.frame, origin: "null", userActivation: { isActive: active },
+    data: { type: CAP_MESSAGE, v: 1, id: n, cap: "actions.run", args: { name: "renameTicket", rowId: 42, requestId: `rename-ticket-000${n}`, values: { summary: `T${n}` }, expected: { summary: null } } },
+  });
+  const last = (ctx: ReturnType<typeof setup>) => (ctx.sent.filter((m) => m.type === CAP_RESULT_MESSAGE).at(-1) as { value?: Record<string, unknown> } | undefined)?.value;
+  const routes = (api: () => unknown) => ({ "/api/pages/page_12345678/capabilities": caps, "/api/pages/page_12345678/actions/run": api });
+
+  it("hands the page no server or product text when the run fails", async () => {
+    const ctx = setup({}, routes(() => new Refusal("SECRET-MARKER-9f3a", 502, "unavailable", { reason: "connector_refused" })));
+    await run(ctx, 1);
+    expect(JSON.stringify(ctx.sent)).not.toContain("SECRET-MARKER-9f3a");
+    expect(last(ctx)).toMatchObject({ state: "refused" });
+  });
+});

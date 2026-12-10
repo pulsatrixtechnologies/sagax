@@ -254,7 +254,15 @@ export const GUIDES: Guide[] = [
     title: "Publish an app to share",
     where: "bot tool propose_page; manage in the account menu > My apps (Mes apps)",
     keywords: "app apps application page web publier publish partager share lien link site html canevas canvas mes apps my apps",
-    text: "The bot proposes it with propose_page; the person reviews it on the card and decides whether to publish and who sees it (only them, the organization, or anyone with the link). Not available in rooms. Published apps are managed, shared or revoked in My apps, in the account menu.",
+    text: "The bot proposes it with propose_page; the person reviews it on the card and decides whether to publish and who sees it (only them, the organization, or anyone with the link). Not available in rooms. Published apps are managed, shared or revoked in My apps, in the account menu. For named edits from a private ConnectWise page, see the page-actions guide.",
+    refs: ["tool:propose_page"],
+  },
+  {
+    id: "page-actions",
+    title: "Let a private page edit ConnectWise rows",
+    where: "propose_page (HTML); the person's Share panel publishes it",
+    keywords: "pages actions write edit ticket title time entry note connectwise updateTimeNote renameTicket",
+    text: `Declare one application/sagax-capabilities+json block. Example: {"actions":[{"name":"updateTimeNote","label":"Update note","connector":"perspicax","tool":"cw_psa_write","operation":"update","resource":"time/entries","targets":[17],"fields":{"notes":"string"},"precondition":"expect"},{"name":"renameTicket","label":"Rename ticket","connector":"perspicax","tool":"cw_psa_write","operation":"update","resource":"service/tickets","targets":[42],"fields":{"summary":"string"},"precondition":"expect"}]}. Use the exact record ids the person wants editable. Keep original notes, ticket titles and edits out of HTML and shared state. Read each declared row with const row = await sagax.page.actions.read("updateTimeNote", 17). Use row.expected verbatim, including null. From the Save handler, call sagax.page.actions.run("updateTimeNote", {rowId:17, values:{notes:input.value}, expected:row.expected, requestId:crypto.randomUUID()}); for a ticket use renameTicket, rowId 42 and values:{summary:input.value}. Keep that key for the same intention, and use a new key only on a new Save. Disable editing if the row cannot be read. The person consents in Share when publishing or expanding the scope. The person and organization rules still apply, and colleagues cannot run these actions yet. Save shows Pending while sending or waiting for a card. The reader retries an already clicked Save after reconnect with the same key and expected value. Accepted carries the confirmed value. Refused carries the reason. Conflict carries the current value: keep the draft, show both, then let the person choose and click again with the new expected value. Unknown means check the row before another Save. actions.status(requestId) reads the known result. actions.subscribe(name, rowId, fn) listens for new reads: update a clean row only. Refresh never calls run. Revise with the same page_id. Both edits use the person's connector with no model turn.`,
     refs: ["tool:propose_page"],
   },
   {

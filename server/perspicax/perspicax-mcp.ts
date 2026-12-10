@@ -54,8 +54,9 @@ export {
 } from "./mcp-relay-protocol.ts";
 export { boardListRead, listSizeOf, routineRoleWriteStop } from "./mcp-role-policy.ts";
 export { type WatchableResource, watchableFrom } from "./mcp-watchable-resources.ts";
-import { resolutionProposal, closeNamesSentence, closeServedNames, readToolPages, resolveServedTool } from "../mcp/mcp-tool-resolve.ts";
-import { classifyProactiveActionKind } from "../proactive/proactive.ts";
+import { resolutionProposal, closeServedNames, readToolPages, resolveServedTool } from "../mcp/mcp-tool-resolve.ts";
+import { runPerspicaxRoutineSession, type PerspicaxRoutineSession } from "./perspicax-routine-session.ts";
+export type { PerspicaxRoutineSession } from "./perspicax-routine-session.ts";
 import { servedSpelling, unknownToolText, withCloseNames, twilioToolsOf, apiNamesOf, apiIdsOf, apiGroupsOf, reviewedReadsOf, parseMcpBody, withFailureWords, withElicitation, isGoForm } from "./perspicax-mcp-helpers.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { guardToolCall, type GuardOptions } from "../mcp/mcp-permissions.ts";
@@ -349,15 +350,6 @@ export interface PerspicaxRoleEvent {
 const VENDOR_TOOL = /^(cw_|sentinelone_|twilio_|x360recover_|bookstack_|voice_|connectwise_)/;
 function vendorWriteTool(name: string): boolean {
   return VENDOR_TOOL.test(name) || name === "flow_action";
-}
-
-/** One short-lived routine connection (withRoutineSession). */
-export interface PerspicaxRoutineSession {
-  /** Every tool the connection serves. */
-  tools: ReadonlySet<string>;
-  /** The served tools Perspicax marks read-only (readOnlyHint, or known reads). */
-  readOnly: ReadonlySet<string>;
-  call(name: string, args: Record<string, unknown>): Promise<PerspicaxToolAnswer>;
 }
 
 const key = (threadId: string, generation: string) => `${threadId}\u0000${generation}\u0000perspicax`;
@@ -934,7 +926,7 @@ export class PerspicaxMcp {
    * #4304: `via` "session" backs it with the person's own sign-in instead
    * (what they do themselves outside any turn, such as End call on a live
    * call's card). */
-  async withRoutineSession<T>(principalId: string, botId: string, signal: AbortSignal, fn: (session: PerspicaxRoutineSession) => Promise<T>, via: Entry["source"] = "delegation"): Promise<T | null> {
+  async withRoutineSession<T>(principalId: string, botId: string, signal: AbortSignal, fn: (session: PerspicaxRoutineSession) => Promise<T>, via: Entry["source"] = "delegation", confirm?: (message: string) => Promise<"allow" | "deny" | "timeout">): Promise<T | null> {
     const principal = principalId.trim();
     const link = this.options.link();
     const subject = principal ? this.options.subjectOf(principal) : null;
@@ -944,84 +936,10 @@ export class PerspicaxMcp {
     if (!source.ok) return null;
     const exchanged = await link.exchangeToken(source.token);
     if (!exchanged.ok) return null;
-    let session: string | null = null;
-    const rpc = async (method: string, params: Json): Promise<Json> => {
-      signal.throwIfAborted();
-      const id = `sagax-watch-${++this.nativeCalls}`;
-      const response = await this.fetcher(link.mcpEndpoint(), { method: "POST", redirect: "error", signal,
-        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${exchanged.token}`, ...(session ? { "mcp-session-id": session } : {}) },
-        body: JSON.stringify({ jsonrpc: "2.0", ...(method === "notifications/initialized" ? {} : { id }), method, params }) });
-      session = response.headers.get("mcp-session-id") ?? session;
-      const text = await response.text();
-      if (!response.ok) throw new Error(`Perspicax watch HTTP ${response.status}`);
-      if (method === "notifications/initialized") return {};
-      const body = parseMcpBody(text, id);
-      if (!isObject(body)) throw new Error("Perspicax watch returned an invalid MCP response.");
-      return body;
-    };
-    try {
-      await rpc("initialize", { protocolVersion: PERSPICAX_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: `Sagax proactive watch (${botId}; ${randomUUID()})`, version: this.options.version } });
-      await rpc("notifications/initialized", {});
-      // every page, with the read-only marks of each (a partial catalog decides no name)
-      const readCatalog = async (): Promise<{ names: Set<string>; readOnly: Set<string> }> => {
-        const pages: Json[] = [];
-        const names = new Set(await readToolPages(async (cursor) => {
-          const body = await rpc("tools/list", cursor ? { cursor } : {});
-          const result = isObject(body.result) ? body.result : null;
-          if (!result || !Array.isArray(result.tools)) throw new Error("Perspicax watch returned an invalid tool list.");
-          pages.push(body);
-          return { names: result.tools.filter(isObject).map((tool) => String(tool.name)), nextCursor: result.nextCursor };
-        }));
-        return { names, readOnly: new Set([...pages.flatMap((page) => perspicaxReadOnlyToolsOf(page)), ...[...names].filter((name) => PERSPICAX_READ_ONLY_TOOLS.has(name))]) };
-      };
-      const first = await readCatalog();
-      const tools = first.names;
-      const readOnly = first.readOnly;
-      const read = (body: Json): PerspicaxToolAnswer => {
-        if (isObject(body.error)) return { ok: false, code: "rpc_error", error: typeof body.error.message === "string" ? body.error.message : "Perspicax refused the call" };
-        const result = isObject(body.result) ? body.result : {};
-        let value: unknown = result.structuredContent;
-        if (value === undefined && Array.isArray(result.content)) {
-          const block = result.content.find((item): item is Json => isObject(item) && item.type === "text");
-          try { value = typeof block?.text === "string" ? (JSON.parse(block.text) as unknown) : null; } catch { value = block?.text ?? null; }
-        }
-        return { ok: true, isError: result.isError === true, value: value ?? null };
-      };
-      const hinted = (body: Json, close: string[]): PerspicaxToolAnswer => read(withCloseNames(body, close) as Json);
-      // #4837: the same semantics as the relay and the remote proxy. A call
-      // answered only by "unknown tool" ran nothing: the whole catalog is read
-      // again once; an exact name now served is sent once more as it is; a
-      // name it resolves to is sent once when it is a read (this session
-      // sends no write under a name it chose); a failed retry and a name
-      // that fits nothing list the close served names. Any other failure is
-      // never retried.
-      const call = async (name: string, args: Json): Promise<PerspicaxToolAnswer> => {
-        try {
-          const resolved = resolveServedTool(name, tools);
-          const sent = resolved.kind === "exact" || resolved.kind === "folded" ? resolved.name : name;
-          const body = await rpc("tools/call", { name: sent, arguments: args });
-          if (unknownToolText(body, sent) === undefined) return read(body);
-          const fresh = await readCatalog();
-          tools.clear(); for (const tool of fresh.names) tools.add(tool);
-          readOnly.clear(); for (const tool of fresh.readOnly) readOnly.add(tool);
-          const close = closeServedNames(name, tools);
-          const found = resolveServedTool(name, tools);
-          if (found.kind === "none") return hinted(body, close);
-          if (found.name !== name && !readOnly.has(found.name) && classifyProactiveActionKind({ tool: found.name }) !== "read") {
-            return { ok: false, code: "rpc_error", error: `Not sent: ${found.name} is not a read tool.${closeNamesSentence(close)}` };
-          }
-          const again = await rpc("tools/call", { name: found.name, arguments: args });
-          return hinted(again, close);
-        } catch (error) {
-          if (signal.aborted) throw error;
-          return { ok: false, code: "unreachable", error: error instanceof Error ? error.message.slice(0, 160) : "Perspicax is unavailable" };
-        }
-      };
-      return await fn({ tools, readOnly, call });
-    } finally {
-      if (session) await this.fetcher(link.mcpEndpoint(), { method: "DELETE", redirect: "error", signal: AbortSignal.timeout(200), headers: { authorization: `Bearer ${exchanged.token}`, "mcp-session-id": session } }).then(response => response.body?.cancel()).catch(reportBackgroundError);
-      void link.revokeExchanged(exchanged.token).catch(reportBackgroundError);
-    }
+    return runPerspicaxRoutineSession({
+      link, token: exchanged.token, botId, signal, fn, confirm, nextCallId: () => ++this.nativeCalls,
+      fetcher: this.fetcher, version: this.options.version, protocolVersion: PERSPICAX_PROTOCOL_VERSION,
+    });
   }
 
   /** Exchange the speaker's access for the account's one main connection

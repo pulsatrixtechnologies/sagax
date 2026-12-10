@@ -3720,6 +3720,12 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "fr": {
+      "pages.actions.scope": "c3d0c00d85909be68df0a34ce0399f30759737a09de2a483c6bf451cfd28c7f8",
+      "pages.actions.renameTicket": "a88213312ccfd6a398a51daebd1f91523fda80b07c37152a16530e4bda79d88e",
+      "pages.actions.updateTimeNote": "28fd2d2c13df3791e23d483692e7659ec2531cf6265e6ad4181ca659adc56aec",
+      "pages.actions.added": "e4359d4c550c226eb32b9b18031dc223b8a60c973905c3c5605198e1597f2b88",
+      "pages.actions.consent": "7b9aec815b616c8f801c287345371e88508612a495e22bf126ee732c7e52de86",
+      "pages.actions.publishPrivate": "a8d710c73b1f983055ecec333dc9fa1021298e38e9f5f01bce3e71695c66cfb7",
       "goalRun.action.stopping": "bbe8574175aba84f29afa398a91f00ad7598ff0b98e3ae1ddc5473d1b8c0b0ee",
       "goalRun.steps.label": "bd94cd19caaa471e6a0e53d45cbde3d32b1af50a10948f53b2d18560099780b7",
       "goalRun.steps.upcoming": "5f1a2542e4e4ca5ed784e15fb756dbfc32f4b68ae08bc1d44f957761566c8c41",

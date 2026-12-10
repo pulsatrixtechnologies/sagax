@@ -75,6 +75,7 @@
 // (each reader their own, nobody else, the page's person included).
 //   "store": ["votes"]   or   "store": { "votes": "signed_in", "prefs": { "scope": "reader" } }
 
+import { parsePageActions, type PageAction } from "./page-actions.ts";
 import { STATE_DEFAULT_LEVEL, STATE_WRITE_LEVELS, type StateWriteLevel } from "./page-state.ts";
 
 export const PAGE_CAPABILITIES_TYPE = "application/sagax-capabilities+json";
@@ -97,7 +98,7 @@ export const CAP_TAKEN_MESSAGE = "sagax-cap-taken";
 export const CAP_WAIT_MS = 10_000;
 
 /** The calls a page may make. */
-export const PAGE_CAP_CALLS = ["data.read", "viewer.get", "open", "files.download", "store.get", "store.list", "store.put", "store.delete", "model.ask", "files.add", "files.list", "files.get", "files.remove", "page.propose", "connector.call"] as const;
+export const PAGE_CAP_CALLS = ["data.read", "viewer.get", "open", "files.download", "store.get", "store.list", "store.put", "store.delete", "model.ask", "files.add", "files.list", "files.get", "files.remove", "page.propose", "connector.call", "actions.read", "actions.run", "actions.status"] as const;
 export type PageCapCall = (typeof PAGE_CAP_CALLS)[number];
 /** #3657: the calls whose answer may wait on the reader (an Ask first card,
  * a link card) in an app released before the wrapper said taken. Behind a
@@ -173,6 +174,7 @@ export interface PageCapabilities {
   /** Lot 7: the reader's own connectors the page may call, each with its
    * tools, by exact name (no wildcard). */
   connectors?: Record<string, string[]>;
+  actions?: PageAction[];
 }
 
 /** connector.call (lot 7, decided 2026-11-10): the page calls a tool of
@@ -568,7 +570,8 @@ export function parsePageCapabilities(value: unknown): PageCapabilities | null {
     ? [...new Set(record.files.filter((name): name is PageCapFile => typeof name === "string" && FILE_SET.has(name)))]
     : [];
   const store = parsePageStore(record.store);
-  return { data, viewer: record.viewer === true, open: record.open === true, files, ...(store ? { store } : {}), ...(record.model === true ? { model: true as const } : {}), ...(record.propose === true ? { propose: true as const } : {}), ...connectorsOf(record.connectors) };
+  const actions = parsePageActions(record.actions);
+  return { data, viewer: record.viewer === true, open: record.open === true, files, ...(store ? { store } : {}), ...(record.model === true ? { model: true as const } : {}), ...(record.propose === true ? { propose: true as const } : {}), ...connectorsOf(record.connectors), ...(actions ? { actions } : {}) };
 }
 
 function connectorsOf(value: unknown): { connectors?: Record<string, string[]> } {
@@ -576,10 +579,25 @@ function connectorsOf(value: unknown): { connectors?: Record<string, string[]> }
   return connectors ? { connectors } : {};
 }
 
+const PAGE_CAPABILITIES_BLOCK = /<script\b[^>]*\btype\s*=\s*["']?application\/sagax-capabilities\+json["']?[^>]*>([\s\S]*?)<\/script\s*>/;
+
+export function pageActionDeclarationValid(html: string): boolean {
+  const blocks = [...html.matchAll(new RegExp(PAGE_CAPABILITIES_BLOCK, "gi"))];
+  const declarations = blocks.flatMap((match) => {
+    try {
+      const value = JSON.parse(match[1]!);
+      return value && Object.hasOwn(value, "actions") ? [value.actions] : [];
+    } catch {
+      return [];
+    }
+  });
+  return declarations.length === 0 || (blocks.length === 1 && parsePageActions(declarations[0]) !== null);
+}
+
 /** The declaration in a page's HTML: its first capabilities block, or null
  * when it has none (or one that is not JSON). Pure. */
 export function pageCapabilitiesOf(html: string): PageCapabilities | null {
-  const match = /<script\b[^>]*\btype\s*=\s*["']?application\/sagax-capabilities\+json["']?[^>]*>([\s\S]*?)<\/script\s*>/i.exec(html);
+  const match = new RegExp(PAGE_CAPABILITIES_BLOCK, "i").exec(html);
   if (!match) return null;
   try {
     return parsePageCapabilities(JSON.parse(match[1]!));
@@ -590,14 +608,14 @@ export function pageCapabilitiesOf(html: string): PageCapabilities | null {
 
 /** Whether a declaration grants anything at all. Pure. */
 export function pageCapabilitiesAny(caps: PageCapabilities | null | undefined): caps is PageCapabilities {
-  return Boolean(caps && (caps.data.length || caps.viewer || caps.open || (caps.files ?? []).length > 0 || Object.keys(caps.store ?? {}).length > 0 || caps.model === true || caps.propose === true || Object.keys(caps.connectors ?? {}).length > 0));
+  return Boolean(caps && (caps.data.length || caps.viewer || caps.open || (caps.files ?? []).length > 0 || Object.keys(caps.store ?? {}).length > 0 || caps.model === true || caps.propose === true || Object.keys(caps.connectors ?? {}).length > 0 || (caps.actions?.length ?? 0) > 0));
 }
 
 /** Whether a declaration lets the page do more than read: keep documents,
  * take files the reader adds, ask a model, propose a version or call a
  * connector (#3413 lots 3 to 7). Its panel says what the page may do. Pure. */
 export function pageCapabilitiesAct(caps: PageCapabilities | null | undefined): boolean {
-  return Boolean(caps && ((caps.files ?? []).includes("add") || Object.keys(caps.store ?? {}).length > 0 || caps.model === true || caps.propose === true || Object.keys(caps.connectors ?? {}).length > 0));
+  return Boolean(caps && ((caps.files ?? []).includes("add") || Object.keys(caps.store ?? {}).length > 0 || caps.model === true || caps.propose === true || Object.keys(caps.connectors ?? {}).length > 0 || (caps.actions?.length ?? 0) > 0));
 }
 
 /** Whether a declaration hands the page the reader's personal data (`data`,
@@ -605,7 +623,7 @@ export function pageCapabilitiesAct(caps: PageCapabilities | null | undefined): 
  * keeps what other readers read (its shared state, a shared store
  * collection, files, a proposal) read only. Pure. */
 export function pageCapabilitiesPersonal(caps: PageCapabilities | null | undefined): boolean {
-  return Boolean(caps && (caps.data.length > 0 || Object.keys(caps.connectors ?? {}).length > 0));
+  return Boolean(caps && (caps.data.length > 0 || Object.keys(caps.connectors ?? {}).length > 0 || (caps.actions?.length ?? 0) > 0));
 }
 
 /** A call the frame posted, checked, or null. Pure: the wrapper trusts no
@@ -640,6 +658,8 @@ export function pageCapCallId(data: unknown): number | null {
  * connector and `tool`). Pure. */
 export function pageCapGranted(caps: PageCapabilities | null | undefined, cap: PageCapCall, source?: string, tool?: string): boolean {
   if (!caps) return false;
+  if (cap === "actions.status") return Boolean(caps.actions?.length);
+  if (cap === "actions.run" || cap === "actions.read") return caps.actions?.some((action) => action.name === source) === true;
   if (cap === "connector.call") return typeof source === "string" && typeof tool === "string" && Boolean(caps.connectors) && Object.prototype.hasOwnProperty.call(caps.connectors, source) && caps.connectors![source]!.includes(tool);
   if (cap === "data.read") return typeof source === "string" && (caps.data as string[]).includes(source);
   if (cap.startsWith("store.")) return typeof source === "string" && Boolean(caps.store) && Object.prototype.hasOwnProperty.call(caps.store, source);

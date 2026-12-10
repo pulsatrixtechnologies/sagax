@@ -1,3 +1,4 @@
+import { connectorCallActs } from "../../shared/connector-call.ts";
 // The calls of a page's capability bridge that keep or act on something
 // (#3413 lots 3 to 7, shared/page-capabilities.ts). server/routes/page-data.ts
 // has already checked the reader (signed in, may read the page) and chosen the
@@ -129,7 +130,7 @@ export interface PageCapCallDeps {
      * organization's, and their one Full access decision. */
     verdict(viewer: NonNullable<PageViewer>, call: { tool: string; mcpTool: string; summary: string; input: string; readOnly: boolean }): PageActVerdict;
     /** Every call, in the reader's action journal. */
-    journal?(input: { viewer: NonNullable<PageViewer>; pageId: string; mcpTool: string; summary: string; decision: "auto-approved" | "user-approved" | "auto-denied"; source: "connector-read" | "full-access" | "user" | "custom-rule" | "custom-rule-deny" }): void;
+    journal?(input: { viewer: NonNullable<PageViewer>; pageId: string; mcpTool: string; summary: string; decision: "auto-approved" | "user-approved" | "auto-denied"; source: "connector-read" | "full-access" | "user" | "custom-rule" | "custom-rule-deny" | "publication" }): void;
   };
   /** #6378: a connector read the page's own person just made, which their
    * page's data schedule runs again. */
@@ -157,6 +158,7 @@ export interface PageCapCallContext {
   who: { by: string; owner: boolean };
   role: StateRole;
   caps: PageCapabilities | null;
+  namedActionsOnly?: boolean;
   version: number | undefined;
   lang: "fr" | "en";
 }
@@ -293,6 +295,7 @@ export function createPageCapCalls(deps: PageCapCallDeps): { handle(ctx: PageCap
     const body = await ctx.readBody(ctx.req) as Record<string, unknown> | null;
     const outcome = await runPageConnectorCall(deps, {
       caps: ctx.caps,
+      namedActionsOnly: ctx.namedActionsOnly,
       version: ctx.version,
       scopeId: ctx.page.id,
       person: ctx.who.by,
@@ -334,6 +337,7 @@ export async function runPageConnectorCall(
   deps: Pick<PageCapCallDeps, "connectors" | "approvals">,
   env: {
     caps: PageCapabilities | null;
+    namedActionsOnly?: boolean;
     version: number | undefined;
     scopeId: string;
     person: string;
@@ -365,6 +369,13 @@ export async function runPageConnectorCall(
     return { kind: "refuse", status: target.reason === "no_connector" || target.reason === "no_tool" ? 404 : 503, code: target.reason === "no_connector" || target.reason === "no_tool" ? "not_found" : "unavailable", extra: { error: said } };
   }
   const { account, entry, toolId, mcpTool, outbound } = target;
+  if (env.namedActionsOnly || env.caps.actions || (env.unattended && !outbound)) {
+    // A mixed connector can carry the actual verb in its arguments.
+    const selectors = args as Record<string, unknown>;
+    const acts = [selectors.method, selectors.operation, selectors.action]
+      .some((selector) => typeof selector === "string" && connectorCallActs(selector));
+    if (outbound || acts) return { kind: "refuse", status: 403, code: "not_declared" };
+  }
   const summary = `${entry.name}: ${toolId} (${account.label})`;
   const journal = (decision: "auto-approved" | "user-approved" | "auto-denied", source: "connector-read" | "full-access" | "user" | "custom-rule" | "custom-rule-deny") => {
     try {
@@ -378,7 +389,7 @@ export async function runPageConnectorCall(
     return { kind: "refuse", status: 403, code: "denied", extra: { reason: org ? "org_rule" : "person_rule", error: org ? (fr ? "Ton organisation refuse cet appel." : "Your organization refuses this call.") : (fr ? "Ta propre règle refuse cet appel." : "Your own rule refuses this call.") } };
   }
   // a change starts from the reader's own click in the page
-  if (outbound && body?.click !== true) return { kind: "refuse", status: 400, code: "bad_request", extra: { error: fr ? "Un changement part d'un clic dans la page." : "A change starts from a click in the page." } };
+  if (outbound && (body?.click !== true || env.unattended)) return { kind: "refuse", status: 400, code: "bad_request", extra: { error: fr ? "Un changement part d'un clic dans la page." : "A change starts from a click in the page." } };
   // as for their bot: a rule's Ask first, else a change below Full access
   // (or held at Full) asks; an Allow rule of theirs lets it run
   const card = verdict.rule === "ask" || (outbound && verdict.rule !== "allow" && !verdict.acts);

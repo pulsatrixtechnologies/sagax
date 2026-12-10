@@ -803,6 +803,7 @@ export interface PublishedPageRouteDeps {
    * server, or on a one-person server a paired session that is not the
    * computer's owner (computerOwner in server/index.ts). */
   isPerson(auth: RequestAuth): boolean;
+  mayConsentActions?(auth: RequestAuth): boolean;
   /** Where links point: the server's public address, else the request's. */
   origin(req: IncomingMessage): string;
   reachable(origin: string): boolean;
@@ -1086,7 +1087,9 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     if (access === "link" && !deps.pages.policy().linkSharing) return json(res, 403, LINK_SHARING_OFF);
     const expiry = validExpiry(body!.expiresAt, now());
     if (!expiry.ok) return json(res, 400, { error: "expiresAt: a future time within a year, or null.", code: "bad_expiry" });
-    return answer(deps.pages.publish(page.id, { version, access: access as PageAccess, expiresAt: expiry.value, ...(by ? { by } : {}) }));
+    return answer(deps.pages.publish(page.id, { version, access: access as PageAccess, expiresAt: expiry.value, ...(by ? { by } : {}),
+      ...(typeof body!.actionFingerprint === "string" && deps.mayConsentActions?.(auth) ? { actionFingerprint: body!.actionFingerprint } : {}),
+    }));
   };
 }
 

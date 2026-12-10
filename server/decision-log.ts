@@ -87,6 +87,7 @@ export type DecisionSource =
   | "rule"
   | "model"
   | "user"
+  | "publication"
   | "connector-scope"
   | "outbound"
   | "team-memory"

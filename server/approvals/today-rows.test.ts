@@ -117,6 +117,8 @@ describe("settlePersonRequestCard: marked handled (#2689, #3543)", () => {
     const rows: Record<string, TodayMessage[]> = { conv: [{ id: "m1", at: 100, attention: card() }] };
     const { deps: base, patched, told } = settleDeps(rows);
     expect(settlePersonRequestCard({ ...base, isViewers: () => false }, "b1", "conv", "m1")).toBe(false);
+    // a thread that is not a conversation of the bot named with it
+    expect(settlePersonRequestCard({ ...base, threads: () => [{ threadId: "other" }] }, "b1", "conv", "m1")).toBe(false);
     expect(settlePersonRequestCard(base, "b1", "conv", "missing")).toBe(false);
     expect(settlePersonRequestCard(base, "b1", "conv", "m1")).toBe(true);
     expect(patched[0]?.patch.attention?.handledAt).toBe(500);

@@ -69,7 +69,9 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
           threadId: input.threadId,
           server: server.name,
           spec: stdioSpec,
-          before: () => host.syncPluginsForTurn(person, input.generation, input.botId),
+          // A built-in's files are on the image (dir ""): nothing to copy, so
+          // its start never waits on the person's plugin copy.
+          ...(server.dir === "" ? {} : { before: () => host.syncPluginsForTurn(person, input.generation, input.botId) }),
         });
         reserved.add(server.name);
         pending.push({ name: server.name, spec: stdioSpec });

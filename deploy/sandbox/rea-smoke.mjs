@@ -1,19 +1,44 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { REA_PLUGIN } from "../../shared/builtin-plugins.ts";
 
+// What the provisioner gives a sandbox (server/sandbox/user-sandbox-spec.ts,
+// sandboxContainerSpec; deploy/sandbox/rea-smoke.test.ts keeps the two equal):
+// a clean environment, not the build's, /workspace as HOME and working
+// folder, 1024 open files, no core files. A build step cannot make the root
+// read-only, so the run is followed by a scan for files written outside
+// /workspace and /tmp: the read-only root of a real sandbox would refuse them.
+const SANDBOX_ENV = {
+  HOME: "/workspace",
+  LANG: "C.UTF-8",
+  PATH: "/workspace/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+  SAGAX_ENVIRONMENT: "user-sandbox",
+};
+const SANDBOX_NOFILE = 1024;
+const MARKER = "/tmp/rea-smoke-marker";
+
+function writesOutsideScratch() {
+  const scan = spawnSync("find", [
+    "/", "-xdev", "(", "-path", "/workspace", "-o", "-path", "/tmp", "-o", "-path", "/proc", "-o", "-path", "/sys", "-o", "-path", "/dev", "-o", "-path", "/run", ")", "-prune",
+    "-o", "-newer", MARKER, "-not", "-type", "d", "-print",
+  ], { encoding: "utf8" });
+  return scan.stdout.split("\n").filter(Boolean);
+}
+
 async function checkRea() {
   const { command, args, env } = REA_PLUGIN.sandboxSpec;
+  spawnSync("touch", [MARKER]);
   const start = performance.now();
-  const child = spawn(command, args, {
-    env: { ...process.env, ...env },
+  const child = spawn("sh", ["-c", `ulimit -n ${SANDBOX_NOFILE} && ulimit -c 0 && exec "$@"`, "sh", command, ...args], {
+    env: { ...SANDBOX_ENV, ...env },
+    cwd: "/workspace",
     stdio: ["pipe", "pipe", "inherit"],
   });
   const exited = once(child, "close");
   const output = createInterface({ input: child.stdout, crlfDelay: Infinity });
-  const deadline = setTimeout(() => child.kill("SIGKILL"), 10_000);
+  const deadline = setTimeout(() => child.kill("SIGKILL"), 20_000);
   const send = (frame) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...frame }) + "\n");
   try {
     child.stdin.on("error", () => {}); // Process exit is checked below.
@@ -44,6 +69,8 @@ async function checkRea() {
         child.stdin.end();
         const [code, signal] = await exited;
         assert.equal(code, 0, `REA exited with ${signal ?? code}`);
+        const stray = writesOutsideScratch();
+        assert.deepEqual(stray, [], `REA wrote outside /workspace and /tmp (a read-only root refuses it): ${stray.slice(0, 5).join(", ")}`);
         return;
       }
     }

@@ -21,6 +21,9 @@ export interface StdioStartEndDetail {
   exitCode?: number | null;
   signal?: string | null;
   stderr?: string;
+  /** Where the start was when it ran out of time (the relay's own note, no
+   * paths): shown when the process left no exit code. */
+  phase?: string;
 }
 
 /** Status and optional scrubbed stderr for notices and the connections row. */
@@ -160,7 +163,7 @@ export function stdioStartStatus(detail: StdioStartEndDetail): string {
     return typeof code === "number" ? `signal ${signal} (exit code ${code})` : `signal ${signal}`;
   }
   if (typeof code === "number") return `exit code ${code}`;
-  return "exited";
+  return detail.phase ? `no answer, ${detail.phase}` : "exited";
 }
 
 /** Structured status and scrubbed tail for notices and the connections row. */
@@ -204,7 +207,7 @@ export function stdioStartLogFragment(detail: StdioStartEndDetail, secrets: stri
     ? `signal ${signal}`
     : typeof code === "number"
       ? `exit ${code}`
-      : "exited";
+      : detail.phase ? `no answer, ${detail.phase}` : "exited";
   const first = detail.stderr
     ? scrubStdioStartText(detail.stderr, secrets).split("\n").map((line) => line.trim()).filter(Boolean)[0]
     : undefined;

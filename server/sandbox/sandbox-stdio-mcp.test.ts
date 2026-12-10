@@ -268,6 +268,39 @@ describe("SandboxStdioRelay", () => {
     relay.stop();
   });
 
+  it("says where a warm that never answered was stuck, without an exit code [D-20261209-029]", async () => {
+    const logged: Array<{ detail: { status: string }; endDetail?: { phase?: string } }> = [];
+    let release!: () => void;
+    const copy = new Promise<void>((resolve) => { release = resolve; });
+    const hanging = () => new Duplex({ read() {}, write(_chunk, _encoding, callback) { callback(); } });
+    const relay = new SandboxStdioRelay({
+      open: async () => hanging(),
+      warmMs: 60,
+      onStartFailure: ({ detail, endDetail }) => logged.push({ detail, ...(endDetail ? { endDetail } : {}) }),
+    });
+    // the plugin copy outlasts the budget: the process was never launched
+    relay.warm({ ...base, before: () => copy });
+    await expect.poll(() => logged.length, { timeout: 2_000 }).toBe(1);
+    expect(logged[0]!.endDetail?.phase).toContain("stopped at: plugin files");
+    expect(logged[0]!.detail.status).toContain("no answer, ");
+    expect(logged[0]!.detail.status).toContain("plugin files");
+    // the copy ends late: the launched process is closed as too late, and the
+    // line names the stage it ended in
+    release();
+    await expect.poll(() => logged.length, { timeout: 2_000 }).toBe(2);
+    expect(logged[1]!.endDetail?.phase).toContain("stopped at: first answer");
+    expect(logged[1]!.endDetail?.phase).toContain("plugin files");
+    relay.stop();
+  });
+
+  it("a built-in start log line carries exit code and scrubbed stderr, not a bare exited [D-20261209-029]", async () => {
+    const { stdioStartLogFragment } = await import("./stdio-mcp-start-detail.ts");
+    const line = stdioStartLogFragment({ exitCode: 1, stderr: "boot\nFATAL token sk-fake-secret-value-123456 refused\n" }, ["sk-fake-secret-value-123456"]);
+    expect(line).toBe("exit 1: boot");
+    expect(stdioStartLogFragment({ phase: "12 s in, stopped at: environment" })).toBe("no answer, 12 s in, stopped at: environment");
+    expect(stdioStartLogFragment({})).toBe("exited");
+  });
+
   it("sends notifications/initialized before tools/list on a warm (#5976)", async () => {
     const seen: string[] = [];
     const enforcing = (): Duplex => {

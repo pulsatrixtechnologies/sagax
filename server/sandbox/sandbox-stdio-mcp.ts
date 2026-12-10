@@ -136,6 +136,33 @@ export class StdioRelayError extends Error {
   }
 }
 
+/** Where a start is, for the failure line when it never answers. */
+interface StartTrace {
+  startedAt: number;
+  stage: "plugin files" | "environment" | "first answer";
+  stageAt: number;
+  /** Seconds spent in each finished stage. */
+  spent: string[];
+}
+
+function startTrace(now: number): StartTrace {
+  return { startedAt: now, stage: "plugin files", stageAt: now, spent: [] };
+}
+
+function traceStage(trace: StartTrace | undefined, stage: StartTrace["stage"], now: number): void {
+  if (!trace) return;
+  trace.spent.push(`${trace.stage} ${Math.max(0, Math.round((now - trace.stageAt) / 1000))} s`);
+  trace.stage = stage;
+  trace.stageAt = now;
+}
+
+/** One short sentence: the stage it was in and what the earlier ones took. */
+export function describeStartTrace(trace: StartTrace, now: number): string {
+  const total = Math.max(0, Math.round((now - trace.startedAt) / 1000));
+  const earlier = trace.spent.length ? ` (${trace.spent.join(", ")})` : "";
+  return `${total} s in, stopped at: ${trace.stage}${earlier}`;
+}
+
 interface Session {
   stream: Duplex;
   fingerprint: string;
@@ -159,6 +186,8 @@ interface Session {
   ready?: Promise<Frame>;
   /** #3623: the kept copy this session's answers refresh. */
   keptKey: string;
+  /** The warm's progress, for a failure that leaves no exit code. */
+  trace?: StartTrace;
 }
 
 /** #3623: what the relay keeps of one server of one person between turns. */
@@ -482,14 +511,17 @@ export class SandboxStdioRelay {
     let timedOut = false;
     const warmMs = this.options.warmMs ?? START_WARM_MS;
     const startedAt = this.now();
+    const trace = startTrace(startedAt);
     const rememberTimeout = () => {
       if (this.recentStartFailure(input.principalId, input.server, fingerprint)) return;
       const failure = new StdioRelayError("The MCP server did not answer in time.", "timeout");
-      const detail: StdioStartFailureDetail = { status: "timeout" };
+      const endDetail: StdioStartEndDetail = { phase: describeStartTrace(trace, this.now()) };
+      const detail: StdioStartFailureDetail = stdioStartFailureParts(endDetail);
       this.startFailures.set(this.failureKey(input.principalId, input.server, fingerprint), {
         at: this.now(),
         error: failure,
         detail,
+        endDetail,
         secrets: stdioStartSecrets(input.spec),
       });
       this.kept.delete(keptKey);
@@ -500,14 +532,21 @@ export class SandboxStdioRelay {
         threadId: input.threadId,
         error: failure,
         detail,
+        endDetail,
         secrets: stdioStartSecrets(input.spec),
       });
+    };
+    // A process that was never heard from leaves no exit report: say where
+    // the start was instead, so the close is not a bare "exited".
+    const closeUnanswered = (live: Session, why: string) => {
+      if (!live.closed && !live.answered && !live.endDetail) live.endDetail = { phase: describeStartTrace(trace, this.now()) };
+      this.close(key, live, why);
     };
     const timer = setTimeout(() => {
       timedOut = true;
       // End a hung tools/list after initialize answered (#6000): close so
       // pending requests reject, without marking a start failure (answered).
-      if (session && !session.closed) this.close(key, session, session.answered ? "warm budget" : "exited");
+      if (session && !session.closed) closeUnanswered(session, session.answered ? "warm budget" : "exited");
       // open() still pending: remember now so turns leave the server out
       // without waiting for a hung environment (#5976).
       else if (!session) rememberTimeout();
@@ -517,9 +556,9 @@ export class SandboxStdioRelay {
     try {
       // The timer covers open() too: a hung environment must not sit forever
       // and then still count as a fresh start (#5976).
-      session = await this.session(key, keptKey, input.principalId, input.server, input.spec, true, input.botId, hello, input.before);
+      session = await this.session(key, keptKey, input.principalId, input.server, input.spec, true, input.botId, hello, input.before, trace);
       if (pastBudget()) {
-        if (session && !session.closed) this.close(key, session, "exited");
+        if (session && !session.closed) closeUnanswered(session, "exited");
         throw new StdioRelayError("The MCP server did not answer in time.", "timeout");
       }
       if (session.closed) throw session.failure ?? new StdioRelayError("The MCP server stopped.", "stopped");
@@ -636,7 +675,7 @@ export class SandboxStdioRelay {
   /** The live session of `key`, opened when missing. `hello`: the engine's
    * initialize (under a relay id), sent first on a new process; the
    * session's `ready` is its answer. */
-  private async session(key: string, keptKey: string, principalId: string, server: string, spec: SandboxStdioSpec, fresh: boolean, botId?: string, hello?: Frame, before?: () => Promise<void>): Promise<Session> {
+  private async session(key: string, keptKey: string, principalId: string, server: string, spec: SandboxStdioSpec, fresh: boolean, botId?: string, hello?: Frame, before?: () => Promise<void>, trace?: StartTrace): Promise<Session> {
     const fingerprint = stdioFingerprint(spec);
     const current = this.sessions.get(key);
     if (current && !current.closed && current.fingerprint === fingerprint && !fresh && !hello) return current;
@@ -648,10 +687,13 @@ export class SandboxStdioRelay {
       // #4394: what the process needs in the environment first (a plugin's
       // files): only a start waits for it, never a kept answer
       if (before) await before();
+      traceStage(trace, "environment", this.now());
       const stream = await this.options.open(principalId, spec, botId);
+      traceStage(trace, "first answer", this.now());
       const session: Session = {
         stream, fingerprint, pending: new Map(), buffer: Buffer.alloc(0), lastUsed: this.now(), closed: false, firstLine: true, answered: false,
         principalId, server, keptKey, secrets: stdioStartSecrets(spec),
+        ...(trace ? { trace } : {}),
       };
       if (this.opening.get(key) !== opening) {
         // a newer start (another initialize or command) took this key meanwhile

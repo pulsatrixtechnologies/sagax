@@ -210,6 +210,9 @@ const heldLocks = new Set();
 /** Tokens of the leases this process holds now. */
 const liveTokens = new Set();
 let sqliteModule;
+/** What this process learned of the directory lock: a reason once, and one log line each. */
+const lockFailures = new Map();
+const lockFailureLines = new Set();
 
 function databaseSync() {
   if (sqliteModule === undefined) {
@@ -224,6 +227,32 @@ function databaseSync() {
 
 function lockPathFor(leasePath) {
   return `${leasePath}${LOCK_SUFFIX}`;
+}
+
+/** Why a lock cannot be taken, in the module's own words, or null when it is busy. */
+function lockFailureReason(error) {
+  if (lockIsBusy(error)) return null;
+  switch (error?.code) {
+    case "EPERM":
+    case "EACCES":
+      return "another account owns the lock file";
+    case "EMFILE":
+    case "ENFILE":
+      return "this process has no free file descriptor for it";
+    case "ENOTDIR":
+    case "EISDIR":
+    case "ENAMETOOLONG":
+    case "ENOMEM":
+      return "the path cannot hold it";
+    case "ERR_SQLITE_ERROR": {
+      // SQLite errors carry their own code (26: not a database) and message.
+      const message = String(error?.message ?? error);
+      if (Number(error?.errcode) === 26 || /is not a database/i.test(message)) return "the lock file is not a database";
+      return `SQLite cannot open it (${message.slice(0, 200)})`;
+    }
+    default:
+      return String(error?.message ?? error).slice(0, 200) || "unknown reason";
+  }
 }
 
 function lockIsBusy(error) {
@@ -245,13 +274,34 @@ function releaseDirectoryLock(db) {
 }
 
 /**
+ * A lock that cannot be taken for any reason other than "busy" leaves the
+ * server running on the record protocol alone, as before the lock (#5961).
+ * That is now said once per run: the same reason for the same lease makes one
+ * line, another reason its own line. No line names the data directory or the
+ * account, so it is safe for the server's log.
+ */
+function noteDirectoryLockFailure(path, reason) {
+  const seen = lockFailures.get(path);
+  if (seen === reason) return;
+  lockFailures.set(path, reason);
+  const line = `[data-dir-lease] Sagax runs without its directory lock (${reason}); the data-directory lease record alone decides who holds the directory.`;
+  if (lockFailureLines.has(line)) return;
+  lockFailureLines.add(line);
+  console.warn(line);
+}
+
+/**
  * The open lock connection, "busy" when a live process holds the lock, or
  * null when no lock can be taken here (no SQLite, a file that cannot be
- * locked): the record protocol alone then applies, as before the lock.
+ * locked): the record protocol alone then applies, as before the lock. Every
+ * such case is reported once through noteDirectoryLockFailure().
  */
 function takeDirectoryLock(leasePath) {
   const DatabaseSync = databaseSync();
-  if (!DatabaseSync) return null;
+  if (!DatabaseSync) {
+    noteDirectoryLockFailure(leasePath, "this build has no SQLite module");
+    return null;
+  }
   let db;
   try {
     db = new DatabaseSync(lockPathFor(leasePath));
@@ -259,7 +309,10 @@ function takeDirectoryLock(leasePath) {
     db.exec("BEGIN EXCLUSIVE");
   } catch (error) {
     closeQuietly(db);
-    return lockIsBusy(error) ? "busy" : null;
+    if (lockIsBusy(error)) return "busy";
+    const reason = lockFailureReason(error);
+    noteDirectoryLockFailure(leasePath, reason);
+    return null;
   }
   heldLocks.add(db);
   return db;

@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { acquireDataDirLease } from "./data-dir-lease.ts";
 
@@ -187,4 +187,81 @@ describe("Sagax data-directory lease", () => {
     expect(() => acquireDataDirLease(dir)).toThrow(/lease is invalid.*refusing to start/i);
     expect(readFileSync(path, "utf8")).toBe("not-json\n");
   });
+
+  it("says once that it runs without the directory lock when the lock file is not a database, and keeps going", () => {
+    // A lock file some other tool replaced with a plain file: SQLite cannot
+    // take it (not a database). The server runs on the record protocol alone,
+    // as before the lock, and now says so once instead of silently (#5961).
+    // The line names neither the data directory nor the account.
+    const dir = tempDataDir();
+    const lockPath = join(dir, "openmausbot-server.lease.lock");
+    writeFileSync(lockPath, "not a database\n", { mode: 0o600 });
+    const warnings = watchConsoleWarnings();
+    try {
+      const lease = acquireDataDirLease(dir);
+      expect(lease.ownerPid).toBe(process.pid);
+      expect(warnings.lines()).toEqual([
+        "[data-dir-lease] Sagax runs without its directory lock (the lock file is not a database); the data-directory lease record alone decides who holds the directory.",
+      ]);
+      expect(warnings.lines()[0]).not.toContain(dir);
+      expect(warnings.lines()[0]).not.toContain(lockPath);
+
+      // A second lease in the same process: the same reason makes no second line.
+      const second = acquireDataDirLease(tempDataDir());
+      expect(second.release()).toBe(true);
+      expect(warnings.lines()).toHaveLength(1);
+
+      expect(lease.release()).toBe(true);
+      // The directory is free again, and the same reason is not said again.
+      const after = acquireDataDirLease(dir);
+      expect(after.ownerPid).toBe(process.pid);
+      expect(after.release()).toBe(true);
+      expect(warnings.lines()).toHaveLength(1);
+    } finally {
+      warnings.restore();
+    }
+  });
+
+  it("says once when the lock file belongs to another account, without naming the account or the folder", (t) => {
+    // A lock file readable but not writable (mode 0400): SQLite cannot open
+    // it for its transaction. Only a user other than this one can force that
+    // state: the file owner and the root may write any mode, so this test is
+    // skipped where the runner is the owner or root.
+    const dir = tempDataDir();
+    const lockPath = join(dir, "openmausbot-server.lease.lock");
+    writeFileSync(lockPath, "", { mode: 0o600 });
+    chmodSync(lockPath, 0o400);
+    const DatabaseSync = process.getBuiltinModule("node:sqlite")?.DatabaseSync;
+    const locked = (() => {
+      if (typeof DatabaseSync !== "function") return false;
+      try {
+        const probe = new DatabaseSync(lockPath);
+        probe.exec("BEGIN EXCLUSIVE");
+        probe.close();
+        return false;
+      } catch {
+        return true;
+      }
+    })();
+    if (!locked) return t.skip("this user can write the lock file at mode 0400");
+    const warnings = watchConsoleWarnings();
+    try {
+      const lease = acquireDataDirLease(dir);
+      expect(lease.ownerPid).toBe(process.pid);
+      const lines = warnings.lines();
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^\[data-dir-lease\] Sagax runs without its directory lock \(.+\); the data-directory lease record alone decides who holds the directory\.$/);
+      expect(lines[0]).not.toContain(dir);
+      expect(lease.release()).toBe(true);
+    } finally {
+      warnings.restore();
+      chmodSync(lockPath, 0o600);
+    }
+  });
 });
+
+function watchConsoleWarnings() {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const lines = () => warn.mock.calls.map((call: unknown[]) => call.map(String).join(" "));
+  return { lines, restore: () => warn.mockRestore() };
+}

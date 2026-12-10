@@ -1861,5 +1861,8 @@
   "Switch account": "sidebar.account.switchAccount",
   "Switch organization": "sidebar.account.switchOrganization",
   "settings.serverMode.signOut": "settings.serverMode.signOut",
+  "Clear chat": "chat.clearChat",
+  "Open the bot panel": "chat.openPanel",
+  "Close the bot panel": "chat.closePanel",
   "Cost this month": "sidebar.account.monthCost"
 }

@@ -215,6 +215,11 @@ extension ChatView {
             if current.busy { return String(localized: "Write a message…") }
             return String(localized: "Message \(name) · \(desktopRoomHint(room))")
         }
+        // a bot is named with its role ("Message Ara · Admin", `botNameAndTitle`, #4152)
+        if case let .bot(bot) = current {
+            let role = (session.state.bot(bot.id) ?? bot).title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !role.isEmpty { return String(localized: "Message \(name + " · " + role)") }
+        }
         return String(localized: "Message \(name)")
     }
 
@@ -366,10 +371,12 @@ struct DesktopFindClip: ViewModifier {
 // MARK: - Header
 
 /// The chat header like the reference app (#2141 / BotChatHeader.tsx): for a bot, one
-/// centred name pill (mascot 22, the name with the title stacked below it,
-/// 40 high) that toggles the panel. Groups keep a single pill. Trailing chrome: More options, threads,
-/// Dev pods, New topic. While the docked panel is open its top bar holds the
-/// conversation menu.
+/// centred name pill (mascot 24, "Name · Title", 40 high) that toggles the
+/// panel. Groups keep a single pill. Trailing chrome, as ChatViewHeader.tsx
+/// orders it: the bot panel's round toggle, More options (its first row is
+/// Clear chat while threads are off: never a separate header button, the
+/// owner 2026-11-06), threads, Dev pods; the row ends 36 pt from the edge.
+/// [M-20261209-044]
 struct DesktopChatHeader: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
@@ -421,6 +428,12 @@ struct DesktopChatHeader: View {
             Group {
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
+                    if bot != nil {
+                        // `data-chat-bot-panel`: PanelRight on the round button, lit while the panel is open
+                        DesktopRoundButton(systemImage: "sidebar.right", label: panelOpen ? "Close the bot panel" : "Open the bot panel",
+                                           active: panelOpen, icon: .panelRight, action: openProfile)
+                            .accessibilityIdentifier("desktop-chat-panel-toggle")
+                    }
                     DesktopRoundButton(systemImage: "ellipsis", label: "More options", active: moreOpen, icon: .ellipsis) {
                         exportOpen = false
                         moreOpen.toggle()
@@ -437,12 +450,9 @@ struct DesktopChatHeader: View {
                         DesktopRoundButton(systemImage: "sidebar.squares.right", label: "devPods.toggle.show", active: devPodsOpen, action: devPods)
                             .accessibilityIdentifier("desktop-dev-pods-toggle")
                     }
-                    if case let .bot(bot) = chat, !DesktopSidebarState.threadsOn(model: model, prefs: prefs) {
-                        DesktopNewTopicButton(bot: bot)
-                    }
                 }
                 .padding(.top, 10)
-                .padding(.trailing, 20)
+                .padding(.trailing, 36)
             }
         }
         .frame(maxWidth: .infinity)
@@ -544,6 +554,18 @@ extension DesktopChatHeader {
     /// multi-window split (DesktopConversationWindow).
     var moreMenu: some View {
         VStack(alignment: .leading, spacing: 2) {
+            // Clear chat (ExportTranscriptMenu `onClearChat`): a fresh, empty
+            // topic with the bot, the earlier ones stay in the history; the
+            // menu's first row while threads are off
+            if case let .bot(bot) = chat, !DesktopSidebarState.threadsOn(model: model, prefs: prefs) {
+                menuRow(nil, Text("Clear chat"), icon: .squarePen) {
+                    moreOpen = false
+                    session.startNewTopic(bot)
+                }
+                .accessibilityHint(Text("Start a new topic with \(bot.name)"))
+                .accessibilityIdentifier("desktop-new-topic")
+                Rectangle().fill(theme.border).frame(height: 0.5).padding(.horizontal, 8).padding(.vertical, 4)
+            }
             menuRow(DesktopLucide.copy, Text("Copy as Markdown")) {
                 moreOpen = false
                 copyMarkdown()
@@ -636,10 +658,11 @@ extension DesktopChatHeader {
     #endif
 }
 
-/// `NewTopicButton` (ChatView.tsx), while threads are off: a 32 pt circle,
-/// the hairline ring on the elevated fill, a 15 pt square-pen in the
-/// secondary ink. A fresh empty draft over the live topic; nothing is
-/// deleted, the server makes the topic with its first message.
+/// `NewTopicButton`, a 32 pt circle with a 15 pt square-pen. The chat header
+/// no longer draws it (the Mac's Clear chat is the first row of More
+/// options); kept for the surfaces that still place it. A fresh empty draft
+/// over the live topic; nothing is deleted, the server makes the topic with
+/// its first message.
 struct DesktopNewTopicButton: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session

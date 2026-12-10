@@ -125119,6 +125119,36 @@
           }
         }
       }
+    },
+    "Clear chat": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer le chat"
+          }
+        }
+      }
+    },
+    "Open the bot panel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir le panneau du bot"
+          }
+        }
+      }
+    },
+    "Close the bot panel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer le panneau du bot"
+          }
+        }
+      }
     }
   }
 }

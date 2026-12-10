@@ -17,6 +17,7 @@ import { OUTPUT_STYLE_RULE_SHORT } from "../../shared/output-style.ts";
 import { APPROVAL_MODES, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { approvalLevelPrompt } from "../approvals/approval-level-prompt.ts";
 import { connectorRulesSuffix } from "../connectors/list-prompt.ts";
+import { WIDGET_PRESENTATION_HELP_ID, widgetPresentationHelp } from "../../shared/widget-presentations.ts";
 
 export function promptReferencesAvailable(agents: boolean, scope: unknown): boolean {
   return agents && allowsTool(scope, { kind: "mcp", server: "agents", name: "sagax_help" });
@@ -217,6 +218,8 @@ const connectorBrief = (full: boolean, callTool: boolean) => {
 const STANDING_REFERENCE_ROWS: ReadonlyArray<{ id: string; full: string }> = [
   { id: "verify-first", full: VERIFY_FIRST_PROMPT },
   { id: "work-style", full: WORK_STYLE_PROMPT },
+  // How to call each show_widget card presentation: named by the loaded tool description, read here.
+  { id: WIDGET_PRESENTATION_HELP_ID, full: widgetPresentationHelp() },
   ...APPROVAL_MODES.map((level) => ({ id: `approval-${level}`, full: approvalLevelPrompt(level) })),
   { id: "connectors", full: connectorRulesSuffix({ callTool: true, full: false }) },
   { id: "connectors-full", full: connectorRulesSuffix({ callTool: true, full: true }) },

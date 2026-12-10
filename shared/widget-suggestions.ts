@@ -25,7 +25,7 @@ export function suggestionsInput(
     const { label, icon, description } = item as Record<string, unknown>;
     const title = plainLine(label, WIDGET_LIMITS.label);
     if (!title) return fail(`${path}.label`, `needs a single line of 1 to ${WIDGET_LIMITS.label} characters`);
-    if (typeof icon !== "string" || !WIDGET_ICON_NAMES.includes(icon)) return fail(`${path}.icon`, "must name a supported widget icon");
+    if (typeof icon !== "string" || !WIDGET_ICON_NAMES.includes(icon)) return fail(`${path}.icon`, `must name a supported widget icon: ${WIDGET_ICON_NAMES.join(", ")}`);
     const caption = detail ? plainLine(description, WIDGET_LIMITS.caption) : undefined;
     if (detail && !caption) return fail(`${path}.description`, `needs a single line of 1 to ${WIDGET_LIMITS.caption} characters`);
     return { type: "Button", label: title, iconStart: icon, description: caption, submit: true, onClickAction: { type: "suggest" } };

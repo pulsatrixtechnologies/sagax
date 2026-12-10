@@ -38,6 +38,7 @@ import { z } from "zod";
 
 import { isPrincipalId } from "../auth/principals.ts";
 import { ORG_BOT_ACCOUNT_DRIVERS, orgBotAccountDriver, type OrgBotAccountDriver } from "../../shared/org-bot-account.ts";
+import { engineFolderOf } from "../engines/engine-folder-access.ts";
 
 export const MAX_ACCOUNT_LABEL = 80;
 const ACCOUNT_ID = /^oba_[\w-]{1,64}$/;
@@ -147,8 +148,7 @@ export function orgBotAccountStep(input: OrgBotAccountStepInput): OrgBotAccountS
  * engine, so the driver signs in from it as from any person's; the identity
  * names the account, so a warm process of anyone else's is never reused. */
 export function orgBotAccountAccess(grant: OrgBotAccountGrant, driver: string, dir: string): { via: "subscription"; identity: string; claudeConfigDir?: string; codexHome?: string; engineHome?: string } {
-  const where = driver === "claudeAgent" ? { claudeConfigDir: dir } : driver === "codex" ? { codexHome: dir } : { engineHome: dir };
-  return { via: "subscription", identity: `org-account:${grant.accountId}`, ...where };
+  return { via: "subscription", identity: `org-account:${grant.accountId}`, ...engineFolderOf(driver, dir) };
 }
 
 // ── the record ──────────────────────────────────────────────────────────

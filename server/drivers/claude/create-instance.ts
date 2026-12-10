@@ -100,14 +100,16 @@ export async function createClaudeInstance(
   const environment = (model?: string | null, access?: TurnAccessInput) => {
     // Slice 4: an owner's key rides as instance environment for this one
     // turn (so claudeEnvironment keeps it); a person's own subscription
-    // runs from their login directory with no key at all.
+    // runs from their login directory with no key at all, and so does a
+    // computer's model whose payer's sign-in expired [D-20261210-021].
     const instanceEnvironment = access?.environment ? { ...input.environment, ...access.environment } : input.environment;
-    const configDir = access?.via === "subscription" && access.claudeConfigDir ? access.claudeConfigDir : config.configDir;
+    const configDir = access?.claudeConfigDir || config.configDir;
+    const ownFolder = access?.via === "subscription" || Boolean(access?.claudeConfigDir);
     const env = claudeEnvironment(config.managed ? undefined : model, { ...process.env, ...instanceEnvironment }, configDir, instanceEnvironment);
     // An injected model (a local server, or a computer's model relayed by
     // the org server) carries its own key in these two variables: it never
     // reaches Anthropic, so the subscription must not strip it (Ursa, 2026-11-08).
-    if (access?.via === "subscription" && (config.managed || !decodeInjectId(model))) {
+    if (ownFolder && (config.managed || !decodeInjectId(model))) {
       delete env.ANTHROPIC_API_KEY;
       delete env.ANTHROPIC_AUTH_TOKEN;
     }

@@ -130,7 +130,8 @@ export function ownerKeyCodexArgs(): string[] {
 /** The child environment and provider args one turn's credentials call for. */
 export function codexAccessLaunch(env: Record<string, string | undefined>, access: TurnAccessInput | undefined): { ownerKey: boolean } {
   if (!access) return { ownerKey: false };
-  if (access.via === "subscription" && access.codexHome) {
+  // a person's subscription, or a computer's model whose payer's sign-in expired [D-20261210-021]
+  if ((access.via === "subscription" || access.via === "server") && access.codexHome) {
     env.CODEX_HOME = access.codexHome;
     return { ownerKey: false };
   }

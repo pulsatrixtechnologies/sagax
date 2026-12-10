@@ -257,7 +257,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
   const unsupportedModels = new Set<string>();
 
   /** The list each conversation is sent: short for a server that reads slowly, in a fixed order (openai-chat-tool-list.ts). */
-  const toolList = createChatToolList();
+  const toolList = createChatToolList({ localModel: options.localModel, defaultModel: () => options.models().default });
   const complete = toolList.measured(createChatCompletions(options, auth).complete);
 
   /** A model refused for conversations leaves the catalog for good (this

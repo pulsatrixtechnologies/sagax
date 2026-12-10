@@ -2,67 +2,124 @@
 //
 // The list rides at the head of every request. A server that reads its
 // prompt slowly pays for each tool before its first word: 39 tools were
-// 49 KB, about 13,000 tokens, most of a cold read. Two things are done
-// here, for any OpenAI-compatible server and by what the server shows,
-// never by its name or address:
+// 49 KB, about 12,300 tokens, most of a cold read. Two things are done
+// here, for any OpenAI-compatible server:
 //
-// 1. A shorter list. A compact turn (compact-prompt.ts) already lists the
-//    agents core and leaves every other tool one search_tools / call_tool
-//    away. A bot with no recorded use got the wide core; the chat-turn core
+// 1. A shorter list, for a server that reads its prompt slowly. A compact
+//    turn (compact-prompt.ts) lists the agents core and leaves every other
+//    tool one search_tools / call_tool away; a bot with no recorded use gets
+//    the wide core. A slow reader is listed the chat-turn core instead
 //    (chatTurnCore, what a bot with recorded use and a small window already
-//    get) is listed instead, unless the server has been measured reading its
-//    prompt fast: at FAST_PROMPT_READ_TOKENS_PER_SECOND the tools the wide
-//    core adds cost less than the one extra round trip a search takes.
-//    Nothing is removed from the bot: every tool stays one search away, and
-//    a tool it uses becomes a pin of its own list (tool-keep.ts).
+//    get) with every tool the served prompt names (shortToolList). Nothing
+//    is removed from the bot: every tool stays one search away, and a tool
+//    it uses becomes a pin of its own list (tool-keep.ts).
+//    Which server reads slowly, never by its name:
+//    - measured: the median of a model's recent readings, in prompt tokens a
+//      second before its first token, is under
+//      FAST_PROMPT_READ_TOKENS_PER_SECOND. At that speed or above, the tools
+//      the wide core adds cost less than the one extra round trip a search
+//      takes, so the wide core stays.
+//    - no usable reading yet: what the provider announces about itself,
+//      `localModel` (openai-chat-types.ts: a model server on this machine or
+//      network, which reads the whole request before its first token). A
+//      provider that announces nothing keeps the wide list it had, until a
+//      reading shows it slow.
 //
 // 2. A fixed order. A tool keeps the place it had the first time the
 //    conversation listed it; a tool that arrives later (a server mounted in
 //    the middle of a conversation) goes after the ones already listed. The
 //    bytes a server has cached for the head of the list stay the same.
-import type { SendTurnInput } from "../contracts.ts";
+//
+// Both are kept in memory: after a restart a conversation that continues is
+// decided again, which can change its list once (one cache miss).
+import { promptNamedTools } from "../context/prompt-named-tools.ts";
+import type { CompactPromptInput, SendTurnInput } from "../contracts.ts";
+import { catalogProfileFromEnv, compactListed } from "./agents-catalog.ts";
 import type { ChatToolDefinition } from "./chat-mcp-tools.ts";
 import { chatTurnCore } from "./chat-size-limit.ts";
 import type { createChatCompletions } from "./openai-chat-completion.ts";
 import { MAX_DELIVERED_THREADS } from "./openai-chat-shared.ts";
 
 /** A server that reads this many prompt tokens a second or more keeps the
- * wide core: the 8 tools it adds (about 2,700 tokens) are read in half a
- * second, the time of the one extra model call a search costs. */
+ * wide core: the tools it adds to the short list (4 tools, about 735 tokens,
+ * in a direct chat) are read in a fraction of a second, less than the one
+ * extra model call a search costs. */
 export const FAST_PROMPT_READ_TOKENS_PER_SECOND = 5_000;
 /** Fewer tokens read than this say nothing about speed: the wait is then
  * the network and the queue, not the reading. */
 export const MIN_READ_SAMPLE_TOKENS = 2_000;
+/** Readings kept for one model; its speed is their median. Five is this
+ * file's own choice, no decision sets it: one wait in the server's queue or
+ * one cold start does not decide alone, and a server that changed (another
+ * load, another machine behind the same address) is read again within a few
+ * turns. */
+export const READ_SAMPLES = 5;
+/** Models whose readings are remembered. */
+const MAX_MEASURED_MODELS = 64;
 /** Tool names remembered for one conversation's order. */
 const MAX_ORDERED_NAMES = 4_096;
+const NO_PINS: ReadonlySet<string> = new Set();
 
 type ChatComplete = ReturnType<typeof createChatCompletions>["complete"];
 
-export function createChatToolList(now: () => number = Date.now) {
-  /** The fastest prompt reading this server has shown, in tokens a second.
-   * A wait in its queue only makes a reading look slower, so the fastest is
-   * the nearest to its real speed. Undefined until one is measured. */
-  let fastest: number | undefined;
-  /** Whether a conversation lists the chat-turn core, decided at its first
+/** What the provider says about its server (RuntimeOptions). */
+export interface ChatToolListServer {
+  /** It announces a model server on this machine or network (`localModel`). */
+  localModel?: boolean;
+  /** The model of a turn that names none. */
+  defaultModel?: () => string;
+  now?: () => number;
+}
+
+/** The short list of a compact turn: the chat-turn core, the bot's own pins,
+ * and every tool a served prompt names (prompt-named-tools.ts) that the wide
+ * list of this turn lists, so a bot is never told to call a tool it is not
+ * shown. A tool the wide list itself leaves to a search stays there. */
+export function shortToolList<T extends CompactPromptInput>(compact: T, agentsEnv?: Record<string, string | undefined>): T {
+  const coordinating = agentsEnv ? catalogProfileFromEnv(agentsEnv).coordinating : false;
+  const named = [...promptNamedTools()].filter((name) =>
+    compactListed(name, { core: "default", pinned: NO_PINS, coordinating }) && !compactListed(name, { core: "used", pinned: NO_PINS, coordinating }));
+  const core = chatTurnCore(compact);
+  return { ...core, agents: { ...core.agents, pinned: [...new Set([...core.agents.pinned, ...named])].sort() } };
+}
+
+export function createChatToolList(server: ChatToolListServer = {}) {
+  const now = server.now ?? Date.now;
+  /** Each model's recent readings, in prompt tokens a second, the newest
+   * last; undefined is a reading that says nothing (noteRead). */
+  const reads = new Map<string, Array<number | undefined>>();
+  /** Whether a conversation lists the short list, decided at its first
    * turn here and kept: its list never changes under it. */
   const short = new Map<string, boolean>();
   /** The order a conversation first listed each tool in. */
   const order = new Map<string, string[]>();
-  const remember = <T>(map: Map<string, T>, key: string, value: T) => {
+  const remember = <T>(map: Map<string, T>, key: string, value: T, max = MAX_DELIVERED_THREADS) => {
     map.delete(key);
     map.set(key, value);
-    if (map.size > MAX_DELIVERED_THREADS) map.delete(map.keys().next().value!);
+    if (map.size > max) map.delete(map.keys().next().value!);
   };
 
-  /** One streamed answer: the prompt tokens the server read (the ones it did
-   * not serve from its cache) and the time before its first token. A server
-   * that does not say what it cached gives no measure. */
-  const noteRead = (sample: { input: number; cachedInput?: number; firstTokenMs: number }) => {
-    if (typeof sample.cachedInput !== "number") return;
-    const read = sample.input - sample.cachedInput;
+  /** One streamed answer of a model: the prompt tokens the server read (the
+   * ones it did not serve from its cache) and the time before its first
+   * token. A server that does not say what it cached is counted as reading
+   * its whole prompt: the most it can have read, so the fastest it can be.
+   * Such a reading can show a server slow; when it looks fast it says
+   * nothing (the cache may have served it). */
+  const noteRead = (model: string, sample: { input: number; cachedInput?: number; firstTokenMs: number }) => {
+    const exact = typeof sample.cachedInput === "number";
+    const read = sample.input - (exact ? sample.cachedInput! : 0);
     if (!(read >= MIN_READ_SAMPLE_TOKENS) || !(sample.firstTokenMs > 0)) return;
     const rate = read / (sample.firstTokenMs / 1000);
-    if (fastest === undefined || rate > fastest) fastest = rate;
+    const usable = exact || rate < FAST_PROMPT_READ_TOKENS_PER_SECOND ? rate : undefined;
+    remember(reads, model, [...(reads.get(model) ?? []), usable].slice(-READ_SAMPLES), MAX_MEASURED_MODELS);
+  };
+
+  /** Tokens a second for this model: the median of its usable recent
+   * readings (the slower of the middle two for an even count). Undefined
+   * when none is usable. */
+  const promptReadRate = (model: string): number | undefined => {
+    const usable = (reads.get(model) ?? []).filter((rate): rate is number => rate !== undefined).sort((a, b) => a - b);
+    return usable.length ? usable[(usable.length - 1) >> 1] : undefined;
   };
 
   /** The tools in the order this conversation first listed them, new ones
@@ -82,16 +139,17 @@ export function createChatToolList(now: () => number = Date.now) {
   return {
     noteRead,
     ordered,
-    /** Tokens a second, once measured. */
-    get promptReadRate(): number | undefined { return fastest; },
-    /** The turn with the list this server gets: the chat-turn core for a
-     * compact turn on the wide core, unless the server reads fast. */
+    promptReadRate,
+    /** The turn with the list this server gets: the short list for a compact
+     * turn on the wide core when the server reads slowly. A conversation
+     * keeps the list its first turn got. */
     forTurn(turn: SendTurnInput): SendTurnInput {
       const compact = turn.compactPrompt;
       if (!compact || compact.agents.core !== "default") return turn;
-      const decided = short.get(turn.threadId) ?? !(fastest !== undefined && fastest >= FAST_PROMPT_READ_TOKENS_PER_SECOND);
+      const rate = promptReadRate(turn.model || server.defaultModel?.() || "");
+      const decided = short.get(turn.threadId) ?? (rate === undefined ? server.localModel === true : rate < FAST_PROMPT_READ_TOKENS_PER_SECOND);
       remember(short, turn.threadId, decided);
-      return decided ? { ...turn, compactPrompt: chatTurnCore(compact) } : turn;
+      return decided ? { ...turn, compactPrompt: shortToolList(compact, turn.integrations?.agents?.env) } : turn;
     },
     /** `complete` with the list in its fixed order, and each streamed answer measured. */
     measured(complete: ChatComplete): ChatComplete {
@@ -102,7 +160,7 @@ export function createChatToolList(now: () => number = Date.now) {
           onDelta ? (delta, kind) => { first ??= now(); onDelta(delta, kind); } : undefined,
           ordered(conversationId, tools), onUsage, maxTokens, apiKey, effort, conversationId, background);
         if (stream && first !== undefined && completion.usage) {
-          noteRead({ input: completion.usage.input, cachedInput: completion.usage.cachedInput, firstTokenMs: first - started });
+          noteRead(model, { input: completion.usage.input, cachedInput: completion.usage.cachedInput, firstTokenMs: first - started });
         }
         return completion;
       };

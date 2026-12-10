@@ -353,10 +353,10 @@ process.stdin.on("data", (chunk) => {
     expect(names.some((name) => name.includes("extra_"))).toBe(false);
     expect(f.retries()).toEqual([]);
     const recorded = readFileSync(seen, "utf8");
-    // D-20261209-059: a server not measured reading its prompt fast is listed the chat-turn core from the first mount
-    // (openai-chat-tool-list.ts), so the wide list this test used to see mounted first, then narrowed with a log line,
-    // is never mounted here. The mount-wide-then-narrow path stays for a server measured fast and is covered in
-    // openai-chat-tool-list.test.ts.
+    // D-20261209-059: a model server of this machine or network (what the provider announces) is listed the short list
+    // from the first mount (openai-chat-tool-list.ts), so the wide list this test used to see mounted first, then
+    // narrowed with a log line, is never mounted here. The mount-wide-then-narrow path stays for a server measured
+    // fast and is covered in openai-chat-tool-list.test.ts.
     expect(recorded).toContain('"core":"used"');
     expect(recorded).not.toContain('"core":"default"');
     expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("listing the chat-turn core"))).toEqual([]);

@@ -32,6 +32,23 @@ export async function loadInbox(history: boolean, opened = false, ignored = fals
 }
 
 const INBOX_CHANGED = "sagax:inbox-changed";
+const INBOX_WAITING = "sagax:inbox-waiting";
+
+/** The account menu's Inbox row: Today opens on Waiting, even when it is already open. */
+export function requestInboxWaiting(): void {
+  window.dispatchEvent(new Event(INBOX_WAITING));
+}
+
+/** Today listens so an open page returns to Waiting. */
+export function useInboxWaitingRequest(onRequest: () => void): void {
+  const latest = useRef(onRequest);
+  latest.current = onRequest;
+  useEffect(() => {
+    const handler = () => latest.current();
+    window.addEventListener(INBOX_WAITING, handler);
+    return () => window.removeEventListener(INBOX_WAITING, handler);
+  }, []);
+}
 
 export async function setInboxIgnored(entry: Pick<InboxApproval, "threadId" | "requestId">, ignored: boolean): Promise<void> {
   await api("/api/approvals/ignored", {

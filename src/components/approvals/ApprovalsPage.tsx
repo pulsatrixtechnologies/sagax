@@ -23,7 +23,7 @@ import {
 import { useCaptionChrome } from "../DesktopCapabilities";
 import { PAGE_HEADER_BUTTON, PageHeader, PageSegment, PageTopStrip } from "../content-page";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { bulkAnswer, inboxChatTarget, inboxTitle, setInboxIgnored, useHeldSignals, useInbox } from "@/lib/approvals-inbox";
+import { bulkAnswer, inboxChatTarget, inboxTitle, setInboxIgnored, useHeldSignals, useInbox, useInboxWaitingRequest } from "@/lib/approvals-inbox";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_ACTIVE, MENU_SURFACE } from "@/components/menu-look";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -197,6 +197,8 @@ export function ApprovalsPage() {
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const [filters, setFilters] = useState<InboxFilters>(() => (typeof location !== "undefined" ? parseInboxHash(location.hash) : { ...DEFAULT_INBOX_FILTERS }));
   const patch = useCallback((next: Partial<InboxFilters>) => setFilters((was) => ({ ...was, ...next })), []);
+
+  useInboxWaitingRequest(useCallback(() => patch({ tab: "pending", scope: "all" }), [patch]));
 
   // The filters live in the address, so a reload or a link keeps them.
   useEffect(() => {

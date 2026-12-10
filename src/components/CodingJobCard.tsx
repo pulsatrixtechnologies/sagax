@@ -6,8 +6,8 @@
 // name) and the pull request link. "Details" opens the coding chat; "Stop"
 // while it runs. It never opens a thread, a thread panel or "Go to
 // conversation" (unified chat).
-import { useEffect, useState } from "react";
-import { ChevronRight, Code2, GitBranch, GitPullRequest, TriangleAlert } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Code2, GitBranch, GitPullRequest, TriangleAlert } from "lucide-react";
 
 import { activityStatusActive, type BotActivityDetail } from "../../shared/bot-activity";
 import { loadBotActivityDetail, activityStatusLabel } from "@/lib/bot-activity";
@@ -30,13 +30,24 @@ const STATE_TONE: Partial<Record<CodingJobView["state"], string>> = {
   waiting: "text-accent-text",
 };
 
-export function CodingJobCard({ job, threadId, now, onStop, onDetails }: {
+/** #15 (lot 4a, D-20261209-011): the work folded inside the card. */
+export interface CodingJobWork {
+  /** "3 commands · 1 running", counted from the calls; absent when none. */
+  summary?: string;
+  open: boolean;
+  onToggle: () => void;
+  /** The request, the calls and the answers, drawn only while open. */
+  body?: ReactNode;
+}
+
+export function CodingJobCard({ job, threadId, now, onStop, onDetails, work }: {
   job: CodingJobView;
   threadId: string;
   now: number;
   onStop?: () => void;
   /** Opens the job's coding chat. */
   onDetails?: () => void;
+  work?: CodingJobWork;
 }) {
   const live = activityStatusActive(job.state);
   const status = activityStatusLabel(job.state);
@@ -78,6 +89,19 @@ export function CodingJobCard({ job, threadId, now, onStop, onDetails }: {
       )}
     </div>
   ) : null;
+  const folded = work?.summary ? (
+    <button
+      type="button"
+      data-code-task-toggle
+      aria-expanded={work.open}
+      onClick={work.onToggle}
+      aria-label={work.open ? t("codeTask.fold") : t("codeTask.unfold")}
+      className="flex min-w-0 items-center gap-1.5 rounded text-start text-[12px] text-ink-secondary hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <ChevronDown aria-hidden="true" size={14} className={cn("shrink-0 text-ink-tertiary transition-transform", !work.open && "-rotate-90")} />
+      <span data-code-task-summary className="min-w-0 truncate tabular-nums">{work.summary}</span>
+    </button>
+  ) : null;
   const stop = live && onStop && (
     <button type="button" data-coding-job-stop onClick={onStop} aria-label={t("chat.codingJob.stopAria", { title: job.title })} className={ASK_QUIET_BUTTON}>
       {t("chat.codingJob.stop")}
@@ -93,6 +117,7 @@ export function CodingJobCard({ job, threadId, now, onStop, onDetails }: {
     <section
       data-coding-job-card={threadId}
       data-coding-job-state={job.state}
+      data-code-task-open={work?.summary ? String(work.open) : undefined}
       aria-label={t("chat.codingJob.ariaLabel", { title: job.title, status })}
       className="flex w-full min-w-0 flex-col items-start"
     >
@@ -101,14 +126,16 @@ export function CodingJobCard({ job, threadId, now, onStop, onDetails }: {
         icon={live ? <DottedSpinner size={16} /> : warn ? <TriangleAlert size={16} className="text-warning" /> : <Code2 size={16} />}
         title={<span data-coding-job-title title={job.title}>{job.title}</span>}
         meta={<time dateTime={new Date(at).toISOString()} title={routineDateTime(job.startedAt)}>{posted}</time>}
-        explanation={line ? <p data-coding-job-result dir="auto" title={line} className="line-clamp-2">{line}</p> : undefined}
+        explanation={line && !work?.open ? <p data-coding-job-result dir="auto" title={line} className="line-clamp-2">{line}</p> : undefined}
         ariaLabel={t("chat.codingJob.ariaLabel", { title: job.title, status })}
         footer={stop || details ? <>{stop}{details}</> : undefined}
       >
-        {state || code ? (
-          <div className="flex flex-col gap-2">
+        {state || code || folded ? (
+          <div className="flex min-w-0 flex-col gap-2">
             {state}
             {code}
+            {folded}
+            {work?.open && work.body}
           </div>
         ) : undefined}
       </AskCard>

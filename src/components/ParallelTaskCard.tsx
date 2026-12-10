@@ -12,7 +12,7 @@
 // own live state: running, waiting for the person's approval, waiting for a
 // slot, done, failed, stopped), how long it has run, Stop while it is not
 // done and Open to read or steer it in its own thread.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, GitFork, Loader2, Square } from "lucide-react";
 
 import { liveParallelState, type ParallelTaskState } from "../../shared/parallel-tasks";
@@ -29,6 +29,8 @@ import { SMALL_STOP_BUTTON, SMALL_STOP_ICON } from "@/lib/circle-button";
 import { formatElapsed } from "@/lib/working-time";
 import { codingJobView, isCodingJob } from "@/lib/coding-job-card";
 import { CodingJobCard, useCodingJob } from "./CodingJobCard";
+import { CodeTaskBodyLive } from "./CodeTaskBody";
+import { codeTaskCountsOf, codeTaskSummary } from "@/lib/code-task-card";
 
 type CardState = ParallelTaskState | "waiting";
 
@@ -100,6 +102,12 @@ export function ParallelTaskCard({ message, botId }: { message: Message; botId: 
   }, [live]);
   // #2148: a coding job stays in the chat as a coding card (never a thread).
   const coding = useCodingJob(owner?.id, ref?.threadId, status);
+  // #15 (D-20261209-011): the work sits inside the card, folded at the start
+  const [open, setOpen] = useState(false);
+  const summary = useMemo(
+    () => (coding ? codeTaskSummary(codeTaskCountsOf(coding.detail.steps ?? [], live)) : undefined),
+    [coding, live],
+  );
   if (!ref || !owner) return null;
   if (coding && isCodingJob(coding.detail)) {
     const job = codingJobView(coding.detail, coding.result);
@@ -111,6 +119,12 @@ export function ParallelTaskCard({ message, botId }: { message: Message; botId: 
           now={now}
           onStop={() => dispatch({ type: "stopParallelTask", botId: owner.id, threadId: ref.threadId })}
           onDetails={() => dispatch({ type: "openCodingChat", target: { botId: owner.id, itemId: `thread:${ref.threadId}`, threadId: ref.threadId } })}
+          work={{
+            summary,
+            open,
+            onToggle: () => setOpen((value) => !value),
+            body: <CodeTaskBodyLive threadId={ref.threadId} botId={owner.id} live={live} code={coding.detail.code} />,
+          }}
         />
         {questions.map((question) => (
           <div key={question.id} className="w-full" data-parallel-inline-question={ref.threadId}>

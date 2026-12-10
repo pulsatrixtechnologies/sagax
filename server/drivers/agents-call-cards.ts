@@ -1,6 +1,7 @@
 import type { WidgetRoot } from "../../shared/widget.ts";
 import { presentationRefusal, unknownPresentationRefusal } from "../../shared/widget-presentations.ts";
 import { isCodeChangeWidget, parseCodeChangeInput } from "../../shared/widget-code-change.ts";
+import { isQuizWidget, parseQuizInput } from "../../shared/widget-quiz.ts";
 // The agents tools that draw a card in the chat: the Watcher's legacy options
 // card and the two widget tools (agents-widget-tools.ts). They live here
 // rather than in agents-call.ts, which is at its size ratchet; callTool hands
@@ -269,7 +270,8 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
   const requested = routineScheduleWidgetId(widget);
   const unknown = unknownPresentationRefusal(widget, requested !== undefined);
   if (unknown) return { text: unknown, isError: true };
-  const parsed = proposal ? parseCodeChangeInput(widget) : requested ? undefined : parseWidgetInput(widget);
+  const quiz = isQuizWidget(widget);
+  const parsed = proposal ? parseCodeChangeInput(widget) : quiz ? parseQuizInput(widget) : requested ? undefined : parseWidgetInput(widget);
   if (parsed && !parsed.ok) return { text: presentationRefusal(widget, parsed.error), isError: true };
   const updating = name === "update_widget";
   if (updating && (typeof args.widget_id !== "string" || !args.widget_id.trim())) {
@@ -289,6 +291,7 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
     : "";
   // What parses but misleads: a list with nothing to choose, a time or a date to type.
   if (proposal) return { text: `${updating ? "Updated" : "Shown as"} code proposal ${messageId}. The file is unchanged. End the turn without editing it. The person can apply or reject it on the card.` };
+  if (quiz) return { text: `Quiz shown as ${messageId}. End the turn now. Never repeat the answers in text: the card grades each question and shows the correction itself.` };
   if (requested) return { text: `Routine schedule shown as widget ${messageId}. It has its own controls and needs no reply.` };
   const advice = parsed?.ok ? widgetAdvice(parsed.value as WidgetRoot) : undefined;
   return {

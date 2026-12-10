@@ -4,8 +4,9 @@
 // prove that every presentation recovers in one retry.
 
 /** The values the bare names of a template stand for, in a made-up but valid call. */
-const FILL: Record<string, string> = {
+const FILL: Record<string, unknown> = {
   label: "Option", description: "One line", path: "a.ts", before: "x", after: "y", routineId: "r-1", name: "total", value: "120.00",
+  question: "Which one?", options: ["First", "Second"], answer: 0,
 };
 const ICONS = ["search", "mail", "chart", "calendar"];
 

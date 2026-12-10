@@ -26,6 +26,7 @@ import { newId, type ProviderInstance, type RuntimeEvent, type RuntimeEventListe
 import { reportBackgroundError } from "../background-error.ts";
 import { SpecialTokenFilter } from "./special-token-filter.ts";
 import { isHeldRequestId, type HeldRequests } from "./held-requests.ts";
+import { isRuleDenial } from "../runtime-events/rule-denial.ts";
 import { claudeAiConnectorCall, connectorCallActs } from "../../shared/connector-call.ts";
 
 /** Marks an adapter whose respondToRequest already answers held ids. */
@@ -140,6 +141,11 @@ export class EventBus {
   /** #3346: requests the server holds outside any engine. */
   private heldRequests: HeldRequests | null = null;
 
+  /** A refusal Sagax made by a rule, until the driver's resolution is published.
+   * Every driver emits that resolution as the person's answer. This is the one
+   * place that turns it into `source: "auto"` for the booking watch. */
+  private ruleDenials = new Map<string, number>();
+
   setHeldRequests(held: HeldRequests | null): void {
     this.heldRequests = held;
   }
@@ -202,8 +208,18 @@ export class EventBus {
     if (adapter[HELD_WRAPPED]) return;
     const original = adapter.respondToRequest.bind(adapter);
     adapter.respondToRequest = async (threadId, requestId, decision) => {
-      if (!isHeldRequestId(requestId)) return original(threadId, requestId, decision);
-      return this.heldRequests?.respond(threadId, requestId, decision) ?? "unavailable";
+      const ruled = isRuleDenial(decision);
+      if (ruled) this.noteRuleDenial(threadId, requestId);
+      try {
+        const outcome = !isHeldRequestId(requestId)
+          ? await original(threadId, requestId, decision)
+          : this.heldRequests?.respond(threadId, requestId, decision) ?? "unavailable";
+        if (ruled && outcome === "unavailable") this.ruleDenials.delete(this.ruleKey(threadId, requestId));
+        return outcome;
+      } catch (error) {
+        if (ruled) this.ruleDenials.delete(this.ruleKey(threadId, requestId));
+        throw error;
+      }
     };
     adapter[HELD_WRAPPED] = true;
   }
@@ -219,6 +235,35 @@ export class EventBus {
     this.gate = gate;
   }
 
+  /** How long a rule's mark waits for the driver to publish the resolution. */
+  private static readonly RULE_DENIAL_MS = 5 * 60_000;
+
+  private ruleKey(threadId: string, requestId: string): string {
+    return `${threadId}\0${requestId}`;
+  }
+
+  private noteRuleDenial(threadId: string, requestId: string): void {
+    const now = Date.now();
+    if (this.ruleDenials.size > 64) {
+      for (const [key, at] of this.ruleDenials) {
+        if (now - at > EventBus.RULE_DENIAL_MS) this.ruleDenials.delete(key);
+      }
+    }
+    this.ruleDenials.set(this.ruleKey(threadId, requestId), now);
+  }
+
+  /** A driver published the person's decline. When Sagax had marked this
+   * request as its own refusal, the published source is the rule's. */
+  private withRuleDenial(event: RuntimeEvent): RuntimeEvent {
+    if (event.type !== "request.resolved" || event.behavior !== "deny" || event.source !== "user" || !event.requestId) return event;
+    const key = this.ruleKey(event.threadId, event.requestId);
+    const at = this.ruleDenials.get(key);
+    if (at === undefined) return event;
+    this.ruleDenials.delete(key);
+    if (Date.now() - at > EventBus.RULE_DENIAL_MS) return event;
+    return { ...event, source: "auto" };
+  }
+
   /** Control tokens a model wrote as text never reach a listener. */
   private specialTokens = new SpecialTokenFilter();
 
@@ -227,6 +272,7 @@ export class EventBus {
   }
 
   private publishClean(event: RuntimeEvent) {
+    event = this.withRuleDenial(event);
     // only the gate sets screenApp: whatever an adapter wrote there is dropped
     if (event.type === "request.opened" && "screenApp" in event) {
       const { screenApp: _dropped, ...clean } = event;

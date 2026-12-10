@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import { DOCUMENT_FORM_ACTION } from "../../shared/widget-document-form.ts";
+import type { ProviderInstance } from "../contracts.ts";
+import { EventBus } from "../harness/bus.ts";
 import { promptWithReply } from "../messages/replies.ts";
+import { ruleDenial } from "../runtime-events/rule-denial.ts";
 import { createBookingOutcome } from "./booking-outcome.ts";
 import type { Message } from "../store.ts";
 import type { AgentCardStore } from "./chat-card-types.ts";
@@ -325,5 +328,60 @@ describe("document form card", () => {
       outcome.observe(event("turn.completed", { ok: true }));
       expect(ctx.rows[0]!.widget!.documentForm!.result).toEqual({ state: "failed", error: "Refusé par une règle d’approbation." });
     });
+  });
+});
+
+describe("a document form refused on the live event path", () => {
+  /** A driver that publishes every denial as the person's, the way each engine does. */
+  function denyingDriver() {
+    let emit: ((event: RuntimeEvent) => void) | null = null;
+    const adapter = {
+      onEvent(listener: (event: RuntimeEvent) => void) {
+        emit = listener;
+        return () => { emit = null; };
+      },
+      async respondToRequest(threadId: string, requestId: string, decision: { behavior: "allow" | "deny" | "answer" }) {
+        emit?.({
+          eventId: `ev-${requestId}`, provider: "fake", threadId, requestId,
+          createdAt: "2026-01-01T00:00:00.000Z", turnId: "turn-1",
+          type: "request.resolved", behavior: decision.behavior, source: "user",
+        });
+        return "answered" as const;
+      },
+    };
+    const instance = { instanceId: "inst-1", driverKind: "fake", adapter } as unknown as ProviderInstance;
+    return { instance, send: (event: RuntimeEvent) => emit?.(event) };
+  }
+
+  /** Press Create, then run the turn through the bus the server subscribes the watch to. */
+  async function ending(threadId: string, decision: { behavior: "deny"; message?: string; source?: "auto" }) {
+    const ctx = memory();
+    const shown = createAgentCard({
+      store: ctx.store, bot, threadId,
+      input: { tool: "show_widget", widget: form([field("vendor", "Vendor", "Northwind")]) },
+    }) as { messageId: string };
+    const outcome = createBookingOutcome(ctx.store, () => 1);
+    const press = prepareWidgetPress(ctx.store, threadId, { messageId: shown.messageId, ref: "confirm", rev: 0, values: { vendor: "Northwind Books Ltd" } }, "send-1");
+    if (!press.ok) throw new Error("press refused");
+    press.settle();
+    const bus = new EventBus(() => {});
+    bus.subscribe((next) => outcome.observe(next));
+    const driver = denyingDriver();
+    bus.attach([driver.instance]);
+    const base = { eventId: "e-turn", provider: "fake", threadId, createdAt: "2026-01-01T00:00:00.000Z", turnId: "turn-1" };
+    driver.send({ ...base, type: "turn.started" });
+    await driver.instance.adapter.respondToRequest(threadId, "req-1", decision);
+    driver.send({ ...base, eventId: "e-end", type: "turn.completed", ok: true });
+    return ctx.rows[0]!.widget!.documentForm!.result;
+  }
+
+  it("says a rule refused it when Sagax denied by a rule", async () => {
+    const result = await ending("t-rule", ruleDenial("Refused by the person's rule."));
+    expect(result).toEqual({ state: "failed", error: "Refused by an approval rule." });
+  });
+
+  it("says the person declined when they did", async () => {
+    const result = await ending("t-person", { behavior: "deny" });
+    expect(result).toEqual({ state: "failed", error: "The approval was declined." });
   });
 });

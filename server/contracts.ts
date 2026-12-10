@@ -612,6 +612,11 @@ export interface ProviderAdapter {
        * so it stops asking about this operation for the rest of the
        * session. The app keeps no grant of its own. */
       always?: boolean;
+      /** Sagax itself refused by a rule. Drivers ignore it and still
+       * publish the resolution as the person's answer. The bus reads it
+       * once and publishes `source: "auto"`. A person's decline leaves it
+       * unset. */
+      source?: "auto";
     },
   ): Promise<RequestOutcome>;
   /** Deliver a user message into the RUNNING turn on this thread. Only

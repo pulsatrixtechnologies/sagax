@@ -53,6 +53,7 @@ import { shellCredentialPaths } from "../safety/sensitive-path.ts";
 import { confidentialCardAnswerable } from "../threads/confidential-threads.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import { presentRequestOpened } from "./request-opened-present.ts";
+import { ruleDenial } from "./rule-denial.ts";
 /** The call a request names, as the person's and the organization's rules
  * read it (shared/custom-rules.ts): an engine's request.opened, whichever
  * engine asked. */
@@ -68,6 +69,15 @@ export function customRuleCallOf(event: any, defaultInstanceId: string): CustomR
     ...(event.paths?.length ? { paths: event.paths } : {}),
     summary: event.summary,
   };
+}
+
+/** Sagax refuses the request itself. One call, every site: the mark is what
+ * the bus turns into `source: "auto"` for whichever driver asked. */
+function refuseByRule(host: any, event: any, asker: { modelSelection?: { instanceId?: string } } | undefined, message?: string): void {
+  const instance = event.providerInstanceId
+    ? host.registry.get(event.providerInstanceId)
+    : asker ? host.registry.get(asker.modelSelection?.instanceId) : undefined;
+  void instance?.adapter.respondToRequest(event.threadId, event.requestId, ruleDenial(message)).catch(host.reportBackgroundError);
 }
 
 export function handleRequestOpened(event: any, ctx: any, host: any): void {
@@ -107,8 +117,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
         })
         : null;
       if (cardGuard?.deny && asker && event.requestId) {
-        const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
-        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny" }).catch(host.reportBackgroundError);
+        refuseByRule(host, event, asker);
         pushMessage({ role: "bot", kind: "activity", tool: { name: `Refused ${cardGuardTool}: ${cardGuard.decision.reason === "speaker_not_granted" ? "the person this turn speaks for has" : "this bot has"} no grant for it (Settings → Tool access).`, ok: false } });
         break;
       }
@@ -173,8 +182,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       if (safetyEffect?.kind === "stop" && event.requestId) {
         if (emailDraftRequest) host.patchEmailSend(event.threadId, emailDraftRequest, { status: "failed", error: safetyEffect.message });
         stashSafetyNote(event.requestId, safetyEffect.message);
-        const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : asker ? host.registry.get(asker.modelSelection.instanceId) : undefined;
-        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: safetyEffect.message }).catch(host.reportBackgroundError);
+        refuseByRule(host, event, asker, safetyEffect.message);
         pushMessage({ role: "bot", kind: "activity", tool: { name: safetyEffect.message, ok: false } });
         break;
       }
@@ -390,9 +398,8 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       const madeUpTool = permission && asker && event.requestId && !host.foreignToolSpelling(event.mcpTool ?? event.tool, foreignServers)
         ? host.builtinAgentToolName(event.mcpTool ?? event.tool) : null;
       if (madeUpTool && asker && event.requestId && !host.knownAgentToolName(madeUpTool)) {
-        const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
         const message = host.unknownAgentToolRefusal(madeUpTool);
-        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message }).catch(host.reportBackgroundError);
+        refuseByRule(host, event, asker, message);
         appendDecision(host.DATA_DIR, {
           threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name,
           tool: event.tool, decision: "auto-denied", source: "unknown-tool"
@@ -405,8 +412,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       if (permission && asker && event.requestId && host.store.isConfidentialThread(event.threadId) && !confidentialCardAnswerable({
         adminApproval, host: host.approvalHostOf(asker), threadOwner: host.approvalOwnerId(asker, event.threadId)
       })) {
-        const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
-        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: CONFIDENTIAL_CARD_REFUSED }).catch(host.reportBackgroundError);
+        refuseByRule(host, event, asker, CONFIDENTIAL_CARD_REFUSED);
         pushMessage({ role: "bot", kind: "activity", tool: { name: CONFIDENTIAL_CARD_REFUSED, ok: false } });
         appendDecision(host.DATA_DIR, {
           threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name,
@@ -438,8 +444,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
         });
         if (routing !== "admin-card") {
           const message = routing === "use-bot-computer" ? host.EXEC_USE_BOT_COMPUTER : host.ownPlaceRefusalForTurn(event.threadId);
-          const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
-          void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message }).catch(host.reportBackgroundError);
+          refuseByRule(host, event, asker, message);
           pushMessage({ role: "bot", kind: "activity", tool: { name: message, ok: false } });
           appendDecision(host.DATA_DIR, {
             threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name,
@@ -482,8 +487,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         ? { kind: "none" as const }
         : customReview?.decision;
       if (customDecision?.kind === "deny" && asker && event.requestId) {
-        const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
-        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: "Refused by the person's rule." }).catch(host.reportBackgroundError);
+        refuseByRule(host, event, asker, "Refused by the person's rule.");
         const notice = customRuleNotice(customDecision);
         if (emailDraftRequest) host.patchEmailSend(event.threadId, emailDraftRequest, { status: "failed", error: `Refused by your rule "${customDecision.rule.when.slice(0, 120)}".` });
         pushMessage({
@@ -705,8 +709,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         })
         : undefined;
       if (owner?.kind === "deny" && asker && event.requestId) {
-        const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
-        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: "Refused by the owner's rule." }).catch(host.reportBackgroundError);
+        refuseByRule(host, event, asker, "Refused by the owner's rule.");
         pushMessage({ role: "bot", kind: "activity", tool: { name: `Refused ${event.summary.slice(0, 120)}: your rule "${owner.rule.description.slice(0, 120)}".`, ok: false } });
         appendDecision(host.DATA_DIR, {
           threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name,

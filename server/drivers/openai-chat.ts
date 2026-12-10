@@ -22,6 +22,7 @@ import { reportBackgroundError } from "../background-error.ts";
 import { turnClockNote, turnClockNow } from "../turns/turn-clock.ts";
 import { effortForTurn } from "../turns/turn-effort.ts";
 import { createSentTurns, emptySentReplay, placeSentTurn, replayedMessages, sentTo, sentTurn, type SentReplay, type SentTurn } from "./openai-chat-replay.ts";
+import { createPrefixWarm } from "./openai-chat-prefix-warm.ts";
 
 export { ModelUnsupportedError } from "./openai-chat-completion.ts";
 
@@ -273,7 +274,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
 
   const seesImages = (turn: SendTurnInput) =>
     options.imageInput?.(turn.model || options.models().default) ?? true;
-  const messagesFor = (turn: SendTurnInput, apiKey: string): OpenAIChatMessage[] => {
+  const messagesFor = (turn: SendTurnInput, apiKey: string, readAhead = false): OpenAIChatMessage[] => {
     // The system message is the head of the resent prefix, so only the
     // stable half belongs there: a volatile edit must not re-price the
     // tools, instructions and transcript the provider already cached.
@@ -309,6 +310,9 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     const content = options.computerUse && seesImages(turn) ? chatUserContent(userTurn) : textOnly(userTurn.text);
     const kept = turn.recalled ? turn.text.replace(`${turn.recalled}\n\n`, "") : turn.text;
     const replayed = textOnly(withContextNote(note, kept));
+    const system = halves.stable ?? turn.system;
+    // A read ahead of the first turn (openai-chat-prefix-warm.ts) is not a delivery: nothing is kept for the thread.
+    if (readAhead) return replayedMessages(system, transcript, replay.content, replay.sent, { role: "user", content });
     const exact = sentTurn({ to, content, replayed });
     const record: DeliveredUserMessage = {
       text: kept,
@@ -321,7 +325,6 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     delivered.delete(turn.threadId);
     delivered.set(turn.threadId, [...replay.matched, record]);
     if (delivered.size > MAX_DELIVERED_THREADS) delivered.delete(delivered.keys().next().value!);
-    const system = halves.stable ?? turn.system;
     const request = sentTurns.sent({ role: "user", content }, exact, replay.matched.length > 0);
     return replayedMessages(system, transcript, replay.content, replay.sent, request);
   };
@@ -340,11 +343,14 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     return { role: "user", content: turnClockNow(now, clock.timeZone) };
   };
 
+  /** Reads of the stable prefix ahead of a first turn: a server on this network only, never a hosted provider (openai-chat-prefix-warm.ts). */
+  const prefixWarm = options.localModel ? createPrefixWarm({ complete, busy: () => active.size > 0 }) : undefined;
   const sendTurn = createOpenAIChatSendTurn({
     resolveKey, options, pingModels, rememberWarm, releaseWarm, active, warmThreads,
     warmToolSessions,
     messagesFor, unsupportedModels, nextModel, sessionGrants, emit, base, complete,
-    reasoningReplayRejected, refuseModel, seesImages, clockLine, turnEnded: sentTurns.ended,
+    reasoningReplayRejected, refuseModel, seesImages, clockLine, prefixWarm,
+    turnEnded: (input) => { sentTurns.ended(input); if (input.ok) prefixWarm?.heard(input.cachedInput, input.costUsd); },
   });
 
   return {
@@ -433,6 +439,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       hasSession: (threadId) => active.has(threadId),
       releaseWarmSession: (threadId) => releaseWarm(threadId),
       forgetThread: sentTurns.forget,
+      ...(prefixWarm ? { prefixRead: () => prefixWarm.settled() } : {}),
       stopAll: async () => {
         const turns = [...active.values()];
         for (const turn of turns) turn.abort.abort();

@@ -398,6 +398,7 @@ import { checkPersonQuote, personWordsForTurn } from "../shared/primary-request.
 import { sessionIdlePolicy } from "./drivers/session-idle.ts";
 import { wireCodexSessionLifecycle } from "./drivers/codex/lifecycle.ts";
 import { forgetThreadInEngines, wireThreadForgetting } from "./drivers/thread-forget.ts";
+import { startLocalPrefixRead } from "./engines/local-prefix-read.ts";
 import { serveStaticUi } from "./static-ui.ts";
 import { PageLive } from "./pages/page-live.ts";
 import { commentsForModel } from "../shared/page-threads.ts";
@@ -20633,9 +20634,7 @@ async function startTurn(
     /** A warm for a teammate's coordinate_bots turn (prewarmNamedTeammates):
      * built as that turn will be, so the turn takes the warm process as is. */
     warmCoordination?: boolean;
-    /** QA 0.8.66: a warm sent while the person types. The engine also fills
-     * the provider cache with the system prefix, so the first turn of a new
-     * conversation reads it instead of a cold prefill (start-turn-dispatch). */
+    /** QA 0.8.66, D-20261210-013: a warm sent while the person types, or after a start (engines/local-prefix-read.ts): the engine also reads the system prefix ahead of the first turn (start-turn-dispatch). */
     primeCache?: boolean;
     /** Aborted when that call ends before the warm is needed. */
     warmSignal?: AbortSignal;
@@ -38764,6 +38763,7 @@ const onListening = async () => {
   // checked on their own (past five minutes, then every six hours)
   if (!companyShutdown && !capabilityUpdateChecks) capabilityUpdateChecks = capabilityUpdates.start();
   engineTestedUpdates.start(); // #5699, D-20261115-054 (server/engines/engine-tested-update-host.ts)
+  startLocalPrefixRead({ instances: () => registry.instances(), bots: () => store.bots, refusal: prewarmRefusal, startTurn, busy: (instance) => [...runningTurnEngines.values()].includes(instance), version: serverVersion(), stateFile: join(DATA_DIR, "providers", "prefix-read.json"), log: (line) => console.info(line) }); // D-20261210-013
 };
 // connector gateway on this machine forwards public traffic to this IPC path.
 // Nothing changes about the loopback bind above. Requests arriving here have

@@ -43,6 +43,7 @@ import { TextCallHoldback, textToolCalls } from "./chat-text-tool-calls.ts";
 import { turnTrace } from "../turns/turn-trace.ts";
 import { chatToolsFingerprint, chatToolsTurnLimit, withWarmTokens, type WarmToolSessions } from "./openai-chat-tools-warm.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { PREFIX_READ_USER, sharedPromptHead, type PrefixWarm } from "./openai-chat-prefix-warm.ts";
 
 const UNREADABLE_CALL = "[Sagax: your last tool call could not be read, so nothing ran. Call the tool again using only the tools you were given, with valid JSON arguments.]";
 const LOCAL_CORRECTIVE_ROUNDS = 2;
@@ -65,8 +66,11 @@ export type OpenAIChatSendTurnDeps<Config> = {
   active: Map<string, OpenAIChatActiveTurn>;
   warmThreads: Set<string>;
   warmToolSessions: WarmToolSessions;
-  /** The request of a turn; `apiKey` is the key its calls go out under, the account a later replay is matched on. */
-  messagesFor: (turn: SendTurnInput, apiKey: string) => OpenAIChatMessage[];
+  /** The request of a turn; `apiKey` is the key its calls go out under, the account a later replay is matched on.
+   * `readAhead`: the same request built for a read ahead of the turn, with nothing kept for the thread. */
+  messagesFor: (turn: SendTurnInput, apiKey: string, readAhead?: boolean) => OpenAIChatMessage[];
+  /** Reads of the stable prefix ahead of a first turn; only a server on this network has it (openai-chat-prefix-warm.ts). */
+  prefixWarm?: PrefixWarm;
   unsupportedModels: Set<string>;
   nextModel: (tried: ReadonlySet<string>) => string | undefined;
   sessionGrants: Map<string, Set<string>>;
@@ -79,8 +83,36 @@ export type OpenAIChatSendTurnDeps<Config> = {
   /** The fresh time for this model call, a trailing line sent once and never kept (openai-chat.ts). */
   clockLine?: (turn: SendTurnInput) => OpenAIChatMessage | null;
   /** How the turn ended and what its last request carried after the person's message (openai-chat-replay.ts). */
-  turnEnded?: (input: { request: OpenAIChatMessage; rounds: readonly OpenAIChatMessage[]; model: string; ok: boolean; cachedInput?: number }) => void;
+  turnEnded?: (input: { request: OpenAIChatMessage; rounds: readonly OpenAIChatMessage[]; model: string; ok: boolean; cachedInput?: number; costUsd?: number }) => void;
 };
+
+/** The runtime's one built-in tool rides the same list as the mounted ones: ask_user is how a chat-completions engine
+ * reaches a person. An MCP server that squats the name cannot shadow it (dispatch intercepts the name before validate),
+ * but the definition is then skipped so the list never advertises two. */
+function listAskUser(definitions: ChatToolSession["definitions"], allowed: boolean): void {
+  if (allowed && !definitions.some((definition) => definition.function.name === ASK_USER_TOOL)) definitions.push(ASK_USER_TOOL_DEFINITION);
+}
+
+/** D-20261210-013: a warm that asks for it (`cachePrime`) has a server on this network read, with nobody waiting, the
+ * request a first turn of this bot would send: the tools the warm just mounted, listed as a turn lists them, and the
+ * messages `messagesFor` builds for a conversation with nothing typed yet. Never awaited; a turn drops it. */
+function askPrefixRead<Config>(deps: OpenAIChatSendTurnDeps<Config>, turn: SendTurnInput, apiKey: string): void {
+  const { options, prefixWarm, warmToolSessions } = deps;
+  if (!prefixWarm?.wanted || turn.warmSignal?.aborted) return;
+  const scope = parseToolScope(turn.toolScope);
+  if (!scope.ok) return;
+  const mounts = options.tools !== false && Boolean(turn.integrations);
+  const mounted = mounts ? warmToolSessions.waiting(turn.threadId) : undefined;
+  // The tools could not be listed (a mount refused or failed): the prefix is not known, so nothing is read.
+  if (mounts && !mounted) return;
+  const tools = [...(mounted?.definitions ?? [])];
+  listAskUser(tools, options.tools !== false && allowsTool(scope.scope, { kind: "native", name: ASK_USER_TOOL }));
+  const { images: _images, recalled: _recalled, turnClock: _clock, ...first } = turn;
+  const messages = deps.messagesFor({ ...first, text: "", transcript: [], mentionTurn: false }, apiKey, true);
+  const request = messages.at(-1)!;
+  if (!request.content) request.content = PREFIX_READ_USER;
+  prefixWarm.ask({ model: turn.model || options.models().default, key: apiKey, effort: turn.effort, tools, messages, sharedHead: sharedPromptHead(turn) });
+}
 
 /** One OpenAI-compatible chat-completions turn (tools, steers, model fallback). */
 type OpenAIChatTurnCtx = {
@@ -206,16 +238,7 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     console.warn(`[chat-tools] MCP server "${server}" was skipped for this turn: ${safeText(reason)}`);
   }
   let optionalQuestionOnly = questionAllowed && tools.definitions.length === 0;
-  // The runtime's one built-in tool rides the same list: ask_user is
-  // how a chat-completions engine reaches a person. An MCP server that
-  // squats the name cannot shadow it — dispatch intercepts the name
-  // before validate — but the definition is then skipped so the list
-  // never advertises two.
-  const addAskUser = () => {
-    if (questionAllowed && !tools.definitions.some((definition) => definition.function.name === ASK_USER_TOOL)) {
-      tools.definitions.push(ASK_USER_TOOL_DEFINITION);
-    }
-  };
+  const addAskUser = () => listAskUser(tools.definitions, questionAllowed);
   addAskUser();
   // #6574: servers other than agents are part of the fixed part too. When that part is past the fold, mount the
   // chat-turn core once; the next turn of this window mounts it directly.
@@ -311,7 +334,7 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
       if (handoffPath) emit({ ...base(turn.threadId, turnId), type: "cap.exhausted", handoffPath, reason: continuable });
     }
   }
-  ctx.deps.turnEnded?.({ request, rounds: messages.slice(messages.indexOf(request) + 1), model, ok, ...(cachedInput !== undefined ? { cachedInput } : {}) });
+  ctx.deps.turnEnded?.({ request, rounds: messages.slice(messages.indexOf(request) + 1), model, ok, ...(cachedInput !== undefined ? { cachedInput } : {}), ...(costUsd !== null ? { costUsd } : {}) });
   if (active.get(turn.threadId) === turnEntry) active.delete(turn.threadId);
   emit({ ...base(turn.threadId, turnId), type: "turn.completed", ok, stopReason, cost: costUsd,
     ...(hasUsage && (options.includeUsageInCompleted || seenCalls.size) ? {
@@ -790,9 +813,12 @@ export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Con
           }
         }
         turn.warmSignal?.addEventListener("abort", () => releaseWarm(turn.threadId), { once: true });
+        if (turn.cachePrime === true) askPrefixRead(deps, turn, apiKey);
       }
       return { turnId: newId() };
     }
+    // A turn goes first: the read of a prefix in flight is aborted, the ones waiting are dropped.
+    deps.prefixWarm?.yield();
     if (active.has(turn.threadId)) throw new Error("a turn is already running on this thread");
     if (options.computerUse && (turn.images?.length || turn.integrations?.localComputer || turn.integrations?.browser)) assertImageTransport(options.apiUrl);
 

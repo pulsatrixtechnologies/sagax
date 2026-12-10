@@ -141,6 +141,21 @@ describe("the sentence of a schedule (#6173, parsing what a person stated)", () 
           fc.integer({ min: 60, max: 500 }).map((minute) => `${minute} 9 * * *`),
           fc.integer({ min: 24, max: 100 }).map((hour) => `30 ${hour} * * *`),
           fc.integer({ min: 32, max: 100 }).map((day) => `30 9 ${day} * *`),
+          // A yearly day no month has: "30 9 32 6 *" once read "Yearly on
+          // June 32", "30 9 0 6 *" "June 0"; now the custom label, in both
+          // languages.
+          fc
+            .tuple(
+              fc.integer({ min: 0, max: 0 }),
+              fc.integer({ min: 1, max: 12 }),
+            )
+            .map(([day, month]) => `30 9 ${day} ${month} *`),
+          fc
+            .tuple(
+              fc.integer({ min: 32, max: 100 }),
+              fc.integer({ min: 1, max: 12 }),
+            )
+            .map(([day, month]) => `30 9 ${day} ${month} *`),
         ),
         fc.constantFrom(...LOCALES),
         (expression, locale) => {

@@ -5,11 +5,15 @@ import { createInterface } from "node:readline";
 import { REA_PLUGIN } from "../../shared/builtin-plugins.ts";
 
 // What the provisioner gives a sandbox (server/sandbox/user-sandbox-spec.ts,
-// sandboxContainerSpec; deploy/sandbox/rea-smoke.test.ts keeps the two equal):
+// sandboxContainerSpec; server/sandbox/rea-smoke-env.test.ts keeps the two equal):
 // a clean environment, not the build's, /workspace as HOME and working
 // folder, 1024 open files, no core files. A build step cannot make the root
-// read-only, so the run is followed by a scan for files written outside
-// /workspace and /tmp: the read-only root of a real sandbox would refuse them.
+// read-only, so the run is followed by a scan for regular files created or
+// changed outside /workspace and /tmp after the run began. It only catches a
+// write that succeeded: the build runs as uid 1000, so most read-only paths
+// already answer with a permission error (and the run fails) rather than a
+// file. Files the builder itself mounts and rewrites (resolver, hosts,
+// hostname) are ignored.
 const SANDBOX_ENV = {
   HOME: "/workspace",
   LANG: "C.UTF-8",
@@ -22,7 +26,8 @@ const MARKER = "/tmp/rea-smoke-marker";
 function writesOutsideScratch() {
   const scan = spawnSync("find", [
     "/", "-xdev", "(", "-path", "/workspace", "-o", "-path", "/tmp", "-o", "-path", "/proc", "-o", "-path", "/sys", "-o", "-path", "/dev", "-o", "-path", "/run", ")", "-prune",
-    "-o", "-newer", MARKER, "-not", "-type", "d", "-print",
+    "-o", "-newer", MARKER, "-not", "-type", "d",
+    "-not", "-path", "/etc/resolv.conf", "-not", "-path", "/etc/hosts", "-not", "-path", "/etc/hostname", "-print",
   ], { encoding: "utf8" });
   return scan.stdout.split("\n").filter(Boolean);
 }

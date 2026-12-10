@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** mountPluginMcp (#1388). Pure move from server/index.ts. */
 import { pluginMcpPrecheck, pluginSpecOnComputer } from "../capabilities/capability-plugin-mounts.ts";
+import { builtinPlugin } from "../../shared/builtin-plugins.ts";
 import { pluginMcpAsPerson } from "../turns/turn-mounts.ts";
 import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 export type Host = Record<string, any>;
@@ -69,9 +70,10 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
           threadId: input.threadId,
           server: server.name,
           spec: stdioSpec,
-          // A built-in's files are on the image (dir ""): nothing to copy, so
-          // its start never waits on the person's plugin copy.
-          ...(server.dir === "" ? {} : { before: () => host.syncPluginsForTurn(person, input.generation, input.botId) }),
+          // A built-in's files are on the image: nothing to copy, so its
+          // start never waits on the person's plugin copy. A declared server
+          // (also dir "") keeps its copy.
+          ...(builtinPlugin(server.key) ? {} : { before: () => host.syncPluginsForTurn(person, input.generation, input.botId) }),
         });
         reserved.add(server.name);
         pending.push({ name: server.name, spec: stdioSpec });

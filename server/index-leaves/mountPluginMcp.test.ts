@@ -194,4 +194,13 @@ describe("plugin stdio warm mount order and taken names (#5976)", () => {
     expect(befores.rea).toBeUndefined();
     expect(typeof befores.notes).toBe("function");
   });
+
+  it("an organisation-declared server (dir empty, not built-in) keeps its plugin copy [D-20261209-029]", async () => {
+    const h: any = warmHost([]);
+    h.scopedPluginMcp = () => [{ name: "decl", spec: stdio("/usr/bin/decl"), scope: "organization", key: "org:capability:x", plugin: "rea", dir: "" }];
+    const befores: Record<string, unknown> = {};
+    h.stdioRelay.warm = (input: { server: string; before?: unknown }) => { befores[input.server] = input.before; };
+    await createMountPluginMcp(() => h)({}, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "me" });
+    expect(typeof befores.decl).toBe("function");
+  });
 });

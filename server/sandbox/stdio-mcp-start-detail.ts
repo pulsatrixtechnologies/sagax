@@ -213,3 +213,30 @@ export function stdioStartLogFragment(detail: StdioStartEndDetail, secrets: stri
     : undefined;
   return first ? `${status}: ${first.slice(0, 200)}` : status;
 }
+
+/** Where a start is, for the failure line when it never answers. */
+export interface StartTrace {
+  startedAt: number;
+  stage: "plugin files" | "environment" | "first answer";
+  stageAt: number;
+  /** Seconds spent in each finished stage. */
+  spent: string[];
+}
+
+export function startTrace(now: number): StartTrace {
+  return { startedAt: now, stage: "plugin files", stageAt: now, spent: [] };
+}
+
+export function traceStage(trace: StartTrace | undefined, stage: StartTrace["stage"], now: number): void {
+  if (!trace) return;
+  trace.spent.push(`${trace.stage} ${Math.max(0, Math.round((now - trace.stageAt) / 1000))} s`);
+  trace.stage = stage;
+  trace.stageAt = now;
+}
+
+/** One short sentence: the stage it was in and what the earlier ones took. */
+export function describeStartTrace(trace: StartTrace, now: number): string {
+  const total = Math.max(0, Math.round((now - trace.startedAt) / 1000));
+  const earlier = trace.spent.length ? ` (${trace.spent.join(", ")})` : "";
+  return `${total} s in, stopped at: ${trace.stage}${earlier}`;
+}

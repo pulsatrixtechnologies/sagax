@@ -802,6 +802,56 @@ A bot saves a widget as an artifact (`save_artifact`, `update_artifact`,
   makes no call and counts no failure. Never widen this list without the
   same review as `PERSPICAX_READ_ONLY_TOOLS`.
 
+## One catalogue: a former artifact is a page (D-20261209-036, lot 2)
+
+An artifact saved before pages and artifacts became one thing is listed as a
+page, once, in the bot's Library and in My apps. Nothing is copied or
+moved: the entry is computed when the list is read
+(`shared/page-catalog.ts`, `formerArtifactPage`), under the artifact's own
+id, from `artifacts.json`. `published-pages.json` never holds it.
+
+- The entry is a `PublishedPageSummary` with `artifact` (the artifact's
+  summary): `status` draft, `access` private, no link (the merge publishes
+  nothing), `pinned` its `favorite`, `versions` its kept documents then the
+  live one (`n` is the `rev`; `ArtifactStore.versionMarks`). Its refresh
+  state, source, interval, window flag and bounds ride in `artifact`.
+- `GET /api/pages?catalog=1` (`server/routes/page-catalog.ts`, ahead of the
+  page routes) answers `{ catalog: true, pages }`: the page list's own
+  answer (`publishedPageList`, with `include=shared` as before), then the
+  former artifacts. `GET /api/pages/art_...` answers `{ page }`. Without
+  `catalog=1` the page list is unchanged and `GET /api/artifacts` keeps
+  listing them: an app that loads the two lists (an older desktop, the
+  native apps) still shows each thing once.
+- Who sees one is the artifact routes' own verdict, with their own
+  dependencies (`artifactVisible` in `server/routes/artifacts.ts`:
+  `mayUseBot` and `mayView`). An artifact a caller may not see passes on to
+  the page routes and reads like a page that does not exist. A caller the
+  page list refuses (no person) still gets the former artifacts it could
+  list.
+- The catalogue reads; it never writes. Pin, window, refresh, restore and
+  delete stay on `/api/bots/:id/artifacts/:aid`, and an older card, window
+  address or tool call resolves the same id there.
+- Its still for My apps is `GET /api/bots/:id/artifacts/:aid/thumbnail`
+  (`server/artifacts/artifact-thumbnail.ts`): the widget's own document
+  (`buildArtifactDocument`: the widget CSP, the app's theme, the last data
+  the store holds) drawn in the widget checker's offline Chrome. No source
+  runs. The verdict is checked before and after drawing. Stills stay in
+  memory (48 at most) and are never written to disk.
+- The app: `src/lib/page-catalog.ts` (`fetchPageCatalog`; on a server
+  without the catalogue it joins the two lists itself). The Library tab
+  reads that one list (`usePagesWhere`), draws a former artifact with the
+  page mark and its own menu, and opens it through the Library page path
+  (`setLibraryPage`, kind `artifact`, `ArtifactPageSurface`). My apps shows
+  the person's own under "Not published yet" (one someone else asked the
+  bot for stays in that bot's Library) and opens it in place on the same
+  surface.
+
+Tests: `server/routes/page-catalog.test.ts`, `src/lib/page-catalog.test.ts`,
+`src/lib/library-items.test.ts`,
+`src/components/bot-settings/LibraryTab.test.ts`,
+`src/components/bot-settings/LibraryTab.page-click.dom.test.ts`,
+`src/components/PublishedPagesPage.dom.test.ts`.
+
 ## claude.ai artifacts through the person's own Claude account (#2018, 2026-11-05)
 
 `claude_artifact` (server/drivers/agents-artifact-tools.ts, call

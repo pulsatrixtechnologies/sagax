@@ -1,5 +1,6 @@
-/** Isolated gallery of the bot panel's Library tab for screenshots: files,
- * artifacts and pages in one list, Pinned on top, then Today, This week and
+/** Isolated gallery of the bot panel's Library tab for screenshots: files
+ * and pages in one list, the former artifacts among the pages as the
+ * catalogue lists them (D-20261209-036), Pinned on top, then Today, This week and
  * Older (five rows and Show more), each row with its mini preview (a real
  * thumbnail for an image, a mark per type otherwise). Pinning works in the
  * page (no server); the capture script answers the thumbnail route. Not
@@ -14,6 +15,7 @@ import { StoreProvider } from "../state/store";
 import type { ThreadFile } from "../lib/chat-files";
 import type { ArtifactList } from "../lib/artifacts";
 import type { ArtifactSummary } from "../../shared/artifacts";
+import { formerArtifactPage } from "../../shared/page-catalog";
 import type { PublishedPageSummary } from "../../shared/published-pages";
 import "../styles.css";
 
@@ -69,7 +71,7 @@ function Gallery() {
   const [files, setFiles] = useState(initialFiles);
   const [artifacts, setArtifacts] = useState(initialArtifacts);
   const list: ArtifactList = {
-    artifacts,
+    artifacts: [],
     error: false,
     reload: () => {},
     patch: (artifactId, change) => setArtifacts((current) => change === null ? current.filter((a) => a.id !== artifactId) : current.map((a) => a.id === artifactId ? { ...a, ...change } : a)),
@@ -79,7 +81,7 @@ function Gallery() {
       threadId="t1"
       files={files}
       list={list}
-      pages={state === "empty" ? [] : [page]}
+      pages={state === "empty" ? [] : [page, ...artifacts.map((entry) => formerArtifactPage(entry))]}
       onPinFile={(target, pinned) => setFiles((current) => current.map((f) => f.id === target.id ? { ...f, pinned } : f))}
     />
   );

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { ThreadFile } from "./chat-files";
 import { artifactsKeptForThreads, groupLibraryItems, libraryItems } from "./library-items";
 import type { ArtifactSummary } from "../../shared/artifacts";
+import { formerArtifactPage } from "../../shared/page-catalog";
+import type { PublishedPageSummary } from "../../shared/published-pages";
 
 const now = Date.parse("2026-10-26T12:00:00Z");
 const DAY = 24 * 3_600_000;
@@ -36,6 +38,19 @@ describe("library grouping", () => {
     expect(groups.pinned.map((item) => item.key)).toEqual(["artifact:art_0000001", `file:${"c".repeat(24)}`]);
     expect(groups.periods).toHaveLength(1);
     expect(groups.periods[0]!.items.map((item) => item.key)).toEqual([`file:${"a".repeat(24)}`]);
+  });
+
+  it("lists a former artifact once: from the page list, on its own, or both (D-20261209-036)", () => {
+    const former = artifact("art_0000001", "Preview", 3, true);
+    const entry: PublishedPageSummary = { ...formerArtifactPage(former), versions: [] };
+    const plain: PublishedPageSummary = { ...formerArtifactPage(artifact("pageAAAA1111", "Report", 2)), artifact: undefined };
+    const keys = (items: ReturnType<typeof libraryItems>) => items.map((item) => item.key).sort();
+    expect(keys(libraryItems([], [], [entry, plain]))).toEqual(["artifact:art_0000001", "page:pageAAAA1111"]);
+    expect(keys(libraryItems([], [former], [plain]))).toEqual(["artifact:art_0000001", "page:pageAAAA1111"]);
+    expect(keys(libraryItems([], [former], [entry, plain]))).toEqual(["artifact:art_0000001", "page:pageAAAA1111"]);
+    // the page list's entry is the one kept: its pin and its date
+    const newer = { ...former, favorite: false, updatedAt: now };
+    expect(libraryItems([], [former], [{ ...entry, artifact: newer }]).find((item) => item.kind === "artifact")).toMatchObject({ pinned: false, at: now });
   });
 
   it("drops a period with nothing in it, and an empty library has no groups", () => {

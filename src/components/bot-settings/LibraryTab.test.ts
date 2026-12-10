@@ -102,7 +102,9 @@ describe("Library tab", () => {
   it("keeps a short empty message", () => {
     const html = render([], list([]));
     expect(html).toContain("data-library-empty");
-    expect(html).toContain("Files and artifacts from this chat show up here.");
+    // D-20261209-036: an artifact and a page are one thing, so the line names one
+    expect(html).toContain("Files and apps from this chat show up here.");
+    expect(html).not.toMatch(/artifact/i);
     expect(html).not.toContain("data-library-group");
   });
 
@@ -225,7 +227,10 @@ describe("Library tab: a mini preview on every row (2026-10-28)", () => {
   });
 });
 
-describe("Library tab: an artifact and a Page never look alike (#1922)", () => {
+// #1922 gave an artifact and a page two marks so they never looked alike.
+// D-20261209-036 makes them one thing: a former artifact now wears the page
+// mark, and the first case below says so. The page states keep their marks.
+describe("Library tab: a former artifact is a page (D-20261209-036, was #1922)", () => {
   const page = (id: string, status: string, access: string, expired = false) => ({
     id, title: id, status, access, expiresAt: null, currentVersion: status === "published" ? 1 : null, botId: "bot1", threadId: "t1",
     createdAt: now, updatedAt: now - 1000, expired, versions: [], pinned: false,
@@ -238,16 +243,18 @@ describe("Library tab: an artifact and a Page never look alike (#1922)", () => {
   const glyphOf = (row: string) => /data-library-glyph="([a-z]+)"/.exec(row)?.[1];
   const svgOf = (row: string) => /<svg[^>]*class="([^"]*lucide[^"]*)"/.exec(row)?.[1];
 
-  it("an artifact wears an app window titled Artifact, a Page a globe titled Page, pinned or not", () => {
+  it("a former artifact wears the mark of a page not published yet, pinned or not, and nothing on its row says artifact", () => {
     const html = render([], list([artifact("art_0000001", "Queue overview", false), artifact("art_0000002", "Pinned board", true)]), {
       pages: [page("pageAAAA1111", "published", "org"), { ...page("pageBBBB2222", "draft", "private"), pinned: true }],
     });
+    const draft = rowAt(html, 'data-library-page="pageBBBB2222"');
     for (const id of ["art_0000001", "art_0000002"]) {
       const row = rowAt(html, `data-artifact-row="${id}"`);
-      expect(glyphOf(row)).toBe("artifact");
-      expect(row).toContain('title="Artifact"');
-      expect(svgOf(row)).toContain("lucide-app-window");
-      expect(row).not.toContain("data-page-glyph");
+      expect(glyphOf(row)).toBe("page");
+      expect(row).toContain('data-page-state="draft"');
+      expect(row).toContain('title="App: draft"');
+      expect(svgOf(row)).toBe(svgOf(draft));
+      expect(row).not.toMatch(/Artifact|lucide-app-window/);
     }
     for (const id of ["pageAAAA1111", "pageBBBB2222"]) {
       const row = rowAt(html, `data-library-page="${id}"`);
@@ -255,6 +262,34 @@ describe("Library tab: an artifact and a Page never look alike (#1922)", () => {
       expect(row).toMatch(/title="App: [^"]+"/);
       expect(svgOf(row)).toContain("lucide-globe");
     }
+  });
+
+  it("lists a former artifact once, whether it comes in the page list, on its own, or both", () => {
+    const former = artifact("art_0000001", "Queue overview", true, { updatedAt: now - 2 * DAY });
+    const entry = { ...page("art_0000001", "draft", "private"), title: former.title, updatedAt: former.updatedAt, pinned: true, artifact: former };
+    const count = (html: string) => html.split('data-artifact-row="art_0000001"').length - 1;
+    for (const html of [
+      render([], list([]), { pages: [entry, page("pageAAAA1111", "published", "org")] }),
+      render([], list([former]), { pages: [page("pageAAAA1111", "published", "org")] }),
+      render([], list([former]), { pages: [entry, page("pageAAAA1111", "published", "org")] }),
+    ]) {
+      expect(count(html)).toBe(1);
+      // one row, under Pinned (its favorite flag is the page's pin), never a second page row
+      expect(html).not.toContain('data-library-page="art_0000001"');
+      const pinned = html.slice(html.indexOf('data-library-group="pinned"'), html.indexOf('data-library-group="', html.indexOf('data-library-group="pinned"') + 1));
+      expect(pinned).toContain('data-artifact-row="art_0000001"');
+      expect(pinned).toContain('data-library-pin="on"');
+      expect(html.split('data-library-page="pageAAAA1111"').length - 1).toBe(1);
+    }
+  });
+
+  it("keeps a former artifact's state on its row when it comes in the page list", () => {
+    const source = { kind: "command" as const, command: "cat stats.json" };
+    const blocked = artifact("art_bl00001", "CPU", false, { source, intervalSeconds: 60, refresh: { state: "blocked", failures: 0, error: "This tool needs your approval each time." } });
+    const html = render([], list([]), { openMenus: true, pages: [{ ...page("art_bl00001", "draft", "private"), title: "CPU", artifact: blocked }] });
+    const row = rowAt(html, 'data-artifact-row="art_bl00001"');
+    expect(row).toContain('data-artifact-status="blocked"');
+    for (const item of ["Open on the side", "Open in a window", "Refresh now", "Delete"]) expect(row).toContain(item);
   });
 
   it("a draft Page and a published one differ, and each published audience has its own badge", () => {

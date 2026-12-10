@@ -19,6 +19,19 @@ export interface ArtifactVersion {
   data?: { at: number; value: unknown };
 }
 
+/** What a list says of a kept document (the page catalogue,
+ * shared/page-catalog.ts): never the document itself. */
+export interface ArtifactVersionMark {
+  rev: number;
+  at: number;
+  title: string;
+  bytes: number;
+}
+
+export function versionMark(version: Pick<ArtifactVersion, "rev" | "at" | "title" | "html">): ArtifactVersionMark {
+  return { rev: version.rev, at: version.at, title: version.title, bytes: Buffer.byteLength(version.html) };
+}
+
 /** The document a version restores. Flags and refresh state are not part of it. */
 export function artifactDocument(artifact: Pick<Artifact, "title" | "html" | "source" | "intervalSeconds" | "data">): string {
   return JSON.stringify({

@@ -101,12 +101,6 @@ function useArtifactList(load: () => Promise<ArtifactSummary[]>, key: string, bo
   return { artifacts, error, reload, patch };
 }
 
-/** One bot's artifacts, newest first with favorites on top. */
-export function useBotArtifacts(botId: string): ArtifactList {
-  const load = useCallback(() => fetchBotArtifacts(botId), [botId]);
-  return useArtifactList(load, `bot:${botId}`, botId);
-}
-
 /** Every artifact this viewer may see, across bots (palette, pop-outs). */
 export function useAllArtifacts(enabled = true): ArtifactList {
   const load = useCallback(() => enabled ? fetchAllArtifacts() : Promise.resolve([]), [enabled]);

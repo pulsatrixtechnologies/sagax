@@ -5,7 +5,9 @@
  * &manage=<page id> (that page's Manage window; &ask=delete opens it on the
  * delete question); &app=<page id> (that app opened in place of the list,
  * M-20261207-004). window.__botWrites(<page id>) adds a version to that app,
- * as its bot would (the open app follows it).
+ * as its bot would (the open app follows it). &former=0 leaves out the
+ * former artifact the catalogue lists among the person's apps
+ * (D-20261209-036); its still is answered by the capture script.
  * The samples are the real ones; the gallery's dev server answers each
  * sample's preview address with its own document (vite.gallery.config.ts).
  * Every write lands in window.__writes. */
@@ -17,7 +19,10 @@ import { loadLocale } from "../lib/i18n";
 import { pageAppSampleFacts, PAGE_APP_SAMPLES, sampleCopyTitle } from "../lib/page-app-samples";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, type useStore } from "../state/store";
+import { summarizeArtifact } from "../../shared/artifacts";
+import { formerArtifactPage, formerArtifactVersion } from "../../shared/page-catalog";
 import type { PublishedPageSummary } from "../../shared/published-pages";
+import { formerArtifactSample } from "./former-artifact-sample";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -37,7 +42,10 @@ const own = (id: string, title: string, published: boolean, age: number): Publis
   botId: "bot-gallery", threadId: "thread-gallery", createdAt: now - age, updatedAt: now - age, expired: false,
   versions: [{ n: 1, kind: "html", title, createdAt: now - age, state: published ? "published" : "proposed", bytes: 1200, botId: "bot-gallery" }],
 });
+const former = formerArtifactSample(french, now);
+const formerVersions = [1, 2].map((rev) => ({ rev, at: former.createdAt + rev * 86_400_000, title: former.title, html: former.html }));
 const mine: PublishedPageSummary[] = [
+  ...(params.get("former") === "0" ? [] : [formerArtifactPage(summarizeArtifact(former), formerVersions.map((version) => formerArtifactVersion(former, { ...version, bytes: version.html.length })), former.html.length)]),
   own("galleryDraft001", french ? "Suivi des projets" : "Project tracker", false, 2 * 86_400_000),
   ...(params.get("published") === "0" ? [] : [
     own("galleryPage0001", french ? "Rapport mensuel" : "Monthly report", true, 86_400_000),
@@ -60,7 +68,13 @@ window.fetch = async (input, init) => {
   const method = init?.method ?? "GET";
   if (url.pathname === "/api/auth/session") return reply({});
   if (url.pathname === "/api/pages/policy") return reply({ linkSharing: true });
-  if (url.pathname === "/api/pages" && method === "GET") return reply({ pages: mine });
+  if (url.pathname === "/api/pages" && method === "GET") return reply({ catalog: true, pages: mine });
+  if (url.pathname === `/api/bots/${former.botId}/artifacts/${former.id}`) {
+    if (method === "GET") return reply({ artifact: former, versions: formerVersions });
+    window.__writes.push({ method, path: url.pathname, body: init?.body });
+    if (method === "PATCH") Object.assign(former, JSON.parse(String(init?.body ?? "{}")));
+    return reply({ artifact: summarizeArtifact(former) });
+  }
   const version = /^\/api\/pages\/(gallery[A-Za-z0-9]+)\/versions\/(\d+)$/.exec(url.pathname);
   if (version) return reply({ version: { previewPath: `/pages/preview/${version[1]}/${version[2]}` } });
   if (url.pathname === "/api/pages/samples") {

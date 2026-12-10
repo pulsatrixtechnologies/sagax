@@ -9,6 +9,8 @@
 //   PATCH  /api/bots/:id/artifacts/:aid         { favorite?, popped? }  nothing else
 //   DELETE /api/bots/:id/artifacts/:aid
 //   POST   /api/bots/:id/artifacts/:aid/refresh run its source now (artifact-refresh.ts)
+//   GET    /api/bots/:id/artifacts/:aid/thumbnail a still of it, for its card in My apps
+//          (artifact-thumbnail.ts; ?theme=&skin= as a page's preview takes them)
 //   POST   /api/artifacts/watch                 { ids } these are on screen (artifact-refresh.ts)
 //
 // The bot's tools (server/drivers/agents-call-artifacts.ts), behind the
@@ -20,8 +22,10 @@ import { z } from "zod";
 import { placeArtifactChatCard, type ArtifactChatCardStore } from "../artifacts/artifact-chat-card.ts";
 import type { ArtifactStore } from "../artifacts/artifacts.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
+import type { ArtifactStill } from "../artifacts/artifact-thumbnail.ts";
 import { isArtifactId, sortArtifacts, summarizeArtifact, type Artifact } from "../../shared/artifacts.ts";
 import type { InternalRouteHandler } from "./internal-route.ts";
+import { previewLook, type PreviewLook } from "./published-page-preview-look.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface ArtifactRouteDeps {
@@ -37,9 +41,17 @@ export interface ArtifactRouteDeps {
   watch?(ids: readonly string[], auth: RequestAuth): void;
   /** The person's own changes, for the admin activity log. */
   audit?(auth: RequestAuth, action: "artifact.delete" | "artifact.flags", artifact: Artifact): void;
+  /** A still of the artifact as it is now; absent where nothing draws one. */
+  thumbnail?(artifact: Artifact, look: PreviewLook): Promise<ArtifactStill | null>;
 }
 
-const ONE = /^\/api\/bots\/([\w-]+)\/artifacts(?:\/([\w-]+)(\/refresh)?)?$/;
+/** The one verdict of every artifact read, list, catalogue and still
+ * included: this viewer may use its bot and may see it. */
+export function artifactVisible(deps: Pick<ArtifactRouteDeps, "mayUseBot" | "mayView">, auth: RequestAuth, artifact: Artifact): boolean {
+  return deps.mayUseBot(auth, artifact.botId) && deps.mayView(auth, artifact);
+}
+
+const ONE = /^\/api\/bots\/([\w-]+)\/artifacts(?:\/([\w-]+)(\/refresh|\/thumbnail)?)?$/;
 const flagsBody = z.object({ favorite: z.boolean().optional(), popped: z.boolean().optional() }).strict();
 const watchBody = z.object({ ids: z.array(z.string().max(80)).max(100) }).strict();
 
@@ -48,7 +60,7 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps): RouteHandler {
     if (path === "/api/artifacts") {
       if (method !== "GET") return json(res, 405, { error: "GET only" });
       res.setHeader("cache-control", "private, no-store");
-      const shown = deps.artifacts().all().filter((artifact) => deps.mayUseBot(auth, artifact.botId) && deps.mayView(auth, artifact));
+      const shown = deps.artifacts().all().filter((artifact) => artifactVisible(deps, auth, artifact));
       return json(res, 200, { artifacts: sortArtifacts(shown.map(summarizeArtifact)) });
     }
     if (path === "/api/artifacts/watch") {
@@ -58,14 +70,15 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps): RouteHandler {
       const store = deps.artifacts();
       const ids = parsed.data.ids.filter((id) => {
         const artifact = isArtifactId(id) ? store.get(id) : null;
-        return Boolean(artifact && deps.mayUseBot(auth, artifact.botId) && deps.mayView(auth, artifact));
+        return Boolean(artifact && artifactVisible(deps, auth, artifact));
       });
       deps.watch?.(ids, auth);
       return json(res, 200, { ok: true, watching: ids.length });
     }
     const m = ONE.exec(path);
     if (!m) return PASS;
-    const [, botId, artifactId, refresh] = m;
+    const [, botId, artifactId, tail] = m;
+    const refresh = tail === "/refresh";
     if (!deps.mayUseBot(auth, botId!)) return json(res, 404, { error: "no such bot" });
     res.setHeader("cache-control", "private, no-store");
     const store = deps.artifacts();
@@ -76,6 +89,21 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps): RouteHandler {
     }
     const artifact = isArtifactId(artifactId) ? store.get(artifactId) : null;
     if (!artifact || artifact.botId !== botId || !deps.mayView(auth, artifact)) return json(res, 404, { error: "no such artifact" });
+    if (tail === "/thumbnail") {
+      if (method !== "GET") return json(res, 405, { error: "GET only" });
+      const still = await deps.thumbnail?.(artifact, previewLook(req)).catch(() => null);
+      // drawing takes a moment: the same verdict again on what is there now
+      const now = store.get(artifact.id);
+      if (!still || !now || now.botId !== botId || !artifactVisible(deps, auth, now)) return json(res, 404, { error: "no such artifact" });
+      // every revalidation comes back through the checks above, a kept still included
+      res.setHeader("cache-control", "private, no-cache");
+      res.setHeader("cross-origin-resource-policy", "same-origin");
+      res.setHeader("etag", still.etag);
+      if (req.headers["if-none-match"] === still.etag) { res.writeHead(304).end(); return; }
+      res.writeHead(200, { "content-type": "image/jpeg", "content-length": still.image.byteLength });
+      res.end(still.image);
+      return;
+    }
     if (refresh) {
       if (method !== "POST") return json(res, 405, { error: "POST only" });
       if (!deps.refreshNow) return json(res, 409, { error: "This artifact has no refresh." });

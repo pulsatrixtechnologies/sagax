@@ -78,6 +78,7 @@ export const NOT_ROUTE_METHODS: Readonly<Record<string, string>> = {
   "ANY /api/bots/a/roles/a": "server/routes/perspicax-roles.ts: the roles routes are rules, held, routine-coverage and missing/send",
   "ANY /api/bots/a/artifacts/a": "server/routes/artifacts.ts: an artifact id starts art_",
   "ANY /api/bots/a/artifacts/a/refresh": "server/routes/artifacts.ts: an artifact id starts art_",
+  "ANY /api/bots/a/artifacts/a/thumbnail": "server/routes/artifacts.ts: an artifact id starts art_",
   "ANY /api/bots/a/plugins/install/A": "server/routes/bot-plugins.ts: install takes no name",
   "ANY /api/bots/a/plugins/install/A/update": "server/routes/bot-plugins.ts: install takes no name",
   "ANY /api/bots/a/plugins/install/A/credential": "server/routes/bot-plugins.ts: install takes no name",

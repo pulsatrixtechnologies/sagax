@@ -832,3 +832,27 @@ in the conversation (`claudeAccountForPrincipal`). Rules:
   server/routines/routine-precheck.ts): it reads the comment threads and wakes
   the bot only on `sent_to_claude` or `awaiting_reply` threads, with their
   text in the untrusted watch fence.
+
+
+## Private page actions
+
+The HTML capability manifest can declare `updateTimeNote` and `renameTicket`
+with exact record IDs and the field that Sagax may edit. The owner's Share
+panel shows the scope before publishing. A narrowing inherits consent from
+the current version. An expansion waits for a new owner publication even
+when Keep updated is on. Other readers have no action access in this lot.
+
+The frame uses `sagax.page.actions.read` for the untruncated expected value,
+`run` from Save, and `status` by request ID. The existing broker carries the
+user activation and resumes that same request on reconnect. The server
+resolves the person's organization connector, applies their rules, and
+reserves a durable request before calling the product. A refresh only reads.
+An ambiguous response can be reconciled by a read without replaying the write.
+
+Use `node scripts/capture/page-actions.mjs <output-directory>` to run the
+headless gallery with an isolated simulated connector.
+
+Perspicax compares `expect` on a fresh vendor read before sending its PATCH.
+The two vendor operations are separate, so an edit made directly in the
+product between that read and PATCH can still race this update. Sagax
+serializes its own writes for the same resource and record.

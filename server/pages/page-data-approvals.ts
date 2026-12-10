@@ -20,6 +20,10 @@ export interface PageDataAsk {
   pageId: string;
   version: number;
   source: string;
+  /** An allow once belongs to the request. A kept answer, where offered,
+   * can cover the exact approved call under another request ID. */
+  alwaysSource?: string;
+  onDecline?: () => void;
 }
 
 interface Pending extends PageDataAsk {
@@ -34,7 +38,7 @@ interface Always {
 }
 
 const askKey = (ask: PageDataAsk) => `${ask.person.toLowerCase()}\u0000${ask.pageId}\u0000${ask.version}\u0000${ask.source}`;
-const alwaysKey = (ask: Pick<PageDataAsk, "person" | "pageId" | "source">) => `${ask.person.toLowerCase()}\u0000${ask.pageId}\u0000${ask.source}`;
+const alwaysKey = (ask: Pick<PageDataAsk, "person" | "pageId" | "source" | "alwaysSource">) => `${ask.person.toLowerCase()}\u0000${ask.pageId}\u0000${ask.alwaysSource ?? ask.source}`;
 
 export class PageDataApprovals {
   private readonly pending = new Map<string, Pending>();
@@ -68,7 +72,7 @@ export class PageDataApprovals {
   /** The reader kept "Always allow" for this read (and the organization
    * still offers it). An "Allow once" does not count here: a page's data
    * schedule, with nobody there, reads only on this (#6378). */
-  keptAlways(ask: Pick<PageDataAsk, "person" | "pageId" | "source">): boolean {
+  keptAlways(ask: Pick<PageDataAsk, "person" | "pageId" | "source" | "alwaysSource">): boolean {
     return this.alwaysOffered() && this.alwaysMap().has(alwaysKey(ask));
   }
 
@@ -160,9 +164,12 @@ export class PageDataApprovals {
     if (!entry || entry.person.toLowerCase() !== person.toLowerCase() || this.now() - entry.at > PAGE_APPROVAL_PENDING_MS) return { ok: false, code: "not_found" };
     this.pending.delete(id);
     const { at: _at, ...ask } = entry;
-    if (!input.allow) return { ok: true, ask };
+    if (!input.allow) {
+      ask.onDecline?.();
+      return { ok: true, ask };
+    }
     if (input.always && this.alwaysOffered()) {
-      this.alwaysMap().set(alwaysKey(ask), { person: ask.person, pageId: ask.pageId, source: ask.source, at: this.now() });
+      this.alwaysMap().set(alwaysKey(ask), { person: ask.person, pageId: ask.pageId, source: ask.alwaysSource ?? ask.source, at: this.now() });
       this.saveAlways();
     } else {
       if (this.once.size >= MAX_ENTRIES) this.once.delete(this.once.keys().next().value!);

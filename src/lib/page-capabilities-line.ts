@@ -3,6 +3,7 @@
 // 1b): nothing the page may read is invisible, and a version that adds a
 // capability says so before it is published. The declaration is the
 // server's own reading of that version.
+import { pageActionsAdded, type PageAction } from "../../shared/page-actions";
 import { t } from "@/lib/i18n";
 import { pageCapabilitiesAct, pageCapabilitiesAny, parsePageCapabilities, type PageCapabilities, type PageCapFile, type PageDataSource } from "../../shared/page-capabilities";
 
@@ -20,6 +21,13 @@ const FILE_WORDS: Record<PageCapFile, () => string> = {
  * name and role, opening links and chats, files, what it keeps (#3413 lot
  * 3), a model question (lot 4), its own new versions (lot 6) and each of the
  * reader's connectors it calls, with its tools (lot 7). Pure. */
+export function pageActionWords(action: PageAction): string {
+  const scope = action.targets.join(", ");
+  return action.name === "renameTicket"
+    ? t("pages.actions.renameTicket", { scope })
+    : t("pages.actions.updateTimeNote", { scope });
+}
+
 export function capabilityParts(caps: PageCapabilities | null | undefined): string[] {
   if (!pageCapabilitiesAny(caps)) return [];
   const scopes = new Set(Object.values(caps.store ?? {}).map((rule) => rule.scope));
@@ -32,6 +40,7 @@ export function capabilityParts(caps: PageCapabilities | null | undefined): stri
     ...(scopes.has("reader") ? [t("pages.caps.store.reader")] : []),
     ...(caps.model ? [t("pages.caps.model")] : []),
     ...(caps.propose ? [t("pages.caps.propose")] : []),
+    ...(caps.actions ?? []).map(pageActionWords),
     ...Object.entries(caps.connectors ?? {}).map(([connector, tools]) => t("pages.caps.connector", { connector, tools: tools.join(", ") })),
   ];
 }
@@ -55,6 +64,8 @@ export function capabilitiesAdded(next: PageCapabilities | null | undefined, bef
     .map(([connector, tools]) => [connector, tools.filter((tool) => !(before?.connectors?.[connector] ?? []).includes(tool))] as const)
     .filter(([, tools]) => tools.length));
   if (Object.keys(connectors).length) added.connectors = connectors;
+  const actions = pageActionsAdded(next.actions ?? [], before?.actions ?? []);
+  if (actions.length) added.actions = actions;
   return pageCapabilitiesAny(added) ? added : null;
 }
 

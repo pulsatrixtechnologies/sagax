@@ -23,6 +23,7 @@ export interface PageDataRefreshRecord {
 }
 
 export interface PageVersionRecord {
+  actionConsent?: { by: string; fingerprint: string; author: string; at: number };
   n: number;
   kind: PageKind;
   title: string;
@@ -48,6 +49,8 @@ export interface PageHistoryEntry {
 }
 
 export interface PageRecord {
+  /** Once published with named actions, the generic connector stays read-only. */
+  namedActionsOnly?: true;
   id: string;
   /** Whose page it is: the conversation's person on an organization server;
    * absent on a one-person server (its owner). */

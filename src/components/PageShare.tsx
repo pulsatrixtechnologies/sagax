@@ -19,6 +19,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ExternalLink, Globe, Link2, Loader2, Lock, Users, XCircle } from "lucide-react";
 
+import { pageActionWords, versionCapabilities } from "@/lib/page-capabilities-line";
+import { pageActionsAdded } from "../../shared/page-actions";
+import { parsePageCapabilities, type PageCapabilities } from "../../shared/page-capabilities";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
@@ -56,6 +59,25 @@ export function PageSharePopover({ page, version, linkOff, onChange, onClose, cl
   const [pendingLink, setPendingLink] = useState(false);
   const [copied, setCopied] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const [review, setReview] = useState<{ version: number; pageId: string; fingerprint?: string; caps: PageCapabilities | null; previous?: PageCapabilities | null }>();
+  const [pendingPublish, setPendingPublish] = useState<ShareChange | null>(null);
+  const activeReview = review?.version === version && review.pageId === page.id ? review : undefined;
+  const actions = activeReview?.caps?.actions ?? [];
+  const added = pageActionsAdded(actions, activeReview?.previous?.actions ?? []);
+  const needsConsent = actions.length > 0 && (page.status !== "published" || added.length > 0);
+  useEffect(() => {
+    let live = true;
+    const current = page.currentVersion;
+    Promise.all([
+      api<{ capabilities?: unknown; actionFingerprint?: string }>(`/api/pages/${encodeURIComponent(page.id)}/capabilities?version=${version}`),
+      current !== null && current !== version ? versionCapabilities(page.id, current, (path) => api(path)) : Promise.resolve(undefined),
+    ]).then(([answer, previous]) => {
+      if (live) setReview({ version, pageId: page.id, caps: parsePageCapabilities(answer.capabilities), previous, fingerprint: answer.actionFingerprint });
+    }).catch(() => {
+      if (live) setReview({ version, pageId: page.id, caps: null });
+    });
+    return () => { live = false; };
+  }, [page.id, page.currentVersion, version]);
 
   useEffect(() => {
     const onPointer = (event: PointerEvent) => {
@@ -76,15 +98,20 @@ export function PageSharePopover({ page, version, linkOff, onChange, onClose, cl
     };
   }, [onClose]);
 
-  const run = async (change: ShareChange): Promise<PublishedPageSummary | null> => {
+  const run = async (change: ShareChange, consent = false): Promise<PublishedPageSummary | null> => {
     const steps = sharePlan(page, version, change);
     if (!steps.length) return page;
+    if (needsConsent && !consent && steps.some((step) => step.path === "/publish")) {
+      setPendingPublish(change);
+      return null;
+    }
+    setPendingPublish(null);
     setBusy(true);
     setError("");
     let next: PublishedPageSummary | null = null;
     try {
       for (const step of steps) {
-        const answer = await api<{ page: PublishedPageSummary }>(`/api/pages/${encodeURIComponent(page.id)}${step.path}`, { method: step.method, body: JSON.stringify(step.body) });
+        const answer = await api<{ page: PublishedPageSummary }>(`/api/pages/${encodeURIComponent(page.id)}${step.path}`, { method: step.method, body: JSON.stringify(step.path === "/publish" && consent && activeReview?.fingerprint ? { ...step.body, actionFingerprint: activeReview.fingerprint } : step.body) });
         next = answer.page;
       }
       if (next) onChange(next);
@@ -128,6 +155,25 @@ export function PageSharePopover({ page, version, linkOff, onChange, onClose, cl
         <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{t("pages.share.title", { title: page.title || t("pages.untitled") })}</h2>
         {busy && <Loader2 size={14} className="mt-1 animate-spin text-ink-secondary" />}
       </div>
+
+      {actions.length > 0 && (
+        <section aria-label={t("pages.actions.scope")} data-page-action-scope className="mb-3 rounded-lg border border-hairline/50 px-3 py-2 text-[12px]">
+          <p className="font-medium">{t("pages.actions.scope")}</p>
+          <ul className="mt-1 list-disc space-y-1 break-words pl-4 text-ink-secondary">
+            {actions.map((action) => <li key={action.name}>{pageActionWords(action)}{page.currentVersion !== null && page.currentVersion !== version && added.includes(action) ? ` · ${t("pages.actions.added")}` : ""}</li>)}
+          </ul>
+          {needsConsent && <p className="mt-2 text-ink-secondary">{t("pages.actions.consent")}</p>}
+          {pendingPublish && (
+            <div className="mt-2 flex gap-2">
+              <button type="button" className="rounded-lg bg-accent px-2.5 py-1 font-medium text-accent-ink" onClick={() => void run(pendingPublish, true)}>{t("pages.publishThis")}</button>
+              <button type="button" className="rounded-lg px-2.5 py-1 text-ink-secondary hover:bg-hover" onClick={() => setPendingPublish(null)}>{t("pages.cancel")}</button>
+            </div>
+          )}
+          {!shared && !pendingPublish && (
+            <button type="button" disabled={busy} data-page-publish-private className="mt-2 rounded-lg bg-accent px-2.5 py-1 font-medium text-accent-ink" onClick={() => void run({ kind: "access", access: "private" }, true)}>{t("pages.actions.publishPrivate")}</button>
+          )}
+        </section>
+      )}
 
       {organization && (
         <ShareRecipientSearch directory={directory} value={invites} viewerId={viewerId} disabled={busy} className="mb-3"

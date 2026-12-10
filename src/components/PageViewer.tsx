@@ -775,7 +775,7 @@ function PageEditor({ pageId, version, page, busy, call, onSaved }: {
       if (published) next = published.page;
     }
     onSaved(next, answer.version);
-    setSaved(publish ? t("pages.editor.savedPublished", { n: String(answer.version) }) : t("pages.editor.saved", { n: String(answer.version) }));
+    setSaved(publish && next.currentVersion === answer.version ? t("pages.editor.savedPublished", { n: String(answer.version) }) : t("pages.editor.saved", { n: String(answer.version) }));
   };
   if (source === null) return <Loader2 size={14} className="animate-spin text-ink-secondary" />;
   const live = page.status === "published";

@@ -64,6 +64,7 @@ export function ReaderCapabilities({ boot, broker }: { boot: ReaderBoot; broker:
             {Object.values(caps.store ?? {}).some((rule) => rule.scope === "reader") && <li className="sr-row" data-cap-store-mine><span className="sr-row-text"><span>{text("capStoreReader")}</span></span></li>}
             {caps.model && <li className="sr-row" data-cap-model><span className="sr-row-text"><span>{text("capModel")}</span></span></li>}
             {caps.propose && <li className="sr-row" data-cap-propose><span className="sr-row-text"><span>{text("capPropose")}</span></span></li>}
+            {caps.actions?.map((action) => <li key={action.name} className="sr-row" data-cap-action><span className="sr-row-text"><span>{text(action.name === "renameTicket" ? "capRenameTicket" : "capUpdateTimeNote", { scope: action.targets.join(", ") })}</span></span></li>)}
             {Object.entries(caps.connectors ?? {}).map(([connector, tools]) => <li key={`c:${connector}`} className="sr-row" data-cap-connector><span className="sr-row-text"><span>{text("capConnector", { connector, tools: tools.join(", ") })}</span></span></li>)}
           </ul>
           <p className="sr-muted sr-cap-scope">{text(acts ? "capScopeDo" : "capScope")}</p>
@@ -82,7 +83,7 @@ export function ReaderCapabilities({ boot, broker }: { boot: ReaderBoot; broker:
           {state.approvals.map((entry) => (
             <div key={entry.id} className="sr-confirm sr-cap-card" role="alert" data-cap-approval={entry.name}>
               <span className="sr-cap-card-title"><ShieldQuestion size={14} aria-hidden="true" />{text(entry.by === "page" ? "capAct" : entry.by === "person" ? "capOwnAsk" : "capAsk")}</span>
-              <span>{text(entry.name.startsWith("connector:") || entry.name === "model" ? "capActWhat" : "capAskWhat", { what: entry.label })}</span>
+              <span>{text(entry.name.startsWith("connector:") || entry.name.startsWith("action:") || entry.name === "model" ? "capActWhat" : "capAskWhat", { what: entry.label })}</span>
               <div className="sr-confirm-actions">
                 <button type="button" className="sr-button sr-button-small" data-cap-decline onClick={() => broker.resolveApproval(entry.id, "decline")}>{text("decline")}</button>
                 {entry.always && <button type="button" className="sr-button sr-button-small" data-cap-always onClick={() => broker.resolveApproval(entry.id, "always")}>{text("capAlways")}</button>}

@@ -58,6 +58,10 @@ import {
   type PageViewerInfo,
   normalizePageLinkOrigin,
 } from "../../shared/page-capabilities.ts";
+import { join } from "node:path";
+import { pageActionFingerprint } from "../pages/page-action-consent.ts";
+import { PageActionExecutor } from "../pages/page-action-executor.ts";
+import { createPageActionHandler, PAGE_ACTION_ROUTE, type PageActionTransport } from "./page-actions.ts";
 import type { PagesPolicy } from "../../shared/published-pages.ts";
 import type { PageDataApprovals } from "../pages/page-data-approvals.ts";
 import { pageDataSchedule, type PageDataRefresh } from "../pages/page-data-refresh.ts";
@@ -89,6 +93,7 @@ export interface PageDataRouteDeps extends Omit<PageCapCallDeps, "pages" | "name
   /** #6378: the page's data schedule: Refresh now, and the connector reads
    * the page's person makes, which it runs again. */
   refresh?: Pick<PageDataRefresh, "refreshNow" | "noteConnectorRead">;
+  actions?: PageActionTransport & { dataDir: string; invalidate(pageId: string, person: string): void };
   now?(): number;
 }
 
@@ -123,6 +128,20 @@ function langOf(url: URL, req: IncomingMessage): Lang {
 
 export function createPageDataRoutes(deps: PageDataRouteDeps): RouteHandler {
   const now = () => deps.now?.() ?? Date.now();
+  const actions = deps.actions && deps.connectors ? createPageActionHandler({
+    transport: deps.actions,
+    executor: new PageActionExecutor(join(deps.actions.dataDir, "page-action-requests")),
+    approvals: deps.approvals,
+    connectors: deps.connectors,
+    current: (ctx) => {
+      const page = deps.pages.get(ctx.page.id);
+      const viewer = deps.reader(ctx.auth);
+      if (!page || !viewer || deps.botAct(ctx.auth)) return null;
+      const who = pageAnnotator(page, viewer, { policy: deps.pages.policy(), now: now(), ownerActive: deps.ownerActive?.(page) ?? true });
+      return who?.owner ? page : null;
+    },
+    invalidate: deps.actions.invalidate,
+  }) : null;
   const calls = createPageCapCalls({ ...deps, ...(deps.refresh ? { connectorRead: (pageId, read) => deps.refresh!.noteConnectorRead(pageId, read) } : {}) });
   const reads = new Map<string, number[]>();
   const allowRead = (key: string): boolean => {
@@ -149,7 +168,8 @@ export function createPageDataRoutes(deps: PageDataRouteDeps): RouteHandler {
     const files = method === "GET" || method === "POST" || method === "DELETE" ? PAGE_FILES_ROUTE.exec(path) : null;
     const propose = method === "POST" ? PAGE_PROPOSE_ROUTE.exec(path) : null;
     const connector = method === "POST" ? PAGE_CONNECTOR_ROUTE.exec(path) : null;
-    const call = store ?? model ?? files ?? propose ?? connector;
+    const action = method === "POST" ? PAGE_ACTION_ROUTE.exec(path) : null;
+    const call = store ?? model ?? files ?? propose ?? connector ?? action;
     if (!approval && !match && !link && !call) return PASS;
     res.setHeader?.("cache-control", "no-store");
     const lang = langOf(url, req);
@@ -207,13 +227,21 @@ export function createPageDataRoutes(deps: PageDataRouteDeps): RouteHandler {
 
     if (call) {
       const role = who.owner ? "owner" : pageMayEdit(page, viewer) ? "editor" : "signed_in";
-      return calls.handle({ req, res, url, method, path, auth, json, readBody, refuse, page, viewer, who, role, caps, version, lang });
+      const namedActionsOnly = page.namedActionsOnly || Boolean(caps?.actions);
+      const context = { req, res, url, method, path, auth, json, readBody, refuse, page, viewer, who, role, caps, namedActionsOnly, version, lang } as const;
+      if (action) {
+        if (!actions || !who.owner || deps.botAct(auth)) return refuse(403, "not_allowed");
+        if (asked === undefined || asked !== page.currentVersion) return refuse(403, "not_allowed", { reason: "publication_changed" });
+        return actions(context);
+      }
+      return calls.handle(context);
     }
 
     if (match![2] === "capabilities") {
       return json(res, 200, {
         version: version ?? null,
         capabilities: caps ?? { data: [], viewer: false, open: false },
+        ...(who.owner && caps?.actions?.length ? { actionFingerprint: pageActionFingerprint(caps.actions) } : {}),
         reads: (caps?.data ?? []).map((name) => ({ name, label: deps.sources.label(name) ?? name })),
         // #6378: the page's person sees their schedule in the bar, and Refresh now
         ...(deps.refresh && who.owner && pageCapabilitiesPersonal(caps) ? { refresh: pageDataSchedule(page.dataRefresh) } : {}),

@@ -350,7 +350,7 @@ function capabilityParts(caps: PageCapabilities): string {
   // "unavailable". A ready without taken (a released app) keeps the unbounded
   // wait once sent only for the calls that may wait on a card there (CL);
   // any other call stays bounded. No periodic timer.
-  const body = String.raw`var C=${granted},CL=${JSON.stringify(PAGE_CAP_LEGACY_CARD_CALLS)},cpend={},cseq=0,dsubs={},ssubs={},csubs={},CP=window.parent,cready=false,ctk=false,cqueue=[];
+  const body = String.raw`var C=${granted},CL=${JSON.stringify(PAGE_CAP_LEGACY_CARD_CALLS)},cpend={},cseq=0,dsubs={},ssubs={},csubs={},asubs={},CP=window.parent,cready=false,ctk=false,cqueue=[];
 function capPost(m){try{CP.postMessage(m,{targetOrigin:"*",includeUserActivation:true})}catch(x){var p=cpend[m.id];if(p){delete cpend[m.id];clearTimeout(p.t);p.no(x)}}}
 function capWait(id,sent){var p=cpend[id];if(!p)return;clearTimeout(p.t);p.t=0;if(sent&&!ctk&&CL.indexOf(p.c)>=0)return;p.t=setTimeout(function(){if(cpend[id]!==p)return;delete cpend[id];cqueue=cqueue.filter(function(q){return q.id!==id});var er=new Error(sent?"The page's wrapper did not answer. Update the app to use this.":"The page's wrapper did not answer.");er.code="unavailable";p.no(er)},${CAP_WAIT_MS})}
 function capCall(c,a,g){return new Promise(function(ok,no){var id=++cseq,m={type:"${CAP_MESSAGE}",v:1,id:id,cap:c,args:a||{}};if(typeof g==="boolean")m.gesture=g;cpend[id]={ok:ok,no:no,t:0,c:c};
@@ -361,7 +361,7 @@ else if(d.type==="${CAP_TAKEN_MESSAGE}"&&typeof d.id==="number"&&cpend[d.id]){cl
 else if(d.type==="${CAP_RESULT_MESSAGE}"&&typeof d.id==="number"&&cpend[d.id]){var p=cpend[d.id];delete cpend[d.id];clearTimeout(p.t);if(d.ok===true)p.ok(d.value);else{var er=new Error(String(d.message||d.error||"refused"));er.code=String(d.error||"");if(typeof d.reason==="string")er.reason=d.reason;p.no(er)}}
 else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="data"&&typeof d.name==="string"&&dsubs[d.name]){var n=d.name,gs={};(dsubs[n]||[]).forEach(function(s){var k=JSON.stringify(s.q);(gs[k]=gs[k]||{q:s.q,l:[]}).l.push(s.f)});Object.keys(gs).forEach(function(k){var g=gs[k];capCall("data.read",{name:n,params:g.q}).then(function(v){g.l.forEach(function(f){try{f(v)}catch(x){}})},function(){})})}
 else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="store"&&typeof d.name==="string"&&ssubs[d.name]){var sn=d.name,sg={};(ssubs[sn]||[]).forEach(function(s){var k=JSON.stringify(s.q);(sg[k]=sg[k]||{q:s.q,l:[]}).l.push(s.f)});Object.keys(sg).forEach(function(k){var g=sg[k];capCall("store.list",{collection:sn,query:g.q}).then(function(v){g.l.forEach(function(f){try{f(v)}catch(x){}})},function(){})})}
-else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="connector"&&typeof d.name==="string"&&csubs[d.name]){var cn=d.name;(csubs[cn]||[]).forEach(function(s){capCall("connector.call",{connector:cn,tool:s.t,arguments:s.a},false).then(function(v){try{s.f(v)}catch(x){}},function(){})})}});
+else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="connector"&&typeof d.name==="string"){var cn=d.name;(csubs[cn]||[]).forEach(function(s){capCall("connector.call",{connector:cn,tool:s.t,arguments:s.a},false).then(function(v){try{s.f(v)}catch(x){}},function(){})});if(cn==="perspicax")Object.values(asubs).forEach(function(s){actionRead(s.n,s.r).then(s.f,function(){})})}});
 try{CP.postMessage({type:"${CAP_HELLO_MESSAGE}",v:1},"*")}catch(x){}
 var cconn=Object.freeze({call:function(c,t,a){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}return capCall("connector.call",{connector:String(c),tool:String(t),arguments:a&&typeof a==="object"?a:{}},g)},
 subscribe:function(c,t,f,a){c=String(c);if(typeof f!=="function")return function(){};var s={t:String(t),f:f,a:a&&typeof a==="object"?a:{}};(csubs[c]=csubs[c]||[]).push(s);return function(){csubs[c]=(csubs[c]||[]).filter(function(g){return g!==s})}}});
@@ -380,6 +380,10 @@ viewer:Object.freeze({get:function(){return capCall("viewer.get",{})}}),
 open:function(r){return capCall("open",{ref:String(r)})},files:Object.freeze({download:function(o){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}o=o&&typeof o==="object"?o:{};return capCall("files.download",{name:o.name,mime:o.mime,data:o.data},g)},
 add:function(){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}return capCall("files.add",{},g)},
 list:function(){return capCall("files.list",{})},get:function(i){return capCall("files.get",{id:String(i)})},remove:function(i){return capCall("files.remove",{id:String(i)})}})};
+function actionRead(n,r){return capCall("actions.read",{name:String(n),rowId:r})}
+var actionApi=Object.freeze({read:actionRead,run:function(n,i){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}i=i||{};return capCall("actions.run",{name:String(n),rowId:i.rowId,values:i.values,expected:i.expected,requestId:i.requestId},g)},
+status:function(id){return capCall("actions.status",{requestId:id})},
+subscribe:function(n,r,f){if(typeof f!=="function")return function(){};var id=++cseq;asubs[id]={n:n,r:r,f:f};return function(){delete asubs[id]}}});
 function cpropose(o){o=typeof o==="string"?{content:o}:o&&typeof o==="object"?o:{};return capCall("page.propose",{content:o.content,title:o.title})}`;
   const bot = caps.data.includes("bot")
     ? `function pageBot(q){return capCall("data.read",{name:"bot",params:q&&typeof q==="object"?q:{}})}\npageBot.subscribe=function(f,q){return caps.data.subscribe("bot",f,q)};`
@@ -408,6 +412,7 @@ const STATE_BRIDGE_DEFINE = `try{Object.defineProperty(W,"sagax",{value:Object.f
 function pageCapabilityFields(caps: PageCapabilities): string {
   const fields = [
     caps.propose ? "propose:cpropose" : "",
+    caps.actions?.length ? "actions:actionApi" : "",
     caps.data.includes("bot") ? "bot:pageBot" : "",
   ].filter(Boolean);
   return fields.length ? `{${fields.join(",")}}` : "";

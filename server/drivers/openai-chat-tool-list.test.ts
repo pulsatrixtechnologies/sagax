@@ -1,8 +1,9 @@
 // D-20261209-059 / M-20261209-045: a server that reads its prompt slowly is sent
-// the short list (the chat-turn core and every tool the served prompt names,
-// every other tool one search away); a provider that announces nothing and was
-// never measured keeps the wide list it had. The list keeps one order for the
-// whole conversation: a tool that arrives later goes after the ones listed.
+// the short list (the chat-turn core and every tool the turn's own prompt
+// names, every other tool one search away); a provider that announces nothing
+// and was never measured keeps the wide list it had. The list keeps one order
+// for the whole conversation: a tool that arrives later goes after the ones
+// listed.
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +13,9 @@ import { publicReceptionPrompt } from "../bots/public-reception.ts";
 import { onDemandPromptText, systemPromptReference } from "../context/prompt-references.ts";
 import type { CompactPromptInput, RuntimeEvent, SendTurnInput } from "../contracts.ts";
 import * as systemPrompt from "../system-prompt.ts";
-import { compactListed, compactToolsEnv, everyAgentToolName } from "./agents-catalog.ts";
+import { voiceCallTurn } from "../testing/voice-call-turns.ts";
+import { voiceCallSection } from "../voice/voice-call-prompt.ts";
+import { availableTools, catalogProfileFromEnv, compactListed, compactToolsEnv, everyAgentToolName } from "./agents-catalog.ts";
 import type { ChatToolDefinition } from "./chat-mcp-tools.ts";
 import { forgetTightChatWindow } from "./chat-size-limit.ts";
 import { createChatToolList, FAST_PROMPT_READ_TOKENS_PER_SECOND, MIN_READ_SAMPLE_TOKENS, READ_SAMPLES, shortToolList } from "./openai-chat-tool-list.ts";
@@ -121,6 +124,18 @@ describe("which list a compact turn gets", () => {
     expect(list.forTurn(turn("small-slow", wide, "small")).compactPrompt?.agents.core).toBe("used");
   });
 
+  it("keeps the last usable readings: a reading that says nothing does not push one out", () => {
+    const list = createChatToolList();
+    for (let index = 0; index < READ_SAMPLES; index++) list.noteRead("m", reading(SLOW));
+    // No cache figure and a fast look, or too few tokens read: neither is a reading.
+    for (let index = 0; index < READ_SAMPLES; index++) {
+      list.noteRead("m", { input: 50_000, firstTokenMs: 1_000 });
+      list.noteRead("m", { input: MIN_READ_SAMPLE_TOKENS - 1, cachedInput: 0, firstTokenMs: 60_000 });
+    }
+    expect(list.promptReadRate("m")).toBe(SLOW);
+    expect(list.forTurn(turn("a", wide)).compactPrompt?.agents.core).toBe("used");
+  });
+
   it("leaves alone a turn that is not compact and a list already on the chat-turn core with its pins", () => {
     const list = createChatToolList({ localModel: true });
     const plain = turn("plain");
@@ -135,7 +150,7 @@ describe("which list a compact turn gets", () => {
   });
 });
 
-describe("the tools the served prompt names", () => {
+describe("the tools the turn's own prompt names", () => {
   const COMPUTERS = ["vm-private", "vm-shared", "box", "vps", "local"] as const;
   const REFERENCE_IDS = [
     "rich-output", "rich-output-no-email", "routine-execution", "recall", "credentials", "forms", "reactions", "memes", "threads",
@@ -144,8 +159,10 @@ describe("the tools the served prompt names", () => {
     "select-computer", "memory", "rea", "verify-first", "work-style",
     "approval-ask", "approval-edits", "approval-auto", "approval-full", "approval-custom", "connectors", "connectors-full",
   ];
-  /** The texts a compact turn can be served, listed here on their own: every text of system-prompt.ts, whole and in the
-   * short form a turn carries, every guide a `prompt:` route answers with, and the words of a public reception turn. */
+  /** Real texts a turn can carry, as samples: the short list reads the turn's own text and holds no list of sources
+   * (it once held one, which the phone-call instruction was not in), so each sample is handed to a turn as its prompt.
+   * Every text of system-prompt.ts, whole and in the short form a turn carries, every guide a `prompt:` route answers
+   * with, the words of a public reception turn and the phone-call instruction. */
   const servedTexts = (): Array<[string, string]> => {
     const texts: Array<[string, string]> = [];
     for (const [name, value] of Object.entries(systemPrompt)) {
@@ -156,28 +173,41 @@ describe("the tools the served prompt names", () => {
     for (const drafts of [true, false]) texts.push([`richOutputPrompt(${drafts})`, systemPrompt.richOutputPrompt(drafts)], [`cloudHomePrompt(${drafts})`, systemPrompt.cloudHomePrompt(drafts)]);
     for (const id of REFERENCE_IDS) texts.push([`prompt:${id}`, systemPromptReference(`prompt:${id}`) ?? ""]);
     for (const language of ["en", "fr"] as const) texts.push([`publicReceptionPrompt(${language})`, publicReceptionPrompt({ key: "k", data: "d", shown: "s", caller: "c", reason: "r" }, language)]);
+    texts.push(["voiceCallSection", voiceCallSection({ voiceCall: { callId: "call-0123456789" } }, {}, "Ada")]);
     return texts;
   };
   const namesTool = (text: string, name: string) => new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`).test(text);
+  const pins = (input: Partial<SendTurnInput>, threadId = "t") => createChatToolList({ localModel: true }).forTurn({ ...turn(threadId, wide), ...input }).compactPrompt!.agents;
+  const GUIDES = shortToolList(wide).agents.pinned;
 
   it("reads real texts: the references answer and the prompts name tools", () => {
     const texts = servedTexts();
     expect(texts.filter(([, text]) => !text || text.startsWith("Unknown prompt reference")).map(([label]) => label)).toEqual([]);
     expect(texts.some(([, text]) => namesTool(text, "ask_choice"))).toBe(true);
+    expect(texts.some(([, text]) => namesTool(text, "end_call"))).toBe(true);
   });
 
-  it.each([[true], [false]])("lists in the short list every tool a served prompt names that the wide list lists (coordinating %s)", (coordinating) => {
-    const env = { SAGAX_ROOM_TURN: coordinating ? "1" : "0" };
-    const short = createChatToolList({ localModel: true }).forTurn({ ...turn("t", wide), integrations: { agents: { command: "node", args: [], env } } }).compactPrompt!.agents;
+  // Changed with its reason (D-20261206-088): this test rebuilt by hand the same list of sources the code read, so a
+  // text nobody listed (the phone-call instruction) passed unseen. It now hands each text to a turn as its own prompt,
+  // in the stable half then in the other one, and checks the tools it names with a rule of its own.
+  it.each([[true], [false]])("lists in the short list every tool the turn's own prompt names that the wide list lists, whatever text names it (coordinating %s)", (coordinating) => {
+    const integrations = { agents: { command: "node", args: [], env: { SAGAX_ROOM_TURN: coordinating ? "1" : "0" } } };
     const listed = (name: string, agents: CompactPromptInput["agents"]) => compactListed(name, { core: agents.core, pinned: new Set(agents.pinned), coordinating });
-    const missing: string[] = [];
     // A one-word name (claim, identity) is also an ordinary word of these texts: only a name with an underscore is read as a tool.
-    for (const name of [...everyAgentToolName()].filter((candidate) => candidate.includes("_"))) {
-      if (!listed(name, wide.agents) || listed(name, short)) continue;
-      for (const [label, text] of servedTexts()) if (namesTool(text, name)) missing.push(`${name} (${label})`);
+    const wideOnly = [...everyAgentToolName()].filter((name) => name.includes("_") && listed(name, wide.agents) && !listed(name, { core: "used", pinned: [] }));
+    const missing: string[] = [];
+    for (const [label, text] of servedTexts()) {
+      const named = wideOnly.filter((name) => namesTool(text, name));
+      if (!named.length) continue;
+      for (const halves of [{ systemStable: text, systemVolatile: "" }, { systemStable: "You are Testy.", systemVolatile: text }, { system: text }]) {
+        const short = pins({ ...halves, integrations });
+        missing.push(...named.filter((name) => !listed(name, short)).map((name) => `${name} (${label})`));
+      }
     }
     expect(missing).toEqual([]);
-    // The four a bot was told to call and did not see, and nothing the wide list leaves to a search.
+    // A turn whose prompt names nothing still lists what a guide it can ask for names (a `prompt:` route answers in
+    // the middle of the turn), and nothing the wide list leaves to a search.
+    const short = pins({ integrations });
     expect(short.pinned).toEqual(expect.arrayContaining(["ask_choice", "sagax_help", "sagax_approvals", "skills_list"]));
     expect(short.pinned.filter((name) => !listed(name, wide.agents))).toEqual([]);
     // start_thread is named by the threads guide; a coordinating turn's wide list leaves it to a search, so the short one does too.
@@ -190,6 +220,52 @@ describe("the tools the served prompt names", () => {
       expect(compactListed(name, { core: "default", pinned: new Set(), coordinating: true })).toBe(true);
       expect(compactListed(name, { core: short.core, pinned: new Set(short.pinned), coordinating: true })).toBe(false);
     }
+  });
+
+  it("keeps end_call listed on a compact call turn: the phone-call instruction tells the bot to call it", () => {
+    expect(pins(voiceCallTurn("written")).pinned).toEqual(GUIDES);
+    const call = pins(voiceCallTurn("call"));
+    expect(call.core).toBe("used");
+    expect(call.pinned).toEqual([...GUIDES, "end_call"].sort());
+    // What Sagax's own tool server then lists for a call turn: end_call, as the wide list of main does.
+    const profile = catalogProfileFromEnv({ SAGAX_VOICE_CALL: "1" });
+    const lists = (agents: CompactPromptInput["agents"]) => availableTools(profile).map((entry) => entry.name)
+      .filter((name) => compactListed(name, { core: agents.core, pinned: new Set(agents.pinned), coordinating: profile.coordinating }));
+    expect(lists(wide.agents)).toContain("end_call");
+    expect(lists(call)).toContain("end_call");
+    expect(lists(shortToolList(wide).agents)).not.toContain("end_call");
+  });
+
+  it("keeps a tool named by a text no list of sources knows: a new section, the person's own lines, the turn's own words", () => {
+    for (const name of ["send_status", "task_list", "run_with_engine", "connect_github"]) expect(GUIDES).not.toContain(name);
+    const sections = pins({
+      systemStable: "You are Testy.\n\nMy rules: start every job with task_list.",
+      systemVolatile: "\n\nA section written tomorrow:\nBefore a long step, call send_status.",
+      text: "Run the morning check, then connect_github if the sign-in expired.",
+    });
+    expect(sections.pinned).toEqual([...GUIDES, "connect_github", "send_status", "task_list"].sort());
+    // A prompt that comes whole, with no halves.
+    expect(pins({ system: "A section written tomorrow: hand the job over with run_with_engine." }).pinned).toEqual([...GUIDES, "run_with_engine"].sort());
+    // The naming rule is the one a session's kept tools use: a one-word name counts only when written as code.
+    expect(pins({ system: "Stake your claim on the ticket." }).pinned).toEqual(GUIDES);
+    expect(pins({ system: "Call `claim` before you touch the ticket." }).pinned).toEqual([...GUIDES, "claim"].sort());
+    // A tool the wide list itself leaves to a search stays there, named or not.
+    expect(compactListed("wait_until", { core: "default", pinned: new Set(), coordinating: false })).toBe(false);
+    expect(pins({ system: "Use wait_until for anything slow." }).pinned).toEqual(GUIDES);
+  });
+
+  it("keeps for the whole conversation a tool one of its turns named, and adds the one a later turn names", () => {
+    const list = createChatToolList({ localModel: true });
+    const say = (threadId: string, input: Partial<SendTurnInput>) => list.forTurn({ ...turn(threadId, wide), ...input }).compactPrompt!;
+    expect(say("c", voiceCallTurn("written")).agents.pinned).toEqual(GUIDES);
+    // A call starts in a written conversation: end_call joins its list.
+    const call = say("c", voiceCallTurn("call"));
+    expect(call.agents.pinned).toEqual([...GUIDES, "end_call"].sort());
+    // The call is over and the instruction left the prompt: the list does not change again.
+    expect(say("c", voiceCallTurn("after"))).toEqual(call);
+    expect(say("c", { system: "Before a long step, call send_status." }).agents.pinned).toEqual([...GUIDES, "end_call", "send_status"].sort());
+    // Another conversation has its own.
+    expect(say("d", voiceCallTurn("written")).agents.pinned).toEqual(GUIDES);
   });
 });
 
@@ -376,6 +452,45 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
     ]);
     forgetTightChatWindow("t-window");
     info.mockRestore();
+    await chat.done();
+  }, 30_000);
+
+  it("keeps the head of the list byte for byte when a later turn's prompt names a new tool, and appends that tool", async () => {
+    const chat = await fixture(MIN_READ_SAMPLE_TOKENS - 1, { url: LOCAL });
+    // Lists, in its own order, the chat-turn core (list_bots here) and the tools the compact list pins.
+    const dir = mkdtempSync(join(tmpdir(), "sagax-tool-list-named-"));
+    dirs.push(dir);
+    const script = join(dir, "agents.mjs");
+    writeFileSync(script, `const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
+      const pinned = JSON.parse(process.env.SAGAX_COMPACT_TOOLS || "{}").pinned || [];
+      const tools = ["ask_choice", "end_call", "list_bots", "send_status"].filter((name) => name === "list_bots" || pinned.includes(name))
+        .map((name) => ({ name, description: name, inputSchema: { type: "object", properties: {}, additionalProperties: false } }));
+      let buffer = "";
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (chunk) => {
+        buffer += chunk;
+        let nl;
+        while ((nl = buffer.indexOf("\\n")) !== -1) {
+          const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
+          const m = JSON.parse(line);
+          if (m.method === "initialize") send({jsonrpc:"2.0",id:m.id,result:{protocolVersion:"2024-11-05",capabilities:{tools:{}}}});
+          else if (m.method === "tools/list") send({jsonrpc:"2.0",id:m.id,result:{tools}});
+        }
+      });
+    `);
+    const agents = { command: process.execPath, args: [script], env: {} };
+    const first = await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents }, ...voiceCallTurn("written") });
+    expect(names(first)).toEqual(["agents_ask_choice", "agents_list_bots", "ask_user"]);
+    // A call starts in this conversation: its instruction names end_call, which the tool server lists second.
+    const call = await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents }, ...voiceCallTurn("call") });
+    expect(names(call)).toEqual(["agents_ask_choice", "agents_list_bots", "ask_user", "agents_end_call"]);
+    expect(JSON.stringify(call).startsWith(JSON.stringify(first).slice(0, -1))).toBe(true);
+    // The call is over: the list stays as it is. A later turn names another tool: it goes last again.
+    const after = await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents }, ...voiceCallTurn("after") });
+    expect(JSON.stringify(after)).toBe(JSON.stringify(call));
+    const later = await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents }, system: "Before a long step, call send_status." });
+    expect(names(later)).toEqual(["agents_ask_choice", "agents_list_bots", "ask_user", "agents_end_call", "agents_send_status"]);
+    expect(JSON.stringify(later).startsWith(JSON.stringify(call).slice(0, -1))).toBe(true);
     await chat.done();
   }, 30_000);
 

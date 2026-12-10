@@ -6,6 +6,10 @@
 //     marked "Sample" (Open, Use as a start);
 //   Published: what is online, or an empty state.
 //   Shared: pages others shared with this person, opened through their reading link.
+// A former artifact of the person is one of their apps (D-20261209-036, the
+// catalogue of src/lib/page-catalog.ts): a card under "Not published yet"
+// with a still of its own frame, opened in place through the page surface
+// that keeps that frame (artifacts/ArtifactPageSurface.tsx).
 // A card of the person's own page opens it in place of the list, in the main
 // area, through the same surface and bar as from a conversation (PageSurface,
 // src/components/PageViewer.tsx; M-20261207-004, D-20261207-004,
@@ -24,8 +28,9 @@ import { AppWindow, CopyPlus, Loader2, Maximize2, MonitorDown, MonitorX, Setting
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { activeLocale, t } from "@/lib/i18n";
 import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
+import { fetchPageCatalog, formerArtifactThumbnail, patchFormerArtifact } from "@/lib/page-catalog";
 import { encodeSkinTokens } from "@/lib/page-theme";
-import { api, ApiError, useStore } from "@/state/store";
+import { ApiError, useStore } from "@/state/store";
 import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../shared/published-pages";
 import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, RowMenu } from "./content-page";
 import { useCaptionChrome } from "./DesktopCapabilities";
@@ -35,6 +40,8 @@ import { PageManageDialog, PageShareLayer, shownVersion, type PageLook as Look }
 import { PageOpenWindowItem } from "./PageOpenWindowItem";
 import { refreshPageRead, usePagesSession } from "./pages-session";
 import { PageSurface } from "./PageViewer";
+import { ArtifactPageSurface } from "./artifacts/ArtifactPageSurface";
+import { ArtifactDialogs, useArtifactActions } from "./artifacts/ArtifactsSection";
 import { useWidgetTheme } from "./WidgetFrame";
 
 /** What a card's "⋯" opened over the page: the Manage window (on its delete
@@ -100,17 +107,23 @@ function PageTile({ id, sample, title, hint, line, src, openLabel, onOpen, disab
 /** A page of the person as a card: its shown version as a still preview. */
 function OwnTile({ page, bot, look, installed, onOpen: open, onManage, onInstall }: { page: PublishedPageSummary; bot: string | null; look: Look; installed: boolean | null; onOpen(): void; onManage(intent: Managed["intent"]): void; onInstall(on: boolean): void }) {
   const version = shownVersion(page);
+  const former = page.artifact;
   return (
     <PageTile
       id={page.id}
       sample={false}
       title={page.title}
       line={pageTileLine(page, bot, installed === true)}
-      src={tileThumbnail(page, version, look)}
+      src={former ? formerArtifactThumbnail(former, look) : tileThumbnail(page, version, look)}
       openLabel={t("pages.cardOpen", { title: page.title })}
       onOpen={open}
       menu={(close) => {
         const pick = (run: () => void) => () => { close(); run(); };
+        // a former artifact: what it had, Open and Delete (its Share comes with the shared bar)
+        if (former) return <>
+          <PageMenuItem icon={Maximize2} data-page-tile-action="open" onClick={pick(open)}>{t("pages.apps.open")}</PageMenuItem>
+          <PageMenuItem icon={Trash2} danger data-page-tile-action="delete" onClick={pick(() => onManage("delete"))}>{t("pages.delete")}</PageMenuItem>
+        </>;
         return <>
           <PageMenuItem icon={Maximize2} data-page-tile-action="open" onClick={pick(open)}>{t("pages.apps.open")}</PageMenuItem>
           {!page.conversationOnly && <PageMenuItem icon={Share} data-page-tile-action="share" onClick={pick(() => onManage("share"))}>{t("pages.shareMenu")}</PageMenuItem>}
@@ -192,7 +205,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
     let live = true;
     const previous = cache.pages.value;
     refreshPageRead(cache.pages, async () => {
-      const answer = await api<{ pages: PublishedPageSummary[] }>("/api/pages?include=shared");
+      const answer = { pages: await fetchPageCatalog(true) };
       const current = cache.pages.value;
       if (current && current !== previous) {
         // Keep local changes to own apps while accepting the server's fresh access decisions.
@@ -248,7 +261,15 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
   const back = () => dispatch({ type: "showChat" });
   const botName = (id: string) => state.bots?.find((bot) => bot.id === id)?.name ?? null;
   const online = (page: PublishedPageSummary) => page.status === "published" && !page.expired;
-  const ownPages = (pages ?? []).filter((page) => page.sharedBy === undefined);
+  // My apps holds the person's own: a former artifact someone else asked the
+  // bot for stays in that bot's Library, where it always was
+  const theirs = (page: PublishedPageSummary) => Boolean(page.artifact?.ownerPrincipalId && cache.principal
+    && page.artifact.ownerPrincipalId.toLowerCase() !== cache.principal.toLowerCase());
+  const ownPages = (pages ?? []).filter((page) => page.sharedBy === undefined && !theirs(page));
+  const artifactActions = useArtifactActions({
+    artifacts: [], error: false, reload: () => {},
+    patch: (id, change) => setPages((current) => patchFormerArtifact(current, id, change)),
+  }, setError);
   const published = ownPages.filter(online);
   const unpublished = ownPages.filter((page) => !online(page));
   const shared = sharesChecked ? (pages ?? []).filter((page) => page.sharedBy !== undefined && online(page)) : [];
@@ -259,7 +280,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
   const tile = (page: PublishedPageSummary) => (
     <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look} installed={installed ? installed.has(page.id) : null}
       onOpen={() => setOpenApp(page.id)}
-      onManage={(intent) => setManaged({ id: page.id, intent })}
+      onManage={(intent) => (page.artifact ? artifactActions.remove(page.artifact) : setManaged({ id: page.id, intent }))}
       onInstall={(on) => { setError(""); void setAppInstalled({ appId: page.id, title: page.title }, on).then((failed) => { if (failed) setError(t("pages.installFailed")); }); }} />
   );
   const managedPage = managed ? (pages ?? []).find((entry) => entry.id === managed.id) : undefined;
@@ -361,7 +382,9 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
         // new versions as the app's own window did, quietly: the bar stays
         // the conversation's.
         <div data-my-apps-open-app={opened.id} className="absolute inset-0 z-[6] flex min-h-0 min-w-0 flex-col bg-app">
-          <PageSurface
+          {opened.artifact ? (
+            <ArtifactPageSurface key={opened.id} botId={opened.botId} artifactId={opened.id} title={opened.title} onClose={() => setOpenApp(null)} />
+          ) : <PageSurface
             key={opened.id}
             pageId={opened.id}
             initialTitle={opened.title}
@@ -371,7 +394,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
             onChange={(next) => setPages((current) => current.map((entry) => (entry.id === next.id ? { ...entry, ...next } : entry)))}
             className="h-full min-h-0"
             moreItems={(close) => <PageOpenWindowItem page={{ pageId: opened.id, botId: opened.botId, threadId: opened.threadId, title: opened.title }} close={close} />}
-          />
+          />}
         </div>
       )}
       {gallery.opened && openedSrc && (
@@ -386,6 +409,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
           onRemoved={(id) => { setManaged(null); setPages((current) => current.filter((entry) => entry.id !== id)); }}
           onClose={closeManaged} />
       ))}
+      <ArtifactDialogs state={artifactActions} />
     </main>
   );
 }

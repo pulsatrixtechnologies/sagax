@@ -2227,7 +2227,6 @@
   "routineEditor.formatAiPrompt": "Переформатуй інструкцію моєї рутини «{name}» (id {id}), щоб вона була краще структурована й легше читалася: заголовки, нумеровані кроки, короткі речення. Збережи точно кожне правило, факт, дату й рішення та не змінюй змісту. Потім онови рутину «{name}» (id {id}) результатом через свій інструмент редагування рутин (propose_routine_action, action update, changes.instructions) і покажи мені, як було і як стало.",
   "routineEditor.copy": "Створити копію",
   "routineEditor.hint.duplicate": "Нова рутина з цими налаштуваннями.",
-  "botPanel.library.kind.artifact": "Артефакт",
   "botPanel.library.pageState.draft": "чернетка",
   "botPanel.library.pageState.private": "опубліковано для мене",
   "botPanel.library.pageState.org": "опубліковано для моєї організації",

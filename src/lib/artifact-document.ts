@@ -4,10 +4,12 @@
 // source's JSON. The bridge listens only to its parent window and only to
 // one message type; it never posts anything back but the height reporter's
 // number.
-import { buildWidgetDocument } from "@/lib/rich-blocks";
-import type { WidgetTheme } from "@/lib/widget-kit";
-import { ARTIFACT_DATA_MESSAGE } from "../../shared/artifacts";
-import { ARTIFACT_ERROR_MESSAGE } from "./artifact-frame";
+// The server draws a still from it (server/artifacts/artifact-thumbnail.ts):
+// relative imports with their extension, as it runs on type stripping.
+import { buildWidgetDocument } from "./rich-blocks.ts";
+import type { WidgetTheme } from "./widget-kit.ts";
+import { ARTIFACT_DATA_MESSAGE } from "../../shared/artifacts.ts";
+import { ARTIFACT_ERROR_MESSAGE } from "./artifact-frame.ts";
 
 // written as escapes: the raw characters end a line inside a regex literal
 const LINE_SEPARATOR = new RegExp("\\u2028", "g");

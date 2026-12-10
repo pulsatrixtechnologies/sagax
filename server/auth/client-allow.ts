@@ -326,7 +326,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // on a shared server, that the artifact is this person's
   { methods: ["GET"], path: /^\/api\/artifacts$/ },
   { methods: ["POST"], path: /^\/api\/artifacts\/watch$/ },
-  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/artifacts$/ },
+  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/artifacts(?:\/art_[\w-]+\/thumbnail)?$/ }, // the list, and one's still for My apps
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/bots\/[\w-]+\/artifacts\/art_[\w-]+$/ },
   // The person's task list for a bot they use (server/routes/bot-task-list.ts).
   // Not an organization setting. The handler keeps another person's list out.

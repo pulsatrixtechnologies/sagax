@@ -22,7 +22,8 @@ const { useLibraryNavigation } = await import("@/App.tsx-parts/useLibraryNavigat
 const { captureTranscriptPosition, registerTranscriptPosition } = await import("@/lib/transcript-position");
 const { useOpenPage, resetOpenPage } = await import("@/lib/open-page");
 const { BotEditorStore, initialState, reducer } = await import("@/state/store");
-const { LibraryBody } = await import("./LibraryTab");
+const { LibraryBody, LibraryTab } = await import("./LibraryTab");
+const { ARTIFACTS_EVENT } = await import("@/lib/artifact-events");
 
 import type { Action, Bot } from "@/state/store";
 
@@ -236,6 +237,23 @@ describe("Library conversation navigation", () => {
     expect(host.querySelector<HTMLElement>("[data-virtual-root]")?.scrollTop).toBe(127);
   });
 
+  it("opens a former artifact that comes in the page list once, at its bot, by a click on its row (D-20261209-036)", async () => {
+    // the catalogue's entry: the page list holds it, the artifact list holds nothing
+    const entry = { ...page, id: artifact.id, title: artifact.title, botId: artifact.botId, threadId: artifact.threadId, status: "draft", currentVersion: null, artifact };
+    const host = mountNavigation({ pages: [page, entry] });
+    expect(host.querySelectorAll(`[data-artifact-row="${artifact.id}"]`)).toHaveLength(1);
+    expect(host.querySelectorAll(`[data-library-page="${artifact.id}"]`)).toHaveLength(0);
+    const row = host.querySelector<HTMLButtonElement>(`[data-artifact-row="${artifact.id}"] button`)!;
+    await act(async () => { row.click(); });
+    // lot 1's path: Sagax goes to the page's bot, and the page opens over its conversation
+    expect(host.querySelector("[data-chat-pill]")?.textContent).toBe("Atlas");
+    expect(host.querySelector("[data-target=t2][data-kind=artifact]")).not.toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-close]")!.click(); });
+    await frames();
+    expect(host.querySelector("[data-chat-pill]")?.textContent).toBe("Scout");
+    expect(host.querySelector("[data-target]")).toBeNull();
+  });
+
   it("routes a page from another bot to that bot's accessible thread", async () => {
     const host = mountNavigation({ pages: [{ ...page, botId: "bot2", threadId: "t2" }], showThreads: true });
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-open]")!.click(); });
@@ -272,5 +290,74 @@ describe("Library conversation navigation", () => {
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-library-page="pageBBBB2222"] [data-page-open]')!.click(); });
     expect(host.querySelector("[data-fallback=page]")).not.toBeNull();
     expect(host.querySelector("[data-chat-pill]")?.textContent).toBe("Scout");
+  });
+});
+
+describe("the Library reads one catalogue (D-20261209-036)", () => {
+  const former = { ...artifact, botId: "bot1", threadId: "t1" };
+  const entry = { ...page, id: former.id, title: former.title, pinned: false, artifact: former };
+
+  async function mountTab(catalog: boolean) {
+    const asked: Array<{ method: string; path: string }> = [];
+    let pinned = false;
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const path = String(input);
+      const method = init?.method ?? "GET";
+      asked.push({ method, path });
+      const answer = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+      const now = { ...former, favorite: pinned };
+      if (path === "/api/pages?catalog=1") return answer(catalog ? { catalog: true, pages: [page, { ...entry, pinned, artifact: now }] } : { pages: [page] });
+      if (path === "/api/artifacts") return answer({ artifacts: [now, { ...former, id: "art_0000002", botId: "bot2", title: "Another bot's" }] });
+      if (path === `/api/bots/bot1/artifacts/${former.id}` && method === "PATCH") {
+        pinned = JSON.parse(String(init?.body)).favorite === true;
+        return answer({ artifact: { ...former, favorite: pinned } });
+      }
+      if (path.endsWith("/files")) return answer({ files: [] });
+      return answer({ linkSharing: true });
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    function Harness() {
+      const [state, dispatch] = useReducer(reducer, { ...initialState, selectedId: "bot1", bots });
+      const value = { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+      return createElement(BotEditorStore, { value, children: createElement(LibraryTab, { bot: bots[0]! }) });
+    }
+    await act(async () => { root!.render(createElement(Harness)); });
+    await frames();
+    // the rows come after the list answers: wait for them, a fixed number of frames is not enough on a busy machine
+    await vi.waitFor(() => { if (!host.querySelector("[data-artifact-row]")) throw new Error("the Library has not drawn its rows yet"); }, { timeout: 5000 });
+    return { host, asked };
+  }
+  const rows = (host: HTMLElement) => host.querySelectorAll(`[data-artifact-row="${former.id}"]`);
+  const lists = (asked: Array<{ method: string; path: string }>) => asked.filter((call) => call.method === "GET" && /^\/api\/(pages\?|artifacts$|bots\/[\w-]+\/artifacts$)/.test(call.path)).map((call) => call.path);
+
+  it("lists a former artifact once from the page list alone, and its pin goes through the artifact's own route", async () => {
+    const { host, asked } = await mountTab(true);
+    expect(rows(host)).toHaveLength(1);
+    expect(host.querySelectorAll(`[data-library-page="${page.id}"]`)).toHaveLength(1);
+    // one list was read; the artifact lists were not
+    expect(lists(asked)).toEqual(["/api/pages?catalog=1"]);
+    expect(host.querySelector('[data-library-group="pinned"]')).toBeNull();
+
+    await act(async () => { rows(host)[0]!.querySelector<HTMLButtonElement>("[data-library-pin]")!.click(); });
+    expect(asked.filter((call) => call.method === "PATCH").map((call) => call.path)).toEqual([`/api/bots/bot1/artifacts/${former.id}`]);
+    // shown at once, still once, under Pinned
+    expect(rows(host)).toHaveLength(1);
+    expect(host.querySelector(`[data-library-group="pinned"] [data-artifact-row="${former.id}"] [data-library-pin="on"]`)).not.toBeNull();
+
+    // the server says an artifact of this bot changed: the catalogue is read again
+    await act(async () => { window.dispatchEvent(new CustomEvent(ARTIFACTS_EVENT, { detail: { botId: "bot1", artifactId: former.id, deleted: false } })); });
+    await frames();
+    await vi.waitFor(() => { expect(lists(asked)).toEqual(["/api/pages?catalog=1", "/api/pages?catalog=1"]); }, { timeout: 5000 });
+    expect(rows(host)).toHaveLength(1);
+  });
+
+  it("gives the same rows on a server from before the catalogue, this bot's only", async () => {
+    const { host, asked } = await mountTab(false);
+    expect(lists(asked)).toEqual(["/api/pages?catalog=1", "/api/artifacts"]);
+    expect(rows(host)).toHaveLength(1);
+    expect(host.querySelector('[data-artifact-row="art_0000002"]')).toBeNull();
+    expect(host.querySelectorAll(`[data-library-page="${page.id}"]`)).toHaveLength(1);
   });
 });

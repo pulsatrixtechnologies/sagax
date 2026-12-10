@@ -1327,7 +1327,8 @@ import { PHONE_TOOLS_FRAME } from "../shared/phone-tools.ts";
 import { createArtifactStore } from "./artifacts/artifacts.ts";
 import { createPreferenceStore } from "./people/preference-import.ts";
 import { createPreferenceImportRoutes } from "./routes/preference-import.ts";
-import { createArtifactInternalRoutes, createArtifactRoutes } from "./routes/artifacts.ts";
+import { createArtifactInternalRoutes, createArtifactRoutes, type ArtifactRouteDeps } from "./routes/artifacts.ts";
+import { createPageCatalogRoutes } from "./routes/page-catalog.ts";
 import { createClaudeArtifactInternalRoutes, createClaudeArtifactRoutes } from "./routes/claude-artifacts.ts";
 import { onArtifactPublished } from "./claude-artifacts/events.ts";
 import { runClaudeArtifact } from "./claude-artifacts/runner.ts";
@@ -1339,6 +1340,7 @@ import { createBotTaskInternalRoutes, createBotTaskRoutes } from "./routes/bot-t
 import { createBotTaskStore } from "./bots/bot-task-list.ts";
 import { botTasksFrameAllowed, sameBotTaskOwner } from "../shared/bot-task-list.ts";
 import { createArtifactRefresher } from "./artifacts/artifact-refresh.ts";
+import { createArtifactThumbnails } from "./artifacts/artifact-thumbnail.ts";
 import { createArtifactSourceRunner, isDispatchKpi, toolResultValue } from "./artifacts/artifact-sources.ts";
 import { createDispatchKpiService, dispatchRoutineMatches, DISPATCH_KPI_TOOL, parseDispatchKpiArgs } from "./artifacts/dispatch-kpi.ts";
 import { parseRoutinePrecheck } from "./routines/routine-precheck.ts";
@@ -1350,7 +1352,7 @@ import { parseEvalJson } from "./meetings/meet-scripts.ts";
 import { createTemplateLinkRoutes, handleTemplateLinkPublic } from "./routes/template-links.ts";
 import { TemplateLinks } from "./template-links.ts";
 import { pageOwnerFor, PublishedPages } from "./pages/published-pages.ts";
-import { createPublishedPageRoutes, handlePagesOriginRequest, type PageViewer } from "./routes/published-pages.ts";
+import { createPublishedPageRoutes, handlePagesOriginRequest, type PageViewer, type PublishedPageRouteDeps } from "./routes/published-pages.ts";
 import { publicLinkReachable } from "./pages/page-slug.ts";
 import { createTeamBotFromThreadRoutes } from "./routes/team-bot-from-thread.ts";
 import { createBotWizardRoutes } from "./routes/bot-wizard.ts";
@@ -13029,7 +13031,7 @@ function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }
 }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
-ROUTES.push(createPublishedPageRoutes({
+const publishedPageRouteDeps: PublishedPageRouteDeps = {
   pages: publishedPages,
   owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
   isPerson: (auth) => IDENTITY.kind === "perspicax"
@@ -13077,7 +13079,9 @@ ROUTES.push(createPublishedPageRoutes({
     });
   },
   ownerActive: pageOwnerActive
-}));
+};
+// The catalogue first (D-20261209-036): it answers only for a former artifact, with the two routes' own dependencies.
+ROUTES.push(createPageCatalogRoutes({ pages: publishedPageRouteDeps, artifacts: () => artifactRouteDeps }), createPublishedPageRoutes(publishedPageRouteDeps));
 
 /** The signed-in reader behind an API call (annotations on a page): a person
  * of the organization who is not disabled, or this computer's owner on a
@@ -24129,8 +24133,10 @@ ROUTES.push(createBotTaskRoutes({
   // the same rule as the bot's own list (sameBotTaskOwner, without case)
   mayView: (auth, task) => sameBotTaskOwner(task.ownerId, channelFilterViewerId(auth))
 }));
-ROUTES.push(createArtifactRoutes({
+const artifactThumbnails = createArtifactThumbnails((document, view) => widgetRenderer.captureDocument(document, view));
+const artifactRouteDeps: ArtifactRouteDeps = {
   artifacts: () => artifactStore,
+  thumbnail: (artifact, look) => artifactThumbnails.get(artifact, look),
   refreshNow: (artifact) => artifactRefresher.refreshNow(artifact.id),
   watch: (ids) => artifactRefresher.watch(ids),
   mayUseBot: (auth, botId) => {
@@ -24146,7 +24152,8 @@ ROUTES.push(createArtifactRoutes({
     if (!viewerId || !privateThreads() || auth.scopes.includes("admin")) return true;
     return !artifact.ownerPrincipalId || artifact.ownerPrincipalId === viewerId;
   }
-}));
+};
+ROUTES.push(createArtifactRoutes(artifactRouteDeps));
 // #2194: per-person allowlisted SMS contact personas (numbers on Perspicax).
 const phoneLineContacts = new PhoneLineContactsStore(DATA_DIR);
 /** The setup cards of a conversation and the calls that prove one (server/routes/connector-setup.ts). */

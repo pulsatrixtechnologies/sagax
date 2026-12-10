@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { artifactDocument, parseVersionList, rememberVersion, snapshotArtifact, type ArtifactVersion } from "./artifact-versions.ts";
+import { artifactDocument, parseVersionList, rememberVersion, snapshotArtifact, versionMark, type ArtifactVersion, type ArtifactVersionMark } from "./artifact-versions.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { redactSecretsInText } from "../redact.ts";
 import {
@@ -50,6 +50,8 @@ export interface ArtifactStore {
   resume(id: string): Artifact | null;
   /** Earlier documents, oldest first. Empty until the document changes. */
   versions(id: string): ArtifactVersion[];
+  /** The same list without the documents, for a list of pages. */
+  versionMarks(id: string): ArtifactVersionMark[];
   /** Put one earlier document back. The file replace is a single rename. */
   restore(botId: string, id: string, rev: number): ArtifactResult;
 }
@@ -304,6 +306,9 @@ export function createArtifactStore(options: {
     },
     versions(id) {
       return (history.get(id) ?? []).map((item) => JSON.parse(JSON.stringify(item)) as ArtifactVersion);
+    },
+    versionMarks(id) {
+      return (history.get(id) ?? []).map(versionMark);
     },
     restore(botId, id, rev) {
       const current = artifacts.get(id);

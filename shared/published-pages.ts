@@ -22,6 +22,7 @@
  * slides separated by a line of three dashes, read as a slideshow; design
  * (#2717): one HTML document whose <section data-screen> blocks are drawn as
  * screens on a canvas, with a design system (src/lib/design-systems.ts). */
+import type { ArtifactSummary } from "./artifacts.ts";
 import type { PageAudience } from "./page-audience.ts";
 
 export type PageKind = "html" | "markdown" | "presentation" | "design";
@@ -451,6 +452,10 @@ export interface PublishedPageSummary {
   invites?: PageInvites;
   /** People who may edit this page besides its person (#1704). */
   editors?: string[];
+  /** A widget saved before pages and artifacts became one thing
+   * (D-20261209-036, shared/page-catalog.ts): the page keeps its artifact
+   * id; its document, refresh and window are the artifact's own. */
+  artifact?: ArtifactSummary;
 }
 
 /** The message field a proposal writes on its bot row (`pagePublish`). */

@@ -56,7 +56,7 @@ const SKIP_EXACT = new Set([
   "electron/user-data-location.mjs",
   "electron/user-data-location.test.mjs",
   "electron/data-dir-lease.mjs",
-  "electron/data-dir-lease.node-test.mjs",
+  "electron/data-dir-lease-lock-files.node-test.mjs",
   "src/lib/environment-descriptor.ts",
   "src/lib/environment-descriptor.test.ts",
   "server/sagax-data-dir-migration.test.ts",

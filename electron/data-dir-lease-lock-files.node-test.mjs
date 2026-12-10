@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { hostname, tmpdir, uptime as osUptime } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   acquireDataDirLease,
@@ -14,6 +15,7 @@ import {
 } from "./data-dir-lease.mjs";
 
 const MODULE_URL = new URL("./data-dir-lease.mjs", import.meta.url).href;
+const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const LEASE_NAME = "openmausbot-server.lease";
 const roots = [];
 
@@ -939,4 +941,36 @@ test("a read-only check never creates the lock file", () => {
   const { dataDir } = temporaryDirectory();
   assert.equal(dataDirLeaseIsActive(dataDir), false);
   assert.equal(existsSync(path.join(dataDir, `${LEASE_NAME}.lock`)), false);
+});
+
+test("no other code names the lock file: only this module opens it, and backups skip it", () => {
+  // #5961. The lock works only while one kind of code touches the file: this
+  // module opens it, always through SQLite, and never unlinks it. Any other
+  // shipped code that spells the lock file's name could open it with plain
+  // file calls and drop this process's POSIX lock, or delete it, and a second
+  // server could start. This guard fails the moment such a name appears in
+  // shipped code. Test files may name it (they build the broken states);
+  // documentation may name it (it tells operators which file to delete).
+  // Both spellings the module's own comment carries: the file name, and the
+  // lease name plus the suffix.
+  const lockName = /openmausbot-server\.lease\.lock/;
+  const offenders = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === ".git" || entry.name === "build" || entry.name === "dist") continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!entry.isFile()) continue;
+      if (!/\.(?:mjs|cjs|js|ts|mts|cts)$/.test(entry.name)) continue;
+      if (/\.(?:test|node-test)\.[cm]?[jt]s$/.test(entry.name)) continue;
+      const relative = path.relative(ROOT, full).split(path.sep).join("/");
+      if (relative === "electron/data-dir-lease.mjs") continue;
+      const source = readFileSync(full, "utf8");
+      for (const [index, line] of source.split("\n").entries()) {
+        if (lockName.test(line)) offenders.push(`${relative}:${index + 1}`);
+      }
+    }
+  };
+  walk(ROOT);
+  assert.deepEqual(offenders, [], "shipped code names the lock file; only data-dir-lease.mjs may open it (#5961)");
 });

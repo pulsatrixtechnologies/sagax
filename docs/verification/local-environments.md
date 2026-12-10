@@ -117,6 +117,6 @@ dev; only local data-dir switching is packaged-gated.
 ## Not proven here
 
 Cross-process lease contention (two app processes, one environment) is
-covered by `electron/data-dir-lease.node-test.mjs`, not this recipe. This
+covered by `electron/data-dir-lease-lock-files.node-test.mjs`, not this recipe. This
 recipe does not cover Forget's delete-files choice, Windows/Linux paths, or
 the packaged build matrix.

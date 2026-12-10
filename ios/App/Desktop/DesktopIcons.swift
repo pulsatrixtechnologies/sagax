@@ -8,7 +8,7 @@ import SwiftUI
 import CompanionCore
 
 enum DesktopIcon: String, CaseIterable {
-    case plus, panelLeftClose, panelLeftOpen, panelLeft, search, chevronRight, network, calendarDays, puzzle, library
+    case plus, panelLeftClose, panelLeftOpen, panelLeft, appWindow, search, chevronRight, network, calendarDays, puzzle, library
     case ellipsis, pin, pinOff, folderPlus, folderInput, bellDot, pencil, clipboardCopy, eyeOff, trash
     case logOut
     case users, lock, share, smartphone, settings, keyboard, info, help, squarePen, star, arrowLeftRight, arrowUp, arrowDown, eye
@@ -65,6 +65,7 @@ enum DesktopIcon: String, CaseIterable {
         case .panelLeftClose: [Self.rect(3, 3, 18, 18, 2), "M9 3v18", "m16 15-3-3 3-3"]
         case .panelLeftOpen: [Self.rect(3, 3, 18, 18, 2), "M9 3v18", "m14 9 3 3-3 3"]
         case .panelLeft: [Self.rect(3, 3, 18, 18, 2), "M9 3v18"]
+        case .appWindow: [Self.rect(2, 4, 20, 16, 2), "M10 4v4", "M2 8h20", "M6 4v4"]
         case .search: ["m21 21-4.34-4.34", Self.circle(11, 11, 8)]
         case .chevronRight: ["m9 18 6-6-6-6"]
         case .network:
@@ -206,6 +207,7 @@ enum DesktopIcon: String, CaseIterable {
         case .panelLeftClose: "sidebar.left"
         case .panelLeftOpen: "sidebar.left"
         case .panelLeft: "sidebar.left"
+        case .appWindow: "macwindow"
         case .search: "magnifyingglass"
         case .monitor: "display"
         case .minus: "minus"

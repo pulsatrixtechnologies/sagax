@@ -757,7 +757,7 @@ struct DesktopSidebarMenus {
             model.show(.profile)
         })]
         if session.connection != nil {
-            mine.append(DesktopMenuEntry(id: "pages", title: String(localized: "My apps"), icon: .appsGrid, kind: .action {
+            mine.append(DesktopMenuEntry(id: "pages", title: String(localized: "My apps"), icon: .appWindow, kind: .action {
                 model.modal = .myApps
             }))
         }

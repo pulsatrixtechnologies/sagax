@@ -732,11 +732,11 @@ struct DesktopSidebarFooter: View {
                         .padding(.leading, 2)
                         .padding(.vertical, 5)
                         .frame(height: 46)
-                        // `open ? "ring-2 ring-accent/60"`: the open menu's
-                        // row wears the accent ring, rounded-full
-                        .overlay {
+                        // `open ? "bg-sidebar-hover"` (#4156): the open
+                        // menu's row wears the soft fill only, never an outline
+                        .background {
                             if model.menu?.kind == .profile {
-                                Capsule().strokeBorder(theme.accent.opacity(0.6), lineWidth: 2)
+                                Capsule().fill(theme.sidebarHover)
                             }
                         }
                         .contentShape(Rectangle())

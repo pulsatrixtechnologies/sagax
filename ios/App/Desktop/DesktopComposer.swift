@@ -346,6 +346,8 @@ struct DesktopComposerPill: View {
             .padding(.horizontal, 6)
             .frame(height: 28)
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            // centred in the 32 pt band, as the circles are
+            .padding(.vertical, 2)
         }
         .buttonStyle(.plain)
         .disabled(busy || modelLabel == nil)
@@ -447,7 +449,8 @@ struct DesktopComposerPill: View {
             .lineSpacing(DesktopChatMetrics.composerLineSpacing(theme))
             .foregroundStyle(theme.ink)
             .tint(theme.focus)
-            .padding(.leading, 3)
+            // `px-1` on the field, 4 pt after the + (the text starts at 388)
+            .padding(.leading, 5)
             .padding(.vertical, 6 + DesktopChatMetrics.composerHalfLeading(theme))
             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             .focused(focused)

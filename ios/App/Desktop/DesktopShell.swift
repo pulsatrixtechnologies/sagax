@@ -1129,8 +1129,9 @@ private struct DesktopShellRouting: ViewModifier {
             guard let aurora = bot("Aurora"), let team = aurora.section, !team.isEmpty else { return }
             model.menu = DesktopMenuRequest(kind: .section(SidebarSectionID.user(team)), anchor: CGPoint(x: 68, y: 322))
         case .sidebarProfileMenu:
-            // 4 pt over the 48 pt account row (12 pt from the bottom)
-            model.menu = DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: 8, y: height - 64), opensUp: true)
+            // 4 pt over the 46 pt account row (16 pt from the bottom), on its
+            // leading edge: where a tap on the row opens it
+            model.menu = DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: 10, y: height - 66), opensUp: true)
         case .sidebarNewMenu:
             model.menu = DesktopMenuRequest(kind: .new, anchor: .zero)
         case .mainRail:

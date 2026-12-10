@@ -75,6 +75,14 @@ export const WIDGET_PRESENTATIONS: readonly WidgetPresentationHelp[] = [
     help:
       `The same request answered on several engines or models side by side, only when the person asks to compare, in a direct chat. Not a show_widget card: call run_with_engine with engine, message and also: [{engine,model?}], 1 to 3 more runs (2 to 4 in all, engine ids as a refusal lists them, model optional). The server opens one thread per run, draws one card with each answer, its model, duration and cost, and fills it as each run ends. End your turn with one short line and do not answer for them: the person reads the columns and presses Prefer on one, which keeps that answer as the reply, folds the others and stops runs still going.`,
   },
+  {
+    name: "writing",
+    hint: "real writing only",
+    where: "direct",
+    shape: `{type:"Card",presentation:"writing",phases:[{label,state:"waiting"|"active"|"done"}]}: 2 to 6 phases, each label at most 48 characters, at most one active; only for real writing, direct chat only.`,
+    help:
+      `The phases of a piece of real writing (a document, an article, an email draft) you are producing, direct chat only. Never for a short answer or a reply that needs no phases. {type:"Card",presentation:"writing",phases:[{label,state:"waiting"|"active"|"done"}]}. 2 to 6 phases, each label at most 48 characters, at most one active. Show it before you start, then call show_widget again with the new states as each phase starts and ends, finishing with every phase done. It appears on your live reply and nothing is stored: write the piece itself as your reply.`,
+  },
 ];
 
 const SHOW_WIDGET_PRESENTATIONS = WIDGET_PRESENTATIONS.filter((entry) => !entry.tool);

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Headless screenshots of the reply drawn as it is written (2026-10-29):
- * src/gallery/live-reply.html, mid-answer and nearly done, French and English, light and dark.
+ * src/gallery/live-reply.html, mid-answer and nearly done, French and English, light and dark;
+ * and (D-20261209-004) a piece of writing whose bot declared its phases.
  * Headless Chromium only: no window opens.
  * Usage: node scripts/capture/live-reply.mjs [--out DIR] [--port N] [--prefix NAME]
  *   (SAGAX_VERIFY_BROWSER_CHROME=<chromium> to use an installed browser)
@@ -51,6 +52,15 @@ try {
         await page.waitForTimeout(600);
         await page.locator('[data-shot="live"]').screenshot({ path: join(outDir, `${prefix}-${stage}-${lang}-${label}.png`) });
       }
+    }
+  }
+  // D-20261209-004: writing in progress (phases declared by the bot), then the plain reply
+  for (const lang of ["fr", "en"]) {
+    for (const { id, label } of skins) {
+      await page.goto(`${base}?shot=writing&skin=${id}&lang=${lang}&cut=0.72`, { waitUntil: "load" });
+      await page.waitForSelector('[data-shot="writing"] [data-live-writing]');
+      await page.waitForTimeout(600);
+      await page.locator('[data-shot="writing"]').screenshot({ path: join(outDir, `${prefix}-writing-${lang}-${label}.png`) });
     }
   }
   console.log(`screenshots in ${outDir}`);

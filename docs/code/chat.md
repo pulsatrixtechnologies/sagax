@@ -215,6 +215,24 @@ iOS already drew it (`ChatLiveTail`); it now follows the same key
 `server/streaming-reply.e2e.test.ts` (fake CLI deltas end to end),
 `PersonPreferencesTests`. Captures `node scripts/capture/live-reply.mjs`.
 
+Writing in progress (D-20261209-004). A bot producing a real piece of writing
+(a document, an article, an email draft) may declare its phases with
+`show_widget {type:"Card",presentation:"writing",phases:[{label,state}]}`
+(`shared/writing-phases.ts`). Nothing is stored: the server
+(`server/widgets/writing-phases.ts`) stamps when it first saw a phase active
+and done and sends a live `writing.phases` runtime event; the store
+(`src/lib/writing-live.ts`) keeps it until `turn.started` or `turn.completed`,
+and `LiveReply` draws `LiveWritingPhases` at the top of its bubble: the bot's
+phases, a duration only for a phase seen from start to end, the time the active
+phase has run on this page, and the words received. No bar, no percentage, no
+phase guessed from a silence or a length: a reply that declares nothing keeps
+the plain bubble, and Stop is the working line's, as before. Clients that do
+not know the event (iPhone, iPad, older web) show the plain live bubble. Tests:
+`shared/writing-phases.test.ts`, `server/widgets/writing-phases.test.ts`,
+`src/components/LiveReply.writing.dom.test.ts`,
+`src/state/store/fold-live-frame.writing.dom.test.ts`. Captures:
+`node scripts/capture/live-reply.mjs` (`?shot=writing`).
+
 ## A reply is never an error (2026-10-29)
 
 A bot's reply always reads as a reply, its Markdown whole. Claude Code can

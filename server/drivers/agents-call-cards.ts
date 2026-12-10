@@ -3,6 +3,7 @@ import { presentationRefusal, unknownPresentationRefusal } from "../../shared/wi
 import { isCodeChangeWidget, parseCodeChangeInput } from "../../shared/widget-code-change.ts";
 import { isQuizWidget, parseQuizInput } from "../../shared/widget-quiz.ts";
 import { isDocumentFormWidget, parseDocumentFormInput } from "../../shared/widget-document-form.ts";
+import { isWritingWidget, parseWritingInput } from "../../shared/writing-phases.ts";
 // The agents tools that draw a card in the chat: the Watcher's legacy options
 // card and the two widget tools (agents-widget-tools.ts). They live here
 // rather than in agents-call.ts, which is at its size ratchet; callTool hands
@@ -267,13 +268,18 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
   // checking here first means a malformed widget costs the model no round
   // trip and reads the same sentence either way.
   const widget = args.widget;
+  const writing = isWritingWidget(widget);
+  if (writing) {
+    const phases = parseWritingInput(widget);
+    if (!phases.ok) return { text: presentationRefusal(widget, phases.error), isError: true };
+  }
   const proposal = isCodeChangeWidget(widget);
   const requested = routineScheduleWidgetId(widget);
   const unknown = unknownPresentationRefusal(widget, requested !== undefined);
   if (unknown) return { text: unknown, isError: true };
   const quiz = isQuizWidget(widget);
   const form = isDocumentFormWidget(widget);
-  const parsed = proposal ? parseCodeChangeInput(widget) : quiz ? parseQuizInput(widget) : form ? parseDocumentFormInput(widget) : requested ? undefined : parseWidgetInput(widget);
+  const parsed = proposal ? parseCodeChangeInput(widget) : quiz ? parseQuizInput(widget) : form ? parseDocumentFormInput(widget) : requested || writing ? undefined : parseWidgetInput(widget);
   if (parsed && !parsed.ok) return { text: presentationRefusal(widget, parsed.error), isError: true };
   const updating = name === "update_widget";
   if (updating && (typeof args.widget_id !== "string" || !args.widget_id.trim())) {
@@ -286,6 +292,7 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
       : { tool: "show_widget", widget: args.widget, ...(typeof args.fallback_text === "string" ? { fallback_text: args.fallback_text } : {}) }),
   });
   if (!ok) return { text: presentationRefusal(widget, String(body.error ?? (updating ? "Could not update that widget." : "Could not show that widget."))), isError: true };
+  if (writing) return { text: "Writing phases shown on your live reply. Call show_widget again with the new states as each phase starts and ends, and write the piece itself as your reply. Nothing is stored." };
   const messageId = String(body.messageId ?? "");
   // Said only when it happened: the bot reads this back and can rename a field it called `key` for an id.
   const masked = body.masked === true

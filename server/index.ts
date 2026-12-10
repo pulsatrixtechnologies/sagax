@@ -24625,7 +24625,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
         // #4250 (S7): a run's keyed card learns from the person's answers
         ...(() => { const learning = room ? undefined : routineAnswerLearning(threadId); return learning ? { answerLearning: learning } : {}; })(),
         proposePage: proposePage as Parameters<typeof createAgentCard>[0]["proposePage"],
-        codeChangeScope: () => codeChangeScopeForTurn(owning, threadId),
+        codeChangeScope: () => codeChangeScopeForTurn(owning, threadId), publishRuntime: (event) => broadcast({ kind: "runtime", event }),
         // #1905: a may-I ask_choice under Full access is answered, not drawn
         approvalLevel: sourceApprovalMode(bot.id, threadId),
         personLanguage: languageOfPerson(person ?? undefined),

@@ -7,9 +7,9 @@
 //
 // No second mechanism: it rides the artifact window bridge as a page or a bot's
 // chat does (electron/artifact-window.mjs, src/lib/page-windows.ts,
-// src/lib/chat-windows.ts). One window per record, keyed `record:<key>`:
-// asking again brings it forward, the desktop app keeps its size and place per
-// window and it opens the app's own page (`/artifact-window`) in the same
+// src/lib/chat-windows.ts). One window per person (D-20261210-023): asking
+// again brings it forward, the desktop app keeps its size and place, and it
+// opens the app's own page (`/artifact-window`) in the same
 // session as the main window, so it reads as the signed-in person through the
 // same cookie and nothing else: no address carries a token.
 //
@@ -39,11 +39,11 @@ import type { RecordCard, RecordRef } from "../../shared/record-cards";
 export const RECORD_OWN_WINDOWS_KEY = "sagax.recordOwnWindows.v1";
 /** The channel a record's window and the main window speak on. */
 export const RECORD_WINDOW_CHANNEL = "sagax-record-window";
-/** As many as the desktop app opens (MAX_ARTIFACT_WINDOWS). */
-export const RECORD_OWN_WINDOWS_MAX = 24;
 /** The bridge's ids are short: a record's key is hashed into one. */
+const PENDING_RECORD_SUFFIX = ":pending";
 const ACTIVE_RECORD_PERSON_KEY = "sagax.recordOwnWindows.activePerson";
-const WINDOW_ID = /^record:[a-z0-9]{6,16}$/;
+const WINDOW_ID = /^record:window:[a-z0-9]{6,16}$/;
+const LEGACY_WINDOW_ID = /^record:[a-z0-9]{6,16}$/;
 const NAME = /^[a-z][a-z0-9_]{1,40}$/;
 const RECORD_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const BOT_ID = /^[A-Za-z0-9_-]{1,100}$/;
@@ -67,14 +67,15 @@ export interface RecordOwnWindow {
   draftId?: string;
   /** the window's title: kind, number and title */
   title: string;
+  at: number;
 }
 
 /** What a record's window says to the main window. */
-export type RecordWindowMessage =
-  | { type: "ask"; windowId: string; record: RecordRef; label: string }
-  | { type: "return"; windowId: string; record: RecordRef; label: string }
-  | { type: "connect" | "sign-in" | "shown"; windowId: string }
-  | { type: "title"; windowId: string; title: string };
+export type RecordWindowMessage = { windowId: string; stamp: number } & (
+  | { type: "ask" | "return"; record: RecordRef; label: string }
+  | { type: "connect" | "sign-in" | "shown" }
+  | { type: "title"; title: string }
+);
 
 function cyrb53(text: string): string {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
@@ -88,9 +89,13 @@ function cyrb53(text: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-/** The one window of a record: the same record always gets the same id. Pure. */
-export function recordWindowId(ref: RecordRef, personId: string): string {
-  return `${RECORD_WINDOW_PREFIX}${cyrb53(`${personId}\u0000${ref.product}\u0000${ref.kind}\u0000${ref.id}`).padStart(6, "0")}`;
+/** Each signed-in person has one reusable desktop record window. */
+export function recordWindowId(personId: string): string {
+  return `${RECORD_WINDOW_PREFIX}window:${cyrb53(personId).padStart(6, "0")}`;
+}
+
+function legacyRecordWindowId(ref: RecordRef, person: string): string {
+  return `${RECORD_WINDOW_PREFIX}${cyrb53(`${person}\u0000${ref.product}\u0000${ref.kind}\u0000${ref.id}`).padStart(6, "0")}`;
 }
 
 export function isRecordWindowId(id: unknown): id is string {
@@ -126,13 +131,15 @@ function readEntry(raw: unknown, person: string): RecordOwnWindow | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
   const record = readRecordRef(value.record);
-  if (!record || value.windowId !== recordWindowId(record, person)) return null;
-  if (value.owner !== person) return null;
+  const windowId = recordWindowId(person);
+  if (!record || value.owner !== person) return null;
+  if (value.windowId !== windowId && value.windowId !== legacyRecordWindowId(record, person)) return null;
   const botId = typeof value.botId === "string" && BOT_ID.test(value.botId) ? value.botId : NO_BOT;
   const label = plain(value.label) || record.id;
   const draftId = typeof value.draftId === "string" && DRAFT_ID.test(value.draftId) ? value.draftId : undefined;
   const title = plain(value.title, 120) || label;
-  return { windowId: value.windowId, owner: person, botId, record, label, title, ...(draftId ? { draftId } : {}) };
+  const at = typeof value.at === "number" && Number.isSafeInteger(value.at) && value.at > 0 ? value.at : 0;
+  return { windowId, owner: person, botId, record, label, title, at, ...(draftId ? { draftId } : {}) };
 }
 
 function storage(): Storage | undefined {
@@ -153,27 +160,24 @@ export function readRecordOwnWindows(personId: string | null | undefined): Recor
     const raw = storage()?.getItem(key);
     const value = raw ? (JSON.parse(raw) as unknown) : null;
     if (!Array.isArray(value)) return [];
-    const seen = new Set<string>();
-    return value.flatMap((one) => {
-      const entry = readEntry(one, person);
-      if (!entry || seen.has(entry.windowId)) return [];
-      seen.add(entry.windowId);
-      return [entry];
-    }).slice(-RECORD_OWN_WINDOWS_MAX);
+    // Keep the most recent owned record when upgrading from one window per record.
+    const entry = value.map((item) => readEntry(item, person)).findLast((item) => item !== null);
+    return entry ? [entry] : [];
   } catch {
     return [];
   }
 }
 
-function writeRecordOwnWindows(personId: string, list: readonly RecordOwnWindow[]): void {
+function writeRecordOwnWindows(personId: string, list: readonly RecordOwnWindow[]): boolean {
   const key = recordOwnWindowsKey(personId);
   try {
     const store = storage();
-    if (!store || !key) return;
+    if (!store || !key) return false;
     if (list.length === 0) store.removeItem(key);
-    else store.setItem(key, JSON.stringify(list.slice(-RECORD_OWN_WINDOWS_MAX)));
+    else store.setItem(key, JSON.stringify(list));
+    return true;
   } catch {
-    /* private mode: the window still opens, it does not come back next start */
+    return false;
   }
 }
 
@@ -182,23 +186,57 @@ export function recordOwnWindow(windowId: string, personId: string | null | unde
   return readRecordOwnWindows(personId).find((entry) => entry.windowId === windowId) ?? null;
 }
 
-function keep(entry: RecordOwnWindow): void {
-  writeRecordOwnWindows(entry.owner, [...readRecordOwnWindows(entry.owner).filter((one) => one.windowId !== entry.windowId), entry]);
+function keep(entry: RecordOwnWindow): boolean {
+  return writeRecordOwnWindows(entry.owner, [entry]);
+}
+
+/** A requested replacement is separate from the last record the window accepted. */
+export function recordWindowRequestKey(person: string): string {
+  return `${RECORD_OWN_WINDOWS_KEY}${PENDING_RECORD_SUFFIX}:${person}`;
+}
+
+export function pendingRecordWindowRequest(person: string): RecordOwnWindow | null {
+  try {
+    const raw = storage()?.getItem(recordWindowRequestKey(person));
+    return raw ? readEntry(JSON.parse(raw), person) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function listenRecordWindowRequests(person: string, onRequest: () => void): () => void {
+  const key = recordWindowRequestKey(person);
+  const onStorage = (event: StorageEvent) => { if (event.key === key) onRequest(); };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
+
+/** Only the latest pending request may be accepted or discarded. */
+export function settleRecordWindowRequest(entry: RecordOwnWindow, accepted: boolean): boolean {
+  if (pendingRecordWindowRequest(entry.owner)?.at !== entry.at) return false;
+  if (accepted && !keep(entry)) return false;
+  clearPendingRecordWindow(entry.owner);
+  return true;
+}
+
+function clearPendingRecordWindow(person: string): void {
+  try { storage()?.removeItem(recordWindowRequestKey(person)); } catch { /* storage unavailable */ }
 }
 
 /** The person closed a record's window: it does not come back next start. */
 export function forgetRecordOwnWindow(windowId: string, personId: string | null | undefined): void {
   const person = recordWindowPersonId(personId);
-  if (!person) return;
+  if (!person || windowId !== recordWindowId(person)) return;
+  clearPendingRecordWindow(person);
   const list = readRecordOwnWindows(person);
   if (list.some((entry) => entry.windowId === windowId)) writeRecordOwnWindows(person, list.filter((entry) => entry.windowId !== windowId));
 }
 
 /** Close the desktop windows this person kept open. Their list stays, so the
  * windows come back when they sign in again (D-20261209-042). */
-function closeRecordOwnWindows(personId: string | null | undefined): void {
-  const desktop = bridge();
-  for (const entry of readRecordOwnWindows(personId)) void desktop?.close(entry.windowId).catch(() => {});
+function closeRecordOwnWindows(person: string): void {
+  clearPendingRecordWindow(person);
+  void bridge()?.close(recordWindowId(person)).catch(() => {});
 }
 
 /** A list kept before windows were scoped to a person names nobody. Close those
@@ -214,7 +252,7 @@ function closeUnscopedRecordWindows(store: Storage): void {
       for (const one of value) {
         if (!one || typeof one !== "object") continue;
         const id = (one as { windowId?: unknown }).windowId;
-        if (isRecordWindowId(id)) ids.push(id);
+        if (typeof id === "string" && LEGACY_WINDOW_ID.test(id)) ids.push(id);
       }
     }
   } catch { /* a list that does not parse is still dropped */ }
@@ -236,7 +274,12 @@ export function syncRecordOwnWindowsPerson(person: string | null, previous: stri
   } catch { /* storage unavailable */ } finally {
     if (previous && previous !== person) closeRecordOwnWindows(previous);
   }
-  if (person) reopenRecordOwnWindows(person);
+  if (person) {
+    // A request that was still waiting for confirmation when the app stopped
+    // must never take the accepted record's place on restore.
+    clearPendingRecordWindow(person);
+    reopenRecordOwnWindows(person);
+  }
 }
 
 /** Returning is handled by the main window before it closes the detached one. */
@@ -252,7 +295,7 @@ function bridge() {
 /** Whether a record can go in a window of its own here: the desktop app only.
  * A browser, iPhone and iPad have no such window, and the control is not shown. */
 export function canOpenRecordInOwnWindow(): boolean {
-  return typeof bridge()?.open === "function";
+  return typeof bridge()?.open === "function" || typeof window !== "undefined" && typeof window.artifactWindowSelf?.requestRecordOpen === "function";
 }
 
 /** The window's title: the kind, the number and the record's title, from its card. */
@@ -282,73 +325,83 @@ export interface OpenRecordOwnWindow {
   height?: number;
 }
 
-/** Put a record in its own desktop window, or bring that window forward.
- * Resolves "created", "focused" or "refused" (no desktop bridge, a bad record,
- * too many windows): refused leaves nothing behind. */
-export async function openRecordInOwnWindow(request: OpenRecordOwnWindow, options: { focus?: boolean } = {}): Promise<"created" | "focused" | "refused"> {
+export type RecordWindowOpenResult = "created" | "focused" | "refused";
+
+/** Detached chats delegate to the main renderer through their narrow desktop bridge. */
+export async function requestRecordWindowOpen(request: OpenRecordOwnWindow): Promise<RecordWindowOpenResult> {
+  if (bridge()) return openRecordInOwnWindow(request);
+  return window.artifactWindowSelf?.requestRecordOpen?.(request).catch(() => "refused" as const) ?? "refused";
+}
+
+function openDesktopRecord(entry: RecordOwnWindow, size: Pick<OpenRecordOwnWindow, "width" | "height">, focus: boolean, keepTitle = false): Promise<RecordWindowOpenResult> {
   const desktop = bridge();
-  const person = recordWindowPersonId(request.personId);
-  const record = readRecordRef(request.record);
-  if (!desktop || !person || !record) return "refused";
-  const windowId = recordWindowId(record, person);
-  const before = recordOwnWindow(windowId, person);
-  const entry = readEntry({ windowId, owner: person, botId: botOfDraft(request.draftId), record, label: request.label, draftId: request.draftId, title: request.title }, person);
-  if (!entry) return "refused";
-  // the window reads this entry as it opens: it is kept first, and only for this person
-  keep(entry);
-  const size = (value: number | undefined) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? { value: Math.round(value) } : null);
-  const width = size(request.width), height = size(request.height);
-  const result = await desktop.open({
-    botId: entry.botId,
-    artifactId: windowId,
-    title: entry.title,
-    ...(width ? { width: width.value } : {}),
-    ...(height ? { height: height.value } : {}),
-    ...(options.focus === false ? { focus: false } : {}),
+  if (!desktop) return Promise.resolve("refused");
+  return desktop.open({
+    botId: entry.botId, artifactId: entry.windowId, title: entry.title, ...size,
+    ...(focus ? {} : { focus: false }),
+    ...(keepTitle ? { keepRecordTitle: true } : {}),
   }).catch(() => "refused" as const);
-  if (result === "refused") {
-    if (before) keep(before);
-    else forgetRecordOwnWindow(windowId, person);
+}
+
+let lastRecordRequestStamp = 0;
+
+export async function openRecordInOwnWindow(request: OpenRecordOwnWindow): Promise<RecordWindowOpenResult> {
+  const person = recordWindowPersonId(request.personId);
+  const store = storage();
+  if (!bridge() || !person || !store) return "refused";
+  const windowId = recordWindowId(person);
+  const before = recordOwnWindow(windowId, person);
+  const at = Math.max(Date.now(), (before?.at ?? 0) + 1, lastRecordRequestStamp + 1);
+  lastRecordRequestStamp = at;
+  const entry = readEntry({ ...request, windowId, owner: person, botId: botOfDraft(request.draftId), at }, person);
+  if (!entry) return "refused";
+  const size = (value: number | undefined) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : undefined);
+  const result = await openDesktopRecord(entry, { width: size(request.width), height: size(request.height) }, true, true);
+  if (result === "refused") return result;
+  try {
+    // A late reply must not replace a newer pending or accepted request.
+    if (at !== lastRecordRequestStamp) return result;
+    const activePerson = store.getItem(ACTIVE_RECORD_PERSON_KEY);
+    if (activePerson && activePerson !== person) return "refused";
+    const current = recordOwnWindow(windowId, person);
+    const pending = pendingRecordWindowRequest(person);
+    if (at > Math.max(current?.at ?? 0, pending?.at ?? 0)) store.setItem(recordWindowRequestKey(person), JSON.stringify(entry));
+  } catch {
+    if (result === "created") void bridge()?.close(windowId).catch(() => {});
+    return "refused";
   }
   return result;
 }
 
-/** Once per start: every record this person kept in its window comes back in
- * it, without taking the focus (D-20261209-042, as a page kept in its window
- * does). Another person's list is not opened. */
+/** Restore only the accepted record without taking the focus. */
 export function reopenRecordOwnWindows(personId: string | null | undefined): void {
-  const person = recordWindowPersonId(personId);
-  if (!person || !canOpenRecordInOwnWindow()) return;
-  for (const entry of readRecordOwnWindows(person)) {
-    void openRecordInOwnWindow({ ...entry, personId: person }, { focus: false });
-  }
+  for (const entry of readRecordOwnWindows(personId)) void openDesktopRecord(entry, {}, false);
 }
 
-/** A record's window shows another title (its card was read, or another
- * record opened in it): the desktop window and this person's list take it. */
-export function retitleRecordOwnWindow(windowId: string, title: string, personId: string | null | undefined): void {
-  const person = recordWindowPersonId(personId);
-  if (!person) return;
-  const entry = recordOwnWindow(windowId, person);
+/** Update the accepted snapshot and native title together. The request stamp stays put. */
+export function retitleRecordOwnWindow(entry: RecordOwnWindow, title: string): void {
   const next = plain(title, 120);
-  if (!entry || !next || entry.title === next) return;
-  void openRecordInOwnWindow({ ...entry, title: next, personId: person }, { focus: false });
+  if (!next) return;
+  const accepted = { ...entry, title: next };
+  if (entry.title !== next) keep(accepted);
+  void openDesktopRecord(accepted, {}, false);
 }
 
 function readMessage(raw: unknown): RecordWindowMessage | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
   if (!isRecordWindowId(value.windowId)) return null;
-  const windowId = value.windowId;
+  const { windowId, stamp } = value;
+  if (typeof stamp !== "number" || !Number.isSafeInteger(stamp) || stamp < 0) return null;
   if (value.type === "ask" || value.type === "return") {
     const record = readRecordRef(value.record);
     const label = plain(value.label);
-    return record ? { type: value.type, windowId, record, label: label || record.id } : null;
+    return record ? { type: value.type, windowId, stamp, record, label: label || record.id } : null;
   }
-  if (value.type === "connect" || value.type === "sign-in" || value.type === "shown") return { type: value.type, windowId };
+  if (value.type === "connect" || value.type === "sign-in" || value.type === "shown") return { type: value.type, windowId, stamp };
   if (value.type === "title") {
     const title = plain(value.title, 120);
-    return title ? { type: "title", windowId, title } : null;
+    return title ? { type: "title", windowId, stamp, title } : null;
   }
   return null;
 }
@@ -380,6 +433,11 @@ export function whenRecordWindowShown(windowId: string, ms = RECORD_WINDOW_SHOWN
 /** From a record's own window: bring the app's window forward (its Ask, Put back). */
 export function showMainWindow(): void {
   void window.artifactWindowSelf?.showMain?.().catch(() => {});
+}
+
+/** The record skeleton is drawn and the desktop app can reveal the window. */
+export function recordWindowReady(): void {
+  void window.artifactWindowSelf?.ready?.().catch(() => {});
 }
 
 /** A record's own window wears the skin chosen in the app's window at once:

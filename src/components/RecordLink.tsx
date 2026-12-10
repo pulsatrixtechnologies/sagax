@@ -25,7 +25,7 @@ import { isGuid } from "@/lib/record-card-format";
 import { signInAgainPath } from "@/lib/sign-in-again";
 import { useSharedPersonProducts } from "@/lib/person-products";
 import { findRecordKind, peekRecordCard, prefetchRecordCard, readRecordCard, recordKindName, SCHEDULE_ENTRY_KIND, useRecordCard } from "@/lib/record-cards";
-import { placeRecordWindow, recordWindowType } from "@/lib/record-window-layout";
+import { placeRecordWindow, readRecordWindow, recordWindowBox, recordWindowType, recordWindowView } from "@/lib/record-window-layout";
 import { RecordSheetHoldContext, useRecordSheetHold } from "@/components/record-window/RecordSheet";
 import { TicketWindow } from "@/components/record-window/ticket/TicketWindow";
 import { accountWindow } from "@/components/record-window/account/AccountWindow";
@@ -36,7 +36,7 @@ import { usePluginWindow } from "@/components/record-window/plugins/PluginWindow
 import { useStoreOptional } from "@/state/store";
 import { recordAskBot } from "@/lib/record-ask-bot";
 import { RecordOwnWindowContext, type RecordOwnWindowScope } from "@/components/record-window/own-window-scope";
-import { canOpenRecordInOwnWindow, openRecordInOwnWindow, recordWindowId, recordWindowPersonId, recordWindowTitle, whenRecordWindowShown } from "@/lib/record-own-windows";
+import { canOpenRecordInOwnWindow, recordWindowId, recordWindowPersonId, recordWindowTitle, requestRecordWindowOpen, whenRecordWindowShown } from "@/lib/record-own-windows";
 import { recordKey, recordMarkdown, type RecordCard as Card, type RecordRef } from "../../shared/record-cards";
 
 /** The text a link's children spell (a label is plain text). */
@@ -56,8 +56,10 @@ async function openRecordInProduct(record: RecordRef): Promise<void> {
 
 /** `draftId` is the composer of the surface the message is on (a bot's chat or
  * a room): "Ask" writes there; without one the action is not offered.
- * `openPinned` opens the window as the chip's click would (a record put back
- * from its own window, M-20261210-006); `onClosed` hears it close. */
+ * In the desktop app the chip opens the record outside the app, in its one
+ * record window (D-20261210-023); a browser, iPhone and iPad open it inside.
+ * `openPinned` opens the window inside as the chip's click does there (a record
+ * put back from its own window, M-20261210-006); `onClosed` hears it close. */
 export function RecordLink({ record, draftId, children, openPinned, onClosed }: { record: RecordRef; draftId?: string; children?: ReactNode; openPinned?: boolean; onClosed?: () => void }) {
   const products = useSharedPersonProducts();
   const { product, kind } = findRecordKind(products, record);
@@ -76,6 +78,7 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
   // person's Primary Bot; with neither, they are not offered (nothing would take them)
   const askBot = recordAskBot(store, draftId);
   const personId = recordWindowPersonId(store?.state.config?.viewer?.principalId);
+  const openInDesktopWindow = personId !== null && canOpenRecordInOwnWindow();
   // a console that cannot serve cards: the chip reads as plain words. The same
   // button stays mounted, so an open card and the focus are not lost under it.
   const plain = known.miss?.state === "unavailable";
@@ -83,6 +86,15 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
   // it, another record opened in its place or its own cross asks the sheet's question first, and
   // takes the window when the person says so (M-20261129-033)
   const sheetHold = useRecordSheetHold();
+  // the desktop app could not open the record window (too many windows open): that click opens it inside
+  const insideOnce = useRef(false);
+  const openOutside = () => {
+    const kept = peekRecordCard(record).answer;
+    // the first time, the window takes the size this kind's record window has inside the app
+    const box = recordWindowBox(readRecordWindow(recordWindowType(record)), recordWindowView());
+    const title = recordWindowTitle(kept && "card" in kept ? kept.card : null, { kind: kindName, label: text });
+    return requestRecordWindowOpen({ personId: personId!, record, label: text, draftId, title, width: box.width, height: box.height });
+  };
 
   return (
     <HoverCard
@@ -118,12 +130,11 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
             onSignIn={() => { void signInAgainPath().then((path) => { if (path) window.location.assign(path); }); }}
             onBotAsk={askBot}
             // the desktop app: « Open in a window » puts the record shown in a window of its own (M-20261210-006)
-            ownWindow={personId && canOpenRecordInOwnWindow() ? {
+            ownWindow={openInDesktopWindow ? {
               open: (target, size) => {
-                const windowId = recordWindowId(target.ref, personId);
-                void openRecordInOwnWindow({ personId, record: target.ref, label: target.label, draftId, title: recordWindowTitle(target.card, { kind: target.kindName, label: target.label }), ...size })
+                void requestRecordWindowOpen({ personId, record: target.ref, label: target.label, draftId, title: recordWindowTitle(target.card, { kind: target.kindName, label: target.label }), ...size })
                   // the record inside goes once its window shows it: never an empty screen between the two
-                  .then((result) => result === "created" ? whenRecordWindowShown(windowId).then(() => true) : result === "focused")
+                  .then((result) => result === "created" ? whenRecordWindowShown(recordWindowId(personId)).then(() => true) : result === "focused")
                   .then((moved) => { if (moved) close(); });
               },
             } : undefined}
@@ -149,6 +160,18 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
               if (!plain) void openRecordInProduct(record);
               return;
             }
+            // the desktop app: outside the app, in the one record window, brought forward (D-20261210-023)
+            if (!plain && !insideOnce.current && openInDesktopWindow) {
+              event.preventDefault();
+              const chip = event.currentTarget;
+              void openOutside().then((result) => {
+                if (result !== "refused") return;
+                insideOnce.current = true;
+                chip.click();
+              });
+              return;
+            }
+            insideOnce.current = false;
             anchor.onClick(event);
           }}
         >
@@ -195,7 +218,7 @@ export interface RecordWindowOwnWindow {
  * in this card's place (a card from a card: never two stacked), with a back
  * arrow in the head that returns to the one it replaced. A record of a product
  * the person does not hold stays plain words. */
-export function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect, onSignIn, onBotAsk, ownWindow }: {
+export function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect, onSignIn, onBotAsk, ownWindow, arrive }: {
   record: RecordRef;
   label: string;
   pinned: boolean;
@@ -207,10 +230,31 @@ export function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onC
   /** a request handed to a bot in the chat (Schedule me, Dispatch the ticket, D-20261127-007; an invoice's Send a reminder) */
   onBotAsk?: (text: string) => void;
   ownWindow?: RecordWindowOwnWindow;
+  /** a record asked for from outside the card (the app's next record in its one window,
+   * D-20261210-023): it opens in this card's place as a record the card names does, the
+   * one shown before under the back arrow; each new `at` is a new request */
+  arrive?: { ref: RecordRef; label: string; at: number };
 }) {
   const [trail, setTrail] = useState<Array<{ ref: RecordRef; label: string }>>([]);
   // the records left by Back, for a way forward (a folder's ›); opening another record forgets them
   const [ahead, setAhead] = useState<Array<{ ref: RecordRef; label: string }>>([]);
+  /** another record in this card's place: a record already on the way (the root card included)
+   * is gone back to, never pushed again */
+  const stepTo = (ref: RecordRef, words: string) => {
+    setAhead([]);
+    setTrail((steps) => {
+      const way = [{ ref: record, label }, ...steps];
+      const at = way.findIndex((step) => step.ref.product === ref.product && step.ref.kind === ref.kind && step.ref.id === ref.id);
+      if (at >= 0) return steps.slice(0, at);
+      return [...steps, { ref, label: words }].slice(-RECORD_TRAIL_MAX);
+    });
+  };
+  // the next record asked for from outside, taken as the card draws: never a frame of the one before
+  const [arrived, setArrived] = useState(arrive?.at);
+  if (arrive && arrive.at !== arrived) {
+    setArrived(arrive.at);
+    stepTo(arrive.ref, arrive.label);
+  }
   const goBack = trail.length ? () => { setAhead((steps) => [trail.at(-1)!, ...steps]); setTrail((steps) => steps.slice(0, -1)); } : undefined;
   const goForward = ahead.length ? () => { setTrail((steps) => [...steps, ahead[0]!].slice(-RECORD_TRAIL_MAX)); setAhead((steps) => steps.slice(1)); } : undefined;
   // a card opened by a click stays the opened card while it fades out (never the tooltip's layout for its 120 ms)
@@ -285,7 +329,7 @@ export function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onC
   shown.current = ownWindow?.onShown;
   const targetNow = useRef(target);
   targetNow.current = target;
-  useEffect(() => { if (read.card) shown.current?.(targetNow.current); }, [read.card, key]);
+  useEffect(() => { if (read.card) shown.current?.(targetNow.current); }, [read.card, key, arrive?.at]);
   const scope: RecordOwnWindowScope = ownWindow ? {
     detached: ownWindow.detached,
     ...(ownWindow.open ? { open: (size: { width: number; height: number }) => ownWindow.open!(target, size) } : {}),
@@ -321,14 +365,7 @@ export function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onC
       onSignIn={onSignIn}
       onOpenRecord={(ref, words) => {
         pin();
-        setAhead([]);
-        setTrail((steps) => {
-          // a record already on the way (the root card included) is gone back to, never pushed again
-          const way = [{ ref: record, label }, ...steps];
-          const at = way.findIndex((step) => step.ref.product === ref.product && step.ref.kind === ref.kind && step.ref.id === ref.id);
-          if (at >= 0) return steps.slice(0, at);
-          return [...steps, { ref, label: words }].slice(-RECORD_TRAIL_MAX);
-        });
+        stepTo(ref, words);
       }}
       onBack={goBack}
     />

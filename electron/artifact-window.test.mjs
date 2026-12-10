@@ -15,6 +15,7 @@ import {
   isChatWindowArtifactId,
   isRecordWindowArtifactId,
   RECORD_WINDOW_MIN,
+  RECORD_WINDOW_SHOW_MS,
   CLAUDE_AI_PARTITION,
   claudeAiArtifactUrl,
   claudeAiNavigationAllowed,
@@ -261,9 +262,9 @@ describe("artifact windows", () => {
       expect(page.options).not.toHaveProperty("frame");
       expect(page.options.titleBarStyle).not.toBe("customButtonsOnHover");
       expect(page.options.webPreferences.additionalArguments).toEqual([PAGE_WINDOW_ARG]);
-      // a chat's window and an artifact's window are unchanged
+      // A detached chat keeps its own chrome and gets only the record-open relay.
       expect(chat.options.titleBarStyle).toBe(platform === "darwin" ? "hiddenInset" : undefined);
-      expect(chat.options.webPreferences.additionalArguments).toBeUndefined();
+      expect(chat.options.webPreferences.additionalArguments).toEqual(["--sagax-chat-window=1"]);
       expect(artifact.options.titleBarStyle).toBeUndefined();
       expect(artifact.options.webPreferences.additionalArguments).toBeUndefined();
     }
@@ -445,6 +446,8 @@ describe("a record's own window (M-20261210-006)", () => {
     const [again] = second.fake.windows;
     expect(again.options).toMatchObject({ x: 1700, y: 120, width: 900, height: 640 });
     again.fire("ready-to-show");
+    // shown once its page drew the record (D-20261210-023; this test once showed it at ready-to-show)
+    await second.fake.handlers.get("artifact-window:ready")({ sender: again.webContents });
     expect(again.calls).toContainEqual(["showInactive"]);
     expect(again.calls).not.toContainEqual(["focus"]);
   });
@@ -467,6 +470,63 @@ describe("a record's own window (M-20261210-006)", () => {
     delete fake.BrowserWindow.fromWebContents;
   });
 
+  it("shows once its page drew the record (its skeleton while it reads), never blank (D-20261210-023)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { fake, open } = setup();
+      await open({ artifactId: RECORD, title: "Ticket #300124" });
+      const [win] = fake.windows;
+      const ready = fake.handlers.get("artifact-window:ready");
+      // painted, but the page has not drawn the record yet: not shown
+      win.fire("ready-to-show");
+      expect(win.calls).not.toContainEqual(["show"]);
+      expect(await ready({ sender: win.webContents })).toBe(true);
+      expect(win.calls).toEqual([["show"], ["focus"]]);
+      // the page saying it again shows nothing more
+      await ready({ sender: win.webContents });
+      vi.advanceTimersByTime(RECORD_WINDOW_SHOW_MS);
+      expect(win.calls).toHaveLength(2);
+
+      // drawn before the first paint: shown at the paint
+      await open({ artifactId: "record:window", title: "Company Acme" });
+      const early = fake.windows[1];
+      expect(await ready({ sender: early.webContents })).toBe(true);
+      expect(early.calls).toEqual([]);
+      early.fire("ready-to-show");
+      expect(early.calls).toEqual([["show"], ["focus"]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows anyway when its page never says it drew the record, and only a record window may say so", async () => {
+    vi.useFakeTimers();
+    try {
+      const { fake, open, event } = setup();
+      await open({ artifactId: RECORD, title: "Ticket #300124" });
+      await open({ artifactId: "page:pageAAAA1111", title: "Rapport" });
+      await open({ artifactId: "art-1", title: "Chart" });
+      const [record, page, artifact] = fake.windows;
+      const ready = fake.handlers.get("artifact-window:ready");
+      record.fire("ready-to-show");
+      artifact.fire("ready-to-show");
+      // an artifact's window shows as it always did, at its first paint
+      expect(artifact.calls).toEqual([["show"], ["focus"]]);
+      vi.advanceTimersByTime(RECORD_WINDOW_SHOW_MS - 1);
+      expect(record.calls).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(record.calls).toEqual([["show"], ["focus"]]);
+      // a page's window, an artifact's, the main window or a stranger may not say it
+      expect(await ready({ sender: page.webContents })).toBe(false);
+      expect(await ready({ sender: artifact.webContents })).toBe(false);
+      expect(await ready(event)).toBe(false);
+      expect(await ready({ sender: {} })).toBe(false);
+      expect(page.calls).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("tells the app the person closed it, and goes quietly with a sign-out or another server", async () => {
     const { fake, open, controller } = setup();
     await open({ artifactId: RECORD, title: "Ticket #300124" });
@@ -480,6 +540,40 @@ describe("a record's own window (M-20261210-006)", () => {
     expect(fake.sent).toEqual([]);
     expect(controller.list()).toEqual([]);
   });
+  it("brings the record window forward without changing its accepted title", async () => {
+    const { fake, open, controller } = setup();
+    await open({ artifactId: RECORD, title: "Accepted ticket" });
+    expect(await open({ artifactId: RECORD, title: "Pending company", keepRecordTitle: true })).toBe("focused");
+    expect(fake.windows[0].calls).toContainEqual(["focus"]);
+    expect(fake.windows[0].calls).not.toContainEqual(["setTitle", "Pending company"]);
+    expect(controller.entries()[0].title).toBe("Accepted ticket");
+    await open({ artifactId: RECORD, title: "Accepted company", focus: false });
+    expect(controller.entries()[0].title).toBe("Accepted company");
+  });
+
+  it("relays record opens from a detached chat's main frame to the authorized main renderer", async () => {
+    const { event, fake, open } = setup();
+    await open({ artifactId: "chat:bot-a" });
+    await open({ artifactId: "page:pageAAAA1111" });
+    const [chat, page] = fake.windows;
+    const frame = { url: `${ORIGIN}/artifact-window` };
+    chat.webContents.mainFrame = frame;
+    page.webContents.mainFrame = frame;
+    const request = { personId: "pr_ada", record: { product: "nimbus_desk", kind: "ticket", id: "42" } };
+    const requestOpen = fake.handlers.get("artifact-window:request-record-open");
+    const finishOpen = fake.handlers.get("artifact-window:record-open-result");
+    expect(await requestOpen({ sender: page.webContents, senderFrame: frame }, request)).toBe("refused");
+    expect(await requestOpen({ sender: chat.webContents, senderFrame: { ...frame } }, request)).toBe("refused");
+    const opening = requestOpen({ sender: chat.webContents, senderFrame: frame }, request);
+    const [channel, forwarded] = fake.sent.at(-1);
+    expect(channel).toBe("artifact-window:record-open-requested");
+    expect(forwarded).toEqual({ id: expect.any(Number), botId: "bot-a", request });
+    expect(await finishOpen({ sender: chat.webContents }, { id: forwarded.id, result: "created" })).toBe(false);
+    expect(await finishOpen(event, { id: forwarded.id, result: "focused" })).toBe(true);
+    expect(await opening).toBe("focused");
+    expect(fake.windows).toHaveLength(2);
+  });
+
   it("closes record windows quietly before the same server's new document signs in", async () => {
     const { fake, open, controller } = setup();
     const pageId = "page:pageAAAA1111";

@@ -80023,7 +80023,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se déconnecter"
+            "value": "Déconnecter"
           }
         },
         "pt-BR": {
@@ -125094,6 +125094,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Coût ce mois-ci"
+          }
+        }
+      }
+    },
+    "settings.serverMode.signOut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se déconnecter"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair"
           }
         }
       }

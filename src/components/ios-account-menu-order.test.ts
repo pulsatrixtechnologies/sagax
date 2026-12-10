@@ -37,6 +37,20 @@ describe("iPad account menu follows the Mac's order", () => {
     expect(foot[0]).toBeLessThan(foot[1]!);
   });
 
+  // D-20261209-054: the iPhone shows what it showed. The phone's own "Sign out"
+  // label (My engines, Your connections) is not the account menu's row, so the
+  // row carries the Mac's key and the phone's label keeps its French.
+  it("words Sign out with its own catalog key, leaving the phone's label alone", () => {
+    const wording = JSON.parse(readFileSync(join(root, "ios/parity/desktop-wording.json"), "utf8")) as Record<string, string>;
+    const catalog = JSON.parse(readFileSync(join(root, "ios/App/Localizable.xcstrings"), "utf8")) as {
+      strings: Record<string, { localizations?: Record<string, { stringUnit?: { value?: string } }> }>;
+    };
+    expect(swift).toContain('title: String(localized: "settings.serverMode.signOut")');
+    expect(wording["settings.serverMode.signOut"]).toBe("settings.serverMode.signOut");
+    expect(wording["Sign out"]).toBeUndefined();
+    expect(catalog.strings["Sign out"]?.localizations?.fr?.stringUnit?.value).toBe("Déconnecter");
+  });
+
   it("hides Get Sagax on mobile while the Mac has no link for it", () => {
     expect(mobile).toMatch(/SAGAX_MOBILE_URL: string \| null = null/);
     expect(swift).not.toContain('id: "phone"');

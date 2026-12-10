@@ -669,6 +669,19 @@ struct DesktopSidebarMenus {
 
     // MARK: Account (SidebarProfileMenu)
 
+    /// The Mac references are captured on the person's own computer (no
+    /// organization server), so their account menu has no Sign out. The
+    /// parity launch reaches the fixture through the server door only because
+    /// no Mac sits beside the simulator: it draws the menu in the reference's
+    /// state. DEBUG only; a real pairing is never read this way.
+    static var referenceIsLocalOwner: Bool {
+        #if DEBUG
+        return ParityLaunch.current?.iPadScreen != nil
+        #else
+        return false
+        #endif
+    }
+
     /// SidebarProfileMenu.tsx `accountMenuItems` (D-20261207-013), in the
     /// Mac's order with a hairline before each later group that has rows:
     ///   Usage ›  (the percent at the right)
@@ -747,8 +760,12 @@ struct DesktopSidebarMenus {
             }
             foot.append(DesktopMenuEntry(id: "switch-account", title: String(localized: "Switch account"), icon: .arrowLeftRight, kind: .submenu(targets)))
         }
-        if gate.scope != .sidecar {
-            foot.append(DesktopMenuEntry(id: "sign-out", title: String(localized: "Sign out"), icon: .logOut, kind: .action {
+        // Sign out: an organization server only, as on the Mac (`signOut:
+        // lockedServer`). The row has its own catalog key: the phone's
+        // "Sign out" (My engines, Your connections) keeps its own French
+        // [D-20261209-054].
+        if gate.scope != .sidecar, !Self.referenceIsLocalOwner {
+            foot.append(DesktopMenuEntry(id: "sign-out", title: String(localized: "settings.serverMode.signOut"), icon: .logOut, kind: .action {
                 session.signOut()
             }))
         }

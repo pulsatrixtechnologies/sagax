@@ -13,6 +13,18 @@
 //                               hold: an organization's Ask first or its
 //                               switch turned off leaves the card without it
 //   the receipt                 the answered card says "Always allowed"
+//   the person's own rules      a structured ask rule (Settings > Security) and
+//                               a rule in words that asks: no Always allow on
+//                               the card, Allow once and Deny work
+//   the other stores            the command allowlist, the legacy per-bot
+//                               grant (allowKey) and a folder scope hold on
+//                               the next call
+//   not exercised here         the Perspicax console route (answerCardFromConsole
+//                               needs a console identity assertion, which a
+//                               solo verification server has no provider for)
+//                               and the own-sandbox exemption (only an
+//                               organization server mounts the person's own
+//                               sandbox; covered by the unit verdict instead)
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
@@ -219,6 +231,104 @@ describe("Always allow holds on every path (M-20261204-039)", () => {
       await env.shown(again.threadId, again.id);
       expect(again.answer()).toBeUndefined();
       await env.api("POST", `/api/threads/${again.threadId}/respond`, { requestId: again.id, behavior: "deny" });
+    } finally { await env.close(); }
+  }, 90_000);
+});
+
+const NIMBUS_RULE = "tool nimbus__create_entries";
+
+describe("the person's own ask rules never offer an Always allow that cannot hold (M-20261204-039)", () => {
+  const rows: Array<[string, (env: Lab) => Promise<void>]> = [
+    ["a structured ask rule (Settings > Security)", async (env) => {
+      await env.api("POST", "/api/approval-rules", { confirmed: true, botId: env.bot.id, behavior: "ask", tool: NIMBUS, target: { kind: "any" } }, 201);
+    }],
+    ["a person-wide structured ask rule (an Always allow saved for one bot would never win over it)", async (env) => {
+      await env.api("POST", "/api/approval-rules", { confirmed: true, botId: null, behavior: "ask", tool: NIMBUS, target: { kind: "any" } }, 201);
+    }],
+    ["a rule in the person's own words that asks, with no organization rule", async (env) => {
+      await env.api("POST", "/api/custom-rules", { when: NIMBUS_RULE, behavior: "ask", botId: env.bot.id, riskScope: [] }, 201);
+    }],
+  ];
+  it.each(rows)("%s: the card offers no Always allow; Allow once runs the call and the card comes back; Deny refuses", async (_name, seed) => {
+    const env = await lab();
+    try {
+      await seed(env);
+      const first = await env.ask(NIMBUS, { text: "one" });
+      await env.shown(first.threadId, first.id);
+      const offered = await env.card(first.threadId, first.id);
+      expect(offered.ownerRule, "no Always allow on the card").toBeUndefined();
+      expect(offered.ownerRuleFolder).toBeUndefined();
+      expect(offered.customRuleCandidate).toBeUndefined();
+      expect(offered.allowSession).toBeFalsy();
+      expect(offered.allowKey).toBeUndefined();
+      const inbox = ((await env.api("GET", "/api/approvals")).pending as any[]).find((row) => row.requestId === first.id);
+      expect(inbox?.alwaysRule, "no Always allow in the Approvals screen").toBeUndefined();
+      await env.api("POST", `/api/threads/${first.threadId}/respond`, { requestId: first.id, behavior: "allow" });
+      await expect.poll(() => first.answer()?.behavior, { timeout: 10_000 }).toBe("allow");
+      // the rule still keeps its card
+      const again = await env.ask(NIMBUS, { text: "two" });
+      await env.shown(again.threadId, again.id);
+      expect(again.answer()).toBeUndefined();
+      await env.api("POST", `/api/threads/${again.threadId}/respond`, { requestId: again.id, behavior: "deny" });
+      await expect.poll(() => again.answer()?.behavior, { timeout: 10_000 }).toBe("deny");
+    } finally { await env.close(); }
+  }, 90_000);
+});
+
+describe("the other stores of an Always allow hold on the next call (M-20261204-039)", () => {
+  it("the command allowlist: a command saved from its card runs again with no second card", async () => {
+    const env = await lab();
+    try {
+      const command = "printf allowlist-guard";
+      const first = await env.ask("Bash", { command });
+      await env.shown(first.threadId, first.id);
+      const candidate = (await env.card(first.threadId, first.id)).commandAllowlist;
+      expect(candidate?.command).toBe(command);
+      await env.api("POST", `/api/bots/${env.bot.id}/command-allowlist`, candidate);
+      await env.api("POST", `/api/threads/${first.threadId}/respond`, { requestId: first.id, behavior: "allow" });
+      await expect.poll(() => first.answer()?.behavior, { timeout: 10_000 }).toBe("allow");
+      const again = await env.ask("Bash", { command });
+      await expect.poll(() => again.answer()?.behavior, { timeout: 10_000 }).toBe("allow");
+      expect(await env.card(again.threadId, again.id)).toBeUndefined();
+    } finally { await env.close(); }
+  }, 90_000);
+
+  it("the legacy per-bot grant (allowKey): kept from the pending card, the same tool runs again with no second card", async () => {
+    const env = await lab();
+    try {
+      // ArtifactData is the tool whose Always allow is the bot's own grant
+      const input = { action: "read", name: "guard" };
+      const first = await env.ask("ArtifactData", input);
+      await env.shown(first.threadId, first.id);
+      const allowKey = (await env.card(first.threadId, first.id)).allowKey;
+      expect(allowKey, "the card offers its grant").toBe("ArtifactData");
+      await env.api("POST", `/api/bots/${env.bot.id}/always-allow`, { threadId: first.threadId, allowKey });
+      await env.api("POST", `/api/threads/${first.threadId}/respond`, { requestId: first.id, behavior: "allow" });
+      await expect.poll(() => first.answer()?.behavior, { timeout: 10_000 }).toBe("allow");
+      const again = await env.ask("ArtifactData", input);
+      await expect.poll(() => again.answer()?.behavior, { timeout: 10_000 }).toBe("allow");
+      expect(await env.card(again.threadId, again.id)).toBeUndefined();
+    } finally { await env.close(); }
+  }, 90_000);
+
+  it("the folder scope: Always allow for a folder answers another file of that folder, not a file elsewhere", async () => {
+    const env = await lab();
+    try {
+      const dir = join(env.fixture.info.dataDir, "folder-guard");
+      const read = (file: string, folder = dir) => env.ask("Read", { file_path: join(folder, file) });
+      const first = await read("a.txt");
+      await env.shown(first.threadId, first.id);
+      const offered = await env.card(first.threadId, first.id);
+      expect(offered.ownerRuleFolder, "the card offers the folder").toBeTruthy();
+      await env.api("POST", `/api/threads/${first.threadId}/respond`, { requestId: first.id, behavior: "allow", rule: "allow", ruleScope: "folder" });
+      await expect.poll(() => first.answer()?.behavior, { timeout: 10_000 }).toBe("allow");
+      const sibling = await read("b.txt");
+      await expect.poll(() => sibling.answer()?.behavior, { timeout: 10_000 }).toBe("allow");
+      expect(await env.card(sibling.threadId, sibling.id)).toBeUndefined();
+      const elsewhere = await read("a.txt", join(env.fixture.info.dataDir, "another-folder"));
+      await env.shown(elsewhere.threadId, elsewhere.id);
+      expect(elsewhere.answer()).toBeUndefined();
+      await env.api("POST", `/api/threads/${elsewhere.threadId}/respond`, { requestId: elsewhere.id, behavior: "deny" });
     } finally { await env.close(); }
   }, 90_000);
 });

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** confirmHeldCard (#1388). Pure move from server/index.ts. */
+import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { randomUUID } from "node:crypto";
 import { wholeCallDigest } from "../approvals/owner-approval.ts";
 import { openSafetyHold } from "../safety/safety-review.ts";
@@ -45,7 +46,7 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
       ...(request.allowKey ? { allowKey: request.allowKey } : {}),
       held: HELD_NOTE["approval.held.native"],
       heldCode: "approval.held.native",
-      ...(bot ? { ownerRule: { ...candidate, from: "hold" as const } } : {})
+      ...(bot && alwaysAllowHolds({}) ? { ownerRule: { ...candidate, from: "hold" as const } } : {})
     }
   });
   const holdNeedsKey = Boolean(bot && host.autoAnswerStepUp(bot, threadId, { tool: request.tool ?? "action", summary }).length);

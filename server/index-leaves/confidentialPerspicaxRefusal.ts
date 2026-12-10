@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** confidentialPerspicaxRefusal (#1388). Pure move from server/index.ts. */
+import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { CONFIDENTIAL_CARD_MAX_CHARS, PERSPICAX_MEMORY_REFUSED, memoryWriteDigest, outboundCallDigest, perspicaxConfidentialVerdict, perspicaxMemoryVerdict, pinPersonalScope, MEMORY_BOUND_FIELDS } from "../threads/confidential-threads.ts";
 import { cwActionLanguage } from "../widgets/cw-widget-actions.ts";
 export type Host = Record<string, any>;
@@ -69,7 +70,7 @@ function confidentialPerspicaxRefusal(capability: { threadId: string; botId: str
       requestId,
       tool,
       confidentialMemoryRequest: { id: requestId },
-      ownerRule: confidentialRule
+      ...(alwaysAllowHolds({}) ? { ownerRule: confidentialRule } : {})
     }
   });
   return memory

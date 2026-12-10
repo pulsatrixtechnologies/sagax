@@ -757,7 +757,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // cross-person or guest card offers its rule like every other one.
       // [M-20261204-039] never an Always allow that the next call would not
       // meet: a rule in words that asks first, or the organization's switch off
-      const alwaysHolds = alwaysAllowHolds({ customDecision, ownSandbox: ownSandboxCall });
+      const alwaysHolds = alwaysAllowHolds({ customDecision, ownerAsk: owner?.kind === "card" && owner.reason === "ask-rule", ownSandbox: ownSandboxCall });
       const ownerRuleCandidate = alwaysHolds && ((owner?.kind === "card" && owner.reason !== "admin") || (strictCall && !baseVerdict?.approve))
         ? cardRuleCandidate({
           tool: ownerTool,

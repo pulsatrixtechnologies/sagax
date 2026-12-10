@@ -8,11 +8,14 @@
 //   - a rule in words keeps the card (the organization's Ask first, or the
 //     person's own): owner-approval.ts ownerVerdictOver reads it before any
 //     allow rule, so the card comes back whatever was saved;
+//   - the person's own STRUCTURED ask rule (Settings > Security) keeps the
+//     card: owner-approval.ts ownerDecision answers {card, "ask-rule"} and
+//     matchOwnerRule sorts ask above allow, so a saved allow never wins;
 //   - the organization turned standing grants off (custom-rules-org.ts), but
 //     never for a call in the person's own sandbox.
 import { standingGrantsAllowed } from "../rules/custom-rules-org.ts";
 
-export function alwaysAllowHolds(input: { customDecision?: { kind: string } | null; ownSandbox?: boolean }): boolean {
-  if (input.customDecision?.kind === "ask") return false;
+export function alwaysAllowHolds(input: { customDecision?: { kind: string } | null; ownerAsk?: boolean; ownSandbox?: boolean }): boolean {
+  if (input.customDecision?.kind === "ask" || input.ownerAsk === true) return false;
   return standingGrantsAllowed({ ownSandbox: input.ownSandbox === true });
 }

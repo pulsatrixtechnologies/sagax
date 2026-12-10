@@ -1,8 +1,12 @@
-// Chat card after save_artifact / update_artifact (#5462, R7): title, Open on
-// the side, Window, and a compact toolbar (versions, Updated flash, Share and
-// Open in tab disabled until a publish path exists). One card per artifact id;
-// the server patches title/rev in place. Not the ```artifact fence card
-// (ArtifactCard) or ClaudeArtifactCard.
+// Chat card of a page the artifact store still holds (#5462, R7): one a bot
+// saved before pages and artifacts became one thing, or one that needs what
+// a page does not do yet (its own refresh from a source: shared/artifacts.ts
+// artifactOnlyNeeds). It reads "Page" (D-20261210-009); a page made the
+// page way has PagePublishCard. Title, Open on the side, Window, and a
+// compact toolbar (versions, Updated flash, Share and Open in tab disabled
+// until a publish path exists). One card per id; the server patches
+// title/rev in place. Not the ```artifact fence card (ArtifactCard) or
+// ClaudeArtifactCard.
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Columns2, AppWindow, Share2 } from "lucide-react";
 

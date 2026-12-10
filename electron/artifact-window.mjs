@@ -148,7 +148,8 @@ export function sanitizeArtifactWindowRequest(raw) {
   return {
     botId,
     artifactId,
-    title: title || "Artifact",
+    // what a bot makes in Sagax is a page (D-20261210-009)
+    title: title || "Page",
     width: clampSize(raw.width, ARTIFACT_WINDOW_SIZE.width, ARTIFACT_WINDOW_MIN.width),
     height: clampSize(raw.height, ARTIFACT_WINDOW_SIZE.height, ARTIFACT_WINDOW_MIN.height),
     ...(x !== null && y !== null ? { at: { x, y } } : {}),

@@ -87,8 +87,8 @@ describe("the artifact tools", () => {
   });
 
   it("hands a refusal back as an error, and an external runtime never reaches the route", async () => {
-    const refused = harness({ ok: false, status: 404, body: { error: "No artifact with that id for this bot." } });
-    expect(await callTool("delete_artifact", { artifact_id: "art_nope000" }, refused.context)).toEqual({ text: "No artifact with that id for this bot.", isError: true });
+    const refused = harness({ ok: false, status: 404, body: { error: "No page with that id for this bot." } });
+    expect(await callTool("delete_artifact", { artifact_id: "art_nope000" }, refused.context)).toEqual({ text: "No page with that id for this bot.", isError: true });
     const external = harness({ ok: true, status: 200, body: {} }, true);
     expect((await callTool("list_artifacts", {}, external.context)).isError).toBe(true);
     expect(external.apiResponse).not.toHaveBeenCalled();

@@ -33,6 +33,18 @@ vi.mock("@/state/store", async (importOriginal) => {
     api: async (path: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       fixture.calls.push({ path, body });
+      if (path === "/api/approvals/ignored") {
+        const { threadId, requestId, ignored } = body;
+        const key = `${threadId}:${requestId}`;
+        const pending = fixture.payload.pending;
+        const hidden = fixture.payload.ignored ?? [];
+        const entry = (ignored ? pending : hidden).find((row) => row.key === key)!;
+        fixture.payload = { ...fixture.payload,
+          pending: ignored ? pending.filter((row) => row.key !== key) : [...pending, entry],
+          ignored: ignored ? [...hidden, entry] : hidden.filter((row) => row.key !== key),
+        };
+        return { ok: true };
+      }
       if (path.startsWith("/api/approvals/bulk")) {
         const items = (body as { items: Array<{ threadId: string; requestId: string }> }).items;
         const keys = new Set(items.map((item) => `${item.threadId}:${item.requestId}`));
@@ -332,4 +344,45 @@ describe("ApprovalsPage", () => {
     expect(preview("t-x:req-x")?.getAttribute("data-approval-preview")).toBe("code");
     expect(preview("t-x:req-x")?.className).toContain("font-mono");
   });
+});
+
+
+it("ignores in the list and restores in the Ignored detail without answering", async () => {
+  fixture.payload = { pending: [permission("ignore", "b1", "Nova", 3, "Show a draft")], history: [], scopes: { org: false, team: false } };
+  await render();
+  expect(host.querySelector('[data-page-tab="pending"]')?.textContent).toContain("1");
+  await click(host.querySelector('[data-key] [data-inbox-ignore]'));
+  expect(host.querySelector("[data-key]")).toBeNull();
+  expect(host.querySelector('[data-page-tab="pending"]')?.textContent).not.toContain("1");
+  await click(host.querySelector('[data-chip="ignored"]'));
+  expect(host.querySelector('[data-chip="ignored"]')?.getAttribute("aria-pressed")).toBe("true");
+  expect(host.querySelector("[data-approval-detail] [data-inbox-ignore]")?.textContent).toBe("Restore");
+  await click(host.querySelector("[data-approval-detail] [data-inbox-ignore]"));
+  expect(host.querySelector("[data-key]")).toBeNull();
+  expect(host.querySelector('[data-page-tab="pending"]')?.textContent).toContain("1");
+  await click(host.querySelector('[data-chip="all"]'));
+  expect(host.querySelector("[data-key] [data-inbox-ignore]")?.textContent).toBe("Ignore");
+  expect(fixture.calls.filter((call) => call.body).map((call) => call.body)).toEqual([
+    { threadId: "t-ignore", requestId: "req-ignore", ignored: true },
+    { threadId: "t-ignore", requestId: "req-ignore", ignored: false },
+  ]);
+});
+
+it("answers a named request at the recipient's linked card", async () => {
+  const original = permission("linked", "b2", "Pixel", 3, "Show a draft");
+  const message = original.message as { card: Record<string, unknown> };
+  const entry: InboxApproval = {
+    ...original,
+    chatTarget: { botId: "b1", threadId: "recipient-thread", cardId: "recipient-message" },
+    message: { ...message, card: {
+      ...message.card, requestId: "origin:linked",
+      approvalOrigin: { threadId: original.threadId, messageId: "source-message", requestId: original.requestId },
+    } },
+  };
+  fixture.payload = { pending: [entry], history: [], scopes: { org: false, team: false } };
+  await render();
+  await click(host.querySelector("[data-approval-actions=inbox] [data-decision=deny]"));
+  expect(fixture.dispatch).toContainEqual(expect.objectContaining({
+    type: "decideRequest", threadId: "recipient-thread", requestId: "origin:linked", behavior: "deny",
+  }));
 });

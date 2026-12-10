@@ -36,7 +36,7 @@ export interface OrgServer {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const cookiePair = (setCookie: string) => setCookie.split(";")[0]!;
 
-export async function startOrgServer(options: { user: FakeOidcUser; refreshAfterSeconds?: number; prefix?: string; env?: Record<string, string>; instances?: Record<string, unknown> }): Promise<OrgServer> {
+export async function startOrgServer(options: { user: FakeOidcUser; refreshAfterSeconds?: number; prefix?: string; directory?: readonly FakeOidcUser[]; env?: Record<string, string>; instances?: Record<string, unknown> }): Promise<OrgServer> {
   chmodSync(FAKE_CLI, 0o755);
   const idp = await startFakeOidcProvider({ user: options.user });
   const port = await freePortBlock([0, 1]);
@@ -47,6 +47,15 @@ export async function startOrgServer(options: { user: FakeOidcUser; refreshAfter
   writeFileSync(join(data, "config.json"), JSON.stringify({
     instances: { grok: { driver: "grokAgent", config: { cli: FAKE_CLI, fullAuto: false } }, ...options.instances },
   }));
+  let linkFile: string | undefined;
+  if (options.directory) {
+    idp.directoryPeople = options.directory.map((user) => idp.personOf(user));
+    linkFile = join(home, "link", "server.json");
+    mkdirSync(dirname(linkFile), { recursive: true, mode: 0o750 });
+    writeFileSync(linkFile, JSON.stringify({
+      version: 1, issuer: idp.issuer, client_id: "pulsa-bot", server_id: idp.serverId, origin: base, link_token: idp.linkToken,
+    }), { mode: 0o640 });
+  }
   let child: ChildProcess | null = null;
   let output = "";
 
@@ -61,6 +70,7 @@ export async function startOrgServer(options: { user: FakeOidcUser; refreshAfter
         SAGAX_PERSPICAX_ISSUER: idp.issuer,
         SAGAX_PUBLIC_URL: base,
         SAGAX_CLI_OWNER_STDIN: "1",
+        ...(linkFile ? { SAGAX_PERSPICAX_LINK_FILE: linkFile, SAGAX_PERSPICAX_DIRECTORY_SECONDS: "5" } : {}),
         ...(options.refreshAfterSeconds ? { SAGAX_OIDC_REFRESH_AFTER_SECONDS: String(options.refreshAfterSeconds) } : {}),
         ...options.env,
       },

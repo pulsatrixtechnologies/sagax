@@ -10,7 +10,7 @@
 //   own bots. Each one's storage is that person's alone
 //   (personalProfilePartition): another person's bot never names it.
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import {
@@ -25,6 +25,7 @@ import { cleanHarnessDefaults } from "../../shared/harness-matrix.ts";
 import { cleanContextDefaults } from "../../shared/context-size.ts";
 import { cleanAccountSwitchDefaults, type AccountSwitchSetting } from "../../shared/account-switch.ts";
 import { cleanModeModels, modeModelsEmpty, type ModeModels } from "../../shared/mode-models.ts";
+import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
 export const PERSON_SETTINGS_FILE = "person-settings.json";
@@ -59,6 +60,8 @@ export interface PersonSettings {
    * (0 = never). Absent follows the organization setting, then the env /
    * default (7). */
   pendingApprovalExpireDays?: number;
+  /** Open requests hidden from this person’s Today inbox. */
+  ignoredApprovals?: string[];
   /** #3424: this person's own About me on an organization server, the text
    * every bot of theirs receives with each turn (the operator's stays the
    * server's profile). Absent when empty. */
@@ -127,6 +130,9 @@ function parse(value: unknown): PersonSettings {
   const accountSwitchByProvider = cleanAccountSwitchDefaults(raw.accountSwitchByProvider);
   const modeModels = cleanModeModels(raw.modeModels);
   const pendingApprovalExpireDays = parseExpireDays(raw.pendingApprovalExpireDays);
+  const ignoredApprovals = Array.isArray(raw.ignoredApprovals)
+    ? [...new Set(raw.ignoredApprovals.filter((key): key is string => typeof key === "string" && key.length > 0))]
+    : [];
   const aboutMe = typeof raw.aboutMe === "string" && raw.aboutMe.length <= ABOUT_ME_MAX ? raw.aboutMe : "";
   const allowPersonalCredentialWhenActingAs = raw.allowPersonalCredentialWhenActingAs === true;
   const learnedRouting = raw.learnedRouting === true;
@@ -140,6 +146,7 @@ function parse(value: unknown): PersonSettings {
     ...(Object.keys(accountSwitchByProvider).length ? { accountSwitchByProvider } : {}),
     ...(modeModelsEmpty(modeModels) ? {} : { modeModels }),
     ...(pendingApprovalExpireDays !== undefined ? { pendingApprovalExpireDays } : {}),
+    ...(ignoredApprovals.length ? { ignoredApprovals } : {}),
     ...(aboutMe ? { aboutMe } : {}),
     ...(allowPersonalCredentialWhenActingAs ? { allowPersonalCredentialWhenActingAs: true } : {}),
     ...(learnedRouting ? { learnedRouting: true } : {}),
@@ -167,7 +174,7 @@ export class PersonSettingsStore {
     const path = this.path(principalId);
     try {
       if (!existsSync(path) || lstatSync(path).isSymbolicLink()) return { features: {}, browserProfiles: [] };
-      return parse(JSON.parse(readFileSync(path, "utf8")));
+      return parse(JSON.parse(readAtRestTextSync(path)));
     } catch {
       return { features: {}, browserProfiles: [] };
     }
@@ -192,6 +199,15 @@ export class PersonSettingsStore {
     const clean = parse(next);
     writeFileAtomic(path, `${JSON.stringify(clean, null, 2)}\n`, { mode: 0o600 });
     return clean;
+  }
+
+  setIgnoredApproval(principalId: string, key: string, ignored: boolean): void {
+    const current = this.get(principalId);
+    const keys = new Set(current.ignoredApprovals);
+    if (keys.has(key) === ignored) return;
+    if (ignored) keys.add(key);
+    else keys.delete(key);
+    this.save(principalId, { ...current, ignoredApprovals: [...keys] });
   }
 
   /** `true`/`false` sets the person's own value; `null` follows the installation again. */

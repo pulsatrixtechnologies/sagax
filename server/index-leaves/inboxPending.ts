@@ -2,6 +2,7 @@
 /** inboxPending (#1388). Pure move from server/index.ts. */
 import { describeApproval } from "../../shared/approval-describe.ts";
 import { inboxKey } from "../../shared/approvals-inbox.ts";
+import { adminViewCard } from "../approvals/admin-approval-views.ts";
 import { todayRows, type TodayDeps } from "../approvals/today-rows.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
 export type Host = Record<string, any>;
@@ -45,30 +46,20 @@ export function todayDepsFor(host: Host, auth: RequestAuth, viewer: InboxViewer)
 export function createInboxPending(getHost: () => Host): any {
 function inboxPending(auth: RequestAuth, viewer: InboxViewer) {
   const host = getHost();
-  const { isPrincipalId } = host;
-
   const approvalViewer = host.viewerForApproval(auth);
   const viewerId = host.channelFilterViewerId(auth);
-  const orgAdmin = host.IDENTITY.kind === "perspicax" && host.orgAdminCaller(auth);
-  const teams = host.managedTeamIds(viewer.principalId);
   const out: InboxApproval[] = [];
+  let adminTargets: Map<string, NonNullable<InboxApproval["chatTarget"]>> | undefined;
   for (const { bot, threadId, message, card, question } of host.pendingInboxCards()) {
-    // lot S1: a surface bot's cards are answered in its host product. A
-    // server command card the existing rule gives to an organization admin
-    // still reaches every admin, decidable as is, and its owner, as waiting
-    // on an admin; a team manager's list never shows it
-    if (isSurfaceBot(bot) && !(card.adminApproval && host.IDENTITY.kind === "perspicax" && !question && (orgAdmin || host.cardAnswererId(bot, threadId, card) === viewer.principalId))) continue;
     const confidential = host.store.isConfidentialThread(threadId);
-    // the person who answers this card (a destination's answerer included),
-    // as approvalAnswerRefusal and the console read it
     const ownerId = host.cardAnswererId(bot, threadId, card);
     const group = host.store.groupByThread(threadId);
     const readable = !viewerId || host.botThreadReadable(bot, threadId, viewerId, "thread.read");
-    let scope: InboxScope;
-    let decidable: boolean;
-    let waitingOn: InboxApproval["waitingOn"];
-    let teamMemberRow = false;
-    let rowReadable = readable;
+    const org = !question && card.adminApproval && host.IDENTITY.kind === "perspicax";
+    if (isSurfaceBot(bot) && !org) continue;
+    let scope: InboxScope = "mine";
+    let shown: Message | undefined;
+    let chatTarget: InboxApproval["chatTarget"];
     if (question) {
       // a question is the person's who asked it (its thread's starter or
       // requester), else the bot owner's; never an admin's by rank
@@ -81,87 +72,96 @@ function inboxPending(auth: RequestAuth, viewer: InboxViewer) {
         ? known.includes(viewer.principalId) || (auth.kind === "session" && (known.includes(host.personKey(auth.session)) || known.includes(host.legacyPersonKey(auth.session))))
         : ownerId === viewer.principalId || !host.sharedMembership());
       if (!asks || host.cardAnswerRefusal(auth, threadId, card.requestId!, "answer")) continue;
-      scope = "mine";
-      decidable = true;
-    } else if (card.adminApproval && host.IDENTITY.kind === "perspicax") {
-      if (confidential) continue;
-      if (orgAdmin) { scope = "org"; decidable = true; }
-      else if (ownerId === viewer.principalId) { scope = "org"; decidable = false; waitingOn = "admin"; }
-      else continue;
-    } else if (ownerId !== viewer.principalId && host.teamMemoryMemberMayAnswer(threadId, card, viewer.principalId, bot.id)
-      && !host.cardAnswerRefusal(auth, threadId, card.requestId!, "allow")) {
-      // a team-memory card is also the team's: a member of its current
-      // section who may confirm it finds it here, as in the conversation
-      // (an organization server's private thread stays its person's; a
-      // room's card reaches its people, as the conversation and SSE do)
-      rowReadable = host.teamMemoryThreadReadable(bot, threadId, viewerId);
-      if (!rowReadable) continue;
-      scope = "mine";
-      teamMemberRow = true;
-      // shown, but answerable only where the respond route would take it
-      decidable = host.viewerMayAnswerOnThread(threadId, viewerId);
-      if (!decidable) waitingOn = "owner";
-    } else if (ownerId === viewer.principalId) {
-      // the same answerer rules as the card in the conversation
-      scope = "mine";
-      decidable = !host.cardAnswerRefusal(auth, threadId, card.requestId!, "allow") && !host.approvalAnswerRefusal(auth, threadId, card.requestId!);
-      if (!decidable && !readable) continue;
+      shown = host.projectMessages(threadId, [message], approvalViewer)[0];
+    } else if (org) {
+      if (confidential || host.adminApprovalCheck(auth, threadId, card.requestId!, card) !== "admin"
+        || host.cardAnswerRefusal(auth, threadId, card.requestId!, "allow")) continue;
+      scope = "org";
+      // Use the same masked card as the approver's copy in their Primary Bot.
+      const { approvalOrigin: _origin, ...masked } = adminViewCard(threadId, message);
+      shown = { id: message.id, at: message.at, role: message.role, kind: message.kind,
+        card: { ...masked, requestId: card.requestId!, allowKey: card.allowKey } };
+      if (!adminTargets) {
+        adminTargets = new Map();
+        const home = host.primaryBotPlace(viewer.principalId, false);
+        if (home) {
+          for (const row of host.openRequestCardRows()) {
+            const origin = row.message.card?.approvalOrigin;
+            if (row.threadId === home.threadId && origin?.admin) {
+              adminTargets.set(inboxKey(origin.threadId, origin.messageId), { botId: home.botId, threadId: home.threadId, cardId: row.message.id });
+            }
+          }
+        }
+      }
+      chatTarget = adminTargets.get(inboxKey(threadId, message.id));
     } else {
-      // a team manager sees what waits on the people of their teams, never
-      // its content, and never a confidential thread
-      if (confidential || !teams.size || !isPrincipalId(ownerId)) continue;
-      const ownerTeams = host.principals.byId(ownerId)?.teams ?? [];
-      if (!ownerTeams.some((team) => teams.has(team.id))) continue;
-      scope = "team";
-      decidable = false;
-      waitingOn = "owner";
+      const team = host.teamMemoryMemberMayAnswer(threadId, card, viewer.principalId, bot.id);
+      if (ownerId !== viewer.principalId && !team) continue;
+      const canRead = team ? host.teamMemoryThreadReadable(bot, threadId, viewerId) : readable;
+      if (host.adminApprovalCheck(auth, threadId, card.requestId!, card) === "refused"
+        || host.cardAnswerRefusal(auth, threadId, card.requestId!, "allow")
+        || host.approvalAnswerRefusal(auth, threadId, card.requestId!)) continue;
+      if (card.teamMemoryRequest) scope = "team";
+      if (canRead && host.viewerMayAnswerOnThread(threadId, viewerId)) {
+        shown = host.projectMessages(threadId, [message], approvalViewer)[0];
+      } else if (card.approvalDestination && ownerId === viewer.principalId) {
+        // A named recipient can answer on their own copy, through the live
+        // origin-approval verdict. The source conversation stays private.
+        const target = card.approvalDestination;
+        const targetBot = host.store.botByThread(target.threadId);
+        const mirror = targetBot && host.readOneMessage(target.threadId, target.messageId);
+        if (!mirror?.card?.requestId || !host.viewerMayAnswerOnThread(target.threadId, viewerId)) continue;
+        const source = host.originApprovals.sourceFor(target.threadId, mirror.card.requestId);
+        if (!source || source.threadId !== threadId || source.requestId !== card.requestId) continue;
+        shown = host.projectMessages(target.threadId, [mirror], approvalViewer)[0];
+        if (shown) chatTarget = { botId: targetBot.id, threadId: target.threadId, cardId: target.messageId };
+      }
     }
-    // the card exactly as this person's conversation shows it
-    const shown = (decidable || teamMemberRow) && (rowReadable || (card.adminApproval && orgAdmin)) ? host.projectMessages(threadId, [message], approvalViewer)[0] as Message | undefined : undefined;
-    if (decidable && !question && !shown?.card?.requestId) continue;
+    if (!shown || !question && !shown.card?.requestId) continue;
     const type = host.approvalTypeOf(card);
     const kind: InboxKind = question ? "question"
       : type === "skill" || type === "routine" || type === "profile" || type === "model" || type === "team_setup" ? "proposal" : "permission";
-    const tool = card.mcpTool ?? card.tool;
-    const described = kind === "permission" && tool ? describeApproval(String(tool), card.toolInput ?? card.subtitle, card.toolHints) : undefined;
-    const needsKey = decidable && kind !== "question" ? Boolean(host.stepUpGate(viewer.principalId, threadId, card.requestId!, "allow", {}, undefined)) : false;
+    const servedCard = shown.card ?? card;
+    const tool = servedCard.mcpTool ?? servedCard.tool;
+    const described = kind === "permission" && tool ? describeApproval(String(tool), servedCard.toolInput ?? servedCard.subtitle, servedCard.toolHints) : undefined;
+    const needsKey = kind !== "question" ? Boolean(host.stepUpGate(viewer.principalId, threadId, card.requestId!, "allow", {}, undefined)) : false;
     const owner = host.IDENTITY.kind === "perspicax" ? host.inboxPersonName(ownerId) : undefined;
-    const title = group ? host.store.groupTasks(group.id).find((task) => task.threadId === threadId)?.title : host.store.taskByThread(bot.id, threadId)?.title;
+    const title = !readable ? undefined : group ? host.store.groupTasks(group.id).find((task) => task.threadId === threadId)?.title : host.store.taskByThread(bot.id, threadId)?.title;
     // 2026-11-04: a routine run's card names its routine (the run's hidden task)
-    const routineName = !group && !confidential && scope !== "team" ? host.routineNameOfThread(bot.id, threadId) : undefined;
+    const routineName = readable && !group && !confidential ? host.routineNameOfThread(bot.id, threadId) : undefined;
     out.push({
       key: inboxKey(threadId, card.requestId!),
       threadId,
       requestId: card.requestId!,
       messageId: message.id,
+      ...(chatTarget ? { chatTarget } : {}),
       botId: bot.id,
       botName: bot.name,
-      ...(group && scope !== "team" ? { roomName: group.name } : {}),
-      ...(title && !confidential && scope !== "team" ? { threadTitle: String(title).slice(0, 200) } : {}),
+      ...(group && readable ? { roomName: group.name } : {}),
+      ...(title && !confidential ? { threadTitle: String(title).slice(0, 200) } : {}),
       ...(routineName ? { routineName: routineName.slice(0, 200) } : {}),
       scope,
       kind,
       at: message.at,
       ...(described?.risk ? { risk: described.risk } : card.plain?.risk ? { risk: card.plain.risk } : {}),
       ...(tool && kind === "permission" ? { tool: String(tool).slice(0, 200) } : {}),
-      ...(card.toolHints ? { toolHints: card.toolHints } : {}),
-      decidable,
-      ...(waitingOn ? { waitingOn, waitingOnName: waitingOn === "owner" ? owner : host.orgAdminNames().filter(host.plainPersonName).join(", ") || undefined } : {}),
+      ...(servedCard.toolHints ? { toolHints: servedCard.toolHints } : {}),
+      decidable: true,
       ...(owner && scope !== "mine" ? { ownerName: owner } : {}),
       ...(needsKey ? { needsKey: true } : {}),
-      bulk: decidable ? host.inboxBulkVerdict(threadId, card, kind, needsKey) : "not-yours",
-      ...(decidable && card.ownerRule && card.ownerRule.from !== "admin" ? {
-        alwaysRule: card.ownerRule.description,
-        alwaysKind: [card.ownerRule.tool, Object.keys(card.ownerRule.scope ?? {}).sort().join(","), card.ownerRule.destructive ?? "", card.ownerRule.from ?? ""].join("|")
+      bulk: chatTarget ? "special" : host.inboxBulkVerdict(threadId, card, kind, needsKey),
+      ...(servedCard.ownerRule && servedCard.ownerRule.from !== "admin" ? {
+        alwaysRule: servedCard.ownerRule.description,
+        alwaysKind: [servedCard.ownerRule.tool, Object.keys(servedCard.ownerRule.scope ?? {}).sort().join(","), servedCard.ownerRule.destructive ?? "", servedCard.ownerRule.from ?? ""].join("|")
       } : {}),
       ...(confidential ? { confidential: true } : {}),
       ...(kind !== "question" ? { destination: host.inboxDestination(bot, card) } : {}),
-      ...(shown ? { message: shown } : {})
+      message: shown
     });
   }
   // #2689: the bots' "needs you" cards and proactive proposals, in the same box
   out.push(...todayRows(todayDepsFor(host, auth, viewer)));
-  return out.sort((a, b) => a.at - b.at).slice(0, 500);
+  return out.sort((a, b) => a.at - b.at);
 
 }
   return inboxPending;

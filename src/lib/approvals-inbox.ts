@@ -14,6 +14,7 @@ import { approvalChime } from "@/lib/notification-preferences";
 import { api, type Message } from "@/state/store";
 import { readableError } from "./plain-error";
 import { webAudioAllowed } from "./audio-gate";
+import { useOrgApprovalsVersion } from "./org-approvals";
 
 /** Where a card was raised, in words: its room, else its routine (a
  * routine run's hidden task, 2026-11-04), else its conversation's title. */
@@ -25,9 +26,19 @@ export function inboxWhere(entry: Pick<InboxApproval, "roomName" | "routineName"
 
 /** #4438: `opened`, the screen's first read: the bots re-check their cards
  * whose facts are old (never on a poll). */
-export async function loadInbox(history: boolean, opened = false): Promise<InboxPayload> {
-  const query = [history ? "history=1" : "", opened ? "opened=1" : ""].filter(Boolean).join("&");
+export async function loadInbox(history: boolean, opened = false, ignored = false): Promise<InboxPayload> {
+  const query = [history ? "history=1" : "", opened ? "opened=1" : "", ignored ? "ignored=1" : ""].filter(Boolean).join("&");
   return api<InboxPayload>(`/api/approvals${query ? `?${query}` : ""}`);
+}
+
+const INBOX_CHANGED = "sagax:inbox-changed";
+
+export async function setInboxIgnored(entry: Pick<InboxApproval, "threadId" | "requestId">, ignored: boolean): Promise<void> {
+  await api("/api/approvals/ignored", {
+    method: "POST",
+    body: JSON.stringify({ threadId: entry.threadId, requestId: entry.requestId, ignored }),
+  });
+  window.dispatchEvent(new Event(INBOX_CHANGED));
 }
 
 export interface BulkAnswer {
@@ -101,11 +112,38 @@ const POLL_MS = 6_000;
 /** The History reads 30 days of the decision log: polled far less often. */
 const HISTORY_POLL_MS = 60_000;
 
+/** The profile menu and Today count the same server-scoped requests. */
+export function useInboxCount(person: string | null | undefined, signal: number): number {
+  const [snapshot, setSnapshot] = useState<{ person: typeof person; count: number }>();
+  const orgVersion = useOrgApprovalsVersion();
+  useEffect(() => {
+    let generation = 0;
+    const refresh = async () => {
+      const requested = ++generation;
+      try {
+        const next = await api<{ count: number }>("/api/approvals?count=1");
+        if (requested === generation) setSnapshot({ person, count: next.count ?? 0 });
+      } catch { /* retry on the next refresh */ }
+    };
+    void refresh();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, POLL_MS);
+    window.addEventListener(INBOX_CHANGED, refresh);
+    return () => {
+      generation++;
+      window.clearInterval(timer);
+      window.removeEventListener(INBOX_CHANGED, refresh);
+    };
+  }, [person, signal, orgVersion]);
+  return snapshot?.person === person ? snapshot?.count ?? 0 : 0;
+}
+
 /** The list while the screen is open: loaded at once, again every few
  * seconds while the window is visible, and whenever `signal` changes (the
  * store's own count of conversations waiting on the person). `arrived`
  * names the cards that were not there on the previous load. */
-export function useInbox(history: boolean, signal: string): {
+export function useInbox(history: boolean, signal: string, ignored = false): {
   data: InboxPayload | null;
   error: string | null;
   refresh: () => Promise<void>;
@@ -113,32 +151,38 @@ export function useInbox(history: boolean, signal: string): {
 } {
   const [data, setData] = useState<InboxPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const orgVersion = useOrgApprovalsVersion();
   const [arrived, setArrived] = useState<ReadonlySet<string>>(new Set());
   const known = useRef<Set<string> | null>(null);
-  const historyRef = useRef(history);
-  historyRef.current = history;
+  const options = useRef({ history, ignored });
+  options.current = { history, ignored };
+  const generation = useRef(0);
 
   const refresh = useCallback(async () => {
+    const requested = ++generation.current;
     try {
       // the first read is the person opening the screen
-      const next = await loadInbox(historyRef.current, known.current === null);
-      const keys = new Set(next.pending.map((entry) => entry.key));
-      const fresh = known.current ? [...keys].filter((key) => !known.current!.has(key)) : [];
+      const { history, ignored } = options.current;
+      const next = await loadInbox(history, known.current === null, ignored);
+      if (requested !== generation.current) return;
+      const active = next.pending.map((entry) => entry.key);
+      const keys = new Set([...active, ...(next.ignored ?? []).map((entry) => entry.key)]);
+      const fresh = known.current ? active.filter((key) => !known.current!.has(key)) : [];
       known.current = keys;
       if (fresh.length) {
         setArrived(new Set(fresh));
         playApprovalChime();
       }
-      setData((previous) => (historyRef.current || !previous ? next : { ...next, history: previous.history }));
+      setData((previous) => (history || !previous ? next : { ...next, history: previous.history }));
       setError(null);
     } catch (cause) {
-      setError(readableError(cause));
+      if (requested === generation.current) setError(readableError(cause));
     }
   }, []);
 
   useEffect(() => {
     void refresh();
-  }, [refresh, history, signal]);
+  }, [refresh, history, signal, ignored, orgVersion]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -267,7 +311,8 @@ export function inboxPreview(entry: InboxApproval): InboxPreview {
 
 /** #2936 (unified chat, never a thread): where "Open {bot}'s chat" goes,
  * the bot's chat on the card's own message, as a notification's tap. */
-export function inboxChatTarget(entry: Pick<InboxApproval, "botId" | "threadId" | "messageId" | "message">): { botId: string; threadId: string; cardId?: string } {
+export function inboxChatTarget(entry: Pick<InboxApproval, "botId" | "threadId" | "messageId" | "message" | "chatTarget">): { botId: string; threadId: string; cardId?: string } {
+  if (entry.chatTarget) return entry.chatTarget;
   const cardId = entry.messageId ?? (entry.message as Message | undefined)?.id;
   return { botId: entry.botId, threadId: entry.threadId, ...(cardId ? { cardId } : {}) };
 }

@@ -203,6 +203,7 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // #3471: a question in words answered or skipped from the phone (the
   // server keeps it to the person's own cards)
   { method: "POST", path: /^\/api\/approvals\/handled$/ },
+  { method: "POST", path: /^\/api\/approvals\/ignored$/ },
   // #3415, #3471: the card pinned over the phone's composer reads the
   // server's one list of what waits on the person (?waiting=1&botId=),
   // limited to the person's own cards

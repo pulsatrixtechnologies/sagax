@@ -721,3 +721,18 @@ every card. Covered by `src/components/ChatView.pinned-once.dom.test.ts`
   owner's default again. Existing bot-specific levels stay explicit. New
   bots follow their owner's preference when created without a bot-specific
   choice. Organization policy and execution consent still apply.
+
+## Today inbox
+
+`GET /api/approvals` lists the open requests the signed-in person can answer.
+Organization and Team use the existing responder and conversation verdicts.
+`?count=1` reads the same active queue without the card payloads.
+`POST /api/approvals/ignored` records or clears a personal dismissal for an
+eligible request. `?ignored=1` includes those still-open requests in a
+separate field. The original request stays open and other approvers keep
+their own inbox state.
+
+History and Journal scope decisions to the person's own activity before any
+search. In a shared installation, `GET /api/approvals/journal?export=1` carries
+a partial chain with the original seals of attributable personal decisions.
+Gaps are expected in this export. Settings > Activity has its own audit routes.

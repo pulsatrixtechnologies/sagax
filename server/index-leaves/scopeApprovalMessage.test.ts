@@ -19,7 +19,7 @@ it("projects the readable approval fallback only to the person who receives the 
     text: "Allow Helper to read the report?\nRead the June report.",
     card: row.card,
   });
-  const other = scope("thread", row, { userId: "colleague", deviceId: null });
+  const other = scope("thread", { ...row, text: "Private command text" }, { userId: "colleague", deviceId: null });
   expect(other).toMatchObject({ state: "waiting-on-owner" });
   expect(other).not.toHaveProperty("card");
   expect(other).not.toHaveProperty("text");

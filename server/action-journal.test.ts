@@ -92,6 +92,8 @@ describe("the Journal of the person's own bots (2026-10-26)", () => {
         after: { outcome: "card", callerBotId: "bot-nova", requestId: "r1", guard: "not_granted", guardAllow: false, guardMode: "shadow", scope: "agents:admin" } },
       { at: at(9), category: "client", action: "agents.create_agent", actor: { kind: "worker" },
         after: { outcome: "refused", code: "not_granted", callerBotId: "bot-nova", guard: "not_granted", guardAllow: false, guardMode: "enforce", scope: "agents:admin" } },
+      { at: at(10), category: "client", action: "agents.create_agent", actor: { kind: "worker" },
+        after: { outcome: "card", callerBotId: "bot-cirrus", threadId: "thr-b", requestId: "r1", guard: "grant", guardAllow: true, guardMode: "enforce" } },
     ];
     const { rows } = buildJournal(input([row({ requestId: "r1", tool: "mcp__agents__create_agent", decision: "card-shown", source: "no-grant" })], { agentAudit: audit }));
     expect(rows.find((entry) => entry.requestId === "r1")?.guard).toEqual({ allow: false, reason: "not_granted", mode: "shadow", scope: "agents:admin" });

@@ -88,14 +88,14 @@ function settledForOthers(card: unknown): SettledCardForOthers | null {
  * the card. While it is still open they get `waiting-on-owner` and the
  * owner's name; once settled, `owner-settled` with only the verdict and
  * who answered (slice 7: a console answer reads "<name> (console)"). */
-export function approvalDelivery<T extends { card?: unknown }>(input: {
+export function approvalDelivery<T extends { card?: unknown; text?: unknown }>(input: {
   audience: { userId: string; deviceId: string | null };
   viewer: ApprovalViewer;
   message: T;
   ownerName: string;
-}): T | Omit<T, "card"> | (Omit<T, "card"> & { state: "waiting-on-owner" | "owner-settled"; ownerName: string; card?: SettledCardForOthers }) {
+}): T | Omit<T, "card" | "text"> | (Omit<T, "card" | "text"> & { state: "waiting-on-owner" | "owner-settled"; ownerName: string; card?: SettledCardForOthers }) {
   if (receivesApprovalCard(input.viewer, input.audience)) return input.message;
-  const { card, ...rest } = input.message;
+  const { card, text: _text, ...rest } = input.message;
   if (!cardStillOpen(card)) {
     const slim = settledForOthers(card);
     return slim ? { ...rest, card: slim, state: "owner-settled", ownerName: input.ownerName } : rest;

@@ -23,7 +23,7 @@ import {
 import { useCaptionChrome } from "../DesktopCapabilities";
 import { PAGE_HEADER_BUTTON, PageHeader, PageSegment, PageTopStrip } from "../content-page";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { bulkAnswer, inboxChatTarget, inboxTitle, useHeldSignals, useInbox } from "@/lib/approvals-inbox";
+import { bulkAnswer, inboxChatTarget, inboxTitle, setInboxIgnored, useHeldSignals, useInbox } from "@/lib/approvals-inbox";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_ACTIVE, MENU_SURFACE } from "@/components/menu-look";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -211,7 +211,8 @@ export function ApprovalsPage() {
   const signal = useMemo(() => state.bots
     .flatMap((bot) => (bot.tasks ?? []).filter((task) => task.activity === "waiting-on-you").map((task) => task.threadId))
     .sort().join(","), [state.bots]);
-  const { data, error, refresh, arrived } = useInbox(filters.tab === "history", signal);
+  const viewingIgnored = filters.scope === "ignored";
+  const { data, error, refresh, arrived } = useInbox(filters.tab === "history", signal, viewingIgnored && filters.tab === "pending");
   // #4233: what waited while the person was quiet, read here (brief or not)
   const held = useHeldSignals(data?.held, filters.tab === "pending");
   // 2026-10-26: the Journal tab reads its own route, only while it is open
@@ -227,10 +228,11 @@ export function ApprovalsPage() {
   const bots = useMemo(() => new Map(state.bots.map((bot) => [bot.id, bot])), [state.bots]);
   const [answered, setAnswered] = useState<Map<string, number>>(new Map());
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
-  const all = useMemo(() => sortInbox((data?.pending ?? []).filter((entry) => {
+  const active = useMemo(() => sortInbox((data?.pending ?? []).filter((entry) => {
     const at = answered.get(entry.key);
     return at === undefined || now - at > ANSWERED_HIDE_MS || leaving.has(entry.key);
   })), [data, answered, leaving, now]);
+  const all = useMemo(() => viewingIgnored ? sortInbox(data?.ignored ?? []) : active, [viewingIgnored, data, active]);
   const shown = useMemo(() => filterInbox(all, filters), [all, filters]);
   const keys = useMemo(() => shown.map((entry) => entry.key), [shown]);
 
@@ -240,6 +242,23 @@ export function ApprovalsPage() {
   const [confirm, setConfirm] = useState<"allow" | "deny" | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkNote, setBulkNote] = useState<string | null>(null);
+  const [changingIgnore, setChangingIgnore] = useState<string | null>(null);
+  const [ignoreError, setIgnoreError] = useState<string | null>(null);
+  const changeIgnored = async (entry: InboxApproval) => {
+    setChangingIgnore(entry.key);
+    setIgnoreError(null);
+    try {
+      await setInboxIgnored(entry, !viewingIgnored);
+      if (selected === entry.key) setSelected(selectionAfterRemoval(keys, entry.key));
+      listRef.current?.focus();
+      await refresh();
+    } catch (cause) {
+      setIgnoreError(readableErrorMessage(cause, t("approvals.error")));
+    } finally {
+      setChangingIgnore(null);
+    }
+  };
+  const ignoreLabel = t(viewingIgnored ? "approvals.restore" : "approvals.ignore");
   const [detailOpen, setDetailOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -409,7 +428,8 @@ export function ApprovalsPage() {
 
   const scopes = data?.scopes ?? { org: false, team: false };
   const filtered = filters.scope !== "all" || Boolean(filters.bot) || Boolean(filters.kind) || filters.risky;
-  const pendingCount = all.filter((entry) => !leaving.has(entry.key)).length;
+  const pendingCount = Math.max(0, (data?.count ?? data?.pending.length ?? 0)
+    - (data?.pending.filter((entry) => answered.has(entry.key)).length ?? 0));
 
   return (
     <main data-approvals-page="" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
@@ -456,7 +476,8 @@ export function ApprovalsPage() {
             <Chip active={filters.scope === "all"} onClick={() => patch({ scope: "all" })} testId="all">{t("approvals.filter.all")}</Chip>
             <Chip active={filters.scope === "mine"} onClick={() => patch({ scope: filters.scope === "mine" ? "all" : "mine" })} testId="mine">{t("approvals.filter.mine")}</Chip>
             {scopes.org && <Chip active={filters.scope === "org"} onClick={() => patch({ scope: filters.scope === "org" ? "all" : "org" })} testId="org">{t("approvals.filter.org")}</Chip>}
-            {scopes.team && <Chip active={filters.scope === "team"} onClick={() => patch({ scope: filters.scope === "team" ? "all" : "team" })} testId="team">{t("approvals.filter.team")}</Chip>}
+            {(scopes.team || all.some((entry) => entry.scope === "team")) && <Chip active={filters.scope === "team"} onClick={() => patch({ scope: filters.scope === "team" ? "all" : "team" })} testId="team">{t("approvals.filter.team")}</Chip>}
+            <Chip active={viewingIgnored} onClick={() => patch({ scope: viewingIgnored ? "all" : "ignored", bot: "" })} testId="ignored">{t("approvals.filter.ignored")}</Chip>
             <span aria-hidden="true" className="mx-1 h-4 w-px bg-hairline/60" />
             <BotFilter entries={all} bots={bots} value={filters.bot} onChange={(bot) => patch({ bot })} />
             <Chip active={filters.kind === "permission"} onClick={() => patch({ kind: filters.kind === "permission" ? "" : "permission" })} testId="permission">{t("approvals.filter.permissions")}</Chip>
@@ -473,6 +494,7 @@ export function ApprovalsPage() {
             )}
           </div>
 
+          {ignoreError && <p role="alert" className="px-6 py-2 text-[12.5px] text-danger">{ignoreError}</p>}
           <HeldSignalsGroup
             items={held.shown}
             bots={bots}
@@ -483,7 +505,7 @@ export function ApprovalsPage() {
           {data && all.length === 0 ? (
             // nothing waits at all: one calm line across the screen, no empty panes
             <div className="min-h-0 flex-1 border-t border-hairline/40">
-              <EmptyCalm filtered={false} onClear={() => {}} />
+              <EmptyCalm filtered={viewingIgnored} onClear={() => patch({ scope: "all" })} />
             </div>
           ) : (
           <div className="flex min-h-0 flex-1 border-t border-hairline/40">
@@ -511,21 +533,27 @@ export function ApprovalsPage() {
                 {!data && !error ? (
                   <div className="flex justify-center py-12"><Loader2 size={18} className="animate-spin text-ink-tertiary motion-reduce:animate-none" aria-hidden="true" /></div>
                 ) : shown.length === 0 ? (
-                  <EmptyCalm filtered={filtered && all.length > 0} onClear={() => setFilters((was) => ({ ...DEFAULT_INBOX_FILTERS, tab: was.tab }))} />
+                  <EmptyCalm filtered={viewingIgnored || (filtered && all.length > 0)} onClear={() => setFilters((was) => ({ ...DEFAULT_INBOX_FILTERS, tab: was.tab }))} />
                 ) : (
                   shown.map((entry) => (
-                    <div key={entry.key} id={`approval-${entry.key}`} data-key={entry.key}>
-                      <ApprovalRow
-                        entry={entry}
-                        bot={bots.get(entry.botId)}
-                        now={now}
-                        selected={entry.key === selected}
-                        checked={checked.has(entry.key)}
-                        leaving={leaving.has(entry.key)}
-                        entering={arrived.has(entry.key)}
-                        onSelect={(key) => { setSelected(key); setDetailOpen(true); }}
-                        onCheck={toggle}
-                      />
+                    <div key={entry.key} data-key={entry.key} className="flex items-center border-b border-hairline/30">
+                      <div className="min-w-0 flex-1">
+                        <ApprovalRow
+                          entry={entry}
+                          bot={bots.get(entry.botId)}
+                          now={now}
+                          selected={entry.key === selected}
+                          checked={checked.has(entry.key)}
+                          leaving={leaving.has(entry.key)}
+                          entering={arrived.has(entry.key)}
+                          onSelect={(key) => { setSelected(key); setDetailOpen(true); }}
+                          onCheck={toggle}
+                          optionId={`approval-${entry.key}`}
+                        />
+                      </div>
+                      <button type="button" data-inbox-ignore="" className="ui-button mr-2 shrink-0" disabled={changingIgnore !== null} onClick={() => { void changeIgnored(entry); }}>
+                        {ignoreLabel}
+                      </button>
                     </div>
                   ))
                 )}
@@ -552,6 +580,7 @@ export function ApprovalsPage() {
                   onDecideFailed={() => onDecideFailed(current.key)}
                   onOpenThread={() => openThread(current)}
                   onCancelTurn={() => cancelTurn(current)}
+                  ignoreAction={<button type="button" data-inbox-ignore="" className="ui-button shrink-0" disabled={changingIgnore !== null} onClick={() => { void changeIgnored(current); }}>{ignoreLabel}</button>}
                 />
               ) : (
                 shown.length === 0 && data ? null : <div className="flex h-full items-center justify-center text-[13px] text-ink-tertiary">{t("approvals.pick")}</div>

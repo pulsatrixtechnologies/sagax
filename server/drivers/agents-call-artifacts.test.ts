@@ -24,13 +24,66 @@ describe("the artifact tools", () => {
     expect(availableTools({ ...PROFILE, externalRuntime: true }).map((tool) => tool.name)).not.toContain("save_artifact");
   });
 
-  it("posts the call to the internal route and says where it went", async () => {
+  // One creation path (D-20261209-036, D-20261210-009): the old call makes
+  // the page propose_page makes, through the page's own route.
+  it("makes a Sagax page from a plain save_artifact call, the way propose_page does", async () => {
+    const proposed = { ok: true, status: 201, body: { messageId: "m1", pageId: "pg_sample01", version: 1 } };
+    const old = harness(proposed);
+    const viaOld = await callTool("save_artifact", { title: "Team dashboard", html: "<h1>Team</h1>" }, old.context);
+    expect(old.apiResponse).toHaveBeenCalledTimes(1);
+    expect(old.apiResponse).toHaveBeenCalledWith("/api/internal/options-card", {
+      method: "POST",
+      body: JSON.stringify({ tool: "propose_page", title: "Team dashboard", kind: "html", content: "<h1>Team</h1>" }),
+    });
+    const page = harness(proposed);
+    const viaPage = await callTool("propose_page", { title: "Team dashboard", kind: "html", content: "<h1>Team</h1>" }, page.context);
+    expect(viaOld).toEqual(viaPage);
+    expect(viaOld.isError).toBeUndefined();
+    expect(viaOld.text).toContain("Proposed page pg_sample01");
+    expect(viaOld.text).toContain("It is NOT published");
+    expect(viaOld.text).toContain('propose_page again with page_id "pg_sample01"');
+    expect(viaOld.text).not.toMatch(/artifact/i);
+  });
+
+  it.each([
+    ["a source", { source: { kind: "command", command: "x" } }],
+    ["an interval", { interval_seconds: 60 }],
+    ["a pin the bot sets", { favorite: true }],
+    ["a window the bot opens", { popped: true }],
+    ["a window the bot places", { bounds: { x: 0, y: 0, width: 400, height: 300 } }],
+  ])("keeps a save_artifact call with %s on the artifact store, which still does it", async (_what, extra) => {
     const { apiResponse, context } = harness({ ok: true, status: 201, body: { artifact: { id: "art_abc123", source: { kind: "command", command: "x" } } } });
-    const result = await callTool("save_artifact", { title: "T", html: "<p>" }, context);
-    expect(apiResponse).toHaveBeenCalledWith("/api/internal/artifacts", { method: "POST", body: JSON.stringify({ tool: "save_artifact", args: { title: "T", html: "<p>" } }) });
+    const args = { title: "T", html: "<p>", ...extra };
+    const result = await callTool("save_artifact", args, context);
+    expect(apiResponse).toHaveBeenCalledTimes(1);
+    expect(apiResponse).toHaveBeenCalledWith("/api/internal/artifacts", { method: "POST", body: JSON.stringify({ tool: "save_artifact", args }) });
     expect(result.isError).toBeUndefined();
     expect(result.text).toContain("art_abc123");
     expect(result.text).toContain("refreshes it from its source");
+    // what the bot is told, and so says: a page, where it really is, nothing published
+    expect(result.text).toContain("Saved as page art_abc123, private to this person");
+    expect(result.text).toContain("in the Library and My apps");
+    expect(result.text).toContain("It is not published and has no link.");
+    expect(result.text).not.toMatch(/Artifacts|Files tab|as artifact/);
+  });
+
+  it("keeps a document that reads the artifact's data bridge on the artifact store", async () => {
+    const { apiResponse, context } = harness({ ok: true, status: 201, body: { artifact: { id: "art_abc123" } } });
+    const html = "<div id=o></div><script>window.sagax.onData(function(d){o.textContent=d.n})</script>";
+    await callTool("save_artifact", { title: "T", html }, context);
+    expect(apiResponse).toHaveBeenCalledWith("/api/internal/artifacts", expect.anything());
+  });
+
+  it("never refuses the old call where the page path does not go: the store keeps it, as before", async () => {
+    const api = vi.fn<HarnessClient["api"]>(async () => ({}));
+    const apiResponse = vi.fn<HarnessClient["apiResponse"]>(async (path) => path === "/api/internal/options-card"
+      ? { ok: false, status: 409, body: { error: "Pages are not available in rooms. Propose it in a direct conversation." } }
+      : { ok: true, status: 201, body: { artifact: { id: "art_room0001" } } });
+    const context: ToolCallContext = { botId: "bot-scout", threadId: "thread-room", depth: 0, coordinating: false, externalRuntime: false, sharedComputers: false, client: { api, apiResponse } };
+    const result = await callTool("save_artifact", { title: "T", html: "<p>" }, context);
+    expect(apiResponse.mock.calls.map(([path]) => path)).toEqual(["/api/internal/options-card", "/api/internal/artifacts"]);
+    expect(result.isError).toBeUndefined();
+    expect(result.text).toContain("Saved as page art_room0001");
   });
 
   it("hands a refusal back as an error, and an external runtime never reaches the route", async () => {

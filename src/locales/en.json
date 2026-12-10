@@ -5860,8 +5860,6 @@
   "pageTarget.alwaysUse": "Always use this choice",
   "pageTarget.sagax_page.name": "Sagax app",
   "pageTarget.sagax_page.description": "Shareable link the person publishes; others can open it outside Sagax.",
-  "pageTarget.sagax_artifact.name": "Sagax artifact",
-  "pageTarget.sagax_artifact.description": "Kept inside Sagax for this person; can refresh itself, no public link.",
   "pageTarget.claude_artifact.name": "Claude artifact",
   "pageTarget.claude_artifact.description": "Official claude.ai artifact through the person's own Claude account.",
   "question.tab.numbered": "Question {index}",

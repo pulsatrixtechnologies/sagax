@@ -34,7 +34,7 @@ describe("placeArtifactChatCard", () => {
     const { store, rows } = fakeStore();
     const message = placeArtifactChatCard(store, "t1", { id: "art_aaaaaaaaaaaa", title: "CPU", rev: 1 }, true);
     expect(message.artifactCard).toEqual({ artifactId: "art_aaaaaaaaaaaa", title: "CPU", rev: 1 });
-    expect(message.text).toBe("Artifact saved: CPU");
+    expect(message.text).toBe("Page saved: CPU");
     expect(rows).toHaveLength(1);
     expect(store.appendMessage).toHaveBeenCalledOnce();
     expect(store.patchMessage).not.toHaveBeenCalled();
@@ -46,7 +46,7 @@ describe("placeArtifactChatCard", () => {
     const patched = placeArtifactChatCard(store, "t1", { id: "art_aaaaaaaaaaaa", title: "CPU live", rev: 3 }, false);
     expect(rows).toHaveLength(1);
     expect(patched.artifactCard).toEqual({ artifactId: "art_aaaaaaaaaaaa", title: "CPU live", rev: 3 });
-    expect(patched.text).toBe("Artifact updated: CPU live (v3)");
+    expect(patched.text).toBe("Page updated: CPU live (v3)");
     expect(store.appendMessage).toHaveBeenCalledOnce();
     expect(store.patchMessage).toHaveBeenCalledOnce();
   });

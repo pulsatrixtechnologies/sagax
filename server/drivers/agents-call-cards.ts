@@ -19,7 +19,7 @@ import { PHONE_CALL_OWNER_TOOL, PLACE_PHONE_CALL_TOOL } from "../../shared/outbo
 import { PHONE_LINE_CONTACT_TOOL } from "../../shared/phone-line-contacts.ts";
 import { HANG_UP_TOOL, PLACE_CALL_TOOL, SEND_DTMF_TOOL, TRANSFER_CALL_TOOL } from "../../shared/phone-call-live.ts";
 import { CHOOSE_PAGE_TARGET_TOOL } from "./agents-artifact-tools.ts";
-import { pageTargetAutoResult, pageTargetCardResult, type PageTargetOffer } from "../../shared/page-targets.ts";
+import { pageTargetAutoResult, pageTargetCardResult, parsePageTargetIntent, type PageTargetOffer } from "../../shared/page-targets.ts";
 
 import type { ToolCallContext, ToolCallResult } from "./agents-call-types.ts";
 import type { Json } from "./agents-client.ts";
@@ -39,7 +39,7 @@ const PAGE_SOURCE_CHANGES: Record<string, string> = {
 export async function callCardTool(name: string, args: Json, context: ToolCallContext): Promise<ToolCallResult> {
   const { api, apiResponse } = context.client;
   if (name === CHOOSE_PAGE_TARGET_TOOL) {
-    const intent = args?.intent === "page" || args?.intent === "artifact" || args?.intent === "any" ? args.intent : "any";
+    const intent = parsePageTargetIntent(args?.intent);
     const { ok, body } = await apiResponse(CARD_ROUTE, {
       method: "POST",
       body: JSON.stringify({ tool: CHOOSE_PAGE_TARGET_TOOL, intent }),

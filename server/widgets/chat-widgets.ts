@@ -29,11 +29,11 @@ import type { AgentCardResult, AgentCardStore } from "./chat-card-types.ts";
 import { CHOOSE_PAGE_TARGET_TOOL } from "../drivers/agents-artifact-tools.ts";
 import {
   pageTargetQuestionOptions,
+  parsePageTargetIntent,
   resolvePageTargets,
   shouldShowPageTargetCard,
   type PageTargetAvailability,
   type PageTargetChoiceCardData,
-  type PageTargetIntent,
 } from "../../shared/page-targets.ts";
 import type { AskFact, AskQuestion, AskQuestionOption } from "../../shared/ask-question.ts";
 import type { Message } from "../store.ts";
@@ -55,7 +55,7 @@ const ROOM_REFUSAL = "Only suggestions widgets are available in rooms. Answer in
 const NO_SUCH_WIDGET = "No widget with that id in this conversation.";
 /** ask_choice where nobody watches, when its question card could not be raised. */
 export const QUESTION_NOT_RAISED = "The question card could not be shown to the person. Nothing is waiting for them: do not say a card is shown. Ask again, or end the run saying what you need from them.";
-const PAGE_TARGET_ROOM = "Publish targets are not available in rooms. Propose a page or artifact in a direct conversation.";
+const PAGE_TARGET_ROOM = "Publish targets are not available in rooms. Propose a page in a direct conversation.";
 const PAGE_TARGET_NONE = "No publish target is available for this bot and conversation.";
 /** What a widget with nothing readable in it (a lone spacer) is called, so
  * the row still has words to preview, replay and reply to. */
@@ -541,15 +541,16 @@ function learnCard(
   return { answerLearning: { routineId: learning.routineId, kind: cardKindOf(askKey), ...(next.always && always ? { always } : {}) }, ...(standing ? { standing } : {}) };
 }
 
-/** #2048: choose which surface hosts a new page or artifact. One available
- * target or a remembered default returns immediately; otherwise a question
- * card (same family as ask_choice) lists the offers. */
+/** #2048: which surface hosts a new page. Sagax has one, the Sagax page
+ * (D-20261209-036, D-20261210-009): a request for an app, a page or an
+ * artifact gets it at once, with no card. A Claude artifact is its answer
+ * only when the person named it, and says why when it cannot be made. Only
+ * a target registered later can still raise the question card. */
 function choosePageTargetCard(args: Parameters<typeof createAgentCard>[0], input: Record<string, unknown>): AgentCardResult {
   const { store, threadId } = args;
   if (store.groupByThread(threadId)) return { ok: false, status: 409, error: PAGE_TARGET_ROOM };
-  const intentRaw = input.intent;
-  const intent: PageTargetIntent = intentRaw === "page" || intentRaw === "artifact" || intentRaw === "any" ? intentRaw : "any";
-  const ctx = args.pageTargetContext ?? { availability: { pages: true, artifacts: true, claudeArtifacts: false } };
+  const intent = parsePageTargetIntent(input.intent);
+  const ctx = args.pageTargetContext ?? { availability: { pages: true, claudeArtifacts: false } };
   const resolution = resolvePageTargets({
     intent,
     availability: ctx.availability,
@@ -557,7 +558,9 @@ function choosePageTargetCard(args: Parameters<typeof createAgentCard>[0], input
   });
   if (resolution.available.length === 0) {
     const why = resolution.unavailable.map((row) => `${row.name}: ${row.reason ?? "unavailable"}`).join(" ");
-    return { ok: false, status: 409, error: why ? `${PAGE_TARGET_NONE} ${why}` : PAGE_TARGET_NONE };
+    // the person named a target that cannot be made here: say why, never make another in its place unasked
+    const named = intent === "claude_artifact" ? " Tell the person why. A Sagax page (propose_page) stays possible if they want one instead." : "";
+    return { ok: false, status: 409, error: (why ? `${PAGE_TARGET_NONE} ${why}` : PAGE_TARGET_NONE) + named };
   }
   const targets = [...resolution.available, ...resolution.unavailable].map((row) => ({
     id: row.id,
@@ -597,7 +600,7 @@ function choosePageTargetCard(args: Parameters<typeof createAgentCard>[0], input
     })),
   };
   const title = "Where should I publish this?";
-  const question = "Pick the surface for this page or artifact.";
+  const question = "Pick the surface for this page.";
   const labels = questionOptions.map((option) => option.label);
   // A raised card is its own row (request-opened-present.ts stores it and
   // reports it): a second row drawn here would end after its checkbox with

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
+import { registerPageTarget, resetPageTargetRegistry } from "../../shared/page-targets.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
 import { WIDGET_LIMITS, widgetActions, widgetToText, type WidgetNode, type WidgetPayload } from "../../shared/widget.ts";
@@ -604,77 +605,85 @@ describe("choose_page_target (#2048)", () => {
     ...extra,
   });
 
-  it("auto-picks when only one target is available and skips the card", () => {
-    const fake = fakeStore();
-    const result = choose(fake, { intent: "page" }, {
-      pageTargetContext: { availability: { pages: true, artifacts: false, claudeArtifacts: false } },
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.auto).toMatchObject({ id: "sagax_page", tool: "propose_page", reason: "single" });
-    expect(result.messageId).toBe("");
-    expect(fake.appendMessage).not.toHaveBeenCalled();
+  it.each(["page", "artifact", "any", "app"])("answers a request for %s with the Sagax page and draws no card (D-20261209-036)", (intent) => {
+    for (const claudeArtifacts of [true, false]) {
+      const fake = fakeStore();
+      const raiseQuestion = vi.fn(() => ({ messageId: "m-raised" }));
+      const result = choose(fake, { intent }, {
+        raiseQuestion,
+        pageTargetContext: { availability: { pages: true, claudeArtifacts } },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.auto).toMatchObject({ id: "sagax_page", tool: "propose_page", reason: "single" });
+      expect(result.targets?.map((row) => row.id)).toEqual(["sagax_page"]);
+      expect(result.messageId).toBe("");
+      expect(raiseQuestion).not.toHaveBeenCalled();
+      expect(fake.appendMessage).not.toHaveBeenCalled();
+    }
   });
 
-  it("auto-picks the bot default when it is still available", () => {
+  it("answers the Sagax page for a bot whose remembered default was the Sagax artifact", () => {
     const fake = fakeStore();
     const result = choose(fake, { intent: "any" }, {
       pageTargetContext: {
         defaultId: "sagax_artifact",
-        availability: { pages: true, artifacts: true, claudeArtifacts: true },
+        availability: { pages: true, claudeArtifacts: true },
       },
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.auto).toMatchObject({ id: "sagax_artifact", tool: "save_artifact", reason: "default" });
+    expect(result.auto).toMatchObject({ id: "sagax_page", tool: "propose_page" });
     expect(fake.appendMessage).not.toHaveBeenCalled();
   });
 
-  it("raises a question card with pageTargetChoice when several targets are available", () => {
+  it("reaches the Claude artifact when the person named it and their account is there", () => {
     const fake = fakeStore();
-    const raiseQuestion = vi.fn(() => ({ messageId: "m-raised" }));
-    const result = choose(fake, { intent: "any" }, {
-      raiseQuestion,
-      pageTargetContext: {
-        availability: { pages: true, artifacts: true, claudeArtifacts: true },
-      },
-    });
-    expect(result).toMatchObject({ ok: true, messageId: "m-raised", waitsForPerson: true });
-    expect(raiseQuestion).toHaveBeenCalledTimes(1);
-    const choice = (raiseQuestion.mock.calls as unknown as Array<[ {
-      pageTargetChoice?: { targets: Array<{ id: string }> };
-      questionOptions?: Array<{ id?: string }>;
-    } ]>)[0]![0];
-    expect(choice.pageTargetChoice?.targets.map((row) => row.id)).toEqual([
-      "sagax_page", "sagax_artifact", "claude_artifact",
-    ]);
-    expect(choice.questionOptions?.every((row) => Boolean(row.id))).toBe(true);
-    expect(fake.appendMessage).not.toHaveBeenCalled();
-  });
-
-  it("omits Claude when unavailable and still shows the card for the rest", () => {
-    const fake = fakeStore();
-    const raiseQuestion = vi.fn(() => ({ messageId: "m2" }));
-    const result = choose(fake, { intent: "any" }, {
-      raiseQuestion,
-      pageTargetContext: {
-        availability: {
-          pages: true,
-          artifacts: true,
-          claudeArtifacts: false,
-          claudeReason: "Claude is not signed in for this person.",
-        },
-      },
+    const result = choose(fake, { intent: "claude_artifact" }, {
+      pageTargetContext: { availability: { pages: true, claudeArtifacts: true } },
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.targets?.filter((row) => row.available).map((row) => row.id)).toEqual([
-      "sagax_page", "sagax_artifact",
-    ]);
-    expect(result.targets?.find((row) => row.id === "claude_artifact")).toMatchObject({
-      available: false,
-      reason: "Claude is not signed in for this person.",
+    expect(result.auto).toMatchObject({ id: "claude_artifact", tool: "claude_artifact", reason: "single" });
+    expect(fake.appendMessage).not.toHaveBeenCalled();
+  });
+
+  it("says why a named Claude artifact cannot be made, and makes nothing in its place", () => {
+    const fake = fakeStore();
+    const result = choose(fake, { intent: "claude_artifact" }, {
+      pageTargetContext: {
+        availability: { pages: true, claudeArtifacts: false, claudeReason: "Claude is not signed in for this person." },
+      },
     });
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    if (result.ok) return;
+    expect(result.error).toContain("Claude artifact: Claude is not signed in for this person.");
+    expect(result.error).toContain("Tell the person why.");
+    expect(result.error).toContain("propose_page");
+    expect(fake.appendMessage).not.toHaveBeenCalled();
+  });
+
+  it("still raises the question card when a target registered later sits beside the Sagax page", () => {
+    registerPageTarget({ id: "wren_canvas", tool: "publish_wren_canvas", icon: "box", name: "Wren canvas", description: "Team canvas." });
+    try {
+      const fake = fakeStore();
+      const raiseQuestion = vi.fn(() => ({ messageId: "m-raised" }));
+      const result = choose(fake, { intent: "any" }, {
+        raiseQuestion,
+        pageTargetContext: { availability: { pages: true, claudeArtifacts: true } },
+      });
+      expect(result).toMatchObject({ ok: true, messageId: "m-raised", waitsForPerson: true });
+      expect(raiseQuestion).toHaveBeenCalledTimes(1);
+      const choice = (raiseQuestion.mock.calls as unknown as Array<[ {
+        pageTargetChoice?: { targets: Array<{ id: string }> };
+        questionOptions?: Array<{ id?: string }>;
+      } ]>)[0]![0];
+      expect(choice.pageTargetChoice?.targets.map((row) => row.id)).toEqual(["sagax_page", "wren_canvas"]);
+      expect(choice.questionOptions?.every((row) => Boolean(row.id))).toBe(true);
+      expect(fake.appendMessage).not.toHaveBeenCalled();
+    } finally {
+      resetPageTargetRegistry();
+    }
   });
 
   it("refuses rooms", () => {
@@ -686,7 +695,7 @@ describe("choose_page_target (#2048)", () => {
   it("refuses when no target is available", () => {
     const fake = fakeStore();
     expect(choose(fake, { intent: "any" }, {
-      pageTargetContext: { availability: { pages: false, artifacts: false, claudeArtifacts: false } },
+      pageTargetContext: { availability: { pages: false, claudeArtifacts: false } },
     })).toMatchObject({ ok: false, status: 409 });
   });
 });

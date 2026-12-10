@@ -9144,8 +9144,6 @@
   "pageTarget.alwaysUse": "Toujours utiliser ce choix",
   "pageTarget.sagax_page.name": "App Sagax",
   "pageTarget.sagax_page.description": "Lien partageable que la personne publie; d'autres peuvent l'ouvrir hors de Sagax.",
-  "pageTarget.sagax_artifact.name": "Artefact Sagax",
-  "pageTarget.sagax_artifact.description": "Gardé dans Sagax pour cette personne; peut se rafraîchir seul, sans lien public.",
   "pageTarget.claude_artifact.name": "Artefact Claude",
   "pageTarget.claude_artifact.description": "Artefact officiel claude.ai via le compte Claude de la personne.",
   "question.tab.numbered": "Question {index}",

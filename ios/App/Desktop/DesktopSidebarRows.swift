@@ -415,7 +415,9 @@ struct DesktopSidebarRow: View {
         }
         .padding(.leading, leading)
         .padding(.trailing, trailing)
-        .padding(.vertical, compact ? (showThreads ? 4 : 6) : 7.5)
+        // comfortable: 20 + 1 + 18 in the 54 pt row, the name's line 8 under the row's top as drawn
+        .padding(.top, compact ? (showThreads ? 4 : 6) : 8)
+        .padding(.bottom, compact ? (showThreads ? 4 : 6) : 7)
         // compact 40, comfortable 54 (`h-[54px]`), rows 4 apart: the
         // 1366x1024 references' 44 and 58 pt pitches (2026-12-09)
         .frame(maxWidth: .infinity, minHeight: compact ? (showThreads ? 36 : 40) : 54, alignment: .leading)

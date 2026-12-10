@@ -67,8 +67,11 @@ enum DesktopChatMetrics {
     static let listItemGap: CGFloat = 4
     static let listIndent: CGFloat = 20
     static let rowGap: CGFloat = 12
-    /// From the last row to the composer's top (refs: 949.5 to 962).
-    static let composerGap: CGFloat = 12.5
+    /// From the last row to the composer's top. The reference keeps 12.5
+    /// (the last bubble ends at 919.5, the pill starts at 932, 2026-12-09);
+    /// with 12.5 here the capture's last bubble ended at 919.0, with 12 it
+    /// ends where the reference's does (measured at 1366x1024).
+    static let composerGap: CGFloat = 12
     /// Chrome's `ui-monospace` is SF Mono at its plain 0.6 em advance (7.2
     /// at 12 pt); UIKit's monospaced system face adds its own tracking
     /// (7.3 to 7.4): this takes it back off.
@@ -139,6 +142,25 @@ enum DesktopChatMetrics {
         text.range(of: #"(^|\n) {0,3}(?:`{3,}|~{3,})[ \t]*(?:email|mail|eml|widget|html-widget|artifact|chart|csv|tsv|mermaid|cw)\b"#,
                    options: [.regularExpression, .caseInsensitive]) != nil
             || text.range(of: #"(^|\n)\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*(\n|$)"#, options: .regularExpression) != nil
+    }
+}
+
+/// ChatEdgeFade.tsx `top`: the header band (`--app-topbar-height`, 56 pt) in
+/// the chat's ground, then `CHAT_EDGE_FADE_PX.top` (24 pt) fading out. It
+/// never takes a touch: the transcript under it stays usable.
+struct DesktopChatTopFade: View {
+    let ground: Color
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(ground).frame(height: 56)
+            LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

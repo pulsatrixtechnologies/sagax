@@ -953,7 +953,8 @@ struct ChatView: View {
                     // the desktop gutter is px-4 (16), the same as the phone's bubbleLeading
                     .padding(.horizontal, Theme.Chat.bubbleLeading)
                     .padding(.top, desktopChat == nil ? 12 : 56 - Self.topBarHeight)
-                    .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 40, alignment: .leading)
+                    // the desktop column is `max-w-[960px]` inside its px-4 pane (chatColumnClass)
+                    .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 2 * Theme.Chat.bubbleLeading, alignment: .leading)
                     .frame(maxWidth: .infinity)
                     .environment(\.messageActions, messageActionContext)
                     .environment(\.recordAsk, { askAboutRecord($0) })
@@ -1027,11 +1028,16 @@ struct ChatView: View {
                 .modifier(DesktopFindClip(open: desktopChat != nil && finder.isOpen && session.surfaceGate.allows(.findInConversation)))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { approvalViewport = $0 }
                 .overlay(alignment: .top) {
-                    // the desktop's header floats over the transcript, unfaded
                     if desktopChat == nil {
                         ChatTopEdgeFade()
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                             .ignoresSafeArea()
+                    } else if let desktop = desktopChatText, desktopRoom == nil {
+                        // ChatEdgeFade.tsx `top` (the owner 2026-11-06, #5137):
+                        // the header's 56 pt band is the chat's own ground, so
+                        // what scrolls under the pill is hidden, then 24 pt
+                        // fade it out over the transcript. [M-20261209-044]
+                        DesktopChatTopFade(ground: desktop.app)
                     }
                 }
                 .overlay(alignment: .top) { pinnedBanner }

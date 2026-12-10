@@ -418,7 +418,8 @@ struct DesktopChatHeader: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, 7.5)
+            // the 40 pt pill centred in the 56 pt bar
+            .padding(.top, 8)
             // Desktop centres the header in at most 60% of the top bar (#2141).
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 80)

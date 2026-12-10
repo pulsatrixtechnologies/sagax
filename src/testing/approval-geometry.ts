@@ -4,14 +4,17 @@ const transcript = '[data-inline-approval]:not([data-approval-fallback] [data-in
 
 /** happy-dom has no layout engine. Give each transcript card and its
  * buttons a rectangle and implement the browser hit-test boundary. */
-export function mockApprovalGeometry({ visible, width, cover }: {
+export function mockApprovalGeometry({ visible, width, cover, overlayHeight }: {
   visible: () => boolean;
   width?: () => number;
   cover?: () => Element | null;
+  /** Height of the floating waiting card, when the test reads it. */
+  overlayHeight?: () => number;
 }) {
   const original = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (width && this.matches("[data-approval-column]")) return new DOMRect(0, 0, width(), 800);
+    if (overlayHeight && this.matches("[data-composer-waiting-overlay]")) return new DOMRect(0, 0, 400, overlayHeight());
     if (this.matches("textarea") && cover) return new DOMRect(0, 650, 200, 30);
     const card = this.closest(transcript);
     if (!card) return original.call(this);

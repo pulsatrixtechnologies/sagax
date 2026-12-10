@@ -14,6 +14,7 @@ import { CitationSelectionToolbar } from "../CitationUI";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { Composer, interruptTurnAction } from "../Composer";
+import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { BackgroundEffectLayer } from "../BackgroundEffectLayer";
 import { ConfidentialBanner } from "../ConfidentialBanner";
 import { ConversationGalleryProvider } from "../ConversationGallery";
@@ -67,6 +68,8 @@ export function ChatViewShell(m: Record<string, any>) {
   } = m;
   const railFits = useRailFits(scrollRef, runCardOpen);
   const chatColumnClassName = useChatColumnClass();
+  const waitingOverlay = useComposerWaitingOverlay();
+  const dockClearance = composerDock.height + waitingOverlay.height;
   // #3681: this view's composer tells its transcript what its pinned card
   // holds; the transcript draws no card for those while they wait
   const [pinnedHold] = useState(createPinnedHold);
@@ -170,7 +173,7 @@ export function ChatViewShell(m: Record<string, any>) {
 
       {/* Messages + composer share one pane so bubbles scroll into the pill
           instead of dying on a rectangular clip above a black dock. */}
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 [container-type:size]">
       {/* M-20261127-178: the conversation's bot, the leader every Heavy expert
           is drawn as, for every row (the earlier topics' too) and the
           Thoughts panel. */}
@@ -274,6 +277,8 @@ export function ChatViewShell(m: Record<string, any>) {
           )}
           <LiveReply threadId={bot.threadId} botId={bot.id} mentionPeers={mentionPeers} hidden={onCall} shownRef={liveShown} />
         </div>
+        {/* The card adds scroll room without resizing the observed transcript. */}
+        <div aria-hidden style={{ height: waitingOverlay.height }} />
       </div>
 
       <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />
@@ -288,14 +293,14 @@ export function ChatViewShell(m: Record<string, any>) {
           Hidden only while a phone page covers the chat; desktop keeps it
           in the side pane. */}
       {!following && !pageCover && (
-        <JumpToLatestPill onClick={jumpToLatest} bottom={composerDock.height + 16} scrollRef={scrollRef} />
+        <JumpToLatestPill onClick={jumpToLatest} bottom={dockClearance + 16} scrollRef={scrollRef} />
       )}
 
       {runCard && railFits && (
         <div
           data-run-overlay=""
           className="pointer-events-none absolute inset-x-0 z-[2]"
-          style={{ bottom: composerDock.height }}
+          style={{ bottom: dockClearance }}
         >
           {runCard}
         </div>
@@ -308,24 +313,29 @@ export function ChatViewShell(m: Record<string, any>) {
       {!pageCover && (
       <div ref={composerDockRef} data-composer-dock="" className="pointer-events-none absolute inset-x-0 bottom-0 z-[3]">
       <ChatEdgeFade edge="bottom" />
-      {confidential && <ConfidentialBanner position="bottom" className="mb-1" />}
-      {/* Optional beside: bot status above the side-pane composer. */}
-      {pageBeside && openPage && (
-        <PageBotStatus
-          status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}
-          name={bot.name}
-          avatar={<BotAvatar bot={bot} primary={isViewersPrimaryBot(bot, viewerActorId(state.config))} state={stateForBot({ ...bot, messages })} agentState={agentStateForBot({ ...bot, messages })} size={22} />}
-        />
+      <ComposerWaitingOverlay targetRef={waitingOverlay.targetRef} />
+      {(confidential || (pageBeside && openPage) || (runCard && !railFits)) && (
+        <div data-composer-waiting-gap="" className="relative flow-root">
+          {confidential && <ConfidentialBanner position="bottom" className="mb-1" />}
+          {/* Optional beside: bot status above the side-pane composer. */}
+          {pageBeside && openPage && (
+            <PageBotStatus
+              status={pageBotStatusLine(messages, bot.busy === true, openPage.openedAt ?? 0)}
+              name={bot.name}
+              avatar={<BotAvatar bot={bot} primary={isViewersPrimaryBot(bot, viewerActorId(state.config))} state={stateForBot({ ...bot, messages })} agentState={agentStateForBot({ ...bot, messages })} size={22} />}
+            />
+          )}
+          {/* The pane is too narrow for the side column: the card would cover the
+              messages, so it joins the dock. The transcript pad (measured from the
+              dock) then keeps the last message clear of it. */}
+          {runCard && !railFits && <div data-run-card-docked="">{runCard}</div>}
+        </div>
       )}
-      {/* The pane is too narrow for the side column: the card would cover the
-          messages, so it joins the dock. The transcript pad (measured from the
-          dock) then keeps the last message clear of it. */}
-      {runCard && !railFits && <div data-run-card-docked="">{runCard}</div>}
       {/* JC 2026-11-06: the working line (dots or mascot, phrase, timer) sits
           at the bottom of the chat, just above the composer, on the message
           column, whatever the scroll. Part of the dock, so the transcript pad
           (measured from the dock) keeps the last message clear of it. */}
-      <div data-turn-presence-slot="" className="px-4 [&:not(:has(.turn-presence))]:hidden">
+      <div data-turn-presence-slot="" data-composer-waiting-gap="" className="relative px-4 [&:not(:has(.turn-presence))>div]:hidden">
         <div className={cn(chatColumnClassName, "pb-1.5")}>
           <TurnPresence
             ultracode={ultracodeFromSelection(bot.modelSelection)}
@@ -351,6 +361,7 @@ export function ChatViewShell(m: Record<string, any>) {
         bot={profile}
         // back from a page: focus returns to what opened it, not here
         focusOnOpen={pageOpenerRef.current === null}
+        waitingOverlay={waitingOverlay.target}
         replyTo={replyTo}
         onClearReply={clearReply}
         onConsumeReply={consumeReply}

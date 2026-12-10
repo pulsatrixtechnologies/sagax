@@ -214,7 +214,11 @@ for published HTML pages is **stage** (measured reference design 0.78.1 HTML/fil
 artifacts and Sagax 0.8.23 iOS): the page covers the mounted conversation and
 the composer docks on the page (`data-page-stage-chat=docked`). The chat
 column stays mounted underneath (`inert` while covered) so closing returns
-to the same scroll. The top bar's chat toggle (`data-page-chat-toggle`,
+to the same scroll. The waiting card overlays the page above the dock, as
+it does over the conversation. The preview adds its measured height to the
+end of the scroll range without resizing the frame. If the card shrinks or
+closes while the reader is in that extra space, the preview trims it as the
+reader scrolls back up. The top bar's chat toggle (`data-page-chat-toggle`,
 `aria-pressed`) switches to beside when the ChatView host is wide enough
 (host ResizeObserver, not the window; Sagax richer control / Grok canvas
 chat-pane analogue; not drawn on a narrow host, where the page can only

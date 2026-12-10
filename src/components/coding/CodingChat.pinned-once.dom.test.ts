@@ -7,7 +7,7 @@
 // into the chat's, so the chat under it keeps leaving its own pinned asks
 // out of its conversation while the window is open and after it closes.
 import { createElement, use, useLayoutEffect } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Message } from "@/state/store";
@@ -34,13 +34,16 @@ vi.mock("@/lib/live-events", () => ({ listenLiveFrames: () => () => {} }));
 vi.mock("../Composer", async () => {
   const { PinnedHoldContext: Context } = await import("@/lib/pinned-waiting");
   return {
-    Composer: (props: { bot: Bot }) => {
+    Composer: (props: { bot: Bot; waitingOverlay?: HTMLDivElement | null }) => {
       const hold = use(Context);
       useLayoutEffect(() => {
         hold?.set(new Set(fixture.pinned));
         return () => hold?.set(new Set());
       }, [hold]);
-      return createElement("div", { "data-test-composer": props.bot.threadId });
+      return createElement("div", { "data-test-composer": props.bot.threadId },
+        fixture.pinned.size > 0 && props.waitingOverlay
+          ? createPortal(createElement("section", { "data-pinned-waiting": "" }, "Which board?"), props.waitingOverlay)
+          : null);
     },
   };
 });
@@ -113,6 +116,13 @@ describe("CodingChat draws a pending ask once (#4204)", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(column.querySelector("[data-task-waiting]")).toBeNull();
     expect(column.querySelector('[data-test-option-card="q1"]')).toBeNull();
+    expect(column.querySelectorAll("[data-pinned-waiting]")).toHaveLength(1);
+    const card = column.querySelector("[data-composer-dock] > [data-composer-waiting-overlay] > [data-pinned-waiting]");
+    const transcript = column.querySelector("[data-testid=coding-chat-scroll] [role=log]");
+    expect(card?.textContent).toBe("Which board?");
+    expect(transcript?.textContent).toContain("One thing first.");
+    expect(transcript?.textContent).not.toContain("Which board?");
+    expect(transcript?.nextElementSibling?.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("draws the head when no pinned card holds the question (nothing is lost)", async () => {

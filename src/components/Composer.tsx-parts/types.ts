@@ -26,6 +26,8 @@ export type ComposerProps = {
    * accessible name becomes "Message about <title>"; the visible
    * placeholder keeps naming the bot (measured Grok). */
   aboutPage?: string;
+  /** A dock can host its waiting cards outside the composer flow. */
+  waitingOverlay?: HTMLDivElement | null;
   /** False when the conversation gives focus back elsewhere as this composer
    * mounts (ChatView after a page closes: back to what opened the page). */
   focusOnOpen?: boolean;

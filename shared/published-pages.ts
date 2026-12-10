@@ -123,6 +123,8 @@ export const PAGE_ANNOTATION_MESSAGE = "sagax-page-annotation";
  * reader scrolls (2026-10-28): how far down the page is, so a page the bot
  * changes is drawn again at the same place. Only a number. */
 export const PAGE_SCROLL_MESSAGE = "sagax-page-scroll";
+/** The app gives the preview room to scroll past its overlaid waiting card. */
+export const PAGE_SCROLL_INSET_MESSAGE = "sagax-page-scroll-inset";
 /** The farthest scroll position the app asks a preview to restore. */
 export const PAGE_SCROLL_MAX = 10_000_000;
 /** The message a reading frame posts to its wrapper (2026-10-28): how tall

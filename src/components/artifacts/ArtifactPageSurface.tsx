@@ -13,12 +13,13 @@ import { ArtifactFrame, openArtifactFullscreen } from "./ArtifactFrame";
 import { ArtifactStatusLine } from "./ArtifactsSection";
 import { openArtifactInOwnWindow } from "./artifact-windows";
 
-export function ArtifactPageSurface({ botId, artifactId, title, onClose, footer }: {
+export function ArtifactPageSurface({ botId, artifactId, title, onClose, footer, scrollEndInset }: {
   botId: string;
   artifactId: string;
   title: string;
   onClose(): void;
   footer?: ReactNode;
+  scrollEndInset?: number;
 }) {
   const { artifact, error, gone, reload } = useArtifact(botId, artifactId);
   useArtifactWatch(artifactId);
@@ -92,7 +93,7 @@ export function ArtifactPageSurface({ botId, artifactId, title, onClose, footer 
   ) : null;
 
   return (
-    <EmbeddedLibraryPage title={shownTitle} onClose={onClose} footer={footer} actions={artifactButton}
+    <EmbeddedLibraryPage title={shownTitle} onClose={onClose} footer={footer} actions={artifactButton} className="[container-type:size]" endInset={scrollEndInset}
       loading={!artifact || gone} onEnlarge={artifact && !gone ? () => openArtifactFullscreen(artifact) : undefined}>
       {artifact && !gone ? (
         <>

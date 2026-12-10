@@ -113,11 +113,12 @@ beforeEach(() => {
   fixture.side = false;
   visible = true;
   width = 1200;
-  restoreGeometry = mockApprovalGeometry({ visible: () => visible, width: () => width, cover: () => host.querySelector("[data-test-occluder]") });
+  restoreGeometry = mockApprovalGeometry({ visible: () => visible, width: () => width, cover: () => host.querySelector("[data-test-occluder]"), overlayHeight: () => 120 });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(
     JSON.stringify(String(url).includes("/api/approvals?waiting=1") ? { waiting: fixture.waiting }
       : String(url).includes("/activity/item") ? { item: { children: [], id: "thread:task-thread", kind: "session", title: "Review notes", botId: bot.id, threadId: "task-thread", status: fixture.threadMessages["task-thread"] ? "waiting" : "completed", startedAt: 1, updatedAt: 2 } }
       : String(url).includes("/messages") ? { messages: fixture.threadMessages[String(url).split("/")[3]!] ?? [], hasMore: false }
+      : String(url).endsWith("/api/bots/bot/artifacts/artifact-1") ? { artifact: { id: "artifact-1", botId: "bot", title: "Sales board", favorite: false, popped: false, createdAt: 1, updatedAt: 2, rev: 1, refresh: { state: "idle", failures: 0 }, html: "<body><p>Orders: 128</p></body>" } }
       : String(url).endsWith("/api/pages/example-page") ? { page: { id: "example-page", title: "Notes", versions: [], status: "draft" } } : {}),
     { status: 200, headers: { "content-type": "application/json" } },
   )));
@@ -145,6 +146,36 @@ describe("an ask that waits is drawn once (#3681)", () => {
     // the bot's own words before and after stay
     expect(transcript().textContent).toContain("Two things before I start.");
     expect(transcript().textContent).toContain("I will wait for you.");
+  });
+
+  it("moves the same waiting surfaces to the dock overlay when a page covers the chat", async () => {
+    const messages = [person, words, question(), approval(), after];
+    await render(messages);
+    expect(pinned()?.closest("[data-composer-waiting-overlay]")).toBe(host.querySelector("[data-composer-waiting-overlay]"));
+    decisionsIn('[role="log"]');
+
+    await act(async () => openPagePanel({ pageId: "example-page", title: "Notes", botId: bot.id, threadId: bot.threadId }));
+    await frame();
+    const overlay = "[data-page-panel] [data-composer-waiting-overlay]";
+    expect(host.querySelectorAll("[data-pinned-waiting]")).toHaveLength(1);
+    expect(pinned()).toBe(host.querySelector(`${overlay} [data-pinned-waiting]`));
+    decisionsIn(overlay);
+  });
+
+  it("reserves the overlay height at the end of an artifact page and gives it a size container", async () => {
+    const messages = [person, words, question(), approval(), after];
+    await render(messages);
+    await act(async () => openPagePanel({ pageId: "artifact-1", title: "Sales board", botId: bot.id, threadId: bot.threadId, artifact: true }));
+    await frame();
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+    await frame();
+    const panel = host.querySelector("[data-page-panel]")!;
+    expect(host.querySelectorAll("[data-pinned-waiting]")).toHaveLength(1);
+    expect(pinned()).toBe(panel.querySelector("[data-composer-waiting-overlay] [data-pinned-waiting]"));
+    expect(transcript().querySelector("[data-pinned-waiting]")).toBeNull();
+    const spacer = panel.querySelector<HTMLElement>("[data-page-end-spacer]");
+    expect(spacer?.style.height).toBe("120px");
+    expect(panel.querySelector<HTMLElement>("[data-page-surface]")!.className).toContain("[container-type:size]");
   });
 
   it("pages three unanswered chat choices above the composer", async () => {

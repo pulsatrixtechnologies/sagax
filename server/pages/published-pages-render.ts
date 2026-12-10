@@ -20,7 +20,7 @@ import { STATE_ASK_MESSAGE, STATE_MESSAGE, STATE_RESULT_MESSAGE, STATE_SET_MESSA
 import { CAP_EVENT_MESSAGE, CAP_HELLO_MESSAGE, CAP_MESSAGE, CAP_READY_MESSAGE, CAP_RESULT_MESSAGE, CAP_TAKEN_MESSAGE, CAP_WAIT_MS, PAGE_CAP_LEGACY_CARD_CALLS, pageCapabilitiesAny, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { PAGE_SELECTION_MESSAGE } from "../../shared/page-selection.ts";
 import { ANNOTATE_FOCUS_MESSAGE, ANNOTATE_FOUND_MESSAGE, ANNOTATE_MARKS_MESSAGE, ANNOTATE_MODE_MESSAGE, ANNOTATE_SELECT_MESSAGE, THREAD_LIMITS } from "../../shared/page-threads.ts";
-import { PAGE_ANNOTATION_MESSAGE, PAGE_BANNER_NAME_MAX, PAGE_HEIGHT_MAX, PAGE_LIMITS, PAGE_OPEN_MESSAGE, PAGE_SCROLL_MAX, PAGE_SCROLL_MESSAGE, PAGE_SIZE_ASK, PAGE_SIZE_MESSAGE, pageCsp, pageFrameSandbox, pageIsHtml, type PageAppearance, type PageKind, type PageTheme, type ReaderComment } from "../../shared/published-pages.ts";
+import { PAGE_ANNOTATION_MESSAGE, PAGE_BANNER_NAME_MAX, PAGE_HEIGHT_MAX, PAGE_LIMITS, PAGE_OPEN_MESSAGE, PAGE_SCROLL_MAX, PAGE_SCROLL_MESSAGE, PAGE_SCROLL_INSET_MESSAGE, PAGE_SIZE_ASK, PAGE_SIZE_MESSAGE, pageCsp, pageFrameSandbox, pageIsHtml, type PageAppearance, type PageKind, type PageTheme, type ReaderComment } from "../../shared/published-pages.ts";
 
 /** Server side, before every HTML version is served: no element that can
  * reach the network outside CSP. `<link>` (hints such as prerender, which
@@ -129,6 +129,37 @@ export function keepScrollSource(y: number): string {
     + `window.addEventListener("scroll",function(){clearTimeout(t);t=setTimeout(function(){try{window.top.postMessage({type:"${PAGE_SCROLL_MESSAGE}",v:1,y:Math.max(0,Math.round(window.scrollY))},"*")}catch(e){}},120)},{passive:true});`
     + "})();";
 }
+
+/** Extra scroll range for the app's docked card. Keep the part still below
+ * the reader when the card shrinks or leaves, then trim it as they scroll up. */
+const PREVIEW_SCROLL_INSET_SOURCE = String.raw`(function(){"use strict";
+var spacer=null,wanted=0,height=0;
+function update(){
+  if(!spacer)return;
+  var root=document.scrollingElement;
+  if(!root)return;
+  var naturalEnd=root.scrollHeight-root.clientHeight-height;
+  var next=root.scrollTop>0?Math.max(wanted,Math.ceil(root.scrollTop-naturalEnd)):wanted;
+  if(next===height)return;
+  height=next;
+  if(!height){spacer.remove();spacer=null;return}
+  spacer.style.height=height+"px";
+}
+window.addEventListener("message",function(e){
+  var d=e.data;
+  if(e.source!==window.top||window===window.top||!d||d.type!=="${PAGE_SCROLL_INSET_MESSAGE}"||d.v!==1
+    ||!Number.isSafeInteger(d.pixels)||d.pixels<0||d.pixels>window.innerHeight)return;
+  wanted=d.pixels;
+  if(!spacer&&wanted){
+    spacer=document.createElement("div");
+    spacer.setAttribute("aria-hidden","true");
+    spacer.style.cssText="display:block;flex:none;grid-column:1/-1;margin:0;padding:0;border:0;height:0;scroll-snap-align:end;overflow-anchor:none;pointer-events:none";
+    document.body.appendChild(spacer);
+  }
+  update();
+});
+window.addEventListener("scroll",function(){if(height>wanted)update()},{passive:true});
+})();`;
 
 /** A reading frame tells its wrapper how tall the page is (2026-10-28,
  * Download PDF): the whole height and the window's, posted to the parent
@@ -616,7 +647,7 @@ export function pageDocument(input: { kind: PageKind; title: string; content: st
   const keep = (options.keepScroll === undefined ? "" : own(keepScrollSource(options.keepScroll)))
     + (options.reportSize ? own(REPORT_SIZE_SOURCE) + own(ANNOTATE_BRIDGE_SOURCE) : "")
     // where the person's selection is, for the app's own preview (#4099)
-    + (options.selection ? own(SELECTION_BRIDGE_SOURCE) : "");
+    + (options.selection ? own(SELECTION_BRIDGE_SOURCE) + own(PREVIEW_SCROLL_INSET_SOURCE) : "");
   const appearance: PageAppearance = options.appearance === "own" ? "own" : "application";
   const applicationStyle = appearance === "application" ? `<style id="sagax-page-application">${PAGE_APPLICATION_BRIDGE_CSS}</style>` : "";
   const rootAttrs: Record<string, string> = { "data-appearance": appearance };

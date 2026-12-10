@@ -30,6 +30,7 @@ export function Composer({
   onConsumeReply,
   onRestoreReply,
   aboutPage,
+  waitingOverlay,
   focusOnOpen = true,
   onRetryLast,
 }: ComposerProps) {
@@ -224,6 +225,7 @@ export function Composer({
       onClearReply={onClearReply}
       members={members}
       aboutPage={aboutPage}
+      waitingOverlay={waitingOverlay}
       onRetryLast={onRetryLast}
     />
   );

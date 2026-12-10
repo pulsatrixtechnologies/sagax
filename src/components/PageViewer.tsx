@@ -30,12 +30,13 @@
 // posts to this window; a message counts only when it comes from that very
 // frame, and its fields are plain text (parseAnnotationMessage). Nothing
 // reaches a bot until the person presses Send.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Download, Ellipsis, Highlighter, History, Loader2, MessageSquare, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
+import { PageFrame } from "./PageFrame";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
 import { PAGE_ROUND_BUTTON as ROUND, PageFullscreenButton, PageHeader, pageHandlesEscape } from "./PageHeader";
 import { ChatBottomEdge } from "./ChatHeaderBar";
@@ -49,6 +50,7 @@ import { api, useStore } from "@/state/store";
 import {
   annotationPrompt,
   PAGE_KINDS,
+  PAGE_SCROLL_INSET_MESSAGE,
   PAGE_LIMITS,
   parseAnnotationMessage,
   parseScrollMessage,
@@ -69,7 +71,7 @@ import { PageSelectionAsk } from "./PageSelectionAsk";
 import { followedVersion, PageEditUndo, undoEditPlan, type PageEdit } from "./PageEditUndo";
 import type { PageContextRef } from "../../shared/data-context";
 
-export { needsLinkConfirm, pageErrorText };
+export { needsLinkConfirm, pageErrorText, PageFrame };
 
 /** The viewer keeps at most this many annotations (and sends no more). */
 export const MAX_ANNOTATIONS = PAGE_LIMITS.annotations;
@@ -183,40 +185,6 @@ export function PageTitlePill({ title, busy, onRename }: { title: string; busy?:
   );
 }
 
-/**
- * The one frame a published page is drawn in, wherever it is shown: the
- * open page (PageSurface, over a conversation or in a window of its own)
- * and the card's thumbnail. Only a preview address previewSrc accepted is
- * ever given to it. No referrer (the bundled UI handler must never take the
- * page for the app's own request), no permissions, a transparent box in the
- * app's colour scheme. A thumbnail is inert: no focus, no pointer, lazy.
- */
-export function PageFrame({ src, title = "", theme, thumbnail = false, frameRef, className }: {
-  src: string;
-  title?: string;
-  theme: "light" | "dark";
-  thumbnail?: boolean;
-  frameRef?: Ref<HTMLIFrameElement>;
-  className?: string;
-}) {
-  return (
-    <iframe
-      // a new address (mode, theme, a new version) draws the frame again
-      key={src}
-      ref={frameRef}
-      data-page-viewer-frame={thumbnail ? undefined : ""}
-      data-page-thumb-frame={thumbnail ? "" : undefined}
-      title={title}
-      src={src}
-      referrerPolicy="no-referrer"
-      allow=""
-      {...(thumbnail ? { tabIndex: -1, loading: "lazy" as const } : {})}
-      className={cn("border-0 bg-transparent", className)}
-      style={{ colorScheme: theme }}
-    />
-  );
-}
-
 /** The last refresh, left of the hover header: relative, exact in the tooltip. */
 function PageRefreshed({ at }: { at: number }) {
   const [now, setNow] = useState(() => Date.now());
@@ -256,6 +224,7 @@ export interface PageSurfaceProps {
   chat?: PageChatToggle;
   /** Drawn over the page, at the bottom (the conversation's composer). */
   footer?: ReactNode;
+  scrollEndInset?: number;
   /** Ask the bot about a selected passage, in place (#4099): the person's
    * own page over their conversation with its bot. Absent elsewhere (a
    * window of its own, a reading link). */
@@ -291,7 +260,7 @@ export interface PageAsk {
 
 export const PAGE_FOLLOW_MS = 5_000;
 
-export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, commentButton, onChange, moreItems, chat, footer, ask, follow = false, className }: PageSurfaceProps) {
+export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, commentButton, onChange, moreItems, chat, footer, scrollEndInset, ask, follow = false, className }: PageSurfaceProps) {
   const { dispatch } = useStore();
   const policy = usePagesPolicy();
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
@@ -444,6 +413,12 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
       return null;
     }
   }, []);
+  const sendScrollEndInset = useCallback(() => {
+    if (scrollEndInset !== undefined) {
+      innerFrame()?.postMessage({ type: PAGE_SCROLL_INSET_MESSAGE, v: 1, pixels: scrollEndInset }, "*");
+    }
+  }, [innerFrame, scrollEndInset]);
+  useEffect(sendScrollEndInset, [sendScrollEndInset]);
   // what the page may ask of Sagax (#3413): the same broker as the reading link's
   const broker = usePageCapabilityBroker({ pageId, drawn: `${version ?? ""}:${reloads}`, ...(version !== null ? { version } : {}), preview: () => frameRef.current, frame: innerFrame });
   const capsShown = useCapabilityStripVisible(broker);
@@ -635,7 +610,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           ) : failed && !src ? (
             <PageUnavailable kind="failed" detail={error} onClose={onClose} />
           ) : src ? (
-            <PageFrame src={src} frameRef={frameRef} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
+            <PageFrame src={src} frameRef={frameRef} onLoad={sendScrollEndInset} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
           ) : (
             <div className="flex flex-1 items-center justify-center"><Loader2 size={16} className="animate-spin text-ink-secondary" /></div>
           )}

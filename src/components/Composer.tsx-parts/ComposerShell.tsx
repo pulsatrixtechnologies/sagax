@@ -61,6 +61,7 @@ export function ComposerShell({
   onClearReply,
   members,
   aboutPage,
+  waitingOverlay,
   onRetryLast,
 }: {
   session: AnyProps;
@@ -78,6 +79,7 @@ export function ComposerShell({
   onClearReply?: () => void;
   members?: Bot[];
   aboutPage?: string;
+  waitingOverlay?: HTMLDivElement | null;
   onRetryLast?: () => void;
 }) {
   const { bot, locked, dispatch, storeBots, config, remoteClient, threadId,
@@ -227,7 +229,7 @@ export function ComposerShell({
     } />
   ) : null;
   return (
-    <div className={composerShellClass} style={composerBottomSpaceStyle}>
+    <div data-composer-shell="" className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}
       <ComposerNotices
         dictationError={dictation.error}
@@ -270,6 +272,7 @@ export function ComposerShell({
           groupId={group?.id}
           bot={bot}
           pinned={pinned}
+          overlay={waitingOverlay}
           threadId={threadId}
           storeBots={storeBots}
           approvalBotFor={approvalBotFor}

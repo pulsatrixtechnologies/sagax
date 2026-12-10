@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { activeLocale } from "@/lib/i18n";
 import type { PinnedItem } from "@/lib/pending-question";
 import type { Bot } from "@/state/store";
@@ -9,6 +10,7 @@ export function ComposerPendingStrip({
   bot,
   groupId,
   pinned,
+  overlay,
   threadId,
   storeBots,
   approvalBotFor,
@@ -17,6 +19,7 @@ export function ComposerPendingStrip({
   bot?: Bot;
   groupId?: string;
   pinned: PinnedWaiting;
+  overlay?: HTMLDivElement | null;
   threadId: string;
   storeBots: readonly Bot[];
   approvalBotFor: (pending: Pending) => Bot | undefined;
@@ -32,7 +35,7 @@ export function ComposerPendingStrip({
     : item.kind === "other"
       ? item.item.botName || bot?.name || ""
       : storeBots.find((candidate) => candidate.id === item.message.from?.botId)?.name ?? bot?.name ?? item.item.botName;
-  return (
+  const cards = (
     <>
       <ApprovalReminder pinned={pinned} threadId={threadId} storeBots={storeBots} nameFor={nameFor} groupId={groupId} onCancelTurn={onCancelTurn} />
       <PinnedWaitingCard
@@ -47,4 +50,6 @@ export function ComposerPendingStrip({
       />
     </>
   );
+  if (overlay === undefined) return cards;
+  return overlay ? createPortal(cards, overlay) : null;
 }

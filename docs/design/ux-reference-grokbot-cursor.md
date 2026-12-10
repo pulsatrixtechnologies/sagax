@@ -3035,6 +3035,16 @@ avec ses actions et un lien vers les boutons de la carte chargée. Si le fil est
 composeur en avant-plan ou le rappel de la fenêtre. Les Réglages les suspendent
 jusqu'à leur fermeture.
 
+#### Question épinglée au-dessus du contenu (M-20261209-025)
+
+Dans une conversation, une page, un salon ou une feuille de tâche, la carte
+épinglée flotte au-dessus du compositeur. Seule la fin de la zone défilante
+gagne de l'espace. Le flou remplace le fondu du bas dans la bande en dégradé
+au-dessus de la carte et l'espace jusqu'au compositeur. Un voile plus opaque
+prend le relais si le navigateur ne peut pas flouter. La carte reste opaque
+et défile à l'interne en fenêtre courte. Dans les rangées d'activité
+sous la carte, le statut s'atténue jusqu'au survol ou au focus.
+
 #### One look for every interactive question (2026-10-20)
 
 The maintainer's capture: every question a bot asks looks the same. Under the bot's

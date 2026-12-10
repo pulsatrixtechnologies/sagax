@@ -316,6 +316,9 @@ final class CallUITests: XCTestCase {
             "-callCaptureSpeech",
             "-callInjectPlan", "listening,speaking",
             "-omb.voiceCall.v1", "{}",
+            // the chat bar's one voice button shows the mode used last
+            // (M-20261125-071): this test starts on the voice conversation
+            "-desktop.composerVoiceMode", "conversation",
         ]
         if let environment = session.environmentId { arguments += ["-parityEnvironment", environment] }
         app.launchArguments = arguments

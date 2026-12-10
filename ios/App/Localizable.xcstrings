@@ -125149,6 +125149,26 @@
           }
         }
       }
+    },
+    "Dictation": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictée"
+          }
+        }
+      }
+    },
+    "Voice conversation": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation vocale"
+          }
+        }
+      }
     }
   }
 }

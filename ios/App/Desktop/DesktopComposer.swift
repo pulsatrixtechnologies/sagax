@@ -1,14 +1,16 @@
 // iPad I3: the desktop composer pill (Composer.tsx), measured in
-// desktop-1376x1032-03-main.json (2026-11-03): 46 tall with its ring,
-// radius 22, padded 6 x 8; from the left, the + (28, `SECONDARY_CIRCLE`:
-// 6 % ink, a 0.5 pt inset border, a 15 pt plus in the tertiary ink), the
-// field (13/20, 4 pt in), dictation (28, the same circle; hidden once there
-// is text) and the call button (28, filled with the bot's colour), which
-// becomes send while there is text. 4 pt between. The + opens the menu of
-// the reference design: Attach files and Teach a task in the + menu. #2106
-// puts the model choice back on a compact chip in the chat bar (same store
-// as Settings > Models); the approval level stays in the bot's settings.
-// The + menu and the "/" menu float above it, as the desktop's popovers do.
+// desktop-1366x1024-03-main.json and -22-chat-composer-draft.json
+// (2026-12-09): 44 tall with its edge, radius 22, padded 5 x 8; from the
+// left, the + (28, `SECONDARY_CIRCLE`: 4 % ink, a 0.5 pt inset ring, a 16 pt
+// plus at 54 % of the ink), the field (14/20, 4 pt in), then 8 apart: the
+// model chip, the usage slot, the one voice button (ComposerVoiceButton,
+// M-20261125-071: a 28 pt face, the mic or the waves, and an arrow that
+// opens Voice options) and, while there is text, send (28, filled with the
+// bot's colour). The + opens the menu of the reference design: Attach files
+// and Teach a task. #2106 puts the model choice back on a compact chip in
+// the chat bar (same store as Settings > Models); the approval level stays
+// in the bot's settings. The + menu and the "/" menu float above it, as the
+// desktop's popovers do. [M-20261209-044]
 import SwiftUI
 import UIKit
 import CompanionCore
@@ -18,6 +20,17 @@ enum DesktopComposerMenu: Equatable {
     case approval
     /// The + menu (`ComposerPlusMenu`).
     case plus
+    /// Voice options (`ComposerVoiceButton`'s arrow).
+    case voice
+}
+
+/// The chat bar's one voice button (composer-voice.ts): what its click does,
+/// the mode the person used last; dictation until they use or choose the
+/// voice conversation. Kept on this device.
+enum DesktopComposerVoiceMode {
+    static let key = "desktop.composerVoiceMode"
+    static let dictation = "dictation"
+    static let conversation = "conversation"
 }
 
 struct DesktopComposerPill: View {
@@ -71,6 +84,8 @@ struct DesktopComposerPill: View {
     /// Teach a task is offered on this server (`features.teachTask`, #4209).
     @State private var teachTask = false
     @State private var menu: DesktopComposerMenu? = DesktopComposerPill.parityMenu
+    /// `sagax.composerVoiceMode.v1` on the desktop: dictation or conversation.
+    @AppStorage(DesktopComposerVoiceMode.key) private var voiceMode = DesktopComposerVoiceMode.dictation
 
     #if DEBUG
     static var parityMenu: DesktopComposerMenu? { DesktopChatParity.openMenu }
@@ -101,12 +116,17 @@ struct DesktopComposerPill: View {
                 HStack(alignment: .bottom, spacing: 4) {
                     movableButtons(beforeField: true)
                     field
-                    movableButtons(beforeField: false)
-                    fixedActions
+                    // `data-composer-actions`: `gap-2` between the chip, the
+                    // usage slot, the voice button and send
+                    HStack(alignment: .bottom, spacing: 8) {
+                        movableButtons(beforeField: false)
+                        fixedActions
+                    }
                 }
             }
         }
         .padding(.horizontal, 8)
+        // `py-[5px]` inside the 1 pt edge
         .padding(.vertical, 6)
         .frame(minHeight: 44)
         .background(theme.composer, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -159,38 +179,136 @@ struct DesktopComposerPill: View {
                 plusButton.contextMenu { Button("Customize", systemImage: "slider.horizontal.3", action: customize) }
             case "model":
                 if modelLabel != nil { modelChip }
+            case "usage":
+                // the meter's slot holds its place in the row while the meter is hidden (`data-composer-meter-slot`)
+                if !beforeField, bot != nil { Color.clear.frame(width: 0, height: 28) }
             case "voice":
-                if !canSend, !busy, !trailingVoice { voiceButton }
+                if bot != nil {
+                    // a bot: the one voice button, where the order puts it
+                    voiceControl
+                } else if !canSend, !busy, !trailingVoice {
+                    voiceButton
+                }
             default: EmptyView()
             }
         }
     }
 
+    /// Send stays at the end of the bar (D-20261126-014). A group keeps its
+    /// dictation circle and its call (a room's call is not a voice mode).
     @ViewBuilder
     private var fixedActions: some View {
-        dictationButton
-        if canSend || busy { sendButton } else if trailingVoice { voiceButton }
+        if bot != nil {
+            if canSend || busy { sendButton }
+        } else {
+            dictationButton
+            if canSend || busy { sendButton } else if trailingVoice { voiceButton }
+        }
     }
+
+    /// `shownVoiceMode`: the mode kept, or dictation where a voice
+    /// conversation cannot start.
+    private var shownVoiceMode: String {
+        voiceMode == DesktopComposerVoiceMode.conversation && bot != nil ? DesktopComposerVoiceMode.conversation : DesktopComposerVoiceMode.dictation
+    }
+
+    /// `ComposerVoiceButton`: a 28 pt capsule in the control fill, the face
+    /// of the mode used last (the mic for dictation, the waves for the voice
+    /// conversation) and a 20 pt arrow that opens Voice options.
+    private var voiceControl: some View {
+        HStack(spacing: 0) {
+            if shownVoiceMode == DesktopComposerVoiceMode.conversation { voiceButton } else { dictationButton }
+            Button { menu = menu == .voice ? nil : .voice } label: {
+                DesktopLucideGlyph(paths: DesktopLucide.chevronDown, size: 12, strokeWidth: 2.25)
+                    .foregroundStyle(menu == .voice ? theme.ink : controlInk)
+                    .frame(width: 16, height: 28)
+                    .padding(.trailing, 4)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+            .accessibilityLabel(Text("Voice options"))
+            .accessibilityIdentifier("desktop-composer-voice-menu")
+        }
+        .frame(height: 28)
+        .background(controlFill, in: Capsule())
+        // the 28 pt capsule centred in the 32 pt band
+        .padding(.vertical, 2)
+        .overlay(alignment: .topTrailing) {
+            if menu == .voice { voiceMenu }
+        }
+    }
+
+    /// Voice options: the two modes, the current one checked. The Mac's
+    /// menu also lists the microphones and, under xAI's ears, the
+    /// dictation's language; iPadOS picks the microphone and dictates with
+    /// the system's own language, so neither row exists here.
+    private var voiceMenu: some View {
+        DesktopComposerMenuPanel(label: "Voice options", width: 228) {
+            voiceModeRow(DesktopComposerVoiceMode.dictation, Text("Dictation"), DesktopLucide.mic)
+            voiceModeRow(DesktopComposerVoiceMode.conversation, Text("Voice conversation"), DesktopLucide.audioLines)
+        }
+        .fixedSize()
+        .frame(height: 0, alignment: .bottom)
+        .offset(x: 0, y: -14)
+        .accessibilityIdentifier("desktop-composer-voice-options")
+    }
+
+    private func voiceModeRow(_ mode: String, _ title: Text, _ glyph: [String]) -> some View {
+        Button {
+            voiceMode = mode
+            menu = nil
+        } label: {
+            HStack(spacing: 6) {
+                DesktopLucideGlyph(paths: glyph, size: 16, strokeWidth: 1.5)
+                    .foregroundStyle(theme.ink.opacity(theme.dark ? 0.64 : 0.66))
+                    .frame(width: 18, height: 18)
+                title.font(theme.font(14)).lineLimit(1)
+                Spacer(minLength: 4)
+                if shownVoiceMode == mode {
+                    DesktopLucideGlyph(paths: DesktopLucide.check, size: 14)
+                        .foregroundStyle(theme.inkSecondary)
+                }
+            }
+            .foregroundStyle(theme.ink)
+            .padding(.horizontal, 8)
+            .frame(width: 214, height: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityAddTraits(shownVoiceMode == mode ? .isSelected : [])
+        .accessibilityIdentifier("desktop-composer-voice-mode.\(mode)")
+    }
+
+    /// `--composer-control-fill` / `-ring` / `-ink` (src/styles.css, #4152):
+    /// 4 % of the ink (6 % on the light skins), a 0.5 pt ring at 6 % (8 %),
+    /// the glyph at 54 % (56 %).
+    private var controlFill: Color { theme.ink.opacity(theme.dark ? 0.04 : 0.06) }
+    private var controlRing: Color { theme.ink.opacity(theme.dark ? 0.06 : 0.08) }
+    private var controlInk: Color { theme.ink.opacity(theme.dark ? 0.54 : 0.56) }
 
     private func menuBinding(_ which: DesktopComposerMenu) -> Binding<Bool> {
         Binding(get: { menu == which }, set: { menu = $0 ? which : nil })
     }
 
-    /// `SECONDARY_CIRCLE`: 28, 6 % ink, a 0.5 pt inset ring at 15 % ink,
-    /// the glyph in the tertiary ink (the ink on hover). 44 pt for a finger.
+    /// `SECONDARY_CIRCLE`: 28, the control fill, a 0.5 pt inset ring, the
+    /// glyph in the control ink (the ink on hover). Its 32 pt touch frame
+    /// takes 28 pt of the row, as the desktop's circle does.
     private func secondaryCircle<Glyph: View>(_ glyph: Glyph, tint: Color? = nil) -> some View {
         glyph
-            .foregroundStyle(tint ?? theme.inkTertiary)
+            .foregroundStyle(tint ?? controlInk)
             .frame(width: 28, height: 28)
-            .background(theme.ink.opacity(0.06), in: Circle())
-            .overlay(Circle().strokeBorder(theme.border, lineWidth: 0.5))
+            .background(controlFill, in: Circle())
+            .overlay(Circle().strokeBorder(controlRing, lineWidth: 0.5))
             .frame(width: 32, height: 32)
             .contentShape(Circle())
+            .padding(.horizontal, -2)
     }
 
     private var plusButton: some View {
         Button { menu = menu == .plus ? nil : .plus } label: {
-            secondaryCircle(DesktopIconView(icon: .plus, size: 15, strokeWidth: 2.25), tint: menu == .plus ? theme.ink : nil)
+            secondaryCircle(DesktopIconView(icon: .plus, size: 16, strokeWidth: 2), tint: menu == .plus ? theme.ink : nil)
         }
         .buttonStyle(.plain)
         .disabled(busy)
@@ -211,14 +329,20 @@ struct DesktopComposerPill: View {
             menu = nil
             openModel(modelChipFrame)
         } label: {
-            HStack(spacing: 4) {
+            // ModelPickerTrigger `inComposer`: `gap-1.5 px-1.5 py-1 text-[13px]
+            // text-ink-secondary`: the mode's glyph (15, stroke 1.75; none
+            // under Auto, the sliders for a model picked by hand), the label,
+            // a 14 pt chevron, all in the secondary ink
+            HStack(spacing: 6) {
+                if let glyph = modelChipGlyph {
+                    DesktopIconView(icon: glyph, size: 15, strokeWidth: 1.75)
+                }
                 Text(verbatim: modelLabel ?? "")
                     .font(theme.font(13))
-                    .foregroundStyle(theme.inkSecondary)
                     .lineLimit(1)
                 DesktopLucideGlyph(paths: DesktopLucide.chevronDown, size: 14)
-                    .foregroundStyle(theme.inkTertiary)
             }
+            .foregroundStyle(theme.inkSecondary)
             .padding(.horizontal, 6)
             .frame(height: 28)
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -230,6 +354,19 @@ struct DesktopComposerPill: View {
         .accessibilityIdentifier("desktop-composer-model-chip")
         .desktopTourAnchor("model")
         .shellFrame($modelChipFrame)
+    }
+
+    /// `chipGlyph` (ModelPicker.tsx): `MODE_GLYPHS` for Fast, Expert and
+    /// Heavy, `CUSTOM_GLYPH` for a model picked by hand, nothing under Auto.
+    private var modelChipGlyph: DesktopIcon? {
+        guard let selection = bot?.currentTaskModelSelection else { return nil }
+        switch ComposerModes.mode(of: selection) {
+        case .auto?: return nil
+        case .fast?: return .zap
+        case .expert?: return .brain
+        case .heavy?: return .layers
+        case nil: return .slidersHorizontal
+        }
     }
 
     /// `ComposerPlusMenu` (useComposerVoice.ts plusItems): min 220 wide,
@@ -321,8 +458,12 @@ struct DesktopComposerPill: View {
     }
 
     private var dictationButton: some View {
-        Button(action: toggleDictation) {
-            secondaryCircle(DesktopLucideGlyph(paths: DesktopLucide.mic, size: 15), tint: listening ? theme.danger : nil)
+        Button {
+            // the mode just used is the next click's (noteVoiceModeUsed)
+            if bot != nil { voiceMode = DesktopComposerVoiceMode.dictation }
+            toggleDictation()
+        } label: {
+            secondaryCircle(DesktopLucideGlyph(paths: DesktopLucide.mic, size: 16), tint: listening ? theme.danger : nil)
         }
         .buttonStyle(.plain)
         .disabled(busy)
@@ -341,7 +482,11 @@ struct DesktopComposerPill: View {
     private var voiceButton: some View {
         Button {
             // CallView.tsx: an unavailable call opens its help bubble
-            if realtimeReady == false { callHelpOpen.toggle() } else { voice() }
+            if realtimeReady == false { callHelpOpen.toggle() } else {
+                // the mode just used is the next click's (noteVoiceModeUsed)
+                if bot != nil { voiceMode = DesktopComposerVoiceMode.conversation }
+                voice()
+            }
         } label: {
             if bot != nil {
                 DesktopLucideGlyph(paths: DesktopLucide.audioLines, size: 16)
@@ -350,6 +495,7 @@ struct DesktopComposerPill: View {
                     .background(cta.fill, in: Circle())
                     .frame(width: 32, height: 32)
                     .contentShape(Circle())
+                    .padding(.horizontal, -2)
             } else {
                 // a group's call: the quiet circle, no bot colour to wear
                 secondaryCircle(DesktopLucideGlyph(paths: DesktopLucide.audioLines, size: 16))
@@ -457,6 +603,7 @@ struct DesktopComposerPill: View {
             .background(cta.fill, in: Circle())
             .frame(width: 32, height: 32)
             .contentShape(Circle())
+            .padding(.horizontal, -2)
         }
         .buttonStyle(.plain)
         .disabled(!canSend || blocked)

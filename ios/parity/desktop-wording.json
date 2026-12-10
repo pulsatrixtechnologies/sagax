@@ -1864,5 +1864,8 @@
   "Clear chat": "chat.clearChat",
   "Open the bot panel": "chat.openPanel",
   "Close the bot panel": "chat.closePanel",
+  "Voice options": "composer.voice.menu",
+  "Dictation": "composer.voice.dictation",
+  "Voice conversation": "composer.voice.conversation",
   "Cost this month": "sidebar.account.monthCost"
 }

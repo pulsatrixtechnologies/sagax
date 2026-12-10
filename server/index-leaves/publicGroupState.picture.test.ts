@@ -19,6 +19,12 @@ function project(record: Record<string, unknown>) {
     groupMemberProfiles: () => [],
     groupMemberEngines: (group: { memberIds: readonly string[] }) =>
       Object.fromEntries(group.memberIds.map((id) => [id, `engine-${id}`])),
+    groupMemberImageSupport: (
+      group: { memberIds: readonly string[] },
+      engines: Record<string, string>,
+      imagesOf: (id: string) => boolean,
+    ) => Object.fromEntries(group.memberIds.map((id) => [id, imagesOf(engines[id])])),
+    engineOpensImages: (id: string) => id.startsWith("engine-"),
   };
   const publicGroupState = createPublicGroupState(() => host) as (group: Record<string, unknown>) => Record<string, unknown>;
   return publicGroupState({ id: "crew", threadId: "t-crew", name: "Crew", memberIds: [], ...record });
@@ -43,5 +49,33 @@ describe("publicGroupState: the group's picture", () => {
   it("names the engine each member runs on, by bot id (#7048)", () => {
     const wire = project({ memberIds: ["scout"] });
     expect(wire.memberEngines).toEqual({ scout: "engine-scout" });
+  });
+
+  // #7048: the server computes whether each member's engine opens pictures.
+  // A member whose engine opens them gets true; one whose engine does not gets false.
+  it("sends a per-member boolean for whether the engine opens pictures (#7048)", () => {
+    const host: Record<string, unknown> = {
+      groupUsageReader: { forThread: () => null },
+      coordinator: { active: () => [] },
+      ENDED: new Set<string>(),
+      store: { groupTasks: () => [] },
+      groupThreadIsWorking: () => false,
+      groupSpeakers: new Map(),
+      IDENTITY: { kind: "local" },
+      roomMemberContexts: { forThread: () => null },
+      groupIsWorking: () => false,
+      groupMemberProfiles: () => [],
+      groupMemberEngines: (group: { memberIds: readonly string[] }) =>
+        Object.fromEntries(group.memberIds.map((id) => [id, `engine-${id}`])),
+      groupMemberImageSupport: (
+        group: { memberIds: readonly string[] },
+        engines: Record<string, string>,
+        imagesOf: (id: string) => boolean,
+      ) => Object.fromEntries(group.memberIds.map((id) => [id, imagesOf(engines[id])])),
+      engineOpensImages: (id: string) => id === "engine-scout",
+    };
+    const publicGroupState = createPublicGroupState(() => host) as (group: Record<string, unknown>) => Record<string, unknown>;
+    const wire = publicGroupState({ id: "crew", threadId: "t-crew", name: "Crew", memberIds: ["scout"] });
+    expect(wire.memberImageSupport).toEqual({ scout: true });
   });
 });

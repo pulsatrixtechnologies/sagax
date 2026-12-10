@@ -83,6 +83,10 @@ const room = (
     memberProfiles: members.map((member) => botPublicProfile({ id: member.id, name: member.name, color: "teal", avatarUrl: null })),
     // #7048: the engine the room runs each member on, announced with the room
     memberEngines: Object.fromEntries(members.map((member) => [member.id, member.instanceId])),
+    // #7048: server-computed boolean per member for whether its engine opens pictures
+    memberImageSupport: Object.fromEntries(
+      members.map((member) => [member.id, member.instanceId === "vision"]),
+    ),
   };
   return { group, bots };
 };
@@ -214,5 +218,37 @@ describe("#7048: pasting an image in a room", () => {
     await pasteImage();
     expect(uploads().length).toBeGreaterThan(0);
     expect(errors()).toHaveLength(0);
+  });
+
+  // #7048 reviewer: when the engine is absent from the colleague's instance
+  // list, the server-computed boolean memberImageSupport decides.
+  it("a colleague pastes when the server's boolean says the engine opens pictures, even if the engine is absent from her instance list", async () => {
+    // remove "vision" from the colleague's instance list so it is absent
+    fixture.instances = [engine("plain", false)];
+    const { group, bots } = room({ kind: "member", botId: "scout" }, [OWNER, COLLEAGUE], [
+      { id: "scout", name: "Scout", instanceId: "vision", public: true },
+    ]);
+    // memberImageSupport.vision === true (the server computed it)
+    fixture.bots = bots;
+    fixture.groups = [group];
+    render(group);
+    await pasteImage();
+    expect(uploads().length).toBeGreaterThan(0);
+    expect(errors()).toHaveLength(0);
+  });
+
+  it("a colleague's paste is refused with a reason when the server's boolean says the engine cannot open pictures, even if the engine is absent from her instance list", async () => {
+    // remove "plain" from the colleague's instance list so it is absent
+    fixture.instances = [engine("vision", true)];
+    const { group, bots } = room({ kind: "member", botId: "scout" }, [OWNER, COLLEAGUE], [
+      { id: "scout", name: "Scout", instanceId: "plain", public: true },
+    ]);
+    // memberImageSupport.scout === false (the server computed it)
+    fixture.bots = bots;
+    fixture.groups = [group];
+    render(group);
+    await pasteImage();
+    expect(uploads()).toHaveLength(0);
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "error", message: expect.stringContaining("image") }));
   });
 });

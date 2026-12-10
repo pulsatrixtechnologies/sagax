@@ -136,8 +136,8 @@ public enum RecordLinks {
     /// and each record link it holds whose address parses. Nothing else is
     /// read in it: another link, bold or a list stays the characters it is.
     /// A record link whose address does not parse (or that carries more than
-    /// its address) stays its whole text, character for character: a field
-    /// never hides a character it was given.
+    /// its address, or has no words to show) stays its whole text, character
+    /// for character: a field never hides a character it was given.
     public static func parts(of text: String) -> [RecordTextPart] {
         guard text.contains("://"), text.range(of: prefix, options: .caseInsensitive) != nil else { return [.text(text)] }
         var out: [RecordTextPart] = []
@@ -147,8 +147,10 @@ public enum RecordLinks {
                   let hrefRange = Range(match.range(at: 2), in: text),
                   text[hrefRange.upperBound..<whole.upperBound].trimmingCharacters(in: .whitespacesAndNewlines) == ")",
                   let ref = parse(String(text[hrefRange])) else { continue }
-            if whole.lowerBound > last { out.append(.text(String(text[last..<whole.lowerBound]))) }
             let label = String(text[labelRange]).replacingOccurrences(of: #"\\([\\\[\]])"#, with: "$1", options: .regularExpression)
+            // a link without words is no chip (shared `recordLinksOf`): it stays as written
+            guard !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            if whole.lowerBound > last { out.append(.text(String(text[last..<whole.lowerBound]))) }
             out.append(.record(label: label, ref: ref))
             last = whole.upperBound
         }

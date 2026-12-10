@@ -21,8 +21,7 @@
 import { createContext, Fragment, useContext, type ReactNode } from "react";
 
 import { RecordLink } from "./RecordLink";
-import { linkedCopyOf, literalRecordRefs, unbracketedRecords } from "../../shared/card-record-texts";
-import { mentionsRecordScheme, parseRecordLink, type RecordRef } from "../../shared/record-cards";
+import { cardRecordParts, linkedCopyOf, literalRecordRefs, unbracketedRecords } from "../../shared/card-record-texts";
 
 const NO_COPIES: readonly string[] = [];
 const CardRecordTextsContext = createContext<readonly string[]>(NO_COPIES);
@@ -45,30 +44,6 @@ export function useLinkedCopy(text: string | undefined): string | undefined;
 export function useLinkedCopy(text: string | undefined): string | undefined {
   const copies = useContext(CardRecordTextsContext);
   return text === undefined ? undefined : unbracketedRecords(linkedCopyOf(text, copies));
-}
-
-/** `[label](sagax://record/...)` in plain words: the label as Markdown
- * writes it (brackets and backslashes escaped), the address without a space. */
-const RECORD_LINK = /\[((?:\\.|[^\]\\\n])*)\]\(\s*(sagax:\/\/record\/[^)\s]*)\s*\)/gi;
-
-export type CardRecordPart = string | { label: string; record: RecordRef };
-
-/** A plain field's parts: its words, and each record link it holds whose
- * address parses. A link whose address does not parse is its whole text. */
-export function cardRecordParts(text: string): CardRecordPart[] {
-  if (!mentionsRecordScheme(text)) return [text];
-  const parts: CardRecordPart[] = [];
-  let last = 0;
-  for (const match of text.matchAll(RECORD_LINK)) {
-    const record = parseRecordLink(match[2]);
-    if (!record) continue;
-    const at = match.index ?? 0;
-    if (at > last) parts.push(text.slice(last, at));
-    parts.push({ label: match[1]!.replace(/\\([\\[\]])/g, "$1"), record });
-    last = at + match[0].length;
-  }
-  if (last < text.length) parts.push(text.slice(last));
-  return parts;
 }
 
 /** Whether these words hold a record link the card draws as a chip. */

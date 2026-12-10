@@ -45,16 +45,18 @@ struct ApprovalDetailSheet: View {
                 status
                     .padding(.top, 6)
 
-                if let line = description {
-                    CardRecordText(text: line)
-                        .font(Theme.Font.body)
-                        .foregroundStyle(Theme.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Theme.Profile.textInset)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Metric.cardRadius, style: .continuous))
-                        .padding(.top, 22)
-                        .accessibilityIdentifier("approval-detail-description")
+                if let line = ApprovalHeading.plainLine(card) {
+                    // M-20261210-001: the plain line may be what runs (a shell
+                    // command's line is the command itself): its words whole,
+                    // character for character, and a record it names as a chip
+                    // under it, as the dock's summary line draws it
+                    descriptionBox(Text(verbatim: line))
+                    CardRecordRefs(text: line)
+                        .padding(.horizontal, Theme.Profile.textInset)
+                        .padding(.top, 8)
+                } else if let cardTitle = titleLine {
+                    // the card's own title: its words, a record in them as a chip
+                    descriptionBox(CardRecordText(text: cardTitle))
                 }
 
                 HStack(spacing: 12) {
@@ -153,10 +155,24 @@ struct ApprovalDetailSheet: View {
             ?? String(localized: "Allow \(botName) to \(ApprovalDock.phrase(action))?")
     }
 
-    private var description: String? {
-        if let line = ApprovalHeading.plainLine(card) { return line }
+    /// The card's title under the question, when the server sent no plain
+    /// line and it says more than the question.
+    private var titleLine: String? {
         let text = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty || text == title ? nil : text
+    }
+
+    /// The description's card under the question.
+    private func descriptionBox(_ words: some View) -> some View {
+        words
+            .font(Theme.Font.body)
+            .foregroundStyle(Theme.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Profile.textInset)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Metric.cardRadius, style: .continuous))
+            .padding(.top, 22)
+            .accessibilityIdentifier("approval-detail-description")
     }
 
     /// A member's server command runs on the server; the rest on the

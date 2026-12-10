@@ -6,7 +6,7 @@
 // person's saved answers and raw addresses on surfaces that open no record.
 import { describe, expect, it } from "vitest";
 
-import { argumentKindTold, argumentRecordTexts, askChoiceArguments, cardRecordTexts, linkedCopyOf, literalRecordRefs, unbracketedRecords } from "./card-record-texts.ts";
+import { argumentKindTold, argumentRecordTexts, askChoiceArguments, cardRecordParts, cardRecordTexts, linkedCopyOf, literalRecordRefs, unbracketedRecords, validLinkedCopy } from "./card-record-texts.ts";
 import { ASK_CHOICE_DETAIL_MAX, ASK_CHOICE_TOOL, askChoiceProseLinked, parseAskChoiceInput } from "./options-card.ts";
 import { linkSeenRecords, withoutRecordLinksIn } from "./record-cards.ts";
 import { appToolArguments, harnessToolArguments } from "./record-link-tools.ts";
@@ -90,6 +90,23 @@ describe("the copies a card keeps and draws", () => {
     expect(linkedCopyOf("Close #48152 now", [`Close ${LINK} now`])).toBe("Close #48152 now");
     // a bare address is not a copy a card draws
     expect(linkedCopyOf("Close #48151 now", [`Close ${LINK} now sagax://record/nimbus_desk/ticket/1`])).toBe("Close #48151 now");
+  });
+});
+
+describe("a record link without words (the review of #7171)", () => {
+  it("is no chip and no linked copy: it stays the characters it is", () => {
+    const empty = "A[](sagax://record/nimbus_desk/ticket/48151)";
+    const blank = "A[ ](sagax://record/nimbus_desk/ticket/48151)";
+    expect(cardRecordParts(empty)).toEqual([empty]);
+    expect(cardRecordParts(blank)).toEqual([blank]);
+    expect(validLinkedCopy(empty)).toBe(false);
+    expect(validLinkedCopy(blank)).toBe(false);
+    expect(cardRecordTexts([empty], ["A"])).toBeUndefined();
+    expect(linkedCopyOf("A", [empty])).toBe("A");
+    expect(literalRecordRefs(empty)).toEqual([]);
+    expect(unbracketedRecords(`[${empty}] x`)).toBe(`[${empty}] x`);
+    // beside a link with words, only that one is a chip
+    expect(cardRecordParts(`[](sagax://record/nimbus_desk/ticket/48151) ${LINK}`)).toEqual(["[](sagax://record/nimbus_desk/ticket/48151) ", { label: "#48151", record: TICKET }]);
   });
 });
 

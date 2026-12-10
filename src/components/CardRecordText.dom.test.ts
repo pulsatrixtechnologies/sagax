@@ -19,11 +19,12 @@ import { resetRecordCards } from "@/lib/record-cards";
 import { resetRecordDetail } from "@/components/useRecordDetail";
 import type { Bot, Message } from "@/state/store";
 import type { AskQuestion } from "../../shared/ask-question";
+import { cardRecordParts } from "../../shared/card-record-texts";
 import type { InboxApproval } from "../../shared/approvals-inbox";
 import type { ServedWaitingItem } from "../../shared/waiting-items";
 import { ApprovalDetail } from "./approvals/ApprovalDetail";
 import { AskFactsTable } from "./AskFactsTable";
-import { CardRecordText, cardRecordParts, hasCardRecord } from "./CardRecordText";
+import { CardRecordText, CardRecordWords, hasCardRecord } from "./CardRecordText";
 import { PinnedWaitingCard, usePinnedWaiting } from "./Composer.tsx-parts/PinnedWaitingCard";
 import { InlineApproval } from "./InlineApproval";
 import { OptionCard } from "./OptionCard";
@@ -129,6 +130,18 @@ describe("plain words with a record reference", () => {
     expect(host.querySelector("strong")).toBeNull();
     expect(host.textContent).toBe("Update #48151, see [the guide](https://example.com/guide) and **this**");
     expect(host.innerHTML).not.toContain("sagax://");
+  });
+
+  it("a record link without words draws no empty chip: its characters stay as written", async () => {
+    const empty = "A[](sagax://record/nimbus_desk/ticket/48151)";
+    expect(hasCardRecord(empty)).toBe(false);
+    await mount(createElement("p", null, createElement(CardRecordText, { text: `${empty} and ${LINK}` })));
+    expect(chips().map((chip) => chip.textContent)).toEqual(["#48151"]);
+    expect(host.textContent).toBe(`${empty} and #48151`);
+    // a card whose only copy is such a link draws its plain field
+    await mount(createElement(CardRecordWords, { copies: [empty], children: createElement(AskFactsTable, { facts: [{ label: "Ticket", value: "A" }] }) }));
+    expect(chips()).toEqual([]);
+    expect(host.querySelector("dd")!.textContent).toBe("A");
   });
 
   it("a fact's value written with a link is the chip too", async () => {

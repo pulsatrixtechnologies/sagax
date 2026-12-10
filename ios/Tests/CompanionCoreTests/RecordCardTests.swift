@@ -113,6 +113,23 @@ final class RecordCardTests: XCTestCase {
         XCTAssertFalse(RecordLinks.holdsLink(nil))
     }
 
+    /// A link without words would be an empty chip: it is no chip and no
+    /// linked copy, and stays the characters it is (the review of #7171).
+    func testARecordLinkWithoutWordsIsNoChipAndNoCopy() {
+        let empty = "A[](sagax://record/nimbus_desk/ticket/48151)"
+        let blank = "A[ ](sagax://record/nimbus_desk/ticket/48151)"
+        XCTAssertEqual(RecordLinks.parts(of: empty), [.text(empty)])
+        XCTAssertEqual(RecordLinks.parts(of: blank), [.text(blank)])
+        XCTAssertFalse(RecordLinks.holdsLink(empty))
+        XCTAssertFalse(RecordLinks.validLinkedCopy(empty))
+        XCTAssertFalse(RecordLinks.validLinkedCopy(blank))
+        XCTAssertEqual(RecordLinks.literalRefs(in: empty), [])
+        XCTAssertEqual(RecordLinks.linkedCopy(of: "A", in: [empty]), "A")
+        // beside a link with words, only that one is a chip
+        let ref = RecordRef(product: "nimbus_desk", kind: "ticket", id: "48151")
+        XCTAssertEqual(RecordLinks.parts(of: "[](sagax://record/nimbus_desk/ticket/48151) [#48151](sagax://record/nimbus_desk/ticket/48151)"), [.text("[](sagax://record/nimbus_desk/ticket/48151) "), .record(label: "#48151", ref: ref)])
+    }
+
     // MARK: what is sent or run is never hidden (the review of #7171)
 
     /// The reviewer's probe: a shell command keeps its words, so a hidden
@@ -140,6 +157,39 @@ final class RecordCardTests: XCTestCase {
         XCTAssertEqual(RecordLinks.literalRefs(in: "48151", copies: copies), [CardRecordRef(label: "48151", ref: ref)])
         XCTAssertEqual(RecordLinks.literalRefs(in: #"{"amount": 1481517}"#, copies: copies), [])
         XCTAssertEqual(RecordLinks.literalRefs(in: nil, copies: copies), [])
+    }
+
+    /// The second review of #7171: the detail sheet's description is the
+    /// server's plain line, and for a shell command that line is the command
+    /// itself. Drawn through `CardRecordText`, a valid record link in it read
+    /// as its label alone: the sheet showed other words than what runs.
+    func testTheDetailSheetShowsThePlainLineWholeWithItsRecordUnderIt() throws {
+        let command = #"notes add --ticket [#48151](sagax://record/nimbus_desk/ticket/48151) "Called back""#
+        let object: [String: Any] = [
+            "title": "t", "subtitle": "", "options": ["Allow"], "requestId": "r", "tool": "Bash",
+            "plain": ["title": "Allow Nova to run a command?", "line": command, "locale": "en"],
+        ]
+        let card = try JSONDecoder().decode(OptionCard.self, from: JSONSerialization.data(withJSONObject: object))
+        let line = try XCTUnwrap(ApprovalHeading.plainLine(card, language: "en"))
+        XCTAssertEqual(line, command, "the plain line is the command, link and all")
+        // read as a card's prose, its link would be its label alone
+        XCTAssertNotEqual(RecordLinks.parts(of: line), [.text(line)])
+        // the record it names is the chip under its whole words
+        XCTAssertEqual(RecordLinks.literalRefs(in: line), [CardRecordRef(label: "#48151", ref: RecordRef(product: "nimbus_desk", kind: "ticket", id: "48151"))])
+
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sheet = try String(contentsOf: root.appendingPathComponent("App/Cards/ApprovalDetailSheet.swift"), encoding: .utf8)
+        let plain = try XCTUnwrap(sheet.range(of: "if let line = ApprovalHeading.plainLine(card) {"), "the sheet reads the plain line on its own")
+        let fallback = try XCTUnwrap(sheet.range(of: "} else if let cardTitle = titleLine {", range: plain.upperBound..<sheet.endIndex))
+        let drawn = String(sheet[plain.upperBound..<fallback.lowerBound])
+        XCTAssertTrue(drawn.contains("Text(verbatim: line)"), "the plain line is drawn whole")
+        XCTAssertTrue(drawn.contains("CardRecordRefs(text: line)"), "a record it names is a chip under it")
+        XCTAssertFalse(drawn.contains("CardRecordText("), "the plain line is never drawn from a link")
+        // only the card's own title, when there is no plain line, draws its record in its words
+        let rest = String(sheet[fallback.upperBound..<sheet.endIndex])
+        XCTAssertTrue(rest.contains("CardRecordText(text: cardTitle)"))
+        XCTAssertEqual(sheet.components(separatedBy: "CardRecordText(").count, 2, "one field of the sheet is drawn from a link: the title")
     }
 
     // MARK: a card's linked copies (M-20261210-001)
@@ -200,7 +250,7 @@ final class RecordCardTests: XCTestCase {
             ("App/Cards/QuestionSheet.swift", "CardRecordText(text: text)"),
             ("App/Cards/AttentionCardView.swift", "CardMarkdown(source: item.text, inert: true)"),
             ("App/Cards/ApprovalDock.swift", "CardRecordText(text: heading(pending))"),
-            ("App/Cards/ApprovalDetailSheet.swift", "CardRecordText(text: line)"),
+            ("App/Cards/ApprovalDetailSheet.swift", "CardRecordText(text: cardTitle)"),
             ("App/Desktop/DesktopTranscript.swift", "CardRecordText(text: title)"),
         ] {
             XCTAssertTrue(try read(file).contains(field), "\(file) draws \(field)")
@@ -212,6 +262,7 @@ final class RecordCardTests: XCTestCase {
             ("App/Cards/ApprovalDock.swift", "Text(text)\n                    .font(Theme.mono(12))", "CardRecordRefs(text: text)"),
             ("App/Cards/ApprovalDock.swift", "DesktopApprovalFold(text: Self.desktopDetail(card)", "CardRecordRefs(text: Self.desktopDetail(card))"),
             ("App/Cards/ApprovalReceiptViews.swift", "Text(text)\n                            .font(Theme.mono(12))", "CardRecordRefs(text: text)"),
+            ("App/Cards/ApprovalDetailSheet.swift", "descriptionBox(Text(verbatim: line))", "CardRecordRefs(text: line)"),
             ("App/Cards/ApprovalDetailSheet.swift", "Text(verbatim: detail)", "CardRecordRefs(text: detail)"),
             ("App/Cards/ApprovalDetailSheet.swift", "Text(verbatim: arguments)", "CardRecordRefs(text: arguments)"),
             ("App/Desktop/DesktopTranscript.swift", "Text(verbatim: summary)", "CardRecordRefs(text: summary)"),
@@ -222,7 +273,7 @@ final class RecordCardTests: XCTestCase {
             XCTAssertTrue(source.contains(beside), "\(file) offers \(beside)")
         }
         for file in ["App/Cards/ApprovalReceiptViews.swift", "App/Cards/ApprovalDetailSheet.swift"] {
-            XCTAssertFalse(try read(file).contains("CardRecordText(text: detail)") || read(file).contains("CardRecordText(text: text)"), "\(file) never draws what runs from a link")
+            XCTAssertFalse(try ["detail", "text", "line"].contains { try read(file).contains("CardRecordText(text: \($0))") }, "\(file) never draws what runs from a link")
         }
         // every card view hands its linked copies to what it draws
         for file in ["App/Cards/QuestionCardView.swift", "App/Cards/FormCardView.swift", "App/Cards/FlatQuestionCardView.swift", "App/Cards/CardView.swift"] {

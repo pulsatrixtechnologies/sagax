@@ -38,14 +38,35 @@ export interface CardRecordRef {
   record: RecordRef;
 }
 
-/** Every record link a text holds, whether its address parses or not. */
-function recordLinksOf(text: string): Array<{ whole: string; label: string; record: RecordRef | null }> {
+/** Every record link a text holds, where it stands, whether it is a chip or
+ * not: `record` is null when its address does not parse, or when it has no
+ * words to show (`A[](sagax://...)` would be an empty chip). */
+function recordLinksOf(text: string): Array<{ at: number; whole: string; label: string; record: RecordRef | null }> {
   if (!mentionsRecordScheme(text)) return [];
-  return [...text.matchAll(RECORD_LINK)].map((match) => ({
-    whole: match[0],
-    label: match[1]!.replace(/\\([\\[\]])/g, "$1"),
-    record: parseRecordLink(match[2]),
-  }));
+  return [...text.matchAll(RECORD_LINK)].map((match) => {
+    const label = match[1]!.replace(/\\([\\[\]])/g, "$1");
+    return { at: match.index ?? 0, whole: match[0], label, record: label.trim() ? parseRecordLink(match[2]) : null };
+  });
+}
+
+/** One part of a card's plain field: its words, or a record it names. */
+export type CardRecordPart = string | CardRecordRef;
+
+/** A plain field's parts, for every app (src/components/CardRecordText.tsx;
+ * the phone's RecordLinks.parts): its words, and each record link it holds
+ * that is a chip. Any other link, one whose address does not parse or one
+ * without words, stays its whole text, character for character. */
+export function cardRecordParts(text: string): CardRecordPart[] {
+  const parts: CardRecordPart[] = [];
+  let last = 0;
+  for (const link of recordLinksOf(text)) {
+    if (!link.record) continue;
+    if (link.at > last) parts.push(text.slice(last, link.at));
+    parts.push({ label: link.label, record: link.record });
+    last = link.at + link.whole.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts.length ? parts : [text];
 }
 
 /** A linked copy worth keeping: at least one record link, every one of them

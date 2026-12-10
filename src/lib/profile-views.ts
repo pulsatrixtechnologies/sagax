@@ -14,6 +14,8 @@
 // each of those lands on its view inside the profile's frame (#6476). Pure, so
 // the rules are tested without a store.
 
+import { ROUTINES_CALENDAR_ENABLED } from "./routines-calendar-availability";
+
 /** The views, in the mock-up's order. */
 export const PROFILE_VIEWS = [
   "profile",
@@ -91,6 +93,11 @@ export function profileViewParent(view: ProfileViewName): ProfileViewName | null
   return RULES[view].parent;
 }
 
+/** Keep old Calendar addresses valid while opening List when Calendar is hidden. */
+export function availableProfileView(view: ProfileViewName): ProfileViewName {
+  return view === "routines-calendar" && !ROUTINES_CALENDAR_ENABLED ? "routines" : view;
+}
+
 /** The activeView a view shows under. */
 export function profileViewPage(view: ProfileViewName): ProfilePage {
   return RULES[view].page;
@@ -123,7 +130,7 @@ export function legacyProfileView(state: {
       if (focus.section === "webhooks") return "routines-webhooks";
       if (focus.section === "logs") return "routines-logs";
       if (focus.routineId || focus.editRoutineId) return "routine-detail";
-      return focus.view === "calendar" ? "routines-calendar" : "routines";
+      return availableProfileView(focus.view === "calendar" ? "routines-calendar" : "routines");
     }
     case "achievements":
       return state.achievementsFocus.category === "settings" ? "profile-edit" : "achievements";

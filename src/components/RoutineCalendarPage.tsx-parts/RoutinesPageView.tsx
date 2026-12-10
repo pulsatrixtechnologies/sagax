@@ -41,6 +41,7 @@ import { addDays, atLocalTime, calendarRangeLabel } from "@/lib/routine-calendar
 import { scheduleLabel } from "@/lib/schedule-label";
 import { PillSelect } from "../SettingsPrimitives";
 import { t } from "@/lib/i18n";
+import { ROUTINES_CALENDAR_ENABLED } from "@/lib/routines-calendar-availability";
 import { folderMoveTargets, moveRoutinesToFolder } from "@/lib/routine-folder-actions";
 import { LimitMoveMenu } from "@/components/automations/LimitMoveMenu";
 import type { Routine } from "@/lib/routines";
@@ -177,7 +178,7 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
             <div className="flex" data-routines-views="">
               <PageSegment label={t("routines.view.label")} value={tab} onChange={selectTab} data-routines-tabs="" options={[
                 { value: "overview", label: t("routinesOverview.tab.overview"), icon: LayoutList, data: { "data-page-tab": "overview" } },
-                { value: "calendar", label: t("connectApps.capabilities.calendar"), icon: CalendarDays, data: { "data-page-tab": "calendar" } },
+                ...(ROUTINES_CALENDAR_ENABLED ? [{ value: "calendar" as const, label: t("connectApps.capabilities.calendar"), icon: CalendarDays, data: { "data-page-tab": "calendar" } }] : []),
                 { value: "logs", label: t("routines.logs"), title: t("routines.logsHint"), icon: ScrollText, data: { "data-page-tab": "logs" }, badge: unseenFailures, badgeLabel: t("routineCalendar.openProblemLogs"), onBadge: openProblemLogs },
                 ...(routinesOnly ? [] : [{ value: "webhooks" as const, label: t("routines.webhooks"), title: t("triggers.subtitle"), icon: Webhook, data: { "data-page-tab": "webhooks" } }]),
               ]} />

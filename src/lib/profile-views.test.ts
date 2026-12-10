@@ -1,12 +1,14 @@
 // My profile's views (#6129): the 17 names of the approved mock-up
 // (version 12), each one's parent (the mock-up's data-back), the page each
 // grew from, and the `#profile` address.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   PROFILE_VIEWS, isProfilePage, isProfileViewName, legacyProfileView, profileHashTarget, profileViewDepth, profileViewPage, profileViewParent,
   type ProfileViewName,
 } from "./profile-views";
+
+vi.mock("@/lib/routines-calendar-availability", () => ({ ROUTINES_CALENDAR_ENABLED: true }));
 
 describe("profile views", () => {
   it("are the mock-up's 17 views, in its order", () => {

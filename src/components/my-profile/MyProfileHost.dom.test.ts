@@ -12,6 +12,8 @@ import { PROFILE_VIEWS, profileViewParent, type ProfileViewName } from "@/lib/pr
 import { initialState, reducer, type Action, type AppState } from "@/state/store";
 import { createStoreSource, StoreSourceContext, type StoreSource } from "@/state/store-selector";
 
+vi.mock("@/lib/routines-calendar-availability", () => ({ ROUTINES_CALENDAR_ENABLED: true }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("./profile-view-slots", async () => {

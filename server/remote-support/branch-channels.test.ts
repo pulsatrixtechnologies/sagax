@@ -40,7 +40,11 @@ const shellText = (shell: string, command: string) => {
 const LOGIN_SHELLS = ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash", "/bin/ksh", "/bin/csh", "/bin/tcsh"].filter((path) => existsSync(path));
 
 describe("framed commands: exact answers through a channel that speaks text", () => {
-  for (const shell of ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash"].filter((path) => existsSync(path))) {
+  // a suite whose tests the loop registers per installed shell keeps one
+  // named skip when none is installed, so it never registers none at all
+  const framingShells = ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash"].filter((path) => existsSync(path));
+  if (framingShells.length === 0) it.skip("no sh, bash, zsh or dash installed: no framed answer to check");
+  for (const shell of framingShells) {
     it(`keeps the output, the errors and the exit code exactly (${shell})`, () => {
       // the channel's own text around it (a login shell's noise, its [exit] line)
       const text = `motd line\n${shellText(shell, framedCommand(PORCELAIN, CAPS))}\n[exit 0]`;
@@ -137,8 +141,10 @@ describe("the cloud computer's exec", () => {
 
 describe("a desktop whose login shell is not sh: the branch read and acted on exactly", () => {
   const shells = ["/bin/csh", "/bin/tcsh", "/bin/zsh"].filter((path) => existsSync(path));
+  // the loop below registers one test per installed shell: with none of the
+  // three, that named skip is the suite's only test, never an empty suite
   if (shells.length === 0) {
-    it.skip("no csh, tcsh or zsh on this machine");
+    it.skip("no csh, tcsh or zsh on this machine: nothing to read, commit and push through them");
     return;
   }
 

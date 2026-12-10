@@ -21,6 +21,8 @@ import { useStoreSelector } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { handoffResultIn, handoffRequestId, handoffResultId } from "@/lib/handoff-row";
+import { handoffOutcomeWords } from "@/lib/handoff-outcome-words";
+import { handoffAwaitedAnswer } from "../../shared/handoff-outcome";
 import { askEntry } from "@/lib/ask-line";
 import { incomingEntry, incomingParties, incomingTail, type IncomingEntry, type IncomingLineItem, type IncomingParty } from "@/lib/incoming-line";
 import { AGENT_OPENER_PREFIX } from "../../shared/agent-conversation";
@@ -29,6 +31,7 @@ import { NamesLine, type LineParty } from "./BotNamesLine";
 import { ExchangeSheet } from "./BotExchangeChip";
 import { PILL } from "./SettingsPrimitives";
 import { PeerOutcomeSummary } from "./PeerOutcomeLine";
+import { HandoffLateAnswer, HandoffQuestionNote, HandoffStoredNote } from "./HandoffOutcomeNote";
 import { useChatRows } from "./ChatView.tsx-parts/types";
 
 const TeammateExchangeSheet = lazy(() => import("./TeammateExchangeSheet"));
@@ -88,7 +91,7 @@ export const IncomingLine = memo(function IncomingLine({ line, self, bots, mid }
   mid?: string;
 }) {
   "use memo";
-  const [open, setOpen] = useState<{ key: string; index: number } | null>(null);
+  const [open, setOpen] = useState<{ key: string; index: number; answer?: boolean } | null>(null);
   // #4201: a row stored with a bot's name alone is that bot, one name on the line
   const parties = incomingParties(line.entries.map((entry) => {
     if (entry.botId || entry.agent || entry.phone || !entry.name) return entry;
@@ -110,6 +113,14 @@ export const IncomingLine = memo(function IncomingLine({ line, self, bots, mid }
     };
   });
   const openParty = open ? parties.find((party) => party.key === open.key) : undefined;
+  // [M-20261210-002] a lone request that did not complete says how it ended
+  // (collapseIncomingLines keeps such a request on a line of its own)
+  const ended = line.entries.length === 1 ? line.entries[0] : undefined;
+  const awaited = ended?.outcome && handoffAwaitedAnswer(ended.outcome) ? ended.outcome : undefined;
+  // who did the work and who asked for it: this bot answered a request it
+  // received, the named bot answered one this bot sent ("Answer from")
+  const named = parties[0] ? partyOf(parties[0], bots) : undefined;
+  const [worker, asker] = line.verb === "answerFrom" ? [named, me] : [me, named];
   const sheet = (() => {
     if (!openParty || !open) return null;
     const who = partyOf(openParty, bots);
@@ -148,6 +159,9 @@ export const IncomingLine = memo(function IncomingLine({ line, self, bots, mid }
             task={entry.request}
             bots={bots.filter((bot) => bot.id === who.id || bot.id === me.id)}
             footer={sheetFooter}
+            pinned={open.answer && awaited && worker?.id
+              ? <HandoffLateAnswer outcome={awaited} teammate={{ id: worker.id, name: worker.name }} asker={asker?.id ? { id: asker.id, name: asker.name } : undefined} bot={bots.find((bot) => bot.id === worker.id)} />
+              : undefined}
             onClose={close}
           />
         </Suspense>
@@ -164,19 +178,29 @@ export const IncomingLine = memo(function IncomingLine({ line, self, bots, mid }
     );
   })();
   const traced = tail && "trace" in tail ? tail.trace : undefined;
+  const outcome = ended?.outcome;
+  const tailWords = outcome ? handoffOutcomeWords(outcome)
+    : !tail ? undefined : "count" in tail ? t(tail.count === 1 ? "chat.incoming.requests.one" : "chat.incoming.requests.other", { count: tail.count }) : t(`chat.askLine.trace.${tail.trace}` as LocaleKey);
+  // an expiry is a lapse, not an error: only work that failed reads in the danger tone
+  const tone = outcome ? (outcome.status === "failed" ? "danger" : undefined) : traced === "failed" || traced === "stopped" ? "danger" : undefined;
   return (
-    <NamesLine
-      testId="incoming-line"
-      verb={t(VERB[line.verb])}
-      parties={shown}
-      bots={bots}
-      tail={!tail ? undefined : "count" in tail ? t(tail.count === 1 ? "chat.incoming.requests.one" : "chat.incoming.requests.other", { count: tail.count }) : t(`chat.askLine.trace.${tail.trace}` as LocaleKey)}
-      tailTone={traced === "failed" || traced === "stopped" ? "danger" : undefined}
-      mid={mid}
-      data={{ "data-incoming": line.verb, ...(traced ? { "data-relay-trace": traced } : {}) }}
-    >
-      {sheet}
-    </NamesLine>
+    <>
+      <NamesLine
+        testId="incoming-line"
+        verb={t(VERB[line.verb])}
+        parties={shown}
+        bots={bots}
+        tail={tailWords}
+        tailTone={tone}
+        mid={mid}
+        data={{ "data-incoming": line.verb, ...(traced ? { "data-relay-trace": traced } : {}), ...(outcome ? { "data-handoff-outcome": outcome.status, ...(outcome.reason ? { "data-handoff-reason": outcome.reason } : {}) } : {}) }}
+      >
+        {sheet}
+      </NamesLine>
+      {awaited && parties[0] && worker?.id
+        ? <HandoffQuestionNote outcome={awaited} teammate={{ id: worker.id, name: worker.name }} onAnswer={() => setOpen({ key: parties[0]!.key, index: 0, answer: true })} />
+        : ended?.stored ? <HandoffStoredNote words={ended.stored} /> : null}
+    </>
   );
 });
 

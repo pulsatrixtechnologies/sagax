@@ -16,7 +16,7 @@ import { ExchangeSheet } from "./BotExchangeChip";
 import { creditedLines } from "./BotConversations";
 import { PILL } from "./SettingsPrimitives";
 
-export default function TeammateExchangeSheet({ owner, teammate, threadId, task, bots, footer, onClose }: {
+export default function TeammateExchangeSheet({ owner, teammate, threadId, task, bots, footer, pinned, onClose }: {
   /** The bot that handed the work: it wrote the user-role lines. */
   owner?: Pick<Bot, "id" | "name" | "color">;
   teammate: { id: string; name: string; color?: string };
@@ -27,6 +27,10 @@ export default function TeammateExchangeSheet({ owner, teammate, threadId, task,
   bots?: readonly Bot[];
   /** A footer row (the older and newer requests of one "Asked by" line). */
   footer?: ReactNode;
+  /** What still waits on the person in this work, answerable above the
+   * footer (ExchangeSheet's pinned): the question an expired request
+   * waited on. */
+  pinned?: ReactNode;
   onClose: () => void;
 }) {
   const transcript = useSideTranscript(threadId);
@@ -62,6 +66,7 @@ export default function TeammateExchangeSheet({ owner, teammate, threadId, task,
       loadError={transcript.failed && transcript.messages.length === 0}
       subject={task}
       footer={stop || footer ? <>{stop}{footer}</> : undefined}
+      pinned={pinned}
       onClose={onClose}
     />
   );

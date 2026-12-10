@@ -3,6 +3,7 @@
 import { approvalCardOutcome } from "../ApprovalCard";
 import { peerLine } from "@/lib/peer-message";
 import { activityPreview, botEngine } from "@/lib/failed-turn";
+import { handoffOutcomePreview } from "@/lib/handoff-outcome-words";
 import { t } from "@/lib/i18n";
 import { questionCardTitle } from "@/lib/question-card-title";
 import { lastSpokenLine } from "@/lib/receipts";
@@ -122,8 +123,11 @@ export function preview(bot: Bot, visible: Message[], instances: InstanceInfo[])
       || questionCardTitle(last.card)
       || plainPreviewText(last.card.questionRequest?.questions[0]?.question ?? last.card.subtitle ?? "");
   }
+  // [M-20261210-002] a teammate's work that did not complete reads as its
+  // chat row says it, in the app's language, from the row's record; a row
+  // stored without one keeps its words
   // a failed turn reads as the chat row says it, never "error: …"
-  if (last.kind === "activity" && last.tool) return activityPreview(last.tool, botEngine(bot, instances), last.dataResult);
+  if (last.kind === "activity" && last.tool) return handoffOutcomePreview(last.tool, last.from?.name ?? bot.name, !last.from?.botId || last.from.botId === bot.id) ?? activityPreview(last.tool, botEngine(bot, instances), last.dataResult);
   if (last.kind === "screen") return t("sidebar.preview.screenFrame");
   // one line of what the reply says, never the Markdown that draws it
   // (`**[repo](https://…)**` reads as "repo")

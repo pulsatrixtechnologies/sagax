@@ -42,6 +42,8 @@ async function handleInterrupt(deps: BotsMessagesRouteDeps, ctx: RouteContext): 
     const stopper = scopedThreadViewer();
     if (stopper && !(viewerBotLevel(auth, bot) === "owner")) {
       const own = routeThreadId(bot, body.threadId);
+      // a named thread that is not this bot's comes back as written: never stopped from here
+      if (!store.taskByThread(bot.id, own)) return json(res, 409, { error: "the bot switched tasks before it could be interrupted" });
       if (expectedUtteranceId && pinVoiceInterrupt({
         expectedUtteranceId,
         liveUtteranceId: liveVoiceUtteranceByThread.get(own),

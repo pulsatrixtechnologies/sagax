@@ -572,7 +572,9 @@ export function SidebarPopoverMenu({
                 )}
               />
             )}
-            {item.submenu && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-ink-tertiary" />}
+            {(item.submenu || item.value) && (
+              <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className={cn("shrink-0 text-ink-tertiary", !item.submenu && "invisible")} />
+            )}
           </button>
           {item.submenu && sub === item.key && subAt && createPortal(
             <div

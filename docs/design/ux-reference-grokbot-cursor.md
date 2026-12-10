@@ -2601,11 +2601,12 @@ fields). Tests: `src/components/my-profile/ColleagueProfilePage.dom.test.ts`,
 
 The account row at the foot of the sidebar (`SidebarProfileMenu`) opens
 the menu in this order (D-20261207-013): Usage alone, a hairline, My profile
-and My apps, a hairline, Settings and Help (then Archived bots when there are
+and My apps, Inbox (M-20261209-037), a hairline, Settings and Help (then Archived bots when there are
 any), a hairline, then Switch account or Switch organization and Sign out. A
 row that is not there leaves no hairline at the top, at the end or twice in a
 row, and the keyboard follows the drawn order
-(`SidebarProfileMenu.order.dom.test.ts`). Connected
+(`SidebarProfileMenu.order.dom.test.ts`). Inbox opens Today on Waiting and
+shows the same live count at the Usage value position when actions are waiting. Connected
 apps (puzzle) and Browse Bots (2x2 grid) stay rows above that row
 (`SidebarPlaces`) while Settings > Appearance > Sidebar shortcuts is on
 (2026-10-14, `src/lib/sidebar-shortcuts-preferences.ts`, per person in

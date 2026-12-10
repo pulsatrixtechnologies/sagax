@@ -12,9 +12,10 @@
 // own live state: running, waiting for the person's approval, waiting for a
 // slot, done, failed, stopped), how long it has run, Stop while it is not
 // done and Open to read or steer it in its own thread.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, GitFork, Loader2, Square } from "lucide-react";
 
+import type { BotActivityStep } from "../../shared/bot-activity";
 import { liveParallelState, type ParallelTaskState } from "../../shared/parallel-tasks";
 import { openThread, useStore, type Message } from "@/state/store";
 import { pendingQuestions } from "@/lib/pending-question";
@@ -29,6 +30,8 @@ import { SMALL_STOP_BUTTON, SMALL_STOP_ICON } from "@/lib/circle-button";
 import { formatElapsed } from "@/lib/working-time";
 import { codingJobView, isCodingJob } from "@/lib/coding-job-card";
 import { CodingJobCard, useCodingJob } from "./CodingJobCard";
+import { CodeTaskBody, CodeTaskThreadReader, type CodeTaskThread } from "./CodeTaskBody";
+import { codeTaskFoldedSummary } from "@/lib/code-task-card";
 
 type CardState = ParallelTaskState | "waiting";
 
@@ -80,6 +83,8 @@ function useInlineQuestions(threadId: string | undefined, enabled: boolean, vers
   return key && found.key === key ? found.questions : [];
 }
 
+const NO_STEPS: BotActivityStep[] = [];
+
 export function ParallelTaskCard({ message, botId }: { message: Message; botId: string }) {
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
@@ -100,6 +105,15 @@ export function ParallelTaskCard({ message, botId }: { message: Message; botId: 
   }, [live]);
   // #2148: a coding job stays in the chat as a coding card (never a thread).
   const coding = useCodingJob(owner?.id, ref?.threadId, status);
+  // #15 (D-20261209-011): the work sits inside the card, folded at the start
+  const [open, setOpen] = useState(false);
+  // the thread is read only once the card has been opened (never for a folded card), then followed
+  const [thread, setThread] = useState<CodeTaskThread | undefined>();
+  const [everOpened, setEverOpened] = useState(false);
+  const summary = useMemo(
+    () => (coding ? codeTaskFoldedSummary({ rows: thread?.loaded || thread?.failed ? thread.rows : undefined, steps: coding.detail.steps ?? NO_STEPS, truncated: coding.detail.stepsTruncated }, live) : undefined),
+    [coding, live, thread],
+  );
   if (!ref || !owner) return null;
   if (coding && isCodingJob(coding.detail)) {
     const job = codingJobView(coding.detail, coding.result);
@@ -111,7 +125,14 @@ export function ParallelTaskCard({ message, botId }: { message: Message; botId: 
           now={now}
           onStop={() => dispatch({ type: "stopParallelTask", botId: owner.id, threadId: ref.threadId })}
           onDetails={() => dispatch({ type: "openCodingChat", target: { botId: owner.id, itemId: `thread:${ref.threadId}`, threadId: ref.threadId } })}
+          work={{
+            summary,
+            open,
+            onToggle: () => { setEverOpened(true); setOpen((value) => !value); },
+            body: <CodeTaskBody rows={thread?.rows ?? []} live={live} loaded={thread?.loaded ?? false} failed={thread?.failed ?? false} botId={owner.id} />,
+          }}
         />
+        {everOpened && <CodeTaskThreadReader threadId={ref.threadId} botId={owner.id} botName={owner.name} code={coding.detail.code} steps={coding.detail.steps ?? NO_STEPS} onThread={setThread} />}
         {questions.map((question) => (
           <div key={question.id} className="w-full" data-parallel-inline-question={ref.threadId}>
             <QuestionCard threadId={ref.threadId} bot={{ id: owner.id, name: owner.name }} message={question} />

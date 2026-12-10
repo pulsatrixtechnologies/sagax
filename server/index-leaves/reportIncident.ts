@@ -5,7 +5,7 @@ import { reportBackgroundError } from "../background-error.ts";
 import { DATA_DIR } from "../config.ts";
 import { deliverableNotification } from "../notify.ts";
 import { appendProblem, problemReason } from "../org/org-problem-log.ts";
-import { chiefForBot, incidentChip, INCIDENTS_THREAD_TITLE, incidentText } from "../peers/incidents.ts";
+import { chiefForBot, chiefForPerson, incidentChip, INCIDENTS_THREAD_TITLE, incidentText } from "../peers/incidents.ts";
 import { incidentIsOps } from "../peers/ops-incidents.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { OPS_INCIDENTS_THREAD_TITLE } from "../../shared/signal-levels.ts";
@@ -73,9 +73,19 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
   const count = host.incidentLedger.note(threadId);
   // a crash loop is one incident, not a storm
   if (count.muted) return;
-  // On an organization server the report (title, room, detail, link) goes
-  // to a Primary Bot of the bot's own owner only, never the first one found.
-  const chief = chiefForBot(host.store.bots, bot, host.IDENTITY.kind === "perspicax" ? (candidate) => host.primaryBotSameOwner(candidate, bot) : undefined);
+  // On an organization server the report (title, request, reply, detail, link)
+  // goes to a Primary Bot of one person only, never the first one found: the
+  // person whose conversation the run failed in (D-20261210-003). A bot's
+  // thread is one person's (server/threads/thread-privacy.ts): in the bot
+  // owner's own thread, and in a room, that is the owner's Primary Bot, as
+  // before; in a thread of a person the bot is shared with, it is that
+  // person's own Primary Bot, and the bot's owner hears nothing of it.
+  const org = host.IDENTITY.kind === "perspicax";
+  const botOwner = org ? String(host.effectiveBotOwner(bot) ?? "").trim().toLowerCase() : "";
+  const person = org && task ? host.privateThreadOwner(task, botOwner) : botOwner;
+  const chief = person !== botOwner
+    ? chiefForPerson(host.store.primaryBotOf(person), bot)
+    : chiefForBot(host.store.bots, bot, org ? (candidate) => host.primaryBotSameOwner(candidate, bot) : undefined);
   // A run that could not start and a failed routine have already buzzed
   // the person (turn-failed, routine-failed) by the time they get here; a
   // failure or stall mid-run has not. One notification per failure, never two.

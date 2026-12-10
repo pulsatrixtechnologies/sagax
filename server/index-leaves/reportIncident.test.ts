@@ -6,6 +6,7 @@ vi.mock("../org/org-problem-log.ts", () => ({
   problemReason: () => "failed",
 }));
 
+import { threadOwner } from "../threads/thread-privacy.ts";
 import { createReportIncident } from "./reportIncident.ts";
 
 /** #3581: who hears of a failed turn depends on whose the thread is. */
@@ -71,5 +72,107 @@ describe("reportIncident: who hears of a failure (#3581)", () => {
     const { reportIncident, turns, nova } = world("mcp");
     reportIncident({ kind: "failed", bot: nova, threadId: "nova-main", detail: "the run ended without a result" });
     expect(turns.map((turn) => turn.botId)).toEqual(["chief"]);
+  });
+});
+
+/** D-20261210-003: on an organization server the report follows the person
+ * whose conversation the run failed in, never the owner of a shared bot. */
+function orgWorld(options: { memberHasPrimary?: boolean; sharedIsPrimary?: boolean; ownerless?: boolean } = {}) {
+  const ownerOf = (bot: { ownerUserId?: string }) => bot.ownerUserId ?? "pr_local";
+  const shared = { id: "shared", name: "Shared", threadId: "t-ada", ...(options.ownerless ? {} : { ownerUserId: "pr_ada" }), ...(options.sharedIsPrimary ? { chiefOfStaff: true } : {}) };
+  const ownerChief = { id: "chief-ada", name: "Chief", threadId: "chief-ada-main", chiefOfStaff: true, ...(options.ownerless ? {} : { ownerUserId: "pr_ada" }) };
+  const memberChief = { id: "chief-beck", name: "Helper", threadId: "chief-beck-main", chiefOfStaff: true, ownerUserId: "pr_beck" };
+  const bots = [shared, ...(options.sharedIsPrimary ? [] : [ownerChief]), ...(options.memberHasPrimary ? [memberChief] : [])];
+  const threads: Record<string, { threadId: string; title: string; ownerPrincipalId?: string }> = {
+    "t-beck": { threadId: "t-beck", title: "Harbor survey", ownerPrincipalId: "PR_Beck" },
+    "t-ada": { threadId: "t-ada", title: "Lighthouse lamps", ownerPrincipalId: "pr_ada" },
+    "t-unowned": { threadId: "t-unowned", title: "From before the rule" },
+  };
+  const turns: Array<{ botId: string; text: string; threadId: string }> = [];
+  const appended: Array<{ threadId: string; row: Record<string, any> }> = [];
+  const notified: Array<Record<string, any>> = [];
+  const host = {
+    store: {
+      bots,
+      taskByThread: (botId: string, threadId: string) => botId === "shared" ? threads[threadId] : undefined,
+      groupByThread: () => undefined,
+      tasks: (botId: string) => [{ threadId: `${botId}-incidents`, title: "Team incidents" }],
+      createTask: (botId: string) => ({ threadId: `${botId}-incidents` }),
+      appendMessage: (threadId: string, row: Record<string, any>) => { appended.push({ threadId, row }); },
+      primaryBotOf: (owner: string) => bots.find((bot) => "chiefOfStaff" in bot && bot.chiefOfStaff && (bot.ownerUserId ?? "") === owner),
+    },
+    IDENTITY: { kind: "perspicax" },
+    effectiveBotOwner: ownerOf,
+    primaryBotSameOwner: (a: { ownerUserId?: string }, b: { ownerUserId?: string }) => ownerOf(a) === ownerOf(b),
+    privateThreadOwner: threadOwner,
+    latestFailedTurnCause: () => null,
+    incidentContext: (threadId: string) => ({ lastRequest: `request in ${threadId}`, lastReply: `reply in ${threadId}` }),
+    incidentLedger: { note: () => ({ muted: false, count: 1, mayRetry: true }) },
+    delegationWatch: new Set<string>(),
+    coordinator: { assignerOf: () => undefined },
+    threadBusy: () => false,
+    botAtThreadCapacity: () => false,
+    activeGroupTurnForBot: () => undefined,
+    relayViaOf: () => undefined,
+    notify: (notification: Record<string, any>) => { notified.push(notification); },
+    startTurn: async (botId: string, text: string, turn: { threadId: string }) => { turns.push({ botId, text, threadId: turn.threadId }); },
+    incidentRefused: vi.fn(),
+  };
+  const reportIncident = createReportIncident(() => host);
+  const fail = (threadId: string, kind: "failed" | "could-not-start" = "failed") => reportIncident({ kind, bot: shared, threadId, detail: "the run ended without a result" });
+  return { fail, turns, appended, notified };
+}
+
+describe("reportIncident: a shared bot's failure is reported to the person whose conversation it is (D-20261210-003)", () => {
+  it("a person's own conversation with a bot shared with them: their Primary Bot gets the report, the owner's gets nothing", () => {
+    const { fail, turns, appended, notified } = orgWorld({ memberHasPrimary: true });
+    fail("t-beck");
+    expect(turns.map((turn) => [turn.botId, turn.threadId])).toEqual([["chief-beck", "chief-beck-incidents"]]);
+    // the same content as any report: the title, the request, the last reply and the means to act on the thread
+    expect(turns[0]!.text).toContain("#Harbor survey");
+    expect(turns[0]!.text).toContain("request in t-beck");
+    expect(turns[0]!.text).toContain("reply in t-beck");
+    expect(turns[0]!.text).toContain('thread_id "t-beck"');
+    expect(appended.map((line) => [line.threadId, line.row.threadRef?.threadId])).toEqual([["chief-beck-incidents", "t-beck"]]);
+    expect(notified).toEqual([]);
+  });
+
+  it("that person has no Primary Bot: they are told by the incident notification, and no Primary Bot is", () => {
+    const { fail, turns, appended, notified } = orgWorld();
+    fail("t-beck");
+    expect(turns).toEqual([]);
+    expect(appended).toEqual([]);
+    expect(notified.map((notification) => [notification.kind, notification.threadId, notification.botId])).toEqual([["incident", "t-beck", "shared"]]);
+  });
+
+  it("a run that could not start has buzzed them already: nothing is said twice, and still nothing reaches the owner", () => {
+    const { fail, turns, appended, notified } = orgWorld();
+    fail("t-beck", "could-not-start");
+    expect([turns, appended, notified]).toEqual([[], [], []]);
+  });
+
+  it("a shared Primary Bot has no Primary Bot: its failure in their conversation is theirs to hear, by the notification", () => {
+    const { fail, turns, notified } = orgWorld({ memberHasPrimary: true, sharedIsPrimary: true });
+    fail("t-beck");
+    expect(turns).toEqual([]);
+    expect(notified.map((notification) => notification.threadId)).toEqual(["t-beck"]);
+  });
+
+  it("the owner's own conversation, and a thread that records no person, are reported to the owner's Primary Bot as before", () => {
+    for (const threadId of ["t-ada", "t-unowned"]) {
+      const { fail, turns, appended, notified } = orgWorld({ memberHasPrimary: true });
+      fail(threadId);
+      expect(turns.map((turn) => turn.botId)).toEqual(["chief-ada"]);
+      expect(turns[0]!.text).toContain(`request in ${threadId}`);
+      expect(appended.map((line) => line.threadId)).toEqual(["chief-ada-incidents"]);
+      expect(notified).toEqual([]);
+    }
+  });
+
+  it("a bot with no recorded owner is the operator's, and its failure is reported to the operator's Primary Bot as before", () => {
+    const { fail, turns, notified } = orgWorld({ ownerless: true, memberHasPrimary: true });
+    fail("t-unowned");
+    expect(turns.map((turn) => turn.botId)).toEqual(["chief-ada"]);
+    expect(notified).toEqual([]);
   });
 });

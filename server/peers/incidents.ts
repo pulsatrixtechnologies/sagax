@@ -66,6 +66,18 @@ export function chiefForBot<T extends IncidentBot>(bots: readonly T[], bot: Inci
     ?? null;
 }
 
+/** The Primary Bot told of an incident in a conversation that is not the
+ * bot owner's: on an organization server a person's own thread with a bot
+ * someone shared with them (D-20261210-003). `theirs` is that person's
+ * Primary Bot (one per person), if they have one. No section rule: the bot's
+ * section is its owner's folder, not theirs. As in chiefForBot, a Primary Bot
+ * has no Primary Bot and a hidden one is not on duty. Null: the person is
+ * told by the notification instead. */
+export function chiefForPerson<T extends IncidentBot>(theirs: T | null | undefined, bot: IncidentBot): T | null {
+  if (bot.chiefOfStaff || !theirs?.chiefOfStaff || theirs.hidden || theirs.id === bot.id) return null;
+  return theirs;
+}
+
 /** How many incidents one thread may raise before the Primary Bot is told to
  * stop retrying and hand it to the person, and how many before the harness
  * stops raising them at all (a crash loop is one incident, not a storm). */

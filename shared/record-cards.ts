@@ -234,9 +234,10 @@ export function parseRecordsMeta(result: unknown): RecordsMetaGroup[] {
   return out;
 }
 
-/** The link draws in the app's chat only: never in a text, a mail or a
- * message a bot sends (those carry the label alone). */
-const CHAT_ONLY = "In your chat reply only (never in a text, mail or message you send), use one link for each record you name. ";
+/** The link draws in the app only, in a reply and on a question card
+ * (M-20261210-001): never in a text, a mail or a message a bot sends (those
+ * carry the label alone). The same byte count as before it named the card. */
+const CHAT_ONLY = "In your chat reply or question card (never in a text, mail or message you send), link each record you name. ";
 
 /** The longest line the relay appends to a tool result. */
 export const RECORDS_NOTE_MAX_BYTES = 600;

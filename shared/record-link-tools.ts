@@ -12,6 +12,7 @@
 // OpenAPI operation, a CLI tool this file does not know) is stripped: a
 // forgotten messaging tool must not carry the address out.
 import { isOutboundTool } from "./outbound.ts";
+import { withoutRecordLinksIn } from "./record-cards.ts";
 
 /** The app's tools whose words go to someone or something else: another
  * bot, a room, an agent, a person, an engine or a vendor, a published page,
@@ -106,6 +107,58 @@ export function appToolWordsLeave(name: string, args?: unknown): boolean {
   if (WORDS_KEEP_TOOLS.has(name)) return false;
   if (name === "call_connector") return connectorToolWordsLeave(record(args)?.arguments);
   return true;
+}
+
+/** The prose of an ask_choice card (M-20261210-001): the card is drawn in
+ * the app, where a record link is the record's chip, so its question, its
+ * rows' questions and every detail keep their links. These are the fields a
+ * released app already draws as the bot's Markdown (M-20261119-045, #5043),
+ * so an app not yet updated reads the link as its label, never its address.
+ * Everything else carries the label alone: what answers the card or names
+ * it elsewhere (an option, an action, a row's header, a checklist label,
+ * the key, the addressee) comes back as the person's message, a
+ * notification's button and another client's choice, and a title, a fact's
+ * value and a closing reason are plain text in a released app (a fact names
+ * its record with its own `record` field). */
+function cardProseKept(given: unknown, stripped: unknown): unknown {
+  const from = record(given);
+  const to = record(stripped);
+  if (!from || !to) return stripped;
+  const out: Record<string, unknown> = { ...to };
+  for (const key of ["question", "details"]) if (from[key] !== undefined) out[key] = from[key];
+  const rows = (key: string, fields: readonly string[]) => {
+    const kept = from[key];
+    const cut = to[key];
+    if (!Array.isArray(kept) || !Array.isArray(cut)) return;
+    out[key] = cut.map((row, index) => {
+      const source = record(kept[index]);
+      const target = record(row);
+      if (!source || !target) return row;
+      const next = { ...target };
+      for (const field of fields) if (source[field] !== undefined) next[field] = source[field];
+      return next;
+    });
+  };
+  rows("questions", ["question", "details"]);
+  rows("items", ["detail"]);
+  rows("options", ["detail"]);
+  return out;
+}
+
+/** One call of the app's own tools as it goes on: its record addresses gone
+ * when its words leave the app, a card's own prose kept. The agents
+ * dispatcher and the Claude CLI permission proxy both hand their call here. */
+export function appToolArguments<T>(name: string, args: T): T {
+  if (!appToolWordsLeave(name, args)) return args;
+  const stripped = withoutRecordLinksIn(args);
+  return (name === "ask_choice" ? cardProseKept(args, stripped) : stripped) as T;
+}
+
+/** The arguments of a tool the Claude CLI runs, as they go on. */
+export function harnessToolArguments<T>(tool: string, input: T): T {
+  const app = /^mcp__agents__(.+)$/i.exec(tool)?.[1];
+  if (app) return appToolArguments(app, input);
+  return harnessToolWordsLeave(tool, input) ? withoutRecordLinksIn(input) : input;
 }
 
 /** Whether one call of a connector's tool (mounted in the harness, or run

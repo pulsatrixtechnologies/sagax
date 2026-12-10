@@ -202,7 +202,7 @@ import { insideFolderRoots, MEMBER_FOLDER_REFUSED } from "./people/member-folder
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, roomTurnTimeoutMessage } from "./rooms/room-turn-timeout.ts";
 import { roomTurnEnd } from "./rooms/room-turn-end.ts";
 import { InvestigationTurns, investigationNeed, investigationPrompt } from "./routines/routine-investigation.ts";
-import { ASK_CHOICE_TOOL } from "../shared/options-card.ts";
+import { ASK_CHOICE_TOOL, askChoiceProseLinked } from "../shared/options-card.ts";
 import { answererIdentity, isRoom, isRoomAskCard, roomAskAnswer, roomMayPost, roomAskAudience, roomPeople, routineRoomThread, type AnswererIdentity, type RoomPerson } from "./rooms/room-ask-cards.ts";
 import * as boat from "./computer/boat.ts";
 import { cloudComputerRpc } from "./computer/cloud-computer-tools.ts";
@@ -24624,7 +24624,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
         store,
         bot,
         threadId: cardThread,
-        input: body,
+        input: askChoiceProseLinked(body, (text) => recordLinksInReply(text, threadId, bot)),
         routineSchedule: (id) => routineScheduleForChat(id, owning, person, cardRoom?.id),
         // a card raised in the run's room is not the run's own line
         // (#4238: nor one raised in the person's conversation)

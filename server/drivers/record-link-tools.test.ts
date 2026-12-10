@@ -4,7 +4,7 @@
 // none ships unclassified; at run time an unlisted tool is stripped.
 import { describe, expect, it } from "vitest";
 
-import { WORDS_KEEP_TOOLS, WORDS_LEAVE_TOOLS, appToolWordsLeave, fileContentArguments, harnessToolWordsLeave } from "../../shared/record-link-tools.ts";
+import { WORDS_KEEP_TOOLS, WORDS_LEAVE_TOOLS, appToolArguments, appToolWordsLeave, fileContentArguments, harnessToolArguments, harnessToolWordsLeave } from "../../shared/record-link-tools.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 
 const ON = {
@@ -77,5 +77,59 @@ describe("record links: every catalog tool is classified", () => {
     expect(harnessToolWordsLeave("mcp__agents__skill_manage", {})).toBe(false);
     expect(harnessToolWordsLeave("mcp__computer__computer_write", { path: "/a", content: "x" })).toBe(false);
     expect(harnessToolWordsLeave("mcp__perspicax_quasar__nimbus_desk_write", {})).toBe(true);
+  });
+
+  // M-20261210-001: an ask_choice card is drawn in the app, where a record
+  // link is the record's chip. Its prose used to lose every link at the
+  // dispatcher, so a card could only name a record in plain words.
+  describe("a card's own words (ask_choice)", () => {
+    const link = "[#48151](sagax://record/nimbus_desk/ticket/48151)";
+    const call = {
+      question: `The quote on ${link} is ready. Which one goes out?`, title: `Quote for ${link}`, key: `quote-${link}`, to: `Ada ${link}`,
+      options: [`Send it on ${link}`, "Wait"], details: [`Attached to ${link}`, "Nothing is sent"],
+      facts: [{ label: `Ticket ${link}`, value: `${link} Printer on floor 2` }],
+      questions: [{ question: `Close ${link}?`, header: `H ${link}`, options: [`Yes ${link}`], details: [`Closes ${link}`], when: { question: `Close ${link}?`, option: `Yes ${link}` } }],
+      items: [{ label: `Item ${link}`, detail: `About ${link}` }], actions: [`Do ${link}`], reason: `Settled on ${link}`,
+    };
+
+    it("keeps the links of the card's prose, and only the label everywhere else", () => {
+      const sent = appToolArguments("ask_choice", call);
+      // the prose every app draws as the bot's Markdown: kept exactly
+      expect(sent.question).toBe(call.question);
+      expect(sent.details).toEqual(call.details);
+      expect(sent.questions[0]!.question).toBe(call.questions[0]!.question);
+      expect(sent.questions[0]!.details).toEqual(call.questions[0]!.details);
+      expect(sent.items[0]!.detail).toBe(call.items[0]!.detail);
+      // an answer, an action, a label, the key, the addressee, and the fields
+      // a released app reads as plain text (title, fact, closing reason): the label alone
+      const rest = JSON.stringify({ ...sent, question: "", details: [], questions: [{ ...sent.questions[0], question: "", details: [] }], items: [{ label: sent.items[0]!.label }] });
+      expect(rest).not.toContain("sagax://");
+      expect(sent.options).toEqual(["Send it on #48151", "Wait"]);
+      expect(sent.title).toBe("Quote for #48151");
+      expect(sent.facts[0]).toEqual({ label: "Ticket #48151", value: "#48151 Printer on floor 2" });
+      expect(sent.reason).toBe("Settled on #48151");
+      expect(sent.key).toBe("quote-#48151");
+      expect(sent.actions).toEqual(["Do #48151"]);
+      // an option written with its detail keeps the detail's link, never the label's
+      expect(appToolArguments("ask_choice", { question: "Q", options: [{ label: `A ${link}`, detail: `B ${link}` }] }).options)
+        .toEqual([{ label: "A #48151", detail: `B ${link}` }]);
+      // the call it was given is never edited in place
+      expect(call.options[0]).toContain("sagax://record/");
+    });
+
+    it("reads the same rule through the Claude CLI's agents bridge", () => {
+      expect(harnessToolArguments("mcp__agents__ask_choice", call)).toEqual(appToolArguments("ask_choice", call));
+      expect(harnessToolArguments("mcp__agents__ask_choice", call).question).toContain("sagax://record/");
+    });
+
+    it("still strips every other tool whose words leave, and keeps the others whole", () => {
+      for (const name of ["send_to_bot", "message_user", "post_to_room", "a_tool_added_tomorrow"]) {
+        expect(JSON.stringify(appToolArguments(name, call)), name).not.toContain("sagax://");
+        expect(JSON.stringify(harnessToolArguments(`mcp__agents__${name}`, call)), name).not.toContain("sagax://");
+      }
+      expect(JSON.stringify(harnessToolArguments("mcp__mail__send", call))).not.toContain("sagax://");
+      expect(appToolArguments("save_artifact", call)).toBe(call);
+      expect(harnessToolArguments("Write", call)).toBe(call);
+    });
   });
 });

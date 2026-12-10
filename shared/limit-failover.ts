@@ -56,12 +56,13 @@ export type LimitFailoverLine =
 export const AFTER_RESET_MS = 60_000;
 
 /** "2:05 PM", or "Mon 2:05 PM" when the reset is not today, in `timeZone`. */
-export function resetClockText(at: number, locale: string, timeZone?: string, now = Date.now()): string {
+export function resetClockText(at: number, locale: string, timeZone?: string, now = Date.now(), options?: { omitZeroMinutes?: boolean }): string {
   try {
     const zone = timeZone ? { timeZone } : {};
     const day = (value: number) => new Date(value).toLocaleDateString("en-CA", zone);
     const sameDay = day(at) === day(now);
-    return new Date(at).toLocaleTimeString(locale, { ...(sameDay ? {} : { weekday: "short" }), hour: "numeric", minute: "2-digit", ...zone });
+    const clock = new Date(at).toLocaleTimeString(locale, { ...(sameDay ? {} : { weekday: "short" }), hour: "numeric", minute: "2-digit", ...zone });
+    return options?.omitZeroMinutes ? clock.replace(/[:\s]00(?!\d)/, "") : clock;
   } catch {
     return `${new Date(at).toISOString().slice(11, 16)} UTC`;
   }

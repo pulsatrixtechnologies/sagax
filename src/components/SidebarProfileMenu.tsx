@@ -69,9 +69,10 @@ import { accountChoices, businessAccount, SAGAX_MOBILE_URL, switchAccount, switc
 import { toggleUsageFavorite, useUsageFavorite } from "@/lib/usage-favorite";
 import { usePlanRows } from "./ChatUsageNotices";
 import { UsageAccountsDetail } from "./UsageAccountsDetail";
-import { connectedPlanRows, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
+import { connectedPlanRows, listedPlanRows, oneRowPerAccount, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
 import { useEngineLimits } from "@/lib/limit-resets";
-import { allAccounts } from "@/lib/usage-pill";
+import { accountDetails } from "@/lib/usage-pill";
+import { useAccountIdentity } from "@/lib/use-account-identity";
 import { costOf, formatCost, personalUsagePeriods, usageQuery, type PersonalUsageSummary } from "@/lib/usage-personal";
 import { requestAbout } from "@/lib/about-ui";
 import { requestReleaseNotes } from "@/lib/release-notes-ui";
@@ -325,10 +326,9 @@ export function profileMenuItems(input: {
   myProfile: { active: boolean; onOpen: () => void };
 }): SidebarMenuItem[] {
   const usage: SidebarSubmenuEntry[] = [
-    // M-20261125-084, #5406: the chat bar's own usage detail, one row per
-    // account (its provider and address, its two windows side by side, its
-    // star once); read again when Usage › opens, then every minute while open
-    ...(input.usageRows.some((row) => row.state === "windows") ? [{
+    // M-20261125-084, #5406, D-20261208-033: the chat bar's own usage detail,
+    // one row per account with its limits and favorite; read again when Usage › opens, then every minute while open
+    ...(input.usageRows.some((row) => row.state !== "signed-out") ? [{
       key: "accounts",
       label: t("usageDetail.aria"),
       node: <AccountMenuUsage rows={input.usageRows} favorite={input.usageFavorite} />,
@@ -432,9 +432,10 @@ export function profileMenuItems(input: {
           : t("sidebar.account.usageTooltipBare", { percent: input.usagePercent }),
       submenu: [
         ...usage,
-        { key: "view-usage", label: t("sidebar.account.viewUsage"), separatorBefore: usage.length > 0, foot: true, onSelect: input.handlers.onViewUsage },
+        { key: "view-usage", label: t("sidebar.account.viewUsage"), foot: true, onSelect: input.handlers.onViewUsage },
       ],
-      submenuWidth: input.usageRows.some((row) => row.state === "windows") ? 400 : 228,
+      submenuInlineFoot: true,
+      submenuWidth: input.usageRows.some((row) => row.state !== "signed-out") ? 400 : 228,
       onSelect: () => {},
     }],
     [
@@ -488,13 +489,14 @@ interface AccountMenuData {
 }
 
 /** Usage ›'s accounts (#5406): the usage pill's own detail (UsageAccountsDetail),
- * every signed-in account with a window. Drawn only while Usage › is open:
+ * every signed-in account. Drawn only while Usage › is open:
  * it reads the figures again when it opens, then every minute while it stays
  * open (D-20261125-014); `rows` (the menu's own read) show until then. */
 export function AccountMenuUsage({ rows, favorite }: { rows: PlanRow[]; favorite?: { id: string | null; onToggle: (planId: string) => void } }) {
-  const live = usePlanRows(true, rows);
+  const live = usePlanRows(true, rows, listedPlanRows);
   const limits = useEngineLimits();
-  return <UsageAccountsDetail accounts={allAccounts(live, limits)} favorite={favorite} />;
+  const identity = useAccountIdentity();
+  return <UsageAccountsDetail accounts={accountDetails(live, limits, Date.now(), identity)} favorite={favorite} />;
 }
 
 /** Usage ›'s plan windows (GET /api/plan-usage) and this month's cost (GET
@@ -510,6 +512,8 @@ function useAccountMenuData(enabled: boolean, refresh = 0, open = false): Accoun
   const org = usePerspicaxOrg();
   const plans = enabled && (org !== null || canViewUsage(config));
   const [rows, setRows] = useState<PlanRow[]>([]);
+  // the usage table's own rows: the ones whose read failed too (listedPlanRows)
+  const [listed, setListed] = useState<PlanRow[]>([]);
   const [monthCost, setMonthCost] = useState<string | null>(null);
   const [environments, setEnvironments] = useState<Parameters<typeof listSwitchTargets>[0]>(null);
   // one more at each opening and at each minute the menu stays open; 0: never opened
@@ -523,7 +527,7 @@ function useAccountMenuData(enabled: boolean, refresh = 0, open = false): Accoun
   useEffect(() => {
     if (!plans || figuresTick === 0) return;
     let alive = true;
-    void api<PlanUsageReport>("/api/plan-usage").then((report) => { if (alive) setRows(connectedPlanRows(report)); }, () => {});
+    void api<PlanUsageReport>("/api/plan-usage").then((report) => { if (alive) { setRows(connectedPlanRows(report)); setListed(listedPlanRows(report)); } }, () => {});
     return () => { alive = false; };
   }, [plans, figuresTick]);
   useEffect(() => {
@@ -545,13 +549,15 @@ function useAccountMenuData(enabled: boolean, refresh = 0, open = false): Accoun
   // #5421 review M5: the Usage row says the pill's own sum, with the limit
   // report's verdict, read once the menu has opened
   const limits = useEngineLimits(plans);
-  const summary = usageSummary(rows, favorite, limits);
+  // one reading per account, as the table lists it (M-20261209-024)
+  const identity = useAccountIdentity();
+  const summary = usageSummary(oneRowPerAccount(rows, identity), favorite, limits);
   return {
     percent: summary.percent,
     percentName: summary.name,
     percentAccount: summary.account,
     percentFigure: summary.figure ?? null,
-    rows,
+    rows: listed,
     monthCost,
     targets: listSwitchTargets(environments, t("sidebar.account.solo")),
   };

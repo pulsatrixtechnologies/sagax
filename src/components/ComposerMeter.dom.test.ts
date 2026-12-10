@@ -169,7 +169,7 @@ describe("the usage pill of the message bar", () => {
       expect(detailOf().querySelector(`[data-testid="${action}"]`)).toBeNull();
     }
     expect(detailOf().querySelector('[data-usage-account="claude"]')?.hasAttribute("data-blocked")).toBe(false);
-    expect(detailOf().querySelector('[data-usage-col="back"]')?.textContent).toBe("");
+    expect(detailOf().querySelector('[data-usage-col="back"]')).toBeNull();
   });
 
   // #5421 review, HIGH 2: the pool is never dropped while it is read again
@@ -203,7 +203,8 @@ describe("the usage pill of the message bar", () => {
       expect(half("usage")?.dataset.tone).not.toBe("danger");
       // each provider has its group; Claude is held but still there
       expect(accountIds()).toEqual(["claude", "codex"]);
-      expect(detailOf().querySelector("[data-usage-free]")?.textContent).toBe("Available accounts: 1 of 2");
+      expect(detailOf().querySelector("[data-usage-free]")?.getAttribute("aria-label")).toBe("Available accounts: 1 of 2");
+      expect(detailOf().querySelector("[data-usage-free]")?.textContent).toMatch(/Available accounts\s*1 of 2/);
       expect(detailOf().querySelector("[data-usage-fold]")).toBeNull();
       for (const action of ["engine-limit-continue", "engine-limit-switch", "engine-limit-usage"]) {
         expect(detailOf().querySelector(`[data-testid="${action}"]`)).toBeNull();
@@ -217,7 +218,8 @@ describe("the usage pill of the message bar", () => {
       await mount();
       await click(half("usage"));
       expect(pillText()).toBe("wk 55%");
-      expect(detailOf().querySelector("[data-usage-free]")?.textContent).toBe("Available accounts: 1 of 2");
+      expect(detailOf().querySelector("[data-usage-free]")?.getAttribute("aria-label")).toBe("Available accounts: 1 of 2");
+      expect(detailOf().querySelector("[data-usage-free]")?.textContent).toMatch(/Available accounts\s*1 of 2/);
     });
 
     it("before the first answer, what the app knows shows, never called blocked", async () => {
@@ -295,16 +297,23 @@ describe("the usage pill of the message bar", () => {
     expect(detailOf().querySelector('[data-testid="engine-limit-release"]')).not.toBeNull();
   });
 
-  it("M-20261126-095: the detail is one row per account: its provider and plan, the session and the week as columns, the serving one marked, one star each, no sentence", async () => {
+  it("D-20261208-033: one row per account with the provider, account, plan, figures, serving marker and star", async () => {
     fixture.plan = [provider(), second()];
     fixture.serves = ["claude", "work"];
     await mount();
     await click(half("usage"));
     const rows = [...detailOf().querySelectorAll<HTMLElement>("[data-usage-account]")];
-    expect(rows.map((node) => node.querySelector("[data-usage-account-name]")?.textContent)).toEqual(["ada@acme.test · Max", "work@acme.test · Max"]);
+    expect(rows.map((node) => node.querySelector("[data-usage-account-name]")?.textContent)).toEqual(["Claude", "Claude"]);
+    expect(rows[0]!.textContent).toContain("ada@acme.test");
+    expect(rows[1]!.textContent).toContain("work@acme.test");
+    expect(rows.every((node) => node.textContent?.includes("Max"))).toBe(true);
     expect(rows.map((node) => node.hasAttribute("data-serving"))).toEqual([true, false]);
-    expect([...rows[0]!.querySelectorAll('td[data-usage-col]')].map((cell) => (cell.querySelector('[role="meter"]') ?? cell).textContent)).toEqual(["31%", "89%", ""]);
-    expect(detailOf().querySelector("[data-usage-free]")?.textContent).toBe("Available accounts: 2 of 2");
+    expect([...rows[0]!.querySelectorAll("[data-usage-percent]")].map((cell) => cell.textContent)).toEqual(["31%", "89%"]);
+    expect(rows[0]!.querySelector('[data-usage-col="back"]')).toBeNull();
+    const free = detailOf().querySelector("[data-usage-free]")!;
+    expect(free.getAttribute("aria-label")).toBe("Available accounts: 2 of 2");
+    expect(free.textContent).toContain("Available accounts");
+    expect(free.textContent).toContain("2 of 2");
     expect(detailOf().querySelectorAll("[data-usage-favorite]")).toHaveLength(2);
     expect(detailOf().querySelector("[data-composer-meter-limit]")).toBeNull();
     expect(detailOf().querySelector("p[data-composer-meter-window]")).toBeNull();
@@ -325,8 +334,11 @@ describe("the usage pill of the message bar", () => {
     const descriptions = reported.map((meter) => document.getElementById(meter.getAttribute("aria-describedby")!)?.textContent);
     expect(descriptions).toEqual([short, week].map((stamp) => t("usage.headline.renews", { date: renewalDate(stamp)! })));
     expect(new Set(descriptions).size).toBe(2);
+    const resets = detailOf().querySelectorAll("[data-usage-reset]");
+    expect(resets).toHaveLength(1);
+    expect(resets[0]?.textContent).toContain("45");
     expect(meters("work").map((meter) => meter.getAttribute("aria-describedby"))).toEqual([null, null]);
-    expect(detailOf().querySelector('[data-usage-col="back"]')?.textContent).toBe("");
+    expect(detailOf().querySelector('[data-usage-col="back"]')).toBeNull();
   });
 
   it("M-20261204-029, M-20261204-030: every account is in sight, free ones first, the ones at their limit after; the return time said once per limited account", async () => {
@@ -338,23 +350,31 @@ describe("the usage pill of the message bar", () => {
     await mount();
     await click(half("usage"));
     expect(accountIds()).toEqual(["claude", "b", "c", "d", "e", "z"]);
-    expect(detailOf().querySelector("[data-usage-free]")?.textContent).toBe("Available accounts: 5 of 6");
+    expect(detailOf().querySelector("[data-usage-free]")?.getAttribute("aria-label")).toBe("Available accounts: 5 of 6");
+    expect(detailOf().querySelector("[data-usage-free]")?.textContent).toContain("5 of 6");
     expect(detailOf().querySelector("[data-usage-free]")?.getAttribute("title"))
       .toBe("Available: no 5 h or weekly limit reached.");
     expect(detailOf().querySelector("[data-usage-fold]")).toBeNull();
-    expect([...detailOf().querySelectorAll("[data-usage-provider]")].map((node) => node.getAttribute("data-usage-provider"))).toEqual(["Claude"]);
+    expect(detailOf().querySelector('[scope="rowgroup"]')).toBeNull();
+    expect(new Set([...detailOf().querySelectorAll("[data-usage-provider]")].map((node) => node.getAttribute("data-usage-provider")))).toEqual(new Set(["Claude"]));
     const row = detailOf().querySelector<HTMLElement>('[data-usage-account="z"]')!;
     expect(row.hasAttribute("data-blocked")).toBe(true);
     expect(row.querySelector('[data-usage-col="back"]')?.textContent).not.toBe("");
     // a free account says no return
-    expect(detailOf().querySelector('[data-usage-account="b"] [data-usage-col="back"]')?.textContent).toBe("");
+    expect(detailOf().querySelector('[data-usage-account="b"] [data-usage-col="back"]')).toBeNull();
   });
 
-  it("an account with no 5-hour limit says so in that column", async () => {
+  it("an account with no 5-hour limit shows a dash in the 5h column", async () => {
     fixture.plan = [provider({ fiveHour: window(null) })];
     await mount();
     await click(half("usage"));
-    expect([...detailOf().querySelectorAll("td[data-usage-col]")].map((cell) => (cell.querySelector('[role="meter"]') ?? cell).textContent)).toEqual(["no 5h limit", "89%", ""]);
+    expect(detailOf().querySelector('[data-usage-col="session-5"]')?.textContent).toBe("-");
+    expect(detailOf().querySelector("[data-usage-percent]")?.textContent).toBe("89%");
+    // the sentence is the dash's accessible text and its hover, not visible text
+    expect(detailOf().textContent).not.toContain("no 5h limit");
+    expect(detailOf().querySelector('[data-usage-col="session-5"] [role="img"]')?.getAttribute("aria-label")).toBe("no 5h limit");
+    expect(detailOf().querySelector('[data-usage-col="session-5"] [role="img"]')?.getAttribute("title")).toBe("no 5h limit");
+    expect(detailOf().querySelector('[data-usage-col="back"]')).toBeNull();
   });
 
   it("the detail holds the context's tokens and Compact now, which calls the existing compaction", async () => {

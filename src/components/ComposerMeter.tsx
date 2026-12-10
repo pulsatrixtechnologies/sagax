@@ -30,6 +30,7 @@
 // Never a banner above the chat. The rules are src/lib/usage-pill.ts and
 // src/lib/composer-meter.ts; the pill itself is UsagePill.tsx, reusable
 // outside the chat bar.
+import { useAccountIdentity } from "@/lib/use-account-identity";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
@@ -75,8 +76,8 @@ const HALF = "flex h-full items-center gap-1.5 whitespace-nowrap rounded-full px
 /** The words fold away in a narrow window: the shape stays. */
 const FIGURE = "@max-[22rem]/composer:hidden";
 const DETAIL = cn(MENU_SURFACE, MENU_FIT_ROW, "overflow-y-auto max-w-[min(320px,calc(100vw-16px))]");
-/** The usage detail holds the accounts' table: a name, two windows, a return. */
-const USAGE_DETAIL = "w-[min(520px,calc(100vw-16px))] max-w-none";
+/** The usage detail holds the accounts table, at the account menu's width. */
+const USAGE_DETAIL = "w-[min(400px,calc(100vw-16px))] max-w-none";
 
 export type MeterHalf = "context" | "usage";
 
@@ -242,7 +243,8 @@ export function ComposerMeter({ bot, threadId }: { bot: Bot; threadId: string })
   // kept meanwhile; a model chosen by hand is another pool (#5421 review H3)
   const preview = useAutoModelStatus(bot.id, threadId, pill, selection.auto === true ? "auto" : selection.instanceId, open === "usage");
   const labels = labelsOf(preview);
-  const accounts = servingAccounts({ rows, serves: preview?.serves, engine, driver: limit?.driver, limits, engineName: (id) => labels.get(id) ?? engineName(id) });
+  const identity = useAccountIdentity();
+  const accounts = servingAccounts({ rows, serves: preview?.serves, engine, driver: limit?.driver, limits, engineName: (id) => labels.get(id) ?? engineName(id), identity });
   const detail = useEngineLimitDetail({ limit, weekly: weeklyLimitNotice(rowsForEngine(rows, engine, limit?.driver)), botId: bot.id, threadId, messages: own ? bot.messages : undefined });
   // the serving engine has no plan window: its figure is its own limit's, said by its line
   const serving = accounts.find((account) => account.serving);

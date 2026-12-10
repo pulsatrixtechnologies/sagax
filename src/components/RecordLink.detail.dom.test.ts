@@ -658,6 +658,30 @@ describe("the ticket window through its chip", () => {
     expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "print-test.txt");
   });
 
+  it("keeps quiet field pickers focusable and keyboard operable in the record window", async () => {
+    await open();
+    const side = card()!.querySelector("[data-record-ticket-side]")!;
+    const pickers = [...side.querySelectorAll("[data-pill-select]")];
+    expect(pickers.length).toBeGreaterThan(0);
+    for (const picker of pickers) expect(picker.hasAttribute("data-quiet-field")).toBe(true);
+    expect(card()!.querySelector("[data-record-window-head] [data-quiet-field]")).toBeNull();
+
+    const board = side.querySelector<HTMLButtonElement>('button[aria-label="Board"]')!;
+    expect(board.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(board.getAttribute("aria-expanded")).toBe("false");
+    expect(board.querySelector("[data-quiet-field-value]")?.classList.contains("text-ink-secondary")).toBe(true);
+    expect(board.querySelector("[data-quiet-field-chevron]")?.getAttribute("aria-hidden")).toBe("true");
+    expect(board.tabIndex).toBe(0);
+    act(() => board.focus());
+    expect(document.activeElement).toBe(board);
+    await key(board, "ArrowDown");
+    await settle();
+    expect(board.getAttribute("aria-expanded")).toBe("true");
+    const list = document.getElementById(board.getAttribute("aria-controls")!);
+    expect(list?.getAttribute("role")).toBe("listbox");
+    expect(list?.querySelector('[role="option"]')?.textContent).toBe("Service desk");
+  });
+
   it("offers a dropdown for every allowed field, an absent value included, and writes the choice", async () => {
     detail = ((base) => (url, method, body) => {
       if (method === "POST") return json({ updated: true });

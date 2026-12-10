@@ -593,7 +593,7 @@ export function PillSelect<T extends string>({
   leading,
   triggerProps,
 }: {
-  triggerProps?: Pick<ComponentProps<"button">, "id" | "autoFocus">;
+  triggerProps?: Pick<ComponentProps<"button">, "id" | "autoFocus"> & { "data-quiet-field"?: "" };
   /** An icon at the start of the closed control. */
   leading?: React.ReactNode;
   /** Replaces the pill look of the control (a chip of its row). */
@@ -621,6 +621,7 @@ export function PillSelect<T extends string>({
   /** The bot panel's Voice chat (#2125): a thin border around a compact pill. */
   bordered?: boolean;
 }) {
+  const quiet = triggerProps?.["data-quiet-field"];
   const plain = useSettingsSurface() === "plain"; // M-20261208-044: the bordered trigger belongs to Settings cards.
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -688,9 +689,9 @@ export function PillSelect<T extends string>({
         className={triggerClass ?? (fill ? TABLE_CELL_CONTROL : cn("inline-flex h-7 min-w-0 max-w-[min(240px,100%)] items-center gap-1 text-[13px] leading-[18px] text-ink transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:bg-hover motion-reduce:transition-none", plain ? "rounded-full px-2.5" : "rounded-lg border border-border px-2", bordered && "h-6 border border-[var(--bot-panel-pill-border)] px-2", active && "bg-raised"))}
       >
         {leading}
-        <span className={cn("min-w-0 truncate", fill && "flex-1 text-left", (mixed || value === undefined) && "text-ink-secondary")}>{current?.color && <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full align-middle" style={{ background: current.color }} />}{shown}</span>
+        <span data-quiet-field-value={quiet} className={cn("min-w-0 truncate", fill && "flex-1 text-left", (mixed || value === undefined) && "text-ink-secondary")}>{current?.color && <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full align-middle" style={{ background: current.color }} />}{shown}</span>
         {current?.count !== undefined && <span className="shrink-0 tabular-nums text-ink-tertiary">{current.count}</span>}
-        <ChevronDown size={13} aria-hidden="true" className="shrink-0 text-ink-secondary" />
+        <ChevronDown size={13} aria-hidden="true" data-quiet-field-chevron={quiet} className="shrink-0 text-ink-secondary" />
       </button>
       {open && (
         <AnchoredPopover

@@ -20,7 +20,7 @@ function engine(instanceId: string, marks: { thisNetwork?: boolean; reads?: () =
     ...(marks.thisNetwork ? { localModel: true as const } : {}),
     get models() { return { default: "m", options: [], ...(marks.issue?.() ? { issue: "unreachable" as const } : {}) }; },
     refreshModels: async () => undefined,
-    adapter: { ...(marks.reads ? { prefixRead: async () => marks.reads!() } : {}) },
+    adapter: marks.reads ? { prefixRead: async () => marks.reads!() } : {},
   } as unknown as ProviderInstance;
 }
 

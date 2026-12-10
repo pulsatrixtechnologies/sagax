@@ -32,7 +32,7 @@ import { imageToolDefinition } from "./agents-image.ts";
 import { WEB_SEARCH_TOOL_DEFINITION } from "./agents-web-search-tools.ts";
 import { isOpenApiTool, openApiToolDefinition, openApiToolsFromEnv } from "../mcp/openapi-tools.ts";
 import { VAULT_HTTP_TOOL } from "./agents-vault-http-tools.ts";
-import { PHONE_TOOLS, type HealthToolId, type PhoneToolId } from "../../shared/phone-tools.ts";
+import { HEALTH_TOOLS, PHONE_TOOLS, type HealthToolId, type PhoneToolId } from "../../shared/phone-tools.ts";
 import { CHIEF_PROFILE_TARGET } from "./agents-tools/shared.ts";
 export { WEEKDAYS } from "./agents-tools/shared.ts";
 import { AGENT_API_TOOLS } from "./agents-tools/agent-api.ts";
@@ -683,7 +683,7 @@ export function everyAgentToolName(): ReadonlySet<string> {
       externalRuntime: false, ownThreadCreation: true, skillAuthoring: true, sharedComputers: true,
       voiceNotes: true, memeReplies: true, meetings: true, singleStream: true, routeMessages: true, githubConnect: true, proactiveAsk: true, cloudHome: false,
       memoryEnabled: true, groupMemory: true, chief: true, createBots: true, botId: WATCHER_OPTIONS_CARD_BOT_ID,
-      agentApi: true, perspicax: true, claims: true, grokBridge: true, phoneTools: [...PHONE_TOOLS], webSearch: true, vaultHttp: true,
+      agentApi: true, perspicax: true, claims: true, grokBridge: true, phoneTools: [...PHONE_TOOLS], healthTools: [...HEALTH_TOOLS], webSearch: true, vaultHttp: true,
     };
     everyAgentTool = new Set([false, true].flatMap((voiceCall) => [false, true].flatMap((coordinating) =>
       availableTools({ ...widest, voiceCall, coordinating }).map((tool) => tool.name))));

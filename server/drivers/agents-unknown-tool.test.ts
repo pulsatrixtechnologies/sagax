@@ -21,6 +21,15 @@ describe("a Sagax tool that does not exist", () => {
     expect(knownAgentToolName("check_delegation")).toBe(true);
     expect(knownAgentToolName("wait_delegation")).toBe(true);
     expect(knownAgentToolName("coordinate_bots")).toBe(true);
+    // #6152: health tools are offered when a phone lists them. The widest
+    // catalog profile has to include them, or a real call is treated as a
+    // name the model invented. The bridge tools are the same registry.
+    expect(knownAgentToolName("health_read")).toBe(true);
+    expect(knownAgentToolName("health_write")).toBe(true);
+    expect(knownAgentToolName("grok_send")).toBe(true);
+    expect(knownAgentToolName("bridge_claim")).toBe(true);
+    expect(knownAgentToolName("bridge_release")).toBe(true);
+    expect(knownAgentToolName("bridge_list_leases")).toBe(true);
     expect(knownAgentToolName("image_gen")).toBe(false);
     expect(knownAgentToolName("generate_image")).toBe(false);
     expect(builtinAgentToolName("agents__image_gen")).toBe("image_gen");

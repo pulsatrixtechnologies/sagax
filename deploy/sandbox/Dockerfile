@@ -143,13 +143,18 @@ COPY --from=rea /opt/sagax/rea /opt/sagax/rea
 ENV HOME=/workspace LANG=C.UTF-8 SAGAX_ENVIRONMENT=user-sandbox
 WORKDIR /workspace
 USER 1000:1000
-# Run the relay's real command as the sandbox user, with a mounted home and
-# no registry access. The test and its inputs stay out of the runtime image.
+# Run the relay's real command as the sandbox user, in the image's own home
+# and with no registry access. The home is the folder the image ships (uid
+# 1000, mode 0700): a tmpfs mounted over it belongs to root with that mode,
+# so the sandbox user can neither enter nor write it, and the smoke, which
+# starts the relay in /workspace as the provisioner does, fails before the
+# relay runs. What the run leaves in the home and its marker are removed in
+# the same step, so nothing of the test stays in the runtime image.
 RUN --network=none \
     --mount=type=bind,source=deploy/sandbox/rea-smoke.mjs,target=/tmp/rea-smoke/deploy/sandbox/rea-smoke.mjs \
     --mount=type=bind,source=shared/builtin-plugins.ts,target=/tmp/rea-smoke/shared/builtin-plugins.ts \
-    --mount=type=tmpfs,target=/workspace \
-    /opt/sagax/rea/bin/node /tmp/rea-smoke/deploy/sandbox/rea-smoke.mjs
+    /opt/sagax/rea/bin/node /tmp/rea-smoke/deploy/sandbox/rea-smoke.mjs; status=$?; \
+    find /workspace -mindepth 1 -delete; rm -f /tmp/rea-smoke-marker; exit "$status"
 LABEL com.pulsatrix.sagax.sandbox.image="1"
 # tini as PID 1 reaps the processes commands leave behind (#4463)
 CMD ["tini", "--", "sleep", "infinity"]

@@ -28223,7 +28223,7 @@ ROUTES.push(createDevPullRoutes({
   viewerId: (auth) => channelFilterViewerId(auth),
   threadWritable: (botId, threadId, viewerId) => {
     const bot = store.bot(botId);
-    return Boolean(bot) && botThreadReadable(bot!, threadId, viewerId, "thread.post");
+    return Boolean(bot && connectorThread(botId, threadId)) && botThreadReadable(bot!, threadId, viewerId, "thread.post");
   },
   messages: (threadId, limit) => ({ messages: store.messagesTail(threadId, limit).messages }),
   credentials: codeBranchCredentials,

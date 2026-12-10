@@ -11343,6 +11343,7 @@
   "settings.notificationSound.chime-a": "Carillon A",
   "settings.notificationSound.chime-b": "Carillon B",
   "settings.notificationSound.blip": "Blip",
+  "settings.notificationVolume.title": "Volume des notifications",
   "settings.timeZone.title": "Fuseau horaire",
   "settings.timeZone.failed": "Impossible d'enregistrer le fuseau horaire.",
   "computer.rename": "Renommer",

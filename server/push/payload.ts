@@ -370,7 +370,9 @@ export function buildApnsRequest(input: {
   settings?: Partial<DevicePushSettings>;
   /** Whether the person's synced "Notification sounds" is on. */
   personSound?: boolean;
-  /** The person's synced "Notification sound" (`sagax.notificationSound.v1`). */
+  /** The person's synced "Notification sound" (`sagax.notificationSound.v1`).
+   * May carry a ":<volume>" suffix (#7032); the phone has no volume yet, and
+   * an unknown value falls back to the default sound. */
   personSoundChoice?: string;
   nowMs: number;
 }): ApnsRequest {

@@ -49,7 +49,8 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.quietHours.v1",
   // #4250 (S2): the channels each level may use outside the app
   "sagax.notifyChannels.v1",
-  // which sound a notification plays (src/lib/notification-sound.ts)
+  // which sound a notification plays, and how loud it is as a ":<0-100>"
+  // suffix (#7032) (src/lib/notification-sound.ts)
   "sagax.notificationSound.v1",
   // Settings > Appearance > Accessibility (src/lib/accessibility-preferences.ts)
   "sagax.a11y.motion.v1",

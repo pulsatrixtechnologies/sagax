@@ -13,6 +13,8 @@ const fixture = vi.hoisted(() => ({
   setSounds: vi.fn(),
   soundChoice: "system" as string,
   setSoundChoice: vi.fn(),
+  volume: 100,
+  setVolume: vi.fn(),
   play: vi.fn(),
   blocked: [] as Array<{ id: string; name: string }>,
   admin: false,
@@ -50,10 +52,18 @@ vi.mock("@/lib/notification-preferences", () => {
 
 vi.mock("@/lib/notification-sound", () => ({
   NOTIFICATION_SOUND_CHOICES: ["system", "tick", "blip"],
+  NOTIFICATION_VOLUME_MIN: 0,
+  NOTIFICATION_VOLUME_MAX: 100,
+  currentNotificationSound: () => fixture.soundChoice,
   notificationSoundChoice: {
     use: () => fixture.soundChoice,
     set: (next: string) => fixture.setSoundChoice(next),
     get: () => fixture.soundChoice,
+  },
+  notificationVolume: {
+    use: () => fixture.volume,
+    set: (next: number) => fixture.setVolume(next),
+    get: () => fixture.volume,
   },
   playNotificationSound: (...args: unknown[]) => fixture.play(...args),
 }));
@@ -92,11 +102,13 @@ let root: Root;
 beforeEach(() => {
   fixture.sounds = true;
   fixture.soundChoice = "system";
+  fixture.volume = 100;
   fixture.blocked = [];
   fixture.admin = false;
   fixture.alone = false;
   fixture.setSounds.mockClear();
   fixture.setSoundChoice.mockClear();
+  fixture.setVolume.mockClear();
   fixture.play.mockClear();
   setLocale("en");
   host = document.createElement("div");
@@ -135,6 +147,33 @@ describe("NotificationSettings (#2080)", () => {
     act(() => { none.click(); });
     expect(fixture.setSounds).toHaveBeenCalledWith(false);
     expect(fixture.play).not.toHaveBeenCalled();
+  });
+
+  // #7032: a volume slider of its own, beside the sound selector
+  it("shows a notification volume slider and previews the tone as it moves", () => {
+    mount();
+    const slider = host.querySelector<HTMLInputElement>('input[type="range"][data-notification-volume-slider]')!;
+    expect(slider).not.toBeNull();
+    expect(slider.getAttribute("min")).toBe("0");
+    expect(slider.getAttribute("max")).toBe("100");
+    expect(slider.value).toBe("100");
+    expect(slider.disabled).toBe(false);
+    act(() => {
+      // happy-dom does not move the value on a raw gesture: set it the way
+      // the element does, then send the event React listens to
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "40");
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(fixture.setVolume).toHaveBeenCalledWith(40);
+    // the preview plays through the slider's new value, not the stored one
+    expect(fixture.play).toHaveBeenCalledWith(undefined, 40);
+  });
+
+  it("disables the volume slider while notification sounds are off", () => {
+    fixture.sounds = false;
+    mount();
+    const slider = host.querySelector<HTMLInputElement>('input[type="range"][data-notification-volume-slider]')!;
+    expect(slider.disabled).toBe(true);
   });
 
   it("does not repeat On this computer (intro is outside this component)", () => {

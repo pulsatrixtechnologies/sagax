@@ -26,7 +26,8 @@ import {
   useNotificationSounds,
   useNudgeSound,
 } from "@/lib/notification-preferences";
-import { NOTIFICATION_SOUND_CHOICES, notificationSoundChoice, playNotificationSound, type NotificationSound } from "@/lib/notification-sound";
+import { NOTIFICATION_SOUND_CHOICES, NOTIFICATION_VOLUME_MAX, NOTIFICATION_VOLUME_MIN, currentNotificationSound, notificationSoundChoice, notificationVolume, playNotificationSound, type NotificationSound } from "@/lib/notification-sound";
+import { cn } from "@/lib/cn";
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "./SettingsPrimitives";
 import { PrivacySettings } from "./PrivacySettings";
 import { NotificationInvite } from "./NotificationInvite";
@@ -42,7 +43,9 @@ type SoundSelect = typeof SOUND_NONE | NotificationSound;
 
 function SoundRow() {
   const sounds = useNotificationSounds();
-  const soundChoice = notificationSoundChoice.use();
+  // #7032: the stored key may carry ":<volume>", which the plain choice
+  // reader does not parse; read the id the way the sound path does.
+  const soundChoice = sounds ? currentNotificationSound() : notificationSoundChoice.get();
   const value: SoundSelect = sounds ? soundChoice : SOUND_NONE;
   return (
     <CompactRow label={t("settings.notificationSound.title")} rowId="notificationSound">
@@ -63,6 +66,41 @@ function SoundRow() {
           ...NOTIFICATION_SOUND_CHOICES.map((id) => ({ value: id, label: t(`settings.notificationSound.${id}`) })),
         ]}
       />
+    </CompactRow>
+  );
+}
+
+/** #7032: a volume slider for the tones this page draws, 0 to 100, apart from
+ * the system volume. The preview plays through the same slider value. */
+function SoundVolumeRow() {
+  const volume = notificationVolume.use();
+  const sounds = useNotificationSounds();
+  const disabled = !sounds;
+  return (
+    <CompactRow
+      label={t("settings.notificationVolume.title")}
+      rowId="notificationVolume"
+      className={disabled ? "opacity-50" : undefined}
+    >
+      <div className="flex w-[180px] items-center gap-2">
+        <input
+          type="range"
+          min={NOTIFICATION_VOLUME_MIN}
+          max={NOTIFICATION_VOLUME_MAX}
+          step={1}
+          value={volume}
+          disabled={disabled}
+          aria-label={t("settings.notificationVolume.title")}
+          data-notification-volume-slider=""
+          onChange={(event) => {
+            const next = Number(event.currentTarget.value);
+            notificationVolume.set(next);
+            playNotificationSound(undefined, next);
+          }}
+          className={cn("h-1 min-w-0 flex-1 accent-accent", disabled && "cursor-not-allowed")}
+        />
+        <span className="w-8 shrink-0 text-right text-[12px] tabular-nums text-ink-secondary" data-notification-volume-value="">{volume}</span>
+      </div>
     </CompactRow>
   );
 }
@@ -164,6 +202,7 @@ export function NotificationSettings({ organization = false }: { organization?: 
       <ProactiveReceiveSettings />
       <SettingsGroup title={t("settings.group.alerts")} groupId="alerts">
         <SoundRow />
+        <SoundVolumeRow />
         <DescribedRow label={t("settings.notifications.persistent.title")} description={t("settings.notifications.persistent.mac")} rowId="persistentNotifications">
           <Switch checked={persistent} aria-label={t("settings.notifications.persistent.title")} onClick={() => persistentNotifications.set(!persistent)} />
         </DescribedRow>

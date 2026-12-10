@@ -90,9 +90,6 @@ describe("a pasted SKILL.md reads the same in every writing (#6173)", () => {
   const name = fc.constantFrom("demo", "my-skill-2", "a");
   const description = fc.constantFrom("Does a thing", "A longer description of a thing");
   const body = fc.constantFrom("Steps:\n1. Do it.", "Body with text.");
-  const eol = fc.constantFrom("\n", "\r\n");
-  const bom = fc.constantFrom("", "﻿");
-  const nameKey = fc.constantFrom("name", "Name", "NAME");
 
   it.each([
     ["LF", "\n", "", "name"],

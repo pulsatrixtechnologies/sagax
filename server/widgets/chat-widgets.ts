@@ -301,7 +301,8 @@ export function createAgentCard(args: {
   }
 
   const existing = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
-  if (existing?.widget?.codeChange || existing?.widget?.quiz) return { ok: false, status: 409, error: "A code proposal is fixed once shown." };
+  if (existing?.widget?.quiz) return { ok: false, status: 409, error: "A quiz is fixed once shown. Show a new one." };
+  if (existing?.widget?.codeChange) return { ok: false, status: 409, error: "A code proposal is fixed once shown." };
   if (!existing?.widget || (existing.kind !== "widget" && !existing.widget.routineScheduleId && !isSuggestionsWidget(existing.widget.root)) ||
       (room ? existing.from?.botId !== bot.id : existing.from && existing.from.botId !== bot.id)) {
     return { ok: false, status: 404, error: NO_SUCH_WIDGET };

@@ -32,6 +32,7 @@ import { ChatView } from "../components/ChatView";
 import { BotChatWindow } from "../components/BotChatWindow";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
+import { DesktopCapabilitiesProvider, useDesktopCapabilities } from "../components/DesktopCapabilities";
 import { loadLocale } from "../lib/i18n";
 import { loadAchievements } from "../lib/achievements";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -277,7 +278,14 @@ const start: AppState = {
   hydrated: true,
   selectedId: selectParam ?? "atlas",
   config: { profile: { name: "Alex Gagnon" }, features: { skillAuthoring: true } } as AppState["config"],
-  bots: stateTeam.length ? stateTeam : shapeCount ? shapeTeam : [...team, ...(scene ? moreBots(fr, at) : []), ...hiddenTeam],
+  // #6992: &busy=1 puts the selected bot on a running turn, so its window
+  // shows the working line above the composer (issue #6992's screenshot)
+  bots: (stateTeam.length ? stateTeam : shapeCount ? shapeTeam : [...team, ...(scene ? moreBots(fr, at) : []), ...hiddenTeam])
+    // currentTaskBot reads the level from the bot's task (model.ts), so the
+    // running turn is set on its thread's task too
+    .map((entry) => (params.get("busy") === "1" && entry.id === (selectParam ?? "atlas")
+      ? { ...entry, busy: true, activity: "working", tasks: entry.tasks?.map((task) => ({ ...task, busy: true, activity: "working" as const })) }
+      : entry)),
   sections: scene || shapeCount ? ["My team", "Ops"] : ["My team"],
   // ?panel=1 opens the bot panel beside the chat, as App.tsx docks it (#2141).
   settingsOpen: params.get("panel") === "1" || Boolean(scene),
@@ -346,8 +354,24 @@ function Gallery() {
  * store through selectors, as App does, so a store change renders only the
  * components that read what changed (#3624). */
 const Shell = memo(function Shell() {
-  return params.get("window") === "chat" ? <BotChatWindow botId={selectParam ?? "atlas"} /> : <ShellRow />;
+  if (params.get("window") !== "chat") return <ShellRow />;
+  // #6992: the pop-out window's own preload bridge
+  // (`artifactWindowSelf`, electron/artifact-window-preload.cjs), and on the
+  // desktop app on macOS the inset chrome the app reports through `ogb`
+  // (windowChrome "mac-inset", electron/artifact-window.mjs): both are read
+  // before the page draws (DesktopCapabilities, BotChatWindow).
+  const bridge = (window as unknown as { ogb?: Record<string, unknown> }).ogb ?? {};
+  bridge.artifactWindowSelf ??= {
+    isAlwaysOnTop: async () => false, setAlwaysOnTop: async () => false, fitContent: async () => null,
+    onPointer: () => () => {},
+  };
+  return <BotChatWindow botId={selectParam ?? "atlas"} />;
 });
+
+function DesktopCapabilitiesProbe() {
+  const { capabilities } = useDesktopCapabilities();
+  return <div data-probe-cap="" data-chrome={String(capabilities.windowChrome)} hidden />;
+}
 
 function ShellRow() {
   const [drawerOpen, setDrawerOpen] = useState(params.get("drawer") === "1");
@@ -395,7 +419,12 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <UiCustomizeProvider>
       <UiCustomizeContextMenu />
-      <Gallery />
+      {/* PROBE MARKER */}
+      <div data-probe-marker="" hidden />
+      <DesktopCapabilitiesProbe />
+      <DesktopCapabilitiesProvider>
+        <Gallery />
+      </DesktopCapabilitiesProvider>
     </UiCustomizeProvider>
   </StrictMode>,
 );

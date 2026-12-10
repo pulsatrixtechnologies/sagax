@@ -56,8 +56,11 @@ describe("chat column and bot panel", () => {
     const before = styles.slice(0, at).replace(/\/\*[\s\S]*?\*\//g, "");
     const depth = (before.match(/\{/g) ?? []).length - (before.match(/\}/g) ?? []).length;
     expect(depth).toBe(0);
-    // No skin sets a header height of its own on top of the token.
-    expect(styles).not.toMatch(/\.content-topbar \{[^}]*min-height: \d/);
+    // No skin sets a header height of its own on top of the token. (#6992:
+    // a window's own title bar may release the token on its own selector,
+    // `.bot-chat-window [data-chat-header-bar].content-topbar`; that is not a
+    // skin and not the shared rule.)
+    expect(styles).not.toMatch(/(?<![\w-].|[\w-][^\s{])\.content-topbar \{[^}]*min-height: \d/);
     // Hibou 98 keeps its 20px caption bar.
     expect(rule(retro98, '[data-skin="retro98"] .app-docked-panel > div.h-12')).toContain("min-height: 0 !important;");
   });

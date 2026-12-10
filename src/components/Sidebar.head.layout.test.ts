@@ -116,7 +116,9 @@ describe("sidebar head row height", () => {
   it("with the logo on, sits under the same 36px macOS inset strip the chat column draws", () => {
     const head = sidebar.slice(sidebar.indexOf("<div data-sidebar-head"), sidebar.indexOf("{/* Bot list."));
     expect(head).toMatch(/\(macInset \|\| browser\) && \(density === "icons" \|\| showLogo\) && \(\s*<div className=\{cn\("flex h-9 items-center"/);
-    expect(chatView).toContain('{(macInset || browser) && <div className="content-topbar-strip" />}');
+    // #6992: the strip is drawn for the main window's chat column, never in
+    // a bot's window of its own (no sidebar there to align with)
+    expect(chatView).toMatch(/\(macInset \|\| browser\) && !poppedOut && <div className="content-topbar-strip" \/>/);
     // the chat strip is 36px when the sidebar logo is on, and on Pulsatrix Light (#5379)
     expect(styles).toMatch(/\.app-shell-row:has\(\[data-sidebar-logo\]\) \.content-topbar-strip,\s*\[data-skin="pulsatrix-light"\] \.content-topbar-strip \{[^}]*height: 36px;/);
     expect(sidebar).toContain('data-sidebar-logo={showLogo ? "" : undefined}');

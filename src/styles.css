@@ -5918,8 +5918,15 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   padding-left: 1rem;
   /* the 52px the transcript keeps free under the bar: the bar is exactly it */
   padding-block: 6px;
+  /* #6992: also the app frame's shared `.content-topbar` minimum (56px,
+     unlayered): it outranks the bar's own `min-h-[52px]`, so without this
+     the bar outgrew its 52px and pushed the composer dock off the bottom of
+     the window, cutting the input box off. */
   min-height: 0;
   height: 52px;
+}
+.bot-chat-window [data-chat-header-bar].content-topbar {
+  min-height: 0;
 }
 .bot-chat-window[data-inset="true"] [data-chat-header-bar] {
   padding-left: 84px;

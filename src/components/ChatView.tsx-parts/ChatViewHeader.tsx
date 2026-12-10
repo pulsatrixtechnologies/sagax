@@ -21,12 +21,26 @@ import { ChatPinnedPages } from "@/components/ChatPinnedPages";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
+import { useSyncExternalStore } from "react";
 import {
   conversationHeaderControlOrder,
   conversationHeaderTitleVisible,
 } from "@/lib/ui-layout/conversation-header-order";
 import type { EffectivePlace } from "@/lib/place";
 import { useScreenPanelOpen } from "@/lib/screen-panel";
+
+/** #6992: whether this chat is drawn in a bot's window of its own
+ * (BotChatWindow). `artifactWindowSelf` is exposed by that window's preload
+ * (electron/artifact-window-preload.cjs); the preload runs before the page,
+ * so the answer never changes during the window's life and no subscription
+ * is needed. */
+function usePoppedOutWindow(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => typeof window !== "undefined" && (window as { artifactWindowSelf?: unknown }).artifactWindowSelf !== undefined,
+    () => false,
+  );
+}
 
 /** Call overlay strip and the floating bot-pill header (or a side header). */
 export function ChatViewHeader({
@@ -82,6 +96,7 @@ export function ChatViewHeader({
   liveTools: ReadonlySet<string>;
 }) {
   const bots = useStoreSelector((current) => current.bots);
+  const poppedOut = usePoppedOutWindow();
   const conversationHeader = useConversationHeader();
   const sidebarViewport = useSidebarViewport();
   // Re-render when the Screen panel opens or closes so Watch hides itself.
@@ -194,7 +209,11 @@ export function ChatViewHeader({
           a voice mode call docks at the top of the banner stack below */}
       {!side && <>
       <CallOverlay bot={bot} />
-      {(macInset || browser) && <div className="content-topbar-strip" />}
+      {/* #6992: not in a bot's window of its own. The strip reserves the
+          title bar's band for the sidebar's logo row and Pulsatrix Light's
+          navy band; this window has neither, and its title bar already pads
+          past the traffic lights (`.bot-chat-window[data-inset]`, 84px). */}
+      {(macInset || browser) && !poppedOut && <div className="content-topbar-strip" />}
       </>}
       {/* Header */}
       {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : <ChatHeaderBar

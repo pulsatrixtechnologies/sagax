@@ -1937,6 +1937,7 @@ import { createWriteWorkerTurn } from "./index-leaves/writeWorkerTurn.ts";
 import { createInstancesForViewer } from "./index-leaves/instancesForViewer.ts";
 import { createViewerAccountModels } from "./index-leaves/viewerAccountModels.ts";
 import { createBookTurnUsage } from "./index-leaves/bookTurnUsage.ts";
+import { createBackgroundUsage, createBookedOneShot } from "./index-leaves/backgroundUsage.ts";
 import { createResendUserMessage } from "./index-leaves/resendUserMessage.ts";
 import { createPiKitIdentityFor } from "./index-leaves/piKitIdentityFor.ts";
 import { createSendStateFor } from "./index-leaves/sendStateFor.ts";
@@ -7188,6 +7189,8 @@ bindLeafHost({
   get auditCredentialDecision() { return auditCredentialDecisionFor; },
   get noteCredentialServed() { return noteCredentialServed; },
   get botOneShotText() { return botOneShotText; },
+  get backgroundUsage() { return backgroundUsage; },
+  get bookedOneShot() { return bookedOneShot; },
   get botTitleEngine() { return botTitleEngine; },
   get piTurnPerson() { return piTurnPerson; },
   get withPiModelServers() { return withPiModelServers; },
@@ -7752,6 +7755,7 @@ const adminAuditRows = createAdminAuditRows(getLeafHost);
 const usageTriggerFor = createUsageTriggerFor(getLeafHost);
 const orgUsageFacts = createOrgUsageFacts(getLeafHost);
 const bookTurnUsage = createBookTurnUsage(getLeafHost);
+const backgroundUsage = createBackgroundUsage(getLeafHost), bookedOneShot = createBookedOneShot(getLeafHost);
 const resyncOpenCodeProviderKeys = createResyncOpenCodeProviderKeys(getLeafHost);
 const postDesktopPrivateMessage = createPostDesktopPrivateMessage(getLeafHost);
 const applyDesktopMutationTokenMessage = createApplyDesktopMutationTokenMessage(getLeafHost);
@@ -18259,9 +18263,9 @@ function botOneShotText<O extends TextGenerationOptions>(bot: BotRecord, instanc
   return (prompt, options) => oneShotSignIn.run(bot, instance, (access) => call(prompt, { ...options, ...(access ? { access } : {}) } as O));
 }
 /** A thread title's one-shot (generateThreadTitle) on the bot's own engine,
- * signed in as its turn is (#3519). */
+ * signed in as its turn is (#3519), its usage booked (D-20261210-017). */
 function botTitleEngine(bot: BotRecord, instance: ProviderInstance): Pick<ProviderInstance, "generateText"> {
-  return instance.generateText ? { generateText: botOneShotText(bot, instance, instance.generateText.bind(instance)) } : instance;
+  return instance.generateText ? { generateText: bookedOneShot(bot, instance, "title") } : instance;
 }
 function botTextEngine(botId: string, purpose: string): { generateText: (prompt: string, options?: Pick<TextGenerationOptions, "noThinking" | "signal" | "model" | "maxTokens" | "background">) => Promise<string> } | null {
   const bot = store.bot(botId);
@@ -18276,20 +18280,7 @@ function botTextEngine(botId: string, purpose: string): { generateText: (prompt:
     generateText: async (prompt, options) => {
       // a workspace at its spend limit runs no review
       assertWithinBudget(cfg, DATA_DIR);
-      const threadId = `${purpose}-${randomUUID()}`;
-      return generate(prompt, { ...options, ...(purpose === "skill-review" || purpose === "soul-sort" ? { background: true } : {}), model: options?.model ?? defaultModel, onUsage: (usage) => bookTurnUsage({
-        botId: bot.id,
-        botName: bot.name,
-        threadId,
-        instanceId: instance.instanceId,
-        driverKind: instance.driverKind,
-        model: usage.model,
-        input: usage.input ?? 0,
-        output: usage.output ?? 0,
-        ...(usage.cachedInput !== undefined ? { cachedInput: usage.cachedInput } : {}),
-        costUsd: usage.costUsd ?? null,
-        trigger: { kind: "bot", botId: bot.id },
-      }, usage.input !== undefined && usage.output !== undefined) });
+      return generate(prompt, { ...options, ...(purpose === "skill-review" || purpose === "soul-sort" ? { background: true } : {}), model: options?.model ?? defaultModel, onUsage: backgroundUsage(bot, instance, purpose) });
     },
   };
 }

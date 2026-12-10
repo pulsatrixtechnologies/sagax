@@ -150,6 +150,8 @@ describe("artifact window requests", () => {
     expect(sanitizeArtifactWindowRequest({ botId: "bot-a", artifactId: "../x" })).toBeNull();
     expect(sanitizeArtifactWindowRequest({ botId: "bot-a", artifactId: "art_1", x: 1e9, y: 0 })).not.toHaveProperty("at");
     expect(sanitizeArtifactWindowRequest({ botId: "bot-a", artifactId: "art_1" })).not.toHaveProperty("alwaysOnTop");
+    // a window with no title of its own reads "Page", never another kind (D-20261210-009)
+    expect(sanitizeArtifactWindowRequest({ botId: "bot-a", artifactId: "art_1" })).toMatchObject({ title: "Page" });
   });
 
   it("only navigates within its own route", () => {

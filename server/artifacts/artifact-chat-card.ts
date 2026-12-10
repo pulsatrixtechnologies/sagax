@@ -23,9 +23,10 @@ export function findArtifactChatCard(
 }
 
 export function artifactChatCardText(title: string, rev: number, created: boolean): string {
+  // what a bot saves is a page (D-20261210-009): the row never names another kind
   return created
-    ? `Artifact saved: ${title}`
-    : `Artifact updated: ${title} (v${rev})`;
+    ? `Page saved: ${title}`
+    : `Page updated: ${title} (v${rev})`;
 }
 
 export function artifactChatCardRef(artifact: Pick<Artifact, "id" | "title" | "rev">): ArtifactChatCardRef {

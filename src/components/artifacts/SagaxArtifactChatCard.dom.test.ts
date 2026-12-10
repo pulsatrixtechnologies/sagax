@@ -52,7 +52,7 @@ describe("SagaxArtifactChatCard", () => {
       at: 1,
       role: "bot",
       kind: "text",
-      text: "Artifact saved: Sales",
+      text: "Page saved: Sales",
       artifactCard: { artifactId: "art_aaaaaaaaaaaa", title: "Sales", rev },
     } as Message;
     await act(async () => {

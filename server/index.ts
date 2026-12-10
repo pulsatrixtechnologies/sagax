@@ -24669,7 +24669,6 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
           defaultId,
           availability: {
             pages: !confidential,
-            artifacts: !confidential,
             claudeArtifacts: claudeOk,
             ...(claudeOk ? {} : {
               claudeReason: "unavailable" in claude && claude.unavailable === "not_signed_in"

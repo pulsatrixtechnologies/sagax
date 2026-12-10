@@ -1,5 +1,5 @@
-/** Isolated gallery for headless screenshots of the artifact chat card
- * after save_artifact. Not shipped. ?lang=<code>&skin=<id>&width=<px> */
+/** Isolated gallery for headless screenshots of the chat card of a page the
+ * artifact store holds (one that refreshes itself). Not shipped. ?lang=<code>&skin=<id>&width=<px> */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { SagaxArtifactChatCard } from "../components/artifacts/SagaxArtifactChatCard";
@@ -22,7 +22,7 @@ const message = {
   at: 1,
   role: "bot",
   kind: "text",
-  text: `Artifact saved: ${title}`,
+  text: `Page saved: ${title}`,
   artifactCard: { artifactId: "art_aaaaaaaaaaaa", title, rev: 2 },
 } as Message;
 
@@ -57,7 +57,7 @@ createRoot(document.getElementById("root")!).render(
     <div data-gallery-sample="" className="flex min-h-[420px] items-start justify-center bg-app p-8 text-ink" style={{ width }}>
       <div className="w-full max-w-[480px] rounded-2xl border border-hairline/40 bg-panel p-4 shadow-sm">
         <p className="mb-3 text-[12.5px] text-ink-secondary">
-          {lang === "fr" ? "Le bot a enregistré un artefact." : "The bot saved an artifact."}
+          {lang === "fr" ? "Le bot a enregistré une page qui se rafraîchit seule." : "The bot saved a page that refreshes itself."}
         </p>
         <SagaxArtifactChatCard message={message} botId="b1" />
       </div>

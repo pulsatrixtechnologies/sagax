@@ -130,13 +130,13 @@ describe("POST /api/internal/artifacts (the bot's tools)", () => {
     expect(call.chatRows).toHaveLength(1);
     expect(call.chatRows[0]).toMatchObject({
       artifactCard: { artifactId: id, title: "CPU", rev: 1 },
-      text: "Artifact saved: CPU",
+      text: "Page saved: CPU",
     });
     await call({ tool: "update_artifact", args: { artifact_id: id, title: "CPU live" } });
     expect(call.chatRows).toHaveLength(1);
     expect(call.chatRows[0]).toMatchObject({
       artifactCard: { artifactId: id, title: "CPU live" },
-      text: expect.stringContaining("Artifact updated: CPU live"),
+      text: expect.stringContaining("Page updated: CPU live"),
     });
   });
 });

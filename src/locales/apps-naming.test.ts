@@ -1,8 +1,25 @@
-// What a person reads calls a created and published page an "app" (#6464), and
-// the window that adds plugins, skills and servers "Connections", so that "app"
-// names one thing only. Reads the catalogs, not the code. A new string that
-// calls an app a "page" fails here; a string about another kind of page is
-// listed below with its reason.
+// The words a person reads for what a bot makes in Sagax. Reads the
+// catalogs, not the code.
+//
+// CHANGED ON PURPOSE, 2026-12-10 [D-20261210-009], an existing check
+// weakened with its written reason [D-20261206-088]. Until then this file
+// failed any string that called a created page a "page" (#6464: it had to be
+// an "app"). The owner's recorded answer to "which word" reverses that part:
+// app, page and artifact mean the same thing and any of the three may be
+// used; what a bot makes in Sagax is a Sagax page; a Claude artifact is the
+// claude.ai one, made when the person asks for it by name. So the word
+// "page" is no longer forbidden for that object, and the strings that say
+// "app" stay as they are ("My apps" keeps its name, checked below).
+//
+// What this file still protects:
+// - the window that adds plugins, skills and servers is "Connections", and
+//   the account menu entry and its page are "My apps" (#6464);
+// - the list of the other kinds of page (a web page, a page of a PDF, a
+//   sign-in page) stays true: every entry still exists and still reads
+//   "page", so the list keeps telling which strings are not about this object;
+// - new with the decision: no string calls a thing made in Sagax an
+//   "Artifact" as a separate kind. The word stays for a Claude artifact and
+//   for the outputs of a coding run, each listed below with its reason.
 import { readFileSync } from "node:fs";
 
 import { expect, it } from "vitest";
@@ -13,7 +30,9 @@ const fr = read("fr");
 
 const PAGE_WORD = /\bpages?\b/i;
 
-// Keys whose "page" is not an app. A prefix ends with ".".
+const ARTIFACT_WORD = /\bart[ie]facts?\b/i;
+
+// Keys whose "page" is not what a bot makes in Sagax. A prefix ends with ".".
 const OTHER_KINDS: Array<[string, string]> = [
   ["browser.", "a web page in the bot's browser or a login page"],
   ["step.", "the steps 'open a page' and 'read a web page' of the browser tools"],
@@ -57,19 +76,46 @@ const OTHER_KEYS = new Set([
   "pages.apps.moved",
 ]);
 
-const allowed = (key: string) => OTHER_KEYS.has(key) || OTHER_KINDS.some(([prefix]) => key.startsWith(prefix));
+// Keys whose "artifact" is not a thing made in Sagax. A prefix ends with ".".
+const OTHER_ARTIFACTS: Array<[string, string]> = [
+  ["rich.claudeArtifact.", "a Claude artifact: the claude.ai one, through the person's own Claude account"],
+  ["pageTarget.claude_artifact.", "the Claude artifact as a destination the person names"],
+  ["routineReadiness.engine_artifacts", "the claude.ai artifact tools a routine needs"],
+  ["code.panel.", "the outputs of a coding run (files, logs), never a page"],
+];
+const otherArtifact = (key: string) => OTHER_ARTIFACTS.some(([prefix]) => key.startsWith(prefix));
 
-it("no string a person reads calls an app a page, in English or in French", () => {
-  const offending = [
-    ...Object.entries(en).filter(([key, value]) => PAGE_WORD.test(value) && !allowed(key)).map(([key]) => `en ${key}`),
-    ...Object.entries(fr).filter(([key, value]) => PAGE_WORD.test(value) && !allowed(key)).map(([key]) => `fr ${key}`),
-  ];
-  expect(offending).toEqual([]);
+it("the word page names what a bot makes in Sagax, in English and in French (D-20261210-009)", () => {
+  // the card under the bot's answer, its side panel, the command palette and the destination
+  expect([en["artifacts.chatCard.label"], fr["artifacts.chatCard.label"]]).toEqual(["Page", "Page"]);
+  expect([en["artifacts.chatCard.aria"], fr["artifacts.chatCard.aria"]]).toEqual(["Page {title}", "Page {title}"]);
+  expect([en["artifacts.sidePanelAria"], fr["artifacts.sidePanelAria"]]).toEqual(["Page {title}", "Page {title}"]);
+  expect([en["palette.group.artifacts"], fr["palette.group.artifacts"]]).toEqual(["Pages", "Pages"]);
+  expect([en["pageTarget.sagax_page.name"], fr["pageTarget.sagax_page.name"]]).toEqual(["Sagax page", "Page Sagax"]);
+  expect([en["pageTarget.claude_artifact.name"], fr["pageTarget.claude_artifact.name"]]).toEqual(["Claude artifact", "Artefact Claude"]);
 });
 
-it("every exception still exists and still reads a page, so the list does not rot", () => {
+it("no string a person reads calls a thing made in Sagax an artifact, in English or in French", () => {
+  const offending = [
+    ...Object.entries(en).filter(([key, value]) => ARTIFACT_WORD.test(value) && !otherArtifact(key)).map(([key]) => `en ${key}`),
+    ...Object.entries(fr).filter(([key, value]) => ARTIFACT_WORD.test(value) && !otherArtifact(key)).map(([key]) => `fr ${key}`),
+  ];
+  expect(offending).toEqual([]);
+  // Sagax keeps one destination: the second one's strings are gone
+  expect(Object.keys(en).filter((key) => key.startsWith("pageTarget.sagax_artifact"))).toEqual([]);
+});
+
+it("every artifact exception still exists and still reads an artifact, so the list does not rot", () => {
+  const stale = OTHER_ARTIFACTS.map(([prefix]) => prefix).filter((prefix) =>
+    !Object.keys(en).some((key) => key.startsWith(prefix) && (ARTIFACT_WORD.test(en[key]!) || ARTIFACT_WORD.test(fr[key] ?? ""))));
+  expect(stale).toEqual([]);
+});
+
+it("every other kind of page still exists and still reads a page, so the list does not rot", () => {
   const stale = [...OTHER_KEYS].filter((key) => !(key in en) || !PAGE_WORD.test(en[key]!) && !PAGE_WORD.test(fr[key] ?? ""));
   expect(stale).toEqual([]);
+  const gone = OTHER_KINDS.map(([prefix]) => prefix).filter((prefix) => !Object.keys(en).some((key) => key.startsWith(prefix)));
+  expect(gone).toEqual([]);
 });
 
 it("the account menu entry and its page are My apps, and Connect apps is Connections", () => {

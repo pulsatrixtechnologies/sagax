@@ -17,6 +17,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { whenLabel } from "@/lib/schedule-label";
 import { pageTargetKeys } from "@/lib/page-target-copy";
+import { canonicalPageTargetId } from "../../shared/page-targets";
 import {
   answerWithoutPreamble,
   formatQuestionAnswers,
@@ -56,7 +57,12 @@ function localizedPageTargetQuestions(questions: AskQuestion[], card: NonNullabl
   return questions.map((question) => ({
     ...question,
     question: t("pageTarget.question"),
-    options: question.options.map((option) => {
+    // an older card listed two Sagax destinations: the former one is the
+    // Sagax page, shown once (D-20261209-036)
+    options: question.options.filter((option) => {
+      const id = option.id ?? option.label;
+      return canonicalPageTargetId(id) === id || !byId.has(canonicalPageTargetId(id));
+    }).map((option) => {
       const id = option.id ?? option.label;
       const target = byId.get(id);
       if (!target) return option;

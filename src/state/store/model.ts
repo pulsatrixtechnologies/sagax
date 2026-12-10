@@ -594,7 +594,7 @@ export interface Bot {
   proactiveMode?: ProactiveMode;
   /** #2691: direct triggers per channel (shared/direct-triggers.ts). */
   directTriggers?: import("../../../shared/direct-triggers").DirectTriggers;
-  /** #2048: remembered publish target id (sagax_page, sagax_artifact, …). */
+  /** #2048: remembered publish target id (sagax_page, …); the former sagax_artifact reads as sagax_page. */
   pageTargetDefault?: string;
   /** tools this bot may always use without asking */
   alwaysAllow?: string[];

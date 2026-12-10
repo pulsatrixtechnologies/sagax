@@ -753,9 +753,40 @@ optional `design_system`, `design_tokens`), stored and versioned by
   removable); the top bar's Download saves the HTML export (#4099). Iteration stays in the same conversation
   (`proposePageCard` appends to the thread): never a new thread.
 - Bot knowledge: guide `designs` (scripts/self-knowledge/guides.ts) and one
-  line in `PAGE_TARGET_PROMPT` (a design skips choose_page_target).
+  line in `PAGE_TARGET_PROMPT` (a design is a Sagax page too, made at once).
+
+## One creation path (D-20261209-036, D-20261210-009)
+
+A bot asked for an app, a page or an artifact makes a Sagax page: the three
+words mean the same thing, and `propose_page` is the tool. Rules:
+
+- One Sagax destination (`shared/page-targets.ts`): `sagax_page`. The former
+  `sagax_artifact` id (a remembered default, an older card) reads as it. No
+  card asks between two Sagax objects; only a target registered later can
+  raise the choice card. `claude_artifact` is a target the person names
+  (intent `claude_artifact`): made only then, and it says why when the
+  person's Claude account is not there.
+- `choose_page_target` is in no tool list; the name stays callable where
+  `propose_page` is offered (`shared/agent-tool-renames.ts`
+  `RETIRED_AGENT_TOOLS`) and answers with the Sagax page.
+- An old `save_artifact` call makes the page `propose_page` makes, through
+  the page's own route (`server/drivers/agents-call-artifacts.ts`): a private
+  draft, nothing published, no link. What a page does not do yet
+  (`shared/artifacts.ts` `artifactOnlyNeeds`: a source re-run on an interval
+  while private, the data bridge `window.sagax.data` / `onData`, a pin or a
+  window the bot sets itself) and a room stay with the artifact store below,
+  which keeps doing them. That page reads "Page" on its card, in its side
+  panel, in the palette and in the bot's own words.
+- The words (`src/locales/apps-naming.test.ts`): what a bot makes in Sagax is
+  a "page" ("Sagax page" beside a Claude artifact); strings that say "app"
+  stay; no string calls it an "Artifact".
+- Next lots: move the stored artifacts into the page registry, one refresh
+  mechanism, the same bar and share on every entry, the native surfaces.
 
 ## Artifacts: saved widgets that refresh without a turn (2026-10-16)
+
+Since the one creation path above, this store holds the pages that need
+their own refresh and the ones saved before; a person reads them as pages.
 
 A bot saves a widget as an artifact (`save_artifact`, `update_artifact`,
 `list_artifacts`, `delete_artifact`; `server/artifacts/artifacts.ts`,

@@ -4,6 +4,7 @@ import { SettingsModal } from "../components/SettingsModal";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { DefaultBotSettings } from "../components/NewBotDialog";
 import { BotWizard } from "../components/bot-wizard/BotWizard";
+import { DeveloperBotCard } from "../components/settings/DeveloperBotCard";
 import { StoreProvider, api, useStore, type Bot } from "../state/store";
 import { applySkin } from "../lib/skins";
 import { loadLocale } from "../lib/i18n";
@@ -19,6 +20,7 @@ function Fixture() {
   const bot = state.bots.find((candidate) => candidate.id === state.selectedId) ?? state.bots[0];
   const [saved, setSaved] = useState<Bot[]>([]);
   const [delayReads, setDelayReads] = useState(false);
+  const [perBot, setPerBot] = useState(false);
   const toggleDelay = () => { slowReads = !slowReads; setDelayReads(slowReads); };
   useEffect(() => {
     // Delay reads after taking their snapshot to reproduce stale responses.
@@ -79,6 +81,10 @@ function Fixture() {
     <DefaultBotSettings />
     <button className="rounded bg-control px-3 py-2" onClick={() => dispatch({ type: "toggleNewBot", open: true })}>Configure new bot</button>
     {state.botWizard && <BotWizard />}
+    {/* The per-bot card of General > Advanced is kept in code and not drawn there (M-20261208-050, M-20261208-051);
+        this page draws it so its tool selection keeps a renderer check (scripts/testing/tool-selection-ui.e2e.test.ts). */}
+    <button className="rounded bg-control px-3 py-2" onClick={() => setPerBot(!perBot)}>Show per-bot settings</button>
+    {perBot && <section className="my-4 max-w-3xl"><DeveloperBotCard /></section>}
     {state.error && <p role="alert" className="text-danger">{state.error}</p>}
     <pre aria-label="Saved profiles" className="my-4 whitespace-pre-wrap">{JSON.stringify(saved.map(({ id, name, description, soul }) => ({ id, name, description, soul })), null, 2)}</pre>
     {state.settingsOpen && bot && <BotSettingsDialog key={bot.id} bot={bot} />}

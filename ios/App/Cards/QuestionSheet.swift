@@ -78,7 +78,7 @@ struct QuestionSheetHeader: View {
                 CardMarkdown(source: title)
                     .foregroundStyle(colors.ink)
             } else {
-                Text(title)
+                CardRecordText(text: title)
                     .font(colors.font(14, .semibold))
                     .foregroundStyle(colors.ink)
             }
@@ -171,10 +171,35 @@ struct QuestionSheetRow: View {
     }
 
     var body: some View {
-        Button {
-            Haptics.selection()
-            action()
-        } label: {
+        // M-20261210-001: a row that names a record. A link inside a Button's
+        // label cannot be tapped, so this row answers by its own tap and the
+        // chip in its words keeps its own: a tap on a reference opens the
+        // record and never picks the row. A row without a record is the same
+        // Button as before.
+        if RecordLinks.holdsLink(label) || RecordLinks.holdsLink(detail) {
+            words
+                .onTapGesture {
+                    guard !(settled || disabled) else { return }
+                    Haptics.selection()
+                    action()
+                }
+                .padding(.horizontal, -8)
+                .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
+        } else {
+            Button {
+                Haptics.selection()
+                action()
+            } label: {
+                words
+            }
+            .buttonStyle(QuestionSheetRowStyle(colors: colors))
+            .disabled(settled || disabled)
+            .padding(.horizontal, -8)
+            .accessibilityAddTraits(on ? [.isSelected] : [])
+        }
+    }
+
+    private var words: some View {
             HStack(alignment: .center, spacing: 12) {
                 if multi { box } else { keyBadge }
                 if let symbol = Self.systemIcon(for: icon) {
@@ -184,7 +209,7 @@ struct QuestionSheetRow: View {
                         .frame(width: 18, height: 18)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(label)
+                    CardRecordText(text: label)
                         .font(colors.font(13.5))
                         .foregroundStyle(colors.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -211,11 +236,6 @@ struct QuestionSheetRow: View {
             .contentShape(Rectangle())
             // Settled-unpicked and unavailable options (#2048) share the same dim.
             .opacity((settled && !on) || (disabled && !on && !quiet) ? 0.45 : 1)
-        }
-        .buttonStyle(QuestionSheetRowStyle(colors: colors))
-        .disabled(settled || disabled)
-        .padding(.horizontal, -8)
-        .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 
     private var keyBadge: some View {
@@ -309,7 +329,7 @@ struct QuestionSheetNote: View {
 
     var body: some View {
         Label {
-            Text(text)
+            CardRecordText(text: text)
                 .font(colors.font(12.5))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)

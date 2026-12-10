@@ -7,6 +7,9 @@ import SwiftUI
 
 struct CardMarkdown: View {
     let source: String
+    /// M-20261210-001: read-only words (a needs-you item): nothing in them
+    /// runs or loads, a record chip still opens its sheet.
+    var inert = false
     @EnvironmentObject private var session: Session
     @Environment(\.recordAsk) private var recordAsk
     @State private var sheet: RecordSheetItem?
@@ -16,7 +19,7 @@ struct CardMarkdown: View {
             guard let ref = RecordLinks.parse(url.absoluteString) else { return .systemAction(url) }
             sheet = RecordSheetItem(ref: ref, label: RecordLinks.label(of: url.absoluteString, in: source))
             return .handled
-        })
+        }, inert: inert)
         .fixedSize(horizontal: false, vertical: true)
         .sheet(item: $sheet) { item in
             RecordCardSheet(start: item)

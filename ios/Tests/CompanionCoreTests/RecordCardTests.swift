@@ -87,6 +87,69 @@ final class RecordCardTests: XCTestCase {
         XCTAssertNil(RecordLinks.chipText(text: nil, recordText: nil))
     }
 
+    // MARK: a card's plain field (M-20261210-001)
+
+    func testACardFieldIsReadInWordsAndRecordsOnly() {
+        let ref = RecordRef(product: "nimbus_desk", kind: "ticket", id: "48151")
+        let link = "[#48151](sagax://record/nimbus_desk/ticket/48151)"
+        XCTAssertEqual(RecordLinks.parts(of: "Close \(link) now"), [.text("Close "), .record(label: "#48151", ref: ref), .text(" now")])
+        // another link, bold and a list stay the characters they are
+        let other = "See [the guide](https://example.com/guide), **bold** and - a list"
+        XCTAssertEqual(RecordLinks.parts(of: other), [.text(other)])
+        XCTAssertEqual(RecordLinks.parts(of: "\(other) \(link)"), [.text("\(other) "), .record(label: "#48151", ref: ref)])
+        // a label's escaped brackets are read back
+        XCTAssertEqual(RecordLinks.parts(of: "[A \\[note\\]](sagax://record/nimbus_desk/ticket/48151)"), [.record(label: "A [note]", ref: ref)])
+        // an address that does not parse keeps its label alone, never the address
+        XCTAssertEqual(RecordLinks.parts(of: "[#1](sagax://record/BAD) end"), [.text("#1"), .text(" end")])
+        XCTAssertEqual(RecordLinks.parts(of: ""), [.text("")])
+    }
+
+    func testOnlyAFieldWithARecordLinkIsDrawnWithChips() {
+        XCTAssertTrue(RecordLinks.holdsLink("Close [#48151](sagax://record/nimbus_desk/ticket/48151)"))
+        XCTAssertFalse(RecordLinks.holdsLink("Close #48151"))
+        XCTAssertFalse(RecordLinks.holdsLink("[the guide](https://example.com/guide)"))
+        XCTAssertFalse(RecordLinks.holdsLink("[#1](sagax://record/BAD)"))
+        XCTAssertFalse(RecordLinks.holdsLink(nil))
+    }
+
+    // MARK: the tap target on a card (M-20261210-001)
+
+    /// A link inside a Button's label cannot be tapped. Every card field that
+    /// may name a record is drawn by one of the two views that open the
+    /// record sheet, and a row that names a record is never a Button around
+    /// its words: its reference opens the record, the row's own tap picks it.
+    func testACardsRecordReferenceIsNeverInsideAButtonLabel() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let read = { (file: String) in try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8) }
+        let sheet = try read("App/Cards/QuestionSheet.swift")
+        let row = try XCTUnwrap(sheet.range(of: "if RecordLinks.holdsLink(label) || RecordLinks.holdsLink(detail) {"))
+        let button = try XCTUnwrap(sheet.range(of: "} else {\n            Button {", range: row.upperBound..<sheet.endIndex))
+        let linked = String(sheet[row.upperBound..<button.lowerBound])
+        XCTAssertTrue(linked.contains(".onTapGesture"), "a row that names a record answers by its own tap")
+        XCTAssertFalse(linked.contains("Button {"), "a row that names a record is not a Button around its words")
+        XCTAssertTrue(sheet.contains("CardRecordText(text: label)"), "an option's label draws its record reference")
+        // the fields that were plain text and may name a record
+        for (file, field) in [
+            ("App/Cards/AskFactsTableView.swift", "CardRecordText(text: fact.value)"),
+            ("App/Cards/QuestionSheet.swift", "CardRecordText(text: title)"),
+            ("App/Cards/QuestionSheet.swift", "CardRecordText(text: text)"),
+            ("App/Cards/AttentionCardView.swift", "CardMarkdown(source: item.text, inert: true)"),
+            ("App/Cards/ApprovalDock.swift", "CardRecordText(text: heading(pending))"),
+            ("App/Cards/ApprovalDock.swift", "CardRecordText(text: Self.plainLine(card, risk: risk))"),
+            ("App/Cards/ApprovalDetailSheet.swift", "CardRecordText(text: line)"),
+            ("App/Desktop/DesktopTranscript.swift", "CardRecordText(text: summary)"),
+        ] {
+            XCTAssertTrue(try read(file).contains(field), "\(file) draws \(field)")
+        }
+        // the one view that opens the sheet from plain words: only a record link is a link in it
+        let words = try read("App/Cards/CardRecordText.swift")
+        XCTAssertTrue(words.contains("RecordLinks.parts(of: text)"))
+        XCTAssertTrue(words.contains("RecordCardSheet(start: item)"))
+        XCTAssertTrue(words.contains("Text(verbatim: text)"), "words without a record stay the plain Text they were")
+        XCTAssertFalse(words.contains("MarkdownText("), "plain words are never read as Markdown")
+    }
+
     // MARK: the products that may open
 
     func testARecordOpensOnlyWhenThePersonHoldsItsProductAndKind() throws {

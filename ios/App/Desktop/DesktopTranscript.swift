@@ -721,7 +721,7 @@ struct DesktopApprovalHeading: View {
                 .frame(height: 20)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: title)
+                CardRecordText(text: title)
                     .font(theme.font(14, .semibold))
                     .foregroundStyle(theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -734,7 +734,7 @@ struct DesktopApprovalHeading: View {
                             Text(verbatim: "·").accessibilityHidden(true)
                         }
                         if let summary {
-                            Text(verbatim: summary)
+                            CardRecordText(text: summary)
                                 .lineLimit(2)
                                 .accessibilityIdentifier("approval-summary")
                         }

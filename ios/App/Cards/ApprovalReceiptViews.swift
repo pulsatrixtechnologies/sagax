@@ -521,7 +521,7 @@ struct PhoneApprovalFold: View {
             if open {
                 if let text {
                     ScrollView(.vertical) {
-                        Text(text)
+                        CardRecordText(text: text)
                             .font(Theme.mono(12))
                             .foregroundStyle(Theme.attentionText)
                             .textSelection(.enabled)

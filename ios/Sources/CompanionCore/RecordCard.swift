@@ -131,6 +131,38 @@ public enum RecordLinks {
         guard let recordText, let text else { return text }
         return withoutLinks(recordText) == text ? recordText : text
     }
+
+    /// A card's plain field in parts (M-20261210-001): its words as written,
+    /// and each record link it holds. Nothing else is read in it: another
+    /// link, bold or a list stays the characters it is. A record address that
+    /// does not parse keeps its label alone, as in a bubble.
+    public static func parts(of text: String) -> [RecordTextPart] {
+        guard text.contains("://"), text.range(of: prefix, options: .caseInsensitive) != nil else { return [.text(text)] }
+        var out: [RecordTextPart] = []
+        var last = text.startIndex
+        for match in link.matches(in: text, options: [], range: NSRange(text.startIndex..., in: text)) {
+            guard let whole = Range(match.range, in: text), let labelRange = Range(match.range(at: 1), in: text),
+                  let hrefRange = Range(match.range(at: 2), in: text) else { continue }
+            if whole.lowerBound > last { out.append(.text(String(text[last..<whole.lowerBound]))) }
+            let label = String(text[labelRange]).replacingOccurrences(of: #"\\([\\\[\]])"#, with: "$1", options: .regularExpression)
+            if let ref = parse(String(text[hrefRange])) { out.append(.record(label: label, ref: ref)) } else { out.append(.text(label)) }
+            last = whole.upperBound
+        }
+        if last < text.endIndex { out.append(.text(String(text[last...]))) }
+        return out
+    }
+
+    /// Whether these words hold a record link a card draws as a chip.
+    public static func holdsLink(_ text: String?) -> Bool {
+        guard let text else { return false }
+        return parts(of: text).contains { if case .record = $0 { return true } else { return false } }
+    }
+}
+
+/// One part of a card's plain field: its words, or a record it names.
+public enum RecordTextPart: Equatable, Sendable {
+    case text(String)
+    case record(label: String, ref: RecordRef)
 }
 
 // MARK: - The card

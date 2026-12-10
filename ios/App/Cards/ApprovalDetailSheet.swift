@@ -46,7 +46,7 @@ struct ApprovalDetailSheet: View {
                     .padding(.top, 6)
 
                 if let line = description {
-                    Text(verbatim: line)
+                    CardRecordText(text: line)
                         .font(Theme.Font.body)
                         .foregroundStyle(Theme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -82,7 +82,7 @@ struct ApprovalDetailSheet: View {
                         .padding(.top, 28)
                         .padding(.bottom, 8)
                     ScrollView(.vertical) {
-                        Text(verbatim: detail)
+                        CardRecordText(text: detail)
                             .font(Theme.mono(13))
                             .foregroundStyle(Theme.textSecondary)
                             .textSelection(.enabled)

@@ -66,7 +66,7 @@ struct ApprovalDock: View {
                         .frame(height: 20)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(heading(pending))
+                        CardRecordText(text: heading(pending))
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Theme.attentionText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -175,7 +175,7 @@ struct ApprovalDock: View {
                 PhoneRiskMark(risk: risk)
                 Text(verbatim: "·").foregroundStyle(Theme.attentionSecondary).accessibilityHidden(true)
             }
-            Text(verbatim: Self.plainLine(card, risk: risk))
+            CardRecordText(text: Self.plainLine(card, risk: risk))
                 .foregroundStyle(Theme.attentionSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -197,7 +197,7 @@ struct ApprovalDock: View {
 
     private func detailBlock(_ text: String) -> some View {
         ScrollView(.vertical) {
-            Text(text)
+            CardRecordText(text: text)
                 .font(Theme.mono(12))
                 .foregroundStyle(Theme.attentionText)
                 .textSelection(.enabled)

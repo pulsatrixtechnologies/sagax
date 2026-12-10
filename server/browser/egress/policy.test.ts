@@ -1,7 +1,7 @@
 import { BlockList } from "node:net";
 import { describe, expect, it } from "vitest";
 
-import { addressClass, allowList, browserEgressConfigSchema, namesThisMachine, parseAllowEntry, REFUSAL_TEXT, refusalFor, refusalText, type EgressHost, type EgressRules } from "./policy.ts";
+import { addressClass, allowList, browserEgressConfigSchema, namesThisMachine, parseAllowEntry, REFUSAL_TEXT, refusalFor, refusalText, refusedAddress, type EgressHost, type EgressRules } from "./policy.ts";
 
 // A public address this machine holds, and its LAN address.
 const own = new BlockList();
@@ -191,25 +191,95 @@ describe("names that mean this machine", () => {
 });
 
 describe("refusalText", () => {
-  it("names the benchmarking range and the resolver to fix for an address in 198.18.0.0/15", () => {
-    const text = refusalText("reserved", "198.18.0.1");
-    expect(text).toContain("198.18.0.0/15");
-    expect(text.toLowerCase()).toContain("fake-ip");
-    expect(text.toLowerCase()).toContain("dns");
-    expect(text.toLowerCase()).toContain("docker");
-    expect(text.toLowerCase()).toContain("allow");
+  const plain = REFUSAL_TEXT.reserved;
+  const hinted = refusalText("reserved", "198.18.0.1");
+  // Every form of an address in 198.18.0.0/15: its edges, IPv4-mapped, NAT64 and 6to4, with a zone.
+  const inside = [
+    "198.18.0.0", "198.18.0.1", "198.19.255.255", "::ffff:198.18.0.1", "::ffff:c612:1", "::ffff:198.19.255.255",
+    "64:ff9b::198.18.0.1", "64:ff9b::c613:ffff", "2002:c612:1::1", "2002:c613:ffff::1", "2002:c612:1::1%en0",
+  ];
+  // The addresses next to the range, in the same forms, and other reserved ones.
+  const outside = [
+    "198.17.255.255", "198.20.0.0", "::ffff:198.17.255.255", "::ffff:198.20.0.0", "64:ff9b::198.17.255.255",
+    "64:ff9b::198.20.0.0", "2002:c611:ffff::1", "2002:c614:0::1", "224.0.0.251", "255.255.255.255", "0.0.0.0",
+    "ff02::1", "2001::1", "64:ff9b:1::1", "64:ff9b:1::198.18.0.1",
+  ];
+
+  it("names the range and the resolver to fix for an address in 198.18.0.0/15, in plain words", () => {
+    expect(hinted).not.toBe(plain);
+    for (const words of ["198.18.0.0/15", "Fake-IP DNS resolver", "VPN", "Docker container", "comes from that resolver, not from the site", "fix the resolver", "check what the name resolves to"]) {
+      expect(hinted, words).toContain(words);
+    }
+    expect(hinted).not.toMatch(/class|allow|turn off|disable/i);
+    for (const address of inside) expect(refusalText("reserved", address), address).toBe(hinted);
   });
 
-  it("keeps the current text for every other reserved address", () => {
-    for (const address of ["224.0.0.251", "255.255.255.255", "ff02::1", "2001::1", "64:ff9b:1::1"]) {
-      expect(refusalText("reserved", address), address).toBe(REFUSAL_TEXT.reserved);
+  it("speaks of the allow-list only for a caller that has one, and never says to open it", () => {
+    const withList = refusalText("reserved", "198.18.0.1", { allowList: true });
+    expect(withList.startsWith(hinted)).toBe(true);
+    expect(withList.slice(hinted.length)).toBe("; an entry in browserEngine.egress.allow, the browser's allow-list, does not open this range");
+    expect(refusalText("reserved", "198.18.0.1", { allowList: false })).toBe(hinted);
+    expect(refusalText("reserved", "224.0.0.251", { allowList: true })).toBe(plain);
+  });
+
+  it("keeps the text static: the address picks the wording and is never part of it", () => {
+    for (const address of inside) {
+      for (const text of [refusalText("reserved", address), refusalText("reserved", address, { allowList: true })]) {
+        expect(text.replace("198.18.0.0/15", ""), address).not.toMatch(/\d+\.\d+\.\d+\.\d+|[0-9a-f]*:[0-9a-f:]+/i);
+      }
     }
+  });
+
+  it("keeps the current text for every address outside the range", () => {
+    for (const address of outside) {
+      expect(refusalText("reserved", address), address).toBe(plain);
+      expect(refusalText("reserved", address, { allowList: true }), address).toBe(plain);
+    }
+    expect(refusalText("reserved")).toBe(plain);
     expect(refusalText("metadata", "169.254.169.254")).toBe(REFUSAL_TEXT.metadata);
   });
 
-  it("is unchanged for the other refusals", () => {
+  it("is unchanged for the other refusals, whatever the address", () => {
     for (const refusal of ["omb", "this-computer", "local-network", "link-local", "metadata", "rebinding"] as const) {
-      expect(refusalText(refusal, "10.0.0.5"), refusal).toBe(REFUSAL_TEXT[refusal]);
+      for (const address of ["10.0.0.5", "198.18.0.1", undefined]) {
+        expect(refusalText(refusal, address, { allowList: true }), refusal).toBe(REFUSAL_TEXT[refusal]);
+      }
     }
+  });
+
+  it("does not throw on a malformed address, and gives it the plain text", () => {
+    const malformed = ["", " ", "198.18", "198.18.0.256", "198.18.0.1/15", "198.18.0.1:443", "[198.18.0.1]", "example.com", "%", "%en0", "::ffff:198.18.0", "64:ff9b::198.18.0.999", "2002:zzzz::1", ":::", "198.18.0.1\n"];
+    for (const address of malformed) expect(refusalText("reserved", address, { allowList: true }), JSON.stringify(address)).toBe(plain);
+    for (const address of [undefined, null, 0, {}, []] as unknown as string[]) expect(refusalText("reserved", address)).toBe(plain);
+  });
+
+  // The range is written twice in policy.ts: in the list that decides (`RESERVED`) and in the one the wording
+  // reads. This fails when either moves without the other.
+  it("gives the hint exactly where the decision classes the address reserved for being in the range", () => {
+    for (const address of inside) expect(addressClass(address, own), address).toBe("reserved");
+    for (const address of ["198.17.255.255", "198.20.0.0", "::ffff:198.17.255.255", "::ffff:198.20.0.0", "64:ff9b::198.17.255.255", "64:ff9b::198.20.0.0", "2002:c611:ffff::1", "2002:c614:0::1"]) {
+      expect(addressClass(address, own), address).toBe("public");
+    }
+  });
+});
+
+describe("refusedAddress", () => {
+  const list = (...addresses: string[]) => addresses.map((address) => ({ address }));
+
+  it("is the first address of the refused class, which is where the decision stopped", async () => {
+    const addresses = list("93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c", "198.18.0.7", "224.0.0.251");
+    expect(await decide("server", "example.com:443", addresses.map(({ address }) => address))).toBe("reserved");
+    expect(refusedAddress("reserved", addresses, own)).toBe("198.18.0.7");
+    expect(refusedAddress("reserved", list("224.0.0.251", "198.18.0.7"), own)).toBe("224.0.0.251");
+    expect(refusedAddress("metadata", list("93.184.215.14", "169.254.169.254"), own)).toBe("169.254.169.254");
+    expect(refusedAddress("link-local", list("fe80::1%en0"), own)).toBe("fe80::1%en0");
+  });
+
+  it("names none for a refusal that is not an address class, an unknown one, or no address", () => {
+    for (const refusal of ["omb", "this-computer", "local-network", "rebinding", "error", "public", ""]) {
+      expect(refusedAddress(refusal, list("10.0.0.5", "127.0.0.1", "198.18.0.7"), own), refusal).toBeUndefined();
+    }
+    expect(refusedAddress("reserved", [], own)).toBeUndefined();
+    expect(refusedAddress("reserved", list("93.184.215.14"), own)).toBeUndefined();
   });
 });

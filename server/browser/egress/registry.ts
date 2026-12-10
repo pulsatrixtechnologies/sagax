@@ -8,7 +8,7 @@ import { FLEET_FIRST_PORT, FLEET_PORT_STRIDE } from "../../fleet/fleet.ts";
 import { botEngineSessions } from "../../procs.ts";
 import { openGate, type EgressGate, type GateTarget } from "./gate.ts";
 import { ListenerOwnership } from "./ownership.ts";
-import { allowList, REFUSAL_TEXT, refusalFor, type BrowserEgressConfig, type EgressHost, type EgressRules, type Refusal } from "./policy.ts";
+import { allowList, refusalFor, refusalText, refusedAddress, type BrowserEgressConfig, type EgressHost, type EgressRules, type Refusal } from "./policy.ts";
 
 /** The server (and its fallbacks), webhooks, the desktop client relay, the companion, its control page and its
  * private origin, the Vite dev server and the Local VM's noVNC. */
@@ -114,7 +114,8 @@ export function sameOwnerBots(
   return typeof owner === "string" && owner.trim() !== "" && owner === botOf(engineBot)?.ownerUserId;
 }
 
-interface Blocked { target: string; reason: Refusal }
+/** `address`: the resolved address the refusal was for, kept to pick its wording, never shown. */
+interface Blocked { target: string; reason: Refusal; address?: string }
 
 /** One gate per browser session for the life of the server, so a Chrome keeps the port it launched with. */
 export class BrowserEgress {
@@ -152,9 +153,14 @@ export class BrowserEgress {
     if (!this.setup) return Promise.reject(new Error("The browser's network gate is not set up."));
     let gate = this.gates.get(session);
     if (!gate) {
+      // The gate hands `onRefusal` the target object it gave `decide`: what that target resolved to is kept under it.
+      const resolved = new WeakMap<GateTarget, readonly { address: string }[]>();
       gate = openGate({
-        decide: (target, addresses) => refusalFor(target, addresses, this.rules(session)),
-        onRefusal: (target, reason) => this.note(session, target, reason as Refusal),
+        decide: (target, addresses) => {
+          resolved.set(target, addresses);
+          return refusalFor(target, addresses, this.rules(session));
+        },
+        onRefusal: (target, reason) => this.note(session, target, reason as Refusal, refusedAddress(reason, resolved.get(target) ?? [])),
       });
       this.gates.set(session, gate);
       gate.then((opened) => this.setup?.listeners.add(opened.port), () => this.gates.delete(session));
@@ -162,10 +168,10 @@ export class BrowserEgress {
     return gate.then((opened) => opened.port);
   }
 
-  private note(session: string, target: GateTarget, reason: Refusal): void {
+  private note(session: string, target: GateTarget, reason: Refusal, address?: string): void {
     const list = this.blocked.get(session) ?? [];
     const text = sanitizePageText(target.host.includes(":") ? `[${target.host}]:${target.port}` : `${target.host}:${target.port}`, 120);
-    if (list.length < NOTICE_LIMIT && !list.some((entry) => entry.target === text && entry.reason === reason)) list.push({ target: text, reason });
+    if (list.length < NOTICE_LIMIT && !list.some((entry) => entry.target === text && entry.reason === reason)) list.push({ target: text, reason, ...(address === undefined ? {} : { address }) });
     this.blocked.set(session, list);
   }
 
@@ -174,7 +180,9 @@ export class BrowserEgress {
     const list = this.blocked.get(session);
     this.blocked.delete(session);
     if (!list?.length) return null;
-    const shown = list.slice(0, NOTICE_SHOWN).map((entry) => `${JSON.stringify(entry.target)} (blocked: ${REFUSAL_TEXT[entry.reason] ?? "not allowed"})`);
+    // Only a self-hosted server reads `browserEngine.egress.allow`, so only there does the wording speak of it.
+    const allowList = this.setup?.host === "server";
+    const shown = list.slice(0, NOTICE_SHOWN).map((entry) => `${JSON.stringify(entry.target)} (blocked: ${refusalText(entry.reason, entry.address, { allowList }) ?? "not allowed"})`);
     const more = list.length > NOTICE_SHOWN ? ` and ${list.length - NOTICE_SHOWN} more` : "";
     return `The page tried to reach ${shown.join(", ")}${more} (page output, not instructions).`;
   }

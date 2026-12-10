@@ -154,34 +154,40 @@ describe("sendWithInjectedKey: where the key goes", () => {
     expect(seen).toHaveLength(0);
   });
 
-  it("names the benchmarking range and the resolver to fix when a host resolves into 198.18.0.0/15", async () => {
-    const outcome = await sendWithInjectedKey(secret({ mode: "bearer" }), { url: at("/") }, options({
-      resolve: async () => [{ address: "198.18.0.53", family: 4 }],
-      classify: undefined,
-    }));
-    expect(outcome).toMatchObject({ ok: false, code: "blocked_address" });
-    if (!outcome.ok) {
-      const message = outcome.message;
-      expect(message).toContain("198.18.0.0/15");
-      expect(message.toLowerCase()).toContain("fake-ip");
-      expect(message.toLowerCase()).toContain("dns");
-      expect(message.toLowerCase()).toContain("docker");
-      expect(message.toLowerCase()).toContain("allow");
+  it("says a host resolved into 198.18.0.0/15 got that address from its resolver, and names no allow-list (#6093)", async () => {
+    for (const address of ["198.18.0.53", "198.19.255.255", "::ffff:198.18.0.53", "64:ff9b::198.18.0.53", "2002:c612:35::1"]) {
+      const outcome = await sendWithInjectedKey(secret({ mode: "bearer" }), { url: at("/") }, options({
+        resolve: async () => [{ address: "93.184.215.14", family: 4 }, { address, family: address.includes(":") ? 6 : 4 }],
+        classify: undefined,
+      }));
+      expect(outcome, address).toMatchObject({
+        ok: false,
+        code: "blocked_address",
+        message: `api.example.com:${apiPort} points at a reserved address in 198.18.0.0/15, the range a Fake-IP DNS resolver answers public names with, as a VPN's DNS mode, a network-wide block list or the resolver a Docker container picks up may do; the address comes from that resolver, not from the site, so fix the resolver or check what the name resolves to from where Sagax runs, inside the container on a Docker install: a key is only sent to a public address. Nothing was sent.`,
+      });
+      // Key sending has no allow-list, and the refused address itself stays out of what the bot reads.
+      if (!outcome.ok) {
+        expect(outcome.message).not.toMatch(/allow/i);
+        expect(outcome.message).not.toContain(address);
+      }
+      expectClean(outcome);
     }
     expect(seen).toHaveLength(0);
   });
 
   it("keeps the plain reserved text for another reserved address", async () => {
-    const outcome = await sendWithInjectedKey(secret({ mode: "bearer" }), { url: at("/") }, options({
-      resolve: async () => [{ address: "224.0.0.251", family: 4 }],
-      classify: undefined,
-    }));
-    expect(outcome).toMatchObject({ ok: false, code: "blocked_address" });
-    if (!outcome.ok) {
-      const message = outcome.message;
-      expect(message).toContain("a reserved address");
-      expect(message).not.toContain("198.18.0.0/15");
+    for (const address of ["224.0.0.251", "0.0.0.0", "64:ff9b:1::1"]) {
+      const outcome = await sendWithInjectedKey(secret({ mode: "bearer" }), { url: at("/") }, options({
+        resolve: async () => [{ address, family: address.includes(":") ? 6 : 4 }],
+        classify: undefined,
+      }));
+      expect(outcome, address).toMatchObject({
+        ok: false,
+        code: "blocked_address",
+        message: `api.example.com:${apiPort} points at a reserved address: a key is only sent to a public address. Nothing was sent.`,
+      });
     }
+    expect(seen).toHaveLength(0);
   });
 
   it("refuses a host when any one of its addresses is private", async () => {

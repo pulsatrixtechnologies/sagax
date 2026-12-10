@@ -1,4 +1,5 @@
 import type { WidgetRoot } from "../../shared/widget.ts";
+import { presentationRefusal, unknownPresentationRefusal } from "../../shared/widget-presentations.ts";
 import { isCodeChangeWidget, parseCodeChangeInput } from "../../shared/widget-code-change.ts";
 // The agents tools that draw a card in the chat: the Watcher's legacy options
 // card and the two widget tools (agents-widget-tools.ts). They live here
@@ -266,8 +267,10 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
   const widget = args.widget;
   const proposal = isCodeChangeWidget(widget);
   const requested = routineScheduleWidgetId(widget);
+  const unknown = unknownPresentationRefusal(widget, requested !== undefined);
+  if (unknown) return { text: unknown, isError: true };
   const parsed = proposal ? parseCodeChangeInput(widget) : requested ? undefined : parseWidgetInput(widget);
-  if (parsed && !parsed.ok) return { text: parsed.error, isError: true };
+  if (parsed && !parsed.ok) return { text: presentationRefusal(widget, parsed.error), isError: true };
   const updating = name === "update_widget";
   if (updating && (typeof args.widget_id !== "string" || !args.widget_id.trim())) {
     return { text: "widget_id: is required, the id show_widget returned.", isError: true };

@@ -154,6 +154,36 @@ describe("sendWithInjectedKey: where the key goes", () => {
     expect(seen).toHaveLength(0);
   });
 
+  it("names the benchmarking range and the resolver to fix when a host resolves into 198.18.0.0/15", async () => {
+    const outcome = await sendWithInjectedKey(secret({ mode: "bearer" }), { url: at("/") }, options({
+      resolve: async () => [{ address: "198.18.0.53", family: 4 }],
+      classify: undefined,
+    }));
+    expect(outcome).toMatchObject({ ok: false, code: "blocked_address" });
+    if (!outcome.ok) {
+      const message = outcome.message;
+      expect(message).toContain("198.18.0.0/15");
+      expect(message.toLowerCase()).toContain("fake-ip");
+      expect(message.toLowerCase()).toContain("dns");
+      expect(message.toLowerCase()).toContain("docker");
+      expect(message.toLowerCase()).toContain("allow");
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it("keeps the plain reserved text for another reserved address", async () => {
+    const outcome = await sendWithInjectedKey(secret({ mode: "bearer" }), { url: at("/") }, options({
+      resolve: async () => [{ address: "224.0.0.251", family: 4 }],
+      classify: undefined,
+    }));
+    expect(outcome).toMatchObject({ ok: false, code: "blocked_address" });
+    if (!outcome.ok) {
+      const message = outcome.message;
+      expect(message).toContain("a reserved address");
+      expect(message).not.toContain("198.18.0.0/15");
+    }
+  });
+
   it("refuses a host when any one of its addresses is private", async () => {
     const outcome = await sendWithInjectedKey(secret({ mode: "bearer" }), { url: at("/") }, options({
       resolve: async () => [{ address: "93.184.215.14", family: 4 }, { address: "10.1.2.3", family: 4 }],

@@ -1,7 +1,7 @@
 import { BlockList } from "node:net";
 import { describe, expect, it } from "vitest";
 
-import { addressClass, allowList, browserEgressConfigSchema, namesThisMachine, parseAllowEntry, refusalFor, type EgressHost, type EgressRules } from "./policy.ts";
+import { addressClass, allowList, browserEgressConfigSchema, namesThisMachine, parseAllowEntry, REFUSAL_TEXT, refusalFor, refusalText, type EgressHost, type EgressRules } from "./policy.ts";
 
 // A public address this machine holds, and its LAN address.
 const own = new BlockList();
@@ -187,5 +187,29 @@ describe("names that mean this machine", () => {
   it("are address literals and localhost names", () => {
     for (const host of ["127.0.0.1", "::1", "10.0.0.5", "localhost", "LOCALHOST", "localhost.", "app.localhost", "a.b.localhost."]) expect(namesThisMachine(host), host).toBe(true);
     for (const host of ["example.com", "localhost.example.com", "mylocalhost", "localtest.me"]) expect(namesThisMachine(host), host).toBe(false);
+  });
+});
+
+describe("refusalText", () => {
+  it("names the benchmarking range and the resolver to fix for an address in 198.18.0.0/15", () => {
+    const text = refusalText("reserved", "198.18.0.1");
+    expect(text).toContain("198.18.0.0/15");
+    expect(text.toLowerCase()).toContain("fake-ip");
+    expect(text.toLowerCase()).toContain("dns");
+    expect(text.toLowerCase()).toContain("docker");
+    expect(text.toLowerCase()).toContain("allow");
+  });
+
+  it("keeps the current text for every other reserved address", () => {
+    for (const address of ["224.0.0.251", "255.255.255.255", "ff02::1", "2001::1", "64:ff9b:1::1"]) {
+      expect(refusalText("reserved", address), address).toBe(REFUSAL_TEXT.reserved);
+    }
+    expect(refusalText("metadata", "169.254.169.254")).toBe(REFUSAL_TEXT.metadata);
+  });
+
+  it("is unchanged for the other refusals", () => {
+    for (const refusal of ["omb", "this-computer", "local-network", "link-local", "metadata", "rebinding"] as const) {
+      expect(refusalText(refusal, "10.0.0.5"), refusal).toBe(REFUSAL_TEXT[refusal]);
+    }
   });
 });

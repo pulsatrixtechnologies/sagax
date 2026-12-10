@@ -36,6 +36,22 @@ function subnets(entries: ReadonlyArray<readonly [string, number]>): BlockList {
   return list;
 }
 
+// The benchmarking range a Fake-IP DNS resolver answers public names with, so a public site arrives here and is
+// refused as a reserved address; an allow-list entry never opens a reserved class, so the fix is the resolver.
+const FAKE_IP = subnets([["198.18.0.0", 15]]);
+
+/** The text a refusal shows for `address`, which may hold the address itself. */
+export function refusalText(refusal: Refusal, address: string): string {
+  const text = REFUSAL_TEXT[refusal];
+  if (refusal === "reserved" && FAKE_IP.check(address, family(address))) {
+    return `a reserved address in 198.18.0.0/15, the range a Fake-IP DNS resolver answers public names with ` +
+      `(a VPN's DNS, a network-wide block list, often the resolver a Docker container picks up); an entry on the ` +
+      `allow-list never opens a reserved class, so fix that resolver, and on a Docker install check what the name ` +
+      `resolves to from inside the container`;
+  }
+  return text;
+}
+
 const LOOPBACK = subnets([["127.0.0.0", 8], ["::1", 128]]);
 // ::/96 (IPv4-compatible, which also holds the unspecified address), local-use NAT64 and Teredo carry an
 // IPv4 address a translator may route to without checking it.

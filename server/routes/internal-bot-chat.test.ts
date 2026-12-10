@@ -498,6 +498,8 @@ describe("POST /retry-thread of the Primary Bot's own failed request", () => {
   // thread it opens on a teammate records no person (it reads as the bot owner's), so the person's rule alone would
   // refuse the retry of that person's own failed request.
   const opened = (botId: string, threadId: string) => ({ botId, name: "Opener", kind: "work" as const, threadId, at: 1 });
+  // coordinate_bots with thread "new" stamps the opener with no kind
+  const fresh = (botId: string, threadId: string) => ({ botId, name: "Opener", threadId, at: 1 });
   const shared = (peer: Partial<Thread>) => ({
     owner: "ada",
     threads: {
@@ -509,7 +511,10 @@ describe("POST /retry-thread of the Primary Bot's own failed request", () => {
   it.each([
     ["the work thread it opened from this conversation", 200, { openedBy: opened(BOT.id, "t-1") }],
     ["that person's own conversation with the teammate", 200, { ownerPrincipalId: "beck" }],
+    ["a new thread it opened from this conversation", 200, { openedBy: fresh(BOT.id, "t-1") }],
     ["a work thread it opened from another person's conversation", 404, { openedBy: opened(BOT.id, "t-0") }],
+    ["a new thread it opened from another person's conversation", 404, { openedBy: fresh(BOT.id, "t-0") }],
+    ["a new thread another bot opened from a thread of that id", 404, { openedBy: fresh("bot-3", "t-1") }],
     ["a work thread another bot opened from a thread of that id", 404, { openedBy: opened("bot-3", "t-1") }],
     ["a thread it opened that records another person", 404, { openedBy: opened(BOT.id, "t-1"), ownerPrincipalId: "ada" }],
     ["the bot owner's own conversation with the teammate", 404, {}],

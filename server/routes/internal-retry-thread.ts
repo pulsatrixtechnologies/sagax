@@ -43,10 +43,12 @@ export async function handleRetryThread(opened: OpenedBotChat): Promise<typeof P
   // thread of the person its own conversation belongs to, never another person's conversation with that bot
   const owner = recordedBotOwner({ ownerUserId: target.ownerUserId });
   const personOf = (own: string) => threadOwner(store.taskByThread(from.id, own), recordedBotOwner({ ownerUserId: from.ownerUserId }) ?? owner ?? "");
-  // the work thread this Primary Bot opened from a conversation of that same person records no person (it reads as
-  // the bot owner's): the request that failed there is still that person's to ask again
+  // a thread this Primary Bot opened from a conversation of that same person, as its work thread or as a new
+  // thread (which records no kind), records no person (it reads as the bot owner's): the request that failed
+  // there is still that person's to ask again
   const opener = task.openedBy;
-  const ownWork = !task.ownerPrincipalId && opener?.kind === "work" && opener.botId === from.id && Boolean(opener.threadId) && personOf(opener.threadId!) === personOf(fromThreadId);
+  const itsOwn = opener?.kind === "work" || (opener !== undefined && opener.kind === undefined);
+  const ownWork = !task.ownerPrincipalId && itsOwn && opener!.botId === from.id && Boolean(opener!.threadId) && personOf(opener!.threadId!) === personOf(fromThreadId);
   if (owner && !ownWork && threadOwner(task, owner) !== personOf(fromThreadId)) {
     return json(res, 404, { error: "no such thread on that bot" });
   }

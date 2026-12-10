@@ -21,6 +21,9 @@ export interface StdioStartEndDetail {
   exitCode?: number | null;
   signal?: string | null;
   stderr?: string;
+  /** Where the start was when it ran out of time (the relay's own note, no
+   * paths): shown when the process left no exit code. */
+  phase?: string;
 }
 
 /** Status and optional scrubbed stderr for notices and the connections row. */
@@ -160,7 +163,7 @@ export function stdioStartStatus(detail: StdioStartEndDetail): string {
     return typeof code === "number" ? `signal ${signal} (exit code ${code})` : `signal ${signal}`;
   }
   if (typeof code === "number") return `exit code ${code}`;
-  return "exited";
+  return detail.phase ? `no answer, ${detail.phase}` : "exited";
 }
 
 /** Structured status and scrubbed tail for notices and the connections row. */
@@ -204,9 +207,36 @@ export function stdioStartLogFragment(detail: StdioStartEndDetail, secrets: stri
     ? `signal ${signal}`
     : typeof code === "number"
       ? `exit ${code}`
-      : "exited";
+      : detail.phase ? `no answer, ${detail.phase}` : "exited";
   const first = detail.stderr
     ? scrubStdioStartText(detail.stderr, secrets).split("\n").map((line) => line.trim()).filter(Boolean)[0]
     : undefined;
   return first ? `${status}: ${first.slice(0, 200)}` : status;
+}
+
+/** Where a start is, for the failure line when it never answers. */
+export interface StartTrace {
+  startedAt: number;
+  stage: "plugin files" | "environment" | "first answer";
+  stageAt: number;
+  /** Seconds spent in each finished stage. */
+  spent: string[];
+}
+
+export function startTrace(now: number): StartTrace {
+  return { startedAt: now, stage: "plugin files", stageAt: now, spent: [] };
+}
+
+export function traceStage(trace: StartTrace | undefined, stage: StartTrace["stage"], now: number): void {
+  if (!trace) return;
+  trace.spent.push(`${trace.stage} ${Math.max(0, Math.round((now - trace.stageAt) / 1000))} s`);
+  trace.stage = stage;
+  trace.stageAt = now;
+}
+
+/** One short sentence: the stage it was in and what the earlier ones took. */
+export function describeStartTrace(trace: StartTrace, now: number): string {
+  const total = Math.max(0, Math.round((now - trace.startedAt) / 1000));
+  const earlier = trace.spent.length ? ` (${trace.spent.join(", ")})` : "";
+  return `${total} s in, stopped at: ${trace.stage}${earlier}`;
 }

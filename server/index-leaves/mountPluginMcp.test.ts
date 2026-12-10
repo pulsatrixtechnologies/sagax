@@ -182,5 +182,25 @@ describe("plugin stdio warm mount order and taken names (#5976)", () => {
     expect(Object.keys(integrations.custom ?? {})).toEqual(["notes"]);
     expect((integrations.custom as { notes: { args: string[] } }).notes.args).toEqual(["notes"]);
   });
-});
 
+  it("a built-in server's start never waits on the plugin copy; a plugin's still does [D-20261209-029]", async () => {
+    const h: any = warmHost([{ name: "notes", kept: false }]);
+    const builtin = { name: "rea", spec: stdio("/opt/sagax/rea/bin/node"), scope: "bot", key: "builtin:rea", plugin: "rea", dir: "" };
+    const list = [...h.scopedPluginMcp(), builtin];
+    h.scopedPluginMcp = () => list;
+    const befores: Record<string, unknown> = {};
+    h.stdioRelay.warm = (input: { server: string; before?: unknown }) => { befores[input.server] = input.before; };
+    await createMountPluginMcp(() => h)({}, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "me" });
+    expect(befores.rea).toBeUndefined();
+    expect(typeof befores.notes).toBe("function");
+  });
+
+  it("an organisation-declared server (dir empty, not built-in) keeps its plugin copy [D-20261209-029]", async () => {
+    const h: any = warmHost([]);
+    h.scopedPluginMcp = () => [{ name: "decl", spec: stdio("/usr/bin/decl"), scope: "organization", key: "org:capability:x", plugin: "rea", dir: "" }];
+    const befores: Record<string, unknown> = {};
+    h.stdioRelay.warm = (input: { server: string; before?: unknown }) => { befores[input.server] = input.before; };
+    await createMountPluginMcp(() => h)({}, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "me" });
+    expect(typeof befores.decl).toBe("function");
+  });
+});

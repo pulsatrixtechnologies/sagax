@@ -46,7 +46,10 @@ function publicGroupState(record: GroupRecord): WireGroup {
     // The room works while any of its tasks does, a background goal's too:
     // the sidebar, a call and Stop read this.
     working: host.groupIsWorking(record) || openHandoffs.length > 0,
-    memberProfiles: host.groupMemberProfiles(group)
+    memberProfiles: host.groupMemberProfiles(group),
+    // #7048: which engine each member runs on, so a person who does not own
+    // it can be told whether it opens a picture she pastes
+    memberEngines: host.groupMemberEngines(group)
   };
 }
   return publicGroupState;

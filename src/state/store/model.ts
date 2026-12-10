@@ -261,9 +261,9 @@ export interface Group extends GroupPicture {
   turnTiming?: WireTurnTiming;
   /** True for the whole orchestrated run, including hand-offs between members. */
   working?: boolean;
-  /** Every bot in the room as each person in it sees it, whoever owns it
-   * (shared/bot-public-profile.ts): read through groupMemberBots. */
-  memberProfiles?: BotPublicProfile[];
+  /** Every bot in the room as each person in it sees it (shared/bot-public-profile.ts), read
+   * through groupMemberBots; #7048 adds the engine each runs on (shared/room-member-engines.ts). */  memberProfiles?: BotPublicProfile[];
+  memberEngines?: import("../../../shared/room-member-engines").RoomMemberEngines;
   /** the room's shared desk — where member turns run their shell tools,
    * overriding each member's own folder; absent = each member's own */
   cwd?: string;

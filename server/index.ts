@@ -50,6 +50,7 @@ import { settledChipLabel } from "./waits/waiting-chip.ts";
 import { legacyWaitStillHeld } from "./waits/legacy-wait.ts";
 import { groupOwnerId, ownsGroup, unlistedOwnRooms, type GroupActor } from "./groups/group-ownership.ts";
 import { groupLeftFrameAllowed } from "./groups/group-leave.ts";
+import { groupMemberEngines } from "./groups/group-member-engines.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -2700,6 +2701,7 @@ bindLeafHost({
   get newestQuestionCard() { return newestQuestionCard; },
   get readCursor() { return readCursor; },
   get groupMemberProfiles() { return groupMemberProfiles; },
+  get groupMemberEngines() { return (group: { memberIds: readonly string[] }) => groupMemberEngines(store, group); },
   get groupMemberBotAvailability() { return groupMemberBotAvailability; },
   get groupProviderHandshakeStarted() { return groupProviderHandshakeStarted; },
   get groupProviderHandshakeSettled() { return groupProviderHandshakeSettled; },

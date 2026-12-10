@@ -17,6 +17,8 @@ function project(record: Record<string, unknown>) {
     roomMemberContexts: { forThread: () => null },
     groupIsWorking: () => false,
     groupMemberProfiles: () => [],
+    groupMemberEngines: (group: { memberIds: readonly string[] }) =>
+      Object.fromEntries(group.memberIds.map((id) => [id, `engine-${id}`])),
   };
   const publicGroupState = createPublicGroupState(() => host) as (group: Record<string, unknown>) => Record<string, unknown>;
   return publicGroupState({ id: "crew", threadId: "t-crew", name: "Crew", memberIds: [], ...record });
@@ -31,5 +33,15 @@ describe("publicGroupState: the group's picture", () => {
     const wire = project({});
     expect(Object.hasOwn(wire, "avatarUrl")).toBe(true);
     expect(wire.avatarUrl).toBeNull();
+  });
+
+  // #7048: a person who does not own a member sees it through its public
+  // profile, which names no engine, yet the composer must be able to judge
+  // whether the bot that answers her paste can open a picture. The room
+  // announces which engine each member runs on; only that id, never a
+  // setting of the member.
+  it("names the engine each member runs on, by bot id (#7048)", () => {
+    const wire = project({ memberIds: ["scout"] });
+    expect(wire.memberEngines).toEqual({ scout: "engine-scout" });
   });
 });

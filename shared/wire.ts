@@ -1864,10 +1864,10 @@ export interface WireGroup extends GroupPicture {
   /** True while any member (or hand-off) is mid-turn. Computed at
    * projection time, never persisted. */
   working: boolean;
-  /** Each bot in the room as every person in it sees it (name, label,
-   * look), whoever owns it: never its settings or other threads. Computed
-   * at projection time (shared/bot-public-profile.ts). */
-  memberProfiles?: BotPublicProfile[];
+  /** Each bot in the room as each person in it sees it (shared/
+   * bot-public-profile.ts), the engine it runs on (#7048, shared/
+   * room-member-engines.ts). Computed at projection time. */  memberProfiles?: BotPublicProfile[];
+  memberEngines?: import("./room-member-engines.ts").RoomMemberEngines;
   /** A direct-message channel's turn ceiling. Null on the wire means the
    * global group limit. Channel conversations store theirs on each task. */
   turnTimeoutMinutes?: number | null;

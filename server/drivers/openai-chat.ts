@@ -21,7 +21,7 @@ import { createWarmToolSessions } from "./openai-chat-tools-warm.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { turnClockNote, turnClockNow } from "../turns/turn-clock.ts";
 import { effortForTurn } from "../turns/turn-effort.ts";
-import { createSentTurns, emptySentReplay, placeSentTurn, sentTurn, type SentReplay, type SentTurn } from "./openai-chat-replay.ts";
+import { createSentTurns, emptySentReplay, placeSentTurn, replayedMessages, sentTo, sentTurn, type SentReplay, type SentTurn } from "./openai-chat-replay.ts";
 
 export { ModelUnsupportedError } from "./openai-chat-completion.ts";
 
@@ -49,7 +49,8 @@ interface DeliveredUserMessage {
    * none), so an identical text sent elsewhere later is not mistaken for it. */
   after: string;
   /** The turn exactly as it went out, recall and tool rounds included, for a
-   * server that keeps a prefix cache (openai-chat-replay.ts). */
+   * server that keeps a prefix cache, with the bot, model, account and
+   * speaker it went to: replayed to those only (openai-chat-replay.ts). */
   exact?: SentTurn;
 }
 
@@ -220,10 +221,14 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
    * stored transcript holds only what the person typed, while the request
    * carried the turn text (the clock) and maybe a context note; replaying
    * the stored text would rewrite history the provider has cached. In memory
-   * only: after a restart a thread replays as stored, as it always did. */
+   * only: after a restart a thread replays as stored, as it always did. A
+   * thread's records go when it is deleted or its sessions are forgotten,
+   * and its kept sent forms when one of its messages is removed
+   * (adapter.forgetThread), besides the least recently sent thread past
+   * MAX_DELIVERED_THREADS. */
   const delivered = new Map<string, DeliveredUserMessage[]>();
   /** What each running turn sent, and whether this server reads from a prefix cache (openai-chat-replay.ts). */
-  const sentTurns = createSentTurns();
+  const sentTurns = createSentTurns(delivered);
   /** "Always allow this session" grants by thread and bot: the exact tools a
    * person allowed one bot for the rest of the conversation. A room runs
    * every member on the room's thread, and one bot's allow is not another's.
@@ -268,7 +273,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
 
   const seesImages = (turn: SendTurnInput) =>
     options.imageInput?.(turn.model || options.models().default) ?? true;
-  const messagesFor = (turn: SendTurnInput): OpenAIChatMessage[] => {
+  const messagesFor = (turn: SendTurnInput, apiKey: string): OpenAIChatMessage[] => {
     // The system message is the head of the resent prefix, so only the
     // stable half belongs there: a volatile edit must not re-price the
     // tools, instructions and transcript the provider already cached.
@@ -279,12 +284,14 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     // history does not already end on the current copy. Automatic recall
     // informed its own turn only and is not replayed, nor are a turn's tool
     // rounds, except to a server that keeps a prefix cache: there each turn
-    // is replayed as it went out (openai-chat-replay.ts).
+    // is replayed as it went out, to the bot, model, account and speaker
+    // that received it and to no other (openai-chat-replay.ts).
     const halves = promptHalves(turn);
     const transcript = turn.transcript ?? [];
     const model = turn.model || options.models().default;
+    const to = sentTo(turn, model, apiKey);
     const replay = replayDelivered(transcript, delivered.get(turn.threadId) ?? [],
-      sentTurns.asSent(turn.botId, model, turn.contextWindow ?? options.models().options.find((option) => option.id === model)?.contextWindow));
+      sentTurns.asSent(to, turn.contextWindow ?? options.models().options.find((option) => option.id === model)?.contextWindow));
     const volatile = halves.volatile.trim();
     // Only the sections that changed ride when the replayed notes hold a
     // known copy of each (2026-10-19 perf parity, point 4).
@@ -302,7 +309,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     const content = options.computerUse && seesImages(turn) ? chatUserContent(userTurn) : textOnly(userTurn.text);
     const kept = turn.recalled ? turn.text.replace(`${turn.recalled}\n\n`, "") : turn.text;
     const replayed = textOnly(withContextNote(note, kept));
-    const exact = sentTurn({ botId: turn.botId, model, content, replayed });
+    const exact = sentTurn({ to, content, replayed });
     const record: DeliveredUserMessage = {
       text: kept,
       sent: replayed,
@@ -315,15 +322,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     delivered.set(turn.threadId, [...replay.matched, record]);
     if (delivered.size > MAX_DELIVERED_THREADS) delivered.delete(delivered.keys().next().value!);
     const system = halves.stable ?? turn.system;
-    const request = sentTurns.sent({ role: "user", content }, exact);
-    return [
-      ...(system ? [{ role: "system" as const, content: system }] : []),
-      ...transcript.flatMap((message, index): OpenAIChatMessage[] => replay.sent.skipped.has(index) ? [] : [
-        { role: message.role, content: replay.sent.user.get(index) ?? replay.content.get(index) ?? message.text },
-        ...(replay.sent.rounds.get(index) ?? []),
-      ]),
-      request,
-    ];
+    const request = sentTurns.sent({ role: "user", content }, exact, replay.matched.length > 0);
+    return replayedMessages(system, transcript, replay.content, replay.sent, request);
   };
 
   /** Before each model call of a turn, the clock read again: a turn that
@@ -432,6 +432,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       },
       hasSession: (threadId) => active.has(threadId),
       releaseWarmSession: (threadId) => releaseWarm(threadId),
+      forgetThread: sentTurns.forget,
       stopAll: async () => {
         const turns = [...active.values()];
         for (const turn of turns) turn.abort.abort();

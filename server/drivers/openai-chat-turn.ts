@@ -65,7 +65,8 @@ export type OpenAIChatSendTurnDeps<Config> = {
   active: Map<string, OpenAIChatActiveTurn>;
   warmThreads: Set<string>;
   warmToolSessions: WarmToolSessions;
-  messagesFor: (turn: SendTurnInput) => OpenAIChatMessage[];
+  /** The request of a turn; `apiKey` is the key its calls go out under, the account a later replay is matched on. */
+  messagesFor: (turn: SendTurnInput, apiKey: string) => OpenAIChatMessage[];
   unsupportedModels: Set<string>;
   nextModel: (tried: ReadonlySet<string>) => string | undefined;
   sessionGrants: Map<string, Set<string>>;
@@ -799,7 +800,7 @@ export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Con
     const reused = warmThreads.has(turn.threadId);
     if (turn.keepWarm === true) rememberWarm(turn.threadId);
     const abort = new AbortController();
-    const messages = messagesFor(turn);
+    const messages = messagesFor(turn, apiKey);
     // This turn's own request: a smaller resend (chat-size-limit.ts) keeps it whole.
     const request = messages.at(-1)!;
     const retainImages = chatImageBudget();

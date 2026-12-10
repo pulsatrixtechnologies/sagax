@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { RuntimeEvent, SendTurnInput } from "../contracts.ts";
+import type { RuntimeEvent, SendTurnInput, TurnAccessInput } from "../contracts.ts";
 import { smallerResend } from "./chat-size-limit.ts";
 import type { OpenAIChatMessage } from "./openai-chat-message.ts";
-import { keepSentRounds, MAX_SENT_TURN_BYTES, sentTurn, sentTurnBudget } from "./openai-chat-replay.ts";
+import { accountOf, CACHE_LOST_AFTER_TURNS, createSentTurns, keepSentRounds, MAX_SENT_TURN_BYTES, sentTo, sentTurn, sentTurnBudget, type SentTurn } from "./openai-chat-replay.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
 const dirs: string[] = [];
@@ -21,6 +21,13 @@ afterEach(() => {
 
 type Entry = { role: "user" | "assistant"; text: string };
 type Body = { model: string; messages: OpenAIChatMessage[]; tools?: unknown[] };
+/** One person of the conversation, on a key of their own. */
+type Speaker = { principalId: string; access: TurnAccessInput };
+const speaker = (name: string, key: string): Speaker => ({
+  principalId: name,
+  access: { via: "speaker-key", identity: name, environment: { SAGAX_PERSONAL_PROVIDER_KEY: key } },
+});
+const toolResults = (body: Body) => body.messages.filter((message) => message.role === "tool");
 
 /** One tool, `look`, whose result is the text it is given (or "found"). */
 function toolServer(): { command: string; args: string[]; env: Record<string, string> } {
@@ -54,9 +61,11 @@ const digest = (reply: string) => `[What Fixture did in an earlier turn: · no t
 /** A scripted server and the harness side of a conversation: what the app
  * stores after each turn (what the person typed, the reply, the work digest)
  * is what the next turn gets back as its transcript. */
-async function conversation(options: { cached?: number | null; window?: number } = {}) {
+async function conversation(options: { cached?: number | null | (() => number | null); window?: number } = {}) {
   const bodies: Body[] = [];
-  const cached = options.cached === undefined ? 512 : options.cached;
+  /** The key each request went out under, beside `bodies`. */
+  const keys: string[] = [];
+  const cachedNow = () => typeof options.cached === "function" ? options.cached() : options.cached === undefined ? 512 : options.cached;
   let calls = 0;
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     if (!String(input).endsWith("/chat/completions")) {
@@ -64,6 +73,8 @@ async function conversation(options: { cached?: number | null; window?: number }
     }
     const body = JSON.parse(String(init?.body)) as Body;
     bodies.push(body);
+    keys.push((new Headers(init?.headers).get("authorization") ?? "").replace(/^Bearer /, ""));
+    const cached = cachedNow();
     const last = body.messages.at(-1)!;
     const wantsTool = last.role === "user" && typeof last.content === "string" && /use the tool(?: with (\d+) bytes)?/i.exec(last.content);
     const usage = { prompt_tokens: 1000, completion_tokens: 5, ...(cached === null ? {} : { prompt_tokens_details: { cached_tokens: cached } }) };
@@ -97,7 +108,7 @@ async function conversation(options: { cached?: number | null; window?: number }
   let settled = 0;
   /** Send one turn the way the app does, wait for it, then store it. Returns
    * the messages of the turn's last request. */
-  const say = async (typed: string, extra: { recalled?: string; minute?: string; botId?: string; model?: string; store?: boolean; transcript?: Entry[] } = {}) => {
+  const say = async (typed: string, extra: { recalled?: string; minute?: string; botId?: string; model?: string; store?: boolean; transcript?: Entry[] } & Partial<Speaker> = {}) => {
     const stamped = CLOCK(extra.minute ?? String(settled).padStart(2, "0")) + typed;
     const turn: SendTurnInput = {
       threadId: "thread-prefix",
@@ -105,6 +116,8 @@ async function conversation(options: { cached?: number | null; window?: number }
       text: extra.recalled ? `${extra.recalled}\n\n${stamped}` : stamped,
       ...(extra.recalled ? { recalled: extra.recalled } : {}),
       ...(extra.model ? { model: extra.model } : {}),
+      ...(extra.principalId ? { principalId: extra.principalId } : {}),
+      ...(extra.access ? { access: extra.access } : {}),
       system: "Standing rules.\n\nMemory: likes tea.",
       systemStable: "Standing rules.",
       systemVolatile: "Memory: likes tea.",
@@ -130,7 +143,9 @@ async function conversation(options: { cached?: number | null; window?: number }
     }
     return bodies.at(-1)!;
   };
-  return { say, bodies, transcript, done: () => instance.dispose() };
+  /** Every request that went out under `key`. */
+  const under = (key: string) => bodies.filter((_, index) => keys[index] === key);
+  return { say, bodies, under, transcript, forget: (gone: "thread" | "message") => instance.adapter.forgetThread!("thread-prefix", gone), done: () => instance.dispose() };
 }
 
 /** The bytes a server reads: every message of `before`, in order, at the head of `after`. */
@@ -250,6 +265,114 @@ describe("a server with a prefix cache is replayed each turn as it was sent", ()
     await chat.done();
   }, 30_000);
 
+  it("a change of account under the same model replays as stored from the change on", async () => {
+    const chat = await conversation();
+    const before = speaker("person-a", "key-before");
+    const after = speaker("person-a", "key-after");
+    await chat.say("hello", before);
+    await chat.say("use the tool", { ...before, recalled: RECALL("first note") });
+    expect(toolResults(await chat.say("thanks", before))).toHaveLength(1);
+    // Same person, same bot, same model name: only the account the key belongs to changed.
+    const switched = await chat.say("and now?", after);
+    expect(toolResults(switched)).toEqual([]);
+    expect(JSON.stringify(switched.messages)).not.toContain("first note");
+    // The new account's own turns replay as sent from here on; the earlier account's stay as stored.
+    const tooled = await chat.say("use the tool", after);
+    const next = await chat.say("so?", after);
+    expectBytePrefix(tooled, next);
+    expect(toolResults(next)).toHaveLength(1);
+    const underNewKey = JSON.stringify(chat.under("key-after").map((body) => body.messages));
+    expect(chat.under("key-after").length).toBeGreaterThan(0);
+    expect(underNewKey).not.toContain("first note");
+    expect(underNewKey).not.toContain("call_1");
+    expect(underNewKey).toContain("call_2");
+    await chat.done();
+  }, 60_000);
+
+  it("in a room, one speaker's turn never carries another speaker's tool rounds or recall as sent", async () => {
+    const chat = await conversation();
+    const first = speaker("person-a", "key-a");
+    const second = speaker("person-b", "key-b");
+    await chat.say("hello", first);
+    await chat.say("use the tool", { ...first, recalled: RECALL("a note of the first speaker") });
+    // One thread, one bot, the same model: the second speaker's turn runs under their own key.
+    const other = await chat.say("what did it find?", second);
+    expect(toolResults(other)).toEqual([]);
+    expect(JSON.stringify(other.messages)).not.toContain("a note of the first speaker");
+    // The first speaker's next turn still gets their own turn back as it was sent.
+    const again = await chat.say("thanks", first);
+    expect(toolResults(again)).toHaveLength(1);
+    expect(JSON.stringify(again.messages)).toContain("a note of the first speaker");
+    // The speaker decides, not only the key: a third person on the first speaker's key gets the stored form too.
+    const third = await chat.say("and me?", speaker("person-c", "key-a"));
+    expect(toolResults(third)).toEqual([]);
+    expect(JSON.stringify(third.messages)).not.toContain("a note of the first speaker");
+    const underOtherKey = JSON.stringify(chat.under("key-b").map((body) => body.messages));
+    expect(chat.under("key-b").length).toBeGreaterThan(0);
+    expect(underOtherKey).not.toContain("call_1");
+    expect(underOtherKey).not.toContain("a note of the first speaker");
+    await chat.done();
+  }, 60_000);
+
+  it("a turn whose stored reply was edited replays whole as stored: no text twice, no round, no recall", async () => {
+    const chat = await conversation();
+    await chat.say("hello");
+    await chat.say("use the tool", { recalled: RECALL("first note") });
+    // The stored copy of the text the tool round carried no longer says what was sent (edited, redacted or cut).
+    const at = chat.transcript.findIndex((entry) => entry.text === "Looking it up.");
+    chat.transcript[at] = { role: "assistant", text: "Looking it up. [part removed]" };
+    const next = await chat.say("thanks");
+    expect(toolResults(next)).toEqual([]);
+    expect(next.messages.some((message) => message.tool_calls?.length)).toBe(false);
+    expect(next.messages.filter((message) => message.content === "Looking it up.")).toEqual([]);
+    expect(next.messages.filter((message) => message.content === "Looking it up. [part removed]")).toHaveLength(1);
+    expect(JSON.stringify(next.messages.slice(0, -1))).not.toContain("first note");
+    await chat.done();
+  }, 30_000);
+
+  it("a server that stops reading from its cache gets the shorter replay again, and the as-sent one back once it reads again", async () => {
+    let cached: number | null = 512;
+    const chat = await conversation({ cached: () => cached });
+    await chat.say("hello");
+    await chat.say("use the tool", { recalled: RECALL("first note") });
+    expect(toolResults(await chat.say("thanks"))).toHaveLength(1);
+    cached = 0;
+    // The turns of the run itself still get the replay: one turn with nothing read back is ordinary.
+    for (let turn = 1; turn <= CACHE_LOST_AFTER_TURNS; turn++) expect(toolResults(await chat.say(`still there ${turn}?`))).toHaveLength(1);
+    const lost = await chat.say("and now?");
+    expect(toolResults(lost)).toEqual([]);
+    expect(JSON.stringify(lost.messages.slice(0, -1))).not.toContain("first note");
+    // Nothing is kept of a tool turn while the server reads nothing back.
+    await chat.say("use the tool");
+    cached = 512;
+    expect(toolResults(await chat.say("back?"))).toEqual([]);
+    // It read from its cache again: turns from here on replay as sent, the rounds dropped at the loss stay dropped.
+    const tooled = await chat.say("use the tool");
+    const next = await chat.say("thanks again");
+    expectBytePrefix(tooled, next);
+    expect(toolResults(next)).toHaveLength(1);
+    await chat.done();
+  }, 90_000);
+
+  it("a removed message drops the thread's kept sent forms and keeps its notes; a deleted thread drops every record", async () => {
+    const chat = await conversation();
+    const first = await chat.say("hello");
+    await chat.say("use the tool", { recalled: RECALL("first note") });
+    chat.forget("message");
+    const next = await chat.say("thanks");
+    expect(toolResults(next)).toEqual([]);
+    expect(JSON.stringify(next.messages.slice(0, -1))).not.toContain("first note");
+    // The first message still goes out as it was sent, its note included: the request stays a prefix up to the turn that lost its form.
+    const firstUser = (body: Body) => body.messages.find((message) => message.role === "user")!.content;
+    expect(firstUser(first)).not.toBe("hello");
+    expect(firstUser(next)).toBe(firstUser(first));
+    chat.forget("thread");
+    const after = await chat.say("one more");
+    expect(firstUser(after)).toBe("hello");
+    expect(toolResults(after)).toEqual([]);
+    await chat.done();
+  }, 60_000);
+
   it("spends a quarter of a known window at most", () => {
     expect(sentTurnBudget(undefined)).toBe(MAX_SENT_TURN_BYTES);
     expect(sentTurnBudget(262_144)).toBe(MAX_SENT_TURN_BYTES);
@@ -258,7 +381,8 @@ describe("a server with a prefix cache is replayed each turn as it was sent", ()
 });
 
 describe("what is kept of a finished turn", () => {
-  const sent = () => sentTurn({ botId: "bot-1", model: "m", content: "note\n\nrecall\n\nhello", replayed: "note\n\nhello" })!;
+  const to = sentTo({ botId: "bot-1", principalId: "person-a" }, "m", "fixture-key");
+  const sent = () => sentTurn({ to, content: "note\n\nrecall\n\nhello", replayed: "note\n\nhello" })!;
   const call = (id: string, content: string | null = null): OpenAIChatMessage => ({ role: "assistant", content, tool_calls: [{ id, type: "function", function: { name: "fx_look", arguments: "{}" } }] });
   const result = (id: string): OpenAIChatMessage => ({ role: "tool", tool_call_id: id, content: JSON.stringify({ ok: true, result: "found" }) });
 
@@ -286,7 +410,81 @@ describe("what is kept of a finished turn", () => {
   });
 
   it("never keeps a message with pictures as sent", () => {
-    expect(sentTurn({ botId: "bot-1", model: "m", content: [{ type: "text", text: "see" }], replayed: "see" })).toBeUndefined();
+    expect(sentTurn({ to, content: [{ type: "text", text: "see" }], replayed: "see" })).toBeUndefined();
+  });
+
+  it("records the speaker and a one-way mark of the key, never the key", () => {
+    expect(to).toEqual({ botId: "bot-1", model: "m", account: accountOf("fixture-key"), speaker: "person-a" });
+    expect(accountOf("fixture-key")).not.toBe(accountOf("another-key"));
+    expect(JSON.stringify(sent())).not.toContain("fixture-key");
+  });
+
+  it("keeps no tool round until the server has read from its cache, and lets them go when it stops", () => {
+    const delivered = new Map<string, Array<{ exact?: SentTurn }>>();
+    const turns = createSentTurns(delivered);
+    const rounds = [call("a", "Looking."), result("a")];
+    const run = (cachedInput: number | undefined, follows = true) => {
+      const request: OpenAIChatMessage = { role: "user", content: "hello" };
+      const exact = sent();
+      delivered.set("thread-1", [...(delivered.get("thread-1") ?? []), { exact }]);
+      turns.sent(request, exact, follows);
+      turns.ended({ request, rounds, model: "m2", ok: true, ...(cachedInput === undefined ? {} : { cachedInput }) });
+      return exact;
+    };
+    // No cached token reported yet: the full tool results are not held, the model that answered still is.
+    const early = run(undefined);
+    expect(turns.cacheSeen).toBe(false);
+    expect(early.rounds).toBeUndefined();
+    expect(early.model).toBe("m2");
+    const kept = run(40);
+    expect(turns.cacheSeen).toBe(true);
+    expect(kept.rounds).toEqual(rounds);
+    const size = kept.bytes;
+    // A run of turns that could have read from the cache and did not, one short of the count: still on.
+    for (let turn = 1; turn < CACHE_LOST_AFTER_TURNS; turn++) run(0);
+    expect(turns.cacheSeen).toBe(true);
+    // One read in between starts the count again.
+    run(8);
+    for (let turn = 1; turn < CACHE_LOST_AFTER_TURNS; turn++) run(0);
+    expect(turns.cacheSeen).toBe(true);
+    expect(kept.rounds).toEqual(rounds);
+    run(0);
+    expect(turns.cacheSeen).toBe(false);
+    expect(kept.rounds).toBeUndefined();
+    expect(kept.texts).toBeUndefined();
+    expect(kept.bytes).toBe(size - Buffer.byteLength(JSON.stringify(rounds)));
+    expect(delivered.get("thread-1")!.every((record) => record.exact?.rounds === undefined)).toBe(true);
+  });
+
+  it("does not count a turn that had nothing to read back", () => {
+    const turns = createSentTurns(new Map());
+    const end = (cachedInput: number, rounds: OpenAIChatMessage[], follows: boolean, ok = true) => {
+      const request: OpenAIChatMessage = { role: "user", content: "hello" };
+      turns.sent(request, sent(), follows);
+      turns.ended({ request, rounds, model: "m", ok, cachedInput });
+    };
+    end(40, [], false);
+    // First turns of new threads without a tool round, and turns that failed: no sign either way.
+    for (let turn = 0; turn < CACHE_LOST_AFTER_TURNS * 2; turn++) end(0, [], false);
+    for (let turn = 0; turn < CACHE_LOST_AFTER_TURNS * 2; turn++) end(0, [call("a"), result("a")], true, false);
+    expect(turns.cacheSeen).toBe(true);
+    // A turn with a tool round sent a second request that starts with its first: it counts.
+    for (let turn = 0; turn < CACHE_LOST_AFTER_TURNS; turn++) end(0, [call("a"), result("a")], false);
+    expect(turns.cacheSeen).toBe(false);
+  });
+
+  it("forgets a thread's records, or only their sent forms after a removed message", () => {
+    const delivered = new Map<string, Array<{ exact?: SentTurn; text: string }>>([
+      ["thread-1", [{ exact: sent(), text: "hello" }]],
+      ["thread-2", [{ exact: sent(), text: "hello" }]],
+    ]);
+    const turns = createSentTurns(delivered);
+    turns.forget("thread-1", "message");
+    expect(delivered.get("thread-1")).toEqual([{ text: "hello" }]);
+    expect(delivered.get("thread-2")![0]!.exact).toBeDefined();
+    turns.forget("thread-2", "thread");
+    expect(delivered.has("thread-2")).toBe(false);
+    expect(delivered.has("thread-1")).toBe(true);
   });
 
   it("a size cut that drops a replayed tool call drops its results with it", () => {

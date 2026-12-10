@@ -6,7 +6,11 @@
  * can be moved beside the app, resized and put on another monitor, never a
  * panel drawn inside Sagax's window. One window per artifact: asking again
  * brings it forward. Page windows reuse this bridge with an `artifactId` of
- * `page:<pageId>`; the renderer keeps those apart (isPageWindowId).
+ * `page:<pageId>`; the renderer keeps those apart (isPageWindowId). A
+ * record of a connected product goes in its own window the same way, keyed
+ * `record:<key>` (src/lib/record-own-windows.ts, M-20261210-006): the native
+ * title bar, the record window's least size, and one more call of its own,
+ * bringing the app's window forward (its Ask and « Put back in the app »).
  *
  *   main renderer  --artifact-window:open {botId, artifactId, title, width?, height?}-->  main
  *                  -->  BrowserWindow(<page origin>/artifact-window#bot=…&artifact=…)
@@ -63,6 +67,10 @@ const SCREEN_LIMIT = 100_000;
 const TITLE_MAX = 120;
 const PAGE_WINDOW_PREFIX = "page:";
 const CHAT_WINDOW_PREFIX = "chat:";
+const RECORD_WINDOW_PREFIX = "record:";
+/** A record's window is never smaller than the record window inside the app
+ * may be made (RECORD_CARD_MIN, src/lib/record-window-layout.ts). */
+export const RECORD_WINDOW_MIN = Object.freeze({ width: 480, height: 320 });
 /** A bot's own chat window (the sidebar row menu's "New window", #4639):
  * first-open size and the smallest it may be made. Mirrored by
  * CHAT_WINDOW_SIZE in src/lib/chat-windows.ts. */
@@ -80,6 +88,10 @@ export function isPageWindowArtifactId(artifactId) {
 /** Whether this desktop window id is a bot's chat (`chat:<botId>`). */
 export function isChatWindowArtifactId(artifactId) {
   return isString(artifactId) && artifactId.startsWith(CHAT_WINDOW_PREFIX);
+}
+/** Whether this desktop window id is a record's own window (`record:<key>`). */
+export function isRecordWindowArtifactId(artifactId) {
+  return isString(artifactId) && artifactId.startsWith(RECORD_WINDOW_PREFIX);
 }
 
 /** BrowserWindow options of a bot's chat window: the main window's own chrome
@@ -505,7 +517,7 @@ export function createArtifactWindows(deps) {
     const openRequest = autoFit
       ? { ...request, width: PAGE_WINDOW_FIT_DEFAULT_WIDTH, height: Math.max(ARTIFACT_WINDOW_MIN.height, Math.min(request.height, 480)) }
       : request;
-    const minimum = chatWindow ? CHAT_WINDOW_MIN : ARTIFACT_WINDOW_MIN;
+    const minimum = chatWindow ? CHAT_WINDOW_MIN : isRecordWindowArtifactId(request.artifactId) ? RECORD_WINDOW_MIN : ARTIFACT_WINDOW_MIN;
     const placed = resolveArtifactWindowBounds({
       place,
       workAreas: screenAreas(),
@@ -877,7 +889,27 @@ export function createArtifactWindows(deps) {
     return next;
   }
 
+  /** A record's own window asks for the app's window (its Ask, « Put back in
+   * the app », M-20261210-006): only that window may, and it reaches nothing
+   * else of the main window than bringing it forward. */
+  function showMain(event) {
+    const found = entryForSender(event);
+    if (!found || !isRecordWindowArtifactId(found.artifactId)) return false;
+    const main = getMainWindow();
+    if (!main || main.isDestroyed()) return false;
+    let win = null;
+    try {
+      win = typeof BrowserWindow.fromWebContents === "function" ? BrowserWindow.fromWebContents(main.webContents) : null;
+    } catch {
+      win = null;
+    }
+    if (!win || win.isDestroyed?.()) return false;
+    bringForward(win);
+    return true;
+  }
+
   ipcMain.handle("artifact-window:open", (event, raw) => open(event, raw));
+  ipcMain.handle("artifact-window:show-main", (event) => showMain(event));
   ipcMain.handle("artifact-window:close", (event, raw) => close(event, raw));
   ipcMain.handle("artifact-window:open-claude-ai", (event, raw) => openClaudeAi(event, raw));
   ipcMain.handle("artifact-window:set-top", (event, raw) => setTop(event, raw));
@@ -891,6 +923,7 @@ export function createArtifactWindows(deps) {
     setTop,
     getTop,
     fitContent,
+    showMain,
     /** Artifact ids with a window open. */
     list: () => [...windows.keys()].filter((artifactId) => live(artifactId)),
     /** The open windows for the Window menu, in the order they opened. */
@@ -934,6 +967,7 @@ export function createArtifactWindows(deps) {
       ipcMain.removeHandler("artifact-window:set-top");
       ipcMain.removeHandler("artifact-window:get-top");
       ipcMain.removeHandler("artifact-window:fit-content");
+      ipcMain.removeHandler("artifact-window:show-main");
     },
   };
 }

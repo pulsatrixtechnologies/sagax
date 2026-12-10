@@ -275,8 +275,11 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
  *   pleases, later, or never: a card holding work the person has not
  *   finished, like a record window with a note half written. It answers that
  *   the card stays with `close(false)`, and the card then does not go.
+ * - `openPinned`: the card pins as it mounts, as a click on its anchor would
+ *   (a record put back from its own window, M-20261210-006), and `onClosed`
+ *   hears when a card that was open went away.
  */
-export function HoverCard({ card, kind, children, onIntent, pinnable = false, label, warm = false, motion = false, disabled = false, trigger = "hover", place, guardClose }: {
+export function HoverCard({ card, kind, children, onIntent, pinnable = false, label, warm = false, motion = false, disabled = false, trigger = "hover", place, guardClose, openPinned = false, onClosed }: {
   card: (state: HoverCardState) => ReactNode;
   kind: string;
   children: (anchor: AnchorProps) => ReactNode;
@@ -295,6 +298,10 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
    * never, and `close(false)` answers that the card stays (a card waiting to take its place
    * reads that answer) */
   guardClose?: (close: (taken?: boolean) => void) => void;
+  /** pin the card as it mounts, as a click on the anchor would */
+  openPinned?: boolean;
+  /** a card that was open went away */
+  onClosed?: () => void;
 }) {
   const byClick = trigger === "click";
   const [mode, setMode] = useState<Mode>("closed");
@@ -420,8 +427,11 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   const anim = useMenuMotion(motion && open, HOVER_EXIT_MS);
   const rendered = motion ? anim.shown : open;
 
+  const closedHook = useRef(onClosed);
+  closedHook.current = onClosed;
   useEffect(() => {
     if (wasOpen.current && !open && warm) warmClosedAt = Date.now();
+    if (wasOpen.current && !open) closedHook.current?.();
     wasOpen.current = open;
     if (!open) lock.current = null;
   }, [open, warm]);
@@ -437,6 +447,14 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
       releaseHandOff();
     };
   }, [pinned, handOff]);
+
+  // a card asked for open: it takes the pinned place as a click on its anchor does
+  const openedOnMount = useRef(false);
+  useEffect(() => {
+    if (!openPinned || !pinnable || openedOnMount.current) return;
+    openedOnMount.current = true;
+    takePin();
+  });
 
   usePinnedHoverCardFocus(pinned, cardRef);
   useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock });

@@ -22,6 +22,8 @@ import { PageSurface } from "../PageViewer";
 import { pageIdOfWindow } from "@/lib/page-windows";
 import { botIdOfChatWindow } from "@/lib/chat-windows";
 import { BotChatWindow } from "../BotChatWindow";
+import { isRecordWindowId } from "@/lib/record-own-windows";
+import { RecordOwnWindowView } from "../record-window/RecordOwnWindow";
 import { ArtifactStatusLine } from "./ArtifactsSection";
 import { dockArtifactWindow, type ArtifactWindowData } from "./artifact-windows";
 
@@ -166,6 +168,8 @@ function ArtifactStandaloneBody() {
   // a bot's own chat (src/lib/chat-windows.ts): the chat view, no sidebar
   const chatBotId = botIdOfChatWindow(target.artifactId);
   if (chatBotId) return <BotChatWindow botId={chatBotId} />;
+  // a record of a connected product (src/lib/record-own-windows.ts): its record window, filling the window
+  if (isRecordWindowId(target.artifactId)) return <RecordOwnWindowView windowId={target.artifactId} />;
   const pageId = pageIdOfWindow(target.artifactId);
   if (pageId) {
     return <PageStandaloneFit pageId={pageId} />;

@@ -13,6 +13,7 @@ import {
 import { useAllArtifacts } from "@/lib/artifacts";
 import { useStore } from "@/state/store";
 import { ArtifactFullscreenHost } from "./ArtifactFrame";
+import { RecordOwnWindowsHost } from "../record-window/RecordOwnWindow";
 import {
   dockArtifactWindow,
   migrateLegacyArtifactPanels,
@@ -83,5 +84,6 @@ export function ArtifactsHost() {
     });
   }), [dispatch]);
 
-  return <ArtifactFullscreenHost />;
+  // a record's own desktop window speaks to this window (M-20261210-006)
+  return <><ArtifactFullscreenHost /><RecordOwnWindowsHost /></>;
 }

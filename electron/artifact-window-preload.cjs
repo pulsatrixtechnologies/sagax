@@ -12,6 +12,8 @@
 // and only then the page gets the platform (macOS keeps the traffic lights
 // clear, Windows draws the caption buttons) and the caption controls, the
 // same channels as the main page's: they act on this window only.
+// A record's own window (M-20261210-006) may bring the app's window forward
+// (showMain): main answers only for a record's window, and nothing else.
 const { contextBridge, ipcRenderer } = require("electron");
 
 // Detached conversations use the same composer as the main window.
@@ -38,6 +40,7 @@ contextBridge.exposeInMainWorld("artifactWindowSelf", {
     width: finite(size && size.width),
     height: finite(size && size.height),
   }),
+  showMain: () => ipcRenderer.invoke("artifact-window:show-main"),
 });
 
 contextBridge.exposeInMainWorld("ogb", {

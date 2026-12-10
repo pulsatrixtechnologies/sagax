@@ -4,7 +4,7 @@
 // usage-window clock and the per-payer limit holds); it probes nothing.
 import type { EngineRefusal } from "./engines/engine-refusals.ts";
 import { isPiLocalModel } from "./models/pi-local-model.ts";
-import { isComputerModel } from "../shared/model-provider.ts";
+import { runsOnNoAccount } from "../shared/account-hold.ts";
 
 export interface ModelHealth {
   /** The account or engine behind the model is signed in (a local model needs none). */
@@ -43,7 +43,8 @@ export function refusalIsTheirs(account: string | undefined, principalId: string
 }
 
 export function modelHealth(instance: HealthInstance, option: { id: string; local?: boolean }, sources: HealthSources): ModelHealth {
-  const local = option.local === true || isComputerModel({ id: option.id, ...(option.local !== undefined ? { local: option.local } : {}) }) || isPiLocalModel(instance.driverKind, option.id);
+  // The composer's hold reads the same verdict (runsOnNoAccount); a pi model of a local host is pi's own.
+  const local = runsOnNoAccount(option.id, option.local) || isPiLocalModel(instance.driverKind, option.id);
   // A model on this computer or a shared one has no account, no usage limit and no credits.
   if (local) return { signed_in: true, limit_reached: false, out_of_credits: false, kind: "local" };
   const signedOut = instance.snapshot?.state === "unavailable" || instance.snapshot?.authenticated === false

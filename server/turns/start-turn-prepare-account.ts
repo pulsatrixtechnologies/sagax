@@ -8,6 +8,7 @@ import { accountsOpenTo, resolveModelAccount } from "../models/resolve-model-acc
 import { accountOwnerOf } from "../engines/account-owner.ts";
 import { activeEngineRefusal, signedOutHeld } from "../engines/engine-refusals.ts";
 import { pluginKey, pluginsNamedIn } from "../../shared/model-account-pool.ts";
+import { runsOnNoAccount } from "../../shared/account-hold.ts";
 
 export function createAccountRemapStartTurn(host: StartTurnHost) {
   const {
@@ -23,9 +24,10 @@ export function createAccountRemapStartTurn(host: StartTurnHost) {
   // #2106: several subscription accounts of one provider offering the same
   // model collapse in the picker; at turn time pick the account that can
   // run it (credits from engine-refusals / managed MCP plugins when known).
-  // A sign-in retry already chose the account for this attempt.
+  // A sign-in retry already chose the account for this attempt. A model of a
+  // computer runs on no account of its engine: it stays [M-20261210-005].
   return async function remapTurnAccount(state: TurnState): Promise<void> {
-    if (state.opts?.accountRetry) return;
+    if (state.opts?.accountRetry || runsOnNoAccount(state.bot.modelSelection?.model)) return;
     const selection = state.bot.modelSelection;
     const home = registry.get(selection.instanceId);
     if (!home || registry.access(selection.instanceId) === "api") return;

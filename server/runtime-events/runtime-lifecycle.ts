@@ -8,7 +8,7 @@ import { isModelRefusal } from "../models/model-auto.ts";
 import { deliverableNotification } from "../notify.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { limitKindOf } from "../usage/limit-reset-time.ts";
-import { accountHoldKind } from "../../shared/account-hold.ts";
+import { accountHoldKind, runsOnNoAccount } from "../../shared/account-hold.ts";
 export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
   const {
     bot, group, speaker, pushMessage, pushStoppedTurn,
@@ -88,18 +88,22 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
       // reset, or nothing held), server/usage/limit-line.ts.
       let engineLimited = false;
       let signInRefused = false;
+      const dispatch = bot ? host.limitFailover.dispatchOf?.(event.threadId) : undefined;
+      // [M-20261210-005] A turn on a model of a computer (`host::model`) used no account of the engine it is
+      // listed under: its server's refusal is never that account's (no hold, no sign-in card, no limit line).
+      const onComputer = Boolean(bot) && runsOnNoAccount(dispatch?.selection?.model ?? bot.modelSelection.model);
       if (bot) {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
         const access = host.turnAccessByThread.get(event.threadId);
         const verdict = host.readinessFailureClass(event.message, { setup: event.setup, stalled: event.stalled, limitResetsAt: event.limitResetsAt, limitScope: event.limitScope === "model" ? "model" : undefined });
-        if (instance && event.limitScope !== "model" && verdict.kind === "owner" && verdict.cause !== "setup") host.noteEngineRefusal({ engine: instance.instanceId,
+        const accountVerdict = verdict.kind === "owner" && !onComputer;
+        if (instance && event.limitScope !== "model" && accountVerdict && verdict.cause !== "setup") host.noteEngineRefusal({ engine: instance.instanceId,
           account: host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance)), cause: verdict.cause,
           resetsAt: verdict.resetsAt, at: Date.now() });
         signInRefused = Boolean(instance) && !group && !host.routines?.runForThread(event.threadId) &&
-          verdict.kind === "owner" && verdict.cause === "signed_out";
-        const accountLimited = Boolean(instance) && verdict.kind === "owner" && (verdict.cause === "credits"
+          accountVerdict && verdict.cause === "signed_out";
+        const accountLimited = Boolean(instance) && accountVerdict && (verdict.cause === "credits"
           || (verdict.cause === "usage_limit" && host.limitFailover.refusalHoldsEngine(event.threadId, event.limitScope === "model" ? "model" : undefined)));
-        const dispatch = host.limitFailover.dispatchOf?.(event.threadId);
         const peerMayResend = dispatch?.peerRetry && !dispatch.local && limitKindOf(event.message);
         engineLimited = accountLimited || Boolean(peerMayResend);
       }
@@ -198,7 +202,7 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
         if (held) host.signInRefusalHeld.add(event.threadId);
       } else {
         const tool = host.failedTurnTool(event.message, event);
-        const hold = accountHoldKind(event.message);
+        const hold = onComputer ? null : accountHoldKind(event.message);
         // #2013 (the maintainer, 2026-11-05): a refusal before any prompt went out
         // (the engine not ready, or its own configuration in conflict) is no
         // red card in a bot's chat: the composer says it with its action

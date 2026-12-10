@@ -2,8 +2,10 @@
 // a small shape of three measures (the week and the short session, every
 // account that can serve the bot together, then the conversation's context)
 // and a named percentage always in sight ("wk 44%", "5h 20%": the fuller
-// account limit), with "back <day> <hour>" only when every account is
-// blocked. One component for every place that shows it: it takes the values
+// account limit). The conversation's context is named in that same line
+// ("ctx 34% · wk 44%") whenever it is shown, so the two figures cannot
+// trade one unlabeled number (#7162). "back <day> <hour>" only when every
+// account is blocked. One component for every place that shows it: it takes the values
 // of `usagePill` (src/lib/usage-pill.ts) and holds no store, no fetch and no
 // click of its own. Shapes: three bars, three circles, a battery, three dots,
 // text only. A measure is quiet while there is room, warning from 75%, and
@@ -145,9 +147,18 @@ export function UsagePill({ values, shape, showContext = true, className, textCl
           {words(values, showContext).map((word) => <span key={word.key} data-measure={word.key} className={FILL[word.tone]}>{word.text}</span>)}
           {tail(values) && <span className={values.blocked ? "text-danger" : INK[values.tone]}>{tail(values)}</span>}
         </span>
-      ) : values.text && (
-        <span data-usage-pill-text="" className={cn(INK[values.tone], textClassName)}>{values.text}</span>
-      )}
+      ) : (values.text || (showContext && values.context !== null)) ? (
+        // #7162: name the context beside the account limit. A shape that is
+        // not "text" used to show only the fuller limit, and the context's
+        // own ring showed a bare percentage when that limit was absent.
+        <span data-usage-pill-text="" className={cn("inline-flex items-center", textClassName)}>
+          {showContext && values.context !== null && (
+            <span data-measure="context" className={FILL[contextTone(values.context)]}>{t("usagePill.context", { percent: values.context })}</span>
+          )}
+          {showContext && values.context !== null && values.text ? <span className={INK[values.tone]}> · </span> : null}
+          {values.text ? <span className={INK[values.tone]}>{values.text}</span> : null}
+        </span>
+      ) : null}
     </span>
   );
 }

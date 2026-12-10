@@ -4,7 +4,7 @@
 // cannot load, the row falls back to the image icon.
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { AppWindow, Ban, Building2, Clock, FileArchive, FileCode, FileIcon, FileText, Film, ImageIcon, Link, Lock, Music, PencilLine } from "lucide-react";
+import { Ban, Building2, Clock, FileArchive, FileCode, FileIcon, FileText, Film, ImageIcon, Link, Lock, Music, PencilLine } from "lucide-react";
 
 import { threadFileThumbUrl, type ThreadFile } from "@/lib/chat-files";
 import { fileGlyphKind, pageRowState, type LibraryGlyphKind, type PageRowState } from "@/lib/library-glyph";
@@ -58,19 +58,6 @@ export function FileGlyph({ threadId, file }: { threadId: string; file: ThreadFi
     );
   }
   return <span data-library-glyph={kind === "thumbnail" ? "image" : kind} className="flex size-6 items-center justify-center"><TypeGlyph kind={kind === "thumbnail" ? "image" : kind} /></span>;
-}
-
-/** An artifact: private, opens in a Sagax window of its own, so an app
- * window, the same mark as the command palette and the outputs list. */
-export function ArtifactRowGlyph() {
-  const kind = t("botPanel.library.kind.artifact");
-  return (
-    <span data-library-glyph="artifact" title={kind} className="flex size-6 items-center justify-center">
-      <span aria-hidden="true" className="inline-flex size-5 shrink-0 items-center justify-center rounded-[6px] bg-raised text-ink ring-1 ring-hairline-weak">
-        <AppWindow size={13} strokeWidth={2.2} />
-      </span>
-    </span>
-  );
 }
 
 const STATE_BADGE: Record<PageRowState, { icon: ReactNode; tone: string } | null> = {

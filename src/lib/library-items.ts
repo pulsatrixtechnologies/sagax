@@ -5,10 +5,13 @@
 // flag, which the server already keeps per bot.
 import type { ThreadFile } from "./chat-files";
 import type { ArtifactSummary } from "../../shared/artifacts";
+import { withoutListedPages } from "../../shared/page-catalog";
 import type { PublishedPageSummary } from "../../shared/published-pages";
 
 export type LibraryItem =
   | { kind: "file"; key: string; at: number; pinned: boolean; file: ThreadFile }
+  /** A former artifact (D-20261209-036): a page drawn by the artifact's own
+   * frame; its pin is the artifact's favorite flag. */
   | { kind: "artifact"; key: string; at: number; pinned: boolean; artifact: ArtifactSummary }
   /** A page the bot made for this person (2026-10-28): its pin is the page's. */
   | { kind: "page"; key: string; at: number; pinned: boolean; page: PublishedPageSummary };
@@ -24,11 +27,16 @@ export interface LibraryGroups {
 
 const WEEK_MS = 7 * 24 * 3_600_000;
 
+/** One list (D-20261209-036): a former artifact comes in the page list
+ * (`page.artifact`, the catalogue) or on its own (`artifacts`), and is one
+ * row either way, never two. */
 export function libraryItems(files: readonly ThreadFile[] | null, artifacts: readonly ArtifactSummary[] | null, pages: readonly PublishedPageSummary[] | null = null): LibraryItem[] {
+  const listed = pages ?? [];
+  const former = [...listed.flatMap((page) => (page.artifact ? [page.artifact] : [])), ...withoutListedPages(artifacts ?? [], listed)];
   return [
-    ...(pages ?? []).map((page): LibraryItem => ({ kind: "page", key: `page:${page.id}`, at: page.updatedAt, pinned: page.pinned === true, page })),
+    ...listed.filter((page) => !page.artifact).map((page): LibraryItem => ({ kind: "page", key: `page:${page.id}`, at: page.updatedAt, pinned: page.pinned === true, page })),
     ...(files ?? []).map((file): LibraryItem => ({ kind: "file", key: file.threadId ? `file:${file.threadId}:${file.id}` : `file:${file.id}`, at: file.at, pinned: file.pinned === true, file })),
-    ...(artifacts ?? []).map((artifact): LibraryItem => ({ kind: "artifact", key: `artifact:${artifact.id}`, at: artifact.updatedAt, pinned: artifact.favorite === true, artifact })),
+    ...former.map((artifact): LibraryItem => ({ kind: "artifact", key: `artifact:${artifact.id}`, at: artifact.updatedAt, pinned: artifact.favorite === true, artifact })),
   ];
 }
 

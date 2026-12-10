@@ -1,8 +1,10 @@
-// Bot panel > Library: the conversation's files, the bot's artifacts and the
-// pages it made for this person in one list. What the person pinned sits on top under "Pinned"; the rest is grouped
+// Bot panel > Library: the conversation's files and the pages the bot made
+// for this person in one list. A former artifact is one of those pages
+// (D-20261209-036): it comes in the same catalogue (src/lib/page-catalog.ts),
+// once, and keeps its own frame, refresh and window. What the person pinned sits on top under "Pinned"; the rest is grouped
 // by period ("This week", "Older"), each group in a rounded card, one line per
 // item: the type's icon and the name. A file's pin is kept on the server per
-// conversation; an artifact's pin is its favorite flag, also on the server, so
+// conversation; a former artifact's pin is its favorite flag, also on the server, so
 // both follow the person to iOS. Skills live on the Personas page and the
 // bot's Claude Code plugins in Connect apps, in that bot's scope.
 // (docs/superpowers/specs/2026-10-16-artifacts-design.md)
@@ -16,16 +18,18 @@ import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useAllArtifacts, useBotArtifacts, type ArtifactList } from "@/lib/artifacts";
+import { useArtifactsChanged, type ArtifactList } from "@/lib/artifacts";
 import { classifyFile, threadFileUrl, type ThreadFile } from "@/lib/chat-files";
 import { artifactsKeptForThreads, groupLibraryItems, libraryItems, OLDER_PREVIEW, type LibraryItem } from "@/lib/library-items";
 import { AttachmentPreviewDialog, canonicalDownloadFilename } from "../AttachmentPreview";
 import type { ArtifactSummary } from "../../../shared/artifacts";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { ArtifactRowGlyph, FileGlyph, PageRowGlyph } from "./LibraryGlyph";
+import { FileGlyph, PageRowGlyph } from "./LibraryGlyph";
 import { PageSharePopover } from "../PageShare";
 import { pageReadingUrl, usePagesPolicy } from "../page-controls";
 import { setLibraryPage } from "@/lib/library-page";
+import { fetchPageCatalog, patchFormerArtifact } from "@/lib/page-catalog";
+import { formerArtifactPage } from "../../../shared/page-catalog";
 import type { PublishedPageSummary } from "../../../shared/published-pages";
 import { ArtifactDialogs, artifactStatus, useArtifactActions, type ArtifactActions } from "../artifacts/ArtifactsSection";
 import { canOpenArtifactInOwnWindow } from "../artifacts/artifact-windows";
@@ -37,39 +41,62 @@ export function openBotPlugins(dispatch: ReturnType<typeof useStore>["dispatch"]
   dispatch({ type: "togglePlugins", open: true, botId });
 }
 
-/** The pages this bot made for this person (GET /api/pages: the person's
- * own pages only), kept current while the tab is open. */
-export function useBotPages(botId: string): { pages: PublishedPageSummary[] | null; patch(page: PublishedPageSummary): void; drop(id: string): void } {
-  return usePagesWhere(botId, (page) => page.botId === botId);
+type CatalogPages = {
+  pages: PublishedPageSummary[] | null;
+  patch(page: PublishedPageSummary): void;
+  drop(id: string): void;
+  /** The same list as the artifact actions change it: nothing to draw from
+   * it, the rows are the pages. */
+  list: ArtifactList;
+};
+
+/** The pages this bot made for this person, its former artifacts among them
+ * (the catalogue), kept current while the tab is open. */
+export function useBotPages(botId: string): CatalogPages {
+  return usePagesWhere(botId, botId, (page) => page.botId === botId, botId);
 }
 
-/** The person's pages that `keep` keeps, read again while the tab is open;
- * `key` changes when `keep` does. */
-function usePagesWhere(key: string, keep: (page: PublishedPageSummary) => boolean): { pages: PublishedPageSummary[] | null; patch(page: PublishedPageSummary): void; drop(id: string): void } {
+/** The catalogue's pages that `keep` keeps, read again while the tab is open
+ * and when the server says an artifact changed; `key` changes when `keep`
+ * does, `owner` when the Library is another bot's or group's. */
+function usePagesWhere(owner: string, key: string, keep: (page: PublishedPageSummary) => boolean, botId?: string): CatalogPages {
   const [pages, setPages] = useState<PublishedPageSummary[] | null>(null);
+  const [error, setError] = useState(false);
   const keepRef = useRef(keep);
   keepRef.current = keep;
+  const request = useRef(0);
+  const load = useCallback(() => {
+    const id = ++request.current;
+    void fetchPageCatalog()
+      .then((list) => { if (id === request.current) { setPages(list.filter((page) => keepRef.current(page))); setError(false); } })
+      .catch(() => { if (id === request.current) { setPages((current) => current ?? []); setError(true); } });
+  }, []);
+  // another bot or group: never its predecessor's rows while the list loads
+  useEffect(() => { setPages(null); }, [owner]);
   useEffect(() => {
-    let live = true;
-    const load = () => api<{ pages: PublishedPageSummary[] }>("/api/pages")
-      .then((answer) => { if (live) setPages(answer.pages.filter((page) => keepRef.current(page))); })
-      .catch(() => { if (live) setPages((current) => current ?? []); });
-    void load();
-    const timer = setInterval(() => { if (document.visibilityState !== "hidden") void load(); }, 15_000);
-    return () => { live = false; clearInterval(timer); };
-  }, [key]);
+    load();
+    const timer = setInterval(() => { if (document.visibilityState !== "hidden") load(); }, 15_000);
+    return () => { request.current++; clearInterval(timer); };
+  }, [key, load]);
+  useArtifactsChanged(load, botId);
+  const failed = error && (pages?.length ?? 0) === 0;
   return {
     pages,
     patch: (page) => setPages((current) => (current ?? []).map((entry) => (entry.id === page.id ? page : entry))),
     drop: (id) => setPages((current) => (current ?? []).filter((entry) => entry.id !== id)),
+    list: {
+      artifacts: pages === null || failed ? null : [],
+      error: failed,
+      reload: load,
+      patch: (id, change) => setPages((current) => current && patchFormerArtifact(current, id, change)),
+    },
   };
 }
 
 export function LibraryTab({ bot }: { bot: Bot }) {
-  const list = useBotArtifacts(bot.id);
   const pages = useBotPages(bot.id);
   const files = useThreadFiles(bot);
-  return <LibraryTabView list={list} pages={pages} files={files} />;
+  return <LibraryTabView pages={pages} files={files} />;
 }
 
 /** A group's Library (2026-11-03): the files of the group's open
@@ -79,18 +106,13 @@ export function GroupLibraryTab({ group }: { group: Group }) {
   const threads = groupThreadIds(group);
   const threadKey = [...threads].sort().join(",");
   const memberKey = [...group.memberIds].sort().join(",");
-  const all = useAllArtifacts();
-  const list = useMemo<ArtifactList>(() => {
-    const keep = new Set(threadKey.split(",").filter(Boolean));
-    const bots = new Set(memberKey.split(",").filter(Boolean));
-    return {
-      ...all,
-      artifacts: all.artifacts ? artifactsKeptForThreads(all.artifacts, keep, bots) : null,
-    };
-  }, [all, threadKey, memberKey]);
-  const pages = usePagesWhere(`group:${group.id}:${threadKey}`, (page) => threads.has(page.threadId));
+  const bots = useMemo(() => new Set(memberKey.split(",").filter(Boolean)), [memberKey]);
+  // a former artifact stays with the group as before (#5396); a page by its conversation
+  const pages = usePagesWhere(`group:${group.id}`, `group:${group.id}:${threadKey}:${memberKey}`, (page) => page.artifact
+    ? artifactsKeptForThreads([page.artifact], threads, bots).length > 0
+    : threads.has(page.threadId));
   const files = useThreadFiles(group);
-  return <LibraryTabView list={list} pages={pages} files={files} />;
+  return <LibraryTabView pages={pages} files={files} />;
 }
 
 const NO_ARTIFACTS: ArtifactList = { artifacts: [], error: false, reload: () => {}, patch: () => {} };
@@ -156,7 +178,7 @@ export function PersonLibraryBody(props: Omit<Parameters<typeof LibraryBody>[0],
   return <LibraryBody {...props} threadId="" list={props.files === null && props.filesError ? NO_ARTIFACTS_FAILED : NO_ARTIFACTS} pages={[]} emptyText={props.emptyText ?? t("personPanel.library.empty")} />;
 }
 
-function LibraryTabView({ list, pages, files }: { list: ArtifactList; pages: ReturnType<typeof useBotPages>; files: ReturnType<typeof useThreadFiles> }) {
+function LibraryTabView({ pages, files }: { pages: CatalogPages; files: ReturnType<typeof useThreadFiles> }) {
   const { dispatch } = useStore();
   const advanced = useAdvancedMode();
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -180,7 +202,7 @@ function LibraryTabView({ list, pages, files }: { list: ArtifactList; pages: Ret
       onRetryFiles={files.reload}
       onJump={files.jump}
       onPinFile={setPinned}
-      list={list}
+      list={pages.list}
       pages={pages.pages}
       onPageChange={pages.patch}
       onPageRemoved={pages.drop}
@@ -459,6 +481,8 @@ function FileRow({ threadId, file, advanced, openMenus, onOpen, onJump, onDownlo
   );
 }
 
+/** A former artifact (D-20261209-036): a page like the others, with its own
+ * frame, refresh and window. */
 function ArtifactLibraryRow({ artifact, actions, now, openMenus }: { artifact: ArtifactSummary; actions: ArtifactActions; now?: number; openMenus: boolean }) {
   const opener = useRef<HTMLButtonElement>(null);
   const open = () => {
@@ -471,7 +495,7 @@ function ArtifactLibraryRow({ artifact, actions, now, openMenus }: { artifact: A
   return (
     <LibraryRow
       attr={{ "data-artifact-row": artifact.id }}
-      icon={<ArtifactRowGlyph />}
+      icon={<PageRowGlyph page={formerArtifactPage(artifact)} />}
       name={artifact.title}
       trail={status.tone === "muted" ? null : (
         <span data-artifact-status={artifact.refresh.state} title={status.detail ? `${status.text} ${status.detail}` : status.text} className={cn("size-1.5 shrink-0 rounded-full", status.tone === "danger" ? "bg-danger" : "bg-warning")} />

@@ -33,13 +33,18 @@ let storeDispatch = dispatch;
 let myPages: unknown[] = [];
 let samples: unknown[] = [];
 let listBarrier: Promise<void> | undefined;
+let storeConfig: unknown = null;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
     if (path === "/api/pages/policy") return { linkSharing: true, readerComments: true };
     if (path === "/api/pages/samples") return { samples };
-    if (path === "/api/pages?include=shared") { await listBarrier; return { pages: myPages }; }
+    // the list asks for the one catalogue (D-20261209-036): former artifacts come in it
+    if (path === "/api/pages?include=shared&catalog=1") { await listBarrier; return { catalog: true, pages: myPages }; }
+    if (/^\/api\/bots\/bot1\/artifacts\/art_[\w-]+$/.test(path) && init?.method === "DELETE") return {};
+    if (/^\/api\/bots\/bot1\/artifacts\/art_[\w-]+(\?versions=1)?$/.test(path)) return { artifact: { ...formerArtifact, html: "<p>Queue</p>" }, versions: [] };
+    if (path === "/api/artifacts/watch") return { ok: true, watching: 1 };
     const one = /^\/api\/pages\/([\w-]+)$/.exec(path);
     if (one && !init?.method) return { page: (myPages as Array<{ id: string }>).find((entry) => entry.id === one[1]) };
     const version = /^\/api\/pages\/([\w-]+)\/versions\/(\d+)$/.exec(path);
@@ -51,11 +56,12 @@ vi.mock("@/state/store", () => ({
     if (copy) return { page: { ...page(copy[1]!), status: "draft", currentVersion: null, versions: [{ n: 1, kind: "html", title: "Service desk (copy)", createdAt: 1, state: "proposed", bytes: 10, botId: "sample-service-desk", author: "person" }] } };
     throw new ApiError("unexpected", 500);
   }),
-  useStore: () => ({ state: { groups: [], config: null, bots: [{ id: "bot1", name: "Atlas" }] }, dispatch: storeDispatch }),
+  useStore: () => ({ state: { groups: [], config: storeConfig, bots: [{ id: "bot1", name: "Atlas" }] }, dispatch: storeDispatch }),
   ApiError,
 }));
 
-vi.mock("./WidgetFrame", () => ({ useWidgetTheme: () => ({ scheme: "light", css: "", tokens: {} }) }));
+// the rest of the module stays real: a former artifact opens in its own widget frame
+vi.mock("./WidgetFrame", async (importOriginal) => ({ ...await importOriginal<typeof import("./WidgetFrame")>(), useWidgetTheme: () => ({ scheme: "light", css: "", tokens: {} }) }));
 vi.mock("@/lib/open-page", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/open-page")>(), openPage: vi.fn() }));
 
 vi.mock("@/lib/perspicax-org", () => ({ usePerspicaxOrg: () => null }));
@@ -73,6 +79,14 @@ const page = (id: string, extra: Record<string, unknown> = {}) => ({
   botId: "bot1", threadId: "t1", createdAt: 1, updatedAt: 2, expired: false, versions: [], ...extra,
 });
 
+/** A widget saved before pages and artifacts became one thing, as the catalogue lists it. */
+const formerArtifact = { id: "art_queue00001", botId: "bot1", threadId: "t1", title: "Queue overview", favorite: true, popped: false, createdAt: 1, updatedAt: 3, rev: 4, refresh: { state: "ok", failures: 0 } };
+const formerPage = (extra: Record<string, unknown> = {}) => page(formerArtifact.id, {
+  title: formerArtifact.title, status: "draft", currentVersion: null, updatedAt: 3, pinned: true,
+  versions: [{ n: 2, kind: "html", title: "Queue", createdAt: 1, state: "proposed", bytes: 10, botId: "bot1" }, { n: 4, kind: "html", title: "Queue overview", createdAt: 3, state: "proposed", bytes: 12, botId: "bot1" }],
+  artifact: { ...formerArtifact, ...extra },
+});
+
 let root: Root | null = null;
 let host: HTMLElement;
 
@@ -82,6 +96,7 @@ beforeEach(() => {
   storeDispatch = vi.fn((...args: unknown[]) => dispatch(...args));
   vi.mocked(openPage).mockClear();
   myPages = [];
+  storeConfig = null;
   listBarrier = undefined;
   samples = [
     { id: "sample-service-desk", title: "Service desk", summary: "A year of tickets.", kind: "html", bytes: 32000, previewPath: "/pages/preview/sample-service-desk/1", capabilities: null, state: {} },
@@ -255,7 +270,7 @@ describe("the published pages page", () => {
     expect(host.querySelector('[data-page-sample="sample-service-desk"] img')).not.toBeNull();
     await act(async () => { release(); });
     expect(image()).toBe("/pages/preview/draftPage1/4/thumbnail?theme=light&appearance=application");
-    expect(calls.filter((call) => call.path === "/api/pages?include=shared")).toHaveLength(2);
+    expect(calls.filter((call) => call.path === "/api/pages?include=shared&catalog=1")).toHaveLength(2);
     expect(calls.filter((call) => call.path === "/api/pages/samples")).toHaveLength(2);
     expect(host.querySelector("[data-my-apps-list] iframe")).toBeNull();
   });
@@ -584,6 +599,71 @@ describe("the published pages page", () => {
     expect(dialog.querySelector("[data-page-share], [role=switch]")).toBeNull();
     expect(dialog.querySelector("[data-page-manage-versions]")).not.toBeNull();
     expect(dialog.querySelector("[data-page-manage-delete]")).not.toBeNull();
+  });
+});
+
+describe("a former artifact in My apps (D-20261209-036)", () => {
+  const cards = () => host.querySelectorAll(`[data-page-app="${formerArtifact.id}"]`);
+
+  it("is listed once among the person's apps, not published, with a still of its own frame", async () => {
+    myPages = [live(), draft(), formerPage()];
+    await mount();
+    expect(cards()).toHaveLength(1);
+    const card = section("unpublished").querySelector(`[data-page-app="${formerArtifact.id}"]`)!;
+    expect(section("published").querySelector(`[data-page-app="${formerArtifact.id}"]`)).toBeNull();
+    expect(card.querySelector("[data-page-tile-title]")!.textContent).toBe("Queue overview");
+    expect(card.querySelector("[data-page-tile-line]")!.textContent).toContain("Atlas");
+    // the still is the artifact's own, behind the artifact's own checks
+    expect(card.querySelector<HTMLImageElement>("img")!.getAttribute("src")).toBe("/api/bots/bot1/artifacts/art_queue00001/thumbnail?v=4&theme=light");
+    // one list was read: the catalogue
+    expect(calls.filter((call) => call.path.startsWith("/api/pages?"))).toHaveLength(1);
+    expect(calls.some((call) => call.path === "/api/artifacts")).toBe(false);
+    // what it had before: Open and Delete
+    expect([...(await more(card)).querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Delete"]);
+  });
+
+  it("opens in place of the list on the page surface, with its own frame, its pin and its versions", async () => {
+    myPages = [formerPage()];
+    await mount();
+    await click(host.querySelector(`[data-page-app="${formerArtifact.id}"] [data-page-tile-open]`));
+    const opened = host.querySelector<HTMLElement>(`[data-my-apps-open-app="${formerArtifact.id}"]`)!;
+    expect(opened.querySelector("[data-page-surface]")).not.toBeNull();
+    expect(opened.querySelector(`[data-artifact-frame="${formerArtifact.id}"]`)).not.toBeNull();
+    expect(opened.querySelector("[data-page-pin-bar]")!.getAttribute("aria-pressed")).toBe("true");
+    expect(opened.querySelector("[data-page-more]")).not.toBeNull();
+    expect(calls.some((call) => call.path === `/api/bots/bot1/artifacts/${formerArtifact.id}?versions=1`)).toBe(true);
+    expect(host.querySelector("[data-my-apps-list]")!.hasAttribute("inert")).toBe(true);
+    expect(openPage).not.toHaveBeenCalled();
+    await click(opened.querySelector("[data-page-close]"));
+    expect(host.querySelector("[data-my-apps-open-app]")).toBeNull();
+    expect(cards()).toHaveLength(1);
+  });
+
+  it("is deleted through the artifact's own route, after the question, and leaves the list", async () => {
+    myPages = [formerPage(), draft()];
+    await mount();
+    await click((await more(host.querySelector(`[data-page-app="${formerArtifact.id}"]`)!)).querySelector('[data-page-tile-action="delete"]'));
+    const dialog = document.querySelector<HTMLElement>("[role=dialog], [role=alertdialog]")!;
+    expect(dialog.textContent).toContain("Delete this app?");
+    expect(dialog.textContent).not.toMatch(/artifact/i);
+    expect(calls.some((call) => call.init?.method === "DELETE")).toBe(false);
+    await click([...dialog.querySelectorAll("button")].find((button) => button.textContent === "Delete")!);
+    expect(calls.filter((call) => call.init?.method === "DELETE").map((call) => call.path)).toEqual([`/api/bots/bot1/artifacts/${formerArtifact.id}`]);
+    expect(cards()).toHaveLength(0);
+    expect(host.querySelector('[data-page-app="draftPage1"]')).not.toBeNull();
+  });
+
+  it("stays out of My apps when another person asked the bot for it", async () => {
+    storeConfig = { viewer: { principalId: "pr_ada" } };
+    myPages = [formerPage({ ownerPrincipalId: "pr_bo" }), draft()];
+    await mount();
+    expect(cards()).toHaveLength(0);
+    expect(host.querySelector('[data-page-app="draftPage1"]')).not.toBeNull();
+    act(() => root?.unmount());
+    root = createRoot(host);
+    storeConfig = { viewer: { principalId: "PR_Bo" } };
+    await mount();
+    expect(cards()).toHaveLength(1);
   });
 });
 

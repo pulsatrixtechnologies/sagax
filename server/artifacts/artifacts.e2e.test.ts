@@ -51,10 +51,29 @@ it("a bot saves an artifact in its turn; the person sees it, stars it and delete
     expect((await api("PATCH", `/api/bots/${bot.id}/artifacts/${saved.id}`, { favorite: true })).artifact.favorite).toBe(true);
     expect((await api("GET", "/api/artifacts")).artifacts.map((artifact: any) => [artifact.id, artifact.favorite])).toEqual([[saved.id, true]]);
 
+    // The one catalogue (D-20261209-036, server/routes/page-catalog.ts): the
+    // same artifact once, as a page, under its own id, pinned by its star. An
+    // app that does not ask for the catalogue keeps its page list as it was.
+    const catalog = await api("GET", "/api/pages?catalog=1");
+    expect(catalog.catalog).toBe(true);
+    expect(catalog.pages.map((page: any) => [page.id, page.status, page.pinned, page.artifact?.id])).toEqual([[saved.id, "draft", true, saved.id]]);
+    expect((await api("GET", `/api/pages/${saved.id}`)).page).toMatchObject({ id: saved.id, botId: bot.id, threadId: bot.threadId, title: "CPU", versions: [{ kind: "html" }] });
+    expect((await api("GET", "/api/pages")).pages).toEqual([]);
+    // Its still, from the real renderer where this host has a headless Chrome.
+    const still = await fetch(`${fixture.info.url}/api/bots/${bot.id}/artifacts/${saved.id}/thumbnail?theme=dark`, { headers: { origin: fixture.info.url } });
+    expect([200, 404]).toContain(still.status);
+    if (still.status === 200) {
+      expect(still.headers.get("content-type")).toBe("image/jpeg");
+      expect(Buffer.from(await still.arrayBuffer()).subarray(0, 2).toString("hex")).toBe("ffd8");
+    }
+
     // The bot sees the star the person set; the person deletes it.
     expect((await tool("list_artifacts", {})).artifacts[0].favorite).toBe(true);
     await api("DELETE", `/api/bots/${bot.id}/artifacts/${saved.id}`);
     expect((await api("GET", `/api/bots/${bot.id}/artifacts`)).artifacts).toEqual([]);
+    expect((await api("GET", "/api/pages?catalog=1")).pages).toEqual([]);
+    expect((await api("GET", `/api/pages/${saved.id}`, undefined, 404)).code).toBe("not_found");
+    expect((await fetch(`${fixture.info.url}/api/bots/${bot.id}/artifacts/${saved.id}/thumbnail`, { headers: { origin: fixture.info.url } })).status).toBe(404);
     expect(await tool("delete_artifact", { artifact_id: saved.id }, 404)).toMatchObject({ error: expect.any(String) });
     writeFileSync(gate, "finish");
   } finally {

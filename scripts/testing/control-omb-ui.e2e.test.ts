@@ -335,9 +335,11 @@ describe("control-omb ui drives the real renderer", () => {
       await expect.poll(() => evaluate(`document.querySelector('[data-providers-page]').textContent`)).toContain("Azure Foundry");
       mkdirSync(evidenceDir, { recursive: true });
       await ui("screenshot", info.ui, "--out", join(evidenceDir, "azure-providers.png"));
-      // #4457: Models is a page further, Providers > Models and context
-      await expect.poll(() => evaluate(openSettingsSubPageJs("Providers", "providers.models")), { timeout: 10_000 }).toBe(true);
-      await expect.poll(() => evaluate(`document.querySelector('[data-models-page]').textContent`)).toContain("azure-chat");
+      // A provider's models are read on its own page (#4376). The Models page
+      // listed them under "Active models" until #6923 hid that section
+      // (M-20261208-087), so this opens the provider's row instead.
+      await evaluate(`[...document.querySelectorAll('[data-providers-page] [data-provider-open]')].find((row) => row.getAttribute('aria-label')?.startsWith('Azure Foundry')).click(); true`);
+      await expect.poll(() => evaluate(`document.querySelector('[data-provider-models]')?.textContent ?? ''`)).toContain("azure-chat");
       await ui("screenshot", info.ui, "--out", join(evidenceDir, "azure-models.png"));
       await evaluate(`document.querySelector('[aria-label="Close settings"]').click(); true`);
       await clickWhenShown('main [data-composer-model-chip] button[data-tour="model"]');

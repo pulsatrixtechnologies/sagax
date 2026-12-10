@@ -23,6 +23,7 @@ import { workingStepFor } from "../../shared/working-step.ts";
 import { t } from "@/lib/i18n";
 import { readStep, type StepPhase } from "@/lib/step-label";
 import type { LocaleKey } from "@/locales";
+import { commandDecision, type CommandDecision } from "@/lib/command-log";
 
 export type Tool = NonNullable<Message["tool"]>;
 
@@ -59,7 +60,7 @@ export interface TestSummary {
 }
 
 export type CodingStep =
-  | { kind: "command"; id: string; command: string; output?: string; exitCode?: number; ok?: boolean; durationMs?: number; tests?: TestSummary; diff?: DiffFile[] }
+  | { kind: "command"; id: string; command: string; output?: string; exitCode?: number; ok?: boolean; durationMs?: number; tests?: TestSummary; diff?: DiffFile[]; folder?: string; decision?: CommandDecision }
   | { kind: "edit"; id: string; files: DiffFile[]; ok?: boolean; error?: string }
   | { kind: "read"; id: string; paths: string[] }
   | { kind: "tool"; id: string; tool: Tool };
@@ -441,6 +442,8 @@ export function codingStep(id: string, tool: Tool, root?: string): CodingStep {
     const { output, exitCode } = commandResult(tool);
     const shown = output !== undefined ? redactPaths(output, root) : undefined;
     const raw = commandOf(tool)!;
+    const folder = commandFolder(tool);
+    const decision = commandDecision(tool);
     const diff = /^\s*(?:cd\s+\S+\s*&&\s*)?git\s+(?:diff|show)\b/.test(raw) && output && /^diff --git /m.test(output)
       ? parseUnifiedDiff(output).map((file) => ({ ...file, path: shortPath(file.path, root) }))
       : undefined;
@@ -454,6 +457,8 @@ export function codingStep(id: string, tool: Tool, root?: string): CodingStep {
       ...(tool.durationMs !== undefined ? { durationMs: tool.durationMs } : {}),
       ...(testSummary(output) ? { tests: testSummary(output)! } : {}),
       ...(diff?.length ? { diff } : {}),
+      ...(folder ? { folder: shortPath(folder, root) } : {}),
+      ...(decision ? { decision } : {}),
     };
   }
   if (kind === "edit") {

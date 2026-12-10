@@ -16938,5 +16938,18 @@
   "pages.sample.law25.title": "Conformité à la Loi 25",
   "pages.sample.law25.summary": "La Loi 25 du Québec : un registre de 220 000 dossiers de renseignements personnels, le registre des incidents, les évaluations à faire et un score de préparation calculé à partir des entrées.",
   "pages.sample.people.title": "Ressources humaines",
-  "pages.sample.people.summary": "Dix ans d'une organisation, un point par personne : effectif, embauches en cours, calendrier des absences, certifications qui expirent et roulement."
+  "pages.sample.people.summary": "Dix ans d'une organisation, un point par personne : effectif, embauches en cours, calendrier des absences, certifications qui expirent et roulement.",
+  "codingLog.title": "Commandes",
+  "codingLog.finished.one": "{count} commande terminée",
+  "codingLog.finished": "{count} commandes terminées",
+  "codingLog.failed": "{count} en échec",
+  "codingLog.running": "En cours",
+  "codingLog.rules": "Permises sans demander dans ce travail",
+  "codingLog.readOnly": "Lecture seulement : l'agent lance les commandes.",
+  "codingLog.in": "Dans {folder}",
+  "codingLog.decision.saved": "Toujours permise : une commande enregistrée",
+  "codingLog.decision.rule": "Permise par ta règle : {rule}",
+  "codingLog.decision.ruleUnnamed": "Permise par une de tes règles",
+  "codingLog.decision.refused": "Refusée par ta règle : {rule}",
+  "codingLog.decision.refusedUnnamed": "Refusée par une de tes règles"
 }

@@ -22,8 +22,9 @@ import { isWaitCommand, previewLines, stepWords } from "@/lib/coding-chat";
 import { stepDuration, type StepPhase } from "@/lib/step-label";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { commandPhaseOf, type CommandDecision } from "@/lib/command-log";
 import { StepRow } from "../StepRow";
-import { ToolActivity } from "../ToolActivity";
+import { autoApprovalText, ToolActivity } from "../ToolActivity";
 import { CodingDiff } from "./CodingDiff";
 
 type CommandStep = Extract<CodingStep, { kind: "command" }>;
@@ -54,14 +55,38 @@ export function DiffCounts({ added, removed }: { added: number; removed: number 
 // detail (ToolStepDetail), with the coding chat's longer reach.
 const CODE_BLOCK = "overflow-auto rounded-md bg-inset px-2 py-1.5 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-words text-ink";
 
-function commandPhase(step: CommandStep): StepPhase {
-  if (step.ok === false || (step.exitCode !== undefined && step.exitCode !== 0)) return "failed";
-  if (step.ok === undefined && step.output === undefined && step.exitCode === undefined) return "running";
-  return "done";
-}
+const commandPhase = (step: CommandStep): StepPhase => commandPhaseOf(step);
 
 function editPhase(step: EditStep): StepPhase {
   return step.ok === false ? "failed" : "done";
+}
+
+/** The decision in words, for the command's details. */
+export function decisionText(decision: CommandDecision): string | undefined {
+  if (decision.outcome === "refused") {
+    return decision.rule ? t("codingLog.decision.refused", { rule: decision.rule }) : t("codingLog.decision.refusedUnnamed");
+  }
+  if (decision.by === "saved") return t("codingLog.decision.saved");
+  if (decision.by === "rule") return decision.rule ? t("codingLog.decision.rule", { rule: decision.rule }) : t("codingLog.decision.ruleUnnamed");
+  return autoApprovalText(decision.source ? { source: decision.source } : undefined);
+}
+
+/** What the row knows of the command beyond its words (lot 4b): its folder,
+ * how long it took, its numeric exit code (zero too), the decision applied.
+ * A fact the row does not carry is not drawn. */
+function CommandFacts({ step }: { step: CommandStep }) {
+  const running = commandPhase(step) === "running";
+  const duration = running ? undefined : stepDuration(step.durationMs);
+  const decision = step.decision ? decisionText(step.decision) : undefined;
+  if (!step.folder && !duration && step.exitCode === undefined && !decision) return null;
+  return (
+    <p data-command-facts className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-ink-tertiary">
+      {step.folder && <span data-command-folder dir="ltr">{t("codingLog.in", { folder: step.folder })}</span>}
+      {duration && <span data-command-duration className="tabular-nums">{duration}</span>}
+      {step.exitCode !== undefined && <span data-command-exit-code={step.exitCode} className={cn("tabular-nums", step.exitCode !== 0 && "text-danger")}>{t("codingChat.exit", { code: step.exitCode })}</span>}
+      {decision && <span data-command-decision={step.decision!.outcome} data-by={step.decision!.by} className={step.decision!.outcome === "refused" ? "text-danger" : undefined}>{decision}</span>}
+    </p>
+  );
 }
 
 function CommandDetail({ step }: { step: CommandStep }) {
@@ -70,6 +95,7 @@ function CommandDetail({ step }: { step: CommandStep }) {
   const preview = previewLines(output, 3);
   return (
     <div className="flex flex-col gap-1.5 py-1">
+      <CommandFacts step={step} />
       <pre dir="ltr" data-tool-command className={cn(CODE_BLOCK, "max-h-32")}>{step.command}</pre>
       {preview.lines.length > 0 && (
         <pre dir="ltr" data-tool-output className={cn(CODE_BLOCK, open ? "max-h-[60vh]" : "max-h-52")}>{open ? output : preview.lines.join("\n")}</pre>

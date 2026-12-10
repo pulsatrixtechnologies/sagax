@@ -20694,7 +20694,20 @@
       "settings.sub.botModels": "9f088dbebd6c3c70a5ddbc2c943b11e4ca9acea5757b0b4f2b32479f0dbb747e",
       "settings.sub.botModels.summary": "434248d542cd0ec6da3311f997b4ba6815f1cbc887d6ad09f526e4ae1c0c2c2a",
       "computer.group.where": "440dda4a9fccf7686f7b645caf87da9241f03c04bdc38af6a1e87ae03050c404",
-      "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
+      "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51",
+      "codingLog.title": "b269dc4e81a528a4d42e9e74101923514a626f55f8dd76b1461e0690e72d041a",
+      "codingLog.finished.one": "a544c55316c7983c457b8ba4bb77bbe6cfa86f4ffe0cfc349cd674367fbd7ee8",
+      "codingLog.finished": "35ba03fecfda9f72aaf2b86253bdee3470441cde3d085c738553472fdcddbda3",
+      "codingLog.failed": "cd8f5051cba3686a4506eaa275f7fbb7776bc93045e74642e38338450eb05d8e",
+      "codingLog.running": "cb9581b3d253e0642f5c219cfe60b1832655c688efcc7a180b43ddc444591f51",
+      "codingLog.rules": "74a981fc906fb829c60ef3e6de76652977191916b54c00da602254c793e804f9",
+      "codingLog.readOnly": "6eb46138b01d364d833a9324cf835f41814af793d9efc894f3df65dfd1a4cc0d",
+      "codingLog.in": "8ac89f1bc68e7216b05b68ad3086f2a99693740f6a3e0a5e9645a08e2d072bd7",
+      "codingLog.decision.saved": "3375f3540de68225acc80552cf0ce084597527801a4ba435a94f4f51f0dfefa2",
+      "codingLog.decision.rule": "c7af74ff348bc49a8623b1a39dab635cbacd40a9adad332011a21b3b9a1db303",
+      "codingLog.decision.ruleUnnamed": "418e8a2d376fe9187fc969edd18894cfd1549bc312838178ca48bd655a5c9769",
+      "codingLog.decision.refused": "0226df61a9be99bab8a1145428bd157250b1504df997ce627b3ac088e0c7e8d1",
+      "codingLog.decision.refusedUnnamed": "36dccc0a9414cf17dee36d460639bc1a60586dc649b8b03e176680cf0b8186a5"
     },
     "hi": {
       "achievements.toast.group.kicker": "e99295f0d4a3e3805ac2e29fcebfa49f145f5c9a04a8e2d60f24e48150216dd9",

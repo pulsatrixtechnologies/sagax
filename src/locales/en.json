@@ -16960,5 +16960,18 @@
   "pages.sample.law25.title": "Privacy compliance (Law 25)",
   "pages.sample.law25.summary": "Quebec's Law 25: a register of 220,000 records of personal information, the incidents log, the assessments due and a readiness score computed from the entries.",
   "pages.sample.people.title": "People",
-  "pages.sample.people.summary": "Ten years of an organization, one dot per person: headcount, the hiring pipeline, the absences calendar, certifications that expire and turnover."
+  "pages.sample.people.summary": "Ten years of an organization, one dot per person: headcount, the hiring pipeline, the absences calendar, certifications that expire and turnover.",
+  "codingLog.title": "Commands",
+  "codingLog.finished.one": "{count} command finished",
+  "codingLog.finished": "{count} commands finished",
+  "codingLog.failed": "{count} failed",
+  "codingLog.running": "Running now",
+  "codingLog.rules": "Allowed without asking in this job",
+  "codingLog.readOnly": "Read only: the agent runs the commands.",
+  "codingLog.in": "In {folder}",
+  "codingLog.decision.saved": "Always allowed: a saved command",
+  "codingLog.decision.rule": "Allowed by your rule: {rule}",
+  "codingLog.decision.ruleUnnamed": "Allowed by one of your rules",
+  "codingLog.decision.refused": "Refused by your rule: {rule}",
+  "codingLog.decision.refusedUnnamed": "Refused by one of your rules"
 }

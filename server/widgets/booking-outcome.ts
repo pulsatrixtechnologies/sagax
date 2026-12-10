@@ -21,6 +21,12 @@
 // back, a call that was running when the server stopped is remembered as one
 // whose outcome is unknown, and the card is settled by the turn that resumes it,
 // or by a short wait when none does.
+//
+// A document form's Create waits on its turn the same way (document-form.ts).
+// No tool is watched for it: the bot reports the outcome on the card. A turn
+// that ends without one gives the card back failed, with why: an approval the
+// organization's rule refused, one a person declined or nobody answered, a
+// stop, an error, or a turn that simply said nothing.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -28,6 +34,7 @@ import { connectorWriteKind } from "../../shared/engine-connectors.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { WidgetBookingState, WidgetPayload } from "../../shared/widget.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import { documentFormWaiting, reopenDocumentForm, type DocumentFormEnding } from "./document-form.ts";
 
 export type ToolClass = "create" | "write" | "other";
 
@@ -70,7 +77,23 @@ export function failureDetail(output: string | undefined): string | undefined {
 interface Message { id: string; kind?: string; widget?: WidgetPayload }
 interface Store {
   messagesFor(threadId: string): readonly Message[];
-  patchMessage(threadId: string, id: string, patch: { widget: WidgetPayload }): unknown;
+  patchMessage(threadId: string, id: string, patch: { text?: string; widget: WidgetPayload }): unknown;
+}
+
+type TurnEnd = Extract<RuntimeEvent, { type: "turn.completed" }>;
+type Resolved = Extract<RuntimeEvent, { type: "request.resolved" }>;
+
+/** What a refused approval was, for a document form: a rule's verdict, a person's, or nobody's. */
+function denialOf(event: Resolved): DocumentFormEnding | undefined {
+  if (event.behavior !== "deny") return undefined;
+  if (event.source === "auto") return "refused";
+  return event.source === "user" || event.source === "peer" ? "declined" : "unanswered";
+}
+
+/** Why a document form's turn left no outcome: a stop first, then a refused approval, then an error. */
+function turnEnding(event: TurnEnd, denied?: DocumentFormEnding): DocumentFormEnding {
+  if (event.stopReason === "interrupted" || event.stopReason === "cancelled") return "stopped";
+  return denied ?? (event.ok ? "none" : "failed");
 }
 
 export interface Watch {
@@ -81,6 +104,10 @@ export interface Watch {
   queued: boolean;
   /** The turn this press started or joined, once one is seen. */
   turnId?: string;
+  /** The card is a document form: no calendar call is watched, only how its turn ends. */
+  form?: true;
+  /** The last approval of a document form's turn was refused, and how. */
+  denied?: DocumentFormEnding;
   /** The calendar calls of the turn that have not ended, by item id. */
   calls: Record<string, { name: string; kind: "create" | "write" }>;
   /** Writes that ended ok without being the booking (tool labels). */
@@ -145,7 +172,8 @@ export function createBookingOutcome(store: Store, now: () => number = Date.now,
   const widgetOf = (threadId: string, id: string): WidgetPayload | undefined =>
     store.messagesFor(threadId).find((candidate) => candidate.id === id)?.widget;
   const pendingOf = (threadId: string): Message | undefined =>
-    store.messagesFor(threadId).findLast((message) => message.kind === "widget" && message.widget?.booking?.state === "pending" && message.widget.settled);
+    store.messagesFor(threadId).findLast((message) => message.kind === "widget" && message.widget?.settled && (message.widget.booking?.state === "pending" || documentFormWaiting(message)));
+  const rowOf = (threadId: string, id: string): Message | undefined => store.messagesFor(threadId).find((candidate) => candidate.id === id);
   const keep = (threadId: string, watch: Watch) => { try { files?.save(threadId, watch); } catch { /* the watch still works in memory */ } };
   const drop = (threadId: string) => {
     watches.delete(threadId);
@@ -162,8 +190,10 @@ export function createBookingOutcome(store: Store, now: () => number = Date.now,
   }
 
   /** The turn ended (or a restart was never followed by one) and nothing confirmed a booking. */
-  function giveBack(threadId: string, watch: Watch): void {
-    if (widgetOf(threadId, watch.messageId)?.booking?.state === "pending") {
+  function giveBack(threadId: string, watch: Watch, ending: DocumentFormEnding = "unknown"): void {
+    const row = watch.form ? rowOf(threadId, watch.messageId) : undefined;
+    if (row) reopenDocumentForm(store, threadId, row, ending);
+    else if (widgetOf(threadId, watch.messageId)?.booking?.state === "pending") {
       const wrote = watch.ran[0] ?? watch.lost[0];
       patch(threadId, watch, wrote
         ? { state: "failed", at: now(), code: "check_calendar", detail: wrote }
@@ -182,11 +212,12 @@ export function createBookingOutcome(store: Store, now: () => number = Date.now,
       if (pending?.widget?.settled && (!watch || watch.messageId !== pending.id)) {
         if (!watch && !armed.has(threadId) && event.type === "turn.completed") {
           // a pending card nothing is watching (one left by an older build): what happened to it is not known
+          if (documentFormWaiting(pending)) return reopenDocumentForm(store, threadId, pending, "unknown");
           const lone: Watch = { messageId: pending.id, settled: pending.widget.settled, queued: false, calls: {}, ran: [], lost: [] };
           patch(threadId, lone, { state: "failed", at: now(), code: "unconfirmed" });
           return;
         }
-        watch = { messageId: pending.id, settled: pending.widget.settled, queued: Boolean(pending.widget.settled.queueId), calls: {}, ran: [], lost: [] };
+        watch = { messageId: pending.id, settled: pending.widget.settled, queued: Boolean(pending.widget.settled.queueId), calls: {}, ran: [], lost: [], ...(documentFormWaiting(pending) ? { form: true as const } : {}) };
         watches.set(threadId, watch);
         keep(threadId, watch);
       }
@@ -208,6 +239,15 @@ export function createBookingOutcome(store: Store, now: () => number = Date.now,
         keep(threadId, watch);
       }
       if (event.turnId && watch.turnId && event.turnId !== watch.turnId) return;
+      if (watch.form) {
+        if (event.type === "request.resolved" && event.behavior !== "answer") {
+          watch.denied = denialOf(event);
+          keep(threadId, watch);
+        } else if (event.type === "turn.completed" && watch.turnId && event.turnId === watch.turnId) {
+          giveBack(threadId, watch, turnEnding(event, watch.denied));
+        }
+        return;
+      }
       if (event.type === "item.started" && event.itemType === "tool" && event.itemId) {
         const kind = classifyTool(event.title);
         if (kind !== "other") {
@@ -239,7 +279,7 @@ export function createBookingOutcome(store: Store, now: () => number = Date.now,
       let count = 0;
       for (const [threadId, saved] of files?.load() ?? []) {
         const card = widgetOf(threadId, saved.messageId);
-        if (card?.booking?.state !== "pending" && card?.booking?.state !== "failed") {
+        if (card?.booking?.state !== "pending" && card?.booking?.state !== "failed" && !(saved.form && documentFormWaiting({ id: saved.messageId, widget: card }))) {
           // the card was settled some other way: nothing to watch
           try { files?.save(threadId, null); } catch { /* gone */ }
           continue;

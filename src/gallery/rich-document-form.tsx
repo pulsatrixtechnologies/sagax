@@ -1,7 +1,7 @@
 // The document form card (shared/widget-document-form.ts) in its real states,
 // drawn by the real chat widget with a synthetic purchase request. The gallery
 // answers the card's own POSTs in memory: a correction is kept, Create settles
-// the card. ?state=reading|corrected|choose|creating|created|failed|text shows one.
+// the card. ?state=reading|corrected|choose|creating|created|failed|refused|text shows one.
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { WidgetMessage } from "../components/widget/WidgetMessage";
@@ -20,7 +20,12 @@ await loadLocale(lang);
 document.documentElement.lang = lang;
 const fr = lang === "fr";
 
-const labels = fr ? { create: "Créer", discard: "Abandonner" } : { create: "Create", discard: "Discard" };
+const target = fr
+  ? { tool: "create_purchase_request", what: "une demande d’achat", where: "le système des achats" }
+  : { tool: "create_purchase_request", what: "a purchase request", where: "the purchasing system" };
+const labels = fr
+  ? { create: "Créer", discard: "Abandonner", target: `Créer ajoute : ${target.what} · Dans : ${target.where}` }
+  : { create: "Create", discard: "Discard", target: `Create adds: ${target.what} · In: ${target.where}` };
 const categories = fr
   ? [{ label: "Fournitures de bureau", value: "supplies" }, { label: "Mobilier", value: "furniture" }]
   : [{ label: "Office supplies", value: "supplies" }, { label: "Furniture", value: "furniture" }];
@@ -34,6 +39,8 @@ const fields = (over: Partial<Record<string, Partial<DocumentFormField>>> = {}):
 const result: Record<string, DocumentFormResult> = {
   created: { state: "created", label: "PR-1042", url: "https://example.test/purchase-requests/1042" },
   failed: { state: "failed", error: fr ? "Le fournisseur n’est pas dans la liste approuvée." : "The vendor is not on the approved list." },
+  // the turn that carried Create ended on a refused approval (server/widgets/document-form.ts)
+  refused: { state: "failed", error: fr ? "Refusé par une règle d’approbation." : "Refused by an approval rule." },
 };
 
 function row(id: string, state: string): Message {
@@ -42,19 +49,19 @@ function row(id: string, state: string): Message {
   const reading = state === "reading";
   const list = fields({
     ...(state === "corrected" ? { total: { value: "142.00", corrected: true } } : {}),
-    ...(["creating", "created", "failed"].includes(state) ? { category: { value: "supplies" } } : {}),
+    ...(["creating", "created", "failed", "refused"].includes(state) ? { category: { value: "supplies" } } : {}),
     ...(reading ? { total: { value: "", source: undefined } } : {}),
   }).filter((field) => !(reading && field.name === "category"));
-  const made = documentFormRoot({ title, document, pages: { read: reading ? 1 : 3, total: 3 } }, list, "create_purchase_request", labels, fr);
+  const made = documentFormRoot({ title, document, pages: { read: reading ? 1 : 3, total: 3 } }, list, target, labels, fr);
   if (!made.ok) throw new Error(made.error);
-  const outcome = state === "created" || state === "failed" ? result[state] : undefined;
+  const outcome = state === "created" || state === "failed" || state === "refused" ? result[state] : undefined;
   const settled = state === "creating" || state === "created"
     ? { ref: "confirm", label: labels.create, tone: "confirm" as const, at: 1 } : undefined;
   const widget: WidgetPayload = { v: 1, root: made.value, documentForm: { corrections: {}, ...(outcome ? { result: outcome } : {}) }, ...(settled ? { settled } : {}) };
-  return { id, role: "bot", kind: "widget", at: 1, text: documentFormText(title, { document, fields: list, result: outcome }), widget };
+  return { id, role: "bot", kind: "widget", at: 1, text: documentFormText(title, { document, fields: list, result: outcome }, undefined, labels.target), widget };
 }
 
-const STATES = ["reading", "corrected", "choose", "creating", "created", "failed"] as const;
+const STATES = ["reading", "corrected", "choose", "creating", "created", "failed", "refused"] as const;
 const rowFor = (state: string) => row(`gallery-${state}`, state === "choose" ? "ready" : state);
 
 // The gallery answers the card's POSTs in memory, with no running bot.

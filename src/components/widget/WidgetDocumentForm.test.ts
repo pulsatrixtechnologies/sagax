@@ -14,7 +14,7 @@ const fields: DocumentFormField[] = [
   { name: "category", label: "Category", value: "", choices: [{ label: "Supplies", value: "supplies" }, { label: "Furniture", value: "furniture" }], source: { page: "2" } },
 ];
 function row(result?: DocumentFormResult, settled = false): Message {
-  const made = documentFormRoot({ title: "Purchase request", document: "request.docx", pages: { read: 2, total: 3 } }, fields, "create_request", { create: "Create", discard: "Discard" }, false);
+  const made = documentFormRoot({ title: "Purchase request", document: "request.docx", pages: { read: 2, total: 3 } }, fields, { tool: "create_request", what: "a purchase request", where: "the purchasing system" }, { create: "Create", discard: "Discard", target: "Create adds: a purchase request · In: the purchasing system" }, false);
   if (!made.ok) throw new Error(made.error);
   return { id: "w1", role: "bot", kind: "widget", at: 1, text: "fallback", widget: {
     v: 1, root: made.value, documentForm: { corrections: {}, ...(result ? { result } : {}) },
@@ -84,7 +84,42 @@ describe("document form card", () => {
     expect(find("[data-document-link]")).not.toBeNull();
     expect(find("[data-document-creating]")).toBeNull();
     mount(row({ state: "failed", error: "Vendor is not approved." }));
-    expect(find('[role="alert"]')?.textContent).toContain("Vendor is not approved.");
+    expect(find('[role="alert"]')?.textContent).toBe("Creation failed: Vendor is not approved.");
     expect(Array.from(host.querySelectorAll("button")).some((b) => b.textContent?.trim() === "Create")).toBe(true);
+  });
+  it("says in the head what Create adds and where, with the action the bot declared", () => {
+    mount(row());
+    const target = find("[data-document-target]")!;
+    expect(target.querySelector("span")?.textContent).toBe("Create adds: a purchase request · In: the purchasing system");
+    expect(target.querySelector("code")?.textContent).toBe("create_request");
+    // the tree's own line is for clients that draw the plain tree: this card does not draw it twice
+    expect(host.textContent!.split("Create adds:")).toHaveLength(2);
+  });
+
+  it("a correction the server refuses says why and the field goes back to its last kept value", async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: "The form contains sensitive text. Leave those fields out." }), { status: 400, headers: { "content-type": "application/json" } }));
+    mount(row());
+    const input = find('[data-widget-field="vendor"]') as HTMLInputElement;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(input, "Refused words");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(find('[role="alert"]')?.textContent).toBe("The form contains sensitive text. Leave those fields out.");
+    expect((find('[data-widget-field="vendor"]') as HTMLInputElement).value).toBe("Northwind");
+    // the refused value is not sent again by itself
+    const sends = fetchMock.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(fetchMock.mock.calls).toHaveLength(sends);
+    // the next correction the server keeps clears the words
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }));
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(find('[data-widget-field="vendor"]') as HTMLInputElement, "Northwind Books");
+      find('[data-widget-field="vendor"]')!.dispatchEvent(new Event("input", { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(find('[role="alert"]')).toBeNull();
   });
 });

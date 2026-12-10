@@ -27,10 +27,15 @@ describe("document_form presentation", () => {
     expect(description).not.toContain("documentFields");
     expect(description).not.toContain("source?:{page,passage}");
     const help = systemPromptReference(`prompt:${WIDGET_PRESENTATION_HELP_ID}`)!;
-    expect(help).toContain('{type:"Card",presentation:"document_form",document?,pages?:{read,total?},tool?,fields:[{name,label,value,source?:{page,passage},choices?:[{label,value}]}],result?}');
+    expect(help).toContain('{type:"Card",presentation:"document_form",target:{tool,what,where},document?,pages?:{read,total?},fields:[{name,label,value,source?:{page,passage},choices?:[{label,value}]}],result?}');
     expect(help).toContain("update_widget");
     expect(help).toContain('{state:"created",label?,url?}');
     expect(help).toContain('{state:"failed",error}');
+    // what the person reviewed is what is sent: the target is fixed, the message is keyed by name, an emptied field says so
+    expect(help).toContain("target is required");
+    expect(help).toContain("cannot change once it is shown");
+    expect(help).toContain('"name (label): value"');
+    expect(help).toContain("(empty)");
   });
 
   it("names in its shape the limits of the fields its validator requires", () => {
@@ -43,7 +48,7 @@ describe("document_form presentation", () => {
 
   it("accepts a well-formed form and refuses a malformed one with the reason and the pointer", async () => {
     const { context, apiResponse } = harness();
-    const ok = await callTool("show_widget", { widget: { type: "Card", presentation: "document_form", document: "Invoice", fields: [{ name: "total", label: "Total", value: "120.00", source: { page: "2", passage: "Total due 120.00" } }] } }, context);
+    const ok = await callTool("show_widget", { widget: { type: "Card", presentation: "document_form", document: "Invoice", target: { tool: "create_invoice", what: "an invoice", where: "the accounting system" }, fields: [{ name: "total", label: "Total", value: "120.00", source: { page: "2", passage: "Total due 120.00" } }] } }, context);
     expect(ok.isError).toBeUndefined();
     expect(apiResponse).toHaveBeenCalledTimes(1);
     const bad = await callTool("show_widget", { widget: { type: "Card", presentation: "document_form", fields: [{ label: "Total", value: "1" }] } }, context);

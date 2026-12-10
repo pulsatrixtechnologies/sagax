@@ -532,6 +532,14 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     const threadId = routeThreadId(bot, body.threadId);
     const notYours = cloudGuestSendRefusal(auth, threadId);
     if (notYours) return json(res, 403, { error: notYours });
+    // A correction on a document form is kept for the field; it starts no turn and reaches the bot only with Create.
+    if (pressed && typeof body.widgetAction === "object" && body.widgetAction.ref === DOCUMENT_FORM_CORRECT) {
+      // only a thread of the bot in the URL: messagesFor is keyed by thread id alone
+      const form = store.taskByThread(bot.id, threadId) && store.messagesFor(threadId).find((message: Message) => message.id === body.widgetAction.messageId && message.role === "bot" && message.widget?.documentForm);
+      if (!form) return json(res, 404, { error: "That form is not in this conversation." });
+      const kept = correctDocumentField({ store, threadId, message: form, values: body.widgetAction.values });
+      return kept.ok ? json(res, 200, { ok: true, threadId, widgetMessage: kept.message }) : json(res, kept.status, { error: kept.error });
+    }
     if (pressed && typeof body.widgetAction === "object") {
       const { messageId, ref, rev } = body.widgetAction;
       // A quiz is answered only in a thread of this bot: the thread id comes from the request.
@@ -572,13 +580,6 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     // /goal status and stop answer before the send's own check further down).
     if (!store.taskByThread(bot.id, threadId)) {
       return json(res, 409, { error: "the bot switched tasks before it could receive the message" });
-    }
-    // A correction on a document form is kept for the field; it starts no turn and reaches the bot only with Create.
-    if (pressed && typeof body.widgetAction === "object" && body.widgetAction.ref === DOCUMENT_FORM_CORRECT) {
-      const form = store.messagesFor(threadId).find((message: Message) => message.id === body.widgetAction.messageId && message.role === "bot" && message.widget?.documentForm);
-      if (!form) return json(res, 404, { error: "That form is not in this conversation." });
-      const kept = correctDocumentField({ store, threadId, message: form, values: body.widgetAction.values });
-      return kept.ok ? json(res, 200, { ok: true, threadId, widgetMessage: kept.message }) : json(res, kept.status, { error: kept.error });
     }
     // While the thread is on a live call, every send to it is a call turn,
     // marked or not (typed words, a retry, an old page): server state,

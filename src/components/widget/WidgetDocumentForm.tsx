@@ -1,11 +1,13 @@
 // A form filled in from a document (shared/widget-document-form.ts). Each field
 // is the ordinary widget field (so its Select is the same picker), with where
 // in the document the value came from under it. A change the person makes is
-// sent to the server as a correction, which keeps it when extraction goes on.
-// Create is the card's confirm press: it goes at once. The outcome the bot
-// reports (the created record, or the error) is drawn here, not folded away.
+// sent to the server as a correction, which keeps it when extraction goes on;
+// one the server refuses says why and the field goes back to its last kept
+// value. The head says what Create adds and where, as the bot declared it.
+// Create is the card's confirm press: it goes at once. The outcome (the created
+// record, or why nothing was created) is drawn here, not folded away.
 import { Check, CircleAlert, ExternalLink, LoaderCircle, X } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RecordLink } from "@/components/RecordLink";
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
@@ -14,7 +16,7 @@ import { widgetFieldOptions, widgetFields, widgetString, type WidgetPayload, typ
 import { WidgetFieldView } from "./WidgetFields";
 import { useWidgetForm, WidgetButton } from "./WidgetControls";
 import { newWidgetSendId, sendWidgetAction } from "./widget-send";
-import { DOCUMENT_FORM_CORRECT } from "../../../shared/widget-document-form";
+import { DOCUMENT_FORM_CORRECT, documentFormTarget } from "../../../shared/widget-document-form";
 
 /** How long a changed field waits for more typing before it is kept. */
 const KEEP_MS = 500;
@@ -38,6 +40,10 @@ export function WidgetDocumentForm({ root, payload, botId, threadId, messageId, 
   const fields = useMemo(() => widgetFields(root), [root]);
   const kept = useRef<Record<string, string>>({});
   const timer = useRef<number | undefined>(undefined);
+  /** Why the server refused the last correction, until one is kept. */
+  const [refused, setRefused] = useState<string>();
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
 
   // The server's own value for each field, as of this card: only a different one is a correction.
   const known = useMemo(() => Object.fromEntries(fields.map((field) => [field.name, widgetString(field.node, "defaultValue") ?? ""])), [fields]);
@@ -49,16 +55,26 @@ export function WidgetDocumentForm({ root, payload, botId, threadId, messageId, 
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       const value = String(form.values[changed.name]);
+      const accepted = known[changed.name] ?? "";
       kept.current[changed.name] = value;
-      void sendWidgetAction({ botId, threadId, messageId, ref: DOCUMENT_FORM_CORRECT, rev, values: { [changed.name]: value }, sendId: newWidgetSendId() });
+      void sendWidgetAction({ botId, threadId, messageId, ref: DOCUMENT_FORM_CORRECT, rev, values: { [changed.name]: value }, sendId: newWidgetSendId() }).then((result) => {
+        if (!mounted.current) return;
+        if (result.ok) return setRefused(undefined);
+        // not kept: the field shows the last value the server has, and says why
+        kept.current[changed.name] = accepted;
+        form.setValue(changed.name, accepted);
+        setRefused(result.error ?? t("widget.sendFailed"));
+      });
     }, KEEP_MS);
     return () => window.clearTimeout(timer.current);
-  }, [form.values, fields, settled, botId, threadId, messageId, rev]);
+  }, [form.values, fields, known, settled, botId, threadId, messageId, rev]);
 
   const title = widgetString(root, "title");
   const document = widgetString(root, "caption");
   const pages = root.pages && typeof root.pages === "object" ? root.pages as { read: number; total?: number } : undefined;
   const result = payload.documentForm?.result;
+  const target = documentFormTarget(root.target);
+  const alert = problem ?? refused ?? (result?.state === "failed" ? t("widget.documentForm.failed", { reason: result.error ?? "" }) : undefined);
   const discarded = settled?.tone === "cancel";
   const creating = settled !== undefined && !discarded && result === undefined;
   const open = result?.state === "created" ? result : undefined;
@@ -72,6 +88,12 @@ export function WidgetDocumentForm({ root, payload, botId, threadId, messageId, 
           {document && <bdi dir="auto" className="min-w-0 truncate">{document}</bdi>}
           {pages && <span data-document-pages className="tabular-nums text-ink-tertiary">{pages.total !== undefined ? t("widget.documentForm.pagesOf", { read: pages.read, total: pages.total }) : t("widget.documentForm.pages", { read: pages.read })}</span>}
         </p>
+        {target && (
+          <p data-document-target className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 text-[13px] leading-snug text-ink">
+            <span dir="auto" className="min-w-0 break-words">{t("widget.documentForm.target", { what: target.what, where: target.where })}</span>
+            <code dir="ltr" className="min-w-0 truncate text-[12px] text-ink-tertiary">{target.tool}</code>
+          </p>
+        )}
       </header>
       <ul className="flex flex-col gap-3.5 px-4 pb-3.5">
         {fields.map((field) => {
@@ -92,10 +114,10 @@ export function WidgetDocumentForm({ root, payload, botId, threadId, messageId, 
           );
         })}
       </ul>
-      {(problem || result?.state === "failed") && (
+      {alert && (
         <p role="alert" className="mx-4 mb-3 flex items-start gap-2 border-t border-ink/[0.12] pt-3 text-[13px] leading-[18px] text-danger">
           <CircleAlert aria-hidden="true" size={14} className="mt-0.5 shrink-0" />
-          <span dir="auto" className="min-w-0 break-words">{problem ?? `${t("widget.documentForm.failed")}: ${result?.error ?? ""}`}</span>
+          <span dir="auto" className="min-w-0 break-words">{alert}</span>
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2 border-t border-ink/[0.08] px-4 py-3">

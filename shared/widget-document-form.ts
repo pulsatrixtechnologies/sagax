@@ -2,10 +2,12 @@
 // a document it is reading. Each field shows its value, where in the document
 // the value came from, and the choices when the field has a list. The person
 // corrects fields on the card; the server keeps those corrections and a later
-// extraction never overwrites them. Create is the card's confirm press: it
-// reaches the bot at once as the person's own message, and the bot's connector
-// action runs under the organisation's usual approval rules. The bot then
-// reports the created record, or the error, on the same card.
+// extraction never overwrites them. The card says what Create will add and
+// where (the target the bot declared, fixed once the card is shown). Create is
+// the card's confirm press: it reaches the bot at once as the person's own
+// message, one line per field keyed by the field's name, and the bot's
+// connector action runs under the organisation's usual approval rules. The bot
+// then reports the created record, or the error, on the same card.
 import { WIDGET_LIMITS } from "./widget-limits.ts";
 import { parseWidgetInput } from "./widget.ts";
 import type { WidgetRoot } from "./widget-node.ts";
@@ -48,11 +50,15 @@ export interface DocumentFormResult {
   error?: string;
 }
 
+/** What Create will do, as the bot declared it: the connector action it will
+ * call, and in plain words what that adds and where. */
+export interface DocumentFormTarget { tool: string; what: string; where: string }
+
 export interface DocumentFormInput {
   title?: string;
   document?: string;
   pages?: { read: number; total?: number };
-  tool?: string;
+  target?: DocumentFormTarget;
   fields: DocumentFormField[];
   result?: DocumentFormResult;
 }
@@ -122,6 +128,14 @@ function parseResult(raw: unknown): Parsed<DocumentFormResult> {
   return { ok: true, value: { state: raw.state, ...(label ? { label } : {}), ...(url ? { url } : {}), ...(record ? { record } : {}), ...(error && raw.state === "failed" ? { error } : {}) } };
 }
 
+/** A target as declared or as stored on the card; undefined when it is not one. */
+export function documentFormTarget(raw: unknown): DocumentFormTarget | undefined {
+  if (!isRecord(raw) || typeof raw.tool !== "string" || !TOOL.test(raw.tool)) return undefined;
+  const what = text(raw.what, WIDGET_LIMITS.label);
+  const where = text(raw.where, WIDGET_LIMITS.label);
+  return what && where ? { tool: raw.tool, what, where } : undefined;
+}
+
 export function parseDocumentFormInput(root: WidgetRoot): Parsed<DocumentFormInput> {
   const fieldsRaw = root.fields;
   if (!Array.isArray(fieldsRaw) || fieldsRaw.length > DOCUMENT_FORM_LIMITS.fields || (fieldsRaw.length === 0 && root.result === undefined)) {
@@ -140,9 +154,10 @@ export function parseDocumentFormInput(root: WidgetRoot): Parsed<DocumentFormInp
   if ((root.title !== undefined && !title) || (root.document !== undefined && !document)) return bad("title and document are short text.");
   if (title) out.title = title;
   if (document) out.document = document;
-  if (root.tool !== undefined) {
-    if (typeof root.tool !== "string" || !TOOL.test(root.tool)) return bad("tool is the connector action's name.");
-    out.tool = root.tool;
+  if (root.target !== undefined) {
+    const target = documentFormTarget(root.target);
+    if (!target) return bad(`target is {tool, what, where}: the connector action's name, then what Create adds and where in plain words (each up to ${WIDGET_LIMITS.label} characters).`);
+    out.target = target;
   }
   if (root.pages !== undefined) {
     const pages = root.pages;
@@ -192,20 +207,22 @@ export function documentFormNodes(fields: readonly DocumentFormField[]): Array<R
 }
 
 /** The stored tree: an ordinary widget the existing press path reads (Create is
- * its confirm, Discard its cancel), with what the card draws beside the fields. */
+ * its confirm, Discard its cancel), with what the card draws beside the fields.
+ * The target is the tree's first line, so a client that draws the plain tree
+ * says it too. */
 export function documentFormRoot(
   input: Pick<DocumentFormInput, "title" | "document" | "pages">,
   fields: readonly DocumentFormField[],
-  tool: string | undefined,
-  labels: { create: string; discard: string },
+  target: DocumentFormTarget,
+  labels: { create: string; discard: string; target: string },
   french: boolean,
 ): Parsed<WidgetRoot> {
   const parsed = parseWidgetInput({
     type: "Card",
     ...(input.title ? { title: input.title } : {}),
     ...(input.document ? { caption: input.document } : {}),
-    children: documentFormNodes(fields),
-    confirm: { label: labels.create, action: { type: DOCUMENT_FORM_ACTION, ...(tool ? { payload: { tool } } : {}) } },
+    children: [{ type: "Caption", value: labels.target }, ...documentFormNodes(fields)],
+    confirm: { label: labels.create, action: { type: DOCUMENT_FORM_ACTION, payload: { ...target } } },
     cancel: { label: labels.discard, action: { type: "discard_document_form" } },
   });
   if (!parsed.ok) return { ok: false, error: parsed.error };
@@ -216,15 +233,17 @@ export function documentFormRoot(
       presentation: DOCUMENT_FORM_PRESENTATION,
       documentFields: fields.map(({ name, source, corrected }) => ({ name, ...(source ? { source } : {}), ...(corrected ? { corrected: true } : {}) })),
       ...(input.pages ? { pages: input.pages } : {}),
-      ...(tool ? { tool } : {}),
+      target,
       french,
     },
   };
 }
 
-/** What reads where the card cannot be drawn. */
-export function documentFormText(heading: string, input: Pick<DocumentFormInput, "document" | "fields" | "result">, outcome?: string): string {
+/** What reads where the card cannot be drawn, and what the bot is given back
+ * as its own card when the person presses: the values as they stand now. */
+export function documentFormText(heading: string, input: Pick<DocumentFormInput, "document" | "fields" | "result">, outcome?: string, target?: string): string {
   const lines = [`${heading}${input.document ? ` · ${input.document}` : ""}`];
+  if (target) lines.push(target);
   for (const field of input.fields) {
     const from = field.source ? ` (${[field.source.page, field.source.passage ? `“${field.source.passage}”` : ""].filter(Boolean).join(", ")})` : "";
     lines.push(`${field.label}: ${field.value || "—"}${from}`);
@@ -232,4 +251,15 @@ export function documentFormText(heading: string, input: Pick<DocumentFormInput,
   if (outcome) lines.push(outcome);
   if (input.result?.url) lines.push(input.result.url);
   return lines.join("\n");
+}
+
+/** The person's Create message: the button's label, then one line per field,
+ * emptied ones included, keyed by the field's name (names are distinct, labels
+ * need not be) with the label after it for reading. A list field gives the
+ * chosen option's value, the one the connector takes. */
+export function documentFormPressText(label: string, fields: ReadonlyArray<Pick<DocumentFormField, "name" | "label">>, values: Readonly<Record<string, unknown>>, empty: string): string {
+  return [label, ...fields.map((field) => {
+    const value = typeof values[field.name] === "string" ? (values[field.name] as string).trim() : "";
+    return `${field.name} (${field.label}): ${value || empty}`;
+  })].join("\n");
 }

@@ -45,8 +45,8 @@ import { postWriting } from "./writing-phases.ts";
 import { postCodeChange, type CodeChangeScope } from "./code-change.ts";
 import { isQuizWidget } from "../../shared/widget-quiz.ts";
 import { postQuiz } from "./quiz.ts";
-import { isDocumentFormWidget } from "../../shared/widget-document-form.ts";
-import { postDocumentForm } from "./document-form.ts";
+import { DOCUMENT_FORM_ACTION, isDocumentFormWidget } from "../../shared/widget-document-form.ts";
+import { postDocumentForm, pressDocumentForm } from "./document-form.ts";
 import { isSuggestionsWidget } from "../../shared/widget-suggestions.ts";
 import { BOOKING_ACTION } from "../../shared/widget-booking.ts";
 import { armBooking } from "./booking-outcome.ts";
@@ -764,10 +764,15 @@ export function prepareWidgetPress(
   // What the person had in the fields, kept for the read-only Details view.
   // Cancel sends none, and a widget with no fields has none to keep.
   const sent = Object.keys(resolved.values).length > 0 ? { values: resolved.values } : {};
+  // a document form's Create is written from what the person has on the card, and waits for its outcome as a Booking does
+  const form = action.type === DOCUMENT_FORM_ACTION && payload.documentForm !== undefined;
+  const text = form
+    ? pressDocumentForm({ store, threadId, messageId, widget: payload, values: resolved.values, label, keep: !retry && !payload.settled })
+    : resolved.text;
   return {
     ok: true,
     messageId,
-    text: resolved.text,
+    text,
     label,
     action,
     settles: Boolean(tone) && !retry && !device,
@@ -779,7 +784,7 @@ export function prepareWidgetPress(
       if (retry || !tone || !current || current.settled) return;
       const settled: WidgetSettled = { ref, label, tone, at: Date.now(), ...(sendId ? { sendId } : {}), ...sent, ...(queueId ? { queueId } : {}) };
       // a time pressed on a Booking waits for the calendar tool (booking-outcome.ts): pending, never booked yet
-      if (action.type === BOOKING_ACTION) armBooking(threadId);
+      if (action.type === BOOKING_ACTION || form) armBooking(threadId);
       const { booking: _earlier, ...rest } = current;
       store.patchMessage(threadId, messageId, { widget: { ...rest, settled, ...(action.type === BOOKING_ACTION ? { booking: { state: "pending" as const, at: Date.now() } } : {}) } });
     },

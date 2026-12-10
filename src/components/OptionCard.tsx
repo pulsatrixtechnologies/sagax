@@ -215,7 +215,7 @@ export function OptionCard({
           <TerminalDestinationPicker destinations={terminalDestinations} value={terminalChoice} onChange={setTerminalPick} />
         </div>
       )}
-      <SheetChoices
+      <SheetChoices draftId={draftId}
         choices={choices}
         picked={settled ? reading.picked : other ? [OTHER_ROW] : []}
         settled={settled}

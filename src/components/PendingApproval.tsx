@@ -38,6 +38,7 @@ import { recipientKeysForSendCard } from "../../shared/send-card-recipients";
 import { parseRecipientEntry } from "../../shared/allowed-recipients";
 import { readableError } from "@/lib/plain-error";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON, CardCloseButton } from "./AskCard";
+import { CardRecordText } from "./CardRecordText";
 import type { Pending } from "./pending-approvals";
 
 export { pendingApprovals, type Pending } from "./pending-approvals";
@@ -283,7 +284,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
     >
       {identity && <div className="mb-1 break-words ps-[23px] text-[12px] text-ink-secondary">{identity}</div>}
       <ApprovalHeading
-        title={<span aria-live="polite">{title}</span>}
+        title={<span aria-live="polite"><CardRecordText text={title} /></span>}
         summary={view?.summary}
         risk={view?.risk}
         context={commandLine || whoLine || pending.parallelTitle ? (
@@ -291,7 +292,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             {/* what runs stays readable on the card (deciding on it never
                 takes a click); the whole of it and the arguments fold below */}
             {commandLine && (
-              <code className={cn("min-w-0 font-mono text-[12px] text-ink-secondary", inline ? "whitespace-pre-wrap break-all" : "truncate")} title={commandLine} data-approval-command="">{inline ? commandLine : commandLine.replace(/\s+/g, " ")}</code>
+              <code className={cn("min-w-0 font-mono text-[12px] text-ink-secondary", inline ? "whitespace-pre-wrap break-all" : "truncate")} title={commandLine} data-approval-command=""><CardRecordText text={inline ? commandLine : commandLine.replace(/\s+/g, " ")} /></code>
             )}
             {whoLine && (
               <span className="flex min-w-0 items-center gap-1.5" data-approval-asked-by={askedByLine ? pending.threadId : undefined} data-approval-asker={askerLine ? "" : undefined}>

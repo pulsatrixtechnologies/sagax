@@ -992,7 +992,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
    * nothing in it runs code, reaches the network on its own or offers a
    * write. An HTML ```widget, ```artifact or ```cw fence shows as code and a
    * YouTube link stays a link instead of a player. */
-  inert?: boolean;
+  inert?: boolean | "records";
   /** the composer of the surface this message is on (a record chip's "Ask" writes there) */
   draftId?: string;
   mentionPeers?: readonly MentionPeer[]; everyone?: boolean;
@@ -1241,7 +1241,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         // sagax://record/<product>/<kind>/<id>: the chip and its card; a
         // malformed link, or a surface with no card (inert), is its text
         const record = href ? parseRecordLink(href) : null;
-        if (record && !inert) return <RecordLink record={record} draftId={draftId}>{children}</RecordLink>;
+        if (record && inert !== true) return <RecordLink record={record} draftId={draftId}>{children}</RecordLink>;
         if (href && looksLikeRecordLink(href)) return <span className="break-words">{children}</span>;
         const localPath = localFilePath(href);
         if (localPath) {

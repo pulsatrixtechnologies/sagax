@@ -14,8 +14,11 @@
 import { Fragment, type KeyboardEvent, type Ref, type ReactNode } from "react";
 import { ArrowUp, Box, Check, FileText, LayoutDashboard, Sparkles, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { CardCloseButton, moveChoiceFocus } from "./AskCard";
+import { CardCloseButton, keyFromElsewhere, moveChoiceFocus } from "./AskCard";
 import { CardMarkdown } from "./CardMarkdown";
+import { CardRecordText, hasCardRecord } from "./CardRecordText";
+import { markdownToPlainText } from "../../shared/plain-text";
+import { withoutRecordLinks } from "../../shared/record-cards";
 
 const CHOICE_ICONS: Record<string, LucideIcon> = {
   "file-text": FileText,
@@ -41,7 +44,7 @@ export function sheetIndexForKey(key: string, count: number): number {
 export function sheetKeyHandler(count: number, pick: (index: number) => void) {
   return (event: KeyboardEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
-    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || keyFromElsewhere(event)) return;
     if (target.closest("input, textarea, select, [contenteditable]")) return;
     if (target.closest("button, a") && !target.closest("[data-ask-choice]")) return;
     const index = sheetIndexForKey(event.key, count);
@@ -157,6 +160,7 @@ export function SheetChoices({
   keys = "letters",
   after,
   ariaLabel,
+  draftId,
   onPick,
 }: {
   choices: readonly SheetChoice[];
@@ -173,6 +177,8 @@ export function SheetChoices({
   /** #4910: what hangs right under a row (a follow-up field), by row id */
   after?: (id: string) => ReactNode;
   ariaLabel: string;
+  /** the composer a record chip's "Ask" writes in (a row that names a record) */
+  draftId?: string;
   onPick: (label: string) => void;
 }) {
   if (!choices.length) return null;
@@ -185,41 +191,65 @@ export function SheetChoices({
         const rowOff = settled || disabled || choice.disabled === true;
         const Icon = choice.icon ? CHOICE_ICONS[choice.icon] : undefined;
         const below = after?.(id);
-        return (
-          <Fragment key={`${index}-${id}`}>
-          <button
-            type="button"
-            data-ask-choice=""
-            data-page-target={choice.id || undefined}
-            role={multi ? "checkbox" : "radio"}
-            aria-checked={on}
-            aria-disabled={choice.disabled === true || undefined}
-            aria-keyshortcuts={settled || choice.disabled || !keyOf(index) ? undefined : keyOf(index)}
-            {...(choice.name ? { "aria-label": choice.name } : {})}
-            disabled={rowOff}
-            onClick={() => onPick(id)}
-            className={cn(
-              "flex w-full items-center gap-2.5 rounded-2xl p-[7px] text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default",
-              settled
-                ? on ? quietPicked ? "" : "bg-ink/[0.06]" : "opacity-45"
-                : choice.disabled ? "opacity-45"
-                : on && !quietPicked ? "bg-ink/[0.07]" : "hover:bg-ink/[0.05]",
-            )}
-          >
+        const rowOn = cn(
+          settled
+            ? on ? quietPicked ? "" : "bg-ink/[0.06]" : "opacity-45"
+            : choice.disabled ? "opacity-45"
+            : on && !quietPicked ? "bg-ink/[0.07]" : "hover:bg-ink/[0.05]",
+        );
+        const control = {
+          type: "button" as const,
+          "data-ask-choice": "",
+          "data-page-target": choice.id || undefined,
+          role: multi ? "checkbox" : "radio",
+          "aria-checked": on,
+          "aria-disabled": choice.disabled === true || undefined,
+          "aria-label": choice.name || undefined,
+          "aria-keyshortcuts": settled || choice.disabled || !keyOf(index) ? undefined : keyOf(index),
+          disabled: rowOff,
+          onClick: () => onPick(id),
+        };
+        // M-20261210-001: a row whose words name a record. A chip is a control
+        // of its own and a button holds no other control, so the row's button
+        // lies under its words (the whole row still answers) and each chip
+        // sits over it: a click on a reference opens the record, never the answer.
+        const linked = hasCardRecord(choice.label, choice.description);
+        const words = (
+          <>
             {multi ? <SheetBox on={on} /> : <SheetKey letter={keys === "none" ? "\u2022" : keyOf(index)} on={on} />}
             {Icon && <Icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0 text-ink-secondary" />}
             <span className="min-w-0 flex-1">
               {/* plaintext bidi: each label orders its own script */}
-              <span className={`block break-words text-[14px] leading-5 ${choice.muted ? "text-ink/45" : "text-ink"} [unicode-bidi:plaintext]`}>{choice.label}</span>
+              <span className={`block break-words text-[14px] leading-5 ${choice.muted ? "text-ink/45" : "text-ink"} [unicode-bidi:plaintext]`}>{linked ? <CardRecordText text={choice.label} draftId={draftId} /> : choice.label}</span>
               {/* M-20261119-045: an option's detail is the bot's words, drawn as
-                  in its bubble; inert in the row's button (a record link reads as
-                  its label, a chip being a control of its own) */}
+                  in its bubble; inert in the row's button (a link is read, never
+                  pressed; only a record link is its chip, over the button) */}
               {choice.description && (
-                <CardMarkdown text={choice.description} inert className="block text-[13px] leading-[18px] text-ink-tertiary" />
+                <CardMarkdown text={choice.description} draftId={draftId} inert={linked ? "records" : true} className="block text-[13px] leading-[18px] text-ink-tertiary" />
               )}
             </span>
             {settled && on && !quietPicked && <Check size={15} strokeWidth={2.4} aria-hidden="true" className="shrink-0 text-ink-secondary" />}
-          </button>
+          </>
+        );
+        return (
+          <Fragment key={`${index}-${id}`}>
+          {linked ? (
+            <div data-ask-row="" className={cn("relative flex w-full items-center gap-2.5 rounded-2xl p-[7px] text-start transition-colors", rowOn)}>
+              <button
+                {...control}
+                aria-label={choice.name || [withoutRecordLinks(choice.label), markdownToPlainText(choice.description ?? "")].filter(Boolean).join(". ")}
+                className="absolute inset-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default"
+              />
+              <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2.5">{words}</span>
+            </div>
+          ) : (
+            <button
+              {...control}
+              className={cn("flex w-full items-center gap-2.5 rounded-2xl p-[7px] text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default", rowOn)}
+            >
+              {words}
+            </button>
+          )}
           {below}
           </Fragment>
         );
@@ -368,7 +398,7 @@ export function SheetNote({ children, closed = false }: { children: ReactNode; c
   return (
     <div dir="auto" aria-live="polite" className="mt-2 flex items-start gap-1.5 whitespace-pre-wrap break-words text-[12.5px] leading-snug text-ink-secondary">
       {closed ? <X size={13} className="mt-px shrink-0" aria-hidden="true" /> : <Check size={13} className="mt-px shrink-0" aria-hidden="true" />}
-      <span className="min-w-0">{children}</span>
+      <span className="min-w-0">{typeof children === "string" ? <CardRecordText text={children} /> : children}</span>
     </div>
   );
 }

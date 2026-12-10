@@ -1,5 +1,6 @@
 import type { ToolApprovalView } from "./approval-card-display";
 import { TechnicalDetails } from "./ApprovalParts";
+import { CardRecordText } from "./CardRecordText";
 import { t } from "@/lib/i18n";
 import { redactSecretsInText } from "../../shared/redact";
 
@@ -29,7 +30,7 @@ export function ApprovalFacts({ view, tool, shownText }: { view: ToolApprovalVie
         {facts.map(([key, value], index) => (
           <div key={index} className="contents">
             <dt className="max-w-32 break-words capitalize text-ink-secondary">{key}</dt>
-            <dd className="whitespace-pre-wrap break-words text-ink">{value}</dd>
+            <dd className="whitespace-pre-wrap break-words text-ink"><CardRecordText text={value} /></dd>
           </div>
         ))}
       </dl>

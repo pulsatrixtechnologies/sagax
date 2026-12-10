@@ -2,7 +2,7 @@ import type { PublishedPageSummary } from "../../shared/published-pages.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { PageRecord } from "../pages/page-record-types.ts";
 import { discoverablePageGrant, pageShareEvent } from "../pages/page-reach.ts";
-import type { PublishedPageRouteDeps } from "./published-pages.ts";
+import type { PublishedPageRouteDeps } from "./published-page-types.ts";
 
 type ListDeps = Pick<PublishedPageRouteDeps, "pages" | "owner" | "reader" | "ownerActive" | "mayUseBot" | "mayRemoveShared" | "teamsOf" | "personName">;
 

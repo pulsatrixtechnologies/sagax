@@ -2,7 +2,8 @@
 /**
  * Headless screenshots of a record reference on a card (gallery
  * record-links-in-cards, real Chrome, no window): for each surface (the
- * question card, the approval request, the card pinned above the message
+ * question card, the approval request, a command to approve (its words
+ * whole, a record it names beside them), the card pinned above the message
  * field, Today's detail), the card under the conversation's bubble naming
  * the same record, then the same scene with the record window opened from
  * the card's reference. Light and dark, English and French.
@@ -48,7 +49,7 @@ try {
   await mkdir(outDir, { recursive: true });
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage({ viewport: { width: 1400, height: 860 }, deviceScaleFactor: 2 });
-  for (const surface of ["question", "approval", "pinned", "today"]) {
+  for (const surface of ["question", "approval", "command", "pinned", "today"]) {
     for (const lang of ["en", "fr"]) {
       for (const [name, skin] of [["light", "pulsatrix-light"], ["dark", "pulsatrix"]]) {
         await page.goto(`${base}?lang=${lang}&skin=${skin}&surface=${surface}`);

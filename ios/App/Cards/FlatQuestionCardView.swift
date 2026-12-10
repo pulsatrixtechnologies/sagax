@@ -34,7 +34,12 @@ struct FlatQuestionCardView: View {
         OptionCardRules.hidesOnboardingCard(message, in: session.visibleTranscript(forThread: chat.threadId))
     }
 
+    // M-20261210-001: the card's words drawn with the linked copies it carries (CardRecordText.swift)
     var body: some View {
+        cardBody.cardRecordTexts(message.card)
+    }
+
+    @ViewBuilder private var cardBody: some View {
         if let card = message.card, !hidden {
             let colors = QuestionSheetColors(desktop: desktop)
             let proposal = ProactiveProposalRules.isProposal(card)

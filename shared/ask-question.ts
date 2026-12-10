@@ -139,6 +139,17 @@ export function parseAskFacts(raw: unknown): AskFact[] | undefined {
   return facts.length ? facts : undefined;
 }
 
+/** M-20261210-001: a card's linked copies (shared/wire.ts OptionCardData). */
+export interface CardRecordTextsField {
+  /** The linked copy of some of this card's words (its question, title, a
+   * row, a detail, a fact's value, its closing reason, an approval's
+   * argument), each with its record links (`[#481516](sagax://record/...)`),
+   * for a client that draws them (shared/card-record-texts.ts linkedCopyOf).
+   * The card's own fields never hold a record address: every other client
+   * and surface reads them. Absent on a card that names no record. */
+  recordTexts?: string[];
+}
+
 /** Durable payload on a question card. Versioned like the other card
  * payloads so a later shape change can be told apart from this one. */
 export interface QuestionRequestCardData {

@@ -12,6 +12,7 @@ import { ExpandableText } from "./ExpandableText";
 import { SuggestionFeedback } from "./SuggestionFeedback";
 import { ProactiveChoiceCard } from "./ProactiveChoiceCard";
 import { viewerOwnsBot } from "@/lib/bot-capabilities";
+import { CardRecordWords } from "./CardRecordText";
 import { picksInAnswer, QuestionSheet, SheetChoices, SheetField, SheetNote, sheetKeyHandler, type SheetChoice } from "./QuestionSheet";
 import { TerminalDestinationPicker, terminalAnswerPick, terminalDestinationKey, terminalDestinationLabel } from "./terminal/TerminalDestinationPicker";
 
@@ -48,7 +49,12 @@ export function canDismissOptionCard(card: NonNullable<Message["card"]>): boolea
   return true;
 }
 
-export function OptionCard({
+/** M-20261210-001: the card's words drawn with the linked copies it carries (CardRecordText.tsx). */
+export function OptionCard(props: Parameters<typeof OptionCardBody>[0]) {
+  return <CardRecordWords copies={props.message.card?.recordTexts}><OptionCardBody {...props} /></CardRecordWords>;
+}
+
+function OptionCardBody({
   botId,
   threadId,
   message,

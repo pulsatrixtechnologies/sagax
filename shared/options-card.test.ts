@@ -99,7 +99,10 @@ describe("ask_choice facts", () => {
 // M-20261210-001: a card named "#48151" in plain words where the same words
 // in a reply were the record's chip. The conversation's own rule (a number a
 // tool result of this conversation holds for exactly one kind) now runs on
-// the card's prose too, and on nothing that answers the card.
+// the card's prose too, and on nothing that answers the card. The review of
+// #7171: the PR's first form wrote the links into the fields, which broke a
+// person's saved answers and showed raw addresses where no record opens; the
+// fields stay the bot's words and the linked copy rides beside them.
 describe("ask_choice prose with its records linked", () => {
   const seen = [{ product: "nimbus_desk", kind: "ticket", id: "48151", label: "#48151" }];
   const link = (text: string) => linkSeenRecords(text, seen);
@@ -109,43 +112,43 @@ describe("ask_choice prose with its records linked", () => {
     options: ["Send it on #48151", "Wait"], details: ["Attached to #48151", "Nothing is sent"],
     facts: [{ label: "Ticket", value: "#48151 Printer" }, { label: "Chip", value: "#48151", record: { product: "nimbus_desk", kind: "ticket", id: "48151" } }],
   };
+  const copies = (value: unknown) => (value as { recordTexts?: string[] }).recordTexts;
 
-  it("links the question and the details; never an option, a title or a fact", () => {
+  it("links the question, the title, the details and a fact's value beside them; never an option", () => {
     const out = askChoiceProseLinked({ ...call, title: "Quote for #48151" }, link);
-    expect(out.question).toBe(`The quote on [${linked}] Printer on floor 2 is ready. Which one goes out?`);
-    expect(out.details).toEqual([`Attached to ${linked}`, "Nothing is sent"]);
-    expect(out.facts).toEqual(call.facts);
-    expect(out.options).toEqual(call.options);
-    expect(out.title).toBe("Quote for #48151");
+    const { recordTexts: _copies, ...fields } = out as typeof out & { recordTexts?: string[] };
+    expect(fields).toEqual({ ...call, title: "Quote for #48151" });
+    expect(copies(out)).toEqual([
+      `The quote on [${linked}] Printer on floor 2 is ready. Which one goes out?`, `Quote for ${linked}`, `Attached to ${linked}`, `${linked} Printer`, linked,
+    ]);
     expect(parseAskChoiceInput(out).ok).toBe(true);
-    // an option written with its detail: the detail is linked, the label is the answer
-    expect(askChoiceProseLinked({ tool: ASK_CHOICE_TOOL, question: "Which?", options: [{ label: "Send #48151", detail: "On #48151" }, { label: "Wait" }] }, link).options)
-      .toEqual([{ label: "Send #48151", detail: `On ${linked}` }, { label: "Wait" }]);
+    // an option written with its detail: the detail has a copy, the label is the answer
+    const rows = askChoiceProseLinked({ tool: ASK_CHOICE_TOOL, question: "Which?", options: [{ label: "Send #48151", detail: "On #48151" }, { label: "Wait" }] }, link);
+    expect(rows.options).toEqual([{ label: "Send #48151", detail: "On #48151" }, { label: "Wait" }]);
+    expect(copies(rows)).toEqual([`On ${linked}`]);
   });
 
   it("links a form's rows and a checklist's details, never their labels", () => {
     const form = { tool: ASK_CHOICE_TOOL, question: "About #48151", questions: [{ question: "Close #48151?", kind: "yes_no" }, { question: "When?", kind: "choice", options: ["Now #48151", "Later"], details: ["Closes #48151", ""] }] };
     const out = askChoiceProseLinked(form, link);
-    expect(out.question).toBe(`About ${linked}`);
-    expect(out.questions[0]!.question).toBe(`Close ${linked}?`);
-    expect(out.questions[1]!.details).toEqual([`Closes ${linked}`, ""]);
-    expect(out.questions[1]!.options).toEqual(["Now #48151", "Later"]);
+    expect(out.questions).toEqual(form.questions);
+    expect(copies(out)).toEqual([`About ${linked}`, `Close ${linked}?`, `Closes ${linked}`]);
     const list = { tool: ASK_CHOICE_TOOL, question: "Pick", items: [{ label: "Item #48151", detail: "About #48151" }, { label: "Other" }], actions: ["Send"] };
-    expect(askChoiceProseLinked(list, link).items).toEqual([{ label: "Item #48151", detail: `About ${linked}` }, { label: "Other" }]);
+    expect(copies(askChoiceProseLinked(list, link))).toEqual([`About ${linked}`]);
   });
 
-  it("returns the call as it came when nothing is linked, for another tool, or for a retire", () => {
+  it("returns the call as it came when nothing is linked, or for another tool; a retire's reason has its copy", () => {
     expect(askChoiceProseLinked(call, (text) => text)).toBe(call);
     const other = { tool: "choose_page_target", question: "#48151" };
     expect(askChoiceProseLinked(other, link)).toBe(other);
-    const retire = { tool: ASK_CHOICE_TOOL, key: "k", retire: true, reason: "#48151" };
-    expect(askChoiceProseLinked(retire, link)).toBe(retire);
+    const retire = { tool: ASK_CHOICE_TOOL, key: "k", retire: true, reason: "Closed with #48151" };
+    expect(askChoiceProseLinked(retire, link)).toEqual({ ...retire, recordTexts: [`Closed with ${linked}`] });
     expect(askChoiceProseLinked("text", link)).toBe("text");
   });
 
-  it("never makes a well-formed call break a limit: the call then stays as written", () => {
+  it("never makes a well-formed call break a limit: a field's length is its own words", () => {
     const tight = { ...call, details: [`Attached to #48151 ${"x".repeat(ASK_CHOICE_DETAIL_MAX - 20)}`, "Nothing is sent"] };
     expect(parseAskChoiceInput(tight).ok).toBe(true);
-    expect(askChoiceProseLinked(tight, link)).toBe(tight);
+    expect(parseAskChoiceInput(askChoiceProseLinked(tight, link)).ok).toBe(true);
   });
 });

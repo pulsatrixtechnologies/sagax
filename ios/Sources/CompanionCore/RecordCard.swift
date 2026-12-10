@@ -133,29 +133,112 @@ public enum RecordLinks {
     }
 
     /// A card's plain field in parts (M-20261210-001): its words as written,
-    /// and each record link it holds. Nothing else is read in it: another
-    /// link, bold or a list stays the characters it is. A record address that
-    /// does not parse keeps its label alone, as in a bubble.
+    /// and each record link it holds whose address parses. Nothing else is
+    /// read in it: another link, bold or a list stays the characters it is.
+    /// A record link whose address does not parse (or that carries more than
+    /// its address) stays its whole text, character for character: a field
+    /// never hides a character it was given.
     public static func parts(of text: String) -> [RecordTextPart] {
         guard text.contains("://"), text.range(of: prefix, options: .caseInsensitive) != nil else { return [.text(text)] }
         var out: [RecordTextPart] = []
         var last = text.startIndex
         for match in link.matches(in: text, options: [], range: NSRange(text.startIndex..., in: text)) {
             guard let whole = Range(match.range, in: text), let labelRange = Range(match.range(at: 1), in: text),
-                  let hrefRange = Range(match.range(at: 2), in: text) else { continue }
+                  let hrefRange = Range(match.range(at: 2), in: text),
+                  text[hrefRange.upperBound..<whole.upperBound].trimmingCharacters(in: .whitespacesAndNewlines) == ")",
+                  let ref = parse(String(text[hrefRange])) else { continue }
             if whole.lowerBound > last { out.append(.text(String(text[last..<whole.lowerBound]))) }
             let label = String(text[labelRange]).replacingOccurrences(of: #"\\([\\\[\]])"#, with: "$1", options: .regularExpression)
-            if let ref = parse(String(text[hrefRange])) { out.append(.record(label: label, ref: ref)) } else { out.append(.text(label)) }
+            out.append(.record(label: label, ref: ref))
             last = whole.upperBound
         }
         if last < text.endIndex { out.append(.text(String(text[last...]))) }
-        return out
+        return out.isEmpty ? [.text(text)] : out
     }
 
     /// Whether these words hold a record link a card draws as a chip.
     public static func holdsLink(_ text: String?) -> Bool {
         guard let text else { return false }
         return parts(of: text).contains { if case .record = $0 { return true } else { return false } }
+    }
+
+    // MARK: a card's linked copies (M-20261210-001, shared/card-record-texts.ts)
+
+    /// The longest linked copy read (shared `CARD_RECORD_TEXT_MAX`).
+    public static let linkedCopyMax = 12_000
+
+    /// A linked copy a card may draw (shared `validLinkedCopy`): at least one
+    /// record link, every one of them parsing, and no other record address.
+    public static func validLinkedCopy(_ text: String) -> Bool {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= linkedCopyMax else { return false }
+        let found = link.matches(in: text, options: [], range: NSRange(text.startIndex..., in: text))
+        guard !found.isEmpty else { return false }
+        var records = 0
+        for part in parts(of: text) { if case .record = part { records += 1 } }
+        guard records == found.count else { return false }
+        let rest = link.stringByReplacingMatches(in: text, options: [], range: NSRange(text.startIndex..., in: text), withTemplate: "$1")
+        return rest.range(of: prefix, options: .caseInsensitive) == nil
+    }
+
+    /// `[[#1](sagax://record/...)]`: a reference the bot wrote between brackets.
+    private static let bracketed = try! NSRegularExpression(pattern: #"\[(\[(?:\\.|[^\]\\\n])*\]\(\s*sagax://record/[^)\s]*\s*\))\]"#, options: [.caseInsensitive])
+
+    /// The words a card draws for one of its fields (shared `linkedCopyOf`):
+    /// the card's linked copy whose plain words are exactly the field, else
+    /// the field itself. A copy that no longer matches is never drawn.
+    public static func linkedCopy(of text: String, in copies: [String]?) -> String {
+        guard !text.isEmpty, let copies, !copies.isEmpty else { return text }
+        for entry in copies where validLinkedCopy(entry) && withoutLinks(entry) == text {
+            return bracketed.stringByReplacingMatches(in: entry, options: [], range: NSRange(entry.startIndex..., in: entry), withTemplate: "$1")
+        }
+        return text
+    }
+
+    /// Whether `words` stand in `text` as whole words, never inside a longer
+    /// number or name.
+    private static func holdsWords(_ text: String, _ words: String) -> Bool {
+        var from = text.startIndex
+        while let found = text.range(of: words, range: from..<text.endIndex) {
+            let before = found.lowerBound > text.startIndex ? text[text.index(before: found.lowerBound)] : nil
+            let after = found.upperBound < text.endIndex ? text[found.upperBound] : nil
+            let word = { (char: Character?) in char.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false }
+            if !word(before) && !word(after) { return true }
+            from = text.index(after: found.lowerBound)
+        }
+        return false
+    }
+
+    /// The records a field that shows what is sent or run names, offered
+    /// beside its words, never in place of one (shared `literalRecordRefs`):
+    /// each record link written in it whose address parses, and the records
+    /// of a linked copy whose plain words stand in it (an approval's
+    /// argument the server recognised). Each record once.
+    public static func literalRefs(in text: String?, copies: [String]? = nil) -> [CardRecordRef] {
+        guard let text, !text.isEmpty else { return [] }
+        var out: [CardRecordRef] = []
+        var seen = Set<RecordRef>()
+        let add = { (parts: [RecordTextPart]) in
+            for case let .record(label, ref) in parts where !seen.contains(ref) {
+                seen.insert(ref)
+                out.append(CardRecordRef(label: label, ref: ref))
+            }
+        }
+        add(parts(of: text))
+        for entry in copies ?? [] where validLinkedCopy(entry) {
+            let words = withoutLinks(entry).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !words.isEmpty, holdsWords(text, words) { add(parts(of: entry)) }
+        }
+        return out
+    }
+}
+
+/// A record a literal field names, offered beside its words.
+public struct CardRecordRef: Equatable, Hashable, Sendable {
+    public let label: String
+    public let ref: RecordRef
+    public init(label: String, ref: RecordRef) {
+        self.label = label
+        self.ref = ref
     }
 }
 

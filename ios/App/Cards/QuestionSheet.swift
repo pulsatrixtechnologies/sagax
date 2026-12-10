@@ -145,6 +145,8 @@ struct QuestionSheetRow: View {
     let index: Int
     let label: String
     var detail: String? = nil
+    /// M-20261210-001: the card's linked copies (CardRecordText.swift)
+    @Environment(\.cardRecordTexts) private var copies
     /// Lucide icon key from the option (#2048 page targets); mapped to SF Symbol.
     var icon: String? = nil
     var multi = false
@@ -176,13 +178,11 @@ struct QuestionSheetRow: View {
         // chip in its words keeps its own: a tap on a reference opens the
         // record and never picks the row. A row without a record is the same
         // Button as before.
-        if RecordLinks.holdsLink(label) || RecordLinks.holdsLink(detail) {
+        if RecordLinks.holdsLink(RecordLinks.linkedCopy(of: label, in: copies)) || RecordLinks.holdsLink(detail.map { RecordLinks.linkedCopy(of: $0, in: copies) }) {
             words
-                .onTapGesture {
-                    guard !(settled || disabled) else { return }
-                    Haptics.selection()
-                    action()
-                }
+                .onTapGesture { pick() }
+                // a hardware keyboard reaches it as it reaches a Button (iPad)
+                .keyboardPick { pick() }
                 .padding(.horizontal, -8)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
         } else {
@@ -197,6 +197,12 @@ struct QuestionSheetRow: View {
             .padding(.horizontal, -8)
             .accessibilityAddTraits(on ? [.isSelected] : [])
         }
+    }
+
+    private func pick() {
+        guard !(settled || disabled) else { return }
+        Haptics.selection()
+        action()
     }
 
     private var words: some View {
@@ -413,5 +419,21 @@ struct QuestionSheetButtons: View {
         .buttonStyle(.plain)
         .opacity(live ? 1 : 0.35)
         .accessibilityIdentifier("form-action-\(position)")
+    }
+}
+
+private extension View {
+    /// A row that answers by its own tap (it names a record): Tab reaches it
+    /// and Return or Space picks it, as a Button's (iOS 17 and later).
+    @ViewBuilder
+    func keyboardPick(_ action: @escaping () -> Void) -> some View {
+        if #available(iOS 17.0, *) {
+            focusable().onKeyPress(keys: [.return, .space], phases: .down) { _ in
+                action()
+                return .handled
+            }
+        } else {
+            self
+        }
     }
 }

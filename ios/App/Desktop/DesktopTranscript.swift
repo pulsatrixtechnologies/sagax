@@ -576,6 +576,8 @@ struct DesktopPermissionCard: View {
             )
             if let detail = DesktopApprovalText.plain(card) {
                 DesktopApprovalBlock(text: detail, size: 12.5, theme: theme)
+                // M-20261210-001: what runs is shown whole; a record it names is a chip beside it
+                CardRecordRefs(text: detail).padding(.top, 6)
             }
             if let held = card.held, !held.isEmpty {
                 Text(verbatim: held)
@@ -628,6 +630,7 @@ struct DesktopPermissionCard: View {
         )
         .opacity(open ? 1 : 0.8)
         .frame(maxWidth: 840, alignment: .leading)
+        .cardRecordTexts(card)
     }
 }
 
@@ -734,9 +737,11 @@ struct DesktopApprovalHeading: View {
                             Text(verbatim: "·").accessibilityHidden(true)
                         }
                         if let summary {
-                            CardRecordText(text: summary)
+                            // M-20261210-001: the line may quote what runs: its words whole, a record beside them
+                            Text(verbatim: summary)
                                 .lineLimit(2)
                                 .accessibilityIdentifier("approval-summary")
+                            CardRecordRefs(text: summary)
                         }
                     }
                     .font(theme.font(13))

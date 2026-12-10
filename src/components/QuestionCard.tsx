@@ -37,6 +37,7 @@ import { setQuestionOtherTaker } from "@/lib/question-other-take";
 import { TechnicalDetails } from "./ApprovalParts";
 import { AskFactsTable } from "./AskFactsTable";
 import { CardMarkdown, cardDraftId } from "./CardMarkdown";
+import { CardRecordWords } from "./CardRecordText";
 import { ExpandableText } from "./ExpandableText";
 import { QuestionForm } from "./QuestionForm";
 import {
@@ -208,7 +209,7 @@ type QuestionCardProps = {
 
 // A new request on the same message starts with fresh drafts and focus ownership.
 export function QuestionCard(props: QuestionCardProps) {
-  return <QuestionBody key={JSON.stringify([props.threadId, props.message.card?.requestId])} {...props} />;
+  return <CardRecordWords copies={props.message.card?.recordTexts}><QuestionBody key={JSON.stringify([props.threadId, props.message.card?.requestId])} {...props} /></CardRecordWords>;
 }
 
 function QuestionBody({

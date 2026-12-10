@@ -7642,7 +7642,7 @@ bindLeafHost({
   get roomHeld() { return roomHeld; },
   get runtimeHoldsRoot() { return runtimeHoldsRoot; },
   get runtimeRootWaiting() { return runtimeRootWaiting; },
-  get strictRuleOwnerName() { return strictRuleOwnerName; },
+  get strictRuleOwnerName() { return strictRuleOwnerName; }, get recordLinksInReply() { return recordLinksInReply; },
 });
 function bindLeafHost(table: object): void {
   for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(table))) {

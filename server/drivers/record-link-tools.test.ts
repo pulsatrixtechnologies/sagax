@@ -81,7 +81,11 @@ describe("record links: every catalog tool is classified", () => {
 
   // M-20261210-001: an ask_choice card is drawn in the app, where a record
   // link is the record's chip. Its prose used to lose every link at the
-  // dispatcher, so a card could only name a record in plain words.
+  // dispatcher, so a card could only name a record in plain words. The
+  // review of #7171 (the PR's first form kept the links IN the fields): a
+  // linked question broke the person's saved answers and text keys, and the
+  // watch, the Updates row and the API read raw addresses. The fields now
+  // stay the plain words they were before; the linked copy rides beside.
   describe("a card's own words (ask_choice)", () => {
     const link = "[#48151](sagax://record/nimbus_desk/ticket/48151)";
     const call = {
@@ -92,34 +96,31 @@ describe("record links: every catalog tool is classified", () => {
       items: [{ label: `Item ${link}`, detail: `About ${link}` }], actions: [`Do ${link}`], reason: `Settled on ${link}`,
     };
 
-    it("keeps the links of the card's prose, and only the label everywhere else", () => {
-      const sent = appToolArguments("ask_choice", call);
-      // the prose every app draws as the bot's Markdown: kept exactly
-      expect(sent.question).toBe(call.question);
-      expect(sent.details).toEqual(call.details);
-      expect(sent.questions[0]!.question).toBe(call.questions[0]!.question);
-      expect(sent.questions[0]!.details).toEqual(call.questions[0]!.details);
-      expect(sent.items[0]!.detail).toBe(call.items[0]!.detail);
-      // an answer, an action, a label, the key, the addressee, and the fields
-      // a released app reads as plain text (title, fact, closing reason): the label alone
-      const rest = JSON.stringify({ ...sent, question: "", details: [], questions: [{ ...sent.questions[0], question: "", details: [] }], items: [{ label: sent.items[0]!.label }] });
-      expect(rest).not.toContain("sagax://");
+    it("hands on the plain words, and the linked copy of the card's prose beside them", () => {
+      const sent = appToolArguments("ask_choice", call) as typeof call & { recordTexts?: string[] };
+      const { recordTexts, ...fields } = sent;
+      // every field: the label alone, as before cards drew records
+      expect(JSON.stringify(fields)).not.toContain("sagax://");
+      expect(sent.question).toBe("The quote on #48151 is ready. Which one goes out?");
       expect(sent.options).toEqual(["Send it on #48151", "Wait"]);
       expect(sent.title).toBe("Quote for #48151");
       expect(sent.facts[0]).toEqual({ label: "Ticket #48151", value: "#48151 Printer on floor 2" });
       expect(sent.reason).toBe("Settled on #48151");
       expect(sent.key).toBe("quote-#48151");
       expect(sent.actions).toEqual(["Do #48151"]);
-      // an option written with its detail keeps the detail's link, never the label's
-      expect(appToolArguments("ask_choice", { question: "Q", options: [{ label: `A ${link}`, detail: `B ${link}` }] }).options)
-        .toEqual([{ label: "A #48151", detail: `B ${link}` }]);
+      // the prose keeps its links in the copy; an answer, a label, the key never
+      expect(recordTexts).toContain(call.question);
+      expect(recordTexts).toContain(call.questions[0]!.question);
+      expect(recordTexts).toContain(call.items[0]!.detail);
+      expect(recordTexts!.join(" ")).not.toContain("Send it on [");
+      expect(recordTexts!.join(" ")).not.toContain("quote-[");
       // the call it was given is never edited in place
       expect(call.options[0]).toContain("sagax://record/");
     });
 
     it("reads the same rule through the Claude CLI's agents bridge", () => {
       expect(harnessToolArguments("mcp__agents__ask_choice", call)).toEqual(appToolArguments("ask_choice", call));
-      expect(harnessToolArguments("mcp__agents__ask_choice", call).question).toContain("sagax://record/");
+      expect((harnessToolArguments("mcp__agents__ask_choice", call) as typeof call).question).not.toContain("sagax://record/");
     });
 
     it("still strips every other tool whose words leave, and keeps the others whole", () => {

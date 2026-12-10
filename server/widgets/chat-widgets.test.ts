@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
+import { ASK_CHOICE_TOOL, WATCHER_OPTIONS_CARD_BOT_ID, askChoiceProseLinked } from "../../shared/options-card.ts";
 import { registerPageTarget, resetPageTargetRegistry } from "../../shared/page-targets.ts";
+import { linkSeenRecords, withoutRecordLinksIn } from "../../shared/record-cards.ts";
+import { appToolArguments } from "../../shared/record-link-tools.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
 import { WIDGET_LIMITS, widgetActions, widgetToText, type WidgetNode, type WidgetPayload } from "../../shared/widget.ts";
@@ -718,5 +720,56 @@ describe("routine schedule reference", () => {
       kind: "text", text: "Library loans\nMonday at 9:00 AM",
       widget: expect.objectContaining({ routineScheduleId: "routine-a", rev: 1 }),
     })]);
+  });
+});
+
+// M-20261210-001, the review of #7171: a card that names a record keeps the
+// plain words of an app released before in every field (the watch, the
+// iPhone's Updates row, the API's approval list, the learned answers and a
+// card's text key read them), and carries the linked copy of its prose
+// beside them, in `recordTexts`.
+describe("ask_choice naming a record", () => {
+  const LINK = "[#48151](sagax://record/nimbus_desk/ticket/48151)";
+  const call = {
+    question: `The quote on ${LINK} is ready. Send it?`, title: `Quote ${LINK}`, wait: false,
+    options: [{ label: "Send", detail: `Attached to ${LINK}` }, { label: "Wait" }],
+    facts: [{ label: "Ticket", value: `${LINK} Printer on floor 2` }],
+  };
+  const seen = [{ product: "nimbus_desk", kind: "ticket", id: "48151", label: "#48151" }];
+  /** The card a routine's run raises, holding nothing: keyed by its words. */
+  function raised(input: Record<string, unknown>) {
+    const fake = fakeStore();
+    const result = createAgentCard({ store: fake.store, bot: SCOUT, threadId: THREAD, input, repeatingRun: true });
+    if (!result.ok) throw new Error(result.error);
+    return fake.rows(THREAD).find((message) => message.id === result.messageId)!.card!;
+  }
+  // the dispatcher, then the card route, as a bot's call goes
+  const now = (given: Record<string, unknown>) => raised(askChoiceProseLinked({ tool: ASK_CHOICE_TOOL, ...appToolArguments("ask_choice", given) }, (text) => linkSeenRecords(text, seen)));
+  // what the server stored before cards drew records: every link reduced to its label
+  const before = (given: Record<string, unknown>) => raised({ tool: ASK_CHOICE_TOOL, ...withoutRecordLinksIn(given) });
+
+  it("stores every field byte for byte as before, its text key included, and the linked copy beside", () => {
+    const card = now(call);
+    const { recordTexts, ...fields } = card;
+    expect(fields).toEqual(before(call));
+    expect(JSON.stringify(fields)).not.toContain("sagax://");
+    expect(card.subtitle).toBe("The quote on #48151 is ready. Send it?");
+    expect(card.askKey).toBe(before(call).askKey);
+    expect(recordTexts).toEqual([`The quote on ${LINK} is ready. Send it?`, `Quote ${LINK}`, `Attached to ${LINK}`, `${LINK} Printer on floor 2`]);
+  });
+
+  it("a card with links reads the same as the same card written without them", () => {
+    const plain = { ...withoutRecordLinksIn(call) };
+    const { recordTexts: _linked, ...linked } = now(call);
+    // the bot wrote "#48151" plain: the conversation's rule links it the same way
+    const { recordTexts: recognised, ...written } = now(plain);
+    expect(linked).toEqual(written);
+    expect(recognised).toEqual(_linked);
+    // nothing read in this conversation: the same plain card, no copy
+    const fake = fakeStore();
+    const result = createAgentCard({ store: fake.store, bot: SCOUT, threadId: THREAD, input: askChoiceProseLinked({ tool: ASK_CHOICE_TOOL, ...plain }, (text) => text), repeatingRun: true });
+    const card = fake.rows(THREAD).find((message) => result.ok && message.id === result.messageId)!.card!;
+    expect(card).toEqual(before(call));
+    expect(card.recordTexts).toBeUndefined();
   });
 });

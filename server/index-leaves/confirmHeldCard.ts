@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { wholeCallDigest } from "../approvals/owner-approval.ts";
 import { openSafetyHold } from "../safety/safety-review.ts";
 import { HELD_NOTE } from "../approvals/auto-approve.ts";
+import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
 export type Host = Record<string, any>;
 
 export function createConfirmHeldCard(getHost: () => Host): any {
@@ -42,6 +43,8 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
       requestId: held.requestId,
       ...(request.tool ? { tool: request.tool } : {}),
       ...(request.toolInput ? { toolInput: request.toolInput } : {}),
+      // M-20261210-001: an argument that is the id of a record the turn's person read here
+      ...(() => { const recordTexts = request.toolInput && bot && host.recordLinksInReply ? argumentRecordTexts(request.toolInput, (text) => host.recordLinksInReply(text, threadId, bot), request.tool) : undefined; return recordTexts ? { recordTexts } : {}; })(),
       ...(request.toolHints ? { toolHints: request.toolHints } : {}),
       ...(request.allowKey ? { allowKey: request.allowKey } : {}),
       held: HELD_NOTE["approval.held.native"],

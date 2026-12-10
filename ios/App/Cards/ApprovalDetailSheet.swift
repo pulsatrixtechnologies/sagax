@@ -82,7 +82,8 @@ struct ApprovalDetailSheet: View {
                         .padding(.top, 28)
                         .padding(.bottom, 8)
                     ScrollView(.vertical) {
-                        CardRecordText(text: detail)
+                        // M-20261210-001: what runs is shown whole, character for character
+                        Text(verbatim: detail)
                             .font(Theme.mono(13))
                             .foregroundStyle(Theme.textSecondary)
                             .textSelection(.enabled)
@@ -93,6 +94,10 @@ struct ApprovalDetailSheet: View {
                     .padding(Theme.Profile.textInset)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Metric.cardRadius, style: .continuous))
                     .accessibilityIdentifier("approval-detail-command")
+                    // the records it names, beside it
+                    CardRecordRefs(text: detail)
+                        .padding(.horizontal, Theme.Profile.textInset)
+                        .padding(.top, 8)
                 }
 
                 // issue #426: the whole request, arguments included (a
@@ -116,6 +121,10 @@ struct ApprovalDetailSheet: View {
                     .padding(Theme.Profile.textInset)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Metric.cardRadius, style: .continuous))
                     .accessibilityIdentifier("approval-detail-arguments")
+                    // M-20261210-001: an argument that is a record the person read here, beside it
+                    CardRecordRefs(text: arguments)
+                        .padding(.horizontal, Theme.Profile.textInset)
+                        .padding(.top, 8)
                 }
 
                 if outcome == nil, card.isPending, card.adminApproval != true {
@@ -130,6 +139,7 @@ struct ApprovalDetailSheet: View {
         .presentationDragIndicator(.hidden)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("approval-detail")
+        .cardRecordTexts(card)
     }
 
     // MARK: Parts

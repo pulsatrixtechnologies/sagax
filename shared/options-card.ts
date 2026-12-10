@@ -1,4 +1,5 @@
 import { ANSWER_KINDS, CHOICE_KINDS, FORM_MAX_OPTIONS, FORM_MAX_QUESTIONS, MAX_DESCRIPTION, MAX_ACTION_LABEL, MAX_ACTIONS, MAX_ITEMS, MAX_QUESTION_TEXT, parseAskFacts, type AnswerKind, type AskFact, type AskQuestion, type AskQuestionOption } from "./ask-question.ts";
+import { askChoiceArguments, askChoiceRecordsRecognised } from "./card-record-texts.ts";
 import { cardRefusalText, cardRuleBreak } from "./card-rules.ts";
 import { CHOICE_LABEL_MAX, choiceQuestionMismatch } from "./notification-context.ts";
 
@@ -344,32 +345,16 @@ export function askChoiceRefusal(input: unknown): string | null {
   return broken ? cardRefusalText(broken, "ask_choice") : null;
 }
 
-/** M-20261210-001: an ask_choice call with the records its prose names
- * linked, the way a reply's are (`link` is the conversation's own rule,
- * server/perspicax/record-links.ts finishReply): its question, its details,
- * a row's question and details, a checklist item's detail: the fields every
- * app draws as the bot's Markdown (shared/record-link-tools.ts). What answers
- * the card (an option, an action, a label) is never touched, nor a title or
- * a fact (a fact names its record with `record`). The call is returned as
- * it came when nothing was linked, or when the links would make a
- * well-formed call break a limit. */
+/** M-20261210-001: an ask_choice call as the card route raises it: every
+ * field plain words, exactly as before cards drew records (a record link the
+ * bot wrote moves to the linked copy beside its field, whatever way the call
+ * came), and the records its prose names in plain words recognised by the
+ * conversation's own rule (`link`, server/perspicax/record-links.ts
+ * finishReply), the way a reply's are (shared/card-record-texts.ts). Any
+ * other card tool is returned as it came. */
 export function askChoiceProseLinked<T>(input: T, link: (text: string) => string): T {
-  if (!record(input) || input.tool !== ASK_CHOICE_TOOL || input.retire === true) return input;
-  const words = (value: unknown): unknown => typeof value === "string" && value.trim() ? link(value) : value;
-  const list = (value: unknown): unknown => Array.isArray(value) ? value.map(words) : value;
-  const rows = (value: unknown, fields: (row: Record<string, unknown>) => Record<string, unknown>): unknown =>
-    Array.isArray(value) ? value.map((row) => record(row) ? { ...row, ...fields(row) } : row) : value;
-  const linked: Record<string, unknown> = {
-    ...input,
-    question: words(input.question),
-    ...(input.details !== undefined ? { details: list(input.details) } : {}),
-    ...(input.questions !== undefined ? { questions: rows(input.questions, (row) => ({ question: words(row.question), ...(row.details !== undefined ? { details: list(row.details) } : {}) })) } : {}),
-    ...(input.items !== undefined ? { items: rows(input.items, (item) => item.detail !== undefined ? { detail: words(item.detail) } : {}) } : {}),
-    ...(input.options !== undefined ? { options: rows(input.options, (option) => option.detail !== undefined ? { detail: words(option.detail) } : {}) } : {}),
-  };
-  if (JSON.stringify(linked) === JSON.stringify(input)) return input;
-  const fine = (value: unknown) => parseAskChoiceInput(value).ok && !askChoiceRefusal(value);
-  return fine(input) && !fine(linked) ? input : linked as T;
+  if (!record(input) || input.tool !== ASK_CHOICE_TOOL) return input;
+  return askChoiceRecordsRecognised(askChoiceArguments(input), link);
 }
 
 /** #4438: a server card's choice done at once says what happened in one

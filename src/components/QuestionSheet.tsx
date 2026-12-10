@@ -16,7 +16,8 @@ import { ArrowUp, Box, Check, FileText, LayoutDashboard, Sparkles, X, type Lucid
 import { cn } from "@/lib/cn";
 import { CardCloseButton, keyFromElsewhere, moveChoiceFocus } from "./AskCard";
 import { CardMarkdown } from "./CardMarkdown";
-import { CardRecordText, hasCardRecord } from "./CardRecordText";
+import { CardRecordText, hasCardRecord, useCardRecordTexts } from "./CardRecordText";
+import { linkedCopyOf } from "../../shared/card-record-texts";
 import { markdownToPlainText } from "../../shared/plain-text";
 import { withoutRecordLinks } from "../../shared/record-cards";
 
@@ -181,6 +182,7 @@ export function SheetChoices({
   draftId?: string;
   onPick: (label: string) => void;
 }) {
+  const copies = useCardRecordTexts();
   if (!choices.length) return null;
   const keyOf = (index: number) => (keys === "numbers" ? String(index + 1) : keys === "none" ? "" : sheetKey(index));
   return (
@@ -213,7 +215,7 @@ export function SheetChoices({
         // of its own and a button holds no other control, so the row's button
         // lies under its words (the whole row still answers) and each chip
         // sits over it: a click on a reference opens the record, never the answer.
-        const linked = hasCardRecord(choice.label, choice.description);
+        const linked = hasCardRecord(linkedCopyOf(choice.label, copies), choice.description && linkedCopyOf(choice.description, copies));
         const words = (
           <>
             {multi ? <SheetBox on={on} /> : <SheetKey letter={keys === "none" ? "\u2022" : keyOf(index)} on={on} />}

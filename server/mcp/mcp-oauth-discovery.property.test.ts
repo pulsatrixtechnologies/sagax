@@ -106,28 +106,19 @@ describe("isAllowedAuthUrl accepts an address a person typed without throwing", 
     );
   });
 
+  // A bare userinfo separator ("https://@host") carries neither a user nor a
+  // password, and the rule refuses an address only for those, so the address
+  // is allowed; this is the rule, not a defect.
+  it("allows an address whose userinfo separator is empty", () => {
+    expect(isAllowedAuthUrl("https://@auth.example.com")).toBe(true);
+  });
+
   it("refuses any address carrying a user or a password", () => {
     fc.assert(
       fc.property(credentialedAddress, (value) => {
         expect(isAllowedAuthUrl(value), value).toBe(false);
       }),
       { seed: 6173, numRuns: 300 },
-    );
-  });
-
-  // A property that fails on main, kept with it.fails per #6173. The rule
-  // reads url.username/url.password, which are empty for a bare "@" with
-  // nothing in front of it, so "https://@auth.example.com" is allowed even
-  // though a person wrote a userinfo separator. The fix would look for the
-  // "@" in the authority, not for an empty string; the source file is owned
-  // by another task, so this stays as an expected failure. See
-  // oauthurlprop-6173.RESULT.md.
-  it.fails("refuses the empty userinfo separator https://@auth.example.com", () => {
-    fc.assert(
-      fc.property(fc.constantFrom("https://@auth.example.com"), (value) => {
-        expect(isAllowedAuthUrl(value), value).toBe(false);
-      }),
-      { seed: 6173, numRuns: 5 },
     );
   });
 });

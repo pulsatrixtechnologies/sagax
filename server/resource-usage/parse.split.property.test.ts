@@ -2,9 +2,8 @@
 // of characters at a time (server/resource-usage/sampler.ts keeps `rest` as
 // its buffer), so the rules that protect it must hold for generated streams,
 // not just for the fixture files. Noise between blocks never carries "@"
-// (the script prints it at the start of every block); inside a block the body
-// may be any text, the end marker alike, because a block that contains the end
-// marker ends its first one (the rule parseBlock and ./fixtures depend on).
+// (the script prints it at the start of every block). A block ends at its
+// first "@@end": a body that holds another end marker closes the block there.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
@@ -44,14 +43,10 @@ function heldText(blocks: string[]): string {
       held = stream.length > NOISE_MAX ? stream.slice(-NOISE_MAX) : stream;
       break;
     }
+    // A block ends at its first "@@end": a body that holds another end marker
+    // closes the block there, never at a later one.
     const end = stream.indexOf(END, begin + BEGIN.length);
     if (end < 0) {
-      held = stream.slice(begin);
-      break;
-    }
-    // the end marker must sit past the begin marker: a marker that starts
-    // inside "@@begin" cannot close the block the begin marker opens
-    if (end < begin + BEGIN.length) {
       held = stream.slice(begin);
       break;
     }
@@ -89,9 +84,9 @@ const cutsArbitrary = fc.array(fc.nat({ max: 200 }), { maxLength: 8 });
 
 /**
  * What the stream yields: the blocks the parser yields, in order. A block
- * yields its markers plus everything between its begin and its first end
- * marker; the text the end marker leaves after it is the start of the noise
- * that follows, and may hold "@" itself.
+ * yields its markers plus everything up to the first "@@end" after its
+ * begin marker; the text that end marker leaves after it is the start of
+ * the noise that follows, and may hold "@" itself.
  */
 function expectedBlocks(stream: string): string[] {
   const blocks: string[] = [];

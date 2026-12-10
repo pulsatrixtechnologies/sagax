@@ -24,22 +24,17 @@ export interface RawSample {
   volumes: ResourceVolume[];
 }
 
-const BEGIN = "@@begin";
-const END = "@@end";
-
 /** A stream cut into whole blocks; `rest` waits for the next chunk. */
 export function splitBlocks(buffer: string): { blocks: string[]; rest: string } {
   const blocks: string[] = [];
   let rest = buffer;
   for (;;) {
-    const begin = rest.indexOf(BEGIN);
+    const begin = rest.indexOf("@@begin");
     if (begin < 0) return { blocks, rest: rest.length > 64 ? rest.slice(-64) : rest };
-    const end = rest.indexOf(END, begin);
-    // the end marker must sit past the begin marker: a marker that starts
-    // inside "@@begin" cannot close the block the begin marker opens
-    if (end < begin + BEGIN.length) return { blocks, rest: rest.slice(begin) };
-    blocks.push(rest.slice(begin, end + END.length));
-    rest = rest.slice(end + END.length);
+    const end = rest.indexOf("@@end", begin);
+    if (end < 0) return { blocks, rest: rest.slice(begin) };
+    blocks.push(rest.slice(begin, end + "@@end".length));
+    rest = rest.slice(end + "@@end".length);
   }
 }
 

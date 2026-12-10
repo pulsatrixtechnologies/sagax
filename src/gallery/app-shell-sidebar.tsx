@@ -21,7 +21,13 @@
  * bot row menu): the chat view alone, no sidebar; ?select=<id> picks the bot.
  * #6130, #6476: the account menu's My profile row opens My profile inside its
  * frame, as in the app; &open=<view> opens that view of it at load
- * (src/lib/profile-views.ts). */
+ * (src/lib/profile-views.ts).
+ * [M-20261210-002] ?handoff=expired: Atlas's conversation ends on work Nova
+ * handed it that expired for lack of the person's answer (the "Asked by"
+ * receipt and its result row with the outcome as data); &record=0 is the
+ * same two rows as they were stored before the outcome was data. Atlas reads
+ * unread, as the server marks it (&read=1: once the person has opened it);
+ * ?select=<other bot> shows its sidebar row. */
 import { memo, StrictMode, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -69,6 +75,7 @@ try {
 // update waiting in the desktop bridge. Get the app on mobile stays out
 // until a public link exists (SAGAX_MOBILE_URL), as in the app.
 const parity = params.get("parity") === "1";
+const handoffExpired = params.get("handoff") === "expired";
 // #4163 ?pill=long: the chat header's pill with a long name and title;
 // ?select=<id> opens another bot's chat (nova for a short one).
 const longPill = params.get("pill") === "long";
@@ -127,6 +134,15 @@ window.fetch = async (input, init) => {
     return reply({ points: 945, maxPoints: 5000, level: { level: 12, from: 825, to: 975 }, unlockedCount: 31, count: 120, streak: 3, rewards: [], recent: [], items: [],
       settings: { showPoints: true, showTitle: true, toasts: true, native: false, public: true } });
   }
+  // ?handoff=expired: the work thread the row reads its question from
+  if (handoffExpired && url.pathname === "/api/threads/atlas-work/messages") {
+    return reply({ hasMore: false, messages: [
+      { id: "w-ask", role: "user", kind: "text", at: Date.UTC(2026, 10, 1, 13, 20), text: fr ? "Compte les billets ouverts du client et dis-moi lesquels sont en double." : "Count the client's open tickets and tell me which ones are duplicates." },
+      { id: "w-question", role: "bot", kind: "text", at: Date.UTC(2026, 10, 1, 13, 22), text: fr
+        ? "J'ai compté 42 billets ouverts.\n\nNEEDS INPUT: Est-ce que je ferme les 3 doublons, ou je te les liste seulement ?"
+        : "I counted 42 open tickets.\n\nNEEDS INPUT: Do I close the 3 duplicates, or only list them for you?" },
+    ] });
+  }
   if (url.pathname.startsWith("/api/")) return reply({});
   return realFetch(input, init);
 };
@@ -184,9 +200,22 @@ if (params.get("limit")) {
         tool: { name: "recovery: Limit reached", ok: true, limitFailover: { kind: "waiting", from: "Claude", resetsAt: limitResetsAt } } } as Message,
   );
 }
+if (handoffExpired) {
+  const last = conversation.at(-1)!;
+  const ref = { botId: "atlas", threadId: "atlas-work", title: fr ? "Doublons" : "Duplicates" };
+  conversation.push(
+    { id: "h-receipt", role: "bot", kind: "activity", at: at + 20 * 60_000, parentId: last.id, from: { botId: "nova", name: "Nova", color: "green" },
+      tool: { name: "Asked by Nova", ok: true, input: fr ? "Compte les billets ouverts du client." : "Count the client's open tickets.", handoffId: "h-1" }, threadRef: ref } as unknown as Message,
+    { id: "h-result", role: "bot", kind: "activity", at: at + 262 * 60_000, parentId: "h-receipt", roomRequest: { id: "h-1", phase: "result" }, from: { botId: "atlas", name: "Atlas", color: "pink" },
+      tool: { name: "Atlas — expired: the person did not answer within 240m", ok: false,
+        ...(params.get("record") === "0" ? {} : { outcome: { status: "expired", reason: "no_answer", waitMs: 4 * 60 * 60_000, threadId: "atlas-work", questionMessageId: "w-question", askedBy: { botId: "nova", name: "Nova" } } }) },
+      threadRef: ref } as unknown as Message,
+  );
+}
 const team: Bot[] = [
   bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
-  { ...bot("atlas", longPill ? "Atlas Montgomery-Beauregard" : "Atlas", { title: longPill ? (fr ? "Responsable des opérations du centre de services" : "Head of service desk operations and escalations") : "Service Desk Ops", color: "pink", mascotBody: "squircle", section: "My team" }, "", 8), messages: conversation, activeLeafId: conversation.at(-1)?.id } as Bot,
+  { ...bot("atlas", longPill ? "Atlas Montgomery-Beauregard" : "Atlas", { title: longPill ? (fr ? "Responsable des opérations du centre de services" : "Head of service desk operations and escalations") : "Service Desk Ops", color: "pink", mascotBody: "squircle", section: "My team" }, "", 8), messages: conversation, activeLeafId: conversation.at(-1)?.id,
+    ...(handoffExpired && params.get("read") !== "1" ? { unread: true, tasks: [{ threadId: "t-atlas", title: fr ? "Général" : "General", createdAt: at, updatedAt: at + 262 * 60_000, unread: true }] } : {}) } as Bot,
   bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: true }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
   bot("milo", "Milo", { title: fr ? "Vérification" : "Review", color: "teal", mascotBody: "blob", section: "My team", busy: !scene }, fr ? "Je vérifie la règle." : "Checking the rule.", 70),
   bot("lina", "Lina", { title: fr ? "Juridique" : "Legal", color: "purple", mascotBody: "circle", section: "My team" }, fr ? "Aucune routine restante." : "No routine left.", 130),

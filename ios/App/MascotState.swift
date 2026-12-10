@@ -23,7 +23,8 @@ extension MausState {
     static func forBot(_ bot: Bot, last: Message?, showStepFailure: Bool = true) -> MausState {
         if let pinned = normalize(bot.mascotExpression), showStepFailure || pinned != .alerting { return pinned }
 
-        if showStepFailure, last?.kind == .activity, last?.tool?.ok == false { return .alerting }
+        // a teammate's work that did not complete alerts only until it is read (lastVisibleStepFailed)
+        if showStepFailure, last?.kind == .activity, last?.tool?.ok == false, last?.tool?.outcome == nil || bot.unread { return .alerting }
         if bot.busy == true { return .working }
         if bot.unread { return .notifying }
         if last?.kind == .options { return .curious }

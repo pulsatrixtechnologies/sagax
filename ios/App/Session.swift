@@ -4745,13 +4745,16 @@ extension CompanionState {
     func chatSummaries(activity: ActivityDetail = .full) -> [ChatSummary] {
         let bots = self.bots.filter { $0.hidden != true }.map(Chat.bot)
         let rooms = self.rooms.map(Chat.room)
+        // [M-20261210-002] a teammate's work that did not complete reads in
+        // the app's language, as its chat row does
+        let words = StepWords.app
         return (bots + rooms)
             .map { chat in
                 let messages = visibleTranscript(forThread: chat.threadId)
-                let line = rosterPreviewLine(messages, detail: activity)
+                let line = rosterPreviewLine(messages, detail: activity, words: words, selfBotId: chat.id)
                 return ChatSummary(
                     chat: chat,
-                    preview: rosterPreview(messages, detail: activity),
+                    preview: rosterPreview(messages, detail: activity, words: words, selfBotId: chat.id),
                     line: line,
                     lastActivity: messages.last?.at ?? 0,
                     pinned: Self.pinned(chat)

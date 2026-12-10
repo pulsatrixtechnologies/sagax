@@ -26,7 +26,7 @@ import { assignmentLevel } from "./level.ts";
 import type { RuntimeStore } from "./store.ts";
 import { asking, awaited, childrenSince, clip, continuations, CUT_TWICE, duration, isTerminal, loopStop, nextGuard, outwardDetail, ownsConversation, path, restartNote, wakeOwner } from "./tree.ts";
 import { DEFAULT_LIMITS, INPUT_REMIND_REPEAT_MS, type Assignment, type Assignee, type Clock, type EndResult, type EnqueueRequest, type EnqueueResult, type EnvelopeNames,
-  type EventKind, type InboxItem, type InboxKind, type Level, type Limits, type LiveEdge, type Origin, type Outcome, type Owner,
+  type EventKind, type InboxItem, type InboxKind, type Level, type Limits, type LiveEdge, type Origin, type Outcome, type OutcomeCause, type Owner,
   type Reply, type Requester, type RunInput, type RunResult, type StatusView, type TurnRunner } from "./types.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
@@ -167,8 +167,8 @@ export class Runtime {
           // come back after every restart).
           const stale = this.parkedStale(n, now);
           if (stale) {
-            this.store.update(n, { kind: "restart_reconciled", at: now, detail: `needs_input: closed (${stale})` });
-            this.closeParked(n, stale);
+            this.store.update(n, { kind: "restart_reconciled", at: now, detail: `needs_input: closed (${stale.why})` });
+            this.closeParked(n, stale.why, stale.cause);
             continue;
           }
           this.store.update(n, { kind: "restart_reconciled", at: now, detail: "needs_input: parked again" });
@@ -238,7 +238,7 @@ export class Runtime {
         this.store.transaction(() => {
           this.finishOpenAttempt(n.id, now, "superseded");
           n.status = "resume"; n.lastActivityAt = now;
-          delete n.outcome; delete n.outcomeDetail; delete n.finishedAt; delete n.reportedAt;
+          delete n.outcome; delete n.outcomeDetail; delete n.outcomeCause; delete n.finishedAt; delete n.reportedAt;
           this.store.update(n, { kind: "reopened", at: now, detail: "resume: entry arrived after report" });
           this.startAttempt(n.id, now);
         });
@@ -295,7 +295,7 @@ export class Runtime {
       if (peek) return "resumed";
       const now = this.clock.now();
       n.status = "resume"; n.lastActivityAt = now;
-      delete n.outcome; delete n.outcomeDetail; delete n.finishedAt; delete n.reportedAt;
+      delete n.outcome; delete n.outcomeDetail; delete n.outcomeCause; delete n.finishedAt; delete n.reportedAt;
       this.withBatch(() => {
         this.store.update(n, { kind: "reopened", at: now, detail: clip(`resume: ${detail}, its resume failed`, DETAIL_MAX) });
         this.touch(n);
@@ -346,7 +346,7 @@ export class Runtime {
     const attempt = this.buildAttempt(n.id, now);
     n.status = owed ? "resume" : "queued";
     n.lastActivityAt = now;
-    delete n.outcome; delete n.outcomeDetail; delete n.finishedAt; delete n.reportedAt;
+    delete n.outcome; delete n.outcomeDetail; delete n.outcomeCause; delete n.finishedAt; delete n.reportedAt;
     delete n.question; delete n.answer; delete n.carrying; delete n.restart;
     this.store.transaction(() => {
       this.finishOpenAttempt(n.id, now, "superseded");
@@ -571,16 +571,16 @@ if (!result.ok && !result.needsInput && !result.continue && this.closing) return
           const why = requiresDecisionCard(n.doneWhen)
             ? (n.executions > 0 ? "decision card not resumed while hub was busy" : "decision card never started while hub was busy")
             : (n.executions > 0 ? "not resumed" : "never started");
-          this.cancelTree(n, why, "expired", "expired");
+          this.cancelTree(n, why, "expired", "expired", { code: n.executions > 0 ? "not_resumed" : "never_started" });
         }
       } else if (n.status === "needs_input" && this.inputExpires(n) && now - this.since(n.lastActivityAt) > this.limits.inputWaitMs) {
         this.reminded.delete(n.id);
-        this.closeParked(n, "the person did not answer");
+        this.closeParked(n, "the person did not answer", { code: "no_answer", waitMs: this.limits.inputWaitMs });
       } else if (n.status === "needs_input") {
         const stale = this.parkedStale(n, now);
         if (stale) {
           this.reminded.delete(n.id);
-          this.closeParked(n, stale);
+          this.closeParked(n, stale.why, stale.cause);
         } else this.remindIfDue(n, now);
       } else if (n.status === "running") {
         const turn = this.turns.get(n.id);
@@ -1042,24 +1042,24 @@ result => this.turnEnded(n.id, result, live),
   // ── settlement and the wake lane ─────────────────────────────────────
 
   /** Cancel or fail the subtree, deepest first, then the node. */
-  private cancelTree(n: Assignment, reason: string, status: "failed" | "cancelled" | "expired", outcome: Outcome): void {
+  private cancelTree(n: Assignment, reason: string, status: "failed" | "cancelled" | "expired", outcome: Outcome, cause?: OutcomeCause): void {
     for (const child of this.store.children(n.id)) {
       if (isTerminal(child)) continue;
       const fresh = this.store.get(child.id);
       if (fresh && !isTerminal(fresh)) this.cancelTree(fresh, STOPPED_WITH_REQUEST, status, outcome);
     }
     const fresh = this.store.get(n.id);
-    if (fresh && !isTerminal(fresh)) this.settle(fresh, status, outcome, reason);
+    if (fresh && !isTerminal(fresh)) this.settle(fresh, status, outcome, reason, false, cause);
   }
 
   /** The terminal outcome, written once, then reported once, then (for a
    * requester that is resumed or polls) one inbox item. `ownTurn`: a root
    * whose own turn produced the outcome needs no report into itself. */
-  private settle(n: Assignment, status: TerminalStatus, outcome: Outcome, detail?: string, ownTurn = false): void {
+  private settle(n: Assignment, status: TerminalStatus, outcome: Outcome, detail?: string, ownTurn = false, cause?: OutcomeCause): void {
     if (isTerminal(n)) return;
     const now = this.clock.now();
     n.status = status; n.outcome = outcome; n.finishedAt = now; n.lastActivityAt = now;
-    if (detail !== undefined) n.outcomeDetail = clip(detail, DETAIL_MAX); else delete n.outcomeDetail;
+    if (detail !== undefined) n.outcomeDetail = clip(detail, DETAIL_MAX); else delete n.outcomeDetail; if (cause) n.outcomeCause = cause; else delete n.outcomeCause;
     if (status !== "completed" && detail !== undefined && n.result === "") n.result = clip(detail, RESULT_MAX);
     // A refusal replaces whatever the turn had said: the reader it would
     // have reached is exactly the one the refusal is about.
@@ -1173,15 +1173,15 @@ result => this.turnEnded(n.id, result, live),
    * delegation (a child outside a room) parked longer than
    * delegationInputWaitMs on the wall clock, or a park with no place left
    * to answer it (runner.parkedGone). */
-  private parkedStale(n: Assignment, now: number): string | undefined {
+  private parkedStale(n: Assignment, now: number): { why: string; cause: OutcomeCause } | undefined {
     if (n.status !== "needs_input") return undefined;
     // A non-finite inputWaitMs turns every person-wait into an open wait,
     // including a child's delegation clock.
     if (Number.isFinite(this.limits.inputWaitMs) && this.isDelegation(n) && now - n.lastActivityAt > this.limits.delegationInputWaitMs) {
-      return `the person did not answer within ${duration(this.limits.delegationInputWaitMs)}`;
+      return { why: `the person did not answer within ${duration(this.limits.delegationInputWaitMs)}`, cause: { code: "no_answer", waitMs: this.limits.delegationInputWaitMs } };
     }
     if (this.runner.parkedGone && this.safe("parkedGone", () => this.runner.parkedGone!(n)) === true) {
-      return "its question can no longer be answered";
+      return { why: "its question can no longer be answered", cause: { code: "question_gone" } };
     }
     return undefined;
   }
@@ -1190,8 +1190,8 @@ result => this.turnEnded(n.id, result, live),
    * default_answer is never applied as the person's reply (#5037): the
    * question stays unanswered and the wait ends as it does when none was
    * declared. The cards are told (runner.unparked) so none reads as answered. */
-  private closeParked(n: Assignment, reason: string): void {
-    this.cancelTree(n, reason, "expired", "expired");
+  private closeParked(n: Assignment, reason: string, cause: OutcomeCause): void {
+    this.cancelTree(n, reason, "expired", "expired", cause);
     if (this.runner.unparked) this.safe("unparked", () => this.runner.unparked!(n, reason, false));
   }
 

@@ -7,6 +7,7 @@ import { CircleAlert } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { agentStateForBot, lastVisibleStepFailed, stateForBot, type MascotBotProfile } from "@/lib/mascot";
 import { keepAvatarOnFailure } from "@/lib/sidebar-preferences";
+import { botShowsUnread } from "@/lib/bot-unread";
 import { botMascotLook, completeMascotLook } from "../../shared/mascot-look";
 import { pointerGazeOffset } from "@/lib/owl/owl-art";
 import { attachSidebarMascotRoot, registerSidebarMascot, refreshSidebarMascotReducedMotion } from "@/lib/sidebar-mascot/loop";
@@ -32,7 +33,7 @@ export function SidebarMascotProvider({ rootRef, children }: { rootRef: React.Re
 }
 
 export function useSidebarMascotState(bot: MascotBotProfile, messages: MascotBotProfile["messages"]) {
-  const stepFailed = keepAvatarOnFailure.use() === "on" && lastVisibleStepFailed(messages);
+  const stepFailed = keepAvatarOnFailure.use() === "on" && lastVisibleStepFailed(messages, botShowsUnread(bot));
   const visibleBot = { ...bot, messages };
   return {
     state: stateForBot(visibleBot, !stepFailed),

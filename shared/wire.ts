@@ -1152,10 +1152,10 @@ export interface WireMessage extends WaitLineField {
     mcpProblem?: import("./mcp-failure.ts").McpStepProblem;
     /** Provider item identity, scoped to the owning turn. */
     itemId?: string;
-    /** A failed one-way send's row: the runtime id of the notice it reports.
-     * A "Sent to <teammate>" receipt: the request it opened, which the
-     * teammate's result names as its roomRequest id. */
-    handoffId?: string;
+    /** A failed one-way send's row: the runtime id of the notice it reports. A "Sent to <teammate>" receipt:
+     * the request it opened, which the teammate's result names as its roomRequest id.
+     * `outcome`: how a hand-off's result row ended, as data (shared/handoff-outcome.ts). */
+    handoffId?: string; outcome?: import("./handoff-outcome.ts").HandoffOutcome;
     /** Whether the harness captured the full redacted result. Private
      * server-local spill paths are not exposed to clients. */
     fullResult?: boolean;

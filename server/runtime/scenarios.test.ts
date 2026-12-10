@@ -591,6 +591,8 @@ describe("§4b a question waits for the person (bot quality 2026-10-19)", () => 
     await drain(w);
     expect(get(w, child.id)).toMatchObject({ status: "expired", outcome: "expired" });
     expect(get(w, child.id).result).toMatch(/did not answer within 240m/);
+    // [M-20261210-002] why it expired is data beside the sentence: the wait that ran out
+    expect(get(w, child.id).outcomeCause).toEqual({ code: "no_answer", waitMs: 4 * 60 * 60_000 });
     expect(w.runner.reports(child.id)).toHaveLength(1);
     invariants(w);
   });

@@ -211,9 +211,12 @@ struct IncomingLineView: View {
                     open: { opened = asker }
                 )
             },
+            // [M-20261210-002] work that did not complete says how it ended,
+            // from its result's data, in the app's language
             tail: line.requestCount.map { String(localized: "chat.incoming.requests", defaultValue: "\($0) requests") }
+                ?? line.outcome.map { HandoffOutcomeWords.say($0, words: StepWords.app) }
                 ?? line.trace.map(IncomingTraceWords.of),
-            tailDanger: line.trace == "failed",
+            tailDanger: line.outcome.map { $0.status == "failed" } ?? (line.trace == "failed"),
             testId: "incoming-line"
         )
         .sheet(item: $opened) { asker in
@@ -297,6 +300,10 @@ struct IncomingExchangeSheet: View {
                             }
                             if let reply = exchange.reply {
                                 bubble(reply, mine: false)
+                            } else if let outcome = exchange.outcome {
+                                Text(verbatim: HandoffOutcomeWords.say(outcome, words: StepWords.app))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.textSecondary)
                             } else if let trace = exchange.trace {
                                 Text(verbatim: IncomingTraceWords.of(trace))
                                     .font(.system(size: 12))

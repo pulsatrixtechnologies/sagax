@@ -100,7 +100,7 @@ export function view(a: Assignment, parent?: Assignment): HandoffView {
     mode: a.mode, reply: a.reply,
   };
   if (a.outcome !== undefined) node.outcome = a.outcome;
-  if (a.outcomeDetail !== undefined) node.outcomeDetail = a.outcomeDetail;
+  if (a.outcomeDetail !== undefined) node.outcomeDetail = a.outcomeDetail; if (a.outcomeCause !== undefined) node.outcomeCause = a.outcomeCause;
   if (a.question !== undefined) node.question = a.question;
   if (a.cards !== undefined) node.cards = a.cards;
   if (a.continuation !== undefined) node.continuation = { ...a.continuation };

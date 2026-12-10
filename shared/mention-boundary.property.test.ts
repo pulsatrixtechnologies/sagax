@@ -188,10 +188,11 @@ const NON_CONTINUATION_FIRSTS = [
   " ", "\t", "\n", " ", "-", "(", ")", "[", "]", "{", "}", "<", ">", "*", "~", ":", ";", ",", ".", "!", "?", "\\", "|", "`", "@", "#", "$", "%", "^", "&", "=", "+", "/", '"', "'",
 ];
 
-/** The rule for the first character of a name: a letter, a digit or an
- * underscore continues it, everything else (including nothing) does not. */
+/** The rule for the first character of a name: a letter, a digit, a combining
+ * mark or an underscore continues it, everything else (including nothing) does
+ * not. A combining mark in first position (for example U+0301) continues the name, as in the source. */
 function expectedContinuation(first: string): boolean {
-  return first !== "" && /^[\p{L}\p{N}_]$/u.test(first);
+  return first !== "" && /^[\p{L}\p{N}\p{M}_]$/u.test(first);
 }
 
 describe("isMentionNameContinuation reads only the first character", () => {
@@ -212,13 +213,22 @@ describe("isMentionNameContinuation reads only the first character", () => {
   it("is true when the first character is a letter, a digit or an underscore", () => {
     fc.assert(
       fc.property(
-        fc.constantFrom(..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split(""), "_"),
+        fc.constantFrom(..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split(""), "_", "\u0301"),
         (first) => {
           expect(isMentionNameContinuation(first), first).toBe(true);
         },
       ),
       { seed: SEED, numRuns: 100 },
     );
+  });
+
+  // A combining mark alone in first position continues the name, like the
+  // \p{M} class in the source.
+  it("is true for a combining mark in first position", () => {
+    for (const mark of ["\u0301", "\u0300", "\u0483"]) {
+      expect(isMentionNameContinuation(mark), JSON.stringify(mark)).toBe(true);
+      expect(expectedContinuation(mark), JSON.stringify(mark)).toBe(true);
+    }
   });
 
   // Only the first character is read, so anything typed behind a first

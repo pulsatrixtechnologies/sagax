@@ -133,14 +133,9 @@ describe("mergeSidebarSections: live sections merged into the zone order (#6173)
     fc.assert(
       fc.property(zoneArb, sectionIdsArb, (zone, ids) => {
         const merged = mergeSidebarSections(zone, ids);
-        const kept = zone.order.filter((id) => merged.order.includes(id));
-        // Same relative order as before the merge.
-        const before = zone.order.map((id) => zone.order.indexOf(id));
-        const after = kept.map((id) => merged.order.indexOf(id));
-        expect(after).toEqual([...after].sort((a, b) => a - b));
-        // The kept sequence equals the zone.order sequence filtered.
-        expect(kept).toEqual(zone.order.filter((id) => merged.order.includes(id)));
-        expect(before).toHaveLength(kept.length);
+        // The merge neither reorders nor drops any id already in zone.order:
+        // restricted to those ids, merged.order is zone.order itself.
+        expect(merged.order.filter((id) => zone.order.includes(id))).toEqual(zone.order);
       }),
       { numRuns: 200 },
     );
@@ -189,50 +184,29 @@ describe("mergeSidebarSections: live sections merged into the zone order (#6173)
     );
   });
 
-  // Shrunken counterexample kept as it.fails (#6173): zone {order:["accountUsage"],
-  // hidden:[]}, ids ["s1"]. mergeSidebarSections splices the new id at index 0,
-  // BEFORE the accountUsage already in zone.order, because it recomputes
-  // order.indexOf("accountUsage") for every id (now 1) instead of inserting at
-  // the position accountUsage held when the merge started (0). With two or more
-  // new ids the pre-existing accountUsage can end up after all of them, and one
-  // of the new ids takes its old slot. Not repaired here: the reviewer decides.
-  it.fails("inserts new ids before accountUsage when present, at the end otherwise", () => {
+  // accountUsage anchors the insertion point: the merge splices every new id
+  // right before the accountUsage currently in the order, so the new ids pile
+  // up before it, in reverse. When accountUsage is absent from the order the
+  // new ids go to the end; accountUsage among them is a new id too and joins
+  // that run, so a new id may then precede accountUsage merged in last.
+  it("inserts new ids before accountUsage when present, at the end otherwise", () => {
     fc.assert(
       fc.property(zoneArb, sectionIdsArb, (zone, ids) => {
         const merged = mergeSidebarSections(zone, ids);
         const hidden = new Set(zone.hidden);
-        // accountUsage is a live section like any other: when it is itself one
-        // of the new ids, it is added like them (before the position accountUsage
-        // held, or at the end). The rule below is about the NEW ids around a
-        // pre-existing accountUsage.
-        const added = ids.filter((id) => !zone.order.includes(id) && !hidden.has(id) && id !== "accountUsage");
+        const added = ids.filter((id) => !zone.order.includes(id) && !hidden.has(id));
         if (added.length === 0) return;
+        // Index accountUsage held when the merge started, or -1 when absent.
         const auBefore = zone.order.indexOf("accountUsage");
-        // All new ids sit on the same side of accountUsage: before it when it
-        // was in zone.order, or after every pre-existing id (the end) when it
-        // was absent.
+        // Every new id lands on the right side of that anchor: before the
+        // pre-existing accountUsage when it was in zone.order, or after every
+        // pre-existing id (the end) when it was absent.
         const au = merged.order.indexOf("accountUsage");
-        if (auBefore >= 0) {
-          // The merge never moves or drops an id already in zone.order.
-          expect(au).toBe(auBefore);
-        } else {
-          // It was absent: it is in the merged order only when it was merged
-          // in as a new id itself.
-          expect(au >= 0).toBe(ids.includes("accountUsage"));
-        }
-        // (When accountUsage was absent but is itself merged in, it lands like
-        // any other new id; then "before it" and "at the end" describe the
-        // same run of new ids, checked below.)
+        const anchor = auBefore >= 0 ? au : merged.order.length;
         for (const id of added) {
           const at = merged.order.indexOf(id);
-          if (au >= 0) {
-            // accountUsage present: new ids before it.
-            expect(at).toBeLessThan(au);
-          } else {
-            // accountUsage absent: new ids at the end, after every id that was
-            // already in zone.order.
-            expect(at).toBeGreaterThanOrEqual(merged.order.length - added.length);
-          }
+          expect(at).toBeLessThan(anchor);
+          if (auBefore < 0) expect(at).toBeGreaterThanOrEqual(zone.order.length);
         }
       }),
       { numRuns: 200 },

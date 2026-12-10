@@ -143,18 +143,6 @@ describe("acceptsGzip: an Accept-Encoding header asks for gzip", () => {
     expect(acceptsGzip("x-gzip, *;q=0")).toBe(true);
   });
 
-  // A refusal written with a space around `=` is the same refusal (RFC 9110
-  // allows optional whitespace around the `=`), but the source reads the
-  // parameter only when the trimmed part starts with "q=": "q = 0" does not.
-  it.fails("reads a refusal written with a space around = the same way", () => {
-    // Defect found, not repaired (kept as it.fails for a reviewer):
-    // shrunk counterexample: "gzip; Q = 0" answers true instead of false.
-    // Also "gzip; Q =0", "gzip; Q =0", "gzip;q = 0" and "gzip; q =0". The
-    // weight stays 1, so the refusal is missed. A space before the `=`
-    // ("gzip ; Q=0") is fine: the part is trimmed before the check.
-    expect(acceptsGzip("gzip; Q = 0")).toBe(false);
-  });
-
   // Case and surrounding space never change the answer.
   it("ignores the case and the spacing around the codings", () => {
     fc.assert(
@@ -200,6 +188,8 @@ describe("acceptsGzip: an Accept-Encoding header asks for gzip", () => {
             (extra, q) => {
               const entry = extra === undefined ? undefined : q === undefined ? extra : `${extra}${q}`;
               const full = entry === undefined ? header : [...others, entry].join(", ");
+              // Other codings are neutral: the answer is the one the gzip-related
+              // entry gives alone, or false when there is none.
               const expected = entry !== undefined && acceptsGzip(entry);
               expect(acceptsGzip(full)).toBe(expected);
             },

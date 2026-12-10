@@ -131,12 +131,8 @@ describe("soulSortSaysSomething", () => {
   // Returns false for a report with both lists empty: the Boolean() of
   // (0 || 0) is false.
   it("is false for a report with both lists empty", () => {
-    fc.assert(
-      fc.property(fc.constant(null), () => {
-        const report: SoulSortReport = { moved: [], kept: [] };
-        expect(soulSortSaysSomething(report)).toBe(false);
-      }),
-    );
+    const report: SoulSortReport = { moved: [], kept: [] };
+    expect(soulSortSaysSomething(report)).toBe(false);
   });
 
   // Returns true as soon as either list has at least one element: the Boolean()
@@ -178,12 +174,8 @@ describe("soulSortNote", () => {
   // string: both if-guards skip and the lines array stays empty, so join
   // returns "".
   it("returns the empty string for an empty report", () => {
-    fc.assert(
-      fc.property(fc.constant(null), () => {
-        const report: SoulSortReport = { moved: [], kept: [] };
-        expect(soulSortNote(report)).toBe("");
-      }),
-    );
+    const report: SoulSortReport = { moved: [], kept: [] };
+    expect(soulSortNote(report)).toBe("");
   });
 
   // The note contains the text of every moved and kept item: each item's text

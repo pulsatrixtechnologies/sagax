@@ -17,7 +17,6 @@ import { heavyIsRunning, heavyThoughtMs, type HeavyPhase, type HeavyTeamLine } f
 // while busy; done and stopped are the two that ended.
 const PHASES: readonly HeavyPhase[] = ["planning", "agents", "leader", "done", "stopped"];
 const LIVE_PHASES: readonly HeavyPhase[] = ["planning", "agents", "leader"];
-const DEAD_PHASES: readonly HeavyPhase[] = ["done", "stopped"];
 
 // A timestamp of a run, 0 to 2e12: any order between them, startedAt before
 // updatedAt before thoughtEndedAt or not, is a real generated case (a clock
@@ -110,7 +109,6 @@ describe("heavyIsRunning on generated phases", () => {
       const line = lineOf({ phase: p, startedAt: c.startedAt, thoughtEndedAt: c.thoughtEndedAt, updatedAt: c.updatedAt });
       const expected = LIVE_PHASES.includes(p);
       expect(heavyIsRunning(line, true), JSON.stringify({ phase: p, now: c.now })).toBe(expected);
-      expect(DEAD_PHASES.includes(p), JSON.stringify({ phase: p })).toBe(!expected);
     }), { numRuns: 500 });
   });
 });

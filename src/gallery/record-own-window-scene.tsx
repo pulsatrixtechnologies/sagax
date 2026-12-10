@@ -16,7 +16,7 @@ import type { RecordRef } from "../../shared/record-cards";
 /** The desktop app's window bridge, stubbed: nothing opens. */
 export function installRecordDesktopStub(): void {
   const stub = { open: async () => "created" as const, close: async () => true, onClosed: () => () => {} };
-  window.ogb = { ...(window.ogb ?? {}), artifactWindow: stub } as typeof window.ogb;
+  window.ogb = { ...window.ogb, artifactWindow: stub } as typeof window.ogb;
 }
 
 /** The page's own « Open in a window » (its « ⋯ » menu, PageOpenWindowItem.tsx), drawn open beside the record window. */
@@ -37,6 +37,6 @@ export function RecordOwnWindowScene({ record, label, title }: { record: RecordR
   try {
     localStorage.setItem(RECORD_OWN_WINDOWS_KEY, JSON.stringify([{ windowId, botId: "bot-gallery", record, label, draftId: "bot:bot-gallery:thread-gallery", title }]));
   } catch { /* the view says it has nothing to show */ }
-  window.artifactWindowSelf = { ...(window.artifactWindowSelf ?? {}), showMain: async () => true } as typeof window.artifactWindowSelf;
+  window.artifactWindowSelf = { ...window.artifactWindowSelf, showMain: async () => true } as typeof window.artifactWindowSelf;
   return <RecordOwnWindowView windowId={windowId} />;
 }

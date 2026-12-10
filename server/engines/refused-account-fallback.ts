@@ -9,6 +9,7 @@ import { accountHoldKind, accountHoldsFrom, holdForModel, runsOnNoAccount, type 
 import { refusalIsTheirs } from "../agent-model-health.ts";
 import { resolveTurnSpeaker, type TurnSpeaker } from "./engine-access.ts";
 import { activeEngineRefusals, type EngineRefusal } from "./engine-refusals.ts";
+import { isComputerModel } from "../../shared/model-provider.ts";
 
 type Refusal = Pick<EngineRefusal, "engine" | "cause">;
 
@@ -38,6 +39,10 @@ export function moveUnattendedRefusedAccount(input: {
   alreadyMoved?: boolean;
   /** An organization account never runs on the owner's own account. */
   orgAccount?: boolean;
+  /** [D-20261210-016] The model this work asked for, and whether an engine
+   * lists it under the picker's rules (keptModelOn): kept on the fallback. */
+  keepModel?: string;
+  offers?: (instanceId: string, model: string) => boolean;
 }): RefusedAccountMove | null {
   if (!input.unattended || input.alreadyMoved || input.orgAccount) return null;
   const holds = accountHoldsFrom({
@@ -53,11 +58,13 @@ export function moveUnattendedRefusedAccount(input: {
     // model on a computer, which runs on no account (holdForModel).
     return holdForModel(holds, candidate.instanceId, candidate.model) === null;
   });
+  const kept = selection && input.keepModel && input.offers?.(selection.instanceId, input.keepModel)
+    && holdForModel(holds, selection.instanceId, input.keepModel) === null ? input.keepModel : undefined;
   return {
     engineId: hold.instanceId,
     kind: hold.kind,
     cause: hold.kind === "credits" ? "credits" : "signed_out",
-    ...(selection ? { selection: { instanceId: selection.instanceId, model: selection.model } } : {}),
+    ...(selection ? { selection: { instanceId: selection.instanceId, model: kept ?? selection.model } } : {}),
   };
 }
 
@@ -102,6 +109,22 @@ function rememberSwitch(state: TurnLike, host: HostBag, requested: AccountChoice
   host.turnModelSwitches?.set?.(state.threadId, {
     botId: state.bot.id, requested, actual: next, ...(state.person ? { principalId: state.person } : {}),
   });
+}
+
+/** [D-20261210-016] The model this work asked for: its routine's own, else the turn's. */
+function askedModel(state: TurnLike, host: HostBag): string | undefined {
+  const run = host.activeRoutineRunForThread?.(state.threadId);
+  const own = run?.botId === state.bot.id && typeof run.model === "string" ? run.model.trim() : "";
+  return own || state.bot.modelSelection?.model || undefined;
+}
+
+/** The engine lists this exact id, the model is on for the bot's owner (the
+ * switches modelOn reads, through modelSwitchRefusal) and the hosted list lets
+ * it run, as in the picker. A model on a computer is never a fallback's. */
+function keptModelOn(state: TurnLike, host: HostBag, instanceId: string, model: string): boolean {
+  const option = host.registry.get(instanceId)?.models?.options?.find((row: { id: string }) => row.id === model);
+  if (!option || isComputerModel(option) || host.modelSwitchRefusal?.(instanceId, model, host.effectiveBotOwner?.(state.bot))) return false;
+  return !host.hostedModels || host.hostedModels.allows({ instanceId, model }) === true;
 }
 
 /** Recorded refusals for this payer, the bot's enabled fallbacks, and the engines still offered. */
@@ -157,6 +180,7 @@ export function noteRefusedAccountTurn(state: TurnLike, host: HostBag): void {
   const seen = picture(state, host);
   const move = moveUnattendedRefusedAccount({
     unattended: true, selection, backups: seen.backups, excluded: seen.excluded, refusals: seen.refusals, stillOffered: seen.offered,
+    keepModel: askedModel(state, host), offers: (id, model) => keptModelOn(state, host, id, model),
   });
   if (!move?.selection) return;
   const next = { ...selection, instanceId: move.selection.instanceId, model: move.selection.model };
@@ -201,6 +225,8 @@ export async function noteRefusedAccountFailure(
     excluded: seen.excluded,
     refusals: seen.refusals,
     stillOffered: seen.offered,
+    keepModel: askedModel(state, host),
+    offers: (id, model) => keptModelOn(state, host, id, model),
   });
   const backup = move?.selection;
   const backupEngine = backup ? host.registry.get(backup.instanceId) : undefined;

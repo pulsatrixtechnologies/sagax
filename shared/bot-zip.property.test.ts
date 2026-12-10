@@ -63,8 +63,8 @@ describe("botZipFilename on generated inputs", () => {
     // letter, ü or ñ is no longer without a letter, it has one.
     const noLetterOrDigit = fc.array(
       fc.oneof(
-        fc.constantFrom(...[" ", "\t", "\n", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "_", "+",
-          "=", "[", "]", "{", "}", ";", ":", "'", "\"", "\\", "|", ",", ".", "<", ">", "/", "?", "`", "~"]),
+        fc.constantFrom(" ", "\t", "\n", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "_", "+",
+          "=", "[", "]", "{", "}", ";", ":", "'", "\"", "\\", "|", ",", ".", "<", ">", "/", "?", "`", "~"),
         fc.constantFrom("é").map((char) => char.normalize("NFKD")),
       ),
       { minLength: 1, maxLength: 40 },

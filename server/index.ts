@@ -2187,6 +2187,7 @@ import { createDestinationTurnOrigin } from "./index-leaves/destinationTurnOrigi
 import { createDefaultTurnPayerFor } from "./index-leaves/defaultTurnPayerFor.ts";
 import { createDashFreeReply } from "./index-leaves/dashFreeReply.ts";
 import { createConnectorThread } from "./index-leaves/connectorThread.ts";
+import { createWakeFeedbackRow } from "./index-leaves/wakeFeedbackRow.ts";
 import { createCommandRememberRefusal } from "./index-leaves/commandRememberRefusal.ts";
 import { createCloudGuestDrivenHandoff } from "./index-leaves/cloudGuestDrivenHandoff.ts";
 import { createCardAnswererFor } from "./index-leaves/cardAnswererFor.ts";
@@ -8248,6 +8249,7 @@ const threadFileRefForId = createThreadFileRefForId(getLeafHost);
 const threadFileRefForPath = createThreadFileRefForPath(getLeafHost);
 const attachmentVmForTurn = createAttachmentVmForTurn(getLeafHost);
 const connectorThread = createConnectorThread(getLeafHost);
+const wakeFeedbackRow = createWakeFeedbackRow<Message>(getLeafHost);
 const lastHumanRoomMessageAt = createLastHumanRoomMessageAt(getLeafHost);
 const roomPostEligibility = createRoomPostEligibility(getLeafHost);
 const skillProposalPersistence = createSkillProposalPersistence(getLeafHost);
@@ -22002,12 +22004,8 @@ function feedbackOnWake(botId: string, topic: string, choice: BriefFeedback, whe
   if (!bot) return { status: 404, body: { error: "no such bot" } };
   let message: Message | undefined;
   if (where.threadId && where.messageId) {
-    try {
-      routeThreadId(bot, where.threadId);
-    } catch {
-      return { status: 404, body: { error: "no such message" } };
-    }
-    message = store.messagesFor(where.threadId).find((row) => row.id === where.messageId);
+    // its own thread, or a card about this bot in a conversation of the same person
+    message = wakeFeedbackRow(bot, where.threadId, where.messageId);
     if (!message) return { status: 404, body: { error: "no such message" } };
   }
   // the row itself names its wake kind when it has one (a Today card sends "attention")

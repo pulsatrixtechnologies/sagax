@@ -17,6 +17,7 @@ import {
   TEXT_ONLY_ATTACHMENT_NOTE,
   noModelLeftMessage,
 } from "./openai-chat-shared.ts";
+import { createChatToolList } from "./openai-chat-tool-list.ts";
 import { createWarmToolSessions } from "./openai-chat-tools-warm.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { turnClockNote, turnClockNow } from "../turns/turn-clock.ts";
@@ -255,7 +256,9 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
   /** Models the provider refused for a conversation (ModelUnsupportedError). */
   const unsupportedModels = new Set<string>();
 
-  const { complete } = createChatCompletions(options, auth);
+  /** The list each conversation is sent: short for a server that reads slowly, in a fixed order (openai-chat-tool-list.ts). */
+  const toolList = createChatToolList();
+  const complete = toolList.measured(createChatCompletions(options, auth).complete);
 
   /** A model refused for conversations leaves the catalog for good (this
    * process); the next one to try is the catalog's default, else its first
@@ -402,7 +405,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         // Also mounts MCP ahead of the first HTTP turn (#1975).
         ...(options.warmSession ? { warmSession: true } : {}),
         ...(options.effortLevels ? { effortLevels: options.effortLevels } : {}) },
-      sendTurn,
+      sendTurn: (turn) => sendTurn(toolList.forTurn(turn)),
       // #1373: this engine keeps no copy of Ask, Edits or Auto (only Full
       // is read at launch). Every other call asks Sagax, which answers at
       // the live level, so a change applies to the next tool call as is.

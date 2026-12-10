@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** settleProposalByRule (#1388). Pure move from server/index.ts. */
+import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 export type Host = Record<string, any>;
 
 export function createSettleProposalByRule(getHost: () => Host): any {
@@ -16,6 +17,8 @@ function settleProposalByRule<T extends { claimed: boolean }>(
   if (!message || !card || card.answered || card.dismissed) return undefined;
   const candidate = host.proposalRuleCandidate(card);
   if (!candidate) return undefined;
+  // [M-20261204-039] no Always allow the answer would be refused (organization switch off)
+  if (!alwaysAllowHolds({})) return undefined;
   host.store.patchMessage(threadId, message.id, { card: { ...card, ownerRule: { tool: candidate.tool, scope: candidate.scope, description: candidate.description } } });
   const kept = host.keptCardRule(bot, threadId, candidate, candidate.classes);
   if (!kept) return undefined;

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** handleRequestOpened (#1388). Pure move from server/index.ts bus.subscribe. */
+import { alwaysAllowHolds, askRuleReplacedBy } from "../approvals/always-allow-holds.ts";
 import { TASK_WORKSPACES_DIR } from "../workspace/workspace.ts";
 import { toolChangesRules } from "../../shared/step-up.ts";
 import { mcpAllowKey } from "../../shared/approval-describe.ts";
@@ -754,7 +755,10 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // card that is not held keeps its program for this bot (2026-10-21).
       // #2091: a call with no readable arguments keeps the whole tool, and a
       // cross-person or guest card offers its rule like every other one.
-      const ownerRuleCandidate = (owner?.kind === "card" && owner.reason !== "admin") || (strictCall && !baseVerdict?.approve)
+      // [M-20261204-039] never an Always allow that the next call would not
+      // meet: a rule in words that asks first, or the organization's switch off
+      const holdsBeforeAsk = alwaysAllowHolds({ customDecision, ownSandbox: ownSandboxCall });
+      const ownerRuleCandidate0 = holdsBeforeAsk && ((owner?.kind === "card" && owner.reason !== "admin") || (strictCall && !baseVerdict?.approve))
         ? cardRuleCandidate({
           tool: ownerTool,
           ...(typeof event.input === "string" ? { input: event.input } : {}),
@@ -767,7 +771,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // folder of the file this card reads, beside the exact path.
       // An admin card offers it only for a read inside one agent root
       // (this bot's workspace, or this conversation's task folder).
-      const ownerRuleFolderCandidate = ownerRuleCandidate && (!strictCall || (ruleFrom === "admin" && !heldCard))
+      const ownerRuleFolderCandidate0 = ownerRuleCandidate0 && (!strictCall || (ruleFrom === "admin" && !heldCard))
         ? folderRuleCandidate({
           tool: ownerTool,
           ...(typeof event.input === "string" ? { input: event.input } : {}),
@@ -775,6 +779,14 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
           ...(asker ? { roots: [workspaceDir(asker.id), join(TASK_WORKSPACES_DIR, asker.id, event.threadId)] } : {})
         }, { ...(ruleFrom ? { from: ruleFrom } : {}), held: heldCard }, host.serverApprovalWords(host.languageOfPerson(cardAnswerer)))
         : undefined;
+      // A matched structured ask rule keeps the card, unless the allow that
+      // Always allow saves replaces it in place (same identity, as on main):
+      // each scope is offered only if saving it would take effect.
+      const askRule = owner?.kind === "card" && owner.reason === "ask-rule" ? owner.rule : undefined;
+      const replaces = (candidate: Parameters<typeof askRuleReplacedBy>[4]) => !askRule || (asker !== undefined && askRuleReplacedBy(host.ownerApprovals, askRule, cardAnswerer, asker.id, candidate));
+      const ownerRuleCandidate = replaces(ownerRuleCandidate0) ? ownerRuleCandidate0 : undefined;
+      const ownerRuleFolderCandidate = ownerRuleCandidate && replaces(ownerRuleFolderCandidate0) ? ownerRuleFolderCandidate0 : undefined;
+      const alwaysHolds = alwaysAllowHolds({ customDecision, ownerAsk: askRule !== undefined && !ownerRuleCandidate, ownSandbox: ownSandboxCall });
       // Auto's reviewer is the engine's own. Claude accepts `--permission-mode
       // auto` for any model and starts in Manual without a word when auto is
       // unavailable (Haiku 4.5, Sonnet 4.5, an org that disabled it), so the
@@ -821,5 +833,5 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         });
         return;
       }
-      presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, ownerRuleCandidate, ownerRuleFolderCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict });
+      presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict });
 }

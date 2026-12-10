@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** writeWorkerTurn (#1388). Pure move from server/index.ts. */
+import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { machineLog, machineTurnActivity, parseTurnWrite, workerOwns } from "../workers.ts";
 
 export type Host = Record<string, any>;
@@ -108,7 +109,7 @@ function writeWorkerTurn(input: { deviceId: string; userId: string; messageId: s
         // full-access: engine-bridge
         requestType: "permission",
         tool: parsed.tool,
-        ownerRule: machineRule
+        ...(alwaysAllowHolds({}) ? { ownerRule: machineRule } : {})
       }
     });
     host.store.setTaskActivity(bot.id, view.threadId, "waiting-on-you");

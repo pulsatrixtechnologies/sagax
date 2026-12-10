@@ -76,9 +76,11 @@ function Body({ column }: { column: ComparisonColumn }) {
   );
 }
 
-export function WidgetComparison({ root, messageId, settled, pending, problem, surface }: {
+export function WidgetComparison({ root, messageId, answer, settled, pending, problem, surface }: {
   root: WidgetRoot;
   messageId: string;
+  /** The row's own text: once an answer is preferred, that answer whole (a column holds only its share of the card). */
+  answer?: string;
   settled?: WidgetSettled;
   pending?: string;
   problem?: string;
@@ -110,7 +112,7 @@ export function WidgetComparison({ root, messageId, settled, pending, problem, s
           const ref = prefer(column.id);
           const content = (
             <div className="min-w-0 space-y-2.5">
-              <Body column={column} />
+              <Body column={chosen && answer && answer.length > (column.text ?? "").length ? { ...column, text: answer, truncated: false } : column} />
               {column.state === "done" && !settled && ref && (
                 <div className="flex">
                   <WidgetButton actionRef={ref} label={t("widget.comparison.prefer")} look="secondary" iconStart="check" />

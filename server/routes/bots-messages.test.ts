@@ -13,6 +13,8 @@ import {
 import { PASS, type RouteContext } from "./table.ts";
 import type { Message } from "../store.ts";
 import { postDocumentForm } from "../widgets/document-form.ts";
+import { postComparison, settleColumn } from "../widgets/comparison.ts";
+import { widgetActions } from "../../shared/widget.ts";
 
 type Sent = { status: number; body: unknown };
 
@@ -379,6 +381,55 @@ describe("createBotsMessagesRoutes", () => {
       const result = await call(deps, { body: correct("t1", { nope: "x" }) });
       expect(result.sent?.status).toBe(400);
       expect(patchMessage).not.toHaveBeenCalled();
+    });
+  });
+  describe("Prefer on a comparison (D-20261209-005)", () => {
+    const whole = `Kept answer. ${"more ".repeat(400)}Its last words.`;
+    const cut = whole.slice(0, 300);
+    /** A comparison in t1 whose first answer was cut to its share; `runThread` is where that run's whole answer lives. */
+    function compareDeps(runThread: string) {
+      const rows = new Map<string, Message[]>([["t1", []], [runThread, [
+        { id: "u1", role: "user", kind: "text", text: "the request" }, { id: "b1", role: "bot", kind: "text", text: whole },
+      ] as Message[]]]);
+      const cards = {
+        messagesFor: (threadId: string) => rows.get(threadId) ?? [],
+        appendMessage: (threadId: string, message: Record<string, unknown>) => { const row = { ...message, id: "cmp" } as Message; rows.get(threadId)!.push(row); return row; },
+        patchMessage: (threadId: string, id: string, patch: Partial<Message>) => {
+          const list = rows.get(threadId) ?? [];
+          const at = list.findIndex((row) => row.id === id);
+          if (at < 0) return null;
+          list[at] = { ...list[at]!, ...patch } as Message;
+          return list[at]!;
+        },
+      };
+      const posted = postComparison({ store: cards, threadId: "t1", prompt: "p", french: false, columns: [
+        { id: "run1", engine: "Eng", model: "m-a", state: "running", threadId: runThread }, { id: "run2", engine: "Eng", model: "m-b", state: "running", threadId: "t-run2" },
+      ] });
+      if (!posted.ok) throw new Error(posted.error);
+      settleColumn(cards, "t1", "cmp", "run1", { state: "done", text: cut, truncated: true });
+      settleColumn(cards, "t1", "cmp", "run2", { state: "done", text: "Short." });
+      const deps = baseDeps({
+        store: { ...baseDeps().store, ...cards, taskByThread: (botId: string, threadId: string) => (botId === "b1" && (threadId === "t1" || threadId === "t-run1") ? { threadId, title: "Chat" } : null) },
+        routeThreadId: (_bot: unknown, threadId: unknown) => (typeof threadId === "string" ? threadId : "t1"),
+        delegatedRequest: () => false,
+      });
+      const ref = widgetActions(rows.get("t1")![0]!.widget!.root)[0]!.ref;
+      return { deps, rows, press: { threadId: "t1", sendId: "5f0c2c1e-6d0a-4f5e-9a51-2f6f3f0c9b11", widgetAction: { messageId: "cmp", ref, rev: 0 } } };
+    }
+
+    it("makes the run's whole answer the conversation's answer, read from the run's own thread", async () => {
+      const { deps, rows, press } = compareDeps("t-run1");
+      const result = await call(deps, { body: press });
+      expect(result.sent?.status).toBe(200);
+      expect(rows.get("t1")![0]!.text).toBe(whole);
+      expect((result.sent!.body as { widgetMessage: Message }).widgetMessage.text).toBe(whole);
+    });
+
+    it("never reads a thread that is not this bot's: the answer stays the column's share", async () => {
+      const { deps, rows, press } = compareDeps("t-foreign");
+      const result = await call(deps, { body: press });
+      expect(result.sent?.status).toBe(200);
+      expect(rows.get("t1")![0]!.text).toBe(cut);
     });
   });
 });

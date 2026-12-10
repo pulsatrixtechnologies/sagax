@@ -281,7 +281,7 @@ function WidgetCard({ botId, threadId, messageId, payload, fallback }: { botId: 
   if (isComparisonWidget(root)) {
     return (
       <WidgetFormProvider value={form}>
-        <WidgetComparison root={root} messageId={messageId} settled={settled} pending={pending} problem={shownProblem?.text} surface={SURFACE} />
+        <WidgetComparison root={root} messageId={messageId} answer={fallback} settled={settled} pending={pending} problem={shownProblem?.text} surface={SURFACE} />
       </WidgetFormProvider>
     );
   }

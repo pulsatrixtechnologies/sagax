@@ -234,7 +234,7 @@ export const AGENT_API_TOOL_NAMES: ReadonlySet<string> = new Set(AGENT_API_TOOLS
 export const DEF_RUN_WITH_ENGINE = {
     name: "run_with_engine",
     description:
-      "Run one part of your work on another engine or model you may use, and get its result in this turn. It runs as you, for the same person, on their own sign-in there, at your approval level and rules. Not for connectors: use call_connector. Never say you cannot switch engines. A refusal lists the engines you may use. Side-by-side comparison, only if asked: also; read sagax_help \"prompt:widget-cards\".",
+      "Run one part of your work on another engine or model you may use, and get its result in this turn. It runs as you, for the same person, on their own sign-in there, at your approval level and rules. Not for connectors: use call_connector. Never say you cannot switch engines. A refusal lists the engines you may use. Compare side by side, only if asked: also; sagax_help \"prompt:widget-cards\".",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -243,7 +243,7 @@ export const DEF_RUN_WITH_ENGINE = {
         model: { type: "string", maxLength: 200, description: "Optional model id on it." },
         message: { type: "string", minLength: 1, maxLength: 20000, description: "The complete request for that part." },
         title: { type: "string", maxLength: 80 },
-        also: { type: "array", maxItems: 3, items: { type: "object" } },
+        also: { type: "array", maxItems: 2, items: { type: "object" } },
       },
       required: ["engine", "message"],
     },

@@ -26,6 +26,9 @@ describe("comparison through run_with_engine", () => {
     expect(help).toContain("- comparison (called through run_with_engine)");
     expect(help).toContain("also: [{engine,model?}]");
     expect(help).toContain("Prefer");
+    // D-20261209-005: two or three models, never four
+    expect(help).toContain("1 to 2 more runs (2 to 3 in all");
+    expect(tool().inputSchema.properties.also).toMatchObject({ maxItems: 2 });
   });
 
   it("starts the comparison and tells the bot to end its turn; a refusal is passed on with the shape of the call", async () => {
@@ -34,13 +37,13 @@ describe("comparison through run_with_engine", () => {
     expect(ok.isError).toBeUndefined();
     expect(ok.text).toContain("The comparison card is shown and 2 runs are in progress. End your turn now");
     expect(started.api).toHaveBeenCalledWith("/api/internal/compare-engines", expect.objectContaining({ method: "POST" }));
-    const refused = harness({ error: "A comparison needs 2 to 4 runs, each with an engine." });
+    const refused = harness({ error: "A comparison needs 2 to 3 runs, each with an engine." });
     const bad = await callTool("run_with_engine", { engine: "grok", message: "Explain it", also: [{ model: "x" }] }, refused.context);
     expect(bad.isError).toBe(true);
     // Was the bare reason; it now ends with the shape (D-20261206-086), so a bot without the help corrects in one retry.
-    expect(bad.text.startsWith("A comparison needs 2 to 4 runs, each with an engine. Shape: run_with_engine also:[{engine,model?}]")).toBe(true);
+    expect(bad.text.startsWith("A comparison needs 2 to 3 runs, each with an engine. Shape: run_with_engine also:[{engine,model?}]")).toBe(true);
     expect(bad.text).toContain(WIDGET_PRESENTATION_POINTER);
-    // The stand-in reads only the refusal: its second call has 2 to 4 runs, each with an engine.
+    // The stand-in reads only the refusal: its second call has 2 to 3 runs, each with an engine.
     const shape = /also:\[\{(\w+),(\w+)\?\}\]: (\d+) to (\d+) more runs/.exec(bad.text)!;
     const second = { engine: "grok", message: "Explain it", also: Array.from({ length: Number(shape[3]) }, () => ({ [shape[1]!]: "claude" })) };
     const retried = harness({ status: "started", runs: [{ engine: "a" }, { engine: "b" }] });

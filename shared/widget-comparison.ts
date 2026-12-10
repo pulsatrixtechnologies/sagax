@@ -9,7 +9,8 @@ export const COMPARISON_PRESENTATION = "comparison";
 export const COMPARISON_PREFER_ACTION = "prefer_answer";
 export const COMPARISON_STOP_ACTION = "stop_comparison";
 export const COMPARISON_MIN_COLUMNS = 2;
-export const COMPARISON_MAX_COLUMNS = 4;
+/** Two or three answers side by side (D-20261209-005). */
+export const COMPARISON_MAX_COLUMNS = 3;
 /** What the answers of one card may hold together; the widget as a whole stays under WIDGET_LIMITS.bytes. */
 export const COMPARISON_TEXT_BUDGET = 22_000;
 
@@ -21,7 +22,7 @@ export interface ComparisonColumn {
   engine: string;
   model: string;
   state: ComparisonState;
-  /** The answer, cut to the card's share of the budget. */
+  /** The answer, cut to the card's share of the budget: what the side-by-side view shows. The whole answer stays in the run's own thread. */
   text?: string;
   truncated?: boolean;
   /** Why it failed, in the engine's words. */

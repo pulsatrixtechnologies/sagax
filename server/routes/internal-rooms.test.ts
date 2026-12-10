@@ -394,6 +394,90 @@ describe("POST /compare-engines: one request on several models, side by side", (
     expect(unknown.sent[0]).toMatchObject({ status: 200, body: { error: expect.stringContaining("not an engine you may use") } });
   });
 
+  it("compares two or three, never four, and never the same engine and model twice (D-20261209-005)", async () => {
+    const askBotAndWait = vi.fn(() => new Promise<never>(() => undefined));
+    const deps = baseDeps({ relayEnginesFor: () => [CLAUDE, GROK], askBotAndWait: askBotAndWait as never });
+    const rows = rowsStore(deps, {});
+    const route = createInternalRoomsRoutes(deps);
+    const four = call(route, { path: "/api/internal/compare-engines", body: { engine: "claude", message: "x", also: [{ engine: "grok" }, { engine: "claude", model: "opus" }, { engine: "grok", model: "grok-4.7" }], depth: 0 }, capability: capability() });
+    await four.run();
+    expect(four.sent[0]).toEqual({ status: 400, body: { error: "A comparison needs 2 to 3 runs, each with an engine." } });
+    const twice = call(route, { path: "/api/internal/compare-engines", body: { engine: "grok", message: "x", also: [{ engine: "grok", model: "grok-4.7" }], depth: 0 }, capability: capability() });
+    await twice.run();
+    expect(twice.sent[0]).toEqual({ status: 400, body: { error: "A comparison needs different engines or models: Grok (grok-4.7) is listed twice." } });
+    expect(rows).toHaveLength(0);
+    expect(askBotAndWait).not.toHaveBeenCalled();
+  });
+
+  it("closes the threads already opened when a later run cannot open its own, or the card cannot be posted", async () => {
+    const askBotAndWait = vi.fn(() => new Promise<never>(() => undefined));
+    const deps = baseDeps({ relayEnginesFor: () => [CLAUDE, GROK], askBotAndWait: askBotAndWait as never });
+    const rows = rowsStore(deps, {});
+    const deleted: string[] = [];
+    deps.store.deleteTask = (_bot, threadId) => { deleted.push(threadId); };
+    let opened = 0;
+    deps.store.createTask = () => (++opened === 2 ? null : { threadId: `t-run${opened}`, title: "run" });
+    const route = createInternalRoomsRoutes(deps);
+    const turn = capability();
+    const second = call(route, { path: "/api/internal/compare-engines", body: { engine: "claude", message: "x", also: [{ engine: "grok" }], depth: 0 }, capability: turn });
+    await second.run();
+    expect(second.sent[0]).toMatchObject({ status: 500 });
+    expect(deleted).toEqual(["t-run1"]);
+    expect(deps.threadStarters.has("t-run1")).toBe(false);
+    expect(turn.openedThreads).toBe(0);
+    // the card itself cannot be written: both threads are closed, no run starts
+    deleted.length = 0;
+    opened = 2;
+    deps.store.appendMessage = () => { throw new Error("should not be reached"); };
+    const huge = call(route, { path: "/api/internal/compare-engines", body: { engine: "claude", model: "opus", message: "x", also: [{ engine: "grok" }], title: "t", depth: 0 }, capability: turn });
+    const comparison = await import("../widgets/comparison.ts");
+    const post = vi.spyOn(comparison, "postComparison").mockReturnValue({ ok: false, error: "The card is too large." });
+    await huge.run();
+    post.mockRestore();
+    expect(huge.sent[0]).toEqual({ status: 400, body: { error: "The card is too large." } });
+    expect(deleted).toEqual(["t-run3", "t-run4"]);
+    expect(turn.openedThreads).toBe(0);
+    expect(rows).toHaveLength(0);
+    expect(askBotAndWait).not.toHaveBeenCalled();
+  });
+
+  it("the preferred answer is the run's whole text, read from its own thread, when the column held only its share", async () => {
+    const { decideComparison, postComparison, settleColumn, wholeRunAnswer } = await import("../widgets/comparison.ts");
+    const { comparisonTextShare } = await import("../../shared/widget-comparison.ts");
+    const share = comparisonTextShare(2);
+    const whole = `Start. ${"word ".repeat(share / 2)}The very last sentence.`;
+    expect(whole.length).toBeGreaterThan(share);
+    const rows: Array<Record<string, unknown> & { id: string }> = [];
+    const store = {
+      messagesFor: () => rows as never,
+      appendMessage: (_t: string, message: Record<string, unknown>) => { const row = { id: "m1", ...message }; rows.push(row); return row; },
+      patchMessage: (_t: string, id: string, patch: Record<string, unknown>) => { const row = rows.find((item) => item.id === id)!; Object.assign(row, patch); return row as never; },
+    };
+    const columns = ["a", "b"].map((id, i) => ({ id: `run${i + 1}`, engine: "Eng", model: `m-${id}`, state: "running" as const, threadId: `t-${id}` }));
+    const posted = postComparison({ store, threadId: "t-1", prompt: "p", columns, french: false });
+    if (!posted.ok) throw new Error(posted.error);
+    // as the route settles it: the column holds its share, marked truncated
+    settleColumn(store, "t-1", "m1", "run1", { state: "done", text: whole.slice(0, share), truncated: true });
+    settleColumn(store, "t-1", "m1", "run2", { state: "done", text: "Short." });
+    expect(String(rows[0]!.text)).not.toContain("The very last sentence.");
+    const thread = [
+      { id: "u0", role: "user", kind: "text", text: "an earlier request" }, { id: "b0", role: "bot", kind: "text", text: "Start. An earlier answer of the same thread that is much longer than the share. ".repeat(400) },
+      { id: "u1", role: "user", kind: "text", text: "the request" }, { id: "b1", role: "bot", kind: "text", text: whole },
+    ];
+    const wholeAnswer = vi.fn((threadId: string) => (threadId === "t-a" ? wholeRunAnswer(thread as never, whole.slice(0, share)) : undefined));
+    const root = (rows[0]!.widget as { root: never }).root;
+    const refs = (await import("../../shared/widget.ts")).widgetActions(root).map((entry) => entry.ref);
+    const preferred = await decideComparison({ store, threadId: "t-1", message: rows[0] as never, ref: refs[0]!, stopRun: vi.fn(async () => undefined), wholeAnswer });
+    expect(preferred.ok).toBe(true);
+    // the conversation's answer is complete; the column keeps its share for the side-by-side view
+    expect(rows[0]!.text).toBe(whole);
+    expect(columnsOf(rows[0]!)[0]).toMatchObject({ text: whole.slice(0, share), truncated: true });
+    expect(wholeAnswer).toHaveBeenCalledExactlyOnceWith("t-a");
+    // a thread that no longer holds that answer leaves the share, never another message
+    expect(wholeRunAnswer([{ id: "u1", role: "user", kind: "text", text: "x" }, { id: "b9", role: "bot", kind: "text", text: `Other words. ${"z".repeat(share + 10)}` }] as never, whole.slice(0, share))).toBeUndefined();
+    expect(wholeRunAnswer([] as never, whole.slice(0, share))).toBeUndefined();
+  });
+
   it("Prefer keeps that answer as the answer of the conversation; Stop stops only the runs still going", async () => {
     const { decideComparison, postComparison, settleColumn } = await import("../widgets/comparison.ts");
     const rows: Array<Record<string, unknown> & { id: string }> = [];

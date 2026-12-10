@@ -35,7 +35,8 @@ import { decideCodeChange } from "../widgets/code-change.ts";
 import { pressQuiz } from "../widgets/quiz-press.ts";
 import { DOCUMENT_FORM_CORRECT } from "../../shared/widget-document-form.ts";
 import { correctDocumentField } from "../widgets/document-form.ts";
-import { comparisonRow, decideComparison } from "../widgets/comparison.ts";
+import { comparisonColumns } from "../../shared/widget-comparison.ts";
+import { comparisonRow, decideComparison, wholeRunAnswer } from "../widgets/comparison.ts";
 import { prepareWidgetPress } from "../widgets/chat-widgets.ts";
 import { claudeActivityEvents } from "../engines/claude-activity.ts";
 import { cloudGuestSendRefusal } from "../cloud-thread-refusal.ts";
@@ -559,6 +560,10 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
         const decision = await decideComparison({
           store, threadId, message: comparison, ref, sendId: parseSendId(body.sendId),
           stopRun: (runThread) => stopDirectThreadByPerson(bot.id, runThread),
+          // a run's thread is read only when it is a thread of this bot
+          wholeAnswer: (runThread) => store.taskByThread(bot.id, runThread)
+            ? wholeRunAnswer(store.messagesFor(runThread), comparisonColumns(comparison.widget?.root).find((column) => column.threadId === runThread)?.text ?? "")
+            : undefined,
         });
         return decision.ok ? json(res, 200, { ok: true, threadId, widgetMessage: decision.message })
           : json(res, decision.status, { error: decision.error });

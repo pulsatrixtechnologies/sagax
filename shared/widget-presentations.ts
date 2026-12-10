@@ -71,9 +71,9 @@ export const WIDGET_PRESENTATIONS: readonly WidgetPresentationHelp[] = [
     name: "comparison",
     tool: "run_with_engine",
     where: "direct",
-    shape: `run_with_engine also:[{engine,model?}]: 1 to 3 more runs besides engine and message (2 to 4 in all), each with an engine id as a refusal lists them and an optional model; only when the person asks to compare, direct chat only.`,
+    shape: `run_with_engine also:[{engine,model?}]: 1 to 2 more runs besides engine and message (2 to 3 in all, no engine and model twice), each with an engine id as a refusal lists them and an optional model; only when the person asks to compare, direct chat only.`,
     help:
-      `The same request answered on several engines or models side by side, only when the person asks to compare, in a direct chat. Not a show_widget card: call run_with_engine with engine, message and also: [{engine,model?}], 1 to 3 more runs (2 to 4 in all, engine ids as a refusal lists them, model optional). The server opens one thread per run, draws one card with each answer, its model, duration and cost, and fills it as each run ends. End your turn with one short line and do not answer for them: the person reads the columns and presses Prefer on one, which keeps that answer as the reply, folds the others and stops runs still going.`,
+      `The same request answered on several engines or models side by side, only when the person asks to compare, in a direct chat. Not a show_widget card: call run_with_engine with engine, message and also: [{engine,model?}], 1 to 2 more runs (2 to 3 in all, never the same engine and model twice; engine ids as a refusal lists them, model optional). The server opens one thread per run, draws one card with each answer, its model, duration and cost, and fills it as each run ends. End your turn with one short line and do not answer for them: the person reads the columns and presses Prefer on one, which keeps that whole answer as the reply, folds the others and stops runs still going.`,
   },
   {
     name: "writing",

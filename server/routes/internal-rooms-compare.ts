@@ -65,15 +65,26 @@ export async function handleCompareEngines(call: InternalRoomsCall): Promise<typ
   if (store.isConfidentialThread(fromThreadId)) return json(res, 403, { error: CONFIDENTIAL_PEER_REFUSED, code: "confidential_thread" });
   const speaker = peerSpeaker(from.id, fromThreadId);
   const engines = relayEnginesFor(from, speaker, cloudGuestDriven(fromThreadId) || botmailConfined(fromThreadId));
-  const choices = [];
+  const choices: Array<Extract<ReturnType<typeof chooseRelayEngine>, { ok: true }>> = [];
   for (const entry of asked) {
     const choice = chooseRelayEngine({ engine: entry.engine, ...(entry.model ? { model: entry.model } : {}), engines });
     if (!choice.ok) return json(res, 200, { error: choice.error });
+    // two identical columns compare nothing
+    const twin = choices.find((earlier) => earlier.instanceId === choice.instanceId && earlier.model === choice.model);
+    if (twin) return json(res, 400, { error: `A comparison needs different engines or models: ${choice.engineLabel} (${choice.model}) is listed twice.` });
     choices.push(choice);
   }
   const title = (typeof body.title === "string" ? body.title.replace(/\s+/g, " ").trim() : "") || message.replace(/\s+/g, " ");
   const sourceTitle = store.taskByThread(from.id, fromThreadId)?.title ?? "";
-  const runs = [];
+  const runs: Array<{ choice: (typeof choices)[number]; task: { threadId: string } }> = [];
+  // a comparison that cannot start leaves no thread behind: the ones already opened are closed
+  const closeOpened = () => {
+    for (const { task } of runs) {
+      threadStarters.delete(task.threadId);
+      store.deleteTask(from.id, task.threadId);
+      internalCapability.openedThreads -= 1;
+    }
+  };
   for (const choice of choices) {
     const level = relayThreadLevel({
       botLevel: approvalModeFor(from), fromDriver: registry.cliTarget(from.modelSelection.instanceId)?.driverKind, toDriver: choice.driverKind,
@@ -81,7 +92,10 @@ export async function handleCompareEngines(call: InternalRoomsCall): Promise<typ
     const selection: ModelSelection = { instanceId: choice.instanceId, model: choice.model, ...(choice.account ? { account: choice.account } : {}) };
     const task = store.createTask(from.id, `${title.slice(0, 52).trim()} (${choice.model})`.slice(0, 80), false, undefined,
       { botId: from.id, name: from.name, at: Date.now() }, level, openedThreadOwner(from, fromThreadId, from), selection, false, undefined, false);
-    if (!task) return json(res, 500, { error: "couldn't open a thread for one of the runs" });
+    if (!task) {
+      closeOpened();
+      return json(res, 500, { error: "couldn't open a thread for one of the runs" });
+    }
     threadStarters.set(task.threadId, openerFrom(fromThreadId));
     noteRelayParent(task.threadId, fromThreadId);
     internalCapability.openedThreads += 1;
@@ -92,7 +106,10 @@ export async function handleCompareEngines(call: InternalRoomsCall): Promise<typ
   }));
   const french = turnLanguage(lastPersonText(store.messagesFor(fromThreadId) as never), undefined) === "fr";
   const posted = postComparison({ store, threadId: fromThreadId, prompt: message, columns, french });
-  if (!posted.ok) return json(res, 400, { error: posted.error });
+  if (!posted.ok) {
+    closeOpened();
+    return json(res, 400, { error: posted.error });
+  }
   // One wait for the longest a part may run, as run_with_engine has: a run past it stays running on its own thread.
   const waitMs = Math.max(5_000, Math.min(Number(process.env.SAGAX_RUN_WITH_ENGINE_WAIT_MS) || 300_000, mcpCallTimeoutMinutes(cfg) * 60_000 - 30_000)) * 4;
   const share = comparisonTextShare(runs.length);

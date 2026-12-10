@@ -14,7 +14,7 @@ const columns: ComparisonColumn[] = [
   { id: "run3", engine: "Gamma", model: "gamma-mini", state: "running", threadId: "t3" },
 ];
 
-function render(list: ComparisonColumn[], extra: Record<string, unknown> = {}, settled?: { label: string }) {
+function render(list: ComparisonColumn[], extra: Record<string, unknown> = {}, settled?: { label: string }, answer?: string) {
   const built = comparisonRoot({ prompt: "Summarise", columns: list, french: false });
   if (!built.ok) throw new Error(built.error);
   const root = { ...built.value, ...extra };
@@ -24,7 +24,7 @@ function render(list: ComparisonColumn[], extra: Record<string, unknown> = {}, s
     allowImages: () => {}, labelled: new Set<string>(), compact: false, name: "",
   } as unknown as WidgetForm;
   return renderToStaticMarkup(createElement(WidgetFormProvider, { value: form },
-    createElement(WidgetComparison, { root, messageId: "m1", surface: "s", ...(settled ? { settled: { ref: "x", tone: "confirm", at: 1, ...settled } } : {}) } as never)));
+    createElement(WidgetComparison, { root, messageId: "m1", surface: "s", ...(answer ? { answer } : {}), ...(settled ? { settled: { ref: "x", tone: "confirm", at: 1, ...settled } } : {}) } as never)));
 }
 
 describe("WidgetComparison", () => {
@@ -70,5 +70,18 @@ describe("WidgetComparison", () => {
     expect(html).toContain("Text of run1");
     expect(html).toContain("Preferred answer");
     expect(html).not.toContain(">Prefer<");
+  });
+  it("shows the kept answer whole once it is preferred, and the cut share with its note before", () => {
+    const cut: ComparisonColumn[] = [
+      { id: "run1", engine: "Alpha", model: "alpha-large", state: "done", text: "The beginning", truncated: true, threadId: "t1" },
+      { id: "run2", engine: "Beta", model: "beta-fast", state: "done", text: "Short", threadId: "t2" },
+    ];
+    const open = render(cut);
+    expect(open).toContain("The beginning");
+    expect(open).not.toContain("and the end");
+    expect(open).toContain("shortened");
+    const kept = render(cut, { preferred: "run1" }, { label: "Preferred answer" }, "The beginning and the end");
+    expect(kept).toContain("The beginning and the end");
+    expect(kept).not.toContain("shortened");
   });
 });

@@ -77,6 +77,19 @@ export function parseModelEffortFacts(levels: unknown, defaultEffort?: unknown, 
   return { effortLevels, ...(chosen ? { defaultEffort: chosen } : {}) };
 }
 
+/** What an OpenAI-compatible server says a model's reasoning takes, on its
+ * own `/v1/models` row: `reasoning: { efforts: [...], default: "..." }`. The
+ * default is the level the server runs when a request names none. A row that
+ * says nothing, or lists no effort, gives no levels: the caller then sends
+ * no effort at all, because a strict server refuses a field it does not know. */
+export function announcedModelEffortFacts(row: unknown): ModelEffortFacts {
+  const reasoning = row && typeof row === "object" ? (row as { reasoning?: unknown }).reasoning : undefined;
+  if (!reasoning || typeof reasoning !== "object" || Array.isArray(reasoning)) return {};
+  const { efforts, default: byDefault } = reasoning as { efforts?: unknown; default?: unknown };
+  const facts = parseModelEffortFacts(efforts, byDefault);
+  return facts.effortLevels?.length ? facts : {};
+}
+
 // ── fast twins ───────────────────────────────────────────────────────────
 // An engine that sells a faster copy of a model lists it as its own id
 // (Grok: `grok-4.7-build-fast`, "Fast variant. 2x the price."). The picker

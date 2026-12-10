@@ -435,16 +435,23 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       const stream = typeof onDelta === "function";
       let streamed = false;
       let reply: Completion;
-      const backgroundEffort = options.driverKind === "grok"
-        ? effortForTurn({ kind: "background", driverKind: options.driverKind, levels: options.effortLevels })
-        : undefined;
+      // A helper runs at the lowest reasoning effort: Grok's engine levels, or
+      // the levels the model itself announces; its announced default stays
+      // when that is lower still.
+      const helperEffort = (id: string) => {
+        if (options.driverKind === "grok") return effortForTurn({ kind: "background", driverKind: options.driverKind, levels: options.effortLevels });
+        const facts = options.modelEffort?.(id);
+        return facts?.effortLevels?.length
+          ? effortForTurn({ kind: "background", driverKind: options.driverKind, levels: facts.effortLevels, effort: facts.defaultEffort })
+          : undefined;
+      };
       for (;;) {
         tried.add(model);
         try {
           reply = await complete(
             messages, model, stream, signal,
             onDelta ? (delta, kind) => { if (kind === "assistant_text") { streamed = true; onDelta(delta); } } : undefined,
-            [], onUsage, maxTokens, resolveKey(oneShotTurn(access)), backgroundEffort,
+            [], onUsage, maxTokens, resolveKey(oneShotTurn(access)), helperEffort(model),
             undefined,
             // Local queue: only a helper the caller declared as after-turn work
             // yields to interactive turns (#5928). The caller knows whether a

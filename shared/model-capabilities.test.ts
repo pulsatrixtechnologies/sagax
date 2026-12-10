@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  effectiveEffort, effortAcceptedByModel, effortForModel, fastBaseOf, fastTwinOf, modelDefaultEffort,
+  announcedModelEffortFacts, effectiveEffort, effortAcceptedByModel, effortForModel, fastBaseOf, fastTwinOf, modelDefaultEffort,
   modelEffortLevels, modelNativeEffortLevels, parseModelEffortFacts,
 } from "./model-capabilities.ts";
 import { STATIC_GROK_MODELS, GROK_EFFORT_LEVELS } from "../server/drivers/acp/grok.ts";
@@ -88,5 +88,22 @@ describe("fast twins", () => {
     expect(fastTwinOf(options, "grok-4.7-build-fast")).toBeUndefined();
     expect(fastTwinOf(options, "grok-4.5")).toBeUndefined();
     expect(fastBaseOf([{ id: "solo-fast" }], "solo-fast")).toBeUndefined();
+  });
+});
+
+describe("what a server announces on its own model list", () => {
+  it("reads the efforts and the default of a model row", () => {
+    expect(announcedModelEffortFacts({ id: "demo", reasoning: { thinks: true, efforts: ["high", "none", "low", "bogus"], default: "high" } }))
+      .toEqual({ effortLevels: ["none", "low", "high"], defaultEffort: "high" });
+  });
+
+  it("a default the list does not hold is left out", () => {
+    expect(announcedModelEffortFacts({ reasoning: { efforts: ["low", "high"], default: "none" } })).toEqual({ effortLevels: ["low", "high"] });
+  });
+
+  it("a row that says nothing gives no facts", () => {
+    for (const row of [undefined, null, "demo", {}, { reasoning: true }, { reasoning: ["low"] }, { reasoning: { default: "high" } }, { reasoning: { thinks: null, efforts: [], default: null } }]) {
+      expect(announcedModelEffortFacts(row)).toEqual({});
+    }
   });
 });

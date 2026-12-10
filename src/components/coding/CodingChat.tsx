@@ -99,6 +99,7 @@ import { ActivityStatusIcon } from "../bot-settings/ActivityCard";
 import { DottedSpinner } from "../bot-settings/CodingSessionRow";
 import { prefersWideBubble } from "@/lib/rich-blocks";
 import { DiffCounts, TestCounts, ToolLine } from "./ToolLine";
+import { JobCommandLog } from "./CommandLogCard";
 
 
 const POLL_MS = 3_000;
@@ -522,6 +523,7 @@ export function CodingChatSheet({ item, detail, messages, loaded, failed, hasMor
           ) : rows.length === 0 ? (
             <p role="status" data-coding-empty className="py-8 text-center text-[13px] text-ink-secondary">{live ? t("codingChat.starting") : t("codingChat.empty")}</p>
           ) : null}
+          <JobCommandLog rows={rows} live={live} botId={shown.botId} threadId={detail?.threadId ?? item.threadId} />
           {rows.filter((row) => row.kind === "line" || keptSteps.has(row.id) || row.id === reveal?.rowId)
             .map((row) => <Row key={row.id} row={row} bot={party} bots={bots} reveal={reveal} live={live} />)}
         </div>

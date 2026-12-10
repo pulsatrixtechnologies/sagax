@@ -3,6 +3,7 @@ import type { DriverCreateInput, ModelCatalog, SendTurnInput } from "../contract
 import { type ChatToolDefinition } from "./chat-mcp-tools.ts";
 import { type ChatToolCall } from "./openai-chat-protocol.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
+import type { ModelEffortFacts } from "../../shared/model-capabilities.ts";
 
 export interface Usage {
   input: number;
@@ -69,6 +70,11 @@ export interface RuntimeOptions<Config> {
   /** Extra JSON fields for one chat-completions call, such as Grok's
    * `reasoning_effort`. Absent on engines whose chat path must not carry it. */
   chatEffortBody?: (model: string, effort: EffortLevel | undefined) => Record<string, unknown>;
+  /** What a model says its reasoning takes, when the server announces it
+   * per model (an OpenAI-compatible server's `reasoning.efforts`). A helper
+   * call on such a model runs at its lowest reasoning effort instead of the
+   * server's default, so a title or a summary does not think at length. */
+  modelEffort?: (model: string) => ModelEffortFacts | undefined;
   /** Headers that pin one conversation to one cache server. Grok HTTP sends
    * `x-grok-conv-id`. Absent on engines that do not route a cache that way. */
   conversationHeaders?: (threadId: string) => Record<string, string>;

@@ -45,9 +45,9 @@ export async function handleRetryThread(opened: OpenedBotChat): Promise<typeof P
   const personOf = (own: string) => threadOwner(store.taskByThread(from.id, own), recordedBotOwner({ ownerUserId: from.ownerUserId }) ?? owner ?? "");
   // a thread this Primary Bot opened from a conversation of that same person, as its work thread or as a new
   // thread (which records no kind), records no person (it reads as the bot owner's): the request that failed
-  // there is still that person's to ask again
+  // there is still that person's to ask again. A stored null is no opener: it must not be read as an object.
   const opener = task.openedBy;
-  const itsOwn = opener?.kind === "work" || (opener !== undefined && opener.kind === undefined);
+  const itsOwn = opener?.kind === "work" || (opener != null && opener.kind === undefined);
   const ownWork = !task.ownerPrincipalId && itsOwn && opener!.botId === from.id && Boolean(opener!.threadId) && personOf(opener!.threadId!) === personOf(fromThreadId);
   if (owner && !ownWork && threadOwner(task, owner) !== personOf(fromThreadId)) {
     return json(res, 404, { error: "no such thread on that bot" });

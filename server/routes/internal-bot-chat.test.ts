@@ -500,12 +500,13 @@ describe("POST /retry-thread of the Primary Bot's own failed request", () => {
   const opened = (botId: string, threadId: string) => ({ botId, name: "Opener", kind: "work" as const, threadId, at: 1 });
   // coordinate_bots with thread "new" stamps the opener with no kind
   const fresh = (botId: string, threadId: string) => ({ botId, name: "Opener", threadId, at: 1 });
-  const shared = (peer: Partial<Thread>) => ({
+  const shared = (peer: Partial<Thread> | { openedBy: null }) => ({
     owner: "ada",
     threads: {
       [`${BOT.id}:t-1`]: { threadId: "t-1", title: "Their conversation", ownerPrincipalId: "beck" },
       [`${BOT.id}:t-0`]: { threadId: "t-0", title: "The owner's conversation" },
-      [`${PEER.id}:t-peer`]: { threadId: "t-peer", title: "Peer task", ...peer },
+      // a stored null is not the declared opener shape; the route must still refuse it
+      [`${PEER.id}:t-peer`]: { threadId: "t-peer", title: "Peer task", ...peer } as Thread,
     },
   });
   it.each([
@@ -517,6 +518,7 @@ describe("POST /retry-thread of the Primary Bot's own failed request", () => {
     ["a new thread another bot opened from a thread of that id", 404, { openedBy: fresh("bot-3", "t-1") }],
     ["a work thread another bot opened from a thread of that id", 404, { openedBy: opened("bot-3", "t-1") }],
     ["a thread it opened that records another person", 404, { openedBy: opened(BOT.id, "t-1"), ownerPrincipalId: "ada" }],
+    ["a thread whose opener is stored as null", 404, { openedBy: null }],
     ["the bot owner's own conversation with the teammate", 404, {}],
   ] as const)("from a shared Primary Bot, %s answers %i", async (_name, status, peer) => {
     const { deps, route, enqueued } = world(shared(peer));

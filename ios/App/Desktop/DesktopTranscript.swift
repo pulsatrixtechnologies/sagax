@@ -72,11 +72,15 @@ enum DesktopChatMetrics {
     /// with 12.5 here the capture's last bubble ended at 919.0, with 12 it
     /// ends where the reference's does (measured at 1366x1024).
     static let composerGap: CGFloat = 12
-    /// Chrome's `ui-monospace` is SF Mono at its plain 0.6 em advance (7.2
-    /// at 12 pt); UIKit's monospaced system face adds its own tracking
-    /// (7.3 to 7.4): this takes it back off.
+    /// The renderer's mono face advances 0.6 em a glyph (`--font-mono`:
+    /// Geist Mono, 8.28 at 13.8). Measured on the face that is drawn: Geist
+    /// Mono needs nothing; UIKit's monospaced system face (the Hibou 98 skin,
+    /// or Geist Mono missing) adds its own tracking (7.3 to 7.4 at 12 pt),
+    /// which this takes back off. It was measured on the system face and
+    /// applied to Geist Mono, which drew every code chip 0.2 pt a glyph short.
     static func monoTracking(_ size: CGFloat) -> CGFloat {
-        let font = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let system = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let font = ThemeRuntime.typeface == .retro ? system : (UIFont(name: "GeistMono-Regular", size: size) ?? system)
         let advance = ("0000000000" as NSString).size(withAttributes: [.font: font]).width / 10
         return size * 0.6 - advance
     }

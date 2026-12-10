@@ -288,9 +288,10 @@ struct DesktopSidebarList: View {
                 }
                 .padding(.top, 4)
                 .padding(.bottom, 24)
-                // `pl-3 pr-[13px]`, `px-2` on the rail (Sidebar.tsx)
+                // `pl-3 pr-[13px]`, `px-2` on the rail (Sidebar.tsx), inside the
+                // 1 pt edge the Mac's 280 includes: rows are 254 wide
                 .padding(.leading, icons ? 8 : 12)
-                .padding(.trailing, icons ? 9 : 13)
+                .padding(.trailing, icons ? 9 : 14)
                 .background(GeometryReader { inner in
                     let frame = inner.frame(in: .named("desktop-sidebar-list"))
                     Color.clear

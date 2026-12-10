@@ -117,8 +117,6 @@ struct DesktopPinnedTiles: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            // Chrome lays the centred grid on the next device pixel
-            .offset(x: 0.5)
             // pt-3, then pb-1.5 and mb-4 before the first section
             .padding(.top, 12)
             .padding(.bottom, 22)

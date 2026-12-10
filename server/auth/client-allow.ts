@@ -417,6 +417,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // #3471: a "needs you" card of the person's own conversation marked
   // handled, or skipped (`skip: true`); the handler keeps it to their cards
   { methods: ["POST"], path: /^\/api\/approvals\/handled$/ },
+  { methods: ["POST"], path: /^\/api\/approvals\/ignored$/ },
   // 2026-10-26: the Journal of the person's own bots and "Tester cette
   // règle" (read only, nothing saved); the handler keeps it to their bots
   { methods: ["GET"], path: /^\/api\/approvals\/journal$/ },

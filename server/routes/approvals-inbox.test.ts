@@ -1,6 +1,10 @@
 // The Approvals screen's routes with fake deps: who may read the list, what
 // a bulk answer accepts, and that the server plans the bulk set again from
 // the live cards (never what the client sent).
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PersonSettingsStore } from "../people/person-settings.ts";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -21,6 +25,7 @@ function entry(id: string, patch: Partial<InboxApproval> = {}): InboxApproval {
 
 let server: Server;
 let base = "";
+let settingsDir: string;
 let pending: InboxApproval[] = [];
 let person: string | null = "pr_ada";
 let answered: Array<{ requestId: string; decision: string; rule?: string }> = [];
@@ -50,7 +55,10 @@ beforeEach(async () => {
   recheckBots = [];
   gateNow = Date.UTC(2026, 10, 13, 3, 0);
   gate = new PersonSignalGate(() => ({ budget: 0, quiet: null, timeZone: "UTC" }), () => gateNow);
+  settingsDir = mkdtempSync(join(tmpdir(), "today-settings-"));
   const deps: ApprovalsInboxDeps = {
+    ignored: (viewer) => new PersonSettingsStore(settingsDir).get(viewer.principalId).ignoredApprovals ?? [],
+    setIgnored: (viewer, key, ignored) => new PersonSettingsStore(settingsDir).setIgnoredApproval(viewer.principalId, key, ignored),
     held: (_auth, viewer) => gate.peekHeld(viewer.principalId).map((item) => ({ ...item, ...(item.botId ? { botName: "Nova" } : {}) })),
     readHeld: (_auth, viewer, upTo) => gate.clearHeldUpTo(viewer.principalId, upTo),
     settle: (_auth, _viewer, item, how) => { settledCalls.push({ messageId: item.messageId, how, ...(item.answer ? { answer: item.answer } : {}) }); return item.messageId !== "gone"; },
@@ -90,6 +98,7 @@ beforeEach(async () => {
 afterEach(async () => {
   server.closeAllConnections();
   await new Promise<void>((resolve) => server.close(() => resolve()));
+  rmSync(settingsDir, { recursive: true, force: true });
 });
 
 const get = async (path: string) => {
@@ -305,4 +314,27 @@ describe("held signals on Today (#4233)", () => {
     person = null;
     expect((await read({ upTo: 1 })).status).toBe(403);
   });
+});
+
+it("ignores an eligible team request for one person and restores it without settling it", async () => {
+  pending = [entry("team-request", { scope: "team" })];
+  const setIgnored = async (ignored: boolean, requestId = "team-request") => (await fetch(`${base}/api/approvals/ignored`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ threadId: "t1", requestId, ignored }),
+  })).status;
+  expect(await setIgnored(true, "foreign-request")).toBe(404);
+  expect(await setIgnored(true)).toBe(200);
+  expect(await setIgnored(true)).toBe(200);
+  expect((await get("/api/approvals?count=1")).body).toEqual({ count: 0 });
+  expect((await get("/api/approvals?waiting=1")).body).toMatchObject({ pending: [], waiting: [] });
+  expect((await get("/api/approvals")).body).not.toHaveProperty("ignored");
+  expect((await get("/api/approvals?ignored=1")).body.ignored).toEqual(pending);
+  person = "pr_beck";
+  expect((await get("/api/approvals?count=1")).body).toEqual({ count: 1 });
+  expect((await get("/api/approvals?ignored=1")).body).toMatchObject({ pending, ignored: [] });
+  person = "pr_ada";
+  expect(await setIgnored(false)).toBe(200);
+  expect((await get("/api/approvals?count=1")).body).toEqual({ count: 1 });
+  expect((await get("/api/approvals?ignored=1")).body).toMatchObject({ pending, ignored: [] });
+  expect(answered).toEqual([]);
 });

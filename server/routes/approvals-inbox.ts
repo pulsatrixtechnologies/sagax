@@ -62,7 +62,7 @@ export interface ApprovalsInboxDeps {
   /** The person asking, or null when no person is (a local service, a
    * bot's act session, an AI client): they get nothing here. */
   viewer(auth: RequestAuth): InboxViewer | null;
-  /** Every card this person sees on the screen, decidable or not. */
+  /** Every open card this person may answer. */
   pending(auth: RequestAuth, viewer: InboxViewer): InboxApproval[];
   /** #4438: the server's own cards read their facts again before they are
    * listed (a routine's fix card whose problem is over closes itself), so
@@ -80,7 +80,9 @@ export interface ApprovalsInboxDeps {
   /** The Journal: this person's own bots' actions over `days`. */
   journal?(auth: RequestAuth, viewer: InboxViewer, days: number): JournalPayload;
   /** The chain sealed when each line was written. Export does not rehash. */
-  sealedJournal?(): JournalChain;
+  sealedJournal?(auth: RequestAuth, viewer: InboxViewer): JournalChain;
+  ignored?(viewer: InboxViewer): readonly string[];
+  setIgnored?(viewer: InboxViewer, key: string, ignored: boolean): void;
   /** A rule (saved or a draft) replayed on the Journal's last 7 days with
    * the real matcher; a string is a refusal (400). */
   testRule?(auth: RequestAuth, viewer: InboxViewer, draft: RuleTestDraft): RuleTestResult | { error: string; status: number };
@@ -149,11 +151,23 @@ export function createApprovalsInboxRoutes(deps: ApprovalsInboxDeps): RouteHandl
       const viewer = deps.viewer(auth);
       if (!viewer) return json(res, 403, { error: "Sign in to see your approvals.", code: "no_person" });
       res.setHeader("cache-control", "no-store");
+      const countOnly = url.searchParams.get("count") === "1";
       const listBot = url.searchParams.get("botId");
-      try { deps.recheck?.(viewer, url.searchParams.get("opened") === "1", listBot && ID.test(listBot) ? listBot : undefined); } catch { /* a re-check never fails the list */ }
-      const pending = deps.pending(auth, viewer);
+      if (!countOnly) {
+        try { deps.recheck?.(viewer, url.searchParams.get("opened") === "1", listBot && ID.test(listBot) ? listBot : undefined); } catch { /* a re-check never fails the list */ }
+      }
+      const ignored = new Set(deps.ignored?.(viewer));
+      const active: InboxApproval[] = [];
+      const hidden: InboxApproval[] = [];
+      for (const row of deps.pending(auth, viewer)) {
+        (ignored.has(row.key) ? hidden : active).push(row);
+      }
+      if (countOnly) return json(res, 200, { count: active.length });
+      const pending = active.slice(0, 500);
       const payload: InboxPayload = {
         pending,
+        count: active.length,
+        ...(url.searchParams.get("ignored") === "1" ? { ignored: hidden } : {}),
         // the answered cards are read from the log only when asked for
         history: url.searchParams.get("history") === "1" ? deps.history(auth, viewer) : [],
         scopes: deps.scopes(auth, viewer),
@@ -167,7 +181,7 @@ export function createApprovalsInboxRoutes(deps: ApprovalsInboxDeps): RouteHandl
       // list count the same items. #3543: each with its message, so the
       // pinned row draws these items themselves
       if (url.searchParams.get("waiting") === "1") {
-        const items = servedWaitingItems(waitingEntriesFrom(pending, (deps.now ?? Date.now)()));
+        const items = servedWaitingItems(waitingEntriesFrom(active, (deps.now ?? Date.now)()));
         const botId = url.searchParams.get("botId");
         payload.waiting = botId ? waitingItemsOfBot(items, botId) : items;
       }
@@ -178,9 +192,21 @@ export function createApprovalsInboxRoutes(deps: ApprovalsInboxDeps): RouteHandl
       const viewer = deps.viewer(auth);
       if (!viewer || !deps.journal) return json(res, 403, { error: "Sign in to see your bots' journal.", code: "no_person" });
       res.setHeader("cache-control", "no-store");
-      const payload = deps.journal(auth, viewer, journalDays(url.searchParams.get("days")));
-      if (url.searchParams.get("export") === "1") return json(res, 200, deps.sealedJournal?.() ?? { version: 1 as const, genesis: "0".repeat(64), entries: [] });
-      return json(res, 200, payload);
+      if (url.searchParams.get("export") === "1") return json(res, 200, deps.sealedJournal?.(auth, viewer) ?? { version: 1 as const, genesis: "0".repeat(64), entries: [] });
+      return json(res, 200, deps.journal(auth, viewer, journalDays(url.searchParams.get("days"))));
+    }
+    if (method === "POST" && path === "/api/approvals/ignored") {
+      const viewer = deps.viewer(auth);
+      if (!viewer || !deps.setIgnored) return json(res, 403, { error: "Sign in to organize your approvals.", code: "no_person" });
+      const body = await readBody(req) as Record<string, unknown> | null;
+      const threadId = body?.threadId, requestId = body?.requestId, ignored = body?.ignored;
+      if (typeof threadId !== "string" || !ID.test(threadId) || typeof requestId !== "string" || !requestId || typeof ignored !== "boolean") {
+        return json(res, 400, { error: "threadId, requestId and ignored are required" });
+      }
+      const key = inboxKey(threadId, requestId);
+      if (!deps.pending(auth, viewer).some((row) => row.key === key)) return json(res, 404, { error: "No such request.", code: "gone" });
+      deps.setIgnored(viewer, key, ignored);
+      return json(res, 200, { ok: true });
     }
     if (method === "POST" && path === "/api/approvals/handled") {
       const viewer = deps.viewer(auth);

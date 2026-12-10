@@ -64,6 +64,7 @@ export function ApprovalDetail({
   onDecideFailed,
   onOpenThread,
   onCancelTurn,
+  ignoreAction,
 }: {
   entry: InboxApproval;
   bot?: Bot;
@@ -73,6 +74,7 @@ export function ApprovalDetail({
   onDecideFailed: () => void;
   onOpenThread: () => void;
   onCancelTurn: () => void;
+  ignoreAction?: React.ReactNode;
 }) {
   const message = entry.message as Message | undefined;
   const card = message?.card;
@@ -85,7 +87,7 @@ export function ApprovalDetail({
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-approval-detail={entry.kind}>
-      <header className="flex items-start gap-3 border-b border-hairline/40 px-5 pb-3 pt-4">
+      <header className="flex flex-wrap items-start gap-3 border-b border-hairline/40 px-5 pb-3 pt-4">
         <InboxAvatar bot={bot} name={entry.botName} size={40} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -114,6 +116,7 @@ export function ApprovalDetail({
           {t("approvals.openChat", { bot: entry.botName })}
           <ArrowUpRight size={13} aria-hidden="true" />
         </button>
+        {ignoreAction}
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -172,6 +175,9 @@ export function ApprovalDetail({
               key={pending.requestId}
               pending={pending}
               threadId={entry.threadId}
+              answerAddress={entry.chatTarget && card?.approvalOrigin && card.requestId
+                ? { threadId: entry.chatTarget.threadId, requestId: card.requestId }
+                : undefined}
               bot={bot}
               variant="inbox"
               onCancelTurn={onCancelTurn}

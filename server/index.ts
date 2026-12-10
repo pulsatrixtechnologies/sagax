@@ -1284,7 +1284,8 @@ import { CloudAgentManager } from "./cloud-agents/manager.ts";
 import { createProviderRegistry } from "./cloud-agents/providers/registry.ts";
 import { createCloudAgentRoutes } from "./routes/cloud-agents.ts";
 import { createCodeRoutes } from "./routes/code.ts";
-import { createApprovalsInboxRoutes, inboxSpecialCard, type InboxViewer } from "./routes/approvals-inbox.ts";
+import { createInboxRoute } from "./host/approvals-inbox.ts";
+import { inboxSpecialCard, type InboxViewer } from "./routes/approvals-inbox.ts";
 import { type InboxBulkRefusal, type InboxKind } from "../shared/approvals-inbox.ts";
 import { PerspicaxAgentsClient } from "./cloud-agents/perspicax-client.ts";
 import { SubscriptionDepositor } from "./cloud-agents/subscription-depositor.ts";
@@ -3780,7 +3781,6 @@ bindLeafHost({
   get createApprovalLevelOf() { return createApprovalLevelOf; },
   get createApprovalModeStepUpGate() { return createApprovalModeStepUpGate; },
   get createApprovalModeSupport() { return createApprovalModeSupport; },
-  get createApprovalsInboxRoutes() { return createApprovalsInboxRoutes; },
   get createArtifactInternalRoutes() { return createArtifactInternalRoutes; },
   get createArtifactRefresher() { return createArtifactRefresher; },
   get createArtifactRoutes() { return createArtifactRoutes; },
@@ -6663,6 +6663,7 @@ bindLeafHost({
   get pendingAdminApprovals() { return pendingAdminApprovals; },
   get adminApprovalEntries() { return adminApprovalEntries; },
   get adminApprovalViews() { return adminApprovalViews; },
+  get primaryBotPlace() { return primaryBotPlace; },
   get adminApprovalHomeBot() { return adminApprovalHomeBot; },
   get orgAdminPrincipals() { return orgAdminPrincipals; },
   get orgAdminNames() { return orgAdminNames; },
@@ -6673,6 +6674,7 @@ bindLeafHost({
   get pendingInboxCards() { return pendingInboxCards; },
   get inboxDestination() { return inboxDestination; },
   get inboxPending() { return inboxPending; },
+  get inboxOwnsActivity() { return inboxOwnsActivity; },
   get inboxHistory() { return inboxHistory; },
   get answerInboxCard() { return answerInboxCard; },
   get answerCardFromConsole() { return answerCardFromConsole; },
@@ -27825,6 +27827,11 @@ const JOURNAL_CACHE_MS = 15_000;
 /** Threads whose tool runs are read, newest first: a bound on the work. */
 const JOURNAL_THREADS_MAX = 80;
 const journalCache = new Map<string, { at: number; rows: JournalRow[]; truncated: boolean }>();
+function inboxOwnsActivity(viewer: InboxViewer, botId: string | undefined, threadId: string): boolean {
+  const bot = botId ? store.bot(botId) : undefined;
+  return Boolean(bot && cardAnswererId(bot, threadId || undefined, undefined) === viewer.principalId
+    && botThreadReadable(bot, threadId, viewer.principalId, "thread.read"));
+}
 function inboxJournal(_auth: RequestAuth, viewer: InboxViewer, days: number): JournalPayload {
   const { rows, truncated } = journalRowsFor(viewer, days);
   return { entries: rows.map(journalWire), days, ...(truncated ? { truncated: true as const } : {}) };
@@ -27832,36 +27839,19 @@ function inboxJournal(_auth: RequestAuth, viewer: InboxViewer, days: number): Jo
 /** "Tester cette règle": the draft among the person's rules (it replaces
  * the saved rule it edits), each past action read by the real matcher. */
 
-ROUTES.push(createApprovalsInboxRoutes({
-  viewer: inboxViewer,
-  pending: inboxPending,
-  // #4438: the routines' fix cards follow their problem before the list;
-  // when the person opens it (never on a poll), the bots re-check their own
-  // cards whose facts are old: in one bot's chat or pinned panel only that
-  // bot, the one that asked; on Today every bot of the person
-  recheck: (viewer, opened, botId) => {
-    routineNeedsWatch.pass();
-    openCardsRecheck.listRead(opened, (only) => waitingKeyedCards(viewer.principalId, only), botId);
-  },
-  history: inboxHistory,
-  journal: inboxJournal,
-  sealedJournal: () => readSealedChain(DATA_DIR),
-  testRule: inboxTestRule,
+ROUTES.push(createInboxRoute({
+  dataDir: DATA_DIR, store, personSettings,
+  shared: () => IDENTITY.kind === "perspicax" || sharedMembership(),
+  ownsActivity: inboxOwnsActivity,
+  openCardsRecheck, waitingKeyedCards, signalGate, reachMePerson,
+  recheckRoutineCards: () => routineNeedsWatch.pass(),
+  viewer: inboxViewer, pending: inboxPending, history: inboxHistory,
+  journal: inboxJournal, testRule: inboxTestRule, settle: inboxRequestSettled,
   scopes: (_auth, viewer) => ({
     org: IDENTITY.kind === "perspicax",
-    team: managedTeamIds(viewer.principalId).size > 0
+    team: managedTeamIds(viewer.principalId).size > 0 || Boolean(principals.byId(viewer.principalId)?.teams?.length),
   }),
   answer: (auth, item, decision, rule) => answerInboxCard(auth, item.threadId, item.requestId, decision, rule),
-  // #3471, #3543: a question in words skipped, marked handled or answered,
-  // in a conversation of this person's: one settle path
-  settle: inboxRequestSettled,
-  // #4233: what the signal gate held, on Today with or without a brief, the
-  // same person key the brief takes it by; cleared once read
-  held: (_auth, viewer) => signalGate.peekHeld(reachMePerson(viewer.principalId)).map((item) => {
-    const botName = item.botId ? store.bot(item.botId)?.name : undefined;
-    return botName ? { ...item, botName } : item;
-  }),
-  readHeld: (_auth, viewer, upTo) => signalGate.clearHeldUpTo(reachMePerson(viewer.principalId), upTo)
 }));
 /** #2689, #3471, #3512, #3543: one of the viewer's questions in words (a
  * "needs you" card or an input request row) skipped, marked handled or

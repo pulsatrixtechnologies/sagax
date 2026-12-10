@@ -56,6 +56,7 @@ import { useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { useOrgApprovalsCount } from "@/lib/org-approvals";
+import { useInboxCount } from "@/lib/approvals-inbox";
 import { waitingOnPersonCount } from "@/lib/bot-unread";
 
 import { InitialsAvatar } from "./Avatar";
@@ -596,8 +597,8 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   }, []);
   const triggerRef = useRef<HTMLSpanElement>(null);
   const achievements = useAchievements();
-  // conversations waiting on the person's answer (a plain count, no hook)
-  const approvalsWaiting = useStoreSelector((current) => waitingOnPersonCount(current.bots));
+  const waitingSignal = useStoreSelector((current) => waitingOnPersonCount(current.bots));
+  const approvalsWaiting = useInboxCount(state.config?.viewer?.principalId, waitingSignal);
   const openAchievements = () => dispatch({ type: "showAchievements" });
   // The routines badge sits at the right edge of the row; under the name,
   // the viewer's own title and points, each only while its "Show my ..."

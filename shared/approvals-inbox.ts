@@ -75,6 +75,7 @@ export interface InboxApproval {
    * lands on it (the same as a notification's cardId), even on a row the
    * viewer cannot decide (no `message` then). */
   messageId?: string;
+  chatTarget?: { botId: string; threadId: string; cardId: string };
   /** The card's message, exactly as the conversation shows it to the
    * viewer, so the screen draws it with the conversation's own
    * components. Only on cards the viewer may decide. */
@@ -99,6 +100,8 @@ export interface InboxHistoryEntry {
 
 export interface InboxPayload {
   pending: InboxApproval[];
+  count?: number;
+  ignored?: InboxApproval[];
   history: InboxHistoryEntry[];
   /** which scope chips make sense here (solo servers have neither) */
   scopes: { org: boolean; team: boolean };
@@ -125,7 +128,7 @@ export function inboxKey(threadId: string, requestId: string): string {
 
 // ── filters ─────────────────────────────────────────────────────────────
 
-export type InboxScopeFilter = "all" | InboxScope;
+export type InboxScopeFilter = "all" | "ignored" | InboxScope;
 export type InboxKindFilter = "permission" | "question";
 /** 2026-10-26: the Journal tab, beside the History (shared/action-journal.ts). */
 export type InboxTab = "pending" | "history" | "journal";
@@ -154,7 +157,7 @@ export function inboxRisky(entry: Pick<InboxApproval, "risk" | "needsKey" | "wai
  * a permission for the type filter: it asks for an Allow too. */
 export function filterInbox(entries: readonly InboxApproval[], filters: InboxFilters): InboxApproval[] {
   return entries.filter((entry) => {
-    if (filters.scope !== "all" && entry.scope !== filters.scope) return false;
+    if (filters.scope !== "all" && filters.scope !== "ignored" && entry.scope !== filters.scope) return false;
     if (filters.bot && entry.botId !== filters.bot) return false;
     // a bot's "needs you" card is something it asks the person (#2689), and
     // so is a routine run's form (#4234)
@@ -183,7 +186,7 @@ export function searchInboxHistory(rows: readonly InboxHistoryEntry[], q: string
   return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 
-const SCOPES: readonly InboxScopeFilter[] = ["all", "mine", "org", "team"];
+const SCOPES: readonly InboxScopeFilter[] = ["all", "mine", "org", "team", "ignored"];
 
 /** The filters, as the part of the address after `#approvals`. Defaults are
  * left out, so the plain screen is just `#approvals`. */

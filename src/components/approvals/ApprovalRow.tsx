@@ -74,6 +74,7 @@ export const ApprovalRow = memo(function ApprovalRow({
   entering,
   onSelect,
   onCheck,
+  optionId,
 }: {
   entry: InboxApproval;
   bot?: Bot;
@@ -86,6 +87,7 @@ export const ApprovalRow = memo(function ApprovalRow({
   entering?: boolean;
   onSelect: (key: string) => void;
   onCheck: (key: string) => void;
+  optionId?: string;
 }) {
   const title = inboxTitle(entry);
   const preview = inboxPreview(entry);
@@ -94,13 +96,14 @@ export const ApprovalRow = memo(function ApprovalRow({
   const where = withoutIds(inboxWhere(entry));
   return (
     <div
+      id={optionId}
       role="option"
       aria-selected={selected}
       data-approval-row={entry.kind}
       data-selected={selected ? "" : undefined}
       onClick={() => onSelect(entry.key)}
       className={cn(
-        "group relative flex cursor-default items-start gap-2.5 border-b border-hairline/30 px-3 py-2.5 transition-colors",
+        "group relative flex cursor-default items-start gap-2.5 px-3 py-2.5 transition-colors",
         selected ? "bg-accent/10" : "hover:bg-control/60",
         leaving && "approval-row-leave",
         entering && !leaving && "approval-row-enter",

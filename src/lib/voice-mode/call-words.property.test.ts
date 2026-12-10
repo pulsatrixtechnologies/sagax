@@ -31,22 +31,17 @@ const WORDS_WITH_APOSTROPHES = BACKCHANNEL_WORDS.flatMap((word) => {
     word.length > 1
       ? [word[0] + APOSTROPHES[0] + word[1] + word.slice(2), word[0] + APOSTROPHES[1] + word[1] + word.slice(2)]
       : [];
-  return [word, ...variants.filter((v) => FOLDED(v).length === 1 && BACKCHANNEL_WORD_SET.has(FOLDED(v)[0]))];
+  return [word, ...variants.filter((v) => FOLDED(v).length === 1 && BACKCHANNEL_WORD_SET.has(FOLDED(v)[0] ?? ""))];
 });
 
 const backchannelWord = fc.constantFrom(...BACKCHANNEL_WORDS);
 const backchannelForm = fc.constantFrom(...WORDS_WITH_APOSTROPHES);
-const sampledWord = fc.constantFrom(...SAMPLED_WORDS);
 
 // A letter or digit: a real word, not a sound the recognizer spelled.
 const LETTER_OR_DIGIT = [..."abcdefghijklmnopqrstuvwxyz0123456789àâäçéèêëîïôöùûüÿñœ"];
 const realWord = fc
   .array(fc.constantFrom(...LETTER_OR_DIGIT), { minLength: 1, maxLength: 6 })
   .map((chars) => chars.join(""));
-// A stretch of one to three words none of which is a backchannel.
-const spokenText = fc.array(realWord, { minLength: 1, maxLength: 3 });
-// A stretch of four to six words none of which is a backchannel.
-const longerSpokenText = fc.array(realWord, { minLength: 4, maxLength: 6 });
 // A word count from one to six, each value reachable.
 const wordCount = fc.integer({ min: 1, max: 6 });
 

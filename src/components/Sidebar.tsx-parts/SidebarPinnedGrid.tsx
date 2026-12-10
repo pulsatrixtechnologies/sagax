@@ -6,6 +6,7 @@ import { readableError } from "@/lib/plain-error";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { keepAvatarOnFailure, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { agentStateForBot, lastVisibleStepFailed } from "@/lib/mascot";
+import { botShowsUnread } from "@/lib/bot-unread";
 import { openBotConversationActions } from "../thread-home";
 import { SidebarMascotAvatar } from "../SidebarMascotAvatar";
 import { PINNED_TILE_SEAT } from "../shape-alive";
@@ -83,7 +84,7 @@ export function SidebarPinnedGrid({
             size={density === "icons" ? 36 : 60}
             animated={false}
             seat={PINNED_TILE_SEAT}
-            stepFailed={lastVisibleStepFailed(visible)}
+            stepFailed={lastVisibleStepFailed(visible, botShowsUnread(bot))}
           />
         );
         const labels = (density !== "icons" || renaming) && (

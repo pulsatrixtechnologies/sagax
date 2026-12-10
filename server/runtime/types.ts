@@ -96,6 +96,16 @@ export type Outcome =
   /** Peer turn ended without meeting doneWhen / without a work deliverable (#1818). */
   | "incomplete";
 
+/** Why a wait ran out, as data beside the status (the words a person reads
+ * are the reader's own language, never this record): the person did not
+ * answer within `waitMs`, the question has no place left to be answered,
+ * or queued work was never started or never resumed. */
+export interface OutcomeCause {
+  code: "no_answer" | "question_gone" | "never_started" | "not_resumed";
+  /** The wait that ran out, for `no_answer`. */
+  waitMs?: number;
+}
+
 export type Level = ApprovalMode;
 export type LevelSource = "own" | "chief" | "engine_cap";
 
@@ -125,6 +135,8 @@ export interface Assignment {
   status: Status;
   outcome?: Outcome;
   outcomeDetail?: string;
+  /** Set with an expiry, removed when the row is reopened. */
+  outcomeCause?: OutcomeCause;
   level: Level;
   levelSource: LevelSource;
   /** Turns started for it, including resumes and reruns. */

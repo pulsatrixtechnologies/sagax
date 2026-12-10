@@ -372,7 +372,7 @@ final class SidebarPrefsModel: ObservableObject {
 
     func showsAvatarFailure(_ chat: Chat, in session: Session) -> Bool {
         guard prefs.keepAvatarOnFailure, case let .bot(bot) = chat else { return false }
-        return lastVisibleStepFailed(session.visibleTranscript(forThread: bot.threadId))
+        return lastVisibleStepFailed(session.visibleTranscript(forThread: bot.threadId), unread: bot.unread)
     }
 
     var botReplyBubbles: Bool { prefs.botReplyBubbles }

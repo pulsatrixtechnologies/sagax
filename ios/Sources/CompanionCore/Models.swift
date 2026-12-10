@@ -361,6 +361,9 @@ public struct ToolActivity: Codable, Hashable, Sendable {
     /// The hand-off a receipt of a request received stands for
     /// (`noteIncomingHandoff`); its result row names it as `roomRequest.id`.
     public var handoffId: String? = nil
+    /// How a hand-off's result row ended, as data (shared/handoff-outcome.ts):
+    /// the apps say it in the reader's language, never the row's English name.
+    public var outcome: HandoffOutcome? = nil
     /// The product this tool serves, as the connector or the server declared
     /// it at run time (shared/wire.ts `tool.product`); the step row names it.
     public var product: String? = nil
@@ -408,7 +411,7 @@ public struct ToolActivity: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, ok, spoken, setup, claudeUpdate, output, summary, widget, input, durationMs, handoffId, product, productId, autoApproval, finishUntil, step, limitFailover
+        case name, ok, spoken, setup, claudeUpdate, output, summary, widget, input, durationMs, handoffId, outcome, product, productId, autoApproval, finishUntil, step, limitFailover
         case limitResetsAt, place
         case role, roleNotice
         case team
@@ -426,6 +429,7 @@ public struct ToolActivity: Codable, Hashable, Sendable {
         input = try? box.decodeIfPresent(String.self, forKey: .input)
         durationMs = try? box.decodeIfPresent(Double.self, forKey: .durationMs)
         handoffId = (try? box.decodeIfPresent(String.self, forKey: .handoffId)).flatMap { $0 }
+        outcome = (try? box.decodeIfPresent(HandoffOutcome.self, forKey: .outcome)).flatMap { $0 }
         product = try? box.decodeIfPresent(String.self, forKey: .product)
         productId = try? box.decodeIfPresent(String.self, forKey: .productId)
         finishUntil = try? box.decodeIfPresent(FinishUntilLine.self, forKey: .finishUntil)
@@ -457,6 +461,7 @@ public struct ToolActivity: Codable, Hashable, Sendable {
         try box.encodeIfPresent(input, forKey: .input)
         try box.encodeIfPresent(durationMs, forKey: .durationMs)
         try box.encodeIfPresent(handoffId, forKey: .handoffId)
+        try box.encodeIfPresent(outcome, forKey: .outcome)
         try box.encodeIfPresent(product, forKey: .product)
         try box.encodeIfPresent(productId, forKey: .productId)
         try box.encodeIfPresent(autoApproval, forKey: .autoApproval)

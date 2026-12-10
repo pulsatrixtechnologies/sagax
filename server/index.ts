@@ -1673,6 +1673,7 @@ import { createRequestEmailDraftSend } from "./index-leaves/requestEmailDraftSen
 import { createCreateChannel } from "./index-leaves/createChannel.ts";
 import { createResolveAndSendEmailDraft } from "./index-leaves/resolveAndSendEmailDraft.ts";
 import { createPostInputRequest } from "./index-leaves/postInputRequest.ts";
+import { createIncomingHandoffReceipts } from "./index-leaves/incomingHandoffReceipts.ts";
 import { createBotCapabilitiesAs } from "./index-leaves/botCapabilitiesAs.ts";
 import { createAnswerRequest } from "./index-leaves/answerRequest.ts";
 import { createAdminAuditRows } from "./index-leaves/adminAuditRows.ts";
@@ -2187,6 +2188,7 @@ import { createDestinationTurnOrigin } from "./index-leaves/destinationTurnOrigi
 import { createDefaultTurnPayerFor } from "./index-leaves/defaultTurnPayerFor.ts";
 import { createDashFreeReply } from "./index-leaves/dashFreeReply.ts";
 import { createConnectorThread } from "./index-leaves/connectorThread.ts";
+import { createWakeFeedbackRow } from "./index-leaves/wakeFeedbackRow.ts";
 import { createCommandRememberRefusal } from "./index-leaves/commandRememberRefusal.ts";
 import { createCloudGuestDrivenHandoff } from "./index-leaves/cloudGuestDrivenHandoff.ts";
 import { createCardAnswererFor } from "./index-leaves/cardAnswererFor.ts";
@@ -7929,6 +7931,8 @@ const noteQueuedBehindPerson = createNoteQueuedBehindPerson(getLeafHost);
 const reviewHolds = createReviewHolds(getLeafHost);
 const coordinatorValidate = createCoordinatorValidate(getLeafHost);
 const postInputRequest = createPostInputRequest(getLeafHost);
+/** The teammate's side of a hand-off: its receipt, and how the work ended as data. */
+const { handoffOutcomeFor, noteIncomingHandoff, noteIncomingHandoffResult } = createIncomingHandoffReceipts(getLeafHost);
 const settleInputRequests = createSettleInputRequests(getLeafHost);
 const publicGroupState = createPublicGroupState(getLeafHost);
 const announceProfileChange = createAnnounceProfileChange(getLeafHost);
@@ -8248,6 +8252,7 @@ const threadFileRefForId = createThreadFileRefForId(getLeafHost);
 const threadFileRefForPath = createThreadFileRefForPath(getLeafHost);
 const attachmentVmForTurn = createAttachmentVmForTurn(getLeafHost);
 const connectorThread = createConnectorThread(getLeafHost);
+const wakeFeedbackRow = createWakeFeedbackRow<Message>(getLeafHost);
 const lastHumanRoomMessageAt = createLastHumanRoomMessageAt(getLeafHost);
 const roomPostEligibility = createRoomPostEligibility(getLeafHost);
 const skillProposalPersistence = createSkillProposalPersistence(getLeafHost);
@@ -14367,13 +14372,15 @@ const coordinator: Coordinator = createCoordinator({
           // The chip label stays short; the report itself rides along so a
           // phone can show what the teammate said without opening its thread.
           ...(child.status === "completed" && !problem && child.result.trim()
-            ? { output: redactSecretsInText(child.result.trim()).slice(0, 2_000) } : {})
+            ? { output: redactSecretsInText(child.result.trim()).slice(0, 2_000) } : {}),
+          // how it ended, as data: the apps say it in the reader's language
+          ...(!problem && !child.groupId ? { outcome: handoffOutcomeFor(child, store.bot(parent.botId)) } : {})
         },
         ...(child.groupId ? { comm: { groupId: child.groupId, threadId: child.threadId, withBotId: child.botId,
           withName: shown?.name ?? "Teammate", withColor: shown?.color ?? "blue" } }
           : { threadRef: { botId: child.botId, threadId: child.threadId, title: (shown ? store.taskByThread(child.botId, child.threadId)?.title : undefined) ?? "Teammate work" } })
       });
-      if (!group && !child.groupId && bot && !problem) noteIncomingHandoffResult(child, bot);
+      if (!group && !child.groupId && bot && !problem) noteIncomingHandoffResult(child, bot, store.bot(parent.botId));
       if (group) store.patchGroup(group.id, { unread: true });
       else {
         // fd0c41c04: an ordinary consultation is recorded without calling
@@ -20662,39 +20669,6 @@ function botMainThread(botId: string): string | undefined {
   return bot ? conversationThreadFor(bot) : undefined;
 }
 
-/** The teammate's side of a hand-off (unified chat, 2026-11-09, #2901). A
- * work thread a bot opened is not part of its recipient's stream, so the
- * recipient's chat showed nothing of the ask. Its conversation gets a
- * receipt: who asked (their avatar and name), the brief, and, once the work
- * settles, what it answered, drawn as one row (HandoffRow). Never in the
- * work thread itself, never twice. */
-function incomingHandoffHome(recipient: BotRecord, workThreadId: string): string | undefined {
-  const work = store.taskByThread(recipient.id, workThreadId);
-  if (!work || isStreamSegment(work)) return undefined;
-  const home = conversationThreadFor(recipient, achievementThreadPerson(workThreadId) ?? undefined);
-  return home && home !== workThreadId ? home : undefined;
-}
-function noteIncomingHandoff(node: { id: string; threadId: string; text: string }, recipient: BotRecord, sender: BotRecord): void {
-  const home = incomingHandoffHome(recipient, node.threadId);
-  if (!home || store.messagesFor(home).some(m => m.tool?.handoffId === node.id && !m.roomRequest)) return;
-  store.appendMessage(home, { role: "bot", kind: "activity",
-    from: { botId: sender.id, name: sender.name, color: sender.color },
-    tool: { name: `Asked by ${sender.name}`, ok: true, input: redactSecretsInText(node.text), handoffId: node.id },
-    threadRef: { botId: recipient.id, threadId: node.threadId, title: store.taskByThread(recipient.id, node.threadId)?.title ?? "Teammate work" } });
-}
-function noteIncomingHandoffResult(child: { id: string; threadId: string; status: string; result: string }, recipient: BotRecord): void {
-  const home = incomingHandoffHome(recipient, child.threadId);
-  if (!home || !store.messagesFor(home).some(m => m.tool?.handoffId === child.id && !m.roomRequest)) return;
-  if (store.messagesFor(home).some(m => m.roomRequest?.id === child.id && m.roomRequest.phase === "result")) return;
-  const done = child.status === "completed";
-  store.appendMessage(home, { role: "bot", kind: "activity",
-    roomRequest: { id: child.id, phase: "result" },
-    from: { botId: recipient.id, name: recipient.name, color: recipient.color },
-    tool: { name: done ? `${recipient.name} replied` : `${recipient.name} — ${child.status}: ${child.result.split("\n", 1)[0]!.slice(0, 180)}`,
-      ok: done, ...(done && child.result.trim() ? { output: redactSecretsInText(child.result.trim()).slice(0, 2_000) } : {}) },
-    threadRef: { botId: recipient.id, threadId: child.threadId, title: store.taskByThread(recipient.id, child.threadId)?.title ?? "Teammate work" } });
-}
-
 /** THE one conversation a person has with a bot (shared/single-stream.ts,
  * the rule the desktop and the phone read too): the newest open segment of
  * their stream. Every path that needs "the person's conversation" reads
@@ -22002,12 +21976,8 @@ function feedbackOnWake(botId: string, topic: string, choice: BriefFeedback, whe
   if (!bot) return { status: 404, body: { error: "no such bot" } };
   let message: Message | undefined;
   if (where.threadId && where.messageId) {
-    try {
-      routeThreadId(bot, where.threadId);
-    } catch {
-      return { status: 404, body: { error: "no such message" } };
-    }
-    message = store.messagesFor(where.threadId).find((row) => row.id === where.messageId);
+    // its own thread, or a card about this bot in a conversation of the same person
+    message = wakeFeedbackRow(bot, where.threadId, where.messageId);
     if (!message) return { status: 404, body: { error: "no such message" } };
   }
   // the row itself names its wake kind when it has one (a Today card sends "attention")
@@ -28224,7 +28194,7 @@ ROUTES.push(createDevPullRoutes({
   viewerId: (auth) => channelFilterViewerId(auth),
   threadWritable: (botId, threadId, viewerId) => {
     const bot = store.bot(botId);
-    return Boolean(bot) && botThreadReadable(bot!, threadId, viewerId, "thread.post");
+    return Boolean(bot && connectorThread(botId, threadId)) && botThreadReadable(bot!, threadId, viewerId, "thread.post");
   },
   messages: (threadId, limit) => ({ messages: store.messagesTail(threadId, limit).messages }),
   credentials: codeBranchCredentials,
@@ -35786,7 +35756,7 @@ ROUTES.push(createLiveRoutes({
     const bot = store.bot(botId);
     if (!bot) return null;
     const target = threadId ?? bot.threadId;
-    if (store.botByThread(target)?.id !== bot.id) return null;
+    if (store.botByThread(target)?.id !== bot.id || !connectorThread(bot.id, target)) return null;
     return { botId: bot.id, botName: bot.name, threadId: target };
   },
   settings: () => liveSettingsFor(cfg),

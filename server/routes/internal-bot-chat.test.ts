@@ -449,7 +449,8 @@ describe("POST /retry-thread of the Primary Bot's own failed request", () => {
   const last = (over: Record<string, unknown> = {}) => ({ id: "ask-1", status: "failed", reply: "resume", parentId: "chief-turn", mode: "work", ...over });
 
   type Row = ReturnType<typeof last>;
-  function world(options: { last?: Partial<Row> & { status: string }; askedBy?: string; enqueue?: () => never; room?: boolean } = {}) {
+  type Thread = { threadId: string; title: string; ownerPrincipalId?: string; openedBy?: { botId: string; name: string; kind?: "work"; threadId?: string; at: number } };
+  function world(options: { last?: Partial<Row> & { status: string }; askedBy?: string; enqueue?: () => never; room?: boolean; owner?: string; threads?: Record<string, Thread> } = {}) {
     const enqueued: Array<{ target: unknown; mode: unknown; text: unknown }> = [];
     const created: unknown[] = [];
     const appended: Array<{ threadId: string; tool?: { name?: string } }> = [];
@@ -457,6 +458,9 @@ describe("POST /retry-thread of the Primary Bot's own failed request", () => {
       store: {
         ...baseDeps().store,
         groupByThread: (threadId) => (options.room && threadId === "t-1" ? { id: "room-1", name: "Ops room", memberIds: [BOT.id, PEER.id], threadId: "t-1" } : undefined),
+        // an organization server: both bots are one person's, and each thread is one person's
+        ...(options.owner ? { bot: (id: string) => { const bot = baseDeps().store.bot(id); return bot ? { ...bot, ownerUserId: options.owner } : bot; } } : {}),
+        ...(options.threads ? { taskByThread: (botId: string, threadId: string) => options.threads![`${botId}:${threadId}`] } : {}),
         createTask: (...args: unknown[]) => { created.push(args); return { threadId: "t-new", title: "New" }; },
         appendMessage: (threadId: string, message: Record<string, unknown>) => { appended.push({ threadId, ...message }); return { id: "msg-1" }; },
       },
@@ -488,6 +492,42 @@ describe("POST /retry-thread of the Primary Bot's own failed request", () => {
     // No new thread: the request goes where the first one failed. One row in the conversation says it was sent.
     expect(created).toEqual([]);
     expect(appended.map((row) => [row.threadId, row.tool?.name])).toEqual([["t-1", "Sent to Bea"]]);
+  });
+
+  // The Primary Bot is shared with another person, who speaks to it in a conversation of their own ("t-1"). The work
+  // thread it opens on a teammate records no person (it reads as the bot owner's), so the person's rule alone would
+  // refuse the retry of that person's own failed request.
+  const opened = (botId: string, threadId: string) => ({ botId, name: "Opener", kind: "work" as const, threadId, at: 1 });
+  // coordinate_bots with thread "new" stamps the opener with no kind
+  const fresh = (botId: string, threadId: string) => ({ botId, name: "Opener", threadId, at: 1 });
+  const shared = (peer: Partial<Thread>) => ({
+    owner: "ada",
+    threads: {
+      [`${BOT.id}:t-1`]: { threadId: "t-1", title: "Their conversation", ownerPrincipalId: "beck" },
+      [`${BOT.id}:t-0`]: { threadId: "t-0", title: "The owner's conversation" },
+      [`${PEER.id}:t-peer`]: { threadId: "t-peer", title: "Peer task", ...peer },
+    },
+  });
+  it.each([
+    ["the work thread it opened from this conversation", 200, { openedBy: opened(BOT.id, "t-1") }],
+    ["that person's own conversation with the teammate", 200, { ownerPrincipalId: "beck" }],
+    ["a new thread it opened from this conversation", 200, { openedBy: fresh(BOT.id, "t-1") }],
+    ["a work thread it opened from another person's conversation", 404, { openedBy: opened(BOT.id, "t-0") }],
+    ["a new thread it opened from another person's conversation", 404, { openedBy: fresh(BOT.id, "t-0") }],
+    ["a new thread another bot opened from a thread of that id", 404, { openedBy: fresh("bot-3", "t-1") }],
+    ["a work thread another bot opened from a thread of that id", 404, { openedBy: opened("bot-3", "t-1") }],
+    ["a thread it opened that records another person", 404, { openedBy: opened(BOT.id, "t-1"), ownerPrincipalId: "ada" }],
+    ["the bot owner's own conversation with the teammate", 404, {}],
+  ] as const)("from a shared Primary Bot, %s answers %i", async (_name, status, peer) => {
+    const { deps, route, enqueued } = world(shared(peer));
+    const { sent, run } = call(route, { path: "/api/internal/retry-thread", body: { toBotId: PEER.id, toThreadId: "t-peer" }, capability: COORDINATING });
+    await run();
+    expect(sent[0]?.status).toBe(status);
+    if (status === 404) {
+      expect(sent[0]?.body).toEqual({ error: "no such thread on that bot" });
+      expect(enqueued).toEqual([]);
+      expect(deps.startTurn).not.toHaveBeenCalled();
+    }
   });
 
   it("asks a failed question again as a question", async () => {

@@ -191,7 +191,7 @@ export const PICKABLE_STATES: MausState[] = [
 
 type MascotMessage = {
   kind: string;
-  tool?: { ok?: boolean };
+  tool?: { ok?: boolean; outcome?: unknown };
 };
 
 export type MascotBotProfile = {
@@ -216,12 +216,19 @@ export type MascotBotProfile = {
 /** The live fields of a bot the mascots read. */
 export type MascotLiveBot = Pick<MascotBotProfile, "busy" | "activity" | "unread" | "tasks" | "messages"> & Partial<Pick<MascotBotProfile, "name" | "title" | "description" | "mascotExpression">>;
 
-function isFailedStep(message: MascotMessage | undefined): boolean {
-  return message?.kind === "activity" && message.tool?.ok === false;
+/** The one rule of the failure mark: the last row a person reads is a step
+ * that failed. [M-20261210-002] A teammate's work that ended without
+ * completing (a row that carries its outcome) is news rather than a broken
+ * turn: it keeps the mark only until the person has read the conversation
+ * (`unread`), so opening the row or answering clears it. */
+function isFailedStep(message: MascotMessage | undefined, unread: boolean): boolean {
+  if (message?.kind !== "activity" || message.tool?.ok !== false) return false;
+  return message.tool.outcome ? unread : true;
 }
 
-export function lastVisibleStepFailed(messages: MascotLiveBot["messages"]): boolean {
-  return isFailedStep(lastNonReceipt(messages));
+/** `unread`: whether the bot's conversation still reads unread (botShowsUnread). */
+export function lastVisibleStepFailed(messages: MascotLiveBot["messages"], unread = true): boolean {
+  return isFailedStep(lastNonReceipt(messages), unread);
 }
 
 function liveSignals(bot: MascotLiveBot) {
@@ -231,7 +238,7 @@ function liveSignals(bot: MascotLiveBot) {
   return {
     last,
     waiting: bot.activity === "waiting-on-you" || Boolean(bot.tasks?.some((task) => task.activity === "waiting-on-you")),
-    failed: isFailedStep(last),
+    failed: isFailedStep(last, botShowsUnread(bot)),
     busy: Boolean(bot.busy),
     unread: botShowsUnread(bot),
     question: last?.kind === "options",

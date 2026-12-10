@@ -33,6 +33,10 @@ it.skipIf(process.platform === "win32")("a send acts only in a thread of the bot
     expect((await api("GET", `/api/threads/${botA.threadId}/messages`, b)).status).toBe(404);
     const rowsOf = async () => ((await api("GET", `/api/threads/${botA.threadId}/messages`, a)).body.messages as Array<{ id: string; sender?: { name?: string }; feedback?: unknown; tool?: { soloGoal?: { status?: string } } }>);
     const idsBefore = (await rowsOf()).map((row) => row.id);
+    // every goal answer is a row carrying the goal (a status asked by anyone writes one)
+    const goalRows = async () => (await rowsOf()).filter((row) => row.tool?.soloGoal).length;
+    const goalRowsBefore = await goalRows();
+    expect(goalRowsBefore).toBeGreaterThan(0);
 
     // the other person posts to THEIR bot, naming the owner's conversation
     const sends: Array<[string, Record<string, unknown>]> = [
@@ -50,6 +54,7 @@ it.skipIf(process.platform === "win32")("a send acts only in a thread of the bot
     // nothing was written into the owner's conversation, and their goal still works
     const added = (await rowsOf()).filter((row) => !idsBefore.includes(row.id) && (row.sender?.name === "Beck" || row.feedback !== undefined || row.tool?.soloGoal?.status === "stopped"));
     expect.soft(added).toEqual([]);
+    expect.soft(await goalRows(), "no goal row written by the other person's sends").toBe(goalRowsBefore);
     const stillSet = await api("POST", `/api/bots/${botA.id}/messages`, a, { threadId: botA.threadId, sendId: randomUUID(), text: "/goal status" });
     expect.soft(stillSet.body.message.tool.soloGoal).toMatchObject({ goal: "Draft the harbor survey" });
     expect.soft(stillSet.body.message.tool.soloGoal.status).not.toBe("stopped");

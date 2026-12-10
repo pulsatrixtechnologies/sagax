@@ -24,6 +24,7 @@
 import type { Message } from "@/state/store";
 import { AGENT_OPENER_PREFIX } from "../../shared/agent-conversation";
 import { readablePhone } from "../../shared/outbound-call";
+import { storedHandoffOutcome, type HandoffOutcome } from "../../shared/handoff-outcome";
 import { handoffReceiptIn, handoffResultId, handoffResultIn, handoffRequestId, isHandoff } from "./handoff-row";
 import { isToolStep } from "./activity-runs";
 
@@ -55,6 +56,12 @@ export interface IncomingEntry {
   reply?: string;
   /** Why the request left no answer. */
   trace?: IncomingTrace;
+  /** [M-20261210-002] How the work ended without completing, as its result
+   * row carries it as data: the line says it in the app's language. */
+  outcome?: HandoffOutcome;
+  /** The stored words of a result that did not complete and carries no
+   * record (written before it existed): shown as they are, never parsed. */
+  stored?: string;
   /** The row this entry reads. */
   message: Message;
 }
@@ -100,6 +107,21 @@ function phoneLineEntry(message: Message): IncomingEntry | null {
   };
 }
 
+/** [M-20261210-002] What a result row that did not complete says of
+ * itself: its record, else its stored words. Nothing for a completed one. */
+function unfinished(result: Message | undefined): Pick<IncomingEntry, "outcome" | "stored"> {
+  if (!result?.tool || result.tool.ok !== false) return {};
+  const outcome = storedHandoffOutcome(result.tool);
+  if (outcome) return outcome.status === "completed" ? {} : { outcome };
+  return result.tool.name.trim() ? { stored: result.tool.name.trim() } : {};
+}
+
+/** Whether an entry says how its work ended: it keeps a line of its own, so
+ * a count of requests never hides it. */
+function saysOutcome(entry: Pick<IncomingEntry, "outcome" | "stored"> | undefined): boolean {
+  return Boolean(entry?.outcome || entry?.stored);
+}
+
 /** The incoming trace a row stands for, or null for any other row. */
 export function incomingEntry(message: Message, selfBotId: string, lookup: readonly Message[]): IncomingEntry | null {
   if (isHandoff(message)) {
@@ -116,6 +138,7 @@ export function incomingEntry(message: Message, selfBotId: string, lookup: reado
         name: ref.title || undefined,
         threadId: ref.threadId,
         ...(tool.ok === false ? { trace: "stopped" as const } : tool.output?.trim() ? { reply: tool.output.trim() } : {}),
+        ...unfinished(message),
         message,
       };
     }
@@ -132,6 +155,7 @@ export function incomingEntry(message: Message, selfBotId: string, lookup: reado
       threadId: ref.threadId,
       ...(tool.input?.trim() ? { request: tool.input.trim() } : {}),
       ...(result?.tool?.ok === false ? { trace: "stopped" as const } : {}),
+      ...unfinished(result),
       message,
     };
   }
@@ -272,7 +296,7 @@ export function collapseIncomingLines<T extends AnyItem>(
     while (cursor < items.length) {
       const candidate = items[cursor]!;
       const entry = entryOf(candidate);
-      if (entry && entry.verb === first.verb) {
+      if (entry && entry.verb === first.verb && !saysOutcome(entry) && !saysOutcome(first)) {
         const previous = entries.at(-1);
         if (answersReceipt(entry, previous)) entries[entries.length - 1] = { ...previous!, reply: entry.reply, ...(entry.trace ? { trace: entry.trace } : {}) };
         else entries.push(entry);

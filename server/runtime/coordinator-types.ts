@@ -62,6 +62,8 @@ export interface HandoffView {
   reply: Reply;
   outcome?: Outcome;
   outcomeDetail?: string;
+  /** Why an expiry happened, as data (runtime types.ts). */
+  outcomeCause?: import("./types.ts").OutcomeCause;
   /** While parked: the exact question for the person. */
   question?: string;
   /** While parked on the person's cards (a root): the cards' message ids. */

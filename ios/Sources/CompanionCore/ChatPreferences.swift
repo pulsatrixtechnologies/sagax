@@ -152,7 +152,10 @@ public enum TranscriptRow: Identifiable, Hashable, Sendable {
 /// transcript rows at any level, so they are not the roster line either.
 /// Reading the preview off the raw last message made a hidden tool call
 /// the line under every chat.
-public func rosterPreview(_ messages: [Message], detail: ActivityDetail) -> String {
+/// `words`: the app's catalog; with it a teammate's work that did not
+/// complete reads in the reader's language (HandoffOutcomeWords), the same
+/// words as its chat row. `selfBotId`: the bot whose row this is.
+public func rosterPreview(_ messages: [Message], detail: ActivityDetail, words: StepWords? = nil, selfBotId: String? = nil) -> String {
     // The digest is a row in the chat now, as a chip, but never the line
     // under a chat's name: it follows every reply, so it would be the
     // preview of every chat and say nothing about any of them.
@@ -170,6 +173,12 @@ public func rosterPreview(_ messages: [Message], detail: ActivityDetail) -> Stri
     case let .voiceCall(card):
         return spokenLines(card.messages).last?.text ?? ""
     case let .incoming(line):
+        if let words, let outcome = line.outcome {
+            // the receipt's thread is the worker's: on its own row the line
+            // says who the work was for
+            let own = selfBotId == nil || line.messages[0].threadRef?.botId == selfBotId
+            return HandoffOutcomeWords.preview(outcome, worker: nil, own: own, words: words)
+        }
         return previewText(of: line.messages[0])
     }
 }
@@ -196,8 +205,8 @@ public struct RosterPreviewLine: Hashable, Sendable {
 }
 
 /// `rosterPreview` plus the icon kind, folded by the same rules.
-public func rosterPreviewLine(_ messages: [Message], detail: ActivityDetail) -> RosterPreviewLine {
-    let text = rosterPreview(messages, detail: detail)
+public func rosterPreviewLine(_ messages: [Message], detail: ActivityDetail, words: StepWords? = nil, selfBotId: String? = nil) -> RosterPreviewLine {
+    let text = rosterPreview(messages, detail: detail, words: words, selfBotId: selfBotId)
     let visible = messages.filter { $0.kind != .digest && !isToolActivityRow($0) && !isSettledPermission($0) }
     guard case let .message(last)? = transcriptRows(visible, detail: detail).last else {
         return RosterPreviewLine(text: text, kind: .plain)
@@ -310,7 +319,10 @@ public func isHiddenReceipt(_ message: Message) -> Bool {
 }
 
 /// The latest visible step in the bot's active transcript, like the desktop mascot.
-public func lastVisibleStepFailed(_ messages: [Message]) -> Bool {
+/// A teammate's work that ended without completing (a row that carries its
+/// outcome) is news rather than a broken turn: it counts only until the
+/// person has read the conversation (`unread`, src/lib/mascot.ts).
+public func lastVisibleStepFailed(_ messages: [Message], unread: Bool = true) -> Bool {
     let last = messages.last { message in
         switch message.kind {
         case .digest, .compaction: return false
@@ -319,7 +331,8 @@ public func lastVisibleStepFailed(_ messages: [Message]) -> Bool {
         default: return true
         }
     }
-    return last?.kind == .activity && last?.tool?.ok == false
+    guard last?.kind == .activity, last?.tool?.ok == false else { return false }
+    return last?.tool?.outcome == nil || unread
 }
 
 /// A tool step, running, done or failed, such as
@@ -478,7 +491,9 @@ public func transcriptRows(_ messages: [Message], detail: ActivityDetail, showTh
         // the place is the one rule's (ChatRelevance): a trace
         if IncomingLines.place(message) == .trace {
             let exchange = IncomingLines.exchange(message, replies: incomingReplies)
-            if run.isEmpty, case var .incoming(line)? = rows.last {
+            // a request that says how it ended keeps a line of its own: a
+            // count of requests never hides it (desktop collapseIncomingLines)
+            if run.isEmpty, exchange.outcome == nil, case var .incoming(line)? = rows.last, line.exchanges.allSatisfy({ $0.outcome == nil }) {
                 line.messages.append(message)
                 line.exchanges.append(exchange)
                 rows[rows.count - 1] = .incoming(line)

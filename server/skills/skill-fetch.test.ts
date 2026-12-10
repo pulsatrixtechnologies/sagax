@@ -365,6 +365,18 @@ describe("skill sources", () => {
     expect(skill!.files).toEqual([{ path: "SKILL.md", content: Buffer.from(skillMd), executable: false }]);
   });
 
+  it.each([
+    ["a byte order mark", "\ufeff---\nname: Find Skills\ndescription: finds things\n---\n# A skill"],
+    ["a capitalized name key", "---\nName: Find Skills\ndescription: finds things\n---\n# A skill"],
+    ["a quoted name value", `---\nname: "Find Skills"\ndescription: finds things\n---\n# A skill`],
+    ["CRLF line endings", "---\r\nname: Find Skills\r\ndescription: finds things\r\n---\r\n# A skill"],
+  ])("finds a named skill whose SKILL.md starts with %s", async (_label, skillMd) => {
+    const github = fakeGitHub({ "a/b": { "skills/search-helper/SKILL.md": skillMd } });
+    const [skill] = ok(await fetchSkillFromSource("https://skills.sh/a/b/find-skills", github.fetch));
+    expect(skill!.source).toBe("github.com/a/b/skills/search-helper");
+    expect(skill!.files).toEqual([{ path: "SKILL.md", content: Buffer.from(skillMd), executable: false }]);
+  });
+
   it("skips a root SKILL.md that is not the requested skills.sh skill", async () => {
     const github = fakeGitHub({ "a/b": { "SKILL.md": "---\nname: Something Else\n---\n# root skill", "docs/notes.md": "notes" } });
     expect(await fetchSkillFromSource("https://skills.sh/a/b/wanted-skill", github.fetch))

@@ -46,6 +46,7 @@ final class HandoffQuestions: ObservableObject {
 }
 
 /// The quiet line under the names line: the question, then Answer now.
+/// Nothing until the question is read (IncomingLineView loads it).
 struct HandoffQuestionLine: View {
     let outcome: HandoffOutcome
     let worker: IncomingAsker
@@ -57,42 +58,39 @@ struct HandoffQuestionLine: View {
         let ink = ApprovalInk.of(desktop, accent: Theme.textSecondary)
         let words = StepWords.app
         let name = IncomingAskerName.of(worker)
-        Group {
-            if let id = outcome.questionMessageId, let reading = questions.readings[id] {
-                VStack(spacing: 3) {
-                    Text(verbatim: words.t("chat.handoffOutcome.question", ["bot": name, "question": reading.question]))
-                        .foregroundStyle(ink.secondary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(4)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("handoff-question")
-                    if reading.answered {
-                        Text(String(localized: "Answered"))
-                            .foregroundStyle(ink.tertiary)
-                            .accessibilityIdentifier("handoff-answered")
-                    } else {
-                        Button {
-                            Haptics.selection()
-                            answer()
-                        } label: {
-                            Text(verbatim: words.t("chat.handoffOutcome.answerNow"))
-                                .font(ink.font(12, .medium))
-                                .foregroundStyle(ink.ink)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(verbatim: words.t("chat.handoffOutcome.answerNowLabel", ["bot": name])))
-                        .accessibilityIdentifier("handoff-answer-now")
+        if let id = outcome.questionMessageId, let reading = questions.readings[id] {
+            VStack(spacing: 3) {
+                Text(verbatim: words.t("chat.handoffOutcome.question", ["bot": name, "question": reading.question]))
+                    .foregroundStyle(ink.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("handoff-question")
+                if reading.answered {
+                    Text(String(localized: "Answered"))
+                        .foregroundStyle(ink.tertiary)
+                        .accessibilityIdentifier("handoff-answered")
+                } else {
+                    Button {
+                        Haptics.selection()
+                        answer()
+                    } label: {
+                        Text(verbatim: words.t("chat.handoffOutcome.answerNow"))
+                            .font(ink.font(12, .medium))
+                            .foregroundStyle(ink.ink)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: words.t("chat.handoffOutcome.answerNowLabel", ["bot": name])))
+                    .accessibilityIdentifier("handoff-answer-now")
                 }
-                .font(ink.font(12, .regular))
-                .padding(.horizontal, 16)
-                .padding(.bottom, 5)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("handoff-question-note")
             }
+            .font(ink.font(12, .regular))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 5)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("handoff-question-note")
         }
-        .task(id: outcome.questionMessageId) { await questions.load(outcome) }
     }
 }
 

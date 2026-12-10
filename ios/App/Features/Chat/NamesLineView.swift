@@ -213,6 +213,10 @@ struct IncomingLineView: View {
                 }
             }
         }
+        // the question is read once the line shows, through the work thread's route
+        .task(id: line.awaited?.outcome.questionMessageId) {
+            if let awaited = line.awaited { await HandoffQuestions.shared.load(awaited.outcome) }
+        }
         .sheet(item: $opened, onDismiss: { answering = false }) { asker in
             IncomingExchangeSheet(
                 asker: asker, exchanges: line.exchanges(of: asker),

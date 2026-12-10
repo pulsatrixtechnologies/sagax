@@ -586,7 +586,7 @@ final class Session: ObservableObject {
         }
         if (arguments.contains("-store-preview") || arguments.contains("-computer-switcher-preview")),
            let url = Bundle.main.url(
-               forResource: arguments.contains("-record-cards-preview") ? "RecordCardPreview" : arguments.contains("-form-cards-preview") ? "FormCardsPreview" : arguments.contains("-ask-facts-preview") ? "AskFactsPreview" : arguments.contains("-chat-relevant-preview") ? "ChatRelevantPreview" : arguments.contains("-phone-line-preview") ? "PhoneLinePreview" : arguments.contains("-outbound-preview") ? "OutboundPreview" : arguments.contains("-cards-preview") ? "CardsPreview" : arguments.contains("-images-preview") ? "ImagePreview" : arguments.contains("-chat-update-preview") ? "ChatUpdatePreview" : arguments.contains("-chat-presentation-preview") ? "ChatPresentationPreview" : arguments.contains("-roster-preview") ? "RosterPreview" : arguments.contains("-threads-preview") ? "ThreadPreview" : arguments.contains("-open-thread-preview") ? "OpenThreadPreview" : arguments.contains("-bot-conversation-preview") ? "BotConversationPreview" : "StorePreview",
+               forResource: arguments.contains("-record-cards-preview") ? "RecordCardPreview" : arguments.contains("-form-cards-preview") ? "FormCardsPreview" : arguments.contains("-ask-facts-preview") ? "AskFactsPreview" : arguments.contains("-chat-relevant-preview") ? "ChatRelevantPreview" : arguments.contains("-phone-line-preview") ? "PhoneLinePreview" : arguments.contains("-handoff-outcome-preview") ? "HandoffOutcomePreview" : arguments.contains("-outbound-preview") ? "OutboundPreview" : arguments.contains("-cards-preview") ? "CardsPreview" : arguments.contains("-images-preview") ? "ImagePreview" : arguments.contains("-chat-update-preview") ? "ChatUpdatePreview" : arguments.contains("-chat-presentation-preview") ? "ChatPresentationPreview" : arguments.contains("-roster-preview") ? "RosterPreview" : arguments.contains("-threads-preview") ? "ThreadPreview" : arguments.contains("-open-thread-preview") ? "OpenThreadPreview" : arguments.contains("-bot-conversation-preview") ? "BotConversationPreview" : "StorePreview",
                withExtension: "json"
            ),
            let data = try? Data(contentsOf: url),
@@ -633,6 +633,11 @@ final class Session: ObservableObject {
                 let config = URLSessionConfiguration.ephemeral
                 config.protocolClasses = [BotConversationPreviewProtocol.self]
                 client = CompanionClient(connection: preview, token: "conversation-fixture-token", session: URLSession(configuration: config))
+            }
+            if arguments.contains("-handoff-outcome-preview") {
+                let config = URLSessionConfiguration.ephemeral
+                config.protocolClasses = [HandoffOutcomePreviewProtocol.self]
+                client = CompanionClient(connection: preview, token: "handoff-fixture-token", session: URLSession(configuration: config))
             }
             if arguments.contains("-voice-preview") {
                 let config = URLSessionConfiguration.ephemeral

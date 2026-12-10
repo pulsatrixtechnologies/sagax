@@ -197,10 +197,47 @@ struct NamesLineView: View {
 struct IncomingLineView: View {
     let line: IncomingLine
     @State private var opened: IncomingAsker?
+    /// [D-20261210-007] Answer now opened the exchange: the question waits
+    /// pinned at its top.
+    @State private var answering = false
 
     var body: some View {
+        VStack(spacing: 0) {
+            names
+            // [D-20261210-007] work that expired on a question nobody
+            // answered: the question, and Answer now
+            if let awaited = line.awaited, let asker = line.askers.first {
+                HandoffQuestionLine(outcome: awaited.outcome, worker: awaited.worker) {
+                    answering = true
+                    opened = asker
+                }
+            }
+        }
+        .sheet(item: $opened, onDismiss: { answering = false }) { asker in
+            IncomingExchangeSheet(
+                asker: asker, exchanges: line.exchanges(of: asker),
+                late: answering ? line.awaited.map { HandoffLateAnswerView(outcome: $0.outcome, worker: $0.worker) } : nil
+            )
+        }
+#if DEBUG
+        // `-previewOpenIncoming <row id>`: the line holding that row opens on
+        // its asker (store preview captures, ios/parity/phone-line-preview.py);
+        // with `-previewAnswerNow YES`, on its question (handoff-outcome-preview.py)
+        .task {
+            if let id = UserDefaults.standard.string(forKey: "previewOpenIncoming"),
+               let exchange = line.exchanges.first(where: { $0.id == id }) {
+                answering = UserDefaults.standard.bool(forKey: "previewAnswerNow") && line.awaited != nil
+                opened = exchange.asker
+            }
+        }
+#endif
+    }
+
+    private var names: some View {
         NamesLineView(
-            verb: String(localized: "chat.incoming.askedBy", defaultValue: "Asked by"),
+            verb: line.verb == .answerFrom
+                ? String(localized: "chat.incoming.answerFrom", defaultValue: "Answer from")
+                : String(localized: "chat.incoming.askedBy", defaultValue: "Asked by"),
             parties: line.askers.map { asker in
                 NamesLineParty(
                     id: asker.key, botId: asker.botId,
@@ -219,19 +256,6 @@ struct IncomingLineView: View {
             tailDanger: line.outcome.map { $0.status == "failed" } ?? (line.trace == "failed"),
             testId: "incoming-line"
         )
-        .sheet(item: $opened) { asker in
-            IncomingExchangeSheet(asker: asker, exchanges: line.exchanges(of: asker))
-        }
-#if DEBUG
-        // `-previewOpenIncoming <row id>`: the line holding that row opens on
-        // its asker (store preview captures, ios/parity/phone-line-preview.py)
-        .task {
-            if let id = UserDefaults.standard.string(forKey: "previewOpenIncoming"),
-               let exchange = line.exchanges.first(where: { $0.id == id }) {
-                opened = exchange.asker
-            }
-        }
-#endif
     }
 }
 
@@ -284,12 +308,16 @@ extension IncomingAsker: @retroactive Identifiable {
 struct IncomingExchangeSheet: View {
     let asker: IncomingAsker
     let exchanges: [IncomingExchange]
+    /// [D-20261210-007] Answer now: the question the work waited on, pinned
+    /// above the exchange.
+    var late: HandoffLateAnswerView? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if let late { late }
                     ForEach(exchanges) { exchange in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(exchange.date, format: .dateTime.month().day().hour().minute())

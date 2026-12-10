@@ -1,0 +1,495 @@
+{
+ "bots": [
+  {
+   "id": "preview-handoff-worker-en",
+   "threadId": "preview-handoff-worker-en-thread",
+   "name": "Nimbus",
+   "title": "Assistant",
+   "description": "",
+   "notifications": true,
+   "color": "green",
+   "unread": false,
+   "modelSelection": {
+    "instanceId": "preview",
+    "model": "preview"
+   },
+   "createdAt": 1787000000000,
+   "activeLeafId": "w-en-result",
+   "tasks": [
+    {
+     "threadId": "preview-handoff-worker-en-thread",
+     "title": "Nimbus",
+     "createdAt": 1787000000000
+    }
+   ],
+   "messages": [
+    {
+     "id": "w-en-1",
+     "role": "user",
+     "kind": "text",
+     "at": 1787028000000,
+     "text": "Can you keep an eye on the stock this week?"
+    },
+    {
+     "id": "w-en-2",
+     "role": "bot",
+     "kind": "text",
+     "at": 1787028005000,
+     "text": "Sure, I will tell you when something runs low.",
+     "turnId": "w-en-t1",
+     "turnTerminal": true,
+     "turnSucceeded": true,
+     "parentId": "w-en-1"
+    },
+    {
+     "id": "w-en-asked",
+     "role": "bot",
+     "kind": "activity",
+     "at": 1787028600000,
+     "from": {
+      "botId": "preview-handoff-asker-en",
+      "name": "Wren",
+      "color": "blue"
+     },
+     "tool": {
+      "name": "Asked by Wren",
+      "ok": true,
+      "input": "Count the boxes in the main storage room and report the total.",
+      "handoffId": "preview-handoff-en"
+     },
+     "threadRef": {
+      "botId": "preview-handoff-worker-en",
+      "threadId": "preview-work-en",
+      "title": "Count the stock"
+     },
+     "parentId": "w-en-2"
+    },
+    {
+     "id": "w-en-result",
+     "role": "bot",
+     "kind": "activity",
+     "at": 1787043120000,
+     "roomRequest": {
+      "id": "preview-handoff-en",
+      "phase": "result"
+     },
+     "from": {
+      "botId": "preview-handoff-worker-en",
+      "name": "Nimbus",
+      "color": "green"
+     },
+     "tool": {
+      "name": "Nimbus - expired: the person did not answer within 240m",
+      "ok": false,
+      "outcome": {
+       "status": "expired",
+       "reason": "no_answer",
+       "waitMs": 14400000,
+       "threadId": "preview-work-en",
+       "questionMessageId": "preview-q-en",
+       "askedBy": {
+        "botId": "preview-handoff-asker-en",
+        "name": "Wren"
+       }
+      }
+     },
+     "threadRef": {
+      "botId": "preview-handoff-worker-en",
+      "threadId": "preview-work-en",
+      "title": "Count the stock"
+     },
+     "parentId": "w-en-asked"
+    }
+   ]
+  },
+  {
+   "id": "preview-handoff-asker-en",
+   "threadId": "preview-handoff-asker-en-thread",
+   "name": "Wren",
+   "title": "Assistant",
+   "description": "",
+   "notifications": true,
+   "color": "blue",
+   "unread": false,
+   "modelSelection": {
+    "instanceId": "preview",
+    "model": "preview"
+   },
+   "createdAt": 1787000000000,
+   "activeLeafId": "a-en-result",
+   "tasks": [
+    {
+     "threadId": "preview-handoff-asker-en-thread",
+     "title": "Wren",
+     "createdAt": 1787000000000
+    }
+   ],
+   "messages": [
+    {
+     "id": "a-en-1",
+     "role": "bot",
+     "kind": "text",
+     "at": 1787028540000,
+     "text": "The supplier confirmed Thursday's delivery.",
+     "turnId": "a-en-t1",
+     "turnTerminal": true,
+     "turnSucceeded": true
+    },
+    {
+     "id": "a-en-result",
+     "role": "bot",
+     "kind": "activity",
+     "at": 1787043120000,
+     "roomRequest": {
+      "id": "preview-handoff-en",
+      "phase": "result"
+     },
+     "from": {
+      "botId": "preview-handoff-worker-en",
+      "name": "Nimbus",
+      "color": "green"
+     },
+     "tool": {
+      "name": "Nimbus - expired: the person did not answer within 240m",
+      "ok": false,
+      "outcome": {
+       "status": "expired",
+       "reason": "no_answer",
+       "waitMs": 14400000,
+       "threadId": "preview-work-en",
+       "questionMessageId": "preview-q-en",
+       "askedBy": {
+        "botId": "preview-handoff-asker-en",
+        "name": "Wren"
+       }
+      }
+     },
+     "threadRef": {
+      "botId": "preview-handoff-worker-en",
+      "threadId": "preview-work-en",
+      "title": "Count the stock"
+     },
+     "parentId": "a-en-1"
+    }
+   ]
+  },
+  {
+   "id": "preview-handoff-running-en",
+   "threadId": "preview-handoff-running-en-thread",
+   "name": "Orbit",
+   "title": "Assistant",
+   "description": "",
+   "notifications": true,
+   "color": "orange",
+   "unread": false,
+   "modelSelection": {
+    "instanceId": "preview",
+    "model": "preview"
+   },
+   "createdAt": 1787000000000,
+   "activeLeafId": "o-en-asked",
+   "tasks": [
+    {
+     "threadId": "preview-handoff-running-en-thread",
+     "title": "Orbit",
+     "createdAt": 1787000000000
+    }
+   ],
+   "messages": [
+    {
+     "id": "o-en-asked",
+     "role": "bot",
+     "kind": "activity",
+     "at": 1787042940000,
+     "from": {
+      "botId": "preview-handoff-asker-en",
+      "name": "Wren",
+      "color": "blue"
+     },
+     "tool": {
+      "name": "Asked by Wren",
+      "ok": true,
+      "input": "Check the delivery schedule for Friday.",
+      "handoffId": "preview-running-en"
+     },
+     "threadRef": {
+      "botId": "preview-handoff-running-en",
+      "threadId": "preview-running-work-en",
+      "title": "Check the delivery schedule for Friday."
+     }
+    }
+   ]
+  },
+  {
+   "id": "preview-handoff-worker-fr",
+   "threadId": "preview-handoff-worker-fr-thread",
+   "name": "Nimbus",
+   "title": "Assistant",
+   "description": "",
+   "notifications": true,
+   "color": "green",
+   "unread": false,
+   "modelSelection": {
+    "instanceId": "preview",
+    "model": "preview"
+   },
+   "createdAt": 1787000000000,
+   "activeLeafId": "w-fr-result",
+   "tasks": [
+    {
+     "threadId": "preview-handoff-worker-fr-thread",
+     "title": "Nimbus",
+     "createdAt": 1787000000000
+    }
+   ],
+   "messages": [
+    {
+     "id": "w-fr-1",
+     "role": "user",
+     "kind": "text",
+     "at": 1787028000000,
+     "text": "Peux-tu surveiller l'inventaire cette semaine ?"
+    },
+    {
+     "id": "w-fr-2",
+     "role": "bot",
+     "kind": "text",
+     "at": 1787028005000,
+     "text": "Bien sûr, je te préviens dès qu'il manque quelque chose.",
+     "turnId": "w-fr-t1",
+     "turnTerminal": true,
+     "turnSucceeded": true,
+     "parentId": "w-fr-1"
+    },
+    {
+     "id": "w-fr-asked",
+     "role": "bot",
+     "kind": "activity",
+     "at": 1787028600000,
+     "from": {
+      "botId": "preview-handoff-asker-fr",
+      "name": "Wren",
+      "color": "blue"
+     },
+     "tool": {
+      "name": "Asked by Wren",
+      "ok": true,
+      "input": "Compte les boîtes de l'entrepôt principal et donne le total.",
+      "handoffId": "preview-handoff-fr"
+     },
+     "threadRef": {
+      "botId": "preview-handoff-worker-fr",
+      "threadId": "preview-work-fr",
+      "title": "Compter l'inventaire"
+     },
+     "parentId": "w-fr-2"
+    },
+    {
+     "id": "w-fr-result",
+     "role": "bot",
+     "kind": "activity",
+     "at": 1787043120000,
+     "roomRequest": {
+      "id": "preview-handoff-fr",
+      "phase": "result"
+     },
+     "from": {
+      "botId": "preview-handoff-worker-fr",
+      "name": "Nimbus",
+      "color": "green"
+     },
+     "tool": {
+      "name": "Nimbus - expired: the person did not answer within 240m",
+      "ok": false,
+      "outcome": {
+       "status": "expired",
+       "reason": "no_answer",
+       "waitMs": 14400000,
+       "threadId": "preview-work-fr",
+       "questionMessageId": "preview-q-fr",
+       "askedBy": {
+        "botId": "preview-handoff-asker-fr",
+        "name": "Wren"
+       }
+      }
+     },
+     "threadRef": {
+      "botId": "preview-handoff-worker-fr",
+      "threadId": "preview-work-fr",
+      "title": "Compter l'inventaire"
+     },
+     "parentId": "w-fr-asked"
+    }
+   ]
+  },
+  {
+   "id": "preview-handoff-asker-fr",
+   "threadId": "preview-handoff-asker-fr-thread",
+   "name": "Wren",
+   "title": "Assistant",
+   "description": "",
+   "notifications": true,
+   "color": "blue",
+   "unread": false,
+   "modelSelection": {
+    "instanceId": "preview",
+    "model": "preview"
+   },
+   "createdAt": 1787000000000,
+   "activeLeafId": "a-fr-result",
+   "tasks": [
+    {
+     "threadId": "preview-handoff-asker-fr-thread",
+     "title": "Wren",
+     "createdAt": 1787000000000
+    }
+   ],
+   "messages": [
+    {
+     "id": "a-fr-1",
+     "role": "bot",
+     "kind": "text",
+     "at": 1787028540000,
+     "text": "Le fournisseur a confirmé la livraison de jeudi.",
+     "turnId": "a-fr-t1",
+     "turnTerminal": true,
+     "turnSucceeded": true
+    },
+    {
+     "id": "a-fr-result",
+     "role": "bot",
+     "kind": "activity",
+     "at": 1787043120000,
+     "roomRequest": {
+      "id": "preview-handoff-fr",
+      "phase": "result"
+     },
+     "from": {
+      "botId": "preview-handoff-worker-fr",
+      "name": "Nimbus",
+      "color": "green"
+     },
+     "tool": {
+      "name": "Nimbus - expired: the person did not answer within 240m",
+      "ok": false,
+      "outcome": {
+       "status": "expired",
+       "reason": "no_answer",
+       "waitMs": 14400000,
+       "threadId": "preview-work-fr",
+       "questionMessageId": "preview-q-fr",
+       "askedBy": {
+        "botId": "preview-handoff-asker-fr",
+        "name": "Wren"
+       }
+      }
+     },
+     "threadRef": {
+      "botId": "preview-handoff-worker-fr",
+      "threadId": "preview-work-fr",
+      "title": "Compter l'inventaire"
+     },
+     "parentId": "a-fr-1"
+    }
+   ]
+  },
+  {
+   "id": "preview-handoff-running-fr",
+   "threadId": "preview-handoff-running-fr-thread",
+   "name": "Orbit",
+   "title": "Assistant",
+   "description": "",
+   "notifications": true,
+   "color": "orange",
+   "unread": false,
+   "modelSelection": {
+    "instanceId": "preview",
+    "model": "preview"
+   },
+   "createdAt": 1787000000000,
+   "activeLeafId": "o-fr-asked",
+   "tasks": [
+    {
+     "threadId": "preview-handoff-running-fr-thread",
+     "title": "Orbit",
+     "createdAt": 1787000000000
+    }
+   ],
+   "messages": [
+    {
+     "id": "o-fr-asked",
+     "role": "bot",
+     "kind": "activity",
+     "at": 1787042940000,
+     "from": {
+      "botId": "preview-handoff-asker-fr",
+      "name": "Wren",
+      "color": "blue"
+     },
+     "tool": {
+      "name": "Asked by Wren",
+      "ok": true,
+      "input": "Vérifie l'horaire de livraison de vendredi.",
+      "handoffId": "preview-running-fr"
+     },
+     "threadRef": {
+      "botId": "preview-handoff-running-fr",
+      "threadId": "preview-running-work-fr",
+      "title": "Vérifie l'horaire de livraison de vendredi."
+     }
+    }
+   ]
+  }
+ ],
+ "groups": [],
+ "threads": {
+  "preview-work-en": {
+   "messages": [
+    {
+     "id": "preview-work-en-brief",
+     "role": "user",
+     "kind": "text",
+     "at": 1787028600000,
+     "text": "Count the boxes in the main storage room and report the total.",
+     "from": {
+      "botId": "preview-handoff-asker-en",
+      "name": "Wren",
+      "color": "blue"
+     }
+    },
+    {
+     "id": "preview-q-en",
+     "role": "bot",
+     "kind": "text",
+     "at": 1787028720000,
+     "text": "NEEDS INPUT: I counted 40 boxes in the main room. Should I count the back room too?"
+    }
+   ],
+   "hasMore": false
+  },
+  "preview-work-fr": {
+   "messages": [
+    {
+     "id": "preview-work-fr-brief",
+     "role": "user",
+     "kind": "text",
+     "at": 1787028600000,
+     "text": "Compte les boîtes de l'entrepôt principal et donne le total.",
+     "from": {
+      "botId": "preview-handoff-asker-fr",
+      "name": "Wren",
+      "color": "blue"
+     }
+    },
+    {
+     "id": "preview-q-fr",
+     "role": "bot",
+     "kind": "text",
+     "at": 1787028720000,
+     "text": "NEEDS INPUT: J'ai compté 40 boîtes dans l'entrepôt principal. Est-ce que je compte aussi l'arrière-boutique ?"
+    }
+   ],
+   "hasMore": false
+  }
+ }
+}

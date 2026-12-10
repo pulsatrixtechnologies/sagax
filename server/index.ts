@@ -533,7 +533,7 @@ import { createCacheKeepWarm, type KeepWarmStatus, type KeepWarmTarget } from ".
 import { createLimitResetHost, limitHoldOptions, SERVER_LIMIT_SCOPE } from "./usage/limit-reset-host.ts";
 import { createPlanReportWatch } from "./usage/plan-report-watch.ts";
 import { engineLabel } from "./usage/limit-resets.ts";
-import { billsEachUse, LimitFailoverStore, personOwnAccount } from "./usage/limit-failover.ts";
+import { billsEachUse, LimitFailoverStore, personOwnAccount, staysOnComputerModel } from "./usage/limit-failover.ts";
 import { createLimitFailoverHost, limitBackupRefusedText, type AccountRetry } from "./usage/limit-failover-host.ts";
 import { sendBlockFor } from "../shared/send-state.ts";
 import { repeatsShownFailure } from "../shared/failure-dedup.ts";
@@ -16841,8 +16841,8 @@ bus.subscribe((event: RuntimeEvent) => {
       limitReset.noteRefusal(runningTurnEngines.get(event.threadId)?.instanceId, event.limitResetsAt, limitScopeOfTurn(event.threadId));
     }
   } else if (event.type === "turn.completed" && event.ok) {
+    if (!staysOnComputerModel(limitFailover.dispatchOf(event.threadId)?.selection)) limitReset.noteSuccess(runningTurnEngines.get(event.threadId)?.instanceId, limitScopeOfTurn(event.threadId));
     limitFailover.turnSucceeded(event.threadId);
-    limitReset.noteSuccess(runningTurnEngines.get(event.threadId)?.instanceId, limitScopeOfTurn(event.threadId));
   }
 });
 /** Threads whose running turn a client abort ended (the abort sentence as

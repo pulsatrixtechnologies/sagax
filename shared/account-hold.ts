@@ -5,6 +5,7 @@
 // A usage limit is not one of these: the menu already says when it resets.
 
 import { OUT_OF_CREDITS, USAGE_LIMIT, EXTRA_USAGE_CREDITS } from "./engine-limit-words.ts";
+import { isComputerModel } from "./model-provider.ts";
 
 export type AccountHoldKind = "subscription" | "key" | "credits" | "disconnected" | "refused";
 
@@ -29,10 +30,15 @@ const DISCONNECTED = /\b(?:not signed in|signed out|sign in again|not logged in|
 const STATUS_WALL = /\b(?:401|403)\b/;
 const ACCOUNT_WORDS = /\b(?:account|permission|forbidden|not allowed|unauthorized)\b/i;
 
+/** How a local model server's refusal starts (server/drivers/claude-errors.ts
+ * claudeInjectedModelRefused). The words it quotes ("Not logged in") are that
+ * server's, never an account's: no hold, and the chat keeps its row. [M-20261210-005] */
+export const LOCAL_MODEL_REFUSED_LEAD = "The server of this bot's local model refused the turn";
+
 /** What kind of account refusal this text is, or null when it is not one.
  * A usage limit stays null: it is not an account that has to be reconnected. */
 export function accountHoldKind(text: string | undefined | null): AccountHoldKind | null {
-  if (!text) return null;
+  if (!text || text.includes(LOCAL_MODEL_REFUSED_LEAD)) return null;
   if (OUT_OF_CREDITS.test(text)) return "credits";
   if (USAGE_LIMIT.test(text) || EXTRA_USAGE_CREDITS.test(text)) return null;
   if (SUBSCRIPTION.test(text)) return "subscription";
@@ -86,9 +92,21 @@ export function accountHoldsFrom(input: {
   return out;
 }
 
-/** The hold that covers this model: an account-wide hold wins over one model. */
+/** A model on a computer (`host::model`, or a row its engine marks local) is
+ * only listed under the engine: its turns use no account of that engine, so
+ * that account's sign-in, plan, limit or credits never hold it, and its
+ * outcome never speaks for that account. The one verdict the composer's hold,
+ * the server's holds, moves and refusals, and the model health tool
+ * (server/agent-model-health.ts) read. [M-20261210-005] */
+export function runsOnNoAccount(model: string | null | undefined, local?: boolean): boolean {
+  if (!model) return false;
+  return isComputerModel(local === undefined ? { id: model } : { id: model, local });
+}
+
+/** The hold that covers this model: an account-wide hold wins over one model.
+ * A model that runs on no account is covered only by a hold that names it. */
 export function holdForModel(holds: readonly AccountHoldMark[], instanceId: string, model?: string): AccountHoldMark | null {
-  const wide = holds.find((hold) => hold.instanceId === instanceId && !hold.model);
+  const wide = runsOnNoAccount(model) ? undefined : holds.find((hold) => hold.instanceId === instanceId && !hold.model);
   if (wide) return wide;
   if (!model) return null;
   return holds.find((hold) => hold.instanceId === instanceId && hold.model === model) ?? null;

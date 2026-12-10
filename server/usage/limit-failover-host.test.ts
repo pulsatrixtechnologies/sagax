@@ -859,6 +859,48 @@ describe("a local model and a backup the person cannot use", () => {
   });
 });
 
+// [M-20261210-005, M-20261128-331] a model of a computer listed under an engine (`host::model`) runs on no
+// account of it: the engine's limit never moves it, its failure never holds or moves anything onto a cloud
+// account, and its reply never clears the engine's hold.
+describe("a model of a computer listed under a held engine", () => {
+  const ON_COMPUTER: ModelSelection = { instanceId: "claude", model: "demo-desk::demo-local-7b" };
+  const computerDispatch = (w: ReturnType<typeof world>) => w.host.noteDispatch("thread", {
+    botId: "bot", engine: { instanceId: "claude", driverKind: "claudeAgent" }, selection: ON_COMPUTER, payer: "server", at: w.clock.now, local: true,
+  });
+
+  it.each(["usage_limit", "credits"] as const)("starts on the computer's model while its engine holds a %s refusal", async (cause) => {
+    const w = world();
+    w.state.selection = { ...ON_COMPUTER };
+    w.store.block("server", "claude", w.clock.now + 60_000);
+    w.refusals.set("claude", { engine: "claude", cause, at: w.clock.now, resetsAt: w.clock.now + 60_000 });
+    expect(w.host.beforeTurn("bot", "thread", undefined)).toBeNull();
+    await w.host.idle();
+    expect(w.state.selection).toEqual(ON_COMPUTER);
+    expect(w.state.switches).toEqual([]);
+    expect(w.state.lines).toEqual([]);
+  });
+
+  it("moves nothing onto a cloud account when the computer's server says its quota is spent", async () => {
+    const w = world();
+    w.state.selection = { ...ON_COMPUTER };
+    computerDispatch(w);
+    expect(w.host.refusalHoldsEngine("thread")).toBe(false);
+    expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "insufficient_quota: you exceeded your current quota" })).toBe(false);
+    await w.host.idle();
+    expect(w.state.switches).toEqual([]);
+    expect(w.state.resent).toEqual([]);
+    expect(w.store.blockedUntil("server", "claude")).toBeNull();
+  });
+
+  it("leaves the engine's own hold in place after the computer's model answered", () => {
+    const w = world();
+    w.store.block("server", "claude", w.clock.now + 3_600_000);
+    computerDispatch(w);
+    w.host.turnSucceeded("thread");
+    expect(w.store.blockedUntil("server", "claude")).toBe(w.clock.now + 3_600_000);
+  });
+});
+
 // 2026-11-02: what Sagax holds is the limit of the engine that refused, and a
 // line never passes Sagax's estimate off as that engine's reset.
 describe("what Sagax knows of a limit, and says of its reset", () => {

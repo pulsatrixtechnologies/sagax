@@ -1,4 +1,5 @@
 import { clearEngineRefusal, noteEngineRefusal } from "../engines/engine-refusals.ts";
+import { holdForModel } from "../../shared/account-hold.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { describe, expect, it, vi } from "vitest";
 import { createBotsMutateRoutes, type BotsMutateRouteDeps } from "./bots-mutate.ts";
@@ -375,6 +376,42 @@ describe("GET /api/bots/:id/auto-model", () => {
       }
     } finally {
       clearEngineRefusal(instanceId, account);
+    }
+  });
+
+  // [M-20261210-005] a model of a computer listed under an engine runs on no account of that engine: the
+  // engine's sign-in or credit hold never covers it, in the modes or for any reader of `holds`
+  it.each(["signed_out", "credits"] as const)("holds no model of a computer for its engine's %s refusal, and holds the cloud row", async (cause) => {
+    const instanceId = "demo-engine";
+    const local = "demo-desk::demo-local-7b";
+    const cloud = { instanceId, model: "demo-cloud" };
+    const onComputer = { instanceId, model: local };
+    const engine = { instanceId, driverKind: "claudeAgent", displayName: "Demo engine", models: { options: [
+      { id: "demo-cloud", label: "Demo Cloud" },
+      { id: local, label: "Demo Local", custom: true, local: true },
+    ] } };
+    const route = createBotsMutateRoutes(baseDeps({
+      requestedTaskBot: (id: string) => ({ ...bot, id, modelSelection: { ...onComputer, auto: false } }),
+      registry: { get: () => engine },
+      autoEnginesFor: () => [engine],
+      autoPickForTurn: () => ({ pick: { chain: [] }, modes: { auto: { pick: cloud }, fast: { pick: onComputer }, expert: { pick: cloud }, heavy: { pick: onComputer, team: [onComputer] } } }),
+      refusalAccount: () => undefined,
+      turnSlotFor: () => "primary",
+    } as unknown as Partial<BotsMutateRouteDeps>));
+    noteEngineRefusal({ engine: instanceId, cause, at: Date.now() });
+    try {
+      const { ctx, json } = context("/api/bots/osprey/auto-model");
+      await dispatchRoutes([route], ctx);
+      const response = json.mock.calls[0]?.[2];
+      const kind = cause === "credits" ? "credits" : "subscription";
+      expect(response.holds).toEqual([{ instanceId, kind }]);
+      expect(response.modes.fast).not.toHaveProperty("held");
+      expect(response.modes.heavy).not.toHaveProperty("held");
+      expect(response.modes.expert).toHaveProperty("held", { kind });
+      expect(holdForModel(response.holds, instanceId, local)).toBeNull();
+      expect(holdForModel(response.holds, instanceId, cloud.model)).toEqual({ instanceId, kind });
+    } finally {
+      clearEngineRefusal(instanceId);
     }
   });
 

@@ -12,6 +12,8 @@
  * &place=left|right (the bar at a side of the window)
  * &pin=<name> (the model picked by hand, to try a long name) &level=<effort> (a level the person clicked)
  * &follow=1 (a thread: the "Use <bot>'s model" row leads the list Custom opens)
+ * &hold=<kind> (the hand-picked model's account is held, M-20261207-077) &local=1 (the hand-picked
+ * model is a computer's, listed under that held account, M-20261210-005) &typed=<text> (a draft in the field)
  * &settings=modes (Settings > Models > Modes alone; &set=1 with choices made)
  * (the capture hovers a row with a real pointer, as a person would) */
 import { StrictMode, useRef, useState } from "react";
@@ -24,6 +26,8 @@ import { ClaudeMark, ProviderMonogram } from "../components/ProviderIcons";
 import { ModelPickerTrigger } from "../components/ModelPicker.tsx-parts/ModelPickerTrigger";
 import { CUSTOM_GLYPH, MODE_GLYPHS, MODE_MENU_WIDTH } from "../components/ModeMenu";
 import { buildModelPickerSections } from "../components/ModelPicker.tsx-parts/buildSections";
+import { heldReasonLine, modelPickerHoldKind } from "../components/ModelPicker.tsx-parts/useModelPickerHold";
+import type { AccountHoldKind } from "../../shared/account-hold";
 import { MENU_BOX } from "../components/menu-look";
 import { cn } from "../lib/cn";
 import { loadLocale, t } from "../lib/i18n";
@@ -94,6 +98,11 @@ const heldMode = params.get("held");
 if (heldMode === "auto" || heldMode === "fast" || heldMode === "expert" || heldMode === "heavy") {
   resolutions[heldMode] = { ...resolutions[heldMode], held: { kind: "subscription" } };
 }
+// the hand-picked model under a held account: a cloud model of that account, or a computer's model listed under it
+const pinHold = params.get("hold") as AccountHoldKind | null;
+const pinLocal = params.get("local") === "1";
+const LOCAL_PIN = "demo-desk::qwen-coder-30b";
+if (pinLocal) (instances[1]!.models.options as unknown as Array<Record<string, unknown>>).push({ id: LOCAL_PIN, label: "Qwen Coder 30B", custom: true, local: true, server: "Mini" });
 const REFUSAL = "Claude refused to run this bot: this Claude account does not allow it here (HTTP 403; Claude says: \"Your organization has disabled Claude subscription access\"). Connect Claude with an API key in Settings, or switch this bot to another engine.";
 
 function Chip({ label, held }: { label: string; held?: string }) {
@@ -133,7 +142,7 @@ function ModesGallery() {
 
 function Gallery() {
   const autoOn = current !== "pinned";
-  const selection = { instanceId: "claude-team", model: "claude-opus-5-5", ...(autoOn ? { auto: true as const } : {}), ...(autoOn && current !== "auto" ? { mode: current } : {}) };
+  const selection = { instanceId: "claude-team", model: pinLocal ? LOCAL_PIN : "claude-opus-5-5", ...(autoOn ? { auto: true as const } : {}), ...(autoOn && current !== "auto" ? { mode: current } : {}) };
   const [stars, setStars] = useState<string[]>(["grok\u0000grok-4.7", "claude-team\u0000claude-mythos-5-2"]);
   const bot = { id: "bot-1", name: "Wren", threadId: "t1", modelSelection: selection, tasks: [] };
   const sections = buildModelPickerSections({
@@ -143,12 +152,14 @@ function Gallery() {
     myEngines: null, ranOnName: () => "", favoriteKeys: stars,
   }).menuSections;
   // Custom's row names the model picked by hand, under a mode too (the selection keeps it)
-  const pinnedLabel = params.get("pin") ?? "Claude Opus 5.5";
+  const pinnedLabel = pinLocal ? "Qwen Coder 30B" : params.get("pin") ?? "Claude Opus 5.5";
   const pinnedTitle = `${pinnedLabel} · ada.admin@acme.test`;
   // D-20261126-017: under Auto the chip and the Effort row name a level only once the person clicked one
   const level = (params.get("level") ?? undefined) as EffortLevel | undefined;
   const chip = current === "pinned" ? pinnedLabel : chatBarChipLabel(current, current === "auto" ? level : resolutions[current].effort);
-  const heldReason = current !== "pinned" && resolutions[current].held ? "This account cannot be used here. Connect an API key in Settings, or choose another model." : undefined;
+  // the composer's own verdict for a hand-picked model (useModelPickerHold.ts), its line in the page's words
+  const pinHeld = current === "pinned" && pinHold ? heldReasonLine(modelPickerHoldKind({ autoOn: false, modeNow: null, autoStatus: { holds: [{ instanceId: "claude-team", kind: pinHold }] } as never, selection, pinnedInstance: instances[1] })) : undefined;
+  const heldReason = current !== "pinned" && resolutions[current].held ? "This account cannot be used here. Connect an API key in Settings, or choose another model." : pinHeld;
   const proof = params.get("proof");
   return (
     <div className="flex min-h-screen flex-col bg-app p-4 text-ink sm:p-8">
@@ -182,7 +193,7 @@ function Gallery() {
               { id: "attach", label: t("composer.plus.attach"), icon: ATTACH_ICON, onSelect: () => {} },
               { id: "teach", label: t("composer.plus.teach"), icon: <RecordMark />, onSelect: () => {} },
             ]} />
-            <textarea rows={1} placeholder="Message Wren · Assistant" className="block min-h-6 w-full flex-1 resize-none bg-transparent chat-input-text px-1 py-1.5 placeholder:text-ink-secondary focus:outline-none" />
+            <textarea rows={1} placeholder="Message Wren · Assistant" defaultValue={params.get("typed") ?? undefined} className="block min-h-6 w-full flex-1 resize-none bg-transparent chat-input-text px-1 py-1.5 placeholder:text-ink-secondary focus:outline-none" />
             {/* M-20261126-104: the chip inside the box, just before the voice button (ComposerActionBar.tsx) */}
             {/* folded away under 560 px of box, as in the app (COMPOSER_WIDE_ONLY) */}
             <span data-gallery-chip="" data-composer-model-chip="" className={COMPOSER_WIDE_ONLY}><Chip label={chip} held={heldReason} /></span>

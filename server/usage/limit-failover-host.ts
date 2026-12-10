@@ -12,7 +12,7 @@ import { isEngineExhaustedRefusal } from "../drivers/openai-chat.ts";
 import { ENGINE_REFUSAL_TTL_MS, type EngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineUsageLimit } from "../routines/routine-limit-words.ts";
 import { pickAccountByRule } from "./account-strategy.ts";
-import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, modelsRefusedOnMessage, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, type AccountRetry, type LimitCandidate, type LimitDispatch, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
+import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, modelsRefusedOnMessage, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, staysOnComputerModel, type AccountRetry, type LimitCandidate, type LimitDispatch, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
 import { limitKindOf, limitResetFromText, limitResetOrEstimate, type LimitKind } from "./limit-reset-time.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { createAccountRetries, personalProviderAccounts, reportUndispatchedRefusal, shouldRetrySignInAccount, spentPlanUntil } from "./sign-in-account-retry.ts";
@@ -849,8 +849,8 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     },
 
     refusalHoldsEngine(threadId, scope) {
-      if (scope === "model") return false;
       const dispatch = dispatches.get(threadId);
+      if (scope === "model" || staysOnComputerModel(dispatch?.selection)) return false;
       if (!dispatch) return true;
       try {
         return holdsEngine(dispatch, deps.threadSelection(dispatch.botId, threadId), scope);
@@ -863,7 +863,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     routineLimit({ threadId, cause, stopReason, takeover }) {
       try {
         const dispatch = dispatches.get(threadId);
-        if (!dispatch) return null;
+        if (!dispatch || staysOnComputerModel(dispatch.selection)) return null;
         const error = errors.get(threadId);
         const modelCredits = !dispatch.local && error?.scope === "model" && creditRefusal(error.message, stopReason, error);
         const kind: LimitKind | null = modelCredits ? "quota" : limitKindOf(cause ?? error?.message, stopReason, { local: dispatch.local === true });
@@ -1003,9 +1003,9 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       dispatches.delete(threadId);
       errors.delete(threadId);
       // A reply on the engine proves the payer has room on it again (another
-      // model, plan or a reset come early): a hold left on it is stale, and
-      // so is a plan window Sagax read as spent for it.
-      if (!dispatch) return;
+      // model, plan or a reset come early): a hold left on it is stale, and so
+      // is a plan window read as spent. A model of a computer's reply proves nothing.
+      if (!dispatch || staysOnComputerModel(dispatch.selection)) return;
       store.unblock(dispatch.payer, dispatch.engine.instanceId);
       try {
         deps.planWorked?.(dispatch.payer, dispatch.engine.instanceId);
@@ -1036,8 +1036,8 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       dispatches.delete(threadId);
       errors.delete(threadId);
       try {
-        // A run whose limit routineLimit took: its words already say it.
-        if (!dispatch) return runLimitSettled.delete(threadId) ? false : reportUndispatchedRefusal(deps, resetOf, threadId, turnId, cause, stopReason, error, engine, Boolean(routineRun));
+        if (!dispatch) return runLimitSettled.delete(threadId) ? false : reportUndispatchedRefusal(deps, resetOf, threadId, turnId, cause, stopReason, error, engine, Boolean(routineRun)); // routineLimit's run says it already
+        if (staysOnComputerModel(dispatch.selection)) return false; // no account behind it: nothing held, retried or moved [M-20261210-005]
         const message = cause ?? error?.message;
         if (!routineRun && shouldRetrySignInAccount(dispatch, message, stopReason, error)) {
           retryAccounts.start(threadId, turnId, dispatch);
@@ -1139,7 +1139,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         // person's account strategy picks which account of the same provider
         // runs it, before the turn starts.
         const selection = deps.threadSelection(botId, threadId);
-        if (!selection || (selection.auto === true && !resolvedSelection)) return null;
+        if (!selection || (selection.auto === true && !resolvedSelection) || staysOnComputerModel(resolvedSelection ?? selection)) return null;
         const instanceId = resolvedSelection?.instanceId ?? selection.instanceId;
         const refusal = limitRefusal(botId, threadId, speaker, instanceId);
         // Credits have no reset time. Their recorded refusal expires after its existing TTL.

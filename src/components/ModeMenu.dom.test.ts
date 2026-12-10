@@ -216,6 +216,19 @@ describe("the mode menu", () => {
     expect(row("all").querySelector("[data-mode-custom-check]")).toBeNull();
   });
 
+  // [M-20261207-077, M-20261210-005] a send the hold stopped opens this menu: the reason is read
+  // where the person looks, under Custom's row, not only in a tooltip
+  it("a held model picked by hand says why, whole, under Custom's row; without a hold nothing is added", () => {
+    const why = "This account cannot be used here. Choose another model.";
+    render(base({ current: null, custom: { label: "Demo Cloud", heldReason: why, onOpen: vi.fn() } }));
+    const line = host.querySelector<HTMLElement>('[data-mode-held-reason="custom"]');
+    expect(line?.textContent).toBe(why);
+    expect(row("all").contains(line)).toBe(false);
+    expect(row("all").getAttribute("data-mode-held")).toBe("custom");
+    render(base({ current: null, custom: { label: "Demo Local", onOpen: vi.fn() } }));
+    expect(host.querySelector("[data-mode-held-reason]")).toBeNull();
+  });
+
   it("M-20261125-073: Build left the menu, even while the server still answers it", () => {
     render(base({ current: "fast", resolutions: resolutions(withBuild) }));
     expect(host.querySelector('[data-mode-row="build"]')).toBeNull();

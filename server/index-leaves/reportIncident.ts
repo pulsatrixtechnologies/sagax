@@ -19,12 +19,21 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
   const host = getHost();
   const { bot, threadId } = input;
   const task = host.store.taskByThread(bot.id, threadId);
+  // The person whose conversation the thread is (server/threads/thread-privacy.ts):
+  // on an organization server a bot's thread is one person's, the bot owner's
+  // when it records no one (a room, a thread from before the rule). The
+  // console's Incidents lists a member's row by it, the report below goes to
+  // that person's Primary Bot (D-20261210-003).
+  const org = host.IDENTITY.kind === "perspicax";
+  const botOwner = String(host.effectiveBotOwner(bot) ?? "").trim().toLowerCase();
+  const person = org && task ? host.privateThreadOwner(task, botOwner) : botOwner;
+  const personPrincipalId = person || null;
   // A confidential thread's incident carries no text: no title, request,
   // reply, cause or reason, in the console's problem log or anywhere else,
   // and it reaches the thread's owner only, never a Primary Bot's thread.
   if (task?.confidential === true) {
     void appendProblem(DATA_DIR, {
-      kind: input.kind, botId: bot.id, botName: bot.name, ownerPrincipalId: host.effectiveBotOwner(bot) || null, threadId,
+      kind: input.kind, botId: bot.id, botName: bot.name, ownerPrincipalId: host.effectiveBotOwner(bot) || null, personPrincipalId, threadId,
       title: null, engine: (task.modelSelection ?? bot.modelSelection)?.instanceId ?? null,
       detail: CONFIDENTIAL_INCIDENT_TEXT
     }).catch(reportBackgroundError);
@@ -37,7 +46,7 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
   // incident, before the delegation and storm rules below decide who hears.
   const failedCause = input.kind === "failed" ? host.latestFailedTurnCause(threadId) : null;
   void appendProblem(DATA_DIR, {
-    kind: input.kind, botId: bot.id, botName: bot.name, ownerPrincipalId: host.effectiveBotOwner(bot) || null, threadId,
+    kind: input.kind, botId: bot.id, botName: bot.name, ownerPrincipalId: host.effectiveBotOwner(bot) || null, personPrincipalId, threadId,
     // a run names itself: the thread it reported into may be a conversation's
     title: input.title ?? task?.title ?? host.store.groupByThread(threadId)?.name ?? null,
     engine: (task?.modelSelection ?? bot.modelSelection)?.instanceId ?? null,
@@ -76,14 +85,10 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
   if (count.muted) return;
   // On an organization server the report (title, request, reply, detail, link)
   // goes to a Primary Bot of one person only, never the first one found: the
-  // person whose conversation the run failed in (D-20261210-003). A bot's
-  // thread is one person's (server/threads/thread-privacy.ts): in the bot
+  // person whose conversation the run failed in (D-20261210-003). In the bot
   // owner's own thread, and in a room, that is the owner's Primary Bot, as
   // before; in a thread of a person the bot is shared with, it is that
   // person's own Primary Bot, and the bot's owner hears nothing of it.
-  const org = host.IDENTITY.kind === "perspicax";
-  const botOwner = org ? String(host.effectiveBotOwner(bot) ?? "").trim().toLowerCase() : "";
-  const person = org && task ? host.privateThreadOwner(task, botOwner) : botOwner;
   const chief = person !== botOwner
     ? chiefForPerson(host.store.primaryBotOf(person), bot)
     : chiefForBot(host.store.bots, bot, org ? (candidate) => host.primaryBotSameOwner(candidate, bot) : undefined);

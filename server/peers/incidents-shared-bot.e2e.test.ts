@@ -1,7 +1,7 @@
 // D-20261210-003. On an organization server a run fails in a person's
 // private conversation with a bot another person shared with them. The
 // incident report (the thread's title, the person's request, the bot's last
-// reply, the thread id) is that person's to read: it goes to THEIR Primary
+// reply, a link to the thread) is that person's to read: it goes to THEIR Primary
 // Bot, or to them as the incident notification when they have none. The
 // bot's owner hears nothing of it: no "Team incidents" thread, no line, no
 // notification. A failure in the owner's own conversation with the same bot

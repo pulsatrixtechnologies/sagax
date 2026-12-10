@@ -52,15 +52,18 @@ export const INCIDENTS_THREAD_TITLE = "Team incidents";
 
 const sectionKey = (section?: string): string => section?.trim() || "";
 
+/** Whether `chief` may be told of `bot`'s incident: a Primary Bot has no
+ * Primary Bot (its own failures are the person's to hear about), a hidden
+ * Primary Bot is not on duty, and a bot is never its own. */
+const onDutyFor = (chief: IncidentBot | null | undefined, bot: IncidentBot): boolean =>
+  !bot.chiefOfStaff && !!chief?.chiefOfStaff && !chief.hidden && chief.id !== bot.id;
+
 /** The Primary Bot responsible for a bot: the Primary Bot of the bot's own section, else
- * a Primary Bot the owner let coordinate that section. A Primary Bot has no Primary Bot — its
- * own failures are the person's to hear about — and a hidden Primary Bot is not on
- * duty. */
+ * a Primary Bot the owner let coordinate that section (onDutyFor). */
 export function chiefForBot<T extends IncidentBot>(bots: readonly T[], bot: IncidentBot, onDuty?: (chief: T) => boolean): T | null {
-  if (bot.chiefOfStaff) return null;
   // onDuty: an organization server keeps the bot's owner's Primary Bots
   // only; its sections are all empty, so the rule below matches anyone's.
-  const chiefs = bots.filter((candidate) => candidate.chiefOfStaff && !candidate.hidden && candidate.id !== bot.id && (!onDuty || onDuty(candidate)));
+  const chiefs = bots.filter((candidate) => onDutyFor(candidate, bot) && (!onDuty || onDuty(candidate)));
   return chiefs.find((chief) => sectionKey(chief.section) === sectionKey(bot.section))
     ?? chiefs.find((chief) => canAccessTeam(chief, bot.section, bot.sectionId))
     ?? null;
@@ -70,12 +73,11 @@ export function chiefForBot<T extends IncidentBot>(bots: readonly T[], bot: Inci
  * bot owner's: on an organization server a person's own thread with a bot
  * someone shared with them (D-20261210-003). `theirs` is that person's
  * Primary Bot (one per person), if they have one. No section rule: the bot's
- * section is its owner's folder, not theirs. As in chiefForBot, a Primary Bot
- * has no Primary Bot and a hidden one is not on duty. Null: the person is
- * told by the notification instead. */
+ * section is its owner's folder, not theirs. The same on-duty rule as
+ * chiefForBot (onDutyFor). Null: the person is told by the notification
+ * instead. */
 export function chiefForPerson<T extends IncidentBot>(theirs: T | null | undefined, bot: IncidentBot): T | null {
-  if (bot.chiefOfStaff || !theirs?.chiefOfStaff || theirs.hidden || theirs.id === bot.id) return null;
-  return theirs;
+  return theirs && onDutyFor(theirs, bot) ? theirs : null;
 }
 
 /** How many incidents one thread may raise before the Primary Bot is told to

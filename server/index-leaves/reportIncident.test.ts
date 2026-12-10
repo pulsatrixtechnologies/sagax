@@ -84,8 +84,9 @@ function orgWorld(options: { memberHasPrimary?: boolean; sharedIsPrimary?: boole
   const ownerChief = { id: "chief-ada", name: "Chief", threadId: "chief-ada-main", chiefOfStaff: true, ...(options.ownerless ? {} : { ownerUserId: "pr_ada" }) };
   const memberChief = { id: "chief-beck", name: "Helper", threadId: "chief-beck-main", chiefOfStaff: true, ownerUserId: "pr_beck" };
   const bots = [shared, ...(options.sharedIsPrimary ? [] : [ownerChief]), ...(options.memberHasPrimary ? [memberChief] : [])];
-  const threads: Record<string, { threadId: string; title: string; ownerPrincipalId?: string }> = {
+  const threads: Record<string, { threadId: string; title: string; ownerPrincipalId?: string; confidential?: boolean }> = {
     "t-beck": { threadId: "t-beck", title: "Harbor survey", ownerPrincipalId: "PR_Beck" },
+    "t-beck-secret": { threadId: "t-beck-secret", title: "Sealed", ownerPrincipalId: "pr_beck", confidential: true },
     "t-ada": { threadId: "t-ada", title: "Lighthouse lamps", ownerPrincipalId: "pr_ada" },
     "t-unowned": { threadId: "t-unowned", title: "From before the rule" },
   };
@@ -178,6 +179,18 @@ describe("reportIncident: a shared bot's failure is reported to the person whose
       expect(appended.map((line) => line.threadId)).toEqual(["chief-ada-incidents"]);
       expect(notified).toEqual([]);
     }
+  });
+
+  it("the console's problem row records whose conversation it is: the person's on a shared bot, the owner's otherwise", () => {
+    const { fail } = orgWorld({ memberHasPrimary: true });
+    problems.length = 0;
+    for (const threadId of ["t-beck", "t-ada", "t-unowned", "t-beck-secret"]) fail(threadId);
+    expect(problems.map((row) => [row.threadId, row.ownerPrincipalId, row.personPrincipalId, row.title])).toEqual([
+      ["t-beck", "pr_ada", "pr_beck", "Harbor survey"],
+      ["t-ada", "pr_ada", "pr_ada", "Lighthouse lamps"],
+      ["t-unowned", "pr_ada", "pr_ada", "From before the rule"],
+      ["t-beck-secret", "pr_ada", "pr_beck", null],
+    ]);
   });
 
   it("a bot with no recorded owner is the operator's, and its failure is reported to the operator's Primary Bot as before", () => {

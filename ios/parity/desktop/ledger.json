@@ -522,11 +522,11 @@
    "swift": [
     "DesktopSidebar.swift"
    ],
-   "verdict": "MISSING",
-   "lot": "L1",
+   "verdict": "SAME",
+   "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "The Mac code still draws it in the default order (`defaultZoneOrder` includes \"collapse\"). Either the iPad comment is stale or the button is hidden by default in a layout file I did not find. Touch needs a visible control."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 2: the round Collapse sidebar button (PanelLeft) sits before Search and New in the 56 pt head, as Sidebar.tsx `collapseButton` (#5017). Measured: main 97.28 % at 1366x1024 (diff-ipad.py, 98 % bar). (was: The Mac code still draws it in the default order (`defaultZoneOrder` includes \"collapse\"). Either the iPad comment is stale or the button is hidden by default in a layout file I did not find. Touch needs a visible control.)"
   },
   {
    "id": "SH-032",
@@ -541,8 +541,8 @@
    "verdict": "SAME",
    "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Same circle, icon, label, shortcut hint."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 2: same circle; the glyph is 18 pt at 90 % of the ink (`CIRCLE_ICON`, `--color-sidebar-circle-glyph`). (was: Same circle, icon, label, shortcut hint.)"
   },
   {
    "id": "SH-033",
@@ -558,8 +558,8 @@
    "verdict": "SAME",
    "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Same toggle behaviour, anchored under the button."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 2: same circle; the glyph is 18 pt at 90 % of the ink. (was: Same toggle behaviour, anchored under the button.)"
   },
   {
    "id": "SH-034",
@@ -619,8 +619,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad mascot is 64 (Mac 60). iPad caps the grid at 3 columns of 95 (Mac auto-fits as many as fit). iPad draws the mascot in a fixed idle state (Mac passes the agent state). No share icon, no inline rename (iPad uses an alert, SH-051). Pinned groups stay in their section on both."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 2: tiles are 95 x 112 (92 without a role), a 60 pt portrait slot, the role as plain 12/16 secondary text (the outlined chip is gone, as BotRoleTag `tile`), a 12 pt card. Still: the grid caps at 3 columns (Mac auto-fits), the mascot is drawn idle, no share icon, rename by alert. (was: iPad mascot is 64 (Mac 60). iPad caps the grid at 3 columns of 95 (Mac auto-fits as many as fit). iPad draws the mascot in a fixed idle state (Mac passes the agent state). No share icon, no inline rename (iPad uses an alert, SH-051). Pinned groups stay in their section on both.)"
   },
   {
    "id": "SH-038",
@@ -650,7 +650,7 @@
    "lot": null,
    "alsoLots": [],
    "verifiedAt": "1ef1a82390",
-   "note": "L1: section header as the Mac: name 13/18 alone, marks then one 16 pt seat; on touch the chevron stays in the seat (the Mac hides the count on touch). (was: iPad draws the older design: leading chevron, 12/16 text, no folded count (its own comment says no count), marks only when folded. Mac marks also only when folded. Alt+Up/Down reorder missing (SH-042))"
+   "note": "L1: section header as the Mac: name 13/18 alone, marks then one 16 pt seat. On a touch screen the chevron stays (the Mac's own `touch:opacity-100`); the pointer references show none, about 600 px a surface. (was: L1: section header as the Mac: name 13/18 alone, marks then one 16 pt seat; on touch the chevron stays in the seat (the Mac hides the count on touch).)"
   },
   {
    "id": "SH-040",
@@ -779,8 +779,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Missing on iPad: share icon after name (\"Shared with others\"), listening badge, call pill, teammate wait line and dot, queued dot and line, deleting row state, inline rename (iPad: alert \"Rename Bot\"). iPad adds a time stamp on the selected row. Same: pin glyph, role tag, working dots, waiting line, sharer badge, presence dot, unread dot."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 2: 54 pt rows 4 apart, 12 pt gutter, 10 pt before the name, the status line 1 pt under it; the role is \" · Role\" on the name's line, 14/20 secondary (BotRoleTag, #4093), no chip. Missing on iPad: share icon after name, listening badge, call pill, teammate wait line and dot, queued dot and line, deleting row state, inline rename (alert). iPad adds a time stamp on the selected row. (was: Missing on iPad: share icon after name (\"Shared with others\"), listening badge, call pill, teammate wait line and dot, queued dot and line, deleting row state, inline rename (iPad: alert \"Rename Bot\"). iPad adds a time stamp on the selected row. Same: pin glyph, role tag, working dots, waiting line, sharer badge, presence dot, unread dot.)"
   },
   {
    "id": "SH-048",
@@ -795,8 +795,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Same shape. Same missing items as SH-047."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 2: 40 pt rows 4 apart, \" · Role\" on the name's line. Same missing items as SH-047. (was: Same shape. Same missing items as SH-047.)"
   },
   {
    "id": "SH-049",
@@ -1061,8 +1061,8 @@
    "verdict": "MISSING",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "The stack itself is absent; only two of its sources have another home."
+   "verifiedAt": "1ef1a82390",
+   "note": "Harness surface `main-foot-notices` now draws the real shell (75.8 %): the stack itself is absent (SidebarNoticeStack.tsx, D-20261208-034); only two of its sources have another home. (was: The stack itself is absent; only two of its sources have another home.)"
   },
   {
    "id": "SH-066",
@@ -1141,7 +1141,7 @@
    "lot": "L1",
    "alsoLots": [],
    "verifiedAt": "1ef1a82390",
-   "note": "L1: rail foot is expand, bare New, apps button, avatar chip; the avatar opens the account menu. Missing: routines badge (SH-067), update pill (App Store). (was: iPad rail avatar opens **Settings** directly (`railAccount`), not the account menu. No New in the foot, no routines. Expand control exists.)"
+   "note": "L1: rail foot is expand, bare New, apps button, avatar chip. The chip opens the account menu OVER itself (4 pt clear, its leading edge), as the Mac. REMOVED in L1 because the Mac's rail has none: the rail's Pair devices (phone) button; Pair devices stays in Settings. Missing: routines badge (SH-067), update pill (App Store). (was: L1: rail foot is expand, bare New, apps button, avatar chip; the avatar opens the account menu. Missing: routines badge (SH-067), update pill (App Store).)"
   },
   {
    "id": "SH-071",
@@ -1353,7 +1353,7 @@
    "lot": "L1",
    "alsoLots": [],
    "verifiedAt": "1ef1a82390",
-   "note": "L1: order and hairline groups as the Mac (usage / my-profile, pages / settings, help / archived / switch, sign-out). No docked \"above my name\" mode. PENDING: the Inbox row PR #7057 adds on the Mac was not on origin/main when L1 was written; add its twin when it lands. (was: iPad opens upward as a custom panel. No docked \"above my name\" mode. Order and hairlines differ (see header of this section).)"
+   "note": "Rounds 4 and 7: the Mac's menu family on the shell's menus (14/20 rows of 32 pt, 10 pt row corners, 16 pt surface, glyph 16 in 18 at 64 %, no shadow on dark, menu-look.ts #4157); the account row wears the soft fill while its menu is open (#4156); My apps wears AppWindow. Sign out shows for an organization server only, as on the Mac, under its own catalog key (the phone's \"Sign out\" keeps its words, D-20261209-054). My profile's toolbar menu, which the iPhone draws too, keeps its former metrics. No docked \"above my name\" mode. PENDING: the Inbox row of PR #7057. (was: L1: order and hairline groups as the Mac (usage / my-profile, pages / settings, help / archived / switch, sign-out). No docked \"above my name\" mode. PENDING: the Inbox row PR #7057 adds on the Mac was not on origin/main when L1 was written; add its twin when it lands.)"
   },
   {
    "id": "SH-101",
@@ -2935,8 +2935,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Floating 52 pt bar with centred pill and right controls exists. The \"title at left\" option is not in Swift (no `conversationHeader` or equivalent found). The Mac draws `ChatEdgeFade` top (opaque ground band plus 24 px fade); `ChatView.swift` ~1030 says \"the desktop's header floats over the transcript, unfaded\"."
+   "verifiedAt": "1ef1a82390",
+   "note": "Rounds 3 and 6: 56 pt bar, the right controls end 36 pt from the edge, `ChatEdgeFade` top ported (`DesktopChatTopFade`: the band in the chat's ground, 24 pt fade). Still missing: the \"title at left\" option. (was: Floating 52 pt bar with centred pill and right controls exists. The \"title at left\" option is not in Swift (no `conversationHeader` or equivalent found). The Mac draws `ChatEdgeFade` top (opaque ground band plus 24 px fade); `ChatView.swift` ~1030 says \"the desktop's header floats over the transcript, unfaded\".)"
   },
   {
    "id": "CV-H02",
@@ -2979,11 +2979,11 @@
     "ChatViewHeader.tsx"
    ],
    "swift": [],
-   "verdict": "MISSING",
-   "lot": "L1",
+   "verdict": "SAME",
+   "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Swift header has More options, threads, dev pods, new topic only. Reachable instead by the pill and Cmd-. (`keyboardShortcut(\".\")`). Hidden in remote-client on the Mac."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 3: the bot panel's round toggle (PanelRight) sits before More options, lit while the panel is open, as ChatViewHeader.tsx `botPanelButton`. (was: Swift header has More options, threads, dev pods, new topic only. Reachable instead by the pill and Cmd-. (`keyboardShortcut(\".\")`). Hidden in remote-client on the Mac.)"
   },
   {
    "id": "CV-H05",
@@ -2998,8 +2998,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad has Copy as Markdown, Export > Download as .md (share sheet), Split right, Split down (opens a second window scene, `DesktopConversationWindow`), Inspector. Missing: Export the bot (.zip) here (bot zip lives in `Features/BotZip`), Open the Data window, Clear chat (iPad has a separate New topic circle instead), Leave group. Labels n/m 11/16 (misses are toast texts and Clear chat, Data window). Harness id `chat-export-menu`. Inspector row hidden in remote-client on the Mac."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 3: Clear chat is the menu's first row while threads are off (ExportTranscriptMenu `onClearChat`). iPad has Copy as Markdown, Export > Download as .md, Split right, Split down, Inspector. Still missing: Export the bot (.zip) here, Open the Data window, Leave group. (was: iPad has Copy as Markdown, Export > Download as .md (share sheet), Split right, Split down (opens a second window scene, `DesktopConversationWindow`), Inspector. Missing: Export the bot (.zip) here (bot zip lives in `Features/BotZip`), Open the Data window, Clear chat (iPad has a separate New topic circle instead), Leave group. Labels n/m 11/16 (misses are toast texts and Clear chat, Data window). Harness id `chat-export-menu`. Inspector row hidden in remote-client on the Mac.)"
   },
   {
    "id": "CV-H06",
@@ -3030,8 +3030,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad: 32 pt circle, square-pen glyph, only when threads are off; fresh empty draft. The Mac folding rule is by container width; the iPad button never carries a label so there is no fold. The Mac \"New thread\" with folder and confidential kind (`NewThreadButton kind`) is in the picker on the iPad (CV-F10)."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 3: REMOVED from the chat header because the Mac has no such button (the owner, 2026-11-06: Clear chat is the first row of More options, \"never a separate header button\"); the same action is that row now (CV-H05). `DesktopNewTopicButton` stays in the file. The Mac \"New thread\" with folder and confidential kind is in the picker on the iPad (CV-F10). (was: iPad: 32 pt circle, square-pen glyph, only when threads are off; fresh empty draft. The Mac folding rule is by container width; the iPad button never carries a label so there is no fold. The Mac \"New thread\" with folder and confidential kind (`NewThreadButton kind`) is in the picker on the iPad (CV-F10).)"
   },
   {
    "id": "CV-H08",
@@ -3159,8 +3159,8 @@
    "verdict": "PARTIAL",
    "lot": "L2",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Column, row gap and earlier-topic sections exist. Labels of `stream.tsx`/`ChatViewShell.tsx`: \"Show earlier messages of this topic\", \"Show later messages\", \"This topic could not be loaded\", \"Loading earlier messages\" not found in Swift (the iPad uses its own earlier-topic header text)."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 6: the column is 960 pt inside its 16 pt gutters (it was 968). Column, row gap and earlier-topic sections exist. Labels \"Show earlier messages of this topic\", \"Show later messages\", \"This topic could not be loaded\", \"Loading earlier messages\" not found in Swift. (was: Column, row gap and earlier-topic sections exist. Labels of `stream.tsx`/`ChatViewShell.tsx`: \"Show earlier messages of this topic\", \"Show later messages\", \"This topic could not be loaded\", \"Loading earlier messages\" not found in Swift (the iPad uses its own earlier-topic header text).)"
   },
   {
    "id": "CV-T02",
@@ -3177,8 +3177,8 @@
    "verdict": "SAME",
    "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Metrics measured from the desktop DOM (13/20, 12x7, 18 pt corners, cap 560); harness ids `chat-top`, `chat-markdown`. Look not re-run here."
+   "verifiedAt": "1ef1a82390",
+   "note": "Rounds 1 and 8: 15/22 text (CHAT_BUBBLE_TEXT_CLASS, #4093; it was 13/20), 12x7, 18 pt corners, cap 560; inline code 0.92 em at the mono face's own 0.6 em advance. Measured: main 97.28 % at 1366x1024 (diff-ipad.py, 98 % bar). What is left on the transcript is glyph rasterisation (Chrome and Core Text place and shade glyph edges differently) and the code chip's box (the Mac's is 1.25 em tall with 4 pt corners). (was: Metrics measured from the desktop DOM (13/20, 12x7, 18 pt corners, cap 560); harness ids `chat-top`, `chat-markdown`. Look not re-run here.)"
   },
   {
    "id": "CV-T03",
@@ -4021,13 +4021,13 @@
     "Desktop/DesktopComposer.swift",
     "Desktop/DesktopChat.swift"
    ],
-   "verdict": "SAME",
-   "lot": null,
+   "verdict": "PARTIAL",
+   "lot": "L4",
    "alsoLots": [
     "L4"
    ],
    "verifiedAt": "1ef1a82390",
-   "note": "L1: pill edge is one 0.5 pt line, one subtle step on focus, as the Mac (D-20261209-031); pinned by src/components/ios-composer-edge.test.ts. (was: Measured in `desktop-1376x1032-03-main.json`; wraps below 30 rem like `@max-[30rem]/composer`; placeholders ported (room hint via `desktopRoomHint`). Harness ids `chat-composer-draft`. The \"Message ab)"
+   "note": "Rounds 1, 5 and 7: 48 pt under the pill (`--composer-bottom-space`; the Mac's Settings > Appearance > Conversation choice of 16, 48 or 80 is not on the iPad yet), field 14/20, hint in `--composer-placeholder` and \"Message Name · Role\", controls in `--composer-control-*`. L1: pill edge is one 0.5 pt line, one step on focus (D-20261209-031). The headless references draw that 0.5 px line 1 px wide and focused (the Mac focuses the field when a chat opens; the iPad does not raise the keyboard uninvited): about 10,000 px a surface. (was: L1: pill edge is one 0.5 pt line, one subtle step on focus, as the Mac (D-20261209-031); pinned by src/components/ios-composer-edge.test.ts.)"
   },
   {
    "id": "CV-C02",
@@ -4152,8 +4152,8 @@
    "verdict": "PARTIAL",
    "lot": "L4",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad has two circles (dictation, call), no mode memory, no menu, no mic or language chooser. Call help bubble for \"Calls need a realtime voice\" exists."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 5: ONE voice button (ComposerVoiceButton, M-20261125-071): the face of the mode used last (kept on the device), an arrow that opens Voice options with Dictation and Voice conversation. Not on the iPad: the microphone list with its live level and the dictation language (iPadOS picks the microphone and dictates in the system's language). A group keeps its dictation circle and its call circle. (was: iPad has two circles (dictation, call), no mode memory, no menu, no mic or language chooser. Call help bubble for \"Calls need a realtime voice\" exists.)"
   },
   {
    "id": "CV-C09",
@@ -4275,8 +4275,8 @@
    "verdict": "PARTIAL",
    "lot": "L4",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Order editor exists for plus, model, voice; the \"usage\" item cannot exist (no meter)."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 5: the bar keeps the usage item's zero-width slot between the model chip and the voice button, as the Mac's hidden meter does. Order editor exists for plus, model, voice; no meter yet (CV-C14). (was: Order editor exists for plus, model, voice; the \"usage\" item cannot exist (no meter).)"
   },
   {
    "id": "CV-C16",
@@ -4427,8 +4427,8 @@
    "verdict": "PARTIAL",
    "lot": "L4",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Chip with chevron present, same label rule (D-20261126-017). Narrow fold replaced by wrapping. \"Paid by {account}\" absent (labels 0/1)."
+   "verifiedAt": "1ef1a82390",
+   "note": "Round 5: the chip wears its glyph (sliders for a model picked by hand, the mode's glyph for Fast, Expert, Heavy; none under Auto), 13 pt in the secondary ink, a 14 pt chevron. Same label rule (D-20261126-017). Narrow fold replaced by wrapping. \"Paid by {account}\" absent. (was: Chip with chevron present, same label rule (D-20261126-017). Narrow fold replaced by wrapping. \"Paid by {account}\" absent (labels 0/1).)"
   },
   {
    "id": "CV-M02",
@@ -5169,8 +5169,8 @@
    "alsoLots": [
     "L3"
    ],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad card is in the layout stack above the composer, so it pushes the transcript (no float, no blur band, no end-space trick, no per-page overlay). It shows \"? {name} is waiting for your answer\", stepper (`PinnedStepper`), skip for attention cards. Missing: fold to one line, \"See in the conversation\" jump, the one-title row of an approval, bounded inner scroll check not found. iPad approvals are answered in the transcript with a \"Review pending approval\" reminder (same model as the Mac `inlineApprovals`)."
+   "verifiedAt": "1ef1a82390",
+   "note": "Harness surface `chat-pinned-waiting` now draws the real shell (75.8 %). The Mac shows the approval as an INLINE card of the transcript (448 pt, `data-inline-approval`) and floats the pinned card only when that one is off screen; the iPad docks its own full-width card above the composer, which pushes the transcript: about 1,100,000 px on that surface. Missing: fold to one line, \"See in the conversation\" jump, the one-title row of an approval. (was: iPad card is in the layout stack above the composer, so it pushes the transcript (no float, no blur band, no end-space trick, no per-page overlay). It shows \"? {name} is waiting for your answer\", stepper (`PinnedStepper`), skip for attention cards. Missing: fold to one line, \"See in the conversation\" jump, the one-title row of an approval, bounded inner scroll check not found. iPad approvals are answered in the transcript with a \"Review pending approval\" reminder (same model as the Mac `inlineApprovals`).)"
   },
   {
    "id": "CV-K03",

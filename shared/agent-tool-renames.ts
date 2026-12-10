@@ -8,6 +8,22 @@ export const RENAMED_AGENT_TOOLS: Readonly<Record<string, string>> = Object.free
   propose_team_memory: "save_team_memory",
 });
 
+/** Sagax tools that left the list and still answer: never listed, still
+ * callable wherever the tool beside each name is offered, so an engine that
+ * kept an older list, a routine or a skill that names one gets an answer
+ * and never "Unknown tool". */
+export const RETIRED_AGENT_TOOLS: Readonly<Record<string, string>> = Object.freeze({
+  // D-20261209-036: Sagax has one destination, the page; nothing is chosen
+  // any more, and the call answers with the Sagax page
+  choose_page_target: "propose_page",
+});
+
+/** A name that is not listed is still callable: a retired tool, where the
+ * tool that took its place is offered. */
+export function retiredAgentToolCallable(name: string, offered: (name: string) => boolean): boolean {
+  return Object.hasOwn(RETIRED_AGENT_TOOLS, name) && offered(RETIRED_AGENT_TOOLS[name]!);
+}
+
 /** The current name of an agents tool, or the name itself when it was never renamed. */
 export function currentAgentToolName(name: string): string {
   return Object.hasOwn(RENAMED_AGENT_TOOLS, name) ? RENAMED_AGENT_TOOLS[name]! : name;

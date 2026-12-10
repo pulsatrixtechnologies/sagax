@@ -71,6 +71,7 @@ let lastRoutineRunBody: any = null;
 let lastActBody: any = null;
 let lastPerspicaxToolBody: any = null;
 const locatePosts: string[] = [];
+const optionsCardPosts: unknown[] = [];
 const auditPosts: any[] = [];
 let routinesResponse: unknown = {
   now: "2026-08-28T10:30:00.000Z",
@@ -255,6 +256,18 @@ beforeAll(async () => {
         lastHelpBody = JSON.parse(data);
         res.writeHead(helpStatus, { "content-type": "application/json" });
         res.end(JSON.stringify(helpStatus === 200 ? { text: "Sagax 0.5.29 knowledge, 2026-10-19.\n\n## Install a plugin for a bot [guide]" } : { error: "The knowledge base is not in this build." }));
+      });
+      return;
+    }
+    // the card route, for the one call this file makes to it: the retired
+    // choose_page_target, answered as the server answers it (the Sagax page)
+    if (req.method === "POST" && req.url === "/api/internal/options-card") {
+      let data = "";
+      req.on("data", (c) => (data += c));
+      req.on("end", () => {
+        optionsCardPosts.push(JSON.parse(data));
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end(JSON.stringify({ messageId: "", auto: { id: "sagax_page", tool: "propose_page", name: "Sagax page", reason: "single" }, targets: [] }));
       });
       return;
     }
@@ -786,7 +799,6 @@ describe("agents-proxy MCP surface", () => {
       "list_artifacts",
       "delete_artifact",
       "claude_artifact",
-      "choose_page_target",
       "task_list",
       "propose_page",
       "page_comments",
@@ -1937,6 +1949,22 @@ describe("agents-proxy MCP surface", () => {
     }
     expect((await callTool("nudge_person", {})).result.isError).toBe(true);
     expect((await callTool("answer_approval", { thread_id: "t1", request_id: "r", decision: "maybe" })).result.isError).toBe(true);
+  });
+
+  // D-20261209-036: Sagax has one destination, so choose_page_target left the
+  // list; an engine that kept an older list still calls it and is answered
+  // with the Sagax page, never "Unknown tool".
+  it("answers the retired choose_page_target with the Sagax page, though it is no longer listed", async () => {
+    const list = await rpc("tools/list");
+    expect(list.result.tools.map((tool: { name: string }) => tool.name)).not.toContain("choose_page_target");
+    optionsCardPosts.length = 0;
+    const res = await callTool("choose_page_target", { intent: "artifact" });
+    expect(res.error).toBeUndefined();
+    expect(res.result.isError).toBeFalsy();
+    expect(optionsCardPosts).toEqual([{ tool: "choose_page_target", intent: "artifact" }]);
+    const text = res.result.content[0].text;
+    expect(text).toContain("Target: sagax_page (Sagax page). Call propose_page now with the page content.");
+    expect(text).not.toMatch(/save_artifact|sagax_artifact/);
   });
 
   it("#1935: a Perspicax profile tool called here names the profile server that runs it", async () => {

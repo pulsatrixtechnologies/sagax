@@ -133,7 +133,7 @@ export function confidentialInternalRefusal(path: string, method: string): { err
   const error = what === "peer"
     ? CONFIDENTIAL_PEER_REFUSED
     : what === "artifact"
-    ? "This is a confidential thread: no artifact is saved from it. Give the result here in the conversation instead."
+    ? "This is a confidential thread: no page is saved from it. Give the result here in the conversation instead."
     : what === "routine"
     ? "This is a confidential thread: no routine can be created from it. Ask the person to set the routine up from an ordinary thread."
     : what === "skill"

@@ -25,7 +25,7 @@ import {
   resolveTranscriptWindow,
   tailWindowStart,
 } from "@/lib/transcript-window";
-import { registerTranscriptPosition, type TranscriptPosition } from "@/lib/transcript-position";
+import { useTranscriptReturn } from "@/hooks/use-transcript-return";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 
 export const AUTO_EXPAND_TOP_THRESHOLD = 250;
@@ -245,28 +245,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     expandingRef.current = false;
   }, [transcriptWindow.start, oldestId, transcriptKey]);
 
-  const [returnPosition, setReturnPosition] = useState<TranscriptPosition | null>(null);
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (!element) return;
-    return registerTranscriptPosition(element, {
-      capture: () => ({ ...transcriptWindow, top: element.scrollTop, following: followRef.current }),
-      restore: (position) => {
-        if (position.key !== transcriptKey) return false;
-        setBottomFollow(position.following);
-        setTranscriptWindow({ key: transcriptKey, start: position.start, end: position.end });
-        setReturnPosition(position);
-        return true;
-      },
-    });
-  }, [transcriptKey, transcriptWindow, setBottomFollow]);
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (!element || returnPosition?.key !== transcriptKey) return;
-    element.scrollTop = returnPosition.top;
-    previousScrollTop.current = element.scrollTop;
-    setReturnPosition(null);
-  }, [returnPosition, transcriptKey]);
+  useTranscriptReturn({ scrollRef, transcriptKey, transcriptWindow, setTranscriptWindow, followRef, setBottomFollow, previousScrollTop });
 
   const showEarlier = () => {
     holdRowForPrepend();

@@ -545,6 +545,12 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           : json(res, decision.status, { error: decision.error });
       }
     }
+    // A named thread that is not this bot's comes back from routeThreadId as
+    // written: nothing below reads or writes it (a call mark, /feedback,
+    // /goal status and stop answer before the send's own check further down).
+    if (!store.taskByThread(bot.id, threadId)) {
+      return json(res, 409, { error: "the bot switched tasks before it could receive the message" });
+    }
     // While the thread is on a live call, every send to it is a call turn,
     // marked or not (typed words, a retry, an old page): server state,
     // not only the page's mark (server/voice/voice-call-session.ts).

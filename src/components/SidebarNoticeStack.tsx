@@ -3,6 +3,7 @@ import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Bell, CircleAlert, KeyRound, Lightbulb, Sparkles, X } from "lucide-react";
 import { useConnectionNotice } from "@/lib/connection-notice";
 import { limitLine, useEngineLimits } from "@/lib/limit-resets";
+import { dismissLimitNotice, limitNoticeDismissed } from "@/lib/limit-notice-dismissals";
 import { useMyEngines } from "@/lib/perspicax-org";
 import { useUpdaterState } from "@/lib/updater";
 import { openUpdatePrompt, requestUpdateCheck } from "@/lib/update-prompt";
@@ -83,11 +84,12 @@ function useSidebarNotices(): Notice[] {
       dismiss: () => hide(id) });
   }
   for (const limit of limits) {
-    if (!limit.blocked) continue;
-    const id = `limit:${limit.engine}:${limit.resetsAt ?? ""}`;
+    // Closed per account and window, kept across refreshes and restarts (M-20261209-042); the id is the account.
+    if (!limit.blocked || limitNoticeDismissed(limit)) continue;
+    const id = `limit:${limit.engine}`;
     notices.push({ id, family: "fix", title: limitLine(limit), suspended: settings,
       action: { label: t("settings.section.usage"), run: () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }) },
-      dismiss: () => hide(id) });
+      dismiss: () => { dismissLimitNotice(limit); hide(id); } });
   }
   if (update?.status === "downloaded" || update?.status === "error") {
     const ready = update.status === "downloaded";

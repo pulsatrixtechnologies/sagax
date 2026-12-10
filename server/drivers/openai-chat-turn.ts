@@ -65,7 +65,8 @@ export type OpenAIChatSendTurnDeps<Config> = {
   active: Map<string, OpenAIChatActiveTurn>;
   warmThreads: Set<string>;
   warmToolSessions: WarmToolSessions;
-  messagesFor: (turn: SendTurnInput) => OpenAIChatMessage[];
+  /** The request of a turn; `apiKey` is the key its calls go out under, the account a later replay is matched on. */
+  messagesFor: (turn: SendTurnInput, apiKey: string) => OpenAIChatMessage[];
   unsupportedModels: Set<string>;
   nextModel: (tried: ReadonlySet<string>) => string | undefined;
   sessionGrants: Map<string, Set<string>>;
@@ -77,6 +78,8 @@ export type OpenAIChatSendTurnDeps<Config> = {
   seesImages: (turn: SendTurnInput) => boolean;
   /** The fresh time for this model call, a trailing line sent once and never kept (openai-chat.ts). */
   clockLine?: (turn: SendTurnInput) => OpenAIChatMessage | null;
+  /** How the turn ended and what its last request carried after the person's message (openai-chat-replay.ts). */
+  turnEnded?: (input: { request: OpenAIChatMessage; rounds: readonly OpenAIChatMessage[]; model: string; ok: boolean; cachedInput?: number }) => void;
 };
 
 /** One OpenAI-compatible chat-completions turn (tools, steers, model fallback). */
@@ -308,6 +311,7 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
       if (handoffPath) emit({ ...base(turn.threadId, turnId), type: "cap.exhausted", handoffPath, reason: continuable });
     }
   }
+  ctx.deps.turnEnded?.({ request, rounds: messages.slice(messages.indexOf(request) + 1), model, ok, ...(cachedInput !== undefined ? { cachedInput } : {}) });
   if (active.get(turn.threadId) === turnEntry) active.delete(turn.threadId);
   emit({ ...base(turn.threadId, turnId), type: "turn.completed", ok, stopReason, cost: costUsd,
     ...(hasUsage && (options.includeUsageInCompleted || seenCalls.size) ? {
@@ -796,7 +800,7 @@ export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Con
     const reused = warmThreads.has(turn.threadId);
     if (turn.keepWarm === true) rememberWarm(turn.threadId);
     const abort = new AbortController();
-    const messages = messagesFor(turn);
+    const messages = messagesFor(turn, apiKey);
     // This turn's own request: a smaller resend (chat-size-limit.ts) keeps it whole.
     const request = messages.at(-1)!;
     const retainImages = chatImageBudget();

@@ -103,6 +103,13 @@ export function smallerResend(
   let taken = 0;
   for (; taken < steps.length && total > target; taken++) steps[taken]!();
   if (!taken) return null;
+  // A turn replayed as sent keeps its tool rounds (openai-chat-replay.ts): a result whose call was dropped goes with it.
+  for (let index = 0; index < requestAt; index++) {
+    if (out[index]?.role !== "tool") continue;
+    let call = index - 1;
+    while (call >= 0 && messages[call]!.role === "tool") call--;
+    if (call >= 0 && out[call] === null) replace(index, null);
+  }
   const dropped = out.slice(0, requestAt).filter((message) => message === null).length;
   const firstDropped = out.indexOf(null);
   const kept = out.flatMap((message, index) => [

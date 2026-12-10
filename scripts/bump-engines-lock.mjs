@@ -126,27 +126,33 @@ export async function planBumps(lock, latestOf, group = "all") {
 }
 
 /** The lock's text with each bump's version and integrity replaced in that
- * engine's own entry, every other byte as it was. */
+ * engine's own entry, every other byte as it was. A bump that does not fit says
+ * which entry of the list it is, by its index, with a fixed reason (#5959
+ * point 3): what the plan holds is its own text, never shown here. */
 export function applyBumps(text, bumps) {
+  const list = Array.isArray(bumps) ? bumps : [];
+  const refuse = (index, why) => {
+    throw new Error(`plan entry ${index}: ${why}`);
+  };
   let out = text;
-  for (const bump of bumps) {
+  for (const [index, bump] of list.entries()) {
     const start = out.indexOf(`"id": "${bump.id}"`);
-    if (start < 0) throw new Error(`${bump.id} is not in the lock`);
+    if (start < 0) refuse(index, "not in the lock");
     const nextEntry = out.indexOf(`"id": "`, start + 1);
     const end = nextEntry < 0 ? out.length : nextEntry;
     let entry = out.slice(start, end);
     const version = `"version": "${bump.from}"`;
-    if (!entry.includes(version)) throw new Error(`${bump.id}: no ${version} in its entry`);
+    if (!entry.includes(version)) refuse(index, "its entry has no version to move");
     entry = entry.replace(version, `"version": "${bump.to}"`);
     const integrity = /"integrity": "[^"]*"/;
-    if (!integrity.test(entry)) throw new Error(`${bump.id}: no integrity in its entry`);
+    if (!integrity.test(entry)) refuse(index, "its entry has no integrity");
     entry = entry.replace(integrity, `"integrity": "${bump.integrity}"`);
     out = out.slice(0, start) + entry + out.slice(end);
   }
   const parsed = JSON.parse(out);
-  for (const bump of bumps) {
+  for (const [index, bump] of list.entries()) {
     const engine = parsed.engines.find((candidate) => candidate.id === bump.id);
-    if (engine?.version !== bump.to || engine.integrity !== bump.integrity) throw new Error(`${bump.id}: the lock did not take the bump`);
+    if (engine?.version !== bump.to || engine.integrity !== bump.integrity) refuse(index, "the lock did not take the bump");
   }
   return out;
 }

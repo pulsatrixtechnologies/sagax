@@ -65,6 +65,26 @@ describe("agents tools listed by family", () => {
     expect(merged.find((tool) => tool.name === "cloud_agents")?._meta).toEqual({ "anthropic/alwaysLoad": false });
   });
 
+  // [D-20261210-015] One loaded family tool used to carry a deferred member's
+  // description and arguments into every Claude call (conversation_history
+  // loaded session_read, skills loaded skill_manage).
+  it("never loads a deferred member inside a loaded family: it stays deferred by its own name", () => {
+    const defer = { "anthropic/alwaysLoad": false };
+    const search = { name: "session_search", description: "Search.", inputSchema: { type: "object", properties: { query: { type: "string" } } } };
+    const read = { name: "session_read", description: "Read.", inputSchema: { type: "object", properties: { session_id: { type: "string" } } }, _meta: defer };
+    expect(mergeByAction([search, read])).toEqual([search, read]);
+    const both = [{ ...search, _meta: defer }, read];
+    expect(mergeByAction(both).map((tool) => [tool.name, tool._meta])).toEqual([["conversation_history", defer]]);
+    expect(mergeByAction([search, { ...read, _meta: undefined }]).map((tool) => tool.name)).toEqual(["conversation_history"]);
+    for (const known of [undefined, { core: "used" as const, pinned: new Set<string>() }]) {
+      const profile = catalogProfileFromEnv(FULL.direct);
+      const marked = withDeferredRareTools(availableTools(profile), { ...profile, knownUse: known });
+      const loaded = mergeByAction(marked).filter((tool) => tool._meta?.["anthropic/alwaysLoad"] !== false);
+      const loadedNames = loaded.flatMap((tool) => Object.hasOwn(MERGED_AGENT_TOOLS, tool.name) ? (tool.inputSchema as { properties: { tool: { enum: string[] } } }).properties.tool.enum : [tool.name]);
+      expect(loadedNames.sort()).toEqual(marked.filter((tool) => tool._meta?.["anthropic/alwaysLoad"] !== false).map((tool) => tool.name).sort());
+    }
+  });
+
   it("reads a family call everywhere as the tool it runs, and refuses one that names none", () => {
     expect(readMergedCall("artifacts", { tool: "delete_artifact", artifact_id: "a1" }))
       .toEqual({ kind: "call", tool: "delete_artifact", arguments: { artifact_id: "a1" } });

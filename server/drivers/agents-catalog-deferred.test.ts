@@ -11,6 +11,7 @@ import { childEnv } from "../testing/omb-env.ts";
 import { waitForExit } from "../testing/cleanup.ts";
 import { availableTools, catalogProfileFromEnv, COMPACT_CORE_AGENT_TOOL_NAMES, DEFERRED_AGENT_TOOL_NAMES, knownUseFromEnv, withCompactNativeDeferral, withDeferredRareTools } from "./agents-catalog.ts";
 import { mergeByAction } from "./agents-merged.ts";
+import { MERGED_AGENT_TOOLS } from "../../shared/merged-agent-tools.ts";
 
 const PROXY = join(dirname(fileURLToPath(import.meta.url)), "agents-proxy.ts");
 const EVERYTHING = {
@@ -19,6 +20,11 @@ const EVERYTHING = {
   SAGAX_ROUTE_MESSAGES: "1", SAGAX_SINGLE_STREAM: "1", SAGAX_GROUP_MEMORY: "1", SAGAX_MEMORY_ENABLED: "1",
   SAGAX_PHONE_TOOLS: "location,status,health_read,health_write",
 };
+
+/** The tools a listing offers, a merged family read as the tools it runs: a family
+ * splits where its members are deferred unlike each other (agents-merged.ts). */
+const offeredNames = (tools: ReadonlyArray<{ name: string; inputSchema?: unknown }>): string[] => tools.flatMap((tool) =>
+  Object.hasOwn(MERGED_AGENT_TOOLS, tool.name) ? (tool.inputSchema as { properties: { tool: { enum: string[] } } }).properties.tool.enum : [tool.name]);
 
 /** The tools at the heart of a chat turn: never behind a search step. */
 const ALWAYS_LOADED = [
@@ -145,6 +151,64 @@ describe("deferred rare agents tools", () => {
     }
   }, 60_000);
 
+  // [D-20261210-015] Claude Code gets the loaded part of the catalog up front and
+  // nothing else: no deferred tool rides inside a loaded family tool. Every
+  // other tool stays listed by name and is one ToolSearch step from a call by
+  // its own name (cards, memory, pages, connectors and routines included).
+  it("loads exactly the catalog's loaded part and keeps every tool one search away (D-20261210-015)", async () => {
+    for (const known of [undefined, JSON.stringify({ core: "used", pinned: [] })]) {
+      const env = { ...EVERYTHING, SAGAX_ROOM_TURN: "1", SAGAX_DEFER_RARE_TOOLS: "1", SAGAX_MERGED_TOOLS: "1", ...(known ? { SAGAX_DEFER_KNOWN_USE: known } : {}) };
+      const profile = catalogProfileFromEnv(env);
+      const decided = withDeferredRareTools(availableTools(profile), { ...profile, knownUse: knownUseFromEnv(env) });
+      const listed = await listTools(env);
+      const loaded = offeredNames(listed.filter((tool) => tool._meta?.["anthropic/alwaysLoad"] !== false)).sort();
+      expect(loaded, String(known)).toEqual(decided.filter((tool) => tool._meta?.["anthropic/alwaysLoad"] !== false).map((tool) => tool.name).sort());
+      // Nothing dropped: every catalog tool is listed by its own name or as an action of its family.
+      expect(offeredNames(listed).sort()).toEqual(decided.map((tool) => tool.name).sort());
+      for (const name of ["show_widget", "ask_choice", "memory_update", "memory_search", "list_routines", "run_routine", "propose_routine", "propose_page", "page_records", "connectors", "call_connector", "open_connector_setup", "session_read", "skill_manage"]) {
+        expect(offeredNames(listed), name).toContain(name);
+      }
+    }
+    // The member a loaded family used to carry is now its own deferred entry.
+    const listed = await listTools({ ...EVERYTHING, SAGAX_DEFER_RARE_TOOLS: "1", SAGAX_MERGED_TOOLS: "1" });
+    expect(listed.find((tool) => tool.name === "session_read")?._meta).toEqual({ "anthropic/alwaysLoad": false });
+    expect(listed.find((tool) => tool.name === "session_search")?._meta).toBeUndefined();
+    expect(listed.some((tool) => tool.name === "conversation_history")).toBe(false);
+  }, 60_000);
+
+  it("runs a deferred tool called by its own name, as after one ToolSearch step (D-20261210-015)", async () => {
+    const env = { ...EVERYTHING, SAGAX_DEFER_RARE_TOOLS: "1", SAGAX_MERGED_TOOLS: "1" };
+    const child = spawn(process.execPath, [PROXY], { env: { ...childEnv(), SAGAX_HARNESS_URL: "http://127.0.0.1:9", SAGAX_COMMS_TOKEN: "t", ...env, SAGAX_CATALOG_BRIDGE: "0" }, stdio: ["pipe", "pipe", "inherit"] });
+    try {
+      const replies = new Map<number, any>();
+      let buf = "";
+      child.stdout!.on("data", (chunk) => {
+        buf += chunk;
+        for (const line of buf.split("\n").slice(0, -1)) { try { const message = JSON.parse(line); replies.set(message.id, message); } catch { /* not a frame */ } }
+        buf = buf.slice(buf.lastIndexOf("\n") + 1);
+      });
+      const ask = async (id: number, method: string, params: unknown) => {
+        child.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+        for (const deadline = Date.now() + 20_000; !replies.has(id);) {
+          if (Date.now() > deadline) throw new Error(`${method} timed out`);
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return replies.get(id);
+      };
+      const tools = (await ask(1, "tools/list", {})).result.tools as Array<{ name: string; _meta?: Record<string, unknown> }>;
+      for (const name of ["session_read", "propose_page", "connectors"]) {
+        expect(tools.find((tool) => tool.name === name)?._meta, name).toEqual({ "anthropic/alwaysLoad": false });
+        // The call reaches the tool (here the harness is down), never "Unknown tool".
+        const reply = await ask(2 + tools.findIndex((tool) => tool.name === name), "tools/call", { name, arguments: {} });
+        expect(reply.error, name).toBeUndefined();
+        expect(JSON.stringify(reply.result), name).not.toContain("Unknown tool");
+      }
+    } finally {
+      child.stdin!.end();
+      await waitForExit(child, { signal: "SIGTERM" });
+    }
+  }, 30_000);
+
   // #2037: when the bot's agents use is known, native tool search defers
   // every tool outside the chat-turn core and the bot's own pins. Every
   // name stays listed; a bot with little use keeps DEFERRED_AGENT_TOOL_NAMES.
@@ -183,7 +247,9 @@ describe("deferred rare agents tools", () => {
       const pins = JSON.stringify({ core: "used", pinned: ["api_list"] });
       const before = await listTools({ ...EVERYTHING, SAGAX_DEFER_RARE_TOOLS: "1", SAGAX_MERGED_TOOLS: "1" });
       const after = await listTools({ ...EVERYTHING, SAGAX_DEFER_RARE_TOOLS: "1", SAGAX_MERGED_TOOLS: "1", SAGAX_DEFER_KNOWN_USE: pins });
-      expect(after.map((tool) => tool.name)).toEqual(before.map((tool) => tool.name));
+      // D-20261210-015: a family splits where known use defers its members
+      // unlike each other, so the names compare as the tools they run.
+      expect(offeredNames(after).sort()).toEqual(offeredNames(before).sort());
       const beforeLoaded = before.filter((tool) => tool._meta?.["anthropic/alwaysLoad"] !== false);
       const afterLoaded = after.filter((tool) => tool._meta?.["anthropic/alwaysLoad"] !== false);
       expect(afterLoaded.length).toBeLessThan(beforeLoaded.length);
@@ -199,7 +265,8 @@ describe("deferred rare agents tools", () => {
       const before = mergeByAction(withDeferredRareTools(tools, { coordinating: false }));
       const after = mergeByAction(withDeferredRareTools(tools, { coordinating: false, knownUse: { core: "used", pinned: new Set() } }));
       expect(size(after)).toBeLessThan(size(before));
-      expect(after.map((tool) => tool.name).sort()).toEqual(before.map((tool) => tool.name).sort());
+      // D-20261210-015: compared as the tools they run (a family splits by deferral).
+      expect(offeredNames(after).sort()).toEqual(offeredNames(before).sort());
     });
   });
 

@@ -33,6 +33,17 @@ function annotationsOf(members: readonly Tool[]): Record<string, unknown> | unde
   return { readOnlyHint: all("readOnlyHint"), destructiveHint: any("destructiveHint"), idempotentHint: all("idempotentHint"), openWorldHint: any("openWorldHint") };
 }
 
+const deferred = (tool: Tool) => tool._meta?.["anthropic/alwaysLoad"] === false;
+
+/** [D-20261210-015] A family whose members are deferred unlike each other
+ * (agents-catalog.ts withDeferredRareTools) merges its loaded members only: one
+ * loaded family tool would carry a deferred member's description and arguments
+ * into every model call. Each deferred member stays listed by its own name,
+ * still deferred, one tool search away. */
+function loadedAlike(members: readonly Tool[]): boolean {
+  return members.every(deferred) || !members.some(deferred);
+}
+
 /** Deferred behind tool search only when every member was. */
 function metaOf(members: readonly Tool[]): Record<string, unknown> | undefined {
   const first = JSON.stringify(members[0]?._meta ?? null);
@@ -81,8 +92,9 @@ function familyTool(family: string, members: readonly Tool[]): Tool {
 }
 
 /** The listing with each family's offered tools as one tool, placed where
- * its first offered tool was. A family with one tool offered, or a tool
- * whose argument clashes with another member's, stays listed by its own name. */
+ * its first offered tool was. A family with one tool offered, a tool
+ * whose argument clashes with another member's, or a deferred member of a
+ * family with loaded ones (loadedAlike), stays listed by its own name. */
 export function mergeByAction<T extends Tool>(tools: readonly T[]): Array<T | Tool> {
   const byFamily = new Map<string, T[]>();
   for (const tool of tools) {
@@ -98,6 +110,9 @@ export function mergeByAction<T extends Tool>(tools: readonly T[]): Array<T | To
       members.push(tool);
       byFamily.set(family, members);
     }
+  }
+  for (const [family, members] of byFamily) {
+    if (!loadedAlike(members)) byFamily.set(family, members.filter((tool) => !deferred(tool)));
   }
   const merged = new Set<string>();
   const out: Array<T | Tool> = [];

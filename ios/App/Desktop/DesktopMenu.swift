@@ -77,8 +77,8 @@ enum DesktopMenuStyle {
         }
     }
 
-    // the account menu: 32 pt a row with the 2 pt gap, as measured on 11
-    var rowHeight: CGFloat { 30 }
+    // `MENU_ROW_SHAPE` (menu-look.ts, #4157): every row of the menu family is 32 pt
+    var rowHeight: CGFloat { 32 }
     var iconSize: CGFloat {
         switch self {
         case .profile: 18
@@ -111,8 +111,20 @@ struct DesktopMenuPanel: View {
     /// A submenu to open at once (guided tour: Tools).
     var expandSubmenu: String? = nil
     var minimumRowHeight: CGFloat? = nil
+    /// The metrics this panel had before the Mac's menu family (13/18 rows of
+    /// 30 pt): My profile's toolbar menu, which the iPhone draws too, keeps
+    /// them so the phone shows what it showed [D-20261209-054].
+    var legacy = false
     let dismiss: () -> Void
     @State private var openSubmenuId: String?
+
+    private var rowHeight: CGFloat { legacy ? 30 : style.rowHeight }
+    /// `rounded-2xl` (16) on the surface and `rounded-[10px]` on a row; a
+    /// square skin (Hibou 98, radius 0) keeps its square corners.
+    private var surfaceRadius: CGFloat { legacy ? max(theme.radiusXl, 0) : (theme.radiusXl <= 0 ? 0 : 16) }
+    private var rowRadius: CGFloat { legacy ? 6 : (theme.radiusXl <= 0 ? 0 : 10) }
+    /// `--menu-hairline`: 10 % of the ink, 12 % on the light skins.
+    private var edge: Color { legacy ? theme.border : theme.ink.opacity(theme.dark ? 0.10 : 0.12) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -120,15 +132,17 @@ struct DesktopMenuPanel: View {
                 row(entry)
             }
         }
-        // p-1.5 inside the 1 pt border
+        // `MENU_SURFACE`: p-1.5 inside the 1 pt hairline (10 % of the ink,
+        // 12 % on the light skins), 16 pt corners, no shadow on the dark
+        // skins (`--menu-shadow: none`), three soft layers on the light ones
         .padding(7)
         .frame(width: style.width, alignment: .leading)
-        .background(theme.elevated, in: RoundedRectangle(cornerRadius: max(theme.radiusXl, 0), style: .continuous))
+        .background(theme.elevated, in: RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: max(theme.radiusXl, 0), style: .continuous)
-                .strokeBorder(theme.border, lineWidth: 1)
+            RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
+                .strokeBorder(edge, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(theme.dark ? 0.45 : 0.16), radius: 16, y: 8)
+        .modifier(DesktopMenuShadow(legacy: legacy, radius: 16, y: 8))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityIdentifier("desktop-menu")
@@ -157,7 +171,7 @@ struct DesktopMenuPanel: View {
                     .frame(minHeight: minimumRowHeight)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(DesktopMenuRowStyle(radius: 6))
+            .buttonStyle(DesktopMenuRowStyle(radius: rowRadius))
             .disabled(entry.disabled)
             .accessibilityIdentifier("desktop-menu.\(entry.id)")
             .modifier(DesktopMenuTourAnchor(entry.tourAnchor))
@@ -169,7 +183,7 @@ struct DesktopMenuPanel: View {
             } label: {
                 label(entry, chevron: true)
             }
-            .buttonStyle(DesktopMenuRowStyle(radius: 6))
+            .buttonStyle(DesktopMenuRowStyle(radius: rowRadius))
             .disabled(entry.disabled || children.isEmpty)
             .accessibilityIdentifier("desktop-menu.\(entry.id)")
             .modifier(DesktopMenuTourAnchor(entry.tourAnchor))
@@ -193,7 +207,7 @@ struct DesktopMenuPanel: View {
                     } label: {
                         label(child, chevron: false)
                     }
-                    .buttonStyle(DesktopMenuRowStyle(radius: 6))
+                    .buttonStyle(DesktopMenuRowStyle(radius: rowRadius))
                     .disabled(child.disabled)
                     .accessibilityIdentifier("desktop-menu.\(child.id)")
                     .modifier(DesktopMenuTourAnchor(child.tourAnchor))
@@ -202,12 +216,12 @@ struct DesktopMenuPanel: View {
         }
         .padding(7)
         .frame(width: style.width, alignment: .leading)
-        .background(theme.elevated, in: RoundedRectangle(cornerRadius: max(theme.radiusXl, 0), style: .continuous))
+        .background(theme.elevated, in: RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: max(theme.radiusXl, 0), style: .continuous)
-                .strokeBorder(theme.border, lineWidth: 1)
+            RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
+                .strokeBorder(edge, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(theme.dark ? 0.45 : 0.16), radius: 12, y: 6)
+        .modifier(DesktopMenuShadow(legacy: legacy, radius: 12, y: 6))
     }
 
     private struct DesktopMenuTourAnchor: ViewModifier {
@@ -225,15 +239,25 @@ struct DesktopMenuPanel: View {
 
     private func label(_ entry: DesktopMenuEntry, chevron: Bool) -> some View {
         let tint = entry.danger ? theme.danger : theme.ink
-        return HStack(spacing: 8) {
+        // `MENU_ROW_SHAPE` and `.menu-glyph`: 14/20, a 16 pt glyph (stroke
+        // 1.5) in its 18 pt slot at 64 % of the ink (66 % on the light
+        // skins), 6 pt before the label [M-20261209-044]
+        let textSize: CGFloat = legacy ? 13 : 14, lineHeight: CGFloat = legacy ? 18 : 20
+        return HStack(spacing: legacy ? 8 : 6) {
             if let icon = entry.icon {
-                DesktopIconView(icon: icon, size: style.iconSize)
-                    .frame(width: style.iconBox, height: style.iconBox)
+                if legacy {
+                    DesktopIconView(icon: icon, size: style.iconSize)
+                        .frame(width: style.iconBox, height: style.iconBox)
+                } else {
+                    DesktopIconView(icon: icon, size: 16, strokeWidth: 1.5)
+                        .foregroundStyle(entry.danger ? theme.danger : theme.ink.opacity(theme.dark ? 0.64 : 0.66))
+                        .frame(width: 18, height: 18)
+                }
             }
-            DesktopLineText(text: entry.title, size: 13, color: tint, lineHeight: 18)
+            DesktopLineText(text: entry.title, size: textSize, color: tint, lineHeight: lineHeight)
             Spacer(minLength: 0)
             if let value = entry.value {
-                DesktopLineText(text: value, size: 13, color: theme.inkSecondary, lineHeight: 18)
+                DesktopLineText(text: value, size: textSize, color: theme.inkSecondary, lineHeight: lineHeight)
             }
             if let shortcut = entry.shortcut {
                 DesktopLineText(text: shortcut, size: 11, color: theme.inkSecondary, lineHeight: 11)
@@ -242,16 +266,38 @@ struct DesktopMenuPanel: View {
                     .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
             }
             if chevron {
-                DesktopIconView(icon: .chevronRight, size: 14)
-                    .foregroundStyle(theme.inkSecondary)
+                if legacy {
+                    DesktopIconView(icon: .chevronRight, size: 14)
+                        .foregroundStyle(theme.inkSecondary)
+                } else {
+                    DesktopIconView(icon: .chevronRight, size: 16, strokeWidth: 1.5)
+                        .foregroundStyle(theme.ink.opacity(0.54))
+                }
             }
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 8)
-        .frame(height: style.rowHeight)
+        .frame(height: rowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(entry.disabled ? 0.4 : 1)
         .contentShape(Rectangle())
+    }
+}
+
+/// `--menu-shadow`: none on the dark skins, soft layers on the light ones;
+/// the panel's earlier shadow where it keeps its earlier metrics.
+struct DesktopMenuShadow: ViewModifier {
+    @Environment(\.desktopTheme) private var theme
+    let legacy: Bool
+    let radius: CGFloat
+    let y: CGFloat
+
+    func body(content: Content) -> some View {
+        if legacy {
+            content.shadow(color: .black.opacity(theme.dark ? 0.45 : 0.16), radius: radius, y: y)
+        } else {
+            content.shadow(color: theme.dark ? .clear : theme.ink.opacity(0.14), radius: 8, y: 3)
+        }
     }
 }
 

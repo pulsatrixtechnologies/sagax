@@ -165,7 +165,7 @@ struct ProfileToolbar<Segment: View, Fields: View>: View {
             .popover(isPresented: $menuOpen, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     fields()
-                    DesktopMenuPanel(entries: entries, style: .standard, minimumRowHeight: 44) {
+                    DesktopMenuPanel(entries: entries, style: .standard, minimumRowHeight: 44, legacy: true) {
                         menuOpen = false
                     }
                 }

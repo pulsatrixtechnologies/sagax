@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { previewLook } from "./published-page-preview-look.ts";
-import type { PublicPageOptions } from "./published-pages.ts";
+import type { PublicPageOptions } from "./published-page-types.ts";
 import type { PageRecord, PageVersionRecord } from "../pages/published-pages.ts";
 
 /** The caller resolves and authorizes the same target as the live preview. */

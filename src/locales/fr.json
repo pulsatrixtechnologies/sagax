@@ -10510,7 +10510,7 @@
   "pages.caps.store.reader": "des documents qu'elle garde pour toi seulement",
   "pages.caps.model": "une question à un modèle, avec ton compte",
   "pages.caps.propose": "propose de nouvelles versions d'elle-même",
-  "pages.actions.scope": "Modifications que cette page peut faire",
+  "pages.actions.scope": "Modifications que cette app peut faire",
   "pages.actions.renameTicket": "Modifier le titre de ces billets ConnectWise avec ton compte ({scope})",
   "pages.actions.updateTimeNote": "Modifier la note de ces entrées de temps ConnectWise avec ton compte ({scope})",
   "pages.actions.added": "Nouveau ou élargi",

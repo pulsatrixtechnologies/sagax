@@ -11,7 +11,8 @@ import { PAGE_SOURCE_READ_BYTES, pageSourceRange } from "../pages/published-page
 import { pageMayEnter, pageAudienceOf, parsePageAudience } from "../../shared/page-audience.ts";
 import { PAGE_KINDS, PAGE_LIMITS, parsePageTitle, type PageKind, type PageTheme } from "../../shared/published-pages.ts";
 import { parsePageAnchor, parsePageInvites } from "../../shared/published-pages.ts";
-import { pageMayEdit, pageOwnedBy, type PublishedPageRouteDeps } from "./published-pages.ts";
+import { pageMayEdit, pageOwnedBy } from "../pages/published-page-access.ts";
+import type { PublishedPageRouteDeps } from "./published-page-types.ts";
 import type { RouteHandler } from "./table.ts";
 
 /** What a page's own route needs from the request: never the whole context. */

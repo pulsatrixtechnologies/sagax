@@ -121,12 +121,14 @@ struct DesktopSidebar: View {
 
 // MARK: - Head
 
-/// The head (`SIDEBAR_TITLE_ROW`, `h-12 pr-4`): the round Search and New
-/// buttons, 36 pt circles 8 apart ending 16 pt from the edge. The desktop
+/// The head (`SIDEBAR_TITLE_ROW`, `h-(--app-topbar-height) pr-4`: 56 pt, the
+/// chat header's height, #5379): the round Collapse sidebar, Search and New
+/// buttons (Sidebar.tsx `headButtons`, #5017), 36 pt circles 8 apart ending
+/// 16 pt from the edge, so they sit on the chat header's line. The desktop
 /// draws no logo unless Settings > Appearance > Sidebar logo turns it on,
-/// and the iPad follows the same switch. There is no search field and no
-/// collapse button any more: the palette opens from the round button (⌘K)
-/// and the sidebar's edge collapses it (drag, double tap, ⌘\).
+/// and the iPad follows the same switch. There is no search field: the
+/// palette opens from the round button (⌘K); the sidebar also collapses by
+/// its edge (drag, double tap) and ⌘\. [M-20261209-044]
 struct DesktopSidebarHead: View {
     @Environment(\.desktopTheme) private var theme
     @AppStorage(SidebarLogoPreference.key) private var showSidebarLogo = SidebarLogoPreference.defaultEnabled
@@ -154,14 +156,16 @@ struct DesktopSidebarHead: View {
             } else {
                 Spacer(minLength: 16)
             }
+            DesktopCollapseButton()
+                .padding(.trailing, 8)
             DesktopSearchButton()
             DesktopNewButton()
                 .padding(.leading, 8)
                 // pr-4 (the title row) or pr-3 (the brand row), inside the 1 pt border
                 .padding(.trailing, brand ? 13 : 17)
         }
-        // SIDEBAR_TITLE_ROW h-12, SIDEBAR_HEAD_ROW h-14 under the brand
-        .frame(height: brand ? 56 : 48)
+        // SIDEBAR_TITLE_ROW and SIDEBAR_HEAD_ROW: both 56 (`--app-topbar-height`, h-14)
+        .frame(height: 56)
     }
 }
 
@@ -175,9 +179,9 @@ struct DesktopRailHead: View {
     }
 }
 
-/// `SIDEBAR_HEAD_BUTTON` (`CIRCLE_BUTTON`): a 36 pt circle, 1 pt
-/// hairline-weak border on the elevated fill, a 16 pt icon at stroke 1.75
-/// in the secondary ink (the ink on hover).
+/// `SIDEBAR_HEAD_BUTTON` (`SIDEBAR_CIRCLE_BUTTON`): a 36 pt circle, 1 pt
+/// ring on the elevated fill, an 18 pt icon at stroke 1.75 (`CIRCLE_ICON`)
+/// in 90 % of the sidebar's ink (`--color-sidebar-circle-glyph`).
 struct DesktopHeadButton: View {
     @Environment(\.desktopTheme) private var theme
     let icon: DesktopIcon
@@ -188,8 +192,8 @@ struct DesktopHeadButton: View {
 
     var body: some View {
         Button(action: action) {
-            DesktopIconView(icon: icon, size: 16, strokeWidth: 1.75)
-                .foregroundStyle(hovering ? theme.sidebarInk : theme.sidebarInkSecondary)
+            DesktopIconView(icon: icon, size: 18, strokeWidth: 1.75)
+                .foregroundStyle(theme.sidebarInk.opacity(hovering ? 1 : 0.9))
                 .frame(width: 36, height: 36)
                 .background(hovering ? theme.elevatedHover : theme.elevated, in: Circle())
                 .overlay(Circle().strokeBorder(theme.hairlineWeak, lineWidth: 1))
@@ -199,6 +203,18 @@ struct DesktopHeadButton: View {
         .onHover { hovering = $0 }
         .accessibilityLabel(Text(label))
         .accessibilityIdentifier(id)
+    }
+}
+
+/// Collapse sidebar (Sidebar.tsx `collapseButton`, #5017): the wide
+/// sidebar's way to the rail; the rail's foot has the way back.
+struct DesktopCollapseButton: View {
+    @EnvironmentObject private var model: DesktopShellModel
+
+    var body: some View {
+        DesktopHeadButton(icon: .panelLeft, label: "Collapse sidebar", id: "desktop-sidebar-collapse") {
+            model.toggleCollapsed()
+        }
     }
 }
 
@@ -272,7 +288,8 @@ struct DesktopSidebarList: View {
                 }
                 .padding(.top, 4)
                 .padding(.bottom, 24)
-                .padding(.leading, 8)
+                // `pl-3 pr-[13px]`, `px-2` on the rail (Sidebar.tsx)
+                .padding(.leading, icons ? 8 : 12)
                 .padding(.trailing, icons ? 9 : 13)
                 .background(GeometryReader { inner in
                     let frame = inner.frame(in: .named("desktop-sidebar-list"))
@@ -395,7 +412,7 @@ struct DesktopSidebarSection: View {
                     .padding(.bottom, 2)
             }
             if !collapsed {
-                LazyVStack(alignment: .leading, spacing: icons ? 4 : 2) {
+                LazyVStack(alignment: .leading, spacing: 4) {
                     ForEach(section.rows, id: \.id) { chat in
                         DesktopSidebarRowGroup(chat: chat, preview: previews[chat.id] ?? "", sectionId: section.id)
                     }

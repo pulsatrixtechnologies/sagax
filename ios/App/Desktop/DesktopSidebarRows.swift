@@ -87,10 +87,11 @@ extension Chat {
 
 // MARK: - Pinned tiles
 
-/// 95 x 115 tiles, 4 pt apart and centred (12 between lines), 12 pt under
-/// the head: a 64 pt mascot, the name 12/16, the title tag 11.5/17; the
-/// selected one a 16 pt card (7% ink over the rail). In the rail, one column
-/// of 80 x 46 tiles with a 36 pt avatar.
+/// SidebarPinnedGrid.tsx: 95 x 112 tiles (92 without a role), 4 pt apart and
+/// centred (12 between lines), 12 pt under the head: 6 over a 60 pt
+/// portrait, 6 to the name 12/16, 4 to the role as plain 12/16 secondary
+/// text, 4 under; the selected one a 12 pt card (7% ink over the rail). In
+/// the rail, one column of tiles with a 36 pt avatar. [M-20261209-044]
 struct DesktopPinnedTiles: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var model: DesktopShellModel
@@ -139,29 +140,34 @@ struct DesktopPinnedTile: View {
         let selected = model.selected?.id == chat.id && model.page == nil
         let menu = DesktopSidebarMenus(session: session, model: model, prefs: prefs).entries(for: menuKind).0
         Button { model.open(session.returning(to: chat)) } label: {
-            VStack(spacing: rail ? 6 : 3) {
+            VStack(spacing: 6) {
                 ChatAvatarView(chat: chat, size: rail ? 36 : 64, state: .idle, background: theme.sidebar, fillBox: true, sidebar: true)
-                    .frame(width: rail ? 36 : 64, height: rail ? 36 : 64)
+                    .frame(width: rail ? 36 : 64, height: rail ? 36 : 60)
                 if !rail {
-                    DesktopLineText(text: PeopleDirectory.shared.name(chat, session: session), size: 12,
-                                 color: theme.sidebarInk, lineHeight: 16, centered: true)
-                        .frame(width: 87, height: 16)
-                    if let title = chat.desktopTitle {
-                        DesktopTitleChip(text: title)
+                    VStack(spacing: 4) {
+                        DesktopLineText(text: PeopleDirectory.shared.name(chat, session: session), size: 12,
+                                     color: theme.sidebarInk, lineHeight: 16, centered: true)
+                            .frame(width: 79, height: 16)
+                        if let title = chat.desktopTitle {
+                            // BotRoleTag `tile`: plain secondary text, no outline
+                            DesktopLineText(text: title, size: 12, color: theme.sidebarInkSecondary, lineHeight: 16, centered: true)
+                                .frame(width: 79, height: 16)
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
             }
             .padding(.top, 6)
             .padding(.bottom, 4)
-            .frame(width: rail ? 80 : 95, height: rail ? nil : 115, alignment: .top)
+            .frame(width: rail ? 80 : 95, alignment: .top)
             .background(
                 rail
                     ? (selected ? theme.sidebarSelected : (hovering ? theme.sidebarHover : .clear))
                     // the selected tile: 7% of the rail's ink over the rail
                     // (--color-sidebar-card), the hover wash at 60% on hover
                     : (selected ? theme.sidebarInk.opacity(0.07) : (hovering ? theme.sidebarHover.opacity(0.6) : .clear)),
-                // rounded-2xl: the selected tile is a 16 pt card
-                in: RoundedRectangle(cornerRadius: rail ? theme.radiusXl : 16, style: .continuous)
+                // rounded-[12px]: the selected tile is a 12 pt card
+                in: RoundedRectangle(cornerRadius: rail ? theme.radiusXl : 12, style: .continuous)
             )
             .contentShape(Rectangle())
         }
@@ -184,24 +190,20 @@ struct DesktopPinnedTile: View {
     }
 }
 
-/// The title under a pinned tile's name: a faint filled tag (11.5, a faint
-/// outline; LabelTag size "small", rounded-[5px] px-1). Rows draw no title.
-/// `BotRoleTag` (LabelTag.tsx): 11/16 in the secondary ink, px-1 py-px,
-/// a 0.5 pt outline at 10 % sidebar ink on a 2.2 % fill, radius 4; it
-/// shrinks to its text and truncates before the name does.
+/// `BotRoleTag` in a row (LabelTag.tsx, #4093): " · Role" on the name's
+/// line, 14/20 regular in the rail's secondary ink, no outline or fill, the
+/// dot 4 pt before the role; it gives way before the name does.
 struct DesktopRoleTag: View {
     @Environment(\.desktopTheme) private var theme
     let text: String
 
     var body: some View {
-        DesktopLineText(text: text, size: 11, color: theme.sidebarInkSecondary, lineHeight: 16, tracking: 0.055)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .background(theme.sidebarInk.opacity(0.022), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(theme.sidebarInk.opacity(0.1), lineWidth: 0.5))
-            .fixedSize(horizontal: false, vertical: true)
-            .layoutPriority(1)
-            .accessibilityHidden(true)
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            DesktopLineText(text: "·", size: 14, color: theme.sidebarInkSecondary, lineHeight: 20)
+                .fixedSize()
+            DesktopLineText(text: text, size: 14, color: theme.sidebarInkSecondary, lineHeight: 20)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -365,14 +367,15 @@ struct DesktopSidebarRow: View {
         let status = chat.desktopStatus
         let unread = chat.unread && !chat.busy
         let quietStatus = status != .idle
-        // compact with Show threads: gap-1.5 py-1
-        return HStack(spacing: showThreads && compact ? 6 : 8) {
+        // `gap-2.5` before the name (comfortable); compact with Show threads: gap-1.5 py-1
+        return HStack(spacing: showThreads && compact ? 6 : (compact ? 8 : 10)) {
             avatar(size: avatarSize)
-            VStack(alignment: .leading, spacing: 0) {
+            // the status line sits 1 pt under the name's (20 + 1 + 18 in a 54 pt row)
+            VStack(alignment: .leading, spacing: compact ? 0 : 1) {
                 // GroupListItem: `flex items-baseline` so the 12/16 time
                 // shares a baseline with the 14/20 name (not centre, which
                 // lifts the time ~4 pt).
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
                     if case let .bot(bot) = chat, bot.pinned == true {
                         DesktopIconView(icon: .pin, size: 12)
                             .foregroundStyle(theme.sidebarInkSecondary)
@@ -382,7 +385,7 @@ struct DesktopSidebarRow: View {
                                  weight: isRoom && (chat.unread || (selected && !threadsOpen)) ? .semibold : .medium,
                                  color: theme.sidebarInk, lineHeight: 20)
                         .layoutPriority(2)
-                    // BotRoleTag: the bot's role beside its name, 6 pt after it
+                    // BotRoleTag: " · Role" beside the name, 4 pt after it
                     if let title = chat.desktopTitle, !title.isEmpty {
                         DesktopRoleTag(text: title)
                     }
@@ -412,10 +415,10 @@ struct DesktopSidebarRow: View {
         }
         .padding(.leading, leading)
         .padding(.trailing, trailing)
-        .padding(.vertical, compact ? (showThreads ? 4 : 6) : 8)
-        // compact 42, comfortable 56: the 1376x1032 references' row pitch
-        // (2026-11-03 sweeps 2 and 3)
-        .frame(maxWidth: .infinity, minHeight: compact ? (showThreads ? 36 : 42) : 56, alignment: .leading)
+        .padding(.vertical, compact ? (showThreads ? 4 : 6) : 7.5)
+        // compact 40, comfortable 54 (`h-[54px]`), rows 4 apart: the
+        // 1366x1024 references' 44 and 58 pt pitches (2026-12-09)
+        .frame(maxWidth: .infinity, minHeight: compact ? (showThreads ? 36 : 40) : 54, alignment: .leading)
         .contentShape(Rectangle())
     }
 

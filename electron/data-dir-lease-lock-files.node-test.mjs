@@ -106,6 +106,65 @@ async function spawnHolder(dataDir, { env = {}, freeze = false, printDelegation 
   return { child, delegation: JSON.parse(line).delegation };
 }
 
+/** A millisecond timestamp strictly before this process started. */
+function olderThanThisProcess() {
+  return Date.now() - Math.floor(process.uptime() * 1000) - 60_000;
+}
+
+/** The server's runtime database, created and closed: nobody holds it. */
+function closedRuntimeDatabase(dataDir) {
+  const DatabaseSync = process.getBuiltinModule("node:sqlite")?.DatabaseSync;
+  assert.equal(typeof DatabaseSync, "function");
+  const db = new DatabaseSync(path.join(dataDir, "runtime.db"));
+  db.exec("PRAGMA journal_mode = WAL");
+  db.exec("CREATE TABLE IF NOT EXISTS kept (id INTEGER)");
+  db.close();
+}
+
+/** Wait until a child prints `ready`. */
+function readyChild(child) {
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  let stderr = "";
+  child.stderr.on("data", (chunk) => (stderr += chunk));
+  return new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (code) => reject(new Error(`holder exited (${code}): ${stderr}`)));
+    child.stdout.once("data", (chunk) => {
+      child.removeAllListeners("exit");
+      resolve(String(chunk));
+    });
+  });
+}
+
+/** A live process that keeps the runtime database open in WAL mode and idle. */
+async function holdRuntimeDatabase(dataDir) {
+  const dbPath = path.join(dataDir, "runtime.db");
+  const child = spawn(process.execPath, ["--input-type=module", "--eval", `
+    import { DatabaseSync } from "node:sqlite";
+    const db = new DatabaseSync(${JSON.stringify(dbPath)});
+    db.exec("PRAGMA journal_mode = WAL");
+    db.exec("CREATE TABLE IF NOT EXISTS kept (id INTEGER)");
+    process.stdout.write("ready\\n");
+    setInterval(() => {}, 1_000);
+  `], { stdio: ["ignore", "pipe", "pipe"] });
+  await readyChild(child);
+  return child;
+}
+
+/** A live process that keeps an exclusive transaction open on one SQLite file. */
+async function holdExclusive(dbPath) {
+  const child = spawn(process.execPath, ["--input-type=module", "--eval", `
+    import { DatabaseSync } from "node:sqlite";
+    const db = new DatabaseSync(${JSON.stringify(dbPath)});
+    db.exec("BEGIN EXCLUSIVE");
+    process.stdout.write("ready\\n");
+    setInterval(() => {}, 1_000);
+  `], { stdio: ["ignore", "pipe", "pipe"] });
+  await readyChild(child);
+  return child;
+}
+
 /** Rewrite the lease record in place of its owner, the way another container would have written it. */
 function reshapeRecord(dataDir, overrides) {
   const leasePath = path.join(dataDir, LEASE_NAME);
@@ -744,7 +803,19 @@ test("a lease from an earlier run of this container is retired even though its p
   withIdentity(t, { ns: "pid:[4026532002]", starts: { [process.pid]: 900 } });
   const { dataDir } = temporaryDirectory();
   assert.equal(recordWrittenByThisProcess(dataDir).pidns, "pid:[4026532002]");
-  plantOwner(dataDir, { pid: process.pid, token: randomUUID(), pidns: "pid:[4026532001]", start: 12 });
+  // #5961: the host name alone no longer retires an unmarked record from
+  // another pid namespace. A fixed host name can run the old container and
+  // the new one together. What retires the earlier run is the proof a dead
+  // container leaves: the runtime database lock can be taken, and the record
+  // is older than this process.
+  closedRuntimeDatabase(dataDir);
+  plantOwner(dataDir, {
+    pid: process.pid,
+    token: randomUUID(),
+    pidns: "pid:[4026532001]",
+    start: 12,
+    createdAt: olderThanThisProcess(),
+  });
 
   const lease = acquireDataDirLease(dataDir);
   assert.equal(lease.ownerPid, process.pid);
@@ -973,4 +1044,118 @@ test("no other code names the lock file: only this module opens it, and backups 
   };
   walk(ROOT);
   assert.deepEqual(offenders, [], "shipped code names the lock file; only data-dir-lease.mjs may open it (#5961)");
+});
+
+test("a marked record in this pid namespace is not removed while its pid and start time still match", (t) => {
+  // #5961. The directory lock is free, so this process can take it. The record
+  // is marked and names a live pid in this same namespace at that pid's start
+  // time. A free lock used to count as "owner gone"; opening and closing the
+  // lock file would then let a second server start. The pid and the start time
+  // have to agree before the record is removed.
+  const sleeper = liveSleeper(t);
+  const ns = "pid:[4026532002]";
+  withIdentity(t, { ns, starts: { [process.pid]: 900, [sleeper.pid]: 950 } });
+  const { dataDir } = temporaryDirectory();
+  const base = recordWrittenByThisProcess(dataDir);
+  if (base.boot === null) return t.skip("no boot identity on this platform");
+  plantOver(dataDir, base, { pid: sleeper.pid, token: randomUUID(), pidns: ns, start: 950, lock: 1 });
+  assert.throws(() => acquireDataDirLease(dataDir), /already using this data directory/i);
+});
+
+test("a marked record in this pid namespace is removed when that pid was reused", (t) => {
+  const sleeper = liveSleeper(t);
+  const ns = "pid:[4026532002]";
+  withIdentity(t, { ns, starts: { [process.pid]: 900, [sleeper.pid]: 950 } });
+  const { dataDir } = temporaryDirectory();
+  const base = recordWrittenByThisProcess(dataDir);
+  if (base.boot === null) return t.skip("no boot identity on this platform");
+  plantOver(dataDir, base, { pid: sleeper.pid, token: randomUUID(), pidns: ns, start: 12, lock: 1 });
+  const lease = acquireDataDirLease(dataDir);
+  assert.equal(lease.release(), true);
+});
+
+test("an unmarked record from another pid namespace under this host name is kept while the runtime database is open", async (t) => {
+  // #5961. Same host name, other pid namespace, no lock mark: the host name
+  // used to retire the record with no other check, so an old container and a
+  // new one on a fixed host name could both run. A live server still has the
+  // runtime database open, so the record stays.
+  withIdentity(t, { ns: "pid:[4026532202]", starts: { [process.pid]: 98_765 } });
+  const { dataDir } = temporaryDirectory();
+  const base = recordWrittenByThisProcess(dataDir);
+  if (base.boot === null) return t.skip("no boot identity on this platform");
+  const holder = await holdRuntimeDatabase(dataDir);
+  t.after(() => killHard(holder));
+  const leasePath = path.join(dataDir, LEASE_NAME);
+  plantOver(dataDir, base, {
+    pid: process.pid,
+    token: randomUUID(),
+    pidns: "pid:[4026532101]",
+    start: 12,
+    createdAt: olderThanThisProcess(),
+  });
+  const planted = readFileSync(leasePath, "utf8");
+  assert.throws(() => acquireDataDirLease(dataDir), /another container|already using this data directory/i);
+  assert.equal(readFileSync(leasePath, "utf8"), planted);
+});
+
+test("an unmarked record from another container is retired when the runtime database lock is free and the record predates this process", (t) => {
+  // #5961. First start after a build that held no directory lock. The record
+  // names another container on this same boot. Nothing has the runtime
+  // database open, and the record is older than this process, so the old
+  // server is gone and the record is retired instead of asking for a hand delete.
+  withIdentity(t, { ns: "pid:[4026532202]", starts: { [process.pid]: 98_765 } });
+  const { dataDir } = temporaryDirectory();
+  const base = recordWrittenByThisProcess(dataDir);
+  if (base.boot === null) return t.skip("no boot identity on this platform");
+  closedRuntimeDatabase(dataDir);
+  plantOver(dataDir, base, {
+    ...OTHER_CONTAINER,
+    pid: process.pid,
+    token: randomUUID(),
+    createdAt: olderThanThisProcess(),
+  });
+  const lease = acquireDataDirLease(dataDir);
+  assert.equal(lease.ownerPid, process.pid);
+  const mode = process.getBuiltinModule("node:sqlite").DatabaseSync;
+  const db = new mode(path.join(dataDir, "runtime.db"), { readOnly: true });
+  try {
+    assert.equal(db.prepare("PRAGMA journal_mode").get().journal_mode, "wal");
+  } finally {
+    db.close();
+  }
+  assert.equal(lease.release(), true);
+});
+
+test("an unmarked record written after this process started is not retired on a free runtime database", (t) => {
+  withIdentity(t, { ns: "pid:[4026532202]", starts: { [process.pid]: 98_765 } });
+  const { dataDir } = temporaryDirectory();
+  const base = recordWrittenByThisProcess(dataDir);
+  if (base.boot === null) return t.skip("no boot identity on this platform");
+  closedRuntimeDatabase(dataDir);
+  const leasePath = path.join(dataDir, LEASE_NAME);
+  plantOver(dataDir, base, { ...OTHER_CONTAINER, pid: process.pid, token: randomUUID() });
+  const planted = readFileSync(leasePath, "utf8");
+  assert.throws(() => acquireDataDirLease(dataDir), /another container/i);
+  assert.equal(readFileSync(leasePath, "utf8"), planted);
+});
+
+test("a dead lease whose directory lock stays busy names the lock file and why", async (t) => {
+  // #5961. A filesystem that does not drop locks when a process ends leaves
+  // the directory lock busy after the owner is gone. The refusal used to name
+  // no file. It names the lock file and the record to delete.
+  const { dataDir } = temporaryDirectory();
+  const base = recordWrittenByThisProcess(dataDir);
+  if (base.boot === null) return t.skip("no boot identity on this platform");
+  const leasePath = path.join(dataDir, LEASE_NAME);
+  const lockFile = path.join(dataDir, `${LEASE_NAME}.lock`);
+  const holder = await holdExclusive(lockFile);
+  t.after(() => killHard(holder));
+  plantOver(dataDir, base, { pid: await exitedPid(), token: randomUUID(), boot: randomUUID(), lock: 1 });
+  assert.throws(() => acquireDataDirLease(dataDir), (error) => {
+    assert.match(error.message, /cannot trust directory locks on this filesystem/i);
+    assert.match(error.message, /lock did not end with the process/i);
+    assert.ok(error.message.includes(JSON.stringify(lockFile)));
+    assert.ok(error.message.includes(JSON.stringify(leasePath)));
+    return true;
+  });
 });

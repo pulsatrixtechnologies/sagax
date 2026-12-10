@@ -189,9 +189,12 @@ function processIdentity() {
  * once, whatever its pid, host name or namespace. A record marked `lock` was
  * written while its owner held the lock, and is unlinked before the owner lets
  * it go; so while this process holds the lock, or a probe finds it free, that
- * owner is gone. That verdict is trusted only for a record from this kernel
- * (the same boot id; without one, the same host name): a network share may not
- * carry locks between computers, which keep the other-machine refusal.
+ * owner is gone. Inside one pid namespace that verdict is not enough on its
+ * own: the pid and its start time still have to agree the owner is gone, so a
+ * lock dropped by a plain open and close of the lock file cannot pass a live
+ * owner for a dead one. The verdict is trusted only for a record from this
+ * kernel (the same boot id; without one, the same host name): a network share
+ * may not carry locks between computers, which keep the other-machine refusal.
  *
  * The lock file is never unlinked (a new file would be another lock) and never
  * opened outside SQLite: closing any other descriptor on it would drop this
@@ -199,6 +202,12 @@ function processIdentity() {
  * The transaction never writes, so the file stays empty and has no journal.
  */
 const LOCK_SUFFIX = ".lock";
+/**
+ * The server's runtime database, in the data directory, open in WAL mode for
+ * the whole life of the process. A build from before the directory lock keeps
+ * no lease lock; this file is the other kernel signal that it is still there.
+ */
+const RUNTIME_DATABASE_NAME = "runtime.db";
 /** The record field value saying its owner held the directory lock. */
 const DIRECTORY_LOCK = 1;
 /** Rides out a concurrent read-only probe; a live owner holds the lock for good. */
@@ -345,10 +354,24 @@ function lockSeenHere(owner) {
   return boot !== null ? owner.boot === boot : owner.host === hostname();
 }
 
-/** true: alive, false: gone, undefined: the lock cannot tell. */
+/** This process and the record share one pid namespace, so the pid can be checked. */
+function samePidNamespace(owner) {
+  const ns = pidNamespace();
+  return ns !== null && owner.pidns === ns;
+}
+
+/**
+ * true: alive, false: gone, undefined: the lock cannot tell.
+ * A free lock removes a marked record only when the pid cannot be checked
+ * from here. Inside one pid namespace the pid and its start time decide,
+ * because a free lock can also mean some code opened and closed the lock file.
+ */
 function lockVerdict(owner, lock) {
   if (lock === "held") return true;
-  if ((lock === "ours" || lock === "free") && owner.lock === DIRECTORY_LOCK && lockSeenHere(owner)) return false;
+  if ((lock === "ours" || lock === "free") && owner.lock === DIRECTORY_LOCK && lockSeenHere(owner)) {
+    if (samePidNamespace(owner)) return undefined;
+    return false;
+  }
   return undefined;
 }
 
@@ -385,16 +408,84 @@ function ownerPidIsThisProcess(owner) {
   return boot !== null && owner.boot === boot;
 }
 
+/** Wall-clock instant this process started. Null when uptime cannot be read. */
+function serverStartedAtMs() {
+  const seconds = process.uptime();
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  return Date.now() - Math.floor(seconds * 1000);
+}
+
+/**
+ * Exclusive lock on the runtime database: busy while a server has it open,
+ * free once that process is gone.
+ *
+ * A plain BEGIN EXCLUSIVE is not that signal. An idle connection in WAL mode
+ * holds no reserved lock, so the begin succeeds while the server still lives.
+ * Setting the locking mode to exclusive and then beginning is the begin that
+ * waits on every other connection. The connection is closed before this
+ * returns: the proof is that the lock was obtained, and the server this
+ * process is about to become has to be able to open the database itself.
+ */
+function runtimeDatabaseLockObtained(dataDir) {
+  const DatabaseSync = databaseSync();
+  const path = join(dataDir, RUNTIME_DATABASE_NAME);
+  if (!DatabaseSync || !existsSync(path)) return false;
+  let db;
+  try {
+    db = new DatabaseSync(path);
+    db.exec("PRAGMA busy_timeout = 0");
+    db.exec("PRAGMA locking_mode = EXCLUSIVE");
+    db.exec("BEGIN EXCLUSIVE");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    closeQuietly(db);
+  }
+}
+
+/**
+ * An unmarked record (a build from before the directory lock) from another
+ * pid namespace is stale only with every one of these, and never with fewer:
+ * this process holds the directory lock, the record is from this boot, the
+ * record was written before this process started, and the runtime database
+ * lock is obtained. Anything else may be a live server that shares the volume.
+ */
+function unmarkedForeignNamespaceIsStale(owner, lock, leasePath) {
+  if (lock !== "ours" || typeof leasePath !== "string") return false;
+  const boot = bootSession();
+  if (boot === null || owner.boot !== boot) return false;
+  const started = serverStartedAtMs();
+  if (started === null || !(owner.createdAt < started)) return false;
+  return runtimeDatabaseLockObtained(dirname(leasePath));
+}
+
+/**
+ * Dead by the record alone, with no help from the directory lock and no help
+ * from the host name. Another pid namespace is not proof: the same host name
+ * can be an old container and a new one running together.
+ */
+function ownerProvablyDeadWithoutLock(owner) {
+  if (ownerPredatesThisBoot(owner)) return true;
+  if (ownerInAnotherPidNamespace(owner)) return false;
+  if (ownerPidIsThisProcess(owner)) return true;
+  return !processIsAlive(owner.pid) || ownerStartDiffers(owner) || !ownerIdentityMatches(owner);
+}
+
 /** The record-only verdict, for a record the directory lock cannot settle. */
-function recordOwnerIsAlive(owner) {
+function recordOwnerIsAlive(owner, lock, leasePath) {
   if (ownerPredatesThisBoot(owner)) return false;
   if (ownerInAnotherPidNamespace(owner)) {
     // A pid answers only inside its own namespace: kill(pid, 0) here asks this
     // container, where the same low pid is this very process or one of its
     // threads (alive) or nobody (dead), whatever the owner's state. Neither is
-    // proof. Only this host name proves the owner gone (the same container,
-    // recreated); under another host name it may be a live sibling sharing the
-    // volume, so it stays held.
+    // proof. A marked record was already settled by the directory lock. An
+    // unmarked one is not removed because the host name matches: a fixed host
+    // name can run an old container and a new one on the same volume. It is
+    // stale only when unmarkedForeignNamespaceIsStale says so; otherwise it
+    // stays held, whichever host name it carries.
+    if (owner.lock !== DIRECTORY_LOCK && unmarkedForeignNamespaceIsStale(owner, lock, leasePath)) return false;
+    if (owner.lock !== DIRECTORY_LOCK) return true;
     return owner.host !== hostname();
   }
   if (ownerPidIsThisProcess(owner)) return false;
@@ -409,9 +500,9 @@ function recordOwnerIsAlive(owner) {
  * (written before the lock existed, from another kernel, or with no lock
  * here) falls back to the record-only checks, which still fail closed.
  */
-function ownerIsAlive(owner, lock) {
+function ownerIsAlive(owner, lock, leasePath) {
   const settled = lockVerdict(owner, lock);
-  return settled === undefined ? recordOwnerIsAlive(owner) : settled;
+  return settled === undefined ? recordOwnerIsAlive(owner, lock, leasePath) : settled;
 }
 
 /**
@@ -645,7 +736,7 @@ function claimReaperAuthority(leasePath, expected, lock) {
         `A stale Sagax data-directory lease is being recovered on another machine. Recovery record: ${JSON.stringify(reaperPath)}.`,
       );
     }
-    if (ownerIsAlive(current, lock)) return false;
+    if (ownerIsAlive(current, lock, leasePath)) return false;
     reaperPath = successorReaperPath(leasePath, expected.token, current.token);
   }
   throw leaseError("Sagax could not recover the stale data-directory lease after repeated interrupted attempts.");
@@ -660,7 +751,7 @@ function retireDeadOwner(leasePath, expected, lock) {
       `The stale Sagax data-directory lease changed ownership to another machine. Lease record: ${JSON.stringify(leasePath)}.`,
     );
   }
-  if (ownerIsAlive(current, lock)) return false;
+  if (ownerIsAlive(current, lock, leasePath)) return false;
   unlinkExact(leasePath, "Sagax could not retire the stale data-directory lease.");
   return true;
 }
@@ -705,7 +796,7 @@ function assertNoLiveDelegatedChild(dataDir) {
       `This Sagax data directory still has a delegated server on another machine. Delegated server lease: ${JSON.stringify(childLeasePath)}.${otherMachineAdvice(childLeasePath)}`,
     );
   }
-  if (ownerIsAlive(child, probeDirectoryLock(childLeasePath))) {
+  if (ownerIsAlive(child, probeDirectoryLock(childLeasePath), childLeasePath)) {
     throw leaseError(
       `Sagax's previous server process ${child.pid} is still shutting down. Try again shortly.`,
     );
@@ -748,7 +839,7 @@ function validateChildDelegation(dataDir, encoded) {
     && owner.pid === capability.pid
     && owner.token === capability.token
     && sameMachine(owner)
-    && ownerIsAlive(owner, probeDirectoryLock(parentLeasePath)));
+    && ownerIsAlive(owner, probeDirectoryLock(parentLeasePath), parentLeasePath));
   if (!matchesLiveParent(readOwner(parentLeasePath))) {
     throw invalid();
   }
@@ -795,6 +886,28 @@ function heldLeaseError(leasePath) {
   return leaseError(`Sagax is already using this data directory${named}. Close the other instance first.`);
 }
 
+/**
+ * The directory lock is busy, but the record's owner is already gone. On a
+ * filesystem whose locks work, a dead process lets the lock go. A lock that
+ * stays busy names that filesystem: say which file, and which record to
+ * delete once nothing is running.
+ */
+function busyDirectoryLockError(leasePath) {
+  let owner = null;
+  try {
+    owner = readOwner(leasePath);
+  } catch {
+    return heldLeaseError(leasePath);
+  }
+  if (owner && sameMachine(owner) && ownerProvablyDeadWithoutLock(owner)) {
+    const lockFile = lockPathFor(leasePath);
+    return leaseError(
+      `Sagax cannot trust directory locks on this filesystem: the lease owner is gone and the lock is still busy, so the lock did not end with the process. Lock file: ${JSON.stringify(lockFile)}. If no Sagax is running, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
+    );
+  }
+  return heldLeaseError(leasePath);
+}
+
 /** A record the lock cannot settle, and its pid could not prove gone. */
 function unsettledLeaseError(leasePath, owner) {
   if (ownerInAnotherPidNamespace(owner)) {
@@ -811,7 +924,7 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
   const leasePath = prepareDataDir(dataDir, options.legacyDataDir);
   // The lock first: a live owner is refused at once, before any record is read.
   const lockHandle = takeDirectoryLock(leasePath);
-  if (lockHandle === "busy") throw heldLeaseError(leasePath);
+  if (lockHandle === "busy") throw busyDirectoryLockError(leasePath);
   const lock = lockHandle ? "ours" : null;
   let owner;
   let acquired = false;
@@ -844,7 +957,7 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
             `This Sagax data directory is already owned by a process on another machine. Lease record: ${JSON.stringify(leasePath)}.${otherMachineAdvice(leasePath)}`,
           );
         }
-        if (ownerIsAlive(current, lock)) throw unsettledLeaseError(leasePath, current);
+        if (ownerIsAlive(current, lock, leasePath)) throw unsettledLeaseError(leasePath, current);
         if (!retireDeadOwner(leasePath, current, lock)) {
           throw leaseError("A stale Sagax data-directory lease is already being recovered; try again shortly.");
         }
@@ -924,7 +1037,7 @@ export function dataDirLeaseIsActive(dataDir) {
     }
     if (!owner) continue;
     try {
-      if (!sameMachine(owner) || ownerIsAlive(owner, lock)) return true;
+      if (!sameMachine(owner) || ownerIsAlive(owner, lock, leasePath)) return true;
     } catch {
       return true;
     }

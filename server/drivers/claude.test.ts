@@ -5635,8 +5635,27 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(onUsage.mock.calls).toEqual([[{ model: "claude-haiku-4-5-20251001", input: 33, output: 5, cachedInput: 20, costUsd: 0.004 }]]);
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     expect(seen.argv[seen.argv.indexOf("--output-format") + 1]).toBe("json");
-    expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("claude-haiku-4-5");
+    // D-20261210-017: the small model of the engine's own list (here the
+    // written catalog, live lists being off in tests), no longer an id in the driver
+    expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("claude-haiku-5-5");
     expect(recorder.events).toEqual([]);
+  });
+
+  it("names the newest small model the account lists, never a written one (D-20261210-017)", async () => {
+    const configDir = join(scratch, "claude-config-newer-haiku");
+    mkdirSync(configDir, { recursive: true });
+    writeFileSync(join(configDir, "settings.json"), JSON.stringify({ extraModels: ["claude-haiku-6-1"] }));
+    await create(undefined, { CLAUDE_CONFIG_DIR: configDir });
+    await instance.refreshModels();
+    const dump = join(scratch, "one-shot-small-model.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    await expect(instance.generateText!("capture this")).resolves.toBe("fake generated text");
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("claude-haiku-6-1");
+    // the same rule for the permission review, and for a call on a person's account
+    await expect(instance.reviewPermission!("review this request", undefined, { via: "subscription", identity: "subscription:p1", claudeConfigDir: join(scratch, "principals", "p1", "claude") })).resolves.toBe("fake generated text");
+    const review = JSON.parse(readFileSync(dump, "utf8"));
+    expect(review.argv[review.argv.indexOf("--model") + 1]).toBe("claude-haiku-6-1");
   });
 
   it.each([
@@ -5659,7 +5678,8 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     });
     const onUsage = vi.fn();
     await expect(instance.generateText!("summarize", { onUsage })).rejects.toThrow("synthetic billed failure");
-    expect(onUsage.mock.calls).toEqual([[{ model: "claude-haiku-4-5", input: undefined, output: undefined, cachedInput: undefined, costUsd: 0.01 }]]);
+    // D-20261210-017: the model named is the list's small model, the one the call ran on
+    expect(onUsage.mock.calls).toEqual([[{ model: "claude-haiku-5-5", input: undefined, output: undefined, cachedInput: undefined, costUsd: 0.01 }]]);
   });
 
   it.each(["not JSON", '{"type":"assistant"}'])("rejects malformed one-shot output without invented usage (%s)", async result => {

@@ -428,7 +428,8 @@ export async function createClaudeInstance(
 
   /** #1768: keep the shared OAuth grant fresh before a subscription turn
    * uses the person's login home (and after a concurrent refresh race). */
-  const refreshSubscriptionHome = async (turn: SendTurnInput, force = false) => {
+  // a turn's input, or a one-shot's account and model (instance-api.ts)
+  const refreshSubscriptionHome = async (turn: Pick<SendTurnInput, "access" | "model">, force = false) => {
     const loginDir = turn.access?.via === "subscription" ? turn.access.claudeConfigDir?.trim() : "";
     if (!loginDir) return { ok: true as const, renewed: false, expiresAt: null };
     return ensureClaudeSubscriptionFresh({
@@ -533,6 +534,7 @@ export async function createClaudeInstance(
     getModels: () => { refreshWhenStale(); return models; },
     modelsForAccess,
     noteModelSeen,
+    refreshSubscriptionHome,
     setModels: (m: typeof models) => { models = m; },
     refreshModels,
     startupModelRefresh,

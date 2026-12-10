@@ -52,10 +52,24 @@ export function resourceMetadataUrl(wwwAuthenticate: string | null): string | nu
 interface DiscoverOptions {
   fetch?: typeof fetch;
   signal?: AbortSignal;
+  /** Vetoes any address the caller considers unreachable from this machine
+   * (a personal address check). When it refuses a URL nothing is fetched
+   * there; when it throws, discovery gives up. Absent: no check. */
+  checkAddress?: (url: string) => boolean | Promise<boolean>;
+}
+
+async function guardAccepts(url: string, options: DiscoverOptions): Promise<boolean | undefined> {
+  if (!options.checkAddress) return true;
+  try {
+    return (await options.checkAddress(url)) === true;
+  } catch {
+    return undefined;
+  }
 }
 
 async function getJson(url: string, options: DiscoverOptions): Promise<Record<string, unknown> | null> {
   if (!isAllowedAuthUrl(url)) return null;
+  if (await guardAccepts(url, options) === false) return null;
   const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   try {
@@ -117,7 +131,10 @@ export function withOfflineAccess(resourceScopes: string[] | undefined, authoriz
 
 /** The sign-in endpoints for an MCP server, or null when it does not
  * describe a usable OAuth sign-in (no metadata, no PKCE S256, or an
- * endpoint that is not https). */
+ * endpoint that is not https). `options.checkAddress` refuses addresses
+ * the caller considers unreachable from this machine: the saved MCP URL,
+ * the issuer, the authorization and the token endpoint veto the whole
+ * sign-in; refused registration and revocation endpoints are dropped. */
 export async function discoverMcpAuth(
   mcpUrl: string,
   wwwAuthenticate: string | null,
@@ -129,11 +146,13 @@ export async function discoverMcpAuth(
   } catch {
     return null;
   }
+  if (await guardAccepts(target.toString(), options) !== true) return null;
   const resource = await protectedResource(target, resourceMetadataUrl(wwwAuthenticate), options);
   const servers = stringList(resource?.authorization_servers);
   const named = servers?.[0];
   const issuer = named ?? target.origin;
   if (!isAllowedAuthUrl(issuer)) return null;
+  if (await guardAccepts(issuer, options) !== true) return null;
   const metadata = await authorizationServer(issuer, options);
   if (!metadata) return null;
 
@@ -141,13 +160,16 @@ export async function discoverMcpAuth(
   const tokenEndpoint = metadata.token_endpoint;
   if (typeof authorizationEndpoint !== "string" || !isAllowedAuthUrl(authorizationEndpoint)) return null;
   if (typeof tokenEndpoint !== "string" || !isAllowedAuthUrl(tokenEndpoint)) return null;
+  if (await guardAccepts(authorizationEndpoint, options) !== true) return null;
+  if (await guardAccepts(tokenEndpoint, options) !== true) return null;
   if (!stringList(metadata.code_challenge_methods_supported)?.includes("S256")) return null;
 
   // RFC 8414 §3.3: the metadata must be for the issuer it was fetched for.
   if (typeof metadata.issuer === "string" && metadata.issuer.replace(/\/+$/, "") !== issuer.replace(/\/+$/, "")) return null;
-  const optionalEndpoint = (value: unknown) => typeof value === "string" && isAllowedAuthUrl(value) ? value : undefined;
-  const registrationEndpoint = optionalEndpoint(metadata.registration_endpoint);
-  const revocationEndpoint = optionalEndpoint(metadata.revocation_endpoint);
+  const optionalEndpoint = async (value: unknown) =>
+    typeof value === "string" && isAllowedAuthUrl(value) && await guardAccepts(value, options) === true ? value : undefined;
+  const registrationEndpoint = await optionalEndpoint(metadata.registration_endpoint);
+  const revocationEndpoint = await optionalEndpoint(metadata.revocation_endpoint);
   const scopes = withOfflineAccess(stringList(resource?.scopes_supported), metadata.scopes_supported);
   const tokenEndpointAuthMethods = stringList(metadata.token_endpoint_auth_methods_supported);
   target.hash = "";

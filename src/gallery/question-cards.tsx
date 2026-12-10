@@ -174,17 +174,15 @@ function Preview() {
               question: "Where should I publish this?",
               custom: false,
               options: [
-                { id: "sagax_page", label: "Sagax page", description: "Shareable link the person publishes; others can open it outside Sagax.", icon: "file-text" },
-                { id: "sagax_artifact", label: "Sagax artifact", description: "Kept inside Sagax for this person; can refresh itself, no public link.", icon: "layout-dashboard" },
-                { id: "claude_artifact", label: "Claude artifact", description: "Official claude.ai artifact through the person's own Claude account.", icon: "sparkles" },
+                { id: "sagax_page", label: "Sagax page", description: "Private to the person until they share or publish it.", icon: "file-text" },
+                { id: "wren_canvas", label: "Wren canvas", description: "Team canvas, a target registered beside the Sagax page.", icon: "box" },
               ],
             }], {
               pageTargetChoice: {
                 version: 1,
                 targets: [
                   { id: "sagax_page", tool: "propose_page", name: "Sagax page", icon: "file-text" },
-                  { id: "sagax_artifact", tool: "save_artifact", name: "Sagax artifact", icon: "layout-dashboard" },
-                  { id: "claude_artifact", tool: "claude_artifact", name: "Claude artifact", icon: "sparkles" },
+                  { id: "wren_canvas", tool: "publish_wren_canvas", name: "Wren canvas", icon: "box" },
                 ],
               },
             })}

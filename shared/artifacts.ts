@@ -218,6 +218,29 @@ export function parseArtifactFields(input: unknown, creating: boolean): Parsed<A
   return { ok: true, value: out };
 }
 
+/** The data bridge of an artifact's document (src/lib/artifact-document.ts):
+ * a page's document has none, so a widget that reads it needs the artifact's own frame. */
+const DATA_BRIDGE = /\bsagax\s*(?:\?\.|\.)\s*(?:data|onData|updatedAt)\b|sagax:data/;
+
+/** One creation path (D-20261209-036, D-20261210-009): a save_artifact call
+ * makes the Sagax page propose_page makes, unless it asks for something a
+ * page does not do yet. That stays with the artifact store, which keeps
+ * doing it behind the same word, "page": a source re-run on an interval
+ * for a page nobody published, the data its document reads from that
+ * source, a pin or a window the bot sets itself. Names what the call asks
+ * of the store; empty when a page holds it all. Pure. */
+export function artifactOnlyNeeds(input: unknown): string[] {
+  if (!isRecord(input)) return [];
+  const needs: string[] = [];
+  if (input.source !== undefined && input.source !== null) needs.push("source");
+  if ((input.interval_seconds ?? input.intervalSeconds ?? null) !== null) needs.push("interval");
+  if (input.favorite === true) needs.push("favorite");
+  if (input.popped === true) needs.push("popped");
+  if (input.bounds !== undefined && input.bounds !== null) needs.push("bounds");
+  if (typeof input.html === "string" && DATA_BRIDGE.test(input.html)) needs.push("data");
+  return needs;
+}
+
 /** Favorites first, then newest change first. */
 export function sortArtifacts<T extends Pick<ArtifactSummary, "favorite" | "updatedAt" | "title">>(list: readonly T[]): T[] {
   return [...list].sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.updatedAt - a.updatedAt || a.title.localeCompare(b.title));

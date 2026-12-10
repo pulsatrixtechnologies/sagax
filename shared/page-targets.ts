@@ -1,20 +1,41 @@
-/** Page / artifact publish targets (#2048).
+/** Page publish targets (#2048), one Sagax destination (D-20261209-036).
  *
- * A request to create a page or artifact offers the surfaces that can host
- * it. Targets come from this registry (not a hard-coded UI list). Availability
- * is filtered per bot, engine and person; a single available target, or a
- * remembered bot default that is still available, skips the choice card.
+ * A person who asks for an app, a page or an artifact means the same thing
+ * and gets a Sagax page (D-20261210-009): Sagax has one destination, so no
+ * card ever asks between two Sagax objects. A target marked `named` (the
+ * Claude artifact) is one the person asks for by name: it is never offered
+ * otherwise. Targets come from this registry (not a hard-coded UI list) and
+ * are filtered per bot, engine and person; one available target skips the
+ * choice card, which only a target registered later can still raise.
  */
 
 import type { AskQuestionOption } from "./ask-question.ts";
 
 /** Built-in target ids. Extra targets may be registered at runtime. */
-export const PAGE_TARGET_IDS = ["sagax_page", "sagax_artifact", "claude_artifact"] as const;
+export const PAGE_TARGET_IDS = ["sagax_page", "claude_artifact"] as const;
 export type BuiltInPageTargetId = (typeof PAGE_TARGET_IDS)[number];
 export type PageTargetId = string;
 
-/** What the person asked for: narrows which targets are relevant. */
-export type PageTargetIntent = "page" | "artifact" | "any";
+/** The id the second Sagax destination had while Sagax kept two objects. A
+ * bot's remembered default, an older card and an older caller may still
+ * carry it: it means the Sagax page. */
+export const FORMER_SAGAX_ARTIFACT_TARGET = "sagax_artifact";
+
+/** The one id of a target: a former id is the Sagax page. */
+export function canonicalPageTargetId(id: string): PageTargetId {
+  return id === FORMER_SAGAX_ARTIFACT_TARGET ? "sagax_page" : id;
+}
+
+/** What the person asked for. `page`, `artifact` and `any` are the same
+ * request (D-20261210-009); `claude_artifact` is a Claude artifact asked
+ * for by name. */
+export type PageTargetIntent = "page" | "artifact" | "any" | "claude_artifact";
+export const PAGE_TARGET_INTENTS: readonly PageTargetIntent[] = ["page", "artifact", "any", "claude_artifact"];
+
+/** The intent a caller sent, read: anything unknown is a plain request. */
+export function parsePageTargetIntent(value: unknown): PageTargetIntent {
+  return PAGE_TARGET_INTENTS.includes(value as PageTargetIntent) ? value as PageTargetIntent : "any";
+}
 
 /** Lucide icon names the card knows how to draw. Unknown names fall back. */
 export type PageTargetIcon = "file-text" | "layout-dashboard" | "sparkles" | "box";
@@ -30,13 +51,13 @@ export interface PageTargetDefinition {
   description: string;
   /** Intents this target answers. Absent = any. */
   intents?: readonly PageTargetIntent[];
+  /** Offered only to a request that names it (its id is the intent). */
+  named?: boolean;
 }
 
 export interface PageTargetAvailability {
   /** Pages (propose_page) are offered in this conversation. */
   pages?: boolean;
-  /** Sagax artifacts (save_artifact) are offered. */
-  artifacts?: boolean;
   /** Claude official artifacts through the person's own Claude account. */
   claudeArtifacts?: boolean;
   /** Why Claude artifacts are off, when claudeArtifacts is false. */
@@ -71,16 +92,7 @@ const BUILT_INS: readonly PageTargetDefinition[] = [
     tool: "propose_page",
     icon: "file-text",
     name: "Sagax page",
-    description: "Shareable link the person publishes; others can open it outside Sagax.",
-    intents: ["page"],
-  },
-  {
-    id: "sagax_artifact",
-    tool: "save_artifact",
-    icon: "layout-dashboard",
-    name: "Sagax artifact",
-    description: "Kept inside Sagax for this person; can refresh itself, no public link.",
-    intents: ["artifact"],
+    description: "Private to the person until they share or publish it.",
   },
   {
     id: "claude_artifact",
@@ -88,7 +100,7 @@ const BUILT_INS: readonly PageTargetDefinition[] = [
     icon: "sparkles",
     name: "Claude artifact",
     description: "Official claude.ai artifact through the person's own Claude account.",
-    intents: ["page", "artifact"],
+    named: true,
   },
 ];
 
@@ -105,6 +117,12 @@ export function listPageTargets(): readonly PageTargetDefinition[] {
   return registry.slice();
 }
 
+/** The targets a bot can remember as its default: every one a plain request
+ * can get. With one, there is nothing to remember and nothing to ask. */
+export function rememberablePageTargets(): readonly PageTargetDefinition[] {
+  return registry.filter((target) => !target.named);
+}
+
 /** Add or replace a target by id. Built-ins may be replaced for tests. */
 export function registerPageTarget(target: PageTargetDefinition): void {
   const id = String(target.id ?? "").trim();
@@ -117,6 +135,7 @@ export function registerPageTarget(target: PageTargetDefinition): void {
     name: String(target.name ?? id).trim() || id,
     description: String(target.description ?? "").trim(),
     ...(target.intents?.length ? { intents: target.intents } : {}),
+    ...(target.named ? { named: true } : {}),
   };
   const at = registry.findIndex((row) => row.id === id);
   if (at >= 0) registry[at] = entry;
@@ -129,7 +148,11 @@ export function resetPageTargetRegistry(): void {
   registry.push(...BUILT_INS);
 }
 
-function matchesIntent(target: PageTargetDefinition, intent: PageTargetIntent): boolean {
+/** A request that names a target gets that target alone; any other request
+ * never sees a target that must be named. */
+function matchesIntent(target: PageTargetDefinition, intent: PageTargetIntent, naming: boolean): boolean {
+  if (naming) return target.id === intent;
+  if (target.named) return false;
   if (intent === "any") return true;
   const intents = target.intents ?? ["any"];
   return intents.includes(intent) || intents.includes("any");
@@ -139,11 +162,6 @@ function builtInAvailability(id: PageTargetId, availability: PageTargetAvailabil
   if (id === "sagax_page") {
     return availability.pages === false
       ? { available: false, reason: "Pages are not available in this conversation." }
-      : { available: true };
-  }
-  if (id === "sagax_artifact") {
-    return availability.artifacts === false
-      ? { available: false, reason: "Artifacts are not available for this bot." }
       : { available: true };
   }
   if (id === "claude_artifact") {
@@ -186,20 +204,21 @@ function offerFor(target: PageTargetDefinition, availability: PageTargetAvailabi
 export function resolvePageTargets(input: {
   intent?: PageTargetIntent;
   availability?: PageTargetAvailability;
-  /** Bot-remembered default target id. */
+  /** Bot-remembered default target id. A former Sagax id is the Sagax page. */
   defaultId?: string | null;
 }): PageTargetResolution {
   const intent = input.intent ?? "any";
   const availability = input.availability ?? {};
+  const naming = listPageTargets().some((target) => target.named && target.id === intent);
   const offers = listPageTargets()
-    .filter((target) => matchesIntent(target, intent))
+    .filter((target) => matchesIntent(target, intent, naming))
     .map((target) => offerFor(target, availability));
   const available = offers.filter((row) => row.available);
   const unavailable = offers.filter((row) => !row.available);
   if (available.length === 1) {
     return { available, unavailable, auto: available[0], autoReason: "single" };
   }
-  const defaultId = typeof input.defaultId === "string" ? input.defaultId.trim() : "";
+  const defaultId = typeof input.defaultId === "string" ? canonicalPageTargetId(input.defaultId.trim()) : "";
   if (defaultId) {
     const remembered = available.find((row) => row.id === defaultId);
     if (remembered) return { available, unavailable, auto: remembered, autoReason: "default" };
@@ -243,7 +262,7 @@ export function matchPageTargetChoice(
   choice: string,
   offers: readonly PageTargetOffer[],
 ): PageTargetOffer | undefined {
-  const text = choice.trim();
+  const text = canonicalPageTargetId(choice.trim());
   if (!text) return undefined;
   return offers.find((row) => row.id === text || row.name === text || row.tool === text);
 }
@@ -253,7 +272,7 @@ export function pageTargetAutoResult(offer: PageTargetOffer, reason: "single" | 
   const why = reason === "single"
     ? "Only one publish target is available for this bot and conversation."
     : "Using this bot's remembered default publish target.";
-  return `${why} Target: ${offer.id} (${offer.name}). Call ${offer.tool} now with the page or artifact content. Do not ask again.`;
+  return `${why} Target: ${offer.id} (${offer.name}). Call ${offer.tool} now with the page content. Do not ask again.`;
 }
 
 /** Tool result text when the choice card is waiting. */

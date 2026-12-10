@@ -32,7 +32,7 @@ import { AppliedLevelNote } from "./AppliedLevelNote";
 import { DirectTriggersRows } from "./DirectTriggersRows";
 import { BotFollowsRows } from "./BotFollowsRows";
 import { proactiveModeFor, type ProactiveMode } from "../../../shared/proactive-mode";
-import { builtInPageTargets } from "../../../shared/page-targets";
+import { canonicalPageTargetId, rememberablePageTargets } from "../../../shared/page-targets";
 import { pageTargetKeys } from "@/lib/page-target-copy";
 import { DEFAULT_OUTBOUND_POLICY, type OutboundPolicy } from "../../../shared/outbound";
 import { ApprovalModeSelector } from "../ApprovalModeSelector";
@@ -214,7 +214,10 @@ export function PermissionsSection({
   const showParallel = inPart("parallel") && advanced && !draft && canEditBotField(state.config, bot, "maxConcurrentThreads");
   const showApprovalRow = showApproval && inPart("approval");
   const showProactive = showApproval && advanced && inPart("proactive");
-  const showPageTarget = showApproval && advanced && inPart("pageTarget") && !draft && canEditBotField(state.config, bot, "pageTargetDefault");
+  // D-20261209-036: Sagax has one destination, the page: with nothing to
+  // choose from, the row is not drawn (a target registered later brings it back)
+  const pageTargets = rememberablePageTargets();
+  const showPageTarget = pageTargets.length > 1 && showApproval && advanced && inPart("pageTarget") && !draft && canEditBotField(state.config, bot, "pageTargetDefault");
   const showFold = !draft && advanced && inPart("fold") && (showApproval || showOutboundUi);
   // #3480: what this bot sends the person, its quiet mode first: the
   // person's own bot, whatever the approval rows show (BotFollowsRows draws
@@ -293,22 +296,22 @@ export function PermissionsSection({
           description={bot.pageTargetDefault
             ? t("botPanel.permissions.pageTarget.set", {
               name: (() => {
-                const id = bot.pageTargetDefault!;
+                const id = canonicalPageTargetId(bot.pageTargetDefault!);
                 const keys = pageTargetKeys(id);
-                return keys ? t(keys.name) : (builtInPageTargets().find((row) => row.id === id)?.name ?? id);
+                return keys ? t(keys.name) : (pageTargets.find((row) => row.id === id)?.name ?? id);
               })(),
             })
             : t("botPanel.permissions.pageTarget.ask")}
           rowId="pageTargetDefault"
         >
           <PillSelect
-            value={bot.pageTargetDefault ?? ""}
+            value={bot.pageTargetDefault ? canonicalPageTargetId(bot.pageTargetDefault) : ""}
             disabled={Boolean(bot.busy)}
             ariaLabel={t("botPanel.permissions.pageTarget")}
             onChange={(value) => patch({ pageTargetDefault: value || null })}
             options={[
               { value: "", label: t("botPanel.permissions.pageTarget.askEachTime") },
-              ...builtInPageTargets().map((row) => {
+              ...pageTargets.map((row) => {
                 const keys = pageTargetKeys(row.id);
                 return { value: row.id, label: keys ? t(keys.name) : row.name };
               }),

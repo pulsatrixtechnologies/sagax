@@ -25,7 +25,7 @@ import { availableTools, catalogProfileFromEnv, compactListed, compactToolsFromE
 import { applyCatalogGroups, catalogGroupsOn, routeGroupCall } from "./agents-catalog-budget.ts";
 import { catalogBridgeDefinitions, catalogBridgeOn, resolveCatalogUse, routeBridgeCall } from "./catalog-bridge.ts";
 import { mergeByAction } from "./agents-merged.ts";
-import { currentAgentToolName } from "../../shared/agent-tool-renames.ts";
+import { currentAgentToolName, retiredAgentToolCallable } from "../../shared/agent-tool-renames.ts";
 import { readMergedCall } from "../../shared/merged-agent-tools.ts";
 import { BRIDGE_USE_TOOL } from "../../shared/searched-tool-call.ts";
 import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, ToolDirectory, isDirectoryTool, type CatalogTool } from "../mcp/mcp-directory.ts";
@@ -209,7 +209,8 @@ async function handle(msg: Json) {
         args = family.arguments as Json;
       }
       name = currentAgentToolName(name);
-      if (!AVAILABLE_TOOLS.some((t) => t.name === name)) {
+      // a retired tool is never listed and still answers (shared/agent-tool-renames.ts)
+      if (!AVAILABLE_TOOLS.some((t) => t.name === name) && !retiredAgentToolCallable(name, (kept) => AVAILABLE_TOOLS.some((t) => t.name === kept))) {
         const elsewhere = await perspicaxToolElsewhere(name, CONTEXT);
         if (elsewhere) return textResult(id, elsewhere, true);
         return rpcErr(id, -32602, `Unknown tool: ${name}`);

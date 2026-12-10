@@ -20,7 +20,7 @@ import { PHONE_LINE_CONTACT_TOOL_SPEC } from "../../shared/phone-line-contacts.t
 import {
   HANG_UP_TOOL_SPEC, PLACE_CALL_TOOL_SPEC, SEND_DTMF_TOOL_SPEC, TRANSFER_CALL_TOOL_SPEC,
 } from "../../shared/phone-call-live.ts";
-import { ARTIFACT_TOOL_DEFINITIONS, CHOOSE_PAGE_TARGET_DEF } from "./agents-artifact-tools.ts";
+import { ARTIFACT_TOOL_DEFINITIONS } from "./agents-artifact-tools.ts";
 import { TASK_LIST_TOOL_DEFINITIONS } from "./agents-task-tools.ts";
 import { HELP_TOOL_DEFINITIONS } from "./agents-help-tools.ts";
 import { SETTINGS_TOOL_DEFINITIONS } from "./agents-settings-tools.ts";
@@ -226,7 +226,6 @@ const toolDefinitions = (externalRuntime: boolean) => [
   ...WIDGET_TOOL_DEFINITIONS,
   ...APP_TOOL_DEFINITIONS,
   ...ARTIFACT_TOOL_DEFINITIONS,
-  CHOOSE_PAGE_TARGET_DEF,
   ...TASK_LIST_TOOL_DEFINITIONS,
   ...PAGE_TOOL_DEFINITIONS,
   ...HELP_TOOL_DEFINITIONS,
@@ -366,7 +365,7 @@ const ROOM_REPLACED_TOOLS = new Set(["ask_bot", "delegate_bot", "check_delegatio
 // (startTurn: the bot is already working in that room).
 // Waits are one-to-one only (routes/waits.ts): a room holds no wait.
 // #4100: listening is never started in a room, so a room has none to read (listening_read)
-const ROOM_ABSENT_TOOLS = new Set(["propose_page", "page_comments", "page_records", "choose_page_target", "show_html", "update_html", "run_with_engine", "listening_read", ...WAIT_TOOL_NAMES]);
+const ROOM_ABSENT_TOOLS = new Set(["propose_page", "page_comments", "page_records", "show_html", "update_html", "run_with_engine", "listening_read", ...WAIT_TOOL_NAMES]);
 // 2026-10-28: what a teammate's turn one hop away (profile.peerHop) is not
 // shown: every tool that would start another bot's turn, a job of its own,
 // or an agent-API prompt. The routes refuse these past one hop
@@ -406,7 +405,7 @@ export const DEFERRED_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "add_mcp_server", "skill_manage", "skills_find", "rules_update", "docs_update",
   "launch_cloud_agent", "list_cloud_agents", "get_cloud_agent", "cancel_cloud_agent", "archive_cloud_agent",
   "cloud_agent_follow_up", "cloud_agent_transcript", "find_cloud_agent_by_pr", "list_cloud_agent_artifacts",
-  "save_artifact", "update_artifact", "delete_artifact", "list_artifacts", "claude_artifact", "choose_page_target",
+  "save_artifact", "update_artifact", "delete_artifact", "list_artifacts", "claude_artifact",
   "manage_settings", "sagax_settings", "manage_pairing", "offer_shell_terminal", "list_terminal_resources", "resource_usage", "vm_exec",
   "list_coding_sessions", "send_to_coding_session", "read_coding_session_reply",
   "shared_computer", "list_shared_computers", "nudge_person", "remove_reaction", "retry_thread",
@@ -574,7 +573,7 @@ const OFFERED_REFERENCES: ReadonlyArray<{ tool: string; missing: string; from: s
   { tool: "retry_thread", missing: "delegate_bot", from: "Use delegate_bot with a corrected brief", to: "Use coordinate_bots with a corrected brief" },
   { tool: "send_to_bot", missing: "start_thread", from: " This is cross-bot only: use start_thread to send independent work to yourself.", to: " This is cross-bot only." },
   { tool: "send_to_bot", missing: "await_turn", from: " The answer includes {threadId, handle} for await_turn.", to: "" },
-  { tool: "save_artifact", missing: "propose_page", from: "; to share a page with others through a link, use propose_page instead.", to: "." },
+  { tool: "save_artifact", missing: "propose_page", from: " Only for that refresh: any other app, page or artifact they ask for is propose_page.", to: "" },
   { tool: "await_turn", missing: "send_to_bot", from: "with the handle send_prompt or send_to_bot gave", to: "with the handle send_prompt gave" },
   // 2026-10-28: a teammate one hop away reads transcripts but starts no turn
   { tool: "read_latest_page", missing: "await_turn", from: " Do not poll: use await_turn.", to: " Do not poll." },

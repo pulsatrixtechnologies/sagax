@@ -106,8 +106,8 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps): RouteHandler {
     }
     if (refresh) {
       if (method !== "POST") return json(res, 405, { error: "POST only" });
-      if (!deps.refreshNow) return json(res, 409, { error: "This artifact has no refresh." });
-      if (!artifact.source) return json(res, 409, { error: "This artifact has no source to refresh. Ask the bot to add one." });
+      if (!deps.refreshNow) return json(res, 409, { error: "This page has no refresh." });
+      if (!artifact.source) return json(res, 409, { error: "This page has no source to refresh. Ask the bot to add one." });
       const next = await deps.refreshNow(artifact, auth);
       return json(res, 200, { artifact: next ?? artifact });
     }
@@ -188,9 +188,9 @@ export function createArtifactInternalRoutes(deps: {
       return json(res, 201, { artifact: forBot(result.artifact) });
     }
     const id = typeof args.artifact_id === "string" ? args.artifact_id.trim() : "";
-    if (!isArtifactId(id)) return json(res, 400, { error: "artifact_id: the id save_artifact or list_artifacts gave." });
+    if (!isArtifactId(id)) return json(res, 400, { error: "artifact_id: the id save_artifact or list_artifacts gave. A page made with propose_page is revised with propose_page and its page_id." });
     if (tool === "delete_artifact") {
-      return store.remove(id, botId) ? json(res, 200, { ok: true }) : json(res, 404, { error: "No artifact with that id for this bot." });
+      return store.remove(id, botId) ? json(res, 200, { ok: true }) : json(res, 404, { error: "No page with that id for this bot." });
     }
     const { artifact_id: _id, ...fields } = args;
     const result = store.update(botId, id, fields);

@@ -13,7 +13,8 @@ extension IPadParityScreen {
         switch self {
         case .chatTop, .chatAttachments, .chatMarkdown, .chatApproval, .chatQuestion, .chatMessageHover,
              .chatComposerDraft, .chatComposerSlash, .chatExportMenu, .chatModelPicker, .chatApprovalMode,
-             .chatWhereMenu, .chatFind, .chatThreads, .inspector, .groupChat:
+             .chatWhereMenu, .chatFind, .chatThreads, .inspector, .groupChat,
+             .mainFootNotices, .chatPinnedWaiting:
             true
         default:
             false
@@ -111,12 +112,14 @@ enum DesktopChatParity {
                 ["role": "user", "kind": "text", "text": "Montre-moi le tableau."],
                 ["role": "bot", "kind": "text", "text": markdown, "turnTerminal": true],
             ]
-        case .chatApproval:
+        case .chatApproval, .mainFootNotices, .chatPinnedWaiting:
+            // the same ask on the three surfaces, each with its own request id
+            let request = screen == .mainFootNotices ? "parity-req-3" : screen == .chatPinnedWaiting ? "parity-req-4" : "parity-req-1"
             return [
                 ["role": "user", "kind": "text", "text": "Pousse la sauvegarde."],
                 ["role": "bot", "kind": "options", "card": [
                     "title": "Run a command?", "subtitle": "git push origin main",
-                    "options": ["Deny", "Always allow", "Allow once"], "requestId": "parity-req-1", "tool": "Bash",
+                    "options": ["Deny", "Always allow", "Allow once"], "requestId": request, "tool": "Bash",
                     "allowKey": "Bash:git",
                     "commandAllowlist": ["command": "git push origin main", "cwd": "/workspace/fixture", "providerInstanceId": "claude"],
                 ] as [String: Any]],
@@ -140,6 +143,26 @@ enum DesktopChatParity {
         default:
             return []
         }
+    }
+}
+
+extension DesktopChatParity {
+    /// surfaces.mjs `waitOnPerson`: the bot's first task is "waiting-on-you"
+    /// (not busy), which draws the sidebar foot's notice stack and the pinned
+    /// waiting card. Applied to this screen's state only.
+    @MainActor
+    static func waitOnPerson(_ bot: Bot, in session: Session) {
+        var patched = bot
+        var tasks = patched.tasks ?? []
+        if tasks.isEmpty {
+            guard let data = try? JSONSerialization.data(withJSONObject: ["threadId": bot.threadId]),
+                  let task = try? JSONDecoder().decode(BotTask.self, from: data) else { return }
+            tasks = [task]
+        }
+        tasks[0].activity = "waiting-on-you"
+        tasks[0].busy = false
+        patched.tasks = tasks
+        session.parityApply(.bot(patched))
     }
 }
 

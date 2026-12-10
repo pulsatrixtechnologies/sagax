@@ -747,14 +747,16 @@ struct DesktopSidebarFooter: View {
     }
 
     /// The rail's avatar chip opens the account menu, as on the Mac
-    /// (SidebarRailFoot), to the right of the rail.
+    /// (SidebarRailFoot): over the chip, 4 pt clear, on the chip's leading
+    /// edge (refs/desktop-1366x1024-168-main-rail.json: chip 25.5 to 61.5,
+    /// the menu's bottom 4 above it).
     private var railAccount: some View {
         GeometryReader { geometry in
             Button {
                 let frame = geometry.frame(in: .named(desktopShellSpace))
                 model.menu = model.menu?.kind == .profile
                     ? nil
-                    : DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: frame.maxX + 8, y: frame.maxY), opensUp: true)
+                    : DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: frame.midX - 18, y: frame.midY - 18 - 4), opensUp: true)
             } label: {
                 initialsCircle
                     .frame(width: 44, height: 40)

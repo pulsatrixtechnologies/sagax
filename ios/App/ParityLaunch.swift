@@ -317,6 +317,9 @@ enum IPadParityScreen: String, CaseIterable {
         // I2: the sidebar's densities, threads, hover and menus
         case .mainCompact, .mainCollapsed, .mainThreads, .sidebarRowHover, .sidebarBotMenu,
              .sidebarBotContextMenu, .sidebarSectionMenu, .sidebarProfileMenu, .sidebarNewMenu, .newGroup: true
+        // L1: the icon rail with its account menu, the foot's notice stack and
+        // the pinned waiting card (the shell itself, in the reference's state)
+        case .mainRail, .mainFootNotices, .chatPinnedWaiting: true
         default: isDesktopChat || opensBotPanel || isDesktopSettings || parityPage != nil || opensPersonaEditor || self == .keyboardShortcuts || self == .aboutDialog || self == .releaseNotesDialog
             || self == .sidebarSelect || self == .computerWindow || self == .coding || self == .botEdit || self == .newBot || self == .noticeThreadGone || self == .groupPanel
             || self == .onboardingWelcome || self == .onboardingTour

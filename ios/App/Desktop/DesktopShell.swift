@@ -1060,7 +1060,7 @@ private struct DesktopShellRouting: ViewModifier {
         model.parityShowThreads = screen == .mainThreads || screen == .chatThreads
         switch screen {
         case .mainCompact: model.presetDensity(.compact)
-        case .mainCollapsed: model.presetDensity(.icons)
+        case .mainCollapsed, .mainRail: model.presetDensity(.icons)
         default: model.presetDensity(.comfortable)
         }
         for _ in 0..<150 {
@@ -1133,6 +1133,21 @@ private struct DesktopShellRouting: ViewModifier {
             model.menu = DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: 8, y: height - 64), opensUp: true)
         case .sidebarNewMenu:
             model.menu = DesktopMenuRequest(kind: .new, anchor: .zero)
+        case .mainRail:
+            // the rail's avatar chip (36 pt, 18 from the bottom) opened the
+            // account menu: over the chip, 4 pt clear, on its leading edge
+            // (refs/desktop-1366x1024-168-main-rail.json)
+            model.menu = DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: 25.5, y: height - 58), opensUp: true)
+        case .mainFootNotices, .chatPinnedWaiting:
+            // an approval waits on the person (surfaces.mjs `waitOnPerson`)
+            // a roster frame read again after the first one puts the task
+            // back as the fixture has it: the state goes back in until it stays
+            for _ in 0..<10 {
+                if let ara = bot(ParityLaunch.current?.chatName ?? "Ara"), ara.tasks?.first?.activity != "waiting-on-you" {
+                    DesktopChatParity.waitOnPerson(ara, in: session)
+                }
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            }
         case .sidebarSelect:
             // the reference chooses Aurora from its menu, then clicks Helix
             guard let aurora = bot("Aurora"), let helix = bot("Helix") else { return }

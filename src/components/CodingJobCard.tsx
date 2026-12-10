@@ -32,7 +32,7 @@ const STATE_TONE: Partial<Record<CodingJobView["state"], string>> = {
 
 /** #15 (lot 4a, D-20261209-011): the work folded inside the card. */
 export interface CodingJobWork {
-  /** "3 commands · 1 running", counted from the calls; absent when none. */
+  /** "3 commands · 1 running", counted from the calls; says "No command yet" when there is none. */
   summary?: string;
   open: boolean;
   onToggle: () => void;
@@ -62,7 +62,7 @@ export function CodingJobCard({ job, threadId, now, onStop, onDetails, work }: {
   const state = live || job.state !== "finished" ? (
     <span data-coding-job-status aria-live="polite" className={cn("text-[12px] leading-snug", STATE_TONE[job.state] ?? "text-ink-secondary")}>
       {status}
-      {elapsed && <span data-coding-job-elapsed className="tabular-nums">{" · "}{elapsed}</span>}
+      {elapsed && !live && <span data-coding-job-elapsed className="tabular-nums">{" · "}{elapsed}</span>}
     </span>
   ) : null;
   const code = job.branch || job.pr ? (
@@ -89,7 +89,7 @@ export function CodingJobCard({ job, threadId, now, onStop, onDetails, work }: {
       )}
     </div>
   ) : null;
-  const folded = work?.summary ? (
+  const folded = work ? (
     <button
       type="button"
       data-code-task-toggle
@@ -117,7 +117,7 @@ export function CodingJobCard({ job, threadId, now, onStop, onDetails, work }: {
     <section
       data-coding-job-card={threadId}
       data-coding-job-state={job.state}
-      data-code-task-open={work?.summary ? String(work.open) : undefined}
+      data-code-task-open={work ? String(work.open) : undefined}
       aria-label={t("chat.codingJob.ariaLabel", { title: job.title, status })}
       className="flex w-full min-w-0 flex-col items-start"
     >
@@ -125,10 +125,14 @@ export function CodingJobCard({ job, threadId, now, onStop, onDetails, work }: {
         result
         icon={live ? <DottedSpinner size={16} /> : warn ? <TriangleAlert size={16} className="text-warning" /> : <Code2 size={16} />}
         title={<span data-coding-job-title title={job.title}>{job.title}</span>}
-        meta={<time dateTime={new Date(at).toISOString()} title={routineDateTime(job.startedAt)}>{posted}</time>}
+        meta={<span className="inline-flex items-center gap-2">
+          {live && elapsed && <span data-coding-job-title-elapsed className="tabular-nums">{elapsed}</span>}
+          {stop}
+          <time dateTime={new Date(at).toISOString()} title={routineDateTime(job.startedAt)}>{posted}</time>
+        </span>}
         explanation={line && !work?.open ? <p data-coding-job-result dir="auto" title={line} className="line-clamp-2">{line}</p> : undefined}
         ariaLabel={t("chat.codingJob.ariaLabel", { title: job.title, status })}
-        footer={stop || details ? <>{stop}{details}</> : undefined}
+        footer={details}
       >
         {state || code || folded ? (
           <div className="flex min-w-0 flex-col gap-2">

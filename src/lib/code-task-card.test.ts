@@ -2,8 +2,9 @@
 // once it is finished; the one running is shown apart.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { BotActivityStep } from "../../shared/bot-activity";
+import { codingRows, stepMessages } from "@/lib/coding-chat";
 import { loadLocale } from "@/lib/i18n";
-import { codeTaskCountsOf, codeTaskSummary } from "@/lib/code-task-card";
+import { codeTaskCountsOf, codeTaskCountsOfRows, codeTaskFoldedSummary, codeTaskSummary } from "@/lib/code-task-card";
 
 const step = (id: string, name: string, input: unknown, ok?: boolean): BotActivityStep => ({ id, name, input: JSON.stringify(input), at: 1, ...(ok === undefined ? {} : { ok }) });
 
@@ -34,5 +35,15 @@ describe("code task counters", () => {
     const three = [step("a", "Bash", { command: "ls" }, true), step("b", "Bash", { command: "pwd" }, true), step("c", "Bash", { command: "whoami" }, true), step("d", "Bash", { command: "pnpm typecheck" })];
     expect(codeTaskSummary(codeTaskCountsOf(three, true))).toBe("3 commands · 1 running");
     expect(codeTaskSummary(codeTaskCountsOf([], true))).toBeUndefined();
+  });
+
+  it("counts the rows the body draws: consecutive reads are one line holding their files, and the folded line says when it holds the newest turn only", () => {
+    const rows = codingRows(stepMessages([step("r1", "Read", { file_path: "a.ts" }, true), step("r2", "Read", { file_path: "b.ts" }, true), step("c", "Bash", { command: "ls" }, true)], "", ""));
+    expect(codeTaskCountsOfRows(rows, false)).toMatchObject({ commands: 1, reads: 2 });
+    expect(codeTaskFoldedSummary({ rows, steps: [] }, false)).toBe("1 command · 2 files read");
+    const one = [step("c", "Bash", { command: "ls" }, true)];
+    expect(codeTaskFoldedSummary({ steps: one, truncated: true }, false)).toBe("Latest turn: 1 command");
+    expect(codeTaskFoldedSummary({ steps: one }, false)).toBe("1 command");
+    expect(codeTaskFoldedSummary({ steps: [] }, false)).toBe("No command yet");
   });
 });

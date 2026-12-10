@@ -14581,6 +14581,8 @@
   "codeTask.request": "Demande envoyée à la tâche",
   "codeTask.replies": "Réponses de la tâche",
   "codeTask.steps": "Appels de la tâche",
+  "codeTask.summary.none": "Aucune commande pour l'instant",
+  "codeTask.summary.newest": "Dernier tour : {summary}",
   "html.frameTitle": "Aperçu de {name}",
   "markdown.preview": "Aperçu : {name}",
   "markdown.loading": "Ouverture du fichier…",

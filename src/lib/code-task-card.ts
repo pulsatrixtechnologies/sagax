@@ -56,6 +56,39 @@ export function codeTaskCountsOf(steps: readonly BotActivityStep[], live: boolea
   return codeTaskCounts(stepMessages(steps, "", ""), live);
 }
 
+/** The counters of the rows the open body draws (one source: the summary and the list agree). A read line counts its files. */
+export function codeTaskCountsOfRows(rows: readonly CodingRow[], live: boolean): CodeTaskCounts {
+  const counts: CodeTaskCounts = { commands: 0, edits: 0, reads: 0, searches: 0, running: 0, failed: 0 };
+  for (const row of rows) {
+    if (row.kind === "line") continue;
+    if (row.kind === "reads") {
+      if (row.running) { if (live) counts.running += 1; } else counts.reads += row.paths.length;
+      continue;
+    }
+    const step = row.step;
+    const tool = step.kind === "tool" ? step.tool : undefined;
+    const category = tool ? categoryOf(tool) : step.kind === "command" ? "commands" : step.kind === "edit" ? "edits" : step.kind === "read" ? "reads" : null;
+    if (!category) continue;
+    const ok = step.kind === "tool" ? step.tool.ok : "ok" in step ? step.ok : undefined;
+    if (ok === undefined) {
+      if (live) counts.running += 1;
+      continue;
+    }
+    counts[category] += 1;
+    if (ok === false) counts.failed += 1;
+  }
+  return counts;
+}
+
+/** The folded line: from the thread's rows once they are read, else from the calls the activity entry carries
+ * (the newest turn's only; said so when older ones exist). Never empty: a task with no call yet says so. */
+export function codeTaskFoldedSummary(source: { rows?: readonly CodingRow[]; steps: readonly BotActivityStep[]; truncated?: boolean }, live: boolean): string {
+  if (source.rows) return codeTaskSummary(codeTaskCountsOfRows(source.rows, live)) ?? t("codeTask.summary.none");
+  const summary = codeTaskSummary(codeTaskCountsOf(source.steps, live));
+  if (!summary) return t("codeTask.summary.none");
+  return source.truncated ? t("codeTask.summary.newest", { summary }) : summary;
+}
+
 /** "3 commands · 1 edit · 1 running": the counts that are not zero. Undefined when the task has no call yet. */
 export function codeTaskSummary(counts: CodeTaskCounts): string | undefined {
   const count = (n: number, one: LocaleKey, many: LocaleKey) => (n > 0 ? t(n === 1 ? one : many, { count: n }) : undefined);

@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 
 import { CodeTaskBody } from "../components/CodeTaskBody";
 import { CodingJobCard } from "../components/CodingJobCard";
-import { codeTaskCounts, codeTaskSummary } from "../lib/code-task-card";
+import { codeTaskFoldedSummary } from "../lib/code-task-card";
 import { codingRows } from "../lib/coding-chat";
 import type { Message } from "../state/store";
 import { codingJobView } from "../lib/coding-job-card";
@@ -57,10 +57,10 @@ const WORK: Message[] = [
   call("c4", 22, "Bash", { command: "pnpm typecheck" }),
   say("m2", "bot", "Test added for a three-line invoice. The 42 billing tests pass.\n\nI am checking the types before finishing.", 40),
 ];
-const workView = (messages: Message[], live: boolean) => ({
-  summary: codeTaskSummary(codeTaskCounts(messages, live)),
-  body: <CodeTaskBody rows={codingRows(messages, "/srv/repos/billing")} live={live} />,
-});
+const workView = (messages: Message[], live: boolean) => {
+  const rows = codingRows(messages, "/srv/repos/billing");
+  return { summary: codeTaskFoldedSummary({ rows, steps: [] }, live), body: <CodeTaskBody rows={rows} live={live} /> };
+};
 function WorkCard({ item, messages, live, startOpen, onStop }: { item: BotActivityItem; messages: Message[]; live: boolean; startOpen: boolean; onStop?: () => void }) {
   const [open, setOpen] = useState(startOpen);
   return <CodingJobCard job={codingJobView(item)} threadId={item.threadId!} now={NOW} onStop={onStop} work={{ ...workView(messages, live), open, onToggle: () => setOpen((value) => !value) }} />;
@@ -72,7 +72,7 @@ const WORK_STATES: Record<string, { item: BotActivityItem; messages: Message[]; 
   folded: { item: billing, messages: WORK, live: true, open: false },
   open: { item: billing, messages: WORK, live: true, open: true },
   finished: { item: billingDone, messages: FINISHED_WORK, live: false, open: true },
-  // no call readable: the card says what it knew before (no summary, no arrow)
+  // no call yet: the arrow stays, the line says so
   missing: { item: billing, messages: [], live: true, open: false },
 };
 

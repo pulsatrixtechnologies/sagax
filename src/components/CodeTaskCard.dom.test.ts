@@ -6,12 +6,16 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ now: 1_800_000_000_000, detail: {} as unknown, messages: [] as unknown[] }));
+const fixture = vi.hoisted(() => ({ now: Date.now(), detail: {} as unknown, messages: [] as unknown[], busy: true, fail: false }));
 vi.mock("@/lib/live-events", () => ({ listenLiveFrames: () => () => {} }));
 vi.mock("@/lib/thread-preferences", async (load) => ({ ...(await load<object>()), useShowThreads: () => false }));
 vi.mock("@/state/store", async (load) => {
-  const api = vi.fn(async (path: string) => (path.includes("/activity/item") ? { item: fixture.detail } : { messages: fixture.messages }));
-  const bot = { id: "orla", name: "Orla", threadId: "main", messages: [], tasks: [{ threadId: "par", title: "Fix the tax rounding", createdAt: 0, busy: true, turnStartedAt: fixture.now - 134_000 }] };
+  const api = vi.fn(async (path: string) => {
+    if (path.includes("/activity/item")) return { item: fixture.detail };
+    if (fixture.fail) throw new Error("not readable");
+    return { messages: fixture.messages };
+  });
+  const bot = { id: "orla", name: "Orla", threadId: "main", messages: [], get tasks() { return ["par", "par2", "par3", "par4", "par5", "par6", "par7"].map((threadId) => ({ threadId, title: "Fix the tax rounding", createdAt: 0, busy: fixture.busy, turnStartedAt: fixture.now - 134_000 })); } };
   return {
     ...(await load<object>()),
     api,
@@ -48,6 +52,15 @@ let root: Root | null = null;
 beforeAll(async () => { await loadLocale("en"); });
 afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ""; });
 
+async function mount(threadId: string, state = "running"): Promise<HTMLElement> {
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  const message = { ...card, parallelTask: { ...card.parallelTask!, threadId, state } } as Message;
+  await act(async () => root!.render(createElement(ParallelTaskCard, { message, botId: "orla" })));
+  await settle();
+  return host;
+}
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 20)); });
 
 describe("the code task card", () => {
@@ -76,15 +89,70 @@ describe("the code task card", () => {
     expect(host.querySelector("[data-code-task-body]")).toBeNull();
   });
 
-  it("keeps the plain card when no call is readable", async () => {
+  it("keeps the arrow for a task whose newest turn has no call, and says so", async () => {
     const held = fixture.detail;
     fixture.detail = { ...(held as object), steps: [] };
-    const host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-    await act(async () => root!.render(createElement(ParallelTaskCard, { message: { ...card, parallelTask: { ...card.parallelTask!, threadId: "par2" } } as Message, botId: "orla" })));
-    await settle();
+    const host = await mount("par2");
     fixture.detail = held;
-    expect(host.querySelector("[data-code-task-toggle]")).toBeNull();
+    expect(host.querySelector("[data-code-task-summary]")?.textContent).toBe("No command yet");
+    await act(async () => { (host.querySelector("[data-code-task-toggle]") as HTMLButtonElement).click(); });
+    await settle();
+    expect(host.querySelector("[data-code-task-request]")?.textContent).toContain("Round the tax");
+  });
+
+  it("puts the elapsed time and Stop on the title line while it runs, and neither once it is finished", async () => {
+    const host = await mount("par3");
+    const row = (host.querySelector("[data-coding-job-title]") as HTMLElement).closest("[data-coding-job-card] > div > div") as HTMLElement;
+    const stop = host.querySelector("[data-coding-job-stop]") as HTMLElement;
+    expect(row.contains(stop)).toBe(true);
+    expect(row.querySelector("[data-coding-job-title-elapsed]")).not.toBeNull();
+    expect(stop.closest(".mt-3")).toBeNull();
+    act(() => root?.unmount()); root = null; document.body.innerHTML = "";
+    const held = fixture.detail;
+    fixture.detail = { ...(held as object), status: "finished", endedAt: NOW - 1_000 };
+    fixture.busy = false;
+    const done = await mount("par4", "done");
+    fixture.detail = held; fixture.busy = true;
+    expect(done.querySelector("[data-coding-job-stop]")).toBeNull();
+    expect(done.querySelector("[data-coding-job-title-elapsed]")).toBeNull();
+  });
+
+  it("counts the same calls folded and open after two turns, and says the folded line holds the newest turn only", async () => {
+    const held = [fixture.detail, fixture.messages] as const;
+    fixture.detail = { ...(held[0] as object), steps: [step("9", "Bash", { command: "pnpm lint" }, true)], stepsTruncated: true };
+    fixture.messages = [
+      held[1][0],
+      tool("r1", "Read", { file_path: "src/a.ts" }, { ok: true }),
+      tool("r2", "Read", { file_path: "src/b.ts" }, { ok: true }),
+      tool("c1", "Bash", { command: "pnpm test billing" }, { ok: true, durationMs: 1_000 }),
+      tool("c2", "Bash", { command: "pnpm typecheck" }, { ok: true, durationMs: 1_000 }),
+      { id: "m2", role: "user", kind: "text", text: "Now lint it.", at: NOW - 50_000 },
+      tool("c3", "Bash", { command: "pnpm lint" }, { ok: true, durationMs: 1_000 }),
+    ];
+    const host = await mount("par5");
+    expect(host.querySelector("[data-code-task-summary]")?.textContent).toBe("Latest turn: 1 command");
+    await act(async () => { (host.querySelector("[data-code-task-toggle]") as HTMLButtonElement).click(); });
+    await settle();
+    expect(host.querySelectorAll("[data-code-task-steps] [data-coding-step=\"command\"]").length).toBe(3);
+    expect(host.querySelector("[data-code-task-summary]")?.textContent).toBe("3 commands · 2 files read");
+    [fixture.detail, fixture.messages] = [held[0], held[1] as unknown[]];
+  });
+
+  it("falls back to the calls the task carries when its thread cannot be read, never a spinner", async () => {
+    fixture.fail = true;
+    const host = await mount("par6");
+    await act(async () => { (host.querySelector("[data-code-task-toggle]") as HTMLButtonElement).click(); });
+    await settle();
+    expect(host.querySelector("[data-code-task-loading]")).toBeNull();
+    expect(host.querySelectorAll("[data-code-task-steps] [data-coding-step]").length).toBeGreaterThan(0);
+    const held = fixture.detail;
+    fixture.detail = { ...(held as object), steps: [] };
+    act(() => root?.unmount()); root = null; document.body.innerHTML = "";
+    const bare = await mount("par7");
+    await act(async () => { (bare.querySelector("[data-code-task-toggle]") as HTMLButtonElement).click(); });
+    await settle();
+    fixture.detail = held; fixture.fail = false;
+    expect(bare.querySelector("[data-code-task-loading]")).toBeNull();
+    expect(bare.querySelector("[data-code-task-failed]")?.textContent).toBe("This thread could not be loaded.");
   });
 });

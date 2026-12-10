@@ -14658,6 +14658,8 @@
   "codeTask.request": "Request sent to the task",
   "codeTask.replies": "Task answers",
   "codeTask.steps": "Task calls",
+  "codeTask.summary.none": "No command yet",
+  "codeTask.summary.newest": "Latest turn: {summary}",
   "routines.limitReset.option": "When my AI limit resets",
   "routines.limitReset.engine": "Which AI",
   "routines.limitReset.repeat": "How often",

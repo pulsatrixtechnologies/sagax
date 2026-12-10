@@ -13443,7 +13443,7 @@
   "pages.caps.store.reader": "documents it keeps for you alone",
   "pages.caps.model": "a question to a model, with your account",
   "pages.caps.propose": "proposes new versions of itself",
-  "pages.actions.scope": "Edits this page can make",
+  "pages.actions.scope": "Edits this app can make",
   "pages.actions.renameTicket": "Change the title of these ConnectWise service tickets with your account ({scope})",
   "pages.actions.updateTimeNote": "Change the note on these ConnectWise time entries with your account ({scope})",
   "pages.actions.added": "New or expanded",

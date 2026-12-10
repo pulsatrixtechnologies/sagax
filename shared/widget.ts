@@ -12,6 +12,7 @@ import { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";
 import { isSuggestionsWidget, suggestionsInput, suggestionsText } from "./widget-suggestions.ts";
 import type { WidgetCodeChange } from "./widget-code-change.ts";
 import type { WidgetQuizKey } from "./widget-quiz.ts";
+import type { WidgetDocumentForm } from "./widget-document-form.ts";
 import type { WidgetNode, WidgetRoot } from "./widget-node.ts";
 
 export { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";
@@ -99,6 +100,8 @@ export interface WidgetPayload {
   codeChange?: WidgetCodeChange;
   /** A quiz's right answers. Server only: stripped before the row leaves the server (server/widgets/quiz.ts). */
   quiz?: WidgetQuizKey;
+  /** A document form's corrections and outcome (shared/widget-document-form.ts). */
+  documentForm?: WidgetDocumentForm;
   /** Server-issued reference to a live routine schedule. */
   routineScheduleId?: string;
 }

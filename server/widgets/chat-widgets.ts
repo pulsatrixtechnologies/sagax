@@ -42,6 +42,8 @@ import { isCodeChangeWidget } from "../../shared/widget-code-change.ts";
 import { postCodeChange, type CodeChangeScope } from "./code-change.ts";
 import { isQuizWidget } from "../../shared/widget-quiz.ts";
 import { postQuiz } from "./quiz.ts";
+import { isDocumentFormWidget } from "../../shared/widget-document-form.ts";
+import { postDocumentForm } from "./document-form.ts";
 import { isSuggestionsWidget } from "../../shared/widget-suggestions.ts";
 import { BOOKING_ACTION } from "../../shared/widget-booking.ts";
 import { armBooking } from "./booking-outcome.ts";
@@ -273,6 +275,15 @@ export function createAgentCard(args: {
       french: turnLanguage(lastPersonText(store.messagesFor(threadId)), args.personLanguage) === "fr", authored: args.authored,
     });
   }
+  if (isDocumentFormWidget(input.widget)) {
+    if (room) return { ok: false, status: 409, error: ROOM_REFUSAL };
+    const previous = input.tool === "update_widget" ? store.messagesFor(threadId).find((message) => message.id === input.widget_id) : undefined;
+    if (input.tool === "update_widget" && (!previous?.widget?.documentForm || previous.from)) return { ok: false, status: 404, error: NO_SUCH_WIDGET };
+    return postDocumentForm({
+      store, threadId, root: input.widget, previous,
+      french: turnLanguage(lastPersonText(store.messagesFor(threadId)), args.personLanguage) === "fr", authored: args.authored,
+    });
+  }
   const routineId = routineScheduleWidgetId(input.widget);
   const schedule = routineId ? args.routineSchedule?.(routineId) : undefined;
   if (routineId && !schedule) return { ok: false, status: 404, error: "That routine schedule is unavailable in this conversation." };
@@ -303,6 +314,7 @@ export function createAgentCard(args: {
   const existing = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
   if (existing?.widget?.quiz) return { ok: false, status: 409, error: "A quiz is fixed once shown. Show a new one." };
   if (existing?.widget?.codeChange) return { ok: false, status: 409, error: "A code proposal is fixed once shown." };
+  if (existing?.widget?.documentForm) return { ok: false, status: 409, error: "A document form is revised with presentation document_form." };
   if (!existing?.widget || (existing.kind !== "widget" && !existing.widget.routineScheduleId && !isSuggestionsWidget(existing.widget.root)) ||
       (room ? existing.from?.botId !== bot.id : existing.from && existing.from.botId !== bot.id)) {
     return { ok: false, status: 404, error: NO_SUCH_WIDGET };

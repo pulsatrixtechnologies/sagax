@@ -33,6 +33,8 @@ import {
 } from "../busy-routing.ts";
 import { decideCodeChange } from "../widgets/code-change.ts";
 import { pressQuiz } from "../widgets/quiz-press.ts";
+import { DOCUMENT_FORM_CORRECT } from "../../shared/widget-document-form.ts";
+import { correctDocumentField } from "../widgets/document-form.ts";
 import { prepareWidgetPress } from "../widgets/chat-widgets.ts";
 import { claudeActivityEvents } from "../engines/claude-activity.ts";
 import { cloudGuestSendRefusal } from "../cloud-thread-refusal.ts";
@@ -556,6 +558,13 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     // /goal status and stop answer before the send's own check further down).
     if (!store.taskByThread(bot.id, threadId)) {
       return json(res, 409, { error: "the bot switched tasks before it could receive the message" });
+    }
+    // A correction on a document form is kept for the field; it starts no turn and reaches the bot only with Create.
+    if (pressed && typeof body.widgetAction === "object" && body.widgetAction.ref === DOCUMENT_FORM_CORRECT) {
+      const form = store.messagesFor(threadId).find((message: Message) => message.id === body.widgetAction.messageId && message.role === "bot" && message.widget?.documentForm);
+      if (!form) return json(res, 404, { error: "That form is not in this conversation." });
+      const kept = correctDocumentField({ store, threadId, message: form, values: body.widgetAction.values });
+      return kept.ok ? json(res, 200, { ok: true, threadId, widgetMessage: kept.message }) : json(res, kept.status, { error: kept.error });
     }
     // While the thread is on a live call, every send to it is a call turn,
     // marked or not (typed words, a retry, an old page): server state,

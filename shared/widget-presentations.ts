@@ -60,6 +60,13 @@ export const WIDGET_PRESENTATIONS: readonly WidgetPresentationHelp[] = [
     help:
       `A quiz the person takes one question at a time, direct chat only. {type:"Card",presentation:"quiz",title?,questions:[{question,options,answer,explanation?}]}. 1 to 20 questions; question is at most 300 characters; options is a list of 2 to 6 texts of at most 120 characters each; answer is the index (from 0) of the right option; explanation (at most 500 characters) is shown once the person answered; title is at most 120 characters. The card grades each answer itself, shows the correction and keeps the score: end the turn after showing it and never repeat the answers in text. A quiz is fixed once shown: update_widget is refused, show a new one.`,
   },
+  {
+    name: "document_form",
+    where: "direct",
+    shape: `{type:"Card",presentation:"document_form",document?,pages?:{read,total?},tool?,fields:[{name,label,value,source?:{page,passage},choices?:[{label,value}]}],result?}: 1 to 20 fields, each with a distinct name (up to 64 letters, digits, . - _), a label (up to 80 characters) and the extracted value as text; source passage up to 240 characters; direct chat only. Revise it with update_widget.`,
+    help:
+      `A form you fill in from the pages of a document you are reading, direct chat only. {type:"Card",presentation:"document_form",document?,pages?:{read,total?},tool?,fields:[{name,label,value,source?:{page,passage},choices?:[{label,value}]}],result?}. 1 to 20 fields, each with a distinct name (at most 64 letters, digits, . - _), a label (at most 80 characters), the extracted value as text (at most 2000 characters) and, when you know it, source {page, passage} (the page at most 80 characters, the passage at most 240); choices (1 to 20 distinct {label, value}, a label at most 80 characters, a value at most 200) turns a field into a list. document is the document's short name, pages says how many pages you have read of how many, tool is the name of the connector action Create will run. Revise it with update_widget as you read more pages: a field the person corrected keeps their value. Create is their press and arrives as their next message with the field values: call the connector action with exactly those values, then call update_widget with result {state:"created",label?,url?} (an https address) or {state:"failed",error}.`,
+  },
 ];
 
 const SHOW_WIDGET_PRESENTATIONS = WIDGET_PRESENTATIONS.filter((entry) => !entry.tool);

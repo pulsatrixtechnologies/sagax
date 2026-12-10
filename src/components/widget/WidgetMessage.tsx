@@ -20,6 +20,8 @@ import { isCodeChangeWidget } from "../../../shared/widget-code-change";
 import { WidgetCodeChange } from "./WidgetCodeChange";
 import { isQuizWidget } from "../../../shared/widget-quiz";
 import { WidgetQuiz } from "./WidgetQuiz";
+import { isDocumentFormWidget } from "../../../shared/widget-document-form";
+import { WidgetDocumentForm } from "./WidgetDocumentForm";
 import { isSuggestionsWidget } from "../../../shared/widget-suggestions";
 import { WidgetSuggestions } from "./WidgetSuggestions";
 import { ASK_QUIET_BUTTON, AskSettledLine, returnFocusToComposer } from "../AskCard";
@@ -278,6 +280,14 @@ function WidgetCard({ botId, threadId, messageId, payload, fallback }: { botId: 
     return (
       <WidgetFormProvider value={form}>
         <WidgetCodeChange root={root} messageId={messageId} fallback={fallback} settled={settled} pending={pending} problem={shownProblem?.text} surface={SURFACE} />
+      </WidgetFormProvider>
+    );
+  }
+
+  if (isDocumentFormWidget(root)) {
+    return (
+      <WidgetFormProvider value={form}>
+        <WidgetDocumentForm root={root} payload={payload} botId={botId} threadId={threadId} messageId={messageId} settled={settled} pending={pending} problem={shownProblem?.text} surface={SURFACE} />
       </WidgetFormProvider>
     );
   }

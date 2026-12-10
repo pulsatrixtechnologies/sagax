@@ -281,7 +281,7 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
       ? { tool: "update_widget", widget_id: args.widget_id, widget: args.widget }
       : { tool: "show_widget", widget: args.widget, ...(typeof args.fallback_text === "string" ? { fallback_text: args.fallback_text } : {}) }),
   });
-  if (!ok) return { text: String(body.error ?? (updating ? "Could not update that widget." : "Could not show that widget.")), isError: true };
+  if (!ok) return { text: presentationRefusal(widget, String(body.error ?? (updating ? "Could not update that widget." : "Could not show that widget."))), isError: true };
   const messageId = String(body.messageId ?? "");
   // Said only when it happened: the bot reads this back and can rename a field it called `key` for an id.
   const masked = body.masked === true

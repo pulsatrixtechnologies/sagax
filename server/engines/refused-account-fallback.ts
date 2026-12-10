@@ -5,7 +5,7 @@
 // never a banner over the chat. A usage limit is not one of these. An
 // organization account stays on that account. No fallback: today's outcome,
 // and the same card.
-import { accountHoldKind, accountHoldsFrom, holdForModel, type AccountHoldKind } from "../../shared/account-hold.ts";
+import { accountHoldKind, accountHoldsFrom, holdForModel, runsOnNoAccount, type AccountHoldKind } from "../../shared/account-hold.ts";
 import { refusalIsTheirs } from "../agent-model-health.ts";
 import { resolveTurnSpeaker, type TurnSpeaker } from "./engine-access.ts";
 import { activeEngineRefusals, type EngineRefusal } from "./engine-refusals.ts";
@@ -49,8 +49,8 @@ export function moveUnattendedRefusedAccount(input: {
   if (!hold) return null;
   const selection = input.backups.find((candidate) => {
     if (candidate.instanceId === input.selection.instanceId && candidate.model === input.selection.model) return false;
-    // An account-wide hold covers every model of that account.
-    if (!hold.model && candidate.instanceId === hold.instanceId) return false;
+    // An account-wide hold covers every model of that account, except a
+    // model on a computer, which runs on no account (holdForModel).
     return holdForModel(holds, candidate.instanceId, candidate.model) === null;
   });
   return {
@@ -187,7 +187,8 @@ export async function noteRefusedAccountFailure(
   message: string,
   flags: { canRetry: boolean; authRefused: boolean },
 ): Promise<boolean> {
-  if (!state.opts?.automationSource || state.warmOnly || !state.instanceId) return false;
+  // [M-20261210-005] a model of a computer used no account: no account card, no move
+  if (!state.opts?.automationSource || state.warmOnly || !state.instanceId || runsOnNoAccount(state.bot.modelSelection?.model)) return false;
   const kind = kindOf(message, flags.authRefused);
   if (!kind || host.refusedAccountOrgBound?.(state.bot)) return false;
   const cause = kind === "credits" ? "credits" : "signed_out";

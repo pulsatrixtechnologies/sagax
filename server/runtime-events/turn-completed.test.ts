@@ -310,3 +310,52 @@ describe("a sign-in the account retry continues (#6405)", () => {
     expect(activeEngineRefusal(engine, account, Date.now())?.cause).toBe("signed_out");
   });
 });
+
+// [M-20261210-005] a turn on a model of a computer listed under an engine used no account of it: its
+// failure holds nothing on that account, and its reply clears nothing the account's own refusal holds
+describe("a turn on a model of a computer under its engine", () => {
+  const engine = "demo-engine-local-row";
+  const account = JSON.stringify(["server", "organization", "primary"]);
+  const onComputer = { instanceId: engine, model: "demo-desk::demo-local-7b" };
+  afterEach(() => clearEngineRefusal(engine, account));
+  function run(ok: boolean, selection: { instanceId: string; model: string }): void {
+    const noop: any = new Proxy(function () {}, {
+      get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
+      apply: () => undefined,
+    });
+    const overrides: Record<string, unknown> = {
+      limitFailover: { turnFailed: () => true, dispatchOf: () => ({ selection }) },
+      turnFailureCause: () => "not logged in",
+      readinessFailureClass: () => ({ kind: "owner", cause: "signed_out" }),
+      registry: { get: () => ({ instanceId: engine }) },
+      turnAccessByThread: { get: () => undefined },
+      refusalAccount: () => account,
+      turnSlotFor: () => "primary",
+      noteEngineRefusal,
+      clearEngineRefusal,
+      limitKindOf: () => null,
+    };
+    const host = new Proxy({}, { get: (_t, prop) => (typeof prop === "string" && prop in overrides ? overrides[prop] : noop) });
+    try {
+      handleTurnCompleted({
+        type: "turn.completed", threadId: "t-local-row", turnId: "turn-1", ok,
+        ...(ok ? {} : { stopReason: "auth_required" }), providerInstanceId: engine,
+      }, { bot: { id: "bot-1", modelSelection: selection }, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" }, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+  }
+
+  it("holds nothing on the engine's account when it fails", () => {
+    run(false, onComputer);
+    expect(activeEngineRefusal(engine, account, Date.now())).toBeUndefined();
+  });
+
+  it("leaves the account's own refusal in place when it answers, which a cloud model's reply clears", () => {
+    noteEngineRefusal({ engine, account, cause: "signed_out", at: Date.now() - 1_000 });
+    run(true, onComputer);
+    expect(activeEngineRefusal(engine, account, Date.now())?.cause).toBe("signed_out");
+    run(true, { instanceId: engine, model: "demo-cloud" });
+    expect(activeEngineRefusal(engine, account, Date.now())).toBeUndefined();
+  });
+});

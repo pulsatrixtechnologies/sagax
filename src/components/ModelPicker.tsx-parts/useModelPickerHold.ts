@@ -9,14 +9,16 @@ import { useEffect, useRef } from "react";
 import { t } from "@/lib/i18n";
 import { needsSignIn } from "@/lib/engine-sign-in";
 import { accountHoldKey, publishAccountHold } from "@/lib/account-hold-ui";
-import { accountHoldReasonKey, holdForModel, type AccountHoldKind } from "../../../shared/account-hold";
+import { accountHoldReasonKey, holdForModel, runsOnNoAccount, type AccountHoldKind } from "../../../shared/account-hold";
 import type { InstanceInfo, ModelSelection } from "@/state/store";
 import type { ModelMode } from "../../../shared/model-mode";
 import type { AutoModelPreview } from "../../../shared/auto-model";
 
 /** Which account the current selection runs on is held, or undefined. The
  * mode's own hold wins, Auto's pick included; otherwise a pinned model's
- * account hold, or an installed account missing its sign-in (disconnected). */
+ * account hold, or an installed account missing its sign-in (disconnected).
+ * A model on a computer is only listed under its engine: that engine's
+ * account never holds it, signed in or not. [M-20261210-005] */
 export function modelPickerHoldKind(input: {
   autoOn: boolean;
   modeNow: ModelMode | null | undefined;
@@ -28,8 +30,10 @@ export function modelPickerHoldKind(input: {
   const modeHeld = modeNow ? autoStatus?.modes?.[modeNow]?.held?.kind : undefined;
   if (modeHeld) return modeHeld;
   if (autoOn) return undefined;
-  return holdForModel(autoStatus?.holds ?? [], selection.instanceId, selection.model)?.kind
-    ?? (needsSignIn(pinnedInstance) ? "disconnected" as const : undefined);
+  const held = holdForModel(autoStatus?.holds ?? [], selection.instanceId, selection.model)?.kind;
+  if (held) return held;
+  const local = pinnedInstance?.models.options.find((option) => option.id === selection.model)?.local;
+  return needsSignIn(pinnedInstance) && !runsOnNoAccount(selection.model, local) ? "disconnected" : undefined;
 }
 
 /** The hold's one line, in the page's words, or undefined with no hold. */

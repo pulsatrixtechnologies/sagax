@@ -183,6 +183,8 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
           </button>
         </div>
       )}
+      {/* [M-20261207-077] the model picked by hand is held: its reason, whole, under its row (a mode's rides its row and its tooltip) */}
+      {custom?.heldReason && <p data-mode-held-reason="custom" className="pb-1.5 pl-8 pr-2 text-[11px] leading-4 text-popover-ink-secondary">{custom.heldReason}</p>}
       {effort?.row.shown && (
         <>
           <div role="separator" data-mode-separator="" className={MENU_SEPARATOR} />

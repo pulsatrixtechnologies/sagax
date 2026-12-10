@@ -20,6 +20,7 @@
 import { readFileSync } from "node:fs";
 
 import type { AutoPayerVia } from "../../shared/auto-model.ts";
+import { runsOnNoAccount } from "../../shared/account-hold.ts";
 import { AFTER_RESET_MS } from "../../shared/limit-failover.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
@@ -126,6 +127,16 @@ export interface LimitDispatch {
   peerRetry?: (selection: ModelSelection) => Promise<boolean>;
   peer?: true;
   peerTurnId?: string;
+}
+
+/** A turn on a model of a computer (`host::model`) is only listed under its
+ * engine: that engine's limit, credits or sign-in are not its own. Nothing
+ * moves it before a turn, to a backup or to another account (a hosted
+ * account would spend credits on a turn aimed at a person's own machine),
+ * its failure holds nothing and its reply clears nothing of that account.
+ * The hold's own verdict (runsOnNoAccount), never a second one. [M-20261210-005] */
+export function staysOnComputerModel(selection: Pick<ModelSelection, "model"> | undefined): boolean {
+  return runsOnNoAccount(selection?.model);
 }
 
 /** An engine a turn of this speaker may run on, as the host checked it. */

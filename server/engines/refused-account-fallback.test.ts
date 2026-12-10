@@ -74,6 +74,22 @@ describe("unattended work on a refused account [D-20261207-080]", () => {
       stillOffered: new Set(["engine-north"]),
     })).toMatchObject({ kind: "subscription", cause: "signed_out", selection: south });
   });
+
+  // [M-20261210-005] a model of a computer listed under the refused engine runs on no account of it
+  const onComputer = { instanceId: "engine-north", model: "demo-desk::demo-local-7b" };
+  it.each(["signed_out", "credits"] as const)("leaves a model of a computer where it is when its engine is %s", (cause) => {
+    expect(moveUnattendedRefusedAccount({
+      unattended: true, selection: onComputer, backups: [south], excluded: [{ instanceId: "engine-north", reason: "reconnect" }],
+      refusals: [{ engine: "engine-north", cause }],
+    })).toBeNull();
+  });
+
+  it("takes a model of a computer under the refused engine as the fallback", () => {
+    expect(moveUnattendedRefusedAccount({
+      unattended: true, selection, backups: [onComputer, south], excluded: [],
+      refusals: [{ engine: "engine-north", cause: "signed_out" }],
+    })?.selection).toEqual(onComputer);
+  });
 });
 
 describe("the existing account card is the one notice", () => {
@@ -264,6 +280,44 @@ describe("this turn only", () => {
     expect(notices).toEqual([{ backup: "", cause: "credits", engine: selection.instanceId }]);
   });
 
+  // [M-20261210-005] a routine's turn on a model of a computer: its server's refusal is no account's
+  it.each([
+    "North's account is out of credit.",
+    "The server of this bot's local model refused the turn, so no reply came back. It said: Not logged in · Please run /login",
+  ])("records nothing against the engine's account, raises no card and keeps the row when a computer's model fails: %s", (message) => {
+    const recorded: unknown[] = [];
+    const rows: unknown[] = [];
+    const onComputer = { instanceId: selection.instanceId, model: "demo-desk::demo-local-7b" };
+    const { bag, notices } = host({
+      IDENTITY: { kind: "perspicax" },
+      routines: { runForThread: () => ({ botId: "bot-a" }) },
+      turnSpeakers: new Map([["run-1", { origin: "owner-routine" }]]),
+      turnAccessByThread: new Map(),
+      autoTurnsByThread: new Map(),
+      readinessFailureClass: () => ({ kind: "owner", cause: message.includes("credit") ? "credits" : "signed_out" }),
+      noteEngineRefusal: (row: unknown) => { recorded.push(row); },
+      refusalAccount: () => undefined,
+      turnSlotFor: () => "primary",
+      limitFailover: { dispatchOf: () => ({ selection: onComputer }), refusalHoldsEngine: () => true },
+      errorTranscript: () => ({ kind: "error" }),
+      keyRefusedCard: () => null,
+      subscriptionExpiredCard: () => null,
+      failedTurnTool: () => ({}),
+      preSendRefusalKind: () => null,
+      repeatsShownFailure: () => false,
+      reportIncident: () => {},
+      redactSecretsInText: (text: string) => text,
+      store: { messagesFor: () => [] },
+    });
+    handleRuntimeLifecycle({ type: "runtime.error", threadId: "run-1", providerInstanceId: selection.instanceId, message }, {
+      bot: { id: "bot-a", threadId: "home", modelSelection: onComputer }, pushMessage: (row: unknown) => { rows.push(row); },
+    }, bag);
+    expect(recorded).toEqual([]);
+    expect(notices).toEqual([]);
+    // the chat keeps the failure's row: nothing else would say it
+    expect(rows).toEqual([{ role: "bot", kind: "activity", tool: {} }]);
+  });
+
   it("does not point a person's turn anywhere else", () => {
     const { bag, notices } = host();
     const state = {
@@ -323,6 +377,27 @@ describe("this turn only", () => {
     await expect(noteRefusedAccountFailure(state, bag, "The account is not signed in", { canRetry: true, authRefused: false })).resolves.toBe(false);
     expect(started).toEqual([]);
     expect(notices).toEqual([{ backup: "", cause: "signed_out", engine: "engine-north" }]);
+  });
+
+  // [M-20261210-005] the refusal of a computer's model server is no account's: no card, no move, no second start
+  it("raises no account card and starts nothing for a model of a computer", async () => {
+    const { bag, notices } = host();
+    const state = {
+      warmOnly: false, bot: { id: "bot-a", threadId: "home", modelSelection: { instanceId: "engine-north", model: "demo-desk::demo-local-7b" } }, threadId: "run-1", text: "do the round",
+      instanceId: "engine-north", instance: { displayName: "North" },
+      opts: { automationSource: "schedule" }, startTurn: async () => { throw new Error("should not start"); },
+    };
+    await expect(noteRefusedAccountFailure(state, bag, "Not logged in · Please run /login", { canRetry: true, authRefused: true })).resolves.toBe(false);
+    expect(notices).toEqual([]);
+    // before a turn: the engine's remembered sign-out leaves the computer's model where it is
+    noteEngineRefusal({ engine: "engine-north", cause: "signed_out", at: Date.now() });
+    try {
+      noteRefusedAccountTurn(state, { ...bag, autoRefusalsFor: () => [], botRecoveryBackups: () => [south] });
+    } finally {
+      clearEngineRefusal("engine-north");
+    }
+    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-north", model: "demo-desk::demo-local-7b" });
+    expect(notices).toEqual([]);
   });
 
   it("leaves a usage limit on its own path", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountHoldKind, accountHoldsFrom, holdForModel, markHeldModes } from "./account-hold.ts";
+import { accountHoldKind, accountHoldsFrom, holdForModel, markHeldModes, runsOnNoAccount, type AccountHoldKind } from "./account-hold.ts";
 
 const ACCESS = 'Claude refused to run this bot: this Claude account does not allow it here (HTTP 403; Claude says: "Your organization has disabled Claude subscription access"). Connect Claude with an API key in Settings, or switch this bot to another engine.';
 
@@ -14,6 +14,13 @@ describe("accountHoldKind", () => {
     expect(accountHoldKind("HTTP 403 forbidden for this account")).toBe("refused");
     expect(accountHoldKind("HTTP 403")).toBeNull();
     expect(accountHoldKind("Network timeout")).toBeNull();
+  });
+
+  // [M-20261210-005] a local model server's refusal quotes its own words: never the engine account's hold
+  it("never reads a local model server's refusal as the account's, whatever it quotes", () => {
+    const local = "The server of this bot's local model refused the turn, so no reply came back. Check that the computer serving the model is on and shares it with you. It said: Not logged in · Please run /login";
+    expect(accountHoldKind(local)).toBeNull();
+    expect(accountHoldKind("Not logged in · Please run /login")).toBe("disconnected");
   });
 });
 
@@ -69,5 +76,42 @@ describe("markHeldModes", () => {
       heavy: { pick: grok, team: [grok, claude] },
     }, [{ instanceId: "claude", model: "opus", kind: "refused" }]);
     expect(marked.heavy?.held).toEqual({ kind: "refused" });
+  });
+});
+
+// [M-20261210-005] a model of a computer listed under an engine runs on no
+// account of that engine: an account-wide hold of any kind never covers it
+describe("a model of a computer under a held engine", () => {
+  const local = "demo-desk::demo-local-7b";
+  const kinds: AccountHoldKind[] = ["subscription", "key", "credits", "disconnected", "refused"];
+
+  it.each(kinds)("is not covered by the engine's %s hold, while its cloud row is", (kind) => {
+    const holds = [{ instanceId: "demo-claude", kind }];
+    expect(holdForModel(holds, "demo-claude", local)).toBeNull();
+    expect(holdForModel(holds, "demo-claude", "demo-cloud")?.kind).toBe(kind);
+    expect(holdForModel(holds, "demo-claude")?.kind).toBe(kind);
+  });
+
+  it("is covered only by a hold that names it", () => {
+    expect(holdForModel([{ instanceId: "demo-claude", model: local, kind: "refused" }], "demo-claude", local)?.kind).toBe("refused");
+  });
+
+  it("keeps a mode whose pick is that model usable while the engine is held", () => {
+    const holds = accountHoldsFrom({ excluded: [], refusals: [{ engine: "demo-claude", cause: "signed_out" }], stillOffered: new Set(["demo-claude"]) });
+    const marked = markHeldModes({
+      fast: { pick: { instanceId: "demo-claude", model: local } },
+      expert: { pick: { instanceId: "demo-claude", model: "demo-cloud" } },
+    }, holds);
+    expect(marked.fast?.held).toBeUndefined();
+    expect(marked.expert?.held).toEqual({ kind: "subscription" });
+  });
+
+  it("reads a host-encoded id or a row its engine marks local, nothing else", () => {
+    expect(runsOnNoAccount(local)).toBe(true);
+    expect(runsOnNoAccount("demo-plain", true)).toBe(true);
+    expect(runsOnNoAccount("demo-cloud")).toBe(false);
+    expect(runsOnNoAccount("demo-cloud", false)).toBe(false);
+    expect(runsOnNoAccount(undefined)).toBe(false);
+    expect(runsOnNoAccount("")).toBe(false);
   });
 });

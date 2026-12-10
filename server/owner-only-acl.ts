@@ -5,7 +5,7 @@
 // Windows: Node reports 0o666 for every writable file and chmod only toggles
 // read-only, so this module sets an ACL (icacls) that leaves the owner,
 // SYSTEM and Administrators, with inheritance from the parent turned off.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 
@@ -42,19 +42,37 @@ function defaultIcaclsRunner(args: string[]): string {
   return execFileSync(icaclsExecutable(), args, { encoding: "utf8", windowsHide: true, timeout: 15_000 });
 }
 
+/** Runs the given icacls calls one after the other, off the start path, with
+ * no time limit. Nothing waits for it and its failure stops nothing: the
+ * next start reads the folder and applies the policy again if it is missing. */
+export type IcaclsBackgroundRunner = (calls: string[][]) => void;
+
+function defaultBackgroundRunner(calls: string[][]): void {
+  const [first, ...rest] = calls;
+  if (!first) return;
+  const child = execFile(icaclsExecutable(), first, { windowsHide: true }, (error) => {
+    if (!error) defaultBackgroundRunner(rest);
+  });
+  child.unref();
+}
+
 let runIcacls: IcaclsRunner = defaultIcaclsRunner;
+let runIcaclsInBackground: IcaclsBackgroundRunner = defaultBackgroundRunner;
 let platformForTests: NodeJS.Platform | null = null;
 
 /** Tests only: replace the icacls runner and/or pretend the host is Windows. */
 export function setOwnerOnlyAclTestHooks(hooks: {
   runner?: IcaclsRunner | null;
+  background?: IcaclsBackgroundRunner | null;
   platform?: NodeJS.Platform | null;
 } | null): void {
   if (!hooks) {
     runIcacls = defaultIcaclsRunner;
+    runIcaclsInBackground = defaultBackgroundRunner;
     platformForTests = null;
     return;
   }
+  if (hooks.background !== undefined) runIcaclsInBackground = hooks.background ?? defaultBackgroundRunner;
   if (hooks.runner !== undefined) {
     runIcacls = hooks.runner ?? defaultIcaclsRunner;
   }
@@ -79,21 +97,80 @@ function inheritFlags(directory: boolean): string {
   return directory ? "(OI)(CI)F" : "F";
 }
 
+/** The two icacls calls of the policy, in the order that keeps old files
+ * readable: the explicit grants while inherited access still works, then
+ * inheritance off. Dropping inheritance first can strand old files and
+ * folders with an empty DACL. */
+function ownerOnlyCalls(path: string, directory: boolean): string[][] {
+  const rights = inheritFlags(directory);
+  const owner = ownerGrant();
+  return [
+    [path, "/grant:r", `${owner}:${rights}`, `${SYSTEM_SID}:${rights}`, `${ADMINISTRATORS_SID}:${rights}`],
+    [path, "/inheritance:r"],
+  ];
+}
+
 /** Apply the owner / SYSTEM / Administrators ACL and turn inheritance off. */
 export function ensureOwnerOnlyAcl(path: string, options: { directory?: boolean } = {}): void {
   if (!onWindows()) return;
-  const rights = inheritFlags(Boolean(options.directory));
-  const owner = ownerGrant();
-  // Install the explicit grants while inherited access still works. Dropping
-  // inheritance first can strand old files and folders with an empty DACL.
-  runIcacls([
-    path,
-    "/grant:r",
-    `${owner}:${rights}`,
-    `${SYSTEM_SID}:${rights}`,
-    `${ADMINISTRATORS_SID}:${rights}`,
-  ]);
-  runIcacls([path, "/inheritance:r"]);
+  for (const call of ownerOnlyCalls(path, Boolean(options.directory))) runIcacls(call);
+}
+
+/** The flag groups of each entry icacls prints (`name:(OI)(CI)(F)`). The
+ * flags are the same in every Windows language; the names are not
+ * (`AUTORITE NT\Système`, `BUILTIN\Administrateurs`). A drive letter
+ * (`C:\`) is followed by a backslash, never a flag, so it is not counted. */
+function aclEntryFlags(output: string): string[] {
+  return [...output.matchAll(/:((?:\([A-Z,]+\))+)/g)].map((hit) => hit[1]!);
+}
+
+/** The folder carries the data-folder policy as its own entries: three
+ * entries, none inherited from the parent (`(I)`), each full control for
+ * the folder and what it holds, one of them the owner's account. With the
+ * English names the full check (aclOutputIsOwnerOnly) must also pass; in
+ * another language the names cannot be read, so the shape decides. */
+function dataDirAlreadyLocked(output: string): boolean {
+  const flags = aclEntryFlags(output);
+  if (flags.length !== 3 || flags.some((entry) => entry !== "(OI)(CI)(F)")) return false;
+  const owner = userInfo().username.trim().toLowerCase();
+  const names = output.toLowerCase();
+  const escaped = owner.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!owner || !new RegExp(`(?:^|[\\s\\\\])${escaped}:\\(`, "m").test(names)) return false;
+  const englishNames = /nt authority\\system|builtin\\administrators/.test(names);
+  return englishNames ? aclOutputIsOwnerOnly(output) : true;
+}
+
+/** The call was stopped at its time limit (execFileSync's `timeout`). */
+function stoppedAtTimeLimit(error: unknown): boolean {
+  const failure = error as { code?: unknown; signal?: unknown; killed?: unknown } | null;
+  return failure?.code === "ETIMEDOUT" || failure?.killed === true || failure?.signal === "SIGTERM";
+}
+
+/**
+ * A data folder at start (Windows). Granting with (OI)(CI), and turning
+ * inheritance off, make Windows rewrite the permissions of everything under
+ * the folder: on a large data folder that takes longer than a call is given,
+ * the call was stopped, and the server died at every start.
+ *
+ * So a folder that already carries the policy as its own entries
+ * (dataDirAlreadyLocked) is read and left alone: no write, nothing walked.
+ * Otherwise the policy is applied as before; when a call is stopped at its time limit the start goes on and the same two calls
+ * run to their end in the background. Any other failure (access denied)
+ * still stops the start, as before.
+ */
+export function ensureOwnerOnlyDataDir(path: string): void {
+  if (!onWindows()) return;
+  let current: string | undefined;
+  try { current = runIcacls([path]); } catch { current = undefined; }
+  if (current !== undefined && dataDirAlreadyLocked(current)) return;
+  const calls = ownerOnlyCalls(path, true);
+  try {
+    for (const call of calls) runIcacls(call);
+  } catch (error) {
+    if (!stoppedAtTimeLimit(error)) throw error;
+    console.error("[owner-only-acl] setting the data folder's permissions took too long: it continues in the background");
+    runIcaclsInBackground(calls);
+  }
 }
 
 /** True when icacls output describes an owner-only ACL (#5258). */

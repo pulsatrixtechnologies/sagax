@@ -5,6 +5,7 @@ import { INCIDENTS_THREAD_TITLE } from "../peers/incidents.ts";
 import { isShuttingDown } from "../process/http-shutdown.ts";
 import { emptyOkAfterAnnouncement, emptyOkAfterWork } from "../empty-ok-after-work.ts";
 import { isEngineEmptyFailure } from "../peers/incidents.ts";
+import { runsOnNoAccount } from "../../shared/account-hold.ts";
 import { withBotNotify } from "../../shared/notification.ts";
 import { retireSafetyHolds } from "../safety/safety-review.ts";
 import { firstSignedOut } from "../engines/engine-refusals.ts";
@@ -46,7 +47,10 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
   switch (event.type) {
     case "turn.completed":
     {
-      if (event.ok && bot) {
+      // [M-20261210-005] a turn on a model of a computer used no account of its engine: its
+      // refusal never holds that account, and its reply never clears that account's refusal
+      const onComputer = runsOnNoAccount(host.limitFailover?.dispatchOf?.(event.threadId)?.selection?.model ?? bot?.modelSelection.model);
+      if (event.ok && bot && !onComputer) {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
         const access = host.turnAccessByThread.get(event.threadId);
         if (instance) host.clearEngineRefusal(instance.instanceId, host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance)));
@@ -195,7 +199,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // block below remembers a sign-out only when nothing took the turn.
       // Remember it here too, so the next message of this person, in this
       // conversation or another, does not start the refused account again.
-      if (limitTaken && signedOut && bot && host.noteEngineRefusal && host.refusalAccount && host.turnSlotFor) {
+      if (limitTaken && signedOut && bot && !onComputer && host.noteEngineRefusal && host.refusalAccount && host.turnSlotFor) {
         const instance = host.registry?.get?.(event.providerInstanceId ?? bot.modelSelection.instanceId);
         if (instance) {
           const access = host.turnAccessByThread?.get(event.threadId);
@@ -278,7 +282,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // Where that line is absent, the turn keeps its own row (M-20261129-059).
       if (!event.ok && !stopped && !limitTaken && bot) {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
-        if (instance && signedOut) {
+        if (instance && signedOut && !onComputer) {
           const access = host.turnAccessByThread.get(event.threadId);
           const account = host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance));
           host.noteEngineRefusal({ engine: instance.instanceId, account, cause: "signed_out", at: Date.now() });

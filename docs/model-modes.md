@@ -68,16 +68,19 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   reads (the three values and the text); `accountsUsage` sums every
   signed-in account for a place that names no bot (the account menu's Usage
   row, the menu bar). A click opens the detail
-  (`src/components/UsageAccountsDetail.tsx`): one row per account, the
-  session and the week as columns, the return time once and only for a limit
-  that is hit, the serving account marked, the free accounts first, three
-  rows then a fold, the accounts at their limit folded below, a fixed height
-  with a header that stays in sight; then the context's tokens with Compact
-  now; "Try again now" while the serving engine is held; the other limit
-  actions (Continue, Switch engine, See usage) only when everything is
-  blocked. The figures are read when the detail opens and every minute while
-  it is open. The account menu's Usage draws the same detail for every
-  signed-in account, and its row says the same sum unless an account is
+  (`src/components/UsageAccountsDetail.tsx`), the dense table of
+  D-20261208-033: one row per account, the provider and plan over the
+  account and the reset of its fullest limit, or the alert and the return
+  time; one column per reported session duration, then Week, then Other for
+  an unnamed window; each cell a right-aligned percent over a slim bar, a
+  dash for a limit the account has no; the serving account highlighted; the
+  available count above the rows while they scroll, no fold; then the
+  context's tokens with Compact now; "Try again now" while the serving
+  engine is held; the other limit actions (Continue, Switch engine, See
+  usage) only when everything is blocked. The figures are read when the
+  detail opens and every minute while it is open. The account menu's Usage
+  draws the same detail for every connected account, including one with no
+  figure and no limit, and its row says the same sum unless an account is
   starred. Settings > Appearance > Conversation holds the person's choices
   (`src/lib/usage-pill-preferences.ts`): the pill in the message bar
   (`sagax.usagePillInBar.v1`, on), its shape (`sagax.usagePillShape.v1`: bars,

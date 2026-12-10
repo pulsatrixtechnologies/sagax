@@ -175,9 +175,9 @@ const oneLineDescription = fc
   .array(fc.stringMatching(/^[A-Za-z0-9 ,.;:!?-]{1,40}$/), { minLength: 1, maxLength: 12 })
   .map((parts) => parts.join(" "))
   .map((text) => text.trim())
-  // The reader drops quotes at either end, eats any "!", and swallows the
-  // next line's key into a value ending with ":" (see the it.fails below).
-  .filter((text) => !/^["']|["']$/.test(text) && !text.includes("!") && !text.endsWith(":") && text.length >= 1 && text.length <= DESCRIPTION_MAX);
+  // The reader drops quotes at either end (see the it.fails below); "!" and a
+  // value ending with ":" read back unchanged.
+  .filter((text) => !/^["']|["']$/.test(text) && text.length >= 1 && text.length <= DESCRIPTION_MAX);
 
 describe("composeSkillMd then parseSkillMd round-trips (#6173)", () => {
   it("gives back name, whitespace-collapsed description and the body", () => {
@@ -214,16 +214,14 @@ describe("composeSkillMd then parseSkillMd round-trips (#6173)", () => {
     );
   });
 
-  it.fails("keeps a description written whole: \"!\", \"'lead\" and \"ends:\"", () => {
-    // Counterexamples shrunk on main: description "! composes to
-    // description: ! and the reader's key regex ^([A-Za-z][\w-]*): eats the
-    // first character after the colon, giving "". Description "'lead" loses
-    // its leading quote the same way ("trail'" reads "trail"). Description
-    // "ends:" leaves the reader's value greedy across the newline: the next
-    // key merges into it (name "demo" with description "ends:" reads name
-    // "demo:"). Kept as failing on main.
+  it.fails("keeps a description written whole: \"'lead\", \"trail'\" and \"\\\"quoted\\\"\"", () => {
+    // Counterexamples shrunk on main: description "'lead" loses its leading
+    // quote ("trail'" reads "trail", "\"quoted\"" reads "quoted") because the
+    // reader's value regex takes ^(.*)$ and drops one or both end quotes.
+    // Kept as failing on main. "!" and "ends:" once failed here; they read
+    // back unchanged now and left this list.
     fc.assert(
-      fc.property(fc.constantFrom("!", "'lead", "trail'", '"quoted"', "ends:"), (descriptionText) => {
+      fc.property(fc.constantFrom("'lead", "trail'", '"quoted"'), (descriptionText) => {
         const raw = composeSkillMd(null, { name: "demo", description: descriptionText, body: "Body." });
         const parsed = parseSkillMd(raw);
         expect(parsed).not.toHaveProperty("error");

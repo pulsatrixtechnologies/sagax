@@ -21999,7 +21999,7 @@ function feedbackOnWake(botId: string, topic: string, choice: BriefFeedback, whe
   let message: Message | undefined;
   if (where.threadId && where.messageId) {
     try {
-      routeThreadId(bot, where.threadId);
+      if (!connectorThread(bot.id, routeThreadId(bot, where.threadId))) throw new Error("not this bot's thread");
     } catch {
       return { status: 404, body: { error: "no such message" } };
     }

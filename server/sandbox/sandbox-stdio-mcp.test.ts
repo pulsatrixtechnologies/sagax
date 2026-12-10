@@ -268,6 +268,68 @@ describe("SandboxStdioRelay", () => {
     relay.stop();
   });
 
+  // [D-20261209-029] The start budget times the launch and the first answer
+  // only; the plugin copy (before) and the environment's wake (open) are not
+  // in it. (Replaces a test that expected a slow copy to fail the start.)
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  it("a plugin copy slower than the start budget does not fail a server that answers at once [D-20261209-029]", async () => {
+    const logged: unknown[] = [];
+    const relay = new SandboxStdioRelay({ open: async () => fakeServer([]), warmMs: 60, onStartFailure: (f) => logged.push(f) });
+    relay.warm({ ...base, before: () => sleep(200) });
+    await expect.poll(() => relay.hasKept(base.principalId, base.botId, base.server, spec), { timeout: 3_000 }).toBe(true);
+    expect(logged).toEqual([]);
+    expect(relay.startFailed(base.principalId, base.server, spec)).toBe(false);
+    relay.stop();
+  });
+
+  it("an environment wake slower than the start budget does not fail a server that answers at once [D-20261209-029]", async () => {
+    const logged: unknown[] = [];
+    const relay = new SandboxStdioRelay({ open: async () => { await sleep(200); return fakeServer([]); }, warmMs: 60, onStartFailure: (f) => logged.push(f) });
+    relay.warm({ ...base });
+    await expect.poll(() => relay.hasKept(base.principalId, base.botId, base.server, spec), { timeout: 3_000 }).toBe(true);
+    expect(logged).toEqual([]);
+    expect(relay.startFailed(base.principalId, base.server, spec)).toBe(false);
+    relay.stop();
+  });
+
+  it("a process that never answers fails after the budget counted from its launch, at first answer [D-20261209-029]", async () => {
+    const logged: Array<{ endDetail?: { phase?: string } }> = [];
+    const hanging = () => new Duplex({ read() {}, write(_chunk, _encoding, callback) { callback(); } });
+    const relay = new SandboxStdioRelay({ open: async () => hanging(), warmMs: 60, onStartFailure: (f) => logged.push(f) });
+    const t0 = Date.now();
+    relay.warm({ ...base, before: () => sleep(150) });
+    await expect.poll(() => logged.length, { timeout: 3_000 }).toBe(1);
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(190);
+    expect(logged[0]!.endDetail?.phase).toContain("stopped at: first answer");
+    expect(logged[0]!.endDetail?.phase).toContain("plugin files");
+    expect(relay.startFailed(base.principalId, base.server, spec)).toBe(true);
+    relay.stop();
+  });
+
+  it("a plugin copy that exceeds its own bound fails naming plugin files; a late end launches nothing kept [D-20261209-029]", async () => {
+    const logged: Array<{ endDetail?: { phase?: string } }> = [];
+    let release!: () => void;
+    const copy = new Promise<void>((resolve) => { release = resolve; });
+    const relay = new SandboxStdioRelay({ open: async () => fakeServer([]), warmMs: 60, prepareMs: 80, onStartFailure: (f) => logged.push(f) });
+    relay.warm({ ...base, before: () => copy });
+    await expect.poll(() => logged.length, { timeout: 2_000 }).toBe(1);
+    expect(logged[0]!.endDetail?.phase).toContain("stopped at: plugin files");
+    release();
+    await sleep(100);
+    expect(logged.length).toBe(1);
+    expect(relay.hasKept(base.principalId, base.botId, base.server, spec)).toBe(false);
+    relay.stop();
+  });
+
+  it("a built-in start log line carries exit code and scrubbed stderr, not a bare exited [D-20261209-029]", async () => {
+    const { stdioStartLogFragment } = await import("./stdio-mcp-start-detail.ts");
+    const line = stdioStartLogFragment({ exitCode: 1, stderr: "boot\nFATAL token sk-fake-secret-value-123456 refused\n" }, ["sk-fake-secret-value-123456"]);
+    expect(line).toBe("exit 1: boot");
+    expect(stdioStartLogFragment({ phase: "12 s in, stopped at: environment" })).toBe("no answer, 12 s in, stopped at: environment");
+    expect(stdioStartLogFragment({})).toBe("exited");
+  });
+
   it("sends notifications/initialized before tools/list on a warm (#5976)", async () => {
     const seen: string[] = [];
     const enforcing = (): Duplex => {

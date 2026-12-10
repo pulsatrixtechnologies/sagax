@@ -236,6 +236,12 @@ read -r ENDPOINT TOKEN ENVIRONMENT < <(python3 -c "
 import json, sys; s = json.load(open(sys.argv[1]))
 print(s['endpoint'], s['token'], s.get('environmentId') or '')" "$SESSION")
 log "fixture at $ENDPOINT"
+# The server's first GET /api/instances probes every engine and takes longer
+# than one screen's wait: the first surface of a run was captured before the
+# composer's model chip had its label, the others with it. Ask once before
+# the first launch (the same read the app makes), so every surface starts
+# from the same server.
+curl -s -m 90 -H "authorization: Bearer $TOKEN" "$ENDPOINT/api/instances" >/dev/null 2>&1 || true
 
 # ── screens ──────────────────────────────────────────────────────────────
 wanted() { # file stem -> 0 when selected

@@ -26,7 +26,7 @@ import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 
 import { injectionHeader, vaultDomainMatches, type VaultApiInjection } from "../../shared/credential-vault.ts";
-import { addressClass, REFUSAL_TEXT, type AddressClass, type Refusal } from "../browser/egress/policy.ts";
+import { addressClass, refusalText, type AddressClass, type Refusal } from "../browser/egress/policy.ts";
 import { variants } from "./credential-fill.ts";
 import { maskValues } from "../../shared/redact.ts";
 
@@ -284,7 +284,7 @@ export async function sendWithInjectedKey(secret: InjectedSecret, request: BotHt
       const kind = classify(address);
       if (kind !== "public") {
         const why: Refusal = kind === "private" ? "local-network" : kind === "loopback" || kind === "this-machine" ? "this-computer" : kind;
-        return refusal("blocked_address", `${current.host} points at ${REFUSAL_TEXT[why]}: a key is only sent to a public address. Nothing was sent.`);
+        return refusal("blocked_address", `${current.host} points at ${refusalText(why, address)}: a key is only sent to a public address. Nothing was sent.`);
       }
     }
     const target = new URL(current.href);

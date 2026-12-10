@@ -330,13 +330,14 @@ function withAttention(projected: unknown, attention: PersonAttentionCard): unkn
  * request) closes with it, quietly, so every surface drops it at once.
  * False when it is not one of this viewer's open questions. */
 export function settlePersonRequestCard(
-  deps: Pick<TodayDeps, "bot" | "messages" | "isViewers"> & {
+  deps: Pick<TodayDeps, "bot" | "threads" | "messages" | "isViewers"> & {
     close(threadId: string, message: TodayMessage, quiet?: boolean): boolean;
   },
   botId: string, threadId: string, messageId: string,
 ): boolean {
   const bot = deps.bot(botId);
-  if (!bot || !deps.isViewers(bot, threadId)) return false;
+  // a conversation of that bot, as Today lists them: the check below is about the bot
+  if (!bot || !deps.threads(botId).some((task) => task.threadId === threadId) || !deps.isViewers(bot, threadId)) return false;
   const rows = deps.messages(threadId);
   const message = rows.find((row) => row.id === messageId);
   if (!message || !deps.close(threadId, message)) return false;

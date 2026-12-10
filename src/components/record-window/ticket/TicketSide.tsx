@@ -45,8 +45,8 @@ const LABEL: Record<Slot, string> = {
 
 const keyOf = (field: RecordField) => field.editKey ?? field.role;
 
-// A value's words: 8px in from its cell, on the 22px line of a 28px row, the same edge as a picker's words.
-const CELL = "block min-w-0 break-words px-2 py-[3px]";
+// A value's words: on the 22px line of a 28px row, on the same edge as a resting picker.
+const CELL = "block min-w-0 break-words pe-2 py-[3px]";
 // A picker of the column: its hover ground is its cell, its words on the cell's text edge, a long value
 // goes on under its own first line, and its chevron sits on that first line at the cell's end (filled)
 // or right after the words (on the Type line).
@@ -55,7 +55,7 @@ const PICKER_FILL = `${PICKER} w-full [&>span]:flex-1`;
 // a value the record has reads in the ink (the picker greys what is not one of its loaded choices)
 const PICKER_SET = "[&>span]:text-ink";
 // a detail under a value (a phone): the quiet ink, on the value's edge
-const DETAIL = "block min-w-0 px-2 pb-[3px] text-[13px] leading-[18px] text-ink-secondary";
+const DETAIL = "block min-w-0 pe-2 pb-[3px] text-[13px] leading-[18px] text-ink-secondary";
 // a row of the column: the value, then the open arrow in the column after it
 const ROW = "col-span-2 grid min-w-0 grid-cols-subgrid items-start";
 
@@ -81,7 +81,7 @@ function OpenArrow({ recordRef, name, company = false }: { recordRef?: RecordRef
 
 /** A picker filling its cell. */
 function Picker({ edit, label, current, set }: { edit: RecordFieldEdit; label: string; current: string; set: boolean }) {
-  return <RecordFieldSelect edit={edit} current={current} label={label} fill triggerClass={cn(PICKER_FILL, set && PICKER_SET)} />;
+  return <RecordFieldSelect edit={edit} current={current} label={label} fill quiet triggerClass={cn(PICKER_FILL, set && PICKER_SET)} />;
 }
 
 /** One value of the column and its open arrow: a picker when the console takes the field, else its words. */
@@ -158,10 +158,10 @@ function TypeCascade({ parts, now, tz }: { parts: Array<{ part: string; field?: 
       {parts.map(({ part, field, edit }, index) => {
         const label = t(`recordCard.edit.${part}` as "recordCard.edit.type");
         return (
-          <span key={part} className={cn("flex min-w-0 items-start", oneLine ? "gap-x-0.5" : "w-full")} data-record-type-part={part}>
+          <span key={part} className={cn("flex min-w-0 items-start", oneLine ? "gap-x-0.5" : "w-full")} data-record-type-part={part} data-record-field-row="">
             {oneLine && index > 0 && <ChevronRight aria-hidden="true" className={SEPARATOR} />}
             {edit
-              ? <RecordFieldSelect edit={edit} current={words(field)} label={label} fill={!oneLine} triggerClass={cn(oneLine ? PICKER : PICKER_FILL, field && PICKER_SET)} />
+              ? <RecordFieldSelect edit={edit} current={words(field)} label={label} fill={!oneLine} quiet triggerClass={cn(oneLine ? PICKER : PICKER_FILL, field && PICKER_SET)} />
               : field && <span className={CELL}><FieldValue field={field} label={label} now={now} lang={activeLocale()} tz={tz} /></span>}
           </span>
         );
@@ -274,8 +274,8 @@ export function TicketSide({ card, hours, now }: { card: Card; hours?: TicketHou
                 <OpenArrow recordRef={card.company.ref} name={card.company.name} company />
               </div>
             )}
-            {(contact || edits?.contact) && <div className={ROW}><Person role="contact" person={contact} edit={edits?.contact} label={t("recordCard.edit.contact")} /></div>}
-            {(site || edits?.site) && <div className={ROW} data-record-site=""><Value field={site} slot="site" label={site?.label ?? siteLabel} now={now} tz={tz} /></div>}
+            {(contact || edits?.contact) && <div className={ROW} data-record-field-row=""><Person role="contact" person={contact} edit={edits?.contact} label={t("recordCard.edit.contact")} /></div>}
+            {(site || edits?.site) && <div className={ROW} data-record-site="" data-record-field-row=""><Value field={site} slot="site" label={site?.label ?? siteLabel} now={now} tz={tz} /></div>}
           </div>
         </section>
       )}
@@ -286,7 +286,7 @@ export function TicketSide({ card, hours, now }: { card: Card; hours?: TicketHou
             <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 text-[14px] leading-[22px] @min-[18rem]:grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)_auto]" data-record-facts="">
               {rows.map((row) => (
                 <div key={row.key} className="col-span-full grid min-w-0 grid-cols-subgrid items-start border-b border-[var(--settings-card-line)] pb-1.5 last:border-b-0 last:pb-0" data-record-row={row.key}>
-                  <dt className="col-span-full break-words px-2 text-[13px] leading-[18px] text-ink-secondary @min-[18rem]:col-span-1 @min-[18rem]:max-w-[10rem] @min-[18rem]:py-[3px] @min-[18rem]:ps-0 @min-[18rem]:pe-4 @min-[18rem]:leading-[22px]">{row.label}</dt>
+                  <dt className="col-span-full break-words pe-2 text-[13px] leading-[18px] text-ink-secondary @min-[18rem]:col-span-1 @min-[18rem]:max-w-[10rem] @min-[18rem]:py-[3px] @min-[18rem]:ps-0 @min-[18rem]:pe-4 @min-[18rem]:leading-[22px]">{row.label}</dt>
                   <dd className={ROW}>{row.value}</dd>
                 </div>
               ))}

@@ -14,7 +14,7 @@ export interface RecordFieldEdit {
   save: (value: string) => Promise<void>;
 }
 
-export function RecordFieldSelect({ edit, label, current, triggerClass, leading, fill = false }: {
+export function RecordFieldSelect({ edit, label, current, triggerClass, leading, fill = false, quiet = false }: {
   edit: RecordFieldEdit;
   label: string;
   current: string;
@@ -22,6 +22,7 @@ export function RecordFieldSelect({ edit, label, current, triggerClass, leading,
   leading?: ReactNode;
   /** The picker fills its cell, its chevron at the cell's end (a column of rows, M-20261129-032). */
   fill?: boolean;
+  quiet?: boolean;
 }) {
   const [choices, setChoices] = useState<RecordChoice[]>([]);
   const [pending, setPending] = useState<RecordChoice>();
@@ -71,7 +72,7 @@ export function RecordFieldSelect({ edit, label, current, triggerClass, leading,
   const shown = done && done.on === current ? done.label : current;
   const selected = pending?.value ?? edit.selected;
   return <div className={fill ? "flex w-full min-w-0 flex-col items-stretch" : "inline-flex min-w-0 flex-col items-start"}>
-    <PillSelect leading={leading} value={choices.some(option => option.value === selected) ? selected : undefined} fill={fill}
+    <PillSelect triggerProps={quiet ? { "data-quiet-field": "" } : undefined} leading={leading} value={choices.some(option => option.value === selected) ? selected : undefined} fill={fill}
       options={choices} placeholder={pending?.label ?? shown} ariaLabel={label} disabled={Boolean(pending)}
       searchAbove={8} onOpen={() => void load()} onChange={id => void save(id)} triggerClass={triggerClass}
       emptyLabel={loading ? t("recordCard.loading") : error || undefined} />

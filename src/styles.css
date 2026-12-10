@@ -25,6 +25,47 @@
 /* The conversation bubbles per skin and variant, generated (pnpm gen:bubble). Its selectors outweigh the skin blocks' own --color-bubble-user. */
 @import "./styles/skin-bubble.css";
 
+@custom-variant quiet-field-active {
+  &:focus-visible, &[aria-expanded="true"] {
+    @slot;
+  }
+  @media (hover: hover) {
+    &:hover,
+    :is(dl > div:not([data-record-row="type"]), [data-record-field-row]):hover &,
+    [data-record-row="type"] > dt:hover + dd [data-record-type-part]:first-child & {
+      @slot;
+    }
+  }
+}
+
+[data-quiet-field] {
+  border-color: transparent;
+  background-color: transparent;
+
+  & > [data-quiet-field-value] {
+    /* Move only the paint position so long values wrap the same way in every state. */
+    position: relative;
+    inset-inline-start: calc(-2 * var(--spacing));
+  }
+
+  & > [data-quiet-field-chevron] {
+    visibility: hidden;
+  }
+
+  @variant quiet-field-active {
+    border-color: var(--color-border);
+    background-color: var(--color-hover);
+
+    & > [data-quiet-field-value] {
+      inset-inline-start: 0;
+    }
+
+    & > [data-quiet-field-chevron] {
+      visibility: visible;
+    }
+  }
+}
+
 /* Phones and tablets have no hover, and Tailwind only applies `hover:` and
    `group-hover:` under `@media (hover: hover)`. A control revealed on hover
    (`opacity-0 group-hover:opacity-100`) is therefore invisible there. Pair

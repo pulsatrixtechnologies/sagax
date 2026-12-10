@@ -908,7 +908,11 @@ it("runs a message sent while a teammate works, keeps the assignment, and names 
 // composer queue until the outstanding assignments settle — room-style
 // parking for direct chat — and only then runs as its own follow-up turn.
 it("parks a message behind outstanding teammate work when the bot opts in, then runs it after", () => fixture(async f => {
-  f.plan[f.lead.id] = { delayMs: 4000, reply: "CSV export implemented" };
+  // Hold the teammate at a gate. A fixed delayMs can run out on a loaded
+  // runner before the message below arrives: the coordination has settled by
+  // then, nothing is outstanding to park behind, and the message just runs.
+  const gate = join(f.session.info.dataDir, "parked-message.gate");
+  f.plan[f.lead.id] = { gateFile: gate, reply: "CSV export implemented" };
   f.plan[f.chief.id] = { turns: [
     { steps: structuredClone(f.plan[f.chief.id].steps), reply: "Assigned to Engineering" },
     { reply: "The requested CSV export is implemented and verified" },
@@ -927,6 +931,7 @@ it("parks a message behind outstanding teammate work when the bot opts in, then 
   expect(f.evidence().filter((turn: any) => turn.botId === f.chief.id)).toHaveLength(1);
   expect(f.nodes().find((node: any) => node.id === assignment.id).status).not.toBe("cancelled");
 
+  writeFileSync(gate, "finish after the message parked");
   // The teammate finishes, the coordination resumes and settles, and only
   // then the parked words run as their own turn.
   expect((await f.wait()).status).toBe("settled");

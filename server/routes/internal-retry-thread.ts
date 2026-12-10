@@ -1,10 +1,12 @@
 // retry_thread (#1388 slice I5a, moved out of internal-bot-chat-handlers.ts): a Primary Bot runs a teammate's stopped
 // thread again. Upstream #7611: when the work that failed there was the Primary Bot's own request, it asks again from
 // its current turn, through coordinate_bots pinned to that thread, so the result comes back and resumes it.
+import { recordedBotOwner } from "../bots/bot-owner.ts";
 import { failedRequester, isEngineEmptyFailure, retriedMessage } from "../peers/incidents.ts";
 import type { PeerDeliveryReceipt } from "../peers/peer-delivery.ts";
 import { quoteInNote } from "../peers/peer-provenance.ts";
 import { canAccessBot, peerAllowed, peerInScope, peerName } from "../peers/peer-roster.ts";
+import { threadOwner } from "../threads/thread-privacy.ts";
 import { queuedThreadPosition } from "../turns/steer-queue.ts";
 import { handleRoomCoordination, type OpenedBotChat } from "./internal-bot-chat-handlers.ts";
 import type { PASS } from "./table.ts";
@@ -37,6 +39,17 @@ export async function handleRetryThread(opened: OpenedBotChat): Promise<typeof P
   const task = store.taskByThread(target.id, threadId);
   // a confidential thread is its owner's alone: no Primary Bot resumes it
   if (!task || task.confidential === true) return json(res, 404, { error: "no such thread on that bot" });
+  // a thread of a bot with an owner is one person's (server/threads/thread-privacy.ts): the Primary Bot resumes a
+  // thread of the person its own conversation belongs to, never another person's conversation with that bot
+  const owner = recordedBotOwner({ ownerUserId: target.ownerUserId });
+  const personOf = (own: string) => threadOwner(store.taskByThread(from.id, own), recordedBotOwner({ ownerUserId: from.ownerUserId }) ?? owner ?? "");
+  // the work thread this Primary Bot opened from a conversation of that same person records no person (it reads as
+  // the bot owner's): the request that failed there is still that person's to ask again
+  const opener = task.openedBy;
+  const ownWork = !task.ownerPrincipalId && opener?.kind === "work" && opener.botId === from.id && Boolean(opener.threadId) && personOf(opener.threadId!) === personOf(fromThreadId);
+  if (owner && !ownWork && threadOwner(task, owner) !== personOf(fromThreadId)) {
+    return json(res, 404, { error: "no such thread on that bot" });
+  }
   if (threadBusy(target.id, threadId) || queuedThreadPosition(target.id, threadId) !== null) {
     return json(res, 409, { error: "that thread is still running — wait for it to settle before retrying" });
   }

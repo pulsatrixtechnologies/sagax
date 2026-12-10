@@ -181,7 +181,10 @@ struct DesktopRailHead: View {
 
 /// `SIDEBAR_HEAD_BUTTON` (`SIDEBAR_CIRCLE_BUTTON`): a 36 pt circle, 1 pt
 /// ring on the elevated fill, an 18 pt icon at stroke 1.75 (`CIRCLE_ICON`)
-/// in 90 % of the sidebar's ink (`--color-sidebar-circle-glyph`).
+/// in 90 % of the sidebar's ink (`--color-sidebar-circle-glyph`). A dark
+/// rail on a light skin (Pulsatrix Light's navy) sets its own values
+/// (`--sidebar-circle-*`, #4163): 7 % of the rail's ink over the rail, an
+/// 8 % ring, the glyph at 92 %; the content's white fill would hide it.
 struct DesktopHeadButton: View {
     @Environment(\.desktopTheme) private var theme
     let icon: DesktopIcon
@@ -190,13 +193,20 @@ struct DesktopHeadButton: View {
     let action: () -> Void
     @State private var hovering = false
 
+    private var darkRailOnLightSkin: Bool { theme.sidebarIsDark && !theme.dark }
+
     var body: some View {
         Button(action: action) {
             DesktopIconView(icon: icon, size: 18, strokeWidth: 1.75)
-                .foregroundStyle(theme.sidebarInk.opacity(hovering ? 1 : 0.9))
+                .foregroundStyle(theme.sidebarInk.opacity(hovering ? 1 : (darkRailOnLightSkin ? 0.92 : 0.9)))
                 .frame(width: 36, height: 36)
-                .background(hovering ? theme.elevatedHover : theme.elevated, in: Circle())
-                .overlay(Circle().strokeBorder(theme.hairlineWeak, lineWidth: 1))
+                .background(
+                    darkRailOnLightSkin
+                        ? theme.sidebarInk.opacity(hovering ? 0.13 : 0.07)
+                        : (hovering ? theme.elevatedHover : theme.elevated),
+                    in: Circle()
+                )
+                .overlay(Circle().strokeBorder(darkRailOnLightSkin ? theme.sidebarInk.opacity(0.08) : theme.hairlineWeak, lineWidth: 1))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

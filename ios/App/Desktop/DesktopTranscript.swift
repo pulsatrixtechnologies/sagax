@@ -46,19 +46,25 @@ extension EnvironmentValues {
 /// in src/styles.css), bubbles padded 12 x 7 with 18 pt corners, 8 pt
 /// between paragraphs, 4 between list items, lists 20 in. [M-20261209-044]
 enum DesktopChatMetrics {
-    static let textSize: CGFloat = 15
-    static let lineHeight: CGFloat = 22
+    /// The Hibou 98 skin sets its own message type on the Mac (12 px / 1.35,
+    /// src/styles/retro98.css): it keeps the numbers it had here (13/20,
+    /// drawn in its face at 0.9: 11.7 pt), not the other skins' 15/22.
+    private static var retro: Bool { ThemeRuntime.typeface == .retro }
+    static var textSize: CGFloat { retro ? 13 : 15 }
+    static var lineHeight: CGFloat { retro ? 20 : 22 }
     /// Inline code (`.ui-code-chip`): 0.92 em of the text around it, padded
     /// 0.3 em on each side.
-    static let codeSize: CGFloat = textSize * 0.92
-    static let codePad: CGFloat = codeSize * 0.3
+    static var codeSize: CGFloat { retro ? 12 : textSize * 0.92 }
+    static var codePad: CGFloat { retro ? 4 : codeSize * 0.3 }
     /// The system face whose three-per-em space is `codePad` wide (4.0 pt
     /// at 12.235).
-    static let codePadFontSize: CGFloat = 12.235 * codePad / 4
+    static var codePadFontSize: CGFloat { 12.235 * codePad / 4 }
+    /// A list's disc: it grows with the text (4.5 at 13 pt, 5.2 at 15).
+    static var listDisc: (size: CGFloat, baseline: CGFloat, leading: CGFloat) { retro ? (4.5, 2.6, 3) : (5.2, 3, 2.6) }
     /// The message bar's field: 14/20 (`.chat-input-text`), and the room the
     /// dock keeps under the pill (`--composer-bottom-space`, 48 px unless the
     /// person chose another in Settings > Appearance > Conversation, #5238).
-    static let composerTextSize: CGFloat = 14
+    static var composerTextSize: CGFloat { retro ? 13 : 14 }
     static let composerLineHeight: CGFloat = 20
     static let composerBottomSpace: CGFloat = 48
     static let bubbleRadius: CGFloat = 18

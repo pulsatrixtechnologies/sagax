@@ -388,12 +388,13 @@ struct MarkdownText: View {
             // `list-disc pl-5`: the disc in the 20 pt gutter, the text at 20
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 // the disc grows with the text (4.5 at 13 pt, 5.2 at 15)
+                let disc = DesktopChatMetrics.listDisc
                 Circle()
                     .fill(desktop.ink)
-                    .frame(width: 5.2, height: 5.2)
-                    .alignmentGuide(.firstTextBaseline) { d in d.height + 3 }
-                    .padding(.leading, 2.6)
-                    .padding(.trailing, DesktopChatMetrics.listIndent - 7.8)
+                    .frame(width: disc.size, height: disc.size)
+                    .alignmentGuide(.firstTextBaseline) { d in d.height + disc.baseline }
+                    .padding(.leading, disc.leading)
+                    .padding(.trailing, DesktopChatMetrics.listIndent - disc.leading - disc.size)
                     .accessibilityHidden(true)
                 inline(text, tail: tail)
                     .font(bodyFont)

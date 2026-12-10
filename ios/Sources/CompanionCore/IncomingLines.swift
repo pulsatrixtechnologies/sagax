@@ -66,6 +66,10 @@ public struct IncomingExchange: Hashable, Sendable, Identifiable {
     public var reply: String?
     /// Why it left nothing ("failed", "stopped", "silent").
     public var trace: String?
+    /// How the work ended without completing, when its result row carries
+    /// it as data: said in the reader's language (HandoffOutcomeWords),
+    /// never the row's stored English name.
+    public var outcome: HandoffOutcome? = nil
 }
 
 /// The names line of a burst of received requests.
@@ -97,6 +101,12 @@ public struct IncomingLine: Hashable, Sendable {
     /// The count said after the names when there are more requests than names.
     public var requestCount: Int? {
         exchanges.count > askers.count ? exchanges.count : nil
+    }
+
+    /// How a single request ended without completing, when its result says
+    /// so as data (a request that says it keeps a line of its own).
+    public var outcome: HandoffOutcome? {
+        exchanges.count == 1 ? exchanges[0].outcome : nil
     }
 
     /// The state said after a single request that left no answer.
@@ -200,10 +210,13 @@ public enum IncomingLines {
         if isHandoffReceipt(message) {
             let asker = IncomingAsker(botId: message.from?.botId, name: message.from?.name ?? "", agent: false)
             let reply = message.tool?.handoffId.flatMap { replies[$0] }
-            let words = reply.flatMap { $0.tool?.output ?? $0.tool?.name }
+            // work that did not complete and says so as data: no reply, and
+            // the outcome in the reader's words instead of the English name
+            let outcome = reply?.tool?.ok == false ? reply?.tool?.outcome.flatMap { $0.isUnfinished ? $0 : nil } : nil
+            let words = outcome == nil ? reply.flatMap { $0.tool?.output ?? $0.tool?.name } : nil
             return IncomingExchange(
                 id: message.id, asker: asker, at: message.at, request: message.tool?.input,
-                reply: words, trace: reply?.tool?.ok == false ? "failed" : nil
+                reply: words, trace: reply?.tool?.ok == false ? "failed" : nil, outcome: outcome
             )
         }
         let ask = message.relayAsk

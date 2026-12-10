@@ -107588,6 +107588,23 @@
         }
       }
     },
+    "chat.askLine.aTeammate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A teammate"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un coéquipier"
+          }
+        }
+      }
+    },
     "chat.askLine.asked": {
       "extractionState": "manual",
       "localizations": {
@@ -107652,6 +107669,261 @@
           "stringUnit": {
             "state": "translated",
             "value": "arrêtée avant une réponse"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.cancelled.plain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "was stopped before it finished"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a été arrêté avant la fin"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.expired.neverStarted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expired: it never started"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a expiré : il n'a jamais commencé"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.expired.noAnswer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expired: no answer from you"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a expiré : tu n'as pas répondu"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.expired.noAnswerIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expired: no answer from you in {duration}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a expiré : tu n'as pas répondu en {duration}"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.expired.notResumed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expired: it was not resumed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a expiré : il n'a pas été repris"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.expired.plain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expired"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a expiré"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.expired.questionGone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expired: its question could no longer be answered"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a expiré : il n'était plus possible de répondre à sa question"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.failed.budget": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "did not finish: it reached its work limit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "n'a pas été terminé : il a atteint sa limite de travail"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.failed.denied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "did not finish: a permission was refused"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "n'a pas été terminé : une permission a été refusée"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.failed.incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "did not finish: the answer was incomplete"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "n'a pas été terminé : la réponse était incomplète"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.failed.interrupted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "did not finish: a restart cut it short"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "n'a pas été terminé : un redémarrage l'a coupé"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.failed.plain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "did not finish"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "n'a pas été terminé"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.failed.providerError": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "did not finish: the model returned an error"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "n'a pas été terminé : le modèle a retourné une erreur"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.failed.stalled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "did not finish: the bot stopped responding"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "n'a pas été terminé : le bot a cessé de répondre"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.refused.plain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "was refused: the request could not go through"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a été refusé : la demande n'a pas pu passer"
           }
         }
       }
@@ -117449,6 +117721,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "mostrando %1$@ de %2$@ apps; o serviço de conexão retornou um catálogo parcial"
+          }
+        }
+      }
+    },
+    "sidebar.preview.handoffOutcome": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work for {asker} {outcome}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le travail pour {asker} {outcome}"
+          }
+        }
+      }
+    },
+    "sidebar.preview.handoffOutcomeAlone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{bot}'s work {outcome}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le travail de {bot} {outcome}"
           }
         }
       }

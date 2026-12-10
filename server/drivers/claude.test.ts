@@ -5646,7 +5646,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     mkdirSync(configDir, { recursive: true });
     writeFileSync(join(configDir, "settings.json"), JSON.stringify({ extraModels: ["claude-haiku-6-1"] }));
     await create(undefined, { CLAUDE_CONFIG_DIR: configDir });
-    await instance.refreshModels();
+    await instance.refreshModels?.();
     const dump = join(scratch, "one-shot-small-model.json");
     process.env.FAKE_CLAUDE_DUMP = dump;
     await expect(instance.generateText!("capture this")).resolves.toBe("fake generated text");

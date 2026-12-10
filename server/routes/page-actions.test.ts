@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pageActionsFixture } from "../../scripts/capture/fixtures/page-actions/fixture.ts";
 import { pageActionsDemo } from "../../src/gallery/page-actions/demo.ts";
 
@@ -128,5 +128,33 @@ describe("private published page actions", () => {
     });
     expect(result).toMatchObject({ body: { state: "accepted", current: "" } });
     expect(f.product.writes()).toBe(1);
+  });
+
+  it("never hands the product's or the transport's error text to the page", async () => {
+    const marker = "SECRET-MARKER-9f3a";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const f = fixture();
+      f.rule("allow");
+      const answers = [
+        { ok: true as const, isError: true, value: { ok: false, error: { code: marker, message: marker } } },
+        { ok: false as const, code: "rpc_error" as const, error: marker },
+        { ok: false as const, code: "unreachable" as const, error: marker },
+      ];
+      for (const [index, answer] of answers.entries()) {
+        f.product.session.callExact = async () => answer;
+        const write = await f.run({ ...request, requestId: `rename-ticket-err${index}0` });
+        expect(JSON.stringify(write)).not.toContain(marker);
+        expect(write?.body).toMatchObject({ state: expect.stringMatching(/refused|unknown/), reason: expect.any(String) });
+        expect(write?.body).not.toHaveProperty("message");
+        const read = await f.request(`/api/pages/${f.id}/actions/read?version=1`, { method: "POST", body: { name: "renameTicket", rowId: 42 } });
+        expect(JSON.stringify(read)).not.toContain(marker);
+        expect(read?.body).not.toHaveProperty("message");
+      }
+      // the detail stays in the server log
+      expect(warn.mock.calls.some((call) => String(call[0]).includes(marker))).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

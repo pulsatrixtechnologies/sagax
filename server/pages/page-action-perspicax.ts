@@ -1,4 +1,5 @@
 import { actionObject, PAGE_ACTIONS, type PageAction, type PageActionInput, type PageActionResult } from "../../shared/page-actions.ts";
+import { redactSecretsInText } from "../redact.ts";
 import { apiIdsOf } from "../perspicax/perspicax-mcp-helpers.ts";
 import type { PerspicaxRoutineSession, PerspicaxToolAnswer } from "../perspicax/perspicax-mcp.ts";
 
@@ -35,15 +36,21 @@ export async function checkPageActionCatalog(session: PerspicaxRoutineSession, a
 
 export type ConfirmPageAction = (message: string) => Promise<"allow" | "deny" | "timeout">;
 
+// The page and the reader get a code from this fixed list, never the product's
+// or the transport's own text; the text stays in the server log, redacted.
+const PRODUCT_REASONS = new Set(["not_found", "params_invalid", "forbidden", "unauthorized", "conflict", "rate_limited", "timeout", "validation_failed"]);
+
 function resultError(answer: PerspicaxToolAnswer) {
-  if (!answer.ok) return { reason: answer.code, message: answer.error };
+  if (!answer.ok) {
+    console.warn(`[page-actions] transport ${answer.code}: ${redactSecretsInText(answer.error).slice(0, 500)}`);
+    return { reason: answer.code };
+  }
   const value = actionObject(answer.value);
   const first = Array.isArray(value?.results) ? actionObject(value.results[0]) : null;
   const error = actionObject(first?.error) ?? actionObject(value?.error) ?? value;
-  return {
-    reason: typeof error?.code === "string" ? error.code : "connector_refused",
-    ...(typeof error?.message === "string" ? { message: error.message.slice(0, 2000) } : {}),
-  };
+  const code = typeof error?.code === "string" ? error.code : "";
+  if (typeof error?.message === "string") console.warn(`[page-actions] product ${code.slice(0, 60) || "error"}: ${redactSecretsInText(error.message).slice(0, 500)}`);
+  return { reason: PRODUCT_REASONS.has(code) ? code : "connector_refused" };
 }
 
 export async function readPageActionRow(session: PerspicaxRoutineSession, action: PageAction, id: number) {

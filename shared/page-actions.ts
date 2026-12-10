@@ -78,7 +78,6 @@ export interface PageActionResult {
   requestId: string;
   state: "pending" | "accepted" | "refused" | "conflict" | "unknown";
   reason?: string;
-  message?: string;
   current?: string | null;
 }
 

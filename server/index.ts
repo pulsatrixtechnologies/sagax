@@ -1261,7 +1261,7 @@ import { teamWorkClearSteps } from "../shared/team-work.ts";
 import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts";
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
-import { checkPageActionCatalog } from "./pages/page-action-perspicax.ts";
+import { pageActionsHost, pageReaderBotOf, validatePageActions } from "./index-leaves/pageActionsHost.ts";
 import { pageOrgRule, startPageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { pageRecordHost } from "./pages/page-records.ts";
@@ -12939,7 +12939,13 @@ store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
 });
 const pageDataRefresh = startPageDataRefresh(getLeafHost);
-// Page and chat connectors share rule resolution and the action journal.
+// #3413 lot 7: the reader's own connectors, through the same hub and
+// reading as call_connector, judged by their bot's own approval path
+// (owner decision of 2026-11-10): their own rules and the organization's
+// (rulesOf), the one Full access decision with its holds (an org rule,
+// their own rule, a security key they set), as myChromeHeldLevel reads
+// it; every call in their action journal. Chat apps (R6) use this same
+// object: one verdict, one journal.
 const pageReaderConnectors = {
   principal: (viewer: { principalId?: string }) => (IDENTITY.kind === "perspicax" ? viewer.principalId ?? "" : localPrincipalId()).trim().toLowerCase(),
   accounts: (principalId: string) => connectorRegistry.accounts(principalId),
@@ -12971,6 +12977,9 @@ ROUTES.push(createPageDataRoutes({
   ownerActive: pageOwnerActive,
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
   sources: pageSources,
+  // the organization's Deny and Ask first for one call a page makes (a data
+  // read, a model question), in the reader's context: no bot of the page's
+  // owner is named (an organization rule applies to every bot and person)
   orgRule: (call) => pageOrgRule(customRules.orgRules(), call),
   approvals: pageDataApprovals,
   links: pageLinkApprovals,
@@ -12978,6 +12987,7 @@ ROUTES.push(createPageDataRoutes({
   refresh: pageDataRefresh,
   store: pageStore,
   files: pageFiles,
+  // #3413 lot 6: a version the page proposes is its reader's own edit
   propose: (pageId, input) => publishedPages.edit(pageId, input),
   redact: redactSecretsInText,
   live: pageLive,
@@ -12991,15 +13001,9 @@ ROUTES.push(createPageDataRoutes({
       return engine.generateText(text, { noThinking: true });
     },
   },
-  actions: {
-    dataDir: DATA_DIR,
-    session: (person, botId, work, confirm) => perspicaxMcp?.withRoutineSession(person, botId, AbortSignal.timeout(120_000), work, "session", confirm) ?? Promise.resolve(null),
-    confirm: (viewer, { tool, summary, fingerprint, args }) => {
-      const bot = pageReaderBot(viewer);
-      return bot ? confirmHeldCard({ botId: bot.id, threadId: botMainThread(bot.id) ?? bot.threadId, tool, summary, fingerprint, toolInput: args }) : Promise.resolve("deny");
-    },
-    invalidate: (pageId, person) => pageLive.connector(pageId, person, "perspicax"),
-  },
+  actions: pageActionsHost({ dataDir: DATA_DIR, mcp: () => perspicaxMcp, invalidate: (pageId, person) => pageLive.connector(pageId, person, "perspicax"), bot: pageReaderBot, thread: botMainThread, hold: confirmHeldCard }),
+  // #3413 lot 7, and a chat app's connector.call (R6): the same hub,
+  // verdict, approvals and journal. A chat app is not a second path.
   connectors: pageReaderConnectors,
 }));
 ROUTES.push(createAppConnectorRoutes({
@@ -13020,9 +13024,7 @@ ROUTES.push(createAppConnectorRoutes({
 /** The reader's own Primary Bot (else their first visible bot), #3413: whose
  * engine answers a page's model question and whose level a page's change follows. */
 function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }): BotRecord | undefined {
-  const owner = viewer.computerOwner ? "" : (viewer.principalId ?? "").trim().toLowerCase();
-  if (!viewer.computerOwner && !owner) return undefined;
-  return store.primaryBotOf(owner) ?? store.bots.find((candidate) => !candidate.hidden && effectiveBotOwner(candidate) === owner);
+  return pageReaderBotOf(store, effectiveBotOwner, viewer);
 }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
@@ -13034,6 +13036,7 @@ ROUTES.push(createPublishedPageRoutes({
     : computerOwner(auth),
   origin: publishedPageOrigin,
   reachable: publicLinkReachable,
+  // Revoke for organization admins (audited); on a one-person server its owner.
   mayConsentActions: (auth) => !!pageReaderFor(auth) && !(auth.kind === "session" && isBotActSession(auth.session)),
   isAdmin: (auth) => IDENTITY.kind === "perspicax" ? orgAdminCaller(auth) || callerCan(auth, "people.manage") : computerOwner(auth),
   mayActOn: (auth, owner) => IDENTITY.kind !== "perspicax" || mayActOnPerson(auth, owner),
@@ -24684,7 +24687,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       ...input,
       kind: input.kind as Parameters<typeof publishedPages.propose>[0]["kind"]
     }),
-    validatePageActions: async (person, botId, actions) => !!(person && await perspicaxMcp?.withRoutineSession(person, botId, AbortSignal.timeout(20_000), (session) => checkPageActionCatalog(session, actions), "session").catch(() => false)),
+    validatePageActions: validatePageActions(() => perspicaxMcp),
     getPage: (id) => publishedPages.get(id),
     getPageByAddress: (address) => publishedPages.open(address)?.page,
     pageOrigin: publishedPageOrigin,

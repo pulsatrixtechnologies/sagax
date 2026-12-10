@@ -665,7 +665,7 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
               answer(id, { ok: true, value: await pending });
             } catch (cause) {
               const failure = capFailure(cause);
-              answer(id, { ok: true, value: { requestId, state: "refused", reason: failure.reason ?? failure.error, message: failure.message } });
+              answer(id, { ok: true, value: { requestId, state: "refused", reason: failure.reason ?? failure.error } });
             }
           }
         } else if (request.cap === "connector.call") {

@@ -69,7 +69,7 @@ export function createPageActionHandler(deps: {
         return readPageActionRow(session, action, rowId);
       }).catch(() => null);
       if (!row) return ctx.refuse(503, "unavailable", { reason: "connector_or_tool_unavailable" });
-      if (!row.ok) return ctx.refuse(502, "unavailable", row);
+      if (!row.ok) return ctx.refuse(502, "unavailable", { reason: row.reason });
       if (Buffer.byteLength(JSON.stringify(row)) > PAGE_CAP_LIMITS.answerBytes) return ctx.refuse(413, "too_large");
       return ctx.json(ctx.res, 200, row);
     }

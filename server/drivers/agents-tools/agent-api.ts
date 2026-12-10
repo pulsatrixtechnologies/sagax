@@ -2,6 +2,7 @@ import { ROUTINE_FIELDS_SCHEMA } from "./shared.ts";
 // Agents tool family: Agent-to-agent API and run_with_engine.
 // Never import server/index.ts.
 import { agentToolAnnotations } from "../../tools/agent-tool-policy.ts";
+import { shapedRefusal } from "../../../shared/widget-presentations.ts";
 import type { ToolCallContext, ToolCallResult } from "../agents-call-types.ts";
 import type { Json } from "../agents-client.ts";
 
@@ -233,7 +234,7 @@ export const AGENT_API_TOOL_NAMES: ReadonlySet<string> = new Set(AGENT_API_TOOLS
 export const DEF_RUN_WITH_ENGINE = {
     name: "run_with_engine",
     description:
-      "Run one part of your work on another engine or model you may use, and get its result in this turn. It runs as you, for the same person, on their own sign-in there, at your approval level and rules. Not for connectors: use call_connector. Never say you cannot switch engines. A refusal lists the engines you may use.",
+      "Run one part of your work on another engine or model you may use, and get its result in this turn. It runs as you, for the same person, on their own sign-in there, at your approval level and rules. Not for connectors: use call_connector. Never say you cannot switch engines. A refusal lists the engines you may use. Side-by-side comparison, only if asked: also; read sagax_help \"prompt:widget-cards\".",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -242,6 +243,7 @@ export const DEF_RUN_WITH_ENGINE = {
         model: { type: "string", maxLength: 200, description: "Optional model id on it." },
         message: { type: "string", minLength: 1, maxLength: 20000, description: "The complete request for that part." },
         title: { type: "string", maxLength: 80 },
+        also: { type: "array", maxItems: 3, items: { type: "object" } },
       },
       required: ["engine", "message"],
     },
@@ -271,6 +273,15 @@ export async function callAgentApiTool(name: string, args: Json, context: ToolCa
     if (!engine || !message) return { text: "run_with_engine needs engine (grok, claude, or an engine id) and message.", isError: true };
     const model = typeof args.model === "string" ? args.model.trim() : "";
     const title = typeof args.title === "string" ? args.title.trim() : "";
+    if (Array.isArray(args.also) && args.also.length > 0) {
+      const started = await api("/api/internal/compare-engines", {
+        method: "POST",
+        body: JSON.stringify({ engine, message, depth: DEPTH, also: args.also, ...(model ? { model } : {}), ...(title ? { title } : {}) }),
+      });
+      if (started.limit === true || started.applied === false) return { text: String(started.message ?? "Thread limit reached for this turn.") };
+      if (started.error) return { text: shapedRefusal("comparison", String(started.error)), isError: true };
+      return { text: `The comparison card is shown and ${Array.isArray(started.runs) ? started.runs.length : "several"} runs are in progress. End your turn now with one short line; the person reads the answers on the card and prefers one. Do not answer for them.` };
+    }
     const r = await api("/api/internal/run-with-engine", {
       method: "POST",
       body: JSON.stringify({ engine, message, depth: DEPTH, ...(model ? { model } : {}), ...(title ? { title } : {}) }),

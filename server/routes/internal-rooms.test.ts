@@ -45,6 +45,7 @@ function baseDeps(over: Partial<InternalRoomsDeps> = {}): InternalRoomsDeps {
       isConfidentialThread: () => false,
       appendMessage: () => ({ id: "msg-1" }),
       messagesFor: () => [],
+      patchMessage: () => null,
       createTask: () => ({ threadId: "t-new", title: "New" }),
       deleteTask: () => undefined,
       patchTask: () => undefined,
@@ -326,5 +327,109 @@ describe("POST /run-with-engine: who may run a part on another engine", () => {
       expect(askBotAndWait).not.toHaveBeenCalled();
       expect(sent).toEqual([{ status: 409, body: { error: "This turn is already a part run on another engine: do this work here." } }]);
     }
+  });
+});
+
+describe("POST /compare-engines: one request on several models, side by side", () => {
+  const GROK = { instanceId: "grok-1", driverKind: "grokAgent", displayName: "Grok", models: { default: "grok-4.7", options: [{ id: "grok-4.7" }] } };
+  const CLAUDE = { instanceId: "claude-1", driverKind: "claudeAgent", displayName: "Claude", models: { default: "opus", options: [{ id: "opus" }] } };
+  const capability = (): InternalRouteContext["capability"] => ({
+    botId: BOT.id, threadId: "t-1", generation: "g1", depth: 0, openedThreads: 0, createdBots: 0, createdRooms: 0, roomPosts: 0,
+  });
+  /** A store that keeps rows, so the card can be read back as the person's client would. */
+  function rowsStore(deps: InternalRoomsDeps, usage: Record<string, number | null>) {
+    const rows: Array<Record<string, unknown> & { id: string }> = [];
+    let n = 0;
+    deps.store.appendMessage = (_thread, message) => { const row = { id: `m${++n}`, ...message }; rows.push(row); return row; };
+    deps.store.messagesFor = () => rows as never;
+    deps.store.patchMessage = (_thread, id, patch) => {
+      const row = rows.find((item) => item.id === id);
+      if (!row) return null;
+      Object.assign(row, patch);
+      return row as never;
+    };
+    let threads = 0;
+    deps.store.createTask = () => ({ threadId: `t-run${++threads}`, title: "run" });
+    deps.store.taskByThread = (_bot, thread) => (thread in usage ? { threadId: thread, title: "run", usage: { costUsd: usage[thread] } } : undefined);
+    return rows;
+  }
+  const columnsOf = (row: Record<string, unknown>) => ((row.widget as { root: { columns: Array<Record<string, unknown>> } }).root.columns);
+
+  it("draws one card with every run in its real state, then fills each with its model, cost and duration", async () => {
+    const asks: Array<(value: { status: string; text?: string }) => void> = [];
+    const askBotAndWait = vi.fn(() => new Promise<{ status: string; text?: string }>((resolve) => { asks.push(resolve); }));
+    const deps = baseDeps({ relayEnginesFor: () => [CLAUDE, GROK], askBotAndWait: askBotAndWait as never });
+    const rows = rowsStore(deps, { "t-run1": 0.0123 });
+    const route = createInternalRoomsRoutes(deps);
+    const { sent, run } = call(route, {
+      path: "/api/internal/compare-engines",
+      body: { engine: "claude", message: "Summarise the notes", also: [{ engine: "grok" }], depth: 0 },
+      capability: capability(),
+    });
+    await run();
+    expect(sent[0]).toMatchObject({ status: 200, body: { status: "started", messageId: "m1" } });
+    expect(askBotAndWait).toHaveBeenCalledTimes(2);
+    // both columns run: nothing measured is shown yet
+    expect(columnsOf(rows[0]!)).toMatchObject([{ engine: "Claude", model: "opus", state: "running" }, { engine: "Grok", model: "grok-4.7", state: "running" }]);
+    expect(columnsOf(rows[0]!)[0]).not.toHaveProperty("durationMs");
+    asks[0]!({ status: "reply", text: "Short answer." });
+    asks[1]!({ status: "failed", text: "Grok was not signed in" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const [first, second] = columnsOf(rows[0]!);
+    expect(first).toMatchObject({ state: "done", text: "Short answer.", costUsd: 0.0123 });
+    expect(typeof first!.durationMs).toBe("number");
+    // a cost the engine never declared stays absent, never zero
+    expect(second).toMatchObject({ state: "failed", reason: "Grok was not signed in" });
+    expect(second).not.toHaveProperty("costUsd");
+    expect(rows[0]!.text).toContain("Short answer.");
+  });
+
+  it("refuses a comparison of one, and engines the person may not use", async () => {
+    const route = createInternalRoomsRoutes(baseDeps({ relayEnginesFor: () => [GROK] }));
+    const one = call(route, { path: "/api/internal/compare-engines", body: { engine: "grok", message: "x", also: [], depth: 0 }, capability: capability() });
+    await one.run();
+    expect(one.sent[0]).toMatchObject({ status: 400 });
+    const unknown = call(route, { path: "/api/internal/compare-engines", body: { engine: "grok", message: "x", also: [{ engine: "nope" }], depth: 0 }, capability: capability() });
+    await unknown.run();
+    expect(unknown.sent[0]).toMatchObject({ status: 200, body: { error: expect.stringContaining("not an engine you may use") } });
+  });
+
+  it("Prefer keeps that answer as the answer of the conversation; Stop stops only the runs still going", async () => {
+    const { decideComparison, postComparison, settleColumn } = await import("../widgets/comparison.ts");
+    const rows: Array<Record<string, unknown> & { id: string }> = [];
+    const store = {
+      messagesFor: () => rows as never,
+      appendMessage: (_t: string, message: Record<string, unknown>) => { const row = { id: "m1", ...message }; rows.push(row); return row; },
+      patchMessage: (_t: string, id: string, patch: Record<string, unknown>) => { const row = rows.find((item) => item.id === id)!; Object.assign(row, patch); return row as never; },
+    };
+    const columns = ["a", "b", "c"].map((id, i) => ({ id: `run${i + 1}`, engine: "Eng", model: `m-${id}`, state: "running" as const, threadId: `t-${id}` }));
+    const posted = postComparison({ store, threadId: "t-1", prompt: "p", columns, french: false });
+    if (!posted.ok) throw new Error(posted.error);
+    settleColumn(store, "t-1", "m1", "run1", { state: "done", text: "Answer A", durationMs: 1200 });
+    settleColumn(store, "t-1", "m1", "run2", { state: "done", text: "Answer B", durationMs: 900, costUsd: 0.01 });
+    const root = (rows[0]!.widget as { root: never }).root;
+    const refs = (await import("../../shared/widget.ts")).widgetActions(root).map((entry) => ({ ref: entry.ref, action: entry.action.type }));
+    expect(refs.map((entry) => entry.action)).toEqual(["prefer_answer", "prefer_answer", "prefer_answer", "stop_comparison"]);
+    const stopRun = vi.fn(async () => undefined);
+    // a column still running cannot be preferred
+    const notYet = await decideComparison({ store, threadId: "t-1", message: rows[0] as never, ref: refs[2]!.ref, stopRun });
+    expect(notYet).toMatchObject({ ok: false, status: 409 });
+    // Stop: the third run is stopped, the finished two keep their answers
+    const stopped = await decideComparison({ store, threadId: "t-1", message: rows[0] as never, ref: refs[3]!.ref, stopRun });
+    expect(stopped.ok).toBe(true);
+    expect(stopRun).toHaveBeenCalledTimes(1);
+    expect(stopRun).toHaveBeenCalledWith("t-c");
+    expect(columnsOf(rows[0]!).map((c) => c.state)).toEqual(["done", "done", "stopped"]);
+    // a late answer of the stopped run changes nothing
+    expect(settleColumn(store, "t-1", "m1", "run3", { state: "done", text: "late" })).toBeNull();
+    // Prefer B: it is the conversation's answer, the others stay readable
+    const preferred = await decideComparison({ store, threadId: "t-1", message: rows[0] as never, ref: refs[1]!.ref, sendId: "s1", stopRun });
+    expect(preferred.ok).toBe(true);
+    expect(rows[0]!.text).toBe("Answer B");
+    expect(columnsOf(rows[0]!).map((c) => c.text)).toEqual(["Answer A", "Answer B", undefined]);
+    expect((rows[0]!.widget as { root: { preferred: string }; settled: { ref: string } }).root.preferred).toBe("run2");
+    // the same press again is one press; another answer is refused
+    expect(await decideComparison({ store, threadId: "t-1", message: rows[0] as never, ref: refs[1]!.ref, sendId: "s1", stopRun })).toMatchObject({ ok: true });
+    expect(await decideComparison({ store, threadId: "t-1", message: rows[0] as never, ref: refs[0]!.ref, sendId: "s2", stopRun })).toMatchObject({ ok: false, status: 409 });
   });
 });

@@ -22,6 +22,8 @@ import { isQuizWidget } from "../../../shared/widget-quiz";
 import { WidgetQuiz } from "./WidgetQuiz";
 import { isDocumentFormWidget } from "../../../shared/widget-document-form";
 import { WidgetDocumentForm } from "./WidgetDocumentForm";
+import { isComparisonWidget } from "../../../shared/widget-comparison";
+import { WidgetComparison } from "./WidgetComparison";
 import { isSuggestionsWidget } from "../../../shared/widget-suggestions";
 import { WidgetSuggestions } from "./WidgetSuggestions";
 import { ASK_QUIET_BUTTON, AskSettledLine, returnFocusToComposer } from "../AskCard";
@@ -203,7 +205,7 @@ function WidgetCard({ botId, threadId, messageId, payload, fallback }: { botId: 
         return;
       }
       retry.current = undefined;
-      if (isCodeChangeWidget(root)) {
+      if (isCodeChangeWidget(root) || isComparisonWidget(root)) {
         const patched = result.widgetMessage;
         if (threadId && patched) dispatch({ type: "messagePatched", threadId, message: patched });
         if (patched?.widget?.settled) setSettledHere(patched.widget.settled);
@@ -275,6 +277,14 @@ function WidgetCard({ botId, threadId, messageId, payload, fallback }: { botId: 
   };
   const confirm = actions.get("confirm");
   const cancel = actions.get("cancel");
+
+  if (isComparisonWidget(root)) {
+    return (
+      <WidgetFormProvider value={form}>
+        <WidgetComparison root={root} messageId={messageId} settled={settled} pending={pending} problem={shownProblem?.text} surface={SURFACE} />
+      </WidgetFormProvider>
+    );
+  }
 
   if (isCodeChangeWidget(root)) {
     return (

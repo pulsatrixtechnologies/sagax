@@ -94,10 +94,12 @@ const store = {
 
 const { RoutineScheduleGallery } = await import("./rich-routine-schedule");
 const { QuizGallery } = await import("./rich-quiz");
+const { ComparisonGallery } = await import("./rich-comparison");
 const only = params.get("only");
 createRoot(document.getElementById("root")!).render(
   <div className="min-h-screen bg-app">
-    {only !== "routine" && only !== "quiz" && (
+    {only === "comparison" && <ComparisonGallery />}
+    {only !== "routine" && only !== "quiz" && only !== "comparison" && (
       <BotEditorStore value={store}>
         <div className="bg-app px-4 py-8 text-ink">
           <div className="mx-auto max-w-[622px] space-y-6 p-3">

@@ -11,6 +11,7 @@
 // Dispatch order matches the previous monolith. Every path here is a literal.
 import type { InternalRouteHandler } from "./internal-route.ts";
 import { openInternalRoomsCall } from "./internal-rooms-call.ts";
+import { handleCompareEngines } from "./internal-rooms-compare.ts";
 import { handleCreateBot } from "./internal-rooms-create-bot.ts";
 import { handleRunWithEngine } from "./internal-rooms-engine.ts";
 import { handlePostToRoom } from "./internal-rooms-post.ts";
@@ -31,6 +32,7 @@ export type {
 const HANDLERS = [
   handlePostToRoom,
   handleRunWithEngine,
+  handleCompareEngines,
   handleInternalThreads,
   handleCreateBot,
   handleCreateOrManageRoom,

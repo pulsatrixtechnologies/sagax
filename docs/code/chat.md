@@ -896,6 +896,15 @@ there.
 - A generic press or a submitted form is the person's next message, a reply to the
   widget row. A write it leads to still goes through the bot's approval cards
   (`WIDGET_APPROVAL_PROMPT`).
+- A comparison of answers (D-20261209-005) is `run_with_engine` with `also: [{engine, model?}]`
+  (1 to 3 more), asked for by the person only. `POST /api/internal/compare-engines`
+  (`server/routes/internal-rooms-compare.ts`) opens one thread of the bot per run, draws one
+  card (`presentation:"comparison"`, `shared/widget-comparison.ts`) and fills each column as its
+  run settles: state, answer, wall-clock duration and the cost the engine declared (absent when
+  none). Prefer and Stop are presses answered by `server/widgets/comparison.ts` through
+  `widgetAction`, starting no turn. Prefer keeps that answer: it becomes the row's text, which the
+  next turns read, the card settles, the other answers fold and stay readable, and runs still
+  going are stopped. A client with no card reads that text. Gallery: `rich-answers.html?only=comparison`.
 - A code proposal uses `show_widget` with `{type:"Card", presentation:"code_change", path, before, after, caption?}`.
   The path is relative to the direct conversation's project folder on the host.
   The server verifies that `before` matches once, builds the unified diff, and

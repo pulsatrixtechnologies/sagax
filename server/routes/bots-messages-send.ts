@@ -35,6 +35,7 @@ import { decideCodeChange } from "../widgets/code-change.ts";
 import { pressQuiz } from "../widgets/quiz-press.ts";
 import { DOCUMENT_FORM_CORRECT } from "../../shared/widget-document-form.ts";
 import { correctDocumentField } from "../widgets/document-form.ts";
+import { comparisonRow, decideComparison } from "../widgets/comparison.ts";
 import { prepareWidgetPress } from "../widgets/chat-widgets.ts";
 import { claudeActivityEvents } from "../engines/claude-activity.ts";
 import { cloudGuestSendRefusal } from "../cloud-thread-refusal.ts";
@@ -541,6 +542,19 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
       const proposal = typeof messageId === "string" && store.taskByThread(bot.id, threadId)
         ? store.messagesFor(threadId).find((message: Message) => message.id === messageId && message.role === "bot" && message.widget?.codeChange)
         : undefined;
+      const comparison = !proposal && typeof messageId === "string" && store.taskByThread(bot.id, threadId)
+        ? comparisonRow(store, threadId, messageId) : undefined;
+      if (comparison) {
+        if ((rev ?? 0) !== (comparison.widget?.rev ?? 0) || typeof ref !== "string") {
+          return json(res, 409, { error: "This comparison changed. Review it and press again." });
+        }
+        const decision = await decideComparison({
+          store, threadId, message: comparison, ref, sendId: parseSendId(body.sendId),
+          stopRun: (runThread) => stopDirectThreadByPerson(bot.id, runThread),
+        });
+        return decision.ok ? json(res, 200, { ok: true, threadId, widgetMessage: decision.message })
+          : json(res, decision.status, { error: decision.error });
+      }
       if (proposal) {
         if ((rev ?? 0) !== (proposal.widget.rev ?? 0) || (ref !== "confirm" && ref !== "cancel")) {
           return json(res, 409, { error: "This code proposal changed. Review it and press again." });

@@ -67,6 +67,14 @@ export const WIDGET_PRESENTATIONS: readonly WidgetPresentationHelp[] = [
     help:
       `A form you fill in from the pages of a document you are reading, direct chat only. {type:"Card",presentation:"document_form",document?,pages?:{read,total?},tool?,fields:[{name,label,value,source?:{page,passage},choices?:[{label,value}]}],result?}. 1 to 20 fields, each with a distinct name (at most 64 letters, digits, . - _), a label (at most 80 characters), the extracted value as text (at most 2000 characters) and, when you know it, source {page, passage} (the page at most 80 characters, the passage at most 240); choices (1 to 20 distinct {label, value}, a label at most 80 characters, a value at most 200) turns a field into a list. document is the document's short name, pages says how many pages you have read of how many, tool is the name of the connector action Create will run. Revise it with update_widget as you read more pages: a field the person corrected keeps their value. Create is their press and arrives as their next message with the field values: call the connector action with exactly those values, then call update_widget with result {state:"created",label?,url?} (an https address) or {state:"failed",error}.`,
   },
+  {
+    name: "comparison",
+    tool: "run_with_engine",
+    where: "direct",
+    shape: `run_with_engine also:[{engine,model?}]: 1 to 3 more runs besides engine and message (2 to 4 in all), each with an engine id as a refusal lists them and an optional model; only when the person asks to compare, direct chat only.`,
+    help:
+      `The same request answered on several engines or models side by side, only when the person asks to compare, in a direct chat. Not a show_widget card: call run_with_engine with engine, message and also: [{engine,model?}], 1 to 3 more runs (2 to 4 in all, engine ids as a refusal lists them, model optional). The server opens one thread per run, draws one card with each answer, its model, duration and cost, and fills it as each run ends. End your turn with one short line and do not answer for them: the person reads the columns and presses Prefer on one, which keeps that answer as the reply, folds the others and stops runs still going.`,
+  },
 ];
 
 const SHOW_WIDGET_PRESENTATIONS = WIDGET_PRESENTATIONS.filter((entry) => !entry.tool);

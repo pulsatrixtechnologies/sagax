@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { OneShotSkipped } from "../engines/one-shot-skipped.ts";
 import {
   createSkillReview,
   frontmatterName,
@@ -16,6 +17,7 @@ import {
   reviewTranscript,
   shownSkills,
   SKILL_REVIEW_MARKER,
+  skillReviewRuns,
   skillReviewPrompt,
   TRANSCRIPT_MAX_CHARS,
   looksLikeCorrection,
@@ -200,6 +202,22 @@ describe("parsing a review", () => {
   });
 });
 
+describe("whether the review runs (D-20261210-017)", () => {
+  const config = (features?: Record<string, unknown>) => ({ ...(features ? { features } : {}) }) as Parameters<typeof skillReviewRuns>[0];
+  it("is off by default, as features.skillReview is documented, whatever the bot's own switch says", () => {
+    expect(skillReviewRuns(config(), {})).toBe(false);
+    expect(skillReviewRuns(config({}), { skillLearning: true })).toBe(false);
+    expect(skillReviewRuns(config({ skillReview: false }), {})).toBe(false);
+  });
+
+  it("runs once Settings turns it on, unless skill authoring or the bot's own switch is off", () => {
+    expect(skillReviewRuns(config({ skillReview: true }), {})).toBe(true);
+    expect(skillReviewRuns(config({ skillReview: true }), { skillLearning: true })).toBe(true);
+    expect(skillReviewRuns(config({ skillReview: true }), { skillLearning: false })).toBe(false);
+    expect(skillReviewRuns(config({ skillReview: true, skillAuthoring: false }), {})).toBe(false);
+  });
+});
+
 describe("the scheduler", () => {
   let dir: string;
   let statePath: string;
@@ -337,6 +355,23 @@ describe("the scheduler", () => {
     now += 16 * 60_000;
     expect(await review.run(BOT.id, "thread-a")).toMatchObject({ state: "failed" });
     expect(state.prompts).toHaveLength(2);
+  });
+
+  it("D-20261210-017: with no small model listed, says nothing, keeps the counter and waits like a failure", async () => {
+    let now = 1_000_000;
+    const lines: string[] = [];
+    const { review, state } = harness({ now: () => now, log: (line) => lines.push(line), answer: () => Promise.reject(new OneShotSkipped("no small model is listed for this account")) });
+    review.noteTurn(BOT.id, "thread-a", 3);
+    expect(await review.run(BOT.id, "thread-a")).toMatchObject({ state: "skipped" });
+    expect(lines).toEqual([]);
+    expect(review.status(BOT.id, "thread-a").steps).toBe(3);
+    review.botSettled(BOT.id);
+    await review.idle();
+    expect(state.prompts).toHaveLength(1);
+    now += 16 * 60_000;
+    expect(await review.run(BOT.id, "thread-a")).toMatchObject({ state: "skipped" });
+    expect(state.prompts).toHaveLength(2);
+    expect(lines).toEqual([]);
   });
 
   it("writes a failure that repeats at every retry once, and again after a review answers", async () => {

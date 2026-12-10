@@ -241,7 +241,7 @@ import { BriefRoutines } from "./proactive/brief-routine.ts";
 import { personReviewData, REVIEW_KINDS, reviewCheckKind, reviewNoPersonReason, ReviewRoutines, runReview, type ReviewKind } from "./proactive/review-routines.ts";
 import { DAILY_SUGGESTIONS_WINDOW_MS, dailySuggestionCard, dailySuggestionEvent, pickDailySuggestions, suggestionsPostedSince } from "./proactive/daily-suggestions.ts";
 import { createMemoryUpkeep, upkeepEnabled } from "./memory/memory-upkeep.ts";
-import { createSkillReview, looksLikeStop, turnSignal, turnToolSteps } from "./skills/skill-review.ts";
+import { createSkillReview, looksLikeStop, skillReviewRuns, turnSignal, turnToolSteps } from "./skills/skill-review.ts";
 import { summarizeSessions } from "./recall/session-summary.ts";
 import { createSideJobs, helperSelection } from "./side-jobs.ts";
 import { CompanyMemoryCache, companyTextForBots } from "./memory/memory-company.ts";
@@ -18337,8 +18337,8 @@ store.onSoulWrite((write) => soulSorter.noted(write));
 // agents tools, a turn the person started (not a peer hop, routine or
 // unattended run), and a conversation that is the bot's own.
 const skillReview = createSkillReview({
-  // One switch per bot, in its Skills page (#2610): on unless turned off.
-  enabled: (botId) => skillAuthoringEnabled(cfg) && store.bot(botId)?.skillLearning !== false,
+  // D-20261210-017: Settings' switch (features.skillReview, off by default), then the bot's own (#2610).
+  enabled: (botId) => skillReviewRuns(cfg, store.bot(botId)),
   threshold: () => skillReviewSteps(cfg),
   bot: (botId) => store.bot(botId) ?? undefined,
   engine: (botId) => botTextEngine(botId, "skill-review"),
@@ -18428,7 +18428,7 @@ bus.subscribe((event: RuntimeEvent) => {
     if (counts && !looksLikeStop(opening?.text)) skillReview.noteTurn(bot.id, event.threadId, turnToolSteps(messages, event.turnId, bot.id, Boolean(room)));
     // A failure or a correction while a skill was in play brings the review
     // forward, focused on that skill (#2610).
-    if (attended && skillAuthoringEnabled(cfg) && bot.skillLearning !== false) {
+    if (attended && skillReviewRuns(cfg, bot)) {
       const signal = turnSignal(messages, event.turnId, bot.id, Boolean(room), listSkills(bot.id).map((skill) => skill.name));
       if (signal) skillReview.noteSignal(bot.id, event.threadId, signal);
     }

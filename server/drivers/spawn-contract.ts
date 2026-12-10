@@ -60,6 +60,22 @@ export const TURN_TOKEN_ENV = ["SAGAX_COMMS_TOKEN", "SAGAX_TURN_DEPTH"] as const
  * switch the live process lacks still gets a fresh one. */
 export const TURN_SWITCH_ENV = ["SAGAX_ROUTE_MESSAGES", "SAGAX_OWN_THREAD_CREATION", "SAGAX_SINGLE_STREAM", "SAGAX_PROACTIVE_ASK"] as const;
 
+/** D-20261210-015: per-turn agents switches that only take tools away,
+ * masked in the Claude spawn contract like TURN_SWITCH_ENV (withoutTurnTokens
+ * with coveredSwitches). A card reply, a routine step or a teammate's turn
+ * turned select_computer off (and a teammate's turn skill_manage), which
+ * relaunched the engine with another tool list and re-wrote the whole
+ * conversation into the provider's cache; the claim tools, the Grok bridge
+ * and the phone tools follow what is connected at that moment. A process
+ * launched with a tool keeps serving a turn without it, whose route refuses
+ * the call (each re-checks the turn); a turn that needs a tool the process
+ * lacks still relaunches (switchesCover). SAGAX_PHONE_TOOLS is a list: each
+ * of its tools is a switch of its own. Not here: SAGAX_VOICE_CALL and
+ * SAGAX_GROUP_TURN also ADD and rename tools, so a process of one kind can
+ * never serve the other. */
+export const COVERED_SWITCH_ENV = ["SAGAX_SELECT_COMPUTER", "SAGAX_SKILL_AUTHORING_ENABLED", "SAGAX_CLAIMS", "SAGAX_GROK_BRIDGE"] as const;
+export const PHONE_TOOLS_ENV = "SAGAX_PHONE_TOOLS";
+
 /** A switch the agents server turns OFF for a teammate's turn one hop away
  * (SAGAX_PEER_HOP=1, #1443): the peer tools are left out of its list. A
  * process launched for a person's turn lists them and may serve a teammate's
@@ -81,9 +97,12 @@ export function agentsEnvOf(servers: Record<string, unknown>): Record<string, un
 /** The switches one turn needs, from its agents server's env. */
 export function turnSwitches(servers: Record<string, unknown>): Record<string, boolean> {
   const env = agentsEnvOf(servers);
+  const phoneTools = typeof env[PHONE_TOOLS_ENV] === "string" ? (env[PHONE_TOOLS_ENV] as string).split(",").map((tool) => tool.trim()).filter(Boolean) : [];
   return {
     ...Object.fromEntries(TURN_SWITCH_ENV.map((key) => [key, env[key] === "1"])),
     ...("SAGAX_PEER_HOP" in env ? { [PEER_TOOLS_SWITCH]: env.SAGAX_PEER_HOP !== "1" } : {}),
+    ...Object.fromEntries(COVERED_SWITCH_ENV.filter((key) => key in env).map((key) => [key, env[key] === "1"])),
+    ...Object.fromEntries(phoneTools.map((tool) => [`${PHONE_TOOLS_ENV}:${tool}`, true])),
   };
 }
 
@@ -105,7 +124,7 @@ export const SANDBOX_TOKEN_FILE_ENV = "SAGAX_SANDBOX_TOKEN_FILE";
 
 /** The MCP servers of a contract with each per-turn token's value masked:
  * two turns of one call then make the same contract. */
-export function withoutTurnTokens(servers: Record<string, unknown>): Record<string, unknown> {
+export function withoutTurnTokens(servers: Record<string, unknown>, options: { coveredSwitches?: boolean } = {}): Record<string, unknown> {
   const out: Record<string, unknown> = { ...servers };
   // A Perspicax bridge reads its turn capability from a file the harness
   // rewrites each turn (warmPerspicaxEnv): a pre-warmed process is then the
@@ -123,10 +142,10 @@ export function withoutTurnTokens(servers: Record<string, unknown>): Record<stri
     if (env[SANDBOX_TOKEN_FILE_ENV] && SANDBOX_TOKEN_ENV in env) {
       next = { ...next, [SANDBOX_TOKEN_ENV]: "(turn token)" };
     }
-    const gated = maskGatedTurnTokens(next);
+    const gated = maskGatedTurnTokens(next, options.coveredSwitches === true);
     if (gated) next = gated;
     else if (name === "agents") {
-      const agentsMasked = maskAgentsEnv(next);
+      const agentsMasked = maskAgentsEnv(next, options.coveredSwitches === true);
       if (agentsMasked) next = agentsMasked;
     }
     if (next !== env) out[name] = { ...(server as object), env: next };
@@ -137,7 +156,7 @@ export function withoutTurnTokens(servers: Record<string, unknown>): Record<stri
 /** Behind the tool gate, per-turn tokens ride inside SAGAX_GATE_UPSTREAM
  * (or a private SAGAX_GATE_CONFIG_*): mask them there the same way, or
  * every turn's capability relaunches the process. */
-function maskGatedTurnTokens(env: Record<string, unknown>): Record<string, unknown> | null {
+function maskGatedTurnTokens(env: Record<string, unknown>, coveredSwitches: boolean): Record<string, unknown> | null {
   const gate = gateEnvOf(env);
   if (!gate) return null;
   const upstream = parseJson(gate.SAGAX_GATE_UPSTREAM) as { env?: Record<string, unknown> } | undefined;
@@ -152,7 +171,7 @@ function maskGatedTurnTokens(env: Record<string, unknown>): Record<string, unkno
     inner = { ...inner, [PERSPICAX_TOKEN_ENV]: "(turn token)" };
     changed = true;
   }
-  const agentsMasked = maskAgentsEnv(inner);
+  const agentsMasked = maskAgentsEnv(inner, coveredSwitches);
   if (agentsMasked) {
     inner = agentsMasked;
     changed = true;
@@ -165,12 +184,13 @@ function maskGatedTurnTokens(env: Record<string, unknown>): Record<string, unkno
 
 /** The agents env with its per-turn values masked, or null when they are not
  * read from files (the values then stay, and a changed one relaunches). */
-function maskAgentsEnv(env: Record<string, unknown>): Record<string, unknown> | null {
+function maskAgentsEnv(env: Record<string, unknown>, coveredSwitches = false): Record<string, unknown> | null {
   if (!env.SAGAX_COMMS_TOKEN_FILE) return null;
   const masked = { ...env };
   masked.SAGAX_COMMS_TOKEN = "(turn token)";
   if (env.SAGAX_TURN_DEPTH_FILE && "SAGAX_TURN_DEPTH" in masked) masked.SAGAX_TURN_DEPTH = "(turn token)";
   for (const key of TURN_SWITCH_ENV) if (key in masked) masked[key] = "(turn switch)";
+  if (coveredSwitches) for (const key of [...COVERED_SWITCH_ENV, PHONE_TOOLS_ENV]) if (key in masked) masked[key] = "(turn switch)";
   // the hop flag is a switch too (PEER_TOOLS_SWITCH, switchesCover)
   if ("SAGAX_PEER_HOP" in masked) masked.SAGAX_PEER_HOP = "(turn switch)";
   return masked;

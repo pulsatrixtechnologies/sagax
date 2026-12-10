@@ -266,11 +266,14 @@ session.budget = warmResources.register({
   },
 });
 child.once("close", () => retireClosedWarmProcess(session.budget, child));
-// The contract a keep-warm ping replays. Never for a guest's turn.
+// The contract a keep-warm ping replays. Never for a guest's turn. Its
+// system prompt is the file this process was launched with (the stable half
+// of a split turn), byte for byte: the whole prompt never matched the
+// session's prefix, so every ping re-wrote the conversation [D-20261210-015].
 if (turn.guestConfined) warmContracts.delete(threadId);
 else {
   warmContracts.set(threadId, {
-    args: [...args], env: { ...env }, cwd, system: turn.system ?? null,
+    args: [...args], env: { ...env }, cwd, system: launchSystem || null,
     mcpServers: mcpConfigPath ? JSON.parse(JSON.stringify(mcpServers)) : null,
     settings: authSettingsPath ? JSON.parse(JSON.stringify(settings)) : null,
   });

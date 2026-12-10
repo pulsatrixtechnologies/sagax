@@ -277,7 +277,9 @@ export function createSetupStartTurn(host: StartTurnHost) {
     state.sessionConfig = (soul: string | undefined) =>
       createHash("sha256").update(JSON.stringify([...persistentConfig, soul])).digest("hex").slice(0, 16);
     state.plannedConfig = state.sessionConfig(state.bot.soul);
-    state.skillAuthoring = personalFeatureOn("skillAuthoring", skillAuthoringEnabled(cfg), vaultPrincipalForThread(state.threadId)) && state.peerToolsMounted;
+    // offered to the conversation; a teammate's turn one hop away has none
+    state.skillAuthoringOffered = personalFeatureOn("skillAuthoring", skillAuthoringEnabled(cfg), vaultPrincipalForThread(state.threadId)) && state.agentsMounted;
+    state.skillAuthoring = state.skillAuthoringOffered && state.peerToolsMounted;
     // A `/name` turn for one of the bot's enabled skills reads as a plain
     // request to follow that SKILL.md (shared/skill-command.ts). An engine
     // with workspace files is pointed at the file. An API engine (or any

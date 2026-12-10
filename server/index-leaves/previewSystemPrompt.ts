@@ -14,7 +14,7 @@ import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { setupSystemPrompt, setupModeActive } from "../setup-mode.ts";
 import { skillDiscoveryAvailable } from "../skills/skill-discovery.ts";
 import { resolveSurface, surfacePrompt } from "../surface.ts";
-import { resolveComputerPromptKind, userProfileSystemPrompt, longCommandsPrompt, computerPrompt, customMcpPrompt, CREDENTIAL_PROMPT, REACTION_PROMPT, MEME_PROMPT, IMAGE_PROMPT, FEEDBACK_PROMPT, ROUTINE_PROMPT, richOutputPrompt, teamAvailabilityPart, buildSystemPrompt, CLAUDE_REUSE_VOLATILE_SECTIONS } from "../system-prompt.ts";
+import { resolveComputerPromptKind, userProfileSystemPrompt, longCommandsPrompt, computerPrompt, mcpPromptParts, CREDENTIAL_PROMPT, REACTION_PROMPT, MEME_PROMPT, IMAGE_PROMPT, FEEDBACK_PROMPT, ROUTINE_PROMPT, richOutputPrompt, teamAvailabilityPart, buildSystemPrompt, CLAUDE_REUSE_VOLATILE_SECTIONS } from "../system-prompt.ts";
 import { rulesSystemPrompt, docsIndexPrompt } from "../workspace/workspace-files.ts";
 import { supportsWorkspaceFiles, WITHHELD_HOST_TOOLS_PROMPT } from "../workspace/workspace.ts";
 export type Host = Record<string, any>;
@@ -80,7 +80,7 @@ function previewSystemPrompt(bot: BotRecord, principal?: string) {
       browser: previewPlan.computer === undefined ? false : previewPlan.browser
     }, { note: previewPlan.note, cloudHome: false }) },
     { id: "cloud-home", label: "OMB Cloud", text: "" },
-    { id: "mcp", label: "MCP servers", text: caps?.customMcp ? customMcpPrompt(Object.keys(host.engineMcpServers(bot)), host.mcpServersHost.off(bot)) : "" },
+    ...(caps?.customMcp ? mcpPromptParts(Object.keys(host.engineMcpServers(bot)), { off: host.mcpServersHost.off(bot) }) : []),
     { id: "browser", label: "Browser", text: previewPlan.browser ? BUILT_IN_BROWSER_SYSTEM_PROMPT : "" },
     { id: "coordination", label: "Team", text: agentsMounted && coordination ? ` ${coordination}` : "" },
     { id: "credential", label: "Credentials", text: agentsMounted ? CREDENTIAL_PROMPT : "" },

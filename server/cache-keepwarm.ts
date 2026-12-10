@@ -85,6 +85,9 @@ export interface KeepWarmDeps {
   book: (target: KeepWarmTarget, result: Extract<KeepWarmPingResult, { ok: true }>) => void;
   /** a thread's status changed */
   changed: (target: KeepWarmTarget) => void;
+  /** one server log line (ids, counts and reasons, never prompt content);
+   * console.warn when absent */
+  log?: (line: string) => void;
 }
 
 interface Window {
@@ -109,6 +112,20 @@ export function pingWasWarm(read: number, write: number): boolean {
 }
 
 export function createCacheKeepWarm(deps: KeepWarmDeps) {
+  // 2026-12-10 [D-20261210-015]: keep-warm said nothing in the server log, so
+  // two days without a single ping could not be told apart from a pause, an
+  // ineligible engine or a failing ping. Each ping, each stop with its
+  // reason, each pause and each reason a bot cannot be warmed is one line.
+  const log = deps.log ?? ((line: string) => console.warn(line));
+  const who = (target: KeepWarmTarget) => `thread ${target.threadId.slice(0, 8)} (bot ${target.botId})`;
+  /** the last ineligibility or pause said per bot, so a busy bot logs it once */
+  const saidWhy = new Map<string, string>();
+  const sayOnce = (botId: string, line: string) => {
+    if (saidWhy.get(botId) === line) return;
+    saidWhy.set(botId, line);
+    if (saidWhy.size > 500) saidWhy.delete(saidWhy.keys().next().value!);
+    log(line);
+  };
   const windows = new Map<string, Window>();
   const lastPing = new Map<string, { target: KeepWarmTarget; ping: NonNullable<KeepWarmStatus["last"]> }>();
   const stoppedWhy = new Map<string, string>();
@@ -135,8 +152,11 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
     }
     const now = deps.now();
     const bot = coldByBot.get(botId);
-    coldByBot.set(botId, { count: (bot && now - bot.at < COLD_PAUSE_MS ? bot.count : 0) + 1, at: now });
+    const botCount = (bot && now - bot.at < COLD_PAUSE_MS ? bot.count : 0) + 1;
+    coldByBot.set(botId, { count: botCount, at: now });
     coldServer = { count: (now - coldServer.at < COLD_PAUSE_MS ? coldServer.count : 0) + 1, at: now };
+    if (botCount === COLD_PINGS_PER_BOT) log(`cache keep-warm: paused ${COLD_PAUSE_MS / 3_600_000} h for bot ${botId}: its last ${botCount} pings found the cache already gone`);
+    if (coldServer.count === COLD_PINGS_SERVER) log(`cache keep-warm: paused ${COLD_PAUSE_MS / 3_600_000} h on this server: its last ${coldServer.count} pings found the cache already gone`);
   };
 
   const disarm = (w: Window) => {
@@ -151,7 +171,10 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
     w.inflight?.abort();
     w.inflight = null;
     if (windows.get(w.target.threadId) === w) windows.delete(w.target.threadId);
-    if (why) stoppedWhy.set(w.target.threadId, why);
+    if (why) {
+      stoppedWhy.set(w.target.threadId, why);
+      log(`cache keep-warm: ${who(w.target)} stopped: ${why.slice(0, 200)}`);
+    }
     deps.hold(w.target, null);
     deps.changed(w.target);
   };
@@ -202,6 +225,7 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
       return end(w, result.reason);
     }
     const warm = pingWasWarm(result.cacheRead, result.cacheWrite);
+    log(`cache keep-warm: ${who(w.target)} ping read ${fmtTokens(result.cacheRead)} wrote ${fmtTokens(result.cacheWrite)} tokens (${warm ? "warm" : "cold"})`);
     lastPing.set(w.target.threadId, {
       target: { ...w.target },
       ping: { at: now, read: result.cacheRead, write: result.cacheWrite, costUsd: result.costUsd },
@@ -249,7 +273,11 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
       };
       if (windowMs === null || !turn.ok) return quiet(existing);
       if ((turn.contextTokens ?? 0) < MIN_CONTEXT_TOKENS) return quiet(existing);
-      if (deps.ineligible(target)) return quiet(existing);
+      const ineligible = deps.ineligible(target);
+      if (ineligible) {
+        sayOnce(target.botId, `cache keep-warm: bot ${target.botId} is not kept warm: ${ineligible}`);
+        return quiet(existing);
+      }
       // A bot or engine switch on the same thread: drop the previous target's
       // held session and last-ping status so a ping is never billed or shown
       // against the wrong one.
@@ -263,10 +291,12 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
       }
       const paused = coldPause(target.botId);
       if (paused) {
+        sayOnce(target.botId, `cache keep-warm: bot ${target.botId}: ${paused}`);
         quiet(existing);
         stoppedWhy.set(target.threadId, paused);
         return deps.changed(target);
       }
+      saidWhy.delete(target.botId);
       const now = deps.now();
       const w: Window = existing ?? { target, deadline: 0, lastRequestAt: now, pending: null, nextPingAt: null, inflight: null, paused: false };
       w.target = target;

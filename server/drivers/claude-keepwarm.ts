@@ -48,6 +48,9 @@ export interface KeepWarmContract {
   mcpServers: Record<string, unknown> | null;
   /** the --settings object, without the harness's hooks */
   settings: Record<string, unknown> | null;
+  /** set once the process closed while a window was open: the session the
+   * next turn resumes, pinged from this contract */
+  sessionId?: string;
 }
 
 // Flags whose value is a per-launch file, a stream protocol choice or the

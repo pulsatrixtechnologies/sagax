@@ -323,19 +323,25 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
         ping: async (threadId, options) => {
           const live = sessions.get(threadId);
           const contract = warmContracts.get(threadId);
-          if (!live || live.closing || live.child.exitCode !== null || !contract || !live.sessionId) {
+          if (live?.turn || active.has(threadId)) return { ok: false, reason: "a turn is running", busy: true };
+          // A live process, else the session a closed one left for the next
+          // turn to resume (sessions.ts WARM_AFTER_CLOSE): same launch, same prefix.
+          const sessionId = live && !live.closing && live.child.exitCode === null ? live.sessionId : contract?.sessionId;
+          if (!contract || !sessionId) {
             return { ok: false, reason: "the conversation's Claude session has closed" };
           }
-          if (live.turn || active.has(threadId)) return { ok: false, reason: "a turn is running", busy: true };
           const cliVersion = getCliVersion();
           if (cliVersion !== null && !(claudeCliSupports(cliVersion, "--fork-session") && claudeCliSupports(cliVersion, "--no-session-persistence"))) {
             return { ok: false, reason: "this Claude Code is too old to fork a session; update Claude Code" };
           }
-          return runKeepWarmPing({ cli: config.cli, contract, sessionId: live.sessionId, signal: options?.signal });
+          return runKeepWarmPing({ cli: config.cli, contract, sessionId, signal: options?.signal });
         },
         hold: (threadId, until) => {
-          if (until === null) warmHolds.delete(threadId);
-          else warmHolds.set(threadId, until);
+          if (until === null) {
+            warmHolds.delete(threadId);
+            // a closed process's contract lives only as long as its window
+            if (warmContracts.get(threadId)?.sessionId) warmContracts.delete(threadId);
+          } else warmHolds.set(threadId, until);
           const live = sessions.get(threadId);
           if (!live || live.closing || live.child.exitCode !== null) return false;
           // re-time an idle process's close; a busy one re-arms at settle

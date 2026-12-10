@@ -29,7 +29,7 @@ import { PublishedPages } from "./published-pages.ts";
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
-const BOT = { id: "bot-osprey", name: "Osprey", color: "#3366cc" };
+const BOT = { id: "bot-osprey", name: "Osprey", color: "blue" as const };
 const THREAD = "thread-wren";
 const PERSON = "wren@example.test";
 const OTHER_PERSON = "robin@example.test";

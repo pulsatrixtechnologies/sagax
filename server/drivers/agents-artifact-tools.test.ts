@@ -63,7 +63,8 @@ describe("one model, the page (D-20261209-036)", () => {
 
 describe("choose_page_target left the list and still answers", () => {
   it("is in no tool list any more", () => {
-    for (const env of [{}, { SAGAX_CHIEF_OF_STAFF: "1" }, { SAGAX_ROOM_TURN: "1", SAGAX_GROUP_TURN: "1" }, { SAGAX_EXTERNAL_RUNTIME: "1" }]) {
+    const turns: Array<Record<string, string>> = [{}, { SAGAX_CHIEF_OF_STAFF: "1" }, { SAGAX_ROOM_TURN: "1", SAGAX_GROUP_TURN: "1" }, { SAGAX_EXTERNAL_RUNTIME: "1" }];
+    for (const env of turns) {
       expect(listed(env).map((tool) => tool.name)).not.toContain(CHOOSE_PAGE_TARGET_TOOL);
     }
     for (const tool of listed({ SAGAX_CHIEF_OF_STAFF: "1" })) expect(tool.description, tool.name).not.toContain(CHOOSE_PAGE_TARGET_TOOL);

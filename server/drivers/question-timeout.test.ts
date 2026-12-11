@@ -66,6 +66,24 @@ describe.skipIf(process.platform === "win32")("Claude: a question its broker tim
     }
   });
 
+  it("records a refusal by an approval rule as the rule, and a person's decline as the person", async () => {
+    // The broker used to finish every answer as the person. The document form card then says
+    // the approval was declined. source auto is the existing rule sentence.
+    const { broker, resolved } = await shortBroker();
+    try {
+      const pending = broker.hostAsk({ id: "rule-1", kind: "permission", tool: "Bash", input: { command: "ls" }, at: Date.now() });
+      expect(broker.answer("rule-1", "deny", "Refused by the person's rule.", undefined, "auto")).toBe(true);
+      await expect(pending).resolves.toMatchObject({ behavior: "deny", source: "auto" });
+      expect(resolved.at(-1)).toMatchObject({ id: "rule-1", source: "auto" });
+      const person = broker.hostAsk({ id: "person-1", kind: "permission", tool: "Bash", input: { command: "pwd" }, at: Date.now() });
+      expect(broker.answer("person-1", "deny", "No")).toBe(true);
+      await expect(person).resolves.toMatchObject({ behavior: "deny", source: "user" });
+      expect(resolved.at(-1)).toMatchObject({ id: "person-1", source: "user" });
+    } finally {
+      broker.close();
+    }
+  });
+
   it("leaves a permission's timeout as it was: denied with its own note", async () => {
     const { broker } = await shortBroker();
     try {

@@ -15,6 +15,7 @@ import { isWritingWidget, parseWritingInput } from "../../shared/writing-phases.
 import { routineScheduleWidgetId } from "../../shared/widget-routine-schedule.ts";
 import { ASK_CHOICE_TOOL, parseAskChoiceInput, parseOptionsCardInput, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
 import { parsePageProposal } from "../../shared/published-pages.ts";
+import { PUBLIC_LINKS_CLOSED } from "../pages/published-pages-answers.ts";
 import { parseWidgetInput, widgetAdvice } from "../../shared/widget.ts";
 import { parseAppInput } from "../../shared/app.ts";
 import { PHONE_CALL_OWNER_TOOL, PLACE_PHONE_CALL_TOOL } from "../../shared/outbound-call.ts";
@@ -233,9 +234,9 @@ export async function callCardTool(name: string, args: Json, context: ToolCallCo
     const access = body.conversationOnly === true
       ? "The private draft is ready to view on its card in this conversation."
       : "It is NOT published: the person reviews it on its card and decides whether to publish it and who can see it. Do not say it is online.";
-    return {
-      text: `Proposed page ${pageId}, version ${Number(body.version ?? 1)}.${stored}${differs} ${access} To revise it, call propose_page again with page_id "${pageId}".`,
-    };
+    const text = `Proposed page ${pageId}, version ${Number(body.version ?? 1)}.${stored}${differs} ${access} To revise it, call propose_page again with page_id "${pageId}".`;
+    // [D-20261210-032] Only while public links are closed. Absent: the same bytes as before.
+    return { text: body.publicLinksOff === true ? `${PUBLIC_LINKS_CLOSED} ${text}` : text };
   }
 
   // Live apps (server/widgets/chat-apps.ts): the same internal card route, told apart

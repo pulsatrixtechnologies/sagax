@@ -288,6 +288,8 @@ export function OrganizationPages() {
     }
   };
   const live = (pages ?? []).filter((page) => page.status === "published");
+  // [D-20261210-031] An organization server shows the current state and does not write it.
+  const managed = usePerspicaxOrg() !== null;
   return (
     <div data-settings-card="pages.organization">
       <SettingsGroup title={t("pages.admin.title")} groupId="pages.organization">
@@ -295,7 +297,8 @@ export function OrganizationPages() {
         {policy && (
           <div className="px-3.5 py-2.5">
             <SwitchRow label={t("pages.admin.linkSharing")} description={t("pages.admin.linkSharingHint")} checked={policy.linkSharing}
-              disabled={busy === "policy"} onChange={(next) => void switchPolicy({ linkSharing: next })} />
+              disabled={managed || busy === "policy"} onChange={(next) => { if (!managed) void switchPolicy({ linkSharing: next }); }} />
+            {managed && <p data-pages-link-managed className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{t("pages.admin.linkSharingManaged")}</p>}
             <SwitchRow className="mt-3" label={t("pages.admin.readerComments")} description={t("pages.admin.readerCommentsHint")} checked={policy.readerComments}
               disabled={busy === "policy"} onChange={(next) => void switchPolicy({ readerComments: next })} />
           </div>

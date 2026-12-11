@@ -47,6 +47,7 @@ type AnyProps = Record<string, any>;
 /** Composes the composer chrome from the extracted hooks and presentational parts. */
 export function ComposerShell({
   session,
+  acceptsPinnedAnswer,
   draft,
   focus,
   commands,
@@ -65,6 +66,7 @@ export function ComposerShell({
   onRetryLast,
 }: {
   session: AnyProps;
+  acceptsPinnedAnswer: boolean;
   draft: AnyProps;
   focus: AnyProps;
   commands: AnyProps;
@@ -93,7 +95,7 @@ export function ComposerShell({
   const pickerBot = viewerLocal && bot ? botWithViewerSettings(bot, viewerOverride) : bot;
   // A pinned question can take an answer typed in the composer.
   const pinnedQuestions = pinned.current?.kind === "question" ? openQuestions : [];
-  const { draftId: draftIdValue, text, attachments, attachmentPending, failedSends, channelMode,
+  const { draftId: draftIdValue, attachments, attachmentPending, failedSends, channelMode,
     editText, editAttachments, addAttachments, removeAttachment, displayPasteInChatBox,
     attachmentNotice, setAttachmentNotice, engineSupportsImages } = draft;
   const {
@@ -111,14 +113,17 @@ export function ComposerShell({
     queuedMessages, canSteerQueued, steering, interruptTurn, steerQueued, editQueued, roomSteers,
   } = queue;
   const {
-    pickFiles, hasContent, sendLabelFor, sendTitleFor, retroSkin, retryFailedSend,
+    pickFiles, sendLabelFor, sendTitleFor, retroSkin, retryFailedSend,
     send, handlePaste, uploadImage, uploadFile,
   } = sendApi;
   const {
     dictation, recording, dictating, voiceNote, voiceNoting, engine,
     pressMic, releaseMic, clickMic, sendAfterDictation,
-    dictationShortcut, ctaTone, startDraftWith, goalModeOn, leaveGoalMode, plusItems,
+    dictationShortcut, ctaTone, startDraftWith, goalModeOn: draftGoalModeOn, leaveGoalMode, plusItems,
   } = voice;
+  // Typed goal text without chips goes to the pinned card while it takes an
+  // answer. A goal mode selected explicitly still belongs to the draft.
+  const goalModeOn = draftGoalModeOn && (channelMode === "goal" || !acceptsPinnedAnswer || attachments.length > 0);
 
   // Measured Grok HTML Pages: visible placeholder stays Message <botname>.
   // Source-derived j7O9JP Message about title is the stage-chat aria-label,
@@ -359,7 +364,7 @@ export function ComposerShell({
             goalModeOn={goalModeOn}
             leaveGoalMode={leaveGoalMode}
             inputRef={inputRef}
-            text={text}
+            draftId={draftIdValue}
             onEditText={editText}
             setCaret={setCaret}
             setDismissedAt={setDismissedAt}
@@ -404,7 +409,8 @@ export function ComposerShell({
               retroSkin={retroSkin}
               send={send}
               attachmentPending={attachmentPending}
-              hasContent={hasContent}
+              draftId={draftIdValue}
+              needsGoalDescription={!group?.dm && !acceptsPinnedAnswer}
               sendBlock={sendBlock}
               busy={busy}
               canSteer={canSteer}

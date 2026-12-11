@@ -1,5 +1,7 @@
 import type { KeyboardEvent } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { composerHasEffectiveContent } from "@/lib/composer-effective-content";
+import { currentDraftAttachments } from "@/lib/drafts";
 import { continueListOnEnter } from "@/lib/composer-list-continue";
 import { imeComposing, sendsMessage, type SendKey } from "@/lib/send-key";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -26,7 +28,6 @@ export function useComposerKeyDown({
   recording,
   busy,
   locked,
-  hasContent,
   onEditLast,
   interruptTurn,
   sendKey,
@@ -39,9 +40,11 @@ export function useComposerKeyDown({
   micHold,
   pressMic,
   toggleMic,
-  text,
+  draftId,
   editText,
   setCaret,
+  parsesGoal,
+  acceptsPinnedAnswer,
 }: {
   commandPickerOpen: boolean;
   mentionPickerOpen: boolean;
@@ -60,7 +63,6 @@ export function useComposerKeyDown({
   recording: boolean;
   busy: boolean;
   locked: boolean;
-  hasContent: boolean;
   onEditLast?: () => void;
   interruptTurn: () => void;
   sendKey: SendKey;
@@ -73,12 +75,17 @@ export function useComposerKeyDown({
   micHold: MutableRefObject<{ at: number; started: boolean } | null>;
   pressMic: () => void;
   toggleMic: () => void;
-  /** #5409: the draft and caret, for continuing a numbered or bullet list */
-  text: string;
   editText: (next: string) => void;
   setCaret: (caret: number) => void;
+  draftId: string;
+  /** False in a direct message, where `/goal` is ordinary text. */
+  parsesGoal: boolean;
+  acceptsPinnedAnswer: boolean;
 }) {
   return (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // The shell does not re-render on a plain key, so the draft is whatever
+    // the field holds right now, plus chips that live beside it.
+    const liveText = e.currentTarget.value;
     // an input method's keys pick its own candidates: its confirming
     // Enter must not pick a mention or command, nor its arrows move them
     if (imeComposing(e.nativeEvent)) return;
@@ -138,15 +145,18 @@ export function useComposerKeyDown({
       onClearReply();
       return;
     }
+    const liveHas = composerHasEffectiveContent(
+      liveText, currentDraftAttachments(draftId).length, parsesGoal && !acceptsPinnedAnswer,
+    );
     // Escape in an empty composer stops the running turn (same path as the
     // activity line's Stop and a message that only says "stop")
-    if (e.key === "Escape" && busy && !locked && !recording && !hasContent) {
+    if (e.key === "Escape" && busy && !locked && !recording && !liveHas) {
       e.preventDefault();
       interruptTurn();
       return;
     }
     // an empty composer + ArrowUp = edit your last message (like a chat app)
-    if (e.key === "ArrowUp" && !hasContent && onEditLast) {
+    if (e.key === "ArrowUp" && !liveHas && onEditLast) {
       e.preventDefault();
       onEditLast();
       return;
@@ -159,7 +169,7 @@ export function useComposerKeyDown({
       // queue into the running turn instead of waiting it out.
       if (
         canSteer &&
-        doubleEnterSteersQueue(steerAgainUntilRef.current, Date.now(), pendingCount, hasContent)
+        doubleEnterSteersQueue(steerAgainUntilRef.current, Date.now(), pendingCount, liveHas)
       ) {
         steerAgainUntilRef.current = 0;
         steerQueued();
@@ -171,10 +181,10 @@ export function useComposerKeyDown({
     // #5409: Enter that inserts a newline continues a numbered or bullet list
     if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       const field = e.currentTarget;
-      const caret = field.selectionStart ?? text.length;
+      const caret = field.selectionStart ?? liveText.length;
       const end = field.selectionEnd ?? caret;
       if (caret === end) {
-        const continued = continueListOnEnter(text, caret);
+        const continued = continueListOnEnter(liveText, caret);
         if (continued) {
           e.preventDefault();
           editText(continued.value);

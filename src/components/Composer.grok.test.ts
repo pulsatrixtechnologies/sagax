@@ -54,6 +54,7 @@ vi.mock("./settings/ProviderKeys", async (importOriginal) => ({
 const { Composer } = await import("./Composer");
 const { ComposerPlusMenu } = await import("./ComposerControls");
 const { setLocale } = await import("@/lib/i18n");
+const { commitDraftText } = await import("@/lib/drafts");
 const { setComposerVoiceMode } = await import("@/lib/composer-voice");
 const { openProviderKeyDialog } = await import("./settings/ProviderKeys");
 const { forgetVoiceModeStatus } = await import("@/lib/voice-mode/api");
@@ -123,6 +124,40 @@ describe("composer controls (the reference app's prompt bar)", () => {
     expect($("[data-composer-cta]")?.getAttribute("data-composer-cta")).toBe("send");
     click($("[data-composer-send]"));
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", text: "hello" }));
+  });
+
+  it("keeps Voice when the draft is a bare /goal", () => {
+    // Reason: a bare /goal parses to an empty goal body. Send used to enable
+    // and take the Voice seat. A goal with a body still sends.
+    render(createElement(Composer, { bot: bot("pink") }));
+    type("/goal");
+    expect($("[data-composer-cta]")?.getAttribute("data-composer-cta")).toBe("voice");
+    type("/goal ship it");
+    expect($("[data-composer-cta]")?.getAttribute("data-composer-cta")).toBe("send");
+  });
+
+  // Hibou 98 draws its own Send. The voice seat used to take a standard Send
+  // as well once the draft filled, so a typed field showed two. The seat stays
+  // on voice and the standard button is absent, under that skin and while locked.
+  it("under Hibou 98, a typed draft keeps the voice seat and a single retro Send", () => {
+    document.documentElement.dataset.skin = "retro98";
+    try {
+      render(createElement(Composer, { bot: bot("teal") }));
+      type("hello");
+      expect($("[data-composer-cta]")?.getAttribute("data-composer-cta")).toBe("voice");
+      expect(host.querySelectorAll("[data-composer-send]")).toHaveLength(0);
+      expect(host.querySelectorAll("[data-r98-send]")).toHaveLength(1);
+    } finally {
+      document.documentElement.removeAttribute("data-skin");
+    }
+  });
+
+  it("while the field is locked, the seat has no standard Send", () => {
+    render(createElement(Composer, { bot: { ...bot("teal"), awaitingThreadSnapshot: true } }));
+    flushSync(() => { commitDraftText("bot:bot:selected", "hello"); });
+    expect($("[data-composer-cta]")?.getAttribute("data-composer-cta") ?? "voice").not.toBe("send");
+    expect(host.querySelectorAll("[data-composer-send]")).toHaveLength(0);
+    expect(host.querySelectorAll("[data-r98-send]")).toHaveLength(0);
   });
 
   // #5372 review, MEDIUM 1 (M-20261125-071: both voice functions stay whole):
@@ -351,8 +386,12 @@ describe("composer controls (the reference app's prompt bar)", () => {
   it("makes the band as tall as one line of the field with its padding", () => {
     const css = readFileSync(resolve(__dirname, "../styles.css"), "utf8");
     const px = (rule: RegExp) => Number(rule.exec(css)?.[1]);
-    const desktopLine = px(/\.chat-input-text,\s*\.mention-editor-mirror\s*\{[^}]*line-height:\s*(\d+)px/);
-    const phoneLine = px(/@media[^{]*\{\s*\.chat-input-text,\s*\.mention-editor-mirror\s*\{[^}]*line-height:\s*(\d+)px/);
+    // The sizer shares this rule so its line box cannot drift from the text.
+    // The band is still the line plus the field's 12 px of padding. The old
+    // regex stopped at the mirror and read the line height as absent.
+    const lineRule = String.raw`\.chat-input-text,\s*\.mention-editor-mirror,\s*\.mention-editor-sizer\s*\{[^}]*line-height:\s*(\d+)px`;
+    const desktopLine = px(new RegExp(lineRule));
+    const phoneLine = px(new RegExp(String.raw`@media[^{]*\{\s*` + lineRule));
     const desktopBand = px(/^\.composer-band\s*\{\s*min-height:\s*(\d+)px/m);
     const phoneBand = px(/@media[^{]*\{\s*\.composer-band\s*\{\s*min-height:\s*(\d+)px/);
     // py-1.5 on the textarea: 6 px above and below the line

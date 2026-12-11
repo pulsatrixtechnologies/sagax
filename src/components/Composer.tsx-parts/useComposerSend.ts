@@ -16,6 +16,7 @@ import {
   sendFailedUnanswered,
   restoredSendId,
   restoredRequestText,
+  currentDraftText,
   type FailedComposerSend,
 } from "@/lib/drafts";
 import { releaseFailedSendRetry, reserveFailedSendRetry } from "@/lib/failed-send-keep";
@@ -42,7 +43,9 @@ import { isFeedbackCommand } from "../../../shared/feedback";
 import { useSendFeedback } from "@/lib/use-send-feedback";
 import { dataWindowEnabled } from "@/lib/feature-flags";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
-import { goalSubcommandBlock, goalSubcommandFromComposer, type GoalSubcommand } from "@/lib/composer-commands";
+import { goalSubcommandBlock } from "@/lib/composer-commands";
+import { goalSubcommandFromComposer, goalTextFromComposer, type GoalSubcommand } from "@/lib/composer-goal";
+import { pinnedQuestionAnswer } from "@/lib/pending-question";
 import { parseLoopCommand, type LoopCommand } from "@/lib/composer-loop";
 import { useRetroSkin } from "../RetroChromeHost";
 import type { ComposerDraftSnapshot } from "./types";
@@ -50,15 +53,12 @@ import { useStoreSelector } from "@/state/store-selector";
 
 export function useComposerSend({
   draftId,
-  text,
   setText,
   attachments,
   setAttachments,
   editText,
   editAttachments,
-  effectiveText,
-  effectiveChannelMode,
-  channelMode: _channelMode,
+  channelMode,
   setChannelMode,
   attachmentPending,
   engineSupportsImages,
@@ -92,17 +92,14 @@ export function useComposerSend({
   setCaret,
   setAttachmentNotice,
   refocusInput,
-  pinnedQuestion,
+  pinned,
 }: {
   draftId: string;
-  text: string;
   setText: (v: string) => void;
   attachments: Attachment[];
   setAttachments: Dispatch<SetStateAction<Attachment[]>>;
   editText: (next: string) => void;
   editAttachments: (next: SetStateAction<Attachment[]>) => void;
-  effectiveText: string;
-  effectiveChannelMode: "chat" | "goal";
   channelMode: "chat" | "goal";
   setChannelMode: (mode: "chat" | "goal") => void;
   attachmentPending: boolean;
@@ -138,9 +135,9 @@ export function useComposerSend({
   setCaret: Dispatch<SetStateAction<number>>;
   setAttachmentNotice: Dispatch<SetStateAction<string | null>>;
   refocusInput: () => void;
-  /** #3214: the pinned question the typed text answers, when one waits
-   * and takes a free answer (src/lib/pending-question.ts). */
-  pinnedQuestion: { requestId: string; answer: string; threadId?: string } | null;
+  /** #3214: the pinned card. Read at send time so the answer is the text
+   * the field holds now, not the text from the last chrome render. */
+  pinned: { current: Parameters<typeof pinnedQuestionAnswer>[0] };
 }) {
   const uploadImage = useCallback(async (file: File): Promise<Attachment | null> => {
     await startAttachmentUpload(draftId, file, true);
@@ -181,7 +178,6 @@ export function useComposerSend({
     }
     editAttachments((prev) => [...prev, pasteAttachment(pasted)]);
   };
-  const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
   const sendLabelFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queue") : t("composer.send.message");
   const sendTitleFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queueHint") : `${t("chat.send")} (${sendLabel})`;
   const retroSkin = useRetroSkin();
@@ -231,7 +227,17 @@ export function useComposerSend({
     }
   }, [online, serverConnected, person, draftId]);
   const sendFeedback = useSendFeedback();
+  // The shell skips rendering on a plain key, so send and paste read the
+  // store instead of the text captured on the last render.
+  const liveDraft = () => {
+    const text = currentDraftText(draftId);
+    const typedGoalText = (group && !group.dm) || !group ? goalTextFromComposer(text) : null;
+    const effectiveText = typedGoalText ?? text;
+    const effectiveChannelMode = typedGoalText !== null ? "goal" : channelMode;
+    return { text, effectiveText, effectiveChannelMode };
+  };
   const send = () => {
+    const { text, effectiveText, effectiveChannelMode } = liveDraft();
     // The Hibou 98 easter egg: the secret command toggles the retro owl and
     // is never sent to anyone.
     if (consumeRetroCommand(text, attachments.length)) {
@@ -287,7 +293,8 @@ export function useComposerSend({
     // its answer, the same way as the card's own "other" row: the card
     // settles at once, and comes back unanswered with the words restored
     // if the server refuses (unless it was answered elsewhere meanwhile).
-    if (pinnedQuestion && attachments.length === 0) {
+    const pinnedQuestion = attachments.length === 0 ? pinnedQuestionAnswer(pinned.current, text) : null;
+    if (pinnedQuestion) {
       // #3438: a question of an earlier topic is answered in its own thread
       const { requestId, answer } = pinnedQuestion;
       const askedIn = pinnedQuestion.threadId ?? threadId;
@@ -434,6 +441,8 @@ export function useComposerSend({
    * @param e - Clipboard event from the composer textarea.
    */
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const { text, effectiveText, effectiveChannelMode } = liveDraft();
+    const engineSupportsImages = imageTargetsSupport(effectiveText, effectiveChannelMode);
     // an image from the clipboard becomes an uploaded attachment —
     // but only for engines that can open one; a grok bot politely
     // refuses instead of receiving a path it cannot read
@@ -521,7 +530,7 @@ export function useComposerSend({
   };
 
   return {
-    uploadImage, uploadFile, pickFiles, hasContent,
+    uploadImage, uploadFile, pickFiles,
     sendLabelFor, sendTitleFor, retroSkin, retryFailedSend, send, handlePaste,
   };
 }

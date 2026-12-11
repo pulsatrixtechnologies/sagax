@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import {
   ChevronDown, ChevronRight, Clock3, Copy, Eye, FileText, Mail, Plus, Repeat2,
 } from "lucide-react";
+import { TimeField } from "@/components/TimeField";
 import { AdvancedScheduleFields, HumanScheduleFields, scheduleTimeLabel, timeZoneLabel } from "@/components/routines/HumanScheduleFields";
 import { GithubTriggerFields } from "@/components/routines/GithubTriggerFields";
 import { ProductTriggerFields, useProductTriggerOffered } from "@/components/routines/ProductTriggerFields";
@@ -22,7 +23,7 @@ import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { PillSelect } from "@/components/SettingsPrimitives";
 import { PICKER_FREQUENCIES } from "@/components/routines/schedule-editor";
 import { boatComputerEnabled } from "@/lib/feature-flags";
-import { CALENDAR_SLOT_MINUTES, toLocalDateInput } from "@/lib/routine-calendar";
+import { toLocalDateInput } from "@/lib/routine-calendar";
 import { dayNames, durationLabel } from "@/lib/schedule-label";
 import { routineAutoPauseChoices, routineAutoPauseOption } from "@/lib/routine-display";
 import { modelEffortLevels } from "../../../shared/model-capabilities";
@@ -205,9 +206,9 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
               {intervalWindow === "custom" && (
                 <div className="flex flex-wrap items-center gap-2 py-2 text-[12.5px] text-ink">
                   <span className="text-ink-secondary">{t("routineCalendar.runBetween")}</span>
-                  <input aria-label={t("routineCalendar.windowStart")} aria-invalid={intervalWindowInvalid} aria-describedby={intervalWindowInvalid ? "routine-interval-window-error" : undefined} type="time" step={CALENDAR_SLOT_MINUTES * 60} value={intervalWindowStart} onChange={(event) => setIntervalWindowStart(event.target.value)} className={cn(PANEL_INPUT, "[color-scheme:light_dark]", intervalWindowInvalid && "ring-1 ring-danger/70")} />
+                  <TimeField ariaLabel={t("routineCalendar.windowStart")} ariaInvalid={intervalWindowInvalid} ariaDescribedBy={intervalWindowInvalid ? "routine-interval-window-error" : undefined} value={intervalWindowStart} onChange={setIntervalWindowStart} />
                   <span className="text-ink-secondary">{t("routineCalendar.and")}</span>
-                  <input aria-label={t("routineCalendar.windowEnd")} aria-invalid={intervalWindowInvalid} aria-describedby={intervalWindowInvalid ? "routine-interval-window-error" : undefined} type="time" step={CALENDAR_SLOT_MINUTES * 60} value={intervalWindowEnd} onChange={(event) => setIntervalWindowEnd(event.target.value)} className={cn(PANEL_INPUT, "[color-scheme:light_dark]", intervalWindowInvalid && "ring-1 ring-danger/70")} />
+                  <TimeField ariaLabel={t("routineCalendar.windowEnd")} ariaInvalid={intervalWindowInvalid} ariaDescribedBy={intervalWindowInvalid ? "routine-interval-window-error" : undefined} value={intervalWindowEnd} onChange={setIntervalWindowEnd} />
                 </div>
               )}
               <PanelSelect<IntervalEndChoice> data-routine-interval-ends="" label={t("remoteSessionsAdmin.col.ends")} ariaLabel={t("routineCalendar.intervalEndsAria")} value={intervalEnd} onChange={setIntervalEnd}
@@ -215,7 +216,7 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
               {intervalEnd === "on-date" && (
                 <label className="flex flex-wrap items-center justify-between gap-2 py-2 text-[12.5px] text-ink">
                   <span className="text-ink-secondary">{t("routineCalendar.stopSchedulingAfter")}</span>
-                  <input aria-label={t("routineCalendar.intervalEndDate")} aria-invalid={intervalEndInvalid} aria-describedby={intervalEndInvalid ? "routine-interval-end-error" : undefined} type="date" min={toLocalDateInput(intervalEndMinimumAt)} value={intervalEndDate} onChange={(event) => setIntervalEndDate(event.target.value)} className={cn(PANEL_INPUT, "[color-scheme:light_dark]", intervalEndInvalid && "ring-1 ring-danger/70")} />
+                  <input aria-label={t("routineCalendar.intervalEndDate")} aria-invalid={intervalEndInvalid} aria-describedby={intervalEndInvalid ? "routine-interval-end-error" : undefined} type="date" min={toLocalDateInput(intervalEndMinimumAt)} value={intervalEndDate} onChange={(event) => setIntervalEndDate(event.target.value)} className={cn(PANEL_INPUT, "[color-scheme:var(--code-color-scheme)]", intervalEndInvalid && "ring-1 ring-danger/70")} />
                 </label>
               )}
               {(intervalDaysInvalid || intervalWindowInvalid || intervalEndInvalid) && <div className="space-y-1 py-2">
@@ -354,8 +355,8 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
               {recurrence === "none" && (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[12px] font-medium text-ink-secondary">{t("routineCalendar.starts")}</span>
-                  <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className={cn(PANEL_INPUT, "[color-scheme:light_dark]")} />
-                  <input type="time" step={CALENDAR_SLOT_MINUTES * 60} value={startTime} onChange={(event) => setStartTime(event.target.value)} className={cn(PANEL_INPUT, "[color-scheme:light_dark]")} />
+                  <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className={cn(PANEL_INPUT, "[color-scheme:var(--code-color-scheme)]")} />
+                  <TimeField ariaLabel={t("scheduleEditor.timeN", { n: 1 })} value={startTime} onChange={setStartTime} />
                 </div>
               )}
               {recurrence === "limit_reset" && (

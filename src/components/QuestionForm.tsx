@@ -16,7 +16,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Calendar, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { TimeField } from "@/components/TimeField";
 import { dateFieldLocale, formatDateField, t } from "@/lib/i18n";
+import { formatTimeOfDay, minutesOfClock } from "@/lib/time-of-day";
 import { plainPreviewText } from "@/lib/plain-preview";
 import {
   answeredAction,
@@ -96,6 +98,10 @@ export function durationLabel(value: string): string {
 function shownAnswer(question: AskQuestion, value: string): string {
   if (question.kind === "duration") return durationLabel(value);
   if (question.kind === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return formatDateField(value);
+  if (question.kind === "time") {
+    const minutes = minutesOfClock(value);
+    return minutes === undefined ? value : formatTimeOfDay(minutes);
+  }
   if (CHOICE_ROW(question)) {
     const { picked, rest } = picksInAnswer(value, question.options.map(optionKey));
     const labels = picked.map((key) => optionLabel(question, question.options.find((option) => optionKey(option) === key)!));
@@ -137,8 +143,10 @@ function RowControl({ question, draft, onChange, fieldId, canSend, onSend }: { q
       );
     case "date":
       return <DateField label={label} value={draft.value} onChange={(value) => onChange({ value })} />;
-    case "time": case "number":
-      return <input type={question.kind} {...(question.kind === "number" ? { inputMode: "decimal" as const } : {})} value={draft.value} aria-label={label} onChange={(event) => onChange({ value: event.target.value })} className={cn(SHEET_FIELD, question.kind === "number" ? "w-32 tabular-nums" : "w-40")} />;
+    case "time":
+      return <TimeField ariaLabel={label} value={draft.value} onChange={(value) => onChange({ value })} className="w-40" />;
+    case "number":
+      return <input type="number" inputMode="decimal" value={draft.value} aria-label={label} onChange={(event) => onChange({ value: event.target.value })} className={cn(SHEET_FIELD, "w-32 tabular-nums")} />;
     default:
       // text and long_text: the answer-in-words field of every question card
       // (it grows with what is typed; Enter sends once the form is complete)

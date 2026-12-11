@@ -66,7 +66,10 @@ describe("Access cards on the profile page (plain surface)", () => {
     expect(node.textContent).toContain("Background brief");
     expect(node.textContent).toContain("Send the brief every day at");
     expect(node.textContent).toContain("It arrives in this conversation");
-    expect(node.querySelector<HTMLInputElement>('input[type="time"]')?.value).toBe("07:30");
+    // D-20261206-088: the brief's time is the time field. The stored value stays HH:mm; the text follows the app language.
+    const briefTime = node.querySelector<HTMLInputElement>("[data-time-field] input");
+    expect(briefTime?.getAttribute("data-value")).toBe("07:30");
+    expect(briefTime?.value).toBe("7:30 AM");
     expect(node.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
     expect(node.textContent).toContain("Reply to the supplier");
     expect(button(node, "Read connectors and MCP servers")?.className).toContain("ui-button");

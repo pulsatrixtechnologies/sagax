@@ -1,0 +1,275 @@
+// Chromed code block for rendered markdown. A file name from the fence
+// (title="…") heads the block, otherwise the language does. Copy and wrap
+// stay on the header; save lives in the block menu so a narrow bubble does
+// not crush the language chip. Rows are numbered, and {9-12} marks lines.
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, MoreHorizontal, WrapText, X } from "lucide-react";
+import { highlightFence, HIGHLIGHT_MAX_CHARS } from "./chat-code-highlight";
+import { useCopyFeedback } from "@/lib/copy-text";
+import {
+  countLines,
+  decorateCodeLines,
+  downloadSnippetFile,
+  formatLineCount,
+  getLanguageDisplayName,
+  snippetDownloadName,
+} from "../lib/code-block";
+import { cn } from "@/lib/cn";
+import { AnchoredMenu, useAnchoredDismiss } from "./AnchoredMenu";
+import { MENU_ROW, MENU_SURFACE, MenuGlyph } from "./menu-look";
+import { t } from "../lib/i18n";
+
+// Highlighted code, so revisiting a thread does not re-tokenize settled
+// blocks. Keys are content hashes. The two-theme HTML is about 20 to 28
+// times the size of the code, so the cache is bounded by size as well as by
+// count. Past either bound the oldest go first.
+const highlightCache = new Map<string, string>();
+export const HIGHLIGHT_CACHE_MAX = 200;
+// about 4 MB of HTML, counted in characters; 200 typical snippets take ~1 MB
+export const HIGHLIGHT_CACHE_MAX_CHARS = 4 * 1024 * 1024;
+
+function rememberHighlight(key: string, html: string) {
+  // one block bigger than the whole bound would only push everything else out
+  if (html.length > HIGHLIGHT_CACHE_MAX_CHARS) return;
+  highlightCache.set(key, html);
+  let chars = 0;
+  for (const cached of highlightCache.values()) chars += cached.length;
+  for (const [oldest, oldestHtml] of highlightCache) {
+    if (highlightCache.size <= HIGHLIGHT_CACHE_MAX && chars <= HIGHLIGHT_CACHE_MAX_CHARS) break;
+    highlightCache.delete(oldest);
+    chars -= oldestHtml.length;
+  }
+}
+
+const hash = (value: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+};
+
+const highlightKey = (lang: string, code: string) => `${lang}:${hash(code)}`;
+
+// Code blocks longer than this fold behind a "Show all" button.
+export const CODE_COLLAPSE_LINES = 30;
+/** A block inside a chat bubble folds sooner, so the reply stays on screen. */
+export const CODE_BUBBLE_COLLAPSE_LINES = 16;
+
+/** Props for the {@link CodeBlock} component. */
+export interface CodeBlockProps {
+  /** Source code snippet to display. */
+  code: string;
+  /** Language identifier from markdown fence, e.g. "ts", "python". */
+  lang: string;
+  /** File name from the fence info `title="…"`. Absent: the language stands alone. */
+  title?: string;
+  /** 1-based lines named by the fence info `{9-12}`. */
+  highlightedLines?: readonly number[];
+  /** Fold after this many lines. A chat bubble passes 16; other surfaces keep 30. */
+  collapseAfter?: number;
+}
+
+const CODE_ACTION = "inline-flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 @max-[28rem]/codeblock:size-8 @max-[28rem]/codeblock:justify-center @max-[28rem]/codeblock:px-0";
+/** Button text follows the block, not the window: a narrow bubble was squeezing the language chip under the wrap label.
+ * The query container is the header. A size container on the block itself collapses inside a fit-content bubble. */
+const CODE_ACTION_LABEL = "hidden @min-[28rem]/codeblock:inline";
+
+function CodeBlockMenu({ onSave }: { onSave: () => void }) {
+  "use memo";
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useAnchoredDismiss(open, anchor, menu, () => setOpen(false));
+  return (
+    <div className="relative" ref={anchor}>
+      <button
+        type="button"
+        data-code-more=""
+        className={cn(CODE_ACTION, "text-ink-secondary hover:bg-raised hover:text-ink")}
+        aria-label={t("chat.moreMenu.aria")}
+        title={t("chat.moreMenu.aria")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <MoreHorizontal size={14} aria-hidden="true" />
+      </button>
+      {open && (
+        <AnchoredMenu anchor={anchor} menuRef={menu} role="menu" aria-label={t("chat.moreMenu.aria")} className={cn(MENU_SURFACE, "min-w-44")}>
+          <button
+            type="button"
+            role="menuitem"
+            className={MENU_ROW}
+            data-code-save=""
+            aria-label={t("chatMarkdown.downloadSnippet")}
+            title={t("chatMarkdown.downloadSnippet")}
+            onClick={() => { setOpen(false); onSave(); }}
+          >
+            <MenuGlyph><Download size={16} /></MenuGlyph>
+            {t("common.save")}
+          </button>
+        </AnchoredMenu>
+      )}
+    </div>
+  );
+}
+
+export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter = CODE_COLLAPSE_LINES }: CodeBlockProps) {
+  "use memo";
+  // a block highlighted before (revisiting a thread) paints highlighted in
+  // its first frame instead of plain first and highlighted after the effect
+  const highlightable = code.length <= HIGHLIGHT_MAX_CHARS;
+  const [html, setHtml] = useState<string | null>(() => highlightable ? highlightCache.get(highlightKey(lang, code)) ?? null : null);
+  const markKey = (highlightedLines ?? []).join(",");
+  // React compares dangerouslySetInnerHTML by identity: a fresh object each
+  // render would rebuild the highlighted DOM on every re-render
+  const markup = useMemo(() => {
+    if (!html) return null;
+    const marks = markKey ? markKey.split(",").map(Number) : [];
+    return { __html: decorateCodeLines(html, marks) };
+  }, [html, markKey]);
+  const { state: copied, copy } = useCopyFeedback(code);
+  const [wrapLines, setWrapLines] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    // a block too big to highlight keeps the plain rows
+    if (!highlightable) return setHtml(null);
+    const key = highlightKey(lang, code);
+    const cached = highlightCache.get(key);
+    if (cached) return setHtml(cached);
+    let alive = true;
+    highlightFence(code, lang || "text")
+      .then((out) => {
+        if (!alive) return;
+        rememberHighlight(key, out);
+        setHtml(out);
+      })
+      .catch(() => {
+        /* unknown language or shiki failed: the plain rows stay */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [code, lang, highlightable]);
+
+  const download = () => {
+    downloadSnippetFile(snippetDownloadName(title, lang), code);
+  };
+
+  const displayLanguage = getLanguageDisplayName(lang);
+  const lineCount = countLines(code);
+  const marks = useMemo(() => new Set(markKey ? markKey.split(",").map(Number) : []), [markKey]);
+  const lines = lineCount === 0 ? [] : code.split(/\r\n|\r|\n/);
+  // a long output folds to its first screenful
+  const collapsible = lineCount > collapseAfter;
+  const folded = collapsible && !expanded;
+  const gutter = { "--code-gutter": `${Math.max(2, String(Math.max(lineCount, 1)).length) + 1}ch` } as CSSProperties;
+  const fenceClass = cn(
+    "code-fence py-2 text-[12px] leading-[18px]",
+    wrapLines ? "is-wrap overflow-x-hidden" : "overflow-x-auto",
+  );
+
+  // Code reads left-to-right whatever language surrounds it, so the block pins
+  // its own direction rather than inheriting the message's.
+  return (
+    <div dir="ltr" data-code-block="" className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
+      <div className="@container/codeblock flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-2.5 py-1 text-xs">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {title ? (
+            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink">
+              <FileCode2 size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
+              <span className="min-w-0 truncate font-mono" title={title} data-code-file="">{title}</span>
+            </span>
+          ) : (
+            <span title={displayLanguage} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
+              {displayLanguage}
+            </span>
+          )}
+          {lineCount > 0 && (
+            <span className={cn(
+              "shrink-0 whitespace-nowrap text-[11px] text-ink-secondary select-none",
+              title ? "hidden @min-[28rem]/codeblock:inline" : "@max-[20rem]/codeblock:hidden",
+            )}>
+              {title ? `${displayLanguage} · ${formatLineCount(lineCount)}` : formatLineCount(lineCount)}
+            </span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+          <button
+            type="button"
+            onClick={() => setWrapLines((w) => !w)}
+            className={cn(CODE_ACTION, wrapLines ? "bg-accent/15 font-medium text-accent" : "text-ink-secondary hover:bg-raised hover:text-ink")}
+            title={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
+            aria-label={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
+            aria-pressed={wrapLines}
+          >
+            <WrapText size={12} aria-hidden="true" />
+            <span className={CODE_ACTION_LABEL}>{wrapLines ? t("chatMarkdown.unwrap") : t("chatMarkdown.wrap")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={copy}
+            className={cn(CODE_ACTION, "text-ink-secondary hover:bg-raised hover:text-ink")}
+            title={copied === "copied" ? t("chatMarkdown.copiedClipboard") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCode")}
+            aria-label={copied === "copied" ? t("chatMarkdown.codeCopiedAria") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCodeAria")}
+          >
+            {copied === "failed" ? (
+              <>
+                <X size={12} className="text-danger" aria-hidden="true" />
+                <span className={cn(CODE_ACTION_LABEL, "font-medium text-danger")}>{t("common.copyFailed")}</span>
+              </>
+            ) : copied === "copied" ? (
+              <>
+                <Check size={12} className="text-success" aria-hidden="true" />
+                <span className={cn(CODE_ACTION_LABEL, "font-medium text-success")}>{t("chatMarkdown.copied")}</span>
+              </>
+            ) : (
+              <>
+                <Copy size={12} aria-hidden="true" />
+                <span className={CODE_ACTION_LABEL}>{t("chat.copy")}</span>
+              </>
+            )}
+          </button>
+          <CodeBlockMenu onSave={download} />
+        </div>
+      </div>
+      <div className={cn("relative", folded && (collapseAfter <= CODE_BUBBLE_COLLAPSE_LINES ? "max-h-[18rem] overflow-hidden" : "max-h-[22rem] overflow-hidden"))}>
+        {markup ? (
+          <div
+            className={cn(fenceClass, "[&_pre]:m-0 [&_pre]:!bg-transparent [&_pre]:!p-0 [&_code]:!p-0")}
+            style={gutter}
+            dangerouslySetInnerHTML={markup}
+          />
+        ) : (
+          <pre className={cn(fenceClass, "m-0 text-ink")} style={gutter}>
+            {lines.map((line, index) => {
+              const number = index + 1;
+              return (
+                <span key={number} className={marks.has(number) ? "line hl" : "line"} data-line={number}>
+                  <span className="code-gutter" aria-hidden="true">{number}</span>
+                  {line.length > 0 ? line : " "}
+                  {"\n"}
+                </span>
+              );
+            })}
+          </pre>
+        )}
+        {folded && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-inset to-transparent" />}
+      </div>
+      {collapsible && (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          className="flex w-full items-center justify-center gap-1 border-t border-hairline/30 bg-raised/20 px-3 py-1.5 text-[11.5px] text-ink-secondary hover:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+        >
+          {expanded ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+          {expanded ? t("rich.code.collapse") : t("rich.code.expand", { count: lineCount })}
+        </button>
+      )}
+    </div>
+  );
+}

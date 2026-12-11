@@ -923,8 +923,13 @@ describe("ChatMarkdown code blocks", () => {
     expect(html).toContain("flex min-w-0 flex-1 items-center gap-2");
     expect(html).toMatch(/<span class="[^"]*shrink-0 whitespace-nowrap[^"]*">2 lines<\/span>/);
     expect(html).toContain("flex shrink-0 items-center gap-1 whitespace-nowrap");
+    expect(html).toContain("@container/codeblock");
+    expect(html).toContain("flex-nowrap");
+    expect(html).toContain("@min-[28rem]/codeblock:inline");
     expect(html).toContain('aria-label="Copy code to clipboard"');
     expect(html).toContain('aria-label="Wrap long lines"');
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).not.toContain('aria-label="Download snippet as file"');
   });
 
   it.each([["c++", "C++"], ["c#", "C#"]])("preserves punctuation in the %s fence label", (lang, label) => {
@@ -939,7 +944,9 @@ describe("ChatMarkdown code blocks", () => {
       text: "```ts\nconst x = 1;\n\n```",
     }));
     expect(html).toContain("2 lines");
-    expect(html).toContain("const x = 1;\n</pre>");
+    expect(html).toContain("const x = 1;");
+    expect(html).toContain('data-line="1"');
+    expect(html).toContain('data-line="2"');
   });
 
   it("renders normalized language badge, line count, and accessible buttons for fenced code", () => {
@@ -951,10 +958,13 @@ describe("ChatMarkdown code blocks", () => {
     expect(html).toContain("2 lines");
     expect(html).toContain('aria-label="Copy code to clipboard"');
     expect(html).toContain('aria-label="Wrap long lines"');
-    expect(html).toContain('aria-label="Download snippet as file"');
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('aria-label="More options"');
     expect(html).toContain('title="Copy code"');
-    expect(html).toContain('title="Download snippet as file"');
+    expect(html).not.toContain('aria-label="Download snippet as file"');
     expect(html).toContain('type="button"');
+    expect(html).toContain('data-line="1"');
+    expect(html).toContain('data-line="2"');
   });
 
   it("renders singular line count and handles unknown or omitted language identifiers", () => {
@@ -981,8 +991,45 @@ describe("ChatMarkdown code blocks", () => {
     expect(html).toContain("4 lines");
     expect(html).toContain('aria-label="Copy code to clipboard"');
     expect(html).toContain('aria-label="Wrap long lines"');
-    expect(html).toContain('aria-label="Download snippet as file"');
-    expect(html).toContain("line1\nline2\nline3");
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain("line1");
+    expect(html).toContain("line2");
+    expect(html).toContain("line3");
+    expect(html).toContain('data-line="4"');
+  });
+
+  it("shows a file name, highlights the named lines, and folds a bubble after 16 lines", () => {
+    const lines = Array.from({ length: 12 }, (_, index) => `row ${index + 1}`).join("\n");
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: `\`\`\`ts title="refresh-tickets.ts" {9-12}\n${lines}\n\`\`\``,
+    }));
+    expect(html).toContain("refresh-tickets.ts");
+    expect(html).toContain("TypeScript");
+    const openTag = (n: number) => html.match(new RegExp(`<span[^>]*data-line="${n}"[^>]*>`))?.[0] ?? "";
+    expect(openTag(9)).toContain("hl");
+    expect(openTag(12)).toContain("hl");
+    expect(openTag(8)).not.toContain("hl");
+    expect(html).not.toContain("<script");
+
+    const named = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: "```ts title=\"<script>alert(1)</script>\"\nconst x = 1;\n```",
+    }));
+    expect(named).toContain("&lt;script&gt;");
+    expect(named).not.toContain("<script>");
+
+    const seventeen = Array.from({ length: 17 }, (_, index) => `L${index}`).join("\n");
+    const folded = renderToStaticMarkup(createElement(CodeBlock, {
+      code: seventeen, lang: "ts", collapseAfter: 16,
+    }));
+    expect(folded).toContain("Show all 17 lines");
+    expect(folded).toContain('aria-expanded="false"');
+    expect(folded).toContain("max-h-[18rem]");
+    const sixteen = Array.from({ length: 16 }, (_, index) => `L${index}`).join("\n");
+    expect(renderToStaticMarkup(createElement(CodeBlock, {
+      code: sixteen, lang: "ts", collapseAfter: 16,
+    }))).not.toContain("Show all");
+    const thirty = Array.from({ length: 30 }, (_, index) => `L${index}`).join("\n");
+    expect(renderToStaticMarkup(createElement(CodeBlock, { code: thirty, lang: "ts" }))).not.toContain("Show all");
   });
 });
 

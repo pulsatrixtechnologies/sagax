@@ -4850,7 +4850,7 @@
   "rich.cw.invalid.records": "records n'est pas une liste",
   "rich.cw.invalid.version": "version non prise en charge",
   "rich.code.collapse": "Réduire",
-  "rich.code.expand": "Afficher les {count} lignes",
+  "rich.code.expand": "Tout afficher · {count} lignes",
   "rich.code.lines": "{count} lignes",
   "rich.code.linesOne": "{count} ligne",
   "rich.copied": "Copié",

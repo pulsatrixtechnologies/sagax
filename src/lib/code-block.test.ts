@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  codeFenceChrome,
   countLines,
+  decorateCodeLines,
   downloadSnippetFile,
   formatLineCount,
   getCodeFileExtension,
   getLanguageDisplayName,
   getSnippetFileName,
+  parseCodeFenceMeta,
+  snippetDownloadName,
 } from "./code-block";
 import { setLocale } from "./i18n";
 
@@ -198,5 +202,70 @@ describe("getSnippetFileName", () => {
   it("preserves standalone filenames like dockerfile and makefile", () => {
     expect(getSnippetFileName("dockerfile")).toBe("dockerfile");
     expect(getSnippetFileName("makefile")).toBe("makefile");
+  });
+});
+
+describe("parseCodeFenceMeta", () => {
+  it("reads a quoted file name and an inclusive line range", () => {
+    expect(parseCodeFenceMeta('title="refresh-tickets.ts" {9-12}')).toEqual({
+      title: "refresh-tickets.ts",
+      lines: [9, 10, 11, 12],
+    });
+  });
+
+  it("reads a bare title, a single line, and a list of ranges", () => {
+    expect(parseCodeFenceMeta("title=notes.py {1,3-4}")).toEqual({
+      title: "notes.py",
+      lines: [1, 3, 4],
+    });
+    expect(parseCodeFenceMeta("{12-9}")).toEqual({ lines: [9, 10, 11, 12] });
+  });
+
+  it("does not treat a title that looks like a range as highlighted lines", () => {
+    expect(parseCodeFenceMeta('title="{9-12}"')).toEqual({ title: "{9-12}", lines: [] });
+  });
+
+  it("ignores an empty info string and a huge range", () => {
+    expect(parseCodeFenceMeta("")).toEqual({ lines: [] });
+    expect(parseCodeFenceMeta(null)).toEqual({ lines: [] });
+    expect(parseCodeFenceMeta("{1-5000}")).toEqual({ lines: [] });
+  });
+});
+
+describe("snippetDownloadName", () => {
+  it("uses the file name from the fence and drops a directory", () => {
+    expect(snippetDownloadName("refresh-tickets.ts", "ts")).toBe("refresh-tickets.ts");
+    expect(snippetDownloadName("src/app/refresh-tickets.ts", "ts")).toBe("refresh-tickets.ts");
+  });
+
+  it("falls back to the language snippet when the title is not a file name", () => {
+    expect(snippetDownloadName(undefined, "py")).toBe("snippet.py");
+    expect(snippetDownloadName("..", "ts")).toBe("snippet.ts");
+    expect(snippetDownloadName("a:b", "ts")).toBe("snippet.ts");
+  });
+});
+
+describe("decorateCodeLines", () => {
+  it("numbers Shiki rows and marks the named lines", () => {
+    const html = '<pre><code><span class="line">a</span><span class="line">b</span></code></pre>';
+    const decorated = decorateCodeLines(html, [2]);
+    expect(decorated).toContain('data-line="1"');
+    expect(decorated).toContain('class="line hl"');
+    expect(decorated).toContain('<span class="code-gutter" aria-hidden="true">2</span>b');
+    expect(decorated).not.toContain('class="line hl" data-line="1"');
+  });
+
+  it("leaves highlight html without line rows unchanged", () => {
+    expect(decorateCodeLines("<pre>dual palette</pre>", [1])).toBe("<pre>dual palette</pre>");
+  });
+});
+
+describe("codeFenceChrome", () => {
+  it("reads the data attributes the fence plugin writes", () => {
+    expect(codeFenceChrome({ "data-code-title": "app.ts", "data-code-highlight": "2,4" })).toEqual({
+      title: "app.ts",
+      highlightedLines: [2, 4],
+    });
+    expect(codeFenceChrome(undefined)).toEqual({ highlightedLines: [] });
   });
 });

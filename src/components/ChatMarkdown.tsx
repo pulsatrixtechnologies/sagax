@@ -13,7 +13,6 @@
 // themselves, so a snippet never reorders and never scrambles the RTL
 // sentence holding it.
 import { lazy, memo, Suspense, use, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { highlightFence, HIGHLIGHT_MAX_CHARS } from "./chat-code-highlight";
 export { highlightCodeLines, HIGHLIGHT_MAX_CHARS, type CodeToken } from "./chat-code-highlight";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -21,10 +20,7 @@ import remarkMath from "remark-math";
 import { fromMarkdown, type Options as MarkdownParseOptions } from "mdast-util-from-markdown";
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
-  Download,
   Hash,
   Info,
   Lightbulb,
@@ -41,13 +37,16 @@ import { remarkBareImages } from "@/lib/remark-bare-images";
 import { remarkSoftBreaks } from "@/lib/remark-soft-breaks";
 import { remarkMentions, samePeers, type MentionPeer } from "@/lib/mentions";
 
-import {
-  countLines,
-  downloadSnippetFile,
-  formatLineCount,
-  getLanguageDisplayName,
-  getSnippetFileName,
-} from "../lib/code-block";
+import { codeFenceChrome, remarkCodeFenceInfo } from "../lib/code-block";
+import { CodeBlock, CODE_BUBBLE_COLLAPSE_LINES } from "./CodeBlock";
+export {
+  CodeBlock,
+  CODE_COLLAPSE_LINES,
+  CODE_BUBBLE_COLLAPSE_LINES,
+  HIGHLIGHT_CACHE_MAX,
+  HIGHLIGHT_CACHE_MAX_CHARS,
+} from "./CodeBlock";
+export type { CodeBlockProps } from "./CodeBlock";
 import { ChatCodeSpan, ChatFileHref, LocalFileLink } from "./ChatFileLink";
 import { useThreadCitationAccess } from "@/lib/thread-file-links";
 import { repairMarkdownTables } from "../lib/markdown-tables";
@@ -100,36 +99,14 @@ import { bareMediaKind } from "../../shared/bare-image-urls.ts";
 import { YouTubeMiniPlayer } from "./video/YouTubeMiniPlayer";
 import { readableError } from "@/lib/plain-error";
 
-// highlighted code, so revisiting a thread doesn't re-tokenize settled
-// blocks; keys are content hashes. The two-theme HTML is about 20 to 28 times
-// the size of the code, so the cache is bounded by size as well as by count
-// (200 large blocks alone held 23 MB). Past either bound the oldest go first.
-const highlightCache = new Map<string, string>();
-export const HIGHLIGHT_CACHE_MAX = 200;
-// about 4 MB of HTML, counted in characters; 200 typical snippets take ~1 MB
-export const HIGHLIGHT_CACHE_MAX_CHARS = 4 * 1024 * 1024;
-function rememberHighlight(key: string, html: string) {
-  // one block bigger than the whole bound would only push everything else out
-  if (html.length > HIGHLIGHT_CACHE_MAX_CHARS) return;
-  highlightCache.set(key, html);
-  let chars = 0;
-  for (const cached of highlightCache.values()) chars += cached.length;
-  for (const [oldest, oldestHtml] of highlightCache) {
-    if (highlightCache.size <= HIGHLIGHT_CACHE_MAX && chars <= HIGHLIGHT_CACHE_MAX_CHARS) break;
-    highlightCache.delete(oldest);
-    chars -= oldestHtml.length;
-  }
-}
 // rendered mermaid SVGs, keyed by skin scheme + content hash so revisiting a
-// thread re-mounts straight from cache — same idea as highlightCache, smaller
-// cap because SVGs are bigger than highlighted code
+// thread re-mounts straight from cache, same idea as the code highlight cache,
+// with a smaller cap because SVGs are bigger than highlighted code
 const mermaidCache = new Map<string, string>();
 const MERMAID_CACHE_MAX = 50;
 // every mermaid.render() call needs an id no earlier call used, including the
 // calls that failed and may have left an orphan element behind
 let mermaidRenderId = 0;
-// code blocks longer than this fold behind a "Show all" button
-export const CODE_COLLAPSE_LINES = 30;
 const hash = (s: string) => {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
@@ -139,7 +116,6 @@ const hash = (s: string) => {
   return (h >>> 0).toString(36);
 };
 
-const highlightKey = (lang: string, code: string) => `${lang}:${hash(code)}`;
 // the text size is part of the key: diagrams follow the app's text scale
 const mermaidKey = (scheme: "dark" | "light", code: string, fontSize = MERMAID_DEFAULT_FONT_PX) => `${scheme}:${fontSize}:${hash(code)}`;
 
@@ -295,172 +271,6 @@ export function blockDirection(node: unknown): "rtl" | "ltr" {
 interface BlockProps {
   node?: unknown;
   children?: ReactNode;
-}
-
-/** Props for the {@link CodeBlock} component. */
-export interface CodeBlockProps {
-  /** Source code snippet to display. */
-  code: string;
-  /** Language identifier from markdown fence, e.g. "ts", "python". */
-  lang: string;
-}
-
-/**
- * Chromed code block component for rendered markdown messages.
- * Features syntax highlighting with Shiki, language normalization badge,
- * line count indicator, word wrap toggle, and accessible clipboard copy with status feedback.
- *
- * @param props - Component props containing code string and language identifier.
- * @returns Rendered code block element.
- */
-export function CodeBlock({ code, lang }: CodeBlockProps) {
-  "use memo";
-  // a block highlighted before (revisiting a thread) paints highlighted in
-  // its first frame instead of plain first and highlighted after the effect
-  const highlightable = code.length <= HIGHLIGHT_MAX_CHARS;
-  const [html, setHtml] = useState<string | null>(() => highlightable ? highlightCache.get(highlightKey(lang, code)) ?? null : null);
-  // React compares dangerouslySetInnerHTML by identity: a fresh object each
-  // render would rebuild the highlighted DOM on every re-render
-  const markup = useMemo(() => (html ? { __html: html } : null), [html]);
-  const { state: copied, copy } = useCopyFeedback(code);
-  const [wrapLines, setWrapLines] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    // a block too big to highlight keeps the plain <pre>
-    if (!highlightable) return setHtml(null);
-    const key = highlightKey(lang, code);
-    const cached = highlightCache.get(key);
-    if (cached) return setHtml(cached);
-    let alive = true;
-    highlightFence(code, lang || "text")
-      .then((out) => {
-        if (!alive) return;
-        rememberHighlight(key, out);
-        setHtml(out);
-      })
-      .catch(() => {
-        /* unknown language or shiki failed — the plain <pre> stays */
-      });
-    return () => {
-      alive = false;
-    };
-  }, [code, lang, highlightable]);
-
-  const download = () => {
-    const filename = getSnippetFileName(lang);
-    downloadSnippetFile(filename, code);
-  };
-
-  const displayLanguage = getLanguageDisplayName(lang);
-  const lineCount = countLines(code);
-  // a long output folds to its first screenful
-  const collapsible = lineCount > CODE_COLLAPSE_LINES;
-  const folded = collapsible && !expanded;
-
-  // Code reads left-to-right whatever language surrounds it, so the block pins
-  // its own direction rather than inheriting the message's.
-  return (
-    <div dir="ltr" className="my-2 overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div className="flex items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span title={displayLanguage} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
-            {displayLanguage}
-          </span>
-          {lineCount > 0 && (
-            <span className="shrink-0 whitespace-nowrap text-[11px] text-ink-secondary select-none">
-              {formatLineCount(lineCount)}
-            </span>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-          <button
-            type="button"
-            onClick={() => setWrapLines((w) => !w)}
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors ${
-              wrapLines
-                ? "bg-accent/15 text-accent font-medium"
-                : "text-ink-secondary hover:bg-raised hover:text-ink"
-            }`}
-            title={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
-            aria-label={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
-            aria-pressed={wrapLines}
-          >
-            <WrapText size={12} aria-hidden="true" />
-            <span className="hidden sm:inline">{wrapLines ? t("chatMarkdown.unwrap") : t("chatMarkdown.wrap")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={download}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-raised hover:text-ink transition-colors"
-            title={t("chatMarkdown.downloadSnippet")}
-            aria-label={t("chatMarkdown.downloadSnippet")}
-          >
-            <Download size={12} aria-hidden="true" />
-            <span className="hidden sm:inline">{t("common.save")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={copy}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-raised hover:text-ink transition-colors"
-            title={copied === "copied" ? t("chatMarkdown.copiedClipboard") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCode")}
-            aria-label={copied === "copied" ? t("chatMarkdown.codeCopiedAria") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCodeAria")}
-          >
-            {copied === "failed" ? (
-              <>
-                <X size={12} className="text-danger" aria-hidden="true" />
-                <span className="text-danger font-medium hidden sm:inline">{t("common.copyFailed")}</span>
-              </>
-            ) : copied === "copied" ? (
-              <>
-                <Check size={12} className="text-success" aria-hidden="true" />
-                <span className="text-success font-medium hidden sm:inline">{t("chatMarkdown.copied")}</span>
-              </>
-            ) : (
-              <>
-                <Copy size={12} aria-hidden="true" />
-                <span className="hidden sm:inline">{t("chat.copy")}</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-      <div className={folded ? "relative max-h-[22rem] overflow-hidden" : undefined}>
-      {markup ? (
-        <div
-          className={`text-[12px] leading-[18px] [&_pre]:!bg-transparent [&_pre]:m-0 [&_pre]:p-3 ${
-            wrapLines
-              ? "whitespace-pre-wrap break-words overflow-x-hidden [&_pre]:!whitespace-pre-wrap [&_pre]:!break-words [&_code]:!whitespace-pre-wrap [&_code]:!break-words"
-              : "overflow-x-auto"
-          }`}
-          dangerouslySetInnerHTML={markup}
-        />
-      ) : (
-        <pre
-          className={`p-3 text-[12px] leading-[18px] text-ink ${
-            wrapLines
-              ? "whitespace-pre-wrap break-words overflow-x-hidden"
-              : "overflow-x-auto"
-          }`}
-        >
-          {code}
-        </pre>
-      )}
-      {folded && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-inset to-transparent" />}
-      </div>
-      {collapsible && (
-        <button
-          type="button"
-          onClick={() => setExpanded((value) => !value)}
-          aria-expanded={expanded}
-          className="flex w-full items-center justify-center gap-1 border-t border-hairline/30 bg-raised/20 px-3 py-1.5 text-[11.5px] text-ink-secondary hover:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
-        >
-          {expanded ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
-          {expanded ? t("rich.code.collapse") : t("rich.code.expand", { count: lineCount })}
-        </button>
-      )}
-    </div>
-  );
 }
 
 /** Scheme of the nearest skin, read the same way the Shiki blocks read it:
@@ -1254,11 +1064,20 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
       );
     };
     return {
-      pre({ node, children }: { node?: unknown; children?: ReactNode }) {
+      pre(props) {
         // fenced code arrives as <pre><code class="language-x">…</code></pre>
+        const { node, children, ...rest } = props;
         const child: any = Array.isArray(children) ? children[0] : children;
         const className: string = child?.props?.className ?? "";
         const lang = /language-([^\s]+)/.exec(className)?.[1] ?? "";
+        // SAFETY: react-markdown hands hast data-* attributes through as string props
+        const fromCode = codeFenceChrome(child?.props as Record<string, unknown> | undefined);
+        const fromPre = codeFenceChrome(rest as Record<string, unknown>);
+        const fenceTitle = fromCode.title ?? fromPre.title;
+        const fenceLines = fromCode.highlightedLines.length > 0 ? fromCode.highlightedLines : fromPre.highlightedLines;
+        const fencedBlock = (source: string, language: string) => (
+          <CodeBlock code={source} lang={language} title={fenceTitle} highlightedLines={fenceLines} collapseAfter={CODE_BUBBLE_COLLAPSE_LINES} />
+        );
         // children can be a string OR an array of strings/nodes: flatten
         // strings only, so String() never comma-joins an array
         const flat = (n: any): string =>
@@ -1282,7 +1101,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           if (rejection) {
             return (
               <div>
-                <CodeBlock code={code} lang={lang} />
+                {fencedBlock(code, lang)}
                 <p role="note" className="mt-1 text-[11.5px] text-ink-secondary">
                   {t("rich.cw.invalid", { reason: t(`rich.cw.invalid.${rejection.reason}`, { family: rejection.family ?? "" }) })}
                 </p>
@@ -1324,7 +1143,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           const model = tableModelFromDelimited(code, lang);
           if (model && model.header.length > 0) return <RichTable model={model} />;
         }
-        return <CodeBlock code={code} lang={lang} />;
+        return fencedBlock(code, lang);
       },
       img(props) {
         const { src, alt } = props;
@@ -1593,7 +1412,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           // message, and there the same path would only turn grey as an
           // unusable reference, so the scanner stays out.
           ...(message ? [remarkPlainPaths] : []),
-          unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
+          unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkCodeFenceInfo, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
         rehypePlugins={mathPlugin ? [mathPlugin] : []}
         remarkRehypeOptions={{ clobberPrefix: prefix }}
         urlTransform={chatUrlTransform}

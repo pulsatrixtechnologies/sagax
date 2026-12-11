@@ -2418,6 +2418,50 @@
   color-scheme: var(--code-color-scheme);
 }
 
+/* Numbered rows of a chat code block. The number sticks to the left while
+   the code scrolls inside the block, never the page. */
+.code-fence {
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+.code-fence .line {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  white-space: pre;
+  padding-inline-end: 0.875rem;
+}
+.code-fence.is-wrap .line {
+  width: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.code-fence .code-gutter {
+  display: inline-block;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--code-gutter, 2.75rem);
+  margin-inline-end: 0.75rem;
+  padding-inline-end: 0.75rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-secondary);
+  opacity: 0.75;
+  user-select: none;
+  background: var(--color-inset);
+}
+.code-fence .line.hl {
+  background: color-mix(in srgb, var(--color-accent) 13%, transparent);
+}
+.code-fence .line.hl .code-gutter {
+  color: var(--color-accent-text);
+  opacity: 1;
+  background: color-mix(in srgb, var(--color-accent) 13%, var(--color-inset));
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
 /* Heading anchors in rendered messages: hidden until the heading is hovered
    or the anchor itself has keyboard focus; headings leave room above them
    when an in-message link scrolls to them. */

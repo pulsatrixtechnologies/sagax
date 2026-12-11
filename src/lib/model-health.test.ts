@@ -58,6 +58,17 @@ describe("which models can run a turn", () => {
     expect(modelUsable(gemini, "demoloop::demo-chat", solo)).toBe(false);
   });
 
+  // #7202: a qualified Codex cloud extra still needs the engine's sign-in.
+  it("requires sign-in for a qualified cloud catalog extra", () => {
+    const modelId = "azure::demo-azure-chat";
+    const codex = engine("codex", {
+      driverKind: "codex", access: "subscription",
+      models: { default: modelId, options: [{ id: modelId, label: "Demo Azure Chat", custom: true }] },
+    }, { authenticated: false });
+    expect(modelUsable(codex, modelId, solo)).toBe(false);
+    expect(modelUsable({ ...codex, snapshot: { ...codex.snapshot, authenticated: true } }, modelId, solo)).toBe(true);
+  });
+
   it("keeps an API endpoint's manual models while hiding the organization's loopback rows", () => {
     const models = { default: "deployment", options: [{ id: "deployment", label: "Deployment", custom: true }] };
     expect(modelUsable(engine("compat-lab", { models }), "deployment", { orgMode: true })).toBe(true);

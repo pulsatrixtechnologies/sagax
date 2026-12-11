@@ -365,6 +365,23 @@ describe("account limits in the model picker", () => {
     ]);
   });
 
+  // #7202: Codex catalog extras can be custom cloud rows with a qualified ID.
+  it("keeps an Azure catalog extra under OpenAI with its account hold", () => {
+    const modelId = "azure::demo-azure-chat";
+    const instance = engine("codex-demo", "codex", "Codex", [{ id: modelId, label: "Demo Azure Chat", custom: true }]);
+    const fixture = input([instance], { instanceId: instance.instanceId, model: modelId });
+    const { menuSections } = buildModelPickerSections({
+      ...fixture, holds: [{ instanceId: instance.instanceId, kind: "subscription" }],
+    });
+    expect(keys(menuSections)).toEqual(["top", "openai"]);
+    expect(section(menuSections, "openai").rows).toEqual([
+      expect.objectContaining({
+        modelId, current: true, accountHeld: true,
+        unavailable: "This account cannot be used here. Connect an API key in Settings, or choose another model.",
+      }),
+    ]);
+  });
+
   it("keeps local models on an instance with a blocked plan selectable", () => {
     const fixture = input([local(claudeB)], { instanceId: claudeB.instanceId, model: claudeModels[0]!.id });
     const { menuSections } = buildModelPickerSections({ ...fixture, limits: [blocked] });

@@ -16,6 +16,7 @@
 // organization server a connected engine), and, for a local model, the
 // engine can run it. A signed-out engine keeps its local models.
 import { codexCatalogModelId } from "../../shared/codex-model-id";
+import { isComputerRowId } from "../../shared/local-model-engines";
 import { isModelServerOption } from "../../shared/model-server-option";
 import { needsSignIn } from "@/lib/engine-sign-in";
 import { orgEngineState } from "@/lib/model-payers";
@@ -66,7 +67,7 @@ export function signInRequired(instance: InstanceInfo | undefined, context: Heal
 }
 
 function isLocalOption(option: Option, orgMode: boolean, localIds: ReadonlySet<string>): boolean {
-  return localIds.has(option.id) || Boolean(option.custom && option.id.includes("::") && !orgMode);
+  return localIds.has(option.id) || Boolean(option.custom && isComputerRowId(option.id) && !orgMode);
 }
 
 /** Resolve a saved Codex id against the catalog, including catalogs that still send the qualified row. */

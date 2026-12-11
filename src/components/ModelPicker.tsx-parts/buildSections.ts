@@ -1,6 +1,7 @@
 // Model list sections for the picker window and composer menu (#1383).
 import { localModelSubtext } from "@/lib/local-model-label";
 import { isDesktopModelId, localModelRows, localRowUnavailable } from "@/lib/local-models";
+import { isComputerRowId } from "../../../shared/local-model-engines";
 import { modelOn } from "../../../shared/offered-models";
 import { needsCli } from "../EngineSetup";
 import type { ModelMenuRow, ModelMenuSection } from "../ModelMenu";
@@ -93,7 +94,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const options = instance.models.options;
     const localRows = localModelRows(options, orgMode);
     const localIds = new Set(localRows.map((option) => option.id));
-    const isLocal = (option: ModelOption) => localIds.has(option.id) || Boolean(option.custom && option.id.includes("::"));
+    const isLocal = (option: ModelOption) => localIds.has(option.id) || Boolean(option.custom && isComputerRowId(option.id));
     // The person's own session lists fewer models than the server's catalog
     // (#1154): a model it cannot run is not offered, except the one already
     // picked, which stays and says so (modelRow's warning).

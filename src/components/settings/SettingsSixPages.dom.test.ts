@@ -110,6 +110,33 @@ describe("the six pages (D-20261211-004)", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "account" });
   });
 
+  it("Escape in the search clears it first, then closes, and focus returns to what opened it", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    await settings("general");
+    const input = host.querySelector<HTMLInputElement>("[data-settings-search]")!;
+    expect(document.activeElement).toBe(input);
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(input, "vault");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(input.value).toBe("vault");
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(input.value).toBe("");
+    expect(fixture.dispatch.mock.calls.some(([action]) => action?.type === "toggleAppSettings" && action.open === false)).toBe(false);
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      // Closing fades the window out, then dispatches (navigate, "page").
+      host.querySelector("[data-settings-window]")?.getAnimations().forEach((animation) => animation.finish());
+    });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: false });
+    await act(async () => { root.unmount(); });
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
   it("places General's groups as the reference does: Appearance, Input, Updates, then Sagax's Notifications and System", async () => {
     await settings("general");
     const groups = [...pane().querySelectorAll<HTMLElement>("[data-settings-group]")].map((node) => node.dataset.settingsGroup);

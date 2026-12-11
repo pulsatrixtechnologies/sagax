@@ -245,6 +245,18 @@ export function SettingsModal() {
         aria-labelledby="app-settings-title"
         tabIndex={-1}
         data-settings-window=""
+        onKeyDown={(event) => {
+          // The column's arrow keys never take Escape. In the search, the
+          // first Escape clears the query; the next one (or one in an empty
+          // field) is left for the window listener, which closes and returns
+          // focus to whatever opened Settings.
+          if (event.key !== "Escape" || event.defaultPrevented) return;
+          const target = event.target;
+          if (!(target instanceof HTMLElement) || !target.closest("[data-settings-search]") || !query) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setQuery("");
+        }}
         className={cn(SETTINGS_WINDOW_SURFACE, "flex h-[min(700px,calc(100dvh-96px))] w-[min(900px,calc(100vw-40px))] overflow-hidden outline-none transition-[opacity,scale] duration-base ease-out-quint starting:scale-98 starting:opacity-0 motion-reduce:transition-none")}
       >
         <span id="app-settings-title" className="sr-only">{t("settings.title")}</span>
@@ -252,7 +264,6 @@ export function SettingsModal() {
         <SettingsRail
           query={query}
           onQuery={setQuery}
-          onClose={closeSettings}
           sections={visibleSections}
           section={section}
           onSelect={(id) => dispatch({ type: "toggleAppSettings", open: true, section: id })}

@@ -3,6 +3,7 @@ import { isDesktopModelId } from "@/lib/local-models";
 import { t } from "@/lib/i18n";
 import { effortLabel } from "@/lib/effort-label";
 import { needsCli, hasSavedApiKey } from "../EngineSetup";
+import { catalogModelId } from "@/lib/model-health";
 import { needsSignIn } from "@/lib/engine-sign-in";
 import { saveViewerBotOverride } from "@/lib/viewer-bot-overrides";
 import type { ViewerBotOverridePatch } from "../../../shared/viewer-bot-overrides";
@@ -12,7 +13,8 @@ import { effortForModel } from "../../../shared/model-capabilities";
 export type ModelOption = InstanceInfo["models"]["options"][number];
 
 export function modelLabel(instance: InstanceInfo | undefined, model: string): string {
-  return instance?.models?.options.find((option) => option.id === model)?.label ?? model;
+  const id = catalogModelId(instance, model);
+  return instance?.models?.options.find((option) => option.id === id)?.label ?? model;
 }
 
 /** Asked by the desktop mascot's balloon (FloatingBots.tsx): `detail.botId`'s composer chip opens its picker. */

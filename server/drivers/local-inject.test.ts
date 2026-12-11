@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { isComputerRowId } from "../../shared/local-model-engines.ts";
 import { applyDroidLocalAuthEnv, DroidAgentDriver, ensureDroidInjectModel } from "./acp/droid.ts";
 import { ensureGrokInjectSlug, GrokAgentDriver } from "./acp/grok.ts";
 import { applyKimiLocalModelEnv, ensureKimiInjectAlias, KimiAgentDriver } from "./acp/kimi.ts";
@@ -58,6 +59,15 @@ describe("isLocalModelId", () => {
     expect(isLocalModelId("anthropic/claude-opus")).toBe(false);
     expect(isLocalModelId("nothere::model")).toBe(false);
     expect(isLocalModelId(undefined)).toBe(false);
+  });
+
+  // #7202: exercise classification for each registered host now that both sides use one table.
+  it("uses the same host names the hold uses, so a cloud provider row is not a computer", () => {
+    for (const host of LOCAL_HOSTS) {
+      expect(isLocalModelId(`${host.id}::demo-model`)).toBe(true);
+    }
+    expect(isLocalModelId("azure::demo-cloud")).toBe(false);
+    expect(isComputerRowId("azure::demo-cloud")).toBe(false);
   });
 });
 

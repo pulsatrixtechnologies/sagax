@@ -383,7 +383,7 @@ describe("GET /api/bots/:id/auto-model", () => {
   // engine's sign-in or credit hold never covers it, in the modes or for any reader of `holds`
   it.each(["signed_out", "credits"] as const)("holds no model of a computer for its engine's %s refusal, and holds the cloud row", async (cause) => {
     const instanceId = "demo-engine";
-    const local = "demo-desk::demo-local-7b";
+    const local = "deskab12cd::demo-local-7b";
     const cloud = { instanceId, model: "demo-cloud" };
     const onComputer = { instanceId, model: local };
     const engine = { instanceId, driverKind: "claudeAgent", displayName: "Demo engine", models: { options: [

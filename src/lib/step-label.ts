@@ -700,7 +700,7 @@ export function stepFailureText(tool: { name?: string; output?: string }): strin
 }
 
 /** The full technical record a person can copy: tool id, input, result. */
-export function stepJson(tool: StepTool): string {
+export function stepRecord(tool: StepTool) {
   const input = parseArgs(tool.input);
   let output: unknown = tool.output;
   try {
@@ -708,5 +708,9 @@ export function stepJson(tool: StepTool): string {
   } catch {
     // not JSON: kept as text
   }
-  return JSON.stringify({ tool: tool.name, ok: tool.ok, input: input ?? tool.input ?? tool.summary, output }, null, 2);
+  return { tool: tool.name, ok: tool.ok, input: input ?? tool.input ?? tool.summary, output };
+}
+
+export function stepJson(tool: StepTool): string {
+  return JSON.stringify(stepRecord(tool), null, 2);
 }

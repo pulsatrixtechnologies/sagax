@@ -68,7 +68,7 @@ export function PeerLabel({ peer, autoModel }: { peer: PeerLine; autoModel?: Mes
 }
 
 /** A tool run as a quiet step row (StepRow), or a receipt that opens a conversation. */
-export const ActivityChip = memo(function ActivityChip({ message, place = "auto", askedBy }: { message: Message; place?: EffectivePlace; askedBy?: string }) {
+export const ActivityChip = memo(function ActivityChip({ message, place = "auto", askedBy, card = false, cardLive = false }: { message: Message; place?: EffectivePlace; askedBy?: string; card?: boolean; cardLive?: boolean }) {
   "use memo";
   const { bots, dispatch, botDmIds, threadId, botId } = useChatRows(), liveTools = useContext(LiveToolsContext);
   const tool = message.tool;
@@ -99,7 +99,7 @@ export const ActivityChip = memo(function ActivityChip({ message, place = "auto"
   }
   // 2026-11-05 (JC): no role notice in the chat (rows saved before stay hidden)
   if (tool.roleNotice) return null;
-  return <ToolActivity tool={tool} live={liveTools.has(message.id)} place={toolPlace(tool.name, place)} nameOf={botNames(bots)} askedBy={askedBy} />;
+  return <ToolActivity tool={tool} cardAt={card ? message.at : undefined} live={cardLive || liveTools.has(message.id)} place={toolPlace(tool.name, place)} nameOf={botNames(bots)} askedBy={askedBy} />;
 });
 
 /** A routine run's receipt. View run opens the run's detail (2026-10-29),

@@ -16,12 +16,12 @@
 // out of every read) only once every artifact is in the registry. An
 // artifact that cannot move (an id the registry cannot hold) stays in
 // artifacts.json, read as before beside the pages.
-import { existsSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, renameSync } from "node:fs";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { createArtifactStore } from "../artifacts/artifacts.ts";
 import type { PageRecord } from "./page-record-types.ts";
-import { sourcePageRecord, sourcePageVersion, type PageSourceRegistry } from "./page-source-store.ts";
+import { readPageSourceSidecar, sourcePageRecord, sourcePageVersion, type PageSourceRegistry } from "./page-source-store.ts";
 
 const PAGE_ID = /^[A-Za-z0-9_-]{8,40}$/;
 
@@ -47,26 +47,31 @@ export function migrateStoredArtifacts(options: {
   if (!existsSync(options.file)) return report;
   // the artifact store's own reading: the same checks, nothing written
   const stored = createArtifactStore({ file: options.file });
-  const kept = readKept(options.sources);
+  const kept = readPageSourceSidecar(options.sources);
+  let sidecarChanged = false;
   const moving: Array<{ record: PageRecord; contents: Array<[number, string]> }> = [];
   for (const artifact of stored.all()) {
     if (!PAGE_ID.test(artifact.id)) {
       report.left.push(artifact.id);
       continue;
     }
-    if (options.pages.get(artifact.id)) {
+    const present = options.pages.get(artifact.id);
+    if (present) {
       report.present.push(artifact.id);
-      continue;
+      if (Object.hasOwn(kept, artifact.id)) continue;
     }
     const earlier = [...new Map(stored.versions(artifact.id).map((version) => [version.rev, version])).values()].sort((a, b) => a.rev - b.rev);
     const last = earlier.at(-1)?.rev ?? 0;
     const head = Math.max(artifact.rev, last + 1);
-    const versions = [
-      ...earlier.map((version) => sourcePageVersion(version.rev, { ...version, botId: artifact.botId }, version.at)),
-      sourcePageVersion(head, artifact, artifact.updatedAt),
-    ];
-    const { html: _html, data: _data, refresh: _refresh, rev: _rev, ...fields } = artifact;
-    moving.push({ record: sourcePageRecord(fields, versions), contents: [...earlier.map((version): [number, string] => [version.rev, version.html]), [head, artifact.html]] });
+    if (!present) {
+      const versions = [
+        ...earlier.map((version) => sourcePageVersion(version.rev, { ...version, botId: artifact.botId }, version.at)),
+        sourcePageVersion(head, artifact, artifact.updatedAt),
+      ];
+      const { html: _html, data: _data, refresh: _refresh, rev: _rev, ...fields } = artifact;
+      moving.push({ record: sourcePageRecord(fields, versions), contents: [...earlier.map((version): [number, string] => [version.rev, version.html]), [head, artifact.html]] });
+      report.moved.push(artifact.id);
+    }
     const versionData = Object.fromEntries(earlier.filter((version) => version.data).map((version) => [String(version.rev), version.data!]));
     kept[artifact.id] = {
       rev: head,
@@ -74,7 +79,7 @@ export function migrateStoredArtifacts(options: {
       ...(artifact.data ? { data: artifact.data } : {}),
       ...(Object.keys(versionData).length ? { versions: versionData } : {}),
     };
-    report.moved.push(artifact.id);
+    sidecarChanged = true;
   }
   if (moving.length) {
     // the contents first, then the index that names them: one save
@@ -84,20 +89,12 @@ export function migrateStoredArtifacts(options: {
         pages.push(record);
       }
     });
-    writeFileAtomic(options.sources, JSON.stringify({ version: 1, pages: kept }), { mode: 0o600 });
   }
+  // An interruption after the index save leaves the legacy file as the recovery source.
+  if (sidecarChanged) writeFileAtomic(options.sources, JSON.stringify({ version: 1, pages: kept }), { mode: 0o600 });
   if (!report.left.length) {
     report.aside = `${options.file}.moved`;
     renameSync(options.file, report.aside);
   }
   return report;
-}
-
-function readKept(file: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as { pages?: Record<string, unknown> };
-    return parsed.pages && typeof parsed.pages === "object" ? { ...parsed.pages } : {};
-  } catch {
-    return {};
-  }
 }

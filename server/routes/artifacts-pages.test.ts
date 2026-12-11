@@ -170,6 +170,21 @@ describe("a bot lists, revises and deletes its pages for this person, never anot
     expect(JSON.stringify(listed)).not.toContain("<p>");
   });
 
+  it("refuses updates from another speaker in the same room thread", async () => {
+    const { store, pages } = world();
+    const args = { title: "Room board", html: "<p>Board</p>" };
+    const saved = await call(store, pages, "room-thread", "team-bot", "save_artifact", args, () => "ana");
+    const id = saved.body.artifact.id;
+    const update = { artifact_id: id, title: "Revised board" };
+    for (const person of ["ben", undefined]) {
+      expect((await call(store, pages, "room-thread", "team-bot", "list_pages", {}, () => person)).body.pages).toEqual([]);
+      expect((await call(store, pages, "room-thread", "team-bot", "update_artifact", update, () => person)).status).toBe(404);
+    }
+    expect(store.get(id)?.title).toBe(args.title);
+    expect((await call(store, pages, "room-thread", "team-bot", "update_artifact", update, () => "ana")).status).toBe(200);
+    expect(store.get(id)?.title).toBe(update.title);
+  });
+
   it("refuses to delete or revise another person's page, and deletes this person's", async () => {
     const { store, pages, propose } = world();
     const benPage = propose("ben", "team-bot", "t-ben", "Ben report");

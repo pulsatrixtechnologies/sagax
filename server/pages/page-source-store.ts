@@ -18,9 +18,9 @@
 // had. A run's result is not worth an fsync, as before; a change of the bot
 // or the person is.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { ContentErased, readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { artifactAfterRun, artifactResumed, applyArtifactFields, type ArtifactResult, type ArtifactRun, type ArtifactStore } from "../artifacts/artifacts.ts";
 import { ARTIFACT_VERSION_CAP, artifactDocument, type ArtifactVersion, type ArtifactVersionMark } from "../artifacts/artifact-versions.ts";
 import { pageSourceDigest } from "./page-source.ts";
@@ -49,6 +49,26 @@ interface Kept {
   data?: Data;
   /** The data an earlier version had, by its number. */
   versions?: Record<string, Data>;
+}
+
+/** Only a missing sidecar starts empty. A refused read must stop writers. */
+export function readPageSourceSidecar(file: string): Record<string, Kept> {
+  try {
+    const parsed = JSON.parse(readAtRestTextSync(file)) as { pages?: Record<string, Kept> } | null;
+    if (!parsed?.pages || typeof parsed.pages !== "object" || Array.isArray(parsed.pages)) {
+      throw new Error("Invalid page source index.");
+    }
+    for (const entry of Object.values(parsed.pages)) {
+      if (!entry || typeof entry.rev !== "number" || !entry.refresh || typeof entry.refresh !== "object") {
+        throw new Error("Invalid page source entry.");
+      }
+      entry.refresh.failures = Number(entry.refresh.failures) || 0;
+    }
+    return parsed.pages;
+  } catch (error) {
+    if (!(error instanceof ContentErased) && (error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw error;
+  }
 }
 
 /** Earlier documents kept, plus the live one: the artifact store's own count. */
@@ -113,16 +133,7 @@ export function createPageSourceStore(options: {
 }): ArtifactStore {
   const { pages } = options;
   const now = options.now ?? Date.now;
-  const kept = new Map<string, Kept>();
-  try {
-    const parsed = JSON.parse(readFileSync(options.file, "utf8")) as { pages?: Record<string, Kept> };
-    for (const [id, entry] of Object.entries(parsed.pages ?? {})) {
-      if (!entry || typeof entry !== "object" || typeof entry.rev !== "number" || !entry.refresh) continue;
-      kept.set(id, { ...entry, refresh: { ...entry.refresh, failures: Number(entry.refresh.failures) || 0 } });
-    }
-  } catch {
-    // no file yet, or unreadable: every page starts idle
-  }
+  const kept = new Map(Object.entries(readPageSourceSidecar(options.file)));
   const save = (durable = true) => {
     writeFileAtomic(options.file, JSON.stringify({ version: 1, pages: Object.fromEntries(kept) }), { mode: 0o600, durable });
   };

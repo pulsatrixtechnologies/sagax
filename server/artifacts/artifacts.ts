@@ -4,7 +4,7 @@
 // artifacts (the tools pass the capability's bot id); the person's routes
 // change only favorite and popped, and delete.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { ContentErased, readAtRestTextSync } from "../encryption/content-at-rest.ts";
 
 import { artifactDocument, parseVersionList, rememberVersion, snapshotArtifact, versionMark, type ArtifactVersion, type ArtifactVersionMark } from "./artifact-versions.ts";
 import { writeFileAtomic } from "../atomic.ts";
@@ -169,8 +169,9 @@ export function createArtifactStore(options: {
   const artifacts = new Map<string, Artifact>();
   const history = new Map<string, ArtifactVersion[]>();
   try {
-    const parsed = JSON.parse(readFileSync(options.file, "utf8")) as { artifacts?: unknown; history?: unknown };
-    for (const item of Array.isArray(parsed.artifacts) ? parsed.artifacts : []) {
+    const parsed = JSON.parse(readAtRestTextSync(options.file)) as { artifacts?: unknown; history?: unknown };
+    if (!Array.isArray(parsed.artifacts)) throw new Error("Invalid artifact index.");
+    for (const item of parsed.artifacts) {
       if (!isArtifact(item)) continue;
       artifacts.set(item.id, {
         ...item,
@@ -187,8 +188,8 @@ export function createArtifactStore(options: {
         if (versions.length) history.set(id, versions);
       }
     }
-  } catch {
-    // no file yet, or unreadable: start empty
+  } catch (error) {
+    if (error instanceof ContentErased || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 
   /** A refresh result is not worth an fsync: losing the last one to a power

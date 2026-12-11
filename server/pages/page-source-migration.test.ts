@@ -2,7 +2,7 @@
 // a copy of a real-shaped artifacts.json (version 1, artifacts and their
 // kept documents), every field kept, idempotent, and resumable after an
 // interruption.
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -94,17 +94,41 @@ describe("moving the stored artifacts into the page registry", () => {
 
   it("is idempotent, and an interrupted move resumes without a second copy", () => {
     const { file, sources, pages, expected, open } = setup();
-    // interrupted after the pages were written: artifacts.json still there
+    // Recreate a stop after the registry save and before the sidecar write.
     const first = expected[0]!.artifact.id;
     migrateStoredArtifacts({ file, sources, pages });
-    writeFileSync(file, JSON.stringify(REAL_SHAPED), { mode: 0o600 });
+    renameSync(`${file}.moved`, file);
+    unlinkSync(sources);
     const again = migrateStoredArtifacts({ file, sources, pages });
     expect(again.moved).toEqual([]);
     expect(again.present.sort()).toEqual(expected.map((entry) => entry.artifact.id).sort());
     expect(pages.list(undefined).filter((page) => page.id === first)).toHaveLength(1);
     // and with nothing left to move, nothing is read or written
     expect(migrateStoredArtifacts({ file, sources, pages })).toEqual({ moved: [], present: [], left: [] });
-    expect(open().all()).toHaveLength(expected.length);
+    const recovered = open();
+    expect(recovered.all()).toHaveLength(expected.length);
+    for (const { artifact, versions } of expected) {
+      expect({ ...recovered.get(artifact.id)! }).toEqual(artifact);
+      expect(recovered.versions(artifact.id)).toEqual(versions);
+    }
+  });
+
+  it("keeps both files when their stored content cannot be read", () => {
+    const { file, sources, pages, open } = setup();
+    const malformed = "{";
+    writeFileSync(sources, malformed);
+    expect(open).toThrow(SyntaxError);
+    expect(() => migrateStoredArtifacts({ file, sources, pages })).toThrow(SyntaxError);
+    expect(readFileSync(sources, "utf8")).toBe(malformed);
+    expect(existsSync(file)).toBe(true);
+    expect(existsSync(`${file}.moved`)).toBe(false);
+    expect(pages.list(undefined)).toEqual([]);
+
+    unlinkSync(sources);
+    writeFileSync(file, malformed);
+    expect(() => migrateStoredArtifacts({ file, sources, pages })).toThrow(SyntaxError);
+    expect(readFileSync(file, "utf8")).toBe(malformed);
+    expect(existsSync(sources)).toBe(false);
   });
 
   it("leaves an artifact the registry cannot hold where it was, read beside the pages and never twice", () => {

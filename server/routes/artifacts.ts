@@ -205,9 +205,9 @@ export function createArtifactInternalRoutes(deps: {
     }
     const id = typeof args.artifact_id === "string" ? args.artifact_id.trim() : "";
     if (!isArtifactId(id)) return json(res, 400, { error: "page_id: the id of a page that refreshes itself, as list_pages gives it." });
-    // like any page a bot revises: one of this conversation, or this bot's for the same person
+    // Match the bot and person reach used by list_pages and delete_page.
     const current = store.get(id);
-    if (current && current.threadId !== capability.threadId && !botReachesPage({ botId: current.botId, ...(current.ownerPrincipalId ? { ownerId: current.ownerPrincipalId } : {}) }, reach)) {
+    if (current && !botReachesPage({ botId: current.botId, ...(current.ownerPrincipalId ? { ownerId: current.ownerPrincipalId } : {}) }, reach)) {
       return json(res, 404, { error: "No page with that id for this bot and this person." });
     }
     const { artifact_id: _id, ...fields } = args;

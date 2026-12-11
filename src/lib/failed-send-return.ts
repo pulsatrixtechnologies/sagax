@@ -4,10 +4,9 @@
 // hands over so a second return sends nothing. It writes nothing itself:
 // sending and removing the queued copy are the caller's job.
 import type { FailedComposerSend } from "./drafts.js";
-import { loadFailedSends } from "./failed-send-storage.js";
+import { loadFailedSends, type FailedSendStore } from "./failed-send-storage.js";
 
 export type SendToResend = { draftId: string; send: FailedComposerSend };
-type Store = Pick<Storage, "getItem" | "setItem">;
 
 /**
  * The sends of `personKey`'s queue to resend when the server returns, for
@@ -19,7 +18,7 @@ type Store = Pick<Storage, "getItem" | "setItem">;
  * list.
  */
 export function claimSendsToResend(
-  store: Store,
+  store: FailedSendStore,
   personKey: string,
   signedInKey: string,
   claimed: Set<string>,

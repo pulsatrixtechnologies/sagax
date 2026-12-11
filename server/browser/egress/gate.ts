@@ -1,6 +1,6 @@
 // A SOCKS5 server on loopback that a bot's Chrome sends every connection through. It resolves names itself and
 // connects only to addresses its policy allows, so neither redirects nor DNS rebinding reach anything else, and it
-// carries bytes only: TLS, HTTP/2 and WebSockets pass through unchanged. Port of OpenMausBot #2930 (a5f9183bc).
+// carries bytes only: TLS, HTTP/2 and WebSockets pass through unchanged. Port of upstream.
 //
 // Adapted from pingdotgg/t3code@00cdceb1 apps/server/src/htmlRender/publicProxy.ts, MIT License, Copyright (c) 2026
 // T3 Tools Inc. (full text in third_party/t3-code/LICENSE); modified: plain Node in place of Effect, the policy is

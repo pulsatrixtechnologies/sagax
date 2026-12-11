@@ -55,7 +55,7 @@ export function browserProfilesRoot(dataDir = DATA_DIR): string {
 }
 
 /** A saved session's own Chrome profile, kept between launches (port of
- * OpenMausBot #3141). agent-browser otherwise starts each Chrome on a new
+ * upstream). agent-browser otherwise starts each Chrome on a new
  * temporary profile, so only the cookies of its restore file survive a close:
  * localStorage and IndexedDB sign-ins (Slack, Discord, Firebase...) were lost. */
 export function browserProfileDirectory(session: string, dataDir = DATA_DIR): string {
@@ -264,7 +264,7 @@ function portInFile(path: string): number[] {
 
 /** The stream servers of this machine's agent-browser daemons (they upgrade
  * a WebSocket from any origin), which no bot's browser may reach (egress
- * gate, port of OpenMausBot #2930). */
+ * gate, port of upstream). */
 export function agentBrowserStreamPorts(env: NodeJS.ProcessEnv = browserRuntimeEnv({ AGENT_BROWSER_SESSION: "sagax" })): number[] {
   const directory = dirname(browserDaemonPidPath(env));
   try { return readdirSync(directory).filter((name) => name.endsWith(".stream")).flatMap((name) => portInFile(join(directory, name))); }
@@ -703,7 +703,7 @@ export function agentBrowserIntegration(input: {
    * same as `attach: { cdpUrl }`. Never from the ambient environment. */
   attachCdpUrl?: string;
   /** The egress gate port a launched Chrome connects through
-   * (server/browser/egress, port of OpenMausBot #2930); without one the
+   * (server/browser/egress, port of upstream); without one the
    * browser connects nowhere. Ignored when attaching to a running Chrome. */
   egressPort?: number;
   /** A meeting browser: WebRTC media may use UDP outside the gate. */

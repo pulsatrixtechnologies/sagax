@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { moduleScopeProblems, parseBeneathCommonJs } from "./check-module-scopes.mjs";
 import { markModuleScope } from "./mark-module-scope.mjs";
 
-// Port of OpenMausBot #2800: ESM built output must not depend on the nearest
+// Port of upstream: ESM built output must not depend on the nearest
 // package.json above the install folder.
 describe("module scope of the packaged server and companion", () => {
   const fixture = () => {

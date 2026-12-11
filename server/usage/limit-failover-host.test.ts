@@ -319,7 +319,7 @@ describe("a turn its engine's limit refused", () => {
     expect(w.state.lines[0]!.line).toMatchObject({ kind: "switched", resetsAt: w.clock.now + 5 * 60_000 });
   });
 
-  // port de OpenMausBot #3213: a model's own weekly window does not hold the
+  // port de l'amont: a model's own weekly window does not hold the
   // whole engine for the payer's other models. Extra-usage (credits + model
   // scope) is D-20261130-040: same-account move or the credit line, covered below.
   it("takes the turn over without holding the engine when the refusal binds only its model", async () => {

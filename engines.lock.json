@@ -200,13 +200,13 @@
       "id": "copilot",
       "name": "GitHub Copilot CLI",
       "drivers": ["copilotAgent"],
-      "reason": "Added with the OpenMausBot engines port (#2226, native ACP); it is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools) and the server image does not carry it yet."
+      "reason": "Added with the upstream engines port (native ACP); it is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools) and the server image does not carry it yet."
     },
     {
       "id": "deepseek-harness",
       "name": "DeepSeek Harness (dsh)",
       "drivers": ["deepseekAgent"],
-      "reason": "Added with the OpenMausBot engines port (#2226, native ACP); it is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools) and the server image does not carry it yet."
+      "reason": "Added with the upstream engines port (native ACP); it is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools) and the server image does not carry it yet."
     },
     {
       "id": "vibe",

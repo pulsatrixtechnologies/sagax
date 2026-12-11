@@ -51,7 +51,7 @@ export function reduceHydrate(state: AppState, action: Action, reduce: ReduceFn)
         transcriptGeneration: {},
         modelVariantSessions: {},
       };
-      // a divider still waiting for its boundary is placed when the snapshot holds it (port of OpenMausBot #4842)
+      // a divider still waiting for its boundary is placed when the snapshot holds it (port of upstream)
       const held = [...hydrated.bots, ...hydrated.groups].find((owner) => owner.threadId === state.unreadDivider?.threadId);
       if (held) hydrated.unreadDivider = placeUnreadDivider(state.unreadDivider, held.threadId, visibleMessages(held), Boolean(held.hasMore));
       return reconcileSnapshotQueues(

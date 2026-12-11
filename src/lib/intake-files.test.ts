@@ -106,7 +106,7 @@ describe("intakeFiles", () => {
     expect(out.notice).not.toMatch(/Finder|Save it first/);
   });
 
-  // port of OpenMausBot #5800
+  // port of upstream
   it("uploads a file of any other type as a plain download", async () => {
     const asked: Array<boolean | undefined> = [];
     const out = await intakeFiles([file("Setup.exe", "application/x-msdownload")], {

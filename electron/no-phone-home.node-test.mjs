@@ -16,7 +16,7 @@ test("the scanner flags upstream services, analytics and the upstream author", (
     'const ROOT = "https://raw.githubusercontent.com/milind-soni/openmausbot-teams/main";',
   ].join("\n");
   const names = scanText(sample, "fixture.js").map((finding) => finding.name);
-  assert.deepEqual(new Set(names), new Set(["OpenMausBot service host", "PostHog", "PostHog project key", "upstream author's GitHub"]));
+  assert.deepEqual(new Set(names), new Set(["upstream service host", "PostHog", "PostHog project key", "upstream author's GitHub"]));
 });
 
 test("only the reviewed exceptions pass", () => {

@@ -1,5 +1,5 @@
 // Imported first by server/index.ts: no request from this server reaches the
-// original OpenMausBot services, the upstream author's repositories or an
+// original upstream services, the upstream author's repositories or an
 // analytics host (electron/upstream-hosts.mjs holds the list). Covers fetch
 // and node:http(s) request/get; refused before any socket opens.
 import http from "node:http";

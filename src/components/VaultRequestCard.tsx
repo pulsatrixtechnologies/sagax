@@ -5,7 +5,7 @@
 // (server/vault/credential-fill.ts). When the login it picks is saved for another
 // address of the site, "Also fill it on ..." (unticked) adds the asked one.
 // The person may also sign in themselves in the bot's browser and press
-// Done (port of OpenMausBot #2707 and #2929, on Sagax's vault card). Once
+// Done (port of upstream, on Sagax's vault card). Once
 // answered the card folds into one line.
 // 2026-10-21 (parité R10, ligne 82): the card also offers the person's
 // 1Password items for the site ("Dans 1Password", the item's name and vault,

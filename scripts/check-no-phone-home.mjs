@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Fails when a built bundle (dist, dist-server) or a runtime Electron file
-// names a host Sagax must never contact: the original OpenMausBot services,
+// names a host Sagax must never contact: the original upstream services,
 // PostHog analytics (or a PostHog project key) or the upstream author's
 // GitHub. Explicit allowlist below; electron/upstream-hosts.mjs is the
 // runtime block for the same hosts.
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const FORBIDDEN = [
-  { name: "OpenMausBot service host", pattern: /(?:[a-z0-9-]+\.)*openmausbot\.(?:com|ai|app|dev)\b/gi },
+  { name: "upstream service host", pattern: /(?:[a-z0-9-]+\.)*openmausbot\.(?:com|ai|app|dev)\b/gi },
   { name: "PostHog", pattern: /posthog/gi },
   { name: "PostHog project key", pattern: /\bphc_[A-Za-z0-9]{20,}/g },
   { name: "upstream author's GitHub", pattern: /milind-soni/gi },

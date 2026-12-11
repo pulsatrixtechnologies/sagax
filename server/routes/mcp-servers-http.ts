@@ -209,7 +209,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         if (!isRemoteMcpServer(server)) return json(res, 200, await probeMcpServer(server, undefined, controller.signal, name));
         await deps.mcpOAuth.refresh(name, server, false, controller.signal).catch(() => false);
         const withSignIn = { ...server, ...deps.mcpOAuth.withAuthHeaders({ [name]: server })[name] };
-        // a person pressed Test: a server that answers the unknown tool is asked once with a read-only tool of its own (port of OpenMausBot #5105)
+        // a person pressed Test: a server that answers the unknown tool is asked once with a read-only tool of its own (port of upstream)
         let result = await probeMcpServer(withSignIn, undefined, controller.signal, name, { tryReadOnlyTool: true });
         if (!result.ok && result.status === 401 && await deps.mcpOAuth.refresh(name, server, true, controller.signal).catch(() => false)) {
           result = await probeMcpServer({ ...server, ...deps.mcpOAuth.withAuthHeaders({ [name]: server })[name] }, undefined, controller.signal, name, { tryReadOnlyTool: true });

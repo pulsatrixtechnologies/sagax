@@ -37,7 +37,7 @@ export async function spawnClaudeSession(ctx: ClaudeTurnCtx): Promise<ClaudeTurn
 // byte-identical while those change, so a relaunch of this thread
 // (idle close, restart, a contract change) reads the conversation from
 // the provider's cache instead of writing it again (port of
-// OpenMausBot #3164). A legacy unsplit turn keeps its whole prompt.
+// upstream). A legacy unsplit turn keeps its whole prompt.
 const halves = promptHalves(turn);
 const launchSystem = halves.stable ?? turn.system;
 const launchVolatile = halves.stable !== null ? halves.volatile.trim() : "";

@@ -87,7 +87,7 @@ it("Chief creation uses the workspace default or a validated explicit model with
     expect(bots.find((bot: any) => bot.id === chief.id).modelSelection).toEqual(chiefModel);
     for (const [id, modelSelection] of [[first.id, defaultModel], [second.id, explicit]]) {
       expect(bots.find((bot: any) => bot.id === id)).toMatchObject({
-        // A bot starts at Full access (#2111, OpenMausBot pro-rule port), team
+        // A bot starts at Full access (#2111, upstream pro-rule port), team
         // setup included; the Chief's own grants never carry over
         section: "Design", modelSelection, approvalMode: "full", approvePeerComms: false,
         soul: "Complete assigned work.",

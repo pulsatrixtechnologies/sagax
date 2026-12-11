@@ -594,7 +594,7 @@ export class BrowserRuntime {
   private applyViewport?: ApplyViewport;
   private pauseStream?: PauseStream;
   /** What the egress gate refused for a session since the last call, as one
-   * line (server/browser/egress/registry.ts, port of OpenMausBot #2930). */
+   * line (server/browser/egress/registry.ts, port of upstream). */
   private egressNotice?: (session: string) => string | null;
   /** Values filled into each session, hidden from every later result. */
   readonly redactor = new SecretRedactor();
@@ -771,7 +771,7 @@ export class BrowserRuntime {
       return toolText("The visit signature is not a header a tool sets. A saved login uses request_login, and the value stays hidden.", true);
     }
     // agent_browser_read with a `url` fetches around the browser and its
-    // egress gate; it reads the open page only (OpenMausBot #2930 port).
+    // egress gate; it reads the open page only (upstream port).
     if (method === "tools/call" && readsAroundBrowser(params)) return toolText(READ_OPEN_PAGE_ONLY, true);
     // A call that arrives while its idle browser closes waits, then reopens
     // it. Without one, nothing is awaited: the call is counted in the same
@@ -1356,7 +1356,7 @@ export class BrowserRuntime {
   }
 
   /** fill_credential with field "login" (server/login-fill.ts, port of
-   * OpenMausBot #2929): each step of the sign-in is filled through fillOne,
+   * upstream): each step of the sign-in is filled through fillOne,
    * then submitted once; a field that comes back after it was sent is a
    * refusal, and the password and code are then cleared from the page. */
   private async loginHeld(session: string, spec: BrowserSpawnSpec, client: BrowserClient, request: LoginRequest, stillOurs: () => void, credentials: CredentialFillAccess): Promise<unknown> {
@@ -1493,7 +1493,7 @@ export class BrowserRuntime {
   }
 
   /** A person is about to sign in themselves in this browser (the vault
-   * card's "I'll sign in myself", port of OpenMausBot #2707). Refused where a
+   * card's "I'll sign in myself", port of upstream). Refused where a
    * bot ran a script in this browser session (a listener could still wait
    * in the page); otherwise armed like a filled browser: the bot's scripts,
    * screenshots, preview frames and CSS selectors are off until a restart.

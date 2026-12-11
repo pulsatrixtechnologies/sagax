@@ -1,4 +1,4 @@
-// Import a shared Grok Bot (port of OpenMausBot #3073, without its Cursor
+// Import a shared Grok Bot (port of upstream, without its Cursor
 // sign-in). Three ways in: paste the x.ai link (the server reads the public
 // card: POST /api/team-library/grok), paste the reply the person's own Grok
 // Bot writes to GROK_EXPORT_PROMPT, or drop that reply saved as a .json file

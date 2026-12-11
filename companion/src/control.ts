@@ -15,7 +15,7 @@
 //
 // Every route but the page itself needs the per-launch control token, which
 // only the launching app and the link the sidecar prints carry (port of
-// OpenMausBot #2930): a page a bot's browser opens on this port has none.
+// upstream): a page a bot's browser opens on this port has none.
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type Server, type ServerResponse } from "node:http";
 
@@ -522,7 +522,7 @@ history.replaceState(null, "", location.pathname);
 async function api(path, method) {
   const res = await fetch(path, { method: method ?? "GET", headers: { "x-openmausbot-control-token": token } });
   if (res.status === 403) {
-    document.querySelector("main").innerHTML = "<h1>OpenMausBot Companion</h1><p class=sub>Open this page from the link the companion printed when it started.</p>";
+    document.querySelector("main").innerHTML = "<h1>Sagax Companion</h1><p class=sub>Open this page from the link the companion printed when it started.</p>";
     throw new Error("control token required");
   }
   return res.json();

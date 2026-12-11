@@ -65,7 +65,7 @@ const VOLATILE_SECTIONS = new Set(["memory", "docs", "mentions", "outstanding", 
  * 26,000 cache-write tokens, twice (2026-10-19 perf parity). The other
  * three describe one turn, not the conversation (a routine run, the skills
  * and playbooks its words switched on): stable, each one that came or went
- * relaunched the engine (port of OpenMausBot #3164). Three per-turn
+ * relaunched the engine (port of upstream). Three per-turn
  * sections stay stable on purpose: "setup" sits right after the standing
  * instructions it overrides, and "webhook" and "assignment" carry trust
  * rules (untrusted webhook data; teammate results are reports, the consent
@@ -478,7 +478,7 @@ export const IMAGE_PROMPT =
   + " If it answers that no image provider is connected, tell the person in one line to connect xAI or OpenAI in Settings > Providers, and stop.";
 /** A day: a long command that keeps working is not cut short. The turn
  * watchdog stops one whose processes show neither output nor CPU use for its
- * tool limit, and names it as looking stuck (port of OpenMausBot #5585). */
+ * tool limit, and names it as looking stuck (port of upstream). */
 export const BASH_MAX_TIMEOUT_MS = 24 * 60 * 60_000;
 /** The default cap; a person's own BASH_MAX_TIMEOUT_MS can be lower. */
 export const BASH_MAX_TIMEOUT_TEXT = `${BASH_MAX_TIMEOUT_MS}, which is ${BASH_MAX_TIMEOUT_MS / 60_000} minutes, unless a lower limit is set here`;

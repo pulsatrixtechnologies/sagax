@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { EXACT_WORDS, JOINED_INITIALS, LOWER_CASE_WORDS, loadAllowlist, printableRuns, scanPackage, scanText, secondPassPath, SUBSTRING_WORDS } from "./npm-package-terms.mjs";
+import { EXACT_WORDS, JOINED_INITIALS, LOWER_CASE_WORDS, environmentTermScanned, everywhereTermScanned, loadAllowlist, printableRuns, scanEverywhere, scanPackage, scanText, secondPassPath, SUBSTRING_WORDS } from "./npm-package-terms.mjs";
 
 // The real words are private (digests only), so the scan is exercised with
 // made-up ones added to the same tables.
@@ -231,6 +231,105 @@ describe("secondPassPath", () => {
   it("leaves shipped sources, binaries and third-party code out", () => {
     for (const file of ["server/index.ts", "src/App.tsx", "shared/direct-triggers.ts", "ios/App/Assets.xcassets/icon.png", "ios/UITests/CallAudio/bot/a.m4a", "third_party/x/tests/a.js", "iosx/App/a.swift", ""]) {
       expect(secondPassPath(file), file).toBe(false);
+    }
+  });
+});
+
+// The old project name is refused when it stands alone in a sentence, and the
+// same letters inside a longer identifier are not a hit. The lowercase token
+// the program reads stays by the allowlist. The word is assembled here so this
+// file does not spell it.
+describe("everywhere project name", () => {
+  const name = ["Open", "Maus", "Bot"].join("");
+  const lower = name.toLowerCase();
+  const blocked = (text, file) => scanEverywhere(text, allowlist, file).filter((hit) => !hit.allowedBy);
+
+  it("refuses a mention standing alone in a doc and in a test label, and keeps it inside an identifier", () => {
+    const doc = blocked(`See the ${name} notes.`, "docs/guide.md");
+    expect(doc.map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(doc[0].context).not.toContain(name);
+    expect(doc[0].context).toContain(`${name[0]}${"*".repeat(name.length - 1)}`);
+    const label = blocked(`it("ports the ${name} behavior")`, "src/foo.test.ts");
+    expect(label.map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(scanEverywhere(`const ${lower}Client = 1`, allowlist, "src/foo.ts")).toEqual([]);
+    // The lowercase token stays only in files that still read it. package.json
+    // is one. A file outside that list is refused, even for the lowercase form.
+    expect(blocked(`com.${lower}.app`, "package.json")).toEqual([]);
+    expect(blocked(`See the ${lower} notes.`, "docs/guide.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(blocked(`com.${lower}.app`, "electron/builder.yml").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    const upper = name.toUpperCase();
+    expect(blocked(`See the ${upper} notes.`, "docs/guide.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(blocked(`https://${upper}.COM./`, "electron/upstream-hosts.node-test.mjs")).toEqual([]);
+    expect(everywhereTermScanned("LICENSE")).toBe(false);
+    expect(everywhereTermScanned("NOTICE")).toBe(false);
+    expect(everywhereTermScanned("third_party/browser/README.md")).toBe(false);
+    expect(everywhereTermScanned("docs/guide.md")).toBe(true);
+    // The hashed name check skips the legal files. The environment list used
+    // to scan them, and still does: the exemption does not cover that pass.
+    expect(environmentTermScanned("LICENSE")).toBe(true);
+    expect(environmentTermScanned("NOTICE")).toBe(true);
+    expect(environmentTermScanned("third_party/browser/README.md")).toBe(false);
+  });
+
+  it("refuses prose in either language in a file that still lists the identifier", () => {
+    // A missing English article, or a French sentence, used to pass in an
+    // allowlisted file. The exception is an identifier or a command.
+    expect(blocked(`See the ${lower} notes.`, "docs/code/repository.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(blocked(`Use ${lower} for the service.`, "docs/code/repository.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(blocked(`Utiliser ${lower} pour le service.`, "docs/code/repository.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(blocked(`com.${lower}.app`, "docs/code/repository.md")).toEqual([]);
+    expect(blocked(`journalctl -u ${lower}`, "docs/code/repository.md")).toEqual([]);
+    expect(blocked(`${lower} serve --port 8799`, "docs/code/repository.md")).toEqual([]);
+  });
+
+  it("requires command syntax and specific identifiers in an allowlisted document", () => {
+    // A subcommand noun, a colon and quotes each used to allow prose.
+    const file = "docs/code/repository.md";
+    for (const prose of [
+      `See ${lower} status notes.`,
+      `L’ancien service : ${lower} est encore cité.`,
+      `Le service: "${lower}" est encore cité.`,
+      `See "${lower}" in the release notes.`,
+      `See '${lower} serve' in this article.`,
+      `See \`${lower}\` in the release notes.`,
+      `See${" ".repeat(48)}${lower} status`,
+      `${lower} status${" ".repeat(48)}notes`,
+    ]) expect(blocked(prose, file).map((hit) => hit.term)).toEqual(["upstream-name"]);
+
+    expect(blocked(`Read the log with \`journalctl -u ${lower} -f\`.`, file)).toEqual([]);
+    expect(blocked(`Try \`${lower} status\` to check the service.`, file)).toEqual([]);
+    expect(blocked(`  ${lower} serve --port 8799\r\n`, file)).toEqual([]);
+    expect(blocked(`health body: \`app: "${lower}"\``, file)).toEqual([]);
+    expect(blocked(`Path: ~/.${lower}/config.json`, file)).toEqual([]);
+    expect(blocked(`Use \`${lower} status\` to see "${lower}" in prose.`, file)).toHaveLength(1);
+  });
+
+  it("limits compatibility checks to the expected value or syntax", () => {
+    // The old catch-all contexts also let unrelated sentences through in
+    // credential code or in the case-folding host fixture.
+    expect(blocked(`See ${name} in the notes.`, "server/phone/phone-secret.ts")).toHaveLength(1);
+    expect(blocked(`See "${name.toUpperCase()}" in the notes.`, "electron/upstream-hosts.node-test.mjs")).toHaveLength(1);
+    expect(blocked(`const info = "${name} phone credential v1";`, "server/phone/phone-secret.ts")).toEqual([]);
+    expect(blocked(`    ".cache",\r\n    "${lower}",\r\n`, "scripts/cua-linux-release.mjs")).toEqual([]);
+  });
+
+  it("keeps LICENSE and NOTICE in the environment scan's file list", () => {
+    // The hashed name check and the environment list shared one filter, so
+    // the legal exemption started skipping the environment pass too.
+    const source = readFileSync(new URL("./check-source-terms.mjs", import.meta.url), "utf8");
+    expect(source).toContain(".filter((file) => environmentTermScanned(file))");
+    expect(source).toContain("if (everywhereTermScanned(file))");
+    expect(source).not.toContain(".filter((file) => everywhereTermScanned(file))");
+  });
+
+  it("masks every hit in the diagnostic window", () => {
+    // Masking only the current hit left the next one readable when two
+    // mentions sat inside the same 48 character window.
+    const hits = scanEverywhere(`${name} then ${name}`, allowlist, "docs/guide.md");
+    expect(hits).toHaveLength(2);
+    for (const hit of hits) {
+      expect(hit.context).not.toContain(name);
+      expect(hit.allowedBy).toBeUndefined();
     }
   });
 });

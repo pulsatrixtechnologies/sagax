@@ -316,7 +316,7 @@ describe("bounded scheduled overlap and run health", () => {
     await h.manager.tick();
   });
 
-  it("tells of a failure once per streak, and again when it changes or after a run completes (port of OpenMausBot #3052)", async () => {
+  it("tells of a failure once per streak, and again when it changes or after a run completes (port of upstream)", async () => {
     const h = harness(start);
     const alerts: unknown[] = [];
     const told: unknown[] = [];

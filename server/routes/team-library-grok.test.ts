@@ -1,4 +1,4 @@
-// POST /api/team-library/grok (port of OpenMausBot #3073): a route anyone signed
+// POST /api/team-library/grok (port of upstream): a route anyone signed
 // in may call (it creates nothing), that reads only x.ai's public card, with a
 // stubbed x.ai.
 import { readFileSync } from "node:fs";

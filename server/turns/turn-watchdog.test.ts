@@ -448,13 +448,13 @@ describe("the stall handler", () => {
     expect(settled[0]!.text).toMatch(/^No activity for 120 minutes, so the turn was stopped\. Before it stopped/);
   });
 
-  it("says the engine's process ended when the turn was stopped for that (port of OpenMausBot #5967)", () => {
+  it("says the engine's process ended when the turn was stopped for that (port of upstream)", () => {
     const { context, settled } = load();
     context.watchdog.options.onStall({ threadId: "t1", botId: "eli" }, 2 * 60_000, "engine-exited");
     expect(settled[0]!.text).toMatch(/^The process running this turn's AI ended, so the turn was stopped\. Before it stopped/);
   });
 
-  it("names the shell command that looked stuck (port of OpenMausBot #5585)", () => {
+  it("names the shell command that looked stuck (port of upstream)", () => {
     const { context, settled } = load();
     const runningTools = new Set(["i1"]), toolStartedAt = new Map([["i1", Date.now() - 125 * 60_000]]), toolCommand = new Map([["i1", "npm run build"]]);
     context.watchdog.options.onStall({ threadId: "t1", botId: "eli", runningTools, toolStartedAt, toolCommand }, 120 * 60_000, "silent");
@@ -483,7 +483,7 @@ describe("the stall handler", () => {
   });
 });
 
-describe("TurnWatchdog: exited engines and working commands (ports of OpenMausBot #5967 and #5585)", () => {
+describe("TurnWatchdog: exited engines and working commands (ports of upstream)", () => {
   it("reads an engine's process as exited only when its driver names one that is gone", () => {
     expect(engineProcessExited(undefined, "t1")).toBe(false);
     expect(engineProcessExited({}, "t1")).toBe(false);

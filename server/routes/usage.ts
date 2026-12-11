@@ -208,7 +208,7 @@ export function createUsageRoutes(deps: UsageRouteDeps): RouteHandler {
       res.setHeader("cache-control", "no-store");
       return json(res, 200, { from: range.from.toISOString(), to: range.to.toISOString(), ...buildUsageStats(rows, spans) });
     }
-    // GET /api/usage/traces (2026-10-22, port of OpenMausBot #3316 rebuilt on
+    // GET /api/usage/traces (2026-10-22, port of upstream rebuilt on
     // our ledger): per-job traces, where each job spent its time and money.
     // Owner or usage.view, like the whole ledger; never opened to clients.
     if (method === "GET" && path === "/api/usage/traces") {

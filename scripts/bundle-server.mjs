@@ -202,6 +202,6 @@ await build({ entryPoints: [piMcpExtSrc], outfile: piMcpExtDest, bundle: true,
     `${JSON.stringify({ version: pkg.version, forkVersion: pkg.forkVersion })}\n`);
 }
 
-// Port of OpenMausBot #2800: the packaged server must run as ES modules even
+// Port of upstream: the packaged server must run as ES modules even
 // when a package.json above the install folder says "commonjs".
 markModuleScope(join(root, "dist-server"));

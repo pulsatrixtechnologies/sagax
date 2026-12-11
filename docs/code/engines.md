@@ -1645,9 +1645,9 @@ the kernel then killed the server itself. `server/memory/engine-memory-guard.ts`
 
 ## Usage limits: automatic backup engine (2026-10-19)
 
-Port of OpenMausBot #3074 (backup engine, back after the reset, with the
-clock fix #3120) and #2754 (another engine when one runs out), adapted to
-the rule: no card, the turn continues at once.
+A backup engine takes the turn when one runs out, and the turn returns
+after the reset. The reset is always read against the clock passed in.
+Adapted to the rule: no card, the turn continues at once.
 
 - A failed turn whose cause is a usage limit (`limitKindOf` in
   `server/usage/limit-reset-time.ts`: the shared `quota` class, a spent balance,

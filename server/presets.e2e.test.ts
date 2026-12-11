@@ -91,7 +91,7 @@ it("shares New bot defaults as a preset, imports it, and creates bots from file 
     const bots = (await ok("GET", "/api/bots")).bots as Array<{ id: string; installedPackage?: Record<string, unknown>; approvalMode?: string }>;
     const created = bots.find((bot) => bot.id === fromFile.bot.id)!;
     expect(created.installedPackage).toMatchObject({ id: "support-agent", source: "file", presetKey: "new-bot-defaults" });
-    // a new bot starts at Full access (OpenMausBot pro-rule port, #2111)
+    // a new bot starts at Full access (upstream pro-rule port, #2111)
     expect(created.approvalMode).toBe("full");
     // With the saved defaults on, the preset's skill and notes win over the defaults' own.
     const withDefaults = await ok("POST", "/api/bots", { name: "Sky 3", preset: fileId });

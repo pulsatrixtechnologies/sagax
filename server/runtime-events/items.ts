@@ -62,7 +62,7 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
           stepDurationMs = durationMs;
           // what a phone answered goes to the turn, never into the transcript
           const output = isPhoneToolCallName(toolName) ? PHONE_TOOL_OUTPUT_NOT_KEPT : event.output;
-          // port of OpenMausBot #5105: a failed step on one of the person's MCP servers says which server and why
+          // port of upstream: a failed step on one of the person's MCP servers says which server and why
           const mcpProblem = mcpStepProblem(toolName, event.ok, typeof event.output === "string" ? event.output : undefined, host.mcpServerNames?.() ?? []);
           host.store.patchMessage(event.threadId, messageId, {
             tool: { ...existing, name: toolName, ok: event.ok, output, ...(durationMs !== undefined ? { durationMs } : {}), ...(widget ? { widget } : {}), ...(mcpProblem ? { mcpProblem } : {}) }

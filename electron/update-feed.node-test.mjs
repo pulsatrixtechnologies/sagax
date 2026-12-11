@@ -99,7 +99,7 @@ for (const allowPrerelease of [false, true]) {
 test("the feed is Sagax's GitHub repository, nothing else", () => {
   assert.deepEqual({ ...UPDATE_FEED }, { provider: "github", owner: "pulsatrixtechnologies", repo: "sagax" });
   assert.equal(isOurReleaseUrl(`${RELEASES}/download/pulsa-v0.3.0/latest-mac.yml`), true);
-  assert.equal(isOurReleaseUrl("https://github.com/milind-soni/OpenMausBot/releases/latest"), false);
+  assert.equal(isOurReleaseUrl("https://github.com/fictional-owner/widget/releases/latest"), false);
   assert.equal(isOurReleaseUrl("https://github.com/pulsatrixtechnologies/sagax-evil/releases"), false);
   assert.equal(isOurReleaseUrl("http://github.com/pulsatrixtechnologies/sagax/releases"), false);
   assert.equal(isOurReleaseUrl("https://cloud.openmausbot.com/update"), false);

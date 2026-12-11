@@ -1123,12 +1123,12 @@ const requestEndHub = createRequestEndHub();
 import { isPermissionSettingsUrl, normalizePermissionStatus, permissionAction, permissionsFor } from "./os-permissions.mjs";
 import { execFile } from "node:child_process";
 
-// No request from this app reaches the original OpenMausBot services, the
+// No request from this app reaches the original upstream services, the
 // upstream author's repositories or an analytics host: main's own fetch is
 // guarded here, every Electron session (windows, webviews, the updater's net
 // session) on creation and once ready (electron/upstream-hosts.mjs).
 installFetchGuard(globalThis);
-// No session but the app window's reaches the local server (OpenMausBot #2930
+// No session but the app window's reaches the local server (upstream
 // port): a desktop viewer, a bridge browser or a Local VM pane is never the
 // owner. Set once the default session exists (whenReady), before any window.
 let serverSessionGuard = null;
@@ -1802,7 +1802,7 @@ function installRequestHeaderRules({ mutationHeader }) {
       return;
     }
     // http: and ws: alike: a browser's WebSocket handshake needs the header
-    // too, since the server refuses browsers without it (OpenMausBot #2930).
+    // too, since the server refuses browsers without it (upstream).
     // Only the app's own requests to its server carry it, never a load that
     // message content or another origin's frame aims at the same port
     // (electron/desktop-owner-request.mjs).
@@ -4920,7 +4920,7 @@ ipcMain.handle("floating-bots:hotkey", (event, config) => {
 // Caption controls for the overlay-less frameless window. The renderer's
 // buttons are the only way to act on the window, so the channels stay
 // open; they act only on the sender's own window, so a remote server's page
-// has them too (port of OpenMausBot #3151).
+// has them too (port of upstream).
 for (const [channel, act] of [
   ["window:minimize", (win) => win.minimize()],
   ["window:toggle-maximize", (win) => (win.isMaximized() ? win.unmaximize() : win.maximize())],

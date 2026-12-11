@@ -153,7 +153,7 @@ export function kubernetesApi(sandbox: SandboxdConfig, k8s: K8sSandboxConfig, cl
   const netPath = (name: string) => `/apis/networking.k8s.io/v1/namespaces/${ns}/networkpolicies/${name}`;
 
   /** In-flight pod execs. Stop/delete aborts them so the job's process tree
-   * does not outlive the sandbox lifecycle (Lot D / OpenMausBot 1d1559fb1). */
+   * does not outlive the sandbox lifecycle (Lot D / upstream). */
   const activeExecs = new Map<string, Set<AbortController>>();
 
   function trackExec(pod: string): AbortController {

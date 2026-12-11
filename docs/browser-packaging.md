@@ -195,7 +195,7 @@ Chrome distribution and its proprietary Widevine component are not bundled.
 
 ## What a bot's browser can reach
 
-Port of OpenMausBot #2930 (2026-10-19). Every Chrome Sagax launches for a bot
+Port of upstream (2026-10-19). Every Chrome Sagax launches for a bot
 sends all of its connections through an egress gate: a SOCKS5 server on
 `127.0.0.1`, one per browser session, run by the Sagax server
 (`server/browser/egress/`, adapted from T3 Code, MIT). The gate resolves names

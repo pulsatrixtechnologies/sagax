@@ -372,7 +372,7 @@ describe("RuntimeCoordinator: the requesting turn and its tree", () => {
     expect(w.coordinator.outstandingFor("chief-chat")).toEqual(live.filter(n => expected.includes(n.id)));
   });
 
-  // port de OpenMausBot #3325: the watchdog's stop reaches the runtime as a
+  // port de l'amont: the watchdog's stop reaches the runtime as a
   // stall (the requesting turn's own end is runtime.test.ts's).
   it("fails a turn the host's watchdog stopped as stalled, not as a provider error", async () => {
     const dir = mkdtempSync(join(tmpdir(), "runtime-coordinator-stalled-"));
@@ -745,7 +745,7 @@ describe("RuntimeCoordinator: read models", () => {
     expect(w.coordinator.activeDirect("builder-work")).toBe(true);
     expect(w.coordinator.activeDirect("chief-chat")).toBe(true);
     expect(w.coordinator.activeDirect("room-1")).toBe(false);
-    // one read for every thread (port de OpenMausBot #3126) agrees with the per-thread read
+    // one read for every thread (port de l'amont) agrees with the per-thread read
     expect([...w.coordinator.activeDirectThreads()].sort()).toEqual(["builder-work", "chief-chat"]);
     expect(w.coordinator.assignerOf("builder-work")).toMatchObject({ id: "gen-1", status: "source" });
     expect(w.coordinator.assignerOf("chief-chat")).toBeUndefined();

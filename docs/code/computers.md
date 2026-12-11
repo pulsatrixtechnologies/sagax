@@ -144,7 +144,7 @@ cards and banner, replay in the background with no gate, final page state),
 `src/components/MyChromeRecordDialog.dom.test.ts`. Captures:
 `scripts/capture/my-chrome-recorder.mjs`.
 
-## Bots' browser keeps its own Chrome profile: port of OpenMausBot #3141 (2026-10-20)
+## Bots' browser keeps its own Chrome profile: port of upstream (2026-10-20)
 
 A saved session (a bot's own browser, a shared profile) runs Chrome on
 `<data dir>/agent-browser-profiles/<sha256(session)>` (`AGENT_BROWSER_PROFILE`,
@@ -1258,8 +1258,7 @@ The Local VM in server mode lives on the person's computer
 
 ## My Chrome: a bot drives the person's own Chrome (2026-10-19)
 
-Port of OpenMausBot #2706 (My Chrome) with what Sagax needs of #2925, #2928,
-#2939 and #2949, narrowed by the maintainer's rules. Off by default. Settings >
+Port of upstream (My Chrome), narrowed by the maintainer's rules. Off by default. Settings >
 Experimental > My Chrome (`src/components/settings/MyChromeSettings.tsx`,
 under the built-in browser row) turns it on and lists the allowed sites, each
 one exact origin (`https://host[:port]`, `http://localhost:port` the only

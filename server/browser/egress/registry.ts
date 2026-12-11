@@ -1,5 +1,5 @@
 // Sagax's own listening ports, which no bot's browser may reach, and one egress gate per running browser.
-// Port of OpenMausBot #2930 (a5f9183bc).
+// Port of upstream.
 import { subscribe } from "node:diagnostics_channel";
 import type { Server } from "node:net";
 

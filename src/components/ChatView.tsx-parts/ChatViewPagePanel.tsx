@@ -4,7 +4,6 @@ import { BotAvatar } from "../Avatar";
 import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { PageBotStatus, pageBotStatusLine } from "../PageComposerParts";
-import { ArtifactPageSurface } from "../artifacts/ArtifactPageSurface";
 import { PageSurface } from "../PageViewer";
 import { PageOpenWindowItem } from "../PageOpenWindowItem";
 import { closePagePanel, renameOpenPage } from "@/lib/open-page";
@@ -121,7 +120,7 @@ export function ChatViewPagePanel({
         <Composer
           key={bot.threadId}
           bot={profile}
-          aboutPage={openPage.artifact ? undefined : openPage.title}
+          aboutPage={openPage.title}
           waitingOverlay={waitingOverlay.target}
           focusOnOpen={!openPage.onReturn}
           replyTo={replyTo as never}
@@ -147,10 +146,8 @@ export function ChatViewPagePanel({
         pageCover ? "absolute inset-0 z-[6]" : "relative z-auto order-1 flex-1",
       )}
     >
-      {openPage.artifact ? (
-        <ArtifactPageSurface key={openPage.pageId} artifactId={openPage.pageId} botId={bot.id}
-          title={openPage.title ?? ""} footer={footer} scrollEndInset={waitingOverlay.height} onClose={onClose} />
-      ) : <PageSurface
+      {/* every page, one that refreshes itself included, in the one reader (D-20261211-001) */}
+      <PageSurface
         key={openPage.pageId}
         pageId={openPage.pageId}
         {...(openPage.version !== undefined ? { version: openPage.version } : {})}
@@ -188,7 +185,7 @@ export function ChatViewPagePanel({
         // The docked composer sits at the page's foot, on its ground with a
         // bot chat's bottom fade. Both frames keep the last row clear of it.
         footer={footer}
-      />}
+      />
     </div>
   );
 }

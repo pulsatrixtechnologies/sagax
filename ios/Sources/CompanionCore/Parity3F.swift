@@ -150,6 +150,10 @@ public struct PublishedPageSummary: Decodable, Hashable, Sendable, Identifiable 
     /// refresh's state ("idle", "ok", "error", "paused" or "blocked"); nil
     /// for any other page.
     public var refreshState: String?
+    /// A page that refreshes itself: the person it is for (the catalogue's
+    /// `artifact.ownerPrincipalId`); nil on a one-person server and for any
+    /// other page.
+    public var refreshOwner: String?
 
     public var isPublished: Bool { status == "published" && !expired }
 
@@ -174,6 +178,7 @@ public struct PublishedPageSummary: Decodable, Hashable, Sendable, Identifiable 
         reachable = try? values.decodeIfPresent(Bool.self, forKey: .reachable)
         if let artifact = try? values.decodeIfPresent(CatalogArtifact.self, forKey: .artifact) {
             refreshState = artifact.refresh?.state ?? "idle"
+            refreshOwner = artifact.ownerPrincipalId
         }
     }
 
@@ -183,6 +188,7 @@ public struct PublishedPageSummary: Decodable, Hashable, Sendable, Identifiable 
     private struct CatalogArtifact: Decodable {
         struct Refresh: Decodable { var state: String? }
         var refresh: Refresh?
+        var ownerPrincipalId: String?
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -202,6 +208,18 @@ public enum PublishedPagesRules {
     public static func validID(_ id: String) -> Bool {
         (8...40).contains(id.utf8.count) && id.utf8.allSatisfy { byte in
             (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte) || byte == 45 || byte == 95
+        }
+    }
+
+    /// Settings > Pages, from the one catalogue (D-20261209-036): the
+    /// person's own pages, a page that refreshes itself included; a page of
+    /// someone else's the catalogue gives an admin stays out, as on desktop
+    /// (My apps). `me` is the signed-in person; nil on a one-person server.
+    public static func myPages(_ catalog: [PublishedPageSummary], me: String?) -> [PublishedPageSummary] {
+        guard let me = me?.lowercased(), !me.isEmpty else { return catalog }
+        return catalog.filter { page in
+            guard let owner = page.refreshOwner, !owner.isEmpty else { return true }
+            return owner.lowercased() == me
         }
     }
 

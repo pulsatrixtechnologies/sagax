@@ -333,7 +333,7 @@ export function useComposerSend({
     // dataContext.page.selection with that page.
     const openPage = currentOpenPage();
     const takenCite = !group ? takePageCiteDraft(threadId) : null;
-    const pageForContext = openPage && !openPage.artifact
+    const pageForContext = openPage
       ? {
           ...openPage,
           ...(takenCite && takenCite.draft.pageId === openPage.pageId

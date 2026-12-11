@@ -621,16 +621,22 @@ describe("a former artifact in My apps (D-20261209-036)", () => {
     expect([...(await more(card)).querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Delete"]);
   });
 
-  it("opens in place of the list on the page surface, with its own frame, its pin and its versions", async () => {
+  // D-20261211-001: it opens in the page reader like any page: the page's own
+  // preview frame, Share, its versions in « ⋯ », its refresh state. Its former
+  // surface (the artifact's own frame, its favorite drawn as the bar's pin, its
+  // version list read from the artifact route) left with that surface: the
+  // reader's pin is the bar pin of any page, its Library pin stays the row's.
+  it("opens in place of the list in the page reader, like any page, with Share, its versions and its state", async () => {
     myPages = [formerPage()];
     await mount();
     await click(host.querySelector(`[data-page-app="${formerArtifact.id}"] [data-page-tile-open]`));
     const opened = host.querySelector<HTMLElement>(`[data-my-apps-open-app="${formerArtifact.id}"]`)!;
     expect(opened.querySelector("[data-page-surface]")).not.toBeNull();
-    expect(opened.querySelector(`[data-artifact-frame="${formerArtifact.id}"]`)).not.toBeNull();
-    expect(opened.querySelector("[data-page-pin-bar]")!.getAttribute("aria-pressed")).toBe("true");
+    expect(opened.querySelector("iframe[data-page-viewer-frame]")!.getAttribute("src")).toContain(`/pages/preview/${formerArtifact.id}/4`);
+    expect(opened.querySelector("[data-artifact-frame]")).toBeNull();
+    expect(opened.querySelector("[data-page-share]")).not.toBeNull();
     expect(opened.querySelector("[data-page-more]")).not.toBeNull();
-    expect(calls.some((call) => call.path === `/api/bots/bot1/artifacts/${formerArtifact.id}?versions=1`)).toBe(true);
+    expect(opened.querySelector("[data-page-source-state]")).not.toBeNull();
     expect(host.querySelector("[data-my-apps-list]")!.hasAttribute("inert")).toBe(true);
     expect(openPage).not.toHaveBeenCalled();
     await click(opened.querySelector("[data-page-close]"));

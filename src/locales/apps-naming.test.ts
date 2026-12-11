@@ -89,10 +89,10 @@ const OTHER_ARTIFACTS: Array<[string, string]> = [
 const otherArtifact = (key: string) => OTHER_ARTIFACTS.some(([prefix]) => key.startsWith(prefix));
 
 it("the word page names what a bot makes in Sagax, in English and in French (D-20261210-009)", () => {
-  // the card under the bot's answer, its side panel, the command palette and the destination
+  // the card under the bot's answer, the command palette and the destination
   expect([en["artifacts.chatCard.label"], fr["artifacts.chatCard.label"]]).toEqual(["Page", "Page"]);
   expect([en["artifacts.chatCard.aria"], fr["artifacts.chatCard.aria"]]).toEqual(["Page {title}", "Page {title}"]);
-  expect([en["artifacts.sidePanelAria"], fr["artifacts.sidePanelAria"]]).toEqual(["Page {title}", "Page {title}"]);
+  // its side panel's label left with the panel (D-20261211-001): the page reader names it as any page
   expect([en["palette.group.artifacts"], fr["palette.group.artifacts"]]).toEqual(["Pages", "Pages"]);
   expect([en["pageTarget.sagax_page.name"], fr["pageTarget.sagax_page.name"]]).toEqual(["Sagax page", "Page Sagax"]);
   expect([en["pageTarget.claude_artifact.name"], fr["pageTarget.claude_artifact.name"]]).toEqual(["Claude artifact", "Artefact Claude"]);

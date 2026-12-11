@@ -36,7 +36,16 @@ export interface ReaderBoot {
    * (2026-10-29): its name, its color (a mascot color name or #rrggbb) and
    * its character (shared/mascot-look.ts, checked again when drawn). */
   bot?: { name: string; color: string; look?: Record<string, unknown> };
+  /** The page refreshes itself (D-20261211-002): the bar follows the reading
+   * link's own stream and hands the page its new data. */
+  refreshes?: true;
 }
+
+/** A reading link's own stream (D-20261211-002, server/pages/page-live.ts)
+ * and its page's stored last data (D-20261210-033), before the auth gate,
+ * with the reading link's own checks. */
+export const PAGE_LINK_LIVE_PREFIX = "/pages/live/";
+export const PAGE_LINK_DATA_PREFIX = "/pages/data/";
 
 /** The id of the JSON block and of the bar's actions. */
 export const READER_BOOT_ID = "sagax-reader-boot";
@@ -86,6 +95,7 @@ export function parseReaderBoot(value: unknown): ReaderBoot | null {
     // a right without the page's id is no right
     can: { share: can.share === true && Boolean(pageId), annotate: can.annotate === true && Boolean(pageId) },
     ...(readerBot(record.bot) ? { bot: readerBot(record.bot)! } : {}),
+    ...(record.refreshes === true ? { refreshes: true as const } : {}),
   };
 }
 

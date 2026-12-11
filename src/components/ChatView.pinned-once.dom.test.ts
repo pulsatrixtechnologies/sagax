@@ -162,10 +162,14 @@ describe("an ask that waits is drawn once (#3681)", () => {
     decisionsIn(overlay);
   });
 
-  it("reserves the overlay height at the end of an artifact page and gives it a size container", async () => {
+  // D-20261211-001: a page that refreshes itself opens in the page reader like
+  // any page. The spacer its former surface drew (a srcdoc frame could not
+  // take the overlay's room itself) left with that surface: the reader keeps
+  // the overlay's room through its frame's own scroll inset, as for any page.
+  it("moves the waiting surfaces over a self-refreshing page in the page reader, a size container", async () => {
     const messages = [person, words, question(), approval(), after];
     await render(messages);
-    await act(async () => openPagePanel({ pageId: "artifact-1", title: "Sales board", botId: bot.id, threadId: bot.threadId, artifact: true }));
+    await act(async () => openPagePanel({ pageId: "art_salesboard1", title: "Sales board", botId: bot.id, threadId: bot.threadId }));
     await frame();
     await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
     await frame();
@@ -173,8 +177,6 @@ describe("an ask that waits is drawn once (#3681)", () => {
     expect(host.querySelectorAll("[data-pinned-waiting]")).toHaveLength(1);
     expect(pinned()).toBe(panel.querySelector("[data-composer-waiting-overlay] [data-pinned-waiting]"));
     expect(transcript().querySelector("[data-pinned-waiting]")).toBeNull();
-    const spacer = panel.querySelector<HTMLElement>("[data-page-end-spacer]");
-    expect(spacer?.style.height).toBe("120px");
     expect(panel.querySelector<HTMLElement>("[data-page-surface]")!.className).toContain("[container-type:size]");
   });
 

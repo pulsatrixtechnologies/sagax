@@ -2979,7 +2979,6 @@
   "listening.computerDenied": "コンピュータの音声には、システムの画面とシステムオーディオの録音の許可が必要です。",
   "listening.openSettings": "設定を開く",
   "call.live.back": "通話に戻る",
-  "call.live.badge": "Live 通話中",
   "call.live.keyTitle": "Live 通話は OpenAI GPT-Live を使います",
   "call.live.keyExplain": "GPT-Live を使えるプロジェクトの OpenAI API キーを貼り付けてください。OpenAI の通話料金は 1 分あたり約 $0.05 です。ボット自身の作業は通常どおり課金されます。",
   "call.live.keyField": "Live 通話用の OpenAI API キー",

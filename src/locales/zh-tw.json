@@ -3044,7 +3044,6 @@
   "listening.computerDenied": "電腦聲音需要系統的螢幕與系統音訊錄製權限。",
   "listening.openSettings": "開啟設定",
   "call.live.back": "返回通話",
-  "call.live.badge": "即時通話中",
   "call.live.keyTitle": "即時通話使用 OpenAI GPT-Live",
   "call.live.keyExplain": "請貼上來自具備 GPT-Live 存取權之專案的 OpenAI API 金鑰。OpenAI 每分鐘通話約收取 $0.05；機器人本身的工作照常計費。",
   "call.live.keyField": "用於即時通話的 OpenAI API 金鑰",

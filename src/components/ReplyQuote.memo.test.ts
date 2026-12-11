@@ -2,8 +2,9 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadLocale, setLocale } from "@/lib/i18n";
+import * as replies from "@/lib/replies";
 import type { Message } from "@/state/store";
 import { ComposerReplyStrip } from "./ReplyQuote";
 
@@ -12,8 +13,12 @@ const message = {
   from: { botId: "w", name: "Willow", color: "green" },
 } as Message;
 
+// The strip used to count paints with an onPaint hook and to print its
+// props as data-reply-* attributes. One of those attributes carried the
+// profile name, on the shipped page. A paint is now the excerpt read the
+// strip already does: a skipped memo does not call it, and the page has
+// neither the hook nor the attributes.
 const paints = { n: 0 };
-const onPaint = () => { paints.n += 1; };
 const onClear = () => {};
 
 function Host({
@@ -33,7 +38,7 @@ function Host({
 }) {
   void burst;
   return createElement(ComposerReplyStrip, {
-    message: row, onClear, onPaint, rowState, theme, locale, settingsName,
+    message: row, onClear, rowState, theme, locale, settingsName,
   });
 }
 
@@ -43,6 +48,11 @@ describe("memoized composer reply strip", () => {
 
   beforeEach(() => {
     paints.n = 0;
+    const read = replies.replySnippet;
+    vi.spyOn(replies, "replySnippet").mockImplementation((text, limit) => {
+      paints.n += 1;
+      return read(text, limit);
+    });
     setLocale("en");
     container = document.createElement("div");
     document.body.append(container);
@@ -50,6 +60,7 @@ describe("memoized composer reply strip", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     flushSync(() => root.unmount());
     container.remove();
     setLocale("en");
@@ -90,14 +101,19 @@ describe("memoized composer reply strip", () => {
 
   it("updates when its state changes", () => {
     paint({});
+    const mounted = paints.n;
     paint({ rowState: "text:goal" });
-    expect(container.querySelector("[data-reply-state]")?.getAttribute("data-reply-state")).toBe("text:goal");
+    // The row's state still draws the strip. It is not printed on the element.
+    expect(paints.n).toBeGreaterThan(mounted);
+    expect(container.querySelector("[data-reply-state]")).toBeNull();
   });
 
   it("updates when the theme changes", () => {
     paint({});
+    const mounted = paints.n;
     paint({ theme: "daylight" });
-    expect(container.querySelector("[data-reply-theme]")?.getAttribute("data-reply-theme")).toBe("daylight");
+    expect(paints.n).toBeGreaterThan(mounted);
+    expect(container.querySelector("[data-reply-theme]")).toBeNull();
   });
 
   it("updates when the language changes", async () => {
@@ -111,7 +127,11 @@ describe("memoized composer reply strip", () => {
 
   it("updates when the person's settings change", () => {
     paint({});
+    const mounted = paints.n;
     paint({ settingsName: "Nia" });
-    expect(container.querySelector("[data-reply-settings]")?.getAttribute("data-reply-settings")).toBe("Nia");
+    // The name still draws the strip, and it is not an attribute on the page.
+    expect(paints.n).toBeGreaterThan(mounted);
+    expect(container.querySelector("[data-reply-settings]")).toBeNull();
+    expect(container.textContent).not.toContain("Nia");
   });
 });

@@ -145,8 +145,11 @@
   /* Match the native textarea's direction independently for each paragraph. */
   unicode-bidi: plaintext;
   /* Must match the composer textarea exactly (px-1 py-1.5, and the size of
-     .chat-input-text below), or the visible text drifts from the caret. */
+     .chat-input-text below), or the visible text drifts from the caret.
+     A classic bar narrows the textarea; --mention-bar-* is that width. */
   padding: 6px 4px;
+  padding-inline-end: calc(4px + var(--mention-bar-end, 0px));
+  padding-inline-start: calc(4px + var(--mention-bar-start, 0px));
   white-space: pre-wrap;
   overflow-wrap: break-word;
   color: var(--color-ink);
@@ -237,7 +240,9 @@
   height: 100%;
   color: transparent;
   caret-color: var(--color-ink);
-  scrollbar-width: none;
+  /* The bar is the one overlay rule, and Hibou 98's own classic bar.
+     A width here would hide that classic bar. The mirror's end padding
+     follows the bar so the highlight stays on the caret. */
 }
 /* On a phone the composer's buttons leave the field narrow, and a wrapped
    hint broke mid-word ("Messag / e Pepper"). While the field is empty the

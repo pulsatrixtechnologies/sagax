@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import { useCallback, useEffect, useRef, useState, type RefObject, type TextareaHTMLAttributes } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject, type TextareaHTMLAttributes } from "react";
 import { mentionRanges, type MentionPeer } from "@/lib/mentions";
 import { MentionText } from "./MentionText";
 
@@ -22,6 +22,29 @@ function parkCaret(input: HTMLTextAreaElement): void {
   const max = input.scrollHeight - input.clientHeight;
   const reveal = Math.max(0, max - (pad + 1));
   if (input.scrollTop > reveal) input.scrollTop = reveal;
+}
+
+/** Past this, a draft can fill the six-line cap and grow a classic bar.
+ * A short one-line key stays under it and does not read the box. */
+const GUTTER_READ_AT = 120;
+
+function draftMayScroll(text: string): boolean {
+  return text.includes("\n") || text.length >= GUTTER_READ_AT;
+}
+
+/** Hibou 98's classic bar narrows the textarea. The mirror does not scroll,
+ * so without this its text wraps wider than the caret. Overlay skins have
+ * no bar; the variables stay 0 and the padding does not move. */
+function syncMirrorGutter(input: HTMLTextAreaElement, mirror: HTMLElement): void {
+  const style = getComputedStyle(input);
+  const border = (Number.parseFloat(style.borderLeftWidth) || 0) + (Number.parseFloat(style.borderRightWidth) || 0);
+  const bar = Math.max(0, Math.round(input.offsetWidth - input.clientWidth - border));
+  const rtl = style.direction === "rtl";
+  const width = bar > 0 ? `${bar}px` : "0px";
+  const end = rtl ? "0px" : width;
+  const start = rtl ? width : "0px";
+  if (mirror.style.getPropertyValue("--mention-bar-end") !== end) mirror.style.setProperty("--mention-bar-end", end);
+  if (mirror.style.getPropertyValue("--mention-bar-start") !== start) mirror.style.setProperty("--mention-bar-start", start);
 }
 
 /** A native textarea retains selection, undo, IME and accessibility. Its
@@ -63,12 +86,6 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     if (!input || !sizer || !mirror) return;
     let frame = 0;
     let follow = 0;
-    const park = () => {
-      follow = 0;
-      parkCaret(input);
-      mirror.scrollTop = input.scrollTop;
-      mirror.scrollLeft = input.scrollLeft;
-    };
     const onInput = () => {
       if (frame) cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -82,15 +99,30 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
           sizerNode.nodeValue = sizerText(text);
           mirrorNode.nodeValue = text || "\u200b";
           const placeholder = mirror.querySelector(".mention-editor-placeholder");
-          if (placeholder instanceof HTMLElement) placeholder.style.display = text ? "none" : "";
+          if (placeholder instanceof HTMLElement) {
+            const next = text ? "none" : "";
+            if (placeholder.style.display !== next) placeholder.style.display = next;
+          } else if (!text) {
+            // A redraw while the field held text used to leave the span
+            // unmounted. Emptiness flipped and the hint never came back.
+            renderShape((n) => n + 1);
+          }
         } else {
           renderShape((n) => n + 1);
         }
         // One line never scrolls, and reading the box there would lay the
-        // window out on the plain-key path. A line break can.
-        if (text.includes("\n")) {
+        // window out on the plain-key path. A line break parks the caret.
+        // A draft long enough to grow a classic bar pads the mirror. A short
+        // one-line key takes neither read.
+        if (text.includes("\n") || text.length >= GUTTER_READ_AT) {
           if (follow) cancelAnimationFrame(follow);
-          follow = requestAnimationFrame(park);
+          follow = requestAnimationFrame(() => {
+            follow = 0;
+            if (text.includes("\n")) parkCaret(input);
+            syncMirrorGutter(input, mirror);
+            mirror.scrollTop = input.scrollTop;
+            mirror.scrollLeft = input.scrollLeft;
+          });
         }
       });
     };
@@ -109,6 +141,15 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     mirror.scrollLeft = input.scrollLeft;
   }, [inputRef]);
   const shown = latest.current;
+  // A saved draft, or a shell render while text is already there, does not
+  // go through the key path. Pad the mirror once then. A short draft does
+  // not read the box.
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    const mirror = mirrorRef.current;
+    if (!input || !mirror || !draftMayScroll(input.value)) return;
+    syncMirrorGutter(input, mirror);
+  }, [shown, inputRef]);
   const plainShown = mentionRanges(shown, peers, everyone).length === 0;
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>
     <div ref={sizerRef} aria-hidden="true" className="mention-editor-sizer">{sizerText(shown)}</div>
@@ -117,8 +158,8 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
           mirror paints it on one line while the field is empty. A plain draft
           stays a text node, so a key can update it without rendering. */}
       {plainShown ? (shown || "\u200b") : <MentionText text={shown} peers={peers} everyone={everyone} />}{"\n"}
-      {plainShown && !shown && props.placeholder
-        ? <span className="mention-editor-placeholder">{props.placeholder}</span>
+      {plainShown && props.placeholder
+        ? <span className="mention-editor-placeholder" style={shown ? { display: "none" } : undefined}>{props.placeholder}</span>
         : null}
     </div>
     <textarea {...props} defaultValue={external} ref={inputRef} onScroll={(event) => { sync(); props.onScroll?.(event); }} />

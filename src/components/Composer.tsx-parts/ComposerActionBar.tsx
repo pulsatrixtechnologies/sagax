@@ -233,6 +233,12 @@ export function ComposerActionBar({
       case "voice":
         if (!voiceControl) return null;
         if (voiceIsLast) {
+          // Hibou 98 draws its own Send, and a locked field has none. The
+          // seat stays on voice, the same as when this bar did not read the
+          // draft: a standard Send here stacked a second button on the retro one.
+          if (retroSkin || locked) {
+            return <ComposerCtaSeat typed={false} send={null} voice={wrap("voice", voiceControl)} />;
+          }
           return liveSend(wrap("voice", voiceControl));
         }
         return wrap("voice", voiceControl);

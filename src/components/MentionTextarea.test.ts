@@ -40,6 +40,10 @@ it("sizes the composer, its mirror and its sizer from one rule, 14 px, 16 px on 
 // (padding-bottom plus 1 px), so the scrolled text sat too high. That correction reads
 // scrollHeight. It runs only when the draft contains a line break, on the
 // frame after the text write, never on the plain-key path.
+// The classic bar is the other read, and the reason is the same spot: Hibou 98
+// keeps its native bar, which narrows the textarea, so the mirror's end padding
+// follows that width. The read is offsetWidth. It runs only for a line break
+// or a draft long enough to reach the six-line cap, never on a short one-line key.
 it("sizes the field from an in-flow sizer instead of field-sizing or a scrollHeight read", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
@@ -47,10 +51,20 @@ it("sizes the field from an in-flow sizer instead of field-sizing or a scrollHei
   expect(css).not.toMatch(/field-sizing:\s*content/);
   expect(css).toMatch(/\.mention-editor-sizer\s*\{[^}]*max-height:\s*6lh;/);
   expect(css).toMatch(/\.mention-editor textarea\s*\{[^}]*position:\s*absolute;/);
+  // A per-component scrollbar width hid Hibou 98's classic bar. The overlay
+  // rule and that skin's own rule own the bar. The mirror padding follows it.
+  const fieldRule = css.match(/\.mention-editor textarea\s*\{[^}]*\}/)?.[0] ?? "";
+  expect(fieldRule).not.toMatch(/scrollbar-width/);
+  expect(css).toMatch(/padding-inline-end:\s*calc\(4px \+ var\(--mention-bar-end, 0px\)\)/);
   expect(source).not.toContain("field-sizing");
   expect(source).toContain("mention-editor-sizer");
-  const plain = source.slice(source.indexOf("sizerNode.nodeValue"), source.indexOf("text.includes"));
+  const plainStart = source.indexOf("sizerNode.nodeValue");
+  const plain = source.slice(plainStart, source.indexOf("text.includes", plainStart));
   expect(plain).not.toContain("scrollHeight");
+  expect(plain).not.toContain("offsetWidth");
+  expect(plain).not.toContain("clientWidth");
   expect(source).toContain("scrollHeight");
+  expect(source).toContain("offsetWidth");
   expect(source).toContain("text.includes(\"\\n\")");
+  expect(source).toContain("GUTTER_READ_AT");
 });

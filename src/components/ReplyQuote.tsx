@@ -88,10 +88,8 @@ interface ReplyStripProps {
   theme?: string;
   /** Active catalog language. A change draws the strip again. */
   locale?: string;
-  /** The person's profile name. A change draws the strip again. */
+  /** The person's profile name. A change draws the strip again. It is not written into the page. */
   settingsName?: string;
-  /** Called on each render so a test can see a skipped one. */
-  onPaint?: () => void;
 }
 
 function sameReplyStrip(prev: ReplyStripProps, next: ReplyStripProps): boolean {
@@ -101,8 +99,7 @@ function sameReplyStrip(prev: ReplyStripProps, next: ReplyStripProps): boolean {
     && prev.locale === next.locale
     && prev.settingsName === next.settingsName
     && prev.fallbackName === next.fallbackName
-    && prev.onClear === next.onClear
-    && prev.onPaint === next.onPaint;
+    && prev.onClear === next.onClear;
 }
 
 /** The message being replied to, as one soft strip at the top of the
@@ -114,29 +111,20 @@ export const ComposerReplyStrip = memo(function ComposerReplyStrip({
   message,
   fallbackName,
   onClear,
-  rowState,
-  theme,
-  locale,
-  settingsName,
-  onPaint,
 }: ReplyStripProps) {
-  const skin = useObservedAttr("data-skin");
-  const lang = useObservedAttr("lang");
-  onPaint?.();
+  // A skin or catalog change does not render the shell. Subscribing here
+  // draws the strip again so the label follows the language. The values are
+  // not copied onto the element: one of them was the profile name.
+  useObservedAttr("data-skin");
+  useObservedAttr("lang");
   const who = t("chat.reply.replyingTo", { name: replyAuthor(message, fallbackName) });
   const excerpt = replySnippet(peerLine(message)?.body ?? message.text ?? "");
-  const shownTheme = theme || observedAttr("data-skin") || skin;
-  const shownLocale = locale || observedAttr("lang") || lang;
   return (
     <div
       role="group"
       aria-label={who}
       title={who}
       data-composer-reply=""
-      data-reply-state={rowState ?? ""}
-      data-reply-theme={shownTheme}
-      data-reply-locale={shownLocale}
-      data-reply-settings={settingsName ?? ""}
       className="mb-1 flex min-w-0 items-center gap-2 rounded-2xl bg-ink/[0.06] py-1.5 ps-3 pe-1.5 text-[13px] leading-5 text-ink-secondary"
     >
       <Reply size={15} strokeWidth={1.5} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />

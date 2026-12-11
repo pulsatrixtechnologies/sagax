@@ -647,15 +647,6 @@ export function useComposerChannelMode(id: string): [ChannelMode, (next: SetStat
   return [mode, set];
 }
 
-/** The draft text, and nothing else. The field subscribes; the shell does not. */
-export function useDraftText(id: string): string {
-  return useSyncExternalStore(
-    (listener) => subscribeDraftText(id, listener),
-    () => currentDraftText(id),
-    () => "",
-  );
-}
-
 /** True when the draft has words or a chip. Flips once, not on every key. */
 export function useDraftFilled(id: string): boolean {
   return useSyncExternalStore(

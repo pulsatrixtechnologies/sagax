@@ -54,6 +54,7 @@ vi.mock("./settings/ProviderKeys", async (importOriginal) => ({
 const { Composer } = await import("./Composer");
 const { ComposerPlusMenu } = await import("./ComposerControls");
 const { setLocale } = await import("@/lib/i18n");
+const { commitDraftText } = await import("@/lib/drafts");
 const { setComposerVoiceMode } = await import("@/lib/composer-voice");
 const { openProviderKeyDialog } = await import("./settings/ProviderKeys");
 const { forgetVoiceModeStatus } = await import("@/lib/voice-mode/api");
@@ -123,6 +124,30 @@ describe("composer controls (the reference app's prompt bar)", () => {
     expect($("[data-composer-cta]")?.getAttribute("data-composer-cta")).toBe("send");
     click($("[data-composer-send]"));
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", text: "hello" }));
+  });
+
+  // Hibou 98 draws its own Send. The voice seat used to take a standard Send
+  // as well once the draft filled, so a typed field showed two. The seat stays
+  // on voice and the standard button is absent, under that skin and while locked.
+  it("under Hibou 98, a typed draft keeps the voice seat and a single retro Send", () => {
+    document.documentElement.dataset.skin = "retro98";
+    try {
+      render(createElement(Composer, { bot: bot("teal") }));
+      type("hello");
+      expect($("[data-composer-cta]")?.getAttribute("data-composer-cta")).toBe("voice");
+      expect(host.querySelectorAll("[data-composer-send]")).toHaveLength(0);
+      expect(host.querySelectorAll("[data-r98-send]")).toHaveLength(1);
+    } finally {
+      document.documentElement.removeAttribute("data-skin");
+    }
+  });
+
+  it("while the field is locked, the seat has no standard Send", () => {
+    render(createElement(Composer, { bot: { ...bot("teal"), awaitingThreadSnapshot: true } }));
+    flushSync(() => { commitDraftText("bot:bot:selected", "hello"); });
+    expect($("[data-composer-cta]")?.getAttribute("data-composer-cta") ?? "voice").not.toBe("send");
+    expect(host.querySelectorAll("[data-composer-send]")).toHaveLength(0);
+    expect(host.querySelectorAll("[data-r98-send]")).toHaveLength(0);
   });
 
   // #5372 review, MEDIUM 1 (M-20261125-071: both voice functions stay whole):

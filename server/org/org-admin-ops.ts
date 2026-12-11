@@ -98,6 +98,10 @@ export interface SettingsChanges {
   allowVaultExport?: boolean;
   /** Per-person Grok bridge (#2193). Absent or true allows it; false kills it org-wide without touching keys. */
   allowGrokBridge?: boolean;
+  /** [M-20261210-018] Sagax pages can be public (anyone with the link):
+   * the pages policy's `linkSharing`, off by default on an organization
+   * server (server/pages/pages-policy.ts). */
+  pagesLinkSharing?: boolean;
   pluginMarketplaces?: { mode: "any" } | { mode: "list"; allow: string[] };
   allowedEngines?: string[] | null;
   ownAccountsOutsideList?: boolean;
@@ -131,7 +135,7 @@ export async function timed(check: () => Promise<TestResult | null>): Promise<{ 
 }
 
 function settingsChanges(body: Record<string, unknown>): SettingsChanges | string {
-  const extra = onlyKeys(body, ["allowFullAccess", "memberEnvironmentAutonomy", "memberAutoApproval", "allowVaultExport", "allowGrokBridge", "pluginMarketplaces", "allowedEngines", "ownAccountsOutsideList", "personalKeys", "disabledModels", "defaults", "interimAttachDays", "pendingApprovalExpireDays"]);
+  const extra = onlyKeys(body, ["allowFullAccess", "memberEnvironmentAutonomy", "memberAutoApproval", "allowVaultExport", "allowGrokBridge", "pagesLinkSharing", "pluginMarketplaces", "allowedEngines", "ownAccountsOutsideList", "personalKeys", "disabledModels", "defaults", "interimAttachDays", "pendingApprovalExpireDays"]);
   if (extra) return extra;
   if (!Object.keys(body).length) return "Send at least one setting.";
   const out: SettingsChanges = {};
@@ -154,6 +158,10 @@ function settingsChanges(body: Record<string, unknown>): SettingsChanges | strin
   if (body.allowGrokBridge !== undefined) {
     if (typeof body.allowGrokBridge !== "boolean") return "allowGrokBridge is true or false.";
     out.allowGrokBridge = body.allowGrokBridge;
+  }
+  if (body.pagesLinkSharing !== undefined) {
+    if (typeof body.pagesLinkSharing !== "boolean") return "pagesLinkSharing is true or false.";
+    out.pagesLinkSharing = body.pagesLinkSharing;
   }
   if (body.pluginMarketplaces !== undefined) {
     const value = objectBody(body.pluginMarketplaces);

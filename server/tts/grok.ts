@@ -10,6 +10,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 import { WebSocket as WsWebSocket } from "ws";
 import { XAI_DEFAULT_VOICE } from "../../shared/voice-providers.ts";
+import { alignedGrokAudio, timingUnsupported } from "./provider-alignment.ts";
 import type { Audio, Voice } from "./elevenlabs.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
@@ -252,7 +253,7 @@ async function readLimitedText(response: Response, max: number): Promise<string>
   return text.slice(0, max);
 }
 
-async function request(path: string, init: RequestInit, asked: RefusalAsked = {}): Promise<Response> {
+async function request(path: string, init: RequestInit, asked: RefusalAsked = {}, optionalTiming = false): Promise<Response> {
   let response: Response;
   const headers = new Headers(init.headers);
   if (accountVoice()) headers.set("x-xai-token-auth", GROK_ACCOUNT_HEADER);
@@ -264,6 +265,7 @@ async function request(path: string, init: RequestInit, asked: RefusalAsked = {}
     }
     throw new Error("Could not reach Grok voice. Check your connection.");
   }
+  if (optionalTiming && timingUnsupported(response.status)) return response;
   if (!response.ok) {
     // read only to sort the refusal (an invalid key is a 400); remote error
     // bodies can echo credentials or request text, so none of it is passed on
@@ -288,6 +290,7 @@ export async function listVoices(key: string): Promise<Voice[]> {
 /** Voice mode's choices for one utterance (shared/voice-mode.ts): xAI
  * TTS takes `speed` from 0.7 to 1.5 (the call picker goes to 2x; clamp here). */
 export interface SynthesizeOptions {
+  alignment?: boolean;
   speed?: number;
   language?: string;
 }
@@ -308,13 +311,19 @@ export async function synthesize(text: string, voiceId: string | undefined, key:
   if (voice) body.voice_id = voice;
   const speed = xaiTtsSpeed(options.speed);
   if (speed !== undefined) body.speed = speed;
-  const response = await request("/tts", {
+  const send = (timed: boolean) => request("/tts", {
     method: "POST",
-    headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "audio/mpeg" },
-    body: JSON.stringify(body),
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: timed ? "application/json" : "audio/mpeg" },
+    body: JSON.stringify(timed ? { ...body, with_timestamps: true } : body),
     signal: AbortSignal.timeout(60_000),
-  }, { voice: Boolean(voice) });
+  }, { voice: Boolean(voice) }, timed);
+  let response = await send(Boolean(options.alignment));
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    response = await send(false);
+  }
   const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (options.alignment && mime === "application/json") return alignedGrokAudio(response, text);
   if (mime !== "audio/mpeg" && mime !== "audio/mp3") {
     await response.body?.cancel();
     throw new Error("Grok returned an unexpected audio format. Try again later.");

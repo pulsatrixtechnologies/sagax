@@ -1184,6 +1184,7 @@
    pnpm check:contrast and src/lib/midnight-skin.test.ts.
    ───────────────────────────────────────────────────────────────────────── */
 [data-skin="midnight"] {
+  --reading-word-strength: 26%;
   --skin-swatch: #9a9a9a;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
   --code-color-scheme: dark;
   --glyph-ripple-tint: #4d8dff;  /* Midnight's accent is grey: the glyph ring takes a blue */
@@ -1724,6 +1725,7 @@
    desaturated: it marks actions and focus without making the chrome glow.
    ───────────────────────────────────────────────────────────────────────── */
 [data-skin="graphite"] {
+  --reading-word-strength: 30%;
   --skin-swatch: #8a9bb3;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
   --code-color-scheme: dark;
   --color-app: #111214;
@@ -6307,4 +6309,42 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   @media (prefers-reduced-motion: no-preference) {
     :where(:root:not([data-reduced-motion="true"])) .follow-up-choice { transform: translateY(0.25rem); }
   }
+}
+/* Read-aloud highlights follow the audio clock. Both motion settings collapse
+   the shared transition duration while keeping the current word visible. */
+.read-aloud-text [data-read-aloud-word] {
+  border-radius: var(--radius-sm);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: pointer;
+  transition: background-color var(--transition-duration-micro) var(--ease-standard),
+    box-shadow var(--transition-duration-micro) var(--ease-standard);
+}
+.read-aloud-text a [data-read-aloud-word] { cursor: inherit; }
+.read-aloud-text [data-reading-sentence] {
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+.read-aloud-text [aria-current="true"][data-read-aloud-word] {
+  --reading-word-fill: color-mix(in srgb, var(--color-accent) var(--reading-word-strength, 42%), transparent);
+  background: var(--reading-word-fill);
+  color: var(--color-ink);
+  box-shadow: 0 0 0 2px var(--reading-word-fill);
+}
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"],
+  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"]) {
+  --reading-word-strength: 24%;
+}
+/* Bright accent tints on dark skins need a softer fill to keep the word legible. */
+:is([data-skin="pulsatrix"], [data-skin="midnight"], [data-skin="foundry"],
+  [data-skin="graphite"], [data-skin="dusk"])[data-skin-tint] {
+  --reading-word-strength: 26%;
+}
+.read-aloud-text [data-read-aloud-word]:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.read-aloud-loading { animation: var(--animate-spin); }
+:root[data-reduced-motion="true"] .read-aloud-loading { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .read-aloud-loading { animation: none; }
 }

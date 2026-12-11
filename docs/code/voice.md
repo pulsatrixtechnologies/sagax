@@ -315,6 +315,14 @@ xAI voice mode serves the person; otherwise a solo Mac keeps the older call
 `electron/app-permissions.node-test.mjs`; real Electron in server mode with a
 fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-xai.md`.
 
+- Desktop and web message read aloud uses the window's existing `Speaker` and the
+  bot's speech settings. Opt-in `readAloud` preparation confirms that the server
+  can keep the clips bound to the same account. The first clip establishes the
+  binding; each seek and prefetch keeps it. An organization API key cannot serve
+  this player. ElevenLabs and xAI supply character starts, and Fish Audio
+  supplies segment timestamps. Other clips use word lengths and their measured media
+  duration. A browser system voice uses its word boundary events when available.
+  The `message-actions` gallery's `scene=read-aloud` uses a silent fixture.
 - The xAI key never reaches a client: the server proxies speech to text
   (`/voice/transcribe`) and text to speech (`/voice/speak`, `/voice/voices`);
   no route answers a key or a part of one.

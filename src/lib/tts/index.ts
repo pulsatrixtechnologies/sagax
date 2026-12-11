@@ -16,10 +16,15 @@
 
 import { voiceRoleAvailable } from "../../../shared/voice-providers";
 import { localSystemVoiceActive, remoteSystemVoice, resolveLocalSystemVoice } from "@/lib/local-voice";
-import { prepareVoiceModeText, refreshVoiceMode, speakVoiceMode, voiceModeCheckNow } from "@/lib/voice-mode/api";
+import { prepareVoiceModeText, refreshVoiceMode, requestVoiceClip, voiceModeCheckNow } from "@/lib/voice-mode/api";
 import { readVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import type { VoiceModeSettings } from "../../../shared/voice-mode";
 import { readableError } from "../plain-error";
+import { ClipReadAloud, type ReadAloudPlayback } from "./read-aloud-playback";
+import { SystemReadAloud } from "./read-aloud-system";
+import { readSpeechClip, type SpeechClip } from "./speech-clip";
+import { t } from "../i18n";
+import type { ReadPosition } from "./read-aloud-timing";
 
 export type SpeechStatus = "idle" | "preparing" | "speaking";
 
@@ -31,19 +36,21 @@ export interface SpeechSnapshot {
   /** the utterance currently audible — call mode shows it as a caption */
   caption?: string;
   error?: string;
+  reader?: ReadAloudPlayback;
 }
 
 interface SpeakOptions {
   voiceId?: string;
   botId?: string;
   messageId?: string;
+  readAloud?: true | ReadPosition;
   /** Voice mode (the floating voice bar): read through xAI with the
    * person's Voice, Speed and Language (server/voice/voice-mode.ts), on the
    * speaker's or the organization's key. Needs botId. */
   voiceMode?: { settings: VoiceModeSettings; threadId?: string };
 }
 
-type TtsPrepareBody = { ready?: boolean; utterances?: string[]; error?: string };
+type TtsPrepareBody = { ready?: boolean; readAloud?: boolean; utterances?: string[]; error?: string };
 type TtsErrorBody = { error?: string };
 
 const IDLE: SpeechSnapshot = { status: "idle" };
@@ -71,6 +78,7 @@ export class Speaker {
   private objectUrl: string | null = null;
   private settlePlayback: ((finished: boolean) => void) | null = null;
   private request: AbortController | null = null;
+  private readonly readAloudSpeeds = new Map<string, number>();
   private localUtterance: SpeechSynthesisUtterance | null = null;
   private settleLocalSpeech: ((finished: boolean) => void) | null = null;
   /** The non-TTS audio source currently holding the voice (a voice-note
@@ -106,6 +114,10 @@ export class Speaker {
     const external = this.externalClaim;
     this.externalClaim = null;
     external?.pause();
+    if (this.snapshot.reader) {
+      this.rememberReadAloudSpeed(this.snapshot.messageId, this.snapshot.reader);
+      this.snapshot.reader.stop();
+    }
     this.request?.abort();
     this.request = null;
     this.settleLocalSpeech?.(false);
@@ -163,7 +175,7 @@ export class Speaker {
 
     this.set({ status: "preparing", botId: opts.botId, messageId: opts.messageId });
     if (!opts.voiceMode && localSystemVoiceActive()) {
-      await this.speakWithLocalSystem(text, opts, live);
+      await this.speakOnDevice(text, opts, live);
       if (this.request === controller) this.request = null;
       return;
     }
@@ -172,17 +184,18 @@ export class Speaker {
       : opts.botId ? await providerVoiceMode(opts.botId) : null;
     if (!live()) return;
     if (!voiceMode && localSystemVoiceActive()) {
-      await this.speakWithLocalSystem(text, opts, live);
+      await this.speakOnDevice(text, opts, live);
       if (this.request === controller) this.request = null;
       return;
     }
+    const readAloud = Boolean(opts.readAloud);
     let utterances: string[];
     try {
       utterances = voiceMode
-        ? await prepareVoiceModeText(voiceMode.botId, text, controller.signal, voiceMode.settings)
-        : await this.prepare(text, opts.voiceId, controller.signal);
+        ? await prepareVoiceModeText(voiceMode.botId, text, controller.signal, voiceMode.settings, readAloud)
+        : await this.prepare(text, opts.voiceId, controller.signal, readAloud);
     } catch (e) {
-      if (live()) this.set({ ...IDLE, error: readableError(e) });
+      if (live()) this.set({ ...IDLE, messageId: opts.readAloud ? opts.messageId : undefined, error: readableError(e) });
       if (this.request === controller) this.request = null;
       return;
     }
@@ -193,16 +206,29 @@ export class Speaker {
       return;
     }
 
+    const renderClip = async (utterance: string, readAloudBinding?: string) => {
+      const clip = voiceMode
+        ? await requestVoiceClip({ ...voiceMode, text: utterance, signal: controller.signal, readAloud, readAloudBinding })
+        : await this.render(utterance, opts.voiceId, controller.signal, readAloud, readAloudBinding);
+      if (readAloud && (!clip.binding || (readAloudBinding && clip.binding !== readAloudBinding))) {
+        throw new Error(t("chat.speak.couldNotPlay"));
+      }
+      return clip;
+    };
+    if (opts.readAloud) {
+      await this.read(new ClipReadAloud(utterances, renderClip, PREFETCH_WINDOW), opts, live);
+      controller.abort();
+      if (this.request === controller) this.request = null;
+      return;
+    }
+
     // Prefetch: request the next PREFETCH_WINDOW utterances while n is audible. This is what buys
     // responsiveness without holding a streaming socket open for the whole
     // turn — the only gap the listener hears is the first.
     type Rendered = { blob: Blob; error?: never } | { blob?: never; error: unknown };
     const render = (utterance: string): Promise<Rendered> =>
-      (voiceMode
-        ? speakVoiceMode(voiceMode.botId, utterance, voiceMode.settings, voiceMode.threadId, controller.signal)
-        : this.render(utterance, opts.voiceId, controller.signal)
-      ).then(
-        (blob) => ({ blob }),
+      renderClip(utterance).then(
+        ({ blob }) => ({ blob }),
         (error: unknown) => ({ error }),
       );
     const inFlight: Promise<Rendered>[] = [];
@@ -236,6 +262,31 @@ export class Speaker {
     }
     if (live()) this.set(IDLE);
     if (this.request === controller) this.request = null;
+  }
+
+  private rememberReadAloudSpeed(messageId: string | undefined, reader: ReadAloudPlayback) {
+    if (!messageId) return;
+    const speed = reader.getSnapshot().speed;
+    if (speed === 1) this.readAloudSpeeds.delete(messageId);
+    else this.readAloudSpeeds.set(messageId, speed);
+  }
+
+  private async read(reader: ReadAloudPlayback, opts: SpeakOptions, live: () => boolean) {
+    const speed = opts.messageId ? this.readAloudSpeeds.get(opts.messageId) : undefined;
+    if (speed !== undefined) reader.changeSpeed(speed);
+    this.set({ status: "speaking", botId: opts.botId, messageId: opts.messageId, reader });
+    reader.start(opts.readAloud === true ? undefined : opts.readAloud);
+    const error = await reader.finished;
+    if (live()) {
+      this.rememberReadAloudSpeed(opts.messageId, reader);
+      this.set(error ? { ...IDLE, messageId: opts.messageId, error } : IDLE);
+    }
+  }
+
+  private speakOnDevice(text: string, opts: SpeakOptions, live: () => boolean) {
+    if (!opts.readAloud) return this.speakWithLocalSystem(text, opts, live);
+    const voice = resolveLocalSystemVoice(remoteSystemVoice(opts.botId)) ?? undefined;
+    return this.read(new SystemReadAloud(text.trim(), voice), opts, live);
   }
 
   private speakWithLocalSystem(
@@ -292,11 +343,11 @@ export class Speaker {
     });
   }
 
-  private async prepare(text: string, voiceId: string | undefined, signal: AbortSignal): Promise<string[]> {
+  private async prepare(text: string, voiceId: string | undefined, signal: AbortSignal, readAloud: boolean): Promise<string[]> {
     const res = await fetch("/api/tts/prepare", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, voiceId }),
+      body: JSON.stringify({ text, voiceId, ...(readAloud ? { readAloud } : {}) }),
       signal,
     });
     const body: TtsPrepareBody = await res.json().catch(() => ({}));
@@ -304,21 +355,22 @@ export class Speaker {
     if (!body.ready) {
       throw new Error("Set up a voice provider in an agent profile on this computer, then pick a voice for the agent.");
     }
+    if (readAloud && body.readAloud !== true) throw new Error(t("chat.speak.serverUpdate"));
     return body.utterances ?? [];
   }
 
-  private async render(text: string, voiceId: string | undefined, signal: AbortSignal): Promise<Blob> {
+  private async render(text: string, voiceId: string | undefined, signal: AbortSignal, readAloud: boolean, readAloudBinding?: string): Promise<SpeechClip> {
     const res = await fetch("/api/tts/speak", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, voiceId }),
+      body: JSON.stringify({ text, voiceId, ...(readAloud ? { readAloud, readAloudBinding } : {}) }),
       signal,
     });
     if (!res.ok) {
       const body: TtsErrorBody = await res.json().catch(() => ({}));
       throw new Error(body.error ?? `the voice service returned ${res.status}`);
     }
-    return res.blob();
+    return readSpeechClip(res);
   }
 
   /** Resolves true when the clip finished, false when it was interrupted. */

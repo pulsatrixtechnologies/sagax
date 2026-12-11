@@ -104,6 +104,7 @@ import type { ProviderKeyResult } from "../perspicax/perspicax-link.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { Audio, Voice } from "../tts/elevenlabs.ts";
+import { bindReadAloud, sendSpeechClip } from "./read-aloud-route.ts";
 
 const ROUTE = /^\/api\/bots\/([\w-]+)\/voice\/(status|voices|prepare|speak|transcribe|stream|listen|speech|call|realtime)$/;
 type Action = "status" | "voices" | "prepare" | "speak" | "transcribe" | "stream" | "listen" | "speech" | "call" | "realtime";
@@ -190,7 +191,7 @@ export function usageModel(provider: VoiceProviderId, role: "tts" | "stt"): Voic
  * by grokVoiceFailure. */
 export interface VoiceProviderAdapter {
   listVoices?(key: string): Promise<Voice[]>;
-  synthesize?(text: string, voice: string | undefined, key: string, options: { speed?: number; language?: string }): Promise<Audio>;
+  synthesize?(text: string, voice: string | undefined, key: string, options: SynthesizeOptions): Promise<Audio>;
   transcribe?(audio: Uint8Array, mime: string, key: string, language?: string, keyterms?: readonly string[], options?: { format?: boolean }): Promise<{ text: string }>;
   synthesizeStream?(text: string, voice: string | undefined, key: string, options: SynthesizeOptions, signal?: AbortSignal): Promise<{ body: ReadableStream<Uint8Array>; sampleRate: number }>;
   /** a provider's own streaming voice socket (xAI); without it a live
@@ -241,7 +242,7 @@ export interface VoiceModeDeps {
   keysUrl?(): string | undefined;
   xai: {
     listVoices(key: string): Promise<Voice[]>;
-    synthesize(text: string, voice: string | undefined, key: string, options: { speed?: number; language?: string }): Promise<Audio>;
+    synthesize(text: string, voice: string | undefined, key: string, options: SynthesizeOptions): Promise<Audio>;
     transcribe(audio: Uint8Array, mime: string, key: string, language?: string, keyterms?: readonly string[], options?: { format?: boolean }): Promise<{ text: string }>;
     /** POST /v1/tts with raw PCM out, streamed as xAI produces it. */
     synthesizeStream?(text: string, voice: string | undefined, key: string, options: SynthesizeOptions, signal?: AbortSignal): Promise<{ body: ReadableStream<Uint8Array>; sampleRate: number }>;
@@ -1197,8 +1198,9 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     else sttKeys = sttKeys.filter((candidate) => candidateProvider(candidate) === picked);
   }
   const keys = roleOf === "stt" ? sttKeys : ttsKeys;
+  const readAloud = (body as Record<string, unknown> | null)?.readAloud === true;
   if (legacy && action === "prepare") {
-    return json(res, 200, { ready: keys.length > 0 && !speaker.disabled, utterances: deps.utterances(String((body as Record<string, unknown>).text ?? "")) });
+    return json(res, 200, { ready: keys.length > 0 && !speaker.disabled, utterances: deps.utterances(String((body as Record<string, unknown>).text ?? "")), ...(readAloud ? { readAloud } : {}) });
   }
   /** a provider error without any of this person's keys */
   const allKeys = [...ttsKeys, ...sttKeys];
@@ -1216,9 +1218,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     if (localCall && !speaker.disabled && refusedCause !== "payer_disabled") return json(res, 503, unreachable());
     return json(res, 403, refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra));
   }
-  /** the provider refused or failed this request on every key it could:
-   * logged (the kind of key, never the key) and answered with its
-   * reason, its kind and the key it is about. */
+  /** Report the provider refusal without exposing credentials. */
   const failed = (what: string, error: unknown) => {
     if (error instanceof VoiceKeyFailure) {
       if ((localCall || (action === "voices" && isUnkeyedVoice(picked))) && error.failure === "down") return unreachable();
@@ -1229,12 +1229,9 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     (deps.log ?? console.warn)(`[voice-mode] ${voiceProviderLabel(candidateProvider(keys[0]!), keys[0]!.providerLabel)} ${what} failed (${keys[0]!.via}): ${message}`);
     return withConfirm(providerFailureBody(message, { key: voiceKeyRef(keys[0]!) }, catalogVoiceSentence(message, words)));
   };
-  // credits anywhere in the chain, not only in the cause it leads with
   const withConfirm = <T extends { out_of_credits?: true; tried?: VoiceKeyRefusal[] }>(body: T): T & { confirm?: NonNullable<Extract<VoiceKeys, { ok: true }>["confirm"]> } => (
     (body.out_of_credits || body.tried?.some((entry) => entry.failure === "quota")) && resolved.ok && resolved.confirm ? { ...body, confirm: resolved.confirm } : body
   );
-  /** run `attempt` on the first key that takes it (server/voice/voice-keys.ts),
-   * another provider taking over silently when one fails */
   const tryKeys = async <T,>(what: string, list: VoiceKeyCandidate[], attempt: (candidate: VoiceKeyCandidate) => Promise<T>) => {
     const out = await withVoiceKeys<T>(who, list, refusals as VoiceKeyRefusals, attempt, { log: deps.log ?? console.warn, what, scrub: scrubAll });
     sayFallback(target.threadId, roleOf === "stt" ? "speech to text" : "voice", out.fellBack, out.used);
@@ -1248,7 +1245,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
 
   if (action === "prepare") {
     const text = String((body as Record<string, unknown>).text ?? "");
-    return json(res, 200, { ready: true, utterances: deps.utterances(text) });
+    return json(res, 200, { ready: true, utterances: deps.utterances(text), ...(readAloud ? { readAloud } : {}) });
   }
   if (limited(who)) return json(res, 429, { error: "Too many voice requests. Wait a moment." });
   try {
@@ -1293,14 +1290,12 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     const booked: UsageFor = listening ? (candidate) => (model, input) => usageFor(candidate)(model, input, "listening") : usageFor;
     return listen(req, res, url, json, sttKeys, refusals, who, booked, keyterms(), target.threadId);
   }
-  // #6331 (D-20261130-012): the socket starts on the selected provider's keys.
   if (action === "speech") return speech(req, res, url, json, callSpeechKeys(picked, routes.speech.serving, ttsKeys), refusals, who, usageFor, voiceFor, target.threadId, { speed: target.speed, language: target.language });
 
   if (action === "speak" || action === "stream") {
     const record = body as Record<string, unknown>;
     const raw = String(record.text ?? "").trim();
     if (!raw) return json(res, 400, { error: "text required" });
-    // a live call sends the bot's own sentence: made speakable here, like /prepare
     let text = action === "stream" ? deps.utterances(raw).join(" ").trim() : raw;
     if (action === "stream" && raw.length > VOICE_MODE_MAX_TEXT * 4) return json(res, 413, { error: `voice sentences are limited to ${VOICE_MODE_MAX_TEXT * 4} characters` });
     if (text.length > VOICE_MODE_MAX_TEXT) return json(res, 413, { error: `voice utterances are limited to ${VOICE_MODE_MAX_TEXT} characters` });
@@ -1314,7 +1309,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       text = readForVoice(language, text);
       if (text.length > VOICE_MODE_MAX_TEXT) return json(res, 413, { error: `voice utterances are limited to ${VOICE_MODE_MAX_TEXT} characters` });
     }
-    const options = { speed, language: ttsLanguage(language) };
+    const options = { speed, language: ttsLanguage(language), ...(action === "speak" && readAloud ? { alignment: true } : {}) };
     const onDefault = (provider: VoiceProviderId) => isCatalogVoiceProvider(provider)
       ? () => deps.notice?.(target.threadId, catalogVoiceIn("defaulted", words)) : undefined;
     if (action === "stream") {
@@ -1363,14 +1358,16 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       return;
     }
     const speaking = ttsKeys.filter((candidate) => Boolean(adapterOf(candidate)?.synthesize));
+    const bound = options.alignment ? bindReadAloud(who, target.botId, speaking, refusals, record.readAloudBinding, voiceFor) : undefined;
+    if (options.alignment && !bound) return json(res, 403, { error: "The selected voice account is unavailable for read aloud." });
     try {
-      const { value: audio, used, skipped } = await tryKeys<Audio>(action, speaking, (candidate) => {
+      const { value: audio, used, skipped } = await tryKeys<Audio>(action, bound ? [bound.candidate] : speaking, (candidate) => {
         const provider = candidateProvider(candidate);
-        return speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, (voice) => onThisKey(candidate, () => adapterOf(candidate)!.synthesize!(text, voice, candidate.key, options)), deps.log ?? console.warn, onDefault(provider));
+        const synthesize = (voice: string | undefined) => onThisKey(candidate, () => adapterOf(candidate)!.synthesize!(text, voice, candidate.key, options));
+        return bound ? synthesize(voiceFor(provider)) : speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, synthesize, deps.log ?? console.warn, onDefault(provider));
       });
       usageFor(used)(usageModel(candidateProvider(used), "tts"), text.length);
-      res.writeHead(200, { "content-type": audio.mime, "content-length": String(audio.bytes.byteLength), "cache-control": "no-store", ...keyHeaders(used, skipped) });
-      res.end(Buffer.from(audio.bytes));
+      sendSpeechClip(res, audio, keyHeaders(used, skipped), bound?.binding);
       return;
     } catch (error) {
       return json(res, 502, failed(action, error));

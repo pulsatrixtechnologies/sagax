@@ -20,6 +20,7 @@
 // and keeps custom headers, so a redirect would hand `xi-api-key` (and the
 // text being spoken) to whatever host it points at.
 import { elevenLabsProviderApi } from "../included-services.ts";
+import type { SpeechAlignment } from "../../shared/speech-alignment.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
 const MODEL = "eleven_flash_v2_5";
@@ -36,6 +37,7 @@ export interface Voice {
 export interface Audio {
   bytes: Uint8Array;
   mime: string;
+  alignment?: SpeechAlignment;
 }
 
 export type VerifyResult = { ok: true } | { ok: false; message: string };

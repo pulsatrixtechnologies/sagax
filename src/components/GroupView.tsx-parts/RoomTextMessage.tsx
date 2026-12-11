@@ -13,7 +13,7 @@ import { blockPerson, isBlockedId, personLineAuthor, unblockPerson, useBlockedPe
 import { ReportPersonDialog } from "../ReportPersonDialog";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { RawMarkdownView, RawToggleAction } from "../RawMarkdownToggle";
-import { SpeakButton } from "../SpeakButton";
+import { SpeakButton, SpeakPlayer, SpeakText } from "../SpeakButton";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { useLocalSystemVoice } from "@/lib/render-reads";
 import { myReactions, useToggleReaction } from "@/lib/reactions";
@@ -132,6 +132,7 @@ export function RoomTextMessage({
   // #4507: record chips draw from `recordText`; `text` stays the plain words
   const markdownText = m.recordText ? recordTextOf({ text: rawText, recordText: m.recordText }) ?? botText : botText;
   const pin = roomPin(group, m, dispatch);
+  const speak = !user && botText ? { text: botText, botId: speakerBot?.id, messageId: m.id, voiceId: speakerBot?.voice, tts, localVoice } : undefined;
   const botMenu = useBotMessageMenu({
     text: botText,
     botId: speakerBot?.id,
@@ -223,11 +224,12 @@ export function RoomTextMessage({
     <div
       ref={lineRef}
       data-author={mine ? "self" : user ? "person" : "bot"}
+      data-read-aloud-row={speak ? "" : undefined}
       className={cn("group flex w-full flex-col", mine ? "items-end" : "items-start", joinsAbove && "-mt-2")}
       // the whole row reveals its actions on hover, focus or a tap (MessageActions)
       {...{ [MESSAGE_ROW]: "" }}
     >
-      <div className={cn("relative flex w-full items-end gap-1.5", mine ? "justify-end" : "justify-start")}>
+      <div className={cn("relative flex w-full items-end gap-1.5", mine ? "justify-end" : speak ? "flex-col items-start gap-0" : "justify-start")}>
         {mine && (
           <div data-room-message-bar="user" className={cn(ROOM_MESSAGE_BAR, "items-end")}>
             <MessageActions side="user" menu={userMessageMenu({ pin })} onReply={() => onReply(m)} copy={display.trim() ? display : undefined} requestId={requestId} react={react} />
@@ -333,18 +335,20 @@ export function RoomTextMessage({
                 <div data-citation-source={m.id} data-citation-owner-type="group" data-citation-owner={group.id} data-citation-thread={group.threadId}><RawMarkdownView text={botText} /></div>
               ) : botText ? (
                 <div data-citation-source={m.id} data-citation-owner-type="group" data-citation-owner={group.id} data-citation-thread={group.threadId}>
-                  <ChatMarkdown
-                    text={markdownText}
-                    botId={m.from?.botId}
-                    draftId={`group:${group.id}:${group.threadId}`}
-                    emailDrafts={speakerBot?.emailDrafts !== false}
-                    mentionPeers={mentionPeers}
-                    everyone={!group.dm}
-                    message={{ threadId: group.threadId, messageId: m.id }}
-                    youtubeSendToBot={(body) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text: body })}
-                    delivered={replyGroup?.delivered}
-                    collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
-                  />
+                  <SpeakText controls={speak}>
+                    <ChatMarkdown
+                      text={markdownText}
+                      botId={m.from?.botId}
+                      draftId={`group:${group.id}:${group.threadId}`}
+                      emailDrafts={speakerBot?.emailDrafts !== false}
+                      mentionPeers={mentionPeers}
+                      everyone={!group.dm}
+                      message={{ threadId: group.threadId, messageId: m.id }}
+                      youtubeSendToBot={(body) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text: body })}
+                      delivered={replyGroup?.delivered}
+                      collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
+                    />
+                  </SpeakText>
                 </div>
               ) : null}
               {replyGroup && <AttachmentGallery images={replyGroup.images} files={replyGroup.files} message={{ threadId: group.threadId, messageId: m.id }} eager={eager} beneath />}
@@ -358,7 +362,7 @@ export function RoomTextMessage({
           </div>
         )}
         {!user && (
-          <div data-room-message-bar="bot" className={cn(ROOM_MESSAGE_BAR, "items-start")}>
+          <div data-room-message-bar="bot" className={cn(ROOM_MESSAGE_BAR, speak ? "mt-1 flex-row items-center self-start" : "items-start")}>
             <MessageActions
               side="bot"
               forceOpen={viewRaw || speaking}
@@ -367,19 +371,13 @@ export function RoomTextMessage({
               copy={botText || undefined}
               requestId={requestId}
               react={react}
-              persistent={
-                // a state the person turned on keeps its switch in view
-                <>
-                  {botText && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
-                  {botText && speaking && (
-                    <SpeakButton text={botText} botId={speakerBot?.id} messageId={m.id} voiceId={speakerBot?.voice} tts={tts} localVoice={localVoice} className={cn(messageActionClass, "text-accent")} />
-                  )}
-                </>
-              }
+              beforeMore={speak && <SpeakButton {...speak} />}
+              persistent={botText && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
             />
             {time}
           </div>
         )}
+        {speak && <SpeakPlayer messageId={m.id} />}
       </div>
       <ReactionChips reactions={m.reactions} selfIds={reactionSelf} bots={members} end={mine} onToggle={(emoji) => toggleReactionOn(m.id, emoji)} />
       {!user && m.routedBy && <RoutedByLine routedBy={m.routedBy} />}

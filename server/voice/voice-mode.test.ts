@@ -598,6 +598,29 @@ describe("voice mode routes", () => {
     expect(usage).toEqual([expect.objectContaining({ via: "speaker-key", payerPrincipalId: "p-ada", model: "grok-tts", input: 7, target: { botId: "b-quasar", botName: "Quasar", threadId: "t-ada", ownerPrincipalId: "p-owner" } })]);
   });
 
+  it("keeps read-aloud clips on the bot's voice and original payer when that account fails", async () => {
+    const { call, xai, usage } = harness({ ownKeys: { "sub-ada": OWN_KEY } });
+    const path = "/api/bots/b-quasar/voice/speak";
+    const body = { text: "Bonjour", voice: "ara", readAloud: true };
+    const first = await call({ method: "POST", path, body });
+    expect(first.status).toBe(200);
+    expect(first.headers?.["x-read-aloud-binding"]).toEqual(expect.any(String));
+    expect(leaks(first.headers)).toBe(false);
+    xai.synthesize.mockRejectedValueOnce(new Error("This account is out of credits."));
+    const failed = await call({ method: "POST", path, body: { ...body, readAloudBinding: first.headers?.["x-read-aloud-binding"] } });
+    expect(failed.status).toBe(502);
+    expect(xai.synthesize.mock.calls.map(([, voice, key]) => [voice, key])).toEqual([["ara", OWN_KEY], ["ara", OWN_KEY]]);
+    expect(usage).toEqual([expect.objectContaining({ payerPrincipalId: "p-ada" })]);
+  });
+
+  it("refuses read aloud before synthesis if the organization API key is the only account", async () => {
+    const { call, xai, usage } = harness();
+    const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "Bonjour", readAloud: true } });
+    expect(out.status).toBe(403);
+    expect(xai.synthesize).not.toHaveBeenCalled();
+    expect(usage).toEqual([]);
+  });
+
   it("reads a French time and price on the stream, and speaks a note verbatim", async () => {
     const { call, xai } = harness();
     const streamed = await call({ method: "POST", path: "/api/bots/b-quasar/voice/stream", body: { text: "Rendez-vous à 14 h 30, c'est 25 $.", language: "fr" } });

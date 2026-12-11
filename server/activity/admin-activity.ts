@@ -571,8 +571,6 @@ export function activityCsv(entries: readonly ActivityEntry[]): string {
 
 /** The categories the console's Audit page reads. */
 export const ORG_AUDIT_CATEGORIES = ["rights", "section", "bot", "people", "org", "approval", "client"] as const;
-export const ORG_AUDIT_MAX_LIMIT = 500;
-export const ORG_AUDIT_DEFAULT_LIMIT = 200;
 
 export interface IdentifiedAdminAction extends AdminActionRow {
   /** `<YYYY-MM>-<line number>`: stable as long as the month file is kept. */

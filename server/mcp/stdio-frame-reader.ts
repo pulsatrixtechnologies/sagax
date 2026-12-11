@@ -27,6 +27,9 @@ export interface StdioFrameReaderOptions {
   onFrame: (frame: string) => void;
   onError?: (info: FrameError) => void;
   onClose: () => void;
+  /** Refuse one frame, or an unfinished frame, longer than this many bytes. */
+  maxFrameBytes?: number;
+  onFrameTooLarge?: () => void;
 }
 
 export interface StdioFrameReader {
@@ -50,19 +53,31 @@ export function createStdioFrameReader(options: StdioFrameReaderOptions): StdioF
     }
   };
 
+  const tooLarge = (frame: string) =>
+    options.maxFrameBytes !== undefined && Buffer.byteLength(frame) > options.maxFrameBytes;
+
+  const halt = () => {
+    pending = "";
+    closed = true;
+    options.onFrameTooLarge?.();
+  };
+
   const drain = (flush: boolean) => {
     let at = 0;
     for (;;) {
       const newline = pending.indexOf("\n", at);
       if (newline === -1) break;
       const frame = pending.slice(at, newline);
+      if (tooLarge(frame)) { halt(); return; }
       at = newline + 1;
       deliver(frame.endsWith("\r") ? frame.slice(0, -1) : frame);
     }
     pending = pending.slice(at);
+    if (!flush && tooLarge(pending)) { halt(); return; }
     if (flush && pending !== "") {
       const frame = pending;
       pending = "";
+      if (tooLarge(frame)) { halt(); return; }
       deliver(frame.endsWith("\r") ? frame.slice(0, -1) : frame);
     }
   };
@@ -84,4 +99,49 @@ export function createStdioFrameReader(options: StdioFrameReaderOptions): StdioF
       options.onClose();
     },
   };
+}
+
+/** A readable whose chunks are MCP frames. */
+interface FrameStream {
+  on(event: "data", listener: (chunk: string | Buffer) => void): unknown;
+  on(event: "end", listener: () => void): unknown;
+  on(event: "error", listener: (error: unknown) => void): unknown;
+  off(event: "data", listener: (chunk: string | Buffer) => void): unknown;
+  off(event: "end", listener: () => void): unknown;
+  off(event: "error", listener: (error: unknown) => void): unknown;
+}
+
+/** Stops reading and flushes a final frame, then reports the close once. */
+export interface AttachedStdioFrames {
+  close(): void;
+}
+
+/** Reads one stdio MCP stream with {@link createStdioFrameReader}. */
+export function attachStdioFrameReader(
+  input: FrameStream,
+  onFrame: (frame: string) => void,
+  onClose?: () => void,
+  limits?: { maxFrameBytes: number; onFrameTooLarge: () => void },
+): AttachedStdioFrames {
+  let stopped = false;
+  const reader = createStdioFrameReader({
+    onFrame,
+    onClose: () => { onClose?.(); },
+    ...(limits ? { maxFrameBytes: limits.maxFrameBytes, onFrameTooLarge: limits.onFrameTooLarge } : {}),
+  });
+  const onData = (chunk: string | Buffer) => {
+    if (!stopped) reader.write(chunk);
+  };
+  const finish = () => {
+    if (stopped) return;
+    stopped = true;
+    input.off("data", onData);
+    input.off("end", finish);
+    input.off("error", finish);
+    reader.end();
+  };
+  input.on("data", onData);
+  input.on("end", finish);
+  input.on("error", finish);
+  return { close: finish };
 }

@@ -19,7 +19,7 @@
 // is reached: agents-client.ts. The harness spawns THIS file as its own
 // process (server/proxy-paths.ts), and scripts/bundle-server.mjs inlines the
 // other three into it, so a packaged build still ships one agents-proxy.js.
-import readline from "node:readline";
+import { attachStdioFrameReader } from "../mcp/stdio-frame-reader.ts";
 
 import { availableTools, catalogProfileFromEnv, compactListed, compactToolsFromEnv, knownUseFromEnv, withCompactNativeDeferral, withDeferredRareTools } from "./agents-catalog.ts";
 import { applyCatalogGroups, catalogGroupsOn, routeGroupCall } from "./agents-catalog-budget.ts";
@@ -233,8 +233,7 @@ async function handle(msg: Json) {
   }
 }
 
-const rl = readline.createInterface({ input: process.stdin, terminal: false });
-rl.on("line", (line) => {
+attachStdioFrameReader(process.stdin, (line) => {
   const t = line.trim();
   if (!t) return;
   let msg: Json;
@@ -246,5 +245,4 @@ rl.on("line", (line) => {
   void handle(msg).catch((e) => {
     if (msg.id !== undefined) rpcErr(msg.id, -32603, (e as Error).message);
   });
-});
-rl.on("close", () => process.exit(0));
+}, () => process.exit(0));

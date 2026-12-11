@@ -2,7 +2,7 @@
 // holds only the turn token and forwards every call to the Sagax server on
 // loopback. It does not open chat.db and it does not launch any app.
 import { existsSync } from "node:fs";
-import { createInterface } from "node:readline";
+import { attachStdioFrameReader } from "../mcp/stdio-frame-reader.ts";
 import { macAppInfo, macAppOfTool } from "../../electron/mac-apps.mjs";
 
 /** Longer than the longest wait behind it: the desktop bridge gives a Mac
@@ -80,8 +80,7 @@ export async function forwardMessagesCall(message: Json, env: NodeJS.ProcessEnv 
 }
 
 if (process.argv[1] && existsSync(process.argv[1]) && /imessage-proxy\.(?:ts|js)$/.test(process.argv[1])) {
-  const lines = createInterface({ input: process.stdin, terminal: false });
-  lines.on("line", (line) => {
+  attachStdioFrameReader(process.stdin, (line) => {
     try {
       const message = JSON.parse(line) as Json;
       void forwardMessagesCall(message).catch((error) => rpcError(message.id, -32603, error instanceof Error ? error.message : String(error)));

@@ -125,6 +125,23 @@ describe("createStdioFrameReader", () => {
     expect(errors).toEqual([{ frame: '{"id":2}', message: "handler down" }]);
   });
 
+  it("refuses a frame past the byte cap and delivers nothing after it", () => {
+    const frames: string[] = [];
+    let tooBig = 0;
+    const reader = createStdioFrameReader({
+      onFrame: (frame) => { frames.push(frame); },
+      onClose: () => undefined,
+      maxFrameBytes: 8,
+      onFrameTooLarge: () => { tooBig += 1; },
+    });
+    reader.write('{"id":1}\n');
+    reader.write('{"id":999999}\n{"id":2}\n');
+    expect(frames).toEqual(['{"id":1}']);
+    expect(tooBig).toBe(1);
+    reader.write('{"id":3}\n');
+    expect(frames).toEqual(['{"id":1}']);
+  });
+
   it("reports a throwing handler through onError even at the very end", () => {
     const errors: string[] = [];
     const reader = createStdioFrameReader({

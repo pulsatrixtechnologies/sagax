@@ -25,12 +25,19 @@
 //
 // A sheet (RecordSheet.tsx: a note to edit or write, M-20261129-033) opens in
 // the frame's own sheet host, over the whole window and never past it.
+//
+// In the desktop app the head offers « Open in a window » beside its close
+// (own-window-scope.tsx, M-20261210-006): the record then lives in a desktop
+// window of its own, where this same frame fills that window (the system
+// moves and sizes it, so no handle and no drag here) and its head offers
+// « Put back in the app ».
 import { SETTINGS_WINDOW_SURFACE } from "@/components/SettingsPrimitives";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { RECORD_CARD_MARGIN, RECORD_CARD_MIN, keepRecordWindow, recordWindowBox, recordWindowView, useRecordWindow, type RecordWindowBox } from "@/lib/record-window-layout";
 import { RecordSheetHost } from "./RecordSheet";
+import { HEAD_CLEAR_OF_TWO, RecordOwnWindowControl, useRecordOwnWindow } from "./own-window-scope";
 
 /** A step of the keyboard on an edge. */
 const KEY_STEP = 24;
@@ -157,6 +164,10 @@ export interface RecordWindowProps {
 /** The frame. In a test renderer with no layout the box is the default one. */
 export function RecordWindow({ type, head, tabs, children, foot, busy, data, className, frameRef }: RecordWindowProps) {
   const kept = useRecordWindow(type);
+  const own = useRecordOwnWindow();
+  // in a desktop window of its own the frame is that window: the system moves and sizes it
+  const fill = own.detached === true;
+  const control = fill ? Boolean(own.back) : Boolean(own.open);
   const [view, setView] = useState(recordWindowView);
   const [live, setLive] = useState<RecordWindowBox | null>(null);
   const [sheetHost, setSheetHost] = useState<HTMLDivElement | null>(null);
@@ -190,16 +201,17 @@ export function RecordWindow({ type, head, tabs, children, foot, busy, data, cla
   return (
     <div
       ref={frameRef}
-      className={cn(SETTINGS_WINDOW_SURFACE, "@container absolute flex flex-col overflow-hidden [box-shadow:var(--float-shadow)] text-[14px] leading-5", className)}
-      style={style}
+      className={cn(SETTINGS_WINDOW_SURFACE, "@container absolute flex flex-col overflow-hidden text-[14px] leading-5", fill ? "inset-0 rounded-none border-0" : "[box-shadow:var(--float-shadow)]", className)}
+      style={fill ? undefined : style}
+      data-record-window-own={fill ? "" : undefined}
       data-record-window={type}
       {...data}
       aria-busy={busy ? "true" : undefined}
     >
       <div
         data-record-window-head=""
-        className="shrink-0 cursor-grab touch-none active:cursor-grabbing"
-        onPointerDown={startDrag}
+        className={cn("relative shrink-0", !fill && "cursor-grab touch-none active:cursor-grabbing", control && HEAD_CLEAR_OF_TWO)}
+        onPointerDown={fill ? undefined : startDrag}
         onPointerMove={(event) => {
           const from = drag.current;
           if (!from || from.pointer !== event.pointerId) return;
@@ -217,16 +229,17 @@ export function RecordWindow({ type, head, tabs, children, foot, busy, data, cla
         onPointerCancel={() => { drag.current = null; setLive(null); }}
         onDoubleClick={(event) => {
           // a double-click on the head's empty part puts the window back in the middle
-          if ((event.target as Element).closest?.(NO_DRAG)) return;
+          if (fill || (event.target as Element).closest?.(NO_DRAG)) return;
           keepRecordWindow(type, { x: undefined, y: undefined });
         }}
       >
         {head}
+        <RecordOwnWindowControl scope={own} size={{ width: box.width, height: box.height }} />
       </div>
       {tabs && <div className="shrink-0" data-record-window-tabs="">{tabs}</div>}
       <div className="relative flex min-h-0 flex-1 flex-col border-t border-[var(--settings-card-line)]" data-record-window-body=""><RecordSheetHost.Provider value={sheetHost}>{children}</RecordSheetHost.Provider></div>
       {foot}
-      {edges.map(([edge, label]) => (
+      {!fill && edges.map(([edge, label]) => (
         <Handle key={edge} edge={edge} label={label} title={t("recordCard.resize.hint")} box={box} view={view} onLive={setLive} onDone={keep} onReset={reset} />
       ))}
       {/* a sheet's layer is placed against the frame: this node draws no box of its own */}

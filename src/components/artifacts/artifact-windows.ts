@@ -33,11 +33,14 @@ export const PAGE_WINDOW_PREFIX = "page:";
 /** Ids of a bot's own chat window (`chat:<botId>`, src/lib/chat-windows.ts). */
 export const CHAT_WINDOW_PREFIX = "chat:";
 
+/** Ids of a record's own window (`record:<key>`, src/lib/record-own-windows.ts). */
+export const RECORD_WINDOW_PREFIX = "record:";
+
 /** Whether a desktop window id is a window of another kind than an artifact:
- * a page window (`page:<pageId>`) or a bot's chat window (`chat:<botId>`).
- * This module never treats those as artifacts. */
+ * a page window (`page:<pageId>`), a bot's chat window (`chat:<botId>`) or a
+ * record's window (`record:<key>`). This module never treats those as artifacts. */
 export function isPageWindowId(id: string): boolean {
-  return typeof id === "string" && (id.startsWith(PAGE_WINDOW_PREFIX) || id.startsWith(CHAT_WINDOW_PREFIX));
+  return typeof id === "string" && (id.startsWith(PAGE_WINDOW_PREFIX) || id.startsWith(CHAT_WINDOW_PREFIX) || id.startsWith(RECORD_WINDOW_PREFIX));
 }
 
 /** The app's address that draws one artifact on its own. */

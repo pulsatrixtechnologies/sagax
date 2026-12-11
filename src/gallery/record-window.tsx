@@ -11,6 +11,7 @@
  *             the schedule cells, the add menu, a form), for the lots that build other kinds
  *   board, invoice, invoice-card   a chat naming a board and an invoice (src/lib/record-board-invoice-fixtures.ts)
  *   chip-overflow   a chat reply with long record names in prose and a list
+ *   own-window, &desktop=1   a record's own desktop window, and « Open in a window » (record-own-window-scene.tsx)
  *   &console=old  the console answers as before the window: no entry ids, no billing, no actions list,
  *             and no section for a company or a contact (their window is drawn from the card)
  *   &names=long  the ticket's left column with long values: a long company, site, board and agreement
@@ -34,6 +35,7 @@ import { StoreProvider, type Bot, type Message } from "../state/store";
 import { boardInvoiceConsole } from "../lib/record-board-invoice-fixtures";
 import { RECORD_ACTIONS } from "../../shared/record-actions";
 import { recordMarkdown, withoutRecordLinks } from "../../shared/record-cards";
+import { GALLERY_RECORD_PERSON, installRecordDesktopStub, PageWindowControlSample, RecordOwnWindowScene } from "./record-own-window-scene";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -251,6 +253,7 @@ const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  if (url.includes("/api/config")) return json({ viewer: { principalId: GALLERY_RECORD_PERSON } });
   if (url.includes("/api/me/perspicax/products")) return json({ products: [nimbusProductRaw()] });
   const account = /\/api\/me\/records\/nimbus_desk\/(company|contact)\/\d+\/detail\?/.exec(url)?.[1];
   if (account) {
@@ -367,7 +370,11 @@ function Frame() {
   );
 }
 
+const desktop = params.get("desktop") === "1";
+if (desktop) installRecordDesktopStub();
+
 function Page() {
+  if (scene === "own-window") return <RecordOwnWindowScene record={ref("ticket", TICKET_ID)} label={`#${TICKET_ID}`} title={`#${TICKET_ID}`} />;
   if (scene === "frame") return <Frame />;
   if (scene === "chip-overflow") return <ChipOverflowChat />;
   return (
@@ -375,6 +382,7 @@ function Page() {
       <div className="max-w-[44rem] text-[15px] leading-6" data-gallery-chat>
         <ChatMarkdown text={scene === "board" || scene.startsWith("invoice") ? lot3.chat : CHAT} botId="bot-gallery" draftId="bot:bot-gallery:thread-gallery" message={{ threadId: "thread-gallery", messageId: "m-1" }} />
       </div>
+      {desktop && <PageWindowControlSample />}
     </div>
   );
 }

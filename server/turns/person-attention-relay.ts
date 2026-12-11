@@ -235,8 +235,9 @@ export function relayPersonAttention<B extends AttentionBot>(
   // #3515: a failed or partial status line is read from the row's runStatus
   const found = last ? personAttention(text, runStatus) : undefined;
   if (!found || !last) return { posted: false, reason: "no-signal" };
-  // #3503: a question in a thread another bot of the same person opened is
-  // for that bot: the runtime parks the work and wakes it with the question
+  // #3503: a question in a thread another bot of the same person opened
+  // parks the work, and its one card is the hand-over's, where the work was
+  // asked for (postInputRequest, D-20261210-019): none here as well
   if (found.kind === "question" && betweenOwnBots(deps, bot.id, threadId, task)) return { posted: false, reason: "for-opener" };
   const run = deps.routineRun(threadId);
   // The run card reports the active turn and late failures.

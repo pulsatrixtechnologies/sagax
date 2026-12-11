@@ -342,6 +342,8 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
     preview: input.preview,
     // #3413: the preview of a version that declares capabilities relays them to the app's broker
     ...(input.previewCapabilities && pageCapabilitiesAny(options.pages?.capabilities(input.page.id, input.version.n)) ? { capsRelay: true } : {}),
+    // M-20261210-003: a page that refreshes itself takes its new data from the app that opened it
+    ...(input.page.selfRefresh ? { dataRelay: true } : {}),
     ...(!input.preview && input.version.kind === "presentation" ? { slides: splitSlides(options.pages?.content(input.page.id, input.version.n) ?? "").length } : {}),
     ...(input.preview ? {} : { reader: { boot: readerBoot({ page: input.page, version: input.version, viewer, lang, personName: names.personName, ...(meName ? { meName } : {}),
       ...(drawn?.bot ? { bot: drawn.bot } : {}),

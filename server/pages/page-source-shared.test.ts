@@ -1,23 +1,29 @@
 // A page that refreshes itself, read as a page (M-20261210-003,
 // D-20261209-036): the catalogue numbers its versions as the page registry
 // does, never by its run counter `rev`, so a card or a Library row opens the
-// version that is there.
+// version that is there; its wrapper hands its frame the new data the app
+// posts, so it opens in the page reader like any page.
 import { mkdtempSync } from "node:fs";
+import { IncomingMessage, ServerResponse } from "node:http";
+import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import vm from "node:vm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { ArtifactStore } from "../artifacts/artifacts.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { createArtifactRoutes } from "../routes/artifacts.ts";
 import { createPageCatalogRoutes } from "../routes/page-catalog.ts";
+import { handlePublishedPagePublic, type PageViewer, type PublicPageOptions } from "../routes/published-pages.ts";
 import { PASS, type RouteContext } from "../routes/table.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import type { Artifact } from "../../shared/artifacts.ts";
+import { artifactBridge } from "../../src/lib/artifact-document.ts";
+import { ARTIFACT_DATA_MESSAGE, type Artifact } from "../../shared/artifacts.ts";
 import type { PublishedPageSummary } from "../../shared/published-pages.ts";
 import { createPageSourceStore } from "./page-source-store.ts";
 import { PublishedPages } from "./published-pages.ts";
+import { WRAPPER_DATA_RELAY_SOURCE } from "./published-pages-render.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) void removeTempDir(dir); });
@@ -110,5 +116,90 @@ describe("the catalogue numbers a self-refreshing page as the page registry does
     const opened = (await api(w.store, w.pages, auth(OWNER), "GET", `/api/pages/${id}`)).body.page as PublishedPageSummary;
     expect(opened).toMatchObject({ status: "published", access: "link", currentVersion: head, artifact: { id } });
     expect(opened.url).toBeTruthy();
+  });
+});
+
+type Answer = { status: number; body: string };
+/** The public page routes as a browser reaches them (server/routes/published-pages.ts). */
+async function hit(w: ReturnType<typeof world>, viewer: PageViewer, url: string, headers: Record<string, string> = {}): Promise<Answer> {
+  const options: PublicPageOptions = {
+    pages: w.pages, viewer: () => viewer, names: () => ({ botName: "Helper", personName: "Sam" }), separate: null,
+    // server/index-leaves/publishedPageOptions.ts: the stored last data, read, never run
+    sourceData: (page) => w.store.get(page.id)?.data ?? null,
+  };
+  const req = new IncomingMessage(new Socket());
+  req.method = "GET";
+  req.url = url;
+  req.headers = { host: "sagax.example.com", "accept-language": "en", ...headers };
+  const res = new ServerResponse(req);
+  const chunks: Buffer[] = [];
+  const done = new Promise<Answer>((resolve) => {
+    res.write = ((chunk: unknown) => { if (chunk) chunks.push(Buffer.from(chunk as string)); return true; }) as typeof res.write;
+    res.end = ((chunk?: unknown) => {
+      if (chunk) chunks.push(Buffer.from(chunk as string));
+      resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString("utf8") });
+      return res;
+    }) as typeof res.end;
+  });
+  expect(handlePublishedPagePublic(options, req, res, new URL(url, "http://x").pathname, "GET")).toBe(true);
+  return done;
+}
+
+const frameOf = (wrapper: string) => /<iframe src="([^"]+)"/.exec(wrapper)![1]!.replace(/&amp;/g, "&");
+const owner: PageViewer = { principalId: OWNER, computerOwner: false };
+
+/** A script run in a bare window: its parent, its own listeners. */
+function windowRunning(source: string, parent: { postMessage(message: unknown): void } | "self", frame?: { postMessage(message: unknown): void }) {
+  const listeners: Array<(event: { source: unknown; data: unknown }) => void> = [];
+  const win: Record<string, unknown> = { addEventListener: (_type: string, fn: (event: { source: unknown; data: unknown }) => void) => listeners.push(fn), console };
+  win.window = win;
+  win.parent = parent === "self" ? win : parent;
+  win.document = { querySelector: () => (frame ? { contentWindow: frame } : null) };
+  win.dispatchEvent = () => true;
+  win.CustomEvent = class { constructor(public type: string) {} };
+  vm.runInNewContext(source.replace(/^<script>|<\/script>$/g, ""), Object.assign(win, { Object }));
+  return { win, deliver: (from: unknown, data: unknown) => listeners.forEach((fn) => fn({ source: from, data })) };
+}
+
+describe("its wrapper relays the new data the app posts", () => {
+  it("is in the wrapper of a page that refreshes itself only", async () => {
+    const w = world();
+    const id = madeAndRun(w);
+    const head = w.pages.get(id)!.versions.at(-1)!.n;
+    const preview = await hit(w, owner, `/pages/preview/${id}/${head}`);
+    expect(preview.status).toBe(200);
+    expect(preview.body).toContain(WRAPPER_DATA_RELAY_SOURCE);
+    const plain = w.pages.propose({ ownerId: OWNER, botId: "bot-a", threadId: "t2", title: "Plain", kind: "html", content: "<p>plain</p>" });
+    if (!plain.ok) throw new Error(plain.error);
+    const other = await hit(w, owner, `/pages/preview/${plain.page.id}/1`);
+    expect(other.status).toBe(200);
+    expect(other.body).not.toContain(WRAPPER_DATA_RELAY_SOURCE);
+  });
+
+  it("hands the frame the data its parent posts, that message only, downward only, and the page's bridge reads it", () => {
+    // the page's own frame: its data bridge, listening to the wrapper (its parent)
+    const wrapperWindow = { postMessage: (_message: unknown) => {} };
+    const page = windowRunning(artifactBridge({ count: 1 }, 10), wrapperWindow);
+    const seen: unknown[] = [];
+    (page.win.sagax as { onData(fn: (data: unknown, at: number | null) => void): void }).onData((data, at) => seen.push([data, at]));
+    expect(seen).toEqual([[{ count: 1 }, 10]]);
+    const toFrame: unknown[] = [];
+    const frame = { postMessage: (message: unknown) => { toFrame.push(message); page.deliver(wrapperWindow, message); } };
+    const app = { postMessage: (_message: unknown) => { throw new Error("nothing goes up"); } };
+    const wrapper = windowRunning(WRAPPER_DATA_RELAY_SOURCE, app, frame);
+    wrapper.deliver(app, { type: ARTIFACT_DATA_MESSAGE, data: { count: 2 }, at: 20, extra: "dropped" });
+    expect(toFrame).toEqual([{ type: ARTIFACT_DATA_MESSAGE, data: { count: 2 }, at: 20 }]);
+    expect(seen.at(-1)).toEqual([{ count: 2 }, 20]);
+    expect((page.win.sagax as { data: unknown }).data).toEqual({ count: 2 });
+    // from the frame itself, from anyone else, or another message: nothing
+    wrapper.deliver(frame, { type: ARTIFACT_DATA_MESSAGE, data: { count: 3 }, at: 30 });
+    wrapper.deliver({ postMessage() {} }, { type: ARTIFACT_DATA_MESSAGE, data: { count: 4 }, at: 40 });
+    wrapper.deliver(app, { type: "sagax-other", data: { count: 5 } });
+    wrapper.deliver(app, "sagax-artifact-data");
+    expect(toFrame).toHaveLength(1);
+    // a wrapper opened on its own (no parent) relays nothing
+    const alone = windowRunning(WRAPPER_DATA_RELAY_SOURCE, "self", frame);
+    alone.deliver(alone.win, { type: ARTIFACT_DATA_MESSAGE, data: { count: 6 }, at: 60 });
+    expect(toFrame).toHaveLength(1);
   });
 });

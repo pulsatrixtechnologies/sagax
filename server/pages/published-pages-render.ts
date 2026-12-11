@@ -13,6 +13,7 @@
 // scripts only, whose navigation the wrapper's `frame-src` limits to the
 // page's own frame path.
 import { artifactBridge } from "../../src/lib/artifact-document.ts";
+import { ARTIFACT_DATA_MESSAGE } from "../../shared/artifacts.ts";
 import { PAGE_APPLICATION_BRIDGE_CSS, pageThemeStyle } from "../../src/lib/page-theme.ts";
 import type { WidgetThemeTokens } from "../../src/lib/widget-kit.ts";
 import { READER_ACTIONS_ID, READER_BOOT_ID, READER_MASCOT_ID, readerByline, type ReaderBoot } from "../../shared/page-reader.ts";
@@ -425,6 +426,16 @@ if(e.source===f.contentWindow&&UP[d.type]===1){if(parent!==window)try{parent.pos
 if(e.source===parent&&parent!==window&&DOWN[d.type]===1){try{f.contentWindow.postMessage(d,"*")}catch(x){}}});
 })();`;
 
+/** The wrapper of a page that refreshes itself (M-20261210-003): its parent,
+ * the app that opened it, posts the source's new data and the wrapper hands
+ * it down to its own frame, whose bridge (artifactBridge) listens to its
+ * parent only. That one message, downward only, its data and its time:
+ * nothing goes up, and a wrapper with no parent (a reading link opened on
+ * its own) relays nothing. */
+export const WRAPPER_DATA_RELAY_SOURCE = String.raw`(function(){"use strict";
+addEventListener("message",function(e){var f=document.querySelector("iframe");if(!f||parent===window||e.source!==parent)return;var d=e.data;if(!d||typeof d!=="object"||d.type!=="${ARTIFACT_DATA_MESSAGE}")return;try{f.contentWindow.postMessage({type:"${ARTIFACT_DATA_MESSAGE}",data:d.data,at:typeof d.at==="number"?d.at:null},"*")}catch(x){}});
+})();`;
+
 const STATE_BRIDGE_DEFINE = `try{Object.defineProperty(W,"sagax",{value:Object.freeze({page:Object.freeze(page)}),writable:false,configurable:false,enumerable:false})}catch(x){}`;
 
 /** Fields hung on `page` (propose, and `bot` when that source is declared).
@@ -743,6 +754,9 @@ export interface WrapperInput {
   /** #3413: the app's preview of a version that declares capabilities
    * relays them between its frame and the app (PREVIEW_CAP_RELAY_SOURCE). */
   capsRelay?: boolean;
+  /** A page that refreshes itself: the wrapper relays its new data down to
+   * the frame (WRAPPER_DATA_RELAY_SOURCE). */
+  dataRelay?: boolean;
 }
 
 /** The built tags of the reader's bar (dist/page-reader.html): paths under
@@ -871,6 +885,7 @@ export function wrapperDocument(input: WrapperInput): string {
     + (input.capsRelay && input.preview
       ? (input.openNonce ? `<script nonce="${escapeHtml(input.openNonce)}">${PREVIEW_CAP_RELAY_SOURCE}</script>` : `<script>${PREVIEW_CAP_RELAY_SOURCE}</script>`)
       : "")
+    + (input.dataRelay ? (input.openNonce ? `<script nonce="${escapeHtml(input.openNonce)}">${WRAPPER_DATA_RELAY_SOURCE}</script>` : `<script>${WRAPPER_DATA_RELAY_SOURCE}</script>`) : "")
     + "</head><body>"
     + (reader ? readerBar({ ...input, botHex: reader.botHex ?? null, embedded: reader.embedded }) : bare ? "" : `<div class="sagax-banner" role="note">${escapeHtml(wrapperBanner(input))}</div>`)
     + `<iframe src="${escapeHtml(input.frameUrl)}" sandbox="${sandbox}" referrerpolicy="no-referrer" allow="" title="${escapeHtml(input.title)}"></iframe>`

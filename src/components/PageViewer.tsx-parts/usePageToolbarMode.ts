@@ -1,9 +1,11 @@
 // One mode of an open page at a time, held beside the viewer so that file
 // stays under its line pin (D-20261210-029). Entering holds the scroll and
 // the selection. Leaving puts them back. Escape leaves a text field of the
-// mode first, then the action row, then the mode, then the page. Full
-// screen can also end from the OS: that path drops the mode only after it
-// was really on, and it does not clear the viewer's sent flag.
+// mode first, then the action row, then the mode, then the page. A key
+// inside the preview never reaches this window: the frame posts mode exit,
+// kept only when it comes from the active preview. Full screen can also
+// end from the OS: that path drops the mode only after it was really on,
+// and it does not clear the viewer's sent flag.
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 import { pagePlace, rememberPagePlace } from "@/lib/open-page";
@@ -49,28 +51,46 @@ export function usePageToolbarMode({
   onApplied(next: PageMode): void;
   /** After Done or Escape leaves the mode. Not when the OS ends full screen. */
   onLeft(): void;
-}): { applyMode(next: PageMode): void; leaveMode(): void } {
+}): { applyMode(next: PageMode): void; leaveMode(): void; restoreFramePlace(): void } {
   const placeRef = useRef<PageReadingPlace | null>(null);
   const sawFullscreen = useRef(false);
+  const pendingPlace = useRef<{ pageId: string; place: PageReadingPlace } | null>(null);
   const onAppliedRef = useRef(onApplied);
   onAppliedRef.current = onApplied;
   const onLeftRef = useRef(onLeft);
   onLeftRef.current = onLeft;
 
   const livePlace = useCallback((): PageReadingPlace => ({ y: pagePlace(pageId), selection: selectionRef.current }), [pageId, selectionRef]);
-  const restorePlace = useCallback((place: PageReadingPlace) => {
+  const postPlace = useCallback((frame: Window, place: PageReadingPlace) => {
+    const scroll = pageScrollCommand(place.y);
+    if (scroll) frame.postMessage(scroll, "*");
+    frame.postMessage(pageSelectionRequest(place.selection), "*");
+  }, []);
+
+  const restorePlace = useCallback((place: PageReadingPlace, reloadsPreview = false) => {
     rememberPagePlace(pageId, place.y);
     selectionRef.current = place.selection;
     const frame = innerFrame();
-    const scroll = pageScrollCommand(place.y);
-    if (frame && scroll) frame.postMessage(scroll, "*");
-    frame?.postMessage(pageSelectionRequest(place.selection), "*");
-  }, [innerFrame, pageId, selectionRef]);
+    if (reloadsPreview || pendingPlace.current?.pageId === pageId || !frame) {
+      pendingPlace.current = { pageId, place };
+    } else {
+      postPlace(frame, place);
+    }
+  }, [innerFrame, pageId, postPlace, selectionRef]);
+
+  const restoreFramePlace = useCallback(() => {
+    const pending = pendingPlace.current;
+    const frame = innerFrame();
+    if (!pending || !frame) return;
+    pendingPlace.current = null;
+    if (pending.pageId === pageId) postPlace(frame, pending.place);
+  }, [innerFrame, pageId, postPlace]);
 
   // One mode at a time. Entering holds the place; leaving puts it back.
   const commitMode = useCallback((next: PageMode | null) => {
     const step = stepPageMode(mode, next, placeRef.current, livePlace());
-    if (step.restore) restorePlace(step.restore);
+    // Crossing the annotation mode changes the preview URL.
+    if (step.restore) restorePlace(step.restore, (mode === "annotate") !== (step.mode === "annotate"));
     placeRef.current = step.held;
     setMode(step.mode);
     const want = pageModeFullscreen(step.mode);
@@ -118,5 +138,5 @@ export function usePageToolbarMode({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, fullscreen, mode, actionsOpen, leaveMode, rootRef, setActionsOpen]);
 
-  return { applyMode, leaveMode };
+  return { applyMode, leaveMode, restoreFramePlace };
 }

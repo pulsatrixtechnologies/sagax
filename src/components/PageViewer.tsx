@@ -65,7 +65,7 @@ import {
   type ReaderComment,
 } from "../../shared/published-pages";
 import { ACCESS_LABEL, needsLinkConfirm, pageErrorText, pageGone, previewSrc, saveFile, usePagesPolicy, when } from "./page-controls";
-import { parsePageSelectionMessage } from "../../shared/page-selection";
+import { parsePageModeExit, parsePageSelectionMessage } from "../../shared/page-selection";
 import { PageActionCluster, PageModeStatus } from "./PageToolbar";
 import {
   PAGE_MODE_LABEL,
@@ -452,6 +452,28 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     if (held === "version" && newer !== null) load(newer);
     else setReloads((count) => count + 1);
   };
+  // Mode enter, leave, place restore and Escape live beside this file so it
+  // stays under its line pin (D-20261210-029). The OS path that ends full
+  // screen does not clear the sent flag.
+  const { applyMode, leaveMode, restoreFramePlace } = usePageToolbarMode({
+    pageId,
+    mode,
+    setMode,
+    actionsOpen,
+    setActionsOpen,
+    selectionRef,
+    innerFrame,
+    fullscreen,
+    setFullscreen,
+    rootRef,
+    onClose,
+    onApplied: (next) => {
+      setSent(false);
+      if (next !== "annotate") setAnnotations([]);
+    },
+    onLeft: () => setSent(false),
+  });
+
   useEffect(() => {
     const listen = (event: MessageEvent) => {
       void broker.onMessage(event);
@@ -464,12 +486,14 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
       const y = acceptScroll(event, frame);
       if (y !== null) rememberPagePlace(pageId, y);
       else if (annotating) setAnnotations((list) => acceptAnnotation(list, event, frame));
+      if (!frame || event.source !== frame) return;
       const selection = parsePageSelectionMessage(event.data);
-      if (selection && event.source === frame) selectionRef.current = selection.anchor;
+      if (selection) selectionRef.current = selection.anchor;
+      if (mode && parsePageModeExit(event.data) && !rootRef.current?.closest("[inert]")) leaveMode();
     };
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
-  }, [annotating, pageId, broker]);
+  }, [annotating, pageId, broker, innerFrame, mode, leaveMode]);
 
   const call = async <T,>(path: string, init: RequestInit): Promise<T | null> => {
     setBusy(true);
@@ -495,28 +519,6 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     const answer = await call<{ filename: string; html: string }>(`/versions/${shown.n}/export?theme=${theme === "dark" ? "dark" : "light"}`, { method: "GET" });
     if (answer) saveFile(answer.filename, answer.html);
   };
-
-  // Mode enter, leave, place restore and Escape live beside this file so it
-  // stays under its line pin (D-20261210-029). The OS path that ends full
-  // screen does not clear the sent flag.
-  const { applyMode, leaveMode } = usePageToolbarMode({
-    pageId,
-    mode,
-    setMode,
-    actionsOpen,
-    setActionsOpen,
-    selectionRef,
-    innerFrame,
-    fullscreen,
-    setFullscreen,
-    rootRef,
-    onClose,
-    onApplied: (next) => {
-      setSent(false);
-      if (next !== "annotate") setAnnotations([]);
-    },
-    onLeft: () => setSent(false),
-  });
 
   const shown = page?.versions.find((entry) => entry.n === version);
   // the place is read once per drawing: scrolling never reloads the frame
@@ -653,7 +655,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           ) : failed && !src ? (
             <PageUnavailable kind="failed" detail={error} onClose={onClose} />
           ) : src ? (
-            <PageFrameSwap src={src} draw={reloads} frameRef={frameRef} onLoad={() => { typingRef.current = false; sendScrollEndInset(); }} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
+            <PageFrameSwap src={src} draw={reloads} frameRef={frameRef} onLoad={() => { typingRef.current = false; sendScrollEndInset(); restoreFramePlace(); }} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
           ) : (
             <div className="flex flex-1 items-center justify-center"><Loader2 size={16} className="animate-spin text-ink-secondary" /></div>
           )}

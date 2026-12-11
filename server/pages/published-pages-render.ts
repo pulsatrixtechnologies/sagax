@@ -18,7 +18,7 @@ import { READER_ACTIONS_ID, READER_BOOT_ID, READER_MASCOT_ID, readerByline, type
 import { readerBarThemeCss, type PageLook } from "../../src/lib/page-look.ts";
 import { STATE_ASK_MESSAGE, STATE_MESSAGE, STATE_RESULT_MESSAGE, STATE_SET_MESSAGE } from "../../shared/page-state.ts";
 import { CAP_EVENT_MESSAGE, CAP_HELLO_MESSAGE, CAP_MESSAGE, CAP_READY_MESSAGE, CAP_RESULT_MESSAGE, CAP_TAKEN_MESSAGE, CAP_WAIT_MS, PAGE_CAP_LEGACY_CARD_CALLS, pageCapabilitiesAny, type PageCapabilities } from "../../shared/page-capabilities.ts";
-import { PAGE_SELECTION_MESSAGE } from "../../shared/page-selection.ts";
+import { PAGE_MODE_EXIT_MESSAGE, PAGE_SELECTION_MESSAGE } from "../../shared/page-selection.ts";
 import { ANNOTATE_FOCUS_MESSAGE, ANNOTATE_FOUND_MESSAGE, ANNOTATE_MARKS_MESSAGE, ANNOTATE_MODE_MESSAGE, ANNOTATE_SELECT_MESSAGE, THREAD_LIMITS } from "../../shared/page-threads.ts";
 import { PAGE_TYPING_MESSAGE } from "../../shared/page-changed.ts";
 import { PAGE_ANNOTATION_MESSAGE, PAGE_BANNER_NAME_MAX, PAGE_HEIGHT_MAX, PAGE_LIMITS, PAGE_OPEN_MESSAGE, PAGE_SCROLL_MAX, PAGE_SCROLL_MESSAGE, PAGE_SCROLL_INSET_MESSAGE, PAGE_SIZE_ASK, PAGE_SIZE_MESSAGE, pageCsp, pageFrameSandbox, pageIsHtml, type PageAppearance, type PageKind, type PageTheme, type ReaderComment } from "../../shared/published-pages.ts";
@@ -279,7 +279,9 @@ var redraw=0;W.addEventListener("resize",function(){clearTimeout(redraw);redraw=
  * annotations use and its box in the frame's viewport, posted to the app
  * on a selection (a mouse or touch one a moment after the pointer is up, so a double or triple click is finished first, a keyboard
  * one, Shift and the arrows or Select all, once the keys rest) and again when
- * the page scrolls or resizes; a clear when the selection goes, or on Escape. The app may name a passage
+ * the page scrolls or resizes; a clear when the selection goes, or on Escape.
+ * Escape also tells the app (the frame has focus, so the app's own key
+ * listener never hears it) and a mode can end. The app may name a passage
  * to follow in the version just drawn (found again by its words, else a clear) or drop it. The
  * page's content is never changed: the app draws the outline. Like the
  * other preview scripts it talks to window.top, the app, past the preview
@@ -299,7 +301,7 @@ var down=false,rest=0;
 D.addEventListener("mousedown",function(){down=true;clearTimeout(rest)},true);W.addEventListener("blur",function(){down=false});
 D.addEventListener("mouseup",function(){down=false;clearTimeout(rest);var s=W.getSelection();if(!s||s.isCollapsed)setTimeout(pick,0);else rest=setTimeout(pick,300)},true);
 D.addEventListener("keyup",function(e){if(e.shiftKey||e.key==="Shift")pick()},true);
-D.addEventListener("keydown",function(e){if(e.key==="Escape"&&cur){drop();try{W.getSelection().removeAllRanges()}catch(x){}}},true);
+D.addEventListener("keydown",function(e){if(e.key!=="Escape")return;if(cur){drop();try{W.getSelection().removeAllRanges()}catch(x){}}post({type:"${PAGE_MODE_EXIT_MESSAGE}",v:1})},true);
 D.addEventListener("selectionchange",function(){var s=W.getSelection();if(!s||s.isCollapsed){clearTimeout(rest);if(cur&&cur.live)drop();return}
 if(down)return;clearTimeout(rest);rest=setTimeout(function(){if(down)return;var a=selected();if(a&&cur&&cur.live&&cur.a.quote===a.quote&&cur.a.prefix===a.prefix)return;pick()},350)});
 W.addEventListener("scroll",soon,{passive:true});W.addEventListener("resize",soon);

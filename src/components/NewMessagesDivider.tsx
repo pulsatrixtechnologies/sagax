@@ -12,7 +12,7 @@ export function NewMessagesDivider({ fading }: { fading: boolean }) {
       aria-label={t("chat.newMessagesAria")}
       data-unread-divider
       className={cn(
-        "grid ease-out transition-[grid-template-rows,opacity,margin-bottom] motion-reduce:transition-none",
+        "grid ease-out-quint transition-[grid-template-rows,opacity,margin-bottom] motion-reduce:transition-none",
         fading ? "-mb-3 grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
       )}
       style={{ transitionDuration: `${UNREAD_DIVIDER_FADE_MS}ms` }}

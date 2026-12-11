@@ -50,9 +50,11 @@ export function useLibraryNavigation(shell: LibraryShell, shellRef: RefObject<HT
     const active = visit.current;
     if (!active) return;
     visit.current = null;
-    if (currentOpenPage()?.onReturn === close) closePagePanel();
+    // Clear the library page before the panel. A close that paints now
+    // (no view transition) would otherwise see the page still set and open it again.
     setLibraryPage(null);
     setFallback(null);
+    if (currentOpenPage()?.onReturn === close) closePagePanel();
     const origin = active.origin;
     const current = getState();
     if (origin.view === "chat" && origin.ownerId) {
@@ -124,8 +126,8 @@ export function useLibraryNavigation(shell: LibraryShell, shellRef: RefObject<HT
     if (!target) return;
     if (active.opened && (state.selectedId !== target.botId || state.activeView !== "chat" || panel?.onReturn !== close || (botThreadId !== target.threadId && !switchingTo))) {
       visit.current = null;
-      if (panel?.onReturn === close) closePagePanel();
       setLibraryPage(null);
+      if (panel?.onReturn === close) closePagePanel();
       return;
     }
     if (active.opened || switchingTo === target.threadId || state.selectedId !== target.botId) return;

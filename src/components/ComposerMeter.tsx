@@ -166,7 +166,7 @@ export function ComposerMeterView({ context, usage, pill = true, shape = "circle
             onClick={() => setOpen(open === "context" ? null : "context")}
             className={HALF}>
             <MeterRing percent={contextAlone.percent} />
-{/* #7162: a bare "{percent}%" here was the same spot as the account limit */}
+            {/* #7162: a bare "{percent}%" here was the same spot as the account limit */}
             <span className={FIGURE}><RollingNumber value={t("usagePill.context", { percent: contextAlone.percent })} /></span>
           </button>
         )}

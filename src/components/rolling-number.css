@@ -15,11 +15,14 @@
   align-items: stretch;
 }
 
+/* A column closes sideways only: a comma, a "g" or an accent that reaches
+   past the 1em box is never cut. The digit window alone clips its strip. */
 .rolling-slot {
   display: inline-grid;
   grid-template-columns: 1fr;
   height: 1em;
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   transition:
     grid-template-columns var(--transition-duration-enter) var(--ease-out-quint),
     opacity var(--transition-duration-enter) var(--ease-out-quint);
@@ -34,7 +37,8 @@
   display: flex;
   min-width: 0;
   height: 1em;
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .rolling-digit-window {

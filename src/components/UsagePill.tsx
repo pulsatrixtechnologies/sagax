@@ -148,7 +148,7 @@ export function UsagePill({ values, shape, showContext = true, className, textCl
           {words(values, showContext).map((word) => <span key={word.key} data-measure={word.key} className={FILL[word.tone]}><RollingNumber value={word.text} /></span>)}
           {tail(values) && <span className={values.blocked ? "text-danger" : INK[values.tone]}>{tail(values)}</span>}
         </span>
-) : (values.text || (showContext && values.context !== null)) ? (
+      ) : (values.text || (showContext && values.context !== null)) ? (
         // #7162: name the context beside the account limit. A shape that is
         // not "text" used to show only the fuller limit, and the context's
         // own ring showed a bare percentage when that limit was absent.

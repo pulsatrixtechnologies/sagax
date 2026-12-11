@@ -428,7 +428,7 @@ function versionKey(id: string): number[] {
   return (bareModelId(id).match(/\d+/g) ?? []).map(Number);
 }
 
-function compareVersionsDesc(a: string, b: string): number {
+export function compareVersionsDesc(a: string, b: string): number {
   const left = versionKey(a);
   const right = versionKey(b);
   for (let i = 0; i < Math.max(left.length, right.length); i++) {

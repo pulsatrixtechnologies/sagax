@@ -19,7 +19,8 @@ function refreshStreamDigests(botId: string, threadId: string): void {
   const { entries, files, lastId } = host.segmentHistory(bot, stale.threadId);
   if (!instance || entries.length < 2 || !lastId) return;
   host.segmentDigestDrafts.add(stale.threadId);
-  void draftSegmentDigest({ title: stale.title, history: entries, files, generateText: host.botOneShotText(bot, instance, instance.generateText!.bind(instance)) })
+  // D-20261210-017: signed in as the bot's turn, its usage booked
+  void draftSegmentDigest({ title: stale.title, history: entries, files, generateText: host.bookedOneShot(bot, instance, "digest") })
     .then((drafted) => {
       const current = host.store.taskByThread(botId, stale.threadId);
       // Deleted, made confidential or changed hands meanwhile: nothing kept.

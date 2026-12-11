@@ -9,7 +9,7 @@ import { readableError } from "@/lib/plain-error";
 import { useStore } from "@/state/store";
 import { DescribedRow, InlineFold, PILL } from "../SettingsPrimitives";
 
-/** Settings > Computer > Your computer: Mac screen/accessibility row. */
+/** Settings > Permissions > This computer > Your computer: Mac screen/accessibility row. */
 export function ComputerMacControlRow() {
   const { dispatch } = useStore();
   const { capabilities } = useDesktopCapabilities();

@@ -707,7 +707,7 @@ Cerebras, MiniMax, the xAI API, pi, Cline, a custom ACP agent) searches with
 the person's own provider: Brave Search, Exa, Parallel, Firecrawl, or their
 SearXNG (base URL, optional key).
 
-- Settings > Models and voice > Web search (`WebSearchSettings`): provider,
+- Settings > Account > Connected accounts > Other services > Web search (`WebSearchSettings`): provider,
   key, Verify. The person's own setting, no admin right, also on an
   organization server (`/api/me/web-search`, `server/routes/web-search.ts`).
 - The key is sealed with the vault key (AES-256-GCM, AAD `sagax web-search v1`,

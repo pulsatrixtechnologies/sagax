@@ -717,7 +717,7 @@ private struct VaultField: View {
     }
 }
 
-/// Settings > Security keys: the same list as the desktop. Adding a key
+/// Settings > Permissions > Your keys: the same list as the desktop. Adding a key
 /// still uses the server's ceremony. Removing one asks the key when the
 /// server says so.
 struct SecurityKeysSettingsView: View {

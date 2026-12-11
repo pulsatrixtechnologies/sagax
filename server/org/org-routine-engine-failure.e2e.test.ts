@@ -158,7 +158,7 @@ posixOnly("Perspicax organization: a routine whose engine fails says why", () =>
     }), { mode: 0o640 });
     failureFile = join(home, "grok-failure.json");
     writeFileSync(join(data, "config.json"), JSON.stringify({
-      // the organization's keys (Settings > Connections)
+      // the organization's keys (Settings > Account > Connected accounts)
       anthropic: { key: "sk-ant-test-org-0000000000" },
       xai: { key: "xai-test-org-00000000000000" },
       instances: {

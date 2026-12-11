@@ -1,4 +1,4 @@
-// Care of the bot's computer (Settings > Computer): a scheduled update in a
+// Care of the bot's computer (Settings > Bot > Bots' computer): a scheduled update in a
 // maintenance window, and a disk saver that previews what it would free
 // before it frees anything.
 //

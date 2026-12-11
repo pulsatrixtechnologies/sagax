@@ -1,6 +1,6 @@
 // GET /api/computer/working-bots -> { bots: [{ id, name, threadId }] }
 //
-// Settings > Computer: the bots working on the bot's computer right now, so a
+// Settings > Bot > Bots' computer: the bots working on the bot's computer right now, so a
 // person can stop one (and let a held-back Update through) instead of only
 // reading "a bot is working" (server/routes/computer-status.ts, the 409
 // computer_busy). The list is scoped like the computer itself: the computer's

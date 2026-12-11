@@ -1,4 +1,4 @@
-// Settings > Models and voice > Web search (2026-10-26): the person's own
+// Settings > Account > Connected accounts > Other services > Web search (2026-10-26): the person's own
 // search provider and key, for the engines that have no web search of their
 // own (local models, OpenAI-compatible endpoints...). The person's setting,
 // no admin right, also on an organization server. The key is sent once and

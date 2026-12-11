@@ -1,4 +1,4 @@
-// Settings > Providers on the real renderer, headless (#4376). The owner on
+// Settings > Account > Connected accounts on the real renderer, headless (#4376). The owner on
 // the screens of 0.8.119 and 0.8.120: "The sign out is duplicated weirdly",
 // "it's not clickable, it's totally wrongly done", "I should be able to
 // rename existing one. Api key should be a separate section", "confusing to
@@ -46,7 +46,7 @@ const LANGS = [
   { lang: "fr", connected: "Connecté", page: "Comptes" },
 ] as const;
 
-suite("Settings > Providers on the real renderer (#4376)", () => {
+suite("Settings > Account > Connected accounts on the real renderer (#4376)", () => {
   let vite: ViteDevServer | undefined;
   let browser: Browser | undefined;
   let base = "";

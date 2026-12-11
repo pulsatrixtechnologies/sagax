@@ -1,4 +1,4 @@
-// Settings > Providers > Advanced (#4408): the connectors of the person's
+// Settings > Account > Connected accounts > Advanced (#4408): the connectors of the person's
 // own provider accounts, one section per provider whose account carries
 // them, each drawn the same way: "Provided by <provider> (your account)",
 // the count, each connector with its state, Check again and the provider's

@@ -1,4 +1,4 @@
-// A sentence that used to say "Settings > Connections" names the section the
+// A sentence that used to say "Settings > Account > Connected accounts" names the section the
 // screen actually shows, and a button opens it. The label is the same one
 // the Settings navigation uses, so a renamed section updates every pointer.
 import type { LocaleKey } from "@/locales";
@@ -107,13 +107,13 @@ export function openSettings(dispatch: SettingsDispatch, section: AppSettingsSec
   if (card) requestSettingsCard(card);
 }
 
-/** Settings > Providers (2026-10-30; Models > Keys until then): where a
+/** Settings > Account > Connected accounts (2026-10-30; Models > Keys until then): where a
  * model that cannot run gets its key (New bot's "no model works" line). */
 export function openModelKeysSettings(dispatch: SettingsDispatch): void {
   openSettings(dispatch, "providers", "providers.list");
 }
 
-/** Settings > Providers with the Claude engine row open: where the engine's
+/** Settings > Account > Connected accounts with the Claude engine row open: where the engine's
  * claude.ai sign-in is changed (a claude.ai card's "Reconnect the account"). */
 export function openClaudeEngineSettings(dispatch: SettingsDispatch): void {
   openSettings(dispatch, "providers", "providers.list");

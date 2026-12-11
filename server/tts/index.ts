@@ -61,7 +61,7 @@ function requireVoiceKey(provider: VoiceProvider, access?: VoiceKeyAccess): void
 const elevenLabs = (cfg: AppConfig) => voiceCredential(cfg.tts?.key);
 
 /** Grok voice runs on the xAI key, the one bots on Grok use (2026-10-14: one
- * key per provider in Settings > Models and voice). A Grok voice key saved
+ * key per provider in Settings > Account > Advanced). A Grok voice key saved
  * by an older build was folded into it by loadConfig(). */
 function grokVoiceKey(cfg: AppConfig, access?: VoiceKeyAccess): string | undefined {
   if (access?.xaiKeyGiven === false) return undefined;
@@ -176,7 +176,7 @@ export function speak(cfg: AppConfig, text: string, voiceId?: string, run?: syst
     // Never a fallback to the organization's key for someone it was not given to.
     if (access?.xaiKeyGiven === false) throw new XaiVoiceNotGiven();
     const key = grokVoiceKey(cfg);
-    if (!key) throw new NoVoiceConfigured("key", "Add an xAI key in Settings > Providers. Grok voice uses it.");
+    if (!key) throw new NoVoiceConfigured("key", "Add an xAI key in Settings > Account > Connected accounts. Grok voice uses it.");
     const voice = fallbackVoiceId("xai", voiceId || cfg.tts?.voice);
     if (!voice) throw new NoVoiceConfigured("voice");
     return grok.synthesize(text, voice, key);

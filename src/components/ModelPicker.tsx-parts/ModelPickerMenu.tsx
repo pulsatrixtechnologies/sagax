@@ -87,7 +87,7 @@ export function ModelPickerMenu({
   bot: Bot;
   favoriteKeys: readonly string[];
   viewerLocal: boolean;
-  /** One place for connections: Settings > Providers (lot 7, no model window). */
+  /** One place for connections: Settings > Account > Connected accounts (lot 7, no model window). */
   openProviders: () => void;
   advanced: boolean;
   threadId?: string;

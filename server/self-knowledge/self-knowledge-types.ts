@@ -29,7 +29,7 @@ export interface KnowledgeSection {
   id: string;
   kind: KnowledgeKind;
   title: string;
-  /** Where it is in the app, e.g. "Settings > Models and voice". */
+  /** Where it is in the app, e.g. "Settings > Account > Advanced". */
   where?: string;
   /** Who may use it: a permission, admin only, member, solo. */
   access?: string;

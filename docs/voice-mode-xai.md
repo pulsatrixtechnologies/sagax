@@ -29,7 +29,7 @@ Now (`server/voice/realtime-call.ts`, `server/voice/realtime-call-host.ts`, the 
   credential (`server/voice/grok-account-voice.ts`): a key of the person's own
   sends them to the page where that key lives ("No call was placed: your voice
   key is out of credits. Add credits to that xAI account, or change the key in
-  Settings > Providers, then call back."), a dry organization account
+  Settings > Account > Connected accounts, then call back."), a dry organization account
   is an administrator's business rather than a member's reconfiguration (this
   installation's own key, source `server`, only exists without an
   organization and is the solo person's to fix), an
@@ -1016,7 +1016,7 @@ xAI's refusal is never hidden behind "didn't come through" (2026-10-28):
   stall (`streamVoiceModeSpeech`, 400 ms), then says the reason in the bar,
   naming the key and what to do about it when the server named one
   ("xAI has no credits left for your voice key ···Wez8. Add credits to that
-  xAI account, or change the key in Settings > Providers.",
+  xAI account, or change the key in Settings > Account > Connected accounts.",
   `voiceMode.provider.<failure>.named`, `voiceMode.key.*`,
   `voiceMode.keyAction.*`), else the plain line
   (`voiceMode.provider.<failure>`). That line goes away as soon as the voice
@@ -1093,9 +1093,9 @@ The key never reaches the client. Order for the person who speaks
 (`server/voice/voice-mode.ts` `resolveVoiceKeys`, `server/voice/voice-keys.ts`):
 
 - Organization server: the xAI key they saved in Sagax for their own voice
-  (Settings > Models and voice > My voice keys, `server/voice/person-voice-keys.ts`,
+  (Settings > Account > Connected accounts > My voice keys, `server/voice/person-voice-keys.ts`,
   2026-10-28; it needs no grant of the organization's voice), else their own
-  xAI key in Perspicax (provider `xai`), else the organization's xAI key (Settings > Models and voice, `config.xai.key`
+  xAI key in Perspicax (provider `xai`), else the organization's xAI key (Settings > Account > Connected accounts, `config.xai.key`
   or `XAI_API_KEY`), else refused with an access card shown in their bar only,
   under the audience rule of every access card (`accessCardAudience`: the
   person it is about; the organization's key hint only for an admin).
@@ -1164,7 +1164,7 @@ The client never decides alone: it asks `GET /api/bots/<id>/voice/status`
 works at once). With a key the button opens the bar. Without one it shows
 the speaker's access card in its popover ("You don't have xAI access for
 voice mode: add your xAI key in Perspicax."; an admin also reads the
-organization's key hint and gets "Open Settings > Connections"). If the
+organization's key hint and gets "Open Settings > Account > Connected accounts"). If the
 server cannot answer, the popover says so with the error and a retry. The
 legacy call gate (macOS dictation, "Choose This computer") never shows on an
 organization server.

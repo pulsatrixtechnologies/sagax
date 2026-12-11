@@ -106,15 +106,15 @@ export function browseBotsEnabled(config: FeatureFlagConfig | null | undefined):
 }
 
 /** VPS Computer: a bot's computer on the person's own SSH-reachable VPS
- * (Settings > Connections VPS, Settings > Computer's VPS card, the Cloud
+ * (Settings > Bot > Advanced, Settings > Bot > Advanced, the Cloud
  * backend picker). Experimental: off until switched on in Settings >
  * Experimental features; mirrors the server's vpsComputerEnabled. */
 export function vpsComputerEnabled(config: FeatureFlagConfig | null | undefined): boolean {
   return config?.features?.vpsComputer === true;
 }
 
-/** Boat Computer: a hosted cloud computer (Settings > Connections Boat key,
- * Settings > Computer's Boat card, the Cloud place, Team map's "Boat
+/** Boat Computer: a hosted cloud computer (Settings > Account > Connected accounts,
+ * Settings > Bot > Advanced, the Cloud place, Team map's "Boat
  * computer"). Experimental: off until switched on; mirrors the server's
  * boatComputerEnabled. */
 export function boatComputerEnabled(config: FeatureFlagConfig | null | undefined): boolean {

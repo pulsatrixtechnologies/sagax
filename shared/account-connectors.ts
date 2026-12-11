@@ -2,7 +2,7 @@
 // shape for every provider (GET /api/me/harness-connectors `providers`):
 // Claude's claude.ai connectors, the ChatGPT apps of their Codex sign-in and
 // what their xAI sign-ins carry, each as one entry of the same kind. The
-// server builds it (server/harness-connectors.ts); Settings > Providers >
+// server builds it (server/harness-connectors.ts); Settings > Account > Connected accounts >
 // Advanced draws one section per entry (src/components/HarnessConnectorsSection.tsx).
 // Never an address, an instance id or a token: names and states only.
 import { CLAUDE_AI_CONNECTORS_URL } from "./connector-setup.ts";

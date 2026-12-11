@@ -57,7 +57,7 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
         sttProviders.contains(provider) || isCatalogVoiceProvider(provider)
     }
 
-    /// The person's own picks (Settings > Voice), "auto" when none.
+    /// The person's own picks (Settings > Bot > Voice), "auto" when none.
     public var personTts: String {
         guard let raw = extra["tts"] as? String, Self.keepsTts(raw) else { return "auto" }
         return raw
@@ -67,7 +67,7 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
         return raw
     }
 
-    /// Settings > Voice > Speech to text: the person's provider, nil for Auto.
+    /// Settings > Bot > Voice > Speech to text: the person's provider, nil for Auto.
     public func withStt(_ provider: String?) -> VoiceModeSettings {
         var out = self
         out.ttsProvider = nil
@@ -160,7 +160,7 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
         return out
     }
 
-    /// Settings > Voice > Bot's voice: the person's provider (`tts`), nil
+    /// Settings > Bot > Voice > Bot's voice: the person's provider (`tts`), nil
     /// for Auto. A bot's own choice stays as it is.
     public func withTts(_ provider: String?) -> VoiceModeSettings {
         var out = self

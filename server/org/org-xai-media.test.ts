@@ -73,8 +73,8 @@ describe("the organization's xAI key for speech and images, per person (2026-10-
     const english = orgXaiRefusal("image", "en");
     const french = orgXaiRefusal("image", "fr");
     expect(english.cause).toBe("server_engine_not_allowed");
-    expect(english.error).toBe("Your organization has not given you image and video generation on its xAI key. To generate images, connect your own computer or image provider in Settings > Providers, or ask an admin for access to the organization's key in Perspicax.");
-    expect(french.error).toBe("Ton organisation ne t'a pas donné la génération d'images et de vidéos sur sa clé xAI. Pour générer des images, connecte ton ordinateur ou ton fournisseur d'images dans Réglages > Fournisseurs, ou demande à un admin l'accès à la clé de l'organisation dans Perspicax.");
+    expect(english.error).toBe("Your organization has not given you image and video generation on its xAI key. To generate images, connect your own computer or image provider in Settings > Account > Connected accounts, or ask an admin for access to the organization's key in Perspicax.");
+    expect(french.error).toBe("Ton organisation ne t'a pas donné la génération d'images et de vidéos sur sa clé xAI. Pour générer des images, connecte ton ordinateur ou ton fournisseur d'images dans Réglages > Compte > Comptes connectés, ou demande à un admin l'accès à la clé de l'organisation dans Perspicax.");
     expect(french.error).not.toMatch(/Your organization|Ask an admin/);
     // no language: English catalog source, same as every other imageWord
     expect(orgXaiRefusal("image").error).toBe(english.error);

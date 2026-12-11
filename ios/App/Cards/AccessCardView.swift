@@ -91,17 +91,17 @@ struct AccessCardView: View {
         case .keyRefused:
             String(localized: "The provider refused this bot's key.")
         case .keyRefusedAdmin:
-            String(localized: "Check the key in Settings > Connections.")
+            String(localized: "Check the key in Settings > Account > Connected accounts.")
         case let .noAccessOther(engine):
             String(localized: "No \(engine) access for this turn: the person who spoke needs their own subscription or key, or the organization's key.")
         case let .noAccessRoutine(engine):
             String(localized: "This routine can't run: it uses its owner's credentials, and there is no \(engine) subscription, key or organization key for it.")
         case .noAccessAdminOrgKey:
-            String(localized: "A key in Settings > Connections serves as the organization's key.")
+            String(localized: "A key in Settings > Account > Connected accounts serves as the organization's key.")
         case let .noAccessMine(engine):
             String(localized: "You don't have \(engine) access for this message: connect your \(engine) subscription or add your key in Perspicax.")
         case .noAccessMineAdmin:
-            String(localized: "As an admin, you can also set the organization's key in Settings > Connections.")
+            String(localized: "As an admin, you can also set the organization's key in Settings > Account > Connected accounts.")
         case let .noAccessRoutineMine(engine):
             String(localized: "Your routine can't run: you don't have \(engine) access. Connect your \(engine) subscription or add your key in Perspicax.")
         case .payerDisabledRoutineMine:

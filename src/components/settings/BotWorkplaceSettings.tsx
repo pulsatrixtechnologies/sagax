@@ -1,4 +1,4 @@
-// Settings > Computer > Your computer, on an organization server (0.5.6:
+// Settings > Permissions > This computer > Your computer, on an organization server (0.5.6:
 // The reference design's Computer page). Each bot's Works on decides (Auto and
 // Cloud: the person's server environment; Local VM and This computer: their
 // own computer through this desktop app); here, rows of the "Your computer"
@@ -100,7 +100,7 @@ export function BotWorkplaceSettings({ status: given }: { status?: DesktopBridge
   );
 }
 
-/** Settings > Computer (#5029, then #6086): the device list is no longer drawn
+/** Settings > Permissions > My devices (#5029, then #6086): the device list is no longer drawn
  * here, it is the one list of the Devices page, with the pairing and remote
  * access beside it. This page keeps the row that opens it. */
 export function DevicesPageEntry() {

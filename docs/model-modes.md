@@ -105,7 +105,7 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   (`sagax.composerVoiceMode.v1`, `sagax.dictationLanguage.v1`), so they follow
   the person. Dictation is the mode before any use (an agent's choice), and a
   dictation in a group, where no conversation can start, changes nothing kept.
-- Settings > Providers > Models > Modes (`settings/ModesSettings.tsx`): the
+- Settings > Account > Advanced > Modes (`settings/ModesSettings.tsx`): the
   person chooses the model and the reasoning of Fast and Expert, and Heavy's
   experts; favorites first; one button puts the defaults back. Per person, no
   admin (`modeModels` of GET/PUT `/api/me/models`, `shared/mode-models.ts`).
@@ -228,7 +228,7 @@ hand (Account, Runs with, Fast, Context size) sit over Manage models, in the
 same list (one component, `src/components/ModelPanel.tsx` with `modes`).
 Auto's "Optimize for" is no row of the mode menu (owner, D-20261124-002); it
 is set where it already was, under Auto in the Manage models window and in a
-bot's Model cell (Settings, Providers, Models and context size). The menu no
+bot's Model cell (Settings > Account > Connected accounts, Models and context size). The menu no
 longer counts the models turned off: turning one back on is done in Manage
 models. The other places the model menu opens (the bot's Model row, the
 wizard, team settings) keep the panel's own short view, footer included.

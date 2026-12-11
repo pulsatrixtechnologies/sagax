@@ -161,7 +161,7 @@ describe("the key a voice failure is about (2026-10-28)", () => {
     const quota = new VoiceProviderError("needs credits", "quota", 502, { key: { source: "voice-key", last4: "Wez8" } });
     const shown = voiceErrorNote("speech-failed", "quota", quota, translate);
     expect(shown).toMatchObject({ key: "voiceMode.provider.quota.named", retry: false, clearsOnVoice: true });
-    expect(t(shown.key, shown.params)).toBe("xAI has no credits left for your voice key ···Wez8. Add credits to that xAI account, or change the key in Settings > Providers. The answers stay in the chat.");
+    expect(t(shown.key, shown.params)).toBe("xAI has no credits left for your voice key ···Wez8. Add credits to that xAI account, or change the key in Settings > Account > Connected accounts. The answers stay in the chat.");
     const rejected = new VoiceProviderError("rejected", "key", 502, { key: { source: "perspicax-key", last4: "c0Je" } });
     expect(t(voiceErrorNote("transcribe-failed", "key", rejected, translate).key, voiceErrorNote("transcribe-failed", "key", rejected, translate).params))
       .toBe("xAI rejected your xAI key in Perspicax ···c0Je: invalid, revoked, or without voice permission. Add credits to that xAI account, or change the key in Perspicax (Providers > Grok). The answers stay in the chat.");
@@ -189,10 +189,10 @@ describe("the key a voice failure is about (2026-10-28)", () => {
     const own = new VoiceProviderError("needs credits", "quota", 502, { key: { source: "perspicax-key", last4: "n8Qq", provider: "openai" } });
     const quota = voiceErrorNote("transcribe-failed", "quota", own, translate);
     expect(quota).toMatchObject({ key: "voiceMode.provider.quota.namedOther", retry: false, clearsOnVoice: true });
-    expect(t(quota.key, quota.params)).toBe("OpenAI has no credits left for your OpenAI key ···n8Qq. Add credits to that OpenAI account, or change the key in Settings > Providers. The answers stay in the chat.");
+    expect(t(quota.key, quota.params)).toBe("OpenAI has no credits left for your OpenAI key ···n8Qq. Add credits to that OpenAI account, or change the key in Settings > Account > Connected accounts. The answers stay in the chat.");
     const org = new VoiceProviderError("rejected", "key", 502, { key: { source: "org-key", last4: "f8Dd", provider: "elevenlabs" } });
     const rejected = voiceErrorNote("speech-failed", "key", org, translate);
-    expect(t(rejected.key, rejected.params)).toBe("ElevenLabs rejected the organization's ElevenLabs key ···f8Dd: invalid, revoked, or without voice permission. Ask an admin, or add your own ElevenLabs key in Settings > Providers. The answers stay in the chat.");
+    expect(t(rejected.key, rejected.params)).toBe("ElevenLabs rejected the organization's ElevenLabs key ···f8Dd: invalid, revoked, or without voice permission. Ask an admin, or add your own ElevenLabs key in Settings > Account > Connected accounts. The answers stay in the chat.");
     const server = new VoiceProviderError("busy", "busy", 502, { key: { source: "server", last4: null, provider: "openai" } });
     const busy = voiceErrorNote("transcribe-failed", "busy", server, translate);
     expect(t(busy.key, busy.params)).toBe("OpenAI is rate-limiting this server's OpenAI key. It comes back by itself; the answers stay in the chat.");

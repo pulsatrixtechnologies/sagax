@@ -1,5 +1,5 @@
 // One engine's own access for the signed-in person on an organization server
-// (Perspicax), drawn the same way in Settings > Model providers and in the
+// (Perspicax), drawn the same way in Settings > Account > Advanced and in the
 // model picker: one status line ("Pays with: ..."), one button ("Connect
 // ChatGPT", "Connect Claude", ...) or "Connected" with Disconnect, and a small
 // "Manage my keys in Perspicax" link while no subscription is signed in on an

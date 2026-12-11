@@ -255,7 +255,7 @@ public struct DesktopSettingsConfig: Decodable, Equatable, Sendable {
         public var installable: Bool?
     }
     public struct LocalVm: Decodable, Equatable, Sendable { public var mode: String? }
-    /// Settings > Voice > Advanced: the Chatterbox server and the Fish Audio model.
+    /// Settings > Bot > Voice > Advanced: the Chatterbox server and the Fish Audio model.
     public struct Tts: Decodable, Equatable, Sendable {
         public var baseUrl: String?
         public var model: String?
@@ -432,9 +432,9 @@ public enum DesktopConfigChange: Equatable, Sendable {
     case deciderRoomRouting(Bool)
     /// A write-only key; an empty string clears it.
     case apiKey(DesktopAPIKeyProvider, String)
-    /// Settings > Voice > Advanced: the Chatterbox server (`tts.baseUrl`, `tts.model`).
+    /// Settings > Bot > Voice > Advanced: the Chatterbox server (`tts.baseUrl`, `tts.model`).
     case ttsServer(baseUrl: String, model: String)
-    /// Settings > Voice > Advanced: the Fish Audio model.
+    /// Settings > Bot > Voice > Advanced: the Fish Audio model.
     case fishModel(String)
     /// Settings > Developer > Bots > MCP calls, 1 to 60 minutes.
     case mcpCallTimeout(Int)
@@ -639,7 +639,7 @@ public struct WorkspaceBackupExport: Decodable, Equatable, Sendable {
 
 // MARK: - Model providers (EngineLibrary.tsx)
 
-/// One model provider card of Settings > Model providers, read from
+/// One model provider card of Settings > Account > Advanced, read from
 /// `GET /api/instances` (no CLI paths or commands are kept).
 public struct DesktopEngine: Decodable, Equatable, Identifiable, Sendable {
     public struct Snapshot: Decodable, Equatable, Sendable {
@@ -814,7 +814,7 @@ public struct EngineSignInState: Decodable, Equatable, Sendable {
 }
 
 public extension CompanionClient {
-    /// `GET /api/instances` as Settings > Model providers reads it.
+    /// `GET /api/instances` as Settings > Account > Advanced reads it.
     func desktopEngines() async throws -> [DesktopEngine] {
         struct List: Decodable { var instances: [DesktopEngine] }
         return try await send(makeRequest("GET", "/api/instances"), as: List.self).instances

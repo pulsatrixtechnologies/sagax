@@ -1,4 +1,4 @@
-// #2983: Settings > Providers > Model servers for pi (#4329 lot 1: each
+// #2983: Settings > Account > Connected accounts > Model servers for pi (#4329 lot 1: each
 // server is a provider of the list, its page draws PiServerDetail). The person's own
 // OpenAI-compatible servers (oMLX, Ollama, LM Studio on this machine, or a
 // remote one): add, test, edit and remove them. Each server's models become
@@ -88,7 +88,7 @@ export function PiServerForm({ server, onDone }: { server?: PiServerRow; onDone:
 }
 
 /** The servers for pi, loaded where they are drawn (#4329 lot 1: each one is
- * a provider of Settings > Providers, its page holding what its card did).
+ * a provider of Settings > Account > Connected accounts, its page holding what its card did).
  * Empty and never loaded unless this Sagax runs the pi engine. */
 export function usePiServers() {
   const { state, refreshInstances } = useStore();

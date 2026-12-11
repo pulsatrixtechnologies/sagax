@@ -1,7 +1,7 @@
 // The pager of a long Settings list: rows a page (10, 25 or 50), "1-10 of
 // N", Previous and Next. One component for every paged list of Settings
 // (2026-10-28): the usage traces (Settings > Usage) and the approval rules
-// (Settings > Security) page the same way, with the same words.
+// (Settings > Permissions) page the same way, with the same words.
 import { t } from "@/lib/i18n";
 import { pageRange, TRACE_PAGE_SIZES } from "@/lib/usage-trace";
 import { PillSelect } from "./SettingsPrimitives";

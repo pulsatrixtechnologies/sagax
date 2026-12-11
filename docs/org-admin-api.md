@@ -410,7 +410,7 @@ phone side (below). No message, memory or routine prompt is answered.
 
 `speech` is the bot's effective voice for its owner, so a phone line speaks
 with the voice set on the bot: the bot's own voice (Edit bot > Voice) when
-it has one, else the owner's own (Settings > Voice), with the rules of the
+it has one, else the owner's own (Settings > Bot > Voice), with the rules of the
 app (`effectiveVoiceChoice`, `spokenVoice` in shared/voice-providers.ts,
 `botSpeech` in shared/voice-mode.ts). It is always the owner's preference,
 whoever reads. `xaiVoice` is the xAI realtime voice of that choice;
@@ -1072,7 +1072,7 @@ turn runs from the holder's own folder. Rule and record:
   `kimiAgent`), `engine` its display name. `holder` and `owner` are people
   (`{ principalId, sub, name }`).
 - `state`: `connected`; `signed_out` or `expired` (its holder signs in to it
-  again in Sagax, Settings > Providers); `holder_disabled` (name another
+  again in Sagax, Settings > Account > Connected accounts); `holder_disabled` (name another
   account); `limited` (its engine refused it at its usage limit, back at
   `until`, epoch ms, when known). The unattended work of its bots, and the
   work that hands to other bots, is held until the account can serve again

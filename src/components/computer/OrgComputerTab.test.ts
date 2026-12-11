@@ -10,7 +10,7 @@ import { ConfirmProvider } from "@/components/ConfirmProvider";
 const renderToStaticMarkup = (node: ReactNode) => renderMarkup(createElement(ConfirmProvider, null, node));
 import { describe, expect, it, vi } from "vitest";
 
-// Settings > Computer now carries the store-backed rows of #2080 L3 (server
+// Settings > Bot > Bots' computer now carries the store-backed rows of #2080 L3 (server
 // mode access, Mac control): they read a resting store here
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -421,7 +421,7 @@ describe("the Local VM's view", () => {
   });
 });
 
-describe("Settings > Computer on an organization server", () => {
+describe("Settings > Bot > Bots' computer on an organization server", () => {
   it("shows where bots work, the Local VM with the runtime found and one-click setup, and the server environment", () => {
     const markup = renderToStaticMarkup(createElement(OrgComputerSettings, {
       bridge: bridge(true, "computer"), initialLocal: status(STALE),

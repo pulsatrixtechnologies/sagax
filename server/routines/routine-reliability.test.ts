@@ -302,7 +302,7 @@ describe("routine reliability in an isolated journal", () => {
   it("keeps a reconnect-waiting run across restarts without a question card", async () => {
     const h = fixture();
     h.manager.runNow(h.routine.id); await h.flush();
-    h.manager.failThread("t-1", "This bot's engine is signed out. Sign in again in Settings > Model providers.");
+    h.manager.failThread("t-1", "This bot's engine is signed out. Sign in again in Settings > Account > Advanced.");
     expect(h.manager.listRuns()[0]?.status).toBe("waiting");
     const reloaded = new RoutineManager(h.options);
     expect(reloaded.listRuns()[0]).toMatchObject({ status: "waiting", attention: expect.stringContaining("needs reconnecting") });

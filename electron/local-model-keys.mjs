@@ -1,5 +1,5 @@
 // Per-loopback-server API keys for the models that run on this person's own
-// computer (Settings > Computer > Local models). Some local servers answer
+// computer (Settings > Bot > Bots' computer > Local models). Some local servers answer
 // anonymously (Ollama, LM Studio); others
 // require an API key and refuse the anonymous "local" bearer with 401.
 //

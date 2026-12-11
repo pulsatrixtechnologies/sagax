@@ -91,7 +91,7 @@ What the organization pays for says nothing beyond chat until the admin gives
 the organization's means to members, the voice's own grant
 (`orgMeansForMembers`, M-20261128-333, D-20261130-023).
 `providersFor(catalog, use)` reads the providers of one use in the list's
-order, which is not an order to try them in. Settings > Providers reads
+order, which is not an order to try them in. Settings > Account > Connected accounts reads
 these `uses` off the served list (`GET /api/me/providers/catalog`,
 `lineUses` in `src/lib/provider-rows.ts`), never works them out again: the
 line of this computer and of a server ("1 model on this computer · Images ·
@@ -500,7 +500,7 @@ Tests: `server/models/resolve-harness.test.ts` (the whole matrix),
 `server/harness-choice.e2e.test.ts` (fake engines: the same conversation goes
 on after the change, and a bot with no choice stays where it is).
 
-## Settings > Providers (2026-10-30, redone 2026-11-14)
+## Settings > Account > Connected accounts (2026-10-30, redone 2026-11-14)
 
 One page, section id `providers` (`src/components/settings/ProvidersSettings.tsx`).
 Since #4329 lot 1 it is a short list a person with no IT knowledge can run:
@@ -568,8 +568,8 @@ open the page that holds them now (`providerCardTarget` in
 generation) and the page's own Advanced (cloud agent keys, claude.ai
 connectors, the bots link) stay under the list. `GET /api/me/engines` says
 where a person's own key lives (`keyWhere`: `perspicax` or `server`). Sign-in
-and key links (`engines.keys`, `connections`, "Add in Providers") open
-Providers (`CARD_HOME`, `MERGED` in `src/lib/settings-sections.ts`).
+and key links (`engines.keys`, `connections`, "Add in Connected accounts") open
+Settings > Account > Connected accounts (`CARD_HOME`, `MERGED` in `src/lib/settings-sections.ts`).
 
 ## Providers the admin turns off are off for everyone (2026-10-30)
 
@@ -1065,7 +1065,7 @@ isolated home (`server/drivers/acp/grok-mcp-isolation.ts`, from
 - Tests: `server/drivers/acp/grok-mcp-isolation.test.ts`, `acp.test.ts`
   ("#2747: a bot's Grok never loads the person's own MCP servers").
 
-## Settings > Models and voice (2026-10-14)
+## Settings > Account > Advanced (2026-10-14)
 
 One page (`EnginesSettings.tsx`, section id `engines`) replaced Integrations
 (`connections`) and Models and accounts. Keep these rules, covered by
@@ -1400,7 +1400,7 @@ model in the chip clears it (a pin). Rules:
   the composer menu and the window's Auto mode with its sentence
   (`GET /api/bots/:id/auto-model`), the worker's status row
   and the delegation card (`Message.autoModel`), `check_delegation` receipts
-  (`workerModel`), Settings > Model providers (one paragraph).
+  (`workerModel`), Settings > Account > Advanced (one paragraph).
 
 Tests: `server/models/model-auto.test.ts`, `server/auto-model.e2e.test.ts`,
 `server/team/team-setup-requests.test.ts`, `shared/viewer-bot-overrides.test.ts`,

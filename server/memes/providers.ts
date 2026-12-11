@@ -64,7 +64,7 @@ async function getJson(fetchImpl: MemeFetch, url: string, init?: RequestInit): P
 }
 
 function requireKey(config: MemeConfig | null): asserts config is MemeConfig & { key: string } {
-  if (!config?.key) throw new MemeProviderError("no_key", "Add a Tenor or GIPHY key in Settings > Providers > Memes.");
+  if (!config?.key) throw new MemeProviderError("no_key", "Add a Tenor or GIPHY key in Settings > Account > Connected accounts > Other services > Memes.");
 }
 
 function tenorHit(row: Record<string, unknown>): MemeSearchHit | null {

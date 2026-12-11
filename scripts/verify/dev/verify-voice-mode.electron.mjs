@@ -166,12 +166,12 @@ app.whenReady().then(async () => {
     return el ? { cause: el.dataset.voiceUnavailable, text: el.innerText, actions: [...el.querySelectorAll("[data-voice-action]")].map((b) => b.dataset.voiceAction) } : null;
   })()`), 10_000).catch(() => null);
   check("the popover is the speaker's access card, never the legacy This computer gate", card?.cause === "no_credentials" && /xAI key/.test(card.text) && !/This computer|on-device|your Mac/i.test(card.text), JSON.stringify(card));
-  check("an admin also reads the organization's key hint and gets Open Settings > Connections", /As an admin/.test(card?.text ?? "") && (card?.actions ?? []).includes("open-connections"), JSON.stringify(card?.actions));
+  check("an admin also reads the organization's key hint and gets Open Settings > Account > Connected accounts", /As an admin/.test(card?.text ?? "") && (card?.actions ?? []).includes("open-connections"), JSON.stringify(card?.actions));
   const noBar = await win.webContents.executeJavaScript(`!document.querySelector("[data-voice-bar]")`);
   check("no voice bar opens without a key", noBar);
   await win.webContents.executeJavaScript(`document.querySelector('[data-voice-action="open-connections"]').click(); true`);
-  const settingsOpen = await until("Settings > Connections", async () => win.webContents.executeJavaScript(`/Models|Modèles/.test(document.body.innerText) && Boolean(document.querySelector('[role=dialog]'))`), 5_000).catch(() => false);
-  check("Open Settings > Connections opens the settings", settingsOpen);
+  const settingsOpen = await until("Settings > Account > Connected accounts", async () => win.webContents.executeJavaScript(`/Models|Modèles/.test(document.body.innerText) && Boolean(document.querySelector('[role=dialog]'))`), 5_000).catch(() => false);
+  check("Open Settings > Account > Connected accounts opens the settings", settingsOpen);
   win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
   win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
   await wait(500);

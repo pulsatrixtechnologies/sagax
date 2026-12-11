@@ -1,6 +1,6 @@
 // The link to the person's own bots in the xAI provider's bot app (#2193),
 // as a connection of that provider (#4329 lot 2, design B1, B3, B4): in
-// Settings > Providers it is the line "Your bots there" in the xAI
+// Settings > Account > Connected accounts it is the line "Your bots there" in the xAI
 // provider's row, its state in grey and one button (Connect or Disconnect);
 // on that provider's page, a block says what it does, its state once with
 // that button and two plain switches. Connect asks the address and the key

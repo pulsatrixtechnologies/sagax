@@ -674,7 +674,7 @@ struct PersonaVoicePage: View {
         if let statusFailed, status == nil {
             DesktopDescribedRow(Text("Bot's voice"), description: Text(verbatim: statusFailed)) { EmptyView() }
         } else if none {
-            DesktopDescribedRow(Text("Bot's voice"), description: Text("Add a key in Providers, or use an installed voice, to choose who speaks and who listens.")) { EmptyView() }
+            DesktopDescribedRow(Text("Bot's voice"), description: Text("Add a key in Settings > Account > Connected accounts, or use an installed voice, to choose who speaks and who listens.")) { EmptyView() }
         } else {
             let speaking = choice.speaking(status: status)
             let offeredTts = status?.offeredTts ?? []
@@ -722,7 +722,7 @@ struct PersonaVoicePage: View {
         }
     }
 
-    /// `migrateInstalledVoiceSettings`, as Settings > Voice does: on a solo
+    /// `migrateInstalledVoiceSettings`, as Settings > Bot > Voice does: on a solo
     /// installation, the first time nothing is stored, the installation's
     /// voice becomes the person's (what "Same as my settings" names).
     private func seedInstalledVoice() async {

@@ -120,7 +120,7 @@ const meterRow: PlanRow = {
   message: null, fiveHour: meterWindow(31, 2.5), weekly: meterWindow(89, 52), extra: [], models: [],
 };
 
-/** Settings > Providers > Models > Modes, alone (?settings=modes). */
+/** Settings > Account > Advanced > Modes, alone (?settings=modes). */
 function ModesGallery() {
   const [value, setValue] = useState<ModeModels>(params.get("set") === "1"
     ? { fast: { instanceId: "grok", model: "grok-4-fast", effort: "low" }, heavy: [{ instanceId: "claude-team", model: "claude-opus-5-5" }, { instanceId: "grok", model: "grok-4.7" }] }

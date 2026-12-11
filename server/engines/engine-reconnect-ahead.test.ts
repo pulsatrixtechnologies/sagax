@@ -96,8 +96,8 @@ describe("isEngineReconnectCondition", () => {
   it("covers Claude, Codex, Grok and the generic signed-out owner line", () => {
     expect(isEngineReconnectCondition(claudeSignInExpired("OAuth session expired"))).toBe(true);
     expect(isEngineReconnectCondition(codexSignInExpired("workspace routing discovery unauthorized"))).toBe(true);
-    expect(isEngineReconnectCondition("Grok refused this turn: the Grok sign-in or xAI key it runs on was rejected. Reconnect Grok in Settings → Model providers and accounts.")).toBe(true);
-    expect(isEngineReconnectCondition("This bot's engine is signed out. Sign in again in Settings → Model providers.")).toBe(true);
+    expect(isEngineReconnectCondition("Grok refused this turn: the Grok sign-in or xAI key it runs on was rejected. Reconnect Grok in Settings > Account > Advanced.")).toBe(true);
+    expect(isEngineReconnectCondition("This bot's engine is signed out. Sign in again in Settings > Account > Advanced.")).toBe(true);
     expect(isEngineReconnectCondition(engineNeedsReconnecting("Codex"))).toBe(true);
     expect(isEngineReconnectAttention("Grok needs reconnecting")).toBe(true);
     expect(isEngineReconnectCondition("401 Unauthorized from the CRM")).toBe(false);

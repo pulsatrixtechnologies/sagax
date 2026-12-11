@@ -65,7 +65,7 @@ describe("instancesForViewer account names (#4376)", () => {
 
 // M-20261129-085: a manager's list carried the server's own sign-in
 // (signed out) while their own accounts were connected: the model menu said
-// "Sign-in required" and Settings > Providers said "Connected".
+// "Sign-in required" and Settings > Account > Connected accounts said "Connected".
 describe("instancesForViewer sign-in state (M-20261129-085)", () => {
   const host = (identity: "perspicax" | "solo", turns: Record<string, { supported: boolean; myTurns: string }>) => ({
     IDENTITY: { kind: identity },

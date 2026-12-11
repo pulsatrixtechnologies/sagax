@@ -175,7 +175,7 @@ export interface InternalIntegrationsDeps {
   /** Reloads an enabled command server for the next turn of every bot that uses it and tests it as this bot; null when
    * no enabled command server has that name here. */
   restartMcpServer?(name: string, botId: string): Promise<McpProbeResult | null>;
-  /** A person's own server (Settings > Connections) on an organization server, as stored. */
+  /** A person's own server (Connections) on an organization server, as stored. */
   personalMcpServer?(principalId: string, name: string): { url?: unknown; command?: unknown; enabled?: unknown } | undefined;
   turnSpeaker(threadId: string): { origin: string; principalId?: string } | undefined;
   turnIsRoutine(threadId: string): boolean;
@@ -274,7 +274,7 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
     if (method === "POST" && path === "/api/internal/mcp-servers" && deps.isPerspicax()) {
       // 2026-10-28 (a member does everything in their own
       // environment): on an organization server add_mcp_server adds to the
-      // speaking person's own servers (Settings > Connections): a remote URL
+      // speaking person's own servers (Connections): a remote URL
       // of theirs, or a command run in their own environment. The server's
       // shared list stays an admin's. A person without the permission
       // `apps.ownIntegrations` is refused as their Connections screen is.
@@ -291,7 +291,7 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         const server = deps.personalMcpServer?.(principalId, asked.name);
         if (!asked.name || !server) return json(res, 404, { error: `There is no MCP server named ${asked.name || "(no name)"} in your own servers.` });
         if (typeof server.url === "string") return json(res, 400, { error: `${asked.name} is reached by its address, so it has no process to restart.` });
-        if (server.enabled === false) return json(res, 403, { error: `${asked.name} is off. The person turns it on in Settings > Connections.` });
+        if (server.enabled === false) return json(res, 403, { error: `${asked.name} is off. The person turns it on in Connections.` });
         deps.closePersonalStdio(principalId, asked.name);
         return json(res, 200, { name: asked.name, restarted: true, personal: true, text: `Restarted MCP server ${asked.name}. Its saved keys stay. ${RESTART_WHEN}` });
       }
@@ -321,7 +321,7 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         target: remote ? input.url : input.command,
         envKeys: remote ? [] : Object.keys(input.env ?? {}).sort(),
         headerKeys: remote && input.headerName ? [input.headerName] : [],
-        where: remote ? "your own servers (Settings > Connections)" : "your own servers (Settings > Connections), run in your own environment",
+        where: remote ? "your own servers (Connections)" : "your own servers (Connections), run in your own environment",
       });
     }
 

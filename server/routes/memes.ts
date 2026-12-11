@@ -129,7 +129,7 @@ export function createMemesRoutes(deps: MemesRouteDeps): RouteHandler {
           hits: sanitizeHits(hits),
           keyConfigured,
           ...(keyConfigured ? {} : {
-            setupHint: "Add a Tenor or GIPHY key in Settings > Providers > Memes to search animated reaction memes. You can still upload or paste a local GIF.",
+            setupHint: "Add a Tenor or GIPHY key in Settings > Account > Connected accounts > Other services > Memes to search animated reaction memes. You can still upload or paste a local GIF.",
             keysUrl: MEME_PROVIDER_INFO.tenor.keysUrl,
           }),
         };

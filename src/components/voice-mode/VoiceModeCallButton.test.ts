@@ -75,31 +75,31 @@ describe("voice mode call button on an organization server", () => {
   it("explains how to configure the realtime voice for a cloud call", () => {
     const view = voiceUnavailableView(ready({ available: true, via: "org-key" }))!;
     expect(view.cause).toBe("realtime");
-    expect(view.lines).toEqual(["Add an xAI key in Settings > Providers. Grok voice uses it."]);
+    expect(view.lines).toEqual(["Add an xAI key in Settings > Account > Connected accounts. Grok voice uses it."]);
     expect(view.actions).toEqual(["open-connections"]);
   });
 
-  // #4360: the xAI key lives in Settings > Providers, where the button opens
-  it("points to Settings > Providers for the xAI key, on a server with or without an organization", () => {
+  // #4360: the xAI key lives in Settings > Account > Connected accounts, where the button opens
+  it("points to Settings > Account > Connected accounts for the xAI key, on a server with or without an organization", () => {
     for (const organization of [true, false]) {
       const view = voiceUnavailableView(ready({ available: true, via: "org-key", organization }))!;
-      expect(view.lines.join(" ")).toContain("Settings > Providers");
-      expect(view.lines.join(" ")).not.toContain("Settings > Voice");
+      expect(view.lines.join(" ")).toContain("Settings > Account > Connected accounts");
+      expect(view.lines.join(" ")).not.toContain("Settings > Bot > Voice");
     }
   });
 
   it("shows the speaker's private access card, never the legacy This computer gate", () => {
     const view = voiceUnavailableView(ready({ available: false, refusal: { cause: "no_credentials", keysUrl: "https://keys.example.test" } }))!;
-    expect(view.lines).toEqual(["Voice mode needs an xAI key. Add one in Settings > Providers."]);
+    expect(view.lines).toEqual(["Voice mode needs an xAI key. Add one in Settings > Account > Connected accounts."]);
     expect(view.actions).toEqual(["add-key"]);
     expect(JSON.stringify(view)).not.toMatch(/This computer|on-device|your Mac/);
   });
 
-  it("adds the organization's key hint and Open Settings > Connections for an admin only", () => {
+  it("adds the organization's key hint and Open Settings > Account > Connected accounts for an admin only", () => {
     const view = voiceUnavailableView(ready({ available: false, refusal: { cause: "no_credentials", admin: true } }))!;
     expect(view.lines).toEqual([
-      "Voice mode needs an xAI key. Add one in Settings > Providers.",
-      "As an admin, you can also set the organization's key in Settings > Connections.",
+      "Voice mode needs an xAI key. Add one in Settings > Account > Connected accounts.",
+      "As an admin, you can also set the organization's key in Settings > Account > Connected accounts.",
     ]);
     expect(view.actions).toEqual(["open-connections"]);
   });

@@ -10,7 +10,7 @@ export function addComputerOrderSettings(add: (spec: SettingSpec) => void): void
     target: "none",
     value: "array",
     label: "The order of your computers, then Cloud (computer:<name> or cloud). Absent until you move a row.",
-    where: "Settings > Computer > Devices",
+    where: "Settings > Permissions > My devices",
     read: () => ({ path: "/api/me/desktop-bridge", field: "order" }),
     write: (_ids, value) => Array.isArray(value) && value.every((item) => typeof item === "string")
       ? { method: "POST", path: "/api/me/desktop-bridge/computers/order", body: { order: value } }

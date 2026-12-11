@@ -325,7 +325,7 @@ struct DesktopBotModelsTable: View {
 
 // MARK: - Voice
 
-/// Settings > Voice (VoiceSettings.tsx): "Who speaks and who listens"
+/// Settings > Bot > Voice (VoiceSettings.tsx): "Who speaks and who listens"
 /// (the voice, its speed, the language heard), then Audio.
 struct DesktopVoiceSettings: View {
     @Environment(\.desktopTheme) private var theme
@@ -372,7 +372,7 @@ struct DesktopVoiceSettings: View {
             if let statusFailed, status == nil {
                 DesktopDescribedRow(Text("Bot's voice"), description: Text(verbatim: statusFailed)) { EmptyView() }
             } else if let status, status.offeredTts.isEmpty && status.offeredStt.isEmpty && tts == "auto" {
-                DesktopDescribedRow(Text("Bot's voice"), description: Text("Add a key in Providers, or use an installed voice, to choose who speaks and who listens.")) { EmptyView() }
+                DesktopDescribedRow(Text("Bot's voice"), description: Text("Add a key in Settings > Account > Connected accounts, or use an installed voice, to choose who speaks and who listens.")) { EmptyView() }
             } else {
                 DesktopDescribedRow(Text("Bot's voice"), help: Text("Only the providers you have a key for are offered. If one fails or reaches its limit, another one you have takes over by itself, and the conversation's Events tab says so."), identifier: "voiceProviders.tts") {
                     DesktopPillSelect(
@@ -586,13 +586,13 @@ struct DesktopVoiceSettings: View {
 
 // MARK: - Updates
 
-/// Settings > Updates: the version of this app. The desktop's updater and
+/// Settings > General > Updates: the version of this app. The desktop's updater and
 /// its pre-release channel are the Mac app's; the iPad updates through the
 /// App Store (TestFlight for internal builds).
 struct DesktopUpdatesSettings: View {
     @Environment(\.openURL) private var openURL
 
-    /// Settings > Updates (SettingsModal.tsx): "This app", Updates with
+    /// Settings > General > Updates (SettingsModal.tsx): "This app", Updates with
     /// Check for updates, Update channel and Update while I am away. On the
     /// iPad the App Store (or TestFlight) installs updates: Check opens the
     /// app's page there; the channel is the store build and away-install is

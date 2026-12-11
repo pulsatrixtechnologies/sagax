@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// ComputerCareSettings part="main" (the Bots' computer card of Settings > Computer,
+// ComputerCareSettings part="main" (the Bots' computer card of Settings > Bot > Bots' computer,
 // M-20261208-054): the row that opens Advanced (after) always belongs there, but the
 // Recover/Update/Reset card itself hides on the same 403/409/404 a person with no
 // environment or not the owner gets, exactly as part="care" already did. Before

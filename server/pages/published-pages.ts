@@ -429,7 +429,6 @@ export class PublishedPages {
     return setPageSlug(this.addressStore(), id, value, by, fromTitle);
   }
 
-
   get(id: string): PageRecord | null {
     const page = this.load().find((entry) => entry.id === id);
     return page ? structuredClone(page) : null;

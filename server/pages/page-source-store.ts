@@ -25,6 +25,7 @@ import { artifactAfterRun, artifactResumed, applyArtifactFields, type ArtifactRe
 import { ARTIFACT_VERSION_CAP, artifactDocument, type ArtifactVersion, type ArtifactVersionMark } from "../artifacts/artifact-versions.ts";
 import { pageSourceDigest } from "./page-source.ts";
 import type { PageRecord, PageVersionRecord } from "./page-record-types.ts";
+import { pageDataChanged, pageVersionChanged, type PageChangedFrame } from "../../shared/page-changed.ts";
 import {
   ARTIFACTS_FRAME, parseArtifactFields,
   type Artifact, type ArtifactRefresh, type ArtifactsFrame,
@@ -130,6 +131,9 @@ export function createPageSourceStore(options: {
   file: string;
   now?: () => number;
   onChange?: (frame: ArtifactsFrame) => void;
+  /** The page's open readers follow it (shared/page-changed.ts, D-20261211-001
+   * and -002): new data after a run, a new version after a new document. */
+  onPageChanged?: (frame: PageChangedFrame) => void;
 }): ArtifactStore {
   const { pages } = options;
   const now = options.now ?? Date.now;
@@ -214,6 +218,7 @@ export function createPageSourceStore(options: {
     });
     save(durable);
     tell(next.botId, next.id);
+    if (documentChanged) options.onPageChanged?.(pageVersionChanged(next.id, next.rev, false));
     return one(next.id) ?? next;
   };
   /** A run or a resume: only what is kept beside the index changes. */
@@ -314,7 +319,13 @@ export function createPageSourceStore(options: {
     recordRun(id, run: ArtifactRun) {
       const current = one(id);
       if (!current) return null;
-      return note(artifactAfterRun(current, run, now()), false);
+      const next = note(artifactAfterRun(current, run, now()), false);
+      // new data: the person's open page and its readers read it again (never the
+      // run itself: a run that kept no data tells nobody)
+      if (next.data && next.data.at !== current.data?.at) {
+        options.onPageChanged?.(pageDataChanged(id, next.ownerPrincipalId ? { audience: next.ownerPrincipalId } : {}));
+      }
+      return next;
     },
     resume(id) {
       const current = one(id);

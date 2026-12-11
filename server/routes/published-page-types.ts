@@ -1,7 +1,7 @@
 // The option shapes of the published-page routes, in a leaf file so that
 // published-pages.ts and the files it splits out (extras, list, thumbnail) do
 // not import each other.
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { PageLive } from "../pages/page-live.ts";
@@ -61,6 +61,9 @@ export interface PublicPageOptions {
    * data as stored, for its frame's data bridge (its person's and every
    * reader's it is shared with, D-20261210-033). Reads; never runs it. */
   sourceData?(page: PageRecord): { value: unknown; at: number } | null;
+  /** A reading link's own stream on its page (PageLive.joinLink,
+   * D-20261211-002); null when the page has too many. Returns how to leave. */
+  linkLive?(pageId: string, res: ServerResponse): (() => void) | null;
 }
 
 export interface PublishedPageRouteDeps {

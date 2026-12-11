@@ -156,6 +156,11 @@ describe("message-linked files", () => {
       "[Open it](%5C%5Cserver%5Cshare%5Cteam%20notes.md?download=1)",
       "//server/share/team notes.md",
     )).toBe(true);
+    // encodeURI keeps a slash and encodes a backslash, so a drive path becomes
+    // `C:%5C...`. That spelling is the same file. A second encoding is not.
+    const drive = "C:\\Users\\Maus\\final report.pdf";
+    expect(messageReferencesFile("Open `" + drive + "`.", encodeURI(drive))).toBe(true);
+    expect(messageReferencesFile("Open `" + drive + "`.", encodeURI(encodeURI(drive)))).toBe(false);
 
     // Decoding is deliberately single-pass: a double-encoded space must not
     // authorize the ordinary decoded path.

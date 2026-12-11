@@ -371,7 +371,11 @@ describe("which copy of a command the app owns", () => {
     try {
       const engines = join(scratch, "tools", "npm", "bin");
       mkdirSync(engines, { recursive: true });
-      writeFileSync(join(engines, "pi"), "#!/bin/sh\necho pi\n", { mode: 0o755 });
+      // An extensionless file is not a command on Windows: lookup matches
+      // PATHEXT only (.cmd, .exe, ...). The app's copy is pi.cmd there.
+      const commandName = process.platform === "win32" ? "pi.cmd" : "pi";
+      const body = process.platform === "win32" ? "@echo pi\r\n" : "#!/bin/sh\necho pi\n";
+      writeFileSync(join(engines, commandName), body, { mode: 0o755 });
       process.env.PATH = `${engines}${delimiter}${dirname(process.execPath)}`;
       resetPathCacheForTests();
       expect(isAppInstalledCli("pi", engines)).toBe(true);
@@ -379,8 +383,8 @@ describe("which copy of a command the app owns", () => {
       expect(isAppInstalledCli("pi", join(scratch, "elsewhere"))).toBe(false);
       // An instance configured with the absolute path of the app's own copy
       // still runs the app's copy, so the app still keeps it current.
-      expect(isAppInstalledCli(join(engines, "pi"), engines)).toBe(true);
-      expect(isAppInstalledCli(join(scratch, "elsewhere", "pi"), engines)).toBe(false);
+      expect(isAppInstalledCli(join(engines, commandName), engines)).toBe(true);
+      expect(isAppInstalledCli(join(scratch, "elsewhere", commandName), engines)).toBe(false);
       // Nothing on PATH to own.
       expect(isAppInstalledCli("no-such-engine-9", engines)).toBe(false);
     } finally {

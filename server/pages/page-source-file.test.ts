@@ -166,8 +166,12 @@ describe("size and SHA-256 of a stored source", () => {
     for (const page of raw.pages) for (const version of page.versions) delete version.sha256;
     writeFileSync(index, JSON.stringify(raw));
     const pages = new PublishedPages(dir, () => 1_800_000_000_000);
-    // the index's folder read only: the save of the hash fails (as on a full disk)
+    // the index's folder read only: the save of the hash fails (as on a full disk).
+    // Windows ignores a directory mode, so the index is made read-only too.
+    // rename onto that file stays EPERM and the save gives up. POSIX fails
+    // earlier: the temp file cannot be created in a directory without write.
     chmodSync(dir, 0o500);
+    chmodSync(index, 0o444);
     try {
       const read = pages.source(proposed.page.id, 1, { offset: 0, limit: 100 });
       expect(read).not.toBeNull();
@@ -175,6 +179,7 @@ describe("size and SHA-256 of a stored source", () => {
       expect(Buffer.from(SOURCE, "utf8").subarray(0, Buffer.byteLength(read!.content)).toString("utf8")).toBe(read!.content);
       expect(pages.source(proposed.page.id, 1)!.content).toBe(SOURCE);
     } finally {
+      chmodSync(index, 0o600);
       chmodSync(dir, 0o700);
     }
     // nothing was saved: the next read records it

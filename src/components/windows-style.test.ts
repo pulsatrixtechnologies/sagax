@@ -55,8 +55,8 @@ describe("AboutDialog", () => {
     setLocale("fr");
     const fr = renderToStaticMarkup(createElement(AboutDialog, { open: true, onClose: () => {} }));
     expect(fr).toContain(">Licence<");
-    // renderToStaticMarkup escapes the apostrophe of the French credit.
-    expect(fr).toContain("Basé sur l&#x27;amont");
+    // The About credit stays, so the French line shows it.
+    expect(fr).toContain("Basé sur OpenMausBot");
     expect(renderToStaticMarkup(createElement(AboutDialog, { open: false, onClose: () => {} }))).toBe("");
   });
 });

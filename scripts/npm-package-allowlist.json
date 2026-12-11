@@ -191,7 +191,7 @@
   },
   {
     "term": "upstream-name",
-    "files": "^(?:src/locales/(?:en|fr)\\.json|ios/App/Features/Settings/AboutPage\\.swift|ios/App/Desktop/DesktopAbout\\.swift|ios/App/Localizable\\.xcstrings|ios/parity/desktop-wording\\.json|src/components/AboutDialog\\.test\\.ts)$",
+    "files": "^(?:src/locales/(?:en|fr)\\.json|ios/App/Features/Settings/AboutPage\\.swift|ios/App/Desktop/DesktopAbout\\.swift|ios/App/Localizable\\.xcstrings|ios/parity/desktop-wording\\.json|src/components/AboutDialog\\.test\\.ts|src/components/windows-style\\.test\\.ts)$",
     "context": "(?:Based on|Basé sur|Upstream) \\S+",
     "reason": "The About credit stays as the product shows it, allowlisted with LICENSE and NOTICE. The rebrand leaves that line in place. A mention in any other file is refused."
   },

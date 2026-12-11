@@ -224,12 +224,12 @@ export function RoomTextMessage({
     <div
       ref={lineRef}
       data-author={mine ? "self" : user ? "person" : "bot"}
-      data-read-aloud-row={speak ? "" : undefined}
       className={cn("group flex w-full flex-col", mine ? "items-end" : "items-start", joinsAbove && "-mt-2")}
       // the whole row reveals its actions on hover, focus or a tap (MessageActions)
+      data-read-aloud-row={speak ? "" : undefined}
       {...{ [MESSAGE_ROW]: "" }}
     >
-      <div className={cn("relative flex w-full items-end gap-1.5", mine ? "justify-end" : speak ? "flex-col items-start gap-0" : "justify-start")}>
+      <div className={cn("relative flex w-full items-end gap-1.5", mine ? "justify-end" : "justify-start")}>
         {mine && (
           <div data-room-message-bar="user" className={cn(ROOM_MESSAGE_BAR, "items-end")}>
             <MessageActions side="user" menu={userMessageMenu({ pin })} onReply={() => onReply(m)} copy={display.trim() ? display : undefined} requestId={requestId} react={react} />
@@ -362,7 +362,7 @@ export function RoomTextMessage({
           </div>
         )}
         {!user && (
-          <div data-room-message-bar="bot" className={cn(ROOM_MESSAGE_BAR, speak ? "mt-1 flex-row items-center self-start" : "items-start")}>
+          <div data-room-message-bar="bot" className={cn(ROOM_MESSAGE_BAR, "items-start")}>
             <MessageActions
               side="bot"
               forceOpen={viewRaw || speaking}
@@ -377,8 +377,9 @@ export function RoomTextMessage({
             {time}
           </div>
         )}
-        {speak && <SpeakPlayer messageId={m.id} />}
       </div>
+      {/* Under the line, not in the bar: the time stays in the column the bubble leaves (#5230). */}
+      {speak && <SpeakPlayer messageId={m.id} />}
       <ReactionChips reactions={m.reactions} selfIds={reactionSelf} bots={members} end={mine} onToggle={(emoji) => toggleReactionOn(m.id, emoji)} />
       {!user && m.routedBy && <RoutedByLine routedBy={m.routedBy} />}
       {moderationDialogs}

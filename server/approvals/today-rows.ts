@@ -168,6 +168,10 @@ export function todayRows(deps: TodayDeps): InboxApproval[] {
     else waiting.set(threadId, [message]);
   }
   for (const list of waiting.values()) list.sort((a, b) => a.at - b.at);
+  // M-20261211-008: one question is one row. The same ask shown in two of
+  // the viewer's conversations (a requester's and the one the work started
+  // in) is listed once: the same bot, work thread and words (askKey).
+  const asked = new Map<string, number>();
   for (const bot of deps.bots()) {
     if (bot.hidden) continue;
     for (const task of deps.threads(bot.id)) {
@@ -186,8 +190,12 @@ export function todayRows(deps: TodayDeps): InboxApproval[] {
       if (!cards.length || !deps.isViewers(bot, task.threadId)) continue;
       for (const message of cards) {
         const card = message.attention ?? inputRequestAttention(message)!;
+        const ask = askKey(card);
+        const kept = ask === undefined ? undefined : asked.get(ask);
+        if (kept !== undefined && !preferredCopy(bot.id, message.at, out[kept]!, card.botId)) continue;
+        if (ask !== undefined && kept === undefined) asked.set(ask, out.length);
         const projected = deps.project(task.threadId, message);
-        out.push({
+        const row: InboxApproval = {
           key: inboxKey(task.threadId, `${ATTENTION_PREFIX}${message.id}`),
           threadId: task.threadId,
           requestId: `${ATTENTION_PREFIX}${message.id}`,
@@ -203,7 +211,9 @@ export function todayRows(deps: TodayDeps): InboxApproval[] {
           bulk: "question",
           // an input request row reads as the same "needs you" card
           message: message.attention ? projected : withAttention(projected, card),
-        });
+        };
+        if (kept !== undefined) out[kept] = row;
+        else out.push(row);
       }
     }
   }
@@ -265,6 +275,20 @@ export function todayRows(deps: TodayDeps): InboxApproval[] {
     });
   }
   return out;
+}
+
+/** M-20261211-008: one ask, however many conversations show it: a question
+ * of one bot about one work thread, in the same words. */
+function askKey(card: PersonAttentionCard): string | undefined {
+  if (card.kind !== "question" || !card.threadId) return undefined;
+  return [card.botId, card.threadId, ...card.items.map((item) => item.text.replace(/\s+/g, " ").trim())].join("\n");
+}
+
+/** M-20261211-008: which copy of one ask Today keeps: the one in the asking
+ * bot's own conversation (the bot that needs the answer), else the newest. */
+function preferredCopy(botId: string, at: number, kept: InboxApproval, askingBotId: string): boolean {
+  if (kept.botId === askingBotId) return false;
+  return botId === askingBotId || at > kept.at;
 }
 
 /** A hand-off's question card and the parked work's input request of the

@@ -28,6 +28,7 @@ import type { WireMessage, WireTask } from "../../shared/wire.ts";
 import { withoutRoutineMarkers, withRunMarkers } from "../../shared/routine-result.ts";
 import { routineRowLogLine } from "../routines/routine-report.ts";
 import { openedByOwnBot } from "./bot-to-bot.ts";
+import { requestOfOpener } from "./teammate-request.ts";
 import { PEER_ITEM_SCOPE, personItemKey, type PersonItemCardsOutcome } from "./person-item-cards.ts";
 
 export interface AttentionBot {
@@ -100,6 +101,11 @@ export interface AttentionRelayDeps<B extends AttentionBot> {
 /** #3503: a thread another bot of the same person opened (server/turns/bot-to-bot.ts). */
 function betweenOwnBots<B extends AttentionBot>(deps: AttentionRelayDeps<B>, botId: string, threadId: string, task: Parameters<typeof openedByOwnBot>[0]): boolean {
   return deps.relayVia?.(botId, threadId) === "teammate" && openedByOwnBot(task, botId, deps.sameOwner);
+}
+
+/** The opener's name as the thread recorded it (server/turns/teammate-request.ts). */
+function openerNames<B extends AttentionBot>(deps: AttentionRelayDeps<B>, task: Pick<WireTask, "openedBy">) {
+  return { sameOwner: deps.sameOwner, name: (botId: string) => (botId === task.openedBy?.botId ? task.openedBy?.name : undefined) };
 }
 
 const ACTIVE_RUN = new Set(["queued", "running", "waiting"]);
@@ -239,6 +245,8 @@ export function relayPersonAttention<B extends AttentionBot>(
   // parks the work, and its one card is the hand-over's, where the work was
   // asked for (postInputRequest, D-20261210-019): none here as well
   if (found.kind === "question" && betweenOwnBots(deps, bot.id, threadId, task)) return { posted: false, reason: "for-opener" };
+  // M-20261211-008: one that names the bot that opened the thread is that bot's request, wherever the thread shows
+  if (found.kind === "question" && found.items.every((entry) => requestOfOpener(bot.id, task, entry.text, openerNames(deps, task)))) return { posted: false, reason: "for-opener" };
   const run = deps.routineRun(threadId);
   // The run card reports the active turn and late failures.
   if (input.runTurn || (run && (ACTIVE_RUN.has(run.status) || found.kind === "failure"))) return { posted: false, reason: "run-reports" };

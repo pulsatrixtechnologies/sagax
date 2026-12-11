@@ -61,6 +61,23 @@ test("exposes the full local-shell bridge on window.ogb", () => {
   assert.equal(typeof exposed.api.onOpenAppSettings, "function");
 });
 
+test("the main renderer receives a detached chat record request and reports its result", async () => {
+  const channel = "artifact-window:record-open-requested";
+  const request = { personId: "pr_ada", record: { product: "nimbus_desk", kind: "ticket", id: "42" } };
+  const received = [];
+  const unsubscribe = exposed.api.artifactWindow.onRecordOpenRequest(async (...args) => {
+    received.push(args);
+    return "focused";
+  });
+  const before = invocations.length;
+  const [handler] = listeners.get(channel);
+  await handler({}, { id: 1, botId: "bot-a", request });
+  assert.deepEqual(received, [[request, "bot-a"]]);
+  assert.deepEqual(invocations.slice(before), [["artifact-window:record-open-result", { id: 1, result: "focused" }]]);
+  unsubscribe();
+  assert.equal(subscriberCount(channel), 0);
+});
+
 test("copyText forwards only the text over the explicit clipboard:write-text channel", async () => {
   const before = invocations.length;
   await exposed.api.copyText("hello");

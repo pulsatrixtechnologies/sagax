@@ -11,7 +11,8 @@
  *             the schedule cells, the add menu, a form), for the lots that build other kinds
  *   board, invoice, invoice-card   a chat naming a board and an invoice (src/lib/record-board-invoice-fixtures.ts)
  *   chip-overflow   a chat reply with long record names in prose and a list
- *   own-window, &desktop=1   a record's own desktop window, and « Open in a window » (record-own-window-scene.tsx)
+ *   own-window, &history=2, &desktop=1, &returned=1   a record's own desktop window, reused for the next
+ *             record, and « Open in a window » on a record put back (record-own-window-scene.tsx)
  *   &console=old  the console answers as before the window: no entry ids, no billing, no actions list,
  *             and no section for a company or a contact (their window is drawn from the card)
  *   &names=long  the ticket's left column with long values: a long company, site, board and agreement
@@ -35,7 +36,7 @@ import { StoreProvider, type Bot, type Message } from "../state/store";
 import { boardInvoiceConsole } from "../lib/record-board-invoice-fixtures";
 import { RECORD_ACTIONS } from "../../shared/record-actions";
 import { recordMarkdown, withoutRecordLinks } from "../../shared/record-cards";
-import { GALLERY_RECORD_PERSON, installRecordDesktopStub, PageWindowControlSample, RecordOwnWindowScene } from "./record-own-window-scene";
+import { GALLERY_RECORD_PERSON, installRecordDesktopStub, PageWindowControlSample, RecordOwnWindowScene, ReturnedRecordSample } from "./record-own-window-scene";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -372,9 +373,15 @@ function Frame() {
 
 const desktop = params.get("desktop") === "1";
 if (desktop) installRecordDesktopStub();
+const TICKET_SHOWN = { record: ref("ticket", TICKET_ID), label: `#${TICKET_ID}`, title: `#${TICKET_ID}` };
 
 function Page() {
-  if (scene === "own-window") return <RecordOwnWindowScene record={ref("ticket", TICKET_ID)} label={`#${TICKET_ID}`} title={`#${TICKET_ID}`} />;
+  if (scene === "own-window") {
+    // reused: the company opened first from the chat, then the ticket in its place
+    return params.get("history") === "2"
+      ? <RecordOwnWindowScene first={{ record: ref("company", "7310"), label: "Acme Fabrication", title: "Acme Fabrication" }} next={TICKET_SHOWN} />
+      : <RecordOwnWindowScene first={TICKET_SHOWN} />;
+  }
   if (scene === "frame") return <Frame />;
   if (scene === "chip-overflow") return <ChipOverflowChat />;
   return (
@@ -383,6 +390,7 @@ function Page() {
         <ChatMarkdown text={scene === "board" || scene.startsWith("invoice") ? lot3.chat : CHAT} botId="bot-gallery" draftId="bot:bot-gallery:thread-gallery" message={{ threadId: "thread-gallery", messageId: "m-1" }} />
       </div>
       {desktop && <PageWindowControlSample />}
+      {desktop && params.get("returned") === "1" && <ReturnedRecordSample record={TICKET_SHOWN.record} label={`#${TICKET_ID}`} />}
     </div>
   );
 }

@@ -145,6 +145,9 @@ const __BUILD_DATE__: string;
       fitContent(size: { width: number; height: number }): Promise<{ width: number; height: number } | null>;
       /** A record's own window: bring the app's window forward (M-20261210-006). */
       showMain?(): Promise<boolean>;
+      /** A record's own window: its record is drawn, the window may show (D-20261210-023). */
+      ready?(): Promise<boolean>;
+      requestRecordOpen?(request: import("../lib/record-own-windows").OpenRecordOwnWindow): Promise<import("../lib/record-own-windows").RecordWindowOpenResult>;
     };
     ogb?: {
       platform: NodeJS.Platform;
@@ -465,7 +468,7 @@ const __BUILD_DATE__: string;
          * keeps it without taking the focus. An `artifactId` of
          * `page:<pageId>` is a page window, not an artifact.
          * `alwaysOnTop` keeps it above other apps (#2046). */
-        open(request: { botId: string; artifactId: string; title: string; width?: number; height?: number; x?: number; y?: number; focus?: boolean; alwaysOnTop?: boolean }): Promise<"created" | "focused" | "refused">;
+        open(request: { botId: string; artifactId: string; title: string; width?: number; height?: number; x?: number; y?: number; focus?: boolean; alwaysOnTop?: boolean; keepRecordTitle?: boolean }): Promise<"created" | "focused" | "refused">;
         close(artifactId: string): Promise<boolean>;
         /** Keep a page or artifact window above other apps (#2046). */
         setAlwaysOnTop?(artifactId: string, on: boolean): Promise<boolean>;
@@ -474,6 +477,7 @@ const __BUILD_DATE__: string;
          * persistent `persist:claude-ai` session (absent on an older app). */
         openClaudeAi?(url: string): Promise<"created" | "focused" | "refused">;
         onClosed(cb: (detail: { botId: string; artifactId: string }) => void): () => void;
+        onRecordOpenRequest?(cb: (request: import("../lib/record-own-windows").OpenRecordOwnWindow, botId: string) => Promise<import("../lib/record-own-windows").RecordWindowOpenResult>): () => void;
       };
       /** The renderer-drawn Windows caption buttons; absent outside the
        * frameless Windows shell (macOS/Linux/browser keep native chrome). */

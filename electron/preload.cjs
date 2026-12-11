@@ -803,6 +803,7 @@ const bridge = {
       ...(Number.isFinite(request?.height) ? { height: Number(request.height) } : {}),
       // a screen point to open at (a panel dragged out of the app)
       ...(Number.isFinite(request?.x) && Number.isFinite(request?.y) ? { x: Number(request.x), y: Number(request.y) } : {}),
+      ...(request?.keepRecordTitle === true ? { keepRecordTitle: true } : {}),
       ...(request?.focus === false ? { focus: false } : {}),
       ...(typeof request?.alwaysOnTop === "boolean" ? { alwaysOnTop: request.alwaysOnTop } : {}),
     }),
@@ -819,6 +820,15 @@ const bridge = {
       };
       ipcRenderer.on("artifact-window:closed", handler);
       return () => ipcRenderer.removeListener("artifact-window:closed", handler);
+    },
+    onRecordOpenRequest: (cb) => {
+      const handler = async (_event, { id, botId, request }) => {
+        let result = "refused";
+        try { result = await cb(request, botId); } catch { /* request refused */ }
+        await ipcRenderer.invoke("artifact-window:record-open-result", { id, result }).catch(() => {});
+      };
+      ipcRenderer.on("artifact-window:record-open-requested", handler);
+      return () => ipcRenderer.removeListener("artifact-window:record-open-requested", handler);
     },
   },
   /** Floating bots: a bot on its own always-on-top window, one per bot. This

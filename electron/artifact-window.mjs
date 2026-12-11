@@ -11,6 +11,9 @@
  * `record:<key>` (src/lib/record-own-windows.ts, M-20261210-006): the native
  * title bar, the record window's least size, and one more call of its own,
  * bringing the app's window forward (its Ask and « Put back in the app »).
+ * The desktop app has one such window, reused for every record
+ * (D-20261210-023); it shows once its page says the record (its skeleton
+ * while it reads) is drawn, never blank, or after RECORD_WINDOW_SHOW_MS.
  *
  *   main renderer  --artifact-window:open {botId, artifactId, title, width?, height?}-->  main
  *                  -->  BrowserWindow(<page origin>/artifact-window#bot=…&artifact=…)
@@ -43,6 +46,7 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
+import { installRecordWindowIpc } from "./record-window-ipc.mjs";
 import { attachMaximizedPush, windowChromeOptions } from "./window-chrome.mjs";
 import { attachFullscreenPush } from "./window-fullscreen.mjs";
 
@@ -71,6 +75,8 @@ const RECORD_WINDOW_PREFIX = "record:";
 /** A record's window is never smaller than the record window inside the app
  * may be made (RECORD_CARD_MIN, src/lib/record-window-layout.ts). */
 export const RECORD_WINDOW_MIN = Object.freeze({ width: 480, height: 320 });
+/** Wait this long for a record window's page to draw its record before showing it anyway. */
+export const RECORD_WINDOW_SHOW_MS = 2_000;
 /** A bot's own chat window (the sidebar row menu's "New window", #4639):
  * first-open size and the smallest it may be made. Mirrored by
  * CHAT_WINDOW_SIZE in src/lib/chat-windows.ts. */
@@ -119,6 +125,7 @@ export function pageWindowChromeOptions(platform) {
 /** Tells a page window's preload that its page draws the window's chrome:
  * the platform and the caption controls are exposed only then
  * (artifact-window-preload.cjs reads the same literal). */
+const CHAT_WINDOW_ARG = "--sagax-chat-window=1";
 export const PAGE_WINDOW_ARG = "--sagax-page-window=1";
 
 export const POINTER_WATCH_MS = 120;
@@ -166,6 +173,7 @@ export function sanitizeArtifactWindowRequest(raw) {
     height: clampSize(raw.height, ARTIFACT_WINDOW_SIZE.height, ARTIFACT_WINDOW_MIN.height),
     ...(x !== null && y !== null ? { at: { x, y } } : {}),
     focus: raw.focus !== false,
+    ...(isRecordWindowArtifactId(artifactId) && raw.keepRecordTitle === true ? { keepRecordTitle: true } : {}),
     ...(typeof raw.alwaysOnTop === "boolean" ? { alwaysOnTop: raw.alwaysOnTop } : {}),
   };
 }
@@ -494,7 +502,7 @@ export function createArtifactWindows(deps) {
 
     const existing = live(request.artifactId);
     if (existing && existing.origin === origin) {
-      if (existing.title !== request.title) {
+      if (!request.keepRecordTitle && existing.title !== request.title) {
         existing.win.setTitle?.(request.title);
         existing.title = request.title;
         changed();
@@ -511,13 +519,14 @@ export function createArtifactWindows(deps) {
 
     const pageWindow = isPageWindowArtifactId(request.artifactId);
     const chatWindow = isChatWindowArtifactId(request.artifactId);
+    const recordWindow = isRecordWindowArtifactId(request.artifactId);
     const place = readPlaces().get(request.artifactId);
     const personSized = pageWindow && place?.personSized === true;
     const autoFit = pageWindow && !personSized;
     const openRequest = autoFit
       ? { ...request, width: PAGE_WINDOW_FIT_DEFAULT_WIDTH, height: Math.max(ARTIFACT_WINDOW_MIN.height, Math.min(request.height, 480)) }
       : request;
-    const minimum = chatWindow ? CHAT_WINDOW_MIN : isRecordWindowArtifactId(request.artifactId) ? RECORD_WINDOW_MIN : ARTIFACT_WINDOW_MIN;
+    const minimum = chatWindow ? CHAT_WINDOW_MIN : recordWindow ? RECORD_WINDOW_MIN : ARTIFACT_WINDOW_MIN;
     const placed = resolveArtifactWindowBounds({
       place,
       workAreas: screenAreas(),
@@ -553,7 +562,7 @@ export function createArtifactWindows(deps) {
         nodeIntegration: false,
         sandbox: true,
         // its page draws the window's chrome: platform and caption controls
-        ...(pageWindow ? { additionalArguments: [PAGE_WINDOW_ARG] } : {}),
+        ...(pageWindow ? { additionalArguments: [PAGE_WINDOW_ARG] } : chatWindow ? { additionalArguments: [CHAT_WINDOW_ARG] } : {}),
       },
     });
     const entry = {
@@ -570,6 +579,10 @@ export function createArtifactWindows(deps) {
       focusOnReveal: request.focus !== false,
       showTimer: null,
       reveal: null,
+      // a record window shows once painted and its page has drawn the record (D-20261210-023)
+      awaitDrawn: recordWindow,
+      painted: false,
+      drawn: false,
     };
     entry.reveal = () => {
       if (entry.revealed || win.isDestroyed()) return;
@@ -594,9 +607,10 @@ export function createArtifactWindows(deps) {
 
     win.once("ready-to-show", () => {
       if (win.isDestroyed()) return;
-      if (entry.autoFit) {
-        // Fit before show: wait for the page to measure, else show on timeout.
-        entry.showTimer = setTimeout(() => entry.reveal?.(), PAGE_WINDOW_FIT_SHOW_MS);
+      entry.painted = true;
+      if (entry.autoFit || (entry.awaitDrawn && !entry.drawn)) {
+        // Fit before show, or the record drawn before show: wait for the page, else show on timeout.
+        entry.showTimer = setTimeout(() => entry.reveal?.(), entry.autoFit ? PAGE_WINDOW_FIT_SHOW_MS : RECORD_WINDOW_SHOW_MS);
         entry.showTimer.unref?.();
         return;
       }
@@ -908,6 +922,11 @@ export function createArtifactWindows(deps) {
     return true;
   }
 
+  const recordIpc = installRecordWindowIpc({
+    ipcMain, getMainWindow, entryForSender, fromMainWindow, pageOrigin,
+    isRecordWindowArtifactId, chatPrefix: CHAT_WINDOW_PREFIX, showTimeout: RECORD_WINDOW_SHOW_MS,
+  });
+
   ipcMain.handle("artifact-window:open", (event, raw) => open(event, raw));
   ipcMain.handle("artifact-window:show-main", (event) => showMain(event));
   ipcMain.handle("artifact-window:close", (event, raw) => close(event, raw));
@@ -924,6 +943,7 @@ export function createArtifactWindows(deps) {
     getTop,
     fitContent,
     showMain,
+    recordDrawn: recordIpc.recordDrawn,
     /** Artifact ids with a window open. */
     list: () => [...windows.keys()].filter((artifactId) => live(artifactId)),
     /** The open windows for the Window menu, in the order they opened. */
@@ -941,10 +961,12 @@ export function createArtifactWindows(deps) {
     /** The main window is gone: its page drove these windows, so they go too
      * (quietly: the artifacts stay popped out and come back with it). */
     mainWindowGone() {
+      recordIpc.clear();
       for (const artifactId of windows.keys()) closeQuietly(artifactId);
     },
     /** A new main document can start a new sign-in, even on the same server. */
     mainNavigated(url) {
+      recordIpc.clear();
       let origin = null;
       try {
         origin = new URL(url).origin;
@@ -957,10 +979,12 @@ export function createArtifactWindows(deps) {
     },
     /** The app quits: every artifact window closes with it. */
     closeAll() {
+      recordIpc.clear();
       for (const artifactId of windows.keys()) closeQuietly(artifactId);
       closeClaudeWindows();
     },
     dispose() {
+      recordIpc.dispose();
       ipcMain.removeHandler("artifact-window:open");
       ipcMain.removeHandler("artifact-window:close");
       ipcMain.removeHandler("artifact-window:open-claude-ai");

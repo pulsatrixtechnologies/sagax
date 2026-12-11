@@ -1,21 +1,27 @@
-/** The record window's gallery, its own-window scenes (M-20261210-006), over
- * the same stand-in console as record-window.tsx. Invented records only.
- *   &desktop=1        the desktop app's bridge stubbed: the record window's head
- *                     offers « Open in a window », and the page's own « ⋯ » entry
- *                     of the same words and glyph sits beside it to compare
+/** The record window's gallery, its own-window scenes (M-20261210-006,
+ * D-20261210-023), over the same stand-in console as record-window.tsx.
+ * Invented records only.
+ *   &desktop=1        the desktop app's bridge stubbed: a chip opens the record
+ *                     outside the app (nothing opens here), and the page's own
+ *                     « ⋯ » entry « Open in a window » sits beside the chat to compare
+ *   &desktop=1&returned=1   a record put back in the app from its window: the
+ *                     record window inside, whose head offers « Open in a window »
  *   scene=own-window  the record's own desktop window: the same record window
- *                     filling it, with « Put back in the app » */
+ *                     filling it, with « Put back in the app »
+ *   &history=2        that window reused: the app's next record shown in it, the
+ *                     one before under the back arrow */
+import { useEffect, useState } from "react";
 import { AppWindow } from "lucide-react";
 
 import { MenuItem } from "../components/bot-settings/FilesSection";
-import { RecordOwnWindowView } from "../components/record-window/RecordOwnWindow";
+import { RecordOwnWindowsHost, RecordOwnWindowView } from "../components/record-window/RecordOwnWindow";
 import { t } from "../lib/i18n";
-import { recordOwnWindowsKey, recordWindowId } from "../lib/record-own-windows";
-
+import { postRecordWindowMessage, recordOwnWindowsKey, recordWindowId, recordWindowRequestKey } from "../lib/record-own-windows";
 import type { RecordRef } from "../../shared/record-cards";
+import { useStoreOptional } from "../state/store";
 
-/** The invented person the gallery is signed in as. */
 export const GALLERY_RECORD_PERSON = "pr_gallery";
+const WINDOW_ID = recordWindowId(GALLERY_RECORD_PERSON);
 
 /** The desktop app's window bridge, stubbed: nothing opens. */
 export function installRecordDesktopStub(): void {
@@ -35,13 +41,44 @@ export function PageWindowControlSample() {
   );
 }
 
-/** A record's own desktop window, as its page draws it. */
-export function RecordOwnWindowScene({ record, label, title }: { record: RecordRef; label: string; title: string }) {
-  const windowId = recordWindowId(record, GALLERY_RECORD_PERSON);
-  const key = recordOwnWindowsKey(GALLERY_RECORD_PERSON);
+interface Shown { record: RecordRef; label: string; title: string }
+
+const DRAFT = "bot:bot-gallery:thread-gallery";
+function seedRecord(shown: Shown, at: number, pending = false): void {
+  const entry = { windowId: WINDOW_ID, owner: GALLERY_RECORD_PERSON, botId: "bot-gallery", record: shown.record, label: shown.label, draftId: DRAFT, title: shown.title, at };
   try {
-    if (key) localStorage.setItem(key, JSON.stringify([{ windowId, owner: GALLERY_RECORD_PERSON, botId: "bot-gallery", record, label, draftId: "bot:bot-gallery:thread-gallery", title }]));
+    if (pending) localStorage.setItem(recordWindowRequestKey(GALLERY_RECORD_PERSON), JSON.stringify(entry));
+    else localStorage.setItem(recordOwnWindowsKey(GALLERY_RECORD_PERSON)!, JSON.stringify([entry]));
   } catch { /* the view says it has nothing to show */ }
-  window.artifactWindowSelf = { ...window.artifactWindowSelf, showMain: async () => true } as typeof window.artifactWindowSelf;
-  return <RecordOwnWindowView windowId={windowId} />;
+}
+
+/** A record's own desktop window, as its page draws it; with `next`, the app
+ * asks for that record once the first one is drawn (the storage event another
+ * window of this server would get). */
+export function RecordOwnWindowScene({ first, next }: { first: Shown; next?: Shown }) {
+  useState(() => seedRecord(first, 1));
+  window.artifactWindowSelf = { ...window.artifactWindowSelf, showMain: async () => true, ready: async () => true } as typeof window.artifactWindowSelf;
+  useEffect(() => {
+    if (!next) return;
+    const timer = setInterval(() => {
+      if (!document.querySelector("[data-record-window-own][data-record-state=card]")) return;
+      clearInterval(timer);
+      seedRecord(next, 2, true);
+      window.dispatchEvent(new StorageEvent("storage", { key: recordWindowRequestKey(GALLERY_RECORD_PERSON) }));
+    }, 100);
+    return () => clearInterval(timer);
+  }, [next]);
+  return <RecordOwnWindowView windowId={WINDOW_ID} />;
+}
+
+/** The app's window as a record comes back from its window (« Put back in the app »). */
+export function ReturnedRecordSample({ record, label }: { record: RecordRef; label: string }) {
+  const person = useStoreOptional()?.state.config?.viewer?.principalId;
+  useEffect(() => {
+    if (person !== GALLERY_RECORD_PERSON) return;
+    seedRecord({ record, label, title: label }, 1);
+    const timer = setTimeout(() => postRecordWindowMessage({ type: "return", windowId: WINDOW_ID, stamp: 1, record, label }), 50);
+    return () => clearTimeout(timer);
+  }, [record, label, person]);
+  return <RecordOwnWindowsHost />;
 }

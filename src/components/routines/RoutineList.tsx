@@ -1,4 +1,4 @@
-import { Clock, Loader2, MoreHorizontal, Repeat2 } from "lucide-react";
+import { Clock, Loader2, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { t } from "@/lib/i18n";
@@ -15,6 +15,7 @@ import { Switch } from "../SettingsPrimitives";
 import { RoutineOwnerBadge } from "./RoutineScopeBar";
 import { GROUPED_CARD, GROUPED_ROW, PANEL_CARD, PANEL_ROW, SHOW_MORE_ROW } from "@/lib/grouped-card";
 import { cn } from "@/lib/cn";
+import { EmptyState } from "@/components/EmptyState";
 import { RoutineNameInput } from "./RoutineRowMenu";
 
 const SUSPEND_REASON_KEYS = {
@@ -150,7 +151,9 @@ export function RoutineList({ routines, viewerPrincipalId, runs, bots, loading, 
   return <div aria-label={label ?? (upcoming ? t("routines.upcoming.list") : t("routines.list"))}>
     {error && <div role="alert" className="rounded-lg bg-danger/10 p-3 text-[12px] text-danger">{t("routines.loadError")}</div>}
     {loading && <p role="status" className="flex items-center gap-2 p-3 text-[12px] text-ink-secondary"><Loader2 size={14} className="animate-spin" />{t("routines.loading")}</p>}
-    {!loading && !error && sorted.length === 0 && <div className="rounded-xl border border-dashed border-hairline/50 p-6 text-center text-[13px] text-ink-secondary"><Repeat2 size={20} className="mx-auto mb-2 opacity-60" />{emptyText ?? t("routines.empty")}</div>}
+    {!loading && !error && sorted.length === 0 && (emptyText
+      ? <div className="px-3 py-2 text-center text-[13px] text-ink-secondary">{emptyText}</div>
+      : <EmptyState art="routine" title={t("routines.empty")} />)}
     {sorted.length > 0 && (
       <div className={leadingClock ? PANEL_CARD : grouped ? GROUPED_CARD : "flex flex-col gap-0.5"}>
         {(collapseAfter && !showAll ? sorted.slice(0, collapseAfter) : sorted).map((routine) => {

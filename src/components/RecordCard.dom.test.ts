@@ -106,7 +106,11 @@ describe("RecordCard", () => {
     expect(text()).toContain("Billet");
     expect(text()).toContain("#481516");
     expect(text()).toContain("Chargement de la fiche");
-    expect(card.querySelectorAll(".animate-pulse").length).toBeGreaterThan(5);
+    // D-20261206-088: the bars share one zone sheen and stay hidden until the
+    // slow delay. The head is already on screen. No per-bar pulse clock.
+    expect(card.getAttribute("data-skeleton-shown")).toBe("false");
+    expect(card.querySelectorAll(".skeleton-bar").length).toBeGreaterThan(5);
+    expect(card.querySelectorAll(".animate-pulse")).toHaveLength(0);
   });
 
   it.each([

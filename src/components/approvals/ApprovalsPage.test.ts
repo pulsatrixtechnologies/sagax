@@ -237,6 +237,9 @@ describe("ApprovalsPage", () => {
     await render();
     const empty = host.querySelector("[data-approvals-empty=calm]");
     expect(empty?.textContent).toContain("Nothing is waiting.");
+    // D-20261206-088: the calm empty is the shared illustration, with one way to the history.
+    expect(empty?.querySelector(".empty-art")).not.toBeNull();
+    expect(empty?.textContent).toContain("See the history");
     expect(host.querySelector("[data-approval-detail]")).toBeNull();
   });
 

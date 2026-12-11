@@ -42,6 +42,8 @@
 // Copyright (c) 2026 Elia Kuratli, used under the MIT License
 // (third_party/arc-library/LICENSE).
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+
+import { useSkeletonReady } from "./Skeleton";
 import { ArrowLeft, ArrowUpRight, Building2, Check, ChevronRight, CircleAlert, Copy, Globe, Lock, MessageSquareText, Pencil, RotateCw, TriangleAlert, UserCheck, UserRound, X } from "lucide-react";
 
 import { openExternalLink } from "@/lib/app-links";
@@ -242,7 +244,7 @@ function Chip({ className, children, title, role, label }: { className: string; 
 }
 
 function Bar({ className }: { className: string }) {
-  return <span aria-hidden="true" className={cn("block animate-pulse rounded-md bg-popover-ink/10 motion-reduce:animate-none", className)} />;
+  return <span aria-hidden="true" className={cn("skeleton-bar block rounded-md bg-popover-ink/10", className)} />;
 }
 
 /** The "N more" line is a row of the pane: 16px tall, after the 8px gap every
@@ -841,8 +843,10 @@ export function numberToCopy(card: Card | null, record: RecordRef, label: string
 /** The hovered card's outer box: it is the container the stacked layout asks
  * (the space the card has, not the window's), and carries the width. */
 function Shell({ wrap, width, frameClass, data, busy, children }: { wrap: RefObject<HTMLDivElement | null>; width: string; frameClass: string; data: Record<string, string>; busy?: boolean; children: ReactNode }) {
+  const loadingShape = data["data-record-state"] === "loading";
+  const skeletonShown = useSkeletonReady(loadingShape);
   return (
-    <div ref={wrap} className={cn("@container", width)} {...data} aria-busy={busy ? "true" : undefined}>
+    <div ref={wrap} className={cn("@container", loadingShape && "skeleton-zone", width)} {...data} data-skeleton-shown={loadingShape ? (skeletonShown ? "true" : "false") : undefined} aria-busy={busy ? "true" : undefined}>
       <div className={frameClass}>{children}</div>
     </div>
   );

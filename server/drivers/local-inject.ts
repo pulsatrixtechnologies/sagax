@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import type { ModelCatalog } from "../contracts.ts";
 import { desktopModelApiKey } from "../desktop/desktop-model-grant.ts";
+import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
 import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
 import { chatCapable, localModelLabels, withServerHints } from "../../shared/local-model-engines.ts";
 
@@ -196,11 +197,22 @@ export function hostApiKey(host: LocalHost, env: Record<string, string | undefin
  *  user's alone, without touching its content. Drivers rewrite only what
  *  changed, so a file this release found already written with a looser mode
  *  needs this on its own. A chmod that a platform without modes cannot do is
- *  no failure. */
+ *  no failure, and so is an icacls the host refuses (a network share): log
+ *  it and continue. Windows reports 0666 for every writable file, so the
+ *  owner-only ACL is the protection there (#5258). That call is a no-op
+ *  on POSIX. */
 export function makeEngineConfigPrivate(path: string): void {
   try {
     chmodSync(path, 0o600);
   } catch { /* no modes here (Windows) */ }
+  try {
+    ensureOwnerOnlyAcl(path);
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error && (error as { code: unknown }).code != null
+      ? String((error as { code: unknown }).code)
+      : "failed";
+    console.error(`[local-inject] owner-only ACL was not applied (${code}); the engine still starts`);
+  }
 }
 
 /** Write an engine config file that now holds a provider key.

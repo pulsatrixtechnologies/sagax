@@ -1,12 +1,13 @@
 // The organization's accounts for bots (D-20261207-039): the rule a turn
 // reads and the record, pure, and the store on disk (ids only, never a token).
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { addBotToAccount, botsPaidByHolder, cleanAccountLabel, forgetBots, grantsOfBot, nameAccount, orgBotAccountAccess, orgBotAccountStep, parseOrgBotAccounts, removeBotFromAccounts, type OrgBotAccount, type OrgBotAccountStepInput } from "./org-bot-accounts.ts";
 import { OrgBotAccountStore, orgBotAccountStore, ORG_BOT_ACCOUNTS_FILE } from "./org-bot-account-store.ts";
+import { isOwnerOnlyProtected } from "../owner-only-acl.ts";
 
 const ADA = "pr_00000000-0000-4000-8000-00000000000a";
 const ERIN = "pr_00000000-0000-4000-8000-00000000000e";
@@ -156,7 +157,9 @@ describe("the store", () => {
     expect(store.save([named({ botIds: ["bot_nimbus"] })])).toBe(true);
     expect(store.save([named({ botIds: ["bot_nimbus"] })])).toBe(false);
     const path = join(dir, ORG_BOT_ACCOUNTS_FILE);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    // Windows reports 0666 for a writable file. writeFileAtomic still applies
+    // the owner-only ACL (#5258), which is the protection this asserts.
+    expect(isOwnerOnlyProtected(path)).toBe(true);
     const text = readFileSync(path, "utf8");
     expect(JSON.parse(text)).toEqual({ version: 1, accounts: [named({ botIds: ["bot_nimbus"] })] });
     expect(text).not.toMatch(/token|secret|password/i);

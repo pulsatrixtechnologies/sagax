@@ -13,6 +13,25 @@ export const LINK_SHARING_OFF = { error: "Your organization turned off public li
  * the read-only switch. */
 export const PAGES_LINK_MANAGED = { error: "Managed in Perspicax", code: "managed_in_perspicax" };
 
+/** [D-20261210-032] Told to the bot up front, only while public links are
+ * closed, so it never offers one. Not part of any tool description. */
+export const PUBLIC_LINKS_CLOSED = "Public links are turned off by your organization: share with My organization or keep the page private.";
+
+const PAGE_SHARE_WRITE = /^\/api\/pages\/[\w-]+(?:\/publish)?$/;
+
+/** A bot act that publishes a page or changes who can see it. */
+export function pageShareWrite(method: string, path: string, body: unknown): boolean {
+  if (!PAGE_SHARE_WRITE.test(path)) return false;
+  if (method.toUpperCase() === "POST" && path.endsWith("/publish")) return true;
+  return method.toUpperCase() === "PATCH" && Boolean(body) && typeof body === "object" && !Array.isArray(body) && "access" in (body as object);
+}
+
+/** That act's tool result. Closed: the sentence first. Open, or any other
+ * act: `text` unchanged, byte for byte. */
+export function pageShareActText(text: string, input: { method: string; path: string; body?: unknown; linkSharing: boolean }): string {
+  return input.linkSharing === false && pageShareWrite(input.method, input.path, input.body) ? `${PUBLIC_LINKS_CLOSED} ${text}` : text;
+}
+
 /** The organization does not allow reader comments on pages. */
 export const READER_COMMENTS_OFF = { error: "Your organization does not allow reader comments on pages.", code: "reader_comments_off" };
 

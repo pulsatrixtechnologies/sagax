@@ -24676,6 +24676,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       ...input,
       kind: input.kind as Parameters<typeof publishedPages.propose>[0]["kind"]
     }),
+    pagesLinkSharing: () => publishedPages.policy().linkSharing,
     validatePageActions: validatePageActions(() => perspicaxMcp),
     getPage: (id) => publishedPages.get(id),
     getPageByAddress: (address) => publishedPages.open(address)?.page,

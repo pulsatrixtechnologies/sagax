@@ -680,7 +680,11 @@ The reference design parity, chat rows 31 to 34. Covered by
   organization server it is off until an admin turns it on (D-20261210-027),
   existing organizations included: only a choice saved since
   (`linkSharingChosen`) reads as on. A one-person server keeps it on by
-  default. Off: publish or PATCH to `link` is 403 `link_sharing_off` (a bot
+  default. Off: the result of `propose_page`, and of a bot act that publishes
+  a page or changes who can see it, starts with "Public links are turned off
+  by your organization: share with My organization or keep the page private."
+  (D-20261210-032). Nothing is added while public links are on, and no tool
+  description grows. Publish or PATCH to `link` is still 403 `link_sharing_off` (a bot
   acting for its person gets the same words), the share dialogs (web, the
   reader's bar, iPhone and iPad) do not offer Anyone with the link (hidden,
   not greyed; a page already shared by link keeps its row and the note), and

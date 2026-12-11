@@ -9,7 +9,11 @@ import { splitBesideMain } from "@/lib/split-view";
 import { CallOverlay } from "../CallView";
 import { ExportTranscriptMenu } from "../ExportTranscriptMenu";
 import { TaskPicker } from "../TaskPicker";
-import { LiveCallChip } from "../LiveCallPill";
+import { CallReducedPill, LiveCallChip } from "../LiveCallPill";
+import { CallHeaderLock } from "../CallHeaderLock";
+import { LiveCall } from "../voice-mode/LiveCall";
+import { useOnCall } from "@/lib/call";
+import { useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import { WatchScreenButton } from "../WatchScreenButton";
 import { useConversationHeader } from "@/lib/conversation-header";
 import { useSidebarViewport } from "@/lib/sidebar-preferences";
@@ -82,6 +86,10 @@ export function ChatViewHeader({
   liveTools: ReadonlySet<string>;
 }) {
   const bots = useStoreSelector((current) => current.bots);
+  const onCallId = useOnCall();
+  const callFolded = useCallBarFolded();
+  const onThisCall = !side && onCallId === bot.id;
+  const showBar = onThisCall && !callFolded;
   const conversationHeader = useConversationHeader();
   const sidebarViewport = useSidebarViewport();
   // Re-render when the Screen panel opens or closes so Watch hides itself.
@@ -176,7 +184,9 @@ export function ChatViewHeader({
 
   // The title wears its id outside the mode too (no box of its own there), so
   // a right click on it holds the title, not the whole header (M-20261129-029).
-  const centerNode = !titleVisible || !chatHeader
+  // During this bot's call the bar takes the center. Folded, the name
+  // returns and LiveCall stays mounted so Hang up and the shortcuts live.
+  const centerNode = !onThisCall && (!titleVisible || !chatHeader)
     ? null
     : (
         <UiMovable
@@ -184,7 +194,8 @@ export function ChatViewHeader({
           id="title"
           label={t("ui.customize.item.title")}
         >
-          {chatHeader}
+          {onThisCall ? <LiveCall bot={bot} /> : null}
+          {showBar ? null : chatHeader}
         </UiMovable>
       );
 
@@ -212,6 +223,7 @@ export function ChatViewHeader({
         // `relative`.
         center={centerNode}
         centerStyle={headerNoDragStyle}
+        centerClassName={showBar ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]" : undefined}
         // The zone a right-click menu names (M-20261129-029). After the drag
         // props, so the header's drag contract reads exactly as it did.
         {...headerZoneProps}
@@ -224,6 +236,8 @@ export function ChatViewHeader({
           // buttons clear the 26px overlay while the rest of the layout stays.
           style={controlsShiftStyle}
         >
+          {onThisCall ? <CallReducedPill bot={bot} /> : null}
+          {showBar ? <CallHeaderLock bot={bot} /> : null}
           {watchScreen}
           {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
         </div>

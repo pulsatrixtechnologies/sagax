@@ -76,6 +76,10 @@ describe("the bar's transcript and its card motion", () => {
   });
 
   it("the card's content keeps its width while its row animates: the scroller is inside the card, the card the reveal shell's one row", () => {
-    expect(bar).toMatch(/<div className=\{cn\("relative overflow-hidden", REVEAL_SHELL_CLASS\)\} data-voice-card-motion[^>]*>\s*<div id=\{cardId\} className="overflow-hidden[^"]*" data-voice-card>\s*<div ref=\{scroller\}/);
+    // D-20261211-006: the shell hangs under the row (absolute) so the 68px
+    // pill, now on the header, does not shift when the card opens. The
+    // scroller is still the shell's one row.
+    expect(bar).toMatch(/data-voice-card-motion[^>]*>\s*<div id=\{cardId\} className="overflow-hidden[^"]*" data-voice-card>\s*<div ref=\{scroller\}/);
+    expect(bar).toContain('className={cn("absolute inset-x-0 top-full z-10 -mt-px overflow-hidden rounded-b-[22px]", REVEAL_SHELL_CLASS)}');
   });
 });

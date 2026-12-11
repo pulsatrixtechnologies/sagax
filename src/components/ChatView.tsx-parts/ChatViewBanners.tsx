@@ -70,7 +70,7 @@ export function ChatViewBanners({
       {/* Voice mode's call pill: first in the stack, centered right under
           the name chip; collapsed it keeps its own small row, expanded its
           card hangs over the thread */}
-      <VoiceCallDock bot={bot} />
+      <VoiceCallDock bot={bot} place={side ? "flow" : "header"} />
       {/* #4100: listening to a conversation: the card floats on top of the
           transcript while it is on, in this window or on another device */}
       {!side && <ListeningCard bot={bot} messages={messages} />}

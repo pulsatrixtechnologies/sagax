@@ -19,7 +19,9 @@ import { useLiveCall } from "@/lib/voice-mode/live-call-store";
 import { subscribeCallLevels } from "@/lib/voice-mode/call-levels";
 import { mascotHex } from "@/lib/mascot";
 import { BotAvatar } from "./Avatar";
-import { useStore, type Bot } from "@/state/store";
+import { openBotThread, useStore, type Bot } from "@/state/store";
+import { useShowThreads } from "@/lib/thread-preferences";
+import { setCallBarFolded, useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import type { LiveCallState } from "../../shared/wire";
 
 export type LivePillVariant = "call" | "listening";
@@ -138,26 +140,67 @@ export function LiveCallRowPill({
   /** gallery / tests: freeze the clock start */
   forceStartedAt?: number;
 }) {
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const media = useLiveMedia();
   const voice = useLiveCall();
   const onCall = useOnCall();
+  const threadsShown = useShowThreads();
   const voiceRef = voice && onCall === voice.botId ? { botId: voice.botId, startedAt: voice.startedAt } : null;
   const live = liveBadgeFor(botId, media, state.liveCall, onCall);
   const started = forceStartedAt ?? liveCallStartedAt(botId, media, state.liveCall, voiceRef);
   const time = useTickingElapsed(live || forceStartedAt !== undefined ? started : null, forceStartedAt !== undefined);
   if (!live && forceStartedAt === undefined) return null;
+  const owner = state.bots?.find((item) => item.id === botId);
+  const label = t("call.visual.withTime", { name: owner?.name ?? "", time });
   return (
-    <span
+    <button
+      type="button"
       data-live-row-pill=""
-      role="status"
-      aria-label={t("call.live.badge")}
-      title={t("call.live.badge")}
+      aria-label={label}
+      title={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (!owner) return;
+        const threadId = media.botId === botId && media.threadId ? media.threadId : owner.threadId;
+        openBotThread(dispatch, owner, threadId, threadsShown);
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
       className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-success px-2 py-[3px] text-[11px] font-medium tabular-nums text-white"
     >
       <LiveActivityDots botId={botId} />
       <span data-live-row-time="">{time}</span>
-    </span>
+    </button>
+  );
+}
+
+/** The in-conversation call, reduced: a dark pill with the mascot and the
+ * timer. Pressing it opens the call bar again. */
+export function CallReducedPill({ bot, forceTime }: { bot: Bot; forceTime?: string }) {
+  const folded = useCallBarFolded();
+  const onCall = useOnCall() === bot.id;
+  const { state } = useStore();
+  const media = useLiveMedia();
+  const voice = useLiveCall();
+  const voiceRef = voice && onCall && voice.botId === bot.id ? { botId: voice.botId, startedAt: voice.startedAt } : null;
+  const started = liveCallStartedAt(bot.id, media, state.liveCall, voiceRef);
+  const ticking = useTickingElapsed(onCall && forceTime === undefined ? started : null, forceTime !== undefined);
+  const time = forceTime ?? ticking;
+  if (!onCall || !folded) return null;
+  const label = t("call.visual.withTime", { name: bot.name, time });
+  return (
+    <button
+      type="button"
+      data-call-reduced=""
+      onClick={() => setCallBarFolded(false)}
+      aria-label={label}
+      title={t("voiceMode.expand")}
+      className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-elevated py-1 pl-1 pr-3 text-[13px] font-medium tabular-nums text-ink"
+    >
+      <span data-call-reduced-mascot="" className="flex size-8 items-center justify-center overflow-hidden rounded-full">
+        <BotAvatar bot={bot} size={32} animated={false} forward={false} trackPointer={false} />
+      </span>
+      <span data-call-reduced-time="">{time}</span>
+    </button>
   );
 }
 

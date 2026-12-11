@@ -67,41 +67,44 @@ describe("the voice call pill", () => {
     expect(render("speaking", {}, true)).toMatch(/data-voice-status[^>]*>Muted</);
   });
 
-  it("collapsed: a centered rounded pill of the reference's size (64px row, 12px padding, 40px avatar and buttons, 18px icons), the End button red", () => {
+  it("collapsed: a centered rounded pill of the reference's size (68px row, 12px padding, 48px avatar, 44px buttons, 18px icons), the End button red", () => {
+    // D-20261211-006 replaced the 64px row, the 40px avatar and the canvas
+    // columns with the reference's 68px pill, 48px mascot and one row of
+    // 3px dots. The assertions moved with those measurements.
     const html = render("listening");
     const pill = classOf(html, "data-voice-pill");
-    // a pill: every corner is half the 64px row
-    expect(pill).toContain("rounded-t-[32px]");
-    expect(pill).toContain("rounded-b-[32px]");
     expect(pill).toContain("mx-auto");
     expect(pill).toContain("max-w-[420px]");
     expect(pill).toContain("@container/callpill");
     const row = classOf(html, "data-voice-pill-row");
-    expect(row).toContain("h-16");
+    expect(row).toContain("h-[68px]");
+    expect(row).toContain("rounded-t-[34px]");
+    expect(row).toContain("rounded-b-[34px]");
+    expect(row).toContain("border-hairline");
+    expect(row).toContain("bg-elevated");
     expect(row).toContain("px-3");
     expect(row).toContain("gap-2");
-    expect(html).toMatch(/data-voice-avatar[^>]*><span[^>]*style="width:40px;height:40px/);
+    expect(html).toMatch(/data-voice-avatar[^>]*><span[^>]*style="width:48px;height:48px/);
     for (const control of ["data-voice-gear", "data-voice-transcript-toggle", "data-voice-mute", "data-voice-end"]) {
       const button = new RegExp(`<button[^>]*\\b${control}(?![\\w-])[^>]*>(<svg[^>]*>)`).exec(html);
-      expect(classOf(html, control), control).toContain("size-10");
+      expect(classOf(html, control), control).toContain("size-11");
       expect(button?.[1], control).toMatch(/width="18" height="18"/);
     }
     expect(classOf(html, "data-voice-end")).toContain("bg-danger");
-    // the waveform: 4px dots, 32px tall
-    expect(html).toMatch(/<canvas class="block h-8 w-full text-ink"/);
-    const source = readFileSync(new URL("./VoiceModeBar.tsx", import.meta.url), "utf8");
-    expect(source).toContain("const RADIUS = 2; // a dot is 4px wide");
-    expect(source).toMatch(/context\.arc\(offset \+ i \* COLUMN, middle \+ row \* ROW, RADIUS,/);
+    expect(html.match(/data-voice-wave-dot=/g)).toHaveLength(16);
+    expect(classOf(html, "data-voice-wave-dot")).toContain("size-[3px]");
+    expect(html).not.toContain("<canvas");
   });
 
-  it("narrow: the waveform gives way first, the controls never shrink", () => {
+  it("narrow: the dot row stays and clips, the controls never shrink", () => {
+    // D-20261211-006 keeps the dots on a narrow column. The old rule hid
+    // the waveform below 21rem; the reference lets it clip instead.
     const html = render("speaking");
     const wave = classOf(html, "data-voice-waveform");
-    expect(wave).toMatch(/(^| )hidden( |$)/);
-    // 4 round 40px controls, the 40px avatar, gaps and padding take 264px
-    expect(wave).toContain("@[21rem]/callpill:block");
+    expect(wave).not.toMatch(/(^| )hidden( |$)/);
     expect(wave).toContain("min-w-0");
     expect(wave).toContain("flex-1");
+    expect(wave).toContain("overflow-hidden");
     expect(classOf(html, "data-voice-controls")).toContain("shrink-0");
     for (const control of ["data-voice-gear", "data-voice-transcript-toggle", "data-voice-mute", "data-voice-end"]) {
       expect(classOf(html, control), control).toContain("shrink-0");
@@ -113,8 +116,8 @@ describe("the voice call pill", () => {
     expect(html).toContain('data-voice-panel="alert"');
     expect(html.indexOf("data-voice-controls")).toBeLessThan(html.indexOf("data-voice-card"));
     expect(classOf(html, "data-voice-callbar-panels")).toMatch(/max-h-\[min\(55vh,360px\)\].*overflow-y-auto/);
-    expect(classOf(html, "data-voice-pill")).toContain("rounded-b-[22px]");
-    expect(classOf(html, "data-voice-pill")).toContain("rounded-t-[32px]");
+    expect(classOf(html, "data-voice-card-motion")).toContain("rounded-b-[22px]");
+    expect(classOf(html, "data-voice-pill-row")).toContain("rounded-t-[34px]");
   });
 });
 
@@ -127,7 +130,7 @@ describe("the pill's expanded card", () => {
   it("transcript: the person's lines on the right, the bot's on the left, the button active, timer and state in the header", () => {
     const html = render("listening", { transcript, defaultPanel: "transcript" });
     expect(html).toContain('data-voice-panel="transcript"');
-    expect(classOf(html, "data-voice-pill")).toContain("rounded-b-[22px]");
+    expect(classOf(html, "data-voice-card-motion")).toContain("rounded-b-[22px]");
     expect(html).toMatch(/aria-expanded="true"[^>]*data-voice-transcript-toggle/);
     expect(classOf(html, "data-voice-transcript-toggle")).toContain("bg-ink");
     expect(html).toMatch(/data-voice-line="you"[^>]*>Testing testing testing</);
@@ -188,12 +191,12 @@ describe("the card's motion", () => {
     const order = ["data-voice-pill-row", "data-voice-card-motion", "data-voice-card=", "data-voice-callbar-panels", 'data-voice-card-body="transcript"'].map((a) => html.indexOf(a));
     expect(order.every((index) => index > 0), String(order)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    // the pill's corners move only between finite radii, with the card
-    const pill = classOf(html, "data-voice-pill");
-    expect(pill).toContain("transition-[border-radius]");
-    expect(pill).toContain("duration-moderate");
-    expect(pill).toContain("ease-out-quint");
-    expect(pill).not.toContain("rounded-full");
+    // the row's corners move only between finite radii, with the card
+    const row = classOf(html, "data-voice-pill-row");
+    expect(row).toContain("transition-[border-radius]");
+    expect(row).toContain("duration-moderate");
+    expect(row).toContain("ease-out-quint");
+    expect(classOf(html, "data-voice-pill")).not.toContain("rounded-full");
   });
 
   it("reveals the card with no height written from script; the transcript is on its last line before it shows", () => {
@@ -231,20 +234,31 @@ describe("where the bar lives", () => {
     // Only a confidential thread's classification band (#683, a marking at
     // the very top of the conversation) may come before the pill.
     // #5359: banner pad may be style/data attrs after className; confidential optional.
-    expect(chat).toMatch(/<div className="chat-banners[^"]*"[^>]*>\s*(?:\{confidential && <ConfidentialBanner position="top"[^>]*\/>\}\s*)?\{\/\*[\s\S]*?\*\/\}\s*<VoiceCallDock bot=\{bot\} \/>/);
+    expect(chat).toMatch(/<div className="chat-banners[^"]*"[^>]*>\s*(?:\{confidential && <ConfidentialBanner position="top"[^>]*\/>\}\s*)?\{\/\*[\s\S]*?\*\/\}\s*<VoiceCallDock bot=\{bot\} place=\{side \? "flow" : "header"\} \/>/);
     const view = readFileSync(new URL("../CallView.tsx", import.meta.url), "utf8");
     const overlay = view.slice(view.indexOf("export function CallOverlay"), view.indexOf("export function VoiceCallDock"));
     expect(overlay).not.toContain("<LiveCall");
     // 2026-11-02: a call is a realtime voice session, never the dictation plus text to speech overlay
     expect(overlay).toContain("return null;");
     expect(overlay).not.toContain("<Call ");
-    // the collapsed pill keeps its own small row; the card hangs over the thread
+    // D-20261211-006: the main column's bar is the header center, so the
+    // dock there is a 16px spacer under the 68px pill. A side column still
+    // mounts the old in-flow bar (it has no header center). The 64px class
+    // remains for that branch only.
     const dock = view.slice(view.indexOf("export function VoiceCallDock"));
+    expect(dock).toContain('className="relative z-20 h-4" data-voice-call-dock');
     expect(dock).toMatch(/className="animate-call-dock-in relative z-20 -mt-3.5 mb-2 h-16 px-3" data-voice-call-dock/);
     expect(dock).toContain('className="pointer-events-none absolute inset-x-3 top-0"');
+    const header = readFileSync(new URL("../ChatView.tsx-parts/ChatViewHeader.tsx", import.meta.url), "utf8");
+    expect(header).toContain("<LiveCall bot={bot} />");
+    expect(header).toContain("<CallReducedPill bot={bot} />");
+    expect(header).toContain("max-w-[min(420px,calc(100%-8rem))]");
   });
 
-  it("on the desktop the pill is the whole call: no folded row, no chevron, no full-column stage (0.4.9 had them)", () => {
+  it("on the desktop the pill is the whole call: no chevron, no full-column stage (0.4.9 had them)", () => {
+    // D-20261211-006 adds a reduced timer pill in the header. The bar
+    // itself still has no collapsed attribute and no full-column stage.
+    // The old pin forbade any fold; that part moved to the header pill.
     const view = readFileSync(new URL("../CallView.tsx", import.meta.url), "utf8");
     const dock = view.slice(view.indexOf("export function VoiceCallDock"));
     expect(dock).toContain("<LiveCall bot={bot} />");

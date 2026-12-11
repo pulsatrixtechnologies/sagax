@@ -21,6 +21,7 @@ import type { VoiceModeStatus } from "../../shared/voice-mode";
 import { isCatalogVoiceProvider } from "../../shared/voice-providers";
 import { useVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import { LiveCall, LiveCallEngine } from "./voice-mode/LiveCall";
+import { useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import { liveCallNow, type LiveCallData } from "@/lib/voice-mode/live-call-store";
 
 /** An organization server: the server says so in voice mode's status, and
@@ -289,25 +290,27 @@ export function CallOverlay(_props: { bot: Bot }) {
 /** Same length as `--animate-call-dock-out` in styles.css. */
 const CALL_DOCK_EXIT_MS = 180;
 
-/** Voice mode (xAI): a live, full-duplex call (voice-mode/LiveCall.tsx),
- * shown as a compact pill centered at the top of the chat column, under the
- * bot's name chip. The collapsed pill keeps its own small row in the layout
- * (never covering a message); its expanded card (settings, transcript)
- * hangs below that row over the thread. When the call ends the row folds
- * away (the call itself is already over by then). */
-export function VoiceCallDock({ bot }: { bot: Bot }) {
+/** Voice mode: on the main column the bar itself is the header center.
+ * This dock only keeps a short spacer so the date sits under that 68px
+ * pill. A side column has no header center, so the bar stays in the stack.
+ * When the call ends, a side column's row folds away. */
+export function VoiceCallDock({ bot, place = "header" }: { bot: Bot; place?: "header" | "flow" }) {
   const live = useOnCall() === bot.id;
-  const motion = useMenuMotion(live);
+  const folded = useCallBarFolded();
+  const inFlow = place === "flow";
+  const showing = live && !folded && inFlow;
+  const motion = useMenuMotion(showing);
   const dock = useRef<HTMLDivElement>(null);
   const height = useRef(0);
   useEffect(() => {
     const element = dock.current;
-    if (!live || !element || typeof ResizeObserver === "undefined") return;
+    if (!showing || !element || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => (height.current = element.offsetHeight));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [live]);
-  if (live) {
+  }, [showing]);
+  if (live && folded) return null;
+  if (live && inFlow) {
     return (
       <div ref={dock} className="animate-call-dock-in relative z-20 -mt-3.5 mb-2 h-16 px-3" data-voice-call-dock>
         <div className="pointer-events-none absolute inset-x-3 top-0">
@@ -316,7 +319,10 @@ export function VoiceCallDock({ bot }: { bot: Bot }) {
       </div>
     );
   }
-  if (!motion.shown || height.current === 0) return null;
+  if (live) {
+    return <div className="relative z-20 h-4" data-voice-call-dock />;
+  }
+  if (!inFlow || !motion.shown || height.current === 0) return null;
   // The call has ended: only the room it took folds away, an empty picture
   // of the bar (no controls, out of the accessibility tree).
   return (

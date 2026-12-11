@@ -1,7 +1,7 @@
-// The voice call pill: compact and centered at the top of the chat column
-// (ChatView's banner stack, under the name chip); Settings or Transcript
-// expand it into a card over the thread. These tests pin its states:
-// collapsed, transcript, settings, and narrow.
+// The voice call pill: the conversation header's center while a call is
+// live, in place of the name pill. Settings or Transcript expand it into
+// a card over the thread. These tests pin its states: collapsed,
+// transcript, settings, and narrow.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -85,6 +85,10 @@ describe("the voice call pill", () => {
     expect(row).toContain("px-3");
     expect(row).toContain("gap-2");
     expect(html).toMatch(/data-voice-avatar[^>]*><span[^>]*style="width:48px;height:48px/);
+    // The name pill is gone during the call. The mascot keeps the name
+    // for the keyboard and the screen reader [M-20261211-006].
+    const avatar = /<button\b[^>]*data-voice-avatar="true"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(avatar).toContain('aria-label="Call with Quasar"');
     for (const control of ["data-voice-gear", "data-voice-transcript-toggle", "data-voice-mute", "data-voice-end"]) {
       const button = new RegExp(`<button[^>]*\\b${control}(?![\\w-])[^>]*>(<svg[^>]*>)`).exec(html);
       expect(classOf(html, control), control).toContain("size-11");
@@ -225,7 +229,7 @@ describe("the card's motion", () => {
 });
 
 describe("where the bar lives", () => {
-  it("ChatView puts it first in the banner stack, under the name chip; the overlay draws no call any more", () => {
+  it("the main column's bar is the header center, in place of the name pill; the overlay draws no call", () => {
     const chat = [
       readFileSync(new URL("../ChatView.tsx", import.meta.url), "utf8"),
       readFileSync(new URL("../ChatView.tsx-parts/ChatViewBanners.tsx", import.meta.url), "utf8"),
@@ -251,6 +255,7 @@ describe("where the bar lives", () => {
     expect(dock).toContain('className="pointer-events-none absolute inset-x-3 top-0"');
     const header = readFileSync(new URL("../ChatView.tsx-parts/ChatViewHeader.tsx", import.meta.url), "utf8");
     expect(header).toContain("<LiveCall bot={bot} />");
+    expect(header).toContain("{showBar ? null : chatHeader}");
     expect(header).toContain("<CallReducedPill bot={bot} />");
     expect(header).toContain("max-w-[min(420px,calc(100%-8rem))]");
   });

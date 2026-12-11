@@ -72,7 +72,7 @@ export function CallBarRow({
         type="button"
         onClick={state.botAudible ? () => call.interrupt() : () => setCallBarFolded(true)}
         className="shrink-0 rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        aria-label={state.botAudible ? t("voiceMode.interrupt") : t("voiceMode.collapse")}
+        aria-label={t("call.visual.with", { name: bot.name })}
         title={`${bot.name} · ${time} · ${status}`}
         data-voice-avatar
       >

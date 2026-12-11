@@ -92,10 +92,9 @@ the list `inert` under it, so its scroll is kept). What needs the
 conversation it was opened from is not given (`chat`, `footer`, `ask`): no
 chat toggle, no docked composer, no ask about a passage. « ⋯ » ends with the
 conversation's Open in a window (`PageOpenWindowItem`, one entry for both).
-It follows the bot's new versions as the app's own window did
-(`follow="quiet"`: the page asked every `PAGE_FOLLOW_MS`, a new version drawn
-in place, at the same place), without the own window's last-refresh line, so
-the bar stays the conversation's.
+It follows the page's new versions and data as every open page does (see
+"An open page updates itself, live" below; `follow="quiet"`), without the own
+window's last-refresh line, so the bar stays the conversation's.
 The X ("Back to My apps", `closeLabel`) and Escape come back to the list,
 the focus on the card; Cmd/Ctrl+[ does nothing there, as over a
 conversation (M-20261207-006). Its "⋯" holds Open,
@@ -354,7 +353,7 @@ explicit side and system window options.
 The open page's « ⋯ » > Open in a window uses the artifact window bridge
 (`src/lib/page-windows.ts`) with the id `page:<pageId>`. Each page gets its
 own system window and keeps its place. A browser gets a new tab. That window draws the same PageSurface (×, title, Share, « ⋯ »)
-and asks the page again every 5 s for the bot's new version. On desktop it
+and follows the page's new versions and data like every open page (below). On desktop it
 auto-fits to the page content (#2051: `src/lib/page-window-fit.ts`,
 `electron/artifact-window.mjs` + `artifact-window-preload.cjs`) until the
 person resizes it; that size is remembered per page id (`personSized`). Tests:
@@ -702,6 +701,33 @@ The reference design parity, chat rows 31 to 34. Covered by
   `reader-comment-approve`, `reader-comment-remove`.
 - Not done here: iOS (C11, annotation is desktop only on Grok too; #937 holds
   the phone screens), multi-file pages.
+
+## An open page updates itself, live (M-20261210-015, D-20261210-026)
+
+One frame of the app's live stream (`/api/events`), never a timer and never a
+second channel: `page.changed` (`shared/page-changed.ts`). `{ change:
+"version", version, published }` comes from the page store's `onVersion` (a
+bot's revision, the person's own edit, a publish, Keep updated); `{ change:
+"data", sources, connectors, audience }` from every refresher through
+`pageDataChanged` (today the published pages' data schedule,
+`server/index-leaves/pageDataRefreshHost.ts`, on an interval run). Each stream
+hears it only when its reader may read the page
+(`server/pages/page-changed-audience.ts`, `pageReader` set on the stream from
+`pageReaderFor`, judged before the admin short-circuit): the person and their
+editors every version and their own data; the organization, invited people and
+teams and the bot's Library a published version only; a page shared by link
+alone names nobody else. An open page (`usePageLiveUpdates`,
+`src/lib/page-live-updates.ts`; iOS `PageSurfaceView` through
+`.sagaxPageChanged`) asks the page again with its own rights on a version, and
+draws it in place without a flash (`PageFrameSwap`: the old drawing stays over
+the new one until it loaded). New data goes into the frame when the page
+watches it (its bridge names its subscriptions in its hello, `watch`), else the
+page is drawn again at the same place. The app's preview frame posts
+`sagax-page-typing` while a field differs from what the page drew: a new
+drawing then waits behind the quiet line (`PageUpdatedLine`, Reload). No
+model call: a live update re-reads only what the page reads. Tests:
+`server/pages/page-changed.test.ts`, `src/components/PageViewer.live.dom.test.ts`,
+iOS `PageLiveUpdateTests`.
 
 ## Pages: audience, pin, co-edit, kept up to date
 

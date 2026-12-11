@@ -15237,6 +15237,8 @@
   "pages.selection.clearCite": "Retirer le passage cité",
   "pages.edit.applied": "{name} a modifié ce passage",
   "pages.edit.undo": "Annuler",
+  "pages.live.updated": "Cette page a changé pendant que tu écrivais",
+  "pages.live.reload": "Recharger",
   "outcomes.replyInChat": "Répondre dans le chat",
   "outcomes.results": "Résultats",
   "outcomes.recentRuns": "Exécutions récentes",

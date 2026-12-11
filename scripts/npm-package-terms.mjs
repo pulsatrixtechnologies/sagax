@@ -131,9 +131,13 @@ const EVERYWHERE_EXEMPT_FILE = /^(?:LICENSE|NOTICE)$/;
 export function everywhereSkipped(file) {
   return EVERYWHERE_SKIPPED_PATH.test(file);
 }
-/** Third pass: every tracked text file except the legal files and third_party/. */
+/** Environment terms keep the earlier file scope: legal files stay in, third_party/ stays out. */
+export function environmentTermScanned(file) {
+  return Boolean(file) && !everywhereSkipped(file);
+}
+/** Hashed name check: the same files, except LICENSE and NOTICE. */
 export function everywhereTermScanned(file) {
-  return Boolean(file) && !everywhereSkipped(file) && !EVERYWHERE_EXEMPT_FILE.test(file);
+  return environmentTermScanned(file) && !EVERYWHERE_EXEMPT_FILE.test(file);
 }
 export function secondPassPath(file) {
   if (!file || everywhereSkipped(file)) return false;

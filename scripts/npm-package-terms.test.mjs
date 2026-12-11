@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { EXACT_WORDS, JOINED_INITIALS, LOWER_CASE_WORDS, everywhereTermScanned, loadAllowlist, printableRuns, scanEverywhere, scanPackage, scanText, secondPassPath, SUBSTRING_WORDS } from "./npm-package-terms.mjs";
+import { EXACT_WORDS, JOINED_INITIALS, LOWER_CASE_WORDS, environmentTermScanned, everywhereTermScanned, loadAllowlist, printableRuns, scanEverywhere, scanPackage, scanText, secondPassPath, SUBSTRING_WORDS } from "./npm-package-terms.mjs";
 
 // The real words are private (digests only), so the scan is exercised with
 // made-up ones added to the same tables.
@@ -264,16 +264,31 @@ describe("everywhere project name", () => {
     expect(everywhereTermScanned("NOTICE")).toBe(false);
     expect(everywhereTermScanned("third_party/browser/README.md")).toBe(false);
     expect(everywhereTermScanned("docs/guide.md")).toBe(true);
+    // The hashed name check skips the legal files. The environment list used
+    // to scan them, and still does: the exemption does not cover that pass.
+    expect(environmentTermScanned("LICENSE")).toBe(true);
+    expect(environmentTermScanned("NOTICE")).toBe(true);
+    expect(environmentTermScanned("third_party/browser/README.md")).toBe(false);
   });
 
-  it("refuses a prose mention in a file that still lists the identifier", () => {
-    // Any eleven lowercase letters used to count as the identifier, so a
-    // sentence in an allowlisted file was accepted. The context now matches
-    // that identifier, and a preceding "the " is refused. A command that
-    // names the same identifier stays covered.
+  it("refuses prose in either language in a file that still lists the identifier", () => {
+    // A missing English article, or a French sentence, used to pass in an
+    // allowlisted file. The exception is an identifier or a command.
     expect(blocked(`See the ${lower} notes.`, "docs/code/repository.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(blocked(`Use ${lower} for the service.`, "docs/code/repository.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(blocked(`Utiliser ${lower} pour le service.`, "docs/code/repository.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
     expect(blocked(`com.${lower}.app`, "docs/code/repository.md")).toEqual([]);
     expect(blocked(`journalctl -u ${lower}`, "docs/code/repository.md")).toEqual([]);
+    expect(blocked(`${lower} serve --port 8799`, "docs/code/repository.md")).toEqual([]);
+  });
+
+  it("keeps LICENSE and NOTICE in the environment scan's file list", () => {
+    // The hashed name check and the environment list shared one filter, so
+    // the legal exemption started skipping the environment pass too.
+    const source = readFileSync(new URL("./check-source-terms.mjs", import.meta.url), "utf8");
+    expect(source).toContain(".filter((file) => environmentTermScanned(file))");
+    expect(source).toContain("if (everywhereTermScanned(file))");
+    expect(source).not.toContain(".filter((file) => everywhereTermScanned(file))");
   });
 
   it("masks every hit in the diagnostic window", () => {

@@ -1,7 +1,7 @@
-// Automatic backup when an engine's usage limit refuses a turn (port of
-// upstream "continue on the backup engine" and #2754 "when an
-// engine runs out", adapted to the rule of 2026-10-19: no card, the turn
-// continues at once on another engine the person really has).
+// Automatic backup when an engine's usage limit refuses a turn. The turn
+// continues on the backup engine when one runs out, adapted to the rule of
+// 2026-10-19: no card, the turn continues at once on another engine the
+// person really has.
 //
 //   - Which engines may take over is the host's (server/usage/limit-failover-host.ts):
 //     the engines a turn of this speaker could run on (sign-ins, keys,

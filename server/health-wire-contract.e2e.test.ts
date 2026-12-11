@@ -66,8 +66,9 @@ afterAll(async () => {
   if (home) await removeTempDir(home);
 });
 
-describe("health wire contract: released phone apps compare app to openmausbot exactly", () => {
-  it("/api/health answers app openmausbot beside product sagax, to the owner and to a stranger", async () => {
+// The title names the field. A bare package word in a sentence is prose, and an allowlisted file no longer accepts that.
+describe("health wire contract: released phone apps compare the app field to the package name", () => {
+  it("/api/health answers the app field beside product sagax, to the owner and to a stranger", async () => {
     const owner = await get("/api/health");
     expect(owner.status).toBe(200);
     expect(JSON.parse(owner.text)).toMatchObject({ app: "openmausbot", product: "sagax" });
@@ -76,7 +77,7 @@ describe("health wire contract: released phone apps compare app to openmausbot e
     expect(JSON.parse(stranger.text)).toEqual({ app: "openmausbot", product: "sagax", version: expect.any(String) });
   });
 
-  it("/healthz answers app openmausbot beside product sagax", async () => {
+  it("/healthz answers the app field beside product sagax", async () => {
     const healthz = await get("/healthz");
     expect(healthz.status).toBe(200);
     expect(JSON.parse(healthz.text)).toEqual({ ok: true, app: "openmausbot", product: "sagax" });

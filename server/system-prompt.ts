@@ -12,6 +12,7 @@ import { teammateAvailabilityPrompt, type RosterMember } from "./peers/peer-rost
 import { ROUTINE_REPORT_CONTRACT } from "./routines/routine-report.ts";
 import { CW_FAMILIES, CW_REQUIRED_FIELDS, CW_VIEWS, CW_WIDGET_EXAMPLE, cwOrList } from "../shared/cw-widgets/schema.ts";
 import { OUTPUT_STYLE_RULE } from "../shared/output-style.ts";
+import { reservedMcpName } from "../shared/mcp-reserved-names.ts";
 import type { PersonalMcpLeftOutReason } from "./people/person-connections.ts";
 
 export type PromptPart = { id: string; label: string; text: string };
@@ -76,7 +77,13 @@ const VOLATILE_SECTIONS = new Set(["memory", "docs", "mentions", "outstanding", 
 // view, which follows the device of the last message, and the passing state
 // of the MCP servers (one still starting, one off or left out for this turn).
 // The level itself is enforced by Sagax's gates whatever the prompt says.
-export const CLAUDE_REUSE_VOLATILE_SECTIONS: ReadonlySet<string> = new Set(["plan", "routine-execution", "skill-instructions", "playbooks", "approval-level", "dev-pods", "mcp-state"]);
+// M-20261210-004: two more differ between two conversations of one bot, so a
+// new conversation could not read the cached prompt another one wrote: the
+// peer-contact rule follows the conversation's own approval level (Full skips
+// the peer card; Sagax still shows or skips that card itself), and the team
+// memory changes each time a bot of the person saves an entry. Sagax's own
+// per-turn servers moved to "mcp-state" (mcpPromptParts).
+export const CLAUDE_REUSE_VOLATILE_SECTIONS: ReadonlySet<string> = new Set(["plan", "routine-execution", "skill-instructions", "playbooks", "approval-level", "dev-pods", "mcp-state", "peer-contact", "team-memory"]);
 
 /** The team availability section, defined once for the direct turn, the room
  * turn and the preview. Its id is what puts it in the volatile half: a call
@@ -322,10 +329,10 @@ export function customMcpPrompt(
   const builtin = BUILTIN_PLUGINS.filter((plugin) => names.includes(plugin.mcpName));
   // by name: a server that finished starting late was mounted last, which
   // changed the bytes of the stable half (D-20261210-015)
-  const added = names.filter((name) => !builtin.some((plugin) => plugin.mcpName === name)).sort();
+  const added = names.filter((name) => !builtin.some((plugin) => plugin.mcpName === name) && !reservedMcpName(name)).sort();
   const list = added.map((name) => `"${name}"`).join(", ");
   const mounted = added.length === 0 ? "" : ` The user also added ${added.length === 1 ? "an MCP server" : "MCP servers"} for you: ${list}. Use their available tools under the engine's normal approval rules.`;
-  const own = builtin.map((plugin) => ` ${BUILTIN_PROMPT[plugin.id]}`).join("");
+  const own = sagaxMountsPrompt(names) + builtin.map((plugin) => ` ${BUILTIN_PROMPT[plugin.id]}`).join("");
   const left = off.map(({ name, error }) => ` The MCP server "${name}" is off for you because it doesn't start for you (${error}); it is tried again on its own.`).join("");
   const out = leftOut.map(({ name, reason }) => ` The MCP server "${name}" the user added is not available on this turn: ${MCP_LEFT_OUT_WHY[reason] ?? MCP_LEFT_OUT_WHY.private_address}. If they ask for it, say why; do not say it is missing or broken.`).join("");
   return mounted + own + left + out;
@@ -335,8 +342,8 @@ export function customMcpPrompt(
  * server of the bot's, by name, whether it is mounted, still starting, left
  * out or off on this turn: the same bytes from turn to turn, so a server
  * that finishes starting changes no stable half. "mcp-state" says what holds
- * for this turn only (off, left out, and `notes`: still starting, GitHub
- * withheld); volatile on Claude (CLAUDE_REUSE_VOLATILE_SECTIONS). */
+ * for this turn only (Sagax's own mounts, off, left out, and `notes`: still
+ * starting, GitHub withheld); volatile on Claude (CLAUDE_REUSE_VOLATILE_SECTIONS). */
 export function mcpPromptParts(
   mounted: readonly string[],
   state: {
@@ -352,9 +359,21 @@ export function mcpPromptParts(
   const leftOut = list(state.leftOut);
   const names = [...new Set([...mounted, ...list(state.starting), ...leftOut.map((server) => server.name), ...off.map((server) => server.name)])];
   return [
-    { id: "mcp", label: "MCP servers", text: customMcpPrompt(names) },
-    { id: "mcp-state", label: "MCP servers this turn", text: customMcpPrompt([], off, leftOut) + (state.notes ?? "") },
+    { id: "mcp", label: "MCP servers", text: customMcpPrompt(names.filter((name) => !reservedMcpName(name))) },
+    { id: "mcp-state", label: "MCP servers this turn", text: sagaxMountsPrompt(names) + customMcpPrompt([], off, leftOut) + (state.notes ?? "") },
   ];
+}
+
+/** M-20261210-004: the servers Sagax mounts itself on a turn (the person's
+ * environment and desktop, the computer choice, Perspicax: reservedMcpName)
+ * follow where that turn works and whether the person's desktop app is
+ * connected right now. Named apart from the servers the user added, in the
+ * per-turn section, so two conversations of one bot keep the same stable
+ * half and the second reads the cached prompt the first wrote. */
+export function sagaxMountsPrompt(names: readonly string[]): string {
+  const own = [...new Set(names.filter(reservedMcpName))].sort();
+  if (!own.length) return "";
+  return ` Sagax also mounted ${own.length === 1 ? "an MCP server" : "MCP servers"} for this turn: ${own.map((name) => `"${name}"`).join(", ")}. Use their available tools under the engine's normal approval rules.`;
 }
 
 /** What each built-in plugin is for, said to the bot when its turn mounts it. */

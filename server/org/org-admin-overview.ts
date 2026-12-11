@@ -10,6 +10,9 @@ import type { EngineSelfCheck } from "../engines/engines-self-check.ts";
 import { ok, type ConsoleContext, type ConsoleRoute } from "./org-admin-console.ts";
 import { reasonLabel, type ProblemRow } from "./org-problem-log.ts";
 import type { UsageRow } from "../usage/usage-ledger.ts";
+import { percentile } from "../../shared/percentile.ts";
+
+export { percentile };
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -143,13 +146,6 @@ export function selfCheckEngines(check: EngineSelfCheck, checkedAt: number | nul
     id: engine.id, name: engine.name, version: engine.version, state: engine.installed ? "ok" : "failed",
     reported: engine.version, reason: engine.installed ? null : "Not installed on this server.", checkedAt: null,
   }));
-}
-
-/** The p-th percentile (0 to 100) of sorted values, nearest rank. */
-export function percentile(sorted: readonly number[], p: number): number | null {
-  if (!sorted.length) return null;
-  const rank = Math.max(1, Math.ceil((p / 100) * sorted.length));
-  return sorted[Math.min(sorted.length, rank) - 1]!;
 }
 
 /** Whether a usage row counts for this caller (the usage route's rule). */

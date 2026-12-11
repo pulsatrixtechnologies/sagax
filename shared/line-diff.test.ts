@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { lineDiff } from "./line-diff";
+import { lineDiff, lineEdits } from "./line-diff";
 
 describe("lineDiff", () => {
   it("is empty for identical text", () => {
@@ -24,5 +24,18 @@ describe("lineDiff", () => {
   it("handles a fresh soul (all added) and a cleared soul (all removed)", () => {
     expect(lineDiff("", "one\ntwo")).toEqual(["+one", "+two"]);
     expect(lineDiff("one", "")).toEqual(["-one"]);
+  });
+});
+
+describe("lineEdits", () => {
+  it("keeps a removal ahead of an addition when the scores are equal", () => {
+    // The four call sites already walked the table this way. Flipping the
+    // comparison would swap the order of a changed line.
+    expect(lineEdits(["a", "x"], ["b", "x"])).toEqual([
+      { tag: "-", line: "a" },
+      { tag: "+", line: "b" },
+      { tag: " ", line: "x" },
+    ]);
+    expect(lineEdits([], [])).toEqual([]);
   });
 });

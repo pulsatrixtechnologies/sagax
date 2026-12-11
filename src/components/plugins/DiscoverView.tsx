@@ -137,7 +137,8 @@ export function DiscoverView({ items: allItems, loading = false, catalogPending 
           <SectionHead title={bundles[0]!.title} count={bundles.length} />
           <div className={CARD_GRID}>
             {bundles.map((bundle) => (
-              <DiscoverCard key={bundle.item.key} item={bundle.item} from={bundle.from} openable onOpen={bundle.onOpen} action={bundle.action} />
+              // [M-20261211-003] what the person's organization offers carries the reference's Team badge
+              <DiscoverCard key={bundle.item.key} item={bundle.item} from={bundle.from} openable onOpen={bundle.onOpen} action={bundle.action} team />
             ))}
           </div>
         </section>

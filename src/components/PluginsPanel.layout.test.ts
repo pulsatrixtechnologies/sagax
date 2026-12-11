@@ -115,6 +115,13 @@ describe("Plugins panel views", () => {
     expect(html).not.toMatch(/Browse bots/i);
   });
 
+  it("[M-20261211-003] a bundle the organization offers carries the Team badge; the catalog's own rows do not", () => {
+    const bundle = { key: "vendor:harbor", kind: "plugin" as const, id: "harbor", name: "Harbor Suite", description: "Service desk", category: "other" as const, installed: false, status: "available" as const, action: "add" as const, source: "console" };
+    const html = renderToStaticMarkup(createElement(DiscoverView, { ...discoverProps, bundleCards: [{ item: bundle, from: "2 connectors", title: "From Console", onOpen: noop, action: null }] }));
+    expect(html).toMatch(/data-plugin-row="vendor:harbor"[\s\S]*?Harbor Suite<\/span>[\s\S]*?data-team-badge[^>]*>[\s\S]*?Team</);
+    expect(html).not.toMatch(/data-plugin-row="featured:linear"[\s\S]*?data-team-badge[\s\S]*?data-plugin-row="vendor:harbor"/);
+  });
+
   it("[M-20261211-003] This Mac: a section after Recommended; the Mac chip shows it alone with the way to the other devices", () => {
     const mac = createElement("section", { "data-plugins-mac": "catalog" }, "MAC");
     const html = renderToStaticMarkup(createElement(DiscoverView, { ...discoverProps, macApps: mac }));

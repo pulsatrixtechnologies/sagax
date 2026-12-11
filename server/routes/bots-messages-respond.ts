@@ -7,6 +7,7 @@ import {
   isPersistentQuestionCard,
 } from "../../shared/ask-question.ts";
 import { closeDeclinedQuestion, isQuestionDecline } from "../approvals/question-decline.ts";
+import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { resolvePeerComms } from "../peers/peer-approval.ts";
 import { personKey } from "../request-speaker.ts";
 import { resolveAndSendTerminal } from "../terminal/terminal-requests.ts";
@@ -49,6 +50,8 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     if (source) {
       return handleThreadRespond(deps, { ...ctx, path: `/api/threads/${source.threadId}/respond`, readBody: async () => ({ ...body, requestId: source.requestId }) });
     }
+    const replacedBot = supersededAnswerRefusal(store.messagesFor(bot.threadId).find((row: { card?: { requestId?: string } }) => row.card?.requestId === String(body.requestId))?.card);
+    if (replacedBot) return json(res, 409, { error: replacedBot });
     // #2618, #3299: the /feedback cards (Send / Cancel) are answered by its own flow
     const feedbackDone = feedbackAnswer(deps, ctx, bot.threadId, body);
     if (feedbackDone) return feedbackDone;
@@ -216,6 +219,8 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
     if (source) {
       return handleThreadRespond(deps, { ...ctx, path: `/api/threads/${source.threadId}/respond`, readBody: async () => ({ ...body, requestId: source.requestId }) });
     }
+    const replacedThread = supersededAnswerRefusal(store.messagesFor(threadId).find((row: { card?: { requestId?: string } }) => row.card?.requestId === String(body.requestId))?.card);
+    if (replacedThread) return json(res, 409, { error: replacedThread });
     // #2618, #3299: the /feedback cards (Send / Cancel) are answered by its own flow
     const feedbackDone = feedbackAnswer(deps, ctx, threadId, body);
     if (feedbackDone) return feedbackDone;

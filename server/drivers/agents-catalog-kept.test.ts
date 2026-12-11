@@ -77,18 +77,23 @@ async function wireBytes(env: Record<string, string>): Promise<{ bytes: number; 
   }
 }
 
-/** Bytes of agents tool definitions per model request, measured 2026-12-06:
- * 58 tools left out. The tools the chat prompt names (threads, artifacts,
- * pages, routines, profile, skills) stay listed by the rule, so the saving
- * is about 44 KB (about 11,000 tokens) per request, not the whole rare set.
- * Baseline moved on purpose: #6339 (coding session tools) grew the whole
- * list (+2,998 bytes) past the 2% band of 2026-11-28, same raise the wire
- * test's BUDGET_BASELINE took in the same batch. */
+/** Bytes of agents tool definitions per model request, measured 2026-12-10:
+ * 60 tools left out. The tools the chat prompt names (threads, pages,
+ * routines, profile, skills) stay listed by the rule, so the saving is
+ * about 46 KB (about 12,000 tokens) per request, not the whole rare set.
+ * Baseline moved on purpose twice. #6339 (coding session tools) grew the
+ * whole list (+2,998 bytes) past the 2% band of 2026-11-28. #7166 (one
+ * destination, the page: choose_page_target left the list, the chat prompt
+ * stopped naming save_artifact, page_records joined and stays one search
+ * away) shrank the kept listing past the -2% band. Measured wire, so that
+ * saving cannot creep back: plain 107,726 before and 60,549 after (was
+ * 107,981 and 63,018); merged 105,503 before and 60,542 after (was 105,758
+ * and 63,011). The 2% band is unchanged. */
 const KEPT_BASELINE = {
   // ACP engines, Muse Code, Pi on a cloud model, the chat-completions engines
-  plain: { before: 107981, after: 63018 },
+  plain: { before: 107726, after: 60549 },
   // Codex: each family of what it lists is one tool
-  merged: { before: 105758, after: 63011 },
+  merged: { before: 105503, after: 60542 },
 } as const;
 
 let leftOut: string[] = [];
